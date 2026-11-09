@@ -55,7 +55,7 @@ const online = (workers: readonly Worker[], g: DepartmentId) => workers.filter((
 export function forecastGroups(mode: WorkFeed["mode"], workers: readonly Worker[]): DepartmentId[] {
   const out: DepartmentId[] = [];
   for (const w of workers) {
-    if (out.includes(w.department)) continue;
+    if (w.department === null || out.includes(w.department)) continue;
     if (mode === "demo" && !DEMO_BACKLOG_BY_GROUP[w.department]) continue;
     out.push(w.department);
   }
@@ -109,11 +109,13 @@ function liveContext(g: DepartmentId, src: ForecastSource): ForecastContext {
   const S = set?.setupCostUsdPerWorker ?? null;
   if (S !== null) assumed.push("S");
   const target = set?.slaTarget[g] ?? null;
+  // No ok run at all is "not known", never "0 an hour" (engine/watch.ts reads it the same way). Otherwise it is the
+  // roster's 30-day count spread evenly over every hour and worker: an average, so an estimate, not a measured rate.
+  const c0 = ok > 0 ? ratePerWorkerPerHour(ok, ws.length, LIVE_USAGE_DAYS) : null;
+  if (c0 !== null) estimated.push("c0");
   const base: ForecastBase = {
     mode: "live", n0: ws.length, ...signalInputs(feed, src.workers, g, now),
-    // No ok run at all is "not known", never "0 an hour" (engine/watch.ts reads it the same way).
-    c0: ok > 0 ? ratePerWorkerPerHour(ok, ws.length, LIVE_USAGE_DAYS) : null,
-    k, v, q: null, A: null, S, assumed, estimated,
+    c0, k, v, q: null, A: null, S, assumed, estimated,
   };
   return { groupId: g, mode: "live", now, base, unit: null, slaTarget: target, slaProvenance: target ? "assumed" : "measured", assumptions: set };
 }

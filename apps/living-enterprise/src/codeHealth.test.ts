@@ -3,7 +3,7 @@
  * Code health of the whole app (spec R-29, R-31; rules P4, G5), checked on the source text:
  *
  *   tsxLines        a component file (.tsx, not a test) has at most 300 lines
- *   bannedCopy      display copy never says "agent", "op-chain", "archetype" or "trợ lý"
+ *   bannedCopy      display copy never says "agent", "op-chain", "archetype" or "trợ lý" (naming-ignore: the banned list itself)
  *   bilingual       every message has both vi and en, neither empty
  *   vnd             money is USD (OQ-5): no VND, VNĐ, ₫ or USD_VND anywhere in src
  *   moneyFormatter  one money formatter, fmt.usd in src/i18n/index.ts: no other Intl currency format and
@@ -162,12 +162,12 @@ describe("code health (R-29, R-31)", () => {
 describe("the checks catch what they are for", () => {
   it("banned words in vi/en values, JSX text and copy attributes; not in other strings or comments", () => {
     const f = scan("x.tsx", [
-      "// an agent in a comment",
-      "const M = { a: { vi: 'Trợ lý số', en: 'Digital worker' }, b: { vi: 'Nhân viên', en: 'An agent' } };",
-      "const id = 'agent-id';",
-      "const el = <div aria-label=\"op-chain view\" data-x=\"archetype\">Archetype</div>;",
+      "// an agent in a comment", // naming-ignore: fixture for the banned-copy check
+      "const M = { a: { vi: 'Trợ lý số', en: 'Digital worker' }, b: { vi: 'Nhân viên', en: 'An agent' } };", // naming-ignore: fixture
+      "const id = 'agent-id';", // naming-ignore: fixture for the banned-copy check
+      "const el = <div aria-label=\"op-chain view\" data-x=\"archetype\">Archetype</div>;", // naming-ignore: fixture
     ].join("\n"));
-    expect(f.copy.map(nfc).filter((s) => BANNED.test(s))).toEqual(["Trợ lý số", "An agent", "op-chain view", "Archetype"]);
+    expect(f.copy.map(nfc).filter((s) => BANNED.test(s))).toEqual(["Trợ lý số", "An agent", "op-chain view", "Archetype"]); // naming-ignore: expected fixture hits
   });
 
   it("a message missing a language or with one empty; an explicit blank and non-message objects pass", () => {

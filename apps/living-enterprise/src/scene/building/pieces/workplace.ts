@@ -45,8 +45,8 @@ function laptop(p: Piece, x: number, y: number, z: number, turn = 0): void {
 
 /**
  * Glass meeting room, 5.4 x 3.8 m, door in the middle of the front (+z): glass on four sides in a dark frame with
- * a frosted band at eye height, a table for eight, a wall display and a linear pendant. Open above, like the
- * back-centre room (rooms.ts meetingRoom).
+ * a frosted band at eye height, a table for eight and a wall display. Open above, like the back-centre room (rooms.ts
+ * meetingRoom), and like it with no pendant (look-2: it crossed the display from every view above the room's eye height).
  */
 export function glassRoom(p: Piece, seed = 0): void {
   const W = 5.4, D = 3.8, H = 2.9, door = 1.0, side = (W - door) / 2;
@@ -71,8 +71,6 @@ export function glassRoom(p: Piece, seed = 0): void {
   p.cyl("stone", "#d9d4ca", [0.1, 0.8, 0.05], 0.05, 0.05, 0.1, 8);
   p.box("metal", "#0d1020", [0, 1.65, -D / 2 + 0.06], [2.7, 1.5, 0.06]);
   p.box("screen", "#ffffff", [0, 1.65, -D / 2 + 0.095], [2.55, 1.38, 0.005], 0, [0, 0, 0], 1.1);
-  p.box("glow", "#fff1dc", [0, 2.5, 0], [3.0, 0.03, 0.08], 0, [0, 0, 0], 1.5);
-  for (const sx of [-1, 1]) p.cyl("metal", STEEL, [sx * 1.4, 2.7, 0], 0.006, 0.006, 0.4, 5);
 }
 
 /** Collaboration table, 3.8 x 1.8 m: a long oak top on four posts, six stools, three open laptops, a notebook and a mug. */
@@ -176,15 +174,21 @@ function lighter(hex: string, k: number): string {
   return `#${[16, 8, 0].map((s) => ch(s).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** The rug of a zone: a felt pad (a polished stone inlay for the lobby) with a lighter border, a hand's width in from its edge. */
+/**
+ * The rug of a zone: a felt pad (a polished stone inlay for the lobby) with a lighter border, a hand's width in from its edge.
+ * Low (look-2): its top stays under the band where the floor's overlays lie (light pools, blob shadows and rings, 16 mm
+ * and up), at least 6 mm under it, and 6 mm over the stone (2 mm), so nothing on it ties its depth.
+ */
+export const ZONE_RUG_TOP = 0.008;
+export const ZONE_RUG_EDGE_TOP = 0.01;
 export function zoneRug(b: Batch, z: Zone): void {
   const p = pieceAt(b, z.x, z.z);
   const color = ZONE_RUG[z.kind];
   const finish = z.kind === "lobby" ? "stone" : "felt";
   const w = z.w - 0.3;
   const d = z.d - 0.3;
-  p.box(finish, color, [0, 0.007, 0], [w, 0.014, d]);
+  p.box(finish, color, [0, ZONE_RUG_TOP / 2, 0], [w, ZONE_RUG_TOP, d]);
   const edge = lighter(color, 0.35);
-  for (const sz of [-1, 1]) p.box(finish, edge, [0, 0.0085, sz * (d / 2 - 0.06)], [w, 0.017, 0.12]);
-  for (const sx of [-1, 1]) p.box(finish, edge, [sx * (w / 2 - 0.06), 0.0085, 0], [0.12, 0.017, d - 0.24]);
+  for (const sz of [-1, 1]) p.box(finish, edge, [0, ZONE_RUG_EDGE_TOP / 2, sz * (d / 2 - 0.06)], [w, ZONE_RUG_EDGE_TOP, 0.12]);
+  for (const sx of [-1, 1]) p.box(finish, edge, [sx * (w / 2 - 0.06), ZONE_RUG_EDGE_TOP / 2, 0], [0.12, ZONE_RUG_EDGE_TOP, d - 0.24]);
 }

@@ -3,8 +3,10 @@
  * while on, the 5-lens strip with the one legend of the lens (bottom centre), the department cards over the
  * floor, and the left card: every department ranked, or the one in focus with what waits there (Bottleneck).
  *
- * Mounted by Stage R3-0: `XrayToggle` in ui/shell/Header.tsx (beside the display menu, it owns its divider),
- * `XrayOverlay` in App.tsx over the stage. State: `store.xray` + `setXray(on, lens?)`; every number from
+ * Mounted: `XrayOverlay` in App.tsx over the stage. Owner 2026-11-08 (fewer features on the main screen): the header
+ * button left the header; X-Ray opens from the "Thêm" menu (ui/shell/moreFeatures.ts → `setXrayOn`), which also holds
+ * the X / Esc keys. `XrayToggle` (button + keys) is kept for a header that wants it back.
+ * State: `store.xray` + `setXray(on, lens?)`; every number from
  * engine/xray.ts on `selectFeed` (useXrayView.ts). Only on the office view, out of the way of the intro, the
  * day replay and Presentation Mode.
  */

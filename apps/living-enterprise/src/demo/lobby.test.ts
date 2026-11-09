@@ -9,7 +9,7 @@ import { DEMO_WORKER_BY_ID } from "./workers";
 import { DEMO_PODS } from "./pods";
 import { FACING } from "./layout";
 import { RECEPTION } from "@/scene/building/plan";
-import { DEMO_LOBBY_STAFF, FRONT_DESK, FRONT_DESK_ID, FRONT_DESK_SEAT, LOBBY_MAX_ON_FLOOR, LOBBY_TIMING, lobbyAt, lobbyVisitsOf } from "./lobby";
+import { DEMO_LOBBY_STAFF, FRONT_DESK, FRONT_DESK_ID, FRONT_DESK_SEAT, LOBBY_MAX_ON_FLOOR, LOBBY_TIMING, WAIT_TIMING, lobbyAt, lobbyVisitsOf, lobbyWaitingAt, lobbyWaitsOf } from "./lobby";
 
 const BANNED = /\bagents?\b|\bop-chains?\b|\barchetypes?\b|trợ lý/i;
 
@@ -94,5 +94,59 @@ describe.each(DEMO_MISSIONS.map((m) => [m.id, m] as const))("visits of %s", (_id
       .toEqual(["arriving", "at-desk", "to-host", "with-host", "leaving", undefined]);
     expect(lobbyAt(mission, v.tEnter).greeting).toBe(v.id);
     expect(lobbyAt(mission, Number.NaN)).toEqual({ visitors: [], serving: null, greeting: null });
+  });
+});
+
+describe.each(DEMO_MISSIONS.map((m) => [m.id, m] as const))("visitors waiting on the lobby's sofas, %s (density-2)", (_id, mission) => {
+  const SOFAS = 5;
+  const waits = lobbyWaitsOf(mission, SOFAS);
+
+  it("are memoised, deterministic, and each sits on a seat of its sofa for one stay", () => {
+    expect(lobbyWaitsOf(mission, SOFAS)).toBe(waits);
+    expect(lobbyWaitsOf({ ...mission }, SOFAS)).toEqual(waits);
+    expect(new Set(waits.map((w) => w.id)).size).toBe(waits.length);
+    for (const w of waits) {
+      expect(w.seat).toBeGreaterThanOrEqual(0);
+      expect(w.seat).toBeLessThan(2 * SOFAS);
+      const stay = w.to - w.from;
+      expect(stay).toBeGreaterThanOrEqual(WAIT_TIMING.stayMs - WAIT_TIMING.jitterMs);
+      expect(stay).toBeLessThanOrEqual(WAIT_TIMING.stayMs + WAIT_TIMING.jitterMs);
+    }
+  });
+
+  it("never seats two on one cushion, and a party of one is alone on its sofa", () => {
+    for (let t = 0; t <= mission.durationMs; t += 1_000) {
+      const now = lobbyWaitingAt(mission, SOFAS, t);
+      expect(new Set(now.map((w) => w.seat)).size).toBe(now.length);
+      for (const w of now) {
+        const mate = now.find((x) => x.seat === (w.seat ^ 1));
+        expect(!!mate, `${w.id} at ${t}`).toBe(!w.alone);
+      }
+    }
+  });
+
+  it("has people waiting at every moment, the idle office (t = 0) and the finished one included, and never every sofa taken", () => {
+    let fewest = Infinity;
+    for (let t = 0; t <= mission.durationMs; t += 1_000) {
+      const now = lobbyWaitingAt(mission, SOFAS, t);
+      fewest = Math.min(fewest, now.length);
+      const sofasTaken = new Set(now.map((w) => w.seat >> 1)).size;
+      expect(sofasTaken, `t ${t}`).toBeLessThan(SOFAS);
+    }
+    expect(fewest).toBeGreaterThanOrEqual(2);
+    expect(lobbyWaitingAt(mission, SOFAS, 0).length).toBeGreaterThanOrEqual(3);
+    expect(lobbyWaitingAt(mission, SOFAS, mission.durationMs).length).toBeGreaterThanOrEqual(2);
+    // Before the start and after the end the lobby is as at those moments; no time, nobody.
+    expect(lobbyWaitingAt(mission, SOFAS, -5_000)).toEqual(lobbyWaitingAt(mission, SOFAS, 0));
+    expect(lobbyWaitingAt(mission, SOFAS, mission.durationMs + 60_000)).toEqual(lobbyWaitingAt(mission, SOFAS, mission.durationMs));
+    expect(lobbyWaitingAt(mission, SOFAS, Number.NaN)).toEqual([]);
+  });
+
+  it("are illustrative only: nobody of the roster, no name", () => {
+    for (const w of waits) {
+      expect(DEMO_HUMAN_BY_ID[w.id]).toBeUndefined();
+      expect(DEMO_WORKER_BY_ID[w.id]).toBeUndefined();
+      expect(Object.keys(w).sort()).toEqual(["alone", "from", "id", "look", "seat", "to"]);
+    }
   });
 });

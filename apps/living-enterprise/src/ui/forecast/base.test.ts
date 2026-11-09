@@ -121,8 +121,9 @@ describe("Live: N/A, never a made-up input", () => {
     expect(forecastTeam(ctx.base, startChange(ctx)).provenance.cost).toBe("estimated");
   });
 
-  it("c0 comes from the roster's ok runs; none ⇒ N/A, never 0 an hour", () => {
+  it("c0 comes from the roster's ok runs, a 30-day average and so an estimate; none ⇒ N/A, never 0 an hour", () => {
     expect(live().base.c0).toBeGreaterThan(0);
+    expect(inputProvenance(live().base, "c0")).toBe("estimated");
     const idle = DEMO_WORKERS.map((w) => ({ ...w, stats: { ...w.stats, tasksCompleted: 0 } }));
     expect(forecastContextOf("finance", { feed: EMPTY_LIVE_FEED, workers: idle, summary: null, wallNow: 0 }).base.c0).toBeNull();
   });

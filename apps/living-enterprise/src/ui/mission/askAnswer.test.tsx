@@ -15,9 +15,11 @@ import { CommandBar } from "./CommandBar";
 const store = () => useStore.getState();
 const wrap = () => render(<MemoryRouter initialEntries={["/office"]}><CommandBar /></MemoryRouter>);
 const camSeq = () => store().camera.seq;
+/** Ask-and-fly is opened from the "Thêm" menu (ui/shell/moreFeatures.ts): the bar's ask face. */
+const openAsk = () => act(() => { store().openCommandBar("", "ask"); });
 
 function typeAndAsk(text: string) {
-  act(() => { store().openCommandBar(); });
+  openAsk();
   const input = screen.getByTestId("command-input");
   fireEvent.change(input, { target: { value: text } });
   fireEvent.keyDown(input, { key: "Enter" });
@@ -39,7 +41,8 @@ afterEach(() => { cleanup(); setLocale("vi"); act(() => { store().setAnswer(null
 describe("asking in Demo", () => {
   it("a question routes to Ask: the button says so; Enter answers over the office and flies to the department", () => {
     wrap();
-    act(() => { store().openCommandBar(); });
+    openAsk();
+    expect(screen.queryByTestId("command-input")).toHaveProperty("value", "");
     expect(screen.queryByTestId("command-mic")).toBeNull(); // no speech API in jsdom: no mic, typing works
     const input = screen.getByTestId("command-input");
     fireEvent.change(input, { target: { value: "Có việc nào sắp trễ hạn không?" } });
@@ -73,7 +76,7 @@ describe("asking in Demo", () => {
     fireEvent.click(screen.getAllByTestId("ask-follow")[0]);
     expect(screen.getByTestId("ask-answer").getAttribute("data-ask-kind")).toBe("busiest");
     expect(camSeq()).toBe(seq + 1);
-    act(() => { store().openCommandBar(); });
+    openAsk();
     fireEvent.click(screen.getByTestId("ask-quick-longest-approval"));
     expect(store().commandBar.open).toBe(false);
     expect(screen.getByTestId("ask-answer").getAttribute("data-ask-kind")).toBe("longest-approval");
@@ -116,6 +119,19 @@ describe("asking in Demo", () => {
     act(() => { store().openCommandBar(); });
     fireEvent.change(screen.getByTestId("command-input"), { target: { value: store().missions[0].prompt.vi } });
     expect(screen.getByTestId("command-composer").getAttribute("data-route")).toBe("mission");
+    fireEvent.click(screen.getByTestId("command-start"));
+    expect(store().commission.phase).toBe("briefing");
+    expect(store().ask.answer).toBeNull();
+  });
+
+  it("the work face (pill, `/`) gives work only: a question there is a mission, and no quick questions", () => {
+    wrap();
+    act(() => { store().openCommandBar(); });
+    expect(screen.getByTestId("command-composer").getAttribute("aria-label")).toBe("Giao việc");
+    expect(screen.queryByTestId("ask-quick-longest-approval")).toBeNull();
+    fireEvent.change(screen.getByTestId("command-input"), { target: { value: "Có việc nào sắp trễ hạn không?" } });
+    expect(screen.getByTestId("command-composer").getAttribute("data-route")).toBe("mission");
+    expect(screen.getByTestId("command-start").textContent).toBe("Giao cho đội ngũ");
     fireEvent.click(screen.getByTestId("command-start"));
     expect(store().commission.phase).toBe("briefing");
     expect(store().ask.answer).toBeNull();

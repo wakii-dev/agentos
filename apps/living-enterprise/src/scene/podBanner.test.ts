@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { DEPARTMENTS } from "@/demo/departments";
-import { PRESET_FLOOR, PRESET_POSE } from "@/engine/presets";
+import { HERO_BACKDROP_PODS, HERO_PODS, PRESET_FLOOR, PRESET_POSE } from "@/engine/presets";
 import { floorOf } from "@/engine/levels";
 import { CHROME_REFRESH_MS, chromeDue, overlaps, type PlateInput, type Rect } from "./nameplateLayout";
 import { BANNER_MAX_SHIFT_PX, COMPACT_BELOW_PX, layoutBanners } from "./PodBanner";
@@ -57,7 +57,10 @@ function noOverlaps(placed: Map<string, Rect>): void {
 }
 
 describe("pod banners", () => {
-  it.each([["executive-overview", onDefaultFloor], ["tower-section", pods]] as const)("places every pod's banner on show at %s, clear of each other and the UI, near their pods", (preset, list) => {
+  // final-look (2026-11-09, the default camera frames one hero group at the reference's size, defaultFrame.test.ts): there
+  // the hero and backdrop pods' banners must be placed, the floor's other pods (at the frame's edges) show theirs when they
+  // fit; the tower in section still places every pod's.
+  it.each([["executive-overview", onDefaultFloor, [...HERO_PODS, ...HERO_BACKDROP_PODS]], ["tower-section", pods, pods.map((p) => p.id)]] as const)("places the banners it must at %s, clear of each other and the UI, near their pods", (preset, list, must) => {
     const c = cameraAt(preset);
     expect(list.length).toBeGreaterThan(0);
     const input: PlateInput[] = list.map((p) => {
@@ -65,10 +68,11 @@ describe("pod banners", () => {
       return { id: p.id, active: true, rect: { l: x - BANNER.w / 2, r: x + BANNER.w / 2, t: y - BANNER.h, b: y } };
     });
     const placed = layoutBanners(input, CHROME, BOUNDS);
-    expect([...placed.keys()].sort()).toEqual(list.map((p) => p.id).sort());
+    expect(must.filter((id) => !placed.has(id))).toEqual([]);
     noOverlaps(placed);
     for (const p of input) {
-      const r = placed.get(p.id)!;
+      const r = placed.get(p.id);
+      if (!r) continue;
       expect(Math.hypot((r.l + r.r - p.rect.l - p.rect.r) / 2, (r.t + r.b - p.rect.t - p.rect.b) / 2)).toBeLessThanOrEqual(BANNER_MAX_SHIFT_PX);
     }
   });
@@ -76,7 +80,11 @@ describe("pod banners", () => {
   it("is full size at the default camera for every pod wider than two seats; a two-seat pod may go compact", () => {
     // Stage 5: ten pods on a 48×40 floor. A pod of 4 sits two seats wide (src/demo/layout.ts rowsFor) and its rug
     // can fall under the compact threshold from the default camera; its banner then shows the compact form.
-    for (const p of pods) {
+    // The pods of the default floor in frame (final-look: the camera frames the hero group close; the others sit at its
+    // edges or behind it, and the floors below are under its slab).
+    const inFrame = onDefaultFloor.filter((p) => { const v = new THREE.Vector3(p.rect.x, p.floorY, p.rect.z).project(cam); return v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1; });
+    expect(inFrame.map((p) => p.id)).toEqual(expect.arrayContaining([...HERO_PODS, ...HERO_BACKDROP_PODS]));
+    for (const p of inFrame) {
       const { x, z, w } = p.rect;
       const wide = px(x + w / 2, 0, z)[0] - px(x - w / 2, 0, z)[0];
       if (p.members.length > 4) expect(wide, p.id).toBeGreaterThan(COMPACT_BELOW_PX);

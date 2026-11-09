@@ -6,16 +6,17 @@
  *   done-today    Demo tasks(τ) = demoDayCountersAt(now) (R-20) · Live tasksDoneToday(items, now)
  *   hours-saved   Demo hours(τ), usd(τ) · Live summary.hoursSaved with its window
  *   cost          Demo workforceKpis(computeWorkforce(roster)).totalCostUsd for the period · Live summary.costUsd
- *   sla-risk      detectRisks(signalsOf(...), slaTargetsOf(feed, scripted), now, ctx) (R-27)
+ *   sla-risk      detectRisks(signalsOf(...), slaTargetsOf(feed, scripted), now, ctx) (R-27), ctx = engine/watch.ts watchContextOf
  *   waiting-cost  Σ groupDelayUsd(wait hours, delayRateOf(feed, g, scripted)) (R-21), department with most hours
  */
-import { DEPARTMENT_IDS, type DepartmentId, type WorkFeed, type Worker } from "@/domain/types";
+import { DEPARTMENT_IDS, type DepartmentId } from "@/domain/types";
 import { tasksDoneToday, vnDayStartMs, workforceKpis } from "@/domain/economics";
-import { detectRisks, okRuns, ratePerWorkerPerHour, slaCheck, slaTargetsOf, type SlaContext, type SlaGroupInputs } from "@/domain/forecast";
+import { detectRisks, slaCheck, slaTargetsOf } from "@/domain/forecast";
 import { delayRateOf, groupDelayUsd, MS_PER_HOUR } from "@/domain/delay";
-import { DEMO_BACKLOG, DEMO_BACKLOG_BY_GROUP, scriptedInputsOf } from "@/demo/backlog";
+import { scriptedInputsOf } from "@/demo/backlog";
 import { demoDayCountersAt } from "@/demo/day";
 import { signalsOf } from "@/engine/signals";
+import { watchContextOf } from "@/engine/watch";
 import { computeWorkforce } from "@/ui/economy/useWorkforceEconomy";
 import { assumedSourceMessage } from "./provenance";
 import type { AnswerBody, AskInput } from "./types";
@@ -85,43 +86,21 @@ export function answerCost(i: AskInput): AnswerBody {
   };
 }
 
-/** The scripted SLA targets of Demo (demo/backlog.ts); Live reads only the assumption table (slaTargetsOf). */
-export const DEMO_SLA_TARGETS: Partial<Record<DepartmentId, string>> = Object.fromEntries(
-  DEMO_BACKLOG.flatMap((f) => (f.slaTarget.value ? [[f.groupId, f.slaTarget.value]] : [])),
-);
-
-/** Per-department inputs of the SLA check: Demo from the script, Live c0 from the roster's runs (q, A unknown ⇒ N/A). */
-export function slaContextOf(feed: Pick<WorkFeed, "mode">, roster: readonly Worker[]): SlaContext {
-  const inputs: Partial<Record<DepartmentId, SlaGroupInputs>> = {};
-  for (const id of DEPARTMENT_IDS) {
-    const team = roster.filter((w) => w.department === id);
-    const skillTypes = [...new Set(team.flatMap((w) => w.skillTypes))];
-    if (feed.mode === "demo") {
-      const s = scriptedInputsOf(id);
-      if (s) inputs[id] = { c0: s.perWorkerPerHour, q: s.approvalShare, A: s.approvalsPerHour, skillTypes };
-    } else if (team.length > 0) {
-      // ok runs of the last 30 days: the roster's tasksCompleted is runs_30d × ok_rate (adapters/liveMapping.ts).
-      const usage = team.map((w) => { const runs = w.stats.tasksCompleted + w.stats.tasksFailed; return { runs, okRate: runs > 0 ? w.stats.tasksCompleted / runs : null }; });
-      inputs[id] = { c0: ratePerWorkerPerHour(okRuns(usage), team.length, 30), q: null, A: null, skillTypes };
-    }
-  }
-  return { mode: feed.mode, inputs };
-}
-
+/** Per-department inputs, targets and units of the SLA check: engine/watch.ts owns them (the proposal card reads the same). */
 export function answerSlaRisk(i: AskInput): AnswerBody {
   const live = i.feed.mode === "live";
   const set = i.feed.assumptions;
   const source = live ? (set ? sources(ASK.srcLiveRuns, assumedSourceMessage(set)) : ASK.srcLiveRuns) : ASK.srcDemoBacklog;
-  const targets = slaTargetsOf(i.feed, DEMO_SLA_TARGETS);
+  const ctx = watchContextOf(i.feed, i.roster);
+  const targets = slaTargetsOf(i.feed, ctx.scriptedTargets);
   const ids = Object.keys(targets) as DepartmentId[];
   if (live && ids.length === 0) return { ...naBody(ASK.slaNoTargets, source), numbers: { risks: null } };
   if (live && i.feed.missing.has("runs")) return { ...naBody(ASK.naRuns, source), assumed: true };
   const sig = signalsOf(i.feed, i.roster, i.now);
-  const ctx = slaContextOf(i.feed, i.roster);
-  const risks = detectRisks(sig, targets, i.now, ctx);
+  const risks = detectRisks(sig, targets, i.now, ctx.sla);
   const e = risks[0];
   if (!e) {
-    const checks = ids.map((id) => slaCheck(id, sig, targets, i.now, ctx));
+    const checks = ids.map((id) => slaCheck(id, sig, targets, i.now, ctx.sla));
     const ok = checks.filter((c) => c.status === "ok").length;
     const na = checks.filter((c) => c.status === "na").length;
     const parts = [fill(ASK.slaNone, { ok: num(ok) }), ...(na > 0 ? [fill(ASK.slaNa, { n: num(na) })] : [])];
@@ -130,7 +109,7 @@ export function answerSlaRisk(i: AskInput): AnswerBody {
       figure: ok === 0 && na > 0 ? NA : num(0), figureLabel: null, target: OVERVIEW, source, assumed: live, numbers: { risks: 0, ok, na },
     };
   }
-  const unit = (live ? null : DEMO_BACKLOG_BY_GROUP[e.groupId]?.unit) ?? ASK.items;
+  const unit = ctx.units[e.groupId] ?? ASK.items;
   const at = e.breachAt === null ? ASK.slaNever : clockVn(e.breachAt);
   const parts = [fill(ASK.slaRisk, {
     dept: deptName(e.groupId, i.ctx), sla: e.slaTarget, backlog: num(e.backlog), unit,

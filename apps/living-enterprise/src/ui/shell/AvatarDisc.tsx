@@ -40,7 +40,8 @@ export function AvatarDisc({ name, kind, size = "md", glow = true, className }: 
   // KINDS: the ring is the kind's own colour for everyone, the glow marks a digital worker, and an
   // automation worker's disc is squared like its station; a person's is round with no light.
   const ring = `0 0 0 2px var(${KIND_VAR[kind]})`;
-  const shadow = kind !== "human" && glow ? `${ring}, var(${GLOW_VAR[kind]})` : ring;
+  const glowVar = kind === "human" || !glow ? null : GLOW_VAR[kind];
+  const shadow = glowVar ? `${ring}, var(${glowVar})` : ring;
   return (
     <span
       aria-hidden
@@ -53,5 +54,6 @@ export function AvatarDisc({ name, kind, size = "md", glow = true, className }: 
   );
 }
 
-const KIND_VAR: Record<WorkerKind | "human", string> = { ai: "--color-ai", automation: "--color-automation", human: "--color-human" };
-const GLOW_VAR: Record<WorkerKind, string> = { ai: "--shadow-glow-ai", automation: "--shadow-glow-automation" };
+// A kind not known (Live) takes the neutral "no data" token and no kind's glow.
+const KIND_VAR: Record<WorkerKind | "human", string> = { ai: "--color-ai", automation: "--color-automation", human: "--color-human", unknown: "--color-xray-na" };
+const GLOW_VAR: Record<WorkerKind, string | null> = { ai: "--shadow-glow-ai", automation: "--shadow-glow-automation", unknown: null };

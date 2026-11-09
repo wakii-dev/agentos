@@ -73,9 +73,11 @@ export function WalkOverlay() {
         className={clsx("absolute left-1/2 top-1/2 -ml-[5px] -mt-[5px] h-[10px] w-[10px] rounded-full border transition", prompt ? "scale-150 border-accent bg-accent-soft" : "border-ink/70")}
       />
       {prompt && activity === "free" && (
-        <div data-testid="walk-prompt" data-worker-id={prompt.id} className="absolute left-1/2 top-1/2 mt-6 flex -translate-x-1/2 flex-col items-center gap-1.5">
+        // Beside the colleague, right of the reticle, not over them (final-fix review, walk: the name and the actions sat on
+        // the chest of the person they are about): the reticle is on their chest, their shoulders reach about 120 px out.
+        <div data-testid="walk-prompt" data-worker-id={prompt.id} className="absolute left-1/2 top-1/2 ml-[150px] flex -translate-y-1/2 flex-col items-start gap-1.5">
           {name && <span className="rounded-full bg-bg/70 px-2 py-0.5 text-xs font-semibold text-ink backdrop-blur-md">{name}</span>}
-          <div className="flex flex-wrap justify-center gap-1.5">
+          <div className="flex flex-col items-start gap-1.5">
             <Action k="E" action="talk" label={t(WALK.talk)} />
             {prompt.screen && <Action k="F" action="screen" label={t(WALK.screen)} />}
             {prompt.follow && <Action k="G" action="follow" label={t(WALK.follow)} />}

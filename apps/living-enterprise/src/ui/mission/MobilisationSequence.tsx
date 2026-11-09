@@ -56,7 +56,7 @@ export function MobilisationSequence() {
     >
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-1.5 whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-human">
-          <Sparkles aria-hidden className="h-3.5 w-3.5" />{t(COMMAND.composerTitle)}
+          <Sparkles aria-hidden className="h-3.5 w-3.5" />{t(COMMAND.composerTitleWork)}
         </span>
         <DemoBadge />
       </div>

@@ -4,11 +4,13 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { useStore } from "@/engine/store";
+import { useWalk } from "@/engine/walkStore";
 import { activeReplayHour, DAY_REPLAY_MS } from "@/engine/dayReplay";
 import { blockedReason, replayDayAgain, runOf, startDayReplay, stopDayReplay } from "./dayControl";
 
 const initial = useStore.getState();
-afterEach(() => { stopDayReplay(); useStore.setState(initial, true); });
+const initialWalk = useWalk.getState();
+afterEach(() => { stopDayReplay(); useStore.setState(initial, true); useWalk.setState(initialWalk, true); });
 
 describe("dayControl", () => {
   it("start remembers the office, stop gives it back exactly (mission, time, playback, autopilot, camera, department)", () => {
@@ -56,5 +58,44 @@ describe("dayControl", () => {
     useStore.getState().setIntro("pending");
     startDayReplay(1_000);
     expect(useStore.getState().day.playing).toBe(false);
+  });
+
+  it("the intro or Presentation takes the stage: the day stops first, its schedule is dropped, walk mode ends", () => {
+    for (const take of [
+      () => useStore.getState().setIntro("pending"),
+      () => useStore.getState().setPresentation({ active: true, scene: 0 }),
+    ]) {
+      useStore.setState(initial, true);
+      useStore.getState().setIntro("done");
+      useStore.getState().selectMission("m_hr");
+      const before = useStore.getState().missionId;
+      startDayReplay(1_000);
+      useStore.getState().selectMission("m_today");
+      useWalk.getState().enter(1);
+      expect(useWalk.getState().phase).toBe("entering");
+      take();
+      const s = useStore.getState();
+      expect(s.day.playing).toBe(false);
+      expect(s.missionId).toBe(before);
+      expect(activeReplayHour(2_000)).toBeNull();
+      expect(useWalk.getState()).toMatchObject({ phase: "idle", mode: "orbit", viewFloor: null });
+    }
+  });
+
+  it("the replay gives back the executive's commission and the approvals they granted", () => {
+    const s = useStore.getState();
+    s.setIntro("done");
+    s.giveMission("m_today", "kiểm tra");
+    useStore.getState().advanceCommission("running");
+    useStore.getState().grantApproval("s_approve");
+    // A commission under way blocks the replay; the store's own startDay is what another writer would call.
+    const before = useStore.getState();
+    useStore.getState().startDay(1_000);
+    useStore.getState().selectMission("m_hr");
+    expect(useStore.getState().commission.phase).toBe("idle");
+    useStore.getState().stopDay();
+    const after = useStore.getState();
+    expect(after.commission).toEqual(before.commission);
+    expect(after.approvalsGranted).toEqual(["s_approve"]);
   });
 });

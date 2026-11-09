@@ -1,6 +1,6 @@
 /**
  * Can the camera see a person's head? The floor's tall things, columns and plants, hide what stands
- * behind them, and a marker drawn for a hidden person (emblem, halo, name tag, speech bubble) is a
+ * behind them, and a marker drawn for a hidden person (name tag, speech bubble, progress bar) is a
  * sprite with no owner. Plan view plus a height: a column reaches the ceiling, a plant's foliage
  * stops at about 2.4 m, so a camera looking down from above it still sees the head. Glass and
  * furniture are see-through or low and are not counted. Pure; the camera rig uses the same test to

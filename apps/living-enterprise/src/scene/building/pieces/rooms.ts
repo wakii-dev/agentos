@@ -18,7 +18,10 @@ const BLACK = "#25272c";
 const STEEL = "#b9bec8";
 const OAK = "#e6d3b5";
 
-/** The glass meeting room: long walnut table on two slab legs, eight chairs, wall display, linear pendant, rug. */
+/**
+ * The glass meeting room: long walnut table on two slab legs, eight chairs, wall display, rug. No pendant (look-2: its lit bar
+ * crossed the wall display in the default view, and from any view above it, the floor presets'): the floor's strips light it.
+ */
 export function meetingRoom(b: Batch): void {
   const { x, z, w, d } = MEETING_ROOM;
   const p = pieceAt(b, x, z);
@@ -35,8 +38,6 @@ export function meetingRoom(b: Batch): void {
   p.box("wood", "#ffffff", [0, 0.74, 0], [5.6, 0.07, 1.3], 0.025);
   for (const sx of [-1, 1]) p.box("metal", "#1b2036", [sx * 2.2, 0.36, 0], [0.12, 0.72, 1.0], 0.01);
   for (let i = 0; i < 4; i++) for (const sz of [-1, 1]) chair(p.child([-2.1 + i * 1.4, 0, sz * 1.05], sz > 0 ? Math.PI : 0), FABRIC.warm);
-  p.box("glow", "#fff1dc", [0, 2.3, 0], [4.4, 0.035, 0.09], 0, [0, 0, 0], 1.7);
-  for (const sx of [-1, 1]) p.cyl("metal", STEEL, [sx * 1.9, 2.7, 0], 0.006, 0.006, 0.8, 6);
   p.box("metal", "#0d1020", [0, 1.85, -d / 2 + 0.12], [3.3, 1.9, 0.08]);
   p.box("screen", "#ffffff", [0, 1.85, -d / 2 + 0.165], [3.1, 1.72, 0.005], 0, [0, 0, 0], 1.25);
   p.box("wood", OAK, [0, 0.36, -d / 2 + 0.38], [4.2, 0.72, 0.46], 0.02);

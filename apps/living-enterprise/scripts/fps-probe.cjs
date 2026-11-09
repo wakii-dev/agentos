@@ -8,7 +8,7 @@
  *   node scripts/fps-probe.cjs --size 1440x900 --min-fps 45 --target-calls 250 [--split-target-calls 300]
  *        [--url http://127.0.0.1:5290] [--qualities smooth,auto,high] [--gate smooth,high]
  *        [--views default,tower-section,...] [--settle-ms 5000] [--measure-ms 6000]
- *        [--out test-results/fps-probe.json] [--captures <dir>] [--gpu-timers] [--headless] [--uncapped]
+ *        [--out test-results/fps-probe.json] [--captures <dir>] [--gpu-timers] [--headless] [--uncapped] [--dpr 1]
  *
  * Exit code 1 when any scenario of a gated quality runs under --min-fps (the hard gate). Gated by default:
  * Smooth ("Mu?t", the guaranteed profile on any machine, owner 2026-11-08) and High (R-30: high quality on
@@ -16,7 +16,9 @@
  * their target only print a warning and are written to the JSON (R-30: a target, not a gate). The JSON
  * records the machine (OS, CPU, GPU renderer, browser) so a number is never read without where it was
  * measured. `--gpu-timers` adds GPU milliseconds per render pass (EXT_disjoint_timer_query_webgl2); the
- * timer queries cost frame rate, so fps from such a run is not the gate's number.
+ * timer queries cost frame rate, so fps from such a run is not the gate's number. `--dpr` is the page's
+ * devicePixelRatio (Playwright's deviceScaleFactor; 1 by default, as on the Windows machine of the earlier
+ * gates): `--dpr 2` measures what a Retina screen asks of the GPU.
  *
  * Needs the DEV handles (store, renderer, scene counters): `npm run dev`, or a production build that keeps
  * them for measuring (React's production build, minified; see the R3-1 perf handoff). Executives see the
@@ -28,7 +30,7 @@ const os = require("os");
 const path = require("path");
 
 function args(argv) {
-  const o = { size: "1440x900", minFps: 45, targetCalls: 250, splitTargetCalls: 300, url: "http://127.0.0.1:5290", qualities: "smooth,auto,high", gate: "smooth,high", views: null, settleMs: 5000, measureMs: 6000, out: "test-results/fps-probe.json", captures: null, gpuTimers: false, headless: false, uncapped: false };
+  const o = { size: "1440x900", minFps: 45, targetCalls: 250, splitTargetCalls: 300, url: "http://127.0.0.1:5290", qualities: "smooth,auto,high", gate: "smooth,high", views: null, settleMs: 5000, measureMs: 6000, out: "test-results/fps-probe.json", captures: null, gpuTimers: false, headless: false, uncapped: false, dpr: 1 };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, "").replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     if (k === "gpuTimers" || k === "headless" || k === "uncapped") { o[k] = true; continue; }
@@ -91,6 +93,8 @@ async function measureInPage(ms) {
     fps: +(deltas.length / secs).toFixed(1), p50Ms: pct(0.5), p95Ms: pct(0.95), worstMs: Math.round(sorted[sorted.length - 1] || 0),
     calls: samples ? Math.round(calls / samples) : null, triangles: samples ? Math.round(tris / samples) : null,
     tier: el ? el.getAttribute("data-render-tier") : null, fx: window.__livingEnterpriseFx ? window.__livingEnterpriseFx.tier : null,
+    // Share of the screen's device pixels the scene is drawn with (per axis): 1 = native.
+    share: (() => { const c = window.__livingEnterpriseGL && window.__livingEnterpriseGL.domElement; return c ? +(c.width / (c.clientWidth * devicePixelRatio)).toFixed(3) : null; })(),
   };
 }
 
@@ -161,7 +165,7 @@ async function main() {
   // It measures what the machine can draw, not what a local 60 Hz screen shows; the JSON says which it was.
   const extra = o.uncapped ? ["--disable-gpu-vsync", "--disable-frame-rate-limit"] : [];
   const browser = await chromium.launch({ headless: o.headless, args: ["--use-gl=angle", `--use-angle=${angle}`, "--enable-gpu", "--ignore-gpu-blocklist", ...extra] });
-  const page = await browser.newPage({ viewport: { width: o.w, height: o.h } });
+  const page = await browser.newPage({ viewport: { width: o.w, height: o.h }, deviceScaleFactor: o.dpr });
   await page.goto(o.url);
   await page.waitForFunction(() => !!window.__livingEnterpriseStore && !!window.__livingEnterpriseGL, null, { timeout: 120000 });
   const renderer = await page.evaluate(() => { const c = window.__livingEnterpriseGL.getContext(); const e = c.getExtension("WEBGL_debug_renderer_info"); return e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : null; });
@@ -193,7 +197,7 @@ async function main() {
       if (row.calls !== null && row.calls > target) { row.overTarget = target; result.warnings.push(`${quality} ${sc.name}: ${row.calls} draw calls > target ${target}`); }
       if (o.gate.includes(quality) && row.fps < o.minFps) result.failures.push(`${quality} ${sc.name}: ${row.fps} fps < ${o.minFps}`);
       result.rows.push(row);
-      console.log(`${quality.padEnd(7)} ${sc.name.padEnd(16)} ${String(row.fps).padStart(5)} fps  p50 ${row.p50Ms} ms  p95 ${row.p95Ms} ms  worst ${row.worstMs} ms  switch ${switchWorstMs} ms  ${row.calls} calls  ${row.tier}/${row.fx}${timers ? `  gpu ${row.gpu.totalMs} ms` : ""}`);
+      console.log(`${quality.padEnd(7)} ${sc.name.padEnd(16)} ${String(row.fps).padStart(5)} fps  p50 ${row.p50Ms} ms  p95 ${row.p95Ms} ms  worst ${row.worstMs} ms  switch ${switchWorstMs} ms  ${row.calls} calls  ${row.tier}/${row.fx}  px ${row.share}${timers ? `  gpu ${row.gpu.totalMs} ms` : ""}`);
       if (sc.leave) await page.evaluate(`(${sc.leave})()`);
       else await page.evaluate(() => window.__livingEnterpriseStore.getState().setCameraPreset("executive-overview"));
       await sleep(1500);

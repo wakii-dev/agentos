@@ -5,7 +5,8 @@
  * says "Chưa đủ dữ liệu" and draws a flat dashed line: no interpolation.
  *
  * It sits in the free corner beside the rail, above the timeline when that shows. When the mission card (an approval, the
- * cost) takes the same corner, this card steps up above it instead of covering it.
+ * cost) takes the same corner, this card steps up above it instead of covering it. A secondary feature: off until the
+ * "Thêm" menu turns it on (`store.cards.pulse`).
  */
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/engine/store";
@@ -31,7 +32,8 @@ export function liftAbove(own: { left: number; top: number; right: number; botto
 }
 
 export function PulseHud() {
-  const ready = useStore((s) => s.intro === "done" && !s.presentation.active);
+  // A secondary feature (owner 2026-11-08): only once the "Thêm" menu has turned the HUD on.
+  const ready = useStore((s) => s.cards.pulse && s.intro === "done" && !s.presentation.active);
   const demo = useStore((s) => s.mode === "demo");
   const still = useStore((s) => s.reducedMotion);
   const timeline = useLayer("timeline");

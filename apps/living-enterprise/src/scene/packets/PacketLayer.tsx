@@ -1,6 +1,7 @@
 /**
  * Work packets as light (Stage 6B round 2): each handoff between digital colleagues is a small glowing
- * point in the sender's colour with a short fading trail, travelling the aisles (and the lift shaft
+ * point with a short fading trail, in the processing LED's blue (work on its way; never the sender's kind: the kind is
+ * told by the badge and the shoulder icon, owner design sheet 2026-11-08), travelling the aisles (and the lift shaft
  * between floors) from the sender's monitor to the receiver's, where it ends in a soft flash. What is
  * handed over is said by the sender's bubble (packets/speech.ts, through the name-tag layer), so the
  * floor carries no cards or badges. Reads `snapshot.links` inside useFrame through packets/timeline.ts,
@@ -8,15 +9,18 @@
  * (packetSlots.ts): at most one draw call per floor in full view, none for the others (floor
  * integrity: a shell or hidden floor shows no light, a dot between floors belongs to the storey it is
  * in). `lite` (low quality / degraded tier) shortens the trails and draws fewer ambient packets.
+ * A mission packet's head is never smaller on the screen than MIN_HEAD_PX, its trail scaled with it (final-fix review:
+ * the work passing between two colleagues was a 24 px dot, too small to notice from a two-shot); ambient traffic keeps
+ * its world size, so the background stays quiet.
  */
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { floorOf, FLOORS } from "@/engine/levels";
 import { useStore } from "@/engine/store";
-import type { WorkerKind } from "@/domain/types";
-import { KIND_HEX } from "@/ui/labels";
+import { LED_STATE_HEX } from "@/ui/labels";
 import { currentFloorView } from "../building/floorView";
+import { cameraPixel } from "../figureShaderLed";
 import { findPerson, isHuman } from "../people";
 import { sceneDebug } from "../sceneDebug";
 import { packetDebug } from "./debug";
@@ -26,26 +30,26 @@ import { routeStats } from "./route";
 import { blankPhase, packetPhase, packetsOf, travellingPacket } from "./timeline";
 import { packetShownAt, routeOf } from "./where";
 
-/** The head's hot core leans to white; the trail keeps the sender's colour. */
+/** The head's hot core leans to white; the trail keeps the packet's colour. */
 const CORE_WHITE = 0.35;
 const FLASH_WHITE = 0.25;
 
-type Tint = Record<DotKind, THREE.Color>;
-const TINT: Record<WorkerKind, Tint> = Object.fromEntries(
-  (Object.keys(KIND_HEX) as WorkerKind[]).map((k) => {
-    const c = new THREE.Color(KIND_HEX[k]);
-    const white = new THREE.Color("#ffffff");
-    return [k, { head: c.clone().lerp(white, CORE_WHITE), tail: c.clone(), flash: c.clone().lerp(white, FLASH_WHITE) }];
-  }),
-) as Record<WorkerKind, Tint>;
+const PACKET = new THREE.Color(LED_STATE_HEX.WORKING.hex);
+const WHITE = new THREE.Color("#ffffff");
+const TINT: Record<DotKind, THREE.Color> = { head: PACKET.clone().lerp(WHITE, CORE_WHITE), tail: PACKET.clone(), flash: PACKET.clone().lerp(WHITE, FLASH_WHITE) };
+/** A mission head's glow is at least this many screen (CSS) px across, whatever the distance. */
+export const MIN_HEAD_PX = 46;
+
+const _at = new THREE.Vector3();
 
 export function PacketLayer({ lite }: { lite: boolean }) {
   const lights = useMemo(() => createPacketLights(), []);
   useEffect(() => () => disposePacketLights(lights), [lights]);
   const scratch = useMemo(() => ({ phase: blankPhase() }), []);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, size: stage, viewport }) => {
     const s = useStore.getState();
+    const px = cameraPixel(camera, stage.height * viewport.dpr);
     const view = currentFloorView();
     const packets = packetsOf(s, lite);
     const { phase } = scratch;
@@ -59,12 +63,17 @@ export function PacketLayer({ lite }: { lite: boolean }) {
       const sender = findPerson(s, p.link.from);
       if (!route || !sender || isHuman(sender)) continue;
       packetPhase(p.local, s.reducedMotion, phase);
-      const tint = TINT[sender.kind];
       let head = false;
+      // The head comes first (glow.packetDots): its growth to MIN_HEAD_PX is the trail's too.
+      let grow = 1;
       packetDots(route, phase, { ambient: p.ambient, lite, reducedMotion: s.reducedMotion }, (x, y, z, size, gain, kind) => {
         // Only over a floor drawn in full, on that floor's mesh: never on a shell floor or a hidden one.
         if (!packetShownAt(view, y, z)) return;
-        addDot(lights, floorOf(y), x, y, z, size, tint[kind], gain, camera.quaternion);
+        if (kind === "head" && !p.ambient && size > 0) {
+          const mppCss = (px.pxPerDepth * camera.position.distanceTo(_at.set(x, y, z)) + px.pxFlat) * viewport.dpr;
+          grow = Math.max(1, (MIN_HEAD_PX * mppCss) / size);
+        }
+        addDot(lights, floorOf(y), x, y, z, kind === "flash" ? size : size * grow, TINT[kind], gain, camera.quaternion);
         if (kind === "head") {
           head = true;
           if (dev) { packetDebug.positions.push([x, y, z]); packetDebug.keys.push(p.key); }

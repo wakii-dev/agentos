@@ -15,16 +15,13 @@ import type { Department, Mission } from "@/domain/types";
 import type { Message } from "@/i18n";
 import { DEFAULT_SPEED, selectMission, type AppState } from "@/engine/store";
 import { bestRoute, EXIT_SPOTS, floorObstacles, floorOfSeat, freeSpots, fromSeat, LAST_RESORT_SPOTS, routePoint, SIGN_OFF_POINT, sliceRoute, VISIT_SPOTS, type P2, type Route, type Seated, type Way } from "./floorplan";
-import { STAND_S, TALK_S, CALL_S, LISTEN_LEAD_S, HAND_S, overlaps, poseAt, type WorkerPose, type Leg, type Encounter, type ApprovalSpan, type ApprovalVisit, type ApproverSpan, type Failure, type Schedule } from "./encounterPose";
+import { STAND_S, TALK_S, CALL_S, LISTEN_LEAD_S, HAND_S, overlaps, paceOf, poseAt, type WorkerPose, type Leg, type Encounter, type ApprovalSpan, type ApprovalVisit, type ApproverSpan, type Failure, type Schedule } from "./encounterPose";
 import { peopleOf } from "./people";
 import { staysAtStation } from "./automation/station";
+import { lifePoseNow } from "./officeLife";
 
 export * from "./encounterPose";
 
-const WALK_M_PER_S = 1.35;
-/** AI workers move a little quicker and smoother than people (KINDS); still a walking pace. */
-const AI_WALK_M_PER_S = 1.6;
-const paceOf = (p: object): number => ("kind" in p && p.kind === "ai" ? AI_WALK_M_PER_S : WALK_M_PER_S);
 const BRIEF_S = 2.5;
 /** The approver needs a moment to read before the decision can land while the document is present. */
 const MIN_REVIEW_S = 1.5;
@@ -136,8 +133,8 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     const decided = mission.events.find((x) => x.type === "approval.decided" && x.stepId === e.stepId);
     if (!w || !decided || w.baseState === "OFFLINE") return;
     const approver = e.approverId ? byId.get(e.approverId) : undefined;
-    // A station asks from where it stands (KINDS): the page reaches the approver as a packet, no call,
-    // and the station waits at its desk with its ring in the waiting colour (AutomationStations).
+    // An automation worker asks from its chair (it never leaves it, automation/station.ts): the page reaches the approver
+    // as a packet, no call, and it waits seated at its desk, its LEDs in the waiting colour (figureShaderLed.ts).
     const station = staysAtStation(w);
     if (approver && approver.baseState !== "OFFLINE") {
       const tSigned = decided.t + SIGN_S * rate;
@@ -163,7 +160,7 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
     }
     // Too far to walk there: waits beside the desk with the page. Not while hosting a visitor or on a
     // call that is already booked: the wait starts when those are over (or does not happen at all).
-    // A station does not get up to wait.
+    // An automation worker stays in its chair to wait.
     if (station) return;
     const busyUntil = (engaged.get(w.id) ?? []).filter(([x, y]) => overlaps(e.t, decided.t + standMs, x, y)).reduce((t, [, y]) => Math.max(t, y), e.t);
     // A wait too short to get up for is not staged.
@@ -182,7 +179,7 @@ export function computeEncounters(mission: Mission, workers: Seated[], departmen
       encounters.push({ ...base, kind: "brief", t1: ev.t + BRIEF_S * rate });
       return;
     }
-    // A station never leaves its desk, nor is it visited or called (KINDS): the work moves as a packet
+    // An automation worker never leaves its chair, nor is it visited or called: the work moves as a packet
     // the moment it is handed over, and whoever is at the other end turns to it.
     if (staysAtStation(from) || staysAtStation(to)) {
       deskToDesk(base, ev.t, "packet");
@@ -302,9 +299,12 @@ export function scheduleOf(s: AppState): Schedule | null {
   return schedule;
 }
 
-/** The pose right now. Reads only (mission, tMs, reducedMotion) from the store. */
+/**
+ * The pose right now. Reads only (mission, tMs, reducedMotion) from the store. Free staff the mission does not need may be
+ * away on office life (scene/officeLife, Demo only), which never touches anyone the schedule moves.
+ */
 export function poseNow(s: AppState, workerId: string): WorkerPose | null {
   const schedule = scheduleOf(s);
   if (!schedule || !schedule.seats.has(workerId)) return null;
-  return poseAt(schedule, workerId, s.tMs, s.reducedMotion);
+  return lifePoseNow(s, schedule, workerId) ?? poseAt(schedule, workerId, s.tMs, s.reducedMotion);
 }

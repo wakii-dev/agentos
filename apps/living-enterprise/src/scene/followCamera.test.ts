@@ -9,11 +9,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { useStore } from "@/engine/store";
+import { floorY } from "@/engine/levels";
 import { BOTTOM_INSET, MARGIN, PANEL_W, PODS_BAND_H, RAIL_W, TOP_BAND_BOTTOM, WALK_DOCK_H } from "@/ui/shell/layout";
-import { workerAnchor, type Pose } from "./anchors";
-import { obstaclesOn, PANEL_SHIFT, stageLens } from "./cameraShots";
+import { DW_MID_M, workerAnchor, type Pose } from "./anchors";
+import { closeupOf, columnAcross, obstaclesOn, PANEL_SHIFT, stageLens } from "./cameraShots";
 import { packetAim, type PacketWas } from "./CameraRigPacket";
-import { floorIndexOf, followShot, handoffShot } from "./followCamera";
+import { floorIndexOf, followShot, foregroundClear, handoffShot } from "./followCamera";
 import { liveAnchor } from "./liveAnchor";
 import { findPerson } from "./people";
 import { travellingPacket } from "./packets/timeline";
@@ -126,18 +127,20 @@ describe("the follow two-shot frames both ends inside the safe area", () => {
 });
 
 // KINDS (2026-11-08): an automation worker is a station and never gets up, so a handoff from or to one is
-// a packet between two seated ends. The two-shot then holds only the two heads, and the packet's aisle route
-// swung out of the frame (e2e scene.spec "work packets…": the card at x = 1.004 of the frame). The shot
-// keeps the route too: the travelling packet is drawn inside the frame at every moment of its flight.
-describe("a station's packet stays in the frame", () => {
-  const stationEnds = handoffs().filter((h) => [h.from, h.to].some((id) => { const p = findPerson(store(), id); return !!p && "kind" in p && p.kind === "automation"; }));
+// a packet between two seated ends. The two-shot then held only the two heads, and the packet's aisle route
+// swung out of the frame (e2e scene.spec "work packets…": the card at NDC x 1.004). The shot keeps the route
+// too, for every handoff: the travelling packet is drawn inside the frame at every moment of its flight.
+describe("the travelling packet stays in the frame", () => {
+  const all = handoffs();
+  const isStation = (id: string) => { const p = findPerson(store(), id); return !!p && "kind" in p && p.kind === "automation"; };
 
-  it("from the moment it leaves until it docks, through the rig's lean towards it", () => {
+  it("from the moment it leaves until it docks, through the rig's lean towards it, stations included", () => {
     const lens = stageLens(W, H, false);
     const bad: string[] = [];
     let checked = 0;
+    let stations = 0;
     const where = { x: 0, y: 0, z: 0 };
-    for (const h of stationEnds) {
+    for (const h of all) {
       store().selectMission(h.mission);
       store().startMission(h.mission);
       store().pause();
@@ -154,6 +157,7 @@ describe("a station's packet stays in the frame", () => {
         store().seek(from);
         if (travellingPacket(store())?.link.from !== h.from) continue;
         checked++;
+        if (isStation(h.from) || isStation(h.to)) stations++;
         const shot = followShot(store(), key, 0, lens)!;
         const was: { current: PacketWas | null } = { current: null };
         const aim: Pose = { position: [0, 0, 0], target: [0, 0, 0] };
@@ -168,8 +172,176 @@ describe("a station's packet stays in the frame", () => {
         }
       }
     }
-    console.log(`station packets checked: ${checked} shots over ${stationEnds.length} handoffs`);
-    expect(checked).toBeGreaterThan(0);
+    console.log(`packets checked: ${checked} shots over ${all.length} handoffs, ${stations} with a station at one end`);
+    expect(checked).toBeGreaterThan(all.length);
+    expect(stations).toBeGreaterThan(0);
     expect(bad).toEqual([]);
   });
 });
+
+// intro-2 review: the result frame of the intro had a counter 1–3 m from the lens over a third of the bottom of the
+// picture. The two-shot now refuses a spot with anything low that close in the lower third: put a counter across the
+// view 2.7 m in front of each same-floor handoff's shot, and the shot moves to a spot whose foreground is clear,
+// checked on the counter's top with a real THREE camera.
+describe("the two-shot keeps a clear foreground", () => {
+  const all = handoffs();
+  const COUNTER = { hx: 1.75, hz: 0.28, top: 1.05 };
+
+  it("moves off a spot with a counter close in the lower third of the picture", () => {
+    const lens = stageLens(W, H, false);
+    const bad: string[] = [];
+    let moved = 0;
+    for (const h of all) {
+      const a = findPerson(store(), h.from)!;
+      const b = findPerson(store(), h.to)!;
+      const f = floorIndexOf(a);
+      const base = floorY(f);
+      const boxes = obstaclesOn(store(), f);
+      const seats: [number, number][] = [a, b].map((p) => [p.workstation.position[0], p.workstation.position[2]]);
+      const shot = handoffShot(a, b, boxes, lens);
+      const fx = shot.target[0] - shot.position[0];
+      const fz = shot.target[2] - shot.position[2];
+      const l = Math.hypot(fx, fz) || 1;
+      const counter = { x: shot.position[0] + (fx / l) * 2.7, z: shot.position[2] + (fz / l) * 2.7, hx: COUNTER.hx, hz: COUNTER.hz, yaw: Math.atan2(fx, fz) };
+      const withCounter = [...boxes, counter];
+      // The injection really clutters the old spot (else this case proves nothing).
+      if (foregroundClear(shot, withCounter, lens, seats, base)) continue;
+      moved++;
+      const next = handoffShot(a, b, withCounter, lens);
+      const c = Math.cos(counter.yaw);
+      const s = Math.sin(counter.yaw);
+      for (const u of [-1, -0.5, 0, 0.5, 1]) for (const v of [-1, 0, 1]) {
+        const p = [counter.x + u * counter.hx * c + v * counter.hz * s, base + COUNTER.top, counter.z - u * counter.hx * s + v * counter.hz * c];
+        if (Math.hypot(p[0] - next.position[0], p[2] - next.position[2]) > 3) continue;
+        const [x, y] = screen(next, p);
+        if (x >= 0 && x <= W && y >= (H * 2) / 3 && y <= H) bad.push(`${h.mission} ${h.from}>${h.to}: counter at ${x.toFixed(0)},${y.toFixed(0)}`);
+      }
+    }
+    expect(moved).toBeGreaterThan(all.length / 3);
+    expect(bad).toEqual([]);
+  });
+});
+
+// final-look (owner 2026-11-09: no higher-quality model for now; the cameras keep from dwelling on faces): a shot that stays
+// on a digital worker (the close-up preset, the mobilising sweep, the follow camera's beat on one worker at work, and the
+// tour, which uses the same shots) stands at mid distance, never a face close-up. Every digital worker of the roster, at
+// rest and at a moment of every mission they work in.
+describe("a camera that dwells on a digital worker stays at mid distance", () => {
+  it("closeupOf, the mobilising beat and the follow camera's worker beat stand at least DW_MID_M from the head", () => {
+    const lens = stageLens(W, H, false);
+    const bad: string[] = [];
+    let checked = 0;
+    // At rest every digital worker; then each mission's step owners at their step, when the camera is on them.
+    const moments: [string, number, string[] | null][] = [["", 0, null], ...store().missions.flatMap((m) => m.steps.map((x): [string, number, string[]] => [m.id, m.events.find((e) => e.type === "step.started" && e.stepId === x.id)?.t ?? 0, [x.workerId]]))];
+    for (const [mission, t, ids] of moments) {
+      if (mission) { store().startMission(mission); store().pause(); store().seek(t + 1500); useStore.setState({ intro: "done" }); }
+      for (const w of store().workers.filter((x) => !ids || ids.includes(x.id))) {
+        const head = liveAnchor(store(), w).head;
+        const shots: [string, Pose | null][] = [["closeup", closeupOf(w, store())], ["mobilize", followShot(store(), `mobilize|${w.id}`, 0, lens)], ["worker", followShot(store(), `worker|${w.id}`, 0, lens)]];
+        for (const [name, shot] of shots) {
+          if (!shot) continue;
+          checked++;
+          const d = Math.hypot(shot.position[0] - head[0], shot.position[1] - head[1], shot.position[2] - head[2]);
+          if (d < DW_MID_M - 0.05) bad.push(`${mission || "rest"} ${name} ${w.id}: ${d.toFixed(2)} m`);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(store().workers.length * 3);
+    expect(bad.slice(0, 12)).toEqual([]);
+  }, 30_000);
+});
+
+// final-fix review (intro 04): a pillar centre frame between the two people of a handoff, the work passing behind it and a
+// progress bar drawn on it. The two-shot now prefers a spot with no column across the action (cameraShots.columnAcross).
+describe("the two-shot keeps the columns out of the action", () => {
+  const lens = stageLens(W, H, false);
+  const across = (shot: Pose, a: ReturnType<typeof findPerson>, b: ReturnType<typeof findPerson>) =>
+    columnAcross(lens, shot, [workerAnchor(a!).head, workerAnchor(b!).head], floorY(floorIndexOf(a!)));
+
+  it("says a column stands across when it is in front, between the two on the screen; not beside them, nor behind them", () => {
+    // Columns stand at x ±10 (floorplan COLUMN_XY). A camera at z 12 looking down -z at two heads either side of x 10, z 0.
+    const pose: Pose = { position: [10, 2.5, 12], target: [10, 1.2, 0] };
+    expect(columnAcross(lens, pose, [[8, 1.3, -2], [12, 1.3, -2]], 0)).toBe(true);
+    // Both heads well to one side of the column: it does not stand between them.
+    expect(columnAcross(lens, pose, [[13, 1.3, 8], [15, 1.3, 8]], 0)).toBe(false);
+    // The heads nearer than the column (it stands behind them).
+    expect(columnAcross(lens, { position: [10, 2.5, 12], target: [10, 1.2, 8] }, [[8, 1.3, 9], [12, 1.3, 9]], 0)).toBe(false);
+  });
+
+  it("of the demo's same-floor handoffs, few keep a column across: the tour's and the follow camera's own picks", () => {
+    const all = handoffs();
+    let follow = 0;
+    let tour = 0;
+    for (const h of all) {
+      const a = findPerson(store(), h.from);
+      const b = findPerson(store(), h.to);
+      const boxes = obstaclesOn(store(), floorIndexOf(a!));
+      if (across(handoffShot(a!, b!, boxes, lens), a, b)) follow++;
+      if (across(handoffShot(a!, b!, boxes, lens, undefined, false), a, b)) tour++;
+    }
+    // Measured before the rule: 13 of the 32 in both. A long line across the floor has no spot without one.
+    expect(all.length).toBeGreaterThan(20);
+    expect(follow).toBeLessThanOrEqual(9);
+    expect(tour).toBeLessThanOrEqual(8);
+  });
+});
+
+// final-fix review (look/follow, the long handoff): two bystanders cut by the bottom edge, the "Giao việc" pill on one.
+describe("a long handoff's follow shot cuts nobody at the bottom edge", () => {
+  it("leaves no one else's head within 7 m in the lower 30 % of the frame, for every long same-floor handoff", () => {
+    const lens = stageLens(W, H, false);
+    const bad: string[] = [];
+    let long = 0;
+    for (const m of store().missions) for (const e of m.events) {
+      if (e.type !== "handoff") continue;
+      const a = findPerson(store(), e.from);
+      const b = findPerson(store(), e.to);
+      if (!a || !b || floorIndexOf(a) !== floorIndexOf(b)) continue;
+      const ha = workerAnchor(a).head;
+      const hb = workerAnchor(b).head;
+      if (Math.hypot(ha[0] - hb[0], ha[2] - hb[2]) <= 9) continue;
+      long++;
+      const s = { ...store(), missionId: m.id, tMs: e.t + 500 };
+      const shot = handoffShot(a, b, obstaclesOn(s, floorIndexOf(a)), lens, s);
+      for (const p of [...s.workers, ...s.humans]) {
+        if (p.id === a.id || p.id === b.id || floorIndexOf(p) !== floorIndexOf(a)) continue;
+        const h = workerAnchor(p).head;
+        if (Math.hypot(h[0] - shot.position[0], h[2] - shot.position[2]) > 7) continue;
+        const [x, y] = screen(shot, h);
+        if (x >= 0 && x <= W && y >= H * 0.7 && y <= H * 1.05) bad.push(`${m.id} ${e.from}>${e.to}: ${p.id} at ${x.toFixed(0)},${y.toFixed(0)}`);
+      }
+    }
+    expect(long).toBeGreaterThan(5);
+    expect(bad).toEqual([]);
+  });
+
+  // final-fix review (follow view): "no focal person", the largest figure a bystander. Fewer bystanders on screen stand
+  // nearer the lens than the receiver (the beat's subject) than they did before the focus rule (pairShot FOCUS_*).
+  it("keeps the receiver the nearest figure on screen as far as it can: few bystanders stand nearer the lens", () => {
+    const lens = stageLens(W, H, false);
+    let nearer = 0;
+    for (const m of store().missions) for (const e of m.events) {
+      if (e.type !== "handoff") continue;
+      const a = findPerson(store(), e.from);
+      const b = findPerson(store(), e.to);
+      if (!a || !b || floorIndexOf(a) !== floorIndexOf(b)) continue;
+      const ha = workerAnchor(a).head;
+      const hb = workerAnchor(b).head;
+      if (Math.hypot(ha[0] - hb[0], ha[2] - hb[2]) <= 9) continue;
+      const s = { ...store(), missionId: m.id, tMs: e.t + 500 };
+      const shot = handoffShot(a, b, obstaclesOn(s, floorIndexOf(a)), lens, s);
+      const subjectM = Math.hypot(hb[0] - shot.position[0], hb[2] - shot.position[2]);
+      for (const p of [...s.workers, ...s.humans]) {
+        if (p.id === a.id || p.id === b.id || floorIndexOf(p) !== floorIndexOf(a)) continue;
+        const h = workerAnchor(p).head;
+        if (Math.hypot(h[0] - shot.position[0], h[2] - shot.position[2]) >= subjectM - 0.4) continue;
+        const [x, y] = screen(shot, h);
+        if (x >= 0 && x <= W && y >= 0 && y <= H) nearer++;
+      }
+    }
+    expect(nearer).toBeLessThanOrEqual(FOCUS_TEST_MAX);
+  });
+});
+
+/** Bystanders nearer than the receiver, summed over every long handoff: 44 with the focus rule, 76 without (final-fix). */
+const FOCUS_TEST_MAX = 50;

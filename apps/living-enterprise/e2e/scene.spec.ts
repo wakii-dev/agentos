@@ -5,196 +5,32 @@
  * Reads the DEV hooks `window.__livingEnterpriseStore` and `window.__le_scene` (src/scene/sceneDebug.ts).
  * Captures go to test-results/scene/ (gitignored) and are listed in the Stage 4 scene handoff.
  */
-import { expect, test, type Page } from "@playwright/test";
-import { copyFileSync, mkdirSync } from "node:fs";
-import { resolve } from "node:path";
-import type * as THREE from "three";
-import type { SceneDebug } from "../src/scene/sceneDebug";
-
-const OUT = "test-results/scene";
-/** Playwright empties test-results at the start of EVERY run, other runs' included: keep a copy outside it (repo tmp/, gitignored). Round 3 captures. */
-const KEEP = resolve(process.cwd(), "../../tmp/le-hero-r3b/scene-lane");
-
-async function capture(page: Page, name: string): Promise<void> {
-  mkdirSync(OUT, { recursive: true });
-  mkdirSync(KEEP, { recursive: true });
-  const file = `${OUT}/${name}.png`;
-  await page.screenshot({ path: file });
-  copyFileSync(file, `${KEEP}/${name}.png`);
-}
-
-function collectErrors(page: Page): string[] {
-  const errors: string[] = [];
-  page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(`console: ${m.text()}`); });
-  return errors;
-}
-
-/** Past the intro, through the store (SwiftShader can block the main thread for the whole intro). The attract loop is off unless asked for. */
-async function enter(page: Page, opts: { attract?: boolean } = {}): Promise<void> {
-  await page.goto("/office");
-  await page.waitForFunction(() => !!window.__livingEnterpriseStore && !!document.querySelector('[data-testid="stage"]'), null, { timeout: 60_000 });
-  await expect.poll(() => page.evaluate((attract) => {
-    const s = window.__livingEnterpriseStore!.getState();
-    if (s.intro !== "done") s.setIntro("done");
-    if (!attract) s.setAutoPilot(false);
-    return window.__livingEnterpriseStore!.getState().intro;
-  }, !!opts.attract), { timeout: 30_000 }).toBe("done");
-  await expect(page.getByTestId("intro-title-card")).toBeHidden({ timeout: 60_000 });
-  await page.waitForFunction(() => !!window.__le_scene?.ready, null, { timeout: 60_000 });
-}
-
-const scene = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify(window.__le_scene)) as SceneDebug);
-
-/** Where a person sits, from the store. */
-async function seatOf(page: Page, id: string): Promise<[number, number, number]> {
-  return page.evaluate((who) => {
-    const s = window.__livingEnterpriseStore!.getState();
-    const p = [...s.workers, ...s.humans].find((x) => x.id === who);
-    if (!p) throw new Error(`no person ${who}`);
-    return p.workstation.position;
-  }, id);
-}
-
-const dist2 = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0] - b[0], a[2] - b[2]);
-
-/** Mean luminance (0..255) of the centre of the stage, measured on a real capture decoded in the page. */
-async function centreBrightness(page: Page): Promise<number> {
-  const vp = page.viewportSize()!;
-  const size = 320;
-  const png = await page.screenshot({ clip: { x: vp.width / 2 - size / 2, y: vp.height / 2 - size / 2, width: size, height: size } });
-  return page.evaluate(async (b64) => {
-    const img = new Image();
-    img.src = `data:image/png;base64,${b64}`;
-    await img.decode();
-    const c = document.createElement("canvas");
-    c.width = img.width;
-    c.height = img.height;
-    const ctx = c.getContext("2d")!;
-    ctx.drawImage(img, 0, 0);
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let sum = 0;
-    for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-    return sum / (d.length / 4);
-  }, png.toString("base64"));
-}
-
-interface HeroTimes { id: string; durationMs: number; handoff: { t: number; from: string; to: string }; approval: { t: number; stepId: string; approver?: string } }
-
-/** The hero mission's moments, read from the script at runtime: a digital worker's handoff and the approval gate. */
-async function heroTimes(page: Page): Promise<HeroTimes> {
-  return page.evaluate(() => {
-    const s = window.__livingEnterpriseStore!.getState();
-    const m = s.missions[0];
-    const people = new Set(s.humans.map((h) => h.id));
-    const handoff = m.events.find((e) => e.type === "handoff" && !people.has(e.from));
-    const approval = m.events.find((e) => e.type === "approval.requested");
-    if (!handoff || handoff.type !== "handoff" || !approval || approval.type !== "approval.requested") throw new Error("the hero mission has no handoff or no approval");
-    return { id: m.id, durationMs: m.durationMs, handoff: { t: handoff.t, from: handoff.from, to: handoff.to }, approval: { t: approval.t, stepId: approval.stepId, approver: approval.approverId } };
-  });
-}
-
-async function seekTo(page: Page, tMs: number): Promise<void> {
-  await page.evaluate((t) => window.__livingEnterpriseStore!.getState().seek(t), tMs);
-}
-
-/** Where the rendered camera is now, and the frame count. Not `__le_scene.position`: that is CameraControls' goal (getPosition's end value), already at the preset while the camera is still flying there. */
-const liveCamera = (page: Page) => page.evaluate(() => ({ frame: window.__le_scene!.frame, position: window.__livingEnterpriseCamera!.position.toArray() }));
-
-/** Wait until the camera has stopped moving: two reads at least three rendered frames apart within 2 cm (SwiftShader can take over a second per frame, so wall-clock alone proves nothing). */
-async function settled(page: Page): Promise<void> {
-  await expect.poll(async () => {
-    const a = await liveCamera(page);
-    await expect.poll(() => scene(page).then((d) => d.frame), { timeout: 20_000, intervals: [100] }).toBeGreaterThanOrEqual(a.frame + 3);
-    const b = await liveCamera(page);
-    return Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1], a.position[2] - b.position[2]);
-  }, { timeout: 40_000, intervals: [200] }).toBeLessThan(0.02);
-}
-
-/** The follow marker on the floor: shown, and where. */
-async function followMarker(page: Page): Promise<{ visible: boolean; x: number; z: number }> {
-  return page.evaluate(() => {
-    const g = window.__livingEnterpriseScene!.getObjectByName("follow-marker");
-    if (!g) throw new Error("no follow marker in the scene");
-    return { visible: g.visible, x: g.position.x, z: g.position.z };
-  });
-}
-
-/** Normalised device coordinates of a world point for the live camera; |x|,|y| ≤ 1 means on screen. */
-async function ndc(page: Page, points: [number, number, number][]): Promise<[number, number, number][]> {
-  return page.evaluate((pts) => {
-    const camera = window.__livingEnterpriseCamera!;
-    camera.updateMatrixWorld();
-    const v = camera.position.clone();
-    return pts.map(([x, y, z]) => { v.set(x, y, z).project(camera); return [v.x, v.y, v.z] as [number, number, number]; });
-  }, points);
-}
-
-/** App constants the assertions are tied to, read at runtime from the dev server's own modules (never copied here). */
-interface AppConstants { overview: [number, number, number]; podReachM: number; minFigurePx: number; maxFigurePx: number; sectionMinFigurePx: number; heroPods: string[]; defaultFloor: number }
-async function appConstants(page: Page): Promise<AppConstants> {
-  return page.evaluate(async () => {
-    const load = (path: string) => import(/* @vite-ignore */ path) as Promise<Record<string, unknown>>;
-    const presets = await load("/src/engine/presets.ts");
-    const pods = await load("/src/demo/pods.ts");
-    const pose = (presets.PRESET_POSE as Record<string, { position: [number, number, number] }>)["executive-overview"];
-    return {
-      overview: pose.position, podReachM: pods.POD_REACH_M as number, minFigurePx: presets.DEFAULT_FRAME_MIN_FIGURE_PX as number, maxFigurePx: presets.DEFAULT_FRAME_MAX_FIGURE_PX as number,
-      sectionMinFigurePx: presets.SECTION_MIN_FIGURE_PX as number, heroPods: [...(presets.HERO_PODS as string[])],
-      defaultFloor: (presets.PRESET_FLOOR as Record<string, number>)["executive-overview"],
-    };
-  });
-}
-
-/**
- * Every pod's rug centre in WORLD space, with its floor (Stage 6B: each pod's marker group stands on its
- * floor, so a rug's local position is relative to that floor; src/scene/PodMarkers.tsx).
- */
-async function rugsOf(page: Page): Promise<{ id: string; floor: number; at: [number, number, number]; corners: [number, number, number][] }[]> {
-  return page.evaluate(() => (window.__livingEnterpriseScene!.getObjectByName("pods")?.children ?? []).map((g) => {
-    const rug = g.children[0];
-    const v = rug.getWorldPosition(rug.position.clone());
-    const { w = 0, d = 0 } = rug.userData as { w?: number; d?: number };
-    const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => [v.x + sx * w / 2, v.y, v.z + sz * d / 2] as [number, number, number]);
-    return { id: g.name.replace(/^pod-/, ""), floor: Number(g.userData.floor), at: [v.x, v.y, v.z] as [number, number, number], corners };
-  }));
-}
-
-/** Pods with no part of their rug (centre or a corner) on screen: they cannot be told apart from the default view. */
-async function rugsOffScreen(page: Page, rugs: { id: string; at: [number, number, number]; corners: [number, number, number][] }[]): Promise<string[]> {
-  const off: string[] = [];
-  for (const r of rugs) {
-    const seen = await ndc(page, [r.at, ...r.corners]);
-    if (!seen.some(([x, y, z]) => Math.abs(x) < 1 && Math.abs(y) < 1 && z < 1)) off.push(r.id);
-  }
-  return off;
-}
-/** One pod per person on the floor (src/scene/defaultFrame.test.ts): the count comes from the store. */
-// One pod per person who leads a team: the front desk at reception (R-22) leads nobody and has no pod.
-const podCount = (page: Page) => page.evaluate(() => { const s = window.__livingEnterpriseStore!.getState(); return s.humans.filter((h) => s.workers.some((w) => w.supervisorId === h.id)).length; });
-
-/** The work packets as the scene draws them (src/scene/packets/debug.ts, hung on `window.__le_scene.packets`). */
-interface Packets { count: number; mission: number; ambient: number; positions: [number, number, number][]; keys: string[]; route: [number, number][] | null; routeKey: string | null; head: number | null }
-const packets = (page: Page) => page.evaluate(() => JSON.parse(JSON.stringify((window.__le_scene as unknown as { packets: unknown }).packets)) as Packets);
-
-/** Distance from a plan point to a polyline, and how far along it (metres) the nearest point is. */
-function onRoute(route: [number, number][], x: number, z: number): { off: number; along: number } {
-  let best = { off: Infinity, along: 0 };
-  let run = 0;
-  for (let i = 1; i < route.length; i++) {
-    const [ax, az] = route[i - 1];
-    const [bx, bz] = route[i];
-    const len = Math.hypot(bx - ax, bz - az) || 1e-9;
-    const k = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (len * len)));
-    const off = Math.hypot(ax + (bx - ax) * k - x, az + (bz - az) * k - z);
-    if (off < best.off) best = { off, along: run + k * len };
-    run += len;
-  }
-  return best;
-}
-
-/** Mission (non-ambient) links live in the snapshot right now. */
-const missionLinks = (page: Page) => page.evaluate(() => window.__livingEnterpriseStore!.getState().snapshot.links.filter((l) => !l.ambient).length);
+import { expect, test } from "@playwright/test";
+import {
+  capture,
+  collectErrors,
+  enter,
+  scene,
+  seatOf,
+  dist2,
+  centreBrightness,
+  heroTimes,
+  seekTo,
+  settled,
+  followMarker,
+  floorMarks,
+  barsNow,
+  ndc,
+  appConstants,
+  rugsOf,
+  rugsOffScreen,
+  podCount,
+  packets,
+  onRoute,
+  missionLinks,
+  podsOnDefaultFloor,
+  framesLater,
+} from "./helpers/scene";
 
 test.describe("visible coordination", () => {
   test.setTimeout(300_000);
@@ -228,7 +64,7 @@ test.describe("visible coordination", () => {
     const atHandoff = await scene(page);
     expect(atHandoff.hidden).not.toContain(hero.handoff.from);
     expect(atHandoff.hidden).not.toContain(hero.handoff.to);
-    // The beat has a subject: the receiver carries the follow marker and the bright tag.
+    // The beat has a subject: the receiver stands in the follow pool and carries the bright tag.
     expect(atHandoff.subject).toBe(hero.handoff.to);
     await expect(page.getByTestId(`nameplate-${hero.handoff.to}`)).toHaveAttribute("data-follow", "true");
     const marker = await followMarker(page);
@@ -328,23 +164,6 @@ test.describe("visible coordination", () => {
   });
 });
 
-/**
- * Leads of the pods on the floor the default camera stands on (Stage 6B premise, coordinator-approved: the
- * default view is the owner's one-floor, eye-level hero view; the pods of the other floors are under its
- * slab and their banners hidden; all of them show in the tower-in-section preset). Read from the app.
- */
-async function podsOnDefaultFloor(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
-    const load = (path: string) => import(/* @vite-ignore */ path) as Promise<Record<string, unknown>>;
-    const presets = await load("/src/engine/presets.ts");
-    const levels = await load("/src/engine/levels.ts");
-    const floor = (presets.PRESET_FLOOR as Record<string, number>)["executive-overview"];
-    const floorOf = levels.floorOf as (y: number) => number;
-    const s = window.__livingEnterpriseStore!.getState();
-    return s.humans.filter((h) => s.workers.some((w) => w.supervisorId === h.id) && floorOf(h.workstation.position[1] ?? 0) === floor).map((h) => h.id);
-  });
-}
-
 test.describe("team pods", () => {
   test.setTimeout(240_000);
 
@@ -379,10 +198,15 @@ test.describe("team pods", () => {
     const vp = page.viewportSize()!;
     const onShow = await podsOnDefaultFloor(page);
     expect(onShow.length).toBeGreaterThan(0);
+    // final-look (the default camera frames one hero group at the reference's size, defaultFrame.test.ts): the hero and
+    // backdrop pods' banners must show; the floor's other pods, at the frame's edges, show theirs when they fit.
+    const { heroPods: mustShow, backdropPods } = await appConstants(page);
+    const must = new Set([...mustShow, ...backdropPods]);
     const boxes: { x: number; y: number; width: number; height: number }[] = [];
     for (const id of onShow) {
       const b = page.getByTestId(`pod-banner-${id}`);
-      await expect(b).toBeVisible({ timeout: 30_000 });
+      if (must.has(id)) await expect(b).toBeVisible({ timeout: 30_000 });
+      else if (!(await b.isVisible())) continue;
       const box = await b.boundingBox();
       expect(box, `banner ${id} has a box`).not.toBeNull();
       expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -494,8 +318,8 @@ test.describe("how work changes hands", () => {
     });
     let inPerson = 0;
     let remote = 0;
-    // KINDS (2026-11-08, premise change, coordinator decision 2): an automation worker is a station and never
-    // leaves its desk, so its handoffs are packets. A packet is a direct handoff, not a call: counted with in person.
+    // KINDS (2026-11-08, premise change, coordinator decision 2): an automation worker never leaves its desk (it
+    // sits on its chair, led-figures), so its handoffs are packets. A packet is a direct handoff, not a call: counted with in person.
     for (const [id, tally] of Object.entries(shares)) {
       const walk = (tally.walk ?? 0) + (tally.meet ?? 0) + (tally.packet ?? 0);
       const call = (tally.call ?? 0) + (tally.brief ?? 0);
@@ -518,7 +342,7 @@ test.describe("round 2: the default view, the markers, the speech bubbles", () =
   test("with the attract loop running, the default camera still holds every pod of its floor 20 s after the intro", async ({ page }) => {
     await enter(page, { attract: true });
     await page.evaluate(() => window.__livingEnterpriseStore!.getState().setDisplayPreset("lead"));
-    const { overview: OVERVIEW_POSITION, defaultFloor } = await appConstants(page);
+    const { overview: OVERVIEW_POSITION, defaultFloor, heroPods: heroIds, backdropPods } = await appConstants(page);
     const n = await podCount(page);
     // The attract loop is on: a mission plays by itself. The camera must not go anywhere for it.
     await expect.poll(() => page.evaluate(() => { const s = window.__livingEnterpriseStore!.getState(); return { auto: s.autoPilot, playback: s.playback }; }), { timeout: 60_000 }).toMatchObject({ auto: true, playback: "running" });
@@ -535,75 +359,55 @@ test.describe("round 2: the default view, the markers, the speech bubbles", () =
     expect(mine.length).toBeGreaterThan(0);
     expect(await rugsOffScreen(page, mine)).toEqual([]);
     await expect(page.locator("[data-testid^=pod-banner-]")).toHaveCount(n);
-    for (const r of mine) await expect(page.getByTestId(`pod-banner-${r.id}`), `banner of ${r.id}`).toBeVisible();
+    // The hero group's and the backdrop's banners readable; the floor's other pods are identifiable by their rugs (final-look).
+    for (const id of [...heroIds, ...backdropPods]) await expect(page.getByTestId(`pod-banner-${id}`), `banner of ${id}`).toBeVisible();
     await capture(page, "attract-default-20s");
   });
 
-  test("digital workers wear a kind halo and emblem that follow them; humans none; nothing is drawn for a hidden figure", async ({ page }) => {
+  // rings slice (owner 2026-11-08: the thin rings under people's feet flashed and broke up): this replaced "digital
+  // workers wear a halo that follows them when in focus". Nothing rings anyone on the floor any more (no kind halo, no
+  // state, selected or team ring, no lead's double ring, no automation progress ring, no landing pulse): the person in
+  // focus stands in a soft pool of light, status and role are on the uniform. The hidden-figure check is unchanged,
+  // and now covers the progress bars over the heads too.
+  test("nothing rings anyone on the floor; a soft pool under the person in focus only; nothing is drawn for a hidden figure", async ({ page }) => {
     await enter(page);
-    // Premise (Stage 6B r2, "tầng nào ra tầng đó"): a floor not drawn in full has no figures on show, so its
-    // digital workers carry no halo, stem or emblem. One badge set per floor in full view (KindBadges): the
-    // instances are the digital workers on the floors in full view, from the building's one floor rule.
-    // Gate 6B blind review ("a ring under every desk reads as clutter"): of those, a halo is DRAWN only for the
-    // person in focus or in the story (markerRules.inFocus), so none at rest, and the focused worker's alone.
-    const countsOf = () => page.evaluate(async () => {
-      const load = (path: string) => import(/* @vite-ignore */ path) as Promise<Record<string, unknown>>;
-      const fv = await load("/src/scene/building/floorView.ts");
-      const levels = await load("/src/engine/levels.ts");
-      const view = (fv.currentFloorView as () => { show: Record<number, string> })();
-      const floorOf = levels.floorOf as (y: number) => number;
-      const s = window.__livingEnterpriseStore!.getState();
-      const scene = window.__livingEnterpriseScene!;
-      const count = (name: string) => { let n = 0; scene.traverse((o) => { if (o.name === name) n += (o as THREE.InstancedMesh).count; }); return n; };
-      const drawn: string[] = [];
-      scene.traverse((o) => {
-        if (o.name !== "kind-halo" || !o.visible) return;
-        const halo = o as THREE.InstancedMesh;
-        const ids = halo.parent!.userData.ids as string[];
-        const m = halo.matrixWorld.clone();
-        for (let i = 0; i < halo.count; i++) { halo.getMatrixAt(i, m); if (m.elements[0] !== 0) drawn.push(ids[i]); }
-      });
-      const inView = s.workers.filter((w) => view.show[floorOf(w.workstation.position[1] ?? 0)] === "full").length;
-      return { digital: s.workers.length, inView, humans: s.humans.length, halo: count("kind-halo"), fill: count("kind-halo-fill"), stem: count("kind-stem"), drawn };
-    });
-    const counts = await countsOf();
-    console.log(`kind halos: ${counts.halo} placed for ${counts.inView} digital workers on floors in full view (${counts.digital} in all), ${counts.drawn.length} drawn at rest`);
-    expect(counts.inView).toBeGreaterThan(0);
-    expect(counts.halo).toBe(counts.inView);
-    expect(counts.fill).toBe(counts.inView);
-    expect(counts.stem).toBe(counts.inView);
-    expect(counts.drawn, "no halo under every desk at rest").toEqual([]);
-    expect(counts.humans).toBeGreaterThan(0);
+    const marks0 = await floorMarks(page);
+    console.log(`floor marks at rest: rings ${JSON.stringify(marks0.rings)}, pools ${JSON.stringify(marks0.pools)}`);
+    expect(marks0.rings, "no ring drawn anywhere").toEqual([]);
+    expect(marks0.pools, "no pool under anyone at rest").toEqual([]);
     await capture(page, "markers-default-view");
     // Close on one AI worker and one person: the stranger's test is these two frames.
     const pair = await page.evaluate(() => {
       const s = window.__livingEnterpriseStore!.getState();
       return { ai: s.workers.find((w) => w.kind === "ai")!.id, human: s.humans[0].id };
     });
-    await page.evaluate((id) => window.__livingEnterpriseStore!.getState().focusWorker(id), pair.ai);
-    await page.waitForTimeout(2500);
-    await settled(page);
-    expect((await countsOf()).drawn, "the focused worker's halo, and only theirs").toEqual([pair.ai]);
-    await capture(page, "markers-ai-closeup");
-    await page.evaluate((id) => window.__livingEnterpriseStore!.getState().focusWorker(id), pair.human);
-    await page.waitForTimeout(2500);
-    await settled(page);
-    await capture(page, "markers-human-closeup");
+    for (const id of [pair.ai, pair.human]) {
+      await page.evaluate((who) => window.__livingEnterpriseStore!.getState().focusWorker(who), id);
+      await page.waitForTimeout(2500);
+      await settled(page);
+      const m = await floorMarks(page);
+      expect(m.pools, "the focused person's pool, and only theirs").toEqual([id]);
+      expect(m.rings).toEqual([]);
+      await capture(page, id === pair.ai ? "markers-ai-closeup" : "markers-human-closeup");
+    }
     await page.evaluate(() => { const s = window.__livingEnterpriseStore!.getState(); s.selectWorker(null); s.setPanelOpen(false); s.setCameraPreset("executive-overview"); });
-    // Walk the hero mission: whoever a column hides from the camera has no emblem, halo or tag drawn.
+    // Walk the hero mission: whoever a column hides from the camera has no bar or tag drawn.
     const hero = await heroTimes(page);
     await page.evaluate((id) => { const s = window.__livingEnterpriseStore!.getState(); s.startMission(id); s.pause(); }, hero.id);
     let checked = 0;
     for (let t = 0; t <= hero.durationMs; t += Math.round(hero.durationMs / 12)) {
       await seekTo(page, t);
-      await page.waitForTimeout(150);
+      await framesLater(page, 2);
       const d = await scene(page);
+      const bars = new Set((await barsNow(page)).filter((b) => b.wanted).map((b) => b.id));
+      expect((await floorMarks(page)).rings, `no ring at ${t}`).toEqual([]);
       for (const id of d.hidden) {
         await expect(page.getByTestId(`nameplate-${id}`)).toBeHidden();
+        expect(bars.has(id), `${id} is hidden behind something and has a bar at ${t}`).toBe(false);
         checked++;
       }
     }
-    console.log(`hidden-figure checks: ${checked} tag(s) confirmed hidden across the mission`);
+    console.log(`hidden-figure checks: ${checked} tag(s) and bar(s) confirmed hidden across the mission`);
   });
 
   test("a speech bubble sits on its speaker's head, tail pointing at them, never covering them", async ({ page }) => {
@@ -658,184 +462,5 @@ test.describe("round 2: the default view, the markers, the speech bubbles", () =
     }
     console.log(`speech bubbles measured: ${bubbles}`);
     expect(bubbles).toBeGreaterThan(0);
-  });
-});
-
-/** Two more rendered frames: every marker has then been placed for the current time (SwiftShader draws about one frame a second). */
-async function framesLater(page: Page, n = 2): Promise<void> {
-  const start = (await scene(page)).frame;
-  await expect.poll(() => scene(page).then((d) => d.frame), { timeout: 30_000, intervals: [100] }).toBeGreaterThanOrEqual(start + n);
-}
-
-/** Screen height in px of a seated figure at a desk (head top 1.42 m above its own floor), for the live camera. */
-async function figureHeights(page: Page): Promise<{ id: string; x: number; y: number; h: number }[]> {
-  return page.evaluate(() => {
-    const s = window.__livingEnterpriseStore!.getState();
-    const camera = window.__livingEnterpriseCamera!;
-    camera.updateMatrixWorld();
-    const v = camera.position.clone();
-    const px = (x: number, y: number, z: number) => { v.set(x, y, z).project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; };
-    return [...s.workers, ...s.humans].map((p) => { const [x, y, z] = p.workstation.position; const head = px(x, y + 1.42, z); const feet = px(x, y, z); return { id: p.id, x: head[0], y: head[1], h: feet[1] - head[1] }; });
-  });
-}
-
-/** The stage left clear by the chrome as laid out right now (measured from the DOM, not copied numbers). */
-async function stageChrome(page: Page): Promise<{ left: number; top: number; bottom: number }> {
-  return page.evaluate(() => {
-    const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect() ?? null;
-    const rail = box("nav-rail");
-    const top = ["header", "kpi-bar"].map(box).filter((r): r is DOMRect => r !== null && r.height > 0);
-    const timeline = box("timeline-bar");
-    return { left: rail?.right ?? 0, top: Math.max(0, ...top.map((r) => r.bottom)), bottom: timeline?.top ?? innerHeight };
-  });
-}
-
-/** Everyone seated in a pod led by one of `leads` (the lead and the digital workers reporting to them). */
-async function podPeople(page: Page, leads: string[]): Promise<string[]> {
-  return page.evaluate((ids) => {
-    const s = window.__livingEnterpriseStore!.getState();
-    return [...ids, ...s.workers.filter((w) => w.supervisorId && ids.includes(w.supervisorId)).map((w) => w.id)];
-  }, leads);
-}
-
-test.describe("round 3: the default camera, the markers on their owners, the banners", () => {
-  test.setTimeout(300_000);
-
-  // Stage 6B premise (coordinator-approved option A): the default camera is the one-floor hero view, so it
-  // holds the hero pods at hero size and every pod of its floor; every desk of every floor is held by the
-  // tower in section, at the section's own figure floor.
-  test("the default camera holds the hero pods at hero size (80–150 px) and every pod of its floor identifiable; the tower in section holds every desk and rug of every floor", async ({ page }) => {
-    await enter(page);
-    await page.evaluate(() => window.__livingEnterpriseStore!.getState().setDisplayPreset("lead"));
-    const { minFigurePx, maxFigurePx, sectionMinFigurePx, heroPods, defaultFloor } = await appConstants(page);
-    const n = await podCount(page);
-    const people = await page.evaluate(() => { const s = window.__livingEnterpriseStore!.getState(); return s.workers.length + s.humans.length; });
-    await page.evaluate(() => window.__livingEnterpriseStore!.getState().setCameraPreset("executive-overview"));
-    await settled(page);
-    const vp = page.viewportSize()!;
-    const chrome = await stageChrome(page);
-    console.log(`chrome: rail ${chrome.left.toFixed(0)} px, top band ${chrome.top.toFixed(0)} px, timeline at ${chrome.bottom.toFixed(0)} px`);
-    const onStage = (f: { id: string; x: number; y: number; h: number }, floorPx: number, label: string) => {
-      expect(f.x, `${label}: ${f.id} is on the stage`).toBeGreaterThan(chrome.left);
-      expect(f.x, `${label}: ${f.id} is on the stage`).toBeLessThan(vp.width);
-      expect(f.y, `${label}: ${f.id} is below the header band`).toBeGreaterThan(chrome.top);
-      expect(f.y + f.h, `${label}: ${f.id} is above the timeline`).toBeLessThan(chrome.bottom);
-      expect(f.h, `${label}: ${f.id} is ${f.h.toFixed(1)} px tall`).toBeGreaterThanOrEqual(floorPx * (vp.height / 900));
-    };
-    const figures = await figureHeights(page);
-    expect(figures).toHaveLength(people);
-    const heroes = new Set(await podPeople(page, heroPods));
-    const hero = figures.filter((f) => heroes.has(f.id));
-    expect(hero.length).toBeGreaterThan(heroPods.length);
-    for (const f of hero) onStage(f, minFigurePx, "default");
-    for (const f of hero) expect(f.h, `default: ${f.id} is hero size, not a close-up`).toBeLessThanOrEqual(maxFigurePx * (vp.height / 900));
-    const rugs = await rugsOf(page);
-    expect(rugs).toHaveLength(n);
-    const mine = rugs.filter((r) => r.floor === defaultFloor);
-    expect(await rugsOffScreen(page, mine), "pods of the default floor with no part of their rug in frame").toEqual([]);
-    // Every banner of the floor hangs over its pod with a leader line down to the rug, none overlapping another.
-    await expect(page.locator("[data-testid^=pod-banner-]")).toHaveCount(n);
-    const boxes: { x: number; y: number; width: number; height: number }[] = [];
-    for (const { id } of mine) {
-      const b = page.getByTestId(`pod-banner-${id}`);
-      await expect(b, `banner of ${id}`).toBeVisible();
-      await expect(page.getByTestId(`pod-leader-${id}`), `leader line of ${id}`).toBeVisible();
-      boxes.push((await b.boundingBox())!);
-    }
-    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i];
-      const b = boxes[j];
-      expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height, `banners ${i} and ${j} overlap`).toBe(false);
-    }
-    console.log(`default: hero figures ${Math.min(...hero.map((f) => f.h)).toFixed(0)}–${Math.max(...hero.map((f) => f.h)).toFixed(0)} px; banners ${boxes.map((b) => `${b.x.toFixed(0)},${b.y.toFixed(0)} ${b.width.toFixed(0)}×${b.height.toFixed(0)}`).join(" · ")}`);
-    await capture(page, "r3-default-view");
-
-    // The tower in section: every desk of every floor on the stage, every rug in frame.
-    await page.evaluate(() => window.__livingEnterpriseStore!.getState().setCameraPreset("tower-section"));
-    await settled(page);
-    const section = await figureHeights(page);
-    for (const f of section) onStage(f, sectionMinFigurePx, "tower-section");
-    for (const [x, y, z] of await ndc(page, (await rugsOf(page)).map((r) => r.at))) { expect(Math.abs(x)).toBeLessThan(1); expect(Math.abs(y)).toBeLessThan(1); expect(z).toBeLessThan(1); }
-    console.log(`tower-section: smallest figure ${Math.min(...section.map((f) => f.h)).toFixed(0)} px`);
-    await capture(page, "r3-tower-section");
-  });
-
-  test("one follow marker, and every floor marker within 0.6 m of the figure it belongs to, across the hero mission", async ({ page }) => {
-    await enter(page);
-    const hero = await heroTimes(page);
-    await page.evaluate((id) => { const s = window.__livingEnterpriseStore!.getState(); s.startMission(id); s.pause(); s.setCameraPreset("follow-workflow"); }, hero.id);
-    let checks = 0;
-    for (let t = 0; t <= hero.durationMs; t += Math.round(hero.durationMs / 14)) {
-      await seekTo(page, t);
-      await framesLater(page);
-      const r = await page.evaluate(() => {
-        const sc = window.__livingEnterpriseScene!;
-        const s = window.__livingEnterpriseStore!.getState();
-        const world = (o: THREE.Object3D): [number, number] => { const v = o.getWorldPosition(o.position.clone()); return [v.x, v.z]; };
-        let followMarkers = 0;
-        sc.traverse((o) => { if (o.name === "follow-marker") followMarkers++; });
-        const fm = sc.getObjectByName("follow-marker")!;
-        const subject = window.__le_scene!.subject;
-        const owner = subject ? sc.getObjectByName(`worker-${subject}`) : undefined;
-        const follow = fm.visible && owner ? Math.hypot(fm.position.x - world(owner)[0], fm.position.z - world(owner)[1]) : null;
-        const headRings = s.humans.map((h) => { const ring = sc.getObjectByName(`pod-${h.id}`)?.getObjectByName("pod-head-ring"); const g = sc.getObjectByName(`worker-${h.id}`); return ring && g ? { id: h.id, d: Math.hypot(ring.position.x - world(g)[0], ring.position.z - world(g)[1]) } : null; });
-        // One halo set per floor in full view (KindBadges): instance i of a set is its group's `userData.ids[i]`,
-        // so each halo is matched to its own figure, in plan and in height (on that figure's floor).
-        const halos: ({ id: string; d: number; dy: number } | null)[] = [];
-        sc.traverse((o) => {
-          if (o.name !== "kind-halo") return;
-          const halo = o as THREE.InstancedMesh;
-          const ids = halo.parent!.userData.ids as string[];
-          const m = halo.matrixWorld.clone();
-          for (let i = 0; i < halo.count; i++) {
-            halo.getMatrixAt(i, m);
-            if (m.elements[0] === 0) { halos.push(null); continue; }
-            m.premultiply(halo.matrixWorld);
-            const e = m.elements;
-            const g = sc.getObjectByName(`worker-${ids[i]}`);
-            const gy = g ? g.getWorldPosition(g.position.clone()).y : 0;
-            halos.push(g ? { id: ids[i], d: Math.hypot(e[12] - world(g)[0], e[14] - world(g)[1]), dy: Math.abs(e[13] - gy) } : null);
-          }
-        });
-        return { t: s.tMs, followMarkers, subject, follow, headRings, halos };
-      });
-      expect(r.followMarkers, `follow markers at ${r.t}`).toBe(1);
-      if (r.follow !== null) { expect(r.follow, `follow marker vs ${r.subject} at ${r.t}`).toBeLessThanOrEqual(0.6); checks++; }
-      for (const x of r.headRings) if (x) { expect(x.d, `pod ring vs ${x.id} at ${r.t}`).toBeLessThanOrEqual(0.6); checks++; }
-      for (const x of r.halos) if (x) {
-        expect(x.d, `kind halo vs ${x.id} at ${r.t}`).toBeLessThanOrEqual(0.6);
-        expect(x.dy, `kind halo of ${x.id} on its figure's floor at ${r.t}`).toBeLessThanOrEqual(0.1);
-        checks++;
-      }
-    }
-    console.log(`marker-on-owner checks: ${checks}`);
-    expect(checks).toBeGreaterThan(100);
-  });
-
-  test("a packet in flight reads from sender to receiver: mid-route, both ends on the stage", async ({ page }) => {
-    await enter(page);
-    const hero = await heroTimes(page);
-    await page.evaluate((id) => { const s = window.__livingEnterpriseStore!.getState(); s.startMission(id); s.pause(); s.setCameraPreset("follow-workflow"); }, hero.id);
-    // Find the moment the head is 0.4–0.6 along the arc.
-    let found: number | null = null;
-    for (let dt = 400; dt <= 6000 && found === null; dt += 200) {
-      await seekTo(page, hero.handoff.t + dt);
-      await framesLater(page, 1);
-      const u = (await scene(page)).streamHead;
-      if (u !== null && u >= 0.4 && u <= 0.6) found = u;
-    }
-    expect(found, "a moment with the stream head mid-arc").not.toBeNull();
-    await expect.poll(() => scene(page).then((d) => d.shot), { timeout: 30_000 }).toBe(`handoff|${hero.handoff.from}|${hero.handoff.to}`);
-    await settled(page);
-    const vp = page.viewportSize()!;
-    const ends = (await figureHeights(page)).filter((f) => f.id === hero.handoff.from || f.id === hero.handoff.to);
-    for (const f of ends) {
-      expect(f.x, `${f.id} is on the stage`).toBeGreaterThan(0);
-      expect(f.x, `${f.id} is on the stage`).toBeLessThan(vp.width);
-      expect(f.y, `${f.id} is on the stage`).toBeGreaterThan(0);
-      expect(f.y + f.h, `${f.id} is on the stage`).toBeLessThan(vp.height);
-    }
-    console.log(`packet at u=${found!.toFixed(2)}; ends ${ends.map((f) => `${f.id} ${f.h.toFixed(0)} px`).join(", ")}`);
-    await capture(page, "r3-stream-midflight");
   });
 });

@@ -6,9 +6,11 @@
  *   • `PortalValueSummary.cost_value`     ← services/ui-v2/src/lib/insightsApi.ts (`ValueCostValue`)
  *   • `RunEnvelope`                       ← services/api/sse_bus.py::_envelope (relayed by /runs/stream)
  *
- * Known limitations (documented, not hidden): the platform does not expose a worker's LLM model,
- * token usage, per-task counters or cost on the roster endpoint, so those stay 0/undefined with
- * provenance "measured"; `kind` and `department` are keyword heuristics over names.
+ * Known limitations (documented, not hidden, R-28 "Live never fabricates"): the roster does not expose a worker's
+ * LLM model, token usage, duration, hours, interventions, approvals, handoffs, cost or value, so `stats.reported`
+ * names only what it does report (runs, ok rate, workflows) and every other number renders N/A. It does not say
+ * whether a worker calls a model either, so `kind` is "unknown". The department is read from the org unit by
+ * keyword; an org unit that matches none is `null` ("chưa rõ khối"), never a guess.
  */
 import type { AvatarLook, DepartmentId, Worker, WorkerKind, WorkerState, WorkerStats } from "@/domain/types";
 import { ZERO_TOKENS } from "@/domain/types";
@@ -79,21 +81,24 @@ const DEPARTMENT_KEYWORDS: [DepartmentId, RegExp][] = [
   ["business_ops", /\b(van hanh|operations|ops|kinh doanh|business|cskh|customer|marketing|truyen thong|brand|thuong hieu|growth)\b/],
 ];
 
-/** Department from the org unit (name + slug + ancestor path); unknown → executive. */
-export function mapDepartment(orgUnit: PortalOrgUnit | null): DepartmentId {
-  if (!orgUnit) return "executive";
+/** Department from the org unit (name + slug + ancestor path); no org unit, or one that matches none, is null. */
+export function mapDepartment(orgUnit: PortalOrgUnit | null): DepartmentId | null {
+  if (!orgUnit) return null;
   const hay = normalise([orgUnit.name, orgUnit.slug, ...orgUnit.path].join(" "));
   for (const [dept, re] of DEPARTMENT_KEYWORDS) if (re.test(hay)) return dept;
-  return "executive";
+  return null;
 }
 
-const AI_HINT = /\b(ai|llm|phan tich|analysis|analyst|bao cao|report|tom tat|summar\w*|soan|draft|kiem duyet|review\w*|tri thuc|knowledge|chat|hoi dap|tu van)\b/;
-
-/** LIMITATION: the roster does not say whether a worker calls a model — inferred from names. */
-export function mapKind(w: PortalWorker): WorkerKind {
-  const hay = normalise([w.job_role?.name ?? "", ...w.workflows.map((f) => f.name)].join(" "));
-  return AI_HINT.test(hay) ? "ai" : "automation";
+/**
+ * The roster does not say whether a worker calls a language model (no `execution_mode`, no model), so the kind is
+ * "unknown": no AI or automation claim, and no "no language model" line, is ever made from a name.
+ */
+export function mapKind(_w: PortalWorker): WorkerKind {
+  return "unknown";
 }
+
+/** Where a worker of no known department sits: a desk in the executive zone, which says nothing about its department. */
+export const UNMAPPED_SEAT_ZONE: DepartmentId = "executive";
 
 /** FNV-1a 32-bit — stable across sessions so a worker keeps its look/desk between reloads. */
 export function hashId(id: string): number {
@@ -140,11 +145,15 @@ export function workstationFor(dept: DepartmentId, index: number): Worker["works
 
 const OFFLINE_STATUSES = new Set(["archived", "inactive", "disabled", "paused", "suspended"]);
 
-/** Counters the roster exposes: `runs_30d` × `ok_rate` decomposes into ok/failed runs exactly
- * (ok_rate is ok/runs on the platform); `ok_rate = null` = never ran → 0/0 (UI shows N/A). */
-function measuredStats(w: PortalWorker, period: WorkerStats["period"]): WorkerStats {
+/**
+ * Counters the roster exposes: `runs_30d` × `ok_rate` decomposes into ok/failed runs exactly (ok_rate is ok/runs on
+ * the platform), and the workflows it owns. Tasks are reported only when the platform gave both (or zero runs); every
+ * other field is a placeholder 0 that `reported` leaves out, so the UI shows N/A (R-28).
+ */
+export function measuredStats(w: PortalWorker, period: WorkerStats["period"]): WorkerStats {
   const runs = w.usage?.runs_30d ?? 0;
   const ok = w.usage?.ok_rate === null || w.usage?.ok_rate === undefined ? null : Math.round(runs * w.usage.ok_rate);
+  const tasksKnown = !!w.usage && (ok !== null || runs === 0);
   return {
     period,
     tasksCompleted: ok ?? 0,
@@ -162,6 +171,7 @@ function measuredStats(w: PortalWorker, period: WorkerStats["period"]): WorkerSt
     platformCostUsd: 0,
     businessValueUsd: 0,
     provenance: "measured",
+    reported: tasksKnown ? ["tasks", "workflows"] : ["workflows"],
   };
 }
 
@@ -179,7 +189,7 @@ export function mapWorker(w: PortalWorker, deskIndex: number, period: WorkerStat
     skillTypes: [],
     delegationLevel: w.delegation_level,
     look: lookFor(w.worker_id),
-    workstation: workstationFor(department, deskIndex),
+    workstation: workstationFor(department ?? UNMAPPED_SEAT_ZONE, deskIndex),
     baseState: OFFLINE_STATUSES.has(w.status) ? "OFFLINE" : "IDLE",
     stats: measuredStats(w, period),
     summary: {
@@ -193,7 +203,7 @@ export function mapWorker(w: PortalWorker, deskIndex: number, period: WorkerStat
 export function mapWorkers(items: PortalWorker[], period: WorkerStats["period"]): Worker[] {
   const perDept: Partial<Record<DepartmentId, number>> = {};
   return items.map((w) => {
-    const dept = mapDepartment(w.org_unit);
+    const dept = mapDepartment(w.org_unit) ?? UNMAPPED_SEAT_ZONE;
     const idx = perDept[dept] ?? 0;
     perDept[dept] = idx + 1;
     return mapWorker(w, idx, period);
@@ -252,15 +262,17 @@ export type RunGroupIndex = Map<string, RunGroup>;
 
 /**
  * workflow id → its workers and department, from the roster's `workflows[]` (the same index the worker
- * animation uses). Workers of different departments sharing one workflow ⇒ `groupId` null ("chưa rõ
- * khối"), never a guess between them. A workflow nobody owns is absent: its runs have no department.
+ * animation uses). Workers of different departments sharing one workflow, or any of them of no known
+ * department, ⇒ `groupId` null ("chưa rõ khối"), never a guess between them. A workflow nobody owns is
+ * absent: its runs have no department.
  */
 export function runGroupIndex(workers: Pick<Worker, "id" | "department">[], index: WorkflowIndex): RunGroupIndex {
   const deptOf = new Map(workers.map((w) => [w.id, w.department] as const));
   const out: RunGroupIndex = new Map();
   for (const [workflowId, workerIds] of index) {
-    const depts = new Set(workerIds.map((id) => deptOf.get(id)).filter((d): d is DepartmentId => d !== undefined));
-    out.set(workflowId, { workerIds: [...workerIds], groupId: depts.size === 1 ? [...depts][0] : null });
+    const depts = new Set(workerIds.map((id) => deptOf.get(id)).filter((d) => d !== undefined));
+    const only = depts.size === 1 ? [...depts][0] : null;
+    out.set(workflowId, { workerIds: [...workerIds], groupId: only ?? null });
   }
   return out;
 }

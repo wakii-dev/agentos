@@ -53,11 +53,17 @@ const DUSK: DayLook = {
   litWindows: 1, streetLights: 1,
 };
 
+/**
+ * A clear Saigon morning. final-fix review: the error-state captures (the incident mission runs at 09:00) had a "washed
+ * beige sky" next to the others' dusk. The windows show the first few degrees over the horizon (WorldBackdrop's sky), and
+ * the morning's horizon was a wide peach (#e9d2b4) over a warm grey fog: through the glass the sky read as a flat beige haze.
+ * Now a deeper blue overhead, a pale clear blue at the horizon with the warm glow only on the sun's side, and a cool haze.
+ */
 const MORNING: DayLook = {
-  skyTop: "#3f62ac", skyMid: "#9db3da", skyHorizon: "#f6cfa8", skyGlow: "#ffd9ae", glowStrength: 0.7, stars: 0,
-  fog: "#c4b4b4",
+  skyTop: "#2c56a6", skyMid: "#6f98d2", skyHorizon: "#c9dcef", skyGlow: "#ffdcae", glowStrength: 0.45, stars: 0,
+  fog: "#9cadc6",
   sun: "#ffdcb4", sunIntensity: 3.0, hemiSky: "#bccdf2", hemiGround: "#3a3440", hemiIntensity: 0.3, frontIntensity: 0.45, envIntensity: 0.46,
-  glassLow: "#f1c3a6", glassHigh: "#5f7fba", waterLow: "#f6d2b2", waterHigh: "#5772a8",
+  glassLow: "#cbd9e8", glassHigh: "#5f7fba", waterLow: "#cfdcea", waterHigh: "#5772a8",
   litWindows: 0.3, streetLights: 0.25,
 };
 

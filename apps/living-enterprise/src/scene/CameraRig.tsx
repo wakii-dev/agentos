@@ -96,6 +96,7 @@ function applyCamera(c: CameraControlsImpl, cam: CameraRequest, transition: bool
 export function CameraRig() {
   const ref = useRef<CameraControlsImpl>(null);
   const gl = useThree((s) => s.gl);
+  const view = useThree((s) => s.camera);
   const walking = useWalk((s) => s.mode === "walk");
   /** Follow mode runs until the user says otherwise; asking for the follow preset arms it again. */
   const follow = useRef(false);
@@ -228,6 +229,15 @@ export function CameraRig() {
       applyCamera(ref.current, cam, !useStore.getState().reducedMotion);
     };
     const unsubscribeCamera = useStore.subscribe((s) => s.camera, apply);
+    // The controls start where the camera is (the intro's last frame), not at camera-controls' own origin: the landing
+    // preset then moves from the picture on screen (intro-2 Request 4: the first frame after "done" jumped 81 cm and
+    // pitched to -36° before easing back). Aimed along the camera's own view, as far out as the overview's target.
+    if (ref.current) {
+      const at = view.position;
+      const ahead = _t.set(0, 0, -1).applyQuaternion(view.quaternion);
+      const reach = Math.hypot(...PRESET_POSE["executive-overview"].target.map((v, i) => v - at.getComponent(i)) as [number, number, number]) || 10;
+      void ref.current.setLookAt(at.x, at.y, at.z, at.x + ahead.x * reach, at.y + ahead.y * reach, at.z + ahead.z * reach, false);
+    }
     // Landing after the intro: a request made while it played wins; a request from before it (say,
     // the close-up the user replayed from) is stale, so go to the default view.
     const { camera, setCameraPreset } = useStore.getState();
@@ -245,7 +255,7 @@ export function CameraRig() {
       el.removeEventListener("wheel", disarm);
       followFocus.id = null;
     };
-  }, [gl]);
+  }, [gl, view]);
 
   return (
     <>

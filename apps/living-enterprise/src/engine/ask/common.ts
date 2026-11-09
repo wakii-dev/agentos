@@ -5,8 +5,9 @@ import type { AskContext } from "./types";
 import { fill } from "./format";
 import { ASK } from "./messages";
 
-export const deptName = (id: DepartmentId, ctx: AskContext): Message =>
-  ctx.departments.find((d) => d.id === id)?.name ?? { vi: id, en: id };
+/** A Live worker whose org unit maps to none of our departments (null) is said to be so, never guessed (R-28). */
+export const deptName = (id: DepartmentId | null, ctx: AskContext): Message =>
+  id === null ? ASK.deptUnknown : ctx.departments.find((d) => d.id === id)?.name ?? { vi: id, en: id };
 
 /** A digital worker's name (the same in both languages); a Demo approver by role only. */
 export function personName(id: string | undefined, roster: readonly Worker[], ctx: AskContext): Message {

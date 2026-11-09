@@ -10,89 +10,36 @@ import * as THREE from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import type { WorkerState } from "@/domain/types";
 import type { WorkerPose } from "./encounters";
-import { DETAIL_MAT, detailsOf, dressOf, paperGeometry, PAPER_MAT, PHONE_MAT, prepareBase } from "./figureLook";
+import { DETAIL_MAT, detailsOf, dressOf, prepareBase } from "./figureLook";
 import { aimHand, reach, rotateWorld, UP, walkLegs } from "./figureIk";
-import { deskHabit, TYPING, type DeskHabit } from "./figureProfile";
-import { bodyMaterial } from "./figureShader";
+import { deskHabit, NO_CUE, TYPING, type Cue, type DeskHabit } from "./figureProfile";
+import { bodyMaterial, type FigureUniforms } from "./figureShader";
+import type { BadgeText } from "./figureShaderBadge";
+import { ledOf, setLed } from "./figureShaderLed";
+import { attach, CLIPS, curlFingers, deskProps, headBiasOf, trimmedClip, type ClipName } from "./humanRigParts";
+import { holdsPose, type Bones, type Figure } from "./humanRigFigure";
+import { plantFeet, seatLift, standAtEase } from "./humanRigStanding";
+import { armOf, chinPole, chinRest, driveFace, handProbes, initialCharacter, reactionHands, reactionPosture, reactionWeight, type HeadSpace } from "./humanRigReactions";
 import type { Person } from "./people";
-import { geo } from "./sceneMaterials";
+
+// The figure's shape, its pose hold, its label rise and its disposal live in humanRigFigure.ts (G5 size budget).
+export { disposeFigure, holdsPose, standRise, type Figure } from "./humanRigFigure";
 
 export const FIGURE_URL = `${import.meta.env.BASE_URL}models/worker.glb`;
 
-const CLIPS = ["Walk_Loop", "Idle_Loop", "Idle_Talking_Loop", "Sitting_Exit", "Sitting_Idle_Loop", "Sitting_Talking_Loop"] as const;
-type ClipName = (typeof CLIPS)[number];
+/** The hands' probe vertices, once per shared geometry (every figure shares it). */
+const probeCache = new WeakMap<THREE.BufferGeometry, Record<"L" | "R", number[]>>();
+function probesOf(g: THREE.BufferGeometry, skeleton: THREE.Skeleton, side: "L" | "R"): number[] {
+  let hit = probeCache.get(g);
+  if (!hit) { hit = { L: handProbes(g, skeleton, "L"), R: handProbes(g, skeleton, "R") }; probeCache.set(g, hit); }
+  return hit[side];
+}
 
 /** Seated, the clips put the hips this far behind the feet: the person is moved forward to sit on the chair. */
 const SEAT_Z = 0.46;
 
-interface Bones {
-  spine: THREE.Bone; chest: THREE.Bone; neck: THREE.Bone; head: THREE.Bone;
-  thighL: THREE.Bone; shinL: THREE.Bone; footL: THREE.Bone; toeL: THREE.Bone;
-  thighR: THREE.Bone; shinR: THREE.Bone; footR: THREE.Bone; toeR: THREE.Bone;
-  upperL: THREE.Bone; foreL: THREE.Bone; handL: THREE.Bone;
-  upperR: THREE.Bone; foreR: THREE.Bone; handR: THREE.Bone;
-}
-
-export interface Figure {
-  root: THREE.Group;
-  body: THREE.SkinnedMesh;
-  mixer: THREE.AnimationMixer;
-  actions: Record<ClipName, THREE.AnimationAction>;
-  weights: Record<ClipName, number>;
-  bones: Bones;
-  /** Heel to toe in the rest pose, with the sole flat on the floor. */
-  footRest: THREE.Vector3;
-  /** Where the fingers begin: aiming the hand needs a point along it. */
-  fingersR: THREE.Bone;
-  fingersL: THREE.Bone;
-  doc: THREE.Mesh;
-  pen: THREE.Mesh;
-  phone: THREE.Mesh;
-  /** A person's coffee, in hand for the coffee habit (KINDS: people only). */
-  mug: THREE.Mesh;
-  headset: THREE.Mesh;
-  /** The bones posed after the mixer, and what the mixer last gave them. */
-  posed: THREE.Bone[];
-  clipPose: THREE.Quaternion[];
-  material: THREE.MeshStandardMaterial;
-  /** Stable per person: nobody moves in unison. */
-  phase: number;
-  tick: number;
-  frozen: boolean; // this frame left the pose as it was (far, seated): nothing to recompute (viewCull.ts)
-  /** Posed at least once: its world matrices hang under its desk (until then they are the model's, at the origin). */
-  driven: boolean;
-}
-
-/** Attach to a bone with the child authored in the model's rest space. */
-function attach(bone: THREE.Bone, skeleton: THREE.Skeleton, child: THREE.Object3D): void {
-  const holder = new THREE.Group();
-  holder.matrixAutoUpdate = false;
-  holder.matrix.copy(skeleton.boneInverses[skeleton.bones.indexOf(bone)]);
-  holder.add(child);
-  bone.add(holder);
-}
-
-const CURL = [0.28, 0.5, 0.34];
-
-const trimmed = new WeakMap<THREE.AnimationClip[], Map<string, THREE.AnimationClip>>();
-/**
- * Only what the office shows: bone rotations, plus the hips' travel. The rig's position and scale
- * tracks are constant, and three in every four tracks on a person would otherwise be evaluated for nothing.
- */
-function trimmedClip(animations: THREE.AnimationClip[], name: ClipName): THREE.AnimationClip {
-  const byName = trimmed.get(animations) ?? new Map<string, THREE.AnimationClip>();
-  trimmed.set(animations, byName);
-  const hit = byName.get(name);
-  if (hit) return hit;
-  const clip = THREE.AnimationClip.findByName(animations, name);
-  if (!clip) throw new Error(`humanRig: the model has no clip "${name}"`);
-  const keep = clip.tracks.filter((t) => !/f_|thumb/.test(t.name) && (t.name.endsWith(".quaternion") || /^(DEF-hips|root)\.position$/.test(t.name)));
-  const out = new THREE.AnimationClip(name, clip.duration, keep);
-  byName.set(name, out);
-  return out;
-}
-
-export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationClip[], person: Person, offline: boolean): Figure {
+/** `badge`: a digital worker's staff badge and shoulder icon (figureShaderBadge.ts `badgeOf`); people wear their own ID. */
+export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationClip[], person: Person, offline: boolean, badge: BadgeText | null = null): Figure {
   const base = prepareBase(scene);
   const dress = dressOf(person, offline);
   const root = cloneSkinned(scene) as THREE.Group;
@@ -101,7 +48,7 @@ export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationCl
   const skeleton = originals[0].skeleton;
 
   // Everyone shares the one geometry; who they are is in their material.
-  const material = bodyMaterial(dress, base.head);
+  const material = bodyMaterial(dress, base.head, badge);
   const body = new THREE.SkinnedMesh(base.geometry, material);
   body.bind(skeleton, originals[0].bindMatrix);
   // People cast nothing into the sun's shadow map (Stage 6B r2, LOOK): it converges once and freezes,
@@ -135,32 +82,11 @@ export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationCl
     attach(bone, skeleton, m);
     return m;
   };
-  add(bones.head, details.head, DETAIL_MAT);
+  const hair = add(bones.head, details.head, DETAIL_MAT);
   const headset = add(bones.head, details.headset, DETAIL_MAT);
   headset.visible = false;
-
-  const doc = new THREE.Mesh(paperGeometry(), PAPER_MAT);
-  doc.visible = false;
-  doc.raycast = noHit;
-  root.add(doc);
-  const pen = new THREE.Mesh(geo.cylinder(0.004, 0.004, 0.14, 6), PHONE_MAT);
-  pen.visible = false;
-  pen.raycast = noHit;
-  root.add(pen);
-  const phone = new THREE.Mesh(geo.box(0.07, 0.145, 0.012), PHONE_MAT);
-  phone.visible = false;
-  phone.raycast = noHit;
-  root.add(phone);
-  const mug = new THREE.Mesh(geo.cylinder(0.04, 0.034, 0.09, 12), PAPER_MAT);
-  mug.visible = false;
-  mug.raycast = noHit;
-  root.add(mug);
-
-  // Fingers keep one relaxed curl and leave the clips: hands read better, and the mixer has a third of the work.
-  for (const b of skeleton.bones) {
-    const m = /(f_\w+|thumb)0([123])/.exec(b.name);
-    if (m) b.rotateX(CURL[Number(m[2]) - 1] * (m[1].startsWith("thumb") ? 0.35 : 1));
-  }
+  const { doc, pen, phone, mug } = deskProps(root);
+  curlFingers(skeleton);
 
   const mixer = new THREE.AnimationMixer(root);
   const actions = {} as Record<ClipName, THREE.AnimationAction>;
@@ -180,17 +106,9 @@ export function buildFigure(scene: THREE.Object3D, animations: THREE.AnimationCl
   const footRest = restOf(bones.toeL).sub(restOf(bones.footL)).setX(0).normalize();
   const fingersR = find("DEF-f_middle01R");
   const fingersL = find("DEF-f_middle01L");
-  return { root, body, mixer, actions, weights, bones, posed, clipPose: posed.map((b) => b.quaternion.clone()), doc, phone, mug, pen, headset, material, footRest, fingersR, fingersL, phase, tick: phase | 0, frozen: false, driven: false };
-}
-
-/**
- * Does this frame hold the figure's last pose (skeleton and world matrices frozen, viewCull.ts)? Only
- * at the desk, on a held drive, between updates, and never before its first update: a figure just
- * mounted (a floor coming into view) still has the model's own matrices, at the origin, so holding it
- * would draw a floor-1 person at ground-floor height until its first update (Gate 6B e2e, floors.spec).
- */
-export function holdsPose(f: Pick<Figure, "tick" | "driven">, atDesk: boolean, hold: number): boolean {
-  return f.driven && atDesk && hold > 1 && f.tick % hold !== 0;
+  const { x, y, z, rx, ry, rz } = base.head;
+  const headSpace: HeadSpace = { bone: bones.head, boneInverse: skeleton.boneInverses[skeleton.bones.indexOf(bones.head)], centre: new THREE.Vector3(x, y, z), radii: new THREE.Vector3(rx, ry, rz) };
+  return { root, body, mixer, actions, weights, bones, posed, clipPose: posed.map((b) => b.quaternion.clone()), doc, phone, mug, pen, headset, hair, material, id: person.id, uniforms: material.userData.figure as FigureUniforms, ledState: null, character: initialCharacter(), footRest, fingersR, fingersL, probesR: probesOf(base.geometry, skeleton, "R"), probesL: probesOf(base.geometry, skeleton, "L"), headSpace, phase, headBias: headBiasOf(person.id), tick: phase | 0, frozen: false, driven: false };
 }
 
 const _q = new THREE.Quaternion();
@@ -200,6 +118,8 @@ const _e = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _right = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
+/** The pen's cylinder runs along its local y. */
+const PEN_AXIS = new THREE.Vector3(0, 1, 0);
 
 /** Small desk behaviours by kind (typing, reading, a call, a coffee): figureProfile.ts. */
 export type { DeskHabit } from "./figureProfile";
@@ -220,6 +140,12 @@ export interface DriveInput {
   hold?: number;
   /** Where the viewer is: a carried page turns a little towards them. */
   viewer: THREE.Vector3;
+  /** A digital worker's cue (figureProfile.ts `cueAt`); people have none. */
+  cue?: Cue;
+  /** May it play a prominent reaction this frame (at most three on screen, PersonFigure)? */
+  granted?: boolean;
+  /** Yaw to whoever the cue is aimed at, relative to its own facing (null: nobody). */
+  towardsYaw?: number | null;
 }
 
 const wrap = (t: number, d: number) => ((t % d) + d) % d;
@@ -232,6 +158,13 @@ const HANDS_Z = 0.4 - SEAT_Z;
 const SIT_UP_SPINE = 0.2;
 const SIT_UP_NECK = 0.2;
 const SIT_UP_HEAD = 0.14;
+/**
+ * At the desk the sit-up above, with the seated clip, left the face turned 17° up from level (38° when done), so a row of
+ * workers looked at the ceiling (final-look review: "heads craned back, a stretched neck" from behind or beside). The head
+ * comes down this much more at plain desk work, to look a little down at the screen (measured on the real rig: about 6°
+ * down when typing); the chin rest of FAILED keeps its own measured pose.
+ */
+const DESK_HEAD_LEVEL = 0.4;
 
 export function driveFigure(f: Figure, o: DriveInput): void {
   const pose = o.pose;
@@ -239,6 +172,9 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   const stand = pose?.stand ?? 0;
   const atDesk = activity === "desk";
   f.tick++;
+  // The face and the LEDs are uniforms only: kept up to date on held frames too.
+  driveFace(f.uniforms.face.value, f.character, { id: f.id, cue: o.cue ?? NO_CUE, clock: o.clock, dt: o.dt, animate: o.animate, offline: !o.human && o.state === "OFFLINE" });
+  if (f.uniforms.led && f.ledState !== o.state) { setLed(f.uniforms.led, ledOf(o.state), f.phase); f.ledState = o.state; }
   const hold = o.hold ?? (o.far ? 4 : 1);
   if ((f.frozen = holdsPose(f, atDesk, hold))) return;
   f.driven = true;
@@ -279,14 +215,14 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   f.mixer.update(0);
   for (let i = 0; i < f.posed.length; i++) f.clipPose[i].copy(f.posed[i].quaternion);
 
-  // Seated, the rig's hips sit well behind its feet: bring the whole person forward onto the chair.
-  f.root.position.set(0, 0, SEAT_Z * (1 - stand));
+  // Seated, the rig's hips sit well behind its feet: bring the whole person forward onto the chair, and up onto a seat
+  // higher than a desk chair's (a stool), the feet kept on the floor (humanRigStanding.ts).
+  const lift = seatLift(pose);
+  f.root.position.set(0, lift, SEAT_Z * (1 - stand));
   f.root.updateMatrixWorld(true);
   if (activity === "walking") walkLegs(f);
-  f.doc.visible = false;
-  f.phone.visible = false;
-  f.mug.visible = false;
-  f.pen.visible = false;
+  plantFeet(f, lift);
+  f.doc.visible = f.phone.visible = f.mug.visible = f.pen.visible = false;
   f.headset.visible = activity === "calling";
   if (o.far && atDesk) return;
 
@@ -304,7 +240,8 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     : "still";
   // KINDS: an AI types quicker, smaller and steadier than a person; a person's coffee comes up to the lips now and then.
   const cadence = TYPING[o.human ? "human" : "ai"];
-  const sipping = habit === "coffee" && o.animate && ((o.clock * 0.3 + f.phase) % 1) < 0.28;
+  const sipBeat = o.animate && ((o.clock * 0.3 + f.phase) % 1) < 0.28;
+  const sipping = habit === "coffee" && sipBeat;
   let chestYaw = 0;
   let headYaw = 0;
   let chestPitch = 0;
@@ -312,7 +249,7 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   if (activity === "listening" || activity === "reviewing" || activity === "signing" || activity === "handing" || activity === "receiving") {
     chestYaw = THREE.MathUtils.clamp(yaw * 0.5, -0.8, 0.8);
     headYaw = THREE.MathUtils.clamp(yaw - chestYaw, -0.75, 0.75);
-    headPitch = activity === "signing" ? 0.26 + osc(5, 0.14) : activity === "reviewing" ? 0.12 + osc(0.9, 0.04) : activity === "handing" || activity === "receiving" ? osc(4.2, 0.11) : osc(2, 0.05);
+    headPitch = activity === "signing" ? 0.26 + osc(5, 0.14) : activity === "reviewing" ? 0.22 + osc(0.9, 0.04) : activity === "handing" || activity === "receiving" ? osc(4.2, 0.11) : osc(2, 0.05);
     chestPitch = activity === "reviewing" ? 0.06 : 0;
   } else if (activity === "talking" || activity === "presenting" || activity === "approval") {
     headYaw = THREE.MathUtils.clamp(yaw, -0.7, 0.7) + osc(1.3, 0.06);
@@ -323,13 +260,15 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     headPitch = 0.04 + osc(1.9, 0.04);
   } else if (atDesk) {
     if (o.state === "FAILED") {
-      // Leaning in over the problem, head shaking slowly, a hand to the forehead (see Hands).
-      chestPitch = 0.24;
-      headPitch = 0.46;
-      headYaw = osc(1.5, 0.16);
+      // Thinking it over: leaning in towards the screen, the chin on a hand (see Hands), the head only a little bowed.
+      chestPitch = 0.3;
+      headPitch = 0.2;
+      headYaw = osc(0.5, 0.05);
     } else if (o.state === "COMPLETED") {
+      // Done: sitting back a little, the head up a touch from the screen (it was -0.05, which with the sit-up read as
+      // looking at the ceiling).
       chestPitch = -0.08;
-      headPitch = -0.05;
+      headPitch = 0.12;
     } else if (o.state === "COLLABORATING" && o.lookYaw !== null) {
       chestYaw = THREE.MathUtils.clamp(yaw * 0.5, -0.8, 0.8);
       headYaw = THREE.MathUtils.clamp(yaw - chestYaw, -0.75, 0.75);
@@ -347,6 +286,16 @@ export function driveFigure(f: Figure, o: DriveInput): void {
       headYaw = osc(0.45, 0.14);
     }
   }
+  // Their own way of holding their head at plain desk work (humanRigParts.headBiasOf); never on the chin rest of FAILED,
+  // whose hand meets the jaw where the pose puts it.
+  const biased = atDesk && activity === "desk" && o.state !== "FAILED" ? 1 : 0;
+  headYaw += f.headBias.yaw * biased;
+  headPitch += (f.headBias.pitch + DESK_HEAD_LEVEL) * biased;
+  // A digital worker's reaction, seated at its desk (humanRigReactions.ts): over the pose, never instead of it.
+  const canReact = !o.human && stand < 0.05 && (atDesk || activity === "listening");
+  const rw = reactionWeight(f.character, canReact ? o.cue ?? NO_CUE : NO_CUE, o.granted ?? false, o.towardsYaw ?? null, o.dt, o.animate);
+  const rd = reactionPosture(f.character.kind, rw, f.character.yaw);
+  chestYaw += rd.chestYaw; headYaw += rd.headYaw; chestPitch += rd.chestPitch; headPitch += rd.headPitch;
   const seated = 1 - stand;
   rotateWorld(f.bones.chest, UP, chestYaw);
   rotateWorld(f.bones.spine, _right, chestPitch - SIT_UP_SPINE * seated);
@@ -357,12 +306,14 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   rotateWorld(f.bones.head, UP, headYaw);
   f.bones.head.updateWorldMatrix(false, false);
   rotateWorld(f.bones.head, _right, headPitch);
+  if (biased) { f.bones.head.updateWorldMatrix(false, false); rotateWorld(f.bones.head, _fwd, f.headBias.roll); }
   f.bones.head.updateWorldMatrix(false, true);
 
   // ── Hands ───────────────────────────────────────────────────────────────────────────────
-  // Targets are the furniture's, in metres: a shorter person's hands still go to the same keyboard.
+  // Targets are the furniture's, in metres over the floor: a shorter person's hands still go to the same keyboard, and a
+  // person raised onto a stool reaches the same table top.
   const size = f.root.scale.x;
-  const toWorld = (x: number, y: number, z: number) => f.root.localToWorld(_t.set(x / size, y / size, z / size));
+  const toWorld = (x: number, y: number, z: number) => f.root.localToWorld(_t.set(x / size, (y - lift) / size, z / size));
   const poleDown = _pole.set(0, -1, 0).addScaledVector(_fwd, -0.25);
   const seatedChest = stand < 0.5;
   const reachR = (x: number, y: number, z: number) => { const out = _right.clone().multiplyScalar(-0.5).add(poleDown); reach(f.bones.upperR, f.bones.foreR, f.bones.handR, toWorld(x, y, z).clone(), out); };
@@ -371,12 +322,20 @@ export function driveFigure(f: Figure, o: DriveInput): void {
   const onDesk = _fwd.clone().addScaledVector(UP, -0.34);
   const showDoc = (x: number, y: number, z: number, tilt: number) => {
     f.doc.visible = true;
-    f.doc.position.set(x / size, y / size, z / size);
+    f.doc.position.set(x / size, (y - lift) / size, z / size);
     // Held pages turn towards whoever is watching, so they read as a page and not as an edge.
     f.doc.rotation.set(tilt, Math.abs(tilt) < 1 ? pageYaw : 0, 0);
   };
   /** A page lying flat on the desk beside the keyboard, in root space. */
   const pageOnDesk = (x: number) => showDoc(x, DESK_TOP + 0.006, HANDS_Z + 0.18, -Math.PI / 2);
+  /** The pen in the right hand's fingers, its end up and back over the hand, as a pen is held. */
+  const placePen = () => {
+    f.fingersR.getWorldPosition(_e);
+    const axis = _t.copy(UP).multiplyScalar(0.8).addScaledVector(_fwd, -0.45).addScaledVector(_right, -0.25).normalize();
+    f.pen.visible = true;
+    f.pen.position.copy(f.root.worldToLocal(_e.clone().addScaledVector(axis, 0.04)));
+    f.pen.quaternion.copy(f.root.getWorldQuaternion(_q).invert().multiply(new THREE.Quaternion().setFromUnitVectors(PEN_AXIS, axis)));
+  };
   const carrying = pose?.carrying ?? false;
   /** Reach for the page across the gap: `towards` the other person, chest high. */
   const across = (look: readonly [number, number]) => {
@@ -400,7 +359,8 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     const ear = _c.clone().addScaledVector(_right, 0.13).addScaledVector(UP, 0.03).addScaledVector(_fwd, 0.08);
     reach(f.bones.upperL, f.bones.foreL, f.bones.handL, ear, _right.clone().multiplyScalar(0.9).addScaledVector(UP, -0.4));
     if (seatedChest) { reachR(-0.22, KEYS_Y + 0.05 + osc(2.3, 0.03), HANDS_Z + osc(1.7, 0.03)); aimHand(f.bones.handR, f.fingersR, onDesk); }
-  } else if (carrying) {
+  } else if (carrying && activity !== "reviewing") {
+    // (An approver reviewing alone also "carries" the page, encounterPose.ts: it is read held up, below, never put down.)
     if (seatedChest) {
       // Received: down on the desk in front of them, one hand on it.
       pageOnDesk(-0.3);
@@ -428,37 +388,28 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     reachL(0.17, KEYS_Y, HANDS_Z);
     aimHand(f.bones.handL, f.fingersL, onDesk);
   } else if (atDesk && o.state === "FAILED" && seatedChest) {
-    // A hand to the temple on the side away from the viewer, so the arm does not cross the face;
-    // the other hand stays on the desk.
-    f.bones.head.getWorldPosition(_c);
-    const away = viewerLeft ? -1 : 1;
-    const temple = _c.clone().addScaledVector(UP, 0.13).addScaledVector(_fwd, 0.08).addScaledVector(_right, away * 0.11);
-    const elbow = _right.clone().multiplyScalar(away * 0.9).addScaledVector(UP, -0.4);
-    if (viewerLeft) {
-      reach(f.bones.upperR, f.bones.foreR, f.bones.handR, temple, elbow);
-      reachL(0.14, KEYS_Y, HANDS_Z);
-      aimHand(f.bones.handL, f.fingersL, onDesk);
-    } else {
-      reach(f.bones.upperL, f.bones.foreL, f.bones.handL, temple, elbow);
-      reachR(-0.14, KEYS_Y, HANDS_Z);
-      aimHand(f.bones.handR, f.fingersR, onDesk);
-    }
-  } else if (activity === "talking") {
-    reachR(-0.2, 1.08 + osc(3.1, 0.035), 0.24 + osc(2.3, 0.025));
+    // A chin rest (`chinRest`) on the viewer's side, so its arm is seen down to the elbow and never crosses the face;
+    // the other hand stays on the desk. A desk is always sat at (encounterPose.ts), so there is no standing variant.
+    const near = viewerLeft ? 1 : -1;
+    chinRest(f.headSpace, armOf(f, near), near, chinPole(_right, _fwd, near, _e));
+    if (viewerLeft) { reachR(-0.14, KEYS_Y, HANDS_Z); aimHand(f.bones.handR, f.fingersR, onDesk); }
+    else { reachL(0.14, KEYS_Y, HANDS_Z); aimHand(f.bones.handL, f.fingersL, onDesk); }
+  } else if (activity === "talking" || (!seatedChest && activity === "listening")) {
+    // The right hand talks. Standing still (a stay at a table or a counter, a word in the aisle), at ease: otherwise the
+    // right hand holds a coffee or hangs, and the left hangs (humanRigStanding.ts).
+    const mug = pose?.mug ?? false;
+    if (activity === "talking" && !mug) reachR(-0.2, 1.08 + osc(3.1, 0.035), 0.24 + osc(2.3, 0.025));
+    if (!seatedChest) standAtEase(f, { left: _right, fwd: _fwd, armL: true, armR: activity !== "talking", mug, sipping: mug && sipBeat, sway: osc(1.1, 0.006) });
   } else if (activity === "signing" || activity === "reviewing") {
-    if (activity === "signing") {
-      // On the page beside the keyboard, pen in hand.
-      pageOnDesk(-0.36);
-      reachR(-0.34 + osc(6, 0.03), KEYS_Y + 0.012, HANDS_Z + 0.12);
-      aimHand(f.bones.handR, f.fingersR, onDesk);
-      f.bones.handR.getWorldPosition(_c);
-      f.pen.visible = true;
-      f.pen.position.copy(f.root.worldToLocal(_c.clone().addScaledVector(_fwd, 0.07).addScaledVector(UP, -0.005)));
-      f.pen.rotation.set(0.6, 0, -0.4);
-    }
-    reachL(0.17, KEYS_Y, HANDS_Z);
-    aimHand(f.bones.handL, f.fingersL, onDesk);
-    if (activity === "reviewing") { reachR(-0.17, KEYS_Y, HANDS_Z); aimHand(f.bones.handR, f.fingersR, onDesk); }
+    // Reading the page held up in both hands over the desk, turned a little to the viewer so it reads as a page (final-fix
+    // review: "show the action", the decider read with both hands on the keyboard and nothing in them); signing, the same
+    // page and the pen in the right hand's fingers, the head nodding over it. Flat beside the keyboard it read as typing.
+    showDoc(0, DESK_TOP + 0.24, HANDS_Z + 0.16, -0.62);
+    reachR(-0.12, DESK_TOP + 0.2, HANDS_Z + 0.13);
+    aimHand(f.bones.handR, f.fingersR, _fwd.clone().addScaledVector(UP, 0.35));
+    reachL(0.12, DESK_TOP + 0.2, HANDS_Z + 0.13);
+    aimHand(f.bones.handL, f.fingersL, _fwd.clone().addScaledVector(UP, 0.35));
+    if (activity === "signing") placePen();
   } else if (seatedChest && (activity === "listening" || habit === "typing" || habit === "still")) {
     const [rx, ry, rz] = typing(-0.115, 0);
     reachR(rx, ry, rz);
@@ -498,13 +449,8 @@ export function driveFigure(f: Figure, o: DriveInput): void {
     reachR(rx, ry, rz);
     aimHand(f.bones.handR, f.fingersR, onDesk);
   }
-
-  // The occasional blink, near enough to be seen: a pure function of the clock, like breathing.
-  const blink = f.material.userData.blink as { value: number };
-  blink.value = o.animate && ((o.clock + f.phase * 3) % 4.3) < 0.12 ? 1 : 0;
-}
-
-/** Sit/stand height for labels above the head. */
-export function standRise(stand: number): number {
-  return 0.46 * Math.sin((stand * Math.PI) / 2);
+  if (f.character.kind) {
+    const rest = (x: number) => toWorld(x, KEYS_Y, HANDS_Z).clone();
+    reactionHands({ bones: f.bones, fingersL: f.fingersL, fingersR: f.fingersR, body: f.body, probesL: f.probesL, probesR: f.probesR, headSpace: f.headSpace, left: _right, fwd: _fwd, restL: rest(0.13), restR: rest(-0.13) }, f.character.kind, rw, f.character.cue, f.character.yaw, viewerLeft);
+  }
 }

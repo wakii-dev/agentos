@@ -1,23 +1,25 @@
 /**
- * The floor plan of the office as data: ten team pods over three floors (Stage 6B, owner: "ít nhất cty có
- * 3 tầng"), every desk computed from one formation, so a pod of 4 and a pod of 8 read the same way and
- * nobody places a desk by hand. Each floor uses the same grid of pod slots (columns × rows).
+ * The floor plan of the office as data: fourteen team pods over three floors (Stage 6B, owner: "ít nhất cty có
+ * 3 tầng"; R3 DENSITY grew FPT Shop and the pharmacies to three teams each), every desk computed from one
+ * formation, so a pod of 4 and a pod of 8 read the same way and nobody places a desk by hand. Each floor uses
+ * the same grid of pod slots (columns × rows); the slots a floor's pods leave are its workplace zones
+ * (src/scene/building/zones.ts, on the same grid).
  *
  * A pod: the person at the front (the apex), their digital workers in two rows behind, everyone facing the
  * same way (+z, toward the entrance and the default camera). Seats 2.3 m apart across and 2.25 m between
  * rows, which leaves an aisle a person can walk between any two desks (src/demo/roster.test.ts).
  *
  *   floor 2 (back office):  back row   AMS · Đơn hàng & thanh toán · CNTT · Nhân sự
- *                           middle     · Vận hành chuỗi · Tài chính · [executive space]      + meeting room
- *   floor 1 (Long Châu):    middle     Nhà thuốc Long Châu · · · Tiêm chủng Long Châu
- *   floor 0 (lobby):        middle     [café, lounges]
- *                           front      Pháp chế & Lao động · [lobby, atrium] · FPT Shop     reception, brand wall
+ *                           middle     [project tables] · Vận hành chuỗi · Tài chính · [executive boardroom]
+ *   floor 1 (Long Châu):    back row   Chăm sóc khách hàng · [project tables · meeting hub · storage]
+ *                           middle     Nhà thuốc · Kho & tồn kho · [café] · Tiêm chủng
+ *   floor 0 (lobby):        back row   [project tables · meeting hub · storage · meeting hub]
+ *                           middle     [café · showroom] · FPT Shop · FPT Shop chăm sóc khách hàng
+ *                           front      Pháp chế & Lao động · [lobby, atrium] · FPT Shop bảo hành   reception, brand wall
  *
- * No two pods share a slot in plan, whatever their floors (src/scene/pods.test.ts): the twelve slots
- * less the two the atrium takes on the upper floors are exactly ten. Upper floors keep their pods
- * behind the section line (z < SECTION_Z, src/scene/building/plan.ts), so the sectional overview
- * reads every floor at once, terrace-like; the ground floor holds the front row. Legal & Labour
- * Relations sits on the ground floor beside the entrance, where staff come in with their papers.
+ * Upper floors keep their pods behind the section line (z < SECTION_Z, src/scene/building/plan.ts), so the
+ * sectional overview reads every floor at once, terrace-like; the ground floor holds the front row. Legal &
+ * Labour Relations sits on the ground floor beside the entrance, where staff come in with their papers.
  *
  * Pure data, no three.js. Demo Mode only.
  */
@@ -46,7 +48,6 @@ export interface PodSlot {
 /** Which floor each department works on (the executive space is on the back-office floor). */
 export const DEPARTMENT_FLOOR: Readonly<Record<DepartmentId, FloorIndex>> = {
   fpt_shop: 0, legal: 0,
-  // HR joined the Long ChÃ¢u floor (R3 DENSITY: floor 2 held 44 people, floor 1 only 13).
   pharmacy: 1, vaccination: 1,
   // Store-chain operations hands most of its work to AMS & IT (every mission): same floor, in person.
   it_ops: 2, hr: 2, finance: 2, business_ops: 2, executive: 2,
@@ -64,11 +65,11 @@ export const POD_SLOTS: readonly PodSlot[] = [
   slot("h_labour", "legal", 0, "front"),
   slot("h_cfo", "finance", 2, "middle"),
   slot("h_ops_director", "business_ops", 1, "middle"),
-  // FPT Shop: three teams on the ground floor, an L round the lobby's right side (R3 DENSITY: a department's team seen in the
+  // FPT Shop: three teams on the ground floor, an L round the lobby's right side (pods.test.ts: a department's pods share a row or a column).
   slot("h_fptshop_lead", "fpt_shop", 2, "middle"),
   slot("h_fptshop_care", "fpt_shop", 3, "middle"),
   slot("h_fptshop_repair", "fpt_shop", 3, "front"),
-  // Long ChÃ¢u pharmacies: three teams on floor 1, two in the middle row and one behind them; vaccination at the right end.
+  // Long Châu pharmacies: three teams on floor 1, two in the middle row and one behind them; vaccination at the right end.
   slot("h_pharmacy_lead", "pharmacy", 0, "middle"),
   slot("h_pharmacy_wh", "pharmacy", 1, "middle"),
   slot("h_pharmacy_care", "pharmacy", 0, "back"),

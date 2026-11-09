@@ -5,6 +5,7 @@
  * inventory, customer care). Same rules as rosterRoles.ts: one job each, built only from the platform's registered
  * skill types (`castRole` checks), `source: "roster"`, every operating number derived from one volume figure.
  * Kind follows the skill types, so each pod mixes people, AI workers (extractor / narrative) and automation.
+ * A second pass (`FULL_PODS`) grows the pods of those two floors as far as the cameras and the day's flows allow.
  */
 import type { RoleSpec } from "./rosterCast";
 
@@ -13,7 +14,7 @@ const m = ([vi, en]: Pair) => ({ vi, en });
 const r = (id: string, name: string, department: RoleSpec["department"], supervisorId: string, skillTypes: string[], delegationLevel: number, role: Pair, summary: Pair, skills: Pair[], volume: number): RoleSpec =>
   ({ id, name, department, supervisorId, skillTypes, delegationLevel, role: m(role), summary: m(summary), skills: skills.map(m), volume });
 
-export const MORE_ROLES: readonly RoleSpec[] = [
+const THIRD_TEAMS: readonly RoleSpec[] = [
   // ── FPT Shop, store operations (led by h_fptshop_lead) ──────────────────────────────────────────
   r("w_fs_shift", "An Xếp Ca Cửa Hàng", "fpt_shop", "h_fptshop_lead", ["dataset_source", "transform", "notify"], 1,
     ["Xếp ca cửa hàng", "Store shift planning"], ["Xếp ca nhân viên cửa hàng theo lượng khách dự kiến và báo ca cho từng người.", "Plans store staff shifts against the expected footfall and tells each person their shift."],
@@ -70,3 +71,54 @@ export const MORE_ROLES: readonly RoleSpec[] = [
     ["Sàng lọc trước tiêm", "Pre-vaccination screening"], ["Đọc phiếu khai sức khoẻ trước tiêm, đánh dấu trường hợp cần bác sĩ khám lại và chuyển người duyệt.", "Reads the pre-vaccination health form, marks cases a doctor should see first and sends them to the approver."],
     [["Đọc phiếu khai sức khoẻ", "Reads health forms"], ["Đánh dấu ca cần bác sĩ", "Marks cases for a doctor"]], 590),
 ];
+
+/**
+ * R3 DENSITY, second pass (2026-11-08): the ground floor and floor 1 still held 25 and 23 people against 44 on the
+ * back-office floor, their pods 4–6 desks against 6–8 upstairs. These roles grow those two floors to 29 and 28 people.
+ * How far a pod may grow is set by what the cameras frame and by the data the day's flows are derived from:
+ *   - Width. A pod of 7–8 seats four across, 5–6 three across, 4 two across (src/demo/layout.ts `rowsFor`). The floor
+ *     presets keep every figure in frame (src/scene/defaultFrame.test.ts) with four across in the inner pod columns
+ *     (x = ±5), three across at x = +15 in the middle row, and only two across for the pharmacy lead's pod (x = −15,
+ *     middle row) and FPT Shop's warranty pod (x = +15, front row): those two stay at 4.
+ *   - A department's spread. The What-If split camera frames a whole department from inside the walls
+ *     (src/scene/parallel/frame.test.ts); the pharmacies' three pods hold that with 8 + 6 + 4, not 8 + 8 + 4.
+ *   - Volumes and approvals. src/demo/backlog.ts derives each department's arrivals and approval share from them. Every
+ *     department with an overnight queue stays under 60 items an hour (its queue is all in before 07:59), and the
+ *     pharmacies' approver gets no new approvals, so the scripted day keeps its one risk, Finance.
+ */
+const FULL_PODS: readonly RoleSpec[] = [
+  // ── FPT Shop, store operations (h_fptshop_lead, x = +5: 5 → 8) ─────────────────────────────────
+  r("w_fs_display", "An Kiểm Trưng Bày Cửa Hàng", "fpt_shop", "h_fptshop_lead", ["form_upload", "extractor", "evaluator", "report"], 2,
+    ["Kiểm trưng bày cửa hàng", "Store display checks"], ["Đọc ảnh quầy kệ cửa hàng gửi lên, so với sơ đồ trưng bày chuẩn và lập danh sách cửa hàng cần chỉnh.", "Reads the shelf photos stores send in, compares them with the standard display plan and lists the stores that need to fix theirs."],
+    [["Đọc ảnh quầy kệ", "Reads shelf photos"], ["So với sơ đồ chuẩn", "Compares with the standard plan"]], 120),
+  r("w_fs_tradein", "An Định Giá Thu Cũ Đổi Mới", "fpt_shop", "h_fptshop_lead", ["form_upload", "extractor", "evaluator", "approval"], 3,
+    ["Định giá thu cũ đổi mới", "Trade-in pricing"], ["Đọc ảnh và mô tả máy cũ khách gửi, đề xuất giá thu lại theo dòng máy và tình trạng, trưởng nhóm duyệt trước khi báo khách.", "Reads the photos and description of the old device a customer sends and proposes a trade-in price from its model and condition; the lead approves before the customer hears it."],
+    [["Đọc ảnh máy cũ", "Reads device photos"], ["Đề xuất giá thu lại", "Proposes trade-in prices"], ["Trình trưởng nhóm duyệt", "Submits to the lead"]], 100),
+  r("w_fs_instalment", "An Đối Chiếu Hồ Sơ Trả Góp", "fpt_shop", "h_fptshop_lead", ["fetch", "reconcile", "detect", "notify"], 1,
+    ["Đối chiếu hồ sơ trả góp", "Instalment file checks"], ["Đối chiếu hồ sơ trả góp của cửa hàng với kết quả duyệt của đơn vị tài chính, nhắc cửa hàng những hồ sơ còn treo.", "Matches each store's instalment files with the finance partner's decisions and reminds the store about files still pending."],
+    [["Đối chiếu kết quả duyệt", "Matches approval results"], ["Nhắc hồ sơ còn treo", "Reminds about pending files"]], 140),
+  // ── FPT Shop, customer care (h_fptshop_care, x = +15 middle row: 5 → 6) ────────────────────────
+  r("w_fs_callback", "An Nhắc Gọi Lại Khách", "fpt_shop", "h_fptshop_care", ["dataset_source", "detect", "notify"], 1,
+    ["Nhắc gọi lại khách", "Callback reminders"], ["Tìm khách đã hẹn gọi lại mà quá giờ hẹn, nhắc người chăm sóc gọi ngay.", "Finds customers promised a callback who are past the promised time and reminds the care team to call now."],
+    [["Tìm cuộc gọi quá hẹn", "Finds overdue callbacks"], ["Nhắc người chăm sóc", "Reminds the care team"]], 90),
+  // ── Long Châu pharmacies, warehouse & inventory (h_pharmacy_wh, x = −5: 5 → 8) ─────────────────
+  r("w_lc_supplier_return", "An Xử Lý Thuốc Trả Nhà Cung Cấp", "pharmacy", "h_pharmacy_wh", ["form_upload", "extractor", "db_insert", "notify"], 2,
+    ["Xử lý thuốc trả nhà cung cấp", "Supplier returns"], ["Đọc phiếu trả hàng cho các lô thuốc hỏng hoặc cận hạn, ghi vào kho và báo nhà cung cấp đến nhận.", "Reads the return notes for damaged or near-expiry batches, records them in stock and tells the supplier to collect."],
+    [["Đọc phiếu trả hàng", "Reads return notes"], ["Báo nhà cung cấp", "Tells the supplier"]], 120),
+  r("w_lc_route", "An Lập Lộ Trình Giao Thuốc", "pharmacy", "h_pharmacy_wh", ["fetch", "transform", "action", "notify"], 2,
+    ["Lập lộ trình giao thuốc", "Delivery route planning"], ["Lập lộ trình xe giao thuốc từ kho tới các nhà thuốc trong ngày và báo từng nhà thuốc giờ nhận hàng.", "Plans the day's van routes from the warehouse to the pharmacies and tells each pharmacy when its delivery arrives."],
+    [["Lập lộ trình xe", "Plans van routes"], ["Báo giờ nhận hàng", "Tells pharmacies the delivery time"]], 300),
+  r("w_lc_recall", "An Theo Dõi Thu Hồi Lô Thuốc", "pharmacy", "h_pharmacy_wh", ["fetch", "extractor", "detect", "notify"], 1,
+    ["Theo dõi thu hồi lô thuốc", "Batch recall watch"], ["Đọc thông báo thu hồi lô thuốc, lấy số lô cần thu hồi, tìm nhà thuốc còn giữ lô đó và báo ngay để ngừng bán.", "Reads batch recall notices, takes out the batch numbers, finds the pharmacies still holding them and tells them at once to stop selling."],
+    [["Đọc thông báo thu hồi", "Reads recall notices"], ["Báo nhà thuốc ngừng bán", "Tells pharmacies to stop selling"]], 40),
+  // ── Long Châu pharmacies, customer care (h_pharmacy_care, back row: 4 → 6) ─────────────────────
+  r("w_lc_online", "An Xử Lý Đơn Thuốc Online", "pharmacy", "h_pharmacy_care", ["fetch", "transform", "action", "notify"], 2,
+    ["Xử lý đơn thuốc online", "Online medicine orders"], ["Nhận đơn thuốc đặt online, chuyển về nhà thuốc gần khách nhất và báo khách khi đơn sẵn sàng.", "Takes medicine orders placed online, routes them to the pharmacy nearest the customer and tells the customer when the order is ready."],
+    [["Chuyển đơn về nhà thuốc", "Routes orders to a pharmacy"], ["Báo khách đơn sẵn sàng", "Tells the customer it is ready"]], 450),
+  r("w_lc_delivery", "An Theo Dõi Giao Thuốc Tận Nhà", "pharmacy", "h_pharmacy_care", ["fetch", "sentinel", "notify"], 1,
+    ["Theo dõi giao thuốc tận nhà", "Home delivery tracking"], ["Theo dõi đơn thuốc đang giao tận nhà, phát hiện đơn trễ hẹn và nhắc nhà thuốc gọi cho khách.", "Watches medicine orders out for home delivery, spots late ones and reminds the pharmacy to call the customer."],
+    [["Phát hiện đơn giao trễ", "Spots late deliveries"], ["Nhắc nhà thuốc gọi khách", "Reminds the pharmacy to call"]], 300),
+];
+
+/** Every role added for the floors' density, after the first roster's (rosterRoles.ts). */
+export const MORE_ROLES: readonly RoleSpec[] = [...THIRD_TEAMS, ...FULL_PODS];

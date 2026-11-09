@@ -1,4 +1,6 @@
 /** The legend and the team chips: from the data, only on the Living Office, never in Live Mode. */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MemoryRouter } from "react-router-dom";
@@ -8,6 +10,8 @@ import type { HumanColleague, Worker } from "@/domain/types";
 import { useStore } from "@/engine/store";
 import { setLocale } from "@/i18n";
 import { AppShell } from "@/ui/AppShell";
+import { coordinatorsOf } from "@/scene/figureProfileRole";
+import { LED_HEX } from "@/ui/labels";
 import { MARGIN, PODS_BAND_H, TOP_BAND_BOTTOM } from "./layout";
 import { PodStrip } from "./PodStrip";
 
@@ -98,13 +102,32 @@ describe("the team chips", () => {
 });
 
 describe("the legend", () => {
-  it("names the three kinds of colleague, the way the roster does, and the one-leads-many rule", () => {
+  // Owner design sheet 2026-11-08 (rings slice): the figures carry no kind colour any more, so the legend no longer
+  // shows kind dots. It says how to read a figure: LED colour = status (five colours), shoulder icon = kind.
+  it("reads LED colour as status (five colours, no purple: no state shows it), the shoulder icon as kind, and the one-leads-many rule", () => {
     open();
     const legend = screen.getByTestId("pod-legend");
-    expect(text(legend)).toBe("Nhân viên (con người)Nhân viên số AINhân viên số tự động1 người phụ trách cả đội");
-    expect(legend.querySelector('[data-legend="human"] span')?.className).toContain("bg-human");
-    expect(legend.querySelector('[data-legend="ai"] span')?.className).toContain("bg-ai");
-    expect(legend.querySelector('[data-legend="automation"] span')?.className).toContain("bg-automation");
+    expect(text(legend.querySelector('[data-legend="led"]'))).toBe("Đèn = trạng tháisẵn sàngđang xử lýchờ duyệtlỗinghỉ");
+    expect([...legend.querySelectorAll("[data-led]")].map((el) => el.getAttribute("data-led"))).toEqual(["online", "processing", "approval", "error", "resting"]);
+    expect(legend.querySelector('[data-led="updating"]')).toBeNull();
+    // Each dot in its LED's own token (`--color-led-*`), not the nearest panel status tint.
+    for (const id of ["online", "processing", "approval", "error", "resting"]) expect(legend.querySelector(`[data-led="${id}"] span`)?.className, id).toContain(`bg-led-${id}`);
+    const role = legend.querySelector('[data-legend="role"]');
+    expect(text(role)).toMatch(/^Biểu tượng vai = loạiAITự động/);
+    expect(role?.querySelectorAll("svg").length).toBe(role?.querySelectorAll("[data-legend]").length);
+    expect(text(legend.querySelector('[data-legend="human"]'))).toBe("Con người");
+    expect(text(legend.querySelector('[data-legend="lead"]'))).toBe("1 người phụ trách cả đội");
+    // No kind colour in it.
+    expect(legend.innerHTML).not.toMatch(/bg-ai|bg-automation/);
+  });
+
+  it("names a coordinator only when a worker opens and closes a mission (figureProfileRole), from the data", () => {
+    const coordinators = coordinatorsOf(store().missions);
+    expect(coordinators.size).toBeGreaterThan(0);
+    open();
+    expect(screen.getByTestId("pod-legend").querySelector('[data-legend="coordinator"]')).not.toBeNull();
+    act(() => useStore.setState({ workers: store().workers.filter((w) => !coordinators.has(w.instanceOf ?? w.id)) }));
+    expect(screen.getByTestId("pod-legend").querySelector('[data-legend="coordinator"]')).toBeNull();
   });
 
   it("only names kinds that are in the office, and the rule only when someone leads a team", () => {
@@ -118,7 +141,8 @@ describe("the legend", () => {
   it("reads in English", () => {
     setLocale("en");
     open();
-    expect(text(screen.getByTestId("pod-legend"))).toContain("Employee (human)");
+    expect(text(screen.getByTestId("pod-legend"))).toContain("Light = status");
+    expect(text(screen.getByTestId("pod-legend"))).toContain("Shoulder icon = kind");
     expect(text(screen.getByTestId("pod-legend"))).toContain("1 person leads a whole team");
   });
 });
@@ -169,5 +193,14 @@ describe("where it shows", () => {
     expect(band.style.right).toBe(`${MARGIN}px`);
     // The legend reads at 11 px or more (the review found 10 px too small).
     expect(screen.getByTestId("pod-legend").className).toMatch(/text-\[1[1-9]px\]/);
+  });
+});
+
+describe("the LED tokens", () => {
+  it("are the LEDs' own colours: --color-led-* in styles.css equal ui/labels.ts LED_HEX, for every status a figure shows", () => {
+    // Vitest runs from the app root (vite.config.ts `test`); comments stripped, so a commented-out token does not count.
+    const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const token = (id: string) => new RegExp(`--color-led-${id}:\\s*(#[0-9a-fA-F]{6})\\s*;`).exec(css)?.[1]?.toLowerCase() ?? null;
+    for (const id of ["online", "processing", "approval", "error", "resting"] as const) expect(token(id), id).toBe(LED_HEX[id].toLowerCase());
   });
 });

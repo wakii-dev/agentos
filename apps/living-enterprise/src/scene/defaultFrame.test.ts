@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { DEPARTMENTS } from "@/demo/departments";
-import { DEFAULT_FRAME_ANGLE_DEG, DEFAULT_FRAME_MAX_FIGURE_PX, DEFAULT_FRAME_MIN_FIGURE_PX, HERO_BACKDROP_PODS, HERO_PODS, PRESET_FLOOR, PRESET_POSE, SECTION_MIN_FIGURE_PX, type CameraPreset } from "@/engine/presets";
+import { DEFAULT_FRAME_ANGLE_DEG, DEFAULT_FRAME_MAX_FIGURE_PX, DEFAULT_FRAME_PITCH_MAX_DEG, DEFAULT_FRAME_MIN_FIGURE_PX, HERO_BACKDROP_PODS, HERO_PODS, PRESET_FLOOR, PRESET_POSE, SECTION_MIN_FIGURE_PX, type CameraPreset } from "@/engine/presets";
 import { CEILING_CLEAR, FLOOR_COUNT, FLOORS, floorOf, floorY, SLAB_T, type FloorIndex } from "@/engine/levels";
 import { HEAD_Y } from "./anchors";
 import { COLUMN_XY } from "./floorplan";
@@ -106,7 +106,7 @@ describe.each([[1440, 900], [1280, 720]])("default camera at %ix%i", (w, h) => {
     expect(eye).toBeGreaterThan(1.6);
     expect(eye).toBeLessThan(CEILING_CLEAR - 0.6);
     const pitch = Math.atan2(pose.position[1] - pose.target[1], Math.hypot(pose.position[0] - pose.target[0], pose.position[2] - pose.target[2]));
-    expect(pitch * 180 / Math.PI).toBeLessThan(12);
+    expect(pitch * 180 / Math.PI).toBeLessThan(DEFAULT_FRAME_PITCH_MAX_DEG);
   });
 
   it(`shows the hero pods whole, every figure at least ${HERO_PX * (h / 900)} px tall, and the pods behind them`, () => {
@@ -134,9 +134,11 @@ describe.each([[1440, 900], [1280, 720]])("default camera at %ix%i", (w, h) => {
   });
 
   // Round 2 premise (coordinator, option A kept with an angled view): every pod of the floor stays
-  // identifiable, its banner placed at the size the browser measures and part of its rug in frame; whole
-  // rugs of every floor are the tower in section's job.
-  it("keeps every pod of its floor identifiable: part of its rug in frame, its banner placed at its measured size", () => {
+  // identifiable, part of its rug in frame; whole rugs of every floor are the tower in section's job. Its banner
+  // (shown in the "lead" and "detail" displays only): placed at the size the browser measures for the hero group and
+  // the pods behind it. final-look (2026-11-09: a clear hero group at the reference's size): the floor's other pods,
+  // at the frame's edges, keep their rug in frame; their banners show when they fit (PodBanner hides one that cannot).
+  it("keeps every pod of its floor identifiable: part of its rug in frame; the hero and backdrop pods' banners placed at their measured size", () => {
     const mine = pods.filter((p) => floorOfPod(p) === floor);
     const hidden = mine.filter((p) => ![[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].some(([sx, sz]) => {
       const [x, y] = px(cam, w, h, p.rect.x + sx * p.rect.w / 2, floorY(floor), p.rect.z + sz * p.rect.d / 2);
@@ -150,7 +152,7 @@ describe.each([[1440, 900], [1280, 720]])("default camera at %ix%i", (w, h) => {
       return { id: p.id, active: true, rect: { l: x - MEASURED_BANNER.w / 2, r: x + MEASURED_BANNER.w / 2, t: y - MEASURED_BANNER.h, b: y } };
     });
     const placed = layoutBanners(input, chrome, { l: 8, t: 8, r: w - 8, b: h - 8 });
-    expect(mine.filter((p) => !placed.has(p.id)).map((p) => p.id)).toEqual([]);
+    expect([...HERO_PODS, ...HERO_BACKDROP_PODS].filter((id) => !placed.has(id))).toEqual([]);
   });
 
   it("has people in the middle of the frame, not empty floor", () => {

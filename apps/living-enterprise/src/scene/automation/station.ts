@@ -1,14 +1,14 @@
 /**
- * An automation worker is a machine at its desk, not a person (KINDS, owner 2026-11-08: "chưa nhìn rõ sự
- * khác biệt giữa AI Worker, Automation Worker và Human"). This is the kind's behaviour, pure:
+ * An automation worker keeps to its seat. It is drawn as a person on its chair in the DW uniform, like every
+ * digital worker (owner design sheet 2026-11-08; this replaced the machine station of KINDS), and what sets it
+ * apart is behaviour, pure:
  *
  *   staysAtStation(p)            it never leaves its desk: no walk, meeting, visit or standing wait
- *   stepSpans(mission)           when each worker's own steps run (mission ms), for its progress ring
- *   runProgress(spans, id, tMs)  how far through its current run it is, 0..1 (null: nothing running)
- *   stationCycle(phase)          the stamp/scan/sort loop of its arm at a phase of the cycle
+ *   stepSpans(mission)           when each worker's own steps run (mission ms)
+ *   runProgress(spans, id, tMs)  how far through its own current step it is, 0..1 (null: no step of its own runs)
  *
- * The station's look is AutomationStations.tsx; the schedule (encounters.ts) asks `staysAtStation`
- * so work moves to and from it as packets.
+ * The schedule (encounters.ts) asks `staysAtStation`, so work moves to and from it as packets. How far a digital
+ * worker's work has come is the bar over its head (progressBar/), filled from `runProgress`.
  */
 import type { Mission } from "@/domain/types";
 
@@ -46,49 +46,12 @@ export function stepSpans(mission: Mission): Spans {
   return out;
 }
 
-/** The background work cycle an automation worker runs when no mission step is its own (engine/ambient.ts). */
-export const RUN_CYCLE_MS = 24_000;
-
 /**
- * How far through its run a worker is at `tMs`: its own step's share done, or, working outside any step
- * (the office's background work), the share of the current work cycle. Null when it is not running.
+ * How far through its own step a worker is at `tMs`: the share of that step's span done. Null when no step of its
+ * own runs then (it may still be at work, on the office's background work, engine/ambient.ts, whose length is not a
+ * step of the mission): nothing is made up for it, the bar then says "working" without a share.
  */
-export function runProgress(spans: Spans, id: string, tMs: number, working: boolean): number | null {
+export function runProgress(spans: Spans, id: string, tMs: number): number | null {
   for (const [a, b] of spans.get(id) ?? []) if (tMs >= a && tMs < b) return b > a ? (tMs - a) / (b - a) : 1;
-  if (!working) return null;
-  return (((tMs % RUN_CYCLE_MS) + RUN_CYCLE_MS) % RUN_CYCLE_MS) / RUN_CYCLE_MS;
+  return null;
 }
-
-/** One stamp/scan/sort cycle, in real seconds at the default playback: the arm's rhythm. */
-export const CYCLE_S = 1.6;
-
-export interface ArmPose {
-  /** Arm pitch down from level, radians: raised to scan, down to stamp. */
-  pitch: number;
-  /** Arm swing, radians: to the in-tray side, then to the out-tray side (sort). */
-  yaw: number;
-  /** 0..1: the stamp is pressed (its light flashes). */
-  press: number;
-}
-
-const ease = (u: number) => { const x = Math.max(0, Math.min(1, u)); return x * x * (3 - 2 * x); };
-/** Raised: the stamp clears the desk by ~15 cm. Down: it lands on the page at the desk's front edge (stationGeometry.ts). */
-export const ARM_UP = 0.15;
-export const ARM_DOWN = 0.875;
-export const ARM_SWING = 0.42;
-
-/**
- * PURE: the arm at `phase` (cycles, any real number): pick up on the in-tray side, scan on the way over,
- * stamp in the middle, sort to the out-tray side, then back. The same phase always gives the same pose.
- */
-export function stationCycle(phase: number): ArmPose {
-  const u = ((phase % 1) + 1) % 1;
-  if (u < 0.25) return { pitch: ARM_UP, yaw: -ARM_SWING + ease(u / 0.25) * ARM_SWING, press: 0 };
-  if (u < 0.4) { const k = ease((u - 0.25) / 0.15); return { pitch: ARM_UP + (ARM_DOWN - ARM_UP) * k, yaw: 0, press: k > 0.9 ? 1 : 0 }; }
-  if (u < 0.55) { const k = ease((u - 0.4) / 0.15); return { pitch: ARM_DOWN - (ARM_DOWN - ARM_UP) * k, yaw: 0, press: k < 0.2 ? 1 : 0 }; }
-  if (u < 0.8) return { pitch: ARM_UP, yaw: ease((u - 0.55) / 0.25) * ARM_SWING, press: 0 };
-  return { pitch: ARM_UP, yaw: ARM_SWING - ease((u - 0.8) / 0.2) * 2 * ARM_SWING, press: 0 };
-}
-
-/** Parked: arm folded up and centred, as a machine at rest. */
-export const ARM_PARKED: ArmPose = { pitch: -0.25, yaw: 0, press: 0 };

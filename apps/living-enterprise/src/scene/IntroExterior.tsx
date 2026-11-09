@@ -11,6 +11,9 @@
  * current header logo on its own brand blue, as on its website and its stores, and the FPT Shop
  * logo on a dark panel; each file as-is, at its own aspect ratio, with clear space; the company name
  * as text if a file fails to load. The city, sky and fog are the always-on WorldBackdrop.
+ *
+ * Intro tour (2026-11-08): the city dims while the camera is far out on the tower and comes back as it
+ * nears the glass, by where the camera is (the tour also pulls back out of the front later on).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
@@ -21,8 +24,8 @@ import { COMPANY_COPY } from "@/demo/company";
 import { BUILDING_HEIGHT, FLOOR_COUNT, FLOOR_HEIGHT, SLAB_T } from "@/engine/levels";
 import { t } from "@/i18n";
 import { useLogoTexture } from "./brandTextures";
-import { introClock } from "./CinematicIntro";
-import { ENTRY_CLEAR } from "./introPath";
+import { ENTRANCE_T, ENTRY_CLEAR } from "./introPath";
+import { introClock } from "./intro/clock";
 import { CITY_DIM, officeGlassMaterial } from "./cityMaterial";
 import { geo, glowMat, makeTextTexture } from "./sceneMaterials";
 import { FOG, TOWER_D, TOWER_W, towerFacade } from "./WorldBackdrop";
@@ -46,8 +49,10 @@ const FIN_MAT = new THREE.MeshStandardMaterial({ color: "#1c2236", roughness: 0.
 const UP = new THREE.Vector3(0, 1, 0);
 /** Height of the dark band behind the crown's name, as a share of the name plate's width (the glyphs fill ~0.15 of it). */
 const CROWN_BAND = 0.19;
-/** How far outside the facade the camera must be before the outside-only parts may show again. */
+/** How far outside the facade the camera must be before the outside-only parts may show again… */
 const REARM_M = 30;
+/** …or the tour back on its approach (a replay, the look lane holding it there): until the dive to the entrance (tour s). */
+const APPROACH_END_S = ENTRANCE_T - 1.5;
 
 /** A backlit panel with the logo on it, centred at x; null-sized until the texture loads. */
 function LogoPanel({ logo, plate, x }: { logo: LogoFile; plate: string; x: number }) {
@@ -181,14 +186,15 @@ function GroundShell() {
 
 /**
  * True once the camera is inside the building's office band: the outside-only parts then stay hidden
- * (no popping while the camera sweeps the floor and rises past the facade), until the camera is well
- * outside again (a replay, or a seek back to the approach).
+ * (no popping while the camera sweeps the floor, rises past the facade, or looks back in at the section
+ * of all floors), until the camera is well outside again or the tour is back on its approach (a replay,
+ * a hold there).
  */
 function useInsideLatch(group: RefObject<THREE.Group | null>) {
   const inside = useRef(false);
   useFrame(({ camera }) => {
     const p = camera.position;
-    if (Math.abs(p.x) > TOWER_W / 2 + REARM_M || Math.abs(p.z) > FRONT + REARM_M) inside.current = false;
+    if (Math.abs(p.x) > TOWER_W / 2 + REARM_M || Math.abs(p.z) > FRONT + REARM_M || introClock.elapsed < APPROACH_END_S) inside.current = false;
     if (!inside.current && Math.abs(p.x) < TOWER_W / 2 + 0.5 && Math.abs(p.z) < FRONT + 0.6 && p.y > -0.5 && p.y < UPPER_BASE) inside.current = true;
     if (group.current) group.current.visible = !inside.current;
   });
@@ -207,10 +213,12 @@ function Tower() {
         <GroundShell />
         <Fins />
         <FloorLines />
-        {/* The sign band: a dark spandrel, so no lit window runs through the signs. */}
-        <mesh position={[0, SIGN_Y, 0]} geometry={geo.box(TOWER_W + 0.4, SIGN_BAND - 0.2, TOWER_D + 0.4)} material={BAND_MAT} />
-        <SignBand />
       </group>
+      {/* The sign band: a dark spandrel, so no lit window runs through the signs. Above the office floors, so it
+          never stands in the camera's way inside, and it stays: from the section of all floors outside the
+          front (intro tour), the tower must not show a gap over the office band. */}
+      <mesh position={[0, SIGN_Y, 0]} geometry={geo.box(TOWER_W + 0.4, SIGN_BAND - 0.2, TOWER_D + 0.4)} material={BAND_MAT} />
+      <SignBand />
       <mesh position={[0, UPPER_BASE + UPPER_H / 2, 0]} geometry={geo.box(TOWER_W, UPPER_H, TOWER_D)} material={upper} />
       {/* Stepped crown, then the spire: a silhouette nothing else in the skyline has. */}
       <mesh position={[0, top + 7, 0]} geometry={geo.box(TOWER_W * 0.72, 14, TOWER_D * 0.72)} material={upper} />
@@ -228,11 +236,14 @@ function Tower() {
 
 /** The city steps back while HQ is the subject, and returns as the camera comes through the glass. */
 const DIM_LOW = 0.38;
+/** Distances from the front glass over which the city comes back (the dimming is the approach's, by where the camera is). */
+const CITY_BACK: [number, number] = [60, 8];
 function CityDimmer() {
   const scene = useThree((s) => s.scene);
-  useFrame(() => {
-    const p = introClock.progress;
-    const u = Math.max(0, Math.min(1, (p - 0.5) / 0.32));
+  useFrame(({ camera }) => {
+    const p = camera.position;
+    const d = Math.max(Math.abs(p.z) - FRONT, Math.abs(p.x) - TOWER_W / 2, 0);
+    const u = Math.max(0, Math.min(1, (CITY_BACK[0] - d) / (CITY_BACK[0] - CITY_BACK[1])));
     CITY_DIM.value = DIM_LOW + (1 - DIM_LOW) * u * u * (3 - 2 * u);
     // The haze has to go down with it, or the blocks only turn a paler mauve.
     if (scene.fog) scene.fog.color.set(FOG).multiplyScalar(0.45 + 0.55 * u * u * (3 - 2 * u));

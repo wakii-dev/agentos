@@ -18,7 +18,7 @@ export type ZoneKind = "lobby" | "cafe" | "collab" | "hub" | "library" | "storag
 
 export interface Zone {
   id: string; kind: ZoneKind; floor: FloorIndex; x: number; z: number; w: number; d: number;
-  /** false: only the rug; the furniture on it is placed by hand in plan.ts FIXTURES (the back-corner libraries, the pantries). */
+  /** false: only the rug; the furniture on it is placed by hand in plan.ts FIXTURES (the back-corner libraries, the pantries). The lobby's hall has both. */
   fill: boolean;
 }
 
@@ -30,10 +30,29 @@ export const CELL_D = 8;
 /** A cell's centre: a pod's head sits 2.25 m ahead of the middle of its two rows. */
 export const cellAt = (col: 0 | 1 | 2 | 3, row: keyof typeof GRID_Z): { x: number; z: number } => ({ x: GRID_X[col], z: GRID_Z[row] - 2.25 });
 
-/** Rug colours (felt), one per kind of zone: low-key, so people and furniture read first. */
+/**
+ * Rug colours (felt), one per kind of zone: low-key, so people and furniture read first (look-2: a quarter nearer a warm grey,
+ * calmer). final-look (art director: "the orange floor sits close to the amber LED"): a rug whose hue lies near a status LED's
+ * hue is a tinted grey (HSL saturation ≤ RUG_NEAR_STATUS_SAT, zones.test.ts), so under the warm dusk light no floor reads as
+ * the waiting-for-approval amber, the error red or the processing blue: the café, project and lounge rugs were a warm tan, the
+ * showroom a red-brown, the hub and boardroom a slate blue, the library a green; each keeps its hue and lightness at a grey's saturation.
+ */
 export const ZONE_RUG: Readonly<Record<ZoneKind, string>> = {
-  lobby: "#8c8579", cafe: "#6b5a49", collab: "#6a5f4e", hub: "#3e4a5c", library: "#3f5249", storage: "#58585a",
-  showroom: "#5a3a36", boardroom: "#34415a", lounge: "#5f5546", focus: "#47505a", window: "#4f5662",
+  lobby: "#8c8579", cafe: "#635d56", collab: "#655f57", hub: "#4d5258", library: "#4c574f", storage: "#5c5b5b",
+  showroom: "#554b49", boardroom: "#494d54", lounge: "#5d5851", focus: "#50555b", window: "#565a61",
+};
+/** A floor covering within RUG_STATUS_HUE_DEG of a status LED's hue stays at most this saturated (HSL): a grey, never a status colour. */
+export const RUG_NEAR_STATUS_SAT = 0.08;
+export const RUG_STATUS_HUE_DEG = 30;
+
+/**
+ * What a zone's rug is made of: a felt rug, laid under the furniture it gathers, or a polished stone inlay flush with the floor
+ * (the lobby). The renderer draws the inlay as stone (pieces/workplace.ts `zoneRug`); the density check counts felt only, since
+ * an inlay is floor finish, not something standing on the floor (building/density.ts).
+ */
+export const ZONE_FINISH: Readonly<Record<ZoneKind, "felt" | "stone">> = {
+  lobby: "stone", cafe: "felt", collab: "felt", hub: "felt", library: "felt", storage: "felt",
+  showroom: "felt", boardroom: "felt", lounge: "felt", focus: "felt", window: "felt",
 };
 
 const zone = (id: string, kind: ZoneKind, floor: FloorIndex, x: number, z: number, w = CELL_W, d = CELL_D, fill = true): Zone => ({ id, kind, floor, x, z, w, d, fill });
@@ -54,9 +73,12 @@ const wings = (floor: FloorIndex): Zone[] => {
 const strip = (id: string, kind: ZoneKind, floor: FloorIndex, side: -1 | 1, fill = false): Zone => zone(id, kind, floor, side * 15.75, -16.75, 8.5, 5.3, fill);
 
 export const ZONES: readonly Zone[] = [
-  // Ground floor: the welcome lobby under the atrium and round reception, FPT Shop's showroom beside its teams, the café
-  // beside the Legal pod, and the back row given to people working together.
-  zone("f0-lobby", "lobby", 0, 0, 12.4, 17, 14, false),
+  // Ground floor: the welcome lobby, a stone hall under the atrium round reception and a wing either side along the front glass
+  // (furnished, density-2), FPT Shop's showroom beside its teams, the café beside the Legal pod, and the back row given to
+  // people working together.
+  zone("f0-lobby", "lobby", 0, 0, 12.4, 17, 14),
+  zone("f0-lobby-l", "lobby", 0, -14.3, 16.5, 11.6, 5.8),
+  zone("f0-lobby-r", "lobby", 0, 14.3, 16.5, 11.6, 5.8),
   inCell("f0-cafe", "cafe", 0, 0, "middle"),
   inCell("f0-showroom", "showroom", 0, 1, "middle"),
   inCell("f0-collab", "collab", 0, 0, "back"),
@@ -72,8 +94,10 @@ export const ZONES: readonly Zone[] = [
   inCell("f1-hub", "hub", 1, 2, "back"),
   inCell("f1-storage", "storage", 1, 3, "back"),
   inCell("f1-cafe", "cafe", 1, 2, "middle"),
-  inCell("f1-focus", "focus", 1, 0, "front"),
-  inCell("f1-lounge", "lounge", 1, 3, "front"),
+  // The quiet booths stand at the front right, beside the plan's booths along the right wall; the front-left corner keeps a low
+  // lounge, open to the view across the floor (density-2: the floor-1 preset looks in from that corner).
+  inCell("f1-focus", "focus", 1, 3, "front"),
+  inCell("f1-lounge", "lounge", 1, 0, "front"),
   strip("f1-shelves", "library", 1, -1),
   strip("f1-pantry", "cafe", 1, 1),
   ...wings(1),
@@ -127,13 +151,61 @@ function furnish(z: Zone, mirror: boolean): Fixture[] {
     case "focus":
       return [fx(f, "booth", x - 3.2, cz - 3.2), fx(f, "booth", x - 1.6, cz - 3.2), fx(f, "booth", x, cz - 3.2), ...lounge(f, x - 0.5, cz + 0.4, R0), fx(f, "planter", x + 3.6, cz - 3.4)];
     case "lounge":
-      return lounge(f, x, cz - 1.5, R0);
+      // A break-out lounge: two lounge corners side by side, a planter at each end.
+      return [...lounge(f, x - 2.4, cz - 1.5, R0), ...lounge(f, x + 2.4, cz - 1.5, R0), fx(f, "planter", x - 4.2, cz + 2.6, R90), fx(f, "planter", x + 4.2, cz + 2.6, R90)];
     case "window":
       return windowSeating(z);
     case "lobby":
-      return [];
+      return z.d < CELL_D ? lobbyWing(z) : lobbyHall(z);
   }
 }
 
-/** Fixtures of every zone. Mirrored template: the hub at the right of the ground floor's back row. */
-export const ZONE_FIXTURES: readonly Fixture[] = ZONES.flatMap((z) => furnish(z, z.id === "f0-hub-r"));
+/**
+ * The welcome hall under the atrium (density-2 review: "bare stone round the stair"): around the reception, the stair and the
+ * lift that are the plan's own (plan.ts), a waiting lounge either side (sofas round a low table, where visitors wait,
+ * demo/lobby.ts), FPT Shop's products on plinths under the atrium and by the entrance, and low planters at its edges.
+ * Offsets from the zone's centre; the hand-placed lounges of plan.ts FIXTURES stand on the same stone. Only low pieces: the
+ * intro camera and the eye-level view look over them (intro/clearance.ts LOW_TOP_M).
+ */
+function lobbyHall(z: Zone): Fixture[] {
+  const f = z.floor;
+  const at = (kind: Fixture["kind"], dx: number, dz: number, ry = R0) => fx(f, kind, z.x + dx, z.z + dz, ry);
+  return [
+    // Waiting lounges: right, two sofas face to face across a table; left, one sofa facing the entrance. A knee's room (0.45 m)
+    // between a sofa and its table.
+    at("sofa", 5.9, -0.6), at("coffeeTable", 5.9, 0.9), at("sofa", 5.9, 2.4, R180),
+    at("sofa", -6.2, 1.9), at("coffeeTable", -6.2, 3.35),
+    // Product plinths: two under the atrium, one beside each lounge.
+    at("display", -0.4, -0.2, R90), at("display", 2.2, -0.2, R90),
+    at("display", -6.0, -4.8, R90), at("display", -6.0, 5.5), at("display", 7.0, 5.8),
+    // Planters at the hall's edges.
+    at("planter", -8.0, -4.8, R90), at("planter", 8.15, 3.2, R90),
+  ];
+}
+
+/**
+ * A wing of the lobby: the band along the front glass either side of the hall, between the front pods and the entrance's
+ * lounges (rooms.ts lobbyLounges). From the hall outwards: a product plinth by the entrance, a waiting lounge facing the
+ * glass, a plinth in a turn, and a planter at the far end. Laid out from the band's inner end, so both wings are one template.
+ */
+function lobbyWing(z: Zone): Fixture[] {
+  const f = z.floor;
+  const out = Math.sign(z.x) || 1;
+  const inner = z.x - out * (z.w / 2);
+  const at = (u: number, dz: number) => [inner + out * u, z.z + dz] as const;
+  const [px, pz] = at(1.5, 1.8);
+  const [lx, lz] = at(5.0, -1.5);
+  const [qx, qz] = at(8.6, -0.7);
+  const [gx, gz] = at(11.1, -1.5);
+  // The waiting lounge: a sofa facing the glass, a low table a knee's room in front, two armchairs facing back across it.
+  const lounge = [fx(f, "sofa", lx, lz), fx(f, "coffeeTable", lx, lz + 1.35), fx(f, "armchair", lx - 0.85, lz + 2.6, R180), fx(f, "armchair", lx + 0.85, lz + 2.6, R180)];
+  return [fx(f, "display", px, pz), ...lounge, fx(f, "display", qx, qz, R90), fx(f, "planter", gx, gz, R90)];
+}
+
+/** Fixtures of every zone, per zone. Mirrored template: the hub at the right of the ground floor's back row. */
+const FURNISHED: readonly { zone: Zone; fixtures: Fixture[] }[] = ZONES.map((z) => ({ zone: z, fixtures: furnish(z, z.id === "f0-hub-r") }));
+
+export const ZONE_FIXTURES: readonly Fixture[] = FURNISHED.flatMap((e) => e.fixtures);
+
+/** The sofas of the lobby's waiting lounges (the same objects as in ZONE_FIXTURES): where waiting visitors sit (scene/life/LobbyVisitorsSeats.ts). */
+export const LOBBY_WAIT_SOFAS: readonly Fixture[] = FURNISHED.filter((e) => e.zone.kind === "lobby").flatMap((e) => e.fixtures.filter((f) => f.kind === "sofa"));

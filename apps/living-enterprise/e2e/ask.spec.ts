@@ -1,5 +1,6 @@
 /**
- * "Hỏi là bay tới" in a real browser (spec R-19): the executive types a question in the stage bar, the
+ * "Hỏi là bay tới" in a real browser (spec R-19): the executive opens it from the header's "Thêm" menu (owner
+ * 2026-11-08: Ask is off the main screen; the stage pill gives work), types a question in the stage bar, the
  * camera flies to the answer (store.camera.seq + 1, the answer's target, there within 1.6 s by the rig's
  * own position in `window.__le_scene`) and the answer card stands over the office with its figure, its
  * source and two follow-ups. A question not understood leaves the camera where it is. Live Mode (fake BFF
@@ -82,8 +83,18 @@ async function heroAt60s(page: Page): Promise<void> {
   await page.evaluate(() => { const s = window.__livingEnterpriseStore!.getState(); s.selectMission("m_today"); s.seek(60_000); s.pause(); });
 }
 
+/** Opens a secondary feature from the header's "Thêm" menu (owner 2026-11-08: off the main screen); the menu closes. */
+async function openFromMore(page: Page, id: string): Promise<void> {
+  const menu = page.getByTestId("more-menu");
+  if (!(await menu.isVisible())) await page.getByTestId("more-button").click();
+  const item = page.getByTestId(`more-item-${id}`);
+  await expect(item).not.toHaveAttribute("aria-disabled", "true");
+  await item.click();
+  await expect(menu).toHaveCount(0);
+}
+
 async function askInBar(page: Page, text: string): Promise<void> {
-  await page.keyboard.press("/");
+  await openFromMore(page, "ask");
   const input = page.getByTestId("command-input");
   await expect(input).toBeVisible({ timeout: 15_000 });
   await input.fill(text);
@@ -96,7 +107,9 @@ test("Demo: a question flies the camera to the answer within 1.6 s and the card 
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await enter(page, "/office");
-  await expect(page.getByTestId("command-pill")).toContainText(/Hỏi hoặc giao việc|Ask or give work/, { timeout: 30_000 });
+  // The pill on the stage gives work; asking is in the "Thêm" menu.
+  await expect(page.getByTestId("command-pill")).toContainText(/Giao việc|Give work/, { timeout: 30_000 });
+  await expect(page.getByTestId("command-pill")).not.toContainText(/Hỏi|Ask/);
   await heroAt60s(page);
   await warm(page);
   await askInBar(page, "Có việc nào sắp trễ hạn không?");
@@ -186,11 +199,12 @@ test("Live (fake BFF, nothing returned): the bar only asks, every figure is N/A,
   await enter(page, "/office");
   await expect(page.getByTestId("command-pill")).toBeVisible({ timeout: 30_000 });
   await switchToLiveMode(page);
-  const pill = page.getByTestId("command-pill");
-  await expect(pill).toHaveAttribute("data-mode", "live");
-  await expect(pill).toContainText(/^.*(Hỏi|Ask)/);
-  await expect(page.getByTestId("command-live-note")).toContainText(/chỉ hỏi được|only ask/);
-  await pill.click();
+  // Live cannot give work, so the stage has no pill; asking opens from the "Thêm" menu, which says why it only asks.
+  await expect(page.getByTestId("command-pill")).toHaveCount(0);
+  await page.getByTestId("more-button").click();
+  await expect(page.getByTestId("more-item-ask")).toContainText(/chỉ hỏi được|only ask/);
+  await openFromMore(page, "ask");
+  await expect(page.getByTestId("command-live-chip")).toBeVisible();
   await expect(page.getByTestId("command-input")).toHaveValue("");
   await expect(page.locator('[data-testid^="command-template-"]')).toHaveCount(0);
   await page.getByTestId("command-input").fill("Hôm nay xong bao nhiêu việc?");

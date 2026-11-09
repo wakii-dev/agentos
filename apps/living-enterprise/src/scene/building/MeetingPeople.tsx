@@ -14,7 +14,7 @@ import { meetingsAt, meetingsOf, type Attendee, type Meeting } from "@/demo/meet
 import { floorY, type FloorIndex } from "@/engine/levels";
 import { selectMission, useStore } from "@/engine/store";
 import type { Message } from "@/i18n";
-import { buildFigure, driveFigure, FIGURE_URL, type Figure } from "../humanRig";
+import { buildFigure, disposeFigure, driveFigure, FIGURE_URL, type Figure } from "../humanRig";
 import { figureKind } from "../figureProfile";
 import { geo } from "../sceneMaterials";
 import { footShadowMaterial } from "../WorkerAvatar";
@@ -48,7 +48,7 @@ function Guest({ attendee, seat }: { attendee: Attendee; seat: RoomSeat }) {
   }, [gltf, person]);
   useEffect(() => {
     for (const a of Object.values(figure.actions)) a.play();
-    return () => { figure.mixer.stopAllAction(); figure.material.dispose(); };
+    return () => disposeFigure(figure);
   }, [figure]);
   const world = useMemo(() => new THREE.Vector3(), []);
   const mover = useRef<THREE.Group>(null);

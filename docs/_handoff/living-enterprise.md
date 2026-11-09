@@ -209,7 +209,7 @@ Machine facts: no Metal, so FPS/captures use headed Chromium on the local GPU at
 
 Committed as a WIP snapshot (owner asked to stop all workers and push so work continues on the Mac). Tests were NOT re-run on the final snapshot; 3 workers were stopped mid-task.
 
-Done and gated earlier (see each stage handoff): Gate 6B (e2e 53/53, floors 0, blind review ≥ bar), R3-0, R3-1 core/demo/live/perf (Smooth mode ≥ 45 fps on Intel UHD 630), LIVEFIX (per-source degrade, 401 → login), R3-2 ask (T-13), forecast (T-16: What-If + Two futures), xray (T-14), life (T-15), PORTAL (R-33: ui-v2 image serves /living-enterprise/, login-gated, sidebar "Văn phòng số"), public/brand + public/models/worker.glb restored (CC0, LICENSE).
+Done and gated earlier (see each stage handoff): Gate 6B (e2e 53/53, floors 0, blind review ≥ bar), R3-0, R3-1 core/demo/live/perf (Smooth mode ≥ 45 fps on Intel UHD 630), LIVEFIX (per-source degrade, 401 → login), R3-2 ask (T-13), forecast (T-16: What-If + Two futures), xray (T-14), life (T-15), PORTAL (R-33: ui-v2 image serves /living-enterprise/, render-gated: the app checks the BFF session at start and draws nothing without one; nginx has no auth_request, so the static bundle loads without a session and holds only synthetic data, sidebar "Văn phòng số"), public/brand + public/models/worker.glb restored (CC0, LICENSE).
 
 Stopped mid-task (resume on the Mac):
 - KINDS (human / AI / automation look + behaviour; brief: same text as below). State: almost done — kind palette tokens edited in place (styles.css + src/ui/labels.ts KIND_HEX), automation = non-humanoid procedural stations that never leave their seat (src/scene/automation/**, encounters.ts), last open item: followCamera.handoffShot must keep the travelling packet's route points in the pair shot (scene.spec :202 'packet in frame' was red at NDC x 1.004). Approved decisions: kind colours must differ from every status colour (ΔE ≥ 20, both themes; AI teal, automation violet, human warm neutral), automation never walks, chair removed at automation seats (done by LIFE).
@@ -219,3 +219,44 @@ Stopped mid-task (resume on the Mac):
 Known open items: rosterRenders.test and ambient-style 5 s timeouts only under parallel-agent load; 270–580 ms hitch left when entering presentation/follow (per-floor materials + the presentation light); FPS gate on the presentation machine (spec assumes Apple M1/M2, never measured); e2e GPU lane flags for macOS (`--use-angle=metal`) unverified; #1936 (Windows-only i18n path bug).
 Next after the WIP: finish the 3 tasks → full gate (vitest, full e2e, budget, floors, blind review) → senior review (strongest model) → owner tests → merge ci into the branch (it is ~95 commits behind) → MR into ci with Closes/Refs #1932 → deploy-eks rolls out ui-v2 → check https://dev-agentos.frt.vn/living-enterprise/.
 Live-data integration plan (phases 0–3, after the demo is complete) is summarised in the orchestrator chat: exec.read permission, run_brief.worker_id, org-unit → department mapping, server-side assumptions table, ai_invocations.worker_id rollup, real queue + step-level SSE.
+
+## Owner decision (2026-11-08, Mac, after seeing the demo): digital workers are LED people
+
+"các DW cũng làm hình người nhưng kiểu led chứ k phải làm 1 cục robot k đẹp". Replaces the KINDS decision that automation workers are non-humanoid stations. Every digital worker (AI and automation) is a human figure on the shared rig, drawn as an LED person in its kind colour (AI teal, automation violet); real people keep their look. Automation still never leaves its seat. The LED figure must be solid and readable, not a translucent "ghost" (rejected 2026-11-07). Slice `led-figures` runs after KINDS hands off, since both own `src/scene/automation/**`.
+
+## Owner direction (2026-11-08, Mac): the bar and the intro
+
+Bar: "hoàn hảo và wow, mượt, chuyển động mượt nét nhẹ"; on the owner's Apple M2 Retina the first demo looked broken up, with flashing lights that hurt the eyes (slice `crisp`, running). The orchestrator reviews each visual slice, sends it back once with direction, and fixes it directly if still short.
+Intro: "intro vào phải wow từ cái nhìn đầu tiên, dạo cty các góc cinematic, sẵn demo công việc flow chạy như nào luôn". A 40–50 s data-driven tour in which a real Demo mission runs on the mission clock: tower → lobby → working floor → packets between workers → human approval → result → section of all floors → overview with no cut. Slice `intro` owns `CinematicIntro` + `IntroOverlay`.
+
+## Owner decision (2026-11-08, 16:50): fewer features, finish the core first
+
+Priority: `crisp` → `led-figures` → `density` → `intro` → full gate, blind review, M2 measurement on a quiet machine, senior review.
+Main surface keeps: 3-floor office, free walk, one mission with human approval and its value result, the intro. Hidden from the main surface, code kept, reachable from a secondary menu: Ask-and-fly, X-Ray, What-If + Two futures, Day in 60 s, the watch card, the pulse HUD.
+On hold: SHOWCASE (stopped 16:46 mid-task, no handoff; its uncommitted work is kept: tsc 0, 150 related tests green; `introReducedMotion` is in place; e2e/day + watch specs not re-run), Live Mode, any new feature.
+
+## Owner decision (2026-11-08): digital workers have character
+
+Cute, friendly, memorable, still professional. In slice `led-figures`: LED eyes (blink, happy, surprised) and reactions driven only by real state (finish, hand over, waiting for approval, failed), at most 3 prominent at once, no flashing. Per-department signature props come later, after the smooth + sharp bar is met.
+
+## Owner decision (2026-11-08): office life
+
+Free staff get up and move (pantry, a colleague's desk), 3–5 per floor at most, deterministic, data-driven destinations, Demo only, no effect on any KPI, automation stays seated. Slice `office-life` runs after `density` (pantry zones) and `led-figures` (shared `encounterPose` + `PersonFigure`) hand off.
+
+## Owner design sheet (2026-11-08, 17:40): digital workers are uniformed people with status LEDs
+
+Replaces the "LED people" and "LED eyes" entries above. A DW is a realistic person in a silver-grey tech uniform with a DW-001 staff badge. LED in 4 places only: collar, shoulders and arms, chest logo "DW//", one vertical line on the back. LED colour = status only: green online, blue processing, yellow waiting for approval, red error or blocked, purple updating capabilities (no such state in the data yet, never invented), dim white resting. AI Worker, Automation Worker and Coordinator are told apart by shoulder icon + staff badge, never by LED colour (the sheet's role thumbnails tint by role; the owner's text wins). Three intensities: soft steady, light running along the line while processing, slow pulse when intervention is needed; no continuous blinking. Pure-machine workers have no AI, so they show as token-free colleagues ("Đồng nghiệp miễn phí token"). Automation still stays seated, now as a person on a chair.
+Owner final call on this design: "Digital Worker trông như một đồng nghiệp tương lai, không phải robot. Đủ siêu thực để lãnh đạo cảm thấy đây là một nhân viên thật trong văn phòng, nhưng chỉ cần nhìn LED và thẻ DW là nhận biết được trạng thái và vai trò."
+
+## Held by the owner (2026-11-08, 17:50, Mac)
+
+All workers stopped on request, uncommitted work kept in the tree; a copy of the 81 changed and new files is in `tmp/le-hold-1750.tar.gz` (gitignored). KINDS finished and was verified. CRISP, DENSITY, INTRO and LED were stopped mid-task with no handoff. State at the stop: tsc 8 errors, vitest 2376 passed / 6 failed in 4 files, all from code in progress: `humanDigital.test` + `avatarSkin.test` (LED removed what they import), `introPath.test` + `IntroOverlay.test` (INTRO rewrote the path). Scratch tests to delete on resume: `src/scene/density/probe.scratch.test.ts`, `src/scene/intro/zz_scratch{,2,3}.test.ts`.
+To resume: rerun each slice from its brief (same text as the sections above), LED and INTRO first read the tree as it stands. Queued and not started: `office-life`, hiding the secondary features.
+
+## Owner decision (2026-11-08): no rings on the floor, a progress bar over working DWs
+
+Thin floor rings flash and break up. Slice `rings` (after `led-figures`) removes every ring around a worker: status and role live on the uniform LEDs and DW badge, automation progress runs along the shoulder LEDs, the followed or selected person gets a soft pool of light with no edge and no pulse. New: a small progress bar above a digital worker's head while it processes, filled from the real step on the mission clock; Live shows no invented percentage.
+
+## WIP commit 2026-11-09 (Mac, owner request): final-fix in progress
+
+Owner asked to commit and push while `final-fix` was unfinished (no handoff yet; brief items A1–10, B, C are partly done, the approval beat's signing pose and "high" resolution settle are unmeasured). At the commit: tsc 0, eslint 0, vitest 182 files / 2698 tests. Not re-run on this exact tree: e2e and fps-probe. The last full gate, before final-fix (06:08, M2 Retina, quiet): e2e 121/122 (whatif draw-call delta), Smooth 59–60 fps, Auto 58–60 fps at 0.75 px, High 35–40 fps (under the 45 bar). Next: Kiro finishes `final-fix`, then blind review, full gate, re-render the showcase video, owner test.

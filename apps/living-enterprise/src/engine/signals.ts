@@ -172,7 +172,7 @@ export function signalsOf(feed: WorkFeed, roster: readonly Actor[], now: number)
     else m.set(k, [v]);
   };
   for (const it of feed.items) if (it.groupId !== null) add(itemsBy, it.groupId, it);
-  for (const a of roster) if (a.department !== undefined) add(actorsBy, a.department, a);
+  for (const a of roster) if (a.department !== undefined && a.department !== null) add(actorsBy, a.department, a);
   const out: Record<string, GroupSignals> = {};
   for (const id of DEPARTMENT_IDS) {
     if (!itemsBy.has(id) && !actorsBy.has(id)) continue;

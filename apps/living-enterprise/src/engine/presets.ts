@@ -57,8 +57,13 @@ export interface CameraPose { position: Vec3; target: Vec3 }
  * 1440×900 (src/scene/defaultFrame.test.ts). Scale comes from the floors, not from shrinking everyone.
  */
 export const DEFAULT_FRAME_MIN_FIGURE_PX = 80;
-/** …and none taller than this: hero size, not a close-up of the nearest desk (the 13:37 bar, 80–150 px). */
-export const DEFAULT_FRAME_MAX_FIGURE_PX = 150;
+/**
+ * …and none taller than this: hero size, not a close-up of the nearest desk. Was 150 (the 13:37 bar read as 80–150 px);
+ * final-look (2026-11-09): the brief asks for people at least as large as in the owner's reference
+ * (tmp/le-hero-r3/01-office-default.png), and two independent reviews measured its largest seated figure at 175–210 px
+ * (head about 40 px), over the old cap. 220 lets the hero group stand that large; it is still a group, not one desk.
+ */
+export const DEFAULT_FRAME_MAX_FIGURE_PX = 220;
 /**
  * The default view looks across the floor at an angle (degrees off the desks' facing axis), not square-on.
  * Round 2b: min 8 → 5. With the eye raised to keep the atrium's balustrade below the clear stage (3.4 m),
@@ -66,12 +71,23 @@ export const DEFAULT_FRAME_MAX_FIGURE_PX = 150;
  * free slot; grid search over position × eye × target, src/scene/defaultFrame.test.ts).
  */
 export const DEFAULT_FRAME_ANGLE_DEG = { min: 5, max: 45 } as const;
+/**
+ * …and looks down at most this far (degrees): near eye level. Was 12; final-look (2026-11-09: "framed on workers, a clear
+ * hero group", the lower third of the frame was 72-78 % bare floor): 16, so the frame's lower third lands on the hero group
+ * and not on the aisle in front of it, from a standing eye.
+ */
+export const DEFAULT_FRAME_PITCH_MAX_DEG = 16;
 /** The tower in section (on request): every figure of every floor at least this tall at 1440×900. */
 export const SECTION_MIN_FIGURE_PX = 30;
-/** The default view's pods at hero size: the centre of the back-office floor's middle row (src/demo/layout.ts). */
-export const HERO_PODS: readonly string[] = ["h_ops_director", "h_cfo"];
-/** Behind them, in frame head and shoulders: the AMS and IT pods those two hand their work to. */
-export const HERO_BACKDROP_PODS: readonly string[] = ["h_ams_orders", "h_it_access"];
+/**
+ * The default view's hero group at hero size: the Operations Director's pod, centre left of the back-office floor's middle
+ * row (src/demo/layout.ts), the team the hero mission (m_today) runs through and whose lead approves it. final-look (art
+ * director, 2026-11-09): framing both middle pods put an empty aisle between them in the centre of the frame and no group
+ * the eye lands on; one pod in the centre is the hero group, the floor's other pods stay identifiable around it.
+ */
+export const HERO_PODS: readonly string[] = ["h_ops_director"];
+/** Behind it, in frame head and shoulders: the AMS pod it hands its work to. */
+export const HERO_BACKDROP_PODS: readonly string[] = ["h_ams_orders"];
 
 /** Fixed poses; `worker-closeup` and `follow-workflow` are computed by the rig from the people on the floor. */
 export const PRESET_POSE: Record<Exclude<CameraPreset, "worker-closeup" | "follow-workflow">, CameraPose> = {
@@ -90,7 +106,23 @@ export const PRESET_POSE: Record<Exclude<CameraPreset, "worker-closeup" | "follo
   // lower centre moved to the front left (plan.ts). Every hero figure 80–150 px at 1440×900, nothing tall
   // between the camera and a hero, every banner placed, part of every rug in frame, no column or lift
   // shaft within 9 m in frame. Asserted in src/scene/defaultFrame.test.ts.
-  "executive-overview": { position: [2, floorY(2) + 3.6, 11.8], target: [0, floorY(2) - 0.4, -10] },
+  // look-2 (art-director review against the owner's bar, tmp/le-hero-r3/01: "too high, people small"): 1 m lower, from a
+  // standing eye of 3.6 m to 2.6 m, looking 5.5° down instead of 10.4°, 5 cm nearer: the hero figures 94-147 px at 1440x900
+  // (were 92-139), more of the back windows and the sunset in frame. A grid search over position x eye x target with every
+  // check below (src/scene/defaultFrame.test.ts) at 1440x900 and 1280x720 left a narrow window round x 2, z 11.75; 2.6 m is
+  // its lowest eye. The hero pods face the camera across their monitors, so from this side no pose in that window keeps
+  // every face clear of a screen top (10 of 13 hero faces at the old pose, 10 at this one; an oblique pose that would clear
+  // them fails the hero-size band and the whole-pod frame: none of 2.7x10^5 passed); see the look-2 handoff.
+  // final-look (second art-director review, 2026-11-09: "ceiling ~33-40 %, people small, no hero group, the eye lands on a
+  // chart on the back wall"; the brief: people at least as large as in the reference): in front of the Operations
+  // Director's pod (HERO_PODS), on the slab just behind the atrium's back rail (the floor-2 lounge stands behind the
+  // camera), a 3.05 m standing eye looking 14° down onto the hero group. A grid search over position x eye x target with
+  // every check below at 1440x900 and 1280x720, ranked by ceiling share, bare floor in the lower third and hero size: the
+  // ceiling 33 % → 16 % of the frame, bare floor in the lower third 72 % → 32 %, the hero figures 94-147 → 127-219 px
+  // (median 156). It needed the hero size cap (DEFAULT_FRAME_MAX_FIGURE_PX), the down-look (DEFAULT_FRAME_PITCH_MAX_DEG)
+  // and the banner rule (defaultFrame.test.ts) brought to the brief; with the old ones the best pose kept 24 % ceiling and
+  // 96-143 px. The left partition of floor 2 (plan.ts) was removed: it filled the lower left.
+  "executive-overview": { position: [-7.5, floorY(2) + 3.05, 7.5], target: [-4, floorY(2), -4] },
   // The whole tower in section, on request: the upper floors cut back along the atrium
   // (src/scene/building/plan.ts SECTION_Z), floors stepping back like terraces. Polish after Gate 6B (blind
   // review: tiny people, "missing ceiling" on the top floor): a dollhouse shot, the eye level with the top
@@ -104,20 +136,23 @@ export const PRESET_POSE: Record<Exclude<CameraPreset, "worker-closeup" | "follo
   // position x target (every defaultFrame.test check at 1440x900 and 1280x720) left 29 poses, this the one with the most margin
   // (smallest figure 30.08 px; the eye 3.8 m over floor 2, as before under its ceiling).
   "tower-section": { position: [0, floorY(2) + 3.8, 34.5], target: [0, 3.5, 4.5] },
-  // One floor, the floors above lifted off; each frames that floor's pods (defaultFrame.test.ts).
-  // R3 DENSITY: the ground floor's teams stand in two rows (FPT Shop in the middle and at the front right, Legal at the front left): from
-  // the front right, 12.5 m up, every pod in the clear stage, the smallest figure 38.9 px at 900 px (grid search, defaultFrame.test).
-  "floor-0": { position: [7.6, floorY(0) + 12.5, 31.8], target: [2.8, floorY(0), 13.2] },
-  // Floor 1 (Gate 6B round 2b, was top-down over the stair void): an angled hero view from the front
-  // right at a raised standing eye, Vaccination's pod at 109–154 px in the lower right, across the
-  // floor to Long Châu Pharmacy's (~40–45 px) at the back left, the void out at the left edge. The two
-  // pods stand 30 m apart: no pose holds both inside the stage with every figure at hero size (grid
-  // search; at 18 m the far pod would need a 90° field of view).
-  // R3 DENSITY: floor 1 holds the pharmacies' three teams on its left (two in the middle row, one behind) and Vaccination at the right:
-  // from the front left, under the ceiling (4.1 m), looking back across the floor so all four pods stand in the clear stage, the smallest
-  // figure 43.7 px at 900 px.
-  "floor-1": { position: [-9.7, floorY(1) + 4.1, 23.9], target: [-4.2, floorY(1), 5.9] },
-  "floor-2": { position: [0, floorY(2) + 10, 27], target: [0, floorY(2), 9] },
+  // One floor, the floors above lifted off; each frames that floor's pods (defaultFrame.test.ts) and, since density-2, the occupied part
+  // of the floor: at least DENSITY_MIN of the floor in frame lies under people or furniture, the floor fills at least 60 % of the frame,
+  // the atrium's void stays out of it, and the frame's bottom edge lands on the floor itself, so no facade below the floor shows in
+  // the foreground (building/density.test.ts). Each pose is the grid-search pick (position x target, every check at 1440x900 and
+  // 1280x720) with the most occupied floor in frame. On floors 0 and 1 the camera stands just inside a front corner of the plate, above
+  // the floor's ceiling line (the floors above are lifted off), and looks diagonally across the floor at the people facing the front.
+  // Floor 0 (the old pose stood 12 m out in front: the tower's facade filled the bottom fifth and the bottom-left corner): from the front
+  // right corner, 7 m up, over the lobby's right wing to FPT Shop's three teams and Legal at the far left: 80 % of the frame floor,
+  // 77 % of it occupied, the smallest figure 38.3 px.
+  "floor-0": { position: [23.5, floorY(0) + 7, 18], target: [12, floorY(0), 8] },
+  // Floor 1 (the old pose stood 4.1 m up in front of the glass: a third of the frame sky, the stair to floor 2 over the ceiling
+  // line; a high view from the front put the atrium's void and the stair in the lower middle): from the front left corner, 6 m up,
+  // across the pharmacies' three teams to Vaccination: 74 % of the frame floor, 78 % of it occupied, the smallest figure 39.5 px.
+  "floor-1": { position: [-23, floorY(1) + 6, 12], target: [-13, floorY(1), 2] },
+  // Floor 2 (the old pose stood square-on in front: its lower half the bare front of the floor): over the front right, 16.5 m up,
+  // looking back across the back office's pods: 77 % of the frame floor, 75 % of it occupied, the smallest figure 38.9 px.
+  "floor-2": { position: [11, floorY(2) + 16.5, 12], target: [4.5, floorY(2), -5.5] },
   isometric: { position: [44, 30, 44], target: [0, BUILDING_HEIGHT / 2 - 1, -1] },
   "eye-level": { position: [-3.4, 1.7, 18.6], target: [2.2, 1.35, -6] },
   // From beside the room, looking in through the side glass at the table and the wall display (floor 2).

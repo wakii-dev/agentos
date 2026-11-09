@@ -44,6 +44,17 @@ describe("daylight: the look at an hour (pure)", () => {
     expect(noon.stars).toBe(0);
     expect(night.stars).toBeGreaterThan(daylight(DUSK_HOUR).stars);
   });
+  // final-fix review: the 09:00 sky read as a flat beige haze beside the dusk ones (the morning fog was a warm grey).
+  it("is a clear morning, not a beige haze: a blue sky over a cool haze", () => {
+    const m = daylight(9);
+    const rgb = (hex: string) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+    for (const k of ["skyTop", "skyMid", "skyHorizon", "fog", "glassLow", "waterLow"] as const) {
+      const [r, , b] = rgb(m[k]);
+      expect(b, `${k} ${m[k]}`).toBeGreaterThan(r);
+    }
+    expect(luma(m.skyTop)).toBeLessThan(luma(m.skyMid));
+  });
+
   it("few windows are lit at noon and many at night; the street lights follow", () => {
     expect(daylight(12).litWindows).toBeLessThan(daylight(8).litWindows);
     expect(daylight(8).litWindows).toBeLessThan(daylight(DUSK_HOUR).litWindows);

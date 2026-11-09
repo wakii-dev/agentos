@@ -11,6 +11,7 @@ export const ASK = defineMessages({
   approver: { vi: "Người duyệt", en: "Approver" },
   unknownWorker: { vi: "một nhân viên số chưa rõ", en: "an unidentified digital worker" },
   workRun: { vi: "một lần chạy", en: "a run" },
+  deptUnknown: { vi: "chưa rõ khối", en: "department not known" },
   workOfDept: { vi: "việc của khối {dept}", en: "{dept} work" },
   items: { vi: "việc", en: "tasks" },
   atLeast: { vi: "≥ {value}", en: "≥ {value}" },

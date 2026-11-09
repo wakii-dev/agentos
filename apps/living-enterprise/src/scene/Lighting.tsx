@@ -1,8 +1,8 @@
 /**
  * Lighting rig (Stage 6B r2, "photoreal but light"): ONE warm, low sunset sun as the key (the only
- * realtime shadow), a cool sky fill, a soft front fill for faces, and reflections from a PROCEDURAL
- * environment built from Lightformers (warm sun-side strip, cool sky dome, soft ceiling panels; no
- * HDR file, no network). No per-fixture realtime lights: the ceiling's light strips are emissive
+ * realtime shadow), a cool sky fill, a soft front fill for faces, and the room's ambient light and
+ * reflections from a PROCEDURAL environment built from Lightformers (warm sun-side strip, cool sky dome,
+ * soft ceiling panels; no HDR file, no network; its strength `ENV` below). No per-fixture realtime lights: the ceiling's light strips are emissive
  * (building/Ceiling.tsx) and the ceiling panels live in the environment, so every fragment pays for
  * three lights, not seven.
  *
@@ -133,8 +133,24 @@ declare global {
   }
 }
 
-/** Warm-white soft ceiling panels for the environment: what glossy desks, screens and the stone floor reflect. */
+/** Soft ceiling panels for the environment: what glossy desks, screens and the stone floor reflect. */
 const PANELS: [number, number][] = [[-12, -8], [0, -8], [12, -8], [-12, 4], [0, 4], [12, 4]];
+
+/**
+ * The environment's content (look-2, art-director review: the overview read dark and muddy, desks and chairs crushed to
+ * black). The environment is the room's ambient light as well as its reflections: an office lit by its ceiling reads by
+ * it, under the one sun. Measured on the default view at 1440x900 (median L* of the stage, the owner's bar 41.5): 23.6
+ * with the panels at 5, 32 with every source doubled, 39 tripled (flat and pastel, the column shadows gone); at 1.75x the
+ * desks read and the shade side keeps its depth. Its strength on screen stays `RIG.env` (the time of day scales it).
+ */
+const ENV_GAIN = 1.5;
+export const ENV = {
+  dome: new THREE.Color("#585e7a").multiplyScalar(ENV_GAIN),
+  sunset: 3.4 * ENV_GAIN,
+  sun: 9 * ENV_GAIN,
+  panels: 5 * ENV_GAIN,
+  bounce: 1.1 * ENV_GAIN,
+} as const;
 
 /** Light levels: key (sun) against the fills, which set how deep the shade side of the room goes. */
 export const RIG = { sun: 3.2, hemi: 0.24, front: 0.45, env: 0.42 } as const;
@@ -204,24 +220,25 @@ export function Lighting() {
         {/* Cool sky fill from above, dusky ground bounce: low, so the sun keeps its contrast. */}
         <hemisphereLight ref={hemi} args={["#a8bfff", "#2a2230", RIG.hemi]} />
         <directionalLight ref={sun} castShadow intensity={RIG.sun} color="#ffb877" />
-        {/* Soft fill from the street front, so faces turned to the room read (no shadow). */}
-        <directionalLight ref={front} position={[8, 9, 26]} intensity={RIG.front} color="#ffe9d6" />
+        {/* Soft fill from the street front, so faces turned to the room read (no shadow); near-neutral (look-2: the room's
+            warm cast came from every fill being warm; the warmth is the sun's and the sunset's). */}
+        <directionalLight ref={front} position={[8, 9, 26]} intensity={RIG.front} color="#f6f0ff" />
       </group>
       <Environment resolution={256} frames={1} environmentIntensity={RIG.env}>
         {/* Cool sky dome: the even blue the glass, monitors and metal pick up everywhere. */}
         <mesh scale={90}>
           <sphereGeometry args={[1, 32, 16]} />
-          <meshBasicMaterial color="#45568f" side={THREE.BackSide} toneMapped={false} />
+          <meshBasicMaterial color={ENV.dome} side={THREE.BackSide} toneMapped={false} />
         </mesh>
         {/* Warm sunset strip low on the sun's side, with a hot core where the sun sits. */}
-        <Lightformer form="rect" intensity={2.4} color="#ff9a5a" position={[14, 2.5, -34]} scale={[70, 6, 1]} />
-        <Lightformer form="circle" intensity={9} color="#ffd2a0" position={[SUN_DIR.x * 40, SUN_DIR.y * 40, SUN_DIR.z * 40]} scale={6} />
-        {/* Soft warm-white ceiling panels overhead (each turned to the centre, so they read from below). */}
+        <Lightformer form="rect" intensity={ENV.sunset} color="#ff8f52" position={[14, 3, -34]} scale={[80, 9, 1]} />
+        <Lightformer form="circle" intensity={ENV.sun} color="#ffd2a0" position={[SUN_DIR.x * 40, SUN_DIR.y * 40, SUN_DIR.z * 40]} scale={6} />
+        {/* The office's own light, overhead: soft neutral-white panels (each turned to the centre, so they read from below). */}
         {PANELS.map(([x, z]) => (
-          <Lightformer key={`${x}:${z}`} form="rect" intensity={1.6} color="#fff0dc" position={[x, 5, z]} scale={[7, 2.2, 1]} />
+          <Lightformer key={`${x}:${z}`} form="rect" intensity={ENV.panels} color="#fff6ee" position={[x, 5, z]} scale={[7, 2.2, 1]} />
         ))}
-        {/* Dark warm floor bounce, so metals do not go black underneath. */}
-        <Lightformer form="rect" intensity={0.35} color="#4a3a36" position={[0, -6, 0]} scale={[60, 60, 1]} />
+        {/* Floor bounce, neutral, so undersides and metals keep their shape. */}
+        <Lightformer form="rect" intensity={ENV.bounce} color="#56505e" position={[0, -6, 0]} scale={[60, 60, 1]} />
       </Environment>
     </>
   );

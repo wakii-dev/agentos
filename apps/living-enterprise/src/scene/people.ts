@@ -34,13 +34,3 @@ export function usePeople(): Person[] {
 export function findPerson(s: Pick<AppState, "workers" | "humans">, id: string | null | undefined): Person | undefined {
   return id ? peopleOf(s).find((p) => p.id === id) : undefined;
 }
-
-/**
- * Who belongs with the person selected: a human colleague's team of digital workers, or a digital
- * worker's supervisor. Read from `supervisorId` in the data; a roster without it has no such link.
- */
-export function teamOf(selected: Person | undefined, people: Person[]): Person[] {
-  if (!selected) return [];
-  if (isHuman(selected)) return people.filter((p) => !isHuman(p) && p.supervisorId === selected.id);
-  return people.filter((p) => p.id === selected.supervisorId);
-}

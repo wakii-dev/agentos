@@ -1,6 +1,8 @@
 /**
- * Who is who, and who leads whom, always on the Living Office: a legend for the three kinds of
- * colleague (the colours of their rings in 3D) and one chip per team. A chip moves the camera to the
+ * Who is who, and who leads whom, always on the Living Office: a legend for how to read a figure, and one chip per
+ * team. Owner design sheet 2026-11-08: a digital worker's LED colour is its status (the five colours the data can
+ * show; purple "updating" has no state yet and is never shown), and the icon on its shoulder is its kind: a spark for
+ * AI, a cog for automation, joined nodes for a coordinator (figureShaderBadge.ts). People wear no light. A chip moves the camera to the
  * person at the head; their card lists the team, so this strip never repeats the roster. Counts come
  * from the data (shell/pods.ts), and Live Mode has no people, so there it shows nothing at all.
  *
@@ -12,8 +14,10 @@
  */
 import { useMemo } from "react";
 import clsx from "clsx";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Cog, Network, Sparkle, type LucideIcon } from "lucide-react";
+import type { LedStatus } from "@/ui/labels";
 import { useStore } from "@/engine/store";
+import { coordinatorsOf } from "@/scene/figureProfileRole";
 import { defineMessages, t, useLocale } from "@/i18n";
 import { MARGIN, PODS_BAND_H, TOP_BAND_BOTTOM } from "./layout";
 import { inPod, podsOf, type Pod } from "./pods";
@@ -21,10 +25,18 @@ import { rightInset } from "./useHudSlot";
 import { useScrollFade } from "./useScrollFade";
 
 const MSG = defineMessages({
-  legend: { vi: "Chú giải màu", en: "Colour key" },
-  human: { vi: "Nhân viên (con người)", en: "Employee (human)" },
-  ai: { vi: "Nhân viên số AI", en: "Digital worker, AI" },
-  automation: { vi: "Nhân viên số tự động", en: "Digital worker, automation" },
+  legend: { vi: "Chú giải", en: "Key" },
+  led: { vi: "Đèn = trạng thái", en: "Light = status" },
+  online: { vi: "sẵn sàng", en: "ready" },
+  processing: { vi: "đang xử lý", en: "processing" },
+  approval: { vi: "chờ duyệt", en: "awaiting approval" },
+  error: { vi: "lỗi", en: "error" },
+  resting: { vi: "nghỉ", en: "resting" },
+  role: { vi: "Biểu tượng vai = loại", en: "Shoulder icon = kind" },
+  human: { vi: "Con người", en: "Human" },
+  ai: { vi: "AI", en: "AI" },
+  automation: { vi: "Tự động", en: "Automation" },
+  coordinator: { vi: "Điều phối", en: "Coordinator" },
   lead: { vi: "1 người phụ trách cả đội", en: "1 person leads a whole team" },
   teams: { vi: "Đội", en: "Teams" },
   teamList: { vi: "Các đội", en: "Teams" },
@@ -42,26 +54,57 @@ function Dot({ className }: { className: string }) {
   return <span aria-hidden className={clsx("h-2 w-2 shrink-0", className.includes("rounded-") ? "" : "rounded-full", className)} />;
 }
 
-function Legend({ human, ai, automation, lead }: { human: boolean; ai: boolean; automation: boolean; lead: boolean }) {
-  // KINDS: the same marks as the roster's discs: a person round, an AI round and lit, an automation worker squared.
-  const items = [
-    { show: human, dot: "bg-human", label: MSG.human, id: "human" },
-    { show: ai, dot: "bg-ai shadow-[var(--shadow-glow-ai)]", label: MSG.ai, id: "ai" },
-    { show: automation, dot: "bg-automation rounded-[2px] shadow-[var(--shadow-glow-automation)]", label: MSG.automation, id: "automation" },
-  ].filter((i) => i.show);
+/**
+ * The LED statuses a figure can show, in the LEDs' own colours (`--color-led-*`, equal to ui/labels.ts LED_HEX). Resting
+ * is a dim white on the figure, so its dot is dimmed too. `updating` is left out: no state shows it.
+ */
+const LED_KEY: { id: Exclude<LedStatus, "updating">; dot: string }[] = [
+  { id: "online", dot: "bg-led-online" },
+  { id: "processing", dot: "bg-led-processing" },
+  { id: "approval", dot: "bg-led-approval" },
+  { id: "error", dot: "bg-led-error" },
+  { id: "resting", dot: "bg-led-resting/60" },
+];
+
+interface Kinds { human: boolean; ai: boolean; automation: boolean; coordinator: boolean }
+
+function Legend({ kinds, lead }: { kinds: Kinds; lead: boolean }) {
+  const digital = kinds.ai || kinds.automation || kinds.coordinator;
+  const icons: { id: "ai" | "automation" | "coordinator"; Icon: LucideIcon }[] = [
+    { id: "ai" as const, Icon: Sparkle },
+    { id: "automation" as const, Icon: Cog },
+    { id: "coordinator" as const, Icon: Network },
+  ].filter((i) => kinds[i.id]);
   return (
     <ul
       aria-label={t(MSG.legend)}
       data-testid="pod-legend"
-      className="glass pointer-events-auto m-0 flex h-[28px] w-fit max-w-full list-none items-center gap-3 overflow-hidden whitespace-nowrap rounded-xl px-2.5 text-[11px] text-ink-2"
+      className="glass pointer-events-auto m-0 flex h-[28px] w-fit max-w-full list-none items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-xl px-2.5 text-[11px] text-ink-2"
     >
-      {items.map((i) => (
-        <li key={i.id} data-legend={i.id} className="flex items-center gap-1.5">
-          <Dot className={i.dot} />
-          {t(i.label)}
+      {digital && (
+        <li data-legend="led" className="flex items-center gap-1.5">
+          <span className="text-ink">{t(MSG.led)}</span>
+          {LED_KEY.map((k) => (
+            <span key={k.id} data-led={k.id} className="flex items-center gap-1">
+              <Dot className={k.dot} />
+              {t(MSG[k.id])}
+            </span>
+          ))}
         </li>
-      ))}
-      {lead && <li data-legend="lead" className="border-l border-line pl-3 text-ink">{t(MSG.lead)}</li>}
+      )}
+      {icons.length > 0 && (
+        <li data-legend="role" className="flex items-center gap-1.5 border-l border-line pl-2.5">
+          <span className="text-ink">{t(MSG.role)}</span>
+          {icons.map(({ id, Icon }) => (
+            <span key={id} data-legend={id} className="flex items-center gap-1">
+              <Icon aria-hidden className="h-3 w-3 shrink-0 text-ink" strokeWidth={2.25} />
+              {t(MSG[id])}
+            </span>
+          ))}
+        </li>
+      )}
+      {kinds.human && <li data-legend="human" className="flex items-center gap-1.5 border-l border-line pl-2.5"><Dot className="bg-human" />{t(MSG.human)}</li>}
+      {lead && <li data-legend="lead" className="border-l border-line pl-2.5 text-ink">{t(MSG.lead)}</li>}
     </ul>
   );
 }
@@ -122,8 +165,15 @@ function PodStripBody() {
   useLocale();
   const workers = useStore((s) => s.workers);
   const humans = useStore((s) => s.humans);
+  const missions = useStore((s) => s.missions);
   const inset = useStore(rightInset);
   const pods = useMemo(() => podsOf(workers, humans), [workers, humans]);
+  // The role on the shoulder, as figureProfileRole.roleOf reads it: a coordinator opens and closes a mission.
+  const kinds = useMemo<Kinds>(() => {
+    const coordinators = coordinatorsOf(missions);
+    const role = (w: (typeof workers)[number]) => (coordinators.has(w.instanceOf ?? w.id) ? "coordinator" : w.kind);
+    return { human: humans.length > 0, ai: workers.some((w) => role(w) === "ai"), automation: workers.some((w) => role(w) === "automation"), coordinator: workers.some((w) => role(w) === "coordinator") };
+  }, [workers, humans, missions]);
   return (
     <div
       data-testid="pod-strip"
@@ -131,12 +181,7 @@ function PodStripBody() {
       style={{ left: MARGIN, top: TOP_BAND_BOTTOM, right: inset, height: BAND_GAP + PODS_BAND_H, paddingTop: BAND_GAP }}
     >
       <div className="flex min-w-0 max-w-full flex-col items-start gap-1">
-        <Legend
-          human={humans.length > 0}
-          ai={workers.some((w) => w.kind === "ai")}
-          automation={workers.some((w) => w.kind === "automation")}
-          lead={pods.length > 0}
-        />
+        <Legend kinds={kinds} lead={pods.length > 0} />
         {pods.length > 0 && <PodChips pods={pods} />}
       </div>
     </div>

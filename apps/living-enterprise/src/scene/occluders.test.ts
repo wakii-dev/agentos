@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { PRESET_POSE } from "@/engine/presets";
-import { fadeMaterial, fadeStage, ghostOf, occludes, STEPPED_ASIDE, type View } from "./occluders";
+import { CLEAR_FOR_S, FADE_PER_S, HOLD_ASIDE_S, fadeMaterial, fadeStage, ghostOf, occludes, STEPPED_ASIDE, stepAsideGoal, type AsideState, type View } from "./occluders";
 
 /** The shaders a material compiles to, without a renderer. */
 function compiled(m: THREE.Material): { vertexShader: string; fragmentShader: string } {
@@ -28,6 +28,32 @@ describe("how an occluder steps aside", () => {
     expect(ghost.transparent).toBe(true);
     expect(ghost.depthWrite).toBe(false);
     expect(solid.transparent).toBe(false);
+  });
+
+  // final-fix review: columns held see-through, caught mid-fade in still frames and hovering while a sight line grazed them.
+  it("is never held half there: a quick fade, and a goal that does not flicker while a sight line grazes it", () => {
+    // Solid to gone within a quarter of a second at 60 fps.
+    let level = 1;
+    let frames = 0;
+    while (fadeStage(level) !== "gone" && frames < 600) { level += (STEPPED_ASIDE - level) * (1 - Math.exp(-FADE_PER_S / 60)); frames++; }
+    expect(frames / 60).toBeLessThanOrEqual(0.25);
+    // A grazing line: in the way on every other check. Once aside it stays aside, never flipping back and forth.
+    const st: AsideState = { goal: 1, asideAt: 0, clearSince: null };
+    const goals: number[] = [];
+    for (let i = 0; i < 40; i++) goals.push(stepAsideGoal(st, i % 2 === 0, i * 0.08));
+    expect(new Set(goals.slice(0))).toEqual(new Set([STEPPED_ASIDE]));
+    // Clear for good: back only after the hold and once clear for CLEAR_FOR_S in a row.
+    const t0 = 40 * 0.08;
+    stepAsideGoal(st, true, t0);
+    expect(stepAsideGoal(st, false, t0 + 0.01)).toBe(STEPPED_ASIDE);
+    expect(stepAsideGoal(st, false, t0 + 0.01 + CLEAR_FOR_S - 0.02)).toBe(STEPPED_ASIDE);
+    expect(stepAsideGoal(st, false, t0 + 0.01 + CLEAR_FOR_S + 0.01)).toBe(1);
+    // Just stepped aside: held for HOLD_ASIDE_S even if the view clears at once.
+    const fresh: AsideState = { goal: 1, asideAt: 0, clearSince: null };
+    stepAsideGoal(fresh, true, 10);
+    expect(stepAsideGoal(fresh, false, 10.1)).toBe(STEPPED_ASIDE);
+    expect(stepAsideGoal(fresh, false, 10 + HOLD_ASIDE_S - 0.01)).toBe(STEPPED_ASIDE);
+    expect(stepAsideGoal(fresh, false, 10 + HOLD_ASIDE_S + 0.01)).toBe(1);
   });
 });
 

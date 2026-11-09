@@ -7,6 +7,7 @@
  *                         so she is NOT in DEMO_HUMANS (each of those leads a pod of 4–8, R-5).
  *   lobbyVisitsOf(m)      the visits of mission m, a pure function of its id and duration (memoised)
  *   lobbyAt(m, tMs)       who is on the floor at mission time tMs, in which phase, and whom the desk serves
+ *   lobbyWaitingAt(m, sofas, tMs)  who waits on the lobby's sofas (illustrative, below)
  *
  * A visit (mission ms): enter at the door → at the desk → [papers only: walk to the Legal & Labour pod, hand
  * the papers to its lead] → walk out. Visit n arrives at FIRST + n·SLOT + jitter (seeded, no randomness), so
@@ -184,4 +185,58 @@ export function lobbyAt(mission: Mission, tMs: number): LobbyFrame {
     if (f.phase === "arriving") greeting = v.id;
   }
   return { visitors, serving, greeting };
+}
+
+/**
+ * Visitors waiting on the lobby's sofas (density-2 review: the lobby read as bare stone). Illustrative, like the meeting rooms'
+ * colleagues (demo/meetings.ts): a seat, a look, no name, never on the roster, in the feed or in a KPI; Live has none.
+ *
+ *   lobbyWaitsOf(m, sofas)        every sitting of mission m on `sofas` two-seat sofas (the scene's, scene/life/LobbyVisitorsSeats.ts)
+ *   lobbyWaitingAt(m, sofas, t)   the ones seated at mission time t
+ *
+ * Each sofa runs one cycle, a stay then a free spell (WAIT_TIMING), from before the mission starts to past its end, so the idle
+ * office (t = 0) and the finished one (t = durationMs) have people waiting. Sofa k starts its cycle a golden-ratio step after
+ * sofa k − 1 (plus a shift seeded by the mission), so the sofas fill and free at different moments; each stay is seeded
+ * within ± jitter, and two in three parties are two people side by side (seats 2k and 2k + 1), the rest one person on
+ * either cushion. The same mission always gives the same sittings: replay, scrubbing and reset show the same lobby.
+ */
+export interface LobbyWait { id: string; /** 2 · sofa + cushion (0 left, 1 right). */ seat: number; from: number; to: number; look: AvatarLook; alone: boolean }
+
+export const WAIT_TIMING = { stayMs: 150_000, freeMs: 90_000, jitterMs: 20_000 } as const;
+const WAIT_STAGGER = 0.6180339887;
+
+const waitMemo = new Map<string, readonly LobbyWait[]>();
+
+/** Every sitting of the mission on `sofas` two-seat sofas. */
+export function lobbyWaitsOf(mission: Pick<Mission, "id" | "durationMs">, sofas: number): readonly LobbyWait[] {
+  const key = `${mission.id}|${mission.durationMs}|${sofas}`;
+  const hit = waitMemo.get(key);
+  if (hit) return hit;
+  const T = WAIT_TIMING;
+  const cycle = T.stayMs + T.freeMs;
+  const seed = hashOf(`living-enterprise/lobby-wait/v1/${mission.id}`);
+  const shift = (seed % 1000) / 1000;
+  const out: LobbyWait[] = [];
+  for (let sofa = 0; sofa < sofas; sofa++) {
+    const phase = (shift + sofa * WAIT_STAGGER) % 1;
+    for (let k = 0; ; k++) {
+      const from = Math.round((k - phase) * cycle);
+      if (from > mission.durationMs) break;
+      const n = sofa * 1000 + k;
+      const to = from + T.stayMs + Math.round((unit(seed, n, 7) * 2 - 1) * T.jitterMs);
+      if (to <= 0) continue;
+      const alone = unit(seed, n, 8) < 1 / 3;
+      const cushions = alone ? [unit(seed, n, 9) < 0.5 ? 0 : 1] : [0, 1];
+      for (const c of cushions) out.push({ id: `wait:${mission.id}:${sofa}:${k}:${c}`, seat: 2 * sofa + c, from, to, alone, look: lookOf(hashOf(`${seed}:${n}:${c}:wait`)) });
+    }
+  }
+  waitMemo.set(key, out);
+  return out;
+}
+
+/** The visitors seated at mission time `tMs` (clamped to the mission: the idle and the finished office have them too). Pure. */
+export function lobbyWaitingAt(mission: Pick<Mission, "id" | "durationMs">, sofas: number, tMs: number): LobbyWait[] {
+  if (!Number.isFinite(tMs)) return [];
+  const t = Math.min(Math.max(tMs, 0), mission.durationMs);
+  return lobbyWaitsOf(mission, sofas).filter((w) => t >= w.from && t < w.to);
 }

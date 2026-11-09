@@ -1,8 +1,9 @@
 /**
- * The command moment: the executive asks a question or gives a mission over the office, typed or spoken,
- * in one field (spec R-19). A question is answered over the office and the camera flies to the answer
- * (engine/ask); a mission goes to the team, and Demo Mode maps its words to the closest scripted scenario
- * (scenarioMatch) and says so. Live Mode only asks. Modal while open: focus trapped, Esc closes. A draft
+ * The command moment: the executive gives a mission over the office, typed or spoken, and Demo Mode maps
+ * its words to the closest scripted scenario (scenarioMatch) and says so. Opened for asking (the "ask" face,
+ * from the "Thêm" menu: Ask-and-fly is a secondary feature since the owner's 2026-11-08 decision), the same
+ * field takes a question or a mission (spec R-19): a question is answered over the office and the camera
+ * flies to the answer (engine/ask). Live Mode only asks, whichever face opened it. Modal while open: focus trapped, Esc closes. A draft
  * another writer put in the store (Mission Control, the show) arrives through `commandBar.draft`; during
  * the show it is typed out, so the audience sees the words being given.
  */
@@ -12,7 +13,7 @@ import { Mic, MicOff, MessageCircleQuestionMark, PauseCircle, Send, X } from "lu
 import clsx from "clsx";
 import { COMMON, fmt, t, useLocale } from "@/i18n";
 import { selectMission, useStore } from "@/engine/store";
-import { ask, askOnlyHere, closeAnswer, routeOf } from "@/engine/ask";
+import { ask, askOnlyHere, closeAnswer, routeOf, type AskRoute } from "@/engine/ask";
 import { ASK } from "@/engine/ask/messages";
 import { DEPARTMENT_BY_ID } from "@/demo/departments";
 import { Button, Chip, DemoBadge, IconButton, Kbd } from "@/ui/common";
@@ -23,6 +24,9 @@ import { matchScenario } from "./scenarioMatch";
 import { useSpeechInput } from "./useSpeechInput";
 import { useReduced } from "./useCommissionSequence";
 import { ASK_UI, COMMAND, MISSION } from "./messages";
+
+/** The work face never reads the words as a question. */
+const WORK: AskRoute = { kind: "mission" };
 
 /** Characters per second when the show types a draft. */
 export const TYPEWRITER_CPS = 28;
@@ -61,6 +65,8 @@ export function CommandComposer() {
   const missions = useStore((s) => s.missions);
   const workers = useStore((s) => s.workers);
   const live = useStore((s) => s.mode === "live");
+  // The ask face reads a question or a mission; the work face only missions; Live Mode only asks, whichever face opened it.
+  const asking = useStore((s) => s.commandBar.face === "ask") || live;
   const current = useStore(selectMission);
   const draft = useStore((s) => s.commandBar.draft);
   const seq = useStore((s) => s.commandBar.seq);
@@ -69,15 +75,17 @@ export function CommandComposer() {
   const held = useStore((s) => s.commandBar.heldPlayback !== null);
   const giveMission = useStore((s) => s.giveMission);
   const close = useStore((s) => s.closeCommandBar);
-  // Live has no scripted mission to offer: the field starts empty, for a question.
-  const [text, setText] = useState(() => draft || (live ? "" : t(current.prompt)));
+  // Asking starts from an empty field, for a question; giving work from the selected scenario's words.
+  const [text, setText] = useState(() => draft || (asking ? "" : t(current.prompt)));
   useTypewriter(draft, seq, presenting && !reduced, setText);
   const speech = useSpeechInput(setText);
   const match = useMemo(() => matchScenario(text, missions, current), [text, missions, current]);
-  const route = useMemo(() => routeOf({ workers, missions }, text), [text, workers, missions]);
+  const route = useMemo((): AskRoute => (asking ? routeOf({ workers, missions }, text) : WORK), [asking, text, workers, missions]);
   const question = route.kind === "question";
   const matched = t(match.mission.title);
   const onClose = useCallback(() => close(), [close]);
+  const title = live ? COMMAND.composerTitleLive : asking ? COMMAND.composerTitle : COMMAND.composerTitleWork;
+  const lead = live ? COMMAND.composerLeadLive : asking ? COMMAND.composerLead : COMMAND.composerLeadWork;
   useFocusTrap(ref, true, onClose);
   // Locale flips: a template's text follows, free text stays the executive's.
   useEffect(() => { setText((prev) => { const tpl = missions.find((m) => m.prompt.vi === prev || m.prompt.en === prev); return tpl ? t(tpl.prompt) : prev; }); }, [locale, missions]);
@@ -85,7 +93,7 @@ export function CommandComposer() {
   /** A question is answered over the office; a mission goes to the team (Demo); Live only asks. */
   const submit = (words: string) => {
     const typed = words.trim();
-    const r = words === text ? route : routeOf({ workers, missions }, typed);
+    const r = !asking ? WORK : words === text ? route : routeOf({ workers, missions }, typed);
     if (r.kind === "question" || live) {
       if (!typed) return;
       close();
@@ -112,7 +120,7 @@ export function CommandComposer() {
       ref={ref}
       role="dialog"
       aria-modal="true"
-      aria-label={t(live ? COMMAND.composerTitleLive : COMMAND.composerTitle)}
+      aria-label={t(title)}
       data-testid="command-composer"
       data-route={route.kind}
       tabIndex={-1}
@@ -128,8 +136,8 @@ export function CommandComposer() {
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-human">{t(live ? COMMAND.composerTitleLive : COMMAND.composerTitle)}</div>
-          <p className="m-0 mt-0.5 text-[12px] leading-snug text-ink-2">{t(live ? COMMAND.composerLeadLive : COMMAND.composerLead)}</p>
+          <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-human">{t(title)}</div>
+          <p className="m-0 mt-0.5 text-[12px] leading-snug text-ink-2">{t(lead)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {held && <Chip tone="idle" className="hidden whitespace-nowrap sm:inline-flex" testId="command-hold"><PauseCircle size={11} aria-hidden />{t(COMMAND.holdNote)}</Chip>}
@@ -139,8 +147,8 @@ export function CommandComposer() {
       </div>
       <div className="relative mt-3">
         <textarea
-          aria-label={t(live ? ASK_UI.inputLive : ASK_UI.input)} value={text} onChange={(e) => setText(e.target.value)} rows={live ? 2 : 3} autoFocus
-          placeholder={t(ASK_UI.placeholder)} data-testid="command-input"
+          aria-label={t(live ? ASK_UI.inputLive : asking ? ASK_UI.input : MISSION.composer)} value={text} onChange={(e) => setText(e.target.value)} rows={live ? 2 : 3} autoFocus
+          placeholder={t(asking ? ASK_UI.placeholder : MISSION.composerPlaceholder)} data-testid="command-input"
           className="scroll-thin w-full resize-none rounded-xl border border-line bg-card-2 py-2.5 pl-3.5 pr-11 text-[15px] leading-relaxed text-ink placeholder:text-muted focus:border-accent"
         />
         {speech.supported && (
@@ -153,7 +161,7 @@ export function CommandComposer() {
       {speech.error && <p role="status" className="m-0 mt-1 text-[11px] leading-snug text-status-warn">{t(MISSION.micError, { error: speech.error })}</p>}
       <p data-testid="scenario-map" className={clsx("m-0 mt-1.5 text-[11px] leading-snug", question || match.kind === "template" ? "text-muted" : "text-status-warn")}>{mapping}</p>
 
-      <AskQuick onAsk={submit} />
+      {asking && <AskQuick onAsk={submit} />}
       {!live && (
         <>
           <div className="mt-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{t(COMMAND.templates)}</div>

@@ -3,9 +3,9 @@
  * changes the whole office with one write per frame and no new draw call. Materials take the object
  * itself (`shader.uniforms.uXray = SHARED_UNIFORMS.uXray`), never a copy.
  *
- *   uPulse    0..1  heartbeat envelope on pods and the building crown (R-23, life agent writes it)
- *   uXray     0..1  see-through amount of walls and glass: 0 office, 1 X-Ray (R-24, xray agent writes it)
- *   uDayHour  0..24 hour of the day for sky and lights (R-22, life agent writes it; 17.5 = today's fixed look, Saigon at dusk)
+ *   uPulse    0..1  heartbeat envelope on pods and the building crown (R-23, the life layer writes it)
+ *   uXray     0..1  see-through amount of walls and glass: 0 office, 1 X-Ray (R-24, the xray layer writes it)
+ *   uDayHour  0..24 hour of the day for sky and lights (R-22, the life layer writes it; 17.5 = today's fixed look, Saigon at dusk)
  *
  * The colour scales are the CSS tokens of src/styles.css (`--color-xray-*`, `--color-pulse-*`) as hex,
  * because three.js cannot read CSS; sharedUniforms.test.ts keeps both tables equal.

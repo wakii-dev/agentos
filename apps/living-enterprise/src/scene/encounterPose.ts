@@ -19,6 +19,12 @@ export const TURN_S = 0.5;
 /** Metres per full gait cycle, measured from the walk clip's planted foot: tying the legs to distance is what stops feet sliding. */
 export const STRIDE_M = 1.28;
 
+/** Walking pace, real metres per second at the default playback speed. */
+export const WALK_M_PER_S = 1.35;
+/** AI workers move a little quicker and smoother than people (KINDS); still a walking pace. */
+export const AI_WALK_M_PER_S = 1.6;
+export const paceOf = (p: object): number => ("kind" in p && p.kind === "ai" ? AI_WALK_M_PER_S : WALK_M_PER_S);
+
 export type Activity = "desk" | "rising" | "walking" | "talking" | "listening" | "calling" | "approval" | "presenting" | "receiving" | "reviewing" | "signing" | "handing";
 
 export interface WorkerPose {
@@ -36,6 +42,10 @@ export interface WorkerPose {
   carrying: boolean;
   speech: Message | null;
   callPartner: string | null;
+  /** The height of the seat sat on (m above the floor) when it is not a desk chair, such as an office-life stool; absent: a desk chair (humanRigStanding.ts `seatLift`). */
+  seatY?: number;
+  /** A coffee in hand (office life, at a pantry counter). */
+  mug?: boolean;
 }
 
 /** One person's outing: up from the chair, along the route, a stay at `spot`, back the same way. */
@@ -49,7 +59,7 @@ export interface CallEncounter extends Base { kind: "call"; t1: number }
 /** No time or nobody free: the sender says it from the desk, the colleague looks up. */
 export interface BriefEncounter extends Base { kind: "brief"; t1: number }
 /**
- * One end is an automation station, which never leaves its desk (automation/station.ts): the work
+ * One end is an automation worker, which never leaves its chair (automation/station.ts): the work
  * travels as a packet of light (the packet layer draws it), and the person at the other end turns to it.
  */
 export interface PacketEncounter extends Base { kind: "packet"; t1: number }
@@ -61,7 +71,7 @@ export interface ApprovalSpan { worker: string; t0: number; t1: number; look: P2
 /** Taking a document to the approver in person: stands with it while they review, then back. */
 export interface ApprovalVisit extends Leg { worker: string; approver: string; label: Message; tDecided: number; tHanded: number }
 
-/** The approver at their desk: reading from the request until the decision, then signing. `byPacket`: asked by a station, so no call, the page arrives on the desk. */
+/** The approver at their desk: reading from the request until the decision, then signing. `byPacket`: asked by an automation worker, so no call, the page arrives on the desk. */
 export interface ApproverSpan { approver: string; worker: string; t0: number; tDecided: number; tSigned: number; t1: number; byPacket: boolean }
 
 /** A step going wrong, and who it belongs to. */
@@ -75,7 +85,7 @@ export interface Schedule {
   failures: Failure[];
   /** How long after a failure it is the thing to look at. */
   reactMs: number;
-  /** `station`: an automation worker, which never leaves its seat (automation/station.ts). */
+  /** `station`: an automation worker, which never leaves its chair (automation/station.ts). */
   seats: Map<string, { x: number; z: number; yaw: number; offline: boolean; station: boolean }>;
   /** Mission-ms per real second at the speed this schedule was tuned for. */
   rate: number;
@@ -206,7 +216,7 @@ export function poseAt(schedule: Schedule, workerId: string, tMs: number, reduce
 
     if (tMs < e.t0 || tMs >= e.t1) continue;
     const u = (tMs - e.t0) / (e.t1 - e.t0);
-    // A word from the desk, or work arriving from (or sent to) a station as a packet: the person turns to it.
+    // A word from the desk, or work arriving from (or sent to) an automation worker as a packet: the person turns to it.
     if (e.kind === "brief" || e.kind === "packet" || reducedMotion) {
       return { ...seated, activity: "listening", look: [other.x, other.z], speech: isSender && u < 0.85 ? e.label : null };
     }

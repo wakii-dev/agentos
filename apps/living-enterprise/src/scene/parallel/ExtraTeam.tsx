@@ -1,6 +1,7 @@
 /**
  * The Δ extra desks and people of the simulated half (spec R-26), by instancing: three draw calls whatever Δ
- * is (a workstation, a seated lite figure, a teal ring on the floor that marks "added in the forecast"), on
+ * is (a workstation, a seated lite figure, and a soft pool of the simulated side's blue on the floor that marks "added
+ * in the forecast": softPool.ts, no edge and no pulse, since no ring is drawn on a floor, owner 2026-11-08), on
  * camera layer 1, so only the right half's camera draws them (splitView.ts). Built from the real desk's
  * measures (anchors.WORKSTATION) in one vertex-coloured mesh each. Tagged with its floor and drawn only while
  * that floor is in full view (floor integrity, e2e/floors.spec.ts). Mounted only while the split is on;
@@ -14,11 +15,14 @@ import { bake } from "../avatarGeometry";
 import { currentFloorView } from "../building/floorView";
 import { sceneDebug } from "../sceneDebug";
 import { geo } from "../sceneMaterials";
+import { POOL_STRENGTH, POOL_Y_M, poolGeometry, poolMaterial } from "../softPool";
+import { monitorStand } from "../Workstation";
 import { SIMULATED_LAYER, splitView } from "./splitView";
 import type { SplitTeam } from "./team";
 
 const { desk, screen } = WORKSTATION;
-/** The ring's colour: the simulated side's accent, the `--color-accent` token (src/styles.css) the split HUD uses. */
+const stand = monitorStand();
+/** The pool's colour: the simulated side's accent, the `--color-accent` token (src/styles.css) the split HUD uses. */
 export const SIMULATED_HEX = "#4f7cff";
 
 function workstationGeometry(): THREE.BufferGeometry {
@@ -31,7 +35,7 @@ function workstationGeometry(): THREE.BufferGeometry {
     { geometry: geo.cylinder(0.03, 0.03, 0.36, 10), color: "#4a4f5c", position: [0, 0.2, 0.1] },
     { geometry: geo.cylinder(0.3, 0.3, 0.03, 20), color: "#3a3e49", position: [0, 0.035, 0.1] },
     { geometry: geo.box(screen.w + 0.05, screen.h + 0.05, 0.03), color: "#6d7484", position: [0, screen.y, screen.z + 0.02] },
-    { geometry: geo.box(0.06, 0.22, 0.04), color: "#6d7484", position: [0, screen.y - screen.h / 2 - 0.1, screen.z + 0.03] },
+    { geometry: geo.box(0.06, stand.h, 0.04), color: "#6d7484", position: [0, stand.y, screen.z + 0.03] },
   ]);
 }
 
@@ -52,27 +56,32 @@ function personGeometry(): THREE.BufferGeometry {
   ]);
 }
 
-function ringGeometry(): THREE.BufferGeometry {
-  return new THREE.RingGeometry(0.62, 0.7, 40).rotateX(-Math.PI / 2).translate(0, 0.035, 0.35);
-}
+/** The pool's centre under the seated figure, seat-local (between the chair and the desk's front edge). */
+const POOL_Z = 0.35;
 
 interface Built { meshes: THREE.InstancedMesh[]; dispose(): void }
 
 function build(capacity: number): Built {
   const solid = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.08 });
-  const ring = new THREE.MeshBasicMaterial({ color: SIMULATED_HEX, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
-  const geometries = [workstationGeometry(), personGeometry(), ringGeometry()];
+  // The follow pool's own shader and profile, in the simulated side's blue at a hovered person's strength.
+  const pool = poolMaterial().clone();
+  pool.uniforms.uColor.value = new THREE.Color(SIMULATED_HEX);
+  const pools = poolGeometry(capacity);
+  (pools.getAttribute("iLight") as THREE.InstancedBufferAttribute).array.fill(POOL_STRENGTH.focus);
+  const geometries = [workstationGeometry(), personGeometry(), pools];
   const meshes = geometries.map((g, i) => {
-    const m = new THREE.InstancedMesh(g, i === 2 ? ring : solid, capacity);
-    m.name = ["parallel-desks", "parallel-people", "parallel-rings"][i];
+    const m = new THREE.InstancedMesh(g, i === 2 ? pool : solid, capacity);
+    m.name = ["parallel-desks", "parallel-people", "parallel-pools"][i];
     m.layers.set(SIMULATED_LAYER);
     m.count = 0;
     return m;
   });
-  return { meshes, dispose: () => { for (const g of geometries) g.dispose(); solid.dispose(); ring.dispose(); for (const m of meshes) m.dispose(); } };
+  return { meshes, dispose: () => { for (const g of geometries) g.dispose(); solid.dispose(); pool.dispose(); for (const m of meshes) m.dispose(); } };
 }
 
 const _m = new THREE.Matrix4();
+/** The pool's plane lies in its own xy (softPool.ts): turned flat onto the floor, just over the rugs. */
+const FLAT = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
 
 export function ExtraTeam({ team }: { team: SplitTeam }) {
   const group = useRef<THREE.Group>(null);
@@ -81,13 +90,13 @@ export function ExtraTeam({ team }: { team: SplitTeam }) {
   useEffect(() => () => built.dispose(), [built]);
 
   useLayoutEffect(() => {
-    for (const mesh of built.meshes) {
-      team.seats.forEach((p, i) => mesh.setMatrixAt(i, _m.makeTranslation(p.x, team.y, p.z)));
+    built.meshes.forEach((mesh, k) => {
+      team.seats.forEach((p, i) => mesh.setMatrixAt(i, k === 2 ? _m.makeTranslation(p.x, team.y + POOL_Y_M, p.z + POOL_Z).multiply(FLAT) : _m.makeTranslation(p.x, team.y, p.z)));
       mesh.count = team.seats.length;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.boundingSphere = null;
       mesh.boundingBox = null;
-    }
+    });
   }, [built, team]);
 
   useFrame(() => {

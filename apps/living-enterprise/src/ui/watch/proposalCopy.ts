@@ -9,7 +9,11 @@ import { DEPARTMENT_SHORT } from "@/ui/labels";
 import { vnTime } from "@/ui/day/format";
 import { WATCH_MSG as MSG } from "./messages";
 
-export interface EvidenceRow { id: string; label: string; value: string }
+export interface EvidenceRow {
+  id: string; label: string; value: string;
+  /** A value in words (not one number): it takes the card's full width instead of half. */
+  wide?: boolean;
+}
 
 const dept = (id: WatchProposal["groupId"]) => t(DEPARTMENT_SHORT[id]);
 const unitOf = (p: WatchProposal) => t(p.unit ?? MSG.items);
@@ -40,6 +44,6 @@ export function evidenceRows(p: WatchProposal): EvidenceRow[] {
   ];
   if (e.lateHours !== null && e.lateHours > 0) rows.push({ id: "late", label: t(MSG.evLate), value: t(MSG.minutes, { n: fmt.int(Math.round(e.lateHours * 60)) }) });
   if (e.extraWorkers !== null && !e.approvalBottleneck) rows.push({ id: "extra", label: t(MSG.evExtra), value: t(MSG.workers, { n: fmt.int(e.extraWorkers) }) });
-  if (e.donor) rows.push({ id: "donor", label: t(MSG.evDonor), value: t(MSG.donorWorkers, { dept: dept(e.donor.groupId), n: fmt.int(e.donor.workers) }) });
+  if (e.donor) rows.push({ id: "donor", label: t(MSG.evDonor), value: t(MSG.donorWorkers, { dept: dept(e.donor.groupId), n: fmt.int(e.donor.workers) }), wide: true });
   return rows;
 }

@@ -1,6 +1,6 @@
 /**
- * Enterprise X-Ray in a real browser (spec R-24, R-21; T-14). Demo: the Header button (aria-label, key X,
- * Esc), the five lenses each with exactly one legend (scale, min–max, unit), one value card per department
+ * Enterprise X-Ray in a real browser (spec R-24, R-21; T-14). Demo: opened from the header's "Thêm" menu (owner
+ * 2026-11-08: off the main screen; checked state, key X, Esc), the five lenses each with exactly one legend (scale, min–max, unit), one value card per department
  * equal to what the scene paints (`window.__le_scene.xray`), the glass thinned and the ceiling off, a click
  * flies to the department; the Bottleneck card lists the waits longest first, an approver's wait as a control
  * step (no error token), the approver by title. Draw calls: X-Ray ≤ the same view without it + 5. Floor
@@ -76,6 +76,16 @@ const look = (page: Page) => page.evaluate(() => {
   return { glass, ceiling };
 });
 
+/** Opens a secondary feature from the header's "Thêm" menu (owner 2026-11-08: off the main screen); the menu closes. */
+async function openFromMore(page: Page, id: string): Promise<void> {
+  const menu = page.getByTestId("more-menu");
+  if (!(await menu.isVisible())) await page.getByTestId("more-button").click();
+  const item = page.getByTestId(`more-item-${id}`);
+  await expect(item).not.toHaveAttribute("aria-disabled", "true");
+  await item.click();
+  await expect(menu).toHaveCount(0);
+}
+
 test("Demo X-Ray: button and keys, five lenses with one legend each, cards equal to the painted floor, draw calls ≤ +5, floors intact", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
@@ -95,12 +105,18 @@ test("Demo X-Ray: button and keys, five lenses with one legend each, cards equal
   await page.evaluate(() => window.__livingEnterpriseStore!.getState().setXray(false));
   await expect(page.getByTestId("xray-overlay")).toHaveCount(0);
 
-  // The Header button: labelled, pressed state, opens the overlay with its data attributes.
-  const toggle = page.getByTestId("xray-toggle");
-  await expect(toggle).toHaveAttribute("aria-label", /.+/);
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  // The "Thêm" menu's item (owner 2026-11-08: X-Ray is off the main screen): labelled, checked state, opens the
+  // overlay with its data attributes.
+  await expect(page.getByTestId("xray-toggle"), "no X-Ray button on the main screen").toHaveCount(0);
+  await page.getByTestId("more-button").click();
+  const toggle = page.getByTestId("more-item-xray");
+  await expect(toggle).toContainText(/Xuyên thấu|X-Ray/);
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await openFromMore(page, "xray");
+  await page.getByTestId("more-button").click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("more-menu")).toHaveCount(0);
   const overlay = page.getByTestId("xray-overlay");
   await expect(overlay).toHaveAttribute("data-xray", "on");
   await expect(overlay).toHaveAttribute("data-xray-lens", "wip");
@@ -216,7 +232,7 @@ async function liveXray(page: Page, fail: Record<string, number> = {}): Promise<
   await enter(page, "/");
   await switchToLiveMode(page);
   await expect.poll(() => page.evaluate(() => window.__livingEnterpriseStore!.getState().liveFeed !== null), { timeout: 20_000 }).toBe(true);
-  await page.getByTestId("xray-toggle").click();
+  await openFromMore(page, "xray");
   await expect(page.getByTestId("xray-overlay")).toHaveAttribute("data-xray", "on");
   return requests;
 }

@@ -12,21 +12,28 @@ import { useFrame } from "@react-three/fiber";
 import type { Worker, WorkerState } from "@/domain/types";
 import { selectWorkerState, useStore } from "@/engine/store";
 import { FLOORS, type FloorIndex } from "@/engine/levels";
-import { KIND_HEX, STATE_HEX } from "@/ui/labels";
+import { LED_STATE_HEX, STATE_HEX } from "@/ui/labels";
 import { WORKSTATION, workstationMatrix } from "./anchors";
 import { useFloorView, type FloorView } from "./building/floorView";
 import { floorHidden, personFloor } from "./liveAnchor";
 import { geo } from "./sceneMaterials";
 import { isHuman, usePeople, type Person } from "./people";
+import { easeLight, lightShare } from "./life/calmLight";
 
 const isActive = (st: WorkerState) => st !== "IDLE" && st !== "OFFLINE";
 const NONE = new THREE.Matrix4().makeScale(0, 0, 0);
+/**
+ * One material each for every floor's strips and panels, shared (P2): they were made per floor mount and never freed,
+ * so each floor coming into view left another pair on the GPU. Their colour is per instance, so nothing differs.
+ */
+const STRIP_MAT = new THREE.MeshBasicMaterial({ toneMapped: false });
+const PANEL_MAT = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 
 /** Light strip on the back of each monitor of one floor, coloured by state: one instanced draw call. */
 function MonitorStrips({ floor, workers, view }: { floor: FloorIndex; workers: Person[]; view: FloorView }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const material = useMemo(() => new THREE.MeshBasicMaterial({ toneMapped: false }), []);
-  const shown = useRef<(WorkerState | null)[]>([]);
+  /** Per strip: the colour drawn (eased) and whether it has reached its state's. */
+  const shown = useRef<{ color: THREE.Color; settled: WorkerState | null }[]>([]);
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
@@ -35,26 +42,31 @@ function MonitorStrips({ floor, workers, view }: { floor: FloorIndex; workers: P
     workers.forEach((w, i) => m.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(workstationMatrix(w), floorHidden(w, view) ? NONE : local)));
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
-    shown.current = workers.map(() => null);
+    shown.current = workers.map(() => ({ color: new THREE.Color(0, 0, 0), settled: null }));
   }, [workers, view]);
   const c = useMemo(() => new THREE.Color(), []);
-  useFrame(() => {
+  useFrame((_, dt) => {
     const m = ref.current;
     if (!m) return;
     const s = useStore.getState();
+    const k = lightShare(dt, s.reducedMotion);
     let dirty = false;
     workers.forEach((w, i) => {
       const st = selectWorkerState(s, w.id);
-      if (shown.current[i] === st) return;
-      shown.current[i] = st;
-      m.setColorAt(i, c.set(STATE_HEX[st]).multiplyScalar(isActive(st) ? 2.2 : st === "OFFLINE" ? 0.25 : 0.8));
+      const strip = shown.current[i];
+      if (!strip || strip.settled === st) return;
+      c.set(STATE_HEX[st]).multiplyScalar(isActive(st) ? 2.2 : st === "OFFLINE" ? 0.25 : 0.8);
+      strip.color.lerp(c, k);
+      // Settled once within a hair of the state's colour: no more writes until the state changes.
+      if (Math.abs(strip.color.r - c.r) + Math.abs(strip.color.g - c.g) + Math.abs(strip.color.b - c.b) < 3e-3) { strip.color.copy(c); strip.settled = st; }
+      m.setColorAt(i, strip.color);
       dirty = true;
     });
     if (dirty && m.instanceColor) m.instanceColor.needsUpdate = true;
   });
   return (
     <group name={`monitor-strips-floor-${floor}`} userData={{ floor }}>
-      <instancedMesh ref={ref} name="monitor-strips" args={[geo.box(0.42, 0.014, 0.004), material, workers.length]} frustumCulled={false} />
+      <instancedMesh ref={ref} name="monitor-strips" args={[geo.box(0.42, 0.014, 0.004), STRIP_MAT, workers.length]} frustumCulled={false} />
     </group>
   );
 }
@@ -76,12 +88,16 @@ export function HoloStatus() {
 }
 
 /**
- * An AI worker's second screen (KINDS): a small floating panel of light in the AI colour beside its
+ * An AI worker's second screen (KINDS): a small floating panel of light in the processing LED's blue beside its
  * monitor, up while it works and gone when it does not. Nobody else has one, so a working AI reads from
- * across the floor. One additive draw call per floor; the panel eases in and out and floats a little.
+ * across the floor. One additive draw call per floor; the panel's light fades in and out where it stands.
+ * Both ease with the calm-light rule (life/calmLight.ts, crisp slice): a change of state is a fade of about a second.
+ * The panel no longer bobs: its frame and lines are about a device pixel thin from the overview, and an 8 mm float
+ * moved them across pixel rows, which read as a shimmer about twice a second (crisp e2e/flicker.spec.ts).
  */
 const PANEL = { x: 0.5, y: 1.16, z: 0.86, yaw: 0.7, w: 0.3, h: 0.2 } as const;
-const PANEL_GAIN = 1.6;
+/** final-look: 1.6 → 1.0, the panel's blue haloed with the screen's beside it (rings review: "the loudest element" of the follow view). */
+const PANEL_GAIN = 1.0;
 
 let panelGeo: THREE.BufferGeometry | null = null;
 function holoPanelGeometry(): THREE.BufferGeometry {
@@ -113,42 +129,44 @@ const _Y = new THREE.Vector3(0, 1, 0);
 
 function HoloPanels({ floor, workers, view }: { floor: FloorIndex; workers: Worker[]; view: FloorView }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const material = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), []);
   const bases = useMemo(() => workers.map((w) => (floorHidden(w, view) ? null : workstationMatrix(w))), [workers, view]);
   /** Where an instance with nothing to show collapses: at its own desk, so it never leaves its floor (floorIntegrity). */
   const parked = useMemo(() => workers.map((w) => workstationMatrix(w).multiply(NONE)), [workers]);
   const up = useMemo(() => new Float32Array(workers.length), [workers]);
+  const full = useMemo(() => new THREE.Color(LED_STATE_HEX.WORKING.hex).multiplyScalar(PANEL_GAIN), []);
+  const c = useMemo(() => new THREE.Color(), []);
   useLayoutEffect(() => {
     const m = ref.current;
     if (!m) return;
-    const c = new THREE.Color(KIND_HEX.ai).multiplyScalar(PANEL_GAIN);
-    workers.forEach((_, i) => m.setColorAt(i, c));
+    workers.forEach((_, i) => m.setColorAt(i, c.setScalar(0)));
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [workers]);
-  useFrame(({ clock }, dt) => {
+  }, [workers, c]);
+  useFrame((_, dt) => {
     const m = ref.current;
     if (!m) return;
     const s = useStore.getState();
-    const k = s.reducedMotion ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) * 5);
     let any = false;
     for (let i = 0; i < workers.length; i++) {
       const base = bases[i];
       const st = selectWorkerState(s, workers[i].id);
-      up[i] += ((base && (st === "WORKING" || st === "COLLABORATING") ? 1 : 0) - up[i]) * k;
+      up[i] = easeLight(up[i], base && (st === "WORKING" || st === "COLLABORATING") ? 1 : 0, dt, s.reducedMotion);
       const u = up[i] < 0.01 ? 0 : up[i];
       if (!base || u === 0) { m.setMatrixAt(i, parked[i]); continue; }
       any = true;
-      const bob = s.reducedMotion ? 0 : Math.sin(clock.elapsedTime * 1.3 + i) * 0.008;
+      // Full size and still; only its light fades (additive: black adds nothing). Growing it from a point swept its
+      // one-pixel frame across pixel rows for a second, which read as a burst of blinking (crisp e2e/flicker.spec.ts).
       _q.setFromAxisAngle(_Y, PANEL.yaw);
-      _p.compose(_v.set(PANEL.x, PANEL.y + bob - (1 - u) * 0.06, PANEL.z), _q, _s.set(u, u, u));
+      _p.compose(_v.set(PANEL.x, PANEL.y, PANEL.z), _q, _s.set(1, 1, 1));
       m.setMatrixAt(i, _m.multiplyMatrices(base, _p));
+      m.setColorAt(i, c.copy(full).multiplyScalar(u));
     }
     m.instanceMatrix.needsUpdate = true;
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.visible = any;
   });
   return (
     <group name={`ai-holo-panels-floor-${floor}`} userData={{ floor }}>
-      <instancedMesh ref={ref} name="ai-holo-panel" args={[holoPanelGeometry(), material, workers.length]} frustumCulled={false} renderOrder={4} visible={false} />
+      <instancedMesh ref={ref} name="ai-holo-panel" args={[holoPanelGeometry(), PANEL_MAT, workers.length]} frustumCulled={false} renderOrder={4} visible={false} />
     </group>
   );
 }

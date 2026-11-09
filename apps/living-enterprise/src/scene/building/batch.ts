@@ -7,7 +7,6 @@
  * tests build the same geometry the renderer draws (floorIntegrity.test.ts).
  */
 import * as THREE from "three";
-import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 /** The materials a static part can be made of (building/finishes.ts makes one material each). */
@@ -23,46 +22,119 @@ export const SHADOW_FINISHES: ReadonlySet<Finish> = new Set<Finish>(["fabric", "
 export type Geometries = Partial<Record<Finish, THREE.BufferGeometry>>;
 
 const _c = new THREE.Color();
+const _n = new THREE.Matrix3();
 
-/** A part reduced to the attributes every finish shares: position, normal, uv, colour; never indexed. */
-function prepare(geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.ColorRepresentation, gain: number): THREE.BufferGeometry {
-  const src = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+/** One part waiting for its finish's merge: the shared geometry, where it goes, its colour (× gain). */
+interface Part { geometry: THREE.BufferGeometry; matrix: THREE.Matrix4; r: number; g: number; b: number }
+
+/**
+ * A part's source geometry as the merge reads it: as it is when it has normals (indexed or not), else once
+ * unindexed with flat normals computed (per source, so a shared unit shape is prepared once).
+ */
+const withNormals = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+function sourceOf(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  if (geometry.getAttribute("normal")) return geometry;
+  let g = withNormals.get(geometry);
+  if (!g) {
+    g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+    g.computeVertexNormals();
+    withNormals.set(geometry, g);
+  }
+  return g;
+}
+
+/** An attribute's own array when it can be read directly (not interleaved, not normalised, packed at `size`), else null. */
+function plain(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, size: number): ArrayLike<number> | null {
+  return a instanceof THREE.BufferAttribute && !a.normalized && a.itemSize === size ? a.array : null;
+}
+
+/**
+ * The parts of one finish merged into ONE indexed geometry with the attributes every finish shares (position,
+ * normal, uv, colour), written straight into typed arrays: each part's vertices placed by its matrix (normals by
+ * its normal matrix, renormalised), its uv copied (zero when it has none), its colour on every vertex, its
+ * triangles (its own index, or its vertices in order) offset into the merged index. The same triangles, normals
+ * and colours the per-part copy and merge built before (intro-2: that copy was most of the first frame's 1.6 s
+ * task, the ground floor alone 0.8 M vertices), with no intermediate geometry.
+ */
+function merge(parts: readonly Part[]): THREE.BufferGeometry {
+  let nv = 0;
+  let ni = 0;
+  for (const p of parts) {
+    const pos = p.geometry.getAttribute("position");
+    nv += pos.count;
+    ni += p.geometry.index ? p.geometry.index.count : pos.count;
+  }
+  const position = new Float32Array(nv * 3);
+  const normal = new Float32Array(nv * 3);
+  const uv = new Float32Array(nv * 2);
+  const color = new Float32Array(nv * 3);
+  const index = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+  let vo = 0;
+  let io = 0;
+  for (const p of parts) {
+    const pos = p.geometry.getAttribute("position");
+    const nor = p.geometry.getAttribute("normal");
+    const tex = p.geometry.getAttribute("uv");
+    const e = p.matrix.elements;
+    const m = _n.getNormalMatrix(p.matrix).elements;
+    const P = plain(pos, 3);
+    const N = plain(nor, 3);
+    const T = tex ? plain(tex, 2) : null;
+    for (let i = 0; i < pos.count; i++) {
+      const x = P ? P[i * 3] : pos.getX(i);
+      const y = P ? P[i * 3 + 1] : pos.getY(i);
+      const z = P ? P[i * 3 + 2] : pos.getZ(i);
+      const o = (vo + i) * 3;
+      position[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      position[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      position[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      const nx = N ? N[i * 3] : nor.getX(i);
+      const ny = N ? N[i * 3 + 1] : nor.getY(i);
+      const nz = N ? N[i * 3 + 2] : nor.getZ(i);
+      const tx = m[0] * nx + m[3] * ny + m[6] * nz;
+      const ty = m[1] * nx + m[4] * ny + m[7] * nz;
+      const tz = m[2] * nx + m[5] * ny + m[8] * nz;
+      const l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+      normal[o] = tx / l;
+      normal[o + 1] = ty / l;
+      normal[o + 2] = tz / l;
+      color[o] = p.r;
+      color[o + 1] = p.g;
+      color[o + 2] = p.b;
+      if (tex) { uv[(vo + i) * 2] = T ? T[i * 2] : tex.getX(i); uv[(vo + i) * 2 + 1] = T ? T[i * 2 + 1] : tex.getY(i); }
+    }
+    const idx = p.geometry.index;
+    if (idx) { const I = idx.array; for (let k = 0; k < idx.count; k++) index[io + k] = I[k] + vo; }
+    else for (let k = 0; k < pos.count; k++) index[io + k] = k + vo;
+    io += idx ? idx.count : pos.count;
+    vo += pos.count;
+  }
   const g = new THREE.BufferGeometry();
-  const pos = src.getAttribute("position");
-  g.setAttribute("position", pos.clone());
-  if (src.getAttribute("normal")) g.setAttribute("normal", src.getAttribute("normal").clone());
-  else { g.computeVertexNormals(); }
-  const uv = src.getAttribute("uv");
-  g.setAttribute("uv", uv ? uv.clone() : new THREE.Float32BufferAttribute(new Float32Array(pos.count * 2), 2));
-  _c.set(color).multiplyScalar(gain);
-  const col = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
-  g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  g.applyMatrix4(matrix);
+  g.setAttribute("position", new THREE.BufferAttribute(position, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  g.setAttribute("color", new THREE.BufferAttribute(color, 3));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.computeBoundingBox();
+  g.computeBoundingSphere();
   return g;
 }
 
 export class Batch {
-  private parts = new Map<Finish, THREE.BufferGeometry[]>();
+  private parts = new Map<Finish, Part[]>();
 
-  /** Add one part: `geometry` (not modified) placed by `matrix`, coloured `color` × `gain` (gain > 1 = over the bloom threshold, glow only). */
+  /** Add one part: `geometry` (not modified, read at build time) placed by `matrix`, coloured `color` × `gain` (gain > 1 = over the bloom threshold, glow only). */
   add(finish: Finish, geometry: THREE.BufferGeometry, matrix: THREE.Matrix4, color: THREE.ColorRepresentation = "#ffffff", gain = 1): void {
     const list = this.parts.get(finish) ?? [];
-    list.push(prepare(geometry, matrix, color, gain));
+    _c.set(color).multiplyScalar(gain);
+    list.push({ geometry: sourceOf(geometry), matrix: matrix.clone(), r: _c.r, g: _c.g, b: _c.b });
     this.parts.set(finish, list);
   }
 
   /** Merge each finish into one geometry. The batch is spent after this. */
   build(): Geometries {
     const out: Geometries = {};
-    for (const [finish, list] of this.parts) {
-      const merged = mergeGeometries(list, false);
-      if (!merged) throw new Error(`batch: the ${finish} parts could not be merged`);
-      merged.computeBoundingBox();
-      merged.computeBoundingSphere();
-      out[finish] = merged;
-      for (const g of list) g.dispose();
-    }
+    for (const [finish, list] of this.parts) out[finish] = merge(list);
     this.parts.clear();
     return out;
   }

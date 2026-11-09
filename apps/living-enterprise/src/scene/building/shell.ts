@@ -3,8 +3,8 @@
  * (y = 0 is its walking surface): the structural slab, the curtain wall (floor-to-ceiling glass, mullions
  * that cast long dusk shadows, head and sill rails, the entrance gap and header on the ground floor), the
  * glass balustrade round the atrium void on the upper floors, and the ceiling of the floor in view
- * (a coffered soffit open over the atrium, pale-oak ribs on the lights' grid with a backlit recess round
- * each linear light of ceilingPlan.ts, a frosted skylight, a perimeter cove). Two levels of detail: `full` for the floor in view, `shell` (no ceiling, columns
+ * (a dark coffered soffit open over the atrium, walnut ribs on the lights' grid round each linear light of
+ * ceilingPlan.ts, a frosted skylight, a perimeter cove). Two levels of detail: `full` for the floor in view, `shell` (no ceiling, columns
  * folded into the slab, plain glass, no shadows) for a floor seen from further away. The front wall is
  * kept apart because it steps aside for a camera outside the front of the building. Pure.
  */
@@ -106,7 +106,8 @@ function rail(p: Piece, x0: number, z0: number, x1: number, z1: number): void {
   const at = (y: number): [number, number, number] => [(x0 + x1) / 2, y, (z0 + z1) / 2];
   const size = (t: number, h: number): [number, number, number] => (alongX ? [len, h, t] : [t, h, len]);
   p.box("glass", "#cfe0f5", at(BALUSTRADE_H / 2 + 0.04), size(0.014, BALUSTRADE_H - 0.04));
-  p.box("metal", "#b8bcc4", at(BALUSTRADE_H + 0.02), size(0.06, 0.04), 0.012);
+  // A pale stone handrail (look-2: the steel one crossed the foot of the lowered default view as a dark stripe).
+  p.box("stone", "#c4beb8", at(BALUSTRADE_H + 0.02), size(0.06, 0.04), 0.012);
   p.box("frame", FRAME, at(0.03), size(0.08, 0.06));
 }
 
@@ -169,25 +170,34 @@ const HALO_GEO = new THREE.PlaneGeometry(5.4, 1.5).rotateX(Math.PI / 2);
 const SKY_GEO = new THREE.PlaneGeometry(1, 1).rotateX(Math.PI / 2);
 /** Glazing bars across the atrium's skylight. */
 const SKYLIGHT_BAR_PITCH_M = 2.4;
-/** Pale oak, lighter than the ribs: the bars sit just over the default camera and must not read as dark beams. */
-const SKYLIGHT_BAR = "#d2b58e";
-/** Warm plaster of the soffit (T-14: lighter and warmer than #6c6154, which read as a dead band in the default view). */
-const SOFFIT = "#86735c";
-/** The coffers' pale-oak ribs: depth, width, colour. */
+/**
+ * look-2 (art-director review against the owner's bar, tmp/le-hero-r3/01): the ceiling read as one flat, washed cream band,
+ * brighter than the sunset windows under it, over a third of the lowered default view. The bar's ceiling is dark, with only
+ * thin warm accents. So the soffit is a dark warm plaster with a faint self-light (finishes.ts), the coffers'
+ * ribs and the skylight's bars are dark walnut, and the light is only what hangs from it: the linear strips and their halos.
+ * The backlit recess that filled each coffer (T-14) is gone; the skylight is the dusk sky, dim and cool, not a pale sheet.
+ */
+const SKYLIGHT_BAR = "#6b4d36";
+const SOFFIT = "#3a3431";
+/** The coffers' ribs: depth, width, colour (walnut). */
 const RIB_D = 0.16;
 const RIB_W = 0.1;
-const RIB = "#b8946a";
-/** The backlit recess of a coffer: inset from its ribs, warm, under the bloom threshold (gain < 1). */
-const COFFER_MARGIN = 0.32;
-const COFFER_GLOW = "#ffe2bf";
-const COFFER_GAIN = 0.46;
+const RIB = "#6b4d36";
+/**
+ * The frosted skylight over the atrium: the dusk sky through it, dim and cool (glow is not tone-mapped). final-fix review
+ * (intro 02, the lobby): at #3b4058 × 0.32 it read from three floors down as a flat dark hole in the ceiling; a dusk blue
+ * lit panel, about a fifth of the "cold bright patch" of LOOK R2B (#c9d6ea × 0.8) and still far from the tan sheet of look-2.
+ */
+const SKYLIGHT = "#59648c";
+const SKYLIGHT_GAIN = 0.4;
+/** The soft halo round each linear strip on the soffit (additive, under the bloom threshold). */
+const HALO_GAIN = 0.2;
 
 /**
  * The coffered ceiling (T-14, owner: the ceiling was 27 % of the default view and read as a flat dead band):
- * pale-oak ribs on the lights' own grid (ceilingPlan.ts: a strip every 5 m across, every 3 m deep), so each
- * strip hangs in the middle of its coffer, and the coffer's recess is a warm backlit panel. Emissive and
- * merged into the ceiling's existing finishes (soffit, glow): no light source, no draw call. Ribs and panels
- * stop at the soffit's openings (the atrium, the lift shaft), like the baffles they replace.
+ * ribs on the lights' own grid (ceilingPlan.ts: a strip every 5 m across, every 3 m deep), so each strip hangs in
+ * the middle of its coffer. Merged into the ceiling's existing finish (soffit): no light source, no draw call.
+ * Ribs stop at the soffit's openings (the atrium, the lift shaft), like the baffles they replace.
  */
 export function cofferGrid(strips: readonly (readonly [number, number])[]): { xs: number[]; zs: number[] } {
   const uniq = (v: number[]) => [...new Set(v.map((n) => +n.toFixed(3)))].sort((a, b) => a - b);
@@ -197,11 +207,9 @@ export function cofferGrid(strips: readonly (readonly [number, number])[]): { xs
   return { xs: mids(xs), zs: mids(zs) };
 }
 
-const overlaps = (r: FloorRect, x0: number, x1: number, z0: number, z1: number) => x0 < r.maxX && x1 > r.minX && z0 < r.maxZ && z1 > r.minZ;
 const swapXZ = (r: FloorRect): FloorRect => ({ minX: r.minZ, maxX: r.maxZ, minZ: r.minX, maxZ: r.maxX });
 
 function coffers(c: Piece, floor: FloorIndex, front: number, holes: readonly FloorRect[]): void {
-  const strips = CEILING_STRIPS_BY_FLOOR[floor].filter(([, z]) => z < front - 0.5);
   const { xs, zs } = cofferGrid(CEILING_STRIPS_BY_FLOOR[floor]);
   const xLo = -HALF_W + 0.4, xHi = HALF_W - 0.4, zLo = -HALF_D + 0.4, zHi = front - 0.4;
   // Ribs along x at each z line, along z at each x line, broken where the soffit is open.
@@ -210,15 +218,6 @@ function coffers(c: Piece, floor: FloorIndex, front: number, holes: readonly Flo
   }
   for (const x of xs.filter((v) => v > xLo && v < xHi)) {
     for (const [a, b] of spansAround(zLo, zHi, holes.filter((r) => x > r.minX - RIB_W && x < r.maxX + RIB_W).map(swapXZ))) c.box("soffit", RIB, [x, H - RIB_D / 2, (a + b) / 2], [RIB_W, RIB_D, b - a]);
-  }
-  // A backlit recess round every strip: the coffer less a margin inside its ribs.
-  const pitchX = xs.length > 1 ? xs[1] - xs[0] : 5;
-  const pitchZ = zs.length > 1 ? zs[1] - zs[0] : 3;
-  const w = pitchX - 2 * COFFER_MARGIN;
-  const d = pitchZ - 2 * COFFER_MARGIN;
-  for (const [x, z] of strips) {
-    if (holes.some((r) => overlaps(r, x - w / 2, x + w / 2, z - d / 2, z + d / 2))) continue;
-    c.part("glow", COFFER_GLOW, SKY_GEO, [x, H - 0.006, z], [0, 0, 0], [w, 1, d], COFFER_GAIN);
   }
 }
 
@@ -238,10 +237,8 @@ export function spansAround(x0: number, x1: number, holes: readonly FloorRect[])
 function ceilingParts(c: Piece, floor: FloorIndex, cut: boolean): void {
   const front = cut ? SECTION_Z : HALF_D;
   const soffit = new THREE.ShapeGeometry(soffitShape(floor, cut), 1).rotateX(Math.PI / 2);
-  // Warm greige plaster between pale-oak baffles (polish after Gate 6B: at #4f4438 the soffit read as
-  // dark beams over a quarter of the default view). The baffles hang from the soffit, so they stop at
-  // its openings: one used to run across the skylight 0.7 m over the default camera, a dark beam
-  // through the top of the frame.
+  // The soffit (look-2: dark, see SOFFIT). The ribs hang from it, so they stop at its openings: one used to run
+  // across the skylight 0.7 m over the default camera, a dark beam through the top of the frame.
   c.part("soffit", SOFFIT, soffit, [0, H, 0]);
   soffit.dispose();
   const holes = cut ? [] : [openingAbove(floor), ...(floor < FLOOR_COUNT - 1 ? [LIFT] : [])];
@@ -250,7 +247,7 @@ function ceilingParts(c: Piece, floor: FloorIndex, cut: boolean): void {
     if (z >= front - 0.5) continue;
     c.part("glow", "#fff0dc", STRIP_GEO, [x, H - 0.2, z], [0, 0, 0], [1, 1, 1], 1.3);
     // In section the ceiling is seen from the street at a grazing angle: the halos would not show, and cost a draw call.
-    if (!cut) c.part("halo", "#ffe9cf", HALO_GEO, [x, H - 0.21, z], [0, 0, 0], [1, 1, 1], 0.34);
+    if (!cut) c.part("halo", "#ffe9cf", HALO_GEO, [x, H - 0.21, z], [0, 0, 0], [1, 1, 1], HALO_GAIN);
   }
   const d = front + HALF_D;
   c.box("glow", "#ffe2c0", [0, H - 0.1, -HALF_D + 0.35], [HALF_W * 2 - 0.7, 0.05, 0.1], 0, [0, 0, 0], 0.72);
@@ -263,21 +260,20 @@ function ceilingParts(c: Piece, floor: FloorIndex, cut: boolean): void {
     if (floor === FLOOR_COUNT - 1) c.box("soffit", SLAB_BODY, [0, H - SLAB_T / 2 + 0.03, front - 0.2], [HALF_W * 2, SLAB_T, 0.4]);
     return;
   }
-  // Frosted skylight over the atrium, framed by timber bars every 1.2 m: daylight without a light source.
-  // Warm and dim (LOOK R2B: at #c9d6ea × 0.8 it read as a cold bright patch against the warm dusk grade;
-  // glow is not tone-mapped, so exposure does not tame it).
+  // Frosted skylight over the atrium, framed by timber bars: the dusk sky without a light source (LOOK R2B: at
+  // #c9d6ea × 0.8 it read as a cold bright patch; look-2: at #efd6b4 × 0.42 as a pale tan sheet over the default view).
   const sky = openingAbove(floor);
   const w = sky.maxX - sky.minX;
   const dz = sky.maxZ - sky.minZ;
-  c.part("glow", "#efd6b4", SKY_GEO, [(sky.minX + sky.maxX) / 2, H + 0.02, (sky.minZ + sky.maxZ) / 2], [0, 0, 0], [w, 1, dz], 0.42);
+  c.part("glow", SKYLIGHT, SKY_GEO, [(sky.minX + sky.maxX) / 2, H + 0.02, (sky.minZ + sky.maxZ) / 2], [0, 0, 0], [w, 1, dz], SKYLIGHT_GAIN);
   // A cove of light round the opening, like the one round the perimeter: the soffit next to it has no
   // strips (ceilingPlan.ts keeps them 1.9 m clear) and read as a dark band under the skylight.
   const cx = (sky.minX + sky.maxX) / 2;
   const cz = (sky.minZ + sky.maxZ) / 2;
   for (const z of [sky.minZ - 0.2, sky.maxZ + 0.2]) c.box("glow", "#ffe2c0", [cx, H - 0.06, z], [w + 0.4, 0.04, 0.08], 0, [0, 0, 0], 0.72);
   for (const x of [sky.minX - 0.2, sky.maxX + 0.2]) c.box("glow", "#ffe2c0", [x, H - 0.06, cz], [0.08, 0.04, dz + 0.4], 0, [0, 0, 0], 0.72);
-  // Slim pale-oak glazing bars every 2.4 m (polish after Gate 6B: 6 cm dark bars every 1.2 m, just over
-  // the default camera, read as heavy dark beams across the top of the frame).
+  // Slim glazing bars every 2.4 m (polish after Gate 6B: 6 cm bars every 1.2 m, just over the default camera, read
+  // as heavy beams across the top of the frame).
   for (let z = sky.minZ; z <= sky.maxZ + 1e-6; z += SKYLIGHT_BAR_PITCH_M) c.box("soffit", SKYLIGHT_BAR, [(sky.minX + sky.maxX) / 2, H - 0.02, z], [w, 0.035, 0.035]);
   // T-14: bars across as well, so the skylight reads as a glazed lantern of square panes, not one flat pale
   // sheet over the default camera (its top band). Same finish, same draw call.

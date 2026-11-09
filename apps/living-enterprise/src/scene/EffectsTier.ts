@@ -56,7 +56,8 @@ export function fxTier(o: { bloom: boolean; quality: Quality; degraded: boolean 
  * scene through the composer into its frame buffer: a material's shader program depends on where the
  * scene is drawn (three compiles a material for the screen with the renderer's tone mapping and sRGB
  * output, for a render target with neither), so a tier that drew straight to the screen recompiled
- * every material in view when the performance monitor switched tiers. On the GPU lane (Gate 6B) that
+ * every material in view when the tier changed (then the performance monitor's doing; since the crisp slice "auto"
+ * settles once). On the GPU lane (Gate 6B) that
  * was 75 -> 127 programs and ~4 s of main-thread stalls in the middle of a handoff beat. "off" keeps
  * only the tone mapping, with SMAA for edges as full and lite have: 4x multisampling there cost 6 ms of
  * the default view's ~26 ms on the Intel UHD 630, SMAA ~2.8 ms (R3-1 perf handoff).

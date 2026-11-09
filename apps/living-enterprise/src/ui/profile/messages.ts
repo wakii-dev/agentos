@@ -64,6 +64,8 @@ export const PROFILE_MSG = defineMessages({
   valuePerTask: { vi: "Giá trị / việc", en: "Value per task" },
   valuePer1k: { vi: "Giá trị / 1K token", en: "Value per 1K tokens" },
   noTokens: { vi: "Nhân viên tự động hoá chạy theo luật, không dùng mô hình ngôn ngữ nên không tốn token.", en: "Automation workers run on rules, not a language model, so they use no tokens." },
+  tokenFree: { vi: "Đồng nghiệp miễn phí token", en: "Token-free colleague" },
+  tokensNotReported: { vi: "Hệ thống chưa báo số token theo từng nhân viên.", en: "The platform does not report tokens per worker yet." },
   salary: { vi: "Lương số (chi phí vận hành kỳ)", en: "Digital salary (period operating cost)" },
   salaryLlm: { vi: "LLM", en: "LLM" },
   salaryInfra: { vi: "Hạ tầng", en: "Infrastructure" },

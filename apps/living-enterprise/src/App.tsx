@@ -9,6 +9,8 @@
  * choice (engine/display.ts, shell/useLayer.tsx); the office itself and the command pill always do.
  * The URL `/:view` is the nav source of truth; the store mirrors it. The stage is the point of the
  * Living Office, so its panel starts closed; every other view exists for its panel, so it opens.
+ * Owner 2026-11-08 (fewer features on the main screen): the Round 3 overlays stay mounted, but each shows only
+ * once it is opened from the header's "Thêm" menu (ui/shell/moreFeatures.ts).
  */
 import { useEffect, type ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router-dom";

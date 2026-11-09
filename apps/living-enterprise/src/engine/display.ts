@@ -10,7 +10,7 @@ import { defineMessages, type Message } from "@/i18n";
 export interface DisplayOptions {
   /** Name tags over heads: "hover" = only for the worker under the pointer, selected or followed. */
   names: "off" | "hover" | "always";
-  /** Small AI / automation emblem over digital workers. */
+  /** The role icon on a digital worker's uniform: on the shoulder patch and the staff badge (figureShaderBadge.ts). */
   emblems: boolean;
   /** Team banners and pod floor markers. */
   teams: boolean;

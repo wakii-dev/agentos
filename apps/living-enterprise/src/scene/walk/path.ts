@@ -154,6 +154,22 @@ const HEAD_LEAN_M = 0.29;
 
 export const STAND_SPOTS: P2[] = [[1.6, 0.1], [-1.6, 0.1], [1.5, -0.75], [-1.5, -0.75], [0, 2.1], [0, -1.6]];
 
+/** A seated head's height over the floor (anchors.HEAD_Y, both builds within 3 cm). */
+const SEATED_HEAD_Y = 1.29;
+/**
+ * Standing to talk, the colleague's head sits this far (rad, ~7.5°) above the centre of the view (final-look review: at
+ * the old 9° down-look the head sat on the reticle, so the walk prompt under it covered the face, and the dock at the foot
+ * of the screen cut the torso). The prompt then reads on their chest and desk, the torso clears the dock, the head stays
+ * well inside the reticle's cone (walk/interact.ts CONE_RAD).
+ */
+export const TALK_HEAD_OVER_CENTRE_RAD = 0.13;
+
+/** The pitch to stand at, from an eye at `eyeY` over the floor at plan point (x, z), talking to the person at desk `d`. */
+export function talkPitch(d: Desk, x: number, z: number, eyeY: number): number {
+  const [hx, hz] = seatToWorld(d, 0, HEAD_LEAN_M);
+  return Math.atan2(SEATED_HEAD_Y - eyeY, Math.hypot(hx - x, hz - z)) - TALK_HEAD_OVER_CENTRE_RAD;
+}
+
 /** The free spot to stand at for a colleague, and the heading that faces them; null when none is free. */
 export function standSpot(d: Desk, w: Walkable, floor: FloorIndex): { x: number; z: number; yaw: number } | null {
   const bounds = w.bounds(floor);

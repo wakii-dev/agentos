@@ -14,6 +14,14 @@ import { daySchedule, demoReplayDay, liveReplayDay, setActiveReplay, type DaySch
 let demoSchedule: DaySchedule | null = null;
 let run: { startedAt: number; schedule: DaySchedule; focused: DepartmentId | null } | null = null;
 
+// Whoever stops the day (stopDayReplay here, or the store when the intro or Presentation takes the stage), its frozen
+// schedule goes with it, so the sky stops following a replay that is over.
+useStore.subscribe((s) => s.day.playing, (playing) => {
+  if (playing || !run) return;
+  run = null;
+  setActiveReplay(null);
+});
+
 /** The schedule for the store as it stands: the scripted day in Demo, today's feed in Live. */
 export function scheduleOf(s: AppState, nowMs: number): DaySchedule {
   if (s.mode === "demo") return (demoSchedule ??= daySchedule(demoReplayDay(DEMO_DAY)));

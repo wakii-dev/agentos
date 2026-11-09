@@ -1,14 +1,16 @@
 /**
  * Executive God Mode on the stage. One host, five faces, by store state:
- *   idle        → a "Hỏi hoặc giao việc" pill low over the office (first time: a hint), `/` or ⌘K opens it;
- *   bar open    → the composer over the office (CommandComposer): a question or a mission, one field;
+ *   idle        → a "Giao việc" pill low over the office (first time: a hint), `/` or ⌘K opens it;
+ *   bar open    → the composer over the office (CommandComposer): a mission; from the "Thêm" menu's
+ *                 "Hỏi là bay tới" (`commandBar.face === "ask"`) a question or a mission, one field;
  *   answer      → the answer card low over the office (AskAnswerCard, R-19) while the camera flies to it;
  *   briefing…mobilizing → the coordinator's mobilisation (MobilisationSequence);
  *   running/done → a compact strip low over the office (CommissionStrip), "Đang chờ anh/chị duyệt" when held.
  * It drives the phases (useCommissionSequence) and reads the shell's geometry so it never sits under
  * the panel or the drawer. During the show it docks left, so the presentation card keeps the right
- * (useChromeRect lists `command-stage` and `command-bar` as obstacles). Live Mode: the pill reads "Hỏi"
- * and says why: questions only, answered from real figures; no mission, nothing simulated.
+ * (useChromeRect lists `command-stage` and `command-bar` as obstacles). Owner 2026-11-08 (fewer features on the
+ * main screen): the pill is for giving work, so Live Mode, which only asks, shows no pill; asking opens from the
+ * "Thêm" menu (ui/shell/moreFeatures.ts), questions only, answered from real figures; no mission, nothing simulated.
  */
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
@@ -24,6 +26,7 @@ import { useWalk } from "@/engine/walkStore";
 import { rightInset } from "@/ui/shell/useHudSlot";
 import { selectRevealOpen, useReveal } from "@/ui/shell/reveal/revealStore";
 import { COMMAND_SCENE } from "@/ui/presentation/script";
+import { useIntroCard } from "@/ui/introCard";
 import { AskAnswerCard, useShownAnswer } from "./AskAnswer";
 import { CommandComposer } from "./CommandComposer";
 import { CommissionStrip } from "./CommissionStrip";
@@ -36,7 +39,7 @@ import { COMMAND } from "./messages";
 /** The first-time hint stays this long, or until the bar opens. */
 export const HINT_MS = 12_000;
 
-function Pill({ live, hint }: { live: boolean; hint: boolean }) {
+function Pill({ hint }: { hint: boolean }) {
   const reduced = useReduced();
   const open = useStore((s) => s.openCommandBar);
   return (
@@ -47,7 +50,7 @@ function Pill({ live, hint }: { live: boolean; hint: boolean }) {
       transition={{ duration: reduced ? 0 : 0.3 }}
       className="pointer-events-auto flex flex-col items-center gap-1.5"
     >
-      {hint && !live && (
+      {hint && (
         <p data-testid="command-hint" role="note" className="glass m-0 max-w-[420px] rounded-xl px-3 py-1.5 text-center text-[12px] leading-snug text-ink-2 animate-rise">
           {t(COMMAND.pillHint)}
         </p>
@@ -55,17 +58,16 @@ function Pill({ live, hint }: { live: boolean; hint: boolean }) {
       <button
         type="button"
         data-testid="command-pill"
-        data-mode={live ? "live" : "demo"}
-        title={live ? t(COMMAND.liveWhy) : t(COMMAND.shortcut)}
+        data-mode="demo"
+        title={t(COMMAND.shortcut)}
         onClick={() => open()}
         className="glass-strong inline-flex h-11 items-center gap-2.5 rounded-full pl-4 pr-2 text-sm font-semibold text-ink transition hover:border-accent/60 hover:shadow-[var(--shadow-glow-ai)]"
       >
         <Sparkles aria-hidden className="h-4 w-4 text-human" />
-        <span className="whitespace-nowrap">{t(live ? COMMAND.liveReadOnly : COMMAND.pill)}</span>
+        <span className="whitespace-nowrap">{t(COMMAND.pill)}</span>
         <span className="hidden items-center gap-1 text-[11px] font-normal text-muted sm:inline-flex"><Kbd>/</Kbd><Kbd>⌘K</Kbd></span>
         <span aria-hidden className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-accent text-accent-ink"><Mic className="h-3.5 w-3.5" /></span>
       </button>
-      {live && <p data-testid="command-live-note" className="m-0 max-w-[420px] text-center text-[11px] leading-snug text-muted">{t(COMMAND.liveWhy)}</p>}
     </motion.div>
   );
 }
@@ -91,15 +93,17 @@ export function CommandBar() {
   // Walking, the bottom centre belongs to the walk controls: the pill steps aside until the visitor is back.
   const walking = useWalk((s) => s.mode === "walk");
   const [hint, setHint] = useState(true);
+  // The intro's closing title card sits low in the centre: the pill and its hint wait until it has gone.
+  const card = useIntroCard((s) => s.shown);
   useCommissionSequence();
   useCommandShortcut(ready && !elsewhere);
 
   // The hint belongs to the first pill after the intro: it leaves once the bar opens, or after a while.
   useEffect(() => {
-    if (!ready || !hint) return;
+    if (!ready || !hint || card) return;
     const id = window.setTimeout(() => setHint(false), HINT_MS);
     return () => window.clearTimeout(id);
-  }, [ready, hint]);
+  }, [ready, hint, card]);
   useEffect(() => { if (open || phase !== "idle") setHint(false); }, [open, phase]);
   useEffect(() => { if (elsewhere) useStore.getState().closeCommandBar(); }, [elsewhere]);
   // An answer belongs to the mode it was asked in: a Demo figure never stays on screen in Live (R-28).
@@ -111,7 +115,7 @@ export function CommandBar() {
   const stageFace = open ? "composer" : !live && isSequencePhase(phase) ? "mobilisation" : null;
   const dockFace = open || stageFace ? null
     : answer ? "answer"
-      : !live && (phase === "running" || phase === "done") ? (revealUp ? null : "strip") : presenting || walking ? null : "pill";
+      : !live && (phase === "running" || phase === "done") ? (revealUp ? null : "strip") : presenting || walking || live || card ? null : "pill";
   const dockTop = presenting && dockFace === "strip";
   // One scenario at a time: while the executive composes, the office and its chrome dim behind the words
   // (the store holds the attract loop meanwhile). A click beside the composer closes it. Not in the show:
@@ -156,7 +160,7 @@ export function CommandBar() {
         <div className="w-full max-w-[560px]">
           {dockFace === "strip" && <CommissionStrip key="strip" />}
           {dockFace === "answer" && answer && <AskAnswerCard key="answer" answer={answer} />}
-          {dockFace === "pill" && <div key="pill" className="flex justify-center"><Pill live={live} hint={hint} /></div>}
+          {dockFace === "pill" && <div key="pill" className="flex justify-center"><Pill hint={hint} /></div>}
         </div>
       </div>
     </>

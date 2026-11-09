@@ -40,6 +40,7 @@ function Sign({ msg, position, width, color = "#f3eadc", gain = 1.1 }: { msg: Me
   const texture = useMemo(() => makeTextTexture(t(msg), color), [msg, color, locale]); // eslint-disable-line react-hooks/exhaustive-deps -- locale changes the translated text
   useEffect(() => () => texture.dispose(), [texture]);
   const material = useMemo(() => new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(gain, gain, gain) }), [texture, gain]);
+  useEffect(() => () => material.dispose(), [material]);
   const ref = useRef<THREE.Mesh>(null);
   const tick = useRef(0);
   useFrame(({ camera }) => {

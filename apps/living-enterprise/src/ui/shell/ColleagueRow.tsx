@@ -9,7 +9,7 @@ import { Crosshair } from "lucide-react";
 import { useStore } from "@/engine/store";
 import type { Worker } from "@/domain/types";
 import { defineMessages, t } from "@/i18n";
-import { STATE_LABEL, STATE_TONE } from "@/ui/labels";
+import { KIND_TONE, STATE_LABEL, STATE_TONE } from "@/ui/labels";
 import { Chip, IconButton } from "@/ui/common";
 import { AvatarDisc } from "./AvatarDisc";
 import { selectEffectiveWorkerState } from "./missionStatus";
@@ -17,6 +17,7 @@ import { selectEffectiveWorkerState } from "./missionStatus";
 export const KIND_SHORT = defineMessages({
   ai: { vi: "AI", en: "AI" },
   automation: { vi: "Tự động hoá", en: "Automation" },
+  unknown: { vi: "Chưa rõ loại", en: "Kind not known" },
 });
 
 const MSG = defineMessages({
@@ -57,7 +58,7 @@ function ColleagueRowView({ worker, compact }: { worker: Worker; compact: boolea
         <span className="min-w-0 flex-1">
           <span data-testid="colleague-name" className={clsx("block break-words font-medium leading-tight", offline ? "text-muted" : "text-ink", compact ? "text-xs" : "text-[13px]")}>{worker.name}</span>
           <span className="mt-0.5 flex flex-wrap items-center gap-1">
-            <Chip tone={worker.kind} className="whitespace-nowrap px-1.5 py-0 text-[10px]">{t(KIND_SHORT[worker.kind])}</Chip>
+            <Chip tone={KIND_TONE[worker.kind]} className="whitespace-nowrap px-1.5 py-0 text-[10px]">{t(KIND_SHORT[worker.kind])}</Chip>
             <Chip tone={STATE_TONE[state]} pulse={busy} className="whitespace-nowrap py-0 text-[10px]">{t(STATE_LABEL[state])}</Chip>
           </span>
         </span>

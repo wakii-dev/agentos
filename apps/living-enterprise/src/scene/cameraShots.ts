@@ -6,11 +6,11 @@
  */
 import { floorOf, type FloorIndex } from "@/engine/levels";
 import type { AppState } from "@/engine/store";
-import { facePose, standingFacePose, type Pose } from "./anchors";
+import { DW_MID_M, facePose, midPose, standingFacePose, type Pose } from "./anchors";
 import { poseNow, type WorkerPose } from "./encounters";
-import { floorObstacles, type Box } from "./floorplan";
+import { COLUMN_XY, floorObstacles, type Box } from "./floorplan";
 import { personFloor } from "./liveAnchor";
-import { peopleOf, type Person } from "./people";
+import { isHuman, peopleOf, type Person } from "./people";
 import { BOTTOM_INSET, MARGIN, PANEL_W, PODS_BAND_H, RAIL_W, TOP_BAND_BOTTOM, WALK_DOCK_H } from "@/ui/shell/layout";
 
 /** Obstacles for framing, kept per roster: the same array means route grids and the like stay cached. */
@@ -55,14 +55,15 @@ export function standingBodies(s: AppState, except: string, floor: number | null
   return out;
 }
 
-/** Where to look at one person right now: at the desk, or wherever they have walked to. */
+/** Where to look at one person right now: at the desk, or wherever they have walked to. A digital worker at mid distance (anchors DW_MID_M), never a face close-up. */
 export function closeupOf(w: Person, s: AppState): Pose {
   const pose = poseNow(s, w.id);
   // Anyone standing about counts as furniture here: a body in front of the lens is what we are avoiding.
   const { floor, floorY: y0 } = personFloor(w);
   const boxes = [...obstaclesOn(s, floor), ...standingBodies(s, w.id, floor)];
-  if (pose && isAway(w, pose)) return raised(standingFacePose(pose.x, pose.z, pose.yaw, boxes), y0);
-  return facePose(w, boxes, pose?.look);
+  const digital = !isHuman(w);
+  if (pose && isAway(w, pose)) return raised(standingFacePose(pose.x, pose.z, pose.yaw, boxes, digital ? DW_MID_M + 0.35 : undefined), y0);
+  return digital ? midPose(w, boxes, pose?.look) : facePose(w, boxes, pose?.look);
 }
 
 /** The stage camera's vertical field of view, degrees (Office3D's Canvas). */
@@ -74,7 +75,7 @@ export const PANEL_SHIFT = 200;
  * (NameplateProjector): the head keeps this far inside the sides, so the widest tag (260 px) needs a
  * nudge of at most 130 - 12 = 118 px.
  */
-const TAG_SIDE_PX = 12;
+export const TAG_SIDE_PX = 12;
 /** A name tag stands over its head: the head keeps this far below the top of the safe area. */
 const TAG_ABOVE_PX = 56;
 /** The viewport the stage is designed at, used when there is no window (tests, SSR). */
@@ -137,4 +138,39 @@ export function framesHead(lens: Lens, pose: Pose, head: readonly number[]): boo
 export function raised(p: Pose, y: number): Pose {
   if (!y) return p;
   return { position: [p.position[0], p.position[1] + y, p.position[2]], target: [p.target[0], p.target[1] + y, p.target[2]] };
+}
+
+/** A column's half width (m) as the shots see it, with a little room either side. */
+const COLUMN_HALF_M = 0.36;
+
+/**
+ * Does a column stand across the action: nearer the lens than the furthest of `ends` (the two people of a handoff and
+ * the packet's route between them), and on the screen between the leftmost and the rightmost of them? Then the beat is
+ * a pillar with two people at its sides and the work passing behind it (final-fix review, intro 04: a pillar centre
+ * frame, a progress bar drawn on it). The columns stand at the same plan spots on every floor (floorplan COLUMN_XY).
+ * Pure; the shots prefer a spot where this is false (followCamera pairShot).
+ */
+export function columnAcross(lens: Lens, pose: Pose, ends: readonly (readonly number[])[], base: number): boolean {
+  const xs: number[] = [];
+  let far = 0;
+  const [cx, , cz] = pose.position;
+  for (const e of ends) {
+    const at = screenOf(lens, pose, e);
+    if (!at) continue;
+    xs.push(at[0]);
+    far = Math.max(far, Math.hypot(e[0] - cx, e[2] - cz));
+  }
+  if (xs.length < 2) return false;
+  const lo = Math.min(...xs);
+  const hi = Math.max(...xs);
+  const tanV = Math.tan((lens.fovDeg * Math.PI) / 360);
+  for (const [x, z] of COLUMN_XY) {
+    const d = Math.hypot(x - cx, z - cz);
+    if (d >= far - 0.3) continue;
+    const at = screenOf(lens, pose, [x, base + 1.4, z]);
+    if (!at) continue;
+    const half = (COLUMN_HALF_M * lens.height) / (2 * Math.max(0.1, d) * tanV);
+    if (at[0] + half > lo && at[0] - half < hi) return true;
+  }
+  return false;
 }

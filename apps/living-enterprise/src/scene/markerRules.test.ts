@@ -1,18 +1,17 @@
 /**
- * Round 3, S9 + S10: no ring, pool or emblem on an empty chair or over empty air. A marker is drawn
- * at its owner's live position, or at the desk only while the owner sits there; the follow marker
- * exists once. Checked over every demo mission, sampled through its whole run.
+ * Round 3, S9 + S10: no pool or bar on an empty chair or over empty air. A marker is drawn at its owner's
+ * live position, or at the desk only while the owner sits there; the follow marker exists once; no ring is
+ * drawn on any floor (owner 2026-11-08). Checked over every demo mission, sampled through its whole run.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEMO_MISSIONS } from "@/demo/missions";
 import { DEMO_WORKERS } from "@/demo/workers";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEPARTMENTS } from "@/demo/departments";
-import { useStore } from "@/engine/store";
 import { computeEncounters, poseAt } from "./encounters";
-import { deskMarkerShown, inFocus, MARKER_MAX_OFFSET_M } from "./markerRules";
+import { deskMarkerShown, MARKER_MAX_OFFSET_M } from "./markerRules";
 
 const PEOPLE = [...DEMO_WORKERS, ...DEMO_HUMANS];
 const SRC = join(__dirname, "..");
@@ -67,29 +66,8 @@ describe("marker producers", () => {
     expect(n).toBe(1);
   });
 
-  it("anchors every floor ring to a person's live position (liveAnchor / markerRules) or to the moving figure", () => {
-    // WorkerAvatar's landing pulse sits inside the figure's own moving group, so it travels with them.
-    const MOVES_WITH_FIGURE = new Set(["WorkerAvatar.tsx"]);
-    const loose = files
-      .filter((f) => f.text.includes("geo.ring("))
-      // basename, not split("/"): on Windows the path separator is a backslash.
-      .filter((f) => !MOVES_WITH_FIGURE.has(basename(f.path)))
-      .filter((f) => !/from "\.\/(liveAnchor|markerRules)"/.test(f.text))
-      .map((f) => f.path);
-    expect(loose).toEqual([]);
-  });
-});
-
-describe("who carries a floor ring (Gate 6B blind review: a ring under every desk read as clutter)", () => {
-  it("rings only the person in focus or in the story: hovered, selected or followed, nobody by default", () => {
-    const s = useStore.getState();
-    const everyone = [...s.workers.map((w) => w.id), ...s.humans.map((h) => h.id)];
-    expect(everyone.length).toBeGreaterThan(0);
-    expect(everyone.filter((id) => inFocus(s, id, null))).toEqual([]);
-    const id = everyone[0];
-    expect(inFocus({ ...s, hoveredWorkerId: id }, id, null)).toBe(true);
-    expect(inFocus({ ...s, selectedWorkerId: id }, id, null)).toBe(true);
-    expect(inFocus(s, id, id)).toBe(true);
-    expect(inFocus({ ...s, selectedWorkerId: id }, everyone[1], null)).toBe(false);
+  it("draws no ring on any floor (owner 2026-11-08: thin rings flashed and broke up; the soft pool replaced them)", () => {
+    const rings = files.filter((f) => /RingGeometry|geo\.ring\(/.test(f.text)).map((f) => f.path);
+    expect(rings).toEqual([]);
   });
 });

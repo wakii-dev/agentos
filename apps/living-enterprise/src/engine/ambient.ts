@@ -4,14 +4,17 @@
  * cycles at their desks and, a few times a minute, hand a piece of work to a pod colleague (an `ambient`
  * link with a short label, drawn by the packet layer like any handoff).
  *
- *   ambientAt(tMs, actors, busy) → { states, links }
+ *   ambientAt(tMs, actors, busy, seed?, quiet?, away?) → { states, links }
  *
  * Pure and deterministic: a function of mission time and worker ids only (seeded hash, no randomness, no
  * clock), so replay, scrubbing and reset show the same office. Guarantees, asserted in ambient.test.ts:
  *  - never touches a worker in `busy` (everyone the mission references), an OFFLINE worker or a person;
  *  - at most `AMBIENT_MAX_LINKS` links at once, and no worker in two links at once;
  *  - carries no tokens, cost or value: the projection only overlays states and links, and lists the
- *    workers it touched in `snapshot.ambientWorkerIds` so no KPI counts them as "on a mission".
+ *    workers it touched in `snapshot.ambientWorkerIds` so no KPI counts them as "on a mission";
+ *  - gives nothing to someone `away` from their desk on office life (engine/ambientAway.ts): no desk work and no
+ *    handoff for that frame, so a digital worker walking about rests rather than processes. The schedule itself is
+ *    the same with or without them (slots are decided from the roster only), so office life can read it.
  * Off in Live Mode (the store does not ask for it): Live Mode never shows simulated activity.
  *
  * Quiet (R-22): when the feed has had no real work for `QUIET_MS`, the office is still. `isQuiet(feed, now)` says so,
@@ -149,17 +152,18 @@ function decide(p: Plan, k: number): Slot | null {
     if (!earlier || earlier.start + AMBIENT_LINK_MS <= start) continue;
     if (earlier.from === from.id || earlier.to === from.id || earlier.from === to.id || earlier.to === to.id) return null;
   }
-  const label = ambientLabel(from.department, Math.floor(unit(p.seed, TAG.label, k) * 1000), 1000 + Math.floor(unit(p.seed, TAG.no, k) * 9000));
+  const label = ambientLabel(from.department ?? undefined, Math.floor(unit(p.seed, TAG.label, k) * 1000), 1000 + Math.floor(unit(p.seed, TAG.no, k) * 9000));
   return { from: from.id, to: to.id, start, stepId: `${AMBIENT_STEP_PREFIX}${k}`, label };
 }
 
-export function ambientAt(tMs: number, actors: readonly Actor[], busy: ReadonlySet<string>, seed = AMBIENT_SEED, quiet = false): AmbientFrame {
+export function ambientAt(tMs: number, actors: readonly Actor[], busy: ReadonlySet<string>, seed = AMBIENT_SEED, quiet = false, away: ((id: string) => boolean) | null = null): AmbientFrame {
   if (quiet) return EMPTY;
   if (!Number.isFinite(tMs) || tMs < 0) return EMPTY;
   const p = plan(actors, busy, seed);
   if (p.eligible.length === 0) return EMPTY;
   const states: AmbientFrame["states"] = {};
   for (const e of p.eligible) {
+    if (away?.(e.actor.id)) continue;
     const cycle = Math.floor((tMs + e.phase) / AMBIENT_WORK_CYCLE_MS);
     if (unit(p.seed, TAG.work, e.id + cycle * 0x9e37) < AMBIENT_WORK_SHARE) states[e.actor.id] = "WORKING";
   }
@@ -168,7 +172,7 @@ export function ambientAt(tMs: number, actors: readonly Actor[], busy: ReadonlyS
   const first = Math.max(0, Math.floor((tMs - AMBIENT_LINK_MS) / AMBIENT_SLOT_MS) + 1);
   for (let k = first; k <= last && links.length < AMBIENT_MAX_LINKS; k++) {
     const slot = slotAt(p, k);
-    if (!slot) continue;
+    if (!slot || (away && (away(slot.from) || away(slot.to)))) continue;
     links.push({ from: slot.from, to: slot.to, stepId: slot.stepId, progress: Math.min(1, (tMs - slot.start) / AMBIENT_LINK_MS), label: slot.label, ambient: true });
     states[slot.from] = "COLLABORATING";
     states[slot.to] = "COLLABORATING";

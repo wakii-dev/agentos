@@ -140,13 +140,13 @@ export const FIXTURES: readonly Fixture[] = [
   fx(2, "booth", -21.6, 7.6), fx(2, "booth", -21.6, 9.4), fx(2, "booth", -21.6, 11.2),
   fx(2, "bookshelf", -9.9, -18.2, R90), fx(2, "bookshelf", 9.9, -18.2, -R90),
   fx(2, "mediaWall", -14.6, -19.65), fx(2, "mediaWall", 14.6, -19.65),
-  fx(2, "partition", -9.4, 1.4, R90), fx(2, "partition", 10.3, 1.4, R90),
+  // final-look: the left partition (x -9.4) is gone; it stood in the lower left of the default view, in front of the hero pod.
+  fx(2, "partition", 10.3, 1.4, R90),
   // A lounge at the front left of floor 2, beside the atrium and facing it (polish after Gate 6B: the
   // sofa and table that stood on the slab over the back of the atrium filled the bottom centre of the
-  // default view, a sofa back and empty floor in front of the people). In their place, against the
-  // atrium's back rail, one low planter: foreground greenery along the bottom edge of the default view,
-  // below every hero's feet on screen.
-  ...lounge(2, -8.2, 9.6, R90), fx(2, "planter", 1.4, 8.05),
+  // default view, a sofa back and empty floor in front of the people). look-2: the low planter that took their
+  // place against the atrium's back rail is gone too: it stood in the bottom centre, over the prompt.
+  ...lounge(2, -8.2, 9.6, R90),
   // The zones' fixtures (zones.ts).
   ...ZONE_FIXTURES,
 ];

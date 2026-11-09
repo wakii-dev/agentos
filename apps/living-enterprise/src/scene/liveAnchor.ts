@@ -1,7 +1,7 @@
 /**
  * Where a person's head and feet are RIGHT NOW: at the desk, rising, walking, standing to talk. One
- * answer for every marker that must stay on its owner (kind emblem, foot halo, name tag, speech
- * bubble, follow marker), so none of them can disagree with the figure. Pure over the store state.
+ * answer for every marker that must stay on its owner (name tag, speech bubble, progress bar, follow
+ * pool), so none of them can disagree with the figure. Pure over the store state.
  */
 import type { AppState } from "@/engine/store";
 import { floorOf, floorY, type FloorIndex } from "@/engine/levels";
@@ -10,6 +10,7 @@ import { currentFloorView, keepsZ, type FloorView } from "./building/floorView";
 import { pelvisY } from "./avatarRig";
 import { poseNow, type WorkerPose } from "./encounters";
 import { seatedHeadZ } from "./figureProfile";
+import { seatLift } from "./humanRigStanding";
 import type { P2 } from "./floorplan";
 import type { Person } from "./people";
 
@@ -18,7 +19,7 @@ export interface LiveAnchor {
   head: [number, number, number];
   /** Where the figure stands or sits, plan view. */
   feet: P2;
-  /** The floor the figure is on, and the height of its walking surface: what a floor-level marker (halo, ring) stands on. */
+  /** The floor the figure is on, and the height of its walking surface: what a floor-level marker (the follow pool) stands on. */
   floor: FloorIndex;
   floorY: number;
   pose: WorkerPose | null;
@@ -26,7 +27,7 @@ export interface LiveAnchor {
 
 /**
  * A person's floor and its walking-surface height: ONE answer for the figure's floor tag, every marker
- * that follows it (halo, emblem, tag, ring) and the floor-hiding rule, so none can sit or show on
+ * that follows it (tag, bubble, bar, pool) and the floor-hiding rule, so none can sit or show on
  * another floor ("tầng nào ra tầng đó"). A desk's height is its floor's (levels.ts).
  */
 export function personFloor(p: Pick<Person, "workstation">): { floor: FloorIndex; floorY: number } {
@@ -41,13 +42,14 @@ export function liveAnchor(s: AppState, p: Person): LiveAnchor {
   const yaw = pose ? pose.yaw : p.workstation.rotationY;
   // Seated, the head leans forward of the chair (as far as the drawn figure's does); standing, it is over the feet and higher.
   const lean = seatedHeadZ() * (1 - (pose?.stand ?? 0));
-  const rise = pose ? pelvisY(pose.stand) - pelvisY(0) : 0;
+  // Standing rises by the procedural figure's measure; sitting on a stool, by the stool's height over a desk chair's.
+  const rise = (pose ? pelvisY(pose.stand) - pelvisY(0) : 0) + seatLift(pose);
   const { floor, floorY: y0 } = personFloor(p);
   return { head: [fx + Math.sin(yaw) * lean, y0 + HEAD_Y[p.look.build] + rise, fz + Math.cos(yaw) * lean], feet: [fx, fz], floor, floorY: y0, pose };
 }
 
 /**
- * Whether a person's floor is out of view, so nothing of theirs (tag, emblem, card) may be drawn.
+ * Whether a person's floor is out of view, so nothing of theirs (tag, bubble, bar, card) may be drawn.
  * The same rule that seats the figure (Workstation.tsx): only a floor drawn in full has people on
  * show, and on a floor cut back along the section line only the desks behind it. A shell floor below
  * the one in view, or a floor lifted off above it, has no figure to mark, and a DOM tag is not

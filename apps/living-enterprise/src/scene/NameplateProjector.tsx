@@ -3,7 +3,9 @@
  * (Nameplate.tsx) each frame. Order of claim on the screen: speech bubbles first (a bubble must stay
  * on its speaker's head, tail pointing at them, and never cover a person: `layoutBubbles`), then the pod banners, then the name tags, nearest
  * first — never overlapping, never under the floating UI. A tag hides with its figure: when a
- * column or a plant stands between the camera and the head there is no one to label. The follow
+ * column or a plant stands between the camera and the head there is no one to label, and so is one
+ * whose head is off the stage or under the floating UI (NameplateStage.ts: no clamped card with nobody
+ * under it). The follow
  * beat's subject is marked (`data-follow`) so a still frame shows who the camera is on.
  */
 import { useRef } from "react";
@@ -13,14 +15,14 @@ import { selectWorkerState, useStore, type AppState } from "@/engine/store";
 import type { WorkerState } from "@/domain/types";
 import { BRAND_PANELS } from "./BrandWall";
 import { currentFloorView } from "./building/floorView";
-import { emblemTop } from "./emblem";
 import { encounterAt, scheduleOf } from "./encounters";
 import { followFocus } from "./followFocus";
 import { floorHidden, liveAnchor, markerExempt } from "./liveAnchor";
 import { cards } from "./Nameplate";
 import { chromeDue, layoutBubbles, layoutPlates, personRects, placeCard, tagKind, type PlateInput, type Rect } from "./nameplateLayout";
 import { ledCard } from "./NameplateLed";
-import { isHuman, usePeople } from "./people";
+import { headOnStage } from "./NameplateStage";
+import { usePeople } from "./people";
 import { projectBanners } from "./PodBanner";
 import { podsOf } from "./pods";
 import { sceneDebug } from "./sceneDebug";
@@ -37,8 +39,6 @@ const IDLE_TAG_RANGE_M = 21;
 const PLATE_LIFT = 0.32;
 /** A bubble sits just above the speaker's head, so its tail plainly points at them. */
 const SPEECH_LIFT = 0.3;
-/** Clearance between the top of an emblem and the tag above it. */
-const EMBLEM_GAP_M = 0.05;
 const Z_RANGE: [number, number] = [20, 1];
 const EDGE_PAD = 6;
 const SELECTED_SCALE = 1.08;
@@ -50,7 +50,7 @@ const SELECTED_SCALE = 1.08;
 const CHROME_TEST_IDS = [
   "nav-rail", "top-band", "panel-toggle", "header", "kpi-bar", "timeline-bar", "right-panel", "mission-hud", "worker-profile", "pod-legend", "pod-strip", "value-reveal",
   "command-bar", "command-stage", "command-composer", "command-pill-wrap", "mobilisation",
-  "display-menu", "figure-menu", "walk-dock",
+  "display-menu", "more-menu", "figure-menu", "walk-dock",
 ];
 
 /** The tail may slide this close to a bubble's corner and still point at the head. */
@@ -131,7 +131,6 @@ export function NameplateProjector() {
     const faces: (Rect & { id: string })[] = [];
     const schedule = scheduleOf(s);
     const names = s.display.names;
-    const emblems = s.display.emblems;
     const hovered = s.hoveredWorkerId;
     let hoverHead: { x: number; y: number } | null = null;
     const encounterOn = schedule !== null && (encounterAt(schedule, s.tMs) !== null || schedule.visits.some((v) => s.tMs >= v.t0 && s.tMs < v.tSat));
@@ -140,8 +139,7 @@ export function NameplateProjector() {
     for (const w of workers) {
       const el = cards.get(w.id);
       if (!el) continue;
-      // Follow the person: a plate belongs above their head wherever they have walked to, and above
-      // the kind emblem (or the lead's diamond) when they wear one, never through it.
+      // Follow the person: a plate belongs above their head wherever they have walked to.
       const a = liveAnchor(s, w);
       const pose = a.pose;
       // Who is talking: an encounter line, else a mission handoff line (packets/speech.ts).
@@ -166,10 +164,7 @@ export function NameplateProjector() {
           faces.push({ id: w.id, ...r.head });
         }
       }
-      _p.set(a.head[0], a.head[1], a.head[2]);
-      const headDist = camera.position.distanceTo(_p);
-      const wearsEmblem = !isHuman(w) && emblems;
-      const lift = wearsEmblem ? emblemTop(headDist) + EMBLEM_GAP_M : speech ? SPEECH_LIFT : PLATE_LIFT;
+      const lift = speech ? SPEECH_LIFT : PLATE_LIFT;
       _p.set(a.head[0], a.head[1] + lift, a.head[2]);
       _v.copy(_p).project(camera);
       const dist = camera.position.distanceTo(_p);
@@ -177,6 +172,8 @@ export function NameplateProjector() {
       const landing = landingAt(s, w.id) > 0;
       const wanted = w.id === s.selectedWorkerId || w.id === hovered || streamed || w.id === subject;
       if (concealed) { el.style.visibility = "hidden"; continue; }
+      // No figure to label either when the head is past the stage's edge or under the floating UI.
+      if (!headOnStage(heads[w.id][0], heads[w.id][1], size, chrome.current)) { el.style.visibility = "hidden"; continue; }
       // The person under the pointer gets the LED card, anchored to the top of their head.
       if (w.id === hovered) hoverHead = { x: (_v.x * 0.5 + 0.5) * size.width, y: (0.5 - _v.y * 0.5) * size.height };
       const kind = tagKind(names, { speech: speech !== null, hovered: w.id === hovered, selected: w.id === s.selectedWorkerId, subject: w.id === subject, streamed, landing });

@@ -1,7 +1,7 @@
 /** Pure helpers for the profile Economy/Productivity tabs (no React, no store). */
 import { workerEconomy, type WorkerEconomy } from "@/domain/economics";
 import { tokenCostUsd } from "@/domain/pricing";
-import type { Worker } from "@/domain/types";
+import { reportedStat, type StatGroup, type Worker } from "@/domain/types";
 import { fmt, type Message } from "@/i18n";
 import { money } from "@/ui/shell/money";
 import { PROFILE_MSG as MSG } from "./messages";
@@ -23,7 +23,13 @@ export interface Dimension {
   format: (n: number) => string;
 }
 
+/** Each dimension's source numbers: one the source did not report (Live, `reportedStat`) is N/A, never 0 (R-28). */
+const DIM_GROUP: Record<DimensionId, StatGroup> = {
+  salary: "cost", productivity: "tasks", contribution: "value", collaboration: "handoffs", trust: "interventions",
+};
+
 function rawOf(id: DimensionId, w: Worker, e: WorkerEconomy): number | null {
+  if (!reportedStat(w.stats, DIM_GROUP[id])) return null;
   switch (id) {
     case "salary": return e.totalCostUsd;
     case "productivity": return e.tasksCompleted;

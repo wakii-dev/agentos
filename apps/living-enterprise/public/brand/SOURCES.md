@@ -10,6 +10,13 @@ These files were restored on 2026-11-07. The earlier copies were never committed
 official source, the closest official file was used and its `aspect` in `brands.ts` was updated to match.
 Replace them with brand-team originals when available.
 
+Usage: identification only, inside FPT Retail's own internal executive demo of its AgentOS platform (not public
+marketing, not a product of any other company). Where each file shows: the header's FPT mark (`fpt-mark.svg`); the
+intro tower's facade (`fptshop-on-dark.png`, `longchau-on-dark.png`); the office brand wall's backlit plates
+(`fptshop-on-light.png`, `longchau-on-dark.png` on the brand blue, `longchau-vaccine-on-light.png`); the Value Reveal's
+chain logo above the mission title (the chain's `*-on-dark.png`, by mission in `src/demo/brands.ts`).
+`longchau-on-light.png` is kept as an official alternative and shown nowhere. No file is used anywhere else.
+
 | File | Size (px) | Source URL | Fetched | Processing | What it shows |
 |---|---|---|---|---|---|
 | `fpt-mark.svg` | 183 × 128 (viewBox) | https://fpt.com/fpt-logo.svg (the `<img alt="FPT Logo">` in fpt.com's header) | 2026-11-07 | Added `width="183" height="128"` to the root `<svg>`, equal to its existing `viewBox`. The drawing is unchanged. | FPT group logo: blue/orange/green tiles with white "F P T" letters and ®, transparent background |

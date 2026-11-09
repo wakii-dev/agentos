@@ -85,6 +85,10 @@ export function useWalkInput(canvas: HTMLCanvasElement): void {
     window.addEventListener("pointercancel", onPointerUp);
     document.addEventListener("pointerlockchange", onLock);
     return () => {
+      // Let go of the mouse first and say so: the browser's pointerlockchange comes after this cleanup has removed its
+      // listener, so the walk store would keep "pointer locked" (and its "Esc to release" hint) on.
+      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+      if (useWalk.getState().pointerLocked) useWalk.getState().report({ pointerLocked: false });
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
@@ -93,7 +97,6 @@ export function useWalkInput(canvas: HTMLCanvasElement): void {
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener("pointercancel", onPointerUp);
       document.removeEventListener("pointerlockchange", onLock);
-      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
       clearInput();
     };
   }, [canvas]);

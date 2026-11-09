@@ -1,15 +1,13 @@
 /**
  * Stage 6B r2: the procedural figure is one skinned mesh per person (one draw call), opaque and
- * finished at both levels of detail, the far one cheaper; a digital worker's head is dark, not the
- * pale "bulb" the default camera showed.
+ * finished at both levels of detail, the far one cheaper. A digital worker carries its status LEDs
+ * in the same draw call (owner design sheet 2026-11-08); a person carries none.
  */
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { DEMO_HUMANS } from "@/demo/humans";
 import { DEMO_WORKERS } from "@/demo/workers";
-import { KIND_HEX } from "@/ui/labels";
-import { digitalHead } from "./avatarGeometry";
-import { AVATAR_BONES, avatarMaterial, avatarSkin } from "./avatarSkin";
+import { AVATAR_BONES, AVATAR_MAT, avatarLed, avatarMaterial, avatarSkin } from "./avatarSkin";
 import { isHuman } from "./people";
 
 const PEOPLE = [...DEMO_WORKERS, ...DEMO_HUMANS];
@@ -19,7 +17,12 @@ const PEOPLE = [...DEMO_WORKERS, ...DEMO_HUMANS];
  */
 const SAMPLE = [...new Map(PEOPLE.map((p) => [`${"kind" in p ? p.kind : "human"}|${p.look.build}|${p.look.glasses}`, p] as const)).values()];
 const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.getAttribute("position").count) / 3;
-const luminance = (hex: string) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+/** The fragment shader a figure material compiles to, without a renderer. */
+function fragmentOf(m: THREE.MeshStandardMaterial): string {
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+  m.onBeforeCompile(shader as unknown as THREE.WebGLProgramParametersWithUniforms, {} as THREE.WebGLRenderer);
+  return shader.fragmentShader;
+}
 
 describe("the procedural figure's skin", () => {
   it("binds every vertex of every person to exactly one joint, at both levels of detail", () => {
@@ -45,9 +48,13 @@ describe("the procedural figure's skin", () => {
     }
   });
 
-  it("lights only the visor, badge and core, and only on digital workers", () => {
-    const lit = (p: (typeof PEOPLE)[number]) => Array.from(avatarSkin(p, false).near.getAttribute("emit").array as Float32Array).some((e) => e > 0);
-    for (const p of SAMPLE) expect(lit(p), p.id).toBe(!isHuman(p));
+  it("lights its LEDs only on digital workers, in the figure's one material (no lit part, no second draw call)", () => {
+    for (const p of SAMPLE) {
+      const m = avatarMaterial(p, false);
+      expect(fragmentOf(m).includes("fallbackLed(vViewPosition.z)"), p.id).toBe(!isHuman(p));
+      expect(avatarLed(m) !== null, p.id).toBe(!isHuman(p));
+      if (isHuman(p)) expect(m, p.id).toBe(AVATAR_MAT);
+    }
   });
 
   it("is opaque for everyone, offline or not", () => {
@@ -56,11 +63,5 @@ describe("the procedural figure's skin", () => {
       expect(m.transparent, p.id).toBe(false);
       expect(m.opacity).toBe(1);
     }
-  });
-});
-
-describe("a digital worker's head", () => {
-  it("is dark graphite on the procedural (software-renderer) path, never the pale silver that read as a white bulb", () => {
-    for (const kind of ["ai", "automation"] as const) expect(luminance(digitalHead(KIND_HEX[kind])), kind).toBeLessThan(0.08);
   });
 });

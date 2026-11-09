@@ -90,7 +90,12 @@ export const IDLE_COMMISSION: Commission = { phase: "idle", prompt: "", workerId
  * the office (one scenario at a time: the composer is not written over a running demo); it remembers
  * the playback it paused from, so closing without giving a mission resumes the loop. Null otherwise.
  */
-export interface CommandBar { open: boolean; draft: string; seq: number; heldPlayback: PlaybackStatus | null }
+/**
+ * What the bar is opened for (owner 2026-11-08, fewer features on the main screen): "work" from the pill, `/` and
+ * every give-work entry; "ask" only from the "Thêm" menu (Ask-and-fly is a secondary feature). Live Mode only asks.
+ */
+export type CommandFace = "work" | "ask";
+export interface CommandBar { open: boolean; draft: string; seq: number; heldPlayback: PlaybackStatus | null; face: CommandFace }
 
 /** Round 3 slices (engine/storeRound3.ts) are part of the one store: feed, X-Ray, Ask, day, What-If, split, proposals, assumptions. */
 export interface AppState extends Round3Slice {
@@ -170,8 +175,8 @@ export interface AppState extends Round3Slice {
   advanceCommission(phase: CommissionPhase): void;
   /** Roll call: the coordinator calls one digital worker (while `mobilizing`). */
   summonWorker(id: string): void;
-  /** Opens the bar; under the attract loop it also holds the office (see CommandBar.heldPlayback). */
-  openCommandBar(draft?: string): void;
+  /** Opens the bar (face "work" unless asked); under the attract loop it also holds the office (see CommandBar.heldPlayback). */
+  openCommandBar(draft?: string, face?: CommandFace): void;
   /** Closes the bar; a held attract loop resumes where it stood. */
   closeCommandBar(): void;
   grantApproval(stepId: string): void;
@@ -272,7 +277,7 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
   approvalsGranted: [],
   camera: { preset: "executive-overview", seq: 0 },
   commission: IDLE_COMMISSION,
-  commandBar: { open: false, draft: "", seq: 0, heldPlayback: null },
+  commandBar: { open: false, draft: "", seq: 0, heldPlayback: null, face: "work" },
   presentation: { active: false, scene: 0 },
   autoPilot: true,
   // Owner (2026-11-07): the work flow between colleagues is on by default (every preset shows it).
@@ -293,7 +298,11 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
     // Re-project so the office's background work comes back with Demo Mode.
     return { mode, humans, snapshot: project(next, m, s.tMs) };
   }),
-  setIntro: (intro) => set({ intro }),
+  setIntro: (intro) => {
+    // A replay of the intro takes the stage from the day replay and walk mode first (storeRound3.leaveForShow).
+    if (intro === "pending") get().leaveForShow();
+    set({ intro });
+  },
   setView: (view) => set({ view }),
   setQuality: (quality) => { saveQuality(quality); set({ quality }); },
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
@@ -355,7 +364,10 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
   setCameraPreset: (preset) => set((s) => ({
     camera: { preset, seq: s.camera.seq + 1, workerId: preset === "worker-closeup" ? (s.selectedWorkerId ?? s.workers[0]?.id) : undefined },
   })),
-  setPresentation: (presentation) => set({ presentation }),
+  setPresentation: (presentation) => {
+    if (presentation.active && !get().presentation.active) get().leaveForShow();
+    set({ presentation });
+  },
   setPanelOpen: (panelOpen) => set({ panelOpen }),
   giveMission: (missionId, prompt) => {
     const s = get();
@@ -373,12 +385,12 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
     if (s.commission.phase !== "mobilizing" || s.commission.workerIds.includes(id)) return {};
     return { commission: { ...s.commission, workerIds: [...s.commission.workerIds, id] } };
   }),
-  openCommandBar: (draft) => set((s) => {
+  openCommandBar: (draft, face = "work") => set((s) => {
     // One scenario at a time: the attract loop (running, about to start, or about to move on) holds while
     // the executive composes. `paused` keeps the autopilot timer off; the loop picks up again on close.
     const hold = s.mode === "demo" && s.autoPilot && s.playback !== "paused" && !s.presentation.active;
     const heldPlayback = hold ? s.playback : s.commandBar.open ? s.commandBar.heldPlayback : null;
-    return { commandBar: { open: true, draft: draft ?? "", seq: s.commandBar.seq + 1, heldPlayback }, ...(hold ? { playback: "paused" as const } : {}) };
+    return { commandBar: { open: true, draft: draft ?? "", seq: s.commandBar.seq + 1, heldPlayback, face }, ...(hold ? { playback: "paused" as const } : {}) };
   }),
   closeCommandBar: () => set((s) => {
     if (!s.commandBar.open) return {};
@@ -411,12 +423,15 @@ export const useStore = create<AppState>()(subscribeWithSelector((set, get) => (
   setDisplayPreset: (preset) => set(displayPatch(DISPLAY_PRESETS[preset], preset)),
   setDisplay: (patch) => set((s) => displayPatch({ ...s.display, ...patch }, "custom")),
 
-  // Round 3 (spec T-8). The day replay hands back the mission it interrupted, at the time it stood.
+  // Round 3 (spec T-8). The day replay hands back the mission it interrupted, at the time it stood, with the
+  // executive's commission and approvals as they were.
   ...createRound3Slice(set, get, (s, r) => ({
     missionId: r.missionId,
     tMs: r.tMs,
     playback: r.playback,
     autoPilot: r.autoPilot,
+    commission: r.commission,
+    approvalsGranted: r.approvalsGranted,
     snapshot: project(s, missionById(s.missions, r.missionId), r.tMs),
     camera: { ...r.camera, seq: s.camera.seq + 1 },
   })),

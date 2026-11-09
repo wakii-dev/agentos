@@ -1,6 +1,6 @@
 /**
  * Contract of the one WorkFeed (spec R-28, T-8): its shape in Demo and in Live, the memo every
- * subscriber relies on, and the Round 3 store slices the Stage R3-1/R3-2 agents call.
+ * subscriber relies on, and the Round 3 store slices the Stage R3-1/R3-2 workers call.
  */
 import { beforeEach, describe, expect, it } from "vitest";
 import { ASSUMABLE_FIELDS, FEED_FIELDS, WORK_STATUSES, type WorkFeed } from "@/domain/types";

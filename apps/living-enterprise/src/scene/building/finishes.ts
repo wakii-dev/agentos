@@ -12,6 +12,18 @@ import type { Finish } from "./batch";
 
 const cache = new Map<string, THREE.Material>();
 
+/**
+ * Floor coverings lose every depth tie (look-2, the "banding" on the rugs): the rugs are felt (the team pods' rugs,
+ * PodMarkers, and the zones' rugs, pieces/workplace.ts), and what lies on them (the desks' light pools, blob shadows,
+ * rings, halos) is drawn flat a few millimetres over them, the pools exactly on the pods' rug height. Equal depths
+ * then pass or fail row by row: the horizontal stair-stepping in every capture (measured: the pools' light skipped on
+ * 0.6–7 % of the rows they cover; lifting them 2 mm, or this, takes it to 0). So the covering is drawn a few depth
+ * steps further back than it lies: a constant offset (units), never a slope one (factor), which on a floor seen at a
+ * grazing angle grows past the 14 mm between a rug and the stone under it (by the slope, at ~15 m from the 1440x900 lens).
+ * Eight steps is ~1 mm at 25 m, ~0.1 mm across a desk: no visible move (a rug still covers the same pixels, look.spec.ts).
+ */
+export const COVERING_OFFSET = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 8 } as const;
+
 function make(finish: Finish, near: boolean): THREE.Material {
   const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...p });
   switch (finish) {
@@ -20,16 +32,17 @@ function make(finish: Finish, near: boolean): THREE.Material {
     case "wood": return std({ map: makeWoodTexture(), roughness: 0.58, metalness: 0, envMapIntensity: 0.6 });
     case "metal": return std({ roughness: 0.32, metalness: 0.88, envMapIntensity: 1.1 });
     case "stone": return std({ roughness: 0.28, metalness: 0.02, envMapIntensity: 0.9 });
-    case "felt": return std({ roughness: 0.98, metalness: 0, envMapIntensity: 0.25 });
+    case "felt": return std({ roughness: 0.98, metalness: 0, envMapIntensity: 0.25, ...COVERING_OFFSET });
     case "foliage": return std({ roughness: 0.62, metalness: 0, side: THREE.DoubleSide, envMapIntensity: 0.5 });
     case "concrete": return std({ roughness: 0.82, metalness: 0.02, envMapIntensity: 0.5 });
     case "frame": return std({ roughness: 0.4, metalness: 0.7, envMapIntensity: 0.9 });
-    // T-14: a warmer self-lit soffit (was #1c1610 × 0.5): the ceiling glows like plaster under warm cove light.
-    case "soffit": return std({ roughness: 0.9, metalness: 0, emissive: new THREE.Color("#3a2817"), emissiveIntensity: 0.6, envMapIntensity: 0.3 });
+    // look-2: a faint warm-dark self-light only, so the dark soffit reads as a deep walnut-brown with the strips as its accents
+    // (T-14's warm #3a2817 × 0.6 glow made the whole ceiling a flat tan band, brighter than the windows).
+    case "soffit": return std({ roughness: 0.9, metalness: 0, emissive: new THREE.Color("#271d17"), emissiveIntensity: 1, envMapIntensity: 0.3 });
     case "glass":
       return near
-        ? new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.1, roughness: 0.08, metalness: 0, reflectivity: 0.9, specularIntensity: 0.1, envMapIntensity: 1.2, side: THREE.DoubleSide, depthWrite: false })
-        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.12, roughness: 0.15, metalness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+        ? new THREE.MeshPhysicalMaterial({ vertexColors: true, transparent: true, opacity: 0.1, roughness: 0.08, metalness: 0, reflectivity: 0.9, specularIntensity: 0.1, envMapIntensity: 0.25, side: THREE.DoubleSide, depthWrite: false })
+        : new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.12, roughness: 0.15, metalness: 0.1, envMapIntensity: 0.35, side: THREE.DoubleSide, depthWrite: false });
     case "glow": return new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     case "screen": return new THREE.MeshBasicMaterial({ vertexColors: true, map: makeDashboardTexture(), toneMapped: false });
     case "halo": return new THREE.MeshBasicMaterial({ vertexColors: true, map: makeRadialTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });

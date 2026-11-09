@@ -11,7 +11,7 @@
  * the speaker's head (`--tail-x`, `data-tail`); the follow beat's subject is lit (`data-follow`).
  */
 import clsx from "clsx";
-import type { WorkerState } from "@/domain/types";
+import type { WorkerKind, WorkerState } from "@/domain/types";
 import { useStore } from "@/engine/store";
 import { defineMessages, t, useLocale } from "@/i18n";
 import { KIND_LABEL, STATE_LABEL, STATE_TONE } from "@/ui/labels";
@@ -40,8 +40,9 @@ const DOT_CLASS: Record<(typeof STATE_TONE)[WorkerState], string> = {
   offline: "bg-status-offline",
   ai: "bg-ai",
 };
-const KIND_DOT: Record<"ai" | "automation" | "human", string> = { ai: "bg-ai", automation: "bg-automation", human: "bg-human" };
-const EDGE: Record<"ai" | "automation" | "human", string> = { ai: "var(--color-ai)", automation: "var(--color-automation)", human: "var(--color-human)" };
+// A kind not known (Live) takes the neutral "no data" token, never one of the two kinds' colours.
+const KIND_DOT: Record<WorkerKind | "human", string> = { ai: "bg-ai", automation: "bg-automation", human: "bg-human", unknown: "bg-xray-na" };
+const EDGE: Record<WorkerKind | "human", string> = { ai: "var(--color-ai)", automation: "var(--color-automation)", human: "var(--color-human)", unknown: "var(--color-xray-na)" };
 
 function NameplateCard({ worker }: { worker: Person }) {
   useLocale();

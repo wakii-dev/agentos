@@ -56,4 +56,9 @@ describe("evidenceRows", () => {
     expect(r.extra).toBeUndefined();
     expect(r.donor).toBe("Vận hành CNTT (3 nhân viên số rảnh)");
   });
+
+  it("only the donor row, a value in words, takes the full width of the card; the numbers share it in two", () => {
+    const all = evidenceRows({ ...base, evidence: { ...base.evidence, donor: { groupId: "it_ops", workers: 3 } } });
+    expect(all.filter((r) => r.wide).map((r) => r.id)).toEqual(["donor"]);
+  });
 });

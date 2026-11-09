@@ -9,7 +9,7 @@ import type { Worker } from "@/domain/types";
 import { COMMON, t } from "@/i18n";
 import { RUN_MSG } from "@/demo/instances";
 import { PLATFORM_SNAPSHOT_DATE } from "@/demo/platformSnapshot";
-import { DEPARTMENT_SHORT, KIND_LABEL, STATE_LABEL, STATE_TONE } from "@/ui/labels";
+import { DEPARTMENT_SHORT, DEPARTMENT_UNKNOWN, KIND_LABEL, KIND_TONE, STATE_LABEL, STATE_TONE } from "@/ui/labels";
 import { Chip, IconButton } from "@/ui/common";
 import { AvatarDisc } from "@/ui/shell/AvatarDisc";
 import { selectEffectiveWorkerState } from "@/ui/shell/missionStatus";
@@ -25,7 +25,7 @@ export function ProfileHeader({ worker, titleId, onClose }: { worker: Worker; ti
         <AvatarDisc name={worker.name} kind={worker.kind} look={worker.look} size="lg" glow={busy} />
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="m-0 break-words text-base font-semibold leading-tight tracking-tight text-ink">{worker.name}</h2>
-          <p className="m-0 mt-0.5 text-xs text-ink-2">{t(worker.role)} · <span className="text-muted">{t(DEPARTMENT_SHORT[worker.department])}</span></p>
+          <p className="m-0 mt-0.5 text-xs text-ink-2">{t(worker.role)} · <span className="text-muted">{t(worker.department ? DEPARTMENT_SHORT[worker.department] : DEPARTMENT_UNKNOWN)}</span></p>
           {worker.source === "platform" && <p data-testid="profile-provenance" className="m-0 mt-0.5 text-[11px] text-muted">{t(MSG.fromPlatform, { date: PLATFORM_SNAPSHOT_DATE })}</p>}
           {(worker.instances ?? 1) > 1 && <p data-testid="profile-runs" className="m-0 mt-0.5 text-[11px] text-ink-2">{t(RUN_MSG.parallel, { n: worker.instances ?? 1 })}</p>}
         </div>
@@ -37,7 +37,7 @@ export function ProfileHeader({ worker, titleId, onClose }: { worker: Worker; ti
         </IconButton>
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <Chip tone={worker.kind} className="whitespace-nowrap">{t(KIND_LABEL[worker.kind])}</Chip>
+        <Chip tone={KIND_TONE[worker.kind]} className="whitespace-nowrap">{t(KIND_LABEL[worker.kind])}</Chip>
         <Chip tone={STATE_TONE[state]} pulse={busy} testId="profile-state" className="whitespace-nowrap">{t(STATE_LABEL[state])}</Chip>
       </div>
     </header>

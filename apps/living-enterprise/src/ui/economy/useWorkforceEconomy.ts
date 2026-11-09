@@ -4,7 +4,7 @@
  */
 import { useMemo } from "react";
 import { selectActiveCount, useStore } from "@/engine/store";
-import type { Worker } from "@/domain/types";
+import type { DepartmentId, Worker } from "@/domain/types";
 import { workerEconomy, workforceKpis, type WorkerEconomy, type WorkforceKpis } from "@/domain/economics";
 import { tokenCostUsd } from "@/domain/pricing";
 
@@ -40,10 +40,11 @@ export function useWorkforceEconomy(): WorkforceEconomy {
   }, [workers, active]);
 }
 
-/** Group rows by department id (insertion order = roster order). */
-export function groupByDepartment(rows: WorkerRow[]): Map<string, WorkerRow[]> {
-  const m = new Map<string, WorkerRow[]>();
+/** Group rows by department id (insertion order = roster order). A worker of no known department (Live) is in none. */
+export function groupByDepartment(rows: WorkerRow[]): Map<DepartmentId, WorkerRow[]> {
+  const m = new Map<DepartmentId, WorkerRow[]>();
   for (const r of rows) {
+    if (r.worker.department === null) continue;
     const list = m.get(r.worker.department) ?? [];
     list.push(r);
     m.set(r.worker.department, list);

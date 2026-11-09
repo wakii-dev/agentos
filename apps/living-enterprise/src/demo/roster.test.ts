@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { setLocale, type Message } from "@/i18n";
 import type { Worker } from "@/domain/types";
+import { floorOf } from "@/engine/levels";
 import { MODEL_PRICING, totalTokens } from "@/domain/pricing";
 import { successRate } from "@/domain/economics";
 import { BODY_RADIUS, blockedAt, findRoute, floorObstacles, fromSeat, type P2, type Seated } from "@/scene/floorplan";
@@ -34,7 +35,7 @@ const automation = primaries.filter((w) => w.kind === "automation");
 const sum = (w: Worker, f: (x: Worker) => number) => runsOf(w).reduce((a, r) => a + f(r), 0);
 
 /** Everyone with a desk. */
-const seated: Seated[] = [...DEMO_WORKERS, ...DEMO_HUMANS];
+const seated = [...DEMO_WORKERS, ...DEMO_HUMANS];
 /** Plan distance on one floor; desks on different floors (Stage 6B) are never neighbours. */
 const distance = (a: Seated, b: Seated) => (a.workstation.position[1] !== b.workstation.position[1] ? Infinity
   : Math.hypot(a.workstation.position[0] - b.workstation.position[0], a.workstation.position[2] - b.workstation.position[2]));
@@ -181,9 +182,9 @@ describe("demo roles are built from the platform's skill types, one job each", (
     expect(() => castRole({ ...ROSTER_ROLES[0], delegationLevel: 3, skillTypes: ["fetch"] })).toThrow(/approval/);
   });
 
-  it("adds 35-40 roles (R3 DENSITY: FPT Shop and the pharmacies grew to three teams each) across FPT Shop, Long Châu pharmacies and vaccination, and the back office", () => {
-    expect(roster.length).toBeGreaterThanOrEqual(35);
-    expect(roster.length).toBeLessThanOrEqual(40);
+  it("adds 45-50 roles (R3 DENSITY: FPT Shop and the pharmacies grew to three teams each, then the pods of the ground floor and floor 1 as far as the cameras frame them) across FPT Shop, Long Châu pharmacies and vaccination, and the back office", () => {
+    expect(roster.length).toBeGreaterThanOrEqual(45);
+    expect(roster.length).toBeLessThanOrEqual(50);
     const depts = new Set(roster.map((w) => w.department));
     for (const d of ["fpt_shop", "pharmacy", "vaccination", "it_ops", "finance", "legal"] as const) expect(depts, d).toContain(d);
     for (const w of roster) {
@@ -305,15 +306,23 @@ describe("one person leads many digital workers", () => {
     expect(DEMO_HUMANS.flatMap((h) => teamOf(h.id).map((w) => w.id)).sort()).toEqual(DEMO_WORKERS.map((w) => w.id).sort());
   });
 
-  it("has every person lead a pod of 4-8, and puts about 90 people on the floor (R3 DENSITY: was about 70)", () => {
+  it("has every person lead a pod of 4-8, and puts about 100 people on the floor (R3 DENSITY: was about 70, then 91)", () => {
     for (const h of DEMO_HUMANS) {
       expect(teamOf(h.id).length, h.id).toBeGreaterThanOrEqual(4);
       expect(teamOf(h.id).length, h.id).toBeLessThanOrEqual(8);
     }
     expect(DEMO_HUMANS.length).toBeGreaterThanOrEqual(13);
     expect(DEMO_HUMANS.length).toBeLessThanOrEqual(14);
-    expect(seated.length).toBeGreaterThanOrEqual(85);
-    expect(seated.length).toBeLessThanOrEqual(95);
+    expect(seated.length).toBeGreaterThanOrEqual(96);
+    expect(seated.length).toBeLessThanOrEqual(104);
+  });
+
+  it("balances the floors (R3 DENSITY, owner: \"nhìn 1 lượt 3 tầng thấy cty trống nhiều\"): every floor seats at least 27 people and 60 % of the busiest floor's count", () => {
+    const perFloor = [0, 1, 2].map((f) => seated.filter((s) => floorOf(s.workstation.position[1]) === f).length);
+    for (const [f, n] of perFloor.entries()) {
+      expect(n, `floor ${f}`).toBeGreaterThanOrEqual(27);
+      expect(n, `floor ${f}`).toBeGreaterThanOrEqual(0.6 * Math.max(...perFloor));
+    }
   });
 
   it("describes each person as leading a team, by role title, never by a personal name", () => {

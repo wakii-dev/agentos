@@ -147,9 +147,14 @@ describe("the command bar", () => {
     store().setAutoPilot(false);
     const seq = store().commandBar.seq;
     store().openCommandBar("hello");
-    expect(store().commandBar).toEqual({ open: true, draft: "hello", seq: seq + 1, heldPlayback: null });
+    expect(store().commandBar).toEqual({ open: true, draft: "hello", seq: seq + 1, heldPlayback: null, face: "work" });
     store().openCommandBar();
-    expect(store().commandBar).toEqual({ open: true, draft: "", seq: seq + 2, heldPlayback: null });
+    expect(store().commandBar).toEqual({ open: true, draft: "", seq: seq + 2, heldPlayback: null, face: "work" });
+    // The "Thêm" menu's Ask-and-fly opens the same bar for asking; the next plain open is for work again.
+    store().openCommandBar("", "ask");
+    expect(store().commandBar).toMatchObject({ open: true, seq: seq + 3, face: "ask" });
+    store().openCommandBar();
+    expect(store().commandBar.face).toBe("work");
     store().closeCommandBar();
     const closed = store().commandBar;
     store().closeCommandBar();

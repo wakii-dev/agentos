@@ -1,8 +1,8 @@
 /**
  * The header's "Hiển thị" control (owner 2026-11-07: "có mode hiển thị thông tin khi nào cần"): an
  * icon button that opens a small glass popover with the display presets and the per-layer switches
- * (DisplayOptionsForm). Keyboard: Enter/Space opens it and moves focus inside, Tab stays inside,
- * Escape or a click elsewhere closes it and focus returns to the button.
+ * (DisplayOptionsForm), opened over the HUD (HeaderPopover.tsx). Keyboard: Enter/Space opens it and moves
+ * focus inside, Tab stays inside, Escape or a click elsewhere closes it and focus returns to the button.
  */
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import clsx from "clsx";
@@ -11,6 +11,7 @@ import { useStore } from "@/engine/store";
 import { DISPLAY_PRESET_LABEL } from "@/engine/display";
 import { t, useLocale } from "@/i18n";
 import { DISPLAY_MSG, DisplayOptionsForm } from "./DisplayOptionsForm";
+import { HeaderPopover } from "./HeaderPopover";
 import { useFocusTrap } from "./useFocusTrap";
 
 export function DisplayMenu() {
@@ -59,18 +60,20 @@ export function DisplayMenu() {
         <span className="hidden whitespace-nowrap lg:inline">{t(DISPLAY_MSG.title)}</span>
       </button>
       {open && (
-        <div
-          ref={pop}
-          id={id}
-          role="dialog"
-          aria-label={t(DISPLAY_MSG.title)}
-          tabIndex={-1}
-          data-testid="display-menu"
-          className="glass-strong absolute right-0 top-[calc(100%+8px)] z-40 w-[288px] rounded-[var(--radius-card)] border border-line-soft p-3 animate-rise"
-        >
-          <h2 className="mb-2 text-[13px] font-semibold tracking-tight text-ink">{t(DISPLAY_MSG.title)}</h2>
-          <DisplayOptionsForm idPrefix="display" withSmooth />
-        </div>
+        <HeaderPopover anchor={button}>
+          <div
+            ref={pop}
+            id={id}
+            role="dialog"
+            aria-label={t(DISPLAY_MSG.title)}
+            tabIndex={-1}
+            data-testid="display-menu"
+            className="glass-strong pointer-events-auto w-[288px] rounded-[var(--radius-card)] border border-line-soft p-3 animate-rise"
+          >
+            <h2 className="mb-2 text-[13px] font-semibold tracking-tight text-ink">{t(DISPLAY_MSG.title)}</h2>
+            <DisplayOptionsForm idPrefix="display" withSmooth />
+          </div>
+        </HeaderPopover>
       )}
     </div>
   );

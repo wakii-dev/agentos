@@ -39,7 +39,7 @@ describe("the flows", () => {
     for (const x of scripted) {
       expect(x.why.vi.trim().length, JSON.stringify(x)).toBeGreaterThan(10);
       expect(x.why.en.trim().length, JSON.stringify(x)).toBeGreaterThan(10);
-      expect(`${x.why.vi} ${x.why.en}`).not.toMatch(/agent|op-chain|archetype|trợ lý/i);
+      expect(`${x.why.vi} ${x.why.en}`).not.toMatch(/agent|op-chain|archetype|trợ lý/i); // naming-ignore: the banned copy words this test asserts are absent
     }
   });
 

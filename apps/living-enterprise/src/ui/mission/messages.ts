@@ -79,11 +79,12 @@ export const MISSION = defineMessages({
 /** Executive God Mode: the stage command bar, the coordinator's mobilisation and the running strip. */
 export const COMMAND = defineMessages({
   region: { vi: "Giao nhiệm vụ cho đội ngũ", en: "Give the workforce a mission" },
-  pill: { vi: "Hỏi hoặc giao việc", en: "Ask or give work" },
-  pillHint: { vi: "Hỏi về doanh nghiệp hoặc giao việc: gõ hoặc nói. Camera bay tới chỗ có câu trả lời, Điều phối viên AI huy động đội ngũ.", en: "Ask about the business or give work: type or speak. The camera flies to the answer, and the AI Coordinator mobilises the team." },
+  pill: { vi: "Giao việc", en: "Give work" },
+  pillHint: { vi: "Giao việc cho đội ngũ: gõ hoặc nói. Điều phối viên AI huy động đúng nhân viên số, camera đi theo luồng công việc.", en: "Give the team work: type or speak. The AI Coordinator mobilises the right digital workers and the camera follows the work." },
   shortcut: { vi: "Phím / hoặc ⌘K", en: "Press / or ⌘K" },
-  liveReadOnly: { vi: "Hỏi", en: "Ask" },
   liveWhy: { vi: "Chế độ dữ liệu thật chỉ hỏi được: câu trả lời tính từ số liệu thật của nền tảng, không giao việc và không mô phỏng.", en: "With real data you can only ask: answers come from the platform's real figures; no work is given and nothing is simulated." },
+  composerTitleWork: { vi: "Giao việc", en: "Give work" },
+  composerLeadWork: { vi: "Mô tả việc cần làm, gõ hoặc nói. Điều phối viên AI sẽ huy động đúng nhân viên số.", en: "Describe the work, typed or spoken. The AI Coordinator mobilises the right digital workers." },
   composerTitle: { vi: "Hỏi hoặc giao việc", en: "Ask or give work" },
   composerLead: { vi: "Hỏi về doanh nghiệp, camera sẽ bay tới chỗ có câu trả lời. Hoặc mô tả việc cần làm, Điều phối viên AI sẽ huy động đúng nhân viên số.", en: "Ask about the business and the camera flies to the answer. Or describe the work, and the AI Coordinator mobilises the right digital workers." },
   composerTitleLive: { vi: "Hỏi về doanh nghiệp", en: "Ask about the business" },

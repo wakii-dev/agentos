@@ -83,6 +83,12 @@
   --color-pulse-abnormal: #fb7185;
   --color-pulse-resting: #94a3b8;
   --color-pulse-unknown: #64748b;
+  /* A digital worker's LED by status (src/ui/labels.ts LED_HEX; equal, PodStrip.test.tsx): the legend's dots. */
+  --color-led-online: #22d65e;
+  --color-led-processing: #3b8cff;
+  --color-led-approval: #ffc21a;
+  --color-led-error: #ff3b3b;
+  --color-led-resting: #e6ebf2;
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
   --shadow-float: 0 20px 60px rgba(0, 0, 0, 0.6);

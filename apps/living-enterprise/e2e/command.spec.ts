@@ -63,7 +63,9 @@ for (const viewport of VIEWPORTS) {
     // The entry on the stage, with its first-time hint; `/` opens the composer over the office.
     const pill = page.getByTestId("command-pill");
     await expect(pill).toBeVisible({ timeout: 30_000 });
-    await expect(pill).toContainText(/Hỏi hoặc giao việc|Ask or give work/);
+    // The pill gives work (owner 2026-11-08: asking is in the "Thêm" menu).
+    await expect(pill).toContainText(/Giao việc|Give work/);
+    await expect(pill).not.toContainText(/Hỏi|Ask/);
     // The first-time hint lasts 12 s of wall clock: on software rendering the pill may arrive after it.
     const hintSeen = await page.getByTestId("command-hint").isVisible();
     await shot(page, "command-pill", viewport.width);
@@ -173,6 +175,29 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+for (const viewport of VIEWPORTS) {
+  test(`the header's "Thêm" menu stands over the KPI and team strips: every item takes the pointer (${viewport.width}×${viewport.height})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    // Every layer on ("detail"): the KPI strip and the team strip lie under the menu's items.
+    await enter(page, "/office");
+    await expect(page.getByTestId("kpi-bar")).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId("more-button").click();
+    const menu = page.getByTestId("more-menu");
+    await expect(menu).toBeVisible();
+    await expect.poll(() => menu.evaluate((el) => getComputedStyle(el).opacity), { timeout: 5_000 }).toBe("1");
+    const covered = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="more-item-"]')].flatMap((el) => {
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return el.contains(top) ? [] : [`${el.getAttribute("data-testid")} under ${top?.closest("[data-testid]")?.getAttribute("data-testid") ?? top?.tagName}`];
+    }));
+    expect(covered).toEqual([]);
+    expect(await menu.locator('[role^="menuitem"]').count()).toBe(6);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  });
+}
+
 test("Mission Control opens the same stage bar; ⌘K works; a field keeps its slash", async ({ page }) => {
   test.setTimeout(180_000);
   await enter(page, "/mission");
@@ -240,14 +265,14 @@ test("Live Mode: the bar only asks (R-19), says giving work is off, and nothing 
   await expect(beat).toHaveCount(0);
   // A floor without people has no pods (src/demo/pods.ts); switching to Live Mode must not unmount the app.
   expect(crashes, crashes.join("\n")).toEqual([]);
-  const pill = page.getByTestId("command-pill");
-  await expect(pill).toHaveAttribute("data-mode", "live");
-  await expect(pill).not.toHaveAttribute("aria-disabled", "true");
-  await expect(pill).toContainText(/Hỏi|Ask/);
-  await expect(pill).not.toContainText(/giao việc|give work/);
-  await expect(page.getByTestId("command-live-note")).toContainText(/chỉ hỏi được.*không giao việc|only ask.*no work is given/);
-  // `/` opens the composer for questions: empty field, no scripted mission to pick, and it says Live is read-only.
-  await page.keyboard.press("/");
+  // Live cannot give work: no pill on the stage. Asking opens from the "Thêm" menu, which says why it only asks.
+  await expect(page.getByTestId("command-pill")).toHaveCount(0);
+  await page.getByTestId("more-button").click();
+  const askItem = page.getByTestId("more-item-ask");
+  await expect(askItem).not.toHaveAttribute("aria-disabled", "true");
+  await expect(askItem).toContainText(/chỉ hỏi được.*không giao việc|only ask.*no work is given/);
+  // It opens the composer for questions: empty field, no scripted mission to pick, and it says Live is read-only.
+  await askItem.click();
   const composer = page.getByTestId("command-composer");
   await expect(composer).toBeVisible({ timeout: 15_000 });
   await expect(composer).toContainText(/chỉ đọc: hỏi được, không giao việc|read-only: you can ask, not give work/);

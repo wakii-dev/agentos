@@ -53,12 +53,12 @@ describe("missingOf / buildLiveFeed", () => {
 describe("§Design field table: every row has its N/A", () => {
   const feedOf = (reads: Partial<LiveReads>, items: WorkItem[] = []) => buildLiveFeed({ ...allRead, runs: runsRead(items), ...reads }, NOW);
 
-  it("GET /workers: org_unit null ⇒ executive; ok_rate null ⇒ no run counts (capacity per worker N/A)", () => {
-    expect(mapDepartment(null)).toBe("executive");
+  it("GET /workers: org_unit null ⇒ department not known (null); ok_rate null ⇒ no run counts (capacity per worker N/A)", () => {
+    expect(mapDepartment(null)).toBeNull();
     const w: PortalWorker = { worker_id: "X", display_name: "X", job_role: null, org_unit: null, status: "active", delegation_level: 1, workflows: [], usage: { runs_30d: 12, ok_rate: null, last_run_at: null }, open_issues: 0 };
     const [mapped] = mapWorkers([w], { from: "2026-10-09", to: "2026-11-08" });
-    expect(mapped.department).toBe("executive");
-    expect(mapped.stats).toMatchObject({ tasksCompleted: 0, tasksFailed: 0, provenance: "measured" });
+    expect(mapped.department).toBeNull();
+    expect(mapped.stats).toMatchObject({ tasksCompleted: 0, tasksFailed: 0, provenance: "measured", reported: ["workflows"] });
   });
 
   it("GET /v2/runs: a run without a timestamp is left out of the rate; workflow_id null ⇒ no department", () => {

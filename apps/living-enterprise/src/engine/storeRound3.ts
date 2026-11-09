@@ -2,7 +2,7 @@
  * Round 3 slices of the store (spec §Design "Store (Stage R3-0, chỉ thêm)"): the Live work feed, X-Ray,
  * Ask, the 60-second day, What-If and its split view, the coordinator's proposals, and the assumption
  * table (R-32). Spread into `useStore` by engine/store.ts; kept in its own file so store.ts stays in its
- * size budget (G5). Stage R3-1/R3-2 agents call these actions and never edit this file or store.ts;
+ * size budget (G5). Stage R3-1/R3-2 workers call these actions and never edit this file or store.ts;
  * a missing action is asked of the orchestrator.
  *
  * Nothing here talks to the platform: proposals and the assumption table stay in this browser, and
@@ -15,15 +15,22 @@ import {
   ASSUMPTIONS_KEY, ASSUMPTIONS_MAX, nextAssumptionSet, parseStoredAssumptions, serializeAssumptions,
   type AssumptionDraft, type StoredAssumptions,
 } from "@/domain/assumptions";
-import type { AppState, CameraRequest, PlaybackStatus } from "./store";
+import type { AppState, CameraRequest, Commission, PlaybackStatus } from "./store";
+import { useWalk } from "./walkStore";
 
-/** What "Một ngày trong 60 giây" puts back when it stops (R-20): the mission, its playback and the camera. */
+/**
+ * What "Một ngày trong 60 giây" puts back when it stops (R-20): the mission, its playback, the camera, and the
+ * executive's own part in it (the commission they gave and the approvals they granted), so a mission held at its
+ * approval gate is still held there, and still theirs, after the replay.
+ */
 export interface DayResume {
   missionId: string;
   tMs: number;
   playback: PlaybackStatus;
   autoPilot: boolean;
   camera: CameraRequest;
+  commission: Commission;
+  approvalsGranted: string[];
 }
 
 export interface DayState {
@@ -49,6 +56,11 @@ export interface Round3State {
   split: boolean;
   proposals: Proposal[];
   assumptions: AssumptionsState;
+  /**
+   * The two secondary cards that have no state of their own, as the "Thêm" menu leaves them (ui/shell/moreFeatures.ts,
+   * owner 2026-11-08: fewer features on the main screen). Off at the start; this session only.
+   */
+  cards: Record<SecondaryCard, boolean>;
 }
 
 export interface Round3Actions {
@@ -61,6 +73,13 @@ export interface Round3Actions {
   startDay(nowMs: number): void;
   /** Stop or close: the mission, playback, autopilot and camera go back to how they were (R-20). */
   stopDay(): void;
+  /**
+   * The intro or Presentation is taking the stage (store.setIntro("pending"), setPresentation active): the day
+   * replay stops first (its mission put back) and walk mode ends at once, with no fly-out, since the show owns the
+   * camera from its first frame. One rule for every writer (Header, Settings, the show's own script), so two
+   * writers never drive the clock or the camera together.
+   */
+  leaveForShow(): void;
   openWhatIf(change: WhatIfChange): void;
   /** Changes the open What-If; does nothing when none is open. */
   setWhatIf(patch: Partial<Omit<WhatIfChange, "groupId">>): void;
@@ -75,7 +94,11 @@ export interface Round3Actions {
   saveAssumptions(draft: AssumptionDraft, nowMs?: number): AssumptionSet | null;
   /** Use an older saved version for this session. */
   pickAssumptions(version: number): void;
+  showCard(card: SecondaryCard, on: boolean): void;
 }
+
+/** The coordinator's proposal card (ui/watch) and the heartbeat HUD (ui/pulse). */
+export type SecondaryCard = "watch" | "pulse";
 
 export type Round3Slice = Round3State & Round3Actions;
 
@@ -116,6 +139,7 @@ export function createRound3Slice(set: SetState, get: GetState, restoreDay: (s: 
     split: false,
     proposals: [],
     assumptions: loadAssumptions(),
+    cards: { watch: false, pulse: false },
 
     setLiveFeed: (liveFeed) => set({ liveFeed }),
     setXray: (on, lens) => set((s) => ({ xray: { on, lens: lens ?? s.xray.lens } })),
@@ -123,13 +147,21 @@ export function createRound3Slice(set: SetState, get: GetState, restoreDay: (s: 
     setAnswer: (answer) => set((s) => ({ ask: { ...s.ask, answer } })),
     startDay: (nowMs) => set((s) => {
       if (s.day.playing) return {};
-      const resume: DayResume = { missionId: s.missionId, tMs: s.tMs, playback: s.playback, autoPilot: s.autoPilot, camera: s.camera };
+      const resume: DayResume = {
+        missionId: s.missionId, tMs: s.tMs, playback: s.playback, autoPilot: s.autoPilot, camera: s.camera,
+        commission: s.commission, approvalsGranted: s.approvalsGranted,
+      };
       return { day: { playing: true, startedAt: nowMs, resume } };
     }),
     stopDay: () => {
       const s = get();
       const r = s.day.resume;
       set({ ...(r ? restoreDay(s, r) : {}), day: IDLE_DAY });
+    },
+    leaveForShow: () => {
+      if (get().day.playing) get().stopDay();
+      const walk = useWalk.getState();
+      if (walk.phase !== "idle") walk.finishExit();
     },
     openWhatIf: (whatIf) => set({ whatIf }),
     setWhatIf: (patch) => set((s) => (s.whatIf ? { whatIf: { ...s.whatIf, ...patch } } : {})),
@@ -150,5 +182,6 @@ export function createRound3Slice(set: SetState, get: GetState, restoreDay: (s: 
       const picked = s.assumptions.history.find((a) => a.version === version);
       return picked ? { assumptions: { ...s.assumptions, current: picked } } : {};
     }),
+    showCard: (card, on) => set((s) => (s.cards[card] === on ? {} : { cards: { ...s.cards, [card]: on } })),
   };
 }

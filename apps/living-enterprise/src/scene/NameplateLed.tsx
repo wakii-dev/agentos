@@ -21,7 +21,7 @@ import { hoverEnter, hoverLeave } from "./NameplateHover";
 /** The card and its leader line, written by ref callbacks, read by the projector. */
 export const ledCard: { el: HTMLDivElement | null; line: HTMLDivElement | null } = { el: null, line: null };
 
-const EDGE: Record<CardKind, string> = { ai: "var(--color-ai)", automation: "var(--color-automation)", human: "var(--color-human)" };
+const EDGE: Record<CardKind, string> = { ai: "var(--color-ai)", automation: "var(--color-automation)", human: "var(--color-human)", unknown: "var(--color-xray-na)" };
 const DOT: Record<(typeof STATE_TONE)[keyof typeof STATE_TONE], string> = {
   ok: "bg-status-ok", warn: "bg-status-warn", err: "bg-status-err", info: "bg-status-info", idle: "bg-status-idle", offline: "bg-status-offline", ai: "bg-ai",
 };

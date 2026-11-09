@@ -185,6 +185,7 @@ export function xrayValues(lens: XrayLens, signals: Readonly<Record<string, Grou
 export function demoTeamCostUsdPerMonth(workers: readonly Worker[]): Partial<Record<DepartmentId, number | null>> {
   const out: Partial<Record<DepartmentId, number | null>> = {};
   for (const w of workers) {
+    if (w.department === null) continue;
     const k = costPerWorkerPerMonthUsd(workerEconomy(w, 0).totalCostUsd, periodDays(w.stats.period), 1);
     const prev = out[w.department];
     out[w.department] = k === null || prev === null ? null : (prev ?? 0) + k;

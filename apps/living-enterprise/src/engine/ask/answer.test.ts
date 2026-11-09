@@ -20,7 +20,7 @@ import { computeWorkforce } from "@/ui/economy/useWorkforceEconomy";
 import { ASK_INTENTS, CATALOG } from "./catalog";
 import { answerQuestion, askAnswerOf, sampleQuestion } from "./answer";
 import { askContextOf } from "./session";
-import { DEMO_SLA_TARGETS, slaContextOf } from "./answerValue";
+import { watchContextOf, watchOf } from "@/engine/watch";
 import { num, usd } from "./format";
 
 function at(missionId: string, tMs: number) {
@@ -48,8 +48,9 @@ describe("Demo answers equal the signal layer and src/domain", () => {
   it("sla-risk: exactly Finance, with the evidence of detectRisks", () => {
     const { s, feed, now, ask } = at("m_today", 60_000);
     const targets = Object.fromEntries(DEMO_BACKLOG.flatMap((f) => (f.slaTarget.value ? [[f.groupId, f.slaTarget.value]] : [])));
-    expect(DEMO_SLA_TARGETS).toEqual(targets);
-    const risks = detectRisks(signalsOf(feed, s.workers, now), targets, now, slaContextOf(feed, s.workers));
+    const ctx = watchContextOf(feed, s.workers);
+    expect(ctx.scriptedTargets).toEqual(targets);
+    const risks = detectRisks(signalsOf(feed, s.workers, now), targets, now, ctx.sla);
     expect(risks.map((r) => r.groupId)).toEqual(["finance"]);
     const e = risks[0];
     const a = ask("sla-risk");
@@ -62,6 +63,18 @@ describe("Demo answers equal the signal layer and src/domain", () => {
     expect(a.text.vi).toContain("Cần thêm 2 nhân viên số");
     expect(a.text.vi).toContain("hoá đơn");
     expect(a.provenance).toBe("simulated");
+  });
+
+  it.each([0, 60_000, 300_000, 700_000])("sla-risk and the proposal card read one SLA context: same department, same numbers (t = %i ms)", (t) => {
+    const { s, feed, ask } = at("m_today", t);
+    const [p] = watchOf(feed, s.workers, watchContextOf(feed, s.workers)).proposals;
+    const a = ask("sla-risk");
+    expect(a.target).toEqual({ kind: "department", id: p.groupId });
+    expect(a.numbers).toMatchObject({
+      backlog: p.evidence.backlog, throughputPerHour: p.evidence.throughputPerHour, arrivalsPerHour: p.evidence.arrivalsPerHour,
+      breachAt: p.evidence.breachAt, extraWorkers: p.evidence.approvalBottleneck ? null : p.evidence.extraWorkers, donorWorkers: p.evidence.donor?.workers ?? null,
+    });
+    expect(a.text.vi).toContain(p.unit!.vi);
   });
 
   it("busiest: the department with the largest wip + queue, with its overload", () => {

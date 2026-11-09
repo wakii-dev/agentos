@@ -1,5 +1,6 @@
 /**
- * "Thử nếu như" and "Hai tương lai" in a real browser (spec R-25, R-26). Demo, Accounting's 2 000 invoices: the
+ * "Thử nếu như" and "Hai tương lai" in a real browser (spec R-25, R-26), opened from the header's "Thêm" menu (owner
+ * 2026-11-08: off the main screen). Demo, Accounting's 2 000 invoices: the
  * What-If reads today's team against the assumed team in two columns, the forecast label never goes away, every
  * assumption is listed with its value, "Vượt ngân sách" shows when the cost passes the budget. "Xem hai tương lai"
  * splits the office: left "Hiện tại", right "Mô phỏng dự báo" with exactly Δ extra desks and people drawn by
@@ -51,6 +52,22 @@ async function hero(page: Page): Promise<number> {
   return run<number>(page, `(s) => s.workers.filter((w) => w.department === "finance" && w.baseState !== "OFFLINE").length`);
 }
 
+/** Opens a secondary feature from the header's "Thêm" menu (owner 2026-11-08: off the main screen); the menu closes. */
+async function openFromMore(page: Page, id: string): Promise<void> {
+  const menu = page.getByTestId("more-menu");
+  if (!(await menu.isVisible())) await page.getByTestId("more-button").click();
+  const item = page.getByTestId(`more-item-${id}`);
+  await expect(item).not.toHaveAttribute("aria-disabled", "true");
+  await item.click();
+  await expect(menu).toHaveCount(0);
+}
+
+/** "Thử nếu như" from the menu: the Economy view, the What-If section open. */
+async function whatIfFromMenu(page: Page): Promise<void> {
+  await openFromMore(page, "whatIf");
+  await expect(page).toHaveURL(/\/economy$/);
+}
+
 async function openWhatIf(page: Page) {
   const section = page.getByTestId("economy-what-if");
   await expect(section).toBeVisible({ timeout: 30_000 });
@@ -65,8 +82,9 @@ test.describe.configure({ mode: "serial" });
 test("Demo: two columns, the forecast label always on, every assumption, the limits and 'Vượt ngân sách'", async ({ page }) => {
   test.setTimeout(180_000);
   const errors = collectErrors(page);
-  await enter(page, "/economy", { display: "watch" });
+  await enter(page, "/office", { display: "watch" });
   const n0 = await hero(page);
+  await whatIfFromMenu(page);
   const section = await openWhatIf(page);
   await page.getByTestId("what-if-scope").selectOption("finance");
   await expect(page.getByTestId("what-if-forecast-label")).toHaveText("Mô phỏng dự báo, không phải kết quả thực tế");
@@ -106,13 +124,18 @@ test("Two futures: split in half, exactly Δ extra desks and people, ≤ 300 dra
   await enter(page, "/office", { display: "watch" });
   const n0 = await hero(page);
   // A fixed render profile (Smooth): on "auto" the performance monitor changes tier on its own, and with it
-  // the draw calls, so a before/after comparison would measure the monitor, not the split.
-  await run(page, `(s) => { s.setQuality("smooth"); s.setCameraPreset("executive-overview"); }`);
+  // the draw calls, so a before/after comparison would measure the monitor, not the split. And a still office
+  // (reduced motion): at the desk people pick up a page, a phone or a coffee on the wall clock (humanRig
+  // `deskHabit`), each prop one more draw call while it is in hand, so two frames a minute apart differ by a few
+  // calls at the same mission time with nothing left behind (final gate, M2: 152 → 149). Still, the comparison
+  // measures only what the split leaves.
+  await run(page, `(s) => { s.setQuality("smooth"); s.setReducedMotion(true); s.setCameraPreset("executive-overview"); }`);
   await page.waitForTimeout(4_000);
   const oneCamera = await drawCalls(page);
 
-  // From the What-If, as an executive would: the panel steps aside, the department is framed in both halves.
-  await enter(page, "/economy", { display: "watch" });
+  // From the What-If, as an executive would (the "Thêm" menu, then the section): the panel steps aside, the
+  // department is framed in both halves.
+  await whatIfFromMenu(page);
   await hero(page);
   await expect(page.getByTestId("office-canvas")).toHaveAttribute("data-render-tier", "smooth");
   await openWhatIf(page);
@@ -211,9 +234,10 @@ async function fakeBff(page: Page): Promise<Request[]> {
 test("Live: N/A where the platform has no number, 'theo giả định' once the table fills it, GET only", async ({ page }) => {
   test.setTimeout(180_000);
   const requests = await fakeBff(page);
-  await enter(page, "/economy", { display: "watch" });
+  await enter(page, "/office", { display: "watch" });
   await switchToLiveMode(page);
   await expect.poll(() => run<number>(page, `(s) => s.workers.length`), { timeout: 20_000 }).toBe(1);
+  await whatIfFromMenu(page);
   await openWhatIf(page);
   await expect(page.getByTestId("what-if-live-note")).toBeVisible();
   await expect(page.getByTestId("what-if-forecast-label")).toBeVisible();

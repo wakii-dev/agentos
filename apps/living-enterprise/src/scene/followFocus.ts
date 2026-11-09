@@ -1,6 +1,6 @@
 /**
  * Who the follow-workflow camera is on right now: the beat's subject. The rig writes it each frame
- * (CameraRig.tsx); the ground marker (FollowMarker.tsx) and the name tags (NameplateProjector.tsx)
+ * (CameraRig.tsx); the follow pool (FollowMarker.tsx) and the name tags (NameplateProjector.tsx)
  * read it, so a still frame shows who the camera is following. Null whenever the rig is not in
  * follow mode. Not a store field: it changes per frame and nothing but the scene reads it.
  */

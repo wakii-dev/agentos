@@ -1,6 +1,7 @@
 /**
- * The heartbeat on the pods (spec R-23): each pod's rim light blinks in its own team's rhythm, in the colour
- * of its status. No new mesh and no new draw call: the rims were already one merged "glow" mesh per floor
+ * The heartbeat on the pods (spec R-23): each pod's rim light breathes in its own team's rhythm, in the colour
+ * of its status (crisp slice, owner 2026-11-08: it blinked with each beat, "đèn chớp chớp nhức mắt"; now a slow,
+ * soft breath by ./calmLight.ts, and a change of status fades in). No new mesh and no new draw call: the rims were already one merged "glow" mesh per floor
  * (PodMarkers.tsx); here that mesh gets its own material, and the vertex shader finds which pod a vertex
  * belongs to from the pod's footprint (uniform array) and takes that pod's tint (uniform array). The CPU
  * writes twelve vec4 a frame, never a buffer.
@@ -8,18 +9,23 @@
  *   uPodRect[i]  x, z, half width, half depth of pod i in the floor's space; z = 0 means "no such pod"
  *   uPodFloor[i] the floor pod i stands on. Pods of different floors share plan positions (R3 DENSITY: fourteen pods on three
  *                floors), so each floor's rim material only reads the pods of its own floor (`podGlowMaterial(floor)`).
- *   uPodTint[i]  rgb of the status colour, a = how much of it shows now (the beat, 0 = the rim's own colour)
+ *   uPodTint[i]  rgb of the status colour, a = how much of it shows now (the breath, 0 = the rim's own colour)
  *   uCalm        1 … CALM_MIN: the rims dim when the office is quiet
  */
 import * as THREE from "three";
 import { PULSE_HEX } from "../sharedUniforms";
-import type { PulseStatus } from "@/domain/types";
+import type { Pulse } from "@/engine/pulse";
+import { advanceBreath, breath, breathPeriodS, easeLight, lightShare } from "./calmLight";
 
 export const MAX_POD_LIGHTS = 16;
-/** Most of the status colour a beat adds to the rim (the rim keeps its team colour between beats). */
+/** Most of the status colour the top of a breath shows on the rim (the rim keeps its team colour beneath it). */
 export const BEAT_STRENGTH = 0.7;
-/** Reduced motion: no blinking, the rim holds this much of its status colour. */
+/** Reduced motion: no breathing, the rim holds this much of its status colour. */
 export const STILL_STRENGTH = 0.3;
+/** The bottom of a breath still shows this share of its top: the status colour never goes out between breaths. */
+export const BREATH_FLOOR = 0.35;
+/** A group at rest breathes this much of a working group's light. */
+export const REST_SHARE = 0.25;
 
 export interface PodGlowUniforms {
   uPodRect: { value: THREE.Vector4[] };
@@ -45,12 +51,39 @@ export function setPodRects(rects: readonly { x: number; z: number; w: number; d
   }
 }
 
-const _c = new THREE.Color();
-/** Sets pod i's tint: the status colour and the share of it showing now. A pod beyond twelve is not tinted. */
-export function setPodTint(i: number, status: PulseStatus, share: number): void {
+/** One pod's rim light as drawn, carried frame to frame (PodMarkers): where it is in its breath, how strong, which colour. */
+export interface PodLight {
+  phase: number;
+  /** The breath's top, eased (0 = only the rim's own colour). */
+  level: number;
+  color: THREE.Color;
+}
+
+export function newPodLight(): PodLight {
+  return { phase: 0, level: 0, color: new THREE.Color(PULSE_HEX.unknown) };
+}
+
+const _goal = new THREE.Color();
+
+/**
+ * One frame of pod `light` for its group's pulse (null or "unknown": the rim fades to its own colour). Returns the
+ * share of the status colour showing now. A change of status, of load or of rhythm eases (calmLight.ts); the breath
+ * itself is a raised cosine of at least BREATH_MIN_S.
+ */
+export function stepPodLight(light: PodLight, pulse: Pick<Pulse, "status" | "bpm" | "amplitude"> | null, dtS: number, reducedMotion: boolean): number {
+  const known = !!pulse && pulse.status !== "unknown";
+  const top = !known ? 0 : reducedMotion ? STILL_STRENGTH : BEAT_STRENGTH * pulse!.amplitude * (pulse!.bpm === 0 ? REST_SHARE : 1);
+  light.level = easeLight(light.level, top, dtS, reducedMotion);
+  if (known) light.color.lerp(_goal.set(PULSE_HEX[pulse!.status]), lightShare(dtS, reducedMotion));
+  if (reducedMotion) return light.level;
+  light.phase = advanceBreath(light.phase, dtS, breathPeriodS(known ? pulse!.bpm : 0));
+  return light.level * (BREATH_FLOOR + (1 - BREATH_FLOOR) * breath(light.phase));
+}
+
+/** Sets pod i's tint: the colour and the share of it showing now. A pod beyond MAX_POD_LIGHTS is not tinted. */
+export function setPodTint(i: number, color: THREE.Color, share: number): void {
   if (i < 0 || i >= MAX_POD_LIGHTS) return;
-  _c.set(PULSE_HEX[status]);
-  POD_GLOW.uPodTint.value[i].set(_c.r, _c.g, _c.b, share);
+  POD_GLOW.uPodTint.value[i].set(color.r, color.g, color.b, share);
 }
 
 const materials = new Map<number, THREE.MeshBasicMaterial>();

@@ -1,7 +1,8 @@
 /**
  * Slim, quiet header: two small floating glass pills (hairline edge, soft shadow, the card radius)
  * with the stage showing between them — no full-width bar. The "Hiển thị" control comes first on the
- * right: what is on screen is the visitor's first choice (DisplayMenu). The DEMO badge shows only
+ * right: what is on screen is the visitor's first choice (DisplayMenu), then "Thêm" for the secondary features
+ * (MoreMenu). The DEMO badge shows only
  * when Settings asks for it (common/demoLabels.ts).
  * Left: wordmark, the FPT logo with where this demo is set (owner decision 2026-11-07: real logo
  * file from public/brand/, fixed size so nothing shifts when it loads, hidden if it fails), mode. Right: controls, which read/write the store through
@@ -16,10 +17,9 @@ import { CAMERA_PRESETS, PRESET_LABEL, type CameraPreset } from "@/engine/preset
 import { COMMON, defineMessages, setLocale, t, useLocale, type Locale } from "@/i18n";
 import { PRODUCT } from "@/ui/labels";
 import { Button, Chip, DemoBadge, IconButton } from "@/ui/common";
-import { DayButton } from "@/ui/day";
-import { XrayToggle } from "@/ui/xray";
 import { DisplayMenu } from "./DisplayMenu";
 import { LiveSourceNotice } from "./LiveSourceNotice";
+import { MoreMenu } from "./MoreMenu";
 import { HEADER_H } from "./layout";
 
 /** One look for both pills: floating glass, a hairline edge, a soft shadow, the card radius. */
@@ -116,9 +116,9 @@ export function Header() {
 
       <div className={clsx(PILL, "shrink-0 gap-1 px-1.5")}>
         <DisplayMenu />
-        {/* Round 3 (spec IA): X-Ray (R-24) and "Một ngày trong 60 giây" (R-20) sit beside the display menu; each owns its divider. */}
-        <XrayToggle />
-        <DayButton />
+        {/* Owner 2026-11-08 (fewer features on the main screen): X-Ray, the day in 60 s, Ask, What-If, the proposal card and
+            the heartbeat HUD are one calm entry, "Thêm", beside the display menu (moreFeatures.ts lists them). */}
+        <MoreMenu />
         <span aria-hidden className="mx-0.5 h-4 w-px bg-line" />
         <Camera aria-hidden className="ml-1 h-3.5 w-3.5 text-muted" />
         <select

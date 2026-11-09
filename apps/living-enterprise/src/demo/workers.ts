@@ -21,7 +21,7 @@
  * The executive zone holds no desks: it is the executive meeting space.
  */
 import type { Message } from "@/i18n";
-import type { TokenUsage, Worker, WorkerKind, WorkerStats } from "@/domain/types";
+import type { DemoWorker, TokenUsage, Worker, WorkerKind, WorkerStats } from "@/domain/types";
 import { ZERO_TOKENS } from "@/domain/types";
 import { LLM_SKILL_TYPES, PLATFORM_WORKERS } from "./platformSnapshot";
 import { expandInstances, instanceCount, withRunName } from "./instances";
@@ -33,8 +33,8 @@ const PERIOD = { from: "2026-10-01", to: "2026-10-31" };
 const SELF_HOSTED_MODEL = "gemma-4-26b";
 
 type SimulatedStats = Omit<WorkerStats, "period" | "provenance" | "tokens" | "workflowsParticipated"> & { tokens?: TokenUsage };
-type Casting = Pick<Worker, "id" | "role" | "department" | "skills" | "summary" | "look" | "baseState"> & { supervisorId: string; stats: SimulatedStats };
-type Unseated = Omit<Worker, "workstation">;
+type Casting = Pick<DemoWorker, "id" | "role" | "department" | "skills" | "summary" | "look" | "baseState"> & { supervisorId: string; stats: SimulatedStats };
+type Unseated = Omit<DemoWorker, "workstation">;
 
 /**
  * The snapshot cuts long workflow names ("…"). Showing a sentence cut in half reads as a defect, so a
@@ -212,7 +212,7 @@ const MAX_CI_RUNS = Math.max(...PLATFORM_WORKERS.map((p) => p.ciRuns30d));
 const runsOf = (w: Unseated) => PLATFORM_WORKERS.find((p) => p.name === w.name)?.ciRuns30d ?? 0;
 
 /** Seats a roster pod by pod, in the order of `POD_SLOTS`, each member where the formation puts it. Fail-loud on a worker with no pod. */
-function seat(workers: readonly Unseated[]): Worker[] {
+function seat(workers: readonly Unseated[]): DemoWorker[] {
   const seats = new Map<string, Worker["workstation"]>();
   for (const s of POD_SLOTS) {
     const team = workers.filter((w) => w.supervisorId === s.headId);
@@ -233,7 +233,7 @@ const PLATFORM_RUNS = PLATFORM_CAST.map((w) => expandInstances(w, instanceCount(
  * Stage 5 still find them), then their other runs, then the demo roles. Names get their run suffix last,
  * after every spread (src/demo/instances.ts `withRunName`).
  */
-export const DEMO_WORKERS: Worker[] = seat([
+export const DEMO_WORKERS: DemoWorker[] = seat([
   ...PLATFORM_RUNS.map((runs) => runs[0]),
   ...PLATFORM_RUNS.flatMap((runs) => runs.slice(1)),
   ...ROSTER_ROLES.map(castRole),

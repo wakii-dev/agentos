@@ -1,6 +1,6 @@
 /**
- * The slow-machine hint (owner 2026-11-08): on "auto", if the office has run under SLOW_FPS for
- * SLOW_FOR_MS, one calm card offers Smooth mode ("Máy đang chậm — bật chế độ Mượt?"). Once per browser
+ * The slow-machine hint (owner 2026-11-08): on "auto", once it has settled its resolution (Office3D, `armed`),
+ * if the office still runs under SLOW_FPS for SLOW_FOR_MS, one calm card offers Smooth mode ("Máy đang chậm — bật chế độ Mượt?"). Once per browser
  * session, dismissed or taken; never on another quality, never during the intro. It only offers: the
  * quality changes when the visitor says so (store.setQuality, which persists it).
  */
@@ -35,9 +35,10 @@ function markSeen(): void {
   try { sessionStorage.setItem(SMOOTH_HINT_KEY, "1"); } catch { /* storage unavailable: once per page instead */ }
 }
 
-export function SmoothHint() {
+/** `armed`: "auto" has measured and settled (adaptiveQuality.settle); the frames it measured on do not count. */
+export function SmoothHint({ armed = true }: { armed?: boolean }) {
   useLocale();
-  const watching = useStore((s) => s.quality === "auto" && s.intro === "done");
+  const watching = useStore((s) => s.quality === "auto" && s.intro === "done") && armed;
   const setQuality = useStore((s) => s.setQuality);
   const [state, setState] = useState<"watch" | "shown" | "done">(() => (seenThisSession() ? "done" : "watch"));
 

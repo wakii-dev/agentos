@@ -3,7 +3,8 @@ import type { Vec3 } from "@/domain/types";
 import { floorY, SLAB_T, type FloorIndex } from "@/engine/levels";
 import type { WalkRequest } from "@/engine/walkStore";
 import { crossesSlab } from "./crane";
-import { findWalkPath, pathLength, standSpot, type Desk } from "./path";
+import { findWalkPath, pathLength, standSpot, TALK_HEAD_OVER_CENTRE_RAD, type Desk } from "./path";
+import { CONE_RAD } from "./interact";
 import { NO_INTENT, blocked, EYE_HEIGHT } from "./physics";
 import { SCREEN_HOLD_S, WalkSession, type DeskOn, type WalkWorld } from "./session";
 import { RIDE_S } from "./trip";
@@ -124,6 +125,13 @@ describe("walk session", () => {
     const spot = standSpot(DESK as Desk, w.walkable, 0)!;
     expect(Math.hypot(s.body.x - spot.x, s.body.z - spot.z)).toBeLessThan(0.05);
     expect(Math.hypot(s.body.x - DESK.workstation.position[0], s.body.z - DESK.workstation.position[2])).toBeLessThan(2.1);
+    // final-look: arrived, the colleague's seated head sits a little over the centre of the view (not on the reticle,
+    // where the walk prompt under it covered the face), well inside the reticle's cone.
+    const [hx, , hz] = DESK.workstation.position;
+    const headAngle = Math.atan2(1.29 - EYE_HEIGHT, Math.hypot(hx + Math.sin(DESK.workstation.rotationY) * 0.29 - s.body.x, hz + Math.cos(DESK.workstation.rotationY) * 0.29 - s.body.z));
+    expect(headAngle - s.body.pitch).toBeCloseTo(TALK_HEAD_OVER_CENTRE_RAD, 2);
+    expect(TALK_HEAD_OVER_CENTRE_RAD).toBeGreaterThan(0.08);
+    expect(TALK_HEAD_OVER_CENTRE_RAD).toBeLessThan(CONE_RAD);
     expect(s.body.yaw).toBeCloseTo(spot.yaw, 3);
   });
 

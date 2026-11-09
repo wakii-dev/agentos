@@ -48,7 +48,7 @@ describe("split camera", () => {
   });
   it("a team the size a proposal asks for is seen from over its own floor, never from outside the walls", () => {
     const s = useStore.getState();
-    for (const g of new Set(s.workers.map((w) => w.department))) {
+    for (const g of new Set(s.workers.flatMap((w) => (w.department ? [w.department] : [])))) {
       const n0 = s.workers.filter((w) => w.department === g && w.baseState !== "OFFLINE").length;
       const team = splitTeamOf({ ...s, whatIf: { groupId: g, workers: n0 + 2, capacity: 1, budgetUsd: 0 } })!;
       const b = walkable().bounds(team.floor);

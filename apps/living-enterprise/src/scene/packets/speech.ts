@@ -31,10 +31,14 @@ export function handoffSpeech(s: Pick<AppState, "snapshot" | "humans" | "mode">,
 }
 
 /**
- * What `workerId` is saying right now, the one answer both name-tag files read: the encounter's own
- * line first, else the mission handoff line. Pass `pose` when the caller already has it.
+ * What `workerId` is saying right now, the one answer every bubble reader goes through (Nameplate.tsx draws the
+ * bubble, NameplateProjector.tsx lays it out, progressBar/ProgressBars.tsx steps aside for it): the encounter's
+ * own line first, else the mission handoff line. Pass `pose` when the caller already has it. Nobody speaks until
+ * the intro is done (intro-2 review): the tour tells its story in its captions, and a bubble beside a caption
+ * (the section shot's "Đây là 3 việc cần anh chị quyết định.") read as two voices at once.
  */
 export function speechOf(s: AppState, workerId: string, pose: WorkerPose | null | undefined = undefined): Message | null {
+  if (s.intro !== "done") return null;
   const p = pose === undefined ? poseNow(s, workerId) : pose;
   return p?.speech ?? handoffSpeech(s, workerId);
 }

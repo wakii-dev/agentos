@@ -9,13 +9,15 @@ import type { Vec3 } from "@/domain/types";
 import { floorY, type FloorIndex, type Walkable } from "@/engine/levels";
 import type { WalkActivity, WalkRequest } from "@/engine/walkStore";
 import { buildingFlight, clonePose, eyePose, flight, flightDone, GLIDE_S, stepFlight, storeyOf, yawPitchOf, type Flight, type Pose3 } from "./flight";
-import { findWalkPath, standSpot, type Desk } from "./path";
+import { findWalkPath, standSpot, talkPitch, type Desk } from "./path";
 import { blocked, clampPitch, EYE_HEIGHT, headBob, newBody, pushOut, stepBody, type Body, type Intent } from "./physics";
 import { advancePath, advanceTrip, pathWalk, planTrip, turnTowards, type PathWalk, type Trip } from "./trip";
 
 /** How long the view stays on a colleague's monitor. */
 export const SCREEN_HOLD_S = 3;
 /** Riding behind a packet: this far back from it and this far above it. */
+/** The eye looks a little down while walking to someone (rad). */
+const WALKING_PITCH = -0.16;
 const CHASE_BACK_M = 1.7;
 const CHASE_UP_M = 0.45;
 /** How quickly the chase camera catches up (1/s): smooth, never a cut. */
@@ -43,7 +45,7 @@ type State =
   | { k: "idle" }
   | { k: "fly"; f: Flight; out: boolean }
   | { k: "free" }
-  | { k: "auto"; walk: PathWalk; face: number; id: string }
+  | { k: "auto"; walk: PathWalk; face: number; pitch: number; id: string }
   | { k: "trip"; trip: Trip; then: string | null }
   | { k: "screen"; id: string; f: Flight; hold: number; stage: "in" | "hold" | "back" }
   | { k: "packet"; key: string; receiver: string | null; cam: Vec3; last: Vec3 | null; glide: Flight | null; land: { x: number; z: number; yaw: number; floor: FloorIndex } | null };
@@ -178,7 +180,7 @@ export class WalkSession {
     const path = findWalkPath(w.walkable, d.floor, [this.body.x, this.body.z], [spot.x, spot.z]);
     if (!path) return;
     this.body.vx = 0; this.body.vz = 0;
-    this.st = { k: "auto", walk: pathWalk(path), face: spot.yaw, id };
+    this.st = { k: "auto", walk: pathWalk(path), face: spot.yaw, pitch: talkPitch(d, spot.x, spot.z, EYE_HEIGHT), id };
   }
 
   step(dt: number, input: StepInput, w: WalkWorld): StepResult {
@@ -217,9 +219,10 @@ export class WalkSession {
       this.body.vx = dt > 0 ? (p.x - before[0]) / dt : 0;
       this.body.vz = dt > 0 ? (p.z - before[1]) / dt : 0;
       this.body.yaw = turnTowards(this.body.yaw, s.walk.done ? s.face : p.heading, dt);
-      // A little down: at talking distance a seated colleague's head sits just under the eye line.
-      this.body.pitch += (-0.16 - this.body.pitch) * Math.min(1, dt * 3);
-      if (s.walk.done && Math.abs(this.body.yaw - s.face) < 1e-3) { this.body.vx = 0; this.body.vz = 0; this.arrivedAt = s.id; this.st = { k: "free" }; }
+      // A little down while walking; arrived, down to where the seated colleague's head sits a little over the centre of the
+      // view (path.talkPitch), so the prompt under the reticle reads on their desk, not on their face.
+      this.body.pitch += ((s.walk.done ? s.pitch : WALKING_PITCH) - this.body.pitch) * Math.min(1, dt * 3);
+      if (s.walk.done && Math.abs(this.body.yaw - s.face) < 1e-3 && Math.abs(this.body.pitch - s.pitch) < 2e-3) { this.body.vx = 0; this.body.vz = 0; this.arrivedAt = s.id; this.st = { k: "free" }; }
     } else if (s.k === "trip") {
       const r = advanceTrip(s.trip, dt, this.body.yaw, w.reduced);
       this.body.x = r.x; this.body.z = r.z; this.body.yaw = r.yaw;
@@ -280,7 +283,7 @@ export class WalkSession {
     const spot = d ? standSpot(d, w.walkable, d.floor) : null;
     if (d && spot) {
       s.land = { ...spot, floor: d.floor };
-      const to = eyePose(spot.x, floorY(d.floor) + EYE_HEIGHT, spot.z, spot.yaw, -0.12);
+      const to = eyePose(spot.x, floorY(d.floor) + EYE_HEIGHT, spot.z, spot.yaw, talkPitch(d, spot.x, spot.z, EYE_HEIGHT));
       s.glide = flight(clonePose(this.pose), to, GLIDE_S, w.reduced);
     } else {
       s.glide = flight(clonePose(this.pose), this.eyePoseNow(w.reduced), GLIDE_S, w.reduced);

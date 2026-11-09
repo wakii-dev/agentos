@@ -29,10 +29,43 @@ export const STATE_HEX: Record<WorkerState, string> = {
 export const KIND_LABEL: Record<WorkerKind, Message> = defineMessages({
   ai: { vi: "Nhân viên AI", en: "AI worker" },
   automation: { vi: "Nhân viên tự động hoá", en: "Automation worker" },
+  // Live Mode: the platform's roster does not say whether a worker uses a language model, so nothing is claimed.
+  unknown: { vi: "Nhân viên số · chưa rõ loại", en: "Digital worker · kind not known" },
 });
 
-/** The kind colours for three.js: the same as styles.css --color-ai / --color-automation (one palette; humanDigital.test.ts). */
-export const KIND_HEX: Record<WorkerKind, string> = { ai: "#5ce1f0", automation: "#e879f9" };
+/** The chip tone of each kind; a kind not known is neutral. */
+export const KIND_TONE: Record<WorkerKind, "ai" | "automation" | "neutral"> = { ai: "ai", automation: "automation", unknown: "neutral" };
+
+/** A Live worker whose org unit maps to none of our departments (`Worker.department` null). */
+export const DEPARTMENT_UNKNOWN: Message = { vi: "Chưa rõ khối", en: "Department not known" };
+
+/**
+ * The kind colours for three.js: the same as styles.css --color-ai / --color-automation (one palette; kindPalette.test.ts).
+ * A kind not known (Live) takes the neutral "no data" grey, --color-xray-na, never one of the two kinds' colours.
+ */
+export const KIND_HEX: Record<WorkerKind, string> = { ai: "#5ce1f0", automation: "#e879f9", unknown: "#4b5568" };
+
+/**
+ * A digital worker's LEDs (owner design sheet 2026-11-08): their colour is the status, and only the status (never the
+ * kind). Green online and ready, blue processing, yellow waiting for approval, red error or blocked, purple updating its
+ * capabilities, dim white resting. Clear hues for a light seen across the floor (the panels' status tokens are softer
+ * tints: as an LED their green read as cyan and their red as pink). `updating` is defined for the design but no
+ * WorkerState maps to it: the data has no such state, so it is never shown.
+ */
+export type LedStatus = "online" | "processing" | "approval" | "error" | "updating" | "resting";
+export const LED_HEX: Record<LedStatus, string> = {
+  online: "#22d65e", processing: "#3b8cff", approval: "#ffc21a", error: "#ff3b3b", updating: "#a970ff", resting: "#e6ebf2",
+};
+/** Each state's LED status and colour: total over WorkerState (labels.test.ts). */
+export const LED_STATE_HEX: Record<WorkerState, { status: LedStatus; hex: string }> = {
+  IDLE: { status: "online", hex: LED_HEX.online },
+  COMPLETED: { status: "online", hex: LED_HEX.online },
+  WORKING: { status: "processing", hex: LED_HEX.processing },
+  COLLABORATING: { status: "processing", hex: LED_HEX.processing },
+  WAITING_APPROVAL: { status: "approval", hex: LED_HEX.approval },
+  FAILED: { status: "error", hex: LED_HEX.error },
+  OFFLINE: { status: "resting", hex: LED_HEX.resting },
+};
 
 export const STEP_LABEL: Record<StepStatus, Message> = defineMessages({
   pending: { vi: "Chờ", en: "Pending" },

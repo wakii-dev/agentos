@@ -19,7 +19,7 @@ import { isHuman, peopleOf, usePeople, type Person } from "./people";
 export { POD_REACH_M };
 /** Rug margin around the outermost desk. */
 export const POD_PAD_M = 0.7;
-/** Banner height: just over the team's heads and emblems (round 3: at 3.35 m it floated in the sky from a high camera). */
+/** Banner height: just over the team's heads and their progress bars (round 3: at 3.35 m it floated in the sky from a high camera). */
 export const BANNER_Y = 2.75;
 const FALLBACK_COLOR = "#94a3b8";
 

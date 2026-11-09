@@ -93,7 +93,6 @@ export const geo = {
   cylinder: (rt: number, rb: number, h: number, seg = 20) => cached(`cyl|${rt}|${rb}|${h}|${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg)),
   cone: (r: number, h: number, seg = 10) => cached(`cone|${r}|${h}|${seg}`, () => new THREE.ConeGeometry(r, h, seg)),
   torus: (r: number, tube: number, rs = 8, ts = 32) => cached(`tor|${r}|${tube}|${rs}|${ts}`, () => new THREE.TorusGeometry(r, tube, rs, ts)),
-  ring: (ri: number, ro: number, seg = 48) => cached(`ring|${ri}|${ro}|${seg}`, () => new THREE.RingGeometry(ri, ro, seg)),
   plane: (w: number, h: number) => cached(`pl|${w}|${h}`, () => new THREE.PlaneGeometry(w, h)),
   /** Plane lying flat, normal +y (floor decals) or -y (ceiling fixtures). */
   flatPlane: (w: number, h: number, faceDown = false) => cached(`fpl|${w}|${h}|${faceDown}`, () => new THREE.PlaneGeometry(w, h).rotateX(faceDown ? Math.PI / 2 : -Math.PI / 2)),
@@ -304,14 +303,14 @@ export function makeStoneTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Walnut grain (long axis = U), for desks, tables and credenzas. */
+/** Walnut grain (long axis = U), for desks, tables and credenzas: a greige mid walnut (look-2, was #6b4630, read near black in shade). */
 export function makeWoodTexture(): THREE.CanvasTexture {
   const W = 1024;
   const H = 256;
   const [c, ctx] = canvas2d(W, H);
   let seed = 29;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  ctx.fillStyle = "#6b4630";
+  ctx.fillStyle = "#8d7562";
   ctx.fillRect(0, 0, W, H);
   for (let i = 0; i < 260; i++) {
     const y = rnd() * H;
@@ -329,9 +328,9 @@ export function makeWoodTexture(): THREE.CanvasTexture {
 }
 
 let wood: THREE.MeshStandardMaterial | null = null;
-/** Shared walnut material, created on first use (it needs a DOM canvas). */
+/** Shared walnut material, created on first use (it needs a DOM canvas). look-2: a lighter, greige walnut, so desks read as wood, not crushed red-black. */
 export function woodMat(): THREE.MeshStandardMaterial {
-  wood ??= new THREE.MeshStandardMaterial({ map: makeWoodTexture(), color: "#b9ab9b", roughness: 0.74, metalness: 0, envMapIntensity: 0.55 });
+  wood ??= new THREE.MeshStandardMaterial({ map: makeWoodTexture(), color: "#ece4dc", roughness: 0.62, metalness: 0, envMapIntensity: 0.8 });
   return wood;
 }
 

@@ -12,10 +12,15 @@ import type { FloorIndex } from "@/engine/levels";
 import { makeStoneTexture, withXray } from "../sceneMaterials";
 import { plateShape } from "./shell";
 
-/** Warm light stone: the cool stone texture times this reads warm mid-grey under the dusk light. */
-const FLOOR_COLOR = "#e2d6c6";
+/**
+ * Warm mid-grey stone (look-2: at #e2d6c6 the floor read pink-beige and, with the room's ambient raised, brighter than the
+ * owner's bar; this reads a neutral mid-grey next to the rugs, with the sheen kept lower so it does not take the room's tint).
+ */
+const FLOOR_COLOR = "#a8a2a1";
 /** One stone tile pattern (2×2 slabs) per this many metres. */
 const STONE_REPEAT_M = 2.4;
+/** The stone's roughness: a soft sheen, no mirror of the low sun (see slabMaterial). */
+const FLOOR_ROUGHNESS = 0.62;
 
 export function Slab({ floor, cut }: { floor: FloorIndex; cut: boolean }) {
   const top = useMemo(() => new THREE.ShapeGeometry(plateShape(floor, cut), 1).rotateX(-Math.PI / 2), [floor, cut]);
@@ -35,7 +40,10 @@ function slabMaterial(): THREE.MeshStandardMaterial {
     const stone = makeStoneTexture();
     // Shape UVs are plan metres: one repeat per tile pattern.
     stone.repeat.set(1 / STONE_REPEAT_M, 1 / STONE_REPEAT_M);
-    shared = withXray(new THREE.MeshStandardMaterial({ map: stone, color: FLOOR_COLOR, roughness: 0.42, metalness: 0.02, envMapIntensity: 1.0 }));
+    // final-look (art director: "floor-1 sunlight blows out the centre aisle"): the floor-1 preset looks towards the low sun,
+    // and at roughness 0.42 the stone mirrored it as a near-white streak down the aisle; at 0.62 the glint spreads into a
+    // soft sheen. The sun itself is untouched (Lighting RIG, pinned to daylight.ts DUSK).
+    shared = withXray(new THREE.MeshStandardMaterial({ map: stone, color: FLOOR_COLOR, roughness: FLOOR_ROUGHNESS, metalness: 0.02, envMapIntensity: 0.7 }));
   }
   return shared;
 }

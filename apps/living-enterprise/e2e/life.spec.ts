@@ -1,7 +1,8 @@
 /**
  * The living office in a real browser (spec R-22, R-23, T-15): the sky and the light follow the hour (Demo the
  * script's clock, Live the Vietnam wall clock), desk screens follow the work, a quiet Live office stays still,
- * the heartbeat HUD says "Khoẻ / Chậm / Bất thường" in words beside an ECG line, and the ground-floor lobby has
+ * the heartbeat HUD (turned on from the header's "Thêm" menu: off the main screen since the owner's 2026-11-08
+ * decision) says "Khoẻ / Chậm / Bất thường" in words beside an ECG line, and the ground-floor lobby has
  * its front desk and visitors driven by the mission timeline. Live is read-only against a fake BFF: GET only, N/A
  * (not enough data) where the platform has nothing. One capture per state lands in the gitignored tmp/r3/life/.
  */
@@ -112,11 +113,22 @@ const STUCK: FeedItem[] = [
 
 const hud = (page: Page) => page.getByTestId("pulse-hud");
 
+/** Opens a secondary feature from the header's "Thêm" menu (owner 2026-11-08: off the main screen); the menu closes. */
+async function openFromMore(page: Page, id: string): Promise<void> {
+  const menu = page.getByTestId("more-menu");
+  if (!(await menu.isVisible())) await page.getByTestId("more-button").click();
+  const item = page.getByTestId(`more-item-${id}`);
+  await expect(item).not.toHaveAttribute("aria-disabled", "true");
+  await item.click();
+  await expect(menu).toHaveCount(0);
+}
+
 async function goLive(page: Page): Promise<Request[]> {
   const requests = await fakeBff(page);
   await enter(page, "/office");
   await switchToLiveMode(page);
   await expect.poll(() => store<boolean>(page, "(s) => s.liveFeed !== null"), { timeout: 30_000 }).toBe(true);
+  await openFromMore(page, "pulse");
   return requests;
 }
 
@@ -208,6 +220,9 @@ test("Demo: the heartbeat HUD says the status in words beside the line, shows a 
   await enter(page, "/office");
   await warm(page);
   await pickMission(page, "m_today", 60_000);
+  // The heartbeat HUD is off the main screen until the "Thêm" menu turns it on.
+  await expect(hud(page)).toHaveCount(0);
+  await openFromMore(page, "pulse");
   await expect(hud(page)).toBeVisible({ timeout: 30_000 });
   // The word, the line, the rate and the scope: nothing is colour alone.
   const status = page.getByTestId("pulse-status");
@@ -257,6 +272,7 @@ test("Demo with reduced motion: no blinking and no moving line, only the word an
   await enter(page, "/office");
   await warm(page);
   await pickMission(page, "m_today", 60_000);
+  await openFromMore(page, "pulse");
   await expect(hud(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("pulse-line")).toHaveAttribute("data-moving", "false");
   expect(await page.getByTestId("pulse-line").locator("animateTransform").count()).toBe(0);
@@ -321,7 +337,8 @@ test("Live (with history): healthy, unusual, resting and not-enough-data are dif
   await expect(hud(page)).toHaveAttribute("data-status", "healthy", { timeout: 15_000 });
   await expect(page.getByTestId("pulse-status")).toHaveText(/Khoẻ|Healthy/);
   await expect(page.getByTestId("pulse-line")).toHaveAttribute("data-moving", "true");
-  expect((await life(page))!.company!.perMinute).toBeGreaterThan(0.3);
+  // The scene's life layer reads the same pulse on its own twice-a-second tick, so it may trail the HUD by a beat.
+  await expect.poll(async () => (await life(page))?.company?.perMinute ?? -1, { timeout: 5_000 }).toBeGreaterThan(0.3);
   expect((await life(page))!.quiet).toBe(false);
   const healthyLine = await page.getByTestId("pulse-line").locator("path").getAttribute("d");
   await shot(page, "9-live-healthy");

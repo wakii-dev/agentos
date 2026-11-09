@@ -14,7 +14,8 @@ import type {
 } from "@/domain/types";
 import { ZERO_TOKENS } from "@/domain/types";
 import { addTokens, tokenCostUsd } from "@/domain/pricing";
-import { ambientAt } from "./ambient";
+import { ambientAt, AMBIENT_SEED } from "./ambient";
+import { awayAt } from "./ambientAway";
 
 /** Mission-time ms (events are wall-clock; default playback runs 4×): how long a handoff beam stays
  * visible and how long a COMPLETED glow holds before IDLE. */
@@ -231,14 +232,17 @@ export function missionActorIds(mission: Mission): ReadonlySet<string> {
 }
 
 export interface ProjectOptions {
-  /** Overlay the office's background work (src/engine/ambient.ts). Demo Mode only: the store never sets it in Live Mode. */
+  /**
+   * Overlay the office's background work (src/engine/ambient.ts). Demo Mode only: the store never sets it in Live Mode.
+   * Nobody away from their desk on office life (engine/ambientAway.ts) picks any up.
+   */
   ambient?: boolean;
 }
 
 export function projectMission(mission: Mission, workers: readonly Actor[], tMs: number, opts: ProjectOptions = {}): MissionSnapshot {
   const snap = projectMissionOnly(mission, workers, tMs);
   if (!opts.ambient) return snap;
-  const amb = ambientAt(tMs, workers, missionActorIds(mission));
+  const amb = ambientAt(tMs, workers, missionActorIds(mission), AMBIENT_SEED, false, awayAt(mission, tMs));
   const ids = Object.keys(amb.states);
   if (ids.length === 0 && amb.links.length === 0) return { ...snap, ambientWorkerIds: [] };
   const workerStates = { ...snap.workerStates };

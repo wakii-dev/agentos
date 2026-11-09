@@ -45,7 +45,7 @@ describe("extraSeats", () => {
 });
 
 describe("the simulated team of every department, up to the What-If limit", () => {
-  const groups = [...new Set(s().workers.map((w) => w.department))];
+  const groups = [...new Set(s().workers.flatMap((w) => (w.department ? [w.department] : [])))];
   for (const g of groups) {
     it(`${g}: Δ desks for every Δ up to 3 × n0, each clear, inside its floor`, () => {
       const n0 = onlineCount(s().workers, g);

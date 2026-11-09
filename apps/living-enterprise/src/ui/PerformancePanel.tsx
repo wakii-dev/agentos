@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 import clsx from "clsx";
 import { COMMON, fmt, intlTag, t, useLocale } from "@/i18n";
 import { useStore } from "@/engine/store";
+import { reportedStat } from "@/domain/types";
 import { DemoBadge, Panel, Provenance } from "@/ui/common";
 import { BarChart, Disclosure, Donut } from "@/ui/charts";
 import { KIND_LABEL } from "@/ui/labels";
@@ -97,9 +98,9 @@ export function PerformancePanel() {
                       <th scope="row" className="w-full px-1 py-1.5 text-left font-normal">
                         <button type="button" title={r.worker.name} onClick={() => focusWorker(r.worker.id)} aria-pressed={sel} className="text-left leading-snug text-ink hover:underline">{r.worker.name}</button>
                       </th>
-                      <td title={t(KIND_LABEL[r.worker.kind])} className={clsx("whitespace-nowrap px-1 py-1.5", r.worker.kind === "ai" ? "text-ai" : "text-automation")}>{t(r.worker.kind === "ai" ? PERF.kindAi : PERF.kindAutomation)}</td>
-                      <td className={CELL}>{fmt.int(r.econ.tasksCompleted)}</td>
-                      <td className={CELL}>{r.econ.successRate === null ? na : fmt.pct(r.econ.successRate)}</td>
+                      <td title={t(KIND_LABEL[r.worker.kind])} className={clsx("whitespace-nowrap px-1 py-1.5", r.worker.kind === "ai" ? "text-ai" : r.worker.kind === "automation" ? "text-automation" : "text-muted")}>{r.worker.kind === "unknown" ? na : t(r.worker.kind === "ai" ? PERF.kindAi : PERF.kindAutomation)}</td>
+                      <td className={CELL}>{reportedStat(r.worker.stats, "tasks") ? fmt.int(r.econ.tasksCompleted) : na}</td>
+                      <td className={CELL}>{r.econ.successRate === null || !reportedStat(r.worker.stats, "tasks") ? na : fmt.pct(r.econ.successRate)}</td>
                       <td className={CELL}>{demo ? fmt.duration(r.worker.stats.avgExecutionMs) : na}</td>
                       <td className={CELL}>{demo ? fmt.hours(r.econ.humanHoursSaved) : na}</td>
                       <td className={CELL}>{!demo || r.econ.interventionRate === null ? na : fmt.pct(r.econ.interventionRate)}</td>

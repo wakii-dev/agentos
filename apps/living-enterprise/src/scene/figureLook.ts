@@ -1,14 +1,15 @@
 /**
- * What a person on the rig looks like. figureShader.ts paints the clothes and the face; here the
- * mannequin is tailored once in its rest pose, and hair, nose, glasses and headset are built to fit
- * the actual surface of its head, so nothing floats off the skin or leaves a gap in the scalp.
- * Buffers are shared: a figure adds a material and a few hundred vertices of hair.
+ * What a person on the rig looks like. figureShader.ts paints the clothes and the face (a colleague's own
+ * clothes, or a digital worker's uniform with its LEDs); here the mannequin is tailored once in its rest
+ * pose, and everyone's hair, ears and glasses are built to fit the actual surface of its head, so nothing
+ * floats off the skin or leaves a gap in the scalp. Buffers are shared: a figure adds a material and a few
+ * hundred vertices of hair, drawn near by only.
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { KIND_HEX } from "@/ui/labels";
 import { bake, type BakePart } from "./avatarGeometry";
-import { withCameraFill, type Dress, type HeadBox } from "./figureShader";
+import { withCameraFill, type Dress, type HairStyle, type HeadBox } from "./figureShader";
+import { hairColored } from "./figureHair";
 import { isHuman, type Person } from "./people";
 import { desaturate, geo, mix } from "./sceneMaterials";
 
@@ -20,6 +21,10 @@ export interface BaseMesh {
 }
 
 const baseMeshes = new WeakMap<object, BaseMesh>();
+/** How far a head's normals go towards a smooth head's (0 the mesh's own, 1 an ellipsoid's): most of the way, so the
+ * light falls off softly over the cheeks and the jaw instead of in the mesh's facets (the face's own relief is in the
+ * shader, figureShaderFace.ts). */
+const HEAD_SMOOTH = 0.7;
 
 function dominantBones(g: THREE.BufferGeometry, names: string[]): string[] {
   const idx = g.getAttribute("skinIndex");
@@ -52,10 +57,10 @@ function tailor(g: THREE.BufferGeometry, skeleton: THREE.Skeleton): void {
     const side = n.endsWith("L") ? "L" : "R";
     const p = rest[i];
     if (/hand|f_|thumb/.test(n)) { const w = at(`DEF-hand${side}`); return (v) => { v.sub(w).multiplyScalar(0.72).add(w); }; }
-    if (/upper_arm/.test(n)) return (v) => { v.y = p.y + (v.y - p.y) * 0.72; v.z = p.z + (v.z - p.z) * 0.72; };
-    if (/forearm/.test(n)) return (v) => { v.y = p.y + (v.y - p.y) * 0.8; v.z = p.z + (v.z - p.z) * 0.8; };
-    if (/shoulder/.test(n)) return (v) => { v.y = p.y + (v.y - p.y) * 0.76; v.z = p.z + (v.z - p.z) * 0.76; v.x *= 0.95; };
-    if (/spine/.test(n)) return (v) => { v.x *= 0.9; v.z = p.z + (v.z - p.z) * 0.82; };
+    if (/upper_arm/.test(n)) return (v) => { v.y = p.y + (v.y - p.y) * 0.8; v.z = p.z + (v.z - p.z) * 0.8; };
+    if (/forearm/.test(n)) return (v) => { v.y = p.y + (v.y - p.y) * 0.86; v.z = p.z + (v.z - p.z) * 0.86; };
+    if (/shoulder/.test(n)) return (v) => { v.y = p.y + (v.y - p.y) * 0.82; v.z = p.z + (v.z - p.z) * 0.82; v.x *= 0.97; };
+    if (/spine/.test(n)) return (v) => { v.x *= 0.95; v.z = p.z + (v.z - p.z) * 0.9; };
     if (/hips/.test(n)) return (v) => { v.x *= 0.92; v.z = p.z + (v.z - p.z) * 0.86; };
     if (/neck/.test(n)) return (v) => { v.x = p.x + (v.x - p.x) * 0.72; v.z = p.z + (v.z - p.z) * 0.72; };
     if (/head/.test(n)) return (v) => { v.sub(headC).multiplyScalar(0.92).add(headC); };
@@ -65,6 +70,9 @@ function tailor(g: THREE.BufferGeometry, skeleton: THREE.Skeleton): void {
   });
   const v = new THREE.Vector3();
   const sum = new THREE.Vector3();
+  const armAxis = at("DEF-upper_armL");
+  const neckAxis = at("DEF-neck");
+  const names = dominantBones(g, skeleton.bones.map((b) => b.name));
   for (let i = 0; i < pos.count; i++) {
     sum.set(0, 0, 0);
     let total = 0;
@@ -77,8 +85,36 @@ function tailor(g: THREE.BufferGeometry, skeleton: THREE.Skeleton): void {
       total += w;
     }
     if (total > 0) pos.setXYZ(i, sum.x / total, sum.y / total, sum.z / total);
+    // Natural shoulders: the mannequin's ball of a deltoid, taken in round the arm's axis where the sleeve is set in.
+    const X = Math.abs(pos.getX(i));
+    const k = 1 - DELTOID_IN * Math.exp(-(((X - DELTOID_AT) / DELTOID_W) ** 2));
+    if (pos.getY(i) > 1.33 && X > 0.15) pos.setXYZ(i, pos.getX(i), armAxis.y + (pos.getY(i) - armAxis.y) * k, armAxis.z + (pos.getZ(i) - armAxis.z) * k);
+    // A stand collar with some body to it: the neck stands out a little round its foot, where a collar sits (the paint,
+    // figureShaderDw.ts COLLAR), fading to the neck's own size above it.
+    const y = pos.getY(i);
+    const c = COLLAR_OUT_M * Math.exp(-(((y - COLLAR_Y[0]) / COLLAR_Y[1]) ** 2));
+    if (c > 1e-4 && X < 0.12 && /neck/.test(names[i] ?? "")) {
+      const dx = pos.getX(i) - neckAxis.x;
+      const dz = pos.getZ(i) - neckAxis.z;
+      const r = Math.hypot(dx, dz) || 1;
+      pos.setXYZ(i, pos.getX(i) + (dx / r) * c, y, pos.getZ(i) + (dz / r) * c);
+    }
   }
 }
+
+/** The collar's body: how far the neck stands out (m) at the collar's middle height (y, m) and how far that fades up and down. */
+const COLLAR_OUT_M = 0.011;
+const COLLAR_Y: readonly [number, number] = [1.49, 0.035];
+
+/**
+ * The deltoid taken in (share of its radius round the arm's axis), where along the arm (|x|, m) and over how much. final-look
+ * review ("skin-tight, ball-joint shoulders"): a deeper, longer taper (0.12 over 3 cm → 0.18 over 5 cm), so the sleeve runs
+ * from the shoulder seam without a ball where the arm meets the body; the torso and the sleeves above are taken in less, so
+ * the cloth stands off the body as a jacket does.
+ */
+const DELTOID_IN = 0.18;
+const DELTOID_AT = 0.2;
+const DELTOID_W = 0.05;
 
 /** Blend normals across the mannequin's joint seams, by position: sleeves stop reading as armour plates. */
 function smoothOverSeams(g: THREE.BufferGeometry, radius: number, skip: (i: number) => boolean): void {
@@ -111,6 +147,55 @@ function smoothOverSeams(g: THREE.BufferGeometry, radius: number, skip: (i: numb
   g.setAttribute("normal", new THREE.BufferAttribute(out, 3));
 }
 
+/** The front of the torso a jacket hangs over (rest pose, m): up to |x| FRONT_X, from FRONT_Y[0] to FRONT_Y[1], in front of z 0. */
+const FRONT_X = 0.17;
+const FRONT_Y: readonly [number, number] = [1.0, 1.47];
+/** The low-pass over the front's depth: wide over height, narrow across (the torso curves back across, not down). */
+const DRAPE_SIGMA_X = 0.02;
+const DRAPE_SIGMA_Y = 0.1;
+
+const step01 = (a: number, b: number, v: number) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
+const frontWeight = (x: number, y: number, z: number) =>
+  step01(0, 0.03, z) * (1 - step01(FRONT_X - 0.04, FRONT_X, Math.abs(x))) * step01(FRONT_Y[0], FRONT_Y[0] + 0.08, y) * (1 - step01(FRONT_Y[1] - 0.05, FRONT_Y[1], y));
+
+/**
+ * A tailored jacket hangs from the chest; it does not follow a mannequin's pectorals (review 2026-11-08: "a
+ * breast-like chest bulge"). The front of the torso is smoothed by position, a low-pass of its depth over height and
+ * width, so the ridge across the upper chest and the hollow under it go while the torso's width, the shoulders and the
+ * back keep their shape. By position, so the vertices the model splits along its seams move as one and nothing opens;
+ * the normals there are recomputed from the new surface.
+ */
+function drapeFront(g: THREE.BufferGeometry): void {
+  const pos = g.getAttribute("position");
+  const moved: boolean[] = new Array<boolean>(pos.count).fill(false);
+  const samples: [number, number, number][] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (z > 0 && Math.abs(x) < FRONT_X + 0.03 && y > FRONT_Y[0] - 0.1 && y < FRONT_Y[1] + 0.05) samples.push([Math.abs(x), y, z]);
+  }
+  const next = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const x = Math.abs(pos.getX(i)), y = pos.getY(i), z = pos.getZ(i);
+    const w = frontWeight(x, y, z);
+    next[i] = z;
+    if (w <= 0) continue;
+    let sum = 0;
+    let total = 0;
+    for (const [sx, sy, sz] of samples) {
+      const k = Math.exp(-(((sx - x) / DRAPE_SIGMA_X) ** 2) - (((sy - y) / DRAPE_SIGMA_Y) ** 2));
+      sum += sz * k;
+      total += k;
+    }
+    if (total > 0) { next[i] = z + (sum / total - z) * w; moved[i] = true; }
+  }
+  for (let i = 0; i < pos.count; i++) pos.setZ(i, next[i]);
+  const fresh = g.clone();
+  fresh.computeVertexNormals();
+  const nor = g.getAttribute("normal");
+  const fn = fresh.getAttribute("normal");
+  for (let i = 0; i < pos.count; i++) if (moved[i]) nor.setXYZ(i, fn.getX(i), fn.getY(i), fn.getZ(i));
+}
+
 export function prepareBase(root: THREE.Object3D): BaseMesh {
   const hit = baseMeshes.get(root);
   if (hit) return hit;
@@ -127,9 +212,10 @@ export function prepareBase(root: THREE.Object3D): BaseMesh {
   if (!geometry) throw new Error("figureLook: the model's parts could not be merged");
   const skeleton = meshes[0].skeleton;
   tailor(geometry, skeleton);
+  drapeFront(geometry);
   const bones = dominantBones(geometry, skeleton.bones.map((b) => b.name));
   // Wide across the clothes, where lumps read as armour; hands and head keep their own shapes.
-  smoothOverSeams(geometry, 0.05, (i) => /hand|f_|thumb|head/.test(bones[i]));
+  smoothOverSeams(geometry, 0.06, (i) => /hand|f_|thumb|head/.test(bones[i]));
   const pos = geometry.getAttribute("position");
   const min = new THREE.Vector3(Infinity, Infinity, Infinity);
   const max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
@@ -143,6 +229,17 @@ export function prepareBase(root: THREE.Object3D): BaseMesh {
   }
   const c = min.clone().add(max).multiplyScalar(0.5);
   const head: HeadBox = { x: c.x, y: c.y, z: c.z, rx: (max.x - min.x) / 2, ry: (max.y - min.y) / 2, rz: (max.z - min.z) / 2 };
+  // The head is a few hundred vertices: its normals, halfway to a smooth head's, so the cheeks and the jaw do not
+  // shade in facets (its outline keeps the mesh's own steps: see the handoff on the mesh's limits).
+  const nor = geometry.getAttribute("normal");
+  const e = new THREE.Vector3();
+  const nv = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    if (!/head/.test(bones[i]) || pos.getY(i) < c.y - head.ry * 0.85) continue;
+    e.set((pos.getX(i) - c.x) / head.rx ** 2, (pos.getY(i) - c.y) / head.ry ** 2, (pos.getZ(i) - c.z) / head.rz ** 2).normalize();
+    nv.fromBufferAttribute(nor, i).lerp(e, HEAD_SMOOTH).normalize();
+    nor.setXYZ(i, nv.x, nv.y, nv.z);
+  }
   const samples = onHead.map((v) => { const d = v.clone().sub(c); const r = d.length() || 1; return { d: d.divideScalar(r), r }; });
   const COS = Math.cos((24 * Math.PI) / 180);
   const headRadius = (x: number, y: number, z: number) => {
@@ -165,108 +262,6 @@ export function prepareBase(root: THREE.Object3D): BaseMesh {
   return base;
 }
 
-/** The hair's edge, as an angle down from the crown, by how far round from the forehead (0) to the nape (π). */
-const HAIRLINE: [number, number][] = [[0, 0.88], [0.5, 0.86], [0.95, 1.0], [1.3, 1.36], [1.62, 1.4], [2.05, 1.72], [2.6, 2.02], [Math.PI, 2.1]];
-function hairlineAt(phi: number): number {
-  const a = Math.abs(phi);
-  for (let i = 1; i < HAIRLINE.length; i++) {
-    const [p0, t0] = HAIRLINE[i - 1];
-    const [p1, t1] = HAIRLINE[i];
-    if (a <= p1) { const u = (a - p0) / (p1 - p0); const s = u * u * (3 - 2 * u); return t0 + (t1 - t0) * s; }
-  }
-  return HAIRLINE[HAIRLINE.length - 1][1];
-}
-
-interface HairStyle { long: boolean; part: number; volume: number; /** A fringe over the forehead: the hairline comes down at the front. */ fringe: number }
-
-const smooth = (a: number, b: number, v: number) => { const u = Math.max(0, Math.min(1, (v - a) / (b - a))); return u * u * (3 - 2 * u); };
-
-/**
- * Hair shrink-wrapped to the head it sits on: rings from the crown down to the hairline, each point
- * lifted off that direction's actual skin, tucked back under at the edge. No scalp can show.
- */
-function hairShell(base: BaseMesh, style: HairStyle): { position: Float32Array; shade: Float32Array; index: number[] } {
-  const RINGS = 16;
-  const SEGS = 44;
-  const { x: cx, y: cy, z: cz } = base.head;
-  const position = new Float32Array((RINGS + 1) * SEGS * 3);
-  const shade = new Float32Array((RINGS + 1) * SEGS);
-  let seed = style.long ? 11 : 5;
-  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const streak = Array.from({ length: SEGS }, () => 0.88 + rnd() * 0.24);
-  // No ruler-straight hairline: it wanders a little from strand to strand.
-  const wander = Array.from({ length: SEGS }, (_, s) => { const a = (s / SEGS) * Math.PI * 2; return 0.03 * Math.sin(a * 3 + style.part) + 0.018 * Math.sin(a * 7 + 1.3 * style.part); });
-  const { rx, ry, rz } = base.head;
-  for (let r = 0; r <= RINGS; r++) {
-    const t = r / RINGS;
-    for (let s = 0; s < SEGS; s++) {
-      const phi = -Math.PI + (s / SEGS) * Math.PI * 2;
-      const aphi = Math.abs(phi);
-      const hang = style.long ? smooth(1.1, 2.0, aphi) : 0;
-      // A side parting: the fringe sits higher on one side.
-      const line = hairlineAt(phi) + style.part * 0.2 * Math.sin(phi) * (1 - smooth(0.5, 1.6, aphi)) + hang * 0.26 + wander[s] * smooth(0.6, 1, t)
-        + style.fringe * 0.42 * (1 - smooth(0.35, 1.1, aphi));
-      const theta = t * line;
-      const dx = Math.sin(theta) * Math.sin(phi);
-      const dy = Math.cos(theta);
-      const dz = Math.sin(theta) * Math.cos(phi);
-      const lift = style.volume * (0.011 + 0.009 * Math.max(0, dy) + 0.005 * (1 - smooth(0.2, 0.9, aphi)) * smooth(0.4, 0.8, t)) * (1 - smooth(0.68, 1, t)) - 0.002 * smooth(0.88, 1, t);
-      // The neck's vertices count as head for skinning: cap the radius, or the hair bulges into a knot at the nape.
-      const shape = 1 / Math.hypot(dx / rx, dy / ry, dz / rz);
-      const skin = Math.min(base.headRadius(dx, dy, dz), shape * 1.04) + lift;
-      const drop = hang * smooth(0.55, 1, t) * 0.055;
-      const i = (r * SEGS + s) * 3;
-      position[i] = cx + dx * skin * (1 + hang * smooth(0.6, 1, t) * 0.08);
-      position[i + 1] = cy + dy * skin - drop;
-      position[i + 2] = cz + dz * skin - hang * smooth(0.6, 1, t) * 0.012;
-      // Strands by segment, a soft sheen across the crown, darker into the edge.
-      shade[r * SEGS + s] = streak[s] * (1 + 0.28 * Math.exp(-(((t - 0.38) / 0.16) ** 2))) * (1 - 0.25 * smooth(0.8, 1, t));
-    }
-  }
-  const index: number[] = [];
-  for (let r = 0; r < RINGS; r++) {
-    for (let s = 0; s < SEGS; s++) {
-      const a = r * SEGS + s;
-      const b = r * SEGS + (s + 1) % SEGS;
-      const c = a + SEGS;
-      const d = b + SEGS;
-      index.push(a, c, b, b, c, d);
-    }
-  }
-  return { position, shade, index };
-}
-
-const hairCache = new WeakMap<BaseMesh, Map<string, THREE.BufferGeometry>>();
-function hairGeometry(base: BaseMesh, style: HairStyle): THREE.BufferGeometry {
-  const byStyle = hairCache.get(base) ?? new Map<string, THREE.BufferGeometry>();
-  hairCache.set(base, byStyle);
-  const key = `${style.long}|${style.part}|${style.volume}|${style.fringe}`;
-  const hit = byStyle.get(key);
-  if (hit) return hit;
-  const { position, shade, index } = hairShell(base, style);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(position, 3));
-  g.setAttribute("shade", new THREE.BufferAttribute(shade, 1));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  byStyle.set(key, g);
-  return g;
-}
-
-function hairColored(base: BaseMesh, style: HairStyle, hex: string): THREE.BufferGeometry {
-  const shared = hairGeometry(base, style);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", shared.getAttribute("position"));
-  g.setAttribute("normal", shared.getAttribute("normal"));
-  g.setIndex(shared.getIndex());
-  const shade = shared.getAttribute("shade");
-  const c = new THREE.Color(hex);
-  const rgb = new Float32Array(shade.count * 3);
-  for (let i = 0; i < shade.count; i++) { const k = shade.getX(i); rgb.set([c.r * k, c.g * k, c.b * k], i * 3); }
-  g.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
-  return g;
-}
-
 /** What ordinary office staff wear, in warm natural colours. None near skin tone, none blown out under the lights. */
 const WARDROBE = [
   { jacket: "#6d2f2a", trousers: "#2c2723", shirt: "#d9d2c4", tie: false },
@@ -284,58 +279,45 @@ export function hashOf(id: string): number {
 }
 
 /**
- * A digital worker's shirt under the dark suit: crisp white, pale grey, or a dark knit worn without a tie.
- * `dark` shirts never take a tie.
+ * Which hair a person has, by id: long or short (by build), parted left or right or near the middle, five volumes, a full
+ * fringe, a short one or none: 120 heads of hair (final-look review: "cloned hair at mid": two partings and three volumes,
+ * read from a few metres, made a row of colleagues one haircut). Each choice reads its own digits of the id's hash, so
+ * they vary independently. The same for the hair's mesh (near by) and the hair painted on the scalp (further off).
  */
-const DIGITAL_SHIRTS = [
-  { shirt: "#eef1f4", dark: false },
-  { shirt: "#d7dde3", dark: false },
-  { shirt: "#232a33", dark: true },
-] as const;
-
-/** How a digital worker's own skin tone is cooled: a person, a shade more even and composed than one. */
-const DIGITAL_SKIN_COOL = "#a9aeb7";
+export const HAIR_PARTS = [-1, -0.5, 0.5, 1] as const;
+export const HAIR_VOLUMES = [0.8, 0.95, 1.1, 1.25, 1.4] as const;
+export const HAIR_FRINGES = [0, 0.6, 1] as const;
+export function hairStyleOf(p: Person): HairStyle {
+  let h = 2166136261;
+  for (let i = 0; i < p.id.length; i++) h = Math.imul(h ^ p.id.charCodeAt(i), 16777619) >>> 0;
+  return [p.look.build === "b" ? 1 : 0, HAIR_PARTS[h % 4], HAIR_VOLUMES[(h >>> 4) % 5], HAIR_FRINGES[(h >>> 12) % 3]];
+}
 
 /**
- * The difference is the message: human colleagues dress as ordinary office staff in their own warm,
- * natural colours, solid and with no light on them; a digital worker wears a dark, tailored suit in its
- * own outfit colour (navy, slate, deep green, src/demo) with the kind's colour in the piping, the tie and a
- * lit ID on a lanyard, and has a person's face with one thin light line at the temple (figureShader.ts,
- * `accent` set). Polish after Gate 6B (blind review: "uniform shiny green mannequins with visors"): no
- * visor, no glowing core, no rim glow; matte cloth and skin; shirt, tie and hair vary per person.
+ * A digital worker's uniform (owner design sheet 2026-11-08, review 2026-11-08): the same silver-grey tailored tech
+ * jacket for every one (figureShaderDw.ts), dark trousers, modern shoes on a light sole, graphite cuffs, a blue
+ * lanyard: a matte royal blue that reads as blue across a desk (a navy read as a dark stripe, review led-2), far deeper
+ * and greyer than a lit processing LED. Its face, skin and hair are its own (the roster's `look`), like anyone's.
+ */
+export const DW_UNIFORM = { jacket: "#9aa1aa", trousers: "#24272d", shoe: "#1c1e23", trim: "#2c3038", lanyard: "#2b4f9c" } as const;
+
+/**
+ * The difference is the message, and it is the uniform and the LEDs: human colleagues dress as ordinary office
+ * staff in their own warm, natural colours, with no light on them; a digital worker is a real person in the
+ * DW uniform with status LEDs (figureShader.ts `dwPaint`). Kind plays no part in either look.
  */
 export function dressOf(p: Person, offline: boolean): Dress {
   const tone = (hex: string) => (offline ? desaturate(hex) : hex);
   const { look } = p;
-  const h = hashOf(p.id);
+  const hairStyle = hairStyleOf(p);
   if (isHuman(p)) {
-    const w = WARDROBE[h % WARDROBE.length];
-    return { skin: tone(look.skin), hair: tone(look.hair), jacket: tone(w.jacket), trousers: tone(w.trousers), shoe: tone("#33261d"), shirt: tone(w.shirt), tie: tone(mix(w.jacket, "#000000", 0.35)), accent: null, hasTie: w.tie, lanyard: tone("#26221e") };
+    const w = WARDROBE[hashOf(p.id) % WARDROBE.length];
+    return { skin: tone(look.skin), hair: tone(look.hair), jacket: tone(w.jacket), trousers: tone(w.trousers), shoe: tone("#33261d"), shirt: tone(w.shirt), tie: tone(mix(w.jacket, "#000000", 0.35)), hasTie: w.tie, lanyard: tone("#26221e"), hairStyle, dw: false };
   }
-  const accent = offline ? desaturate(KIND_HEX[p.kind]) : KIND_HEX[p.kind];
-  // The person's own outfit colour, deepened to a dark suit: no two pods in one uniform.
-  const suit = mix(look.outfit, "#15181d", 0.5);
-  const s = DIGITAL_SHIRTS[(h >> 1) % DIGITAL_SHIRTS.length];
-  return {
-    skin: tone(mix(look.skin, DIGITAL_SKIN_COOL, 0.22)),
-    hair: tone(mix(look.hair, "#0d1014", 0.3)),
-    jacket: tone(suit),
-    trousers: tone(mix(suit, "#0a0d12", 0.5)),
-    shoe: tone("#14171c"),
-    shirt: tone(s.shirt),
-    tie: tone(mix(accent, "#0b1424", 0.55)),
-    accent,
-    hasTie: !s.dark && (h >> 3) % 3 !== 0,
-    lanyard: tone(mix(accent, "#0d141c", 0.74)),
-  };
-}
-
-/**
- * A digital worker's hair, by id: the person's own cut (as for a colleague), or close-cropped. Never the
- * bare mannequin scalp.
- */
-function digitalHair(style: HairStyle, h: number): HairStyle {
-  return (h >> 4) % 3 === 0 ? { long: false, part: style.part, volume: 0.32, fringe: 0 } : style;
+  // Resting (offline) shows in its LEDs alone, dim white: the uniform stays the uniform and the face a face, never the
+  // grey of a switched-off machine (review 2026-11-08: a greyed jacket read as another material).
+  const u = DW_UNIFORM;
+  return { skin: look.skin, hair: look.hair, jacket: u.jacket, trousers: u.trousers, shoe: u.shoe, shirt: u.trim, tie: u.trim, hasTie: false, lanyard: u.lanyard, hairStyle, dw: true };
 }
 
 function faceParts(base: BaseMesh, p: Person, dress: Dress): BakePart[] {
@@ -348,7 +330,7 @@ function faceParts(base: BaseMesh, p: Person, dress: Dress): BakePart[] {
   const parts: BakePart[] = [
     ...[-1, 1].map((sign): BakePart => {
       const [ex, ey, ez] = surface(sign * rx, -ry * 0.04, -base.head.rz * 0.12);
-      return { geometry: geo.sphere(0.024, 10, 8), color: dress.skin, position: [ex, ey, ez], scale: [0.34, 1, 0.62] };
+      return { geometry: geo.sphere(0.024, 14, 10), color: dress.skin, position: [ex, ey, ez], scale: [0.3, 0.86, 0.54] };
     }),
   ];
   if (p.look.glasses) {
@@ -371,6 +353,7 @@ function faceParts(base: BaseMesh, p: Person, dress: Dress): BakePart[] {
   return parts;
 }
 
+/** `head`: hair, ears and glasses, drawn near by only (PersonFigure; further off the hair is painted on the scalp). */
 export interface FigureDetails { head: THREE.BufferGeometry; headset: THREE.BufferGeometry }
 
 const detailCache = new Map<string, FigureDetails>();
@@ -380,29 +363,27 @@ export function detailsOf(base: BaseMesh, p: Person, dress: Dress, offline: bool
   const hit = detailCache.get(key);
   if (hit) return hit;
   const { x, y, z, rx, ry } = base.head;
-  const h = hashOf(p.id);
-  // Long or short, parted left or right, three volumes, with or without a fringe: 24 heads of hair, by id.
-  const style: HairStyle = { long: p.look.build === "b", part: h % 2 === 0 ? 1 : -1, volume: [0.85, 1.1, 1.35][h % 3], fringe: (h >> 2) % 3 === 0 ? 1 : 0 };
-  // Everyone has hair and their own glasses; a digital worker's temple line is painted by the body shader.
+  const [long, part, volume, fringe] = dress.hairStyle;
   const face = bake(faceParts(base, p, dress));
   face.deleteAttribute("uv");
-  const merged = mergeGeometries([hairColored(base, isHuman(p) ? style : digitalHair(style, h), dress.hair), face]);
-  if (!merged) throw new Error("figureLook: hair and face details could not be merged");
-  const built: FigureDetails = {
-    head: merged,
-    headset: bake([
-      { geometry: new THREE.TorusGeometry(rx * 1.2, 0.007, 8, 24, Math.PI), color: "#2a2e38", position: [x, y + ry * 0.12, z], scale: [1, (ry / rx) * 1.02, 1.05] },
-      { geometry: geo.sphere(0.03, 12, 8), color: "#2a2e38", position: [x - rx * 1.18, y, z], scale: [0.5, 1, 1] },
-      { geometry: geo.sphere(0.03, 12, 8), color: "#2a2e38", position: [x + rx * 1.18, y, z], scale: [0.5, 1, 1] },
-      { geometry: geo.box(0.006, 0.006, 0.1), color: "#2a2e38", position: [x + rx * 0.92, y - ry * 0.46, z + 0.07], rotation: [0.42, -0.3, 0] },
-    ]),
-  };
+  face.setAttribute("hairStrand", new THREE.BufferAttribute(new Float32Array(face.getAttribute("position").count * 3), 3));
+  const head = mergeGeometries([hairColored(base, { long: long === 1, part, volume, fringe }, dress.hair), face]);
+  if (!head) throw new Error("figureLook: hair and face details could not be merged");
+  const headset = bake([
+    { geometry: new THREE.TorusGeometry(rx * 1.2, 0.007, 8, 24, Math.PI), color: "#2a2e38", position: [x, y + ry * 0.12, z], scale: [1, (ry / rx) * 1.02, 1.05] },
+    { geometry: geo.sphere(0.03, 12, 8), color: "#2a2e38", position: [x - rx * 1.18, y, z], scale: [0.5, 1, 1] },
+    { geometry: geo.sphere(0.03, 12, 8), color: "#2a2e38", position: [x + rx * 1.18, y, z], scale: [0.5, 1, 1] },
+    { geometry: geo.box(0.006, 0.006, 0.1), color: "#2a2e38", position: [x + rx * 0.92, y - ry * 0.46, z + 0.07], rotation: [0.42, -0.3, 0] },
+  ]);
+  // Same material as the hair: no strands on it (the attribute must be there, or the GPU reads whatever was last set).
+  headset.setAttribute("hairStrand", new THREE.BufferAttribute(new Float32Array(headset.getAttribute("position").count * 3), 3));
+  const built: FigureDetails = { head, headset };
   detailCache.set(key, built);
   return built;
 }
 
 /** Colour is in the vertices of everything attached to a figure; no self-light, so white stays paper-white. */
-export const DETAIL_MAT = withCameraFill(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.7 }));
+export const DETAIL_MAT = withCameraFill(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0, envMapIntensity: 0.7 }), true);
 export const PAPER_MAT = withCameraFill(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, envMapIntensity: 0.4 }));
 export const PHONE_MAT = new THREE.MeshStandardMaterial({ color: "#1b1d24", roughness: 0.35, metalness: 0.4 });
 

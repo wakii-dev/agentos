@@ -5,6 +5,7 @@
  * carries "theo giả định · bản n · ngày".
  */
 import { useNavigate } from "react-router-dom";
+import clsx from "clsx";
 import { Check, ChevronRight, FlaskConical, MapPin, X } from "lucide-react";
 import { t, useLocale } from "@/i18n";
 import { useStore } from "@/engine/store";
@@ -56,11 +57,13 @@ export function ProposalCard({ proposal: p, status, index, count, onNext, onHide
         {status === "accepted" && <IconButton label={t(MSG.hideLabel)} onClick={onHide} data-testid="watch-hide"><X aria-hidden className="h-4 w-4" /></IconButton>}
       </header>
       <p data-testid="watch-sentence" className="m-0 mt-2 text-[14px] leading-snug text-ink">{proposalSentence(p)}</p>
+      {/* A cell never pushes past the card: the value wraps under its label rather than run out (the
+          "Nhân sự (2 nhân viên số rảnh)" overflow at 1440 px), and is never cut. */}
       <dl data-testid="watch-evidence" className="m-0 mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
         {evidenceRows(p).map((r) => (
-          <div key={r.id} data-testid={`watch-ev-${r.id}`} className="flex min-w-0 items-baseline justify-between gap-2 border-b border-line-soft py-0.5">
-            <dt className="truncate text-[11px] text-muted">{r.label}</dt>
-            <dd className="m-0 shrink-0 text-[12px] font-semibold tabular-nums text-ink">{r.value}</dd>
+          <div key={r.id} data-testid={`watch-ev-${r.id}`} className={clsx("flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 border-b border-line-soft py-0.5", r.wide && "col-span-2")}>
+            <dt className="min-w-0 truncate text-[11px] text-muted">{r.label}</dt>
+            <dd className="m-0 ml-auto min-w-0 text-right text-[12px] font-semibold tabular-nums text-ink break-words">{r.value}</dd>
           </div>
         ))}
       </dl>

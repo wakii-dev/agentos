@@ -2,13 +2,15 @@
  * One worker's body, baked per moving part into a vertex-coloured geometry (face, ears, suit, lapels,
  * shirt and tie, cuffs, hands). A shaped torso and tapered limbs replace capsules. avatarSkin.ts joins
  * the parts into ONE skinned mesh per person (one draw call), each part following its joint.
- * The classification is carried on the figure as a lit chest badge, a lit visor and a chest core.
+ * Dressed like the rigged figure (figureLook.dressOf): a person in their own colours, a digital worker as a real
+ * person (its own skin, hair and face) in the silver-grey DW uniform. Nothing on it is lit and nothing is in a
+ * kind's colour: a digital worker's status LEDs are painted by its material (avatarSkin.ts).
  */
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Vec3 } from "@/domain/types";
-import { KIND_HEX } from "@/ui/labels";
 import { DIMS, aimPose, joints, limbPose, mirrorX, type LimbPose } from "./avatarRig";
+import { dressOf } from "./figureLook";
 import { desaturate, geo, mix } from "./sceneMaterials";
 import { isHuman, type Person } from "./people";
 
@@ -100,10 +102,6 @@ export interface AvatarGeometry {
   tablet: THREE.BufferGeometry;
   /** Worn on a call, in the head's frame. */
   headset: THREE.BufferGeometry;
-  /** The chest badge and the core, in the body's frame: lit (avatarSkin gives them their own light). Empty for a person. */
-  glow: THREE.BufferGeometry;
-  /** The visor across the face, in the head's frame: lit. Empty for a person. */
-  visor: THREE.BufferGeometry;
 }
 
 /** The hair cap: the top 55% of a sphere. */
@@ -124,11 +122,6 @@ function capsule(r: number, len: number, far: boolean): THREE.CapsuleGeometry {
   return g;
 }
 
-/** A digital worker's head: dark graphite with a hint of its kind, so it reads as a finished figure and not a pale bulb. */
-export function digitalHead(accent: string): string {
-  return mix(accent, "#2a303b", 0.92);
-}
-
 const cache = new Map<string, AvatarGeometry>();
 
 /**
@@ -143,23 +136,21 @@ export function avatarGeometry(worker: Person, offline: boolean, far = false): A
   const seg = (k: number) => (far ? Math.max(6, Math.round(k * 0.5)) : k);
 
   const { look } = worker;
-  const human = isHuman(worker);
-  const accent = human ? look.accent : KIND_HEX[worker.kind];
   const tone = (hex: string) => (offline ? desaturate(hex) : hex);
-  // The same rule as the rigged figures (figureLook.ts): people are solid, warm and opaque in their
-  // own natural colours; a digital worker is a solid figure in a dark kind-tinted suit with a graphite
-  // head, faceless but for a lit visor, with a lit core in the chest. Stage 6B r2: the pale silver head
-  // read as a white bulb from the default camera.
-  const skin = tone(human ? look.skin : digitalHead(accent));
-  const hair = tone(look.hair);
-  const outfit = human ? mix(look.outfit, "#9a5a34", 0.3) : mix(accent, "#101a2e", 0.8);
-  const suit = tone(mix(outfit, "#ffffff", 0.08));
-  const lapel = tone(mix(outfit, "#000000", 0.28));
-  const shirt = offline ? "#8d93a6" : human ? "#efe6d6" : mix(accent, "#f2f5f8", 0.88);
-  const tie = tone(human ? look.accent : mix(accent, "#0b1424", 0.25));
-  const trousers = offline ? "#23283a" : human ? mix(outfit, "#0b0e1a", 0.55) : mix(accent, "#0c1322", 0.88);
-  const shoe = human ? "#14171f" : "#151a22";
-  const classification = offline ? desaturate(accent) : accent;
+  // The same rule as the rigged figures (figureLook.dressOf): people are solid, warm and opaque in their own natural
+  // colours; a digital worker is a real person in the DW uniform: silver-grey jacket, graphite collar and cuffs, dark
+  // trousers, no tie, a navy lanyard, and its own face. Resting, its uniform greys and its face stays a face.
+  const dw = isHuman(worker) ? null : dressOf(worker, offline);
+  const outfit = mix(look.outfit, "#9a5a34", 0.3);
+  const skin = dw ? dw.skin : tone(look.skin);
+  const hair = dw ? dw.hair : tone(look.hair);
+  const suit = dw ? dw.jacket : tone(mix(outfit, "#ffffff", 0.08));
+  const lapel = dw ? dw.shirt : tone(mix(outfit, "#000000", 0.28));
+  const shirt = dw ? dw.shirt : offline ? "#8d93a6" : "#efe6d6";
+  const tie = dw ? null : tone(look.accent);
+  const trousers = dw ? dw.trousers : offline ? "#23283a" : mix(outfit, "#0b0e1a", 0.55);
+  const shoe = dw ? dw.shoe : "#14171f";
+  const lanyard = dw ? dw.lanyard : shirt;
 
   const d = DIMS[look.build];
   const j = joints(d);
@@ -201,8 +192,8 @@ export function avatarGeometry(worker: Person, offline: boolean, far = false): A
       : []),
   ];
 
-  // A digital worker's head is sleek and bare: no hair, no eyes, a lit visor instead (`visor`).
-  const faceParts: Part[] = !human ? [] : [
+  // Everyone has a face: a digital worker too is a person (owner design sheet 2026-11-08).
+  const faceParts: Part[] = [
     // The cap tilts back: its front edge sits at the hairline, not across the eyes.
     { geometry: hairCap(d.headR + 0.009, far), color: hair, position: [0, yC + 0.012, zC - 0.008], rotation: [-0.62, 0, 0], scale: [0.91, 1.03, 0.98] },
     ...hairParts,
@@ -214,12 +205,12 @@ export function avatarGeometry(worker: Person, offline: boolean, far = false): A
       { geometry: torsoGeometry(seg(22)), color: suit, scale: [1.18 * width, 1, TORSO_DEPTH * width] },
       // Shirt and tie in the V of the jacket, lapels over them.
       { geometry: geo.box(0.08, 0.15, 0.004), color: shirt, position: [0, lapelY + 0.03, chestZ(lapelY + 0.03, width) + 0.002], rotation: [-0.14, 0, 0] },
-      { geometry: geo.box(0.024, 0.13, 0.004), color: tie, position: [0, lapelY + 0.02, chestZ(lapelY + 0.02, width) + 0.005], rotation: [-0.14, 0, 0] },
+      ...(tie ? [{ geometry: geo.box(0.024, 0.13, 0.004), color: tie, position: [0, lapelY + 0.02, chestZ(lapelY + 0.02, width) + 0.005] as Vec3, rotation: [-0.14, 0, 0] as Vec3 }] : []),
       { geometry: geo.box(0.046, 0.2, 0.005), color: lapel, position: [-0.056, lapelY, front + 0.004], rotation: [-0.08, 0, -0.3] },
       { geometry: geo.box(0.046, 0.2, 0.005), color: lapel, position: [0.056, lapelY, front + 0.004], rotation: [-0.08, 0, 0.3] },
       { geometry: geo.torus(0.052, 0.01, 6, seg(20)), color: shirt, position: [0, 1.122, 0.006], rotation: [Math.PI / 2, 0, 0] },
       // Lanyard down to the badge, lying on the jacket.
-      ...(far ? [] : [{ geometry: geo.box(0.007, 0.11, 0.003), color: shirt, position: [0.06, d.torsoY + 0.12, chestZ(d.torsoY + 0.12, width) + 0.007] as Vec3, rotation: [0, 0, 0.22] as Vec3 }]),
+      ...(far ? [] : [{ geometry: geo.box(0.007, 0.11, 0.003), color: lanyard, position: [0.06, d.torsoY + 0.12, chestZ(d.torsoY + 0.12, width) + 0.007] as Vec3, rotation: [0, 0, 0.22] as Vec3 }]),
     ]),
     shoulderL: bake([
       { geometry: geo.sphere(0.056, seg(14), seg(10)), color: suit },
@@ -238,7 +229,7 @@ export function avatarGeometry(worker: Person, offline: boolean, far = false): A
       ...(far ? [] : [
         { geometry: geo.sphere(0.022, 10, 8), color: skin, position: [-d.headR * 0.86, yC + 0.002, 0] as Vec3, scale: [0.45, 1, 0.7] as Vec3 },
         { geometry: geo.sphere(0.022, 10, 8), color: skin, position: [d.headR * 0.86, yC + 0.002, 0] as Vec3, scale: [0.45, 1, 0.7] as Vec3 },
-        ...(human ? [{ geometry: geo.sphere(0.014, 10, 8), color: skin, position: [0, yC - 0.012, faceZ + 0.008] as Vec3, scale: [0.8, 1.15, 1.1] as Vec3 }] : []),
+        { geometry: geo.sphere(0.014, 10, 8), color: skin, position: [0, yC - 0.012, faceZ + 0.008] as Vec3, scale: [0.8, 1.15, 1.1] as Vec3 },
       ]),
       ...faceParts,
     ]),
@@ -273,17 +264,6 @@ export function avatarGeometry(worker: Person, offline: boolean, far = false): A
       { geometry: geo.sphere(0.04, 12, 8), color: "#f0f1f4", position: [-d.headR * 0.92, yC, zC], scale: [0.55, 1, 1] },
       { geometry: geo.sphere(0.04, 12, 8), color: "#f0f1f4", position: [d.headR * 0.92, yC, zC], scale: [0.55, 1, 1] },
       { geometry: geo.box(0.009, 0.009, 0.13), color: "#f0f1f4", position: [-d.headR * 0.8, yC - 0.052, faceZ - 0.05], rotation: [0.34, 0.3, 0] },
-    ]),
-    // A person wears nothing lit.
-    glow: human ? new THREE.BufferGeometry() : bake([
-      // The classification, as a badge worn on the chest.
-      { geometry: geo.box(0.07, 0.095, 0.006), color: classification, gain: offline ? 0.5 : 1.35, position: [0.085, d.torsoY + 0.05, chestZ(d.torsoY + 0.05, width) + 0.009] },
-      // A lit core at the breastbone, in the V of the jacket.
-      { geometry: geo.sphere(0.03, seg(12), seg(8)), color: classification, gain: offline ? 0.4 : 1.7, position: [0, d.torsoY + 0.13, chestZ(d.torsoY + 0.13, width) + 0.004], scale: [1, 1, 0.4] },
-    ]),
-    // One lit band across the face where a person has eyes; it turns with the head.
-    visor: human ? new THREE.BufferGeometry() : bake([
-      { geometry: geo.box(0.118, 0.026, 0.03), color: classification, gain: offline ? 0.5 : 2.0, position: [0, eyeY, faceZ] },
     ]),
   };
   cache.set(key, built);

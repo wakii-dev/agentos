@@ -1,8 +1,10 @@
 /**
- * "Một ngày trong 60 giây" in a real browser (spec R-20, T-17): one click plays 08:00–18:00 in 60 s and
+ * "Một ngày trong 60 giây" in a real browser (spec R-20, T-17), opened from the header's "Thêm" menu (owner 2026-11-08:
+ * off the main screen): one click plays 08:00–18:00 in 60 s and
  * ends on the summary card, whose numbers are the counters' last; Stop or Esc halfway puts the office back
  * (mission, time, playback, camera); reduced motion never flies the camera and the counters step; Live counts
- * only what the platform gives (N/A without it).
+ * only what the platform gives (N/A without it). The intro under reduced motion: skipped, except in a
+ * presentation, which always plays it (one rule for the camera and the overlay).
  */
 import { copyFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -27,6 +29,16 @@ const office = (page: Page): Promise<Office> => page.evaluate(() => {
   return { missionId: s.missionId, tMs: s.tMs, playback: s.playback, autoPilot: s.autoPilot, preset: s.camera.preset, department: s.camera.department ?? null, workerId: s.camera.workerId ?? null, focused: s.focusedDepartment };
 });
 
+/** Opens a secondary feature from the header's "Thêm" menu (owner 2026-11-08: off the main screen); the menu closes. */
+async function openFromMore(page: Page, id: string): Promise<void> {
+  const menu = page.getByTestId("more-menu");
+  if (!(await menu.isVisible())) await page.getByTestId("more-button").click();
+  const item = page.getByTestId(`more-item-${id}`);
+  await expect(item).not.toHaveAttribute("aria-disabled", "true");
+  await item.click();
+  await expect(menu).toHaveCount(0);
+}
+
 const COUNTERS = ["tasks", "hours", "usd"] as const;
 const digits = (s: string) => Number(s.replace(/[^\d]/g, ""));
 const counterTexts = (page: Page) => Promise.all(COUNTERS.map((k) => page.getByTestId(`day-counter-${k}-value`).innerText()));
@@ -37,7 +49,10 @@ test("one click plays the day in 60 s; the counters only grow; the summary shows
   test.setTimeout(180_000);
   const errors = collectErrors(page);
   await enter(page, "/office", { display: "watch" });
-  await page.getByTestId("day-button").click();
+  // The proposal card on, so that it can be seen to step aside.
+  await openFromMore(page, "watch");
+  await expect(page.getByTestId("watch-card")).toBeVisible({ timeout: 15_000 });
+  await openFromMore(page, "day");
   const overlay = page.getByTestId("day-overlay");
   await expect(overlay).toBeVisible();
   await expect(page.getByTestId("day-intro")).toBeVisible();
@@ -89,7 +104,7 @@ test("stopping halfway, by Esc or the Stop button, puts the office back as it wa
   expect(before).toMatchObject({ missionId: "m_hr", tMs: 200_000, playback: "paused", focused: "legal" });
 
   for (const how of ["escape", "button"] as const) {
-    await page.getByTestId("day-button").click();
+    await openFromMore(page, "day");
     const overlay = page.getByTestId("day-overlay");
     await expect(overlay).toHaveAttribute("data-kind", "moment", { timeout: 20_000 });
     // The replay really drives the office: another mission, the camera on the moment.
@@ -106,7 +121,7 @@ test("reduced motion: the camera does not fly, and the counters step once per pa
   test.setTimeout(120_000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await enter(page, "/office", { display: "watch" });
-  await page.getByTestId("day-button").click();
+  await openFromMore(page, "day");
   const overlay = page.getByTestId("day-overlay");
   await expect(overlay).toHaveAttribute("data-reduced", "true");
   // The one cut to the overview happens as the replay mounts; nothing may move the camera after it.
@@ -131,11 +146,43 @@ test("reduced motion: the camera does not fly, and the counters step once per pa
   await expect(overlay).toHaveCount(0);
 });
 
+test("reduced motion skips the intro, but a presentation always plays it, camera and overlay alike", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await enter(page, "/office");
+  const overlay = page.getByTestId("intro-overlay");
+  const intro = () => page.evaluate(() => window.__livingEnterpriseStore!.getState().intro);
+
+  // Outside a presentation a replay goes straight to the office: no camera path, no letterbox.
+  await page.evaluate(() => window.__livingEnterpriseStore!.getState().setIntro("pending"));
+  await expect.poll(intro, { timeout: 10_000 }).toBe("done");
+  await expect(overlay).toHaveAttribute("data-reduced", "true");
+  await expect(page.getByTestId("intro-caption")).toHaveCount(0);
+  await expect(page.getByTestId("intro-title-card")).toBeHidden({ timeout: 10_000 });
+
+  // The presentation opens on the intro and plays it whole: the camera path runs (the scene keeps it
+  // "playing" past the first frames) and the overlay shows its captions.
+  await page.getByRole("button", { name: /Trình chiếu|Present/ }).first().click();
+  await expect(page.getByTestId("presentation-mode")).toBeVisible();
+  await expect.poll(intro, { timeout: 15_000 }).toBe("playing");
+  await expect(overlay).toHaveAttribute("data-reduced", "false");
+  await expect(page.getByTestId("intro-caption")).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(3_000);
+  expect(await intro(), "the intro stopped under reduced motion during the presentation").toBe("playing");
+  await capture(page, "day-5-presentation-intro");
+
+  // Leaving the show mid-intro gives the viewer's preference back: the intro ends there.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("presentation-mode")).toBeHidden();
+  await expect.poll(intro, { timeout: 10_000 }).toBe("done");
+  await expect(overlay).toHaveAttribute("data-reduced", "true");
+});
+
 test("Live without the platform: every counter is N/A, never a scripted number", async ({ page }) => {
   test.setTimeout(90_000);
   await enter(page, "/office", { display: "watch" });
   await switchToLiveMode(page);
-  await page.getByTestId("day-button").click();
+  await openFromMore(page, "day");
   await expect(page.getByTestId("day-overlay")).toBeVisible();
   await expect(page.getByTestId("day-intro")).toContainText(/Hôm nay|Today/);
   for (const k of COUNTERS) await expect(page.getByTestId(`day-counter-${k}-value`)).toHaveText("N/A");

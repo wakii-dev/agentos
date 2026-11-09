@@ -4,7 +4,7 @@ import type { AvatarLook, WorkerState } from "@/domain/types";
 import { DIMS, aimPose, animateRig, armPoses, initialRigState, joints, pelvisY, poseLegs, type LegRefs, type RigRefs } from "./avatarRig";
 import type { WorkerPose } from "./encounters";
 
-const NO_REFS: RigRefs = { body: null, head: null, typingL: null, typingR: null, shoulderL: null, shoulderR: null, arms: null, legs: null, tablet: null, headset: null, badge: null, pulse: null };
+const NO_REFS: RigRefs = { body: null, head: null, typingL: null, typingR: null, shoulderL: null, shoulderR: null, arms: null, legs: null, tablet: null, headset: null, badge: null };
 const posed = (over: Partial<WorkerPose>): WorkerPose => ({ x: 0, z: 0, yaw: 0, stand: 0, stride: null, activity: "desk", look: null, carrying: false, speech: null, callPartner: null, ...over });
 
 /** Builds the real right-arm hierarchy, poses it and returns the seat-local position of the hand. */

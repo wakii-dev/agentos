@@ -212,7 +212,8 @@ export function pulseFrameOf(feed: WorkFeed, roster: readonly Actor[], groups: r
 export function departmentGroups(roster: readonly Actor[]): PulseGroup[] {
   const by = new Map<DepartmentId, Actor[]>();
   for (const a of roster) {
-    if (a.department === undefined) continue;
+    // A Live worker of no known department is in no department's pulse (it still counts for the company).
+    if (a.department === undefined || a.department === null) continue;
     const list = by.get(a.department);
     if (list) list.push(a);
     else by.set(a.department, [a]);

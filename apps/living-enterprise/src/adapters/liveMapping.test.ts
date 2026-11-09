@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DEPARTMENT_BY_ID } from "@/demo/departments";
+import { reportedStat } from "@/domain/types";
 import {
   DESKS_PER_ZONE, DESK_SPACING_M, RunResolver, TRANSIENT_STATES, hashId, isValueSummary, isWorkerPage, lookFor,
-  mapDepartment, mapKind, mapSummary, mapWorker, mapWorkers, normalise, runGroupIndex, stateForEvent, workflowIndex, workstationFor,
+  mapDepartment, mapKind, UNMAPPED_SEAT_ZONE, mapSummary, mapWorker, mapWorkers, normalise, runGroupIndex, stateForEvent, workflowIndex, workstationFor,
   type PortalWorker,
 } from "./liveMapping";
 
@@ -40,27 +41,25 @@ describe("mapDepartment (org-unit keyword heuristic)", () => {
     ["Pháp chế", "legal"], ["Legal", "legal"], ["Tuân thủ", "legal"],
     ["Vận hành CNTT", "it_ops"], ["IT Operations", "it_ops"], ["Công nghệ", "it_ops"],
     ["Vận hành kinh doanh", "business_ops"], ["Operations", "business_ops"], ["CSKH", "business_ops"],
-    ["Ban Giám đốc", "executive"], ["", "executive"],
+    ["Ban Giám đốc", null], ["", null], ["Đội dự án X", null],
   ])("%s → %s", (name, dept) => {
     expect(mapDepartment(ou(name))).toBe(dept);
   });
-  it("falls back to the ancestor path and slug; null → executive", () => {
+  it("falls back to the ancestor path and slug; no org unit, or one that matches none, is null (never a guess)", () => {
     expect(mapDepartment(ou("Đội A", ["FPT Retail", "Khối Tài chính"]))).toBe("finance");
     expect(mapDepartment(ou("Đội B", [], "marketing-north"))).toBe("business_ops");
-    expect(mapDepartment(null)).toBe("executive");
+    expect(mapDepartment(null)).toBeNull();
   });
   it("'it' is matched as a word, not inside 'marketing'", () => {
     expect(mapDepartment(ou("Digital Marketing"))).toBe("business_ops");
   });
 });
 
-describe("mapKind (name heuristic — documented limitation)", () => {
-  it("AI hints in the job role or workflow names ⇒ ai, else automation", () => {
-    expect(mapKind(portalWorker())).toBe("ai");
-    expect(mapKind(portalWorker({ job_role: { id: "r", name: "Đồng bộ dữ liệu" }, workflows: [{ id: "w", name: "Báo cáo tuần" }] }))).toBe("ai");
-    expect(mapKind(portalWorker({ job_role: { id: "r", name: "Đồng bộ dữ liệu" }, workflows: [{ id: "w", name: "Sync ERP nightly" }] }))).toBe("automation");
-    expect(mapKind(portalWorker({ job_role: { id: "r", name: "AI Reviewer" }, workflows: [] }))).toBe("ai");
-    expect(mapKind(portalWorker({ job_role: null, workflows: [] }))).toBe("automation");
+describe("mapKind (the roster does not say)", () => {
+  it("is unknown whatever the names say: no AI or automation claim is made from a name", () => {
+    expect(mapKind(portalWorker())).toBe("unknown");
+    expect(mapKind(portalWorker({ job_role: { id: "r", name: "AI Reviewer" }, workflows: [] }))).toBe("unknown");
+    expect(mapKind(portalWorker({ job_role: { id: "r", name: "Đồng bộ dữ liệu" }, workflows: [{ id: "w", name: "Sync ERP nightly" }] }))).toBe("unknown");
   });
 });
 
@@ -105,7 +104,7 @@ describe("mapWorker / mapWorkers", () => {
     expect(w.id).toBe("wk_01HZX");
     expect(w.name).toBe("Thanh Hà");
     expect(w.role).toEqual({ vi: "Phân tích tài chính", en: "Phân tích tài chính" });
-    expect(w.kind).toBe("ai");
+    expect(w.kind).toBe("unknown");
     expect(w.department).toBe("finance");
     expect(w.delegationLevel).toBe(2);
     expect(w.baseState).toBe("IDLE");
@@ -114,6 +113,9 @@ describe("mapWorker / mapWorkers", () => {
     expect(w.capabilities).toEqual([]);
     expect(w.skillTypes).toEqual([]);
     expect(w.stats.provenance).toBe("measured");
+    // Only runs (with their ok rate) and workflows are reported; every other number renders N/A.
+    expect(w.stats.reported).toEqual(["tasks", "workflows"]);
+    for (const g of ["duration", "hoursSaved", "interventions", "approvals", "handoffs", "tokens", "cost", "value"] as const) expect(reportedStat(w.stats, g), g).toBe(false);
     expect(w.stats.period).toEqual(PERIOD);
     expect(w.stats.tasksCompleted).toBe(38);
     expect(w.stats.tasksFailed).toBe(2);
@@ -126,11 +128,20 @@ describe("mapWorker / mapWorkers", () => {
     expect(w.workstation).toEqual(workstationFor("finance", 0));
   });
 
-  it("never fabricates counters: ok_rate null or usage null ⇒ 0/0 (UI shows N/A)", () => {
+  it("never fabricates counters: ok_rate null or usage null ⇒ tasks not reported (UI shows N/A); zero runs is a fact", () => {
     const a = mapWorker(portalWorker({ usage: { runs_30d: 12, ok_rate: null, last_run_at: null } }), 0, PERIOD);
     expect([a.stats.tasksCompleted, a.stats.tasksFailed]).toEqual([0, 0]);
+    expect(reportedStat(a.stats, "tasks")).toBe(false);
     const b = mapWorker(portalWorker({ usage: null }), 0, PERIOD);
-    expect([b.stats.tasksCompleted, b.stats.tasksFailed]).toEqual([0, 0]);
+    expect(reportedStat(b.stats, "tasks")).toBe(false);
+    const c = mapWorker(portalWorker({ usage: { runs_30d: 0, ok_rate: null, last_run_at: null } }), 0, PERIOD);
+    expect(reportedStat(c.stats, "tasks")).toBe(true);
+  });
+
+  it("an org unit that maps to no department: department null, the desk in the unmapped seat zone", () => {
+    const w = mapWorker(portalWorker({ org_unit: { id: "ou", slug: "x", name: "Đội dự án X", path: [] } }), 0, PERIOD);
+    expect(w.department).toBeNull();
+    expect(w.workstation).toEqual(workstationFor(UNMAPPED_SEAT_ZONE, 0));
   });
 
   it("archived / inactive workers are OFFLINE; a missing job role gets the generic bilingual role", () => {
@@ -245,6 +256,11 @@ describe("runGroupIndex (Round 3 feed: a run's department through its workflow)"
 
   it("workers of different departments ⇒ department not known (null), never a guess", () => {
     expect(runGroupIndex(workers, index).get("wf_mixed")).toEqual({ workerIds: ["A", "C"], groupId: null });
+  });
+
+  it("one of the workflow's workers of no known department ⇒ null, not the other's department", () => {
+    const withUnknown = [...workers, { id: "U", department: null }];
+    expect(runGroupIndex(withUnknown, new Map([["wf_u", ["A", "U"]]])).get("wf_u")).toEqual({ workerIds: ["A", "U"], groupId: null });
   });
 
   it("a worker not in the roster gives no department; a workflow nobody owns is absent", () => {

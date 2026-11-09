@@ -16,6 +16,7 @@ import { displayName, findPerson, isHuman } from "./people";
 export const CARD_MSG = defineMessages({
   ai: { vi: "Nhân viên số AI", en: "AI digital worker" },
   automation: { vi: "Nhân viên số tự động hoá", en: "Automation digital worker" },
+  unknown: { vi: "Nhân viên số", en: "Digital worker" },
   human: { vi: "Nhân viên", en: "Staff" },
   lead: { vi: "Trưởng nhóm", en: "Team lead" },
   step: { vi: "Đang làm", en: "Working on" },
@@ -27,7 +28,7 @@ export const CARD_MSG = defineMessages({
   open: { vi: "Bấm để xem hồ sơ", en: "Click for the profile" },
 });
 
-export type CardKind = "ai" | "automation" | "human";
+export type CardKind = "ai" | "automation" | "human" | "unknown";
 
 export interface CardLine { label: string; value: string }
 

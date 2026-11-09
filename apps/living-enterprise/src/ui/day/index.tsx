@@ -4,8 +4,8 @@
  * 60 s; Stop or Esc puts the office back as it was (mission, playback, camera). Demo replays the scripted day;
  * Live replays today from the platform's runs, N/A where the platform has no number.
  *
- * Mounted by Stage R3-0: `DayButton` in ui/shell/Header.tsx (beside the display menu, it owns its divider),
- * `DayOverlay` in App.tsx. State: `store.day` through dayControl.ts (startDay / stopDay); the schedule and
+ * Mounted: `DayOverlay` in App.tsx. Owner 2026-11-08 (fewer features on the main screen): the day starts from the
+ * header's "Thêm" menu (ui/shell/moreFeatures.ts → dayControl); `DayButton` is kept for a header that wants it back. State: `store.day` through dayControl.ts (startDay / stopDay); the schedule and
  * every number: engine/dayReplay.ts.
  */
 import { useEffect } from "react";
@@ -22,7 +22,7 @@ import { DAY_MSG as MSG } from "./messages";
 import { useDayDriver } from "./useDayDriver";
 import type { DaySchedule } from "@/engine/dayReplay";
 
-const BLOCKED = { presenting: MSG.busyPresenting, commission: MSG.busyCommission, intro: MSG.buttonLabel } as const;
+const BLOCKED = { presenting: MSG.busyPresenting, commission: MSG.busyCommission, intro: MSG.busyIntro } as const;
 
 export function DayButton() {
   useLocale();

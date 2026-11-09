@@ -13,7 +13,7 @@ import { DEMO_HUMANS } from "@/demo/humans";
 import { onlineWorkersOf } from "@/demo/backlog";
 import { EMPTY_LIVE_FEED } from "./feed";
 import { useStore } from "./store";
-import { demoWatchContext, liveWatchContext, watchOf, type WatchContext } from "./watch";
+import { demoWatchContext, liveWatchContext, watchContextOf, watchOf, type WatchContext } from "./watch";
 
 const actors: Actor[] = [...DEMO_WORKERS, ...DEMO_HUMANS];
 const feedAt = (missionId: string, tMs: number): WorkFeed => demoFeedAt(projectMission(DEMO_MISSION_BY_ID[missionId], actors, tMs, { ambient: true }));
@@ -132,6 +132,26 @@ describe("watchOf, Live", () => {
   it("no ok run on the roster ⇒ capacity per worker N/A, not 0 tasks an hour", () => {
     const idle = finWorkers.map((w) => ({ ...w, stats: { ...w.stats, tasksCompleted: 0 } }));
     expect(liveWatchContext(liveFeed(null), idle).sla.inputs.finance?.c0).toBeNull();
+  });
+});
+
+describe("watchContextOf: the one SLA context (the card and Ask's sla-risk read it)", () => {
+  it("Demo: the script's context, built once per roster", () => {
+    const feed = feedAt("m_today", 0);
+    const a = watchContextOf(feed, DEMO_WORKERS);
+    expect(a).toEqual(demoWatchContext(DEMO_WORKERS));
+    expect(watchContextOf(feed, DEMO_WORKERS)).toBe(a);
+    const fewer = DEMO_WORKERS.slice(1);
+    expect(watchContextOf(feed, fewer)).not.toBe(a);
+    expect(watchContextOf(feed, fewer)).toEqual(demoWatchContext(fewer));
+  });
+
+  it("Live: the roster and the assumption table, never the script", () => {
+    const set = table({ slaTarget: { finance: "17:30" }, teamCostUsdPerMonth: { finance: 1_200 } });
+    const feed = liveFeed(set);
+    const ctx = watchContextOf(feed, finWorkers);
+    expect(ctx).toEqual(liveWatchContext(feed, finWorkers));
+    expect(ctx).toMatchObject({ sla: { mode: "live" }, scriptedTargets: {}, units: {} });
   });
 });
 

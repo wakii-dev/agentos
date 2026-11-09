@@ -7,7 +7,7 @@
  * the platform. The app-level DEMO badge covers them like every other simulated number.
  */
 import type { Message } from "@/i18n";
-import type { AvatarLook, DepartmentId, Worker } from "@/domain/types";
+import type { AvatarLook, DemoWorker, DepartmentId } from "@/domain/types";
 import { LLM_SKILL_TYPES } from "./platformSnapshot";
 
 /** The platform's skill-type registry, by id (services/runtime/skill_types/__init__.py + dataset_*). */
@@ -53,7 +53,7 @@ function lookOf(id: string, ai: boolean): AvatarLook {
 }
 
 /** One role → a worker without a desk; the layout seats it (src/demo/workers.ts). Fail-loud on an unknown skill type. */
-export function castRole(r: RoleSpec): Omit<Worker, "workstation"> {
+export function castRole(r: RoleSpec): Omit<DemoWorker, "workstation"> {
   for (const s of r.skillTypes) if (!PLATFORM_SKILL_TYPES.includes(s)) throw new Error(`roster: "${r.name}" uses "${s}", which the platform does not register`);
   if (r.delegationLevel >= 3 && !r.skillTypes.includes("approval")) throw new Error(`roster: "${r.name}" is L${r.delegationLevel} and needs an approval step`);
   const ai = r.skillTypes.some((s) => LLM_SKILL_TYPES.includes(s));

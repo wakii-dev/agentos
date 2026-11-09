@@ -15,6 +15,10 @@
  * "Thử nếu như" opens the What-If prefilled: n1 = n0 + extra workers, capacity × 1, a budget equal to the
  * forecast monthly cost of that team (forecastTeam's C_1, k per worker; k unknown ⇒ budget 0 and the What-If
  * shows the cost as N/A).
+ *
+ * This file is the one owner of the SLA context (targets, per-department inputs, units): `watchContextOf` is
+ * what the proposal card and Ask's "sla-risk" answer (engine/ask/answerValue.ts) both read, so the two can
+ * never tell the executive different things about the same deadline.
  */
 import type { AssumptionSet, DepartmentId, Provenance, WhatIfChange, WorkFeed, Worker } from "@/domain/types";
 import type { Message } from "@/i18n";
@@ -69,7 +73,7 @@ export interface WatchResult {
 const groupsOf = (workers: readonly Worker[]) => {
   const by = new Map<DepartmentId, Worker[]>();
   for (const w of workers) {
-    if (w.baseState === "OFFLINE") continue;
+    if (w.baseState === "OFFLINE" || w.department === null) continue;
     by.set(w.department, [...(by.get(w.department) ?? []), w]);
   }
   return by;
@@ -113,6 +117,18 @@ export function liveWatchContext(feed: Pick<WorkFeed, "assumptions">, workers: r
     costPerWorker[g] = team === undefined ? null : costPerWorkerPerMonthUsd(team, DAYS_PER_MONTH, ws.length);
   }
   return { sla: { mode: "live", inputs }, scriptedTargets: {}, units: {}, costPerWorker };
+}
+
+let demoMemo: { workers: readonly Worker[]; ctx: WatchContext } | null = null;
+
+/**
+ * The SLA context for the feed's mode: Demo from the script (memoised on the roster, it only changes with
+ * it), Live from the roster and the assumption table. Every reader of an SLA deadline goes through here.
+ */
+export function watchContextOf(feed: Pick<WorkFeed, "mode" | "assumptions">, workers: readonly Worker[]): WatchContext {
+  if (feed.mode === "live") return liveWatchContext(feed, workers);
+  if (demoMemo?.workers !== workers) demoMemo = { workers, ctx: demoWatchContext(workers) };
+  return demoMemo.ctx;
 }
 
 function kindOf(e: SlaEvidence): ProposalKind {

@@ -47,11 +47,18 @@ export const SKY_MAT = new THREE.ShaderMaterial({
     void main(){
       vec3 d = normalize(vPos);
       float h = d.y;
-      // Peach at the horizon, through rose, to violet overhead: warm tropical dusk.
-      vec3 c = mix(horizon, mid, smoothstep(0.0, 0.2, h));
-      c = mix(c, top, smoothstep(0.2, 0.75, h));
+      // Warm tropical dusk. look-2: at dusk the band the windows show (the first few degrees over the horizon) is the glow's
+      // own orange, bright at the horizon and deepening to a dark red-orange above it, then violet higher up: a rich sunset
+      // gradient, not one flat salmon or mauve wash (owner's bar, tmp/le-hero-r3/01: about (200,97,61) at the horizon,
+      // (124,57,47) above it). The band is dusk's own (glowK 1); by day (glowK 0.35 at noon) the horizon is the look's own.
+      float dusk = smoothstep(0.5, 1.0, glowK);
+      vec3 ember = mix(horizon, glow * vec3(0.62, 0.3, 0.2), dusk);
+      vec3 rose = mix(horizon, glow * vec3(0.36, 0.13, 0.11), dusk);
+      vec3 c = mix(ember, rose, smoothstep(0.0, 0.035, h));
+      c = mix(c, mid, smoothstep(mix(0.05, 0.06, dusk), mix(0.25, 0.22, dusk), h));
+      c = mix(c, top, smoothstep(0.3, 0.8, h));
       float toSun = smoothstep(0.2, 1.0, -d.z * 0.5 + 0.5);
-      c += glowK * glow * (exp(-pow(h * 11.0, 2.0)) * 0.22 + exp(-pow((h - 0.02) * 16.0, 2.0)) * toSun * 0.4);
+      c += glowK * glow * (exp(-pow(h * 11.0, 2.0)) * mix(0.22, 0.04, dusk) + exp(-pow((h - 0.01) * 14.0, 2.0)) * toSun * mix(0.4, 0.08, dusk));
       // Streaky clouds, lit from below by the sunset and fading to violet higher up.
       if (h > -0.02) {
         vec2 uv = d.xz / (h + 0.22) * vec2(1.2, 2.6);

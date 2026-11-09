@@ -31,7 +31,9 @@ export function NavRail() {
   useLocale();
   const setPanelOpen = useStore((s) => s.setPanelOpen);
   return (
-    <nav aria-label={t(MSG.nav)} data-testid="nav-rail" className="glass pointer-events-auto rounded-2xl p-1">
+    // Solid, not glass (final-fix review: the office's people showed through the rail, translucent and cluttered). An opaque
+    // card reads as chrome over the stage; the shots keep every subject's head right of it (cameraShots.stageLens safe area).
+    <nav aria-label={t(MSG.nav)} data-testid="nav-rail" className="pointer-events-auto rounded-2xl border border-line bg-card-solid p-1 shadow-[var(--shadow-card)]">
       <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
         {VIEWS.map((view) => {
           const Icon = ICON[view];

@@ -1,5 +1,5 @@
 /**
- * A person's tag, emblem and card are drawn only where their figure is (Stage 6B round 2): on a floor
+ * A person's tag, bubble, progress bar and card are drawn only where their figure is (Stage 6B round 2): on a floor
  * the building draws in full, and on a cut floor only behind the section line. The floor in view is
  * the building's own rule (floorView.ts), so the default orbit view (walk store `viewFloor` null,
  * the preset's floor 2) must hide the people of floors 0 and 1 under its slab.

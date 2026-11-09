@@ -1,28 +1,33 @@
 /**
- * One person on the floor, on the licensed rig (humanRig.ts). The procedural avatar stays as what
- * shows while the model loads, as the fallback if it cannot load at all (the office never empties
- * because a file is missing, and a failure is reported on the console, not hidden), and as the
- * figure on software renderers, which cannot afford the rig.
+ * One person on the floor, on the licensed rig (humanRig.ts): a colleague in their own clothes, a
+ * digital worker (AI or automation) in the DW uniform with its status LEDs, staff badge and shoulder
+ * icon, and its character (cue and reactions, figureProfile.ts). An automation worker is the same
+ * figure; it only never leaves its chair (automation/station.ts). The procedural avatar stays as what shows while the model loads, as the
+ * fallback if it cannot load at all (the office never empties because a file is missing, and a failure
+ * is reported on the console, not hidden), and as the figure on software renderers, which cannot afford the rig.
  */
-import { Component, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { selectWorkerState, useStore } from "@/engine/store";
 import { personFloor } from "./liveAnchor";
 import { poseNow } from "./encounters";
-import { buildFigure, driveFigure, FIGURE_URL } from "./humanRig";
+import { figurePending } from "./figureGate";
+import { buildFigure, disposeFigure, driveFigure, FIGURE_URL } from "./humanRig";
 import { isHuman, type Person } from "./people";
 import { usePartnerOf, useWorkerState } from "./useSceneState";
 import { localYawTo, workerAnchor } from "./anchors";
 import { footShadowMaterial, WorkerAvatar } from "./WorkerAvatar";
 import { geo } from "./sceneMaterials";
-import { figureHandlers } from "./figurePointer";
+import { useFigureHandlers } from "./figurePointer";
 import { followFocus } from "./followFocus";
 import { inStream } from "./streams";
 import { freezeSkeleton, hideWhenCulled, inView } from "./viewCull";
-import { staysAtStation } from "./automation/station";
-import { StationSeat } from "./automation/StationSeat";
+import { badgeOf } from "./figureShaderBadge";
+import { cameraPixel, tickLeds } from "./figureShaderLed";
+import { bidReaction, cueNow, isProminent, towardsYaw } from "./figureProfileCue";
+import { roleOf, staffNoOf } from "./figureProfileRole";
 
 class FigureBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -32,6 +37,13 @@ class FigureBoundary extends Component<{ fallback: ReactNode; children: ReactNod
 }
 
 const FAR_M = 24;
+/**
+ * Hair, ears and glasses are drawn near by only: from this size on screen (metres per drawn pixel; a head about 28
+ * px tall) and back off past HAIR_OFF_M_PER_PX, so it never flips on the edge. Beyond, the hair is painted on the
+ * scalp (figureShader.ts) and a person is one draw call.
+ */
+const HAIR_ON_M_PER_PX = 0.0086;
+const HAIR_OFF_M_PER_PX = 0.0102;
 /** A figure is kept animated while any part of this sphere around it is on screen: a person, their shadow, a raised arm. */
 const CULL_RADIUS_M = 2.4;
 
@@ -77,31 +89,38 @@ function RiggedFigure({ person, lite, drive }: { person: Person; lite: boolean; 
   const gltf = useGLTF(FIGURE_URL, false, false);
   const state = useWorkerState(person.id);
   const offline = state === "OFFLINE";
+  const mode = useStore((s) => s.mode);
+  const missions = useStore((s) => s.missions);
+  const roster = useStore((s) => s.workers);
+  // A digital worker's badge and shoulder icon, from the data only (figureProfileRole.ts): nothing in Live Mode.
+  const badge = useMemo(() => (isHuman(person) ? null : badgeOf(roleOf(person, { mode, missions, workers: roster }), staffNoOf(person, { mode, missions, workers: roster }))), [person, mode, missions, roster]);
   const figure = useMemo(() => {
-    const f = buildFigure(gltf.scene, gltf.animations, person, offline);
+    const f = buildFigure(gltf.scene, gltf.animations, person, offline, badge);
     hideWhenCulled(f.root, () => f.frozen);
     freezeSkeleton(f.body.skeleton, () => f.frozen);
     return f;
-  }, [gltf, person, offline]);
+  }, [gltf, person, offline, badge]);
   // Started here, not when built: StrictMode runs this cleanup once, and a stopped action stays stopped.
   useEffect(() => {
     for (const a of Object.values(figure.actions)) a.play();
-    return () => { figure.mixer.stopAllAction(); figure.material.dispose(); };
+    return () => disposeFigure(figure);
   }, [figure]);
   const mover = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
   const partnerId = usePartnerOf(person.id);
-  const people = useStore((s) => s.workers);
   const humans = useStore((s) => s.humans);
   const partnerYaw = useRef<number | null>(null);
   useEffect(() => {
-    const p = partnerId ? [...people, ...humans].find((x) => x.id === partnerId) : undefined;
+    const p = partnerId ? [...roster, ...humans].find((x) => x.id === partnerId) : undefined;
     partnerYaw.current = p ? localYawTo(person, workerAnchor(p).head) : null;
-  }, [partnerId, people, humans, person]);
+  }, [partnerId, roster, humans, person]);
   const human = isHuman(person);
+  const aim = useRef<{ id: string | null; yaw: number | null }>({ id: null, yaw: null });
 
-  useFrame(({ clock, camera }, dt) => {
+  useFrame(({ clock, camera, size, viewport }, dt) => {
     const s = useStore.getState();
+    const px = cameraPixel(camera, size.height * viewport.dpr);
+    tickLeds({ seconds: clock.elapsedTime, reducedMotion: s.reducedMotion, icons: s.display.emblems, ...px });
     const pose = poseNow(s, person.id);
     // Position and facing are pure functions of (mission, tMs): applied directly, never eased.
     const r = person.workstation.rotationY;
@@ -127,8 +146,14 @@ function RiggedFigure({ person, lite, drive }: { person: Person; lite: boolean; 
     const dist = camera.position.distanceTo(_world);
     const cutoff = reportDistance(clock.elapsedTime, dist, drive?.near ?? NEAR_COUNT);
     const story = s.selectedWorkerId === person.id || s.hoveredWorkerId === person.id || followFocus.id === person.id || inStream(s, person.id) || selectWorkerState(s, person.id) === "FAILED";
-    // Near or in the story: every frame. Beyond the nearest few: held between updates. Far: no posture or arm work either.
-    const near = returning || story || dist <= cutoff;
+    // A digital worker's character (figureProfile.ts): its cue, and one of the three slots for an arm gesture.
+    const cue = cueNow(s, person);
+    const granted = bidReaction(clock.elapsedTime, isProminent(cue) && !s.reducedMotion && dist <= FAR_M ? { id: person.id, relevant: story, dist } : null);
+    // Up and about (walking, getting up or sitting down, standing somewhere: an encounter or office life) is motion the eye
+    // follows: driven in full every frame at any distance, in every tier including Smooth, never held between updates.
+    const moving = pose !== null && (pose.activity !== "desk" || pose.stand > 0);
+    // Near, in the story, reacting or moving: every frame. Beyond the nearest few: held between updates. Far: no posture or arm work either.
+    const near = returning || story || granted || moving || (figure.character.kind !== null && dist <= FAR_M) || dist <= cutoff;
     driveFigure(figure, {
       pose,
       state: selectWorkerState(s, person.id),
@@ -140,11 +165,16 @@ function RiggedFigure({ person, lite, drive }: { person: Person; lite: boolean; 
       viewer: camera.position,
       far: !near && dist > FAR_M,
       hold: near ? 1 : drive?.hold ?? (lite ? HOLD_FRAMES_LITE : HOLD_FRAMES),
+      cue,
+      granted,
+      towardsYaw: towardsYaw(s, person, cue.towards, aim.current),
     });
+    const mPerPx = px.pxPerDepth * dist + px.pxFlat;
+    figure.hair.visible = figure.hair.visible ? mPerPx <= HAIR_OFF_M_PER_PX : mPerPx <= HAIR_ON_M_PER_PX;
   });
 
   // Click: go to the person and open their profile. Hover: their LED card. Right-click / long press: the figure menu.
-  const handlers = useMemo(() => figureHandlers(person.id), [person.id]);
+  const handlers = useFigureHandlers(person.id);
 
   return (
     <group ref={mover} name={`worker-${person.id}`} userData={{ floor: personFloor(person).floor }}>
@@ -163,17 +193,24 @@ function RiggedFigure({ person, lite, drive }: { person: Person; lite: boolean; 
  */
 export function PersonFigure({ person, simple, lite = false, shadows = true, drive }: { person: Person; simple: boolean; lite?: boolean; shadows?: boolean; drive?: FigureDrive }) {
   const model = useModelState();
-  // An automation worker is a station at its desk, never a person (KINDS): AutomationStations draws it.
-  if (!isHuman(person) && staysAtStation(person)) return <StationSeat worker={person} />;
   const fallback = <WorkerAvatar worker={person} shadows={shadows} />;
-  if (simple || model !== "ok") return fallback;
+  if (simple || model === "missing") return fallback;
+  // Standing in while the model is probed or loaded: counted, so the intro's warm-up waits for the rigged figure (figureGate.ts).
+  const waiting = <Waiting>{fallback}</Waiting>;
+  if (model !== "ok") return waiting;
   return (
     <FigureBoundary fallback={fallback}>
-      <Suspense fallback={fallback}>
+      <Suspense fallback={waiting}>
         <RiggedFigure person={person} lite={lite} drive={drive} />
       </Suspense>
     </FigureBoundary>
   );
+}
+
+/** A stand-in counted as waiting for its rigged figure while it is mounted. */
+function Waiting({ children }: { children: ReactNode }) {
+  useLayoutEffect(() => { figurePending(1); return () => figurePending(-1); }, []);
+  return children;
 }
 
 type ModelState = "unknown" | "ok" | "missing";
@@ -187,6 +224,11 @@ let modelProbe: Promise<ModelState> | null = null;
  * so an HTML answer counts as missing. Missing ⇒ one warning, and everyone keeps the procedural figure.
  */
 function probeModel(): Promise<ModelState> {
+  // Counted as loading (three's default loading manager, which drei's useProgress reads): the intro's warm-up waits for it
+  // and for the model load it leads to, so the people's rigged figures arrive before the tour moves, never mid-tour
+  // (final-look: with the people built after the first frame, the probe was still out when the scene looked settled).
+  const tracked = typeof window !== "undefined" && !modelProbe;
+  if (tracked) THREE.DefaultLoadingManager.itemStart(`${FIGURE_URL}#probe`);
   modelProbe ??= fetch(FIGURE_URL, { method: "HEAD" })
     .then((r) => r.ok && !(r.headers.get("content-type") ?? "").includes("text/html"))
     .catch(() => false)
@@ -194,7 +236,8 @@ function probeModel(): Promise<ModelState> {
       if (!ok) console.warn(`PersonFigure: the avatar model ${FIGURE_URL} is not available; every figure uses the procedural avatar.`);
       modelState = ok ? "ok" : "missing";
       return modelState;
-    });
+    })
+    .finally(() => { if (tracked) THREE.DefaultLoadingManager.itemEnd(`${FIGURE_URL}#probe`); });
   return modelProbe;
 }
 

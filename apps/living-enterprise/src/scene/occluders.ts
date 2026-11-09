@@ -6,6 +6,12 @@
  * (its vertices collapse in the vertex shader: no discard, no pattern); a transparent twin of the same
  * instanced mesh, drawn after the glass, shows only the instances in mid-fade, and only while one is.
  * Cosmetic and per-frame by design: the figures' own poses stay pure functions of time.
+ *
+ * Never a ghost (final-fix, owner: "ghosting rejected"): the review still saw see-through columns, held mid-fade. Two
+ * causes: the fade took about 0.8 s, so a still frame soon after a camera move caught a column half there; and the goal
+ * flipped every few frames while a sight line grazed a column (a person walking by, the tour moving), so it hovered in
+ * between. Now the fade is quick (FADE_PER_S: about 0.2 s, a dissolve, not a translucent object), and the goal holds
+ * (`stepAsideGoal`): once aside it stays aside HOLD_ASIDE_S, and comes back only after CLEAR_FOR_S clear in a row.
  */
 import { useEffect, useRef, type RefObject } from "react";
 import * as THREE from "three";
@@ -34,6 +40,28 @@ const SOLID = 0.995;
 const GONE = 0.005;
 /** Drawn after the glass (finishes.ts RENDER_ORDER: glass 1, halo 3): a fading column is nearer than the curtain wall. */
 const GHOST_RENDER_ORDER = 4;
+/** The fade's rate (1/s, exponential): solid to gone in about 0.2 s. */
+export const FADE_PER_S = 25;
+/** Once stepped aside, an occluder stays aside at least this long (s)… */
+export const HOLD_ASIDE_S = 1.5;
+/** …and comes back only once it has been clear of the view this long in a row (s). */
+export const CLEAR_FOR_S = 0.6;
+
+/** One occluder's goal over time: aside since when, clear since when (s, the frame clock). */
+export interface AsideState { goal: number; asideAt: number; clearSince: number | null }
+
+/** The next goal (1 solid, STEPPED_ASIDE) for an occluder that `occluding` now, at `t` s. Pure; mutates `st`. */
+export function stepAsideGoal(st: AsideState, occluding: boolean, t: number): number {
+  if (occluding) {
+    if (st.goal !== STEPPED_ASIDE) st.asideAt = t;
+    st.goal = STEPPED_ASIDE;
+    st.clearSince = null;
+    return st.goal;
+  }
+  st.clearSince ??= t;
+  if (st.goal === STEPPED_ASIDE && t - st.asideAt >= HOLD_ASIDE_S && t - st.clearSince >= CLEAR_FOR_S) st.goal = 1;
+  return st.goal;
+}
 
 export function occludes(o: Occluder, view: View): boolean {
   const dx = o.x - view.camera[0];
@@ -137,21 +165,29 @@ export function useOccluderFade(items: Occluder[], meshes: { ref: RefObject<THRE
   const controls = useThree((s) => s.controls) as unknown as { getTarget?: (v: THREE.Vector3) => THREE.Vector3 } | null;
   const level = useRef(items.map(() => 1));
   const goal = useRef(items.map(() => 1));
+  const aside = useRef<AsideState[]>(items.map(() => ({ goal: 1, asideAt: 0, clearSince: null })));
   const tick = useRef(0);
   const twins = useRef(new Map<THREE.InstancedMesh, THREE.InstancedMesh>());
-  useEffect(() => { level.current = items.map(() => 1); goal.current = items.map(() => 1); }, [items]);
+  useEffect(() => {
+    level.current = items.map(() => 1);
+    goal.current = items.map(() => 1);
+    aside.current = items.map(() => ({ goal: 1, asideAt: 0, clearSince: null }));
+  }, [items]);
   useEffect(() => {
     const map = twins.current;
     // Removed, not disposed: the twin shares its owner's instance buffers, which the renderer frees with the owner.
     return () => { for (const [mesh, twin] of map) mesh.remove(twin); map.clear(); };
   }, []);
-  useFrame(({ camera }, dt) => {
+  useFrame(({ camera, clock }, dt) => {
     const s = useStore.getState();
     if (tick.current++ % 5 === 0) {
       // Inside the storey is what matters (`floorY`: its walking surface): from the air, a column in view is just part of it.
       const inside = Math.abs(camera.position.x) < OFFICE.width / 2 && Math.abs(camera.position.z) < OFFICE.depth / 2 && camera.position.y > floorY && camera.position.y < floorY + OFFICE.wallHeight;
-      if (!inside) goal.current.fill(1);
-      else {
+      if (!inside) {
+        // From outside nothing is in the way: back at once, the hold is for a camera inside the storey.
+        goal.current.fill(1);
+        for (const a of aside.current) { a.goal = 1; a.clearSince = null; }
+      } else {
         const subjects: P2[] = [];
         if (s.intro === "done" && controls?.getTarget) { controls.getTarget(_target); subjects.push([_target.x, _target.z]); }
         // The pods are the story of the floor: nothing stands between the camera and their heads.
@@ -165,10 +201,10 @@ export function useOccluderFade(items: Occluder[], meshes: { ref: RefObject<THRE
         camera.getWorldDirection(_dir);
         const len = Math.hypot(_dir.x, _dir.z) || 1;
         const view: View = { camera: [camera.position.x, camera.position.z], forward: [_dir.x / len, _dir.z / len], subjects };
-        items.forEach((o, i) => { goal.current[i] = occludes(o, view) ? STEPPED_ASIDE : 1; });
+        items.forEach((o, i) => { goal.current[i] = stepAsideGoal(aside.current[i], occludes(o, view), clock.elapsedTime); });
       }
     }
-    const k = s.reducedMotion ? 1 : 1 - Math.exp(-dt * 7);
+    const k = s.reducedMotion ? 1 : 1 - Math.exp(-dt * FADE_PER_S);
     let changed = false;
     level.current.forEach((v, i) => {
       if (v === goal.current[i]) return;

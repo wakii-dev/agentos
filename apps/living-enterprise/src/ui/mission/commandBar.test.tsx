@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { setLocale } from "@/i18n";
 import { selectMission, useStore } from "@/engine/store";
 import { useReveal } from "@/ui/shell/reveal/revealStore";
+import { useIntroCard } from "@/ui/introCard";
 import { CommandBar } from "./CommandBar";
 import { RollCall } from "./RollCall";
 import { isCommandKey } from "./useCommandShortcut";
@@ -36,13 +37,25 @@ beforeEach(() => {
 afterEach(() => { cleanup(); setLocale("vi"); vi.useRealTimers(); useReveal.setState({ end: null, dismissedSeq: 0 }); });
 
 describe("the pill", () => {
+  it("waits for the intro's closing title card to go before it shows, so the two never share the bottom centre", () => {
+    useIntroCard.getState().set(true);
+    wrap(<CommandBar />);
+    expect(screen.queryByTestId("command-pill")).toBeNull();
+    act(() => { useIntroCard.getState().set(false); });
+    expect(screen.getByTestId("command-pill")).toBeTruthy();
+    expect(screen.getByTestId("command-hint")).toBeTruthy();
+  });
+
   it("waits for the intro, then invites the executive with a hint, and opens the bar", () => {
     act(() => { store().setIntro("playing"); });
     wrap(<CommandBar />);
     expect(screen.queryByTestId("command-pill")).toBeNull();
     act(() => { store().setIntro("done"); });
-    expect(screen.getByTestId("command-pill").textContent).toContain("Hỏi hoặc giao việc");
+    // The pill gives work (owner 2026-11-08): asking is a secondary feature, in the "Thêm" menu.
+    expect(screen.getByTestId("command-pill").textContent).toContain("Giao việc");
+    expect(screen.getByTestId("command-pill").textContent).not.toMatch(/Hỏi/);
     expect(screen.getByTestId("command-hint").textContent).toMatch(/Điều phối viên AI/);
+    expect(screen.getByTestId("command-hint").textContent).not.toMatch(/Hỏi/);
     fireEvent.click(screen.getByTestId("command-pill"));
     expect(store().commandBar.open).toBe(true);
     expect(screen.getByTestId("command-composer")).toBeTruthy();
@@ -62,16 +75,15 @@ describe("the pill", () => {
     expect(isCommandKey({ key: "/", ctrlKey: false, metaKey: false, altKey: false, shiftKey: true })).toBe(false);
     expect(isCommandKey({ key: "k", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false })).toBe(false);
   });
-  it("in Live Mode reads \"Hỏi\": it opens for questions only, says why, and never gives a mission", () => {
+  it("in Live Mode shows no pill (it cannot give work); opened to ask, it takes questions only, says why, and never gives a mission", () => {
     act(() => { store().setMode("live"); });
     wrap(<CommandBar />);
-    const pill = screen.getByTestId("command-pill");
-    expect(pill.getAttribute("aria-disabled")).toBeNull();
-    expect(pill.textContent).toContain("Hỏi");
-    expect(pill.textContent).not.toContain("giao việc");
-    expect(screen.getByTestId("command-live-note").textContent).toMatch(/chỉ hỏi được.*không mô phỏng/);
-    fireEvent.keyDown(window, { key: "/" });
+    expect(screen.queryByTestId("command-pill")).toBeNull();
+    expect(screen.queryByTestId("command-live-note")).toBeNull();
+    // The "Thêm" menu's Ask-and-fly; `/` opens the same composer, for questions only.
+    act(() => { store().openCommandBar("", "ask"); });
     expect(store().commandBar.open).toBe(true);
+    expect(screen.getByTestId("command-composer").textContent).toMatch(/chỉ đọc: hỏi được, không giao việc/);
     const input = screen.getByTestId("command-input") as HTMLTextAreaElement;
     expect(input.value).toBe("");
     expect(screen.queryByTestId("command-template-" + hero().id)).toBeNull();

@@ -1,103 +1,116 @@
 /**
- * Cinematic intro camera path (~18 s): wide city → approach the HQ tower and its lit office floors
- * (the signs read in the closing frames of the approach) → through the ground floor's glass
- * (~11.7 s) → low sweep across the ground floor → up the atrium past floor 1 → the executive overview.
- * The building's slabs, stair and lift are drawn, so the path keeps clear of all of them (tested).
+ * The fixed parts of the intro tour's camera (src/scene/intro/tour.ts plans the rest from the mission):
+ * the opening on the tower over the city at dusk, the approach until the office band and its signs fill
+ * the frame, and the dive through the ground floor's entrance; the atrium column the camera rises
+ * through; the gates in the front wall it leaves and re-enters by; the section of all floors it pulls
+ * back to; and the overview it settles on (the orbit rig's default pose, so the rig takes over at rest).
  *
- * Smoothness: the path is a centripetal Catmull-Rom through the keyframes, travelled by ARC LENGTH,
- * and the distance covered over time is a monotone cubic (PCHIP) through the keyframes' times with
- * zero speed at both ends. So the camera passes each key at its time, never jumps in speed at a key
- * (the old version split the curve into equal parameter spans, so speed changed abruptly wherever
- * two segments of different length met), starts from rest and settles into the overview at rest,
- * where the orbit rig takes over without a jolt.
+ * Owner bar (2026-11-08): the first frame is already the tower in warm light over the city, small title;
+ * the sweep from outside to the lobby has no cut. The look lane holds the intro at 9.2 s (outside, the
+ * ground floor still in its curtain wall) and at 12.4 s (inside): e2e/look.spec.ts.
  */
-import * as THREE from "three";
 import type { Vec3 } from "@/domain/types";
+import { CEILING_CLEAR, floorY, type FloorIndex } from "@/engine/levels";
 import { PRESET_POSE } from "@/engine/presets";
-import { ATRIUM, FLIGHTS, FLIGHT_W, LIFT } from "./building/plan";
-
-export const INTRO_DURATION = 18;
+import { STAGE_FOV_DEG } from "./cameraShots";
+import { ATRIUM, FLIGHTS, FLIGHT_W, HALF_D, HALF_W, LIFT, atriumOpening } from "./building/plan";
 
 /** Half-width of the gap in the front facade's fins the camera flies through (IntroExterior leaves it free). */
 export const ENTRY_CLEAR = 4;
 
-interface Key { t: number; pos: Vec3; tgt: Vec3 }
+/** One camera key: where it is, what it looks at, the lens (vertical FOV, degrees). */
+export interface CamKey {
+  t: number;
+  pos: Vec3;
+  tgt: Vec3;
+  fov: number;
+  /** Arrive and leave at rest. */
+  rest?: boolean;
+  /** The camera's velocity through the key (a shot's steady push); its aim and lens are then still. */
+  vel?: Vec3;
+}
 
-const OVERVIEW = PRESET_POSE["executive-overview"];
+/** The camera is inside the ground floor from here on (tour seconds). */
+export const ENTRANCE_T = 11.3;
+
+export const EXTERIOR_KEYS: readonly CamKey[] = [
+  // The HQ over the river and the city at dusk, the whole tower in frame: held while the scene warms up.
+  // The whole tower, ground to spire (125 m), inside the picture between the letterbox bars.
+  { t: 0, pos: [-150, 64, 230], tgt: [2, 60, 0], fov: 40, rest: true },
+  { t: 4.2, pos: [-104, 46, 168], tgt: [0, 21, 0], fov: 36 },
+  // The office band and its signs fill the frame before the camera dives to the entrance.
+  { t: 7.4, pos: [-30, 19, 96], tgt: [0, 11, 0], fov: 40 },
+  { t: 9.0, pos: [3, 7.2, 50], tgt: [0, 5.6, 0], fov: 44 },
+  // Low and level through the entrance gap (under floor 1's curtain wall, between the fins), then inside right of the
+  // centre line, looking back past the stair (final-fix: from x 0 its flights took the left half of the lobby frame).
+  { t: 10.3, pos: [0.4, 2.7, 27], tgt: [0, 1.9, -2], fov: 47 },
+  { t: ENTRANCE_T, pos: [2.8, 2.3, 15.5], tgt: [4, 1.6, -6], fov: 50 },
+];
 
 /**
  * The column the camera rises through: inside the atrium (open through floors 1 and 2), between the
- * stair's upper flight and the atrium's far edge (the glass lift stands beside it). Floor 1's slab
- * is drawn, so any other way up would cut through it.
+ * stair's upper flight and the atrium's far edge (the glass lift stands beside it).
  */
 const STAIR_EDGE = Math.max(...FLIGHTS.map((f) => f.x + FLIGHT_W / 2));
 export const RISE_X = (STAIR_EDGE + Math.min(ATRIUM.maxX, LIFT.minX)) / 2;
 export const RISE_Z = (ATRIUM.minZ + ATRIUM.maxZ) / 2;
 
-export const INTRO_KEYS: readonly Key[] = [
-  // Opens wide over the city on the river, Landmark 81 and Bitexco in shot, then closes on the HQ.
-  { t: 0, pos: [-560, 112, 1000], tgt: [240, 70, -1500] },
-  { t: 6, pos: [-130, 92, 300], tgt: [0, 40, 0] },
-  // The office band and its signs fill the frame before the camera dives to the entrance.
-  { t: 9.2, pos: [3, 12.5, 66], tgt: [0, 11, 0] },
-  { t: 11.7, pos: [0, 2.4, 13], tgt: [0, 1.5, -8] },
-  // Low sweep across the ground floor on the side away from the stair, behind the lift.
-  { t: 13.9, pos: [8, 3.0, 0], tgt: [-8, 1.1, -7] },
-  // Into the atrium from behind, then straight up it past floor 1, looking back over each floor.
-  { t: 15.2, pos: [RISE_X, 3.0, RISE_Z - 3.2], tgt: [-2, 3.2, -8] },
-  { t: 16.3, pos: [RISE_X, 6.9, RISE_Z - 0.9], tgt: [-1, 6.6, -6] },
-  { t: 17.1, pos: [RISE_X - 0.4, 10.4, RISE_Z + 0.9], tgt: [0, 9.8, -4] },
-  { t: INTRO_DURATION, pos: OVERVIEW.position, tgt: OVERVIEW.target },
-];
+/** Eye height of the glide through a working floor (a standing person's eyes). */
+export const EYE_M = 1.7;
+/** Height over the floor at which the camera passes over things: desks, sofas, plants (foliage to 2.4 m), a balustrade. */
+export const PASS_M = 2.8;
 
-const DIVISIONS = 4000;
+/** In the atrium column at height `y`. */
+export const shaftAt = (y: number): Vec3 => [RISE_X, y, RISE_Z];
 
-/** A curve through `points`, plus the arc-length fraction at each point. */
-function arcCurve(points: THREE.Vector3[]): { curve: THREE.CatmullRomCurve3; at: number[] } {
-  const curve = new THREE.CatmullRomCurve3(points, false, "centripetal", 0.5);
-  curve.arcLengthDivisions = DIVISIONS;
-  const lengths = curve.getLengths(DIVISIONS);
-  const total = lengths[DIVISIONS] || 1;
-  const n = points.length - 1;
-  return { curve, at: points.map((_, i) => lengths[Math.round((i / n) * DIVISIONS)] / total) };
+/** Where one leaves the atrium column onto a floor: just behind the opening's back edge (floor 0 has none). */
+export function shaftExit(floor: FloorIndex): Vec3 {
+  const o = atriumOpening(floor);
+  return [RISE_X, floorY(floor) + PASS_M, (o ? o.minZ : ATRIUM.minZ) - 1.25];
 }
 
 /**
- * Monotone cubic (Fritsch–Carlson) through (xs[i], ys[i]) with zero slope at both ends; ys must
- * be non-decreasing. Returns y(x), clamped to the ends.
+ * The front wall's panes (building/shell.ts `glassRun`: a mullion every 48/21 m on the upper floors; on the
+ * ground floor the entrance gap, |x| < 2.4, and a mullion every 2.4 m either side of it). The camera crosses
+ * the front only through the middle of a pane: the one nearest `x`.
  */
-export function pchip(xs: readonly number[], ys: readonly number[]): (x: number) => number {
-  const n = xs.length;
-  const h = xs.slice(1).map((x, i) => x - xs[i]);
-  const d = h.map((hi, i) => (ys[i + 1] - ys[i]) / hi);
-  const m = new Array<number>(n).fill(0);
-  for (let i = 1; i < n - 1; i++) {
-    if (d[i - 1] * d[i] <= 0) continue;
-    const w1 = 2 * h[i] + h[i - 1];
-    const w2 = h[i] + 2 * h[i - 1];
-    m[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+export const ENTRANCE_HALF = 2.4;
+const UPPER_PANE = (2 * HALF_W) / Math.round((2 * HALF_W) / 2.3);
+const GROUND_PANE = (HALF_W - ENTRANCE_HALF) / Math.round((HALF_W - ENTRANCE_HALF) / 2.3);
+export function gateX(floor: FloorIndex, x: number): number {
+  if (floor > 0) {
+    const i = Math.max(0, Math.min(Math.round((2 * HALF_W) / UPPER_PANE) - 1, Math.round((x + HALF_W) / UPPER_PANE - 0.5)));
+    return -HALF_W + (i + 0.5) * UPPER_PANE;
   }
-  return (x: number) => {
-    if (x <= xs[0]) return ys[0];
-    if (x >= xs[n - 1]) return ys[n - 1];
-    let i = 0;
-    while (i < n - 2 && x >= xs[i + 1]) i++;
-    const t = (x - xs[i]) / h[i];
-    const t2 = t * t;
-    const t3 = t2 * t;
-    return (2 * t3 - 3 * t2 + 1) * ys[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * ys[i + 1] + (t3 - t2) * h[i] * m[i + 1];
-  };
+  if (Math.abs(x) < ENTRANCE_HALF + GROUND_PANE / 2) return 0;
+  const n = Math.round((HALF_W - ENTRANCE_HALF) / GROUND_PANE);
+  const i = Math.max(0, Math.min(n - 1, Math.round((Math.abs(x) - ENTRANCE_HALF) / GROUND_PANE - 0.5)));
+  return Math.sign(x) * (ENTRANCE_HALF + (i + 0.5) * GROUND_PANE);
+}
+/** Half-width of the strip of a pane the camera may cross (the entrance gap is wider). */
+export function gateHalf(floor: FloorIndex, x: number): number {
+  return floor === 0 && gateX(0, x) === 0 ? ENTRANCE_HALF - 0.45 : 0.5;
+}
+const GATE_H = Math.min(PASS_M, CEILING_CLEAR - 1.1);
+/** Inside and outside the front wall at the pane nearest `x` on a floor. */
+export function gateInside(floor: FloorIndex, x = 0): Vec3 {
+  return [gateX(floor, x), floorY(floor) + GATE_H, HALF_D - 1.6];
+}
+export function gateOutside(floor: FloorIndex, x = 0): Vec3 {
+  return [gateX(floor, x), floorY(floor) + GATE_H, HALF_D + 3.2];
 }
 
-const pos = arcCurve(INTRO_KEYS.map((k) => new THREE.Vector3(...k.pos)));
-const tgt = arcCurve(INTRO_KEYS.map((k) => new THREE.Vector3(...k.tgt)));
-const times = INTRO_KEYS.map((k) => k.t);
-const posAt = pchip(times, pos.at);
-const tgtAt = pchip(times, tgt.at);
+/**
+ * All three floors at work, from in front of the building: the front wall steps aside for a camera
+ * outside it (building/Storey.tsx), so every floor reads like a cut-away. At the top floor's eye height
+ * and well back, looking down a little with a long lens: the picture runs from the roof's front edge
+ * (higher, the sign band over the office floors would fill it) to the ground floor's front; the top
+ * floor is seen to its back wall, the one below nearly so, the ground floor's front. Within the distance
+ * at which the intro's outside-only band stays hidden once the camera has been inside (IntroExterior
+ * REARM_M).
+ */
+export const SECTION_KEY = { pos: [0, floorY(2) + 3.2, 46] as Vec3, tgt: [0, 2.9, -2] as Vec3, fov: 36 };
 
-/** Camera position + look-at target at `t` seconds. */
-export function samplePath(t: number, outPos: THREE.Vector3, outTgt: THREE.Vector3): void {
-  const tc = Math.min(INTRO_DURATION, Math.max(0, t));
-  pos.curve.getPointAt(Math.min(1, Math.max(0, posAt(tc))), outPos);
-  tgt.curve.getPointAt(Math.min(1, Math.max(0, tgtAt(tc))), outTgt);
-}
+/** The overview the tour settles on: the orbit rig's default pose and lens. */
+const OVERVIEW = PRESET_POSE["executive-overview"];
+export const OVERVIEW_KEY = { pos: OVERVIEW.position, tgt: OVERVIEW.target, fov: STAGE_FOV_DEG };

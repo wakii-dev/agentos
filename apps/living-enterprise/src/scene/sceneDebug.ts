@@ -32,14 +32,14 @@ export interface SceneDebug {
   seen: Record<string, string>;
   /** True once the scene's telemetry is mounted and tallying; the lane waits for this. */
   ready: boolean;
-  // ── Round 3 slots (spec T-8). Null / empty until the owning agent writes them. ──
-  /** Renderer counts of the last frame (R-30, perf agent T-10 writes from gl.info.render). */
+  // ── Round 3 slots (spec T-8). Null / empty until the owning slice writes them. ──
+  /** Renderer counts of the last frame (R-30, perf slice T-10 writes from gl.info.render). */
   render: SceneRenderStats | null;
-  /** Desk screen level per worker id, 0 dark … 1 bright (R-22, life agent T-15). */
+  /** Desk screen level per worker id, 0 dark … 1 bright (R-22, life slice T-15). */
   screens: Record<string, number>;
-  /** X-Ray as drawn (R-24, xray agent T-14): on, the lens, and the value per department (null = N/A). */
+  /** X-Ray as drawn (R-24, xray slice T-14): on, the lens, and the value per department (null = N/A). */
   xray: { on: boolean; lens: XrayLens; values: Record<string, number | null> };
-  /** Parallel Universe split as drawn (R-26, forecast agent T-16): extra desks and people drawn by instancing. */
+  /** Parallel Universe split as drawn (R-26, forecast slice T-16): extra desks and people drawn by instancing. */
   split: { on: boolean; extraDesks: number; extraPeople: number };
 }
 

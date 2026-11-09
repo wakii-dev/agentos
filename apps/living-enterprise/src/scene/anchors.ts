@@ -18,7 +18,9 @@ import { blockedAt, closeupSpot, floorOfDepartment, fromSeat, MEETING_ROOM_BOX, 
 export const WORKSTATION = {
   seatY: 0.5,
   desk: { z: 0.78, w: 1.5, d: 0.72, topY: 0.735, thickness: 0.05 },
-  screen: { z: 0.965, y: 1.12, w: 0.62, h: 0.36 },
+  // final-look (polish Request 2, look-2 Request 4): 6 cm lower than 1.12, so from the default camera every hero face is
+  // clear of its monitor down to the mouth; the frame's lower edge stands 9.5 cm over the desk (monitorStand follows).
+  screen: { z: 0.965, y: 1.06, w: 0.62, h: 0.36 },
   keyboard: { z: 0.55, y: 0.765 },
   /** Close-up from the side, level with the desk: the face in profile AND the lit screen in one
    *  shot. (From in front of the desk the monitor's back filled the frame and hid the state colour.)
@@ -32,12 +34,6 @@ export const HEAD_Y: Record<AvatarLook["build"], number> = { a: 1.31, b: 1.26 };
 
 /** Seated, the head leans this far forward of the chair's centre on the rigged model. Markers use `seatedHeadZ()` (figureProfile.ts), which knows which figure is drawn. */
 export const SEATED_HEAD_Z = 0.29;
-
-/**
- * A digital worker's kind emblem floats this far above the top of the head (KindBadges). Close enough
- * that a thin stem joins it to the head: an emblem half a metre up read as a sprite with no owner.
- */
-export const EMBLEM_LIFT_M = 0.26;
 
 /** Local (seat-relative) → world, honouring the chair's yaw. */
 export function toWorld(worker: AtDesk, local: Vec3): Vec3 {
@@ -110,12 +106,28 @@ export function facePose(worker: Seated & AtDesk, boxes: Box[], look?: readonly 
   return { position: [x, deskFloorY(worker) + 1.46, z], target: toWorld(worker, [0, 1.12, 0.28]) };
 }
 
-/** A mid shot of someone standing away from their desk: from in front of them and to one side. */
-export function standingFacePose(x: number, z: number, yaw: number, boxes: Box[]): Pose {
-  const options = [0.85, -0.85, 1.25, -1.25].map((a): P2 => [x + Math.sin(yaw + a) * 2.3, z + Math.cos(yaw + a) * 2.3]);
+/**
+ * The nearest a camera that dwells on a digital worker stands to their head (m): a mid shot, never a face close-up (owner
+ * 2026-11-09, final-look: no higher-quality model for now, so the cameras keep from dwelling on the procedural face; the
+ * led-2 review's "mid" distance, where the uniform, its LEDs and the badge read and the face is a few pixels).
+ */
+export const DW_MID_M = 4.5;
+/** closeupSpot's distance (floorplan FACE_DISTANCE_M 3 m, its nearest try 0.85 of it) scaled so that its nearest try clears DW_MID_M (with room for the drawn head's lean, liveAnchor). */
+const DW_MID_SCALE = (DW_MID_M + 0.25) / (3 * 0.85);
+
+/** A digital worker at their desk at mid distance (DW_MID_M): three-quarter from the front, from a standing eye, the uniform and the desk in shot. */
+export function midPose(worker: Seated & AtDesk, boxes: Box[], look?: readonly [number, number] | null): Pose {
+  const [x, z] = closeupSpot(worker, boxes, DW_MID_SCALE, turnedTo(worker, look));
+  return { position: [x, deskFloorY(worker) + 2.1, z], target: toWorld(worker, [0, 1.0, 0.28]) };
+}
+
+/** A mid shot of someone standing away from their desk: from in front of them and to one side, `dist` away (a digital worker: DW_MID_M). */
+export function standingFacePose(x: number, z: number, yaw: number, boxes: Box[], dist = 2.3): Pose {
+  // The first four as ever; further round when a wall is too near for them at this distance (a mid shot near a side wall).
+  const options = [0.85, -0.85, 1.25, -1.25, 0.45, -0.45, 0, 1.7, -1.7].map((a): P2 => [x + Math.sin(yaw + a) * dist, z + Math.cos(yaw + a) * dist]);
   const p = options.find((o) => insideOffice([o[0], 0, o[1]]) && !blockedAt(o[0], o[1], boxes, 0.35)) ?? options[0];
   const [cx, , cz] = clampToOffice([p[0], 0, p[1]]);
-  return { position: [cx, 1.62, cz], target: [x, 1.42, z] };
+  return { position: [cx, dist > 3 ? 2.1 : 1.62, cz], target: [x, dist > 3 ? 1.25 : 1.42, z] };
 }
 
 /** Two people some way apart, both in frame: side-on to the line between them, far enough to hold both. */

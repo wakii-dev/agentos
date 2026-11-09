@@ -7,6 +7,7 @@ export const DAY_MSG = defineMessages({
   buttonStop: { vi: "Dừng phát lại một ngày làm việc", en: "Stop the replay of the working day" },
   busyCommission: { vi: "Đang có nhiệm vụ được giao: xem sau khi xong", en: "A mission is under way: watch once it is done" },
   busyPresenting: { vi: "Đang trình chiếu", en: "Presenting" },
+  busyIntro: { vi: "Đang chiếu phần giới thiệu: xem sau khi xong", en: "The intro is playing: watch once it ends" },
   region: { vi: "Một ngày làm việc trong 60 giây", en: "A working day in 60 seconds" },
   introTitle: { vi: "Một ngày làm việc", en: "One working day" },
   introDemo: { vi: "FPT Retail · {date} · 08:00–18:00", en: "FPT Retail · {date} · 08:00–18:00" },

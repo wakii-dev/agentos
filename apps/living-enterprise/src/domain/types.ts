@@ -8,7 +8,11 @@
  */
 import type { Message } from "@/i18n";
 
-export type WorkerKind = "ai" | "automation";
+/**
+ * What a digital worker is built on. "unknown": Live Mode, where the platform's roster does not say whether a worker
+ * calls a language model, so the kind is not guessed and nothing is claimed either way (R-28).
+ */
+export type WorkerKind = "ai" | "automation" | "unknown";
 
 /** Visual + behavioural state of a digital worker at one instant (meta-prompt §7). */
 export type WorkerState =
@@ -91,6 +95,20 @@ export interface WorkerStats {
   businessValueUsd: number;
   /** Where the number comes from — shown next to every metric (meta-prompt §10 "traceable"). */
   provenance: "simulated" | "measured" | "estimated";
+  /**
+   * Live Mode only: the groups of numbers the platform actually reported for this worker (`reportedStat`). Every
+   * other number here is a placeholder 0 and must render N/A, never as a measured fact (R-28). Undefined in Demo
+   * Mode, where every number is simulated and labelled so.
+   */
+  reported?: readonly StatGroup[];
+}
+
+/** A group of a worker's period numbers that a source reports together (see `WorkerStats.reported`). */
+export type StatGroup = "tasks" | "duration" | "hoursSaved" | "interventions" | "approvals" | "handoffs" | "workflows" | "tokens" | "cost" | "value";
+
+/** Is this group of numbers a fact for this worker? Demo: yes (simulated, labelled). Live: only what was reported. */
+export function reportedStat(stats: Pick<WorkerStats, "reported">, group: StatGroup): boolean {
+  return stats.reported === undefined || stats.reported.includes(group);
 }
 
 export interface Worker {
@@ -98,7 +116,11 @@ export interface Worker {
   name: string;
   role: Message;
   kind: WorkerKind;
-  department: DepartmentId;
+  /**
+   * The worker's department. Null in Live Mode when the platform's org unit maps to none of ours: it is shown as
+   * "chưa rõ khối" and counted in no department (R-28); its desk still stands in a zone (`workstation`).
+   */
+  department: DepartmentId | null;
   skills: Message[];
   capabilities: Message[];
   /** Skill-type ids of the platform (services/runtime/skill_types) this worker is built from. */
@@ -133,6 +155,9 @@ export interface Worker {
   instances?: number;
 }
 
+/** A Demo Mode worker: the script always knows its department. */
+export type DemoWorker = Worker & { department: DepartmentId };
+
 /**
  * A human employee sharing the office with digital workers. Deliberately NOT a `Worker`: humans have
  * no tokens, salary or digital KPIs, so no economy formula can ever count them by accident.
@@ -156,7 +181,7 @@ export interface HumanColleague {
 }
 
 /** Anything that occupies a desk and has a state in a snapshot. `supervisorId` groups digital workers into pods (ambient work). */
-export type Actor = Pick<Worker, "id" | "baseState"> & { supervisorId?: string; department?: DepartmentId };
+export type Actor = Pick<Worker, "id" | "baseState"> & { supervisorId?: string; department?: DepartmentId | null };
 
 /** Token counts for one LLM call or an aggregate. Cached tokens are a SUBSET of input. */
 export interface TokenUsage {

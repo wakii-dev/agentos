@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import type { AvatarLook, Vec3, WorkerState } from "@/domain/types";
 import type { WorkerPose } from "./encounters";
+import type { Reaction } from "./figureProfile";
 
 export interface AvatarDims {
   /** Whole-avatar scale (silhouette b is slightly smaller). */
@@ -157,7 +158,6 @@ export interface RigRefs {
   tablet: THREE.Object3D | null;
   headset: THREE.Object3D | null;
   badge: THREE.Group | null;
-  pulse: THREE.Mesh | null;
 }
 
 export interface RigState {
@@ -173,7 +173,6 @@ export interface RigState {
   foreRQ: THREE.Quaternion;
   breathe: number;
   badgeS: number;
-  pulseAge: number;
   posedFor: WorkerState | null;
 }
 
@@ -187,19 +186,23 @@ const _swing = new THREE.Quaternion();
 const SWING = 0.34;
 
 export function initialRigState(): RigState {
-  return { headX: 0, headY: 0, bodyX: 0, bodyY: 0, armL: 0, armR: 0, shoulderLQ: new THREE.Quaternion(), shoulderRQ: new THREE.Quaternion(), foreLQ: new THREE.Quaternion(), foreRQ: new THREE.Quaternion(), breathe: 0, badgeS: BADGE_SCALE, pulseAge: 0, posedFor: null };
+  return { headX: 0, headY: 0, bodyX: 0, bodyY: 0, armL: 0, armR: 0, shoulderLQ: new THREE.Quaternion(), shoulderRQ: new THREE.Quaternion(), foreLQ: new THREE.Quaternion(), foreRQ: new THREE.Quaternion(), breathe: 0, badgeS: BADGE_SCALE, posedFor: null };
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const smoothstep = (a: number, b: number, x: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 
+/** A reaction as the fallback figure shows it: which one, seconds into it, and the yaw to whom it is aimed at. */
+export interface RigReaction { kind: Reaction; s: number; yaw: number | null }
+
 /**
  * Pose for one frame. `animate=false` snaps to the static pose of the state (reduced motion).
  * `partnerYaw` is the yaw towards whoever they should face, relative to their own facing (null ⇒
  * none). `pose` is the scheduled pose (encounters.ts): where they are and what they are doing is
- * pure and applied as is; only cosmetic upper-body joints are smoothed per frame here.
+ * pure and applied as is; only cosmetic upper-body joints are smoothed per frame here. `reaction`: a
+ * digital worker's, already granted its slot (PersonFigure's rules), or null.
  */
-export function animateRig(refs: RigRefs, st: RigState, state: WorkerState, t: number, dt: number, partnerYaw: number | null, animate: boolean, pose: WorkerPose | null = null): void {
+export function animateRig(refs: RigRefs, st: RigState, state: WorkerState, t: number, dt: number, partnerYaw: number | null, animate: boolean, pose: WorkerPose | null = null, reaction: RigReaction | null = null): void {
   let headX = 0;
   let headY = 0;
   let bodyX = 0;
@@ -286,6 +289,14 @@ export function animateRig(refs: RigRefs, st: RigState, state: WorkerState, t: n
     bodyX = -0.01; bodyY = 0; headX = -0.04; headY = clamp(yaw, -0.8, 0.8);
   }
   const raising = pose === null && state === "WAITING_APPROVAL";
+  // A digital worker's reaction (figureProfile.ts), seated only, in this figure's fewer gestures: a cheer
+  // or a wave raises the right hand (a wave waves it, gently), a scratch brings the left hand to the head,
+  // waiting turns to the approver with the hands still. Reduced motion: only the turn, as a pose.
+  const react = reaction && stand < 0.05 && (animate || reaction.kind === "await") ? reaction : null;
+  if (react?.kind === "await") {
+    const ry = clamp(react.yaw ?? 0, -1.3, 1.3);
+    bodyY = ry * 0.35; headY = ry * 0.6; headX = -0.06; armL = 0; armR = 0;
+  }
 
   const breathe = state !== "OFFLINE" ? osc(1.7, 0.006) : 0;
   const k = animate ? 1 - Math.exp(-dt * 6) : 1;
@@ -310,7 +321,11 @@ export function animateRig(refs: RigRefs, st: RigState, state: WorkerState, t: n
   let rS: THREE.Quaternion = standing && A ? A.downR.shoulder : IDENTITY;
   let rF: THREE.Quaternion = standing && A ? A.downR.fore : _b.setFromAxisAngle(X_AXIS, st.armR);
   if (A) {
-    if (raising) { rS = A.raiseR.shoulder; rF = A.raiseR.fore; }
+    if (react?.kind === "cheer" || react?.kind === "wave") {
+      rS = A.raiseR.shoulder;
+      rF = react.kind === "wave" ? _b.copy(A.raiseR.fore).multiply(_swing.setFromAxisAngle(X_AXIS, 0.22 * Math.sin(react.s * Math.PI * 2 * 1.8))) : A.raiseR.fore;
+    } else if (react?.kind === "scratch") { lS = A.phoneL.shoulder; lF = A.phoneL.fore; }
+    else if (raising) { rS = A.raiseR.shoulder; rF = A.raiseR.fore; }
     else if (activity === "approval") { rS = A.showR.shoulder; rF = A.showR.fore; }
     else if (carrying || activity === "talking") {
       rS = A.holdR.shoulder;
@@ -337,22 +352,5 @@ export function animateRig(refs: RigRefs, st: RigState, state: WorkerState, t: n
   if (refs.tablet) refs.tablet.visible = carrying;
   if (refs.headset) refs.headset.visible = activity === "calling";
   if (refs.badge) refs.badge.scale.setScalar(st.badgeS);
-
-  if (refs.pulse) {
-    if (state === "COMPLETED") {
-      st.pulseAge = animate ? st.pulseAge + dt : 0.5;
-      const cycle = st.pulseAge % 2.6;
-      const on = cycle < 1.4;
-      refs.pulse.visible = on;
-      if (on) {
-        const f = cycle / 1.4;
-        refs.pulse.scale.setScalar(0.7 + f * 1.6);
-        (refs.pulse.material as THREE.MeshBasicMaterial).opacity = (1 - f) * 0.9;
-      }
-    } else {
-      st.pulseAge = 0;
-      refs.pulse.visible = false;
-    }
-  }
   st.posedFor = state;
 }

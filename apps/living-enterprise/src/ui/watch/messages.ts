@@ -53,4 +53,6 @@ export const WATCH_MSG = defineMessages({
   na: { vi: "Chưa đủ số liệu để dự báo (N/A)", en: "Not enough data to forecast (N/A)" },
   ok: { vi: "Kịp hạn SLA", en: "On track for its SLA" },
   notRead: { vi: "Chưa đọc được dữ liệu từ nền tảng", en: "Nothing read from the platform yet" },
+  docked: { vi: "{n} đề xuất đang chờ", en: "{n} waiting" },
+  dockedNote: { vi: "Hiện lại khi đóng hai tương lai", en: "Shown again when the two-futures view closes" },
 });
