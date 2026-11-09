@@ -7,8 +7,8 @@ An ``approval`` step may declare its approver from the run's data::
     {"id": "s03_approval", "type": "approval", "approver_role": "ams.approver",
      "approver_from": "${monitor_name}"}
 
-The value is a username, which IS the AgentOS subject (Jira username == AgentOS sub,
-spec ams-w1-03-monitor-pat-auto OQ-1). Two halves, one rule:
+The value is a username (the AgentOS subject) or an email resolved to one through
+``directory_subject.subject_of`` (spec ams-w1-auto-access-monitor R-15). Two halves, one rule:
 
 * **workflow body** (Temporal sandbox, pure): :func:`with_assignee` resolves the
   expression against the blackboard and hands ``{expr, value}`` to the activity in
@@ -99,15 +99,30 @@ def _directory_identity(username: str) -> tuple[set[str], str] | None:
     return _current_identity(username)
 
 
+def _subject(ref: str) -> str | None:
+    from .directory_subject import subject_of
+
+    return subject_of(ref)
+
+
 def resolve_assignee(*, run_tenant: str, role: str | None, spec: Mapping[str, Any],
-                     lookup: Callable[[str], tuple[set[str], str] | None] | None = None
-                     ) -> str:
-    """The subject who alone decides this approval; raises :class:`ApproverMissing`."""
+                     lookup: Callable[[str], tuple[set[str], str] | None] | None = None,
+                     subject: Callable[[str], str | None] | None = None) -> str:
+    """The subject who alone decides this approval; raises :class:`ApproverMissing`.
+
+    The value may be an email (e.g. a Jira Monitor's address — spec
+    ams-w1-auto-access-monitor R-15): it is resolved through the ONE directory reading
+    (``directory_subject.subject_of``: email ⇒ the one enabled user's username, a plain
+    username passes through); an email matching no single user ⇒ :class:`ApproverMissing`."""
     expr = str(spec.get("expr") or "")
-    who = str(spec.get("value") or "").strip()
-    if not who:
+    ref = str(spec.get("value") or "").strip()
+    if not ref:
         raise ApproverMissing(
             f"không xác định được người duyệt: '{expr}' không có giá trị trên yêu cầu này")
+    who = str((subject or _subject)(ref) or "").strip()
+    if not who:
+        raise ApproverMissing(
+            f"không tìm thấy đúng một người dùng AgentOS có email '{ref}' (người duyệt)")
     ident = (lookup or _directory_identity)(who)
     if ident is None:
         raise ApproverMissing(f"người duyệt '{who}' không phải người dùng AgentOS")

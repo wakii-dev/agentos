@@ -97,7 +97,7 @@ def config_problems(step: dict) -> list[str]:
         return [f"{where} must be an object {{over, as?, max_items?, on_item_error?}}"]
     out = []
     unknown = sorted(set(cfg) - {"over", "as", "max_items", "on_item_error", "gather",
-                                 "actor_from"})
+                                 "actor_from", "actor_fallback"})
     if unknown:
         out.append(f"{where}: unknown key(s) {unknown}")
     over = cfg.get("over")
@@ -112,6 +112,10 @@ def config_problems(step: dict) -> list[str]:
     if cfg.get("on_item_error", "fail") not in ON_ITEM_ERROR:
         out.append(f"{where}.on_item_error must be one of {ON_ITEM_ERROR}")
     out += _actor_from_problems(cfg.get("actor_from"), str(cfg.get("as", DEFAULT_AS)), where)
+    if cfg.get("actor_fallback") is not None and (
+            cfg.get("actor_fallback") not in ACTOR_FALLBACKS or not cfg.get("actor_from")):
+        out.append(f"{where}.actor_fallback must be one of {ACTOR_FALLBACKS} "
+                   "and needs actor_from")
     out += _gather_problems(cfg.get("gather"), where)
     if step.get("type") in NOT_ITERABLE_TYPES:
         out.append(f"{where}: a {step.get('type')} step runs once, never per item")
@@ -149,6 +153,13 @@ def _actor_from_problems(actor_from: Any, as_var: str, where: str) -> list[str]:
         return [f"{where}.actor_from {actor_from!r} must name a field of the item "
                 f"(e.g. ${{{as_var}.monitor_name}})"]
     return []
+
+
+#: ``for_each.actor_fallback`` (spec ams-w1-auto-access-monitor R-13): OPT-IN identity for an
+#: item whose actor field is BLANK (no person named). ``"approver"`` ⇒ the call acts as the
+#: gating approval's decider (``approver_pat``). A NAMED actor without a PAT never falls back.
+ACTOR_FALLBACKS = ("approver",)
+ITEM_ACTOR_FALLBACK_INPUT = "_item_actor_fallback"
 
 
 def actor_sub_of(step: dict, item: Any) -> str | None:
@@ -213,6 +224,8 @@ def child_step(step: dict, index: int, item: Any = None) -> dict:
         actor = actor_sub_of(step, item)
         if actor is not None:
             inputs["_item_actor_sub"] = actor
+        elif (step.get(FOR_EACH_KEY) or {}).get("actor_fallback") in ACTOR_FALLBACKS:
+            inputs[ITEM_ACTOR_FALLBACK_INPUT] = step[FOR_EACH_KEY]["actor_fallback"]
     return child
 
 
@@ -385,7 +398,7 @@ async def run_in_process(executor: Any, wf: Any, step: Any, ctx: Any) -> dict:
 __all__ = [
     "DEFAULT_AS", "DEFAULT_MAX_ITEMS", "FOR_EACH_KEY", "FOR_EACH_PATCH", "ForEachError", "MAX_ITEMS_CEILING",
     "NOT_ITERABLE_TYPES", "ON_ITEM_ERROR", "PARENT_ROW_ACTIVITY", "PARENT_ROW_PATCH",
-    "actor_sub_of", "child_id", "child_step", "collect",
+    "ACTOR_FALLBACKS", "ITEM_ACTOR_FALLBACK_INPUT", "actor_sub_of", "child_id", "child_step", "collect",
     "config_problems", "gathered", "item_var", "resolve_items", "run_in_process", "run_items",
     "run_on_temporal",
 ]

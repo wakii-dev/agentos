@@ -381,7 +381,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                 # (a for_each item ``<id>[i]`` keeps its usage id, step_for_each).
                 run_id=run_id, usage_id=usage_id, egress=egress,
                 item_actor_sub=inputs.get("_item_actor_sub"), keep_items=inputs.get("keep_items"),
-                redact_items=inputs.get("redact_items"))
+                redact_items=inputs.get("redact_items"), item_actor_fallback=inputs.get("_item_actor_fallback"))
         except McpCallError as exc:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",

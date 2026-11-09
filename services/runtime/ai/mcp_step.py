@@ -67,7 +67,8 @@ _RUNTIME_REF = re.compile(r"\{\{\s*runtime\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 #: must never become values a run form — i.e. a user — can supply.
 _MCP_INPUT_KEYS = ("step_id", "server", "tool", "idempotency", "arguments", "run_id",
                    "tenant_id", "_tenant_id", "worker_id", "principal_token",
-                   "delegation_level", "usage_id", "keep_items", "_item_actor_sub", ON_ERROR_KEY,
+                   "delegation_level", "usage_id", "keep_items", "_item_actor_sub", "_item_actor_fallback",
+                   ON_ERROR_KEY,
                    REDACT_ITEMS_KEY)
 
 

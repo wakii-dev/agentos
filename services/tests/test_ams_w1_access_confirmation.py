@@ -160,12 +160,12 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
     order = [s["id"] for s in wf["definition"]["steps"]]
     assert order == ["s01a_jira_get_issue", "s01b_jira_search", "s01c_jira_get_attachment",
                      "s02_detect", "s07a_project_key", "s07b_route", "s07d_fields",
-                     "s07e_fields_handoff", "s08a_confirm_source",
+                     "s07f_jira_get_user_access", "s07e_fields_handoff", "s08a_confirm_source",
                      "s08d_confirm_image_fetch", "s08e_confirm_image_ocr",
                      "s08f_confirm_image_text", "s08b_confirm_extract", "s08c_confirm_facts",
                      "s08g_jira_get_user_access", "s03_evaluator", "s05a_ask_text",
                      "s04_approval", "s05_jira_add_comment", "s07c_action"]
-    assert wf["version"] == "1.20.1"  # mcp_jira_jira_get_issue 1.0.2 (#1938)
+    assert wf["version"] == "1.21.0"  # ask-back comment as the Monitor (#1942)
     steps = _steps()
     assert [s for s in steps.values() if s["type"] == "approval"] == [steps["s04_approval"]]
     assert steps["s04_approval"]["auto_approve_allowed"] is True
@@ -192,8 +192,8 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
     assert "khác người tạo ticket" in checks["missing_access_confirmation"]["reason"]
     assert "ảnh chụp email/chat" in checks["missing_access_confirmation"]["reason"]
     body = steps["s05a_ask_text"]["inputs"]["rows"][0]["body"]
-    assert steps["s05_jira_add_comment"]["params"]["comment_body"] == \
-        "${s05a_ask_text.rows_derived.0.body}"
+    assert steps["s05_jira_add_comment"]["params"]["comment_body"] == "${item.body}"
+    assert steps["s05_jira_add_comment"]["for_each"]["over"] == "${s05a_ask_text.rows_derived}"
     assert body.startswith("${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}")
     act = steps["s07c_action"]
     assert act["guard"] == ("s03_evaluator.verdict.blocked == 0 and "

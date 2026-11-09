@@ -1101,7 +1101,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.1",
             "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.1)",
@@ -1352,7 +1352,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#4.7",
             "title": "Thực hiện: Group; Space/Project (4.7)",

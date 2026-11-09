@@ -238,6 +238,8 @@ async def _resolve_token(
                             grant_id=grant.id, token=secret)
     if policy.token_strategy in ("runner_pat", "approver_pat", "item_actor_pat"):
         from .mcp_person_pat import item_actor_identity, person_identity  # R-11 / per-item actor
+        from .mcp_actor_subject import approver_fallback  # blank actor + opt-in ⇒ approver_pat
+        policy = approver_fallback(policy, usage or {})
         if policy.token_strategy == "item_actor_pat":  # per-item actor (e.g. ticket Monitor)
             return item_actor_identity(policy, vault=vault, worker_id=worker_id, conn=conn, usage=usage or {})
         return person_identity(policy, principal_token=principal_token, vault=vault,
@@ -356,6 +358,7 @@ async def call_tool(
     workflow_id: str | None = None,
     egress: Any = None,
     keep_items: Any = None, item_actor_sub: str | None = None, redact_items: Any = None,
+    item_actor_fallback: str | None = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -408,7 +411,8 @@ async def call_tool(
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,
-            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id, "item_actor_sub": item_actor_sub})
+            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id, "item_actor_sub": item_actor_sub,
+                   "item_actor_fallback": item_actor_fallback})
         guarded: dict[str, Any] = {}
         if policy.zone == "external":  # R-6: data class + redactor + guard + approval hash
             from .mcp_external_call import guard_write
