@@ -4,7 +4,8 @@
     "Một worker riêng wk_hr_h9 'An Phân Công TTTC' (AD-1), chỉ tenant long_chau. Mọi bước chỉ đọc; workflow kết thúc ở bước điền file .docx, KHÔNG có bước duyệt (R-10): HR kiểm tra file, điền số quyết định và trình ký ngoài AgentOS.",
     "Quyết định chủ 2026-11-07: worker wk_hr_h9 và wf_hr_16 chạy ở delegation L0 (mọi bước chỉ đọc, file tải về cho người). Ghi ở spec §Design Autonomous Decisions và RAI draft docs/_handoff/hr-16-work-assignment-decision-rai-draft.json.",
     "Nguồn: aegis lc-inside-hr.getCoreEmployeesByShopChange(date) (L0, token_strategy user như HR-12). Server lc-inside-hr khai allow_tools chỉ tool này; writers._seed_servers gộp (union) allow_tools với pack h6 nên tool của HR-12 không mất.",
-    "Mapping (sheet Cửa hàng, Chức danh) và mẫu .docx là input lưu sẵn (stored: true, AD-2). Lịch 07:00 hằng ngày là mặc định; nếu token_strategy user không chạy được không người (T-10 kiểm) thì bỏ trigger schedule, giữ chat (AD-4)."
+    "Mapping (sheet Cửa hàng, Chức danh) và mẫu .docx là input lưu sẵn (stored: true, AD-2). Lịch 07:00 hằng ngày là mặc định; nếu token_strategy user không chạy được không người (T-10 kiểm) thì bỏ trigger schedule, giữ chat (AD-4).",
+    "Báo cáo tổng hợp cho đội GPP (#1949, B duyệt 2026-11-09): một file Report_QDPC.xlsx mỗi lượt, cùng tập dòng với QĐPC (sau s13_order). Tên file cố định vì table_report_file chỉ nhận filename hằng; ngày 0 dòng không tạo file (guard của s15_report)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -30,18 +31,18 @@
     }
   ],
   "pack_id": "hr-h9-work-assignment-decision",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [],
   "worker": {
     "delegation_level": 0,
-    "description": "Lập Quyết định phân công công việc Trung tâm tiêm chủng: một file Word mỗi shop có thay đổi nhân sự chủ chốt, để HR kiểm tra và trình ký",
+    "description": "Lập Quyết định phân công công việc Trung tâm tiêm chủng: một file Word mỗi shop có thay đổi nhân sự chủ chốt để HR kiểm tra và trình ký, kèm một file Excel tổng hợp để HR gửi đội GPP",
     "display_name": "An Phân Công TTTC",
     "org_unit": "hr-operations",
     "owner_sub": "khoipd",
     "status": "active",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "visibility": "tenant",
     "worker_id": "wk_hr_h9",
     "workplace": "cluster"
@@ -52,7 +53,7 @@
         "employee_identifier",
         "employee_personal_data"
       ],
-      "data_purpose": "Lập Quyết định phân công công việc cho nhân sự chủ chốt (bác sĩ, điều dưỡng, dược sĩ kho vaccine) của từng Trung tâm tiêm chủng có thay đổi nhân sự: đọc mã shop, địa chỉ, mã tỉnh, mã và họ tên nhân viên, chức danh, cờ chứng chỉ hành nghề từ Inside; điền vào mẫu Word của HR để HR kiểm tra và tự trình ký. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
+      "data_purpose": "Lập Quyết định phân công công việc cho nhân sự chủ chốt (bác sĩ, điều dưỡng, dược sĩ kho vaccine) của từng Trung tâm tiêm chủng có thay đổi nhân sự: đọc mã shop, địa chỉ, mã tỉnh, mã và họ tên nhân viên, chức danh, cờ chứng chỉ hành nghề từ Inside; điền vào mẫu Word của HR để HR kiểm tra và tự trình ký; lập báo cáo tổng hợp (vùng, shop, nhân viên, vị trí, ngày thay đổi) để HR gửi đội GPP. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
       "definition": {
         "domain": "hr",
         "form": {
@@ -1319,12 +1320,106 @@
             },
             "title": "Điền mẫu QĐPC (.docx) đã đánh dấu, một file mỗi shop",
             "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s13_order"
+            ],
+            "id": "s15a_report_cols",
+            "inputs": {
+              "rows": "${s13_order.rows_sorted}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "Vùng miền",
+                  "expr": "regionName"
+                },
+                {
+                  "as": "Mã shop",
+                  "expr": "shopCode"
+                },
+                {
+                  "as": "Tên shop",
+                  "expr": "shopName"
+                },
+                {
+                  "as": "Mã nhân viên",
+                  "expr": "employeeCode"
+                },
+                {
+                  "as": "Họ tên",
+                  "expr": "ho_ten"
+                },
+                {
+                  "as": "Vị trí",
+                  "expr": "chuc_vu"
+                },
+                {
+                  "as": "Ngày thay đổi",
+                  "expr": "hieu_luc if hasChange == true else null"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Các cột của báo cáo tổng hợp; Ngày thay đổi chỉ ở nhân viên có thay đổi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s15a_report_cols"
+            ],
+            "id": "s15b_report_select",
+            "inputs": {
+              "rows": "${s15a_report_cols.rows_derived}"
+            },
+            "params": {
+              "columns": [
+                "Vùng miền",
+                "Mã shop",
+                "Tên shop",
+                "Mã nhân viên",
+                "Họ tên",
+                "Vị trí",
+                "Ngày thay đổi"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chọn đúng các cột theo mẫu báo cáo tổng hợp của HR",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s13_order",
+              "s15b_report_select"
+            ],
+            "guard": "s13_order.rows_sorted.0.shopCode",
+            "id": "s15_report",
+            "inputs": {
+              "rows": "${s15b_report_select.rows_templated}"
+            },
+            "params": {
+              "filename": "Report_QDPC.xlsx"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.1"
+            },
+            "title": "Xuất báo cáo tổng hợp theo ngày (.xlsx) để HR gửi đội GPP",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_hr_16"
       },
-      "description": "Quyết định phân công công việc Trung tâm tiêm chủng Long Châu: lấy nhân viên cốt lõi của các shop có thay đổi tại ngày chạy từ Inside, tra mapping cửa hàng và chức danh, gán thay Bác sĩ trưởng khi thiếu, rồi điền mẫu Word của HR — một file QĐPC mỗi shop. Không có bước duyệt: HR kiểm tra file, điền số quyết định và trình ký ngoài AgentOS. Shop thiếu nhóm chức danh hoặc thiếu mapping được báo ở bảng Cảnh báo theo shop.",
+      "description": "Quyết định phân công công việc Trung tâm tiêm chủng Long Châu: lấy nhân viên cốt lõi của các shop có thay đổi tại ngày chạy từ Inside, tra mapping cửa hàng và chức danh, gán thay Bác sĩ trưởng khi thiếu, rồi điền mẫu Word của HR — một file QĐPC mỗi shop, kèm một file Excel tổng hợp trong ngày để HR gửi đội GPP. Không có bước duyệt: HR kiểm tra file, điền số quyết định và trình ký ngoài AgentOS. Shop thiếu nhóm chức danh hoặc thiếu mapping được báo ở bảng Cảnh báo theo shop.",
       "domain": "hr",
       "golden": "services/tests/fixtures/workflow_golden/wf_hr_16.jsonl",
       "id": "wf_hr_16",
@@ -1365,7 +1460,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ]
 }

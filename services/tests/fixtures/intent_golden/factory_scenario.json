@@ -116,7 +116,7 @@
       "id": "wf_hr_16",
       "pack": "hr-h9-work-assignment-decision",
       "name": "HR-16 - Quyết định phân công công việc TTTC",
-      "description": "Quyết định phân công công việc Trung tâm tiêm chủng Long Châu: lấy nhân viên cốt lõi của các shop có thay đổi tại ngày chạy từ Inside, tra mapping cửa hàng và chức danh, gán thay Bác sĩ trưởng khi thiếu, rồi điền mẫu Word của HR — một file QĐPC mỗi shop. Không có bước duyệt: HR kiểm tra file, điền số quyết định và trình ký ngoài AgentOS. Shop thiếu nhóm chức danh hoặc thiếu mapping được báo ở bảng Cảnh báo theo shop."
+      "description": "Quyết định phân công công việc Trung tâm tiêm chủng Long Châu: lấy nhân viên cốt lõi của các shop có thay đổi tại ngày chạy từ Inside, tra mapping cửa hàng và chức danh, gán thay Bác sĩ trưởng khi thiếu, rồi điền mẫu Word của HR — một file QĐPC mỗi shop, kèm một file Excel tổng hợp trong ngày để HR gửi đội GPP. Không có bước duyệt: HR kiểm tra file, điền số quyết định và trình ký ngoài AgentOS. Shop thiếu nhóm chức danh hoặc thiếu mapping được báo ở bảng Cảnh báo theo shop."
     },
     {
       "id": "wf_leave_request",

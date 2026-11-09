@@ -11,6 +11,8 @@ Pinned (red when the property breaks):
   * R-5 / R-8 / R-11: the "Cảnh báo theo shop" table; a shop missing from the mapping gets no file;
   * R-10 / R-13 and the owner decision of 2026-11-07: no approval step, L0 worker and workflow,
     stored inputs, chat + daily schedule, one worker for the pack.
+  * R-21 (#1949): one Excel summary per run for the GPP team, same rows as the QĐPC files, the
+    change date only on the changed employee, no file when no row qualifies.
 """
 from __future__ import annotations
 
@@ -35,6 +37,8 @@ TEMPLATE = GOLDEN / "files" / "qdpc-tttc-marked-template.docx"
 MAPPING = GOLDEN / "files" / "hr16-qdpc-mapping.xlsx"
 INTAKES = ("s02s_shop_table", "s02j_job_table")
 RUN_DAY = "2026-11-06"
+REPORT_COLUMNS = ["Vùng miền", "Mã shop", "Tên shop", "Mã nhân viên", "Họ tên", "Vị trí",
+                  "Ngày thay đổi"]  # the HR template's header row, in order
 
 
 def _pack() -> dict:
@@ -310,3 +314,72 @@ def test_a_day_with_no_change_does_not_produce_files(tmp_path):
     for step, name in (("s03_scope", "rows_derived"), ("s05_shop", "rows_mapped"),
                        ("s11_warnings", "rows_templated"), ("s14a_select", "rows_templated")):
         assert outputs[step][name] == [], step
+
+
+# ── R-21: the daily summary for the GPP team ─────────────────────────────────
+
+def test_summary_step_exports_one_named_excel_file_with_the_template_columns():
+    steps = _steps()
+    assert steps["s15b_report_select"]["params"]["columns"] == REPORT_COLUMNS
+    report = steps["s15_report"]
+    assert report["skill_ref"] == {"skill_id": "table_report_file", "version": "1.0.1"}
+    assert report["params"] == {"filename": "Report_QDPC.xlsx"}
+    cols = steps["s15a_report_cols"]
+    assert cols["inputs"] == {"rows": "${s13_order.rows_sorted}"}  # the decisions' rows and order
+    assert {d["as"]: d["expr"] for d in cols["params"]["derivations"]} == {
+        "Vùng miền": "regionName", "Mã shop": "shopCode", "Tên shop": "shopName",
+        "Mã nhân viên": "employeeCode", "Họ tên": "ho_ten", "Vị trí": "chuc_vu",
+        "Ngày thay đổi": "hieu_luc if hasChange == true else null"}
+
+
+def test_summary_has_the_rows_of_the_decisions_and_dates_only_the_changed_employee(tmp_path):
+    _run(tmp_path, GOLDEN / f"{WF}.jsonl")
+    out = _outputs(tmp_path, "hr16_shops_20261106")
+    rows = _table(out["s15b_report_select"])
+    decisions = _table(out["s14a_select"])
+    assert [r["Họ tên"] for r in rows] == [r["ho_ten"] for r in decisions]  # same set, same order
+    assert [r["Vị trí"] for r in rows] == [r["chuc_vu"] for r in decisions]
+    assert {r["Mã shop"] for r in rows} == {"58008", "58211", "58220"}  # 59999 is a warning only
+    dated = {r["Mã nhân viên"]: r["Ngày thay đổi"] for r in rows if r["Ngày thay đổi"]}
+    assert dated == {"NV-MOCK-0802": "06/11/2026", "NV-MOCK-0813": "06/11/2026"}
+    assert {r["Mã shop"]: r["Vùng miền"] for r in rows} == {
+        "58008": "Miền Đông", "58211": "Miền Trung", "58220": "Miền Trung"}
+    assert [d["filename"] for d in out["s15_report"]["report"]["deliverables"]] == [
+        "Report_QDPC.xlsx"]
+    assert out["s15_report"]["report"]["row_count"] == len(rows)
+
+
+def test_summary_workbook_keeps_the_header_order_shop_codes_as_text_and_blank_dates(tmp_path):
+    import openpyxl
+    import pandas as pd
+
+    from services.runtime.operations import report
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    _run(tmp_path, GOLDEN / f"{WF}.jsonl")
+    rows = _table(_outputs(tmp_path, "hr16_shops_20261106")["s15b_report_select"])
+    artifact = asyncio.run(report.execute(
+        {"deliverables": [{"channel": "download", "format": "xlsx", "filename": "Report_QDPC.xlsx"}]},
+        pd.DataFrame(rows, columns=REPORT_COLUMNS), OpContext(expr=ExprEngine(), extra={})))
+    (delivery,) = artifact.deliveries
+    sheet = openpyxl.load_workbook(io.BytesIO(delivery.content)).worksheets[0]
+    table = list(sheet.iter_rows(values_only=True))
+    assert list(table[0]) == REPORT_COLUMNS and len(table) == len(rows) + 1
+    assert table[1][1] == "58008" and table[1][6] in (None, "")
+    assert table[2][6] == "06/11/2026"
+
+
+@pytest.mark.parametrize(("case", "day", "warned"), [
+    ("hr16_summary_empty_day", "2026-11-07", False),
+    ("hr16_summary_only_unmapped", "2026-11-08", True),
+])
+def test_no_summary_file_when_no_row_qualifies_and_the_run_still_completes(tmp_path, case, day, warned):
+    """A summary with a header and no row would tell the GPP team nothing: the step is skipped."""
+    _run(tmp_path, _single_case_golden(tmp_path, case, day))
+    run = _records(tmp_path)[case]["run"]
+    assert run["status"] == "succeeded" and run["outcome"] == "completed" and not run["error"]
+    assert "s15_report" not in run["outputs"] or not run["outputs"]["s15_report"]
+    assert run["outputs"]["s14_fill"]["report"]["deliverables"] == []
+    warnings = run["outputs"]["s11_warnings"]["rows_templated"]
+    assert bool(warnings) is warned  # an empty table is a plain [], a table with rows an envelope
