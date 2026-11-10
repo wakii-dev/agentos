@@ -3236,7 +3236,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#1",
             "title": "Tra Jira/conflu/Tailieu: User, link, space, project",
@@ -3889,7 +3889,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.20.3"
+      "version": "1.20.4"
     },
     {
       "data_classes": [

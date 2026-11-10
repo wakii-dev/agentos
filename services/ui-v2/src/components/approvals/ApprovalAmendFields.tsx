@@ -12,7 +12,7 @@ import { defineMessages, t, tNode } from "@/lib/i18n";
 import { Badge, RequiredMark, TextInput } from "@/components/ui";
 import { ApprovalOptionPicker } from "@/components/approvals/ApprovalOptionPicker";
 import {
-  OFF_SUGGESTED_LABEL, currentValue, isOffSuggested,
+  OFF_SUGGESTED_LABEL, currentValue, isOffSuggested, multiItems,
   type ApprovalAmendments, type ApprovalEditableField,
 } from "@/lib/approvalAmendments";
 
@@ -24,6 +24,8 @@ const MSG = defineMessages({
   empty: { id: "work.approvals.amend.empty", defaultMessage: "trống", description: "Giá trị cũ rỗng (chèn vào câu Đã sửa)" },
   suggested: { id: "work.approvals.amend.suggested", defaultMessage: "Đề xuất: {list}", description: "Danh sách giá trị quy trình đề xuất; {list} = các giá trị cách nhau dấu phẩy" },
   section: { id: "work.approvals.amend.section", defaultMessage: "Sửa trước khi duyệt", description: "Tiêu đề / aria-label khối sửa ô trước khi duyệt" },
+  remove: { id: "work.approvals.amend.remove", defaultMessage: "Bỏ {value}", description: "aria-label nút bỏ một giá trị của ô nhiều giá trị; {value} = giá trị" },
+  multiHint: { id: "work.approvals.amend.multi-hint", defaultMessage: "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.", description: "Gợi ý ô nhiều giá trị trên phiếu duyệt" },
   sectionHint: {
     id: "work.approvals.amend.section-hint",
     defaultMessage: "Chỉ các ô quy trình cho phép sửa. Giá trị mới được kiểm lại trước khi chạy tiếp và ghi vết (ai, lúc nào, cũ → mới).",
@@ -54,7 +56,38 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
   const hintId = `${id}-hint`;
 
   let control;
-  if (field.has_options) {
+  const items = field.multiple ? multiItems(value) : [];
+  if (field.multiple) {
+    // R-26: mỗi giá trị một chip; ô chọn có tìm THÊM giá trị, × bỏ từng giá trị.
+    control = (
+      <div className="flex flex-col gap-2">
+        {items.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label={field.label}>
+            {items.map((item) => (
+              <li key={item} className="flex items-center gap-1 rounded-full border border-line bg-card-2 px-3 py-1 text-sm text-ink">
+                <span data-i18n="user-content">{item}</span>
+                <button type="button" disabled={disabled} aria-label={t(MSG.remove, { value: item })}
+                  className="rounded-full px-1 text-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  onClick={() => onChange(items.filter((x) => x !== item).join("\n"))}>×</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {field.has_options ? (
+          <ApprovalOptionPicker approvalId={approvalId} inputName={field.name} inputId={id} value=""
+            values={edits} disabled={disabled} describedBy={hintId} invalid={Boolean(error)}
+            onPick={(option) => onChange(multiItems([...items, option.value].join("\n")).join("\n"))}
+            onTermChange={onTermChange} />
+        ) : (
+          <TextInput id={id} defaultValue="" disabled={disabled} aria-describedby={hintId} placeholder={t(MSG.multiHint)}
+            onKeyDown={(e) => {
+              const v = e.currentTarget.value.trim();
+              if (e.key === "Enter" && v) { e.preventDefault(); onChange([...items, v].join("\n")); e.currentTarget.value = ""; }
+            }} />
+        )}
+      </div>
+    );
+  } else if (field.has_options) {
     control = (
       <ApprovalOptionPicker approvalId={approvalId} inputName={field.name} inputId={id} value={value}
         values={edits} disabled={disabled} describedBy={hintId} invalid={Boolean(error)}
@@ -90,12 +123,13 @@ function AmendField({ approvalId, field, value, edits, error, disabled, onChange
         <span>
           {value
             ? tNode(MSG.value, {
-                value,
+                value: field.multiple ? items.join(", ") : value,
                 b: (chunks) => <strong className="font-medium text-ink" data-i18n="user-content">{chunks}</strong>,
               })
             : t(MSG.noValue)}
         </span>
-        {changed && <span>{t(MSG.changed, { before: before || t(MSG.empty) })}</span>}
+        {changed && <span>{t(MSG.changed, { before: (field.multiple ? multiItems(before).join(", ") : before) || t(MSG.empty) })}</span>}
+        {field.multiple && <span>{t(MSG.multiHint)}</span>}
         {off && <Badge className="bg-status-warn-bg text-status-warn">{t(OFF_SUGGESTED_LABEL)}</Badge>}
       </div>
       {field.suggested && field.suggested.length > 0 && (

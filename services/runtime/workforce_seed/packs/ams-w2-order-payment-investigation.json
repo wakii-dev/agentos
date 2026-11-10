@@ -3371,7 +3371,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_requester_read_jira_get_issue",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#0.1",
             "title": "Đọc ticket Jira: tệp đính kèm (0.1)",
@@ -4366,7 +4366,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.6.1"
     },
     {
       "data_classes": [

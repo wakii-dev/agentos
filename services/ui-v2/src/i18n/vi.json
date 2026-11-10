@@ -20639,6 +20639,10 @@
     "defaultMessage": "— Để trống —",
     "description": "Lựa chọn để trống trong ô chọn không bắt buộc"
   },
+  "work.approvals.amend.multi-hint": {
+    "defaultMessage": "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.",
+    "description": "Gợi ý ô nhiều giá trị trên phiếu duyệt"
+  },
   "work.approvals.amend.no-value": {
     "defaultMessage": "Chưa có giá trị",
     "description": "Ô sửa chưa có giá trị"
@@ -20646,6 +20650,10 @@
   "work.approvals.amend.off-suggested": {
     "defaultMessage": "Ngoài danh sách đề xuất",
     "description": "Huy hiệu: giá trị ô sửa nằm ngoài danh sách quy trình đề xuất"
+  },
+  "work.approvals.amend.remove": {
+    "defaultMessage": "Bỏ {value}",
+    "description": "aria-label nút bỏ một giá trị của ô nhiều giá trị; {value} = giá trị"
   },
   "work.approvals.amend.section": {
     "defaultMessage": "Sửa trước khi duyệt",

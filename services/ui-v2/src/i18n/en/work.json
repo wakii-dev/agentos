@@ -1128,5 +1128,7 @@
   "work.connections.register.multi-hint": "Tick the units you are allowed to work in. Each unit keeps its own copy; replacing or revoking the token applies to all of them.",
   "work.connections.register.multi-legend": "Units that also use this token",
   "work.connections.register.multi-confirm": "I confirm I am allowed to work in the selected units.",
-  "work.connections.list.group-tenants": "Used in units: {units}"
+  "work.connections.list.group-tenants": "Used in units: {units}",
+  "work.approvals.amend.remove": "Remove {value}",
+  "work.approvals.amend.multi-hint": "Several values allowed — add more in the search box, press × to remove one."
 }

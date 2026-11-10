@@ -112,6 +112,15 @@
               "null"
             ]
           },
+          "pl": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "created": {
             "type": [
               "string",
@@ -283,7 +292,8 @@
           "reporter_name": "truongnhommau",
           "monitor": "Giám sát Mẫu",
           "monitor_name": "giamsatmau",
-          "monitor_email": "giamsatmau@example.com"
+          "monitor_email": "giamsatmau@example.com",
+          "pl": ["PL8. Hệ thống khác"]
         }
       }
     }

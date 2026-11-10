@@ -2176,7 +2176,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#1.1",
             "title": "Đọc ticket mới (tiêu đề, mô tả, đính kèm) (1.1)",
@@ -2554,7 +2554,8 @@
                   "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}",
                   "route": "${s07b_route.rows_mapped.0.workflow_id || ''}",
                   "ticket_monitor": "${s01a_jira_get_issue.monitor_name || ''}",
-                  "fields_cfg": "${table.ams_use_case_fields}"
+                  "fields_cfg": "${table.ams_use_case_fields}",
+                  "ticket_pl": "${s01a_jira_get_issue.pl || ''}"
                 }
               ]
             },
@@ -2586,8 +2587,16 @@
                   "expr": "col['monitor'] if col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
                 },
                 {
+                  "as": "assignee_from_monitor",
+                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0"
+                },
+                {
                   "as": "pl",
-                  "expr": "cell_text(map_value('pl', col['cfg'], ''))"
+                  "expr": "join_text([col['ticket_pl']], '\\n') or cell_text(map_value('pl', col['cfg'], ''))"
+                },
+                {
+                  "as": "pl_source",
+                  "expr": "('giữ PL đang có trên ticket' if join_text([col['ticket_pl']], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
                 },
                 {
                   "as": "epic",
@@ -2625,7 +2634,8 @@
                 "epic": "${s07d_fields.rows_derived.0.epic || ''}",
                 "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
                 "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
-                "fields_only": true
+                "fields_only": true,
+                "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}"
               },
               "target_workflow": "wf_ams_w1_02",
               "item_key": "${ticket.key}"
@@ -3404,7 +3414,7 @@
                 },
                 {
                   "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
-                  "when": "s03_evaluator.verdict.blocked > 0"
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')"
                 },
                 {
                   "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
@@ -3565,7 +3575,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.24.0"
+      "version": "1.25.0"
     },
     {
       "data_classes": [
@@ -3609,7 +3619,7 @@
             "name": "pl",
             "required": false,
             "type": "string",
-            "note": "Trống (project chưa có cấu hình PL/Epic) ⇒ không ghi PL, Epic, Chuỗi; nêu lý do."
+            "note": "Một hoặc nhiều PL, mỗi PL một dòng (AMS chọn trên phiếu từ danh sách PL của Jira). Trống (project chưa có cấu hình PL/Epic) ⇒ không ghi PL, Epic, Chuỗi; nêu lý do. Masterdata Assignee + Chuỗi theo PL đầu tiên."
           },
           {
             "advanced": false,
@@ -3648,6 +3658,14 @@
             "required": false,
             "type": "string",
             "note": "Có ⇒ gắn đúng người này (vd = Monitor); trống ⇒ theo Masterdata Assignee của PL."
+          },
+          {
+            "advanced": true,
+            "label": "Assignee theo Monitor",
+            "name": "assignee_from_monitor",
+            "required": false,
+            "type": "boolean",
+            "note": "Quy trình chuyển giao (W1-01) đặt true khi use case có luật Assignee = Monitor ⇒ Assignee = Monitor đang có trên phiếu (kể cả Monitor AMS vừa chọn); input assignee có giá trị vẫn thắng."
           },
           {
             "advanced": true,
@@ -3708,7 +3726,9 @@
                   "duedate": "${duedate?}",
                   "labels": "${labels?}",
                   "fields_only": "${fields_only?}",
-                  "handoff_parent": "${_handoff.parent_run_id?}"
+                  "handoff_parent": "${_handoff.parent_run_id?}",
+                  "assignee_from_monitor": "${assignee_from_monitor?}",
+                  "pl": "${pl?}"
                 }
               ]
             },
@@ -3717,7 +3737,7 @@
               "derivations": [
                 {
                   "as": "assignee_in",
-                  "expr": "cell_text(col['assignee']) or None"
+                  "expr": "cell_text(col['assignee']) or (cell_text(col['monitor']) if cell_text(col['assignee_from_monitor']) in ['True', 'true', '1'] else '') or None"
                 },
                 {
                   "as": "duedate_in",
@@ -3742,6 +3762,18 @@
                 {
                   "as": "monitor_in",
                   "expr": "cell_text(col['monitor']) or ''"
+                },
+                {
+                  "as": "pl_list",
+                  "expr": "[v.strip() for v in cell_text(col['pl']).split('\\n') if v.strip()]"
+                },
+                {
+                  "as": "pl_first",
+                  "expr": "(col['pl_list'] or [''])[0]"
+                },
+                {
+                  "as": "pl_all",
+                  "expr": "join_text(col['pl_list'], '\\n')"
                 }
               ]
             },
@@ -3764,7 +3796,7 @@
               "rows": [
                 {
                   "issue_key": "${issue_key}",
-                  "pl": "${pl}",
+                  "pl": "${s00_run_inputs.rows_derived.0.pl_first || ''}",
                   "project_key": "${project_key}"
                 }
               ]
@@ -3797,7 +3829,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.1",
             "title": "Tính Due date theo Priority (2.1)",
@@ -3900,12 +3932,13 @@
                   "edit_fields": "${s02b_jira_get_edit_fields.items}",
                   "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
                   "monitor": "${monitor || ''}",
-                  "pl": "${pl}",
+                  "pl": "${s00_run_inputs.rows_derived.0.pl_first || ''}",
                   "priority": "${s02a_jira_get_issue.priority || ''}",
                   "project_key": "${project_key}",
                   "team_assignee": "${s02c_team_pic.rows_mapped.0.assignee || ''}",
                   "ticket_note": "${ticket_note || ''}",
-                  "epic": "${epic || ''}"
+                  "epic": "${epic || ''}",
+                  "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}"
                 }
               ]
             },
@@ -3939,6 +3972,18 @@
                   "expr": "dict([[map_value('id', f, ''), f] for f in (col['edit_fields'] or []) if f])"
                 },
                 {
+                  "as": "pl_list",
+                  "expr": "[v.strip() for v in cell_text(col['pl_all']).split('\\n') if v.strip()] or ([cell_text(col['pl'])] if cell_text(col['pl']) else [])"
+                },
+                {
+                  "as": "pl_options",
+                  "expr": "[o for o in [([v for v in (map_value('allowed_values', map_value('customfield_10530', col['ef'], {}), []) or []) if cell_text(map_value('value', v, '')) == p] or [None])[0] for p in col['pl_list']] if o]"
+                },
+                {
+                  "as": "pl_unmatched",
+                  "expr": "[p for p in col['pl_list'] if not [v for v in (map_value('allowed_values', map_value('customfield_10530', col['ef'], {}), []) or []) if cell_text(map_value('value', v, '')) == p]]"
+                },
+                {
                   "as": "pl_option",
                   "expr": "([v for v in (map_value('allowed_values', map_value('customfield_10530', col['ef'], {}), []) or []) if col['pl'] and cell_text(map_value('value', v, '')) == cell_text(col['pl'])] or [None])[0]"
                 },
@@ -3956,7 +4001,7 @@
                 },
                 {
                   "as": "note_pl",
-                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not cell_text(col['pl']) else ('' if bool(col['pl_option']) else 'PL ' + cell_text(col['pl']) + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL')"
+                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó')"
                 },
                 {
                   "as": "note_chain",
@@ -3996,7 +4041,7 @@
                 },
                 {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee']} if col['assignee'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee']} if col['assignee'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -4063,7 +4108,7 @@
               "rows": [
                 {
                   "issue_key": "${issue_key}",
-                  "pl": "${pl}",
+                  "pl": "${s00_run_inputs.rows_derived.0.pl_first || ''}",
                   "project_key": "${project_key}"
                 }
               ]
@@ -4098,7 +4143,7 @@
                 "due": "${s02e_transform.rows_derived}",
                 "issue_key": "${issue_key}",
                 "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
-                "pl": "${pl}",
+                "pl": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
                 "scope": "${s03_mapping.rows_mapped}",
                 "summary": "${s02a_jira_get_issue.summary}"
               }
@@ -4186,6 +4231,20 @@
                   "table": "ams_monitors",
                   "value": "username",
                   "label": "label"
+                }
+              },
+              {
+                "name": "pl",
+                "multiple": true,
+                "x-agentos-options-from": {
+                  "server": "jira",
+                  "tool": "jira_get_edit_fields",
+                  "arguments": {
+                    "issue_key": "${issue_key}"
+                  },
+                  "items": "/items/[id=customfield_10530]/allowed_values",
+                  "value": "value",
+                  "label": "value"
                 }
               }
             ],
@@ -4388,7 +4447,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.10.0"
+      "version": "1.12.0"
     },
     {
       "data_classes": [
@@ -4432,7 +4491,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-03#1.1",
             "title": "Đọc comment + người liên quan từng ticket",
@@ -4543,7 +4602,7 @@
           "time_zone": "Asia/Ho_Chi_Minh"
         }
       ],
-      "version": "1.10.0"
+      "version": "1.10.1"
     },
     {
       "data_classes": [
@@ -4571,7 +4630,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.2"
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#1",
             "title": "Đọc kết quả xử lý của team dự án",
@@ -4835,7 +4894,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.1"
+      "version": "1.6.2"
     }
   ]
 }
