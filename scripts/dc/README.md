@@ -24,8 +24,26 @@ mở issue ở repo kit, không vá riêng ở đây.
 lý do đỏ giống nhau; phần ruff / vitest / bff / contracts là của riêng AgentOS. Sửa phần chung thì sửa ở kit trước rồi
 đưa về đây. `metrics.py` còn tự suy một số trường mà `report.json` của kit chưa ghi (kit#420); khi kit có thì bỏ phần đó.
 
-Chạy dc trên EKS (mỗi issue một Job có Postgres riêng, để agent tự chạy được pytest): chưa có. Kit đã có sandbox Linux
-và cấu hình pod đã đo; phần image và Job của AgentOS sẽ có spec riêng.
+### Chạy dc trên dev EKS (spec `docs/specs/dc-on-eks.html`)
+
+Mỗi issue một Job trong namespace `dc-kit`; máy người vận hành chỉ chạy lệnh khởi động.
+
+```bash
+bash scripts/dc/run-eks.sh --doctor   # dựng image trong cluster, chạy dc.doctor trong pod
+bash scripts/dc/run-eks.sh --probe    # thêm: lệnh Bash của agent với tới được gì (sandbox_probe.py)
+bash scripts/dc/run-eks.sh <issue>    # chạy dc cho một issue đã nhận; kết quả về tmp/dc-eks/<run>/
+```
+
+- Pod clone nhánh `ci` từ GitLab: thay đổi ở `check.sh` hay `.dc.toml` chỉ có hiệu lực sau khi merge. Image
+  (entrypoint, wrapper, probe) thì dựng từ cây đang đứng.
+- Hai Secret `dc-gitlab` (khoá `GITLAB_TOKEN`) và `dc-claude` (khoá `CLAUDE_CODE_OAUTH_TOKEN`, lấy bằng
+  `claude setup-token`) do người vận hành tạo một lần; script chỉ kiểm chúng tồn tại. Dán token hai lần thì
+  `dc.doctor` vẫn xanh (CLI chỉ xem có token hay không) và lỗi 401 chỉ hiện khi gọi model: chạy `--probe` sau khi tạo.
+- Token Claude không bao giờ là biến môi trường: nó là file credential của CLI dưới `~/.kiro` của pod, nơi cả sandbox
+  lệnh kiểm của kit lẫn sandbox Bash của Claude Code không đọc được.
+- Chỉ backend `claude`. Backend `kiro` của kit dựa vào sandbox của macOS.
+- Chưa có: Postgres trong Job (agent chưa tự chạy pytest, T-5), toolchain Rust của `contracts/` (issue đổi
+  hợp đồng vẫn chạy trên máy người vận hành), chạy nhiều Job cùng lúc bằng một lệnh (T-4).
 
 | File | Việc |
 |---|---|
@@ -33,6 +51,10 @@ và cấu hình pod đã đo; phần image và Job của AgentOS sẽ có spec r
 | `checklib.py` | Phép so "mới so với merge-base" cho ruff và vitest. |
 | `generate.sh` | Sinh lại client khi nguồn contract đổi: `contracts/` hoặc file Python sở hữu schema mà bước G của hook theo dõi (gọi `scripts/contracts/gen.sh`). |
 | `metrics.py` | Gom số đo của một lượt và số nền của dự án. |
+| `run-eks.sh` | Chạy dc cho một issue thành một Job trên dev EKS (`--doctor`, `--probe`). Job do `scripts/lib/dc-eks.sh` dựng. |
+| `incluster-entrypoint.sh` | Lệnh chính của pod: nhận credential từ init container, clone kit + repo, doctor, `dc.run`, trả kết quả. |
+| `claude-token-wrapper.sh` | `claude` của image: trỏ CLI vào file credential dưới `~/.kiro`; không đặt token vào môi trường. |
+| `sandbox_probe.py` | Gọi agent như kit gọi và kiểm lệnh Bash của nó với tới được gì; đỏ khi một dòng sai. |
 
 ## Chuẩn bị máy (một lần)
 
