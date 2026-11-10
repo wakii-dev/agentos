@@ -263,3 +263,39 @@ def test_merged_rows_are_newest_first_like_the_store_order():
     extra = [{"approval_id": "x1", "created_at": "2026-11-10T08:21:00+00:00"}]
     assert [r["approval_id"] for r in xt.merge(home, extra)] == ["x1", "h1", "h2"]
     assert xt.merge(home, []) is home  # nothing added ⇒ the store order untouched
+
+
+def test_list_adds_rows_whose_worker_names_the_caller_as_approver(monkeypatch):
+    """#1982: khaidd3 (home fptshop, works in long_chau) is the assigned approver of the
+    long_chau worker — its unassigned cards show; a role-only card of another worker not."""
+    from services.api import _approval_cross_tenant as xt
+
+    monkeypatch.setattr(xt, "named_approver_run_ids",
+                        lambda store, p, ids: {i for i in ids if i == "r_named"})
+    store = _Store(["long_chau"], {"long_chau": [
+        {"approval_id": "a1", "run_id": "r_named", "assigned_sub": None},
+        {"approval_id": "a2", "run_id": "r_role_only", "assigned_sub": None},
+        {"approval_id": "a3", "run_id": "r_named", "assigned_sub": "someone"}]},
+        {"r_named": {"tenant_id": "long_chau"}, "r_role_only": {"tenant_id": "long_chau"}})
+    extra = xt.assigned_elsewhere(store, _P(), status="pending", home="fptshop")
+    assert [r["approval_id"] for r in extra] == ["a1"]
+    assert xt.decides_elsewhere(store, extra[0], _P(), home="fptshop") is True
+    assert xt.decides_elsewhere(store, {"run_id": "r_role_only", "assigned_sub": None}, _P(),
+                                home="fptshop") is False
+    assert xt.decides_elsewhere(store, {"run_id": "r_named", "assigned_sub": "someone"}, _P(),
+                                home="fptshop") is False
+
+
+def test_named_approver_run_ids_is_strict_user_match(monkeypatch):
+    from services.api import _approval_cross_tenant as xt
+    from services.runtime.workers import membership
+
+    monkeypatch.setattr(membership, "fetch_rows", lambda t, sql, params: [
+        {"run_id": "r1", "worker_id": "w_named"}, {"run_id": "r2", "worker_id": "w_none"},
+        {"run_id": "r3", "worker_id": "w_unit"}, {"run_id": "r4", "worker_id": ""}])
+    approvers = {"w_named": ({"member_kind": "user", "member_ref": "khaidd3"},),
+                 "w_none": (),
+                 "w_unit": ({"member_kind": "org_unit", "member_ref": "khaidd3"},)}
+    monkeypatch.setattr(membership, "approvers_for", lambda t, wid: approvers[wid])
+    got = xt.named_approver_run_ids(None, _P(), ["r1", "r2", "r3", "r4"])
+    assert got == {"r1"}  # no approvers / org-unit / no worker never widen cross-tenant
