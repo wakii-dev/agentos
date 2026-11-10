@@ -217,7 +217,7 @@ class _BrokenSchemaMock:
 
 
 def _mcp_entry() -> dict:
-    return next(e for e in load_pack("ams-log-trace")["skills"] if e.get("mcp_server"))
+    return next(e for e in load_pack("library-outbound-fsell")["skills"] if e.get("mcp_server"))
 
 
 def test_contract_trial_rejects_an_answer_breaking_output_schema():
