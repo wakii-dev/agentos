@@ -39,9 +39,14 @@ def assigned_elsewhere(store: Any, p: Any, *, status: str | None,
 
 
 def merge(rows: list[dict], extra: list[dict]) -> list[dict]:
-    """``rows`` + the ``extra`` ones not already there (by ``approval_id``)."""
+    """``rows`` + the ``extra`` ones not already there (by ``approval_id``), newest first —
+    the order ``store.list_approvals`` gives, so a card from another tenant sits among
+    the others by time instead of after all of them (#1976)."""
     seen = {r.get("approval_id") for r in rows}
-    return rows + [r for r in extra if r.get("approval_id") not in seen]
+    out = rows + [r for r in extra if r.get("approval_id") not in seen]
+    if len(out) == len(rows):
+        return rows
+    return sorted(out, key=lambda r: str(r.get("created_at") or ""), reverse=True)
 
 
 def decides_elsewhere(store: Any, appr: dict, p: Any, *, home: str | None) -> bool:
