@@ -156,18 +156,28 @@ def _ticket_list(output: dict[str, Any]) -> list[Any]:
     return lists[0]
 
 
-def extract_items(output: dict[str, Any]) -> list[TicketItem]:
-    """Tickets of one poll, oldest version first; a ticket without a key fails loud."""
+def split_items(output: dict[str, Any]) -> tuple[list[TicketItem], list[dict[str, Any]]]:
+    """``(items, skipped)`` of one poll. ``items`` = tickets with a key, oldest version
+    first. A ticket without a key/id is one bad ticket, not a bad poll: it is skipped and
+    described in ``skipped`` (``{"position", "missing"}`` — no ticket payload, so nothing
+    sensitive reaches logs/audit) for the caller to count and audit. A list that is not
+    exactly one ticket list is a schema problem and still raises."""
     items: list[TicketItem] = []
-    for raw in _ticket_list(output):
+    skipped: list[dict[str, Any]] = []
+    for pos, raw in enumerate(_ticket_list(output)):
         key = next((str(raw[f]) for f in KEY_FIELDS if raw.get(f)), "")
         if not key:
-            raise SpawnRefused("ticket trong kết quả quét không có key/id",
-                               code="TicketOutputUnsupported")
+            skipped.append({"position": pos, "missing": list(KEY_FIELDS)})
+            continue
         version = next((str(raw[f]) for f in VERSION_FIELDS if raw.get(f)), "")
         items.append(TicketItem(key=key, version=version, item=dict(raw)))
     epoch = datetime.min.replace(tzinfo=timezone.utc)
-    return sorted(items, key=lambda t: (parse_ts(t.version) or epoch, t.key))
+    return sorted(items, key=lambda t: (parse_ts(t.version) or epoch, t.key)), skipped
+
+
+def extract_items(output: dict[str, Any]) -> list[TicketItem]:
+    """Tickets with a key, oldest version first (keyless ones: see :func:`split_items`)."""
+    return split_items(output)[0]
 
 
 def next_watermark(current: str | None, items: list[TicketItem]) -> str | None:
@@ -245,4 +255,4 @@ def test_scoped_arguments(arguments: dict[str, Any], *, effects: Any) -> dict[st
 
 __all__ = ["TicketItem", "build_poll_arguments", "extract_items", "named_arguments",
            "narrow_jql_to_test", "next_watermark", "parse_ts", "summary_prefix_matcher",
-           "test_scoped_arguments"]
+           "split_items", "test_scoped_arguments"]

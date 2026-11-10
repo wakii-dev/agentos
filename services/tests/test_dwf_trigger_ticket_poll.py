@@ -332,10 +332,58 @@ def test_items_come_from_the_only_ticket_list():
                                        {"id": "T1", "created_at": "2026-10-01T00:00:00Z"}]})
     assert [i.key for i in items] == ["T1", "T2"]
     assert next_watermark("2026-10-03T00:00:00Z", items) == "2026-10-03T00:00:00Z"
-    with pytest.raises(SpawnRefused):
-        extract_items({"tickets": [{"summary": "no key"}]})
-    with pytest.raises(SpawnRefused):
+    # TD-2049: a keyless ticket is skipped and reported, never an abort
+    from services.runtime.triggers.ticket_query import split_items
+
+    out = {"tickets": [{"summary": "no key"}, {"id": "T1", "created_at": "2026-10-01T00:00:00Z"}]}
+    got, skipped = split_items(out)
+    assert [i.key for i in got] == ["T1"] and [i.key for i in extract_items(out)] == ["T1"]
+    assert skipped == [{"position": 0, "missing": ["key", "id"]}]
+    assert "no key" not in json.dumps(skipped)  # descriptor only, never the payload
+    with pytest.raises(SpawnRefused):  # schema problem, not a bad ticket
         extract_items({"a": [], "b": []})
+
+
+def test_a_keyless_ticket_does_not_abort_the_poll(store, monkeypatch, tmp_path):
+    """TD-2049: one ticket without key/id used to raise before minting — the trigger was
+    stuck forever and the pending (minted, undispatched) rows were never returned."""
+    _seed(store)
+    key = _register(store)
+    _fake_search(monkeypatch, [{"issues": [_issue("AMS-101", "2026-10-24T09:00:00.000+0700")]}])
+    pending = _poll(store, key, tmp_path)          # mints AMS-101, not dispatched
+    assert len(pending["items"]) == 1
+    bad = {"summary": "không có key", "updated": "2026-10-24T11:00:00.000+0700"}
+    mixed = {"issues": [bad, _issue("AMS-102", "2026-10-24T09:05:00.000+0700")]}
+    _fake_search(monkeypatch, [mixed])
+    out = _poll(store, key, tmp_path)              # must not raise
+    keys = sorted(i["inputs"]["ticket"]["key"] for i in out["items"])
+    assert keys == ["AMS-101", "AMS-102"]          # pending row kept + the good ticket minted
+    assert out["watermark"] == "2026-10-24T09:05:00.000+0700"  # valid items only
+    assert len(_runs(store)) == 2
+    with store._conn() as conn:
+        row = store._fetchall(conn, "SELECT payload_json FROM audit_events WHERE event_type = "
+                                    "'trigger.ticket.polled' ORDER BY id DESC LIMIT 1")[0]
+    payload = row["payload_json"]
+    payload = json.loads(payload) if isinstance(payload, str) else payload
+    assert payload["skipped_no_key"] == 1 and payload["seen"] == 1
+    assert payload["skipped_no_key_items"] == [{"position": 0, "missing": ["key", "id"]}]
+
+
+def test_a_full_page_with_a_keyless_ticket_still_holds_the_watermark(store, monkeypatch,
+                                                                     tmp_path):
+    """The keyless ticket counts toward the page size: 1 valid + 1 keyless = a full page of 2."""
+    from services.runtime.triggers import ticket_poll
+
+    _seed(store)
+    key = _register(store)
+
+    async def fake(store_, cursor, target):
+        cursor["_page_limit"], cursor["_ordered"] = 2, False
+        return {"issues": [{"summary": "x"}, _issue("AMS-1", "2026-10-24T09:00:00.000+0700")]}, None
+
+    monkeypatch.setattr(ticket_poll, "_search", fake)
+    out = _poll(store, key, tmp_path)
+    assert len(out["items"]) == 1 and out["watermark"] is None
 
 
 def test_schedule_is_an_interval_poll_that_never_overlaps():
