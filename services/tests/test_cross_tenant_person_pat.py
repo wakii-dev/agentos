@@ -251,3 +251,15 @@ def test_work_tenants_reads_only_live_grouped_pats():
     assert "status = 'active'" in _WORKS_IN_SQL
     assert works_in_tenant(_Conn([{"tenant_id": "long_chau"}]), sub="k", tenant_id="long_chau")
     assert not works_in_tenant(_Conn([]), sub="k", tenant_id="long_chau")
+
+
+def test_merged_rows_are_newest_first_like_the_store_order():
+    """#1976: cards from a tenant one works in were appended AFTER all home cards, so a
+    fresh card sat below weeks-old ones and looked missing."""
+    from services.api import _approval_cross_tenant as xt
+
+    home = [{"approval_id": "h1", "created_at": "2026-11-07T10:00:00+00:00"},
+            {"approval_id": "h2", "created_at": "2026-11-03T08:00:00+00:00"}]
+    extra = [{"approval_id": "x1", "created_at": "2026-11-10T08:21:00+00:00"}]
+    assert [r["approval_id"] for r in xt.merge(home, extra)] == ["x1", "h1", "h2"]
+    assert xt.merge(home, []) is home  # nothing added ⇒ the store order untouched
