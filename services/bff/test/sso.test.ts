@@ -150,6 +150,60 @@ describe('GET /auth/providers (public)', () => {
     expect(core.calls).toHaveLength(2);
   });
 
+  it('gộp request đang bay: 5 list() đồng thời chỉ gọi core 1 lần, cùng một catalog', async () => {
+    let release: (r: Response) => void = () => undefined;
+    const gate = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const core = fakeCore(() => gate);
+    const source = createProvidersSource(core, () => 0);
+
+    const results = Promise.all(Array.from({ length: 5 }, () => source.list()));
+    await Promise.resolve();
+    release(json(PROVIDERS));
+    const catalogs = await results;
+
+    expect(core.calls).toHaveLength(1);
+    expect(catalogs[0]?.providers).toEqual(PROVIDERS.providers);
+    for (const catalog of catalogs) expect(catalog).toBe(catalogs[0]);
+  });
+
+  it('lượt đọc bay bị lỗi: mọi lời gọi chờ cùng nhận lỗi, lời gọi kế tiếp gọi core lại', async () => {
+    let release: (r: Response) => void = () => undefined;
+    let pending: Promise<Response> = new Promise<Response>((resolve) => {
+      release = resolve;
+    });
+    const core = fakeCore(() => pending);
+    const source = createProvidersSource(core, () => 0);
+
+    const waiting = Array.from({ length: 3 }, () => source.list());
+    const settled = Promise.allSettled(waiting);
+    release(json({ code: 'INTERNAL_ERROR' }, 500));
+    for (const outcome of await settled) {
+      expect(outcome.status).toBe('rejected');
+      expect((outcome as PromiseRejectedResult).reason).toMatchObject({
+        name: 'ProvidersUnavailableError',
+        reason: 'core_status_500',
+      });
+    }
+    expect(core.calls).toHaveLength(1);
+
+    pending = Promise.resolve(json(PROVIDERS));
+    const catalog = await source.list();
+
+    expect(core.calls).toHaveLength(2);
+    expect(catalog.providers).toEqual(PROVIDERS.providers);
+  });
+
+  it('sau lượt thành công, lời gọi trong TTL không chạm core', async () => {
+    const core = routedCore();
+    const source = createProvidersSource(core, () => 0);
+    await Promise.all([source.list(), source.list()]);
+    await source.list();
+
+    expect(core.calls).toHaveLength(1);
+  });
+
   it.each([
     ['core 500', routedCore({ providers: () => json({ code: 'INTERNAL_ERROR' }, 500) })],
     ['shape sai', routedCore({ providers: () => json({ providers: [{ alias: 'BAD ALIAS', label: 'x' }] }) })],
