@@ -59,6 +59,12 @@ def test_abbreviated_ambiguous_or_garbage_is_unparsed(text):
     assert read.value is None and read.reason == "unparsed" and read.raw == text
 
 
+@pytest.mark.parametrize("text", ["١٢٣", "１２３", "١٢٣K", "１２３K", "１,３K", "1,３K", "２,４ triệu"])
+def test_abbreviated_non_ascii_digits_are_unparsed(text):
+    read = parse_abbreviated(text)
+    assert read.value is None and read.reason == "unparsed" and read.raw == text
+
+
 def test_abbreviated_blank_and_none_are_missing():
     assert parse_abbreviated("").reason == "missing"
     assert parse_abbreviated(None).reason == "missing"
