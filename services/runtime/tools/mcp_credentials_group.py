@@ -127,6 +127,28 @@ def group_tenants(conn, *, group_ids: Iterable[str]) -> dict[str, list[str]]:
     return out
 
 
+#: R-8 (#1973): the person's live PAT in a tenant, registered by ticking tenants (group).
+_WORKS_IN_SQL = (f"SELECT DISTINCT tenant_id FROM {TABLE_CREDENTIALS} WHERE owner_sub = %s "
+                 "AND credential_kind = 'pat' AND status = 'active' AND expires_at > NOW() "
+                 "AND group_id IS NOT NULL")
+
+
+def work_tenants(conn, *, sub: str) -> list[str]:
+    """Tenants ``sub`` works in by their own choice (spec R-8): a live PAT registered by
+    ticking tenants. The home tenant is NOT implied here — callers add it."""
+    if not (sub or "").strip():
+        return []
+    with conn.cursor() as cur:
+        cur.execute(_WORKS_IN_SQL + " ORDER BY tenant_id", (sub,))
+        return [str(r["tenant_id"]) for r in cur.fetchall()]
+
+
+def works_in_tenant(conn, *, sub: str, tenant_id: str) -> bool:
+    """Whether ``sub`` works in ``tenant_id`` by their own choice (R-8) — the ONE reading
+    the approval assignment (R-9) and the approval list / decide gate (R-10) share."""
+    return bool(tenant_id) and tenant_id in work_tenants(conn, sub=sub)
+
+
 def rotate_group(conn, vault: Any, *, tenant_id: str, credential_id: str, secret: str,
                  expires_at: datetime, actor: str, home_tenant: str,
                  acting_tenant: str | None = None) -> dict[str, Any]:
@@ -161,6 +183,6 @@ def revoke_group(conn, vault: Any, *, tenant_id: str, credential_id: str, actor:
     return out
 
 
-__all__ = ["GROUP_PREFIX", "active_tenants", "check_tenants", "group_members",
+__all__ = ["GROUP_PREFIX", "active_tenants", "work_tenants", "works_in_tenant", "check_tenants", "group_members",
            "group_tenants", "ordered_tenants", "register_group", "revoke_group",
            "rotate_group"]

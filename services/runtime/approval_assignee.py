@@ -107,7 +107,8 @@ def _subject(ref: str) -> str | None:
 
 def resolve_assignee(*, run_tenant: str, role: str | None, spec: Mapping[str, Any],
                      lookup: Callable[[str], tuple[set[str], str] | None] | None = None,
-                     subject: Callable[[str], str | None] | None = None) -> str:
+                     subject: Callable[[str], str | None] | None = None,
+                     works_in: Callable[[str, str], bool] | None = None) -> str:
     """The subject who alone decides this approval; raises :class:`ApproverMissing`.
 
     The value may be an email (e.g. a Jira Monitor's address — spec
@@ -127,12 +128,22 @@ def resolve_assignee(*, run_tenant: str, role: str | None, spec: Mapping[str, An
     if ident is None:
         raise ApproverMissing(f"người duyệt '{who}' không phải người dùng AgentOS")
     roles, tenant = ident
-    if run_tenant and tenant != run_tenant:
+    # cross-tenant-person-pat R-9: another home tenant is fine only for a person who works
+    # in the run's tenant by their own choice (a PAT they registered there, R-8).
+    if run_tenant and tenant != run_tenant and not (
+            works_in is not None and works_in(who, run_tenant)):
         raise ApproverMissing(f"người duyệt '{who}' không thuộc đơn vị của yêu cầu này")
     required = _platform_role(role)
     if required and required not in roles and "platform.admin" not in roles:
         raise ApproverMissing(f"người duyệt '{who}' chưa có vai trò '{required}'")
     return who
+
+
+def _works_in(store: Any, sub: str, tenant_id: str) -> bool:
+    from .tools.mcp_credentials_group import works_in_tenant
+
+    with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+        return works_in_tenant(conn, sub=sub, tenant_id=tenant_id)
 
 
 def _count(outcome: str) -> None:
@@ -154,7 +165,8 @@ def assign_or_fail(store: Any, *, sid: Any, run_id: str, step_id: str, role: str
 
     run_tenant = str((store.get_run(run_id) or {}).get("tenant_id") or "")
     try:
-        who = resolve_assignee(run_tenant=run_tenant, role=role, spec=spec, lookup=lookup)
+        who = resolve_assignee(run_tenant=run_tenant, role=role, spec=spec, lookup=lookup,
+                               works_in=lambda sub, t: _works_in(store, sub, t))
     except ApproverMissing as exc:
         reason = str(exc)
         _count(OUTCOME_MISSING)

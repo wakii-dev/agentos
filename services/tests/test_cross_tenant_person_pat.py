@@ -165,3 +165,89 @@ def test_reason_lookup_failure_degrades_to_the_generic_sentence():
     assert missing_reason(Broken([]), tenant_id="t", person="p", server_key="jira",
                           system="jira", label="Jira", consent=None,
                           fallback="FALLBACK") == "FALLBACK"
+
+
+# ── R-8..R-10 (#1973): a person who works in another tenant as a named approver ──
+
+def _spec(value="khaidd3"):
+    return {"expr": "${monitor}", "value": value}
+
+
+def test_assignee_in_another_home_tenant_is_refused_without_working_there():
+    from services.runtime.approval_assignee import ApproverMissing, resolve_assignee
+
+    with pytest.raises(ApproverMissing):
+        resolve_assignee(run_tenant="long_chau", role=None, spec=_spec(),
+                         lookup=lambda u: ({"ams.approver"}, "fptshop"),
+                         subject=lambda r: r, works_in=lambda s, t: False)
+
+
+def test_assignee_who_works_in_the_run_tenant_is_assigned():
+    from services.runtime.approval_assignee import resolve_assignee
+
+    seen = []
+    who = resolve_assignee(run_tenant="long_chau", role=None, spec=_spec(),
+                           lookup=lambda u: ({"ams.approver"}, "fptshop"),
+                           subject=lambda r: r,
+                           works_in=lambda s, t: seen.append((s, t)) or True)
+    assert who == "khaidd3" and seen == [("khaidd3", "long_chau")]
+
+
+class _Store:
+    def __init__(self, tenants, rows_by_tenant, runs):
+        self.tenants, self.rows, self.runs = tenants, rows_by_tenant, runs
+
+    def _conn(self):
+        store = self
+
+        class C:
+            def __enter__(self):
+                return _Conn([{"tenant_id": t} for t in store.tenants])
+
+            def __exit__(self, *a):
+                return False
+        return C()
+
+    def list_approvals(self, status=None, tenant_id=None):
+        return list(self.rows.get(tenant_id, []))
+
+    def get_run(self, run_id):
+        return self.runs.get(run_id)
+
+
+class _P:
+    is_admin = False
+    username = "khaidd3"
+
+
+def test_list_adds_only_rows_assigned_by_name_in_tenants_worked_in():
+    from services.api import _approval_cross_tenant as xt
+
+    store = _Store(["long_chau"], {"long_chau": [
+        {"approval_id": "a1", "assigned_sub": "khaidd3"},
+        {"approval_id": "a2", "assigned_sub": None},          # role-based: never
+        {"approval_id": "a3", "assigned_sub": "someone"}]}, {})
+    extra = xt.assigned_elsewhere(store, _P(), status="pending", home="fptshop")
+    assert [r["approval_id"] for r in extra] == ["a1"]
+    assert [r["approval_id"] for r in xt.merge([{"approval_id": "a1"}], extra)] == ["a1"]
+
+
+def test_decide_gate_skips_tenant_check_only_for_own_row_in_a_worked_tenant():
+    from services.api import _approval_cross_tenant as xt
+
+    store = _Store(["long_chau"], {}, {"r1": {"tenant_id": "long_chau"},
+                                       "r2": {"tenant_id": "frt"}})
+    own = {"run_id": "r1", "assigned_sub": "khaidd3"}
+    assert xt.decides_elsewhere(store, own, _P(), home="fptshop") is True
+    assert xt.decides_elsewhere(store, {**own, "assigned_sub": "x"}, _P(), home="fptshop") is False
+    assert xt.decides_elsewhere(store, {"run_id": "r2", "assigned_sub": "khaidd3"}, _P(),
+                                home="fptshop") is False  # not a tenant they work in
+
+
+def test_work_tenants_reads_only_live_grouped_pats():
+    from services.runtime.tools.mcp_credentials_group import _WORKS_IN_SQL, works_in_tenant
+
+    assert "group_id IS NOT NULL" in _WORKS_IN_SQL and "expires_at > NOW()" in _WORKS_IN_SQL
+    assert "status = 'active'" in _WORKS_IN_SQL
+    assert works_in_tenant(_Conn([{"tenant_id": "long_chau"}]), sub="k", tenant_id="long_chau")
+    assert not works_in_tenant(_Conn([]), sub="k", tenant_id="long_chau")
