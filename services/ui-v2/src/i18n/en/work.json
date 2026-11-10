@@ -85,7 +85,7 @@
   "work.approvals.egress.hash": "Content hash: <code>{hash}</code>",
   "work.approvals.planned.approved-by": "Approver: you",
   "work.approvals.planned.decided-by": "Approver: {name}",
-  "work.approval-decider.system": "Auto-approved by the system",
+  "work.approval-decider.system": "System",
   "work.approvals.planned.heading": "If approved, the system will",
   "work.approvals.planned.rejected": "If rejected: none of this happens.",
   "work.approvals.planned.conditional": "Happens only if the step condition is met",

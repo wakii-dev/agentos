@@ -127,8 +127,6 @@ export interface Approval {
   payload?: ApprovalPayload | null;
   comment?: string | null;
   decided_by?: string | null;
-  /** Tên hiển thị của người quyết định, chốt lúc ký (null với phiếu cũ). */
-  decided_by_name?: string | null;
   decided_at?: string | null;
   created_at?: string | null;
   /** Số người đã duyệt (phân biệt) — quorum. */

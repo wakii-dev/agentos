@@ -101,7 +101,7 @@ export function ApprovalDecisionDialog({
   const noteValid = note.trim().length >= REASON_NOTE_MIN;
   const categoryValid = category !== "";
   const settled = approval.status === "approved" || approval.status === "rejected";
-  const decider = deciderLabel(approval.decided_by, approval.decided_by_name);
+  const decider = deciderLabel(approval.decided_by);
   // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
   const readOnly = approval.can_decide === false;
   const st = approvalStatusLabel(approval.status);
