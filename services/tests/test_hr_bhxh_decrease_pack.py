@@ -164,7 +164,7 @@ def test_the_h6_pack_carries_the_fragment_long_chau_only():
     worker = pack["worker"]
     assert (worker["worker_id"], worker["delegation_level"]) == ("wk_hr_h6", 3)
     assert (worker["display_name"], worker["org_unit"]) == (PERSONA, ORG_UNIT)
-    assert _wf(pack)["version"] == "2.4.0"  # 2.3.1 (date inputs) + form.columns (R-9)
+    assert _wf(pack)["version"] == "2.5.0"  # 2.4.0 (form.columns, R-9) + AA day-15 rule (#1981)
     assert _wf(pack)["definition"]["form"] == {"columns": 2}
     assert pack["deployment"]["tenants"] == list(TENANTS)
     assert pack["deployment"]["workflow_tenants"] == {

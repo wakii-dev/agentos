@@ -75,6 +75,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-10</td><td><b>v2.5 — cột AA (HLDenThang) theo mốc ngày 15 của Z</b> (HR qua B, issue #1981; cùng lượt sửa 12b và 12c). Ngày của Z từ 1 đến 14 ⇒ AA = tháng của Z; từ 15 đến cuối tháng ⇒ AA = tháng sau (Z từ 15/12 ⇒ 01 năm sau, B chốt 2026-11-10). Z, AD không đổi. Thêm R-24, T-23; sửa dòng AA ở bảng "Điền từng cột". Workflow 12a 2.4.0 → 2.5.0 (bản đã phát hành là bất biến). Golden: ca Z 16/09, 19/09, 21/09, 30/09 đổi AA từ 09/2026 thành 10/2026; thêm ca biên Z ngày 14 và ngày 15. <span class="gate">CHỜ <code>approve spec hr-12-bhxh-decrease-resigned</code> (v2.5)</span></td></tr>
       <tr><td>2026-11-03</td><td><b>Chuyển nhà sang nhân viên số BHXH chung</b> (spec <code>hr-bhxh-worker-consolidation</code>, B 2026-11-03). HR-12a <code>wf_hr_bhxh_decrease</code> và HR-12b <code>wf_hr_bhxh_decrease_maternity</code> rời pack viết tay <code>hr-bhxh-decrease</code> (đã xoá, ghi <code>retired</code> trong manifest sync) và thành fragment của pack nhà máy <code>hr-h6-social-insurance</code> 1.1.0; worker <code>wk_hr_h6</code> "An Xử Lý BHXH", phòng Hành chính nhân sự (<code>hr-operations</code>). Chỉ Long Châu (cùng <code>wf_hr_12</code>); FPTShop chỉ còn WF-HR-08. Worker cũ <code>wk_hr_bhxh_decrease</code> lưu trữ, thành viên chép sang <code>wk_hr_h6</code>. Id workflow, lịch sử chạy và mẫu đã lưu giữ nguyên; form chạy 12a/12b thành 2 cột (<code>form.columns: 2</code>). Nội dung bước của spec này không đổi.</td></tr>
       <tr><td>2026-11-02</td><td><b>v2.3 — file quy đổi mới của HR ("Mapping HR-12"), tra vùng theo mã phường, đổi tên thành HR-12a.</b> B duyệt cùng ngày (<code>approve spec hr-12-bhxh-decrease-resigned</code>, v2.3). Thay đổi:
           <ul>
@@ -219,6 +220,8 @@
           <td>Golden: <code>32PT</code> ⇒ GH; <code>05PT</code> ⇒ GL; mã lạ (vd <code>99PT</code>) ⇒ AB trống + đúng câu lý do. Readiness: bảng tỷ lệ không còn bị báo là dữ liệu giả.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-23</td><td><b>Tên HR-12a (v2.3).</b> Tên workflow (<code>workflows[].name</code> và <code>definition.name</code>) = <b>"HR-12a - Giảm BHXH do nghỉ việc"</b>, bỏ "(D02-LT)". Tên nhân viên số <code>worker.display_name</code> = <b>"An Giảm BHXH Nghỉ Việc"</b> (luật tên persona chung, xem Autonomous Decisions). Mô tả và câu tóm tắt duyệt (<code>s09_approval.payload.summary</code>) bắt đầu bằng "Giảm BHXH do nghỉ việc". Id kỹ thuật giữ nguyên: <code>wf_hr_bhxh_decrease</code>, <code>wk_hr_bhxh_decrease</code>, pack id, slug spec. Pack / worker / workflow 2.3.0.</td>
           <td>Test pack ghim tên + version; golden intent dùng tên mới; tài liệu MCP sinh lại; hướng dẫn VN/EN dùng tên mới.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-24</td><td><b>AA (HLDenThang) theo mốc ngày 15 của Z (v2.5, HR 2026-11-10).</b> Lấy ngày của Z (<code>lastDay + 1</code>): ngày 1–14 ⇒ AA = tháng/năm của Z; ngày 15 đến cuối tháng ⇒ AA = tháng sau của Z, tháng 12 sang tháng 01 năm sau. Z không đọc được ⇒ AA trống (lý do <code>ngay_nghi_khong_doc_duoc</code> giữ nguyên). Áp cho 12a và 12b (spec <code>hr-12b-bhxh-decrease-maternity</code> R-9).</td>
+          <td>Golden ca biên: Z 14/09/2026 ⇒ AA 09/2026; Z 15/09/2026 ⇒ AA 10/2026; Z 30/09/2026 ⇒ AA 10/2026; Z 01/01/2027 ⇒ AA 01/2027; Z 15/12/2026 hoặc sau ⇒ AA 01/2027; lastDay trống ⇒ AA trống, dòng vẫn có. Ô AA trong file kết quả vẫn là ngày theo định dạng ô mẫu.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -272,7 +275,7 @@
       <tr><td>L Nơi làm việc</td><td><code>noi_lam_viec</code></td><td>FO: địa chỉ shop. BO: tra theo phòng ban, không có thì tra theo vùng miền.</td><td><code>shopOrganAddress</code> / <code>hr_bhxh_bo_workplace</code></td></tr>
       <tr><td>M Tiền đồng (CT10)</td><td><code>tien_luong</code></td><td>Lương chức danh kỳ chi gần nhất (OQ-3)</td><td><code>positionSalary</code></td></tr>
       <tr><td>Z Kết thúc đóng (CT19)</td><td><code>ket_thuc_dong</code></td><td><code>dt_add_days(lastDay, 1)</code></td><td><code>lastDay</code></td></tr>
-      <tr><td>AA Đến tháng (HLDenThang)</td><td><code>den_thang</code></td><td>Tháng của Z (định dạng ô mẫu)</td><td>suy ra</td></tr>
+      <tr><td>AA Đến tháng (HLDenThang)</td><td><code>den_thang</code></td><td>Ngày của Z 1–14 ⇒ tháng của Z; 15 đến cuối tháng ⇒ tháng sau (R-24, v2.5). Biểu thức <code>column_derive</code>: Z ngày ≥ 15 thì cộng <code>32 − ngày</code> ngày (luôn rơi vào tháng sau, vì tháng dài nhất 31 ngày và tháng ngắn nhất 28 ngày) rồi lấy <code>MM/yyyy</code>; Z trống ⇒ chữ rỗng. Chỉ dùng hàm có sẵn <code>dt_day</code>, <code>dt_add_days</code>, <code>dt_text</code>, <code>is_null</code> (<code>specs/expr_engine.py</code>), không thêm hàm mới. Định dạng ô mẫu giữ nguyên.</td><td>suy ra từ <code>lastDay</code></td></tr>
       <tr><td>AB Phương án (CT02)</td><td><code>phuong_an</code></td><td>Tỷ lệ 32 thì <code>GH</code>; tỷ lệ 0,5 thì <code>GL</code>; khác thì lỗi</td><td>từ AE</td></tr>
       <tr><td>AD Ngày ký QĐ (CT17)</td><td><code>ngay_ky_qd</code></td><td>= Z</td><td>suy ra</td></tr>
       <tr><td>AE Tỷ lệ đóng (CT20)</td><td><code>ty_le</code></td><td>Giải mã <code>"&lt;n&gt;PT"</code> (OQ-2)</td><td><code>socialInsuranceRate</code></td></tr>
@@ -546,6 +549,9 @@
       <tr><td>T-22</td><td>Spec v2.3 + hướng dẫn VN/EN (file quy đổi 3 sheet, tra theo mã phường, lý do lỗi mới, tên mới)</td>
           <td><code>docs/specs/hr-12-bhxh-decrease-resigned.html</code>, <code>docs/guide/user-guide.html</code> (<code>#workflow-stored-data-file</code>), <code>docs/guide/agentops-user-guide.html</code> (<code>#s5-stored-data-file</code>)</td><td>—</td>
           <td>HTML parse OK; grep R-21…R-23, T-21, T-22, OQ-17; <code>secret-scan.sh</code> sạch — <code>…-v23-stage-1b-done.md</code></td><td>🔄</td></tr>
+      <tr><td>T-23</td><td>v2.5 (R-24, #1981): đổi biểu thức <code>den_thang</code> ở s05 của fragment 12a, workflow 2.5.0; sinh lại pack <code>hr-h6-social-insurance.json</code> từ fragment; golden <code>wf_hr_12a{,_broken}.jsonl</code> sửa AA + thêm ca biên ngày 14 / 15 / tháng 12; test pack ghim version + ca biên</td>
+          <td><code>packs/authoring/fragments/wf_hr_12a.json</code>, <code>packs/hr-h6-social-insurance.json</code>, <code>services/tests/fixtures/workflow_golden/wf_hr_12a{,_broken}.jsonl</code>, <code>services/tests/test_hr_bhxh_decrease_pack.py</code>, <code>test_hr_bhxh_worker_consolidation.py</code> (nếu ghim version)</td><td>—</td>
+          <td>Golden 12a strict 1.0, broken exit 1; pytest các test pack HR-12 trên EKS (<code>scripts/test-eks.sh</code>) không có test đỏ mới so với <code>origin/ci</code>; ruff + <code>secret-scan.sh</code> sạch</td><td>🔄 code + golden + test xong, <code>secret-scan.sh</code> sạch; pytest EKS chưa chạy (B bỏ qua 2026-11-10, máy thiếu kubeconfig)</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. T-1…T-8 làm được ngay trên mock. Phải có T-9 thì mới chạy với dữ liệu thật.</p>
   </section>

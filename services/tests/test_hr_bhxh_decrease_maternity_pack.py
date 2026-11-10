@@ -8,18 +8,23 @@ Pinned (red when the property breaks):
   * R-1: s01 reads aegis ``lc-inside-hr.getMaternityLeaveEmployees(fromDate, toDate)`` (read, L0)
     with the requester's token; the definition passes its contract trial on the mock;
   * R-2 / R-3: Z (``ket_thuc_dong``) and AD (``ngay_ky_qd``) are the maternity date itself (no
-    +1), AA (``den_thang``) its month, AG (``ly_do``) is 2 — on every row of the golden;
+    +1), AG (``ly_do``) is 2 — on every row of the golden;
+  * R-9 (#1981, 12a R-24): AA (``den_thang``) = the month of Z for days 1–14, the next month
+    from day 15 (31/12 ⇒ 01 of the next year) — golden rows and the expression of BOTH
+    workflows over every day of four years;
   * R-4: every other step is HR-12a's, byte for byte (the two workflows cannot drift apart);
   * R-5: name, chat-only trigger, intent examples / negatives in both directions;
   * R-6: ``health_data`` is declared, no model step;
   * R-8: ``from_date`` / ``to_date`` of BOTH workflows are ``type: date`` (the run form's
     DatePicker), still ISO ``YYYY-MM-DD`` (pattern kept), so the aegis arguments do not change;
   * 12b (and 12a) install only into long_chau; the golden passes every R-8 gate there, the
-    broken one exits 1; 1.1.0 = 1.0.0 + the two-column run form (consolidation R-9).
+    broken one exits 1; 1.1.0 = 1.0.0 + the two-column run form (consolidation R-9); 1.2.0 =
+    the AA day-15 rule (#1981).
 """
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import json
 
 import pytest
@@ -47,7 +52,7 @@ def _steps(wf_id: str = WF) -> dict[str, dict]:
 def test_the_workflow_is_hr_12b_in_the_same_pack_chat_only():
     wf = _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
-    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.1.0", "published", WF)
+    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.2.0", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}  # consolidation R-9
     assert wf["source_ref"] == "docs/specs/hr-12b-bhxh-decrease-maternity.html"
@@ -111,7 +116,7 @@ def _as_12b(steps_a: list[dict]) -> list[dict]:
     derive["column_formats"] = {("maternityLeaveDate" if k == "lastDay" else k): v
                                 for k, v in derive["column_formats"].items()}
     exprs = {"ket_thuc_dong": "dt_text(maternityLeaveDate, 'dd/MM/yyyy')",
-             "den_thang": "dt_text(maternityLeaveDate, 'MM/yyyy')", "ly_do": "2"}
+             "den_thang": "dt_text(dt_add_days(maternityLeaveDate, (32 - dt_day(maternityLeaveDate)) if dt_day(maternityLeaveDate) >= 15 else 0), 'MM/yyyy') if not_null(maternityLeaveDate) else ''", "ly_do": "2"}
     for d in derive["derivations"]:
         d["expr"] = exprs.get(d["as"], d["expr"])
     for check in steps["s06_check"]["params"]["checks"]:
@@ -169,7 +174,7 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
 
 
 def test_the_end_date_is_the_maternity_date_and_the_reason_code_is_2(tmp_path):
-    """R-2 / R-3 on the real ops: no +1 day, the month of that date (31/12 stays in 12/2026),
+    """R-2 / R-3 / R-9 on the real ops: no +1 day, AA by the day-15 rule (31/12 ⇒ 01/2027),
     AG = 2 on every row; the flagged rows of HR-12a are flagged the same way (R-4)."""
     from services.runtime.ai.eval.workflow_golden_data import load_golden
 
@@ -178,17 +183,47 @@ def test_the_end_date_is_the_maternity_date_and_the_reason_code_is_2(tmp_path):
     _run(tmp_path, golden.path, "long_chau")
     records = _records(tmp_path)
     days = {"hbm_month_rules_and_error_rows": "10/2026", "hbm_first_of_month_is_that_month": "11/2026",
-            "hbm_31_12_stays_in_december_bo_workplace": "12/2026"}
+            "hbm_31_12_goes_to_january_bo_workplace": "12/2026"}
     for case, month in days.items():
         rows = records[case]["run"]["outputs"]["s07_select"]["rows_templated"]["records"]
         assert rows, case
         for row in rows:
             assert row["ly_do"] == 2, row
             assert row["ket_thuc_dong"] == row["ngay_ky_qd"] and row["ket_thuc_dong"][3:] == month
-            assert row["den_thang"] == month
+            assert row["den_thang"] == _aa(row["ket_thuc_dong"]), row
     month = records["hbm_month_rules_and_error_rows"]["run"]["outputs"]["s07_select"]
     by_code = {r["ma_nv"]: r for r in month["rows_templated"]["records"]}
     assert by_code["NV-MOCK-0311"]["ket_thuc_dong"] == "01/10/2026"  # not 02/10
     assert by_code["NV-MOCK-0312"]["ket_thuc_dong"] == "31/10/2026"  # not 01/11
+    assert {c: by_code[c]["den_thang"] for c in ("NV-MOCK-0318", "NV-MOCK-0313", "NV-MOCK-0312")} == {
+        "NV-MOCK-0318": "10/2026", "NV-MOCK-0313": "11/2026", "NV-MOCK-0312": "11/2026"}  # 14 · 15 · 31
+    december = records["hbm_31_12_goes_to_january_bo_workplace"]["run"]["outputs"]["s07_select"]
+    assert [r["den_thang"] for r in december["rows_templated"]["records"]] == ["01/2027"]
     assert by_code["NV-MOCK-0314"]["ghi_chu"] == "Thiếu số sổ BHXH"
     assert by_code["NV-MOCK-0318"]["phuong_an"] == ""  # 99PT ⇒ AB empty + reason (R-22 of 12a)
+
+
+def _aa(z: str) -> str:
+    """Independent oracle of R-9 / 12a R-24: Z ``dd/MM/yyyy`` → AA ``MM/yyyy``."""
+    if not z:
+        return ""
+    day = dt.datetime.strptime(z, "%d/%m/%Y").date()
+    if day.day < 15:
+        return day.strftime("%m/%Y")
+    return (day.replace(day=28) + dt.timedelta(days=4)).strftime("%m/%Y")
+
+
+@pytest.mark.parametrize("wf_id, column, plus_one", [(WF_A, "lastDay", 1), (WF, "maternityLeaveDate", 0)])
+def test_aa_follows_the_day_15_rule_on_every_day_of_four_years(wf_id, column, plus_one):
+    """#1981: the shipped ``den_thang`` expression of 12a (Z = lastDay + 1) and 12b (Z = the
+    maternity date) equals the oracle on every day 2026–2029 (month ends, 15/12, 29/02), and a
+    missing date gives an empty AA (the unreadable-date check flags the row)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    derive = _steps(wf_id)["s05_derive"]["params"]["derivations"]
+    expr = next(d["expr"] for d in derive if d["as"] == "den_thang")
+    for n in range(366 * 4):
+        src = dt.datetime(2026, 1, 1) + dt.timedelta(days=n)
+        z = (src + dt.timedelta(days=plus_one)).strftime("%d/%m/%Y")
+        assert evaluate(expr, {column: src}) == _aa(z), (wf_id, z)
+    assert evaluate(expr, {column: None}) == ""
