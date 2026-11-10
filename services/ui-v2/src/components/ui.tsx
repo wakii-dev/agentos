@@ -92,19 +92,6 @@ export function Field({
   );
 }
 
-/** `ComponentProps` (React 19) để nhận `ref` như prop thường — không cần forwardRef. */
-export function TextInput({ className, ...props }: ComponentProps<"input">) {
-  return (
-    <input
-      className={cn(
-        "rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink transition duration-200 placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent focus-visible:shadow-[var(--glow-ai)]",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
 export function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
     <div className="flex flex-col items-center rounded-2xl border border-dashed border-line bg-card-2 px-6 py-16 text-center">
@@ -142,4 +129,5 @@ export function ErrorNote({ message }: { message: string }) {
   );
 }
 
+export { TextInput } from "./TextInput";
 export { DatePicker, type DatePickerProps } from "./DatePicker";
