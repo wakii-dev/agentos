@@ -2488,7 +2488,7 @@
                 },
                 {
                   "as": "ticket_username",
-                  "expr": "regex_extract(col['text'], '(?i)inside\\s*:\\s*(\\d+)', 1) or col['target_user']"
+                  "expr": "regex_extract(col['text'], '(?i)inside\\s*:\\s*(\\d+)', 1) or regex_extract(cell_text(col['target_user']), '(?i)^\\s*(?:user(?:name)?|tài khoản|tai khoan|account|tk)\\s*[:：]?\\s*([A-Za-z0-9._@-]+)\\s*$', 1) or col['target_user']"
                 },
                 {
                   "as": "ticket_project",
@@ -3575,7 +3575,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.25.0"
+      "version": "1.25.1"
     },
     {
       "data_classes": [

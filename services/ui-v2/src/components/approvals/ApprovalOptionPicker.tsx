@@ -79,7 +79,10 @@ export function ApprovalOptionPicker({
   }
 
   return (
-    <div className="relative">
+    // Focus rời khỏi cả ô tìm lẫn danh sách (bấm ra ngoài, Tab đi) ⇒ đóng danh sách (#1968).
+    <div className="relative" onBlur={(e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+    }}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
         aria-hidden="true" />
       <TextInput
