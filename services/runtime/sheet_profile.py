@@ -253,9 +253,9 @@ def _cell_kind(value: Any) -> str:
     return "text"
 
 
-_NUMBER_TEXT = re.compile(r"^-?\d+(?:[.,]\d+)?$")
+_NUMBER_TEXT = re.compile(r"^-?[0-9]+(?:[.,][0-9]+)?$")
 #: Date texts a CSV carries: ``dd/mm/yyyy`` / ``yyyy-mm-dd``, optionally followed by a time.
-_DATE_TEXT = re.compile(r"^(?:\d{1,2}/\d{1,2}/\d{4}|\d{4}-\d{2}-\d{2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?$")
+_DATE_TEXT = re.compile(r"^(?:[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2})(?:[ T][0-9]{1,2}:[0-9]{2}(?::[0-9]{2})?)?$")
 
 
 def _column_kind(filled: list[str]) -> str:
