@@ -6,6 +6,9 @@
  * Bản ghi chưa phân loại mà composer có đề xuất (`proposed_effect`, S2-H) ⇒ hiện gợi ý +
  * nút "Dùng gợi ý": vẫn là cú bấm của người dạy mới lưu (TD-0931) — KHÔNG tự chọn sẵn ô
  * radio (ô đã chọn thì bấm lại không phát `onChange`, tức không bao giờ lưu được).
+ * Bản ghi chưa phân loại mà đề xuất không phải Ghi (hoặc không có đề xuất) ⇒ thêm nút
+ * "Xác nhận là Ghi" để người dạy lưu tường minh Ghi (TD-0694); đề xuất đã là Ghi thì
+ * "Dùng gợi ý" làm đúng việc đó nên không hiện hai nút.
  *
  * Trình bày thuần — giá trị và hành động đến qua props (`useTeachDeviceSteps`).
  */
@@ -22,6 +25,7 @@ const MSG = defineMessages({
   suggested: { id: "teach.device-effect-field.suggested", defaultMessage: "Hệ thống gợi ý: {effect}.", description: "Gợi ý loại thao tác của hệ thống; {effect} = Chỉ đọc / Ghi" },
   effectRead: { id: "teach.device-effect-field.effect-read", defaultMessage: "Chỉ đọc", description: "Tên ngắn loại thao tác chỉ đọc (trong câu gợi ý)" },
   effectWrite: { id: "teach.device-effect-field.effect-write", defaultMessage: "Ghi", description: "Tên ngắn loại thao tác ghi (trong câu gợi ý)" },
+  confirmWrite: { id: "teach.device-effect-field.confirm-write", defaultMessage: "Xác nhận là Ghi", description: "Nút lưu tường minh loại thao tác Ghi cho bản ghi chưa phân loại" },
   useSuggestion: { id: "teach.device-effect-field.use-suggestion", defaultMessage: "Dùng gợi ý", description: "Nút áp dụng gợi ý của hệ thống" },
   saving: { id: "teach.device-effect-field.saving", defaultMessage: "Đang lưu loại thao tác…", description: "Spinner khi lưu loại thao tác" },
 });
@@ -67,6 +71,11 @@ export function TeachDeviceEffectField({
         );
       })}
       {unclassified && <p className="text-xs text-muted">{t(MSG.unclassified)}</p>}
+      {unclassified && proposed !== "write" && (
+        <div>
+          <Button variant="ghost" onClick={() => onChange("write")}>{t(MSG.confirmWrite)}</Button>
+        </div>
+      )}
       {unclassified && proposed && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-ink" data-testid="device-effect-proposal">
           <span>{t(MSG.suggested, { effect: t(proposed === "read" ? MSG.effectRead : MSG.effectWrite) })}</span>

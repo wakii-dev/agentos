@@ -16471,6 +16471,10 @@
     "defaultMessage": "🧩 Cách tính từng cột kết quả",
     "description": "Tiêu đề thẻ bảng mô tả cách tính từng cột kết quả"
   },
+  "teach.device-effect-field.confirm-write": {
+    "defaultMessage": "Xác nhận là Ghi",
+    "description": "Nút lưu tường minh loại thao tác Ghi cho bản ghi chưa phân loại"
+  },
   "teach.device-effect-field.effect-read": {
     "defaultMessage": "Chỉ đọc",
     "description": "Tên ngắn loại thao tác chỉ đọc (trong câu gợi ý)"
