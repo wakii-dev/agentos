@@ -2,8 +2,9 @@
 
 Spec `docs/specs/dc-pilot.html` · ADR-0101 · cấu hình `.dc.toml` ở gốc repo.
 
-dc nhận một issue GitLab, tự lập kế hoạch, code, kiểm, review rồi mở MR vào `ci`. dc **không merge**:
-người merge bằng squash, tiêu đề conventional commit (ADR-0101).
+dc nhận một issue GitLab, tự lập kế hoạch, code, kiểm, review rồi mở MR vào `ci`. dc **không merge**.
+Merge bằng squash, tiêu đề conventional commit: phiên vận hành tự merge khi đủ 4 điều kiện của ADR-0101,
+thiếu một điều kiện thì người merge.
 
 | File | Việc |
 |---|---|
