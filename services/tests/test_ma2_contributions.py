@@ -331,7 +331,7 @@ def test_get_inbox_endpoint_superset(pg_store):
         from services.api.app import app
         client = TestClient(app)
 
-        # Inbox endpoint (W1-A: require_role finance.approver|tax_lead|admin).
+        # Inbox endpoint (W1-A: role gate finance.approver|tax_lead|admin).
         resp = client.get("/inbox", headers=headers)
         assert resp.status_code == 200
         inbox = resp.json()

@@ -22,7 +22,7 @@ weakens these):
     permission → a SUBSET of VALID_ROLES; it can never invent a role.
   * Every default role here MUST be a member of ``VALID_ROLES`` — asserted at
     import time (``_assert_defaults_valid``) so a typo fails the API boot rather
-    than silently locking an endpoint out in prod (mirrors ``require_role``).
+    than silently locking an endpoint out in prod.
   * ADMIN-CLASS permissions (``admin_floor=True``) keep ``platform.admin`` as an
     un-removable floor: the store refuses any write that would orphan admin
     access. An admin must never be able to lock all admins out.
@@ -224,7 +224,7 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("uploads.preview", _UPLOADS_PREVIEW, "Xem trước upload đối soát (CQT/BI)"),
     Permission("audit.read", _AUDIT_READ, "Đọc nhật ký audit"),
     Permission("approvals.inbox_read", _APPROVALS_INBOX_READ, "Đọc hộp thư phê duyệt (legacy)"),
-    # ── role-parameterization P1: the ~20 require_role() decorator sites fold
+    # ── role-parameterization P1: the ~20 former inline role-decorator sites fold
     # into the matrix (one evaluator door — MR-K lesson). Every default tuple
     # reproduces the previous hardcoded decorator EXACTLY (behaviour parity).
     # app.py POST /approvals/{approval_id}/decide
@@ -235,9 +235,9 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("sessions.manage", _FINANCE_OWNER_WRITE, "Quản lý phiên ghi (sessions)"),
     # routes_sessions.py service-authorize (POST+DELETE) — owner delegates a login
     # session to a fetch worker for UNATTENDED scheduled/Autopilot reuse. High-trust,
-    # kept NARROW (tax_lead + admin = the prior inline require_role) but now matrix-
+    # kept NARROW (tax_lead + admin = the prior inline role gate) but now matrix-
     # backed so it is DB-overridable + auditable like every other gate — completes the
-    # role-parameterization P1 migration (the last 2 inline require_role sites). The
+    # role-parameterization P1 migration (the last 2 inline role-gate sites). The
     # endpoint additionally enforces session OWNERSHIP (or admin) in the handler.
     Permission("sessions.service_authorize", _FINANCE_OWNER_WRITE, "Uỷ quyền session cho tái dùng tự động (unattended)"),
     # routes_sessions.py DELETE (admin-only wipe)
@@ -375,8 +375,7 @@ def is_open_to_all(permission_key: str) -> bool:
 
 
 def _assert_defaults_valid() -> None:
-    """Fail-on-import if any default role is not in ``VALID_ROLES`` (mirrors
-    ``require_role``'s import-time validation) or if an admin-floor permission's
+    """Fail-on-import if any default role is not in ``VALID_ROLES`` or if an admin-floor permission's
     default set is missing ``platform.admin``. A typo here could silently lock an
     endpoint out (a role string that never matches) — so it crashes the boot
     instead, the same fail-on-boot posture as the role catalog."""

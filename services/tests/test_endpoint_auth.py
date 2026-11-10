@@ -5,7 +5,7 @@ ADR-0006 §Identified Gaps that previously lacked an auth dependency.
 For each endpoint we assert:
 
 * 401 when no Bearer token is supplied
-* 403 when the wrong role is supplied (for ``require_role``-gated ones)
+* 403 when the wrong role is supplied (for ``require_permission``-gated ones)
 * 200 (or ≠ 401/403) when the correct role/principal is supplied
 
 The 2 internal callbacks (``verify_internal_token``) instead use the
@@ -50,7 +50,7 @@ def _assert_authed(status: int) -> None:
     )
 
 
-# ── §2.1 — 4 require_role-gated endpoints ──────────────────────────────────
+# ── §2.1 — 4 role-gated endpoints ──────────────────────────────────
 
 
 class TestRunContributions:
@@ -306,20 +306,6 @@ class TestWave3RoleExpansion:
                 f"{role!r} missing from SEED_USERS — every closed-set role "
                 f"MUST have at least one dev seed for local + UAT testing."
             )
-
-    def test_require_role_rejects_unknown_role(self):
-        from services.api.auth import require_role
-
-        with pytest.raises(ValueError, match=r"unknown role"):
-            require_role("not.a.real.role")
-
-    def test_require_role_accepts_new_roles(self):
-        # Must not raise — proves the closed-set validation accepts the
-        # 3 new role strings exactly as written.
-        from services.api.auth import require_role
-
-        dep = require_role(*self.NEW_ROLES)
-        assert callable(dep)
 
     def test_new_roles_login_yields_correct_claims(self):
         from services.api.auth import login

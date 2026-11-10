@@ -35,8 +35,9 @@ from .errors import permission_denied
 
 # Closed-set role inventory — ADR-0006 §Decision item 1.
 # This MUST be the authoritative source: every role string accepted by
-# ``require_role(...)`` is validated against this set at decorator-construction
-# time. The Keycloak realm export (``infra/keycloak/realm-export.json``) MUST
+# every role in the permission defaults is validated against this set at import
+# (``permissions._assert_defaults_valid``); permission keys are validated by
+# ``require_permission``. The Keycloak realm export (``infra/keycloak/realm-export.json``) MUST
 # carry the exact same role list. Any FE permission check MUST use these exact
 # strings (the legacy v2 FE's RBAC hooks did; that tree was deleted by TD-0407).
 #
@@ -57,7 +58,7 @@ VALID_ROLES: frozenset[str] = frozenset({
     "builder.tax",
     # SoT-migration B1 (RBAC drift reconcile): roles that exist in the Keycloak
     # realm export (``infra/keycloak/realm-export.json``) and/or are referenced
-    # as a worker ``owner_role`` but were missing here — any ``require_role(...)``
+    # as a worker ``owner_role`` but were missing here — a permission default
     # naming one would have crashed the API at import. VALID_ROLES MUST be a
     # superset of the realm roles (the prod RBAC source of truth). See spec
     # ``docs/specs/config-sot-migration-program.html`` §2 B1.
@@ -404,25 +405,6 @@ def current_principal_or_token(
     return principal_from_claims(claims)
 
 
-def require_role(*allowed: str):
-    # Closed-set enforcement: any string passed here MUST be in VALID_ROLES.
-    # Caught at decorator-construction time (module import) so a typo or a
-    # legacy role name fails the whole API boot rather than silently 403-ing
-    # in prod. See ADR-0006 §Decision item 1 + Wave-3 Stream-C.
-    unknown = [r for r in allowed if r not in VALID_ROLES]
-    if unknown:
-        raise ValueError(
-            f"require_role: unknown role(s) {unknown}; must be in VALID_ROLES "
-            f"({sorted(VALID_ROLES)})"
-        )
-
-    def dep(p: Principal = Depends(current_principal)) -> Principal:
-        if not p.has_any(list(allowed)):
-            raise HTTPException(403, f"requires one of roles: {list(allowed)}")
-        return p
-    return dep
-
-
 def require_permission(permission_key: str):
     """FastAPI dependency: gate on a NAMED permission (config-sot P4, §3D).
 
@@ -438,8 +420,7 @@ def require_permission(permission_key: str):
 
     The ``permission_key`` is validated against the in-code ``PERMISSIONS``
     registry HERE, at decorator-construction time (module import) — a typo fails
-    the whole API boot rather than silently 403-ing in prod, mirroring
-    ``require_role``'s fail-on-boot validation.
+    the whole API boot rather than silently 403-ing in prod.
     """
     from .permissions import PERMISSIONS  # local import avoids auth↔permissions cycle
     if permission_key not in PERMISSIONS:

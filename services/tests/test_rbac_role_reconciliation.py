@@ -4,11 +4,10 @@ Locks the invariant that ``VALID_ROLES`` is the authoritative superset:
 
   1. Every realm role in ``infra/keycloak/realm-export.json`` (the prod RBAC
      source of truth) is present in ``VALID_ROLES`` — otherwise a
-     ``require_role(<realm-role>)`` would crash the API at import.
+     permission default naming a realm role would crash the API at import.
   2. Every role literal used as a worker ``owner_role`` / ``approver_role`` that
      denotes an RBAC role is present in ``VALID_ROLES``.
-  3. ``require_role(...)`` rejects unknown roles (closed-set enforcement still
-     fires).
+  3. Closed-set enforcement stays at import (``permissions._assert_defaults_valid``).
 
 Regression target: ``hr.*`` realm roles + ``finance.bank_ops`` owner_role were
 absent from ``VALID_ROLES`` before B1.
@@ -20,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from services.api.auth import IMPLICIT_ROLES, VALID_ROLES, require_role
+from services.api.auth import IMPLICIT_ROLES, VALID_ROLES
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 _REALM_EXPORT = _REPO_ROOT / "infra" / "keycloak" / "realm-export.json"
@@ -56,7 +55,7 @@ def test_realm_roles_subset_of_valid_roles():
     missing = _realm_roles() - set(VALID_ROLES)
     assert not missing, (
         f"realm roles absent from VALID_ROLES: {sorted(missing)}; "
-        "require_role() on any of these would crash at import"
+        "a permission default naming any of these would crash at import"
     )
 
 
@@ -71,8 +70,8 @@ def test_realm_roles_equal_valid_roles():
     the implicit roles.
 
     A role in VALID_ROLES but not the realm means no Keycloak user can be granted
-    it (dead role); a role in the realm but not VALID_ROLES crashes require_role
-    at import. Either way it's drift — keep the realm export and the code role
+    it (dead role); a role in the realm but not VALID_ROLES breaks the permission
+    defaults at import. Either way it's drift — keep the realm export and the code role
     catalog in lock-step."""
     realm = _realm_roles()
     code = _REALM_ROLES_EXPECTED
@@ -190,14 +189,3 @@ def test_prod_template_web_client_matches_app_login_flow():
     )
     # PKCE S256 stays configured (harmless, enforced for any standard-flow logins).
     assert web.get("attributes", {}).get("pkce.code.challenge.method") == "S256"
-
-
-def test_require_role_accepts_valid_role():
-    # Should not raise at construction time.
-    require_role("hr.lead")
-    require_role("finance.bank_ops")
-
-
-def test_require_role_rejects_unknown():
-    with pytest.raises(ValueError):
-        require_role("definitely.not.a.role")

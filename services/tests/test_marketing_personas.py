@@ -246,7 +246,7 @@ def test_every_template_spec_is_valid():
 
 def test_marketing_roles_in_valid_roles():
     """Code half present — the domain-pack loader would silently DROP grants otherwise
-    (and require_role(<marketing role>) would crash the API at import without it)."""
+    (and a role gate for the marketing role would crash the API at import without it)."""
     from services.api.auth import VALID_ROLES
 
     for role in (
