@@ -64,12 +64,45 @@ def test_ticket_with_no_comment_is_dropped():
 
 
 def test_ticket_with_only_ack_comments_is_dropped():
-    # ≤100 chars + ack word ⇒ skipped; nothing valid left ⇒ not in list.
+    # Newest human comment is an ack ⇒ stop reminding (OQ-10).
     out = _run([_ticket(comments=[_c("an", 48, "ok"), _c("rep", 30, "cảm ơn nhé")])])
     assert list(out["key"]) == []
 
 
 # ── R-3: ack filter (OQ-5=A, OQ-6) ────────────────────────────────────────────────
+
+# OQ-10: the newest human comment being an ack STOPS the reminder (it used to be skipped
+# and the clock measured from the comment before — TADS-66740 re-reminded every cycle).
+
+def test_newest_ack_stops_reminder_even_with_older_stale_comment():
+    out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn, nhờ kiểm tra"),
+                                   _c("rep", 30, "Em đã rõ thông tin, cảm ơn anh")])])
+    assert list(out["key"]) == []
+
+
+def test_newest_ack_with_a_tag_still_stops_reminder():
+    out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn"), _c("rep", 30, "ok [~an]")])])
+    assert list(out["key"]) == []
+
+
+def test_ack_then_bot_reminder_still_stops():
+    out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn"), _c("rep", 30, "đã rõ"),
+                                   _c("ams.bot", 2, "[~an] Nhắc hạn xử lý ...")])])
+    assert list(out["key"]) == []
+
+
+def test_ack_then_newer_ordinary_comment_reminds_from_that_comment():
+    out = _run([_ticket(comments=[_c("rep", 48, "cảm ơn"), _c("an", 30, "lỗi vẫn còn")])])
+    assert list(out["key"]) == ["TADS-1"]
+    assert round(float(out.iloc[0]["last_comment_hours"]), 1) == 30.0
+
+
+def test_101_char_comment_with_ack_word_is_ordinary_and_reminds():
+    body = ("cảm ơn " + "x" * 101)[:101]
+    assert len(body) == 101
+    out = _run([_ticket(comments=[_c("rep", 30, body)])])
+    assert list(out["key"]) == ["TADS-1"]
+
 
 def test_long_comment_with_ack_word_is_still_counted():
     body = "Cảm ơn anh, " + "chi tiết lỗi như sau: " * 6  # >100 chars
