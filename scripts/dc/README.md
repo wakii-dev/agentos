@@ -6,6 +6,27 @@ dc nhận một issue GitLab, tự lập kế hoạch, code, kiểm, review rồ
 Merge bằng squash, tiêu đề conventional commit: phiên vận hành tự merge khi đủ 4 điều kiện của ADR-0101,
 thiếu một điều kiện thì người merge.
 
+## Của kit, và riêng của AgentOS
+
+Kit dc là repo riêng, dùng chung cho nhiều dự án. Repo này chỉ giữ phần nối dây của AgentOS. Thiếu gì dùng chung thì
+mở issue ở repo kit, không vá riêng ở đây.
+
+| Của kit (không chép vào repo này) | Riêng AgentOS (thư mục này + `.dc.toml`) |
+|---|---|
+| `dc.run`, `dc.fleet`, `dc.status`, `dc.doctor`; lập kế hoạch, review, mở MR | `.dc.toml`: lệnh kiểm, nhánh `ci`, trần chi phí |
+| Sandbox cho code agent viết: macOS và Linux (bubblewrap, từ kit#424) | `check.sh`: gọi `.githooks/pre-commit` của repo, ruff, vitest ui-v2, bff, contracts |
+| Các cổng: file khoá, file rủi ro, secret, nới test | Vùng cổng của repo (`GATE_RE` trong `check.sh`) |
+| Mẫu lệnh kiểm chạy hook trên diff nhánh (`docs/examples/check.sh` của kit, từ kit#422) | `generate.sh`: gọi `scripts/contracts/gen.sh` |
+| Tài liệu "áp dụng cho dự án mới" (`docs/onboarding.md` của kit) | `metrics.py`: số đo theo MR/issue của GitLab và `test-eks` |
+| Thiết kế chạy trên cluster (`docs/ci-eks.md` của kit) | ADR-0101: ai được merge; pytest trên EKS sau MR |
+
+`check.sh` ở đây là bản gốc mà mẫu của kit được rút ra: phần dựng thư mục git tạm, vùng cổng, link phụ thuộc và tóm tắt
+lý do đỏ giống nhau; phần ruff / vitest / bff / contracts là của riêng AgentOS. Sửa phần chung thì sửa ở kit trước rồi
+đưa về đây. `metrics.py` còn tự suy một số trường mà `report.json` của kit chưa ghi (kit#420); khi kit có thì bỏ phần đó.
+
+Chạy dc trên EKS (mỗi issue một Job có Postgres riêng, để agent tự chạy được pytest): chưa có. Kit đã có sandbox Linux
+và cấu hình pod đã đo; phần image và Job của AgentOS sẽ có spec riêng.
+
 | File | Việc |
 |---|---|
 | `check.sh` | Lệnh kiểm của dc (`check`; thêm `--accept` là `accept`). Chạy lại nguyên `.githooks/pre-commit` trên diff của nhánh, ruff và vitest chỉ chặn lỗi mới so với merge-base, chặn diff chạm vùng cổng. |
