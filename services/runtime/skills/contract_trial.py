@@ -127,9 +127,8 @@ def _tool(mock: Any, server: str, tool: str) -> dict:
 
 def contract_trial(mock: Any, entry: dict) -> str:
     """Trial one MCP library entry on ``mock`` (``tools.mcp_mock``); return its signature."""
-    import jsonschema
-
     from ..ai.mcp_step import compile_mcp_step
+    from ..tools.mcp_client_hub import McpCallError, _validate
     from ..tools.mcp_wire import contract_view, hub_view
 
     spec = entry["spec"]
@@ -164,11 +163,11 @@ def contract_trial(mock: Any, entry: dict) -> str:
     seen = hub_view(first.output)
     _check(seen is not None, where, "the tool answer is not a JSON object or array")
     seen = contract_view(seen, tool["output_schema"])
-    try:
-        jsonschema.validate(seen, tool["output_schema"])
-    except jsonschema.ValidationError as exc:
+    try:  # the hub's own check, not a second path (G4.1.3)
+        _validate(seen, tool["output_schema"], what="Kết quả trả về")
+    except McpCallError as exc:
         raise ContractTrialError(f"{where}: the tool answer breaks output_schema: "
-                                 f"{exc.message}") from exc
+                                 f"{exc}") from exc
     # a contract promising no field (an open answer, e.g. a write the system answers 204)
     # has nothing a definition could miss; otherwise every declared output must be there
     if (tool["output_schema"].get("properties") or {}):
