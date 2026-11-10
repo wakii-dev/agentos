@@ -73,6 +73,7 @@
 <div class="sub">Spec slug <code>dc-on-eks</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-11-10 · GitLab #1983</div>
 
 <h2>Changelog</h2><section class="card"><table><tr><th>Date</th><th>Change</th></tr>
+<tr><td>2026-11-10</td><td>Thêm T-7 (backend kiro trên EKS) theo quyết định của B: agent chạy bằng credit Kiro; lô 2 vẫn chạy backend claude trong lúc chờ.</td></tr>
 <tr><td>2026-11-10</td><td>Bản đầu, sau pilot <code>dc-pilot</code> và sau khi đo sandbox Linux trên cluster. B <code>approve spec dc-on-eks</code> ngày 2026-11-10.</td></tr></table></section>
 
 <h2>Context</h2><section class="card">
@@ -129,6 +130,7 @@
 <tr><td>T-1</td><td>Image <code>dc</code> + build trong cluster (R-1)</td><td>—</td><td>✅ build lại có cache ~100 s; <code>infra/docker/dc.Dockerfile</code></td></tr>
 <tr><td>T-2</td><td>Thử hai lớp sandbox trong pod với token thật (R-3, R-4)</td><td>T-1, Secret của owner</td><td>✅ <code>run-eks.sh --probe</code> (2026-11-10): 37/37 dòng — 4 đối chứng ngoài sandbox, sandbox của kit 14, sandbox của agent 19. Không token trong env; không đọc được credential (Bash, Read/Grep/Glob của CLI, symlink, <code>/proc</code>); không mạng (trực tiếp và qua proxy); Bash và Write tool không ghi được ngoài worktree. R-4: entrypoint quét giá trị token trong kết quả trước khi đóng gói và trước khi in log.</td></tr>
 <tr><td>T-3</td><td>Script tạo Job, một issue thật chạy trọn (R-2, R-7)</td><td>T-2</td><td>✅ #631 → MR !414 trên EKS (2026-11-10): 278 s, 1,69 USD, 1 vòng, lệnh kiểm và accept xanh trong pod. Trước đó 4 lượt dừng ở lệnh kiểm (device node, <code>.claude</code> trong <code>node_modules</code>, <code>check.sh</code> của <code>ci</code> chưa có bản sửa, thiếu <code>scripts/contracts/.venv</code>): 6,75 USD.</td></tr>
+<tr><td>T-7</td><td>Backend kiro trên EKS (B 2026-11-10: agent chạy bằng credit Kiro, điều phối bằng Claude hoặc Kiro)</td><td>kit#428, khoá API Kiro của owner</td><td>❌ Image có kiro-cli 2.30.0, Job nhận Secret tuỳ chọn <code>dc-kiro</code>, <code>run-eks.sh --kit-tests</code> chạy test sandbox của kit trong pod (nhánh kit#428 @ e1e79a9: 65 test, 61 đạt, 1 đỏ, 3 bỏ qua). Chưa có lượt kiro nào gọi model: chờ kit merge và khoá API.</td></tr>
 <tr><td>T-4</td><td>Nhiều Job song song, chạy đợt 2 (R-6)</td><td>T-3</td><td>⬜</td></tr>
 <tr><td>T-5</td><td>Postgres trong sandbox + bước pytest của lệnh kiểm (R-5)</td><td>T-3</td><td>⬜</td></tr>
 <tr><td>T-6</td><td>Senior review, scan, MR; báo cáo so với pilot trên Mac</td><td>T-4</td><td>⬜</td></tr></table></section>

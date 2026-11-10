@@ -17,7 +17,7 @@ FROM ${BASE_REGISTRY}/node:22-bookworm-slim AS node
 
 FROM ${TEST_IMAGE}
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap socat ripgrep glab \
+RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap socat ripgrep glab curl unzip \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
@@ -66,7 +66,7 @@ RUN mkdir -p /etc/claude-code && printf '%s\n' \
     '{"permissions": {"deny": [' \
     '"Read(//home/tester/.kiro/**)", "Read(~/.kiro/**)", "Edit(//home/tester/.kiro/**)", "Edit(~/.kiro/**)",' \
     '"Read(//proc/**)", "Edit(//opt/dc/**)", "Edit(//home/tester/kit/**)", "Edit(//work/out/**)",' \
-    '"Edit(//work/src/**)", "Edit(//home/tester/.gitconfig)", "Edit(~/.gitconfig)",' \
+    '"Edit(//work/src/**)", "Edit(//home/tester/.gitconfig)", "Edit(~/.gitconfig)", "Edit(//home/tester/.local/**)",' \
     '"Edit(//home/tester/.dc-fleet/**)", "Edit(**/.git)", "Edit(**/.git/**)", "Edit(**/.mcp.json)",' \
     '"Edit(**/.claude/**)", "Edit(**/.kiro/**)"' \
     ']}}' > /etc/claude-code/managed-settings.json \
@@ -74,6 +74,21 @@ RUN mkdir -p /etc/claude-code && printf '%s\n' \
 
 # first in PATH: gives the token to the real CLI only (see the script)
 RUN install -D -m 0755 /work/src/agentos/scripts/dc/claude-token-wrapper.sh /opt/dc/bin/claude
-ENV HOME=/home/tester PATH=/opt/dc/bin:$PATH
+ENV HOME=/home/tester PATH=/opt/dc/bin:/home/tester/.local/bin:$PATH
+USER 10001:10001
+# kiro-cli for the kit's kiro backend (kit docs/ci-eks.md §4): the line the kit measured, installed for the
+# Job's user. Only the version is pinned: the installer script and the checksum it compares both come from
+# the vendor's site over TLS, so this trusts that origin (a pinned archive digest or a mirror is the follow-up
+# before agents run on it). No login in the image: the API key arrives at run time as a file under ~/.kiro
+# (scripts/lib/dc-eks.sh).
+ARG KIRO_CLI_VERSION=2.30.0
+RUN curl -fsSL https://cli.kiro.dev/install | bash -s -- --version "${KIRO_CLI_VERSION}" --force --no-modify-path \
+    && kiro-cli --version && mkdir -p /home/tester/.local/share/kiro-cli
+# the binaries run outside every sandbox, so the uid of the agent CLI may not replace them: root owns
+# ~/.local and ~/.local/bin; only kiro-cli's own data directory stays with the Job's user
+USER root
+RUN chown -R root:root /home/tester/.local && chmod -R a+rX,go-w /home/tester/.local \
+    && [ -z "$(find /home/tester/.local/share/kiro-cli -type f -perm /111)" ] \
+    && chown -R 10001:10001 /home/tester/.local/share/kiro-cli
 USER 10001:10001
 ENTRYPOINT ["/usr/bin/tini", "--", "bash", "/work/src/agentos/scripts/dc/incluster-entrypoint.sh"]

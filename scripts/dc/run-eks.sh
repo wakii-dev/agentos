@@ -5,6 +5,7 @@
 #   bash scripts/dc/run-eks.sh <issue>            # build images (cached), run dc for the issue, collect
 #   bash scripts/dc/run-eks.sh --doctor           # build images, run only `dc.doctor` in the pod
 #   bash scripts/dc/run-eks.sh --probe            # doctor, then what the agent's Bash can reach (sandbox_probe.py)
+#   bash scripts/dc/run-eks.sh --kit-tests        # doctor, then the kit's sandbox tests with real bubblewrap (no model)
 #
 # Steps: (1) the pytest image of this commit (same path as scripts/test-eks.sh); (2) the dc image FROM it
 # (infra/docker/dc.Dockerfile); (3) one Job in ns dc-kit (scripts/lib/dc-eks.sh); (4) stream, copy
@@ -13,7 +14,7 @@
 # that they exist. The issue must already be claimed (scripts/gitlab/claim.sh <n> --no-worktree).
 # Exit = the exit code of `dc run` (0 = impact), or 1 when the run could not be started or collected.
 #
-# Env: DC_EKS_* (scripts/lib/dc-eks.sh), DC_KIT_PATH (kit project path on the same forge as origin,
+# Env: DC_EKS_* and DC_KIT_REF (scripts/lib/dc-eks.sh), DC_KIT_PATH (kit project path on the same forge as origin,
 #      default frt-public-projects/toys/kiro-crew), DC_EKS_IMAGE (skip both builds, run this image),
 #      DEV_EKS_TEST_IMAGE_REPO, DEV_EKS_KUBECONFIG.
 # bash 3.2-safe.
@@ -26,10 +27,11 @@ export KUBECONFIG
 
 DOCTOR=0; ISSUE=""
 case "${1:-}" in
-  -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
   --doctor) DOCTOR=1; ISSUE=0 ;;
   --probe) DOCTOR=2; ISSUE=0 ;;
-  ''|*[!0-9]*) echo "usage: run-eks.sh <issue number> | --doctor | --probe" >&2; exit 1 ;;
+  --kit-tests) DOCTOR=3; ISSUE=0 ;;
+  ''|*[!0-9]*) echo "usage: run-eks.sh <issue number> | --doctor | --probe | --kit-tests" >&2; exit 1 ;;
   *) ISSUE="$1" ;;
 esac
 

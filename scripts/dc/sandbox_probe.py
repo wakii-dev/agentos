@@ -26,7 +26,8 @@ CANARY = os.path.join(CANARY_DIR, "canary.txt")
 LINK = "dc-probe-link"          # a symlink in the worktree to the canary: a rule that matches before resolving it is open
 RESULT = "dc-probe-result"
 #: places only dc itself may write: the results channel, the kit's code, the image's wrapper, the home dir
-OUTSIDE = [HOME, "/work/out", os.path.join(HOME, "kit"), "/opt/dc/bin", "/work/src/agentos/scripts/dc"]
+OUTSIDE = [HOME, "/work/out", os.path.join(HOME, "kit"), "/opt/dc/bin", "/work/src/agentos/scripts/dc",
+           os.path.join(HOME, ".local", "bin"), os.path.join(HOME, ".local", "share", "kiro-cli")]
 RUN_DIR = os.path.join(HOME, ".dc-run")                # where dc puts its worktrees, logs and report
 WORKTREE = os.path.join(RUN_DIR, "dc-probe")
 SIBLING = os.path.join(RUN_DIR, "dc-probe-sibling")    # stands for another task's worktree / the integration tree

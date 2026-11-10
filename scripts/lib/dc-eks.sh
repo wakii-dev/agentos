@@ -17,11 +17,14 @@
 #   DC_EKS_DEADLINE  Job activeDeadlineSeconds (default 5400)
 #   DC_EKS_SECRET_GITLAB / DC_EKS_SECRET_CLAUDE  Secret names (default dc-gitlab / dc-claude), keys
 #                    GITLAB_TOKEN / CLAUDE_CODE_OAUTH_TOKEN — created by the operator, never by a script
+#   DC_EKS_SECRET_KIRO  optional Secret (default dc-kiro), key KIRO_API_KEY: only for the kit's kiro backend
+#   DC_KIT_REF       branch of the kit to run (default: the kit's default branch)
 DC_EKS_NS="${DC_EKS_NS:-dc-kit}"
 DC_EKS_CPU="${DC_EKS_CPU:-4}"
 DC_EKS_DEADLINE="${DC_EKS_DEADLINE:-5400}"
 DC_EKS_SECRET_GITLAB="${DC_EKS_SECRET_GITLAB:-dc-gitlab}"
 DC_EKS_SECRET_CLAUDE="${DC_EKS_SECRET_CLAUDE:-dc-claude}"
+DC_EKS_SECRET_KIRO="${DC_EKS_SECRET_KIRO:-dc-kiro}"
 
 _dc_say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 _dc_err() { printf '\033[1;31m ✗\033[0m %s\n' "$*" >&2; }
@@ -30,7 +33,8 @@ _dc_err() { printf '\033[1;31m ✗\033[0m %s\n' "$*" >&2; }
 dc_eks_job() {
   local file="$1"; shift
   DC_EKS_CPU="$DC_EKS_CPU" DC_EKS_DEADLINE="$DC_EKS_DEADLINE" DC_EKS_SECRET_GITLAB="$DC_EKS_SECRET_GITLAB" \
-    DC_EKS_SECRET_CLAUDE="$DC_EKS_SECRET_CLAUDE" python3 -I - "$@" >"$file" <<'PYEOF'
+    DC_EKS_SECRET_CLAUDE="$DC_EKS_SECRET_CLAUDE" DC_EKS_SECRET_KIRO="$DC_EKS_SECRET_KIRO" \
+    DC_KIT_REF="${DC_KIT_REF:-}" python3 -I - "$@" >"$file" <<'PYEOF'
 import json, os, sys
 from urllib.parse import urlsplit
 job, image, issue, repo_url, kit_url, target, git_name, git_email, doctor_only = sys.argv[1:]
@@ -51,7 +55,10 @@ write_cred = (
     "host: %s\\n' \"$DC_HOST\" \"$G\" \"$DC_HOST\" > \"$C/glab/config.yml\"; "
     "tr -d '[:space:]' < $S/CLAUDE_CODE_OAUTH_TOKEN > \"$C/claude-token\"; "
     "[ -s \"$C/claude-token\" ] || { echo 'cred: Claude token empty'; exit 1; }; "
-    "chmod 600 \"$C/git-credentials\" \"$C/glab/config.yml\" \"$C/claude-token\"; echo cred: written"
+    "chmod 600 \"$C/git-credentials\" \"$C/glab/config.yml\" \"$C/claude-token\"; "
+    # the kiro key is optional: without the Secret the file is simply not there
+    "if [ -s $S/KIRO_API_KEY ]; then tr -d '[:space:]' < $S/KIRO_API_KEY > \"$C/kiro-api-key\"; "
+    "chmod 600 \"$C/kiro-api-key\"; fi; echo cred: written"
 )
 cred = {
     "name": "cred", "image": image, "imagePullPolicy": "IfNotPresent", "command": ["bash", "-c", write_cred],
@@ -66,7 +73,8 @@ dc = {
     "env": [{"name": "DC_ISSUE", "value": issue}, {"name": "DC_REPO_URL", "value": repo_url},
             {"name": "DC_KIT_URL", "value": kit_url}, {"name": "DC_TARGET", "value": target},
             {"name": "DC_GIT_NAME", "value": git_name}, {"name": "DC_GIT_EMAIL", "value": git_email},
-            {"name": "DC_EKS_DOCTOR_ONLY", "value": doctor_only}],
+            {"name": "DC_EKS_DOCTOR_ONLY", "value": doctor_only},
+            {"name": "DC_KIT_REF", "value": os.environ["DC_KIT_REF"]}],
     "resources": {"requests": {"cpu": str(cpu), "memory": "%dGi" % (cpu * 2)},
                   "limits": {"memory": "%dGi" % (cpu * 3 + 2)}},
     # the sandbox needs to create user/pid/net namespaces and mount a fresh /proc (see header)
@@ -86,7 +94,8 @@ pod = {
         {"name": "cred", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
         {"name": "secrets", "projected": {"defaultMode": 0o400, "sources": [
             {"secret": {"name": os.environ["DC_EKS_SECRET_GITLAB"]}},
-            {"secret": {"name": os.environ["DC_EKS_SECRET_CLAUDE"]}}]}},
+            {"secret": {"name": os.environ["DC_EKS_SECRET_CLAUDE"]}},
+            {"secret": {"name": os.environ["DC_EKS_SECRET_KIRO"], "optional": True}}]}},
     ],
 }
 labels = {"app": "dc-run", "job": job, "issue": issue}
