@@ -22,6 +22,8 @@ Mounted through ``routes_admin_flags.router`` (same admin-platform-config family
 """
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -113,7 +115,7 @@ async def create_sso_provider(
     store = _get_store()
     if sso_store.get_provider(store, body.alias) is not None:
         raise _conflict(body.alias)
-    _verify_or_problem(body.alias)
+    await asyncio.to_thread(_verify_or_problem, body.alias)
     try:
         entry = sso_store.create_provider(store, alias=body.alias, label=body.label,
                                           enabled=body.enabled, order=body.order,
@@ -146,7 +148,7 @@ async def update_sso_provider(
             resource_id=alias, **_SCOPE,
         )
     if body.enabled is True and before["enabled"] is not True:
-        _verify_or_problem(alias)
+        await asyncio.to_thread(_verify_or_problem, alias)
     tenant_hint = (body.tenant_hint if "tenant_hint" in body.model_fields_set
                    else sso_store.KEEP)
     after = sso_store.update_provider(store, alias, actor=p.username, label=body.label,
