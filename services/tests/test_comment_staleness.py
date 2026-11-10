@@ -28,7 +28,7 @@ from services.runtime.specs.expr_engine import ExprEngine
 
 NOW = "2026-10-31T17:00:00+07:00"
 ACK = ["cảm ơn", "cám ơn", "thanks", "tks", "đã rõ", "noted", "ok", "oke", "okie",
-       "okay", "đã nhận", "received", "đã hiểu", "đã xác nhận", "confirm", "ack", "vâng"]
+       "okay", "đã nhận", "received", "đã hiểu", "đã xác nhận", "ack", "vâng"]
 
 
 def _run(rows, **params):
