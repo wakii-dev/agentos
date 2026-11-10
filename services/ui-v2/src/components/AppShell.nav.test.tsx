@@ -15,7 +15,7 @@
  *   • luôn có **nhiều nhất một** `aria-current="page"`.
  */
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppShell } from "@/components/AppShell";
 
@@ -63,6 +63,20 @@ describe("AppShell — mục điều hướng đang mở", () => {
 
   it("ở /workflows chính nó, 'Chạy quy trình' là mục đang mở", () => {
     renderAt("/workflows");
+    expect(currentLabels()).toEqual(["Chạy quy trình"]);
+  });
+
+  it("'Văn phòng số' là thẻ <a href> mở cả trang /living-enterprise/ (app riêng, không phải route router)", () => {
+    renderAt("/workflows");
+    const link = screen.getByRole("link", { name: "Văn phòng số" });
+    expect(link.getAttribute("href")).toBe("/living-enterprise/");
+    expect(link.getAttribute("aria-current")).toBeNull();
+    // `<Link>` sẽ đổi route trong router (mục này sáng lên); thẻ <a> thường thì router đứng yên.
+    // Chặn điều hướng cả trang của jsdom ở `document` (chạy SAU handler của React ở root container).
+    const stop = (e: Event) => e.preventDefault();
+    document.addEventListener("click", stop);
+    fireEvent.click(link);
+    document.removeEventListener("click", stop);
     expect(currentLabels()).toEqual(["Chạy quy trình"]);
   });
 });

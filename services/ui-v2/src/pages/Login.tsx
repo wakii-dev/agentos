@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
+import { fullPageTarget, safeInternalPath } from "@/lib/nav";
 import { ssoApi, ssoStartUrl } from "@/lib/ssoApi";
 import { Building2, FileCheck2, ShieldCheck, Workflow } from "lucide-react";
 import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
@@ -143,8 +144,16 @@ export function LoginPage() {
     setBusy(true);
     try {
       await api.login(username, password);
-      const next = params.get("next") || "/workflows";
-      navigate(next, { replace: true });
+      const next = params.get("next");
+      const fullPage = fullPageTarget(next);
+      if (fullPage !== null) {
+        // Rời portal sang app riêng cùng origin (Văn phòng số, spec living-enterprise R-33): router portal
+        // không có route đó — rules P4 cho phép điều hướng cả trang khi rời app, kèm comment. `fullPageTarget`
+        // chỉ nhận path nội bộ khớp đúng một mục `fullPage` của NAV_ITEMS (không open-redirect).
+        window.location.assign(fullPage);
+        return;
+      }
+      navigate(next ? safeInternalPath(next) ?? "/" : "/workflows", { replace: true });
     } catch (err) {
       setError(loginErrorMessage(err));
     } finally {

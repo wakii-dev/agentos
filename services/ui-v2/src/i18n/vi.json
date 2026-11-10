@@ -15427,6 +15427,10 @@
     "defaultMessage": "Hỏi đáp quy định",
     "description": "Mục điều hướng chính /kb-chat"
   },
+  "nav.living-enterprise": {
+    "defaultMessage": "Văn phòng số",
+    "description": "Mục điều hướng chính /living-enterprise/ (app văn phòng 3D riêng, mở cả trang)"
+  },
   "nav.my-connections": {
     "defaultMessage": "Kết nối của tôi",
     "description": "Mục điều hướng chính /my-connections"

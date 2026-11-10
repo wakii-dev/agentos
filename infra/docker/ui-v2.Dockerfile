@@ -14,8 +14,20 @@ COPY scripts/build-fe-i18n.mjs scripts/check-fe-bundle-i18n.mjs /repo/scripts/
 COPY services/ui-v2/ ./
 RUN npm run build
 
+# Văn phòng số / Living Enterprise (spec living-enterprise R-33): app riêng, bundle riêng, cùng image
+# + cùng origin với portal để dùng chung cookie phiên BFF. `--mode portal` đặt Vite base
+# /living-enterprise/ (apps/living-enterprise/vite.config.ts); BuildKit chạy stage này song song
+# với stage trên. Node 24: camera-controls và vitest của app đòi Node >= 22 (engines).
+FROM ${BASE_REGISTRY}/node:24-alpine AS build-living-enterprise
+WORKDIR /repo/apps/living-enterprise
+COPY apps/living-enterprise/package.json apps/living-enterprise/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY apps/living-enterprise/ ./
+RUN npm run build -- --mode portal
+
 FROM ${BASE_REGISTRY}/nginx:1.28-alpine
 COPY --from=build /repo/services/ui-v2/dist /usr/share/nginx/html
+COPY --from=build-living-enterprise /repo/apps/living-enterprise/dist /usr/share/nginx/html/living-enterprise
 COPY infra/docker/ui-v2-nginx.conf /etc/nginx/conf.d/default.conf
 # Reuse entrypoint chung với v1 (generic — sinh /config.js runtime từ env).
 COPY infra/docker/ui-entrypoint.sh /docker-entrypoint-config.sh

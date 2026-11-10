@@ -112,7 +112,7 @@
   <ol>
     <li><a href="#s1">Tổng quan</a></li>
     <li><a href="#s2">Bắt đầu</a>
-      <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Tenant (chuỗi) theo tài khoản</a></li><li><a href="#feedback">Báo lỗi &amp; góp ý</a></li></ul></li>
+      <ul><li><a href="#s2-login">Đăng nhập</a></li><li><a href="#s2-digital-office">Digital office</a></li><li><a href="#s2-roles">Vai trò &amp; những gì bạn thấy</a></li><li><a href="#s2-tenant">Tenant (chuỗi) theo tài khoản</a></li><li><a href="#feedback">Báo lỗi &amp; góp ý</a></li></ul></li>
     <li><a href="#s3">Dạy việc (workflows/new)</a>
       <ul><li><a href="#s3-flow">Các bước</a></li><li><a href="#s3-domain">Lĩnh vực</a></li></ul></li>
     <li><a href="#s4">Mẫu quy trình &amp; Chạy quy trình</a>
@@ -207,6 +207,16 @@
   <li><b>“Bốn khu vực chính”</b> — one card per area with a one-line purpose; <b>Cách thực hiện</b> (How to) expands 3 short steps and <b>Đi tới khu vực này</b> (Go to this area) opens the screen.</li>
   <li><b>“Hiểu nhanh”</b> strip — <b>Quy trình</b> (workflow: a task that has been set up), <b>Lượt chạy</b> (one execution; the menu calls it <b>Ca làm</b>) and <b>Phiên đăng nhập</b> (the key into a portal).</li>
 </ul>
+
+<h3 id="s2-digital-office">Digital office (<b>Văn phòng số</b>, <code>/living-enterprise/</code>)</h3>
+<p>The <b>Digital office</b> is a 3D office for executives: digital workers and people at work, where work waits, and the value it produces. It is a separate app served at the same address as the Portal, under <code>/living-enterprise/</code>.</p>
+<ul class="steps">
+  <li>Click <b>Văn phòng số</b> (Digital office, building icon) in the left navigation, right below <b>Giá trị &amp; điểm nghẽn</b> (Value &amp; bottlenecks), or below <b>Mẫu quy trình</b> (Workflow templates) for accounts that do not see that item.</li>
+  <li>The browser loads the 3D office as a full page. The Portal navigation is not shown there; use the browser's <b>Back</b> button to return to the Portal.</li>
+  <li>It opens in <b>Demo</b> mode (a scripted scenario, labelled as simulated). To see the platform's real figures, switch to <b>Live</b> in the office's Settings; Live only reads, it never runs or changes anything.</li>
+  <li>You can share a link such as <code>/living-enterprise/office</code>. A colleague who is not signed in is sent to the Portal <b>Sign in</b> page and comes back to that page after signing in.</li>
+</ul>
+<blockquote class="note"><b>Access.</b> Everyone who can sign in to the Portal can open it; no extra permission is needed. Without a session, or after it expires, the office does not open and redirects to <b>Sign in</b>. In Live mode the figures follow the permissions of your Portal account.</blockquote>
 
 <h3 id="s2-roles">Vai trò của bạn quyết định bạn thấy gì</h3>
 <p>Thanh điều hướng bên trái là một danh sách phẳng; mục nào cần quyền mà tài khoản không có thì <em>không hiện</em> (quyền vẫn được kiểm ở máy chủ). Nếu bạn không thấy <b>Quản trị hệ thống</b>, tài khoản chưa có quyền <code>rbac.admin</code> (xem §11 — Troubleshooting).</p>

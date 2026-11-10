@@ -1,5 +1,8 @@
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
-import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, Link2, type LucideIcon } from "lucide-react";
+import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, Link2, Building2, type LucideIcon } from "lucide-react";
+
+/** Đường của app Văn phòng số (Living Enterprise) — khớp Vite base + location nginx (spec living-enterprise R-33). */
+export const LIVING_ENTERPRISE_PATH = "/living-enterprise/";
 
 /** Một mục điều hướng chính của Portal v2. */
 export interface NavItem {
@@ -18,6 +21,13 @@ export interface NavItem {
    * quyết định truy cập vẫn ở backend (`require_permission`).
    */
   capability?: string;
+  /**
+   * `true` = `to` là một app RIÊNG cùng origin do nginx phục vụ (không phải route của router
+   * portal) ⇒ AppShell render thẻ `<a href>` mở cả trang thay cho `<Link>` (rules P4: nav nội
+   * bộ qua router; đây là rời portal sang app khác). Trang đăng nhập cũng quay về nó bằng điều
+   * hướng cả trang (`fullPageTarget`).
+   */
+  fullPage?: true;
 }
 
 const NAV_MESSAGES = defineMessages({
@@ -35,6 +45,7 @@ const NAV_MESSAGES = defineMessages({
   devices: { id: "nav.devices", defaultMessage: "Thiết bị", description: "Mục điều hướng chính /devices" },
   templates: { id: "nav.templates", defaultMessage: "Mẫu quy trình", description: "Mục điều hướng chính /templates" },
   insights: { id: "nav.insights", defaultMessage: "Giá trị & điểm nghẽn", description: "Mục điều hướng chính /insights" },
+  livingEnterprise: { id: "nav.living-enterprise", defaultMessage: "Văn phòng số", description: "Mục điều hướng chính /living-enterprise/ (app văn phòng 3D riêng, mở cả trang)" },
   audit: { id: "nav.audit", defaultMessage: "Nhật ký", description: "Mục điều hướng chính /audit" },
   contentSafety: { id: "nav.content-safety", defaultMessage: "An toàn nội dung", description: "Mục điều hướng chính /content-safety" },
   skillTypeProposals: { id: "nav.skill-type-proposals", defaultMessage: "Đề xuất loại kỹ năng", description: "Mục điều hướng chính /skill-type-proposals" },
@@ -81,6 +92,10 @@ export const NAV_ITEMS: NavItem[] = [
   navItem({ to: "/devices", message: NAV_MESSAGES.devices, icon: Laptop, capability: "devices.link" }),
   navItem({ to: "/templates", message: NAV_MESSAGES.templates, icon: LayoutTemplate }),
   navItem({ to: "/insights", message: NAV_MESSAGES.insights, icon: TrendingUp, capability: "metrics.read" }),
+  // Văn phòng số (spec living-enterprise R-33): app 3D riêng `apps/living-enterprise`, cùng image + cùng
+  // origin (nginx `/living-enterprise/`), tự kiểm phiên BFF lúc mở. Không `capability`: ai đăng nhập
+  // được đều xem được (chủ dự án 2026-11-08); đứng cạnh "Giá trị & điểm nghẽn" vì cùng là màn quan sát.
+  navItem({ to: LIVING_ENTERPRISE_PATH, message: NAV_MESSAGES.livingEnterprise, icon: Building2, fullPage: true }),
   navItem({ to: "/audit", message: NAV_MESSAGES.audit, icon: ScrollText, capability: "audit.read" }),
   navItem({ to: "/content-safety", message: NAV_MESSAGES.contentSafety, icon: ShieldCheck, capability: "guard.admin" }),
   navItem({ to: "/skill-type-proposals", message: NAV_MESSAGES.skillTypeProposals, icon: Lightbulb, capability: "skill_type.list" }),
@@ -128,4 +143,49 @@ export function navLabel(to: string, items: readonly NavItem[] = NAV_ITEMS): str
   const item = items.find((i) => i.to === to);
   if (!item) throw new Error(`navLabel: route ${to} is not in NAV_ITEMS`);
   return t(item.message);
+}
+
+/** Origin giả để phân giải `next` — chỉ dùng để so origin, không bao giờ điều hướng tới. */
+const PATH_PROBE_ORIGIN = "https://portal.invalid";
+
+/**
+ * Path nội bộ an toàn (`/…`, không `//`, không `/\`, không ký tự điều khiển — trình duyệt bỏ tab/xuống
+ * dòng nên `/\t/evil` thành `//evil`), đã chuẩn hoá `pathname + search + hash`; còn lại ⇒ `null`.
+ * Cùng ý với `safeNextPath` của BFF (`services/bff/src/oidc.ts`): `next` không bao giờ là open-redirect.
+ */
+export function safeInternalPath(raw: string | null | undefined): string | null {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return null;
+  if ([...raw].some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw, PATH_PROBE_ORIGIN);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== PATH_PROBE_ORIGIN || parsed.pathname.startsWith("//")) return null;
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
+/**
+ * Đích điều hướng CẢ TRANG khi `next` thuộc một app riêng (`fullPage`) chứ không phải route của portal —
+ * vd `next=/living-enterprise/office` của trang đăng nhập. Router portal không có route đó (sẽ ra "Không
+ * tìm thấy"). Chỉ nhận path nội bộ an toàn (`safeInternalPath`) mà tiền tố khớp ĐÚNG một mục `fullPage`
+ * của `NAV_ITEMS` (`/living-enterprise` hoặc `/living-enterprise/…`, không `/living-enterprise-fake`);
+ * còn lại ⇒ `null` và caller đi router như cũ. Suy ra từ `NAV_ITEMS`, không có danh sách thứ hai.
+ */
+export function fullPageTarget(next: string | null | undefined, items: readonly NavItem[] = NAV_ITEMS): string | null {
+  const path = safeInternalPath(next);
+  if (path === null) return null;
+  const pathname = path.split(/[?#]/, 1)[0];
+  const hit = items.some(({ to, fullPage }) => {
+    if (!fullPage) return false;
+    const root = to.endsWith("/") ? to.slice(0, -1) : to;
+    return pathname === root || pathname.startsWith(`${root}/`);
+  });
+  return hit ? path : null;
+}
+
+/** `path` có phải đích cả trang (xem `fullPageTarget`). */
+export function isFullPagePath(path: string | null | undefined, items: readonly NavItem[] = NAV_ITEMS): boolean {
+  return fullPageTarget(path, items) !== null;
 }

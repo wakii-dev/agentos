@@ -1,0 +1,73 @@
+/**
+ * Round 3, S9 + S10: no pool or bar on an empty chair or over empty air. A marker is drawn at its owner's
+ * live position, or at the desk only while the owner sits there; the follow marker exists once; no ring is
+ * drawn on any floor (owner 2026-11-08). Checked over every demo mission, sampled through its whole run.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { DEMO_MISSIONS } from "@/demo/missions";
+import { DEMO_WORKERS } from "@/demo/workers";
+import { DEMO_HUMANS } from "@/demo/humans";
+import { DEPARTMENTS } from "@/demo/departments";
+import { computeEncounters, poseAt } from "./encounters";
+import { deskMarkerShown, MARKER_MAX_OFFSET_M } from "./markerRules";
+
+const PEOPLE = [...DEMO_WORKERS, ...DEMO_HUMANS];
+const SRC = join(__dirname, "..");
+const STEP_MS = 250;
+
+function sources(dir: string): { path: string; text: string }[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) return sources(p);
+    return /\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) ? [{ path: p, text: readFileSync(p, "utf8") }] : [];
+  });
+}
+
+describe.each(DEMO_MISSIONS.map((m) => [m.id, m] as const))("markers in %s", (_id, mission) => {
+  const schedule = computeEncounters(mission, PEOPLE, DEPARTMENTS);
+  it(`never shows a desk marker further than ${MARKER_MAX_OFFSET_M} m from its owner`, () => {
+    const off: string[] = [];
+    for (let t = 0; t <= mission.durationMs; t += STEP_MS) {
+      for (const p of PEOPLE) {
+        if (!schedule.seats.has(p.id)) continue;
+        for (const reduced of [false, true]) {
+          const pose = poseAt(schedule, p.id, t, reduced);
+          if (!deskMarkerShown(p, pose)) continue;
+          const d = Math.hypot(pose.x - p.workstation.position[0], pose.z - p.workstation.position[2]);
+          if (d > MARKER_MAX_OFFSET_M) off.push(`${p.id} at ${t} ms: ${d.toFixed(2)} m`);
+        }
+      }
+    }
+    expect(off.slice(0, 5)).toEqual([]);
+  });
+
+  it("hides the desk marker whenever the owner has walked off", () => {
+    let away = 0;
+    for (let t = 0; t <= mission.durationMs; t += STEP_MS) {
+      for (const p of PEOPLE) {
+        if (!schedule.seats.has(p.id)) continue;
+        const pose = poseAt(schedule, p.id, t);
+        const d = Math.hypot(pose.x - p.workstation.position[0], pose.z - p.workstation.position[2]);
+        if (d > MARKER_MAX_OFFSET_M) { away++; expect(deskMarkerShown(p, pose), `${p.id} at ${t} ms`).toBe(false); }
+      }
+    }
+    // The schedule does make people get up; otherwise this test proves nothing.
+    if (schedule.encounters.some((e) => e.kind === "walk" || e.kind === "meet")) expect(away).toBeGreaterThan(0);
+  });
+});
+
+describe("marker producers", () => {
+  const files = sources(SRC);
+
+  it("mounts the follow marker exactly once", () => {
+    const n = files.reduce((acc, f) => acc + (f.text.match(/<FollowMarker\b/g)?.length ?? 0), 0);
+    expect(n).toBe(1);
+  });
+
+  it("draws no ring on any floor (owner 2026-11-08: thin rings flashed and broke up; the soft pool replaced them)", () => {
+    const rings = files.filter((f) => /RingGeometry|geo\.ring\(/.test(f.text)).map((f) => f.path);
+    expect(rings).toEqual([]);
+  });
+});

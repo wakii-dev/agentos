@@ -129,7 +129,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
 </ol>
 
 <h3>Bản đồ các màn hình chính</h3>
-<p>Menu bên của Portal có 19 mục, xếp đúng thứ tự dưới đây (nguồn: <code>services/ui-v2/src/lib/nav.ts</code>). Cột <b>Ai thấy</b> ghi “Mọi người” khi mục không đòi quyền riêng; nếu ghi một mã quyền (ví dụ <code>kb.admin</code>) thì mục chỉ hiện trong menu khi tài khoản của bạn có quyền đó. Vào thẳng đường dẫn mà thiếu quyền thì Portal hiện khung <b>Chưa có quyền</b> (xem <a href="#login-no-permission">Khung “Chưa có quyền”</a>). Menu chỉ ẩn/hiện mục; quyết định cuối cùng vẫn ở máy chủ.</p>
+<p>Menu bên của Portal có 20 mục, xếp đúng thứ tự dưới đây (nguồn: <code>services/ui-v2/src/lib/nav.ts</code>). Cột <b>Ai thấy</b> ghi “Mọi người” khi mục không đòi quyền riêng; nếu ghi một mã quyền (ví dụ <code>kb.admin</code>) thì mục chỉ hiện trong menu khi tài khoản của bạn có quyền đó. Vào thẳng đường dẫn mà thiếu quyền thì Portal hiện khung <b>Chưa có quyền</b> (xem <a href="#login-no-permission">Khung “Chưa có quyền”</a>). Menu chỉ ẩn/hiện mục; quyết định cuối cùng vẫn ở máy chủ.</p>
 <table class="ref">
   <thead><tr><th>Mục menu</th><th>Đường dẫn</th><th>Ai thấy</th><th>Dùng để</th></tr></thead>
   <tbody>
@@ -147,6 +147,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
     <tr><td><b>Thiết bị</b></td><td><code>/devices</code></td><td><code>devices.link</code> (mọi người đã đăng nhập)</td><td>Máy bạn đã liên kết để nhân viên số làm việc ngay trên máy của bạn — xem mục <a href="#devices">Thiết bị</a>.</td></tr>
     <tr><td><b>Mẫu quy trình</b></td><td><code>/templates</code></td><td>Mọi người</td><td>Mẫu quy trình đã phát hành; cài cho pháp nhân rồi chạy ở <b>Chạy quy trình</b>.</td></tr>
     <tr><td><b>Giá trị &amp; điểm nghẽn</b></td><td><code>/insights</code></td><td><code>metrics.read</code></td><td>Quy trình tiết kiệm được gì, chỗ nào đang nghẽn, mục tiêu cải thiện tới đâu.</td></tr>
+    <tr><td><b>Văn phòng số</b></td><td><code>/living-enterprise/</code></td><td>Mọi người</td><td>Văn phòng 3D của nhân viên số và con người, dành cho lãnh đạo; mở thành một trang riêng. Xem <a href="#digital-office">Văn phòng số</a>.</td></tr>
     <tr><td><b>Nhật ký</b></td><td><code>/audit</code></td><td><code>audit.read</code></td><td>Vết kiểm toán toàn cục của đơn vị.</td></tr>
     <tr><td><b>An toàn nội dung</b></td><td><code>/content-safety</code></td><td><code>guard.admin</code></td><td>Chính sách chặn nội dung vào/ra theo nhóm chủ đề và nhật ký câu bị chặn (đã che danh tính).</td></tr>
     <tr><td><b>Đề xuất loại kỹ năng</b></td><td><code>/skill-type-proposals</code></td><td><code>skill_type.list</code></td><td>Gửi và duyệt đề xuất loại kỹ năng mới khi việc cần làm chưa có loại phù hợp.</td></tr>
@@ -216,6 +217,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
     <tr><td><b>Thiết bị</b></td><td>Máy bạn đã liên kết để nhân viên số làm việc ngay trên máy của bạn. Gắn với quyền <code>devices.link</code> (mọi người đã đăng nhập đều có).</td></tr>
     <tr><td><b>Mẫu quy trình</b></td><td>Mẫu quy trình đã phát hành; cài cho pháp nhân của bạn rồi chạy ở <b>Chạy quy trình</b>.</td></tr>
     <tr><td><b>Giá trị &amp; điểm nghẽn</b></td><td>Quy trình tiết kiệm được gì, chỗ nào đang nghẽn, mục tiêu cải thiện tới đâu. Chỉ hiện khi có quyền <code>metrics.read</code>.</td></tr>
+    <tr><td><b>Văn phòng số</b></td><td>Văn phòng 3D của nhân viên số; mở cả trang sang một ứng dụng riêng (xem mục bên dưới). Mọi người đã đăng nhập đều thấy.</td></tr>
     <tr><td><b>Nhật ký</b></td><td>Vết kiểm toán của hệ thống: ai làm gì, lúc nào. Chỉ hiện khi có quyền <code>audit.read</code>.</td></tr>
     <tr><td><b>An toàn nội dung</b></td><td>Chính sách chặn nội dung vào/ra theo nhóm chủ đề và nhật ký câu bị chặn. Chỉ hiện khi có quyền <code>guard.admin</code>.</td></tr>
     <tr><td><b>Đề xuất loại kỹ năng</b></td><td>Gửi và duyệt đề xuất loại kỹ năng mới khi việc cần làm chưa có loại phù hợp. Chỉ hiện khi có quyền <code>skill_type.list</code>.</td></tr>
@@ -224,6 +226,16 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   </tbody>
 </table>
 <div class="callout role"><b>Quyền.</b> Mục có ghi mã quyền chỉ xuất hiện khi tài khoản của bạn có quyền đó (ví dụ <b>Quản trị hệ thống</b> cần <code>rbac.admin</code>); mục không ghi gì thì mọi người đã đăng nhập đều thấy. Menu không có nhóm hay mục thu gọn: tất cả mục xếp thành một danh sách phẳng, và bảng đầy đủ kèm đường dẫn nằm ở <a href="#concepts">Khái niệm cốt lõi &amp; mô hình hệ thống</a>.</div>
+
+<h3 id="digital-office">Văn phòng số</h3>
+<p><b>Văn phòng số</b> là văn phòng 3D nơi lãnh đạo thấy các nhân viên số làm việc cùng con người: ai đang làm gì, việc chờ ở đâu, giá trị tạo ra bao nhiêu. Đây là một ứng dụng riêng nằm cùng địa chỉ với Portal, ở <code>/living-enterprise/</code>.</p>
+<ol class="steps">
+  <li>Bấm mục <b>Văn phòng số</b> (biểu tượng toà nhà) trong menu bên, ngay dưới <b>Giá trị &amp; điểm nghẽn</b> (tài khoản không có mục đó thì thấy nó ngay dưới <b>Mẫu quy trình</b>).</li>
+  <li>Trình duyệt mở cả trang sang văn phòng 3D. Menu của Portal không hiện ở đây; muốn quay lại Portal, bấm nút <b>Quay lại</b> của trình duyệt.</li>
+  <li>Mặc định là chế độ <b>Demo</b> (kịch bản có nhãn mô phỏng). Muốn xem số thật của nền tảng, chuyển sang <b>Live</b> trong Cài đặt của văn phòng; Live chỉ đọc, không chạy hay sửa gì.</li>
+  <li>Có thể gửi đường dẫn (vd <code>/living-enterprise/office</code>) cho đồng nghiệp. Người nhận chưa đăng nhập thì được đưa tới trang <b>Đăng nhập</b> của Portal, đăng nhập xong tự quay lại đúng trang đó.</li>
+</ol>
+<div class="callout role"><b>Quyền.</b> Ai đăng nhập Portal được thì xem được, không cần quyền riêng. Chưa đăng nhập, hoặc phiên đã hết hạn, thì văn phòng không mở mà chuyển về trang <b>Đăng nhập</b>. Ở chế độ Live, số hiện ra theo đúng quyền của tài khoản bạn trên Portal.</div>
 
 <h3>Giao diện sáng / tối</h3>
 <p>Ứng dụng không có nút bật/tắt sáng–tối. Giao diện <b>tự đi theo cài đặt sáng/tối của hệ điều hành</b> (hoặc trình duyệt) trên máy bạn; muốn đổi, hãy đổi chế độ ở hệ điều hành. <b>Cài đặt</b> chỉ ghi chú điều này, không có công tắc riêng.</p>
