@@ -203,9 +203,12 @@ export interface KbRecheckRequest {
 export interface KbRunNextStep {
   /** Lượt hiệu lực: lượt cuối của chuỗi chuyển giao (spec chat-inline-approval R-1). */
   run_id: string;
-  kind: "run_follow" | "run_result";
+  /** `run_recap` = tin tóm tắt tự động sau tin kết quả (spec kb-chat-run-recap R-5), `cards: []`. */
+  kind: "run_follow" | "run_result" | "run_recap";
   phase: KbRunPhase;
   cards: KbChatCard[];
   /** Mọi lượt tin này nói thay khi có chuyển giao; vắng ⇒ chỉ một lượt `run_id`. */
   chain_run_ids?: string[];
+  /** Chỉ trên tin `run_result`: server sẽ gửi thêm tin `run_recap` (R-7); vắng ⇒ không chờ. */
+  recap_expected?: boolean;
 }

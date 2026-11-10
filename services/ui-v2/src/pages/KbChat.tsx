@@ -198,6 +198,7 @@ export function KbChatPage() {
                 onRecheck={chat.recheckRun}
                 onApprovalDecided={chat.onApprovalDecided}
                 cardsDisabled={streaming}
+                autoSummary={m.role === "assistant" && m.next_step?.kind === "run_recap"}
               />
             ))}
 

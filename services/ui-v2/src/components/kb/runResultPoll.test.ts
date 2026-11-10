@@ -2,10 +2,12 @@
  * Luật nạp lại transcript khi còn lượt chạy chưa kết thúc (access-request-chat-self-service
  * R-12, T-6c) — các hàm thuần của `runResultPoll.ts`.
  */
-import { describe, expect, it } from "vitest";
+import { renderHook } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KbMessage, KbRunNextStep } from "@/lib/kbTypes";
 import {
-  RUN_POLL, TERMINAL_RUN_PHASES, pendingRunIds, runPollInterval, transcriptMessages,
+  RUN_POLL, TERMINAL_RUN_PHASES, awaitingRecapRunIds, pendingRunIds, runPollInterval,
+  transcriptMessages, useRunResultPoll, withRecapPoll,
 } from "@/components/kb/runResultPoll";
 
 function msg(id: string, step: Partial<KbRunNextStep> | null, role: KbMessage["role"] = "assistant"): KbMessage {
@@ -123,5 +125,93 @@ describe("transcriptMessages — trang mới nhất ở pages[0]", () => {
     const data = { pages: [page(["c", "d"]), page(["a", "b"])], pageParams: [null, "x"] };
     expect(transcriptMessages(data).map((m) => m.id)).toEqual(["a", "b", "c", "d"]);
     expect(transcriptMessages(undefined)).toEqual([]);
+  });
+});
+
+describe("awaitingRecapRunIds — chờ tin tóm tắt tự động (spec kb-chat-run-recap R-7)", () => {
+  const AT = "2026-11-10T10:00:00Z";
+  const T0 = Date.parse(AT);
+  const at = (m: KbMessage, created_at: string | null = AT): KbMessage => ({ ...m, created_at });
+  const result = (step: Partial<KbRunNextStep> = {}) =>
+    at(msg("r", { kind: "run_result", phase: "succeeded", recap_expected: true, ...step }));
+  const recap = (runId = "run_1") =>
+    at(msg("s", { run_id: runId, kind: "run_recap", phase: "succeeded" }));
+
+  it("run_result báo recap_expected, chưa có tóm tắt, mới ghi ⇒ chờ", () => {
+    expect(awaitingRecapRunIds([result()], T0 + 1_000)).toEqual(["run_1"]);
+  });
+
+  it("không có recap_expected (vắng / false) ⇒ không chờ", () => {
+    expect(awaitingRecapRunIds([result({ recap_expected: undefined })], T0)).toEqual([]);
+    expect(awaitingRecapRunIds([result({ recap_expected: false })], T0)).toEqual([]);
+  });
+
+  it("tin run_recap của đúng lượt đó về ⇒ thôi chờ; tóm tắt của lượt khác không khép", () => {
+    expect(awaitingRecapRunIds([result(), recap()], T0 + 1_000)).toEqual([]);
+    expect(awaitingRecapRunIds([result(), recap("run_x")], T0 + 1_000)).toEqual(["run_1"]);
+  });
+
+  it("quá recapWaitMs (2 phút) kể từ created_at của tin kết quả ⇒ thôi chờ", () => {
+    expect(RUN_POLL.recapWaitMs).toBe(120_000);
+    expect(awaitingRecapRunIds([result()], T0 + RUN_POLL.recapWaitMs - 1)).toEqual(["run_1"]);
+    expect(awaitingRecapRunIds([result()], T0 + RUN_POLL.recapWaitMs)).toEqual([]);
+  });
+
+  it("created_at null hoặc không đọc được ⇒ không chờ", () => {
+    expect(awaitingRecapRunIds([at(result(), null)], T0)).toEqual([]);
+    expect(awaitingRecapRunIds([at(result(), "không-phải-ngày")], T0)).toEqual([]);
+  });
+
+  it("tin mới nhất của lượt là run_follow (chạy lại) ⇒ tin kết quả cũ không giữ nhịp chờ tóm tắt", () => {
+    expect(awaitingRecapRunIds([result(), at(msg("f", { phase: "running" }))], T0)).toEqual([]);
+  });
+
+  it("tin run_recap không bao giờ là lượt đang chờ (pendingRunIds)", () => {
+    expect(pendingRunIds([recap()])).toEqual([]);
+    expect(pendingRunIds([result(), recap()])).toEqual([]);
+    expect(pendingRunIds([at(msg("s", { kind: "run_recap", phase: "running" }))])).toEqual([]);
+  });
+});
+
+describe("withRecapPoll — nhịp khi còn chờ tóm tắt", () => {
+  it("không chờ tóm tắt ⇒ giữ nguyên nhịp của lượt đang chờ (kể cả false = thôi)", () => {
+    expect(withRecapPoll(false, false)).toBe(false);
+    expect(withRecapPoll(RUN_POLL.slowMs, false)).toBe(RUN_POLL.slowMs);
+  });
+
+  it("chờ tóm tắt ⇒ nạp mỗi recapMs (4 s), lấy nhịp nhanh hơn khi có cả lượt đang chờ", () => {
+    expect(RUN_POLL.recapMs).toBe(4_000);
+    expect(withRecapPoll(false, true)).toBe(4_000);
+    expect(withRecapPoll(RUN_POLL.fastMs, true)).toBe(4_000);
+    expect(withRecapPoll(2_000, true)).toBe(2_000);
+  });
+});
+
+describe("useRunResultPoll — tin kết quả báo sẽ có tóm tắt", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const AT = "2026-11-10T10:00:00Z";
+  const pages = (...messages: KbMessage[]) => ({ state: { data: { pageParams: [null], pages: [{
+    id: "c", title: "", status: "active", scope: null, created_at: null, updated_at: null,
+    messages, older_cursor: null, has_older: false,
+  }] } } });
+  const result = { ...msg("r", { kind: "run_result", phase: "succeeded", recap_expected: true }),
+    created_at: AT };
+
+  it("nạp mỗi 4 s khi chờ tóm tắt; tóm tắt về hoặc quá 2 phút ⇒ thôi", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(AT) + 1_000);
+    const { result: hook } = renderHook(() => useRunResultPoll("c"));
+    expect(hook.current(pages(result))).toBe(RUN_POLL.recapMs);
+    const recap = { ...msg("s", { kind: "run_recap", phase: "succeeded" }), created_at: AT };
+    expect(hook.current(pages(result, recap))).toBe(false);
+    vi.setSystemTime(Date.parse(AT) + RUN_POLL.recapWaitMs);
+    expect(hook.current(pages(result))).toBe(false);
+  });
+
+  it("không có hội thoại ⇒ không nạp", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(AT));
+    const { result: hook } = renderHook(() => useRunResultPoll(undefined));
+    expect(hook.current(pages(result))).toBe(false);
   });
 });

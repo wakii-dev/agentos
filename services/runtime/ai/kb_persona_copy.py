@@ -13,13 +13,15 @@ string cannot be added without being voice-checked. What stays in
 :mod:`kb_persona`: the identity (name, self-refs, address, emoji set), the
 sensitivity detector, the T2 voice guide and the FAQ frame policy.
 
-Imports only :func:`services.runtime.ai.kb_scope.fold` and ``DEFAULT_CONTACT``
-from :mod:`kb_persona_guard` — nothing from :mod:`kb_persona` ⇒ no cycle.
+Imports only :func:`services.runtime.ai.kb_scope.fold`, ``DEFAULT_CONTACT``
+from :mod:`kb_persona_guard` and ``RECHECK_LABEL`` from :mod:`chat_run_followup` (which
+imports no persona module) — nothing from :mod:`kb_persona` ⇒ no cycle.
 """
 from __future__ import annotations
 
 import re
 
+from .chat_run_followup import RECHECK_LABEL
 from .kb_persona_guard import DEFAULT_CONTACT
 from .kb_scope import fold
 
@@ -329,6 +331,26 @@ GENERIC_CONTACT_NOTE = (
 UNDERSTOOD_AS_PREFIX = "Tím hiểu câu hỏi là:"
 
 
+#: spec kb-chat-run-recap R-3 — the next-action line under a run recap. CODE-owned: the
+#: model only picks the action (a closed set, ``run_recap_facts.allowed_actions``). The
+#: three linked lines end with ":" and the run page link is appended after them.
+#: Not in :data:`FIXED_COPY`: that registry is the set of terminal KB REPLIES, each also
+#: re-exported by ``kb_answer_prompt`` (``test_kb_persona``); these are lines appended under
+#: a recap, tone-checked by ``test_run_recap.py`` instead (like :data:`GENERIC_CONTACT_NOTE`).
+RECAP_ACTION_OPEN_RUN = "Anh chị xem chi tiết ở trang lượt chạy:"
+RECAP_ACTION_RETRY_LATER = "Anh chị thử chạy lại sau ít phút giúp em nha, chi tiết ở:"
+RECAP_ACTION_CONTACT_OWNER = "Anh chị báo người phụ trách quy trình xem giúp, chi tiết ở:"
+#: Names the recheck chip of the run_result message by its own label (one spelling).
+RECAP_ACTION_RECHECK = f"Anh chị đăng nhập xong thì bấm «{RECHECK_LABEL}» giúp em nha."
+#: action id → its line (``none`` has no line).
+RECAP_ACTION_COPY = {
+    "open_run": RECAP_ACTION_OPEN_RUN,
+    "retry_later": RECAP_ACTION_RETRY_LATER,
+    "contact_owner": RECAP_ACTION_CONTACT_OWNER,
+    "recheck": RECAP_ACTION_RECHECK,
+}
+
+
 #: Every fixed reply the employee can see — the lint suite walks this so a new
 #: string cannot be added without being tone-checked.
 FIXED_COPY = {
@@ -351,7 +373,9 @@ __all__ = [
     "CONTACT_PREFIX",
     "FIXED_COPY", "GENERIC_CONTACT_NOTE", "LOW_MOOD_TERMS", "NEEDS_CLARIFY_REPLY",
     "NEEDS_SCOPE_REPLY",
-    "OUT_OF_SCOPE_REPLY", "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
+    "OUT_OF_SCOPE_REPLY", "RECAP_ACTION_CONTACT_OWNER", "RECAP_ACTION_COPY",
+    "RECAP_ACTION_OPEN_RUN", "RECAP_ACTION_RECHECK", "RECAP_ACTION_RETRY_LATER",
+    "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
     "REFUSAL_VERIFY_FAILED", "REWRITE_UNCLEAR_REPLY", "SMALLTALK_REPLY",
     "SMALLTALK_THANKS_REPLY", "SMALLTALK_VENTING_REPLY", "THANKS_TERMS",
     "UNDERSTOOD_AS_PREFIX", "smalltalk_reply", "with_topic",

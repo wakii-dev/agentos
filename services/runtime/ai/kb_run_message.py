@@ -9,7 +9,8 @@ through the ONE row writer ``kb_answer_store.insert_message`` (so the transcript
 ``GET /kb/conversations/{id}`` returns it like any answer):
 
 * ``content`` — the guard-cleared text (``chat_run_followup.compose``);
-* ``tier = 'intent'``, ``intent`` = ``run_follow`` | ``run_result``;
+* ``tier = 'intent'``, ``intent`` = ``run_follow`` | ``run_result`` | ``run_recap`` (the
+  model-written summary, :mod:`run_recap`, spec kb-chat-run-recap);
 * ``next_step`` — ``{"run_id", "kind", "phase", "cards": [...]}``: the validated
   ``chat_card`` items the live turn showed (final ``run_status`` card, recheck chip).
   ``next_step`` is the assistant row's JSONB "đi đâu tiếp" column, ``None`` for every
@@ -44,7 +45,7 @@ import logging
 from typing import Any, Mapping
 
 from .chat_card_schema import TERMINAL_RUN_PHASES
-from .chat_run_followup import CHAT_RUN_MESSAGE, KIND_RESULT, KINDS, RunMessage
+from .chat_run_followup import CHAT_RUN_MESSAGE, KIND_RECAP, KIND_RESULT, KINDS, RunMessage
 
 logger = logging.getLogger("agentos.runtime.ai.kb_run_message")
 
@@ -72,6 +73,8 @@ def envelope(message: RunMessage) -> dict[str, Any]:
            "cards": [dict(c) for c in message.cards]}
     if message.chain_run_ids:
         out["chain_run_ids"] = list(message.chain_run_ids)
+    if message.recap_expected:  # only when true: every other envelope is unchanged
+        out["recap_expected"] = True
     return out
 
 
@@ -100,6 +103,16 @@ def _linked_conversation(conn: Any, store: Any, run: Mapping[str, Any], *,
         parent = str(cursor.get("parent_run_id") or "")
         cursor = store.get_run(parent) if parent else None
     return None
+
+
+def find(conn: Any, *, tenant_id: str, conversation_id: str, run_id: str,
+         kind: str) -> str | None:
+    """The id of the (run, kind) row already in the conversation, else ``None`` (no lock:
+    a read-only probe; :func:`write` stays the one idempotent writer)."""
+    with conn.cursor() as cur:
+        cur.execute(_FIND_SQL, (tenant_id, conversation_id, kind, str(run_id)))
+        row = cur.fetchone()
+    return str(row["id"]) if row else None
 
 
 def write(conn: Any, *, tenant_id: str, conversation_id: str,
@@ -175,6 +188,11 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
     if root is not run:  # a conversation opened for the request is named after the request
         message = dataclasses.replace(
             message, title=str(root.get("workflow_name") or message.title))
+    if message.kind == KIND_RESULT and not message.held:
+        from . import run_recap  # spec kb-chat-run-recap R-7: the Portal waits for it
+
+        if run_recap.expected(run, store):
+            message = dataclasses.replace(message, recap_expected=True)
     return message
 
 
@@ -217,8 +235,15 @@ def post_result(run_id: str, *, store: Any | None = None) -> str | None:
         if conversation_id is None:
             return None
         message = message_for(conn, store, run, turn_id=None)
-        message_id, _created = write(conn, tenant_id=tenant_id,
-                                     conversation_id=conversation_id, message=message)
+        message_id, created = write(conn, tenant_id=tenant_id,
+                                    conversation_id=conversation_id, message=message)
+    if created and message.recap_expected:
+        # Only the writer that CREATED the run_result row asks for the recap (the advisory
+        # lock in ``write`` makes that exactly one caller); same worker thread, after the
+        # result is durable, so a slow model never delays it (spec kb-chat-run-recap R-5).
+        from . import run_recap
+
+        run_recap.post(message.run_id, conversation_id, tenant_id=tenant_id, store=store)
     return message_id
 
 
@@ -232,5 +257,5 @@ def run_end_hook(run_id: str) -> None:
         logger.warning("chat result hook failed (run=%s)", run_id, exc_info=True)
 
 
-__all__ = ["RESULT_STATUSES", "TIER", "conversation_of", "envelope", "message_for",
-           "post_result", "run_end_hook", "write"]
+__all__ = ["KIND_RECAP", "KIND_RESULT", "RESULT_STATUSES", "TIER", "conversation_of", "envelope",
+           "find", "message_for", "post_result", "run_end_hook", "write"]

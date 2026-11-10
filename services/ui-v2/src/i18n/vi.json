@@ -6627,6 +6627,10 @@
     "defaultMessage": "Áp dụng cho: {scope}",
     "description": "Badge phạm vi câu trả lời"
   },
+  "kb.chat-bubble.auto-summary": {
+    "defaultMessage": "Tóm tắt tự động",
+    "description": "Badge trên tin tóm tắt tự động sau khi lượt chạy kết thúc (kb-chat-run-recap R-5)"
+  },
   "kb.chat-composer.asking": {
     "defaultMessage": "Đang hỏi trong phạm vi <b>{scope}</b>. Đổi được bất kỳ lúc nào.",
     "description": "Phạm vi đang hỏi; <b> = tên phạm vi in đậm"

@@ -35,6 +35,9 @@ FEATURE_TIER: dict[str, str] = {
     # Optional end-of-run narrative (spec teach-recorded-workflow-e2e R-14): a short
     # sentence over a deterministic table; the verifier, not the model, makes it right.
     "run.summary": "light",
+    # KB chat run recap (spec kb-chat-run-recap): ≤ 3 sentences over a capped fact pack; a
+    # deterministic verifier + closed action set make it right, not model strength.
+    "run.recap": "light",
     # Intent slot filling IR-7 (spec capability-registry-orchestrator R-9): one forced tool
     # call AFTER the label is chosen; every value is schema-checked and must appear in the
     # turn (``intent/slot_model.py``), so the light tier is enough.

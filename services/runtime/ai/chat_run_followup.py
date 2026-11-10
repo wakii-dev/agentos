@@ -49,10 +49,12 @@ RECHECK_PREFIX = "recheck"
 RECHECK_LABEL = "Em đăng nhập rồi, kiểm lại"
 _RECHECK_RE = re.compile(r"^recheck:([A-Za-z0-9][A-Za-z0-9_.-]{0,118})$")
 
-#: The two message kinds (``kb_message.intent`` of the row; closed vocabulary).
+#: The message kinds (``kb_message.intent`` of the row; closed vocabulary). ``run_recap``
+#: = the model-written summary after a ``run_result`` (spec kb-chat-run-recap, ``run_recap``).
 KIND_FOLLOW = "run_follow"
 KIND_RESULT = "run_result"
-KINDS: tuple[str, ...] = (KIND_FOLLOW, KIND_RESULT)
+KIND_RECAP = "run_recap"
+KINDS: tuple[str, ...] = (KIND_FOLLOW, KIND_RESULT, KIND_RECAP)
 
 #: Run input keys the platform stamps (``intent/dispatch.start_run``) — not the request.
 SERVER_INPUT_KEYS: frozenset[str] = frozenset(
@@ -223,6 +225,8 @@ class RunMessage:
     title: str = ""
     #: Every run this message speaks for, when a hand-off is involved (else empty).
     chain_run_ids: tuple[str, ...] = ()
+    #: A ``run_recap`` message will follow this ``run_result`` (spec kb-chat-run-recap R-7).
+    recap_expected: bool = False
 
 
 def request_rows(definition: Mapping[str, Any] | None,
@@ -339,7 +343,8 @@ def compose(
 
 
 __all__ = [
-    "CHAT_RUN_MESSAGE", "HANDOFF_STAMP_KEYS", "KINDS", "KIND_FOLLOW", "KIND_RESULT", "RECHECK_LABEL",
+    "CHAT_RUN_MESSAGE", "HANDOFF_STAMP_KEYS", "KINDS", "KIND_FOLLOW", "KIND_RECAP", "KIND_RESULT",
+    "RECHECK_LABEL",
     "RECHECK_PREFIX", "RunMessage", "SERVER_INPUT_KEYS", "blackboard", "compose",
     "recheck_chip_id", "recheck_offered", "recheck_run_of", "request_params", "request_rows",
     "skip_notice",

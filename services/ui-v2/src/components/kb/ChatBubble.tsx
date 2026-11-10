@@ -22,6 +22,7 @@ import { defineMessages, t } from "@/lib/i18n";
 
 const MSG = defineMessages({
   appliesTo: { id: "kb.chat-bubble.applies-to", defaultMessage: "Áp dụng cho: {scope}", description: "Badge phạm vi câu trả lời" },
+  autoSummary: { id: "kb.chat-bubble.auto-summary", defaultMessage: "Tóm tắt tự động", description: "Badge trên tin tóm tắt tự động sau khi lượt chạy kết thúc (kb-chat-run-recap R-5)" },
 });
 
 export interface ChatBubbleProps {
@@ -67,13 +68,15 @@ export interface ChatBubbleProps {
   onApprovalDecided?: () => void | Promise<void>;
   /** Khoá nút trên thẻ (vd một lượt khác đang chạy) — mặc định theo `streaming`. */
   cardsDisabled?: boolean;
+  /** Tin tóm tắt tự động sau lượt chạy (`next_step.kind = run_recap`, spec kb-chat-run-recap R-5). */
+  autoSummary?: boolean;
 }
 
 export function ChatBubble({
   role, text, streaming, toolNote, progress, verdict, tier, citations, scope, scopeOptions,
   standaloneQuestion, clarifyOptions, contact, messageId, feedback,
   onPickScope, onPickSection, citationsOpenable = true, cards, onPickIntent,
-  onSubmitForm, onConfirm, onRecheck, onApprovalDecided, cardsDisabled,
+  onSubmitForm, onConfirm, onRecheck, onApprovalDecided, cardsDisabled, autoSummary,
 }: ChatBubbleProps) {
   const isUser = role === "user";
   // v2 R-40/R-41: lượt bị công tắc tạm dừng chặn — frame `done` mang `verdict="paused"`,
@@ -111,6 +114,7 @@ export function ChatBubble({
         {scope && (
           <Badge className="bg-status-info-bg text-status-info">{t(MSG.appliesTo, { scope: scope.label })}</Badge>
         )}
+        {autoSummary && <Badge className="bg-status-info-bg text-status-info">{t(MSG.autoSummary)}</Badge>}
       </div>
 
       {/* Dòng trạng thái khi đang trả lời: ưu tiên tiến trình (T-14) rồi tới
