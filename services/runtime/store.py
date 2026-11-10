@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
+from .approval_decider import decider_name, signature
 from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
 from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
 
@@ -88,7 +89,7 @@ _RUN_TERMINAL_STATUSES = ("succeeded", "partially_failed", "failed", "cancelled"
 
 def compute_decision(signatures: list[dict], required: int, status: str,
                      decided_by: str, comment: str | None, now: str,
-                     current_status: str = "pending") -> dict:
+                     current_status: str = "pending", decided_by_name: str | None = None) -> dict:
     """Pure quorum state machine — the ONE place terminal truth is computed.
 
     Given the CURRENT signatures + required count and a NEW decision, return:
@@ -120,8 +121,7 @@ def compute_decision(signatures: list[dict], required: int, status: str,
                 "changed": False, "no_op": True}
 
     if status == "rejected":
-        sigs.append({"approver": decided_by, "decision": "rejected",
-                     "at": now, "comment": comment})
+        sigs.append(signature(decided_by, decided_by_name, "rejected", now, comment))
         return {"signatures": sigs, "status": "rejected", "terminal": True,
                 "approvals": len(already), "required": required,
                 "changed": True, "no_op": False}
@@ -133,8 +133,7 @@ def compute_decision(signatures: list[dict], required: int, status: str,
                 "approvals": len(already), "required": required,
                 "changed": False, "no_op": True}
 
-    sigs.append({"approver": decided_by, "decision": "approved",
-                 "at": now, "comment": comment})
+    sigs.append(signature(decided_by, decided_by_name, "approved", now, comment))
     count = len(already) + 1
     if count >= required:
         return {"signatures": sigs, "status": "approved", "terminal": True,
@@ -665,7 +664,7 @@ class PgStore:
             self._row(r, json_cols=["payload_json", "signatures_json"])) for r in rows]
 
     def decide_approval(self, approval_id: str, status: str, decided_by: str,
-                        comment: str | None = None) -> dict | None:
+                        comment: str | None = None, decided_by_name: str | None = None) -> dict | None:
         """Record one approver's decision; quorum-aware SINGLE source of terminal
         truth.
 
@@ -701,7 +700,7 @@ class PgStore:
                 return None
             cur = self._row(row, json_cols=["payload_json", "signatures_json"])
             transitioned_terminal, audit_event = self._apply_decision(
-                c, approval_id, cur, status, decided_by, comment)
+                c, approval_id, cur, status, decided_by, comment, decided_by_name)
             final = self._fetchone(
                 c, "SELECT * FROM approvals WHERE approval_id=%s", (approval_id,))
         return self._finalize_decision(final, approval_id, decided_by, comment,
@@ -740,7 +739,8 @@ class PgStore:
 
     # ── Approval quorum helpers (shared logic; see compute_decision) ─────
     def _apply_decision(self, c, approval_id: str, current: dict, status: str,
-                        decided_by: str, comment: str | None) -> tuple[bool, str | None]:
+                        decided_by: str, comment: str | None,
+                        decided_by_name: str | None = None) -> tuple[bool, str | None]:
         """Apply the quorum state machine to a row already locked FOR UPDATE.
 
         Persists the new signatures + status in the same transaction. Returns
@@ -752,7 +752,7 @@ class PgStore:
             current.get("signatures", []) or [],
             current.get("required_approvers", 1), status, decided_by, comment,
             now_iso, current_status=current.get("status", "pending"),
-        )
+            decided_by_name=decided_by_name)
         if outcome["no_op"]:
             return False, None
         # Single guarded UPDATE; the FOR UPDATE lock already serializes writers.
@@ -813,6 +813,7 @@ class PgStore:
         amt = row.get("amount")
         row["amount"] = float(amt) if amt is not None else None
         row["terminal"] = row.get("status") in ("approved", "rejected")
+        row["decided_by_name"] = decider_name(sigs, row.get("decided_by"))
         return row
 
     # ── Audit ───────────────────────────────────────────────────────────

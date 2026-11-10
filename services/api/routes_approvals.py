@@ -308,7 +308,9 @@ async def decide(approval_id: str, body: ApprovalDecision,
     if body.amendments:  # R-10: validated + recorded BEFORE the decision is written
         await _take_amendments(store, appr, body, p, creds)
 
-    result = store.decide_approval(approval_id, body.status, decided_by=p.username, comment=combined_comment)
+    result = store.decide_approval(approval_id, body.status, decided_by=p.username,
+                                   comment=combined_comment,
+                                   decided_by_name=p.name or None)
     if result is None:
         raise HTTPException(404, "approval not found")
     # Quorum gate (governance-policy enforcement): decide_approval is the SINGLE
