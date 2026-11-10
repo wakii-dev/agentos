@@ -16,6 +16,7 @@ import { useArtifactDownload } from "@/components/runs/useArtifactDownload";
 import { ArtifactPreviewButton } from "@/components/runs/preview/ArtifactPreviewButton";
 import { defineMessages, t } from "@/lib/i18n";
 import { workflowDisplayName } from "@/lib/workflowName";
+import { deciderLabel } from "@/lib/approvalDecider";
 
 const MSG = defineMessages({
   loadError: { id: "work.run-result.load-error", defaultMessage: "Không tải được kết quả chạy.", description: "Lỗi tải kết quả ca làm" },
@@ -69,6 +70,7 @@ export function RunResultPage() {
   // Tên quy trình qua helper chung; ca làm không có cả tên lẫn mã quy trình thì giữ tiêu đề chung.
   const named = workflowDisplayName(data.workflow_name, data.workflow_id);
   const title = named.text === "—" ? { text: t(MSG.titleFallback), isUserContent: false } : named;
+  const rejectedBy = deciderLabel(data.outcome_detail?.decided_by, data.outcome_detail?.decided_by_name);
 
   return (
     <div>
@@ -82,7 +84,7 @@ export function RunResultPage() {
       {data.outcome === "rejected" && (
         <div className="mb-4 rounded-xl bg-status-warn-bg px-4 py-3 text-sm text-status-warn" role="status">
           {t(MSG.rejected, {
-            by: data.outcome_detail?.decided_by ? t(MSG.rejectedBy, { who: data.outcome_detail.decided_by }) : "",
+            by: rejectedBy ? t(MSG.rejectedBy, { who: rejectedBy }) : "",
             step: data.outcome_detail?.step_id ? t(MSG.rejectedStep, { step: data.outcome_detail.step_id }) : "",
             reason: data.outcome_detail?.reason ? t(MSG.rejectedReason, { reason: data.outcome_detail.reason }) : ".",
           })}

@@ -6,6 +6,7 @@
 import { Linkify } from "@/components/kb/Linkify";
 import { defineMessages, t } from "@/lib/i18n";
 import { plannedActionsOf } from "@/lib/approvalPlannedActions";
+import { deciderLabel } from "@/lib/approvalDecider";
 import type { Approval } from "@/lib/approvalsApi";
 
 const MSG = defineMessages({
@@ -13,6 +14,7 @@ const MSG = defineMessages({
   rejected: { id: "work.approvals.planned.rejected", defaultMessage: "Nếu từ chối: không thực hiện các việc này.", description: "Hệ quả khi từ chối phiếu" },
   conditional: { id: "work.approvals.planned.conditional", defaultMessage: "Chỉ chạy khi thoả điều kiện của bước", description: "Hành động có điều kiện" },
   approvedBy: { id: "work.approvals.planned.approved-by", defaultMessage: "Người duyệt: bạn", description: "Vai người duyệt (người đang xem phiếu), tách khỏi tài khoản thực hiện" },
+  decidedBy: { id: "work.approvals.planned.decided-by", defaultMessage: "Người duyệt: {name}", description: "Người đã quyết định phiếu (phiếu đã xong); {name} = tên tài khoản" },
   owner: { id: "work.approvals.planned.owner", defaultMessage: "Thực hiện bằng tài khoản: {name}", description: "Tài khoản thực hiện lệnh ghi bằng kết nối đã gắn cho bước (chủ nhân viên số, hoặc quản trị đã gắn kết nối của mình)" },
   approver: { id: "work.approvals.planned.approver", defaultMessage: "Thực hiện bằng tài khoản của bạn (người bấm duyệt)", description: "Tài khoản thực hiện lệnh ghi" },
   runner: { id: "work.approvals.planned.runner", defaultMessage: "Thực hiện bằng tài khoản: {name} (người chạy)", description: "Tài khoản thực hiện lệnh ghi" },
@@ -33,6 +35,9 @@ function executorLine(actor: string, name: string): string {
 export function PlannedActionsPanel({ approval }: { approval: Approval }) {
   const actions = plannedActionsOf(approval);
   if (actions.length === 0) return null;
+  // Phiếu đã xong: "Người duyệt" là người đã quyết định, không phải người đang xem.
+  const settled = approval.status === "approved" || approval.status === "rejected";
+  const decider = settled ? deciderLabel(approval.decided_by, approval.decided_by_name) : null;
   return (
     <section className="rounded-xl border border-line bg-card-2 px-4 py-3">
       <h3 className="mb-2 text-sm font-semibold text-ink">{t(MSG.heading)}</h3>
@@ -48,7 +53,7 @@ export function PlannedActionsPanel({ approval }: { approval: Approval }) {
               ))}
             </dl>
             <p className="text-muted" data-testid="planned-roles">
-              {t(MSG.approvedBy)} · {executorLine(a.actor, a.actor_name)}
+              {decider ? t(MSG.decidedBy, { name: decider }) : t(MSG.approvedBy)} · {executorLine(a.actor, a.actor_name)}
             </p>
           </li>
         ))}

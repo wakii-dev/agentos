@@ -235,9 +235,23 @@ describe("ApprovalsPage — quyết định", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
     expect(await screen.findByRole("dialog")).toBeTruthy();
-    expect(screen.getByText(/finance.lead/)).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText(/finance.lead/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
     expect(screen.queryByLabelText("Nhóm lý do")).toBeNull();
+  });
+
+  it("thẻ phiếu đã xong hiện đúng người quyết định, không hiện vai trò bắt buộc", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([
+      { ...PENDING, approval_id: "a1", status: "approved", decided_by: "approver.a", decided_by_name: "Nguyen Van A" },
+      { ...PENDING, approval_id: "a2", status: "rejected", decided_by: "finance.lead", decided_by_name: null },
+      { ...PENDING, approval_id: "a3", status: "approved", decided_by: "system:policy" },
+    ]);
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Danh sách phiếu duyệt" });
+    expect(within(list).getByText((_, el) => el?.textContent === "Đã duyệt bởi Nguyen Van A")).toBeTruthy();
+    expect(within(list).getByText((_, el) => el?.textContent === "Từ chối bởi finance.lead")).toBeTruthy();
+    expect(within(list).getByText("Hệ thống tự duyệt")).toBeTruthy();
+    expect(within(list).queryByText(/Người duyệt:/)).toBeNull();
   });
 
   it("thiếu quyền approvals.decide ⇒ cảnh báo rõ, vẫn xem được danh sách", async () => {

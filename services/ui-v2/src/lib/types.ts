@@ -160,6 +160,8 @@ export interface RunOutcomeDetail {
   approval_id: string | null;
   step_id: string | null;
   decided_by: string | null;
+  /** Tên hiển thị người từ chối, chốt lúc ký (vắng/null với phiếu cũ). */
+  decided_by_name?: string | null;
   reason: string | null;
   decided_at: string | null;
 }

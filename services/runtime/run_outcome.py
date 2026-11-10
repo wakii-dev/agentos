@@ -22,13 +22,27 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from .approval_decider import decider_name
+
 OUTCOME_COMPLETED = "completed"
 OUTCOME_REJECTED = "rejected"
 
 _REJECTED_SQL = (
-    "SELECT approval_id, step_id, decided_by, comment, decided_at FROM approvals "
+    "SELECT approval_id, step_id, decided_by, comment, decided_at, signatures_json "
+    "FROM approvals "
     "WHERE run_id = %s AND status = 'rejected' ORDER BY decided_at NULLS LAST, created_at "
     "LIMIT 1")
+
+
+def _signatures(row: dict) -> list:
+    """``signatures_json`` as a list (JSONB may arrive decoded or as text)."""
+    raw = row.get("signatures_json", row.get("signatures"))
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return []
+    return raw if isinstance(raw, list) else []
 
 
 def derive_outcome(rejected: dict | None, outputs: Any) -> tuple[str, dict | None]:
@@ -40,6 +54,7 @@ def derive_outcome(rejected: dict | None, outputs: Any) -> tuple[str, dict | Non
             "approval_id": rejected.get("approval_id"),
             "step_id": rejected.get("step_id"),
             "decided_by": rejected.get("decided_by"),
+            "decided_by_name": decider_name(_signatures(rejected), rejected.get("decided_by")),
             "reason": rejected.get("comment") or None,
             "decided_at": decided_at.isoformat() if hasattr(decided_at, "isoformat")
             else decided_at,

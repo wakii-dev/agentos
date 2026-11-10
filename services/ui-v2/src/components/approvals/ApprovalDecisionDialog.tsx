@@ -47,6 +47,7 @@ import {
   type ReasonCategory,
 } from "@/lib/approvalsApi";
 import { fmtDateTime, fmtNumber } from "@/lib/format";
+import { deciderLabel } from "@/lib/approvalDecider";
 
 /** Đưa con trỏ về ô tìm của một ô sửa (Modal có thể portal ⇒ tìm trên cả document). */
 function focusPicker(name: string) {
@@ -100,6 +101,7 @@ export function ApprovalDecisionDialog({
   const noteValid = note.trim().length >= REASON_NOTE_MIN;
   const categoryValid = category !== "";
   const settled = approval.status === "approved" || approval.status === "rejected";
+  const decider = deciderLabel(approval.decided_by, approval.decided_by_name);
   // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
   const readOnly = approval.can_decide === false;
   const st = approvalStatusLabel(approval.status);
@@ -198,8 +200,8 @@ export function ApprovalDecisionDialog({
           <p className="rounded-xl bg-status-info-bg px-4 py-3 text-sm text-status-info" role="status">
             {t(M.settled, {
               status: st.text.toLowerCase(),
-              hasBy: approval.decided_by ? "yes" : "no",
-              by: approval.decided_by ?? "",
+              hasBy: decider ? "yes" : "no",
+              by: decider ?? "",
               hasAt: approval.decided_at ? "yes" : "no",
               at: approval.decided_at ? fmtDateTime(approval.decided_at) : "",
               hasComment: approval.comment ? "yes" : "no",

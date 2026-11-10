@@ -67,3 +67,27 @@ def test_the_v2_run_view_surfaces_the_outcome(outcome):
     view = run_detail({"run_id": "r1", "status": "succeeded", "outcome": outcome,
                        "outcome_detail": detail}, [])
     assert view["outcome"] == outcome and view["outcome_detail"] == detail
+
+
+def test_the_decider_display_name_is_frozen_at_signing_and_surfaced(pg_store):
+    """The card shows WHO decided (account display name), not the required role."""
+    run_id = _seed_run(pg_store, "wf_decider_name")
+    appr = pg_store.create_approval(run_id, "s02_approval", "hr.approver", {})
+    pg_store.decide_approval(appr, "rejected", "approver.a", "Sai số liệu",
+                             decided_by_name="Nguyen Van A")
+    view = pg_store.get_approval(appr)
+    assert view["decided_by"] == "approver.a" and view["decided_by_name"] == "Nguyen Van A"
+    assert view["signatures"][-1]["name"] == "Nguyen Van A"
+    assert pg_store.list_approvals(run_id=run_id)[0]["decided_by_name"] == "Nguyen Van A"
+    pg_store.set_run_status(run_id, "succeeded", outputs={})
+    assert _outcome(pg_store, run_id)[2]["decided_by_name"] == "Nguyen Van A"
+
+
+def test_a_legacy_signature_without_name_falls_back_to_none():
+    from services.runtime.approval_decider import decider_name
+
+    sigs = [{"approver": "a", "decision": "approved"},
+            {"approver": "b", "name": " B Name ", "decision": "rejected"}]
+    assert decider_name(sigs, "a") is None
+    assert decider_name(sigs, "b") == "B Name"
+    assert decider_name(sigs, None) is None and decider_name(None, "b") is None

@@ -15,11 +15,14 @@ import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/componen
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
+import { deciderLabel } from "@/lib/approvalDecider";
 import { RoleName } from "@/components/admin/RoleName";
 
 const MSG = defineMessages({
   open: { id: "work.approvals.list.open", defaultMessage: "Mở phiếu duyệt: {title}", description: "aria-label nút mở một phiếu duyệt; {title} = tiêu đề phiếu" },
   approver: { id: "work.approvals.list.approver", defaultMessage: "Người duyệt: <b>{role}</b>", description: "Vai trò người duyệt của phiếu; {role} in đậm qua thẻ <b>" },
+  approvedBy: { id: "work.approvals.list.approved-by", defaultMessage: "Đã duyệt bởi <b>{name}</b>", description: "Người đã duyệt phiếu; {name} = tên tài khoản người duyệt, in đậm qua thẻ <b>" },
+  rejectedBy: { id: "work.approvals.list.rejected-by", defaultMessage: "Từ chối bởi <b>{name}</b>", description: "Người đã từ chối phiếu; {name} = tên tài khoản người từ chối, in đậm qua thẻ <b>" },
   submittedBy: { id: "work.approvals.list.submitted-by", defaultMessage: "Người gửi: {name}", description: "Người gửi phiếu; {name} = tên người gửi" },
   viewRun: { id: "work.approvals.list.view-run", defaultMessage: "Xem ca làm →", description: "Liên kết tới ca làm của phiếu" },
   list: { id: "work.approvals.list.aria", defaultMessage: "Danh sách phiếu duyệt", description: "aria-label danh sách phiếu duyệt" },
@@ -41,6 +44,9 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
+  // Phiếu đã xong: hiện đúng người đã quyết định thay cho vai trò bắt buộc.
+  const settled = approval.status === "approved" || approval.status === "rejected";
+  const decider = settled ? deciderLabel(approval.decided_by, approval.decided_by_name) : null;
   // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
 
@@ -62,7 +68,14 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
             {approval.escalated && <EscalatedBadge />}
             {externalContent && <ExternalContentBadge />}
             <QuorumProgress approvals={approval.approvals} required={approval.required} />
-            {approval.approver_role && (
+            {decider ? (
+              <span>
+                {tNode(approval.status === "rejected" ? MSG.rejectedBy : MSG.approvedBy, {
+                  name: decider,
+                  b: (chunks) => <strong className="font-medium text-ink">{chunks}</strong>,
+                })}
+              </span>
+            ) : approval.approver_role && (
               <span>
                 {tNode(MSG.approver, {
                   role: <RoleName code={approval.approver_role} />,
