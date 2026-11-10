@@ -15,7 +15,8 @@
  * **Fail-loud:** core không trả lời / trả non-2xx / trả shape sai ⇒
  * `ProvidersUnavailableError` (route trả 503). Lỗi KHÔNG được cache, và KHÔNG
  * bao giờ suy ra "danh sách rỗng" — rỗng nghĩa là "không có IdP nào được bật",
- * một sự thật khác hẳn "core chết".
+ * một sự thật khác hẳn "core chết". Các lời gọi đồng thời dùng chung một lượt đọc
+ * core đang bay; lỗi vẫn không được cache (lời gọi kế tiếp đọc lại core).
  */
 
 import type { FastifyInstance } from 'fastify';
@@ -101,27 +102,39 @@ export function createProvidersSource(
   now: () => number = Date.now,
 ): ProvidersSource {
   let cached: { readonly value: ProviderCatalog; readonly at: number } | undefined;
+  let inflight: Promise<ProviderCatalog> | undefined;
+
+  async function readCore(): Promise<ProviderCatalog> {
+    let response: Response;
+    try {
+      response = await core.send({
+        method: 'GET',
+        pathWithQuery: '/auth/providers',
+        headers: { accept: 'application/json' },
+      });
+    } catch (error) {
+      throw new ProvidersUnavailableError('core_unreachable', error);
+    }
+    if (!response.ok) throw new ProvidersUnavailableError(`core_status_${response.status}`);
+    const value = providersFrom(await response.json().catch(() => null));
+    if (value === null) throw new ProvidersUnavailableError('core_shape_invalid');
+
+    cached = { value, at: now() };
+    return value;
+  }
 
   return {
-    async list(): Promise<ProviderCatalog> {
-      if (cached !== undefined && now() - cached.at < PROVIDERS_CACHE_TTL_MS) return cached.value;
-
-      let response: Response;
-      try {
-        response = await core.send({
-          method: 'GET',
-          pathWithQuery: '/auth/providers',
-          headers: { accept: 'application/json' },
-        });
-      } catch (error) {
-        throw new ProvidersUnavailableError('core_unreachable', error);
+    list(): Promise<ProviderCatalog> {
+      if (cached !== undefined && now() - cached.at < PROVIDERS_CACHE_TTL_MS) {
+        return Promise.resolve(cached.value);
       }
-      if (!response.ok) throw new ProvidersUnavailableError(`core_status_${response.status}`);
-      const value = providersFrom(await response.json().catch(() => null));
-      if (value === null) throw new ProvidersUnavailableError('core_shape_invalid');
+      if (inflight !== undefined) return inflight;
 
-      cached = { value, at: now() };
-      return value;
+      const pending = readCore().finally(() => {
+        inflight = undefined;
+      });
+      inflight = pending;
+      return pending;
     },
   };
 }
