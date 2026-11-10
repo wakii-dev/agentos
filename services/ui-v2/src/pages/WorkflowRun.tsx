@@ -69,10 +69,12 @@ export function WorkflowRunPage() {
   const optionsQuery = useQuery({
     queryKey: ["workflow-input-options", id], queryFn: () => api.workflowInputOptions(id), retry: false, enabled: needsOptions,
   });
+  // Chỉ "đang nạp" khi chưa có danh sách: refetch nền (remount sau staleTime) giữ danh sách cũ, không khoá form.
+  const optionsLoading = optionsQuery.isPending || (optionsQuery.isFetching && !optionsQuery.data);
   const optionsState = {
     data: optionsQuery.data,
     error: optionsQuery.error ? formatApiError(optionsQuery.error, t(MSG.optionsError)) : null,
-    loading: optionsQuery.isFetching,
+    loading: optionsLoading,
   };
   // R-11: ô tệp `stored` đã có mẫu lưu ⇒ không bắt buộc chọn tệp (lượt chạy dùng mẫu đã lưu).
   // Lỗi tải ⇒ coi như chưa có mẫu (fail-closed: ô bắt buộc vẫn đòi tệp).
@@ -153,7 +155,7 @@ export function WorkflowRunPage() {
   const inCell = (input: WorkflowInput, field: ReactElement) => (columns === 2
     ? <div key={input.name} className={runFieldSpanClass(columns, input)}>{field}</div> : field);
   // Dòng lý do chỉ render khi hết nạp; `aria-describedby` của nút Chạy dùng cùng điều kiện để không trỏ tới phần tử chưa có.
-  const showBlockedReason = optionsBlocking && !optionsQuery.isFetching;
+  const showBlockedReason = optionsBlocking && !optionsLoading;
 
   return (
     <div className="ao-rise">
