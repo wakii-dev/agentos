@@ -44,6 +44,18 @@ export interface ApprovalEditableField {
   has_options?: boolean;
   /** Ứng viên quy trình đề xuất; giá trị ngoài danh sách ⇒ gắn cờ, KHÔNG chặn (R-11). */
   suggested?: string[];
+  /** `true` ⇒ ô nhiều giá trị (ams-w1-auto-access-monitor R-26): mỗi giá trị một dòng. */
+  multiple?: boolean;
+}
+
+/** Các giá trị của ô nhiều giá trị: mỗi dòng một giá trị, bỏ rỗng + trùng (giống server). */
+export function multiItems(value: string): string[] {
+  const out: string[] = [];
+  for (const raw of value.split("\n")) {
+    const v = raw.trim();
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
 }
 
 export interface ApprovalOption {

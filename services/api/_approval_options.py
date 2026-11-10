@@ -78,7 +78,7 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
     from services.runtime.approval_amendments import editable_inputs, effective_inputs
 
     from services.runtime.approval_amendments import (
-        SUGGESTED_FROM_KEY, SUGGESTED_KEY, suggested_values)
+        SUGGESTED_FROM_KEY, SUGGESTED_KEY, entry_multiple, suggested_values)
 
     run, definition = _context(store, appr)
     allowed = editable_inputs(definition, str(appr["step_id"]))
@@ -92,6 +92,8 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
                            ) else None
         field = _build_field(spec, params=current, text="", today=date.today(),
                              required=require)
+        if entry_multiple(entry):  # R-26: a list, one value per line (chips on the card)
+            field["multiple"] = True
         # a picker also when the run suggests values (R-11: suggestions are its first options)
         field["has_options"] = _source_of(entry, spec) is not None or any(
             entry.get(k) is not None for k in (SUGGESTED_KEY, SUGGESTED_FROM_KEY))

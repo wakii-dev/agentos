@@ -167,12 +167,28 @@ def source_tool_problem(effects: str, level: str) -> str | None:
     return None
 
 
+_SELECT = re.compile(r"^\[([^=\]]+)=([^\]]*)\]$")
+
+
 def _pointer(doc: Any, pointer: str) -> Any:
-    """RFC 6901, strict: a missing key or index is an error (never ``None``)."""
+    """RFC 6901, strict: a missing key or index is an error (never ``None``).
+
+    One extension (spec ams-w1-auto-access-monitor R-25): a segment ``[key=value]`` on an
+    array selects its FIRST object whose ``key`` equals ``value`` — e.g.
+    ``/items/[id=customfield_10530]/allowed_values`` (the allowed values of one field in a
+    list of fields). No match is the same loud error as a missing key."""
     node = doc
     for raw in pointer.split("/")[1:] if pointer else ():
         part = raw.replace("~1", "/").replace("~0", "~")
-        if isinstance(node, list) and part.isdigit() and int(part) < len(node):
+        sel = _SELECT.match(part) if isinstance(node, list) else None
+        if sel is not None:
+            key, want = sel.group(1), sel.group(2)
+            hit = next((n for n in node if isinstance(n, Mapping)
+                        and str(n.get(key, "")) == want), None)
+            if hit is None:
+                raise OptionsSourceError(f"kết quả không có {pointer!r}.")
+            node = hit
+        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
             node = node[int(part)]
         elif isinstance(node, Mapping) and part in node:
             node = node[part]

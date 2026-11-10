@@ -65,7 +65,8 @@ def _tool(server: str, tool: str) -> dict:
 #: Definitions republished under a new version (a published one is immutable): get_issue
 #: 1.0.1 declares the username outputs aegis already answers (GitLab #1824); 1.0.2 adds
 #: ``monitor_email`` (aegis#83, GitLab #1938); get_user_access 1.0.1 adds ``email`` (aegis!108, #1942).
-BUMPED = {"mcp_jira_jira_get_issue": "1.0.2", "mcp_jira_jira_get_user_access": "1.0.1"}
+BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "1.0.1",
+          "mcp_jira_requester_read_jira_get_issue": "1.0.1"}  # pl (#1966)
 
 
 def test_every_definition_is_one_aegis_tool_with_the_platform_labels():

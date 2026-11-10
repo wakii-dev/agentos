@@ -90,6 +90,34 @@ def _entry_required(entry: Mapping[str, Any]) -> bool:
     return isinstance(entry, Mapping) and entry.get("required") is True
 
 
+#: An ``editable_inputs`` entry with ``"multiple": true`` holds a LIST (spec
+#: ams-w1-auto-access-monitor R-26): carried and stored as text, one value per line, so the
+#: whole amendment path (API, trail, run overlay) stays the one string path.
+MULTI_KEY = "multiple"
+MULTI_SEP = chr(10)  # one value per line
+MAX_MULTI_ITEMS = 20
+
+
+def entry_multiple(entry: Any) -> bool:
+    """``True`` when the ``editable_inputs`` entry declares ``"multiple": true``."""
+    return isinstance(entry, Mapping) and entry.get(MULTI_KEY) is True
+
+
+def multi_items(value: Any) -> list[str]:
+    """The values of a multi-value text: one per line, trimmed, empty and repeated dropped
+    (first one kept, order kept)."""
+    if isinstance(value, (list, tuple)):
+        parts = [str(v) for v in value]
+    else:
+        parts = str(value or "").split(MULTI_SEP)
+    out: list[str] = []
+    for part in parts:
+        part = part.strip()
+        if part and part not in out:
+            out.append(part)
+    return out
+
+
 def suggested_values(entry: Mapping[str, Any], vars_: Mapping[str, Any]) -> list[str] | None:
     """The run's suggestions for one editable entry: ``entry["suggested"]`` (ONE
     ``${ref}``) read on the run's blackboard ``vars_`` — distinct non-empty texts, in the
@@ -164,17 +192,27 @@ def amendment_problems(
         if name not in allowed:
             problems[name] = _REFUSED
             continue
-        if not isinstance(raw, str) or len(raw) > MAX_VALUE_LEN:
+        entry, spec = allowed[name]
+        multiple = entry_multiple(entry)
+        if multiple and isinstance(raw, str):  # R-26: one value per line, normalised
+            items = multi_items(raw)
+            if len(items) > MAX_MULTI_ITEMS or any(len(i) > MAX_VALUE_LEN for i in items):
+                problems[name] = (f"Tối đa {MAX_MULTI_ITEMS} giá trị, mỗi giá trị tối đa "
+                                  f"{MAX_VALUE_LEN} ký tự.")
+                continue
+            raw = MULTI_SEP.join(items)
+        elif not isinstance(raw, str) or len(raw) > MAX_VALUE_LEN:
             problems[name] = f"Giá trị phải là chữ, tối đa {MAX_VALUE_LEN} ký tự."
             continue
         value = raw.strip()
-        entry, spec = allowed[name]
         slot = spec_from_input(spec)
         if not value and (_entry_required(entry)
                           or (slot is not None and slot.required)):
             problems[name] = "Ô này bắt buộc, không để trống được."
             continue
         old = _text(current.get(name))
+        if multiple:  # compare as lists: a re-ordered or re-spaced same list is no change
+            old = MULTI_SEP.join(multi_items(current.get(name))) or old
         if value != (old or ""):
             changes[name] = (old, value)
     problems.update(value_problems(definition, {k: v for k, (_o, v) in changes.items()}))
@@ -400,7 +438,8 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
     return approval_id, decision
 
 
-__all__ = ["SUGGESTED_FROM_KEY", "AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
+__all__ = ["MAX_MULTI_ITEMS", "MULTI_KEY", "MULTI_SEP", "entry_multiple", "multi_items",
+           "SUGGESTED_FROM_KEY", "AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
            "MAX_VALUE_LEN", "PROBLEM_KEY", "amended_values", "amendment_problems",
            "conjuncts", "dependent_steps", "editable_entries", "editable_inputs",
            "effective_inputs", "find_step", "input_specs", "recheck_problem",

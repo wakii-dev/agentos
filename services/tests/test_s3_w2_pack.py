@@ -307,7 +307,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 draft 5: PL + team from the table, amount_unknown, the evidence image ⇒ 1.5.0.
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
-    assert _wf(pack, INC08)["version"] == "1.6.0"
+    assert _wf(pack, INC08)["version"] == "1.6.1"  # requester_read get_issue 1.0.1 (#1966)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
