@@ -197,3 +197,19 @@ def test_split_text_is_the_mirror_of_join_text():
     assert evaluate(r"split_text(' a \n\nb ', '\n')") == ["a", "b"]
     assert evaluate(r"split_text(None, '\n')") == []
     assert evaluate("split_text(['a, b', 'c'], ', ')") == ["a", "b", "c"]
+
+
+@pytest.mark.parametrize("extracted,expected", [
+    ("User 42113", "42113"), ("User: 42113", "42113"), ("Tài khoản 75986", "75986"),
+    ("username anhhh30", "anhhh30"), ("42113", "42113"), ("Nguyễn Văn A", "Nguyễn Văn A"),
+])
+def test_w1_01_label_is_stripped_from_the_extracted_account(extracted, expected):
+    """#1968 (TADS-66731): the extractor returned «User 42113» with its label ⇒ the
+    account check refused it ⇒ "thiếu tài khoản" on a complete ticket. The deterministic
+    layer strips a leading User/Username/Tài khoản/Account label; a person's NAME stays
+    as is so the account check still refuses it (fail-loud)."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    step = _step("wf_ams_w1_01", "s07a_project_key")
+    expr = next(d["expr"] for d in step["params"]["derivations"] if d["as"] == "ticket_username")
+    assert evaluate(expr, {"col": {"text": "", "target_user": extracted}}) == expected

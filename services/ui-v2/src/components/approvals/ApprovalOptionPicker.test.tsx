@@ -101,3 +101,17 @@ describe("ApprovalOptionPicker — giá trị quy trình đề xuất (R-11)", (
     expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ value: "grp-z", suggested: false }));
   });
 });
+
+describe("ApprovalOptionPicker — đóng khi bấm ra ngoài (#1968)", () => {
+  it("focus rời khỏi ô tìm + danh sách ⇒ danh sách đóng; focus vào danh sách thì vẫn mở", async () => {
+    vi.mocked(approvalAmendmentsApi.options).mockResolvedValue({ items: [{ value: "PL8", label: "PL8" }], has_more: false, reason: null });
+    renderPicker();
+    const box = screen.getByRole("combobox");
+    fireEvent.focus(box);
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    fireEvent.blur(box, { relatedTarget: screen.getByRole("listbox") });
+    expect(screen.queryByRole("listbox")).toBeTruthy();
+    fireEvent.blur(box, { relatedTarget: document.body });
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+});
