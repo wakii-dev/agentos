@@ -83,6 +83,9 @@ for d in services/ui-v2 services/bff scripts/contracts; do
     || die "$d/package-lock.json changed since this image was built — rebuild the image (scripts/dc/run-eks.sh)"
   ln -s "/opt/dc/deps/$d/node_modules" "$REPO/$d/node_modules" || die "cannot link $d/node_modules"
 done
+cmp -s /opt/dc/deps/scripts/contracts/requirements.txt "$REPO/scripts/contracts/requirements.txt" \
+  || die "scripts/contracts/requirements.txt changed since this image was built — rebuild the image (scripts/dc/run-eks.sh)"
+ln -s /opt/dc/deps/scripts/contracts/.venv "$REPO/scripts/contracts/.venv" || die "cannot link scripts/contracts/.venv"
 
 # From here on agent tools run. $HOME itself becomes read-only for this uid: the CLI's Write tool is not inside
 # the Bash sandbox and would otherwise create files here (measured). What dc writes exists already.

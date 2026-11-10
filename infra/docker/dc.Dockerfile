@@ -39,10 +39,17 @@ RUN pip install "ruff==${RUFF_VERSION}" \
 # node_modules that turns the link into a real directory nobody can delete (measured, dc-on-eks T-3).
 COPY services/ui-v2/package.json services/ui-v2/package-lock.json /opt/dc/deps/services/ui-v2/
 COPY services/bff/package.json services/bff/package-lock.json /opt/dc/deps/services/bff/
-COPY scripts/contracts/package.json scripts/contracts/package-lock.json /opt/dc/deps/scripts/contracts/
+COPY scripts/contracts/package.json scripts/contracts/package-lock.json scripts/contracts/requirements.txt \
+     /opt/dc/deps/scripts/contracts/
+# scripts/contracts/.venv as scripts/contracts/install.sh makes it: step G of the hook (codegen drift) runs from it,
+# and scripts/dc/check.sh links it for every diff once the clone has the contracts node_modules.
 RUN for d in services/ui-v2 services/bff scripts/contracts; do \
       (cd "/opt/dc/deps/$d" && npm ci --no-audit --no-fund --loglevel=error) || exit 1; \
     done \
+    && python3 -m venv /opt/dc/deps/scripts/contracts/.venv \
+    && /opt/dc/deps/scripts/contracts/.venv/bin/python -m pip install --quiet --no-cache-dir \
+         -r /opt/dc/deps/scripts/contracts/requirements.txt \
+    && /opt/dc/deps/scripts/contracts/.venv/bin/datamodel-codegen --version \
     && find /opt/dc/deps -depth \( -iname .claude -o -iname .mcp.json -o -iname .kiro -o -iname .git -o -iname .idea -o -iname .vscode \) \
          -exec rm -rf {} + \
     && chmod -R a+rX /opt/dc \

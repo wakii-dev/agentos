@@ -65,3 +65,12 @@ Tổng tiền model đã tiêu cho stage này: 5,4 USD (3 lượt #631 + 4 lư�
   từng phiên. Chưa làm. Trên macOS kit có cùng khoảng trống hay không: chưa đo.
 - Lượt sửa thứ ba ở cùng vùng nên dừng vá và hỏi owner. **B 2026-11-10: chấp nhận, chạy tiếp** (spec OQ-6); vá ở kit#429.
   Probe in dòng ⚠ KNOWN GAP ở mỗi lượt và vẫn đỏ với mọi đường ghi khác.
+
+## T-3 xong (2026-11-10, sau khi !413 merge)
+| Lượt #631 | Kết quả |
+|---|---|
+| 4 (từ `ci` đã merge) | 157 s, 1,89 USD, dừng: `check.sh` cần `scripts/contracts/.venv` trong clone chính, image chưa có |
+| 5 | không tới bước dc: builder lỗi lúc xuất image pytest (`failed to create diff tar stream … .git/objects`), lần thứ hai trong ngày; chạy lại thì qua. Nguyên nhân chưa tìm |
+| 6 (image có venv contracts) | **MR !414**, 278 s, 1,69 USD, 1 vòng, 4 lời gọi agent; pha: plan 10 · agent 53 · check 20 · review 19 · baseline 44 · accept 39 · final review 41 · publish 87 |
+
+Tổng #631 trên EKS: 6 lượt, 8,44 USD, trong đó 1 lượt ra MR.
