@@ -161,7 +161,9 @@ def split_items(output: dict[str, Any]) -> tuple[list[TicketItem], list[dict[str
     first. A ticket without a key/id is one bad ticket, not a bad poll: it is skipped and
     described in ``skipped`` (``{"position", "missing"}`` — no ticket payload, so nothing
     sensitive reaches logs/audit) for the caller to count and audit. A list that is not
-    exactly one ticket list is a schema problem and still raises."""
+    exactly one ticket list is a schema problem and still raises — and so does a list in
+    which NO ticket has a key: that is the tool's answer changing shape (a renamed key
+    field), not bad tickets, and skipping them all would stop the trigger without a sound."""
     items: list[TicketItem] = []
     skipped: list[dict[str, Any]] = []
     for pos, raw in enumerate(_ticket_list(output)):
@@ -171,6 +173,9 @@ def split_items(output: dict[str, Any]) -> tuple[list[TicketItem], list[dict[str
             continue
         version = next((str(raw[f]) for f in VERSION_FIELDS if raw.get(f)), "")
         items.append(TicketItem(key=key, version=version, item=dict(raw)))
+    if skipped and not items:
+        raise SpawnRefused("không ticket nào trong kết quả quét có key/id",
+                           code="TicketOutputUnsupported")
     epoch = datetime.min.replace(tzinfo=timezone.utc)
     return sorted(items, key=lambda t: (parse_ts(t.version) or epoch, t.key)), skipped
 

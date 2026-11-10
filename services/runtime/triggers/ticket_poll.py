@@ -209,7 +209,9 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
         store, tenant_id=tenant_id, origin=ORIGIN, source_ref=key)]
     output, identity = await _search(store, cursor, target)
     items, no_key = split_items(output)
-    for bad in no_key:  # one bad ticket must not abort the poll (TD-2049): skip + audit
+    for bad in no_key:  # one bad ticket must not abort the poll (TD-2049): skip + count + audit
+        record_run(worker=target.worker_id, workflow=target.id, trigger=ORIGIN,
+                   outcome="skipped_no_key")
         logger.warning("ticket trigger %s: ticket #%s has no %s — skipped", key,
                        bad["position"], "/".join(bad["missing"]))
     # A TEST environment only starts runs for tickets opened for testing (#1752); the

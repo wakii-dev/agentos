@@ -369,6 +369,46 @@ def test_a_keyless_ticket_does_not_abort_the_poll(store, monkeypatch, tmp_path):
     assert payload["skipped_no_key_items"] == [{"position": 0, "missing": ["key", "id"]}]
 
 
+def _run_count(outcome: str) -> float:
+    from services.runtime import factory_metrics as fm
+
+    return fm.FACTORY_RUNS.labels(*fm.run_labels(worker=WORKER, workflow=WF, trigger="ticket",
+                                                 outcome=outcome))._value.get()
+
+
+def test_a_skipped_keyless_ticket_is_counted_in_the_factory_metric(store, monkeypatch, tmp_path):
+    """Review of !395: the skip was only in the log and the audit row, so alerting on
+    `agentos_factory_runs_total` could not see a source that keeps sending keyless tickets."""
+    _seed(store)
+    key = _register(store)
+    before = _run_count("skipped_no_key")
+    _fake_search(monkeypatch, [{"issues": [{"summary": "x"}, {"summary": "y"},
+                                           _issue("AMS-7", "2026-10-24T09:00:00.000+0700")]}])
+    _poll(store, key, tmp_path)
+    assert _run_count("skipped_no_key") - before == 2
+
+
+def test_a_page_where_no_ticket_has_a_key_refuses_the_poll(store, monkeypatch, tmp_path):
+    """Review of !395: when the tool's answer changes shape (`key` renamed) EVERY ticket is
+    keyless. Skipping them one by one would report a successful poll that starts nothing,
+    forever; that is a schema problem and must stay a loud refusal."""
+    from services.runtime.triggers.targets import SpawnRefused
+    from services.runtime.triggers.ticket_query import split_items
+
+    drifted = {"issues": [{"issueKey": "AMS-1", "updated": "2026-10-24T09:00:00.000+0700"},
+                          {"issueKey": "AMS-2", "updated": "2026-10-24T09:01:00.000+0700"}]}
+    with pytest.raises(SpawnRefused) as exc:
+        split_items(drifted)
+    assert exc.value.code == "TicketOutputUnsupported"
+    assert split_items({"issues": []}) == ([], [])   # an empty page is not a schema problem
+    _seed(store)
+    key = _register(store)
+    _fake_search(monkeypatch, [drifted])
+    with pytest.raises(SpawnRefused):
+        _poll(store, key, tmp_path)
+    assert _runs(store) == []                         # nothing minted
+
+
 def test_a_full_page_with_a_keyless_ticket_still_holds_the_watermark(store, monkeypatch,
                                                                      tmp_path):
     """The keyless ticket counts toward the page size: 1 valid + 1 keyless = a full page of 2."""
