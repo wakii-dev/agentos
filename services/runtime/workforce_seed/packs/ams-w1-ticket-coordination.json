@@ -3522,11 +3522,12 @@
                 "jira_role": "${s07a_project_key.rows_derived.0.ticket_role}",
                 "monitor": "${s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor || ''}"
               },
-              "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}"
+              "target_workflow": "${s07b_route.rows_mapped.0.workflow_id}",
+              "item_key": "${ticket.key}"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.3",
             "title": "Chuyển sang workflow use case tương ứng (7.3)",
@@ -3575,7 +3576,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.25.1"
+      "version": "1.25.2"
     },
     {
       "data_classes": [

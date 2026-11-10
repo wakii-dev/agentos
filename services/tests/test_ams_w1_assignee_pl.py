@@ -213,3 +213,14 @@ def test_w1_01_label_is_stripped_from_the_extracted_account(extracted, expected)
     step = _step("wf_ams_w1_01", "s07a_project_key")
     expr = next(d["expr"] for d in step["params"]["derivations"] if d["as"] == "ticket_username")
     assert evaluate(expr, {"col": {"text": "", "target_user": extracted}}) == expected
+
+
+def test_w1_01_every_handoff_dedupes_per_ticket():
+    """#1975 (TADS-66736): the use-case handoff (s07c_action) had no item_key, so each
+    ticket edit re-ran W1-01 and minted ANOTHER SR-10.1 run + approval card. Every
+    handoff of W1-01 must carry the ticket key (``live_handoff`` dedupes on it)."""
+    for step in _wf("wf_ams_w1_01")["steps"]:
+        ref = step.get("skill_ref") or {}
+        if ref.get("skill_id") == "workflow_handoff":
+            assert ref["version"] >= "1.1.0", step["id"]
+            assert step["params"].get("item_key") == "${ticket.key}", step["id"]
