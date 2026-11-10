@@ -229,6 +229,39 @@ class TestAdminWrites:
                         json={"alias": "frt-nope", "label": "x"})
         assert r.status_code == 503 and r.json()["code"] == "KEYCLOAK_UNAVAILABLE"
 
+    def test_realm_check_runs_off_the_event_loop_thread(self, client, monkeypatch):
+        """TD-0632: the sync httpx realm check must not block the event loop."""
+        import threading
+
+        loop_threads: list[int] = []
+        verify_threads: list[int] = []
+        real_get = sso_store.get_provider
+
+        def _spy_get(*a, **kw):  # called directly by the async route => loop thread
+            loop_threads.append(threading.get_ident())
+            return real_get(*a, **kw)
+
+        monkeypatch.setattr(sso_store, "get_provider", _spy_get)
+        monkeypatch.setattr("services.api.routes_admin_sso.verify_alias_on_realm",
+                            lambda alias: verify_threads.append(threading.get_ident()))
+
+        r = client.post("/admin/sso-providers", headers=_hdr(_ADMIN),
+                        json={"alias": "frt-identity-thread", "label": "t"})
+        assert r.status_code == 201, r.text
+        assert len(verify_threads) == 1 and loop_threads
+        assert verify_threads[0] != loop_threads[0]
+
+        r = client.patch("/admin/sso-providers/frt-identity", headers=_hdr(_ADMIN),
+                         json={"enabled": False})
+        assert r.status_code == 200, r.text
+        loop_threads.clear()
+        verify_threads.clear()
+        r = client.patch("/admin/sso-providers/frt-identity", headers=_hdr(_ADMIN),
+                         json={"enabled": True})
+        assert r.status_code == 200, r.text
+        assert len(verify_threads) == 1 and loop_threads
+        assert verify_threads[0] != loop_threads[0]
+
     def test_disable_hides_publicly_and_audits_before_after(self, client, realm_ok):
         r = client.patch("/admin/sso-providers/frt-identity", headers=_hdr(_ADMIN),
                          json={"enabled": False})
