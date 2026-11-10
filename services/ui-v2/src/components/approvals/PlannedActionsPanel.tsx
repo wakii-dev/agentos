@@ -37,7 +37,7 @@ export function PlannedActionsPanel({ approval }: { approval: Approval }) {
   if (actions.length === 0) return null;
   // Phiếu đã xong: "Người duyệt" là người đã quyết định, không phải người đang xem.
   const settled = approval.status === "approved" || approval.status === "rejected";
-  const decider = settled ? deciderLabel(approval.decided_by, approval.decided_by_name) : null;
+  const decider = settled ? deciderLabel(approval.decided_by) : null;
   return (
     <section className="rounded-xl border border-line bg-card-2 px-4 py-3">
       <h3 className="mb-2 text-sm font-semibold text-ink">{t(MSG.heading)}</h3>

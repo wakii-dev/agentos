@@ -242,15 +242,15 @@ describe("ApprovalsPage — quyết định", () => {
 
   it("thẻ phiếu đã xong hiện đúng người quyết định, không hiện vai trò bắt buộc", async () => {
     vi.mocked(approvalsApi.list).mockResolvedValue([
-      { ...PENDING, approval_id: "a1", status: "approved", decided_by: "approver.a", decided_by_name: "Nguyen Van A" },
-      { ...PENDING, approval_id: "a2", status: "rejected", decided_by: "finance.lead", decided_by_name: null },
+      { ...PENDING, approval_id: "a1", status: "approved", decided_by: "approver.a" },
+      { ...PENDING, approval_id: "a2", status: "rejected", decided_by: "finance.lead" },
       { ...PENDING, approval_id: "a3", status: "approved", decided_by: "system:policy" },
     ]);
     renderPage();
     const list = await screen.findByRole("list", { name: "Danh sách phiếu duyệt" });
-    expect(within(list).getByText((_, el) => el?.textContent === "Đã duyệt bởi Nguyen Van A")).toBeTruthy();
+    expect(within(list).getByText((_, el) => el?.textContent === "Đã duyệt bởi approver.a")).toBeTruthy();
     expect(within(list).getByText((_, el) => el?.textContent === "Từ chối bởi finance.lead")).toBeTruthy();
-    expect(within(list).getByText("Hệ thống tự duyệt")).toBeTruthy();
+    expect(within(list).getByText((_, el) => el?.textContent === "Đã duyệt bởi Hệ thống")).toBeTruthy();
     expect(within(list).queryByText(/Người duyệt:/)).toBeNull();
   });
 

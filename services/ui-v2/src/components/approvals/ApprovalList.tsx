@@ -46,7 +46,7 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   const submittedBy = approval.payload?.submittedBy;
   // Phiếu đã xong: hiện đúng người đã quyết định thay cho vai trò bắt buộc.
   const settled = approval.status === "approved" || approval.status === "rejected";
-  const decider = settled ? deciderLabel(approval.decided_by, approval.decided_by_name) : null;
+  const decider = settled ? deciderLabel(approval.decided_by) : null;
   // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
 

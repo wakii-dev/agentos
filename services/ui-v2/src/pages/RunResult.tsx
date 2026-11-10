@@ -70,7 +70,7 @@ export function RunResultPage() {
   // Tên quy trình qua helper chung; ca làm không có cả tên lẫn mã quy trình thì giữ tiêu đề chung.
   const named = workflowDisplayName(data.workflow_name, data.workflow_id);
   const title = named.text === "—" ? { text: t(MSG.titleFallback), isUserContent: false } : named;
-  const rejectedBy = deciderLabel(data.outcome_detail?.decided_by, data.outcome_detail?.decided_by_name);
+  const rejectedBy = deciderLabel(data.outcome_detail?.decided_by);
 
   return (
     <div>

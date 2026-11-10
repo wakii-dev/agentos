@@ -20496,8 +20496,8 @@
     "description": "aria-label danh sách bước"
   },
   "work.approval-decider.system": {
-    "defaultMessage": "Hệ thống tự duyệt",
-    "description": "Người quyết định phiếu là hệ thống (decided_by = system / system:*)"
+    "defaultMessage": "Hệ thống",
+    "description": "Người quyết định phiếu là hệ thống (decided_by = system / system:*); đứng sau \"Đã duyệt bởi\""
   },
   "work.approvals-api.audience-direct": {
     "defaultMessage": "Tin nhắn tới một người",
