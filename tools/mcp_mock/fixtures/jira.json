@@ -252,6 +252,21 @@
               "null"
             ]
           },
+          "monitor_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pl": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "created": {
             "type": [
               "string",
@@ -422,7 +437,9 @@
           "assignee_name": "nhanvienmau02",
           "reporter_name": "truongnhommau",
           "monitor": "Giám sát Mẫu",
-          "monitor_name": "giamsatmau"
+          "monitor_name": "giamsatmau",
+          "monitor_email": "giamsatmau@example.com",
+          "pl": ["PL8. Hệ thống khác"]
         }
       }
     },
@@ -1020,6 +1037,12 @@
               "null"
             ]
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "groups": {
             "type": [
               "array",
@@ -1044,6 +1067,7 @@
         "default": {
           "name": "90001",
           "display_name": "Nhân viên Mẫu 01",
+          "email": "nv90001@example.com",
           "active": true,
           "groups": [
             "jira-software-users",
@@ -1056,6 +1080,7 @@
         "90002": {
           "name": "90002",
           "display_name": "Nhân viên Mẫu 02",
+          "email": "nv90002@example.com",
           "active": true,
           "groups": [
             "jira-software-users",
@@ -1068,6 +1093,7 @@
         "90005": {
           "name": "90005",
           "display_name": "Nhân viên Mẫu 05",
+          "email": "nv90005@example.com",
           "active": true,
           "groups": [
             "jira-software-users"
@@ -1076,6 +1102,7 @@
         "90006": {
           "name": "90006",
           "display_name": "Nhân viên Mẫu 06",
+          "email": "nv90006@example.com",
           "active": true,
           "groups": [
             "jira-software-users",

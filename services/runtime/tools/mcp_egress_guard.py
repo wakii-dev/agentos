@@ -41,6 +41,9 @@ from services.runtime import data_classes as dc
 from services.runtime.ai import guard
 from services.runtime.ai.guard import SURFACE_EXTERNAL_PUBLISH
 
+from services.runtime.object_refs import SCHEMES
+
+from .approval_preview import REF_MASK
 from .mcp_policy import requires_approval
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_egress_guard")
@@ -179,6 +182,8 @@ def _capped(value: Any, flag: list[bool], depth: int = 0) -> Any:
         flag[0] = True
         return "…"
     if isinstance(value, str):
+        if value.startswith(SCHEMES):  # a platform file (AD-34): its key stays off the card
+            return REF_MASK
         if len(value) > ARG_STRING_CAP:
             flag[0] = True
             return value[:ARG_STRING_CAP] + "…"

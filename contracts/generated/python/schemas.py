@@ -320,6 +320,8 @@ class ChatCard8(BaseModel):
     decided_by: str | None
     decided_at: str | None
     comment: str | None
+    can_decide: bool | None = None
+    blocked_reason: str | None = None
 
 
 class Card8(StrEnum):
@@ -3127,6 +3129,10 @@ class WorkerPackTriggerSchedule(BaseModel):
     cron: Annotated[str, Field(pattern='^\\S+( \\S+){4}$')]
     """
     5-field cron, evaluated in `time_zone` (default: the tenant's).
+    """
+    test_cron: Annotated[str | None, Field(pattern='^\\S+( \\S+){4}$')] = None
+    """
+    Optional 5-field cron used INSTEAD of `cron` only in a test environment (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES set), e.g. `*/5 * * * *`; prod/dev ignore it (triggers.arming.effective_cron).
     """
     time_zone: Annotated[str | None, Field(min_length=1)] = None
     """

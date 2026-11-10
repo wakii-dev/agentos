@@ -51,6 +51,15 @@ describe("RunSummaryCard (R-14)", () => {
     expect(screen.queryByText("Tóm tắt kết quả")).toBeNull();
   });
 
+  it("lưu ý của các bước hiện cạnh số liệu, kể cả khi bảng số rỗng (AD-13, #1931)", async () => {
+    vi.mocked(teachRunResultApi.summary).mockResolvedValue({
+      ...EMPTY, notes: ["Không có dữ liệu đầu vào nên bước này được bỏ qua."],
+    });
+    renderCard(true);
+    expect(await screen.findByText("Không có dữ liệu đầu vào nên bước này được bỏ qua.")).toBeTruthy();
+    expect(screen.getByRole("list", { name: "Lưu ý của các bước" })).toBeTruthy();
+  });
+
   it("lượt chưa kết thúc ⇒ chưa gọi tóm tắt", async () => {
     vi.mocked(teachRunResultApi.summary).mockResolvedValue({
       run_id: "run_1", narrative: "Khớp 120 dòng.", narrative_status: "verified", numbers: { counts: { matched: 120 } },

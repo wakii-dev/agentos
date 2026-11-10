@@ -1,8 +1,8 @@
 {
   "_comment": [
     "H6 'QHLĐ – BHXH' — FINISHED pack = drafts/hr-h6-social-insurance.json + authoring/hr-h6-social-insurance.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
-    "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); the HR-12a/12b/12c/12d fragments (D02-LT: giảm do nghỉ việc / nghỉ thai sản, tăng do ký HĐLĐ lần đầu / do đi làm lại sau thai sản) on long_chau only (B 2026-11-03); the generic WF-HR-12 is held since 2026-11-04 (deploy:false). All request 'published' (seed lands 'tested' until the owner binds credentials).",
-    "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12a/b/c/d on the filled D02-LT file + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
+    "PILOT: WF-HR-08 (chứng từ chế độ BHXH) on both tenants of the HO shared service (fptshop + long_chau); the HR-12a/12b/12c/12d/12e fragments (D02-LT: giảm do nghỉ việc / nghỉ thai sản, tăng do ký HĐLĐ lần đầu / do đi làm lại sau thai sản, điều chỉnh lương) on long_chau only (B 2026-11-03); the generic WF-HR-12 is held since 2026-11-04 (deploy:false). All request 'published' (seed lands 'tested' until the owner binds credentials).",
+    "The worker NEVER submits to the BHXH software: WF-HR-08 ends on a filled template file + HR approval, WF-HR-12a/b/c/d/e on the filled D02-LT file + flagged lines + HR approval; HR submits outside AgentOS (R-11). The pack has no write tool.",
     "Personal / health data (chứng từ ốm đau, thai sản): minimal fields only (họ tên, loại chế độ, từ ngày, đến ngày); the chứng từ text reaches the model only through the ONE extract op (redaction fail-closed, verbatim-quote grounding); a required field below 0.95 ⇒ a person (review.route = human). Real documents only after the DPIA (OQ-7). Approver role hr.approver is the realm stand-in for 'HR QHLĐ' (R-18).",
     "S2c: the SSC ticket trigger is tenant-scoped — search_tickets' company_code (tool contract x-agentos-tenant-scope) = ${tenant.ssc_company} (FPTSHOP / LONGCHAU, synthetic stand-ins for the real SSC codes, OQ-H6-2): each instance polls only its own company's BHXH tickets. Leave type: the document label is mapped to the Inside code through the pack table hr_leave_type_codes and COMPARED (an unmapped label ⇒ no comparison, a person). CBNV is messaged directly on Long Chill (s06b, L2), HR stays CC'd (s06a)."
   ],
@@ -33,6 +33,9 @@
       ],
       "wf_hr_12d": [
         "long_chau"
+      ],
+      "wf_hr_12e": [
+        "long_chau"
       ]
     }
   },
@@ -41,7 +44,8 @@
     "workflow:wf_hr_12a",
     "workflow:wf_hr_12b",
     "workflow:wf_hr_12c",
-    "workflow:wf_hr_12d"
+    "workflow:wf_hr_12d",
+    "workflow:wf_hr_12e"
   ],
   "mcp_servers": [
     {
@@ -77,7 +81,8 @@
         "getFirstContractEmployees",
         "getMaternityEndEmployees",
         "getMaternityLeaveEmployees",
-        "getResignedEmployees"
+        "getResignedEmployees",
+        "getSalaryChangeEmployees"
       ],
       "base_url": "http://mcp-mock-lc-inside-hr.agentos.svc.cluster.local:8000/mcp/lc-inside-hr",
       "delegation_level": "L0",
@@ -89,7 +94,7 @@
     }
   ],
   "pack_id": "hr-h6-social-insurance",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "requested_by": "khoipd",
   "schema": 2,
   "tables": [
@@ -162,7 +167,7 @@
   ],
   "worker": {
     "delegation_level": 3,
-    "description": "Kiểm chứng từ chế độ BHXH; tăng/giảm BHXH; lập file D02-LT giảm BHXH (nghỉ việc, nghỉ thai sản) và tăng BHXH (ký HĐLĐ lần đầu, đi làm lại sau thai sản) để HR duyệt và tự nộp",
+    "description": "Kiểm chứng từ chế độ BHXH; tăng/giảm BHXH; lập file D02-LT giảm BHXH (nghỉ việc, nghỉ thai sản) và tăng BHXH (ký HĐLĐ lần đầu, đi làm lại sau thai sản), điều chỉnh lương BHXH để HR duyệt và tự nộp",
     "display_name": "An Xử Lý BHXH",
     "org_unit": "hr-operations",
     "owner_sub": "khoipd",
@@ -3324,6 +3329,741 @@
       },
       "name": "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại",
       "source_ref": "docs/specs/hr-12d-bhxh-increase-maternity-return.html",
+      "status": "published",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.1"
+    },
+    {
+      "data_classes": [
+        "employee_personal_data",
+        "social_insurance"
+      ],
+      "data_purpose": "Lập danh sách điều chỉnh lương BHXH (mẫu D02-LT, phương án DC) cho nhân viên có lương chức danh tháng N khác tháng N-1: đọc mã, họ tên, số sổ BHXH, ngày sinh, giới tính, CCCD, chức danh, nơi làm việc, lương chức danh tháng N và N-1, tỷ lệ đóng, địa chỉ và phường thường trú từ Inside; điền vào file mẫu của HR để HR kiểm tra và tự nộp trên phần mềm BHXH. Chỉ đọc, không gửi dữ liệu nhân viên vào mô hình (Nghị định 13/2023).",
+      "definition": {
+        "domain": "hr",
+        "form": {
+          "columns": 2
+        },
+        "inputs": [
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "File mẫu điều chỉnh lương BHXH đã đánh dấu (sheet Điều chỉnh lương - BHXH)",
+            "name": "bhxh_salary_template",
+            "note": "Lưu một lần trên trang cấu hình (mẫu cố định, có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. Dòng 7 của sheet 'Điều chỉnh lương - BHXH' có các ô {{tên_trường}} (ma_nv, ho_ten, … ghi_chu) ở các cột vàng + BO (Ghi chú lỗi). Mọi phần khác của file giữ nguyên.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "accept": ".xlsx",
+            "advanced": false,
+            "label": "File quy đổi BHXH (vùng theo mã phường, chức danh, tỉnh/phường)",
+            "name": "bhxh_mapping",
+            "note": "Lưu một lần trên trang cấu hình; HR đổi bảng thì lưu bản mới (có phiên bản), lượt chạy không chọn file dùng bản mới nhất. Cần 3 sheet, đọc theo tên cột ở dòng tiêu đề (dòng 1): 'Mã Vùng BHXH' (wardCode, Mã Vùng BHXH, Vùng BHXH), 'Chức danh' (Mã chức danh, Chức danh chuyển đổi), 'Mapping tỉnh' (hai bảng cạnh nhau: Tỉnh trên Inside → Tên Tỉnh mới; Phường trên inside → Phường mapping). Thiếu sheet / thiếu cột / trùng mã thì lượt chạy dừng và nêu đúng sheet, cột, giá trị.",
+            "owner": "HR QHLĐ",
+            "provenance": "synthetic",
+            "required": true,
+            "stored": true,
+            "type": "file"
+          },
+          {
+            "advanced": false,
+            "default": {
+              "relative": "D"
+            },
+            "label": "Ngày chạy",
+            "name": "run_date",
+            "note": "Mặc định là hôm nay; chạy ngày 16 hằng tháng. Tháng N (tháng điều chỉnh) là tháng liền trước tháng của ngày chạy: chạy 16/11/2026 ⇒ tháng N = 10/2026, cột Y và AE = 01/10/2026, cột Z = 10/2026. Ngày này cũng được gửi nguyên cho Inside (currentDate).",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+            "required": true,
+            "type": "date"
+          }
+        ],
+        "name": "HR-12e - Điều chỉnh lương BHXH",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_list_salary_change",
+            "params": {
+              "run_date": "${run_date}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_inside_hr_get_salary_change_employees",
+              "version": "1.0.0"
+            },
+            "title": "Lấy nhân viên đổi lương chức danh từ Inside theo ngày chạy",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s02m_ward_region_table",
+            "inputs": {
+              "file": "${bhxh_mapping?}"
+            },
+            "params": {
+              "required_columns": [
+                "wardCode",
+                "Mã Vùng BHXH",
+                "Vùng BHXH"
+              ],
+              "sheet": "Mã Vùng BHXH",
+              "text_columns": [
+                "wardCode",
+                "Mã Vùng BHXH"
+              ],
+              "unique_key": "wardCode"
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.1.0"
+            },
+            "title": "Đọc bảng vùng bảo hiểm (mã phường → Mã Vùng BHXH, vùng) từ file quy đổi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s02j_job_title_table",
+            "inputs": {
+              "file": "${bhxh_mapping?}"
+            },
+            "params": {
+              "required_columns": [
+                "Mã chức danh",
+                "Chức danh chuyển đổi"
+              ],
+              "sheet": "Chức danh",
+              "text_columns": [
+                "Mã chức danh"
+              ],
+              "unique_key": "Mã chức danh"
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.1.0"
+            },
+            "title": "Đọc bảng chức danh (mã chức danh → chức danh khai BHXH) từ file quy đổi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [],
+            "id": "s02t_address_table",
+            "inputs": {
+              "file": "${bhxh_mapping?}"
+            },
+            "params": {
+              "required_columns": [
+                "Tỉnh trên Inside",
+                "Tên Tỉnh mới",
+                "Phường trên inside",
+                "Phường mapping"
+              ],
+              "sheet": "Mapping tỉnh"
+            },
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.1.0"
+            },
+            "title": "Đọc bảng chuẩn hoá tỉnh/phường từ file quy đổi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_list_salary_change",
+              "s02j_job_title_table"
+            ],
+            "id": "s02a_job_title",
+            "inputs": {
+              "reference": "${s02j_job_title_table.rows}",
+              "rows": "${s01_list_salary_change.data}"
+            },
+            "params": {
+              "left_on": [
+                "jobCode"
+              ],
+              "right_on": [
+                "Mã chức danh"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Tra chức danh khai BHXH theo mã chức danh",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_job_title"
+            ],
+            "id": "s02b_rate_code",
+            "inputs": {
+              "reference": "${table.hr_bhxh_insurance_rate_codes}",
+              "rows": "${s02a_job_title.rows_mapped}"
+            },
+            "params": {
+              "left_on": [
+                "socialInsuranceRate"
+              ],
+              "right_on": [
+                "rate_code"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Giải mã tỷ lệ đóng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_rate_code",
+              "s02m_ward_region_table"
+            ],
+            "id": "s03_ward_region",
+            "inputs": {
+              "reference": "${s02m_ward_region_table.rows}",
+              "rows": "${s02b_rate_code.rows_mapped}"
+            },
+            "params": {
+              "left_on": [
+                "wardCode"
+              ],
+              "right_on": [
+                "wardCode"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Tra Mã Vùng BHXH và vùng BHXH theo mã phường wardCode (FO và BO)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_ward_region",
+              "s02t_address_table"
+            ],
+            "id": "s04_address",
+            "inputs": {
+              "replacements": "${s02t_address_table.rows}",
+              "rows": "${s03_ward_region.rows_mapped}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "dia_chi_theo_tinh",
+                  "column": "shopOrganAddress",
+                  "from": "Tỉnh trên Inside",
+                  "op": "replace_by_table",
+                  "table": "replacements",
+                  "to": "Tên Tỉnh mới"
+                },
+                {
+                  "as": "noi_lam_viec",
+                  "column": "dia_chi_theo_tinh",
+                  "from": "Phường trên inside",
+                  "op": "replace_by_table",
+                  "table": "replacements",
+                  "to": "Phường mapping"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.1.0"
+            },
+            "title": "Chuẩn hoá địa chỉ nơi làm việc theo bảng (tỉnh rồi phường)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04_address"
+            ],
+            "id": "s05k_run_key",
+            "inputs": {
+              "rows": "${s04_address.rows_derived}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "khoa_ky",
+                  "expr": "'1'"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Gắn khoá kỳ để nối ngày chạy vào từng dòng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05k_run_key"
+            ],
+            "id": "s05r_run_date",
+            "inputs": {
+              "reference": [
+                {
+                  "khoa_ky": "1",
+                  "run_date": "${run_date}"
+                }
+              ],
+              "rows": "${s05k_run_key.rows_derived}"
+            },
+            "params": {
+              "left_on": [
+                "khoa_ky"
+              ],
+              "right_on": [
+                "khoa_ky"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "title": "Nối ngày chạy (ô Ngày chạy của form) vào từng dòng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05r_run_date"
+            ],
+            "id": "s05_derive",
+            "inputs": {
+              "rows": "${s05r_run_date.rows_mapped}"
+            },
+            "params": {
+              "column_formats": {
+                "dateOfBirth": "dd/MM/yyyy",
+                "run_date": "yyyy-MM-dd"
+              },
+              "derivations": [
+                {
+                  "as": "vung_bhxh",
+                  "expr": "col['Vùng BHXH']"
+                },
+                {
+                  "as": "hieu_luc_tu_ngay",
+                  "expr": "dt_text(dt_add_days(dt_add_days(dt_add_days(run_date, 1 - dt_day(run_date)), -1), 1 - dt_day(dt_add_days(dt_add_days(run_date, 1 - dt_day(run_date)), -1))), 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "hieu_luc_tu_thang",
+                  "expr": "dt_text(dt_add_days(dt_add_days(run_date, 1 - dt_day(run_date)), -1), 'MM/yyyy')"
+                },
+                {
+                  "as": "ngay_ky_qd",
+                  "expr": "hieu_luc_tu_ngay"
+                },
+                {
+                  "as": "ngay_sinh",
+                  "expr": "dt_text(dateOfBirth, 'dd/MM/yyyy')"
+                },
+                {
+                  "as": "nu",
+                  "expr": "'X' if gender == 'Nữ' else ''"
+                },
+                {
+                  "as": "phuong_an",
+                  "expr": "'DC'"
+                },
+                {
+                  "as": "doi_tuong",
+                  "expr": "1 if ty_le == 32 else (6 if ty_le == 0.5 else null)"
+                },
+                {
+                  "as": "chuc_danh",
+                  "expr": "(col['Chức danh chuyển đổi'] if not_null(col['Chức danh chuyển đổi']) else jobName) & (', ' & vung_bhxh if not_null(vung_bhxh) else '')"
+                },
+                {
+                  "as": "quoc_tich",
+                  "expr": "'VN'"
+                },
+                {
+                  "as": "dan_toc",
+                  "expr": "'01'"
+                },
+                {
+                  "as": "dia_chi_lien_he",
+                  "expr": "permanentAddress"
+                },
+                {
+                  "as": "xa_lien_he",
+                  "expr": "permanentWard"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Tính các cột vàng D02-LT điều chỉnh lương (tháng N từ ngày chạy)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05_derive"
+            ],
+            "id": "s06_check",
+            "inputs": {
+              "rows": "${s05_derive.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "socialInsuranceCode",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "thieu_so_so_bhxh",
+                  "reason": "Thiếu số sổ BHXH",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ngay_sinh",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "thieu_ngay_sinh",
+                  "reason": "Thiếu hoặc sai ngày sinh",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "idCardNumber",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "thieu_cccd",
+                  "reason": "Thiếu số CCCD",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "positionSalaryN1",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "thieu_muc_luong_thang_n",
+                  "reason": "Thiếu mức lương tháng N",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "doi_tuong",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "ty_le_ngoai_danh_muc",
+                  "reason": "Tỷ lệ đóng không thuộc 32% hoặc 0,5%",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "Mã Vùng BHXH",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "khong_tra_duoc_ma_phuong",
+                  "reason": "Không tra được mã phường trong bảng vùng bảo hiểm",
+                  "severity": "error"
+                }
+              ],
+              "reason_column": "ghi_chu"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.2.0"
+            },
+            "title": "Kiểm từng dòng, ghi lý do lỗi vào cột Ghi chú lỗi (BO)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06_check"
+            ],
+            "id": "s06b_ward_note",
+            "inputs": {
+              "rows": "${s06_check.checked}"
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ghi_chu",
+                  "expr": "text_replace(ghi_chu, 'Không tra được mã phường trong bảng vùng bảo hiểm', 'Không tra được mã phường ' & ('(trống)' if is_null(wardCode) or wardCode == '' else wardCode) & ' trong bảng vùng bảo hiểm')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "title": "Ghi mã phường không tra được vào lý do lỗi",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06b_ward_note"
+            ],
+            "id": "s06c_error_count",
+            "inputs": {
+              "facts": "${s06b_ward_note.rows_derived}"
+            },
+            "params": {
+              "checks": [
+                {
+                  "conditions": [
+                    {
+                      "column": "ghi_chu",
+                      "op": "!=",
+                      "value": ""
+                    }
+                  ],
+                  "id": "dong_co_loi",
+                  "reason": "Dòng có lý do ở cột Ghi chú lỗi (BO)",
+                  "severity": "info"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "rule_check_summary",
+              "version": "1.1.0"
+            },
+            "title": "Đếm số dòng có lý do lỗi ở cột Ghi chú lỗi (BO) cho thẻ duyệt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06c_error_count"
+            ],
+            "id": "s06d_month_n",
+            "inputs": {
+              "rows": "${s06b_ward_note.rows_derived}"
+            },
+            "params": {
+              "aggregations": [
+                {
+                  "as": "thang_n",
+                  "field": "hieu_luc_tu_thang",
+                  "func": "max"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_totals",
+              "version": "1.0.0"
+            },
+            "title": "Lấy tháng N (cột Z) cho thẻ duyệt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s06d_month_n"
+            ],
+            "id": "s07_select",
+            "inputs": {
+              "rows": "${s06b_ward_note.rows_derived}"
+            },
+            "params": {
+              "columns": [
+                {
+                  "as": "ma_nv",
+                  "field": "employeeCode"
+                },
+                {
+                  "as": "ho_ten",
+                  "field": "employeeName"
+                },
+                {
+                  "as": "so_so_bhxh",
+                  "field": "socialInsuranceCode"
+                },
+                {
+                  "as": "ngay_sinh",
+                  "field": "ngay_sinh"
+                },
+                {
+                  "as": "nu",
+                  "field": "nu"
+                },
+                {
+                  "as": "cccd",
+                  "field": "idCardNumber"
+                },
+                {
+                  "as": "chuc_danh",
+                  "field": "chuc_danh"
+                },
+                {
+                  "as": "noi_lam_viec",
+                  "field": "noi_lam_viec"
+                },
+                {
+                  "as": "tien_luong_n",
+                  "field": "positionSalaryN1"
+                },
+                {
+                  "as": "tien_luong_n1",
+                  "field": "positionSalaryN2"
+                },
+                {
+                  "as": "hieu_luc_tu_ngay",
+                  "field": "hieu_luc_tu_ngay"
+                },
+                {
+                  "as": "hieu_luc_tu_thang",
+                  "field": "hieu_luc_tu_thang"
+                },
+                {
+                  "as": "phuong_an",
+                  "field": "phuong_an"
+                },
+                {
+                  "as": "ngay_ky_qd",
+                  "field": "ngay_ky_qd"
+                },
+                {
+                  "as": "ty_le",
+                  "field": "ty_le"
+                },
+                {
+                  "as": "doi_tuong",
+                  "field": "doi_tuong"
+                },
+                {
+                  "as": "ma_vung",
+                  "field": "Mã Vùng BHXH"
+                },
+                {
+                  "as": "quoc_tich",
+                  "field": "quoc_tich"
+                },
+                {
+                  "as": "dan_toc",
+                  "field": "dan_toc"
+                },
+                {
+                  "as": "dia_chi_khai_sinh",
+                  "field": "permanentAddress"
+                },
+                {
+                  "as": "xa_khai_sinh",
+                  "field": "permanentWard"
+                },
+                {
+                  "as": "dia_chi_lien_he",
+                  "field": "dia_chi_lien_he"
+                },
+                {
+                  "as": "xa_lien_he",
+                  "field": "xa_lien_he"
+                },
+                {
+                  "as": "ghi_chu",
+                  "field": "ghi_chu"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "title": "Chọn đúng các trường đánh dấu của mẫu điều chỉnh lương",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07_select"
+            ],
+            "id": "s08_fill",
+            "inputs": {
+              "rows": "${s07_select.rows_templated}"
+            },
+            "params": {
+              "filename": "d02-lt-salary-adjustment.xlsx",
+              "mode": "marker",
+              "sheet": "Điều chỉnh lương - BHXH",
+              "template_input": "bhxh_salary_template"
+            },
+            "skill_ref": {
+              "skill_id": "template_report_fill",
+              "version": "1.2.0"
+            },
+            "title": "Điền D02-LT điều chỉnh lương vào file mẫu của HR (ô đánh dấu)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "hr.approver",
+            "depends_on": [
+              "s08_fill"
+            ],
+            "id": "s09_approval",
+            "payload": {
+              "approver_hint": "HR QHLĐ-BHXH xem file điều chỉnh lương BHXH và các dòng có Ghi chú lỗi (cột BO) trước khi duyệt; nhân viên số không nộp BHXH.",
+              "summary": "Điều chỉnh lương BHXH tháng ${s06d_month_n.totals.0.thang_n} (ngày chạy ${run_date}): ${s01_list_salary_change.totalEmployee} người, ${s06c_error_count.verdict.by_check.dong_co_loi} dòng có lý do lỗi ở cột Ghi chú lỗi (BO). Mọi dòng Inside trả về đều có trong file — HR sửa hoặc bổ sung dòng lỗi trước khi tự nộp."
+            },
+            "title": "HR duyệt file D02-LT điều chỉnh lương (HR tự nộp phần mềm BHXH)",
+            "type": "approval"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_12e"
+      },
+      "description": "Điều chỉnh lương BHXH (mẫu D02-LT, phương án DC): lấy danh sách nhân viên có lương chức danh tháng N khác tháng N-1 từ Inside (aegis lc-inside-hr, theo ngày chạy), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tra chức danh khai BHXH, giải mã tỷ lệ đóng, tra Mã Vùng BHXH theo mã phường wardCode, chuẩn hoá địa chỉ nơi làm việc, tính các cột vàng của mẫu điều chỉnh lương (ngày hiệu lực và ngày ký = ngày 01 tháng N, tháng N là tháng trước tháng chạy; lương tháng N và N-1; đối tượng theo tỷ lệ đóng; địa chỉ và phường thường trú), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi BO), điền vào file mẫu điều chỉnh lương đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với ngày chạy (ngày 16 hằng tháng).",
+      "domain": "hr",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_12e.jsonl",
+      "id": "wf_hr_12e",
+      "intent": {
+        "examples": [
+          "điều chỉnh lương BHXH cho nhân viên thay đổi lương chức danh tháng 10",
+          "lập danh sách điều chỉnh lương đóng BHXH kỳ này",
+          "điền mẫu D02-LT điều chỉnh lương BHXH phương án DC",
+          "xuất file điều chỉnh mức lương đóng bảo hiểm xã hội ngày 16",
+          "nhân viên đổi lương chức danh so với tháng trước cần điều chỉnh BHXH",
+          "khai điều chỉnh tiền lương đóng BHXH cho người được tăng lương tháng trước",
+          "chuẩn bị file điều chỉnh lương BHXH cho nhân sự có lương chức danh thay đổi",
+          "điều chỉnh mức đóng BHXH theo lương chức danh mới tháng 11"
+        ],
+        "negative_examples": [
+          "báo tăng BHXH cho nhân viên mới ký hợp đồng",
+          "báo giảm BHXH cho nhân viên nghỉ việc tháng 9",
+          "báo giảm BHXH cho nhân viên nghỉ thai sản tháng 10",
+          "báo tăng BHXH cho nhân viên đi làm lại sau thai sản",
+          "tính lương tháng 10 cho nhân viên",
+          "kiểm chứng từ BHXH ticket SSC-0101",
+          "tra cứu số ngày phép còn lại của tôi"
+        ]
+      },
+      "name": "HR-12e - Điều chỉnh lương BHXH",
+      "source_ref": "docs/specs/hr-12e-bhxh-salary-adjustment.html",
       "status": "published",
       "triggers": [
         {

@@ -4108,8 +4108,12 @@ paths:
     delete:
       operationId: revoke_my_mcp_credential
       summary: Revoke the credential and every binding that uses it.
-      description: Requires `mcp.credential.manage`; owner (or admin) only.
+      description: |
+        Requires `mcp.credential.manage`; owner (or admin) only. A row of a multi-tenant
+        registration revokes the whole group unless `only=true` (cross-tenant-person-pat R-2).
       tags: [mcp-credentials]
+      parameters:
+        - { name: only, in: query, required: false, schema: { type: boolean, default: false } }
       responses:
         '200':
           description: Revoked.
@@ -4342,6 +4346,10 @@ paths:
         The BFF uses the same list as its `kc_idp_hint` allow-list and serves it
         to the browser as `/bff/auth/providers` (the browser never calls core).
         No secret is carried: the issuer and IdP aliases are public values.
+        `tenant_hints` (spec v3-sso-login R-9) maps an enabled alias to the
+        company IdP's tenant code; the BFF sends it as the `tenantId` cookie when
+        that button is pressed. Every visitor pressing the button receives the
+        code anyway, so it is not a secret.
       tags: [auth]
       security: []
       responses:
@@ -11805,6 +11813,13 @@ components:
         updated_at: { type: string, format: date-time }
         revoked_at: { type: [string, 'null'], format: date-time }
         revoked_by: { type: [string, 'null'] }
+        group_id:
+          type: [string, 'null']
+          description: Ties the per-tenant rows of one multi-tenant registration (cross-tenant-person-pat); null = a single row.
+        group_tenants:
+          type: array
+          items: { type: string }
+          description: Tenants the registration covers (list view only); replace / revoke act on all of them.
       additionalProperties: false
     McpOwnerSecretServer:
       type: object
@@ -11846,6 +11861,10 @@ components:
             version: { type: string }
             text: { type: string }
           additionalProperties: false
+        tenants_selectable:
+          type: array
+          items: { type: string }
+          description: Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1).
       additionalProperties: false
     McpCredentialRegisterRequest:
       type: object
@@ -11860,6 +11879,11 @@ components:
           type: [string, 'null']
           maxLength: 63
           description: Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
+        tenants:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 63 }
+          description: Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1).
     McpCredentialRotateRequest:
       type: object
       required: [secret, expires_at]
@@ -12036,6 +12060,13 @@ components:
       type: string
       pattern: '^[a-z0-9][a-z0-9._-]{0,63}$'
       description: Keycloak identity-provider alias (sent as `kc_idp_hint`).
+    TenantHint:
+      type: string
+      pattern: '^[A-Za-z0-9-]{1,64}$'
+      description: |
+        The company IdP's own tenant code for one SSO button (e.g. a tenant GUID).
+        Sent by the BFF as the `tenantId` cookie value, so the pattern keeps out
+        every character that could add a cookie attribute (`;`, `=`, `,`, space).
     AuthProvider:
       type: object
       required: [alias, label]
@@ -12049,7 +12080,7 @@ components:
       additionalProperties: false
     AuthProviders:
       type: object
-      required: [authority, providers]
+      required: [authority, providers, tenant_hints]
       properties:
         authority:
           type: string
@@ -12058,6 +12089,16 @@ components:
           type: array
           description: Enabled providers only, in display order.
           items: { $ref: '#/components/schemas/AuthProvider' }
+        tenant_hints:
+          type: object
+          description: |
+            `{alias: tenant code}` of enabled providers that carry one (R-9). At the
+            root, not on each `providers[]` item, so released Cowork builds (which
+            reject unknown item fields) keep working.
+          # Inline copy of IdpAlias.pattern (pinned equal by test_sso_providers): a $ref
+          # here generates `dict[IdpAlias, …]`, whose RootModel keys are unhashable.
+          propertyNames: { type: string, pattern: '^[a-z0-9][a-z0-9._-]{0,63}$' }
+          additionalProperties: { $ref: '#/components/schemas/TenantHint' }
       additionalProperties: false
     AuthMe:
       type: object
@@ -12086,7 +12127,7 @@ components:
       additionalProperties: false
     SsoProvider:
       type: object
-      required: [alias, label, enabled, order, updated_by, updated_at]
+      required: [alias, label, enabled, order, tenant_hint, updated_by, updated_at]
       properties:
         alias: { $ref: '#/components/schemas/IdpAlias' }
         label: { type: string, minLength: 1, maxLength: 80 }
@@ -12096,6 +12137,9 @@ components:
           minimum: 0
           maximum: 1000
           description: Ascending display order (ties broken by alias).
+        tenant_hint:
+          oneOf: [{ $ref: '#/components/schemas/TenantHint' }, { type: 'null' }]
+          description: Tenant code sent as the `tenantId` cookie; `null` = no cookie.
         updated_by:
           type: [string, 'null']
           description: Username of the last editor; `null` for an unsaved env seed.
@@ -12128,14 +12172,21 @@ components:
           minimum: 0
           maximum: 1000
           description: Omitted ⇒ after the last entry.
+        tenant_hint:
+          oneOf: [{ $ref: '#/components/schemas/TenantHint' }, { type: 'null' }]
+          description: Omitted or `null` ⇒ no `tenantId` cookie for this button.
       additionalProperties: false
     SsoProviderPatch:
       type: object
-      description: Every field optional; an omitted field keeps its value.
+      description: |
+        Every field optional; an omitted field keeps its value. `tenant_hint` is
+        the one field where an explicit `null` acts: it clears the code.
       properties:
         label: { type: [string, 'null'], minLength: 1, maxLength: 80 }
         enabled: { type: [boolean, 'null'] }
         order: { type: [integer, 'null'], minimum: 0, maximum: 1000 }
+        tenant_hint:
+          oneOf: [{ $ref: '#/components/schemas/TenantHint' }, { type: 'null' }]
       additionalProperties: false
 
     # ── teach-recorded-workflow-e2e (spec D-5 · D-6 · D-7 · D-11 · D-12 · D-13 · D-15) ──
@@ -13166,6 +13217,14 @@ components:
             tables — one item per declared step, in declared order, read at request time
             from that step's own persisted table output (never stored, never computed).
           items: { $ref: '#/components/schemas/RunSummaryResultTable' }
+        notes:
+          type: array
+          description: |
+            Present only when a step of the run left a note (`outputs._warnings`: an op skipped
+            because its input table had no rows, a `split_by` that made no file, a report that
+            was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
+            step order, read at request time (never stored), at most 20 of at most 300 characters.
+          items: { type: string }
         created_at: { type: string, format: date-time }
       additionalProperties: false
     RunSummaryResultTable:

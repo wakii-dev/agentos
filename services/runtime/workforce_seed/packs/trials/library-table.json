@@ -767,7 +767,7 @@
     },
     {
       "skill_id": "comment_staleness",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "params": {
         "bot_username": "bot.mau"
       },
@@ -893,6 +893,331 @@
             "aggregations": "paid"
           },
           "match": "operations/0/params/aggregations"
+        }
+      ]
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.0.0",
+      "params": {
+        "left_method": "method",
+        "left_path": "path",
+        "right_method": "verb",
+        "right_template": "pattern"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "method": "get",
+            "path": "/v1/item/123?x=1"
+          },
+          {
+            "ref": "B",
+            "method": "POST",
+            "path": "/v1/other"
+          }
+        ],
+        "catalog": [
+          {
+            "verb": "GET",
+            "pattern": "/v1/item/{code}",
+            "owner": "team-a"
+          },
+          {
+            "verb": "*",
+            "pattern": "/v1/item/{code}/sub",
+            "owner": "team-b"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "owner": "team-a",
+            "_join_status": "both",
+            "_path_vars": {
+              "code": "123"
+            }
+          },
+          {
+            "ref": "B",
+            "owner": null,
+            "_join_status": "left_only",
+            "_path_vars": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "left_method": "method",
+            "left_path": "",
+            "right_method": "verb",
+            "right_template": "pattern"
+          },
+          "match": "operations/0/params/left_path"
+        }
+      ]
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.1.0",
+      "params": {
+        "left_method": "method",
+        "left_path": "path",
+        "right_method": "verb",
+        "right_template": "pattern",
+        "ignore_case": true
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "method": "get",
+            "path": "/V1/Item/123?x=1"
+          },
+          {
+            "ref": "B",
+            "method": "POST",
+            "path": "/v1/other"
+          }
+        ],
+        "catalog": [
+          {
+            "verb": "GET",
+            "pattern": "/v1/item/{code}",
+            "owner": "team-a"
+          },
+          {
+            "verb": "*",
+            "pattern": "/v1/item/{code}/sub",
+            "owner": "team-b"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "owner": "team-a",
+            "_join_status": "both",
+            "_path_vars": {
+              "code": "123"
+            }
+          },
+          {
+            "ref": "B",
+            "owner": null,
+            "_join_status": "left_only",
+            "_path_vars": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "left_method": "method",
+            "left_path": "",
+            "right_method": "verb",
+            "right_template": "pattern"
+          },
+          "match": "operations/0/params/left_path"
+        }
+      ]
+    },
+    {
+      "skill_id": "prior_run_table",
+      "version": "1.0.0",
+      "params": {
+        "step": "s04c_timeline"
+      },
+      "inputs": {
+        "anchor": "00000TEST00000001"
+      },
+      "fetch_data": {
+        "read_saved": [
+          {
+            "id": "mock-log-0001",
+            "ts": "2026-11-03T02:15:04.120Z",
+            "action_vi": "Đặt đơn hàng",
+            "employee_code": "NV000123",
+            "_saved_run_id": "run_mock_001",
+            "_saved_finished_at": "2026-11-04T03:00:00+00:00"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "id": "mock-log-0001",
+            "employee_code": "NV000123",
+            "_saved_run_id": "run_mock_001",
+            "_saved_finished_at": "2026-11-04T03:00:00+00:00"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "step": "s04c_timeline",
+            "max_age_days": "seven"
+          },
+          "match": "max_age_days"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_sort",
+      "version": "1.0.0",
+      "params": {
+        "by": [
+          {
+            "field": "n",
+            "order": "desc"
+          }
+        ],
+        "group_first_seen": "g"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          },
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          }
+        ]
+      },
+      "expect": {
+        "rows_sorted": [
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "by": "n"
+          },
+          "match": "operations/0/params/rules/0/by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.0",
+      "params": {
+        "group_by": [
+          "g"
+        ],
+        "aggregations": [
+          {
+            "field": "k",
+            "func": "count",
+            "as": "n"
+          },
+          {
+            "field": "v",
+            "func": "first",
+            "as": "v_first"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "k": "a",
+            "v": null
+          },
+          {
+            "g": "y",
+            "k": "b",
+            "v": "p"
+          },
+          {
+            "g": "x",
+            "k": "c",
+            "v": "q"
+          },
+          {
+            "g": "x",
+            "k": "d",
+            "v": "r"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "g": "x",
+            "n": 3,
+            "v_first": "q"
+          },
+          {
+            "g": "y",
+            "n": 1,
+            "v_first": "p"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": "g",
+            "aggregations": [
+              {
+                "field": "k",
+                "func": "count",
+                "as": "n"
+              }
+            ]
+          },
+          "match": "operations/0/params/group_by"
         }
       ]
     }

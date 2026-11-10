@@ -60,16 +60,25 @@ def requires_raw_dataset_read(value: Any) -> bool:
 
 
 def _current_identity(username: str) -> tuple[set[str], str] | None:
-    """``(realm roles, tenant)`` of ``username`` now; ``None`` when the directory holds
-    no such enabled user. Raises ``DirectoryUnavailableError`` when it cannot answer."""
+    """``(roles, tenant)`` of ``username`` now; ``None`` when the directory holds no such
+    enabled user. Raises ``DirectoryUnavailableError`` when it cannot answer.
+
+    ``roles`` = realm roles ∪ the AgentOS app roles on the audience client — the SAME
+    places sign-in reads (``auth_claims._extract_roles``: ``realm_access`` +
+    ``resource_access[<audience>]``), through the one app-role reader
+    (``api._admin_users_roles``). Realm-only missed client roles of the shared ain-*
+    realm, so a person holding ``agentos-api``/``ams.approver`` was refused (#1974)."""
+    from services.api._admin_users_roles import read_app_roles, resolve_namespaces
     from services.runtime.keycloak_client import (
         directory_errors, find_enabled_user, get_keycloak_admin_client)
     user = find_enabled_user(username)
     if user is None or not user.get("id"):
         return None
     with directory_errors():
-        realm_roles = get_keycloak_admin_client().get_user_realm_roles(user["id"])
-    roles = {str(r.get("name")) for r in realm_roles if r.get("name")}
+        client = get_keycloak_admin_client()
+        realm_roles = client.get_user_realm_roles(user["id"])
+        app_roles = read_app_roles(client, user["id"], resolve_namespaces(client))
+    roles = {str(r.get("name")) for r in realm_roles if r.get("name")} | set(app_roles)
     chain = (user.get("attributes") or {}).get("chain")
     tenant = str(chain[0] if isinstance(chain, list) and chain else chain or "")
     return roles, tenant

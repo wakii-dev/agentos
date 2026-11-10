@@ -21,6 +21,7 @@ SCRIPTS = ROOT / "scripts"
 sys.path[:0] = [str(SCRIPTS)]
 
 import _pack_from_template_finish as fin  # noqa: E402
+import _pack_from_template_tables as TABLES  # noqa: E402
 import pack_from_template as cli  # noqa: E402
 from _pack_from_template_build import _level  # noqa: E402
 from _pack_from_template_source import CATALOG  # noqa: E402
@@ -141,6 +142,56 @@ def test_an_overlay_may_not_carry_structure(library, mutate, match):
     mutate(overlay)
     with pytest.raises(fin.FinishError, match=match):
         _finish(PILOTS[0], overlay, library)
+
+
+@pytest.mark.parametrize(("entry", "match"), [
+    ({"extends": True, "version": "9.9.9", "columns": [{"name": "x", "type": "string"}]},
+     "a default per new column"),
+    ({"extends": True, "columns": [{"name": "x", "type": "string", "default": ""}]},
+     "needs a version"),
+    ({"extends": True, "version": "9.9.9", "rows": [{"nope": 1}]}, "must fill exactly"),
+    ({"extends": True, "version": "9.9.9", "shape": 1}, "not an authored value"),
+])
+def test_extending_a_generated_table_fails_loud_on_bad_data(entry, match):
+    table = {"name": "t", "version": "1.0.0", "columns": [{"name": "a", "type": "string"}],
+             "rows": [{"a": "1"}]}
+    with pytest.raises(fin.FinishError, match=match):
+        TABLES.author_tables([table], [{"name": "t", **entry}], "stem", fin.FinishError)
+
+
+def test_an_extension_keeps_the_generated_rows_and_a_stray_one_is_refused():
+    table = {"name": "t", "version": "1.0.0", "description": "d",
+             "columns": [{"name": "a", "type": "string"}], "rows": [{"a": "1"}]}
+    extension = {"name": "t", "extends": True, "version": "1.1.0",
+                 "columns": [{"name": "b", "type": "string", "default": ""}],
+                 "rows": [{"a": "2", "b": "x"}]}
+    assert TABLES.author_tables([table], [extension], "stem", fin.FinishError) == [
+        {"name": "t", "version": "1.1.0", "description": "d",
+         "columns": [{"name": "a", "type": "string"}, {"name": "b", "type": "string"}],
+         "rows": [{"a": "1", "b": ""}, {"a": "2", "b": "x"}]}]
+    assert table["version"] == "1.0.0" and "default" in extension["columns"][0]  # inputs intact
+    with pytest.raises(fin.FinishError, match="extends no generated table"):
+        TABLES.author_tables([], [extension], "stem", fin.FinishError)
+
+
+def test_an_after_part_can_follow_a_row_that_calls_no_tool(library):
+    """A rule-table row has no ``server.tool``: ``definition:<skill id>`` names its part, and the
+    parts land between it and the hand-back (INC-08.1: decision → lookup → image → hand-off)."""
+    import _pack_from_template_parts as parts
+    from _pack_from_template_build import BuildError, mcp_key
+
+    by_id = {d.skill_id: d for d in library}
+    base = [("mapped", by_id["rule_table_decision"], ["k"], None),
+            ("mapped", by_id["workflow_handoff"], [], ("handback", "WF-W1-02"))]
+    spec = [{"definition": "table_lookup", "suffix": "conclusion", "title": "t"},
+            {"definition": "table_evidence_image", "suffix": "evidence", "title": "t"}]
+    out = parts.after_parts(base, {"after": {"definition:rule_table_decision": spec}}, library,
+                            "mapped", mcp_key, BuildError)
+    assert [p[1].skill_id for p in out] == ["rule_table_decision", "table_lookup",
+                                            "table_evidence_image", "workflow_handoff"]
+    with pytest.raises(BuildError, match="no part of the row answers"):
+        parts.after_parts(base, {"after": {"definition:table_totals": spec}}, library, "mapped",
+                          mcp_key, BuildError)
 
 
 def test_an_omitted_last_step_is_dropped_and_nothing_else_moves(library):
@@ -275,7 +326,7 @@ def _h6_overlay() -> dict:
 
 def test_the_shipped_h6_includes_fragments_the_draft_does_not_have():
     included = _included_workflows(H6)
-    assert included == {"wf_hr_12a", "wf_hr_12b", "wf_hr_12c", "wf_hr_12d"}
+    assert included == {"wf_hr_12a", "wf_hr_12b", "wf_hr_12c", "wf_hr_12d", "wf_hr_12e"}
     draft_ids = {w["id"] for w in _load(cli.DRAFT_DIR / f"{H6}.json")["workflows"]}
     assert not included & draft_ids
     assert included <= {w["id"] for w in _load(PACKS / f"{H6}.json")["workflows"]}
@@ -474,7 +525,8 @@ def test_a_derive_read_on_a_server_no_step_calls_needs_a_declared_read_server(li
     """spec access-request-chat-self-service R-21: the ticket-envelope derive reads
     ``jira-requester-read`` (no step calls it). The finish installs it from the generator
     config ``workflow_inputs.read_servers`` with exactly the tools the data reads; an
-    undeclared server stays refused; a declared one a step also calls is refused."""
+    undeclared server stays refused; a declared one a step ALSO calls is one server with the
+    declared identity and the union of the tools (INC-08.1 reads the ticket in a step)."""
     from _pack_from_template_source import load_config
 
     declared = load_config()["workflow_inputs"]["read_servers"]
@@ -490,6 +542,12 @@ def test_a_derive_read_on_a_server_no_step_calls_needs_a_declared_read_server(li
     draft["workflows"] = [{**pack["workflows"][0]}]
     with pytest.raises(fin.FinishError, match="no deployed step calls"):
         fin._servers(draft, library, _level_of, {})
-    with pytest.raises(fin.FinishError, match="also called by a step"):
-        fin._servers(draft, library, _level_of,
-                     {**declared, "jira-confluence": declared["jira-requester-read"]})
+    # a step that calls the declared server: its identity is the declared one, the tools unite
+    both = _load(cli.DRAFT_DIR / "ams-w2-order-payment-investigation.json")
+    wf = next(w for w in both["workflows"] if w["id"] == "wf_ams_inc_08_1")
+    called = {s["server_key"]: s for s in fin._servers(
+        {**both, "workflows": [wf]}, library, _level_of, declared)}
+    assert called["jira-requester-read"] == {"server_key": "jira-requester-read",
+                                             **declared["jira-requester-read"],
+                                             "allow_tools": ["jira_get_issue"]}
+    assert called["jira-requester-read"]["token_strategy"] == "runner_pat"

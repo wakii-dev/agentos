@@ -23,6 +23,7 @@ const MSG = defineMessages({
   submittedBy: { id: "work.approvals.list.submitted-by", defaultMessage: "Người gửi: {name}", description: "Người gửi phiếu; {name} = tên người gửi" },
   viewRun: { id: "work.approvals.list.view-run", defaultMessage: "Xem ca làm →", description: "Liên kết tới ca làm của phiếu" },
   list: { id: "work.approvals.list.aria", defaultMessage: "Danh sách phiếu duyệt", description: "aria-label danh sách phiếu duyệt" },
+  viewOnly: { id: "work.approvals.list.view-only", defaultMessage: "Chỉ xem", description: "Huy hiệu phiếu anh chị thấy nhưng không phải người duyệt (can_decide=false)" },
 });
 
 function StatusIcon({ status }: { status: string }) {
@@ -76,6 +77,9 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
 
         <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
           <Badge className={st.cls}>{st.text}</Badge>
+          {approval.can_decide === false && (
+            <Badge className="bg-line-soft text-muted">{t(MSG.viewOnly)}</Badge>
+          )}
           {/* Điều hướng nội bộ qua <Link> (rules.md §3.7: cấm window.location). */}
           <Link
             to={`/runs/${approval.run_id}`}

@@ -91,8 +91,9 @@ def test_servers_are_cut_to_the_tools_the_pilot_calls():
     assert called <= {(srv, t) for srv, tools in allowed.items() for t in tools}
     # skill owner's secret, plus each person's own PAT on the aegis Jira/Confluence servers
     # SR-10.1 uses (spec mcp-aegis-jira-confluence R-11: runner_pat / approver_pat)
+    # + "user": the aegis DSMS servers (spec ams-dsms-aegis R-7) run on the caller's own lc-sso token
     assert {s["token_strategy"] for s in _pack()["mcp_servers"]} == {
-        "skill_owner_secret", "runner_pat", "approver_pat"}
+        "skill_owner_secret", "runner_pat", "approver_pat", "user"}
 
 
 def test_the_iam_write_follows_two_approvals_that_never_auto_skip():

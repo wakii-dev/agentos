@@ -51,7 +51,21 @@
     ]
    },
    "verdict_pass1": "added",
-   "note": "aegis (spec ams-w1-02-aegis D-1): đọc ticket để có ngày tạo + priority + trạng thái; jira_get_edit_fields lấy id trường + allowed_values (PL / Chuỗi / Monitor) để chỉ ghi giá trị hợp lệ; công thức hạn + trường ghi (column_derive) theo logic_rows.transform."
+   "note": "aegis (spec ams-w1-02-aegis D-1): đọc ticket để có ngày tạo + priority + trạng thái; jira_get_edit_fields lấy id trường + allowed_values (PL / Chuỗi / Monitor) để chỉ ghi giá trị hợp lệ; công thức hạn + trường ghi (column_derive) theo logic_rows.transform. · spec ams-inc-08-1-aegis: tra đội và kiểm tệp đã có là bước riêng (after), để bảng PIC và tên tệp không vào ngữ cảnh gửi mô hình của bước tóm tắt.",
+   "after": {
+    "jira.jira_get_edit_fields": [
+     {
+      "definition": "table_lookup",
+      "suffix": "team_pic",
+      "title": "Tra người phụ trách theo Project + đội (khi quy trình chuyển giao nêu đội)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "evidence_check",
+      "title": "Kiểm ticket đã có tệp bằng chứng cùng tên chưa (khi có ảnh bằng chứng)"
+     }
+    ]
+   }
   },
   "WF-W1-02#5": {
    "skill": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
@@ -62,13 +76,16 @@
   "WF-W1-02#6": {
    "skill": "Cập nhật 7 trường + comment lên ticket",
    "tools": {
+    "jira-files-write": [
+     "jira_add_attachment"
+    ],
     "jira-write": [
      "jira_add_comment",
      "jira_update_issue"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, jira_update_issue · aegis (spec ams-w1-02-aegis R-1): jira-write; bỏ jira_list_project_fields (aegis không có; id + giá trị cho phép của custom field đọc ở WF-W1-02#2 qua jira_get_edit_fields).",
+   "note": "Tool khớp dữ liệu bước nguồn: jira_add_comment, jira_update_issue · aegis (spec ams-w1-02-aegis R-1): jira-write; bỏ jira_list_project_fields (aegis không có; id + giá trị cho phép của custom field đọc ở WF-W1-02#2 qua jira_get_edit_fields). · spec ams-inc-08-1-aegis AD-35: jira-files-write.jira_add_attachment chạy trước comment + cập nhật trường (thứ tự khai ở đây là thứ tự bước); bước có guard, chỉ chạy khi quy trình chuyển giao truyền ảnh bằng chứng.",
    "verdict_pass2": "fixed"
   },
   "WF-W1-02#7": {
@@ -287,6 +304,25 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-08.1#0": {
+   "skill": "Đọc ticket Jira: tệp đính kèm",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-08-1-aegis R-14 (owner OQ-16 = B, 2026-11-09): trước mọi lời gọi RSA ICT, đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) để biết tên các tệp đính kèm; workflow vẫn chỉ đọc (L1), không cần credential của chủ nhân viên số. Bước sau (column_derive, tất định) ra has_media: có ít nhất một tệp đuôi jpg, jpeg, png, heic, webp, mp4, mov (không phân biệt hoa thường). Chưa có thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Workbook cần thêm dòng TT 0 của INC-08.1 với đúng chữ ở 'skill', hệ thống Jira.",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     }
+    ]
+   }
+  },
   "INC-08.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán",
    "tools": {
@@ -295,7 +331,7 @@
     ]
    },
    "verdict_pass1": "ok",
-   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11 (spec ams-inc-08-1-aegis R-1/T-0): aegis ict-order-read.getOrderByOrderCode (ict-be-rsa-v2-service) trả trạng thái đơn, tổng tiền, payments[] (isPayment, remainingAmount, phương thức, số tiền) và omsPayments[] trong một lời gọi; payments[] gộp ngay sau bằng rule_check_summary (đếm mã đã thu / chưa thu / còn nợ) cho kết luận ở #3. Bản nháp 4 (R-8/R-9, B 03/11): bảng thanh toán từng mã (column_derive số đã thu = total − remainingAmount + gộp phương thức / ngày thu / mã giao dịch đối tác, rồi template_columns_select đổi tên cột), tổng một dòng (table_totals), đối chiếu OMS ↔ cổng thanh toán theo mã (keyed_reconcile) và đếm mã lệch (rule_check_summary) — tất định, cùng một lời gọi",
+   "note": "RSA ICT (FPTShop), đội vận hành xác nhận 02/11 (spec ams-inc-08-1-aegis R-1/T-0): aegis ict-order-read.getOrderByOrderCode (ict-be-rsa-v2-service) trả trạng thái đơn, tổng tiền, payments[] (isPayment, remainingAmount, phương thức, số tiền) và omsPayments[] trong một lời gọi; payments[] gộp ngay sau bằng rule_check_summary (đếm mã đã thu / chưa thu / còn nợ) cho kết luận ở #3. Bản nháp 4 (R-8/R-9, B 03/11): bảng thanh toán từng mã (column_derive số đã thu = total − remainingAmount + gộp phương thức / ngày thu / mã giao dịch đối tác, rồi template_columns_select đổi tên cột), tổng một dòng (table_totals), đối chiếu OMS ↔ cổng thanh toán theo mã (keyed_reconcile) và đếm mã lệch (rule_check_summary) — tất định, cùng một lời gọi Bản nháp 5 (R-11, AD-31): mã lệch mà một bên không có số tiền là 'chưa có số tiền để đối chiếu', không phải lệch; bước column_derive riêng trước khi đếm vì điều kiện của rule_check_summary phẳng (all | any), không biểu diễn được 'lệch và (trái rỗng hoặc phải rỗng)'; keyed_reconcile dùng chung không đổi. Sửa #1888 (06/11): bước column_derive một dòng viết câu số tiền cho ticket và ảnh, vì chuỗi mẫu ${…} chỉ thế chỗ, không rẽ nhánh được khi có mã chưa có số.",
    "verdict_pass2": "fixed",
    "after": {
     "ict-order-read.getOrderByOrderCode": [
@@ -325,9 +361,19 @@
       "title": "Đối chiếu ghi nhận thanh toán OMS ↔ cổng thanh toán theo mã thanh toán"
      },
      {
+      "definition": "column_derive",
+      "suffix": "reconcile_state",
+      "title": "Tách mã chưa có số tiền để đối chiếu khỏi mã lệch thật"
+     },
+     {
       "definition": "rule_check_summary",
       "suffix": "reconcile_summary",
       "title": "Đếm mã lệch OMS ↔ cổng thanh toán (lệch số tiền / chỉ một bên có)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "payment_text",
+      "title": "Viết câu số tiền của đơn từ các tổng đã tính (chưa đủ số thì nói chưa xác định)"
      }
     ]
    }
@@ -344,7 +390,21 @@
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không gọi hệ thống · Bản nháp 5 (R-10, R-13): sau kết luận, tra PL + đội ở bảng ams_w2_conclusions và tạo ảnh bằng chứng từ dữ liệu của lượt, rồi chuyển WF-W1-02.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng thanh toán từ dữ liệu của lượt"
+     }
+    ]
+   }
   },
   "INC-10.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn; số tiền đơn",
@@ -602,14 +662,61 @@
   "SR-02.1#1": {
    "skill": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
    "tools": {
-    "rsa-by-project": [
-     "get_order",
-     "list_user_actions",
-     "get_order_lines"
+    "ict-payment-read": [
+     "getPaymentByTransCode"
+    ],
+    "ict-order-read": [
+     "getOrderCheckSnapshot",
+     "getOrderByOrderCode",
+     "getEInvoiceByOrderCode"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Cần log thao tác + KM/sản phẩm/HĐĐT; get_order không trả"
+   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1) và HĐĐT (ict-order-read.getEInvoiceByOrderCode, TẮT bằng cờ dữ liệu tới khi OQ-6 xong). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật).",
+   "verdict_pass2": "fixed",
+   "after": {
+    "ict-order-read.getOrderCheckSnapshot": [
+     {
+      "definition": "column_derive",
+      "suffix": "step_people",
+      "title": "Người theo từng bước của đơn (mã NV, nhãn bước, giờ VN — chỉ lần cuối mỗi bước)"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "expected_events",
+      "title": "Sự kiện kỳ vọng cho Truy vết thao tác (bước OMS, mã NV, giờ)"
+     }
+    ],
+    "ict-order-read.getOrderByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "payment_rows",
+      "title": "Tính từng mã thanh toán: số đã thu, phương thức, mã giao dịch đối tác"
+     },
+     {
+      "definition": "table_totals",
+      "suffix": "payment_totals",
+      "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)"
+     }
+    ],
+    "ict-order-read.getEInvoiceByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "check_table",
+      "title": "Bảng đối chiếu ticket ↔ hệ thống (SKU, khuyến mãi, số tiền, giao dịch ↔ đơn)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "check_facts",
+      "title": "Dữ kiện kết luận: đơn có/không, số mục lệch, tuổi đơn so với hạn lưu log, giờ VN"
+     },
+     {
+      "definition": "workflow_handoff",
+      "suffix": "log_trace_handoff",
+      "title": "Chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace) kèm sự kiện kỳ vọng"
+     }
+    ]
+   }
   },
   "SR-02.1#2": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
@@ -1583,34 +1690,51 @@
   "SR-05.1#4": {
    "skill": "Thực hiện: Mã shop; các trường cần cập nhật",
    "tools": {
-    "dsms": [
-     "get_shop",
-     "upsert_shop"
+    "dsms-shop-read": [
+     "findDsmsShop",
+     "getDsmsShop"
+    ],
+    "dsms-shop-write": [
+     "updateDsmsShop"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Phải tìm shop đã có trước khi cập nhật (Điều kiện: shop đã có?)"
+   "note": "Điều kiện 'shop đã có (tạo tạm để nhập hàng)?': tra shop theo mã (khớp ĐÚNG mã), xem hiện trạng, rồi cập nhật khi đã có. spec ams-dsms-aegis R-4, AD-1…AD-3 (aegis MR !106: dsms-shop-read, dsms-shop-write). Thay get_shop / upsert_shop của mock cũ.",
+   "verdict_pass2": "fixed"
   },
   "SR-05.1#5": {
    "skill": "Thực hiện: Các trường shop theo yêu cầu trên Jira",
    "tools": {
-    "dsms": [
-     "get_shop",
-     "upsert_shop"
+    "dsms-shop-write": [
+     "createDsmsShop"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "Điều kiện 'chưa có shop' cần get_shop trước khi tạo mới"
+   "note": "Điều kiện 'chưa có shop': tạo mới bằng createDsmsShop, chỉ khi bước tra ở #4 cho thấy chưa có (guard khớp đúng mã) và đã có shop_value. spec ams-dsms-aegis R-4.",
+   "verdict_pass2": "fixed"
   },
   "SR-05.1#6": {
    "skill": "Thực hiện: Mã shop; mã kết nối (8→L, 58→VX); 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090",
    "tools": {
-    "dsms": [
-     "create_warehouses"
+    "dsms-shop-read": [
+     "findDsmsWarehouse"
+    ],
+    "dsms-shop-write": [
+     "createDsmsWarehouse"
     ]
    },
    "verdict_pass1": "extra_tool",
-   "note": "Tạo kho + 9 kho con; 'Mã shop' là input, upsert_shop thừa"
+   "note": "Tạo bản ghi kho của shop (code = mã shop, name = mã kết nối, 9 kho con): tra kho trước, chỉ tạo khi chưa có (mỗi shop một bản ghi kho). spec ams-dsms-aegis R-4, AD-4.",
+   "verdict_pass2": "fixed",
+   "after": {
+    "dsms-shop-write.createDsmsWarehouse": [
+     {
+      "definition": "column_derive",
+      "suffix": "result",
+      "title": "Kết luận: shop và kho đã tạo, cập nhật, đã có hoặc không ghi (khớp ĐÚNG mã)"
+     }
+    ]
+   }
   },
   "SR-05.1#7": {
    "skill": "Thực hiện: Ảnh shop đã tạo",
@@ -1796,12 +1920,26 @@
   "SR-17.1#1": {
    "skill": "Tra DSMS: Khu vực; tỉnh thành của shop",
    "tools": {
-    "dsms": [
-     "get_region"
+    "dsms-shop-read": [
+     "findDsmsShop",
+     "getDsmsShop"
+    ],
+    "dsms-master-data": [
+     "getDsmsMasterData"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_region"
+   "note": "Khu vực mới có chứa tỉnh của shop? Tra shop theo mã (khớp ĐÚNG mã) lấy tỉnh, đọc danh mục Region, rồi kiểm tất định (column_derive). spec ams-dsms-aegis R-3 (aegis MR !106).",
+   "after": {
+    "dsms-master-data.getDsmsMasterData": [
+     {
+      "definition": "column_derive",
+      "suffix": "region_check",
+      "title": "Kiểm khu vực mới có chứa tỉnh của shop (khớp mã tỉnh, tách tỉnh cũ và mới)"
+     }
+    ]
+   },
+   "verdict_pass2": "fixed"
   },
   "SR-17.1#2": {
    "skill": "Ghi kết quả + bằng chứng lên ticket → WF-W1-04",

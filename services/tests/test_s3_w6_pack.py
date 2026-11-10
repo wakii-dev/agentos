@@ -43,12 +43,16 @@ NEW = ("wf_ams_inc_17_1", "wf_ams_inc_17_2", "wf_ams_sr_05_1", "wf_ams_sr_10_1",
 SR09_PIN = "61b603ec4cf03f46929a6cdc13791df5b8fec0e74708208e7ec28bb835210ff3"
 #: template tenant scope (Worker-Workflow-Skill "Tenant"; generator G-c).
 TENANTS = {"wf_ams_inc_17_1": ("long_chau",), "wf_ams_inc_17_2": ("long_chau",),
-           "wf_ams_sr_05_1": ("fptshop", "long_chau"), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
-           "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("fptshop", "long_chau")}
-AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
+           "wf_ams_sr_05_1": ("long_chau",), "wf_ams_sr_10_1": ("fptshop", "long_chau"),
+           "wf_ams_sr_12_1": ("fptshop",), "wf_ams_sr_17_1": ("long_chau",)}
+#: SR-05.1 / SR-17.1 install in Long Châu only since spec ams-dsms-aegis (AD-8): the aegis DSMS tools
+#: fix the Shop / Warehouse template ids of tenant FLC, so a FPT Shop ticket must not reach them.
+AUTHOR_KEYS = {"params", "approver_role", "approver_from", "guard", "degrade_when_skipped",
+               "inputs", "for_each",
                "payload", "editable_inputs", "config"}
-L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms", "upsert_shop"),
-             ("dsms", "create_warehouses"), ("jira-confluence", "grant_user_access"),
+L3_WRITES = {("uservices", "create_fim_ticket"), ("dsms-shop-write", "createDsmsShop"),
+             ("dsms-shop-write", "updateDsmsShop"), ("dsms-shop-write", "createDsmsWarehouse"),
+             ("jira-confluence", "grant_user_access"),
              ("doc-library", "grant_user_access"),
              # aegis (spec mcp-aegis-jira-confluence): grants + the ticket comment are L3
              ("jira-admin", "jira_add_user_to_project_role"),
@@ -128,10 +132,11 @@ def test_sr_09_1_changed_only_with_a_bumped_version():
     1.1.2 = SR-10.1's required ``request_reason`` (R-20) joins the widened contract;
     1.1.3 = the ticket envelope's ``issue_key`` carries its pattern (#1825);
     1.1.4 = the envelope derives issue_key / project_key / issue_type (#1832 R-21);
-    1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9)."""
+    1.1.5 = the AMS approval names ams.approver (approver-executor-split R-9);
+    1.1.6 = jira_project / jira_role / monitor join the widened contract (#1845, #1939)."""
     wf = _wf(_pack(), "wf_ams_sr_09_1")
     digest = hashlib.sha256(json.dumps(wf, sort_keys=True, ensure_ascii=False).encode())
-    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.5"
+    assert digest.hexdigest() != SR09_PIN and wf["version"] == "1.1.6"
     required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
     assert required == {"issue_key", "project_key", "issue_type", "username", "role", "scope"}
 
@@ -190,6 +195,17 @@ def test_every_l3_write_follows_an_approval_that_never_auto_skips(wf_id):
         assert enforced_approval_upstream(list(steps.values()), steps[sid]), sid
 
 
+#: The 19 required Shop-template fields besides ``code`` (DSMS template Shop; spec ams-dsms-aegis AD-14),
+#: written out here independently of the generator: ``shopType`` is an array, ``status`` a boolean.
+_SHOP_STRING_FIELDS = ("name", "nameOnBill", "shopScope", "legalEntity", "address", "province", "district",
+                       "ward", "region", "area", "regionInsurance", "provinceInside", "regulatedProvince",
+                       "regulatedWard", "regulatedAddress", "wareHouseHO", "wareHouseHOMRP")
+_SHOP_VALUE_TERMS = (
+    ["shop_value.name != None and shop_value.name != ''", "shop_value.status != None",
+     "shop_value.shopType.0 != None"]
+    + [f"shop_value.{k} != None and shop_value.{k} != ''" for k in _SHOP_STRING_FIELDS[1:]])
+
+
 def test_declared_degrade_branches():
     s171, s172 = _steps(_pack(), "wf_ams_inc_17_1"), _steps(_pack(), "wf_ams_inc_17_2")
     assert s171["s03_create_fim_ticket"]["guard"] == "s01_get_approver.manager_username"
@@ -198,9 +214,18 @@ def test_declared_degrade_branches():
         "approval_group_mail in s01_list_user_groups.group_mails")
     assert "HR" in s172["s03_create_fim_ticket"]["degrade_when_skipped"]["reason"]
     s05 = _steps(_pack(), "wf_ams_sr_05_1")
-    assert {s05["s04b_upsert_shop"]["guard"], s05["s05b_upsert_shop"]["guard"]} == {
-        "s04a_get_shop.name", "not s04a_get_shop.name"}  # update XOR create
-    assert s05["s06_create_warehouses"]["params"]["sub_warehouses"] == [
+    exact = ("s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code")
+    # update XOR create (spec ams-dsms-aegis AD-2/AD-3/AD-14): the row's code EQUALS the shop code, shop_value
+    # is for THIS shop and carries all 20 required Shop-template fields; a partial match (total 1, another
+    # code) or two rows writes nothing; the warehouse needs the same complete, matching shop_value
+    value_ok = " and ".join(["shop_value.code == shop_code", *_SHOP_VALUE_TERMS])
+    assert s05["s04c_update_dsms_shop"]["guard"] == f"{exact} and {value_ok}"
+    assert s05["s05_create_dsms_shop"]["guard"] == f"s04a_find_dsms_shop.total == 0 and {value_ok}"
+    assert s05["s06a_find_dsms_warehouse"]["guard"] == (
+        f"({exact}) or s05_create_dsms_shop.id")
+    assert s05["s06b_create_dsms_warehouse"]["guard"] == (
+        f"s06a_find_dsms_warehouse.total == 0 and (({exact}) or s05_create_dsms_shop.id) and {value_ok}")
+    assert s05["s06b_create_dsms_warehouse"]["params"]["value"]["warehouseSubtype"] == [
         "010", "020", "030", "040", "050", "060", "073", "077", "090"]  # template 4.2.3
 
 
@@ -721,7 +746,7 @@ def vault():
     return TestSessionVault()
 
 
-SERVERS = ["iam", "jira-confluence", "epayment", "uservices", "dsms", "doc-library",
+SERVERS = ["iam", "jira-confluence", "epayment", "uservices", "doc-library",
            "outside", "mrp"]  # the aegis servers carry their own PAT header names (pack)
 
 

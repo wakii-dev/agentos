@@ -47,10 +47,11 @@ with workflow.unsafe.imports_passed_through():
     import simpleeval  # noqa: F401 — pulled through; used transitively by expr_engine
     from .specs import expr_engine as _expr_engine  # noqa: F401 — transitive guard dep
     from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
-                              barrier_skip as _shared_barrier_skip)
+                              barrier_skip as _shared_barrier_skip, skip_record)
     from .specs.run_terminal import (DEGRADE_PATCH, SKIP_REASONS_VAR,  # F-2 writer
                                      skip_reasons_so_far, terminal_run_status)
     from .specs.text_render import resolve_display  # an approval card's text
+    from .approval_assignee import ASSIGNEE_PATCH, with_assignee  # ams-w1 R-9 (pure)
     from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
     from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
@@ -81,7 +82,8 @@ from .tools.mcp_egress_bindings import (  # noqa: E402
     CANDIDATES_KEY, egress_candidates, strip_authored,
 )
 from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
-from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY  # noqa: E402
+from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY, TABLE_CELLS_KEY, TABLE_CELLS_PATCH  # noqa: E402
+from .workflow_table_cells import read_step_table_cells  # noqa: E402
 # Failure text + fetch routing + retry policy (pure; extracted for §6.2, re-exported).
 from .workflow_step_policy import (  # noqa: E402,F401
     _BI_FETCH_ACTIVITIES,
@@ -235,6 +237,9 @@ async def record_governed_approval_step(
         return {"approval_id": None, "auto_skip": True, "auto_approved": False,
                 "required_approvers": 1, "escalated": False}
     payload = dict(payload or {})
+    from .approval_assignee import ASSIGNEE_KEY, assign_or_fail  # ams-w1 R-9
+    assigned = assign_or_fail(store, sid=sid, run_id=run_id, step_id=step_id, role=role,
+                              spec=payload.pop(ASSIGNEE_KEY, None))
     candidates = payload.pop(CANDIDATES_KEY, None)
     # T-13 A2: ``egress_bindings`` is written ONLY from ``bindings_for`` — an authored one
     # (the step's own payload) is dropped, even when this approval binds nothing.
@@ -297,6 +302,7 @@ async def record_governed_approval_step(
                 required_approvers=1,
                 escalated=False,
                 amount=amount,
+                assigned_sub=assigned,
             )
         )
         store.decide_approval(appr_id, status="approved", decided_by=decider, comment=outcome)
@@ -332,6 +338,7 @@ async def record_governed_approval_step(
             required_approvers=eff.required_approvers,
             escalated=eff.escalate,
             amount=amount,
+            assigned_sub=assigned,
         )
     )
     return {
@@ -630,7 +637,9 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     definition: dict[str, Any] = {}
     with store._conn() as c:
         row = store._fetchone(
-            c, "SELECT tenant_id, definition_json, created_by, owner_role "
+            # worker_id: a scheduled run is the worker's run (schedule_identity stamps it,
+            # #1940) — without it in the row the stamp silently had nothing to write.
+            c, "SELECT tenant_id, definition_json, created_by, owner_role, worker_id "
                "FROM workflows WHERE id=%s", (workflow_def_id,)
         )
     # D1b+D2: the workflow is GONE (deleted / never persisted) — an ORPHAN schedule fired this. Falling through to store.create_run below would
@@ -694,7 +703,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     from services.runtime.recording_params import ParamInvalid
     from services.runtime.run_param_check import (
         PARAM_CLOCK_KEY, ScheduleZoneError, check_run_params, param_clock,
-        recording_steps_loader, schedule_now)
+        recording_steps_loader, schedule_now, typed_run_inputs)
     try:  # the SCHEDULE's zone (R-5 check too); a bad stored zone is never guessed
         now_local = schedule_now(store, workflow_def_id, tenant_id)
     except ScheduleZoneError as exc:
@@ -713,6 +722,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     # MAP-1: freeze THIS firing's clock — every device job resolves relative params on it
     run_inputs[PARAM_CLOCK_KEY] = param_clock(now_local)
     try:  # R-5: the same typed-param check as POST /runs, before the run row exists
+        run_inputs = typed_run_inputs(definition, run_inputs)
         check_run_params(definition, run_inputs, recording_steps_loader(store, tenant_id),
                          now=now_local, tz=now_local.tzinfo.key)
     except ParamInvalid as exc:
@@ -1213,11 +1223,14 @@ class RunWorkflow(FrontierSchedulerMixin):
                 ctl = await self._execute_step(dep, vars_, outputs, **kw)
                 if ctl not in (None, "continue"):
                     return appr_id, decision, ctl
+            await read_step_table_cells(step, vars_)  # #1886: a re-run step has a new table
             problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
             if problem is None:
                 break
             payload = strip_authored(resolve_display(step.get("payload", {}), vars_, _resolve))
             payload[PROBLEM_KEY] = problem
+            if workflow.patched(ASSIGNEE_PATCH):  # the re-opened card keeps its one decider
+                payload = with_assignee(payload, step, vars_, _resolve)
             if workflow.patched("external-egress-bindings-v1"):  # same as the first card
                 payload[CANDIDATES_KEY] = egress_candidates(steps, step["id"], vars_, _resolve)
             # amount None: a re-opened card is never policy-auto-approved (quorum applies).
@@ -1330,6 +1343,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                              governance reject); the caller returns ``outputs``
                              immediately WITHOUT a second ``set_run_status``.
         """
+        await read_step_table_cells(step, vars_)  # #1886: no-op unless it reads a spilled table
         # #1831: a step that reads ${_skip_reasons} sees the degrade reasons known so far
         # (pure, no command emitted — replay-safe); every other step is untouched.
         if SKIP_REASONS_VAR in json.dumps(step, default=str, ensure_ascii=False):
@@ -1361,6 +1375,8 @@ class RunWorkflow(FrontierSchedulerMixin):
                 # T-13 A2: the authored payload never carries platform-only keys (pure dict
                 # op — the command sequence is unchanged, so no new patch id is needed).
                 payload = strip_authored(payload)
+                if workflow.patched(ASSIGNEE_PATCH):  # ams-w1 R-9: approver_from → one decider
+                    payload = with_assignee(payload, step, vars_, _resolve)
                 if workflow.patched("external-egress-bindings-v1"):  # mcp-external-gateway R-6
                     payload = {**payload, CANDIDATES_KEY: egress_candidates(
                         getattr(self, "_def_steps", []), step_id, vars_, _resolve)}
@@ -1548,7 +1564,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             # Guard check (mirrors the generic branch + the dev executor).
             guard_expr = step.get("guard")
             if guard_expr and not guard(guard_expr, vars_):
-                vars_[step_id] = {"skipped": True, "guard": guard_expr}
+                vars_[step_id] = skip_record(guard_expr, vars_, workflow.patched)  # R-1
                 outputs[step_id] = vars_[step_id]
                 return "continue"
 
@@ -1620,7 +1636,8 @@ class RunWorkflow(FrontierSchedulerMixin):
             return "continue"
         elif step_type == "handoff":  # ADR-0093 / T-6: detached child run, triggers.workflows
             if step.get("guard") and not guard(step["guard"], vars_):
-                vars_[step_id] = outputs[step_id] = {"skipped": True, "guard": step["guard"]}
+                vars_[step_id] = outputs[step_id] = skip_record(step["guard"], vars_,
+                                                                workflow.patched)
                 return "continue"
             hand = _resolve(step.get("inputs", {}), vars_, fail_loud=fail_loud_refs)
             vars_[step_id] = outputs[step_id] = await _run_handoff_step(step, hand, run_id=run_id)
@@ -1782,7 +1799,7 @@ class RunWorkflow(FrontierSchedulerMixin):
             # Guard check
             guard_expr = step.get("guard")
             if guard_expr and not guard(guard_expr, vars_):
-                vars_[step_id] = {"skipped": True, "guard": guard_expr}
+                vars_[step_id] = skip_record(guard_expr, vars_, workflow.patched)  # R-1
                 outputs[step_id] = vars_[step_id]
                 return "continue"
 
@@ -1914,6 +1931,10 @@ class RunWorkflow(FrontierSchedulerMixin):
             # once per run; an in-flight older run replays the legacy ``None``).
             if not workflow.patched(LIST_INDEX_PATCH):
                 vars_[NO_LIST_INDEX_KEY] = True
+            # #1886: a path into a spilled table is read by an activity before its step
+            # (once per run; an in-flight older run keeps its recorded commands).
+            if workflow.patched(TABLE_CELLS_PATCH):
+                vars_[TABLE_CELLS_KEY] = {}
 
             # MR-M / P3-3 (fail-loud on a missing required ref). Decided ONCE per run
             # (deterministic) and gated by workflow.patched so an in-flight workflow

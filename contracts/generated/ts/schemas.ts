@@ -149,6 +149,8 @@ export type ChatCard =
       decided_by: string | null;
       decided_at: string | null;
       comment: string | null;
+      can_decide?: boolean;
+      blocked_reason?: string | null;
     }
   | {
       card: "held";
@@ -3678,6 +3680,10 @@ export interface WorkerPackTriggerSchedule {
    * 5-field cron, evaluated in `time_zone` (default: the tenant's).
    */
   cron: string;
+  /**
+   * Optional 5-field cron used INSTEAD of `cron` only in a test environment (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES set), e.g. `* /5 * * * *`; prod/dev ignore it (triggers.arming.effective_cron).
+   */
+  test_cron?: string;
   /**
    * IANA zone, e.g. Asia/Ho_Chi_Minh.
    */

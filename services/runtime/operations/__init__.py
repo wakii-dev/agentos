@@ -37,6 +37,7 @@ from . import (  # noqa: E402,F401
     interval_continuity,
     comment_staleness,
     actor_readiness,
+    path_template_lookup,
 )
 from .fetch import FetchNotAvailable  # noqa: E402
 from .llm_generate import CostBudgetExceeded  # noqa: E402

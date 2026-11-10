@@ -27,7 +27,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select"]
+          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select", "sort"]
         }
       },
       "allOf": [
@@ -89,6 +89,30 @@
                   ]
                 }
               }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "sort" } } },
+          "then": {
+            "description": "Stable multi-key row sort (operations/_sort_rows.py): ties keep input order, empty cells last. group_first_seen keeps the groups of that column in first-seen order and sorts inside each group. Absent column / mixed-type column fail closed at run time.",
+            "required": ["by"],
+            "properties": {
+              "by": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["field"],
+                  "properties": {
+                    "field": { "$ref": "#/$defs/fieldName" },
+                    "order": { "enum": ["asc", "desc"] }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "group_first_seen": { "$ref": "#/$defs/fieldName" },
+              "nulls": { "const": "last" }
             }
           }
         },
@@ -228,7 +252,22 @@
         "key_normalize": {
           "type": "array",
           "items": { "type": "string", "enum": ["trim", "upper", "lower", "strip_leading_zeros", "digits_only"] }
-        }
+        },
+        "time_fields": {
+          "type": "object",
+          "required": ["left", "right"],
+          "properties": {
+            "left": { "$ref": "#/$defs/fieldName" },
+            "right": { "$ref": "#/$defs/fieldName" }
+          },
+          "additionalProperties": false,
+          "description": "Time-window match: the ISO-8601 time column on each side (no offset ⇒ UTC). With time_window_seconds, rows pair on key AND |left.time − right.time| ≤ window, one-to-one, nearest first; matched rows carry _time_delta_seconds."
+        },
+        "time_window_seconds": { "type": "number", "minimum": 0 }
+      },
+      "dependentRequired": {
+        "time_fields": ["time_window_seconds"],
+        "time_window_seconds": ["time_fields"]
       },
       "additionalProperties": false
     },
@@ -390,7 +429,7 @@
         { "required": ["deliverables"] }
       ],
       "properties": {
-        "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+        "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
         "language": { "type": "string", "enum": ["vi", "en"], "default": "vi" },
         "deliverables": {
           "type": "array", "minItems": 1,
@@ -398,8 +437,11 @@
             "type": "object", "required": ["channel", "format"],
             "properties": {
               "channel": { "type": "string", "enum": ["inline", "download"] },
-              "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+              "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
               "filename": { "type": "string" },
+              "split_by": { "type": "string", "minLength": 1, "description": "download only: one file per distinct value of this table column, in first-seen order (`operations/report.py`, cap REPORT_SPLIT_MAX_FILES = 500). `filename` must hold a `{column}` placeholder, filled per group with the value reduced to a safe base name." },
+              "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table." },
+              "source_note": { "type": "string", "minLength": 1, "description": "png only: one line under the heading saying where the data comes from." },
               "template": {
                 "type": "object",
                 "description": "xlsx download written into a COPY of an input workbook. `mode` = `fill` (default; spec excel-multi-sheet-selection R-9: replace the data block of `sheet`) or `update_by_key` (spec cowork-sheet-row-enrich H7: update the cells of the rows named by `key` — `report_delivery/template_update.update_cells_by_key`; `sheet` optional, the first sheet otherwise) or `marker` (spec hr-12-bhxh-decrease-resigned R-6: write at the template's ONE `{{field}}` row — `report_delivery/template_marker.fill_marker_template`; `sheet` required). `key`/`set` are required for `update_by_key` and refused for `fill`.",
@@ -458,7 +500,7 @@
                 "if": { "properties": { "mode": { "const": "update_by_key" } }, "required": ["mode"] },
                 "then": { "required": ["input", "key", "set"] },
                 "else": {
-                  "required": ["input", "sheet"],
+                  "required": ["input"],
                   "not": { "anyOf": [{ "required": ["key"] }, { "required": ["set"] }, { "required": ["stamp"] }, { "required": ["note"] }] }
                 },
                 "additionalProperties": false
@@ -480,6 +522,7 @@
               "from": { "$ref": "#/$defs/fieldName" },
               "value": { "type": ["string", "number", "boolean"] },
               "row_number": { "type": "integer" },
+              "number": { "type": "boolean", "description": "The column is a quantity: a png deliverable marks its thousands. Undeclared numbers keep their plain digits (they may be codes)." },
               "map": {
                 "type": "object",
                 "minProperties": 1,
@@ -525,6 +568,8 @@
         "tool": { "$ref": "#/$defs/mcpToolName", "description": "`mcp` source: the read tool on that server." },
         "arguments": { "type": "object", "description": "`mcp` source: tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
         "idempotency": { "$ref": "#/$defs/mcpIdempotency" },
+        "on_tool_error": { "type": "string", "enum": ["degrade"], "description": "`mcp` source: a failure of this read ends the step with `tool_error` instead of failing the run; the call stays audited as failed (`tools/mcp_soft_read`; spec ams-log-trace-worker)." },
+        "redact_items": { "type": "object", "required": ["field", "keys"], "additionalProperties": false, "properties": { "field": { "type": "string", "minLength": 1 }, "keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }, "description": "`mcp` source: item fields of the answer's array `field` masked by the platform redactor AT THE HUB, before the audit and the step output (`tools/mcp_redact_items`; spec ams-log-trace-worker)." },
         "keep_items": {
           "type": "object",
           "required": ["field", "where"],
@@ -674,9 +719,24 @@
       "properties": {
         "now": { "type": "string", "description": "ISO 8601 có offset; bỏ trống ⇒ clock_of(run)." },
         "stale_hours": { "type": "number", "minimum": 0, "default": 24 },
+        "test_stale_hours": { "type": "number", "minimum": 0, "description": "Ngưỡng thay cho stale_hours CHỈ ở môi trường test (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES có giá trị); prod/dev bỏ qua." },
         "max_len": { "type": "integer", "minimum": 0, "default": 100 },
         "bot_username": { "type": "string", "description": "Tác giả comment của chính workflow — bỏ qua khi chọn comment cuối (OQ-7b)." },
         "ack_keywords": { "type": "array", "items": { "type": "string" }, "description": "Bộ từ cảm ơn/xác nhận; comment ≤max_len khớp thì bỏ qua (so khớp bỏ dấu)." }
+      },
+      "additionalProperties": false
+    },
+    "params_path_template_lookup": {
+      "type": "object",
+      "description": "ams-log-trace-worker T-2b: mỗi dòng → dòng bảng mẫu khớp (method, mẫu path có biến {name}); mẫu cụ thể nhất thắng, hoà ⇒ ambiguous (operations/path_template_lookup.py).",
+      "required": ["left_method", "left_path", "right_method", "right_template"],
+      "properties": {
+        "left_method": { "$ref": "#/$defs/fieldName" },
+        "left_path": { "$ref": "#/$defs/fieldName" },
+        "right_method": { "$ref": "#/$defs/fieldName" },
+        "right_template": { "$ref": "#/$defs/fieldName" },
+        "strip_query": { "type": "boolean", "default": true },
+        "ignore_case": { "type": "boolean", "default": false }
       },
       "additionalProperties": false
     },
@@ -717,7 +777,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "path_template_lookup"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -761,7 +821,8 @@
         { "if": { "properties": { "kind": { "const": "workflow_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_workflow_call" } } } },
         { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
         { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } },
-        { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } }
+        { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
+        { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } }
       ],
       "additionalProperties": false
     }

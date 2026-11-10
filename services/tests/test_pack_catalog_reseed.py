@@ -25,6 +25,7 @@ from services.runtime.workforce_seed.pack_tools import (
     RESEED_EVENT, SOURCE_CATALOG, SOURCE_RESEED, contract_tools, reseeded, seed_schema_hash,
     tool_index,
 )
+from services.runtime.tools.mcp_contract_keys import refreshed_contract_schema
 from services.tests._golden_fake_engine import PACKS, compiled_definition, install_libraries
 
 PACK_ID = "ams-w2-order-payment-investigation"
@@ -33,7 +34,7 @@ SERVER, TOOL = "ict-order-read", "getOrderByOrderCode"
 TENANT = "fptshop"
 LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
              "library-outbound-fsell", "library-jira-confluence", "library-rules",
-             "library-table", "library-reconcile", "library-workflow")
+             "library-table", "library-reconcile", "library-workflow", "library-report")
 _SCHEMA_IN = {"type": "object", "properties": {"code": {"type": "string"}}}
 _SCHEMA_OUT = {"type": "object", "properties": {"id": {"type": "string"}}}
 _WIDER_OUT = {"type": "object", "properties": {"id": {"type": "string"},
@@ -80,6 +81,37 @@ def test_a_listed_seed_row_takes_only_the_output_schema():
     assert out["_reseed"]["fields"] == ["output_schema"]
     assert "description" not in out and "input_schema" not in out
     assert out["_reseed"]["new_hash"] == seed_schema_hash({"type": "object"}, _WIDER_OUT)
+
+
+def test_a_listed_seed_row_follows_the_bound_the_contract_widened():
+    """#1899: AgentOS owns the value bounds of a seeded tool (T-2c). A contract moving size to
+    1..500 must reach a row a live tools/list already listed (the schema the server answers has
+    no bound), or every call is refused before dialling. The server's shape stays; a following
+    refresh keeps the new bound. Red when a listed row keeps the stored bound."""
+    stored = {"type": "object", "properties": {
+        "size": {"type": "integer", "minimum": 1, "maximum": 100, "description": "live"},
+        "extra": {"type": "string"}}}
+    declared = {"type": "object", "properties": {
+        "size": {"type": "integer", "minimum": 1, "maximum": 500},
+        "gone": {"type": "string", "pattern": "^a$"}}}
+    out = reseeded(_row(listed=True, description="live", input_schema=stored,
+                        output_schema=_WIDER_OUT), _contract(input_schema=declared))
+    assert out["_reseed"]["fields"] == ["input_schema"]
+    props = out["input_schema"]["properties"]
+    assert props["size"] == {"type": "integer", "minimum": 1, "maximum": 500,
+                             "description": "live"}
+    assert set(props) == {"size", "extra"} and "description" not in out
+    upstream = {"server_key": "s", "tool_name": "t", "input_schema": {
+        "type": "object", "properties": {"size": {"type": "integer"}}}}
+    again = refreshed_contract_schema({"input_schema": out["input_schema"], "source": "seed"},
+                                      upstream)
+    assert again["properties"]["size"]["maximum"] == 500
+
+
+def test_a_listed_seed_row_with_the_same_bound_is_not_rewritten():
+    stored = {"type": "object", "properties": {"size": {"type": "integer", "maximum": 500}}}
+    assert reseeded(_row(listed=True, description="live", input_schema=stored,
+                         output_schema=_WIDER_OUT), _contract(input_schema=stored)) is None
 
 
 @pytest.mark.parametrize("row,contract", [

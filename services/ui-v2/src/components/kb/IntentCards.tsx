@@ -8,7 +8,8 @@
  * - `confirm`    → "Đồng ý"/"Thôi" ⇒ `onConfirm`: hook gọi `POST /kb/chat/confirm` với
  *                  `follow: true` và theo dõi lượt chạy NGAY trong hội thoại (R-8/R-12).
  * - `run_status` → trạng thái + link `/runs/:id`.
- * - `approval`   → phiếu duyệt lượt chạy đang chờ (tin về lượt chạy, R-8).
+ * - `approval`   → phiếu duyệt lượt chạy đang chờ (tin về lượt chạy, R-8); người có quyền
+ *   mở hộp quyết định ngay trong chat (`ChatApprovalCard`, spec chat-inline-approval).
  * - `next_steps` → link trong Portal (mở phiên Dạy việc, danh sách lượt chạy…), và chip
  *                  `recheck:<run_id>` "Em đăng nhập rồi, kiểm lại" ⇒ `onRecheck` (R-8).
  * - `clarify`    → các lựa chọn; bấm ⇒ hỏi lại đúng câu đó kèm `intent_label`.
@@ -30,7 +31,8 @@ import type {
 import { Badge, Button } from "@/components/ui";
 import { IntentFormCard } from "@/components/kb/IntentFormCard";
 import { IntentConnectionGuide, isConnectionsLink } from "@/components/kb/IntentConnectionGuide";
-import { ApprovalView, RecheckChips, isRecheckChip } from "@/components/kb/IntentRunCards";
+import { RecheckChips, isRecheckChip } from "@/components/kb/IntentRunCards";
+import { ChatApprovalCard } from "@/components/kb/ChatApprovalCard";
 import { ChatRunResults } from "@/components/runs/ChatRunResults";
 
 export interface IntentCardsProps {
@@ -43,6 +45,8 @@ export interface IntentCardsProps {
   onConfirm?: (card: KbConfirmCard, decision: "approve" | "cancel") => void;
   /** Chip "Em đăng nhập rồi, kiểm lại" (`recheck:<run_id>`) — vắng ⇒ không vẽ chip. */
   onRecheck?: (option: KbNextStepOption) => void;
+  /** Phiếu trên thẻ vừa đổi (đã quyết hoặc bị từ chối ghi) — vắng ⇒ thẻ duyệt chỉ đọc. */
+  onApprovalDecided?: () => void | Promise<void>;
   disabled?: boolean;
 }
 
@@ -170,7 +174,7 @@ function ClarifyView({ card, onPick, disabled }: {
 }
 
 export function IntentCards({
-  cards, onPickIntent, onSubmitForm, onConfirm, onRecheck, disabled,
+  cards, onPickIntent, onSubmitForm, onConfirm, onRecheck, onApprovalDecided, disabled,
 }: IntentCardsProps) {
   if (!cards?.length) return null;
   return (
@@ -183,7 +187,10 @@ export function IntentCards({
           case "run_status":
             return <RunStatusView key={key} card={card} />;
           case "approval":
-            return <ApprovalView key={key} card={card} />;
+            return (
+              <ChatApprovalCard key={key} card={card} onDecided={onApprovalDecided}
+                disabled={disabled} />
+            );
           case "next_steps":
             return (
               <NextStepsView key={key} card={card} onRecheck={onRecheck} disabled={disabled} />

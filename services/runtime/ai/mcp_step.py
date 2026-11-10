@@ -8,8 +8,10 @@ policy intersection, idempotency ledger, redaction and audit stay exactly as the
 The two sides (ADR-0073, op-family stays 1:1)
 ---------------------------------------------
 * read  — a ``fetch`` skill whose op is ``{"kind": "fetch", "params": {"source": "mcp",
-  "server", "tool", "arguments"?, "idempotency"?, "keep_items"?}}`` (OQ-6: L0;
-  ``keep_items`` = the answer items the read may keep, ``tools/mcp_keep_items``);
+  "server", "tool", "arguments"?, "idempotency"?, "keep_items"?, "on_tool_error"?}}``
+  (OQ-6: L0; ``keep_items`` = the answer items the read may keep, ``tools/mcp_keep_items``;
+  ``on_tool_error`` = a failure degrades, ``tools/mcp_soft_read``; ``redact_items`` = item
+  fields masked at the hub, ``tools/mcp_redact_items``);
 * write — an ``action`` skill whose op is ``{"kind": "tool_call", "params": {"server",
   "tool", "arguments"?}}`` (effective level ``max(tool, L3)``, approval required —
   ``tools/mcp_gate`` proves it on every activate path).
@@ -48,6 +50,10 @@ from ..skill_types import skill_type_for_op
 from ..tools.mcp_gate import MCP_ACTIVITY, MCP_OP_EFFECTS, MCP_ORIGIN_KEY
 from ..tools.mcp_keep_items import KEEP_ITEMS_KEY
 from ..tools.mcp_keep_items import problems as keep_items_problems
+from ..tools.mcp_redact_items import REDACT_ITEMS_KEY
+from ..tools.mcp_redact_items import problems as redact_items_problems
+from ..tools.mcp_soft_read import ON_ERROR_KEY
+from ..tools.mcp_soft_read import problem as on_error_problem
 
 #: Default ledger class per side: a read is ledgered per call, a write de-duplicated
 #: per (run, step) — the ``mcp_server_tools`` CHECK forbids a write without it.
@@ -61,7 +67,9 @@ _RUNTIME_REF = re.compile(r"\{\{\s*runtime\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 #: must never become values a run form — i.e. a user — can supply.
 _MCP_INPUT_KEYS = ("step_id", "server", "tool", "idempotency", "arguments", "run_id",
                    "tenant_id", "_tenant_id", "worker_id", "principal_token",
-                   "delegation_level", "usage_id", "keep_items", "_item_actor_sub")
+                   "delegation_level", "usage_id", "keep_items", "_item_actor_sub", "_item_actor_fallback",
+                   ON_ERROR_KEY,
+                   REDACT_ITEMS_KEY)
 
 
 class McpStepError(ValueError):
@@ -140,6 +148,32 @@ def _keep_items(params: dict, effects: str, where: str) -> dict | None:
     return keep
 
 
+def _on_error(params: dict, effects: str, where: str) -> str | None:
+    """The read op's declared ``on_tool_error`` (``tools/mcp_soft_read``), checked at build."""
+    value = params.get(ON_ERROR_KEY)
+    if value is None:
+        return None
+    if effects != "read":
+        raise McpStepError(f"{where}: {ON_ERROR_KEY} applies to a READ tool op only")
+    issue = on_error_problem(value)
+    if issue:
+        raise McpStepError(f"{where}: {issue}")
+    return value
+
+
+def _redact_items(params: dict, effects: str, where: str) -> dict | None:
+    """The read op's declared ``redact_items`` (``tools/mcp_redact_items``), checked at build."""
+    declared = params.get(REDACT_ITEMS_KEY)
+    if declared is None:
+        return None
+    if effects != "read":
+        raise McpStepError(f"{where}: {REDACT_ITEMS_KEY} applies to a READ tool op only")
+    issues = redact_items_problems(declared)
+    if issues:
+        raise McpStepError(f"{where}: " + "; ".join(issues))
+    return declared
+
+
 def compile_mcp_step(step: dict) -> dict:
     """The ``mcp_call`` step for an ``ai_generated`` step whose skill runs an MCP op;
     any other step is returned unchanged (same object)."""
@@ -172,6 +206,8 @@ def compile_mcp_step(step: dict) -> dict:
     if effects == "write" and idempotency != "run_step":
         raise McpStepError(f"{where}: a write tool call must use idempotency 'run_step'")
     keep = _keep_items(params, effects, where)
+    on_error = _on_error(params, effects, where)
+    redact = _redact_items(params, effects, where)
     compiled = {k: v for k, v in step.items() if k not in ("type", "config", "inputs")}
     compiled.update({
         "type": "activity",
@@ -189,6 +225,10 @@ def compile_mcp_step(step: dict) -> dict:
             # Items of the answer the read keeps (data minimisation, applied AT THE HUB
             # before the ledger/audit/step output — tools/mcp_keep_items).
             **({KEEP_ITEMS_KEY: keep} if keep is not None else {}),
+            # A failure of this read degrades instead of failing the run (tools/mcp_soft_read).
+            **({ON_ERROR_KEY: on_error} if on_error is not None else {}),
+            # Free-text item fields masked AT THE HUB (tools/mcp_redact_items).
+            **({REDACT_ITEMS_KEY: redact} if redact is not None else {}),
         },
         "outputs": [str(o["name"]) for o in (spec.get("outputs") or [])
                     if isinstance(o, dict) and o.get("name")],

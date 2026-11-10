@@ -29,7 +29,7 @@ router = APIRouter(tags=["runs"])
 
 @router.get("/runs/{run_id}/summary")
 async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)) -> dict[str, Any]:
-    from services.runtime import run_result_tables, run_summary
+    from services.runtime import run_result_tables, run_step_notes, run_summary
 
     from .routes_runs import _get_store
     from .routes_runs_views import _run_visible_to
@@ -54,4 +54,9 @@ async def get_run_summary(run_id: str, p: Principal = Depends(current_principal)
                                       store=store)
     if results is not None:
         summary["results"] = results
+    # Step notes (spec hr-16 AD-13, #1931): what the steps said they skipped / could not do
+    # (`outputs._warnings`), read at request time like `results` — an empty result is never silent.
+    notes = run_step_notes.collect_notes(store.list_steps(run_id))
+    if notes:
+        summary["notes"] = notes
     return summary

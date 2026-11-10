@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.11.0",
+  "pack_version": "1.17.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -15,7 +15,11 @@
     "1.8.0 (spec hr-12-bhxh-decrease-resigned R-17, T-14): column_derive@1.1.0 — 1.0.x + the OPTIONAL table input `replacements` (a reference table of phrase pairs, bound by the usage, e.g. ${table.<name>}) and the derivation {op: replace_by_table, as, column, table: \"replacements\", from, to}: rewrite the phrases of a text column from the table (longest first, one pass, whole phrase, already-target text kept; operations/_replace_by_table.py) — the pairs are DATA the business owner edits, never code. Hand-authored packs only: 1.1.0 declares NO library key, so the template generator (and the H2 follow-up) keep resolving column_derive to 1.0.x and every generated pack stays byte-identical; 1.0.0 / 1.0.1 unchanged (immutable). Contract case: packs/trials/library-table.json.",
     "1.9.0 (spec hr-12-bhxh-decrease-resigned R-20, T-19): uploaded_table_intake@1.1.0 — 1.0.0 + OPTIONAL usage params `sheet` (the exact workbook sheet THIS step reads: the upload bridge specs/upload_data.py reads it from the ingest op, so one definition reads any sheet of a multi-sheet file), `required_columns` (missing ⇒ stop naming sheet + columns), `text_columns` (Excel number 57013 ⇒ \"57013\", text \"00791\" kept) and `unique_key` (duplicate ⇒ stop naming the value) — merge op checks, operations/_intake_checks.py. The file may be the saved version of a workflow input declared \"stored\": true (R-20, report_delivery/template_store.choose_for_run). Hand-authored packs only: 1.1.0 declares NO library key, so the template generator keeps resolving form_upload:file to 1.0.0 (unchanged, immutable) and every generated pack stays byte-identical. Contract case: packs/trials/library-table.json.",
     "1.10.0 (spec ams-w1-03-stale-comment-remind, issue #1751): comment_staleness — từ bảng ticket (cột comments, assignee, monitor, reporter) giữ ticket mà comment hợp lệ cuối đã quá stale_hours và gắn branch (1..4) + mention_usernames. Op kind riêng comment_staleness (operations/comment_staleness.py): tất định, lọc comment ack ngắn (≤max_len + bộ từ ack, bỏ dấu) + bỏ comment bot, now lấy từ clock đóng băng của run. Hand-authored packs only (WF-W1-03); định nghĩa khai NO library key nên generator không tự dùng. Contract case: packs/trials/library-table.json.",
-    "1.11.0 (spec ams-inc-08-1-aegis T-11, AD-16): table_totals — \"Tổng của bảng\": ONE aggregate op with group_by [] (the whole table → exactly one row), the totals the usage declares ({field, func, as}; func sum | count | mean | min | max | nunique | first | last). sum / count skip an empty cell: a null is never read as a value — a usage summing a nullable column also counts its rows of unknown value (first usage: spec ams-inc-08-1-aegis). Deterministic, no model. Contract case: packs/trials/library-table.json."
+    "1.11.0 (spec ams-inc-08-1-aegis T-11, AD-16): table_totals — \"Tổng của bảng\": ONE aggregate op with group_by [] (the whole table → exactly one row), the totals the usage declares ({field, func, as}; func sum | count | mean | min | max | nunique | first | last). sum / count skip an empty cell: a null is never read as a value — a usage summing a nullable column also counts its rows of unknown value (first usage: spec ams-inc-08-1-aegis). Deterministic, no model. Contract case: packs/trials/library-table.json.",
+    "1.13.0 (spec ams-log-trace-worker T-2b): path_template_lookup — map each row (method, path) to the catalog row whose path TEMPLATE matches ({name} = one segment, literal case-sensitive, method case-insensitive, * = any method, query + trailing slash ignored); most literal segments wins, a tie ⇒ _join_status ambiguous, no match ⇒ left_only; variables in _path_vars. Own op kind path_template_lookup (operations/path_template_lookup.py), deterministic, no model. Contract case: packs/trials/library-table.json.",
+    "1.14.0 (#1851, spec ams-log-trace-worker R-14): prior_run_table — the result table an EARLIER succeeded run of the SAME workflow saved for the SAME anchor (same tenant), read back through the live capability prior_run_table (activities/prior_run_table.py: only a declared result step, never raw tool output; none ⇒ empty table). No library_key: the Teach generator never picks it on its own; a workflow references it by skill_ref. Contract case: packs/trials/library-table.json (fetch_data snapshot).",
+    "1.15.0 (#1899, spec ams-log-trace-worker): path_template_lookup@1.1.0 — 1.0.0 + the OPTIONAL const ignore_case (default false): literals of a template match case-insensitively, for a service whose router is case-insensitive; two templates differing only in case tie ⇒ ambiguous, never a silent pick. Hand-authored packs only: 1.1.0 declares NO library key, so the generator keeps resolving to 1.0.0; 1.0.0 unchanged (immutable). Contract case: packs/trials/library-table.json.",
+    "1.17.0 (spec hr-16-work-assignment-decision T-7): table_group_summary@1.0.0 — \"Tổng hợp theo nhóm\": ONE aggregate op, group_by + aggregations are the usage's (func sum | count | mean | min | max | nunique | first | last; first / last skip an empty cell). One row per group, groups sorted by key. Same op as table_totals with a non-empty group_by; deterministic, no model, no library key (the generator never picks it). Contract case: packs/trials/library-table.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1158,7 +1162,7 @@
     },
     {
       "skill_id": "comment_staleness",
-      "version": "1.0.1",
+      "version": "1.1.0",
       "status": "published",
       "credential": "none",
       "delegation_level": "L0",
@@ -1198,13 +1202,36 @@
             "description": "Lọc comment ack ngắn + comment bot, chọn comment hợp lệ cuối, giữ ticket quá hạn, gắn branch + mention_usernames.",
             "params": {
               "stale_hours": 24,
+              "test_stale_hours": 0.0833,
               "max_len": 100,
               "bot_username": "${bot_username}",
               "ack_keywords": [
-                "cảm ơn", "cám ơn", "cam on", "thanks", "thank you", "tks", "thank",
-                "đã rõ", "da ro", "rõ rồi", "noted", "ok", "oke", "okie", "okay",
-                "đã nhận", "da nhan", "received", "đã hiểu", "da hieu",
-                "đã xác nhận", "da xac nhan", "confirm", "ack", "vâng", "vang"
+                "cảm ơn",
+                "cám ơn",
+                "cam on",
+                "thanks",
+                "thank you",
+                "tks",
+                "thank",
+                "đã rõ",
+                "da ro",
+                "rõ rồi",
+                "noted",
+                "ok",
+                "oke",
+                "okie",
+                "okay",
+                "đã nhận",
+                "da nhan",
+                "received",
+                "đã hiểu",
+                "da hieu",
+                "đã xác nhận",
+                "da xac nhan",
+                "confirm",
+                "ack",
+                "vâng",
+                "vang"
               ]
             }
           }
@@ -1285,6 +1312,507 @@
         "provenance": {
           "library_key": "transform:tổng của bảng"
         }
+      }
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "left_method",
+          "description": "Cột method của bảng dòng",
+          "required": true
+        },
+        {
+          "name": "left_path",
+          "description": "Cột path của bảng dòng",
+          "required": true
+        },
+        {
+          "name": "right_method",
+          "description": "Cột method của bảng mẫu (* = mọi method)",
+          "required": true
+        },
+        {
+          "name": "right_template",
+          "description": "Cột mẫu path của bảng mẫu, biến viết {tên}",
+          "required": true
+        },
+        {
+          "name": "strip_query",
+          "description": "Bỏ phần ?… của path trước khi khớp (mặc định có)",
+          "required": false,
+          "default": true
+        }
+      ],
+      "spec": {
+        "skill_id": "path_template_lookup",
+        "name": "Tra bảng mẫu theo method + mẫu path",
+        "skill_type": "transform",
+        "mission": "Gắn dòng bảng mẫu (danh mục API) vào từng dòng theo method + path khớp mẫu có biến (vd GET /a/v1/item/{code} khớp GET /a/v1/item/123?x=1) và tách giá trị biến; mẫu cụ thể nhất thắng, hai mẫu ngang nhau thì đánh dấu ambiguous, dòng không khớp đánh dấu left_only — không bỏ dòng, không đoán, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dòng có cột method + path"
+          },
+          {
+            "name": "catalog",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng mẫu: cột method + mẫu path"
+          },
+          {
+            "name": "left_method",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột method của bảng dòng"
+          },
+          {
+            "name": "left_path",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột path của bảng dòng"
+          },
+          {
+            "name": "right_method",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột method của bảng mẫu (* = mọi method)"
+          },
+          {
+            "name": "right_template",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột mẫu path của bảng mẫu, biến viết {tên}"
+          },
+          {
+            "name": "strip_query",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Bỏ phần ?… của path",
+            "default": true
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_mapped",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "match_template",
+            "kind": "path_template_lookup",
+            "input_ref": [
+              "rows",
+              "catalog"
+            ],
+            "description": "Nối trái theo mẫu path; _join_status = both | left_only | ambiguous; _path_vars = giá trị biến của mẫu.",
+            "params": {
+              "left_method": "${left_method}",
+              "left_path": "${left_path}",
+              "right_method": "${right_method}",
+              "right_template": "${right_template}",
+              "strip_query": "${strip_query}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào; dòng không khớp có _join_status = left_only, dòng khớp hai mẫu ngang nhau có _join_status = ambiguous."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "mapping:tra theo mẫu path"
+        }
+      }
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "left_method",
+          "description": "Cột method của bảng dòng",
+          "required": true
+        },
+        {
+          "name": "left_path",
+          "description": "Cột path của bảng dòng",
+          "required": true
+        },
+        {
+          "name": "right_method",
+          "description": "Cột method của bảng mẫu (* = mọi method)",
+          "required": true
+        },
+        {
+          "name": "right_template",
+          "description": "Cột mẫu path của bảng mẫu, biến viết {tên}",
+          "required": true
+        },
+        {
+          "name": "strip_query",
+          "description": "Bỏ phần ?… của path trước khi khớp (mặc định có)",
+          "required": false,
+          "default": true
+        },
+        {
+          "name": "ignore_case",
+          "description": "Khớp phần chữ của mẫu path không phân biệt hoa thường (service có router không phân biệt)",
+          "required": false,
+          "default": false
+        }
+      ],
+      "spec": {
+        "skill_id": "path_template_lookup",
+        "name": "Tra bảng mẫu theo method + mẫu path",
+        "skill_type": "transform",
+        "mission": "Gắn dòng bảng mẫu (danh mục API) vào từng dòng theo method + path khớp mẫu có biến (vd GET /a/v1/item/{code} khớp GET /a/v1/item/123?x=1) và tách giá trị biến; mẫu cụ thể nhất thắng, hai mẫu ngang nhau thì đánh dấu ambiguous, dòng không khớp đánh dấu left_only — không bỏ dòng, không đoán, không dùng mô hình.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng dòng có cột method + path"
+          },
+          {
+            "name": "catalog",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng mẫu: cột method + mẫu path"
+          },
+          {
+            "name": "left_method",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột method của bảng dòng"
+          },
+          {
+            "name": "left_path",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột path của bảng dòng"
+          },
+          {
+            "name": "right_method",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột method của bảng mẫu (* = mọi method)"
+          },
+          {
+            "name": "right_template",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột mẫu path của bảng mẫu, biến viết {tên}"
+          },
+          {
+            "name": "strip_query",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Bỏ phần ?… của path",
+            "default": true
+          },
+          {
+            "name": "ignore_case",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Khớp phần chữ của mẫu path không phân biệt hoa thường",
+            "default": false
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_mapped",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "match_template",
+            "kind": "path_template_lookup",
+            "input_ref": [
+              "rows",
+              "catalog"
+            ],
+            "description": "Nối trái theo mẫu path; _join_status = both | left_only | ambiguous; _path_vars = giá trị biến của mẫu.",
+            "params": {
+              "left_method": "${left_method}",
+              "left_path": "${left_path}",
+              "right_method": "${right_method}",
+              "right_template": "${right_template}",
+              "strip_query": "${strip_query}",
+              "ignore_case": "${ignore_case}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "no_row_lost",
+            "kind": "row_count",
+            "expect": "Số dòng ra = số dòng vào; dòng không khớp có _join_status = left_only, dòng khớp hai mẫu ngang nhau có _join_status = ambiguous."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "prior_run_table",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "step",
+          "description": "Bước kết quả của chính quy trình cần dùng lại (phải thuộc result_steps)",
+          "required": true
+        },
+        {
+          "name": "max_age_days",
+          "description": "Chỉ dùng lượt chạy kết thúc trong số ngày gần nhất (bỏ trống = không giới hạn)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "prior_run_table",
+        "name": "Dùng lại bảng kết quả đã lưu của lượt chạy trước",
+        "skill_type": "fetch",
+        "mission": "Lấy lại bảng kết quả mà lượt chạy thành công gần nhất của CHÍNH quy trình này đã lưu cho cùng mốc (cùng tenant) — chỉ bước kết quả quy trình đã khai báo, không lấy dữ liệu thô của công cụ; mỗi dòng gắn mã lượt chạy và giờ kết thúc của lượt đó (_saved_run_id, _saved_finished_at); không có lượt nào ⇒ bảng rỗng, không đoán.",
+        "inputs": [
+          {
+            "name": "anchor",
+            "type": "string",
+            "source": "skill",
+            "required": true,
+            "description": "Mốc so khớp (vd mã đơn): lượt trước phải có cùng giá trị đầu vào này ở bước dùng kỹ năng"
+          },
+          {
+            "name": "step",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Bước kết quả cần dùng lại (do lượt dùng khai)"
+          },
+          {
+            "name": "max_age_days",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Tuổi tối đa của lượt chạy, ngày (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "read_saved",
+            "kind": "fetch",
+            "description": "Đọc bảng đã lưu (run_steps.outputs_json) của lượt chạy thành công gần nhất cùng quy trình, cùng tenant, cùng mốc; không có ⇒ bảng rỗng.",
+            "params": {
+              "source": "live",
+              "access_method": "prior_run_table",
+              "params": {
+                "step": "${step}",
+                "anchor_input": "anchor",
+                "max_age_days": "${max_age_days}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "provenance_kept",
+            "kind": "invariant",
+            "expect": "Mỗi dòng dùng lại mang _saved_run_id và _saved_finished_at của lượt đã lưu; không có lượt phù hợp ⇒ bảng rỗng."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "table_sort",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "by",
+          "description": "Khoá sắp xếp theo thứ tự ưu tiên: {field, order (asc | desc)}",
+          "required": true
+        },
+        {
+          "name": "group_first_seen",
+          "description": "Tuỳ chọn: tên cột nhóm — giữ các nhóm theo thứ tự xuất hiện đầu tiên, chỉ sắp xếp bên trong từng nhóm",
+          "required": false,
+          "default": ""
+        }
+      ],
+      "spec": {
+        "skill_id": "table_sort",
+        "name": "Sắp xếp bảng",
+        "skill_type": "transform",
+        "mission": "Sắp xếp các dòng của bảng theo khoá lượt dùng khai — ổn định (dòng bằng nhau giữ thứ tự cũ), ô trống xếp cuối; có thể giữ các nhóm theo thứ tự xuất hiện rồi sắp xếp trong từng nhóm. Tất định, không dùng mô hình; cột không có hoặc cột lẫn chữ với số ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần sắp xếp"
+          },
+          {
+            "name": "by",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Khoá sắp xếp: {field, order} (do lượt dùng khai)"
+          },
+          {
+            "name": "group_first_seen",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột nhóm giữ theo thứ tự xuất hiện đầu (do lượt dùng khai)",
+            "default": ""
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_sorted",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "sort_rows",
+            "kind": "transform",
+            "input_ref": "rows",
+            "description": "Sắp xếp ổn định theo khoá khai; ô trống cuối; cột không có ⇒ dừng.",
+            "params": {
+              "rules": [
+                {
+                  "type": "sort",
+                  "by": "${by}",
+                  "group_first_seen": "${group_first_seen}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows_reordered",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng các dòng và cột của bảng vào, chỉ đổi thứ tự; dòng bằng khoá giữ thứ tự cũ."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "group_by",
+          "description": "Cột nhóm: mỗi tổ hợp giá trị cho một dòng kết quả",
+          "required": true
+        },
+        {
+          "name": "aggregations",
+          "description": "Các phép tính trong từng nhóm: {field, func (sum | count | mean | min | max | nunique | first | last), as} — first / last / sum / count bỏ ô trống",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "table_group_summary",
+        "name": "Tổng hợp theo nhóm",
+        "skill_type": "transform",
+        "mission": "Gom các dòng của bảng theo cột nhóm lượt dùng khai và tính các phép tổng hợp cố định trong từng nhóm (đếm, tổng, giá trị đầu…) thành một dòng mỗi nhóm — tất định, không dùng mô hình; cột không có ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần tổng hợp"
+          },
+          {
+            "name": "group_by",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột nhóm (do lượt dùng khai)"
+          },
+          {
+            "name": "aggregations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các phép tính: {field, func, as} (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "summary",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "group_rows",
+            "kind": "aggregate",
+            "input_ref": "rows",
+            "description": "Mỗi giá trị của cột nhóm một dòng; cột không có ⇒ dừng, không đoán.",
+            "params": {
+              "group_by": "${group_by}",
+              "aggregations": "${aggregations}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "one_row_per_group",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng một dòng cho mỗi tổ hợp giá trị của cột nhóm, gồm cột nhóm và các cột tổng hợp khai báo."
+          }
+        ],
+        "version": 1
       }
     }
   ]

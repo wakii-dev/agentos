@@ -13,7 +13,8 @@
  *      `x-agentos-options-from` (lựa chọn nạp từ server) + `suggested?: string[]` (ứng viên
  *      quy trình đề xuất, vd group trong vai trò project — R-11).
  *  A2. `GET /approvals/{approval_id}/options/{input_name}?q=&limit=` → `{items:[{value,
- *      label}], has_more?, reason?}` — server đọc tool bằng PAT của NGƯỜI DUYỆT, tìm theo `q`.
+ *      label, suggested?}], has_more?, reason?}` — giá trị quy trình đề xuất
+ *      (`suggested: true`, gồm cả `suggested_from` tính lại theo ô đang sửa) đứng đầu — server đọc tool bằng PAT của NGƯỜI DUYỆT, tìm theo `q`.
  *  A3. `POST /approvals/{id}/decide` thêm `amendments: {tên ô: giá trị chuỗi}` — chỉ gửi
  *      khi Đồng ý và có ô đổi; không đổi ⇒ thân y như cũ (byte-identical).
  *  A4. Giá trị sai ⇒ `422` kèm `fields: {tên ô: câu tiếng Việt}` (ở gốc thân lỗi hoặc
@@ -43,11 +44,26 @@ export interface ApprovalEditableField {
   has_options?: boolean;
   /** Ứng viên quy trình đề xuất; giá trị ngoài danh sách ⇒ gắn cờ, KHÔNG chặn (R-11). */
   suggested?: string[];
+  /** `true` ⇒ ô nhiều giá trị (ams-w1-auto-access-monitor R-26): mỗi giá trị một dòng. */
+  multiple?: boolean;
+}
+
+/** Các giá trị của ô nhiều giá trị: mỗi dòng một giá trị, bỏ rỗng + trùng (giống server). */
+export function multiItems(value: string): string[] {
+  const out: string[] = [];
+  for (const raw of value.split("\n")) {
+    const v = raw.trim();
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
 }
 
 export interface ApprovalOption {
   value: string;
   label: string;
+  /** `true` ⇒ quy trình đề xuất giá trị này (hiện đầu danh sách, R-11); `false` ⇒ có đề
+   *  xuất nhưng giá trị này nằm ngoài; vắng ⇒ ô không có đề xuất. */
+  suggested?: boolean;
 }
 
 export interface ApprovalOptionsPage {

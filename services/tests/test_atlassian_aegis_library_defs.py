@@ -38,7 +38,8 @@ PACK_DIR = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
 sys.path[:0] = [str(ROOT / "scripts")]
 
 PACK_ID = "library-atlassian-aegis"
-SERVERS = ("jira", "confluence", "jira-write", "jira-files", "jira-admin", "confluence-admin")
+SERVERS = ("jira", "confluence", "jira-write", "jira-files", "jira-files-write", "jira-admin",
+           "confluence-admin", "jira-requester-read")
 W6 = PACK_DIR / "ams-w6-access-config-admin.json"
 ROLES = {"Administrators": "https://jira.mock.test/rest/api/2/project/TADS/role/10002",
          "Developers": "https://jira.mock.test/rest/api/2/project/TADS/role/10001"}
@@ -62,8 +63,10 @@ def _tool(server: str, tool: str) -> dict:
 
 
 #: Definitions republished under a new version (a published one is immutable): get_issue
-#: 1.0.1 declares the username outputs aegis already answers (GitLab #1824).
-BUMPED = {"mcp_jira_jira_get_issue": "1.0.1"}
+#: 1.0.1 declares the username outputs aegis already answers (GitLab #1824); 1.0.2 adds
+#: ``monitor_email`` (aegis#83, GitLab #1938); get_user_access 1.0.1 adds ``email`` (aegis!108, #1942).
+BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "1.0.1",
+          "mcp_jira_requester_read_jira_get_issue": "1.0.1"}  # pl (#1966)
 
 
 def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
@@ -90,10 +93,16 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
         props = set(t["input_schema"]["properties"])
         # a const input never reaches the tool: it fills what the hub keeps (keep_items)
         args = {i["name"] for i in e["spec"]["inputs"] if i.get("source") != "const"}
-        assert set(op["params"]["arguments"]) == props == args, e["skill_id"]
+        # an argument binds the input of its own name; only a declared platform-file field
+        # may be fed by a ref-named input (AD-34: the hub swaps the ref for the bytes)
+        bound = {a: str(v).removeprefix("${").removesuffix("}")
+                 for a, v in op["params"]["arguments"].items()}
+        assert set(bound) == props and set(bound.values()) == args, e["skill_id"]
+        assert all(a == i or t["input_schema"]["properties"][a].get("format")
+                   == "agentos-object-content" for a, i in bound.items()), e["skill_id"]
         assert (op["params"].get("keep_items") is None) == (args == {
             i["name"] for i in e["spec"]["inputs"]}), e["skill_id"]
-        must = set(t["input_schema"].get("required") or [])
+        must = {bound[a] for a in t["input_schema"].get("required") or []}
         assert {i["name"] for i in e["spec"]["inputs"]
                 if i["required"] and i["name"] in args} == must, e["skill_id"]
 
@@ -115,8 +124,11 @@ def test_the_role_members_read_exists_only_to_read_a_grant_back():
     assert bound["SR-10.1#4"]["tools"]["jira"] == ["jira_get_project_role", "jira_get_user_access"]
     # 1.1.0 W1-01 search/update, 1.2.0 R-21, 1.3.0 W1-02 transitions (ams-w1-02-aegis),
     # 1.4.0 W1-02 edit fields + W1-01 attachment text (jira-files), 1.5.0 the groups read
-    # (R-6 of the child spec) + the space existence read (R-20/G3 of the child spec)
-    assert load_pack(PACK_ID)["pack_version"] == "1.5.0"
+    # (R-6 of the child spec) + the space existence read (R-20/G3 of the child spec),
+    # 1.6.0 the attachment write (spec ams-inc-08-1-aegis T-19), 1.7.x get_issue
+    # monitor_email + its skill republished as 1.0.2 (GitLab #1938), 1.8.0 the same get_issue
+    # on jira-requester-read (the runner's PAT; spec ams-inc-08-1-aegis R-14)
+    assert load_pack(PACK_ID)["pack_version"] == "1.8.0"
     assert load_pack(PACK_ID)["deployment"] == {"kind": "ho_shared",
                                                 "tenants": ["fptshop", "long_chau"]}
 

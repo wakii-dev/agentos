@@ -694,8 +694,8 @@ def test_lc_inside_hr_mock_publishes_the_real_tools_list():
     real = [{**t, "inputSchema": {**t["inputSchema"], "additionalProperties": False}}
             for t in LC_INSIDE_HR_TOOLS_LIST]
     wire = {t["name"]: t for t in mcp_mock.wire_tools("lc-inside-hr")}
-    assert [wire[t["name"]] for t in real] == real  # + the 4th tool, pinned verbatim by the 12d test
-    assert set(wire) - {t["name"] for t in real} == {"getMaternityEndEmployees"}
+    assert [wire[t["name"]] for t in real] == real  # + 12d / 12e tools, pinned in their tests
+    assert set(wire) - {t["name"] for t in real} == {"getMaternityEndEmployees", "getSalaryChangeEmployees", "getCoreEmployeesByShopChange"}
 
 
 #: The 18 fields of one row of the aegis answer (CI probe 2026-10-31) — the R-1 contract of
@@ -790,7 +790,7 @@ def test_ict_order_read_mock_publishes_the_aegis_wire():
         False, False, f"/mcp/{server}")
     assert server not in mcp_mock.contract_server_keys()
     served = {t["name"]: t for t in mcp_mock.wire_tools(server)}
-    assert set(served) == {tool}
+    assert set(served) == {tool, "getOrderCheckSnapshot", "getEInvoiceByOrderCode"}  # SR-02.1
     schema = served[tool]["inputSchema"]
     assert (set(schema["properties"]), schema["required"]) == ({arg}, [arg])
     assert "annotations" not in served[tool] and "outputSchema" not in served[tool]

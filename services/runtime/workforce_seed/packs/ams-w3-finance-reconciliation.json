@@ -753,6 +753,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Đẩy thiếu phiếu thu qua Bravo",
@@ -1026,7 +1053,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -1424,6 +1451,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Không đẩy số phiếu thu/chi sang Bravo",
@@ -1717,7 +1771,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -2149,6 +2203,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng",
@@ -2431,7 +2512,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.4"
+      "version": "1.0.5"
     },
     {
       "data_classes": [
@@ -3090,6 +3171,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo",
@@ -3321,7 +3429,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -3717,6 +3825,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo",
@@ -3971,7 +4106,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.5"
     },
     {
       "data_classes": [
@@ -4378,6 +4513,33 @@
             "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Project Jira cần cấp quyền",
+            "name": "jira_project",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Vai trò trong project Jira (vd: Users, Developers)",
+            "name": "jira_role",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Người Monitor (tài khoản Jira)",
+            "name": "monitor",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Đơn hàng hủy cọc không chi tiền",
@@ -4564,7 +4726,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.4"
+      "version": "1.0.5"
     }
   ]
 }

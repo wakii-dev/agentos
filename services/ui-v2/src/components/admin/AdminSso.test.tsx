@@ -22,8 +22,9 @@ vi.mock("@/lib/ssoApi", async (importOriginal) => {
 });
 
 const ROWS: SsoProvider[] = [
-  { alias: "frt-identity", label: "FPTShop", enabled: true, order: 0, updated_by: null, updated_at: null },
-  { alias: "frt-identity-lc", label: "Long Châu", enabled: false, order: 1, updated_by: null, updated_at: null },
+  { alias: "frt-identity", label: "FPTShop", enabled: true, order: 0, tenant_hint: null, updated_by: null, updated_at: null },
+  { alias: "frt-identity-lc", label: "Long Châu", enabled: false, order: 1, tenant_hint: "LC-01",
+    updated_by: null, updated_at: null },
 ];
 
 function problem(status: number, code: string, detail: string, field?: string): ApiError {
@@ -91,6 +92,45 @@ describe("SsoProvidersPanel", () => {
     await waitFor(() => expect(ssoApi.updateProvider).toHaveBeenCalledWith("frt-identity-lc", { order: 5 }));
   });
 
+  it("đặt mã đơn vị bên IdP ⇒ PATCH {tenant_hint} (đã trim)", async () => {
+    renderPanel();
+    await screen.findByText("frt-identity");
+    const input = screen.getByLabelText("Mã đơn vị bên IdP của frt-identity");
+    expect((input as HTMLInputElement).value).toBe("");
+    fireEvent.change(input, { target: { value: " FRT-SHOP " } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu frt-identity" }));
+    await waitFor(() =>
+      expect(ssoApi.updateProvider).toHaveBeenCalledWith("frt-identity", { tenant_hint: "FRT-SHOP" }));
+  });
+
+  it("xoá trắng mã đơn vị ⇒ PATCH {tenant_hint:null} (không gửi cookie nữa)", async () => {
+    renderPanel();
+    await screen.findByText("frt-identity-lc");
+    const input = screen.getByLabelText("Mã đơn vị bên IdP của frt-identity-lc");
+    expect((input as HTMLInputElement).value).toBe("LC-01");
+    fireEvent.change(input, { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu frt-identity-lc" }));
+    await waitFor(() =>
+      expect(ssoApi.updateProvider).toHaveBeenCalledWith("frt-identity-lc", { tenant_hint: null }));
+  });
+
+  it("chỉ sửa nhãn ⇒ PATCH không mang tenant_hint (giữ nguyên mã)", async () => {
+    renderPanel();
+    await screen.findByText("frt-identity-lc");
+    fireEvent.change(screen.getByLabelText("Nhãn của frt-identity-lc"), { target: { value: "LC" } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu frt-identity-lc" }));
+    await waitFor(() => expect(ssoApi.updateProvider).toHaveBeenCalledWith("frt-identity-lc", { label: "LC" }));
+  });
+
+  it("mã đơn vị sai mẫu (dấu cách / có dấu) ⇒ nút Lưu khoá", async () => {
+    renderPanel();
+    await screen.findByText("frt-identity");
+    const input = screen.getByLabelText("Mã đơn vị bên IdP của frt-identity");
+    fireEvent.change(input, { target: { value: "Long Châu" } });
+    expect(screen.getByRole("button", { name: "Lưu frt-identity" }).hasAttribute("disabled")).toBe(true);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+  });
+
   it("nút Lưu khoá khi chưa đổi gì", async () => {
     renderPanel();
     await screen.findByText("frt-identity");
@@ -106,13 +146,39 @@ describe("SsoProvidersPanel", () => {
 
   it("thêm IdP ⇒ POST alias + label + enabled", async () => {
     vi.mocked(ssoApi.createProvider).mockResolvedValue(
-      { alias: "frt-new", label: "Mới", enabled: true, order: 2, updated_by: "admin", updated_at: "2026-10-21T00:00:00Z" });
+      { alias: "frt-new", label: "Mới", enabled: true, order: 2, tenant_hint: null, updated_by: "admin",
+        updated_at: "2026-10-21T00:00:00Z" });
     renderPanel();
     await screen.findByText("frt-identity");
     fillCreate("frt-new", "Mới");
     await waitFor(() =>
       expect(ssoApi.createProvider).toHaveBeenCalledWith({ alias: "frt-new", label: "Mới", enabled: true }));
     expect(await screen.findByText(/Đã thêm “Mới” \(frt-new\)/)).toBeTruthy();
+  });
+
+  it("thêm IdP có mã đơn vị ⇒ POST mang tenant_hint", async () => {
+    vi.mocked(ssoApi.createProvider).mockResolvedValue(
+      { alias: "frt-new", label: "Mới", enabled: true, order: 2, tenant_hint: "FRT-01", updated_by: "admin",
+        updated_at: "2026-10-21T00:00:00Z" });
+    renderPanel();
+    await screen.findByText("frt-identity");
+    fireEvent.change(screen.getByLabelText("Mã đơn vị bên IdP"), { target: { value: "FRT-01" } });
+    fillCreate("frt-new", "Mới");
+    await waitFor(() => expect(ssoApi.createProvider).toHaveBeenCalledWith(
+      { alias: "frt-new", label: "Mới", enabled: true, tenant_hint: "FRT-01" }));
+  });
+
+  it("422 validate tenant_hint ⇒ lỗi gắn vào ô mã đơn vị, ô alias không bị đánh lỗi", async () => {
+    vi.mocked(ssoApi.createProvider).mockRejectedValue(new ApiError(422, "ERR", JSON.stringify({
+      detail: [{ loc: ["body", "tenant_hint"], msg: "String should match pattern", type: "string_pattern_mismatch" }],
+    })));
+    renderPanel();
+    await screen.findByText("frt-identity");
+    fireEvent.change(screen.getByLabelText("Mã đơn vị bên IdP"), { target: { value: "FRT-01" } });
+    fillCreate("frt-new", "Mới");
+    expect(await screen.findByText(/chỉ gồm chữ không dấu, số và dấu gạch ngang/)).toBeTruthy();
+    expect(screen.getByLabelText("Mã đơn vị bên IdP").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByLabelText("Alias trên realm").getAttribute("aria-invalid")).toBeNull();
   });
 
   it("422 field=alias (không có trên realm) ⇒ lỗi gắn vào ô alias", async () => {

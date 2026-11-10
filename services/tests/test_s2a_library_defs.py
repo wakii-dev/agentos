@@ -42,7 +42,7 @@ MAINTAINER = "maint.sub-s2a"
 S2A_DEFS = {
     "library-payroll": ("mcp_payroll_list_payroll_rows",),
     "library-inside": ("mcp_inside_list_leave_records", "mcp_inside_list_employee_changes"),
-    "library-report": ("table_report_file", "template_report_fill"),
+    "library-report": ("table_report_file", "template_report_fill", "template_docx_fill"),
     "library-rules": ("row_rule_check",),
     "library-reconcile": ("row_duplicate_flag",),
     "library-text": ("document_ocr_fields",),
@@ -57,6 +57,7 @@ GENERIC_KEYS = {
     "document_ocr_fields": ["extractor:ocr chứng từ"],
     "table_report_file": ["report:báo cáo kết quả", "report:xuất file kết quả"],
     "template_report_fill": ["report:lập báo cáo theo"],
+    "template_docx_fill": ["report:điền mẫu word theo ô"],
     "template_columns_select": ["transform:chuyển đổi sang template"],
 }
 #: the pilot: draft pack → its pilot workflows
@@ -229,8 +230,29 @@ def test_template_report_fill_1_1_0_has_its_own_key_so_wf_hr_08_stays_on_1_0_0()
     # hr-12c OQ-5: 1.2.0 (= 1.1.0 + optional column_map, proved equal without it below)
     # answers the marker key now; WF-HR-08's key still resolves to 1.0.0.
     assert (by_key("report:lập báo cáo theo").version,
-            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.2.0")
+            by_key("report:điền mẫu theo ô").version) == ("1.0.0", "1.3.0")
     assert case_trial(new, case_for(new)) == gate_signature(new["spec"])
+
+
+def test_template_report_fill_1_3_0_is_a_minor_of_1_2_0_and_word_is_its_own_skill():
+    """hr-16 / #1930 (R-20): 1.3.0 keeps 1.2.0's input contract (``sheet`` required, xlsx only)
+    and only adds the optional ``split_by``; the Word fill is the NEW skill ``template_docx_fill``."""
+    from services.runtime.skills.versioning import infer_bump
+
+    old, new = _version("template_report_fill", "1.2.0"), _version("template_report_fill", "1.3.0")
+    assert infer_bump(old["spec"], new["spec"]) == "minor"
+    contract = lambda e: {i["name"]: i["required"] for i in e["spec"]["inputs"]}  # noqa: E731
+    assert contract(new) == {**contract(old), "split_by": False}
+    assert "format" not in contract(new)
+    word = _version("template_docx_fill", "1.0.0")
+    assert word["spec"]["provenance"] == {"library_key": "report:điền mẫu word theo ô"}
+    assert "sheet" not in contract(word) and contract(word)["template_input"] is True
+    deliverable = word["spec"]["operations"][0]["params"]["deliverables"][0]
+    assert deliverable["format"] == "docx" and deliverable["template"]["mode"] == "marker"
+    pick, library = _generator_library()
+    by_key = lambda k: pick([d for d in library if k in d.keys])  # noqa: E731
+    assert by_key("report:điền mẫu word theo ô").skill_id == "template_docx_fill"
+    assert case_trial(word, case_for(word)) == gate_signature(word["spec"])
 
 
 def test_template_report_fill_1_1_0_without_mode_is_the_1_0_0_fill():
@@ -446,10 +468,11 @@ def test_s2a_definitions_are_trialled_and_published_in_both_tenants(db):
     # S2a 1.0.0 rows are pinned unchanged.
     # Wave L (WL-gen, hr IR-1): alias patch versions 1.0.1 of four S2a definitions.
     # hr-12 T-12: row_rule_check@1.2.0 (reason_column) + template_report_fill@1.1.0 (mode).
-    # hr-12c OQ-5: template_report_fill@1.2.0 (column_map) is now the current version.
+    # hr-12c OQ-5 + hr-16 T-4: template_report_fill@1.3.0 (column_map, split_by) is now the
+    # current version; hr-16 R-20 fix: template_docx_fill@1.0.0 is a NEW skill_id (1.0.0 row only).
     newer = {"row_rule_check": "1.2.0", "document_ocr_fields": "1.0.1",
              "row_duplicate_flag": "1.0.1", "table_report_file": "1.0.1",
-             "template_columns_select": "1.0.1", "template_report_fill": "1.2.0"}
+             "template_columns_select": "1.0.1", "template_report_fill": "1.3.0"}
     later = {r["id"] for r in _rows(db) if r["version"] != "1.0.0"}
     assert later == {library_row_id(i, t) for i in newer for t in TENANTS}
     rows = [r for r in _rows(db) if r["version"] == "1.0.0"]

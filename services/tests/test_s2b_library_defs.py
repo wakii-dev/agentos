@@ -43,7 +43,12 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # 1.6.0: entry_by_name (R-21); 1.7.0: entry_link_ids (access-request R-6)
     # 1.8.0: column_derive@1.1.0 (hr-12 R-17); 1.9.0: uploaded_table_intake@1.1.0 (hr-12 R-20)
     # 1.10.0: comment_staleness (#1751); 1.11.0: table_totals (ams-inc-08-1-aegis T-11)
-    assert load_pack("library-table")["pack_version"] == "1.11.0"
+    # 1.12.0: comment_staleness@1.1.0 test_stale_hours (ams-w1-03-monitor-pat-auto R-9)
+    # 1.13.0: path_template_lookup (ams-log-trace-worker T-2b)
+    # 1.14.0: prior_run_table (#1851, ams-log-trace-worker R-14)
+    # 1.16.0: table_sort (hr-16-work-assignment-decision T-3)
+    # 1.17.0: table_group_summary (hr-16-work-assignment-decision T-7)
+    assert load_pack("library-table")["pack_version"] == "1.17.0"
     assert load_pack("library-text")["pack_version"] == "1.3.0"
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
@@ -186,3 +191,54 @@ def test_s2b_definitions_are_trialled_and_published_in_both_tenants(db):
             "params": {"columns": ["ma_nv"]}, "inputs": {"ref": "${rows_ref}"}}, "long_chau")
     assert status == "published" and ref["ref"] == "ref_table_read@1.0.0"
     assert step["config"]["skill_spec"]["operations"][0]["params"]["max_rows"] == 50000
+
+
+# ── contract_trial checks the answer with the hub's own validator (#1810 F-3) ──
+
+
+class _BrokenSchemaMock:
+    """The real mock, but its tool promises a field the answer never carries."""
+
+    def __init__(self, mock, server: str, tool: str):
+        self._mock, self._server, self._tool = mock, server, tool
+
+    def __getattr__(self, name):
+        return getattr(self._mock, name)
+
+    def load_fixture(self, server):
+        fixture = copy.deepcopy(self._mock.load_fixture(server))
+        if server == self._server:
+            for t in fixture["tools"]:
+                if t["name"] == self._tool:
+                    schema = t["output_schema"]
+                    schema.setdefault("properties", {})["zz_never_served"] = {"type": "string"}
+                    schema["required"] = [*schema.get("required", []), "zz_never_served"]
+        return fixture
+
+
+def _mcp_entry() -> dict:
+    return next(e for e in load_pack("library-outbound-fsell")["skills"] if e.get("mcp_server"))
+
+
+def test_contract_trial_rejects_an_answer_breaking_output_schema():
+    import tools.mcp_mock as mock
+
+    e = _mcp_entry()
+    assert trial(mock, e) == gate_signature(e["spec"])  # green on the real mock
+    with pytest.raises(ContractTrialError, match="breaks output_schema"):
+        trial(_BrokenSchemaMock(mock, e["mcp_server"], e["tools"][0]), e)
+
+
+def test_contract_trial_follows_the_hub_validator_not_a_second_path(monkeypatch):
+    """Red if contract_trial validates with ``jsonschema`` itself instead of the hub's
+    ``_validate``: a patched hub validator must change the trial's verdict."""
+    import tools.mcp_mock as mock
+
+    from services.runtime.tools import mcp_client_hub
+
+    def refuse(payload, schema, *, what):
+        raise mcp_client_hub.McpCallError(f"{what}: hub says no", reason="schema")
+
+    monkeypatch.setattr(mcp_client_hub, "_validate", refuse)
+    with pytest.raises(ContractTrialError, match="breaks output_schema.*hub says no"):
+        trial(mock, _mcp_entry())

@@ -317,7 +317,7 @@ async def execute_skill_spec_step_detailed(
         if run_id:
             _materialize_report_artifacts(
                 outputs, run_id=run_id, step_id=step_id, store=store,
-                warnings_out=materialize_warnings,
+                warnings_out=materialize_warnings, tenant_id=tenant_id,
             )
         if materialize_warnings:
             outputs.setdefault("_warnings", []).extend(materialize_warnings)

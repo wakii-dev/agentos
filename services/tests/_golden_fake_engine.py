@@ -62,6 +62,17 @@ Source = Callable[[dict], Any]
 #: Operation kinds that need a model — the worker test's ``model`` double answers them.
 MODEL_KINDS = frozenset({"extract", "llm_generate"})
 Bindings = dict[str, dict[str, dict[str, Source]]]
+def _bind(vars_: dict, sid: str, outputs: Any) -> None:
+    """A step's outputs as the durable engines bind them (``workflow.py`` / ``Executor``):
+    under the step id AND each dict key flattened with ``setdefault`` — so a flat ``${name}``
+    an input was not given for reads an earlier step's key, exactly as on the cluster
+    (GitLab #1945: an unpassed ``duedate`` read the ticket's own Jira due date)."""
+    vars_[sid] = outputs
+    if isinstance(outputs, dict):
+        for key, value in outputs.items():
+            vars_.setdefault(key, value)
+
+
 Model = Callable[[dict, dict, dict], dict]  # (run vars, step, bound spec) → outputs
 Notify = Callable[[dict], str]  # run vars → the FPT Chat send outcome ("sent" | a refusal)
 
@@ -94,11 +105,16 @@ def _resolve_usages():
     return resolve_usages, build_context()
 
 
-def compile_workflows(pack: dict, tenant: str | None = None) -> dict[str, Compiled]:
+def compile_workflows(pack: dict, tenant: str | None = None, *,
+                      deploy_env: str = "ci") -> dict[str, Compiled]:
     """``{run workflow id: Compiled}`` — for an ``ho_shared`` pack the run id is the
-    tenant instance (``tenant`` required), else the pack's own id."""
+    tenant instance (``tenant`` required), else the pack's own id. ``${deploy.*}`` is bound
+    as the seed binds it (``pack_deploy.deploy_view``) for the deployment whose
+    ``AGENTOS_ENVIRONMENT`` is ``deploy_env`` (default: the CI cluster the goldens model)."""
     from services.runtime.workforce_seed import loader, pack_v2
+    from services.runtime.workforce_seed.pack_deploy import deploy_params, deploy_view
 
+    pack = deploy_view(pack, deploy_params(deploy_env))
     resolve_usages, ctx = _resolve_usages()
     shared = pack_v2.is_shared(pack)
     if shared and not tenant:
@@ -235,6 +251,8 @@ class GoldenEngine:
         self.uploads: dict[str, bytes] = {}  # D-5: what the upload door stored
         self.notified: list[dict] = []
         self._state: dict[str, dict[str, Any]] = {}
+        #: resolved inputs per (run, step) — the ``run_steps.inputs_json`` a reuse matches on
+        self.step_inputs: dict[tuple[str, str], dict] = {}
 
     def client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=httpx.MockTransport(self.handle),
@@ -304,8 +322,13 @@ class GoldenEngine:
         run_id = f"run_{len(self.runs) + 1:03d}"
         vars_ = {d["name"]: copy.deepcopy(d["default"]) for d in definition.get("inputs") or []
                  if "default" in d}
-        vars_.update({k: self._read_upload(v) for k, v in (body.get("inputs") or {}).items()})
+        from services.runtime.run_param_check import typed_run_inputs
+        # the run door's typing (_run_start_service.typed_inputs), on the caller's values only
+        vars_.update({k: self._read_upload(v) for k, v in
+                      typed_run_inputs(definition, body.get("inputs")).items()})
         vars_.update(run_id=run_id, initiator=user)
+        if self.tenant:  # the server-authoritative chain (_run_start_service: inputs["chain"])
+            vars_["chain"] = self.tenant
         run = {"run_id": run_id, "workflow_id": body["workflow_id"], "initiator": user,
                "status": "running", "error": None, "outputs": {}, "steps": [],
                "approvals": []}
@@ -402,7 +425,7 @@ class GoldenEngine:
             return
         outputs = (self._for_each(run, state, step) if step.get("for_each")
                    else self._execute(run, state, step))
-        vars_[sid] = outputs
+        _bind(vars_, sid, outputs)
         if outputs is not None:
             run["outputs"][sid] = outputs
         _record(run, sid, "succeeded", outputs)
@@ -444,12 +467,15 @@ class GoldenEngine:
                 run.update(status="failed", error=f"{sid}: {type(exc).__name__}: {exc}")
                 _record(run, sid, "failed", None)
                 return
-            vars_[sid] = outputs
+            _bind(vars_, sid, outputs)
             if outputs is not None:
                 run["outputs"][sid] = outputs
             _record(run, sid, "succeeded", outputs)
             state["cursor"] += 1
         status, _, error = terminal_run_status(steps, vars_, degrade_enabled=True, vars_=vars_)
+        from datetime import datetime, timezone
+
+        run["finished_at"] = datetime.now(timezone.utc).isoformat()  # runs.finished_at
         run.update(status=status, error=error,
                    outcome="completed" if status == "succeeded" else None)
 
@@ -513,11 +539,22 @@ class GoldenEngine:
             write = inputs.get("compiled_effects") == "write"
             from services.runtime.tools.mcp_keep_items import apply as keep_items
 
-            answer = self.mocks.run(inputs["server"], inputs["tool"], args,
-                                    key=f"{run['run_id']}:{step['id']}" if write else None,
-                                    tenant=self.tenant, run_id=run["run_id"])
+            from services.runtime.tools.mcp_client_hub import McpCallError
+            from services.runtime.tools.mcp_soft_read import degraded_output, degrades
+
+            try:
+                answer = self.mocks.run(inputs["server"], inputs["tool"], args,
+                                        key=f"{run['run_id']}:{step['id']}" if write else None,
+                                        tenant=self.tenant, run_id=run["run_id"])
+            except McpCallError as exc:  # the activity's own rule (activities/mcp_call)
+                if degrades(inputs):
+                    return degraded_output(exc.reason)
+                raise
             # the hub's minimisation (mcp_client_hub.call_tool): only declared items remain
-            return keep_items(answer, _resolve_value(inputs.get("keep_items"), vars_))
+            from services.runtime.tools.mcp_redact_items import redact_at_hub
+
+            return redact_at_hub(keep_items(answer, _resolve_value(inputs.get("keep_items"), vars_)),
+                                 inputs.get("redact_items"))
         if step.get("activity") == "notify_send":
             return self._notify(run, step)
         if step["type"] == "handoff":
@@ -534,8 +571,15 @@ class GoldenEngine:
         kinds = {op.get("kind") for op in spec.get("operations") or []}
         if isinstance(step.get("inputs"), dict) and step["inputs"] and not kinds & MODEL_KINDS:
             # the pack's own data-flow bindings (S1c-data) on the REAL interpreter
-            return _interpret(spec, _resolve_value(step["inputs"], vars_, fail_loud=True),
-                              run["run_id"], step["id"], self.extra)
+            from services.tests._golden_fake_prior_runs import fetch_data
+
+            data = _resolve_value(step["inputs"], vars_, fail_loud=True)
+            self.step_inputs[(run["run_id"], step["id"])] = data  # run_steps.inputs_json
+            # a live fetch op (``prior_run_table``) reads the engine's own run history
+            fetched = fetch_data(self, run, state["compiled"].definition, step["id"], spec,
+                                 data)
+            extra = {**self.extra, "fetch_data": fetched} if fetched else self.extra
+            return _interpret(spec, data, run["run_id"], step["id"], extra)
         if self.model is None:
             raise AssertionError(f"step {step['id']!r}: no offline double "
                                  f"({sorted(op['kind'] for op in spec['operations'])})")
@@ -565,8 +609,30 @@ def _interpret(spec: dict, data: dict[str, Any], run_id: str, step_id: str,
     # the fake HTTP handler runs inside the runner's event loop → own loop in a thread
     with ThreadPoolExecutor(max_workers=1) as pool:
         result = pool.submit(asyncio.run, coro).result()
+    _stand_in_refs(result.outputs, run_id, step_id, (extra or {}).get("tenant_id"))
     outputs = _no_nan(jsonsafe_outputs(dict(result.outputs)))
     return {k: v for k, v in outputs.items() if not str(k).startswith("_")}
+
+
+def _stand_in_refs(outputs: dict, run_id: str, step_id: str, tenant: str | None) -> None:
+    """Stand-in for ``materialize_report_artifacts``, which this engine does not run: a report
+    format that hands a file on (``Capability.hands_on_ref``) gets the ref the real path
+    returns, so a later step's ``${<step>.report.ref}`` binds. It proves the wiring only: no
+    bytes are stored, and neither the tenant check nor a storage failure is exercised."""
+    from dataclasses import replace
+
+    from services.runtime.operations.base import ReportArtifact
+    from services.runtime.report_delivery.capabilities import CAPABILITIES
+    from services.runtime.report_delivery.contracts import RenderedDelivery
+
+    for value in outputs.values():
+        if isinstance(value, ReportArtifact) and value.deliveries:
+            value.deliveries = tuple(
+                replace(d, ref=f"minio://golden/tenants/{tenant or 'fake'}/runs/{run_id}/"
+                               f"{step_id}/{d.filename}")
+                if isinstance(d, RenderedDelivery) and CAPABILITIES[d.format].hands_on_ref
+                else d
+                for d in value.deliveries)
 
 
 def _no_nan(value: Any) -> Any:

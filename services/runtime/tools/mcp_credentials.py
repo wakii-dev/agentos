@@ -59,7 +59,7 @@ _META_COLS = ("id, tenant_id, owner_sub, server_key, label, "
               "CASE WHEN status = 'active' AND expires_at <= NOW() THEN 'expired' "
               "ELSE status END AS status, expires_at, consent_at, consent_text_version, "
               "rotation_reminded_at, created_by, created_at, updated_at, revoked_at, "
-              "revoked_by, credential_kind, account_kind, account_ref, "
+              "revoked_by, credential_kind, account_kind, account_ref, group_id, "
               # the system the credential serves (R-12) — Portal filters with it
               f"(SELECT s.credential_system FROM {TABLE_SERVERS} s "
               f"WHERE s.tenant_id = {TABLE_CREDENTIALS}.tenant_id "
@@ -127,9 +127,10 @@ def _require_actor(actor: str, owner_sub: str, *, is_admin: bool) -> None:
 def register_credential(
     conn, vault: Any, *, tenant_id: str, owner_sub: str, server_key: str, secret: str,
     expires_at: datetime, consent_text_version: str, actor: str, label: str = "",
-    is_admin: bool = False, acting_tenant: str | None = None,
+    is_admin: bool = False, acting_tenant: str | None = None, group_id: str | None = None,
 ) -> dict[str, Any]:
-    """Store a new owner credential; returns its METADATA (never the value)."""
+    """Store a new owner credential; returns its METADATA (never the value). ``group_id``
+    ties the per-tenant rows of one cross-tenant registration (spec cross-tenant-person-pat)."""
     _require_actor(actor, owner_sub, is_admin=is_admin)
     if not (consent_text_version or "").strip():
         raise CredentialRefused("consent_required",
@@ -149,14 +150,15 @@ def register_credential(
     with conn.cursor() as cur:
         cur.execute(
             f"INSERT INTO {TABLE_CREDENTIALS} (id, tenant_id, owner_sub, server_key, "
-            " vault_ref, label, expires_at, consent_at, consent_text_version, created_by) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, NOW(), %s, %s)",
+            " vault_ref, label, expires_at, consent_at, consent_text_version, created_by, "
+            " group_id) VALUES (%s, %s, %s, %s, %s, %s, %s, NOW(), %s, %s, %s)",
             (cred_id, tenant_id, owner_sub, server_key, vault_ref, label.strip()[:120],
-             expires_at, consent_text_version.strip(), actor))
+             expires_at, consent_text_version.strip(), actor, group_id))
         _audit(cur, tenant_id=tenant_id, actor=actor, event_type="mcp.credential.registered",
                payload={"credential_id": cred_id, "owner_sub": owner_sub,
                         "server": server_key, "expires_at": expires_at.isoformat(),
-                        "consent_text_version": consent_text_version.strip()},
+                        "consent_text_version": consent_text_version.strip(),
+                        **({"group_id": group_id} if group_id else {})},
                acting_tenant=acting_tenant)
     conn.commit()
     return get_credential(conn, tenant_id=tenant_id, credential_id=cred_id)

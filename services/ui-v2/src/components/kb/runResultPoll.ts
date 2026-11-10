@@ -42,14 +42,24 @@ export function transcriptMessages(data: TranscriptPages | undefined): KbMessage
   return [...(data?.pages ?? [])].reverse().flatMap((page) => page.messages);
 }
 
-/** `run_id` của các lượt chạy trong transcript mà tin mới nhất về chúng chưa phải kết quả. */
+/**
+ * `run_id` của các lượt chạy trong transcript mà tin mới nhất về chúng chưa phải kết quả.
+ *
+ * Một tin nói thay cả chuỗi chuyển giao (`chain_run_ids`, spec chat-inline-approval R-1): nó là
+ * tin mới nhất của MỌI lượt trong chuỗi, nên kết quả của lượt con cũng khép tin cũ của lượt cha.
+ * Tin chỉ được tính khi vẫn là tin mới nhất của chính lượt hiệu lực của nó, nếu không một tin
+ * cũ còn đứng tên lượt cha (ngoài chuỗi của tin sau) sẽ giữ nhịp nạp tới hết trần 30 phút.
+ */
 export function pendingRunIds(messages: KbMessage[]): string[] {
   const latest = new Map<string, NonNullable<KbMessage["next_step"]>>();
   for (const m of messages) {
     const step = m.role === "assistant" ? m.next_step : null;
-    if (step?.run_id) latest.set(step.run_id, step);
+    if (!step?.run_id) continue;
+    for (const id of step.chain_run_ids ?? []) latest.set(id, step);
+    latest.set(step.run_id, step);
   }
-  return [...latest.values()]
+  return [...new Set(latest.values())]
+    .filter((step) => latest.get(step.run_id) === step)
     .filter((step) => step.kind !== "run_result" && !TERMINAL_RUN_PHASES.has(step.phase))
     .map((step) => step.run_id);
 }
@@ -63,9 +73,12 @@ export function runPollInterval(elapsedMs: number): number | false {
 /**
  * `refetchInterval` cho transcript của `conversationId`. TanStack Query tính lại hàm này
  * sau MỖI lần query cập nhật, nên lần nạp mang tin kết quả cũng là lần tắt nhịp.
+ *
+ * `nonce` đổi ⇒ đếm lại từ đầu: vừa quyết định phiếu trong chat thì kết quả tới sớm, dù đồng hồ
+ * của lượt đang chờ đã chậm lại hoặc đã hết trần (spec chat-inline-approval R-4).
  */
-export function useRunResultPoll(conversationId: string | undefined) {
-  /** Mốc bắt đầu chờ của (hội thoại, tập lượt đang chờ) — một trong hai đổi ⇒ đếm lại. */
+export function useRunResultPoll(conversationId: string | undefined, nonce = 0) {
+  /** Mốc bắt đầu chờ của (hội thoại, tập lượt đang chờ, nonce) — một trong ba đổi ⇒ đếm lại. */
   const since = useRef<{ key: string; at: number } | null>(null);
   return useCallback(
     (query: { state: { data?: TranscriptPages } }): number | false => {
@@ -74,11 +87,11 @@ export function useRunResultPoll(conversationId: string | undefined) {
         since.current = null;
         return false;
       }
-      const key = `${conversationId}|${pending.sort().join(",")}`;
+      const key = `${conversationId}|${pending.sort().join(",")}|${nonce}`;
       const now = Date.now();
       if (since.current?.key !== key) since.current = { key, at: now };
       return runPollInterval(now - since.current.at);
     },
-    [conversationId],
+    [conversationId, nonce],
   );
 }

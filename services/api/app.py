@@ -39,9 +39,9 @@ from ..runtime import Executor, Store
 from ..runtime.bus import bus
 from ..runtime.observability import span
 from ..runtime.store_boot import store_with_retry
+from ..infra.log_center import configure_logging
 
-logging.basicConfig(level=logging.INFO,
-                    format="%(asctime)s | %(name)s | %(levelname)s | %(message)s")
+configure_logging("api")  # stdout + Log Center when enabled (#1865)
 logger = logging.getLogger("agentos.api")
 
 

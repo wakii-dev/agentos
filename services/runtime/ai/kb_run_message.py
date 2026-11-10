@@ -29,9 +29,17 @@ it, so a second caller gets the first row back instead of a duplicate.
 the relay writes one when its window closes, so the run-end hook (``worker.py``) finds
 the conversation the person confirmed in. A run started outside the chat has no row,
 and the hook does nothing.
+
+**A hand-off** (spec chat-inline-approval R-1/R-5): the message is about the EFFECTIVE run
+of the chain (``chat_run_chain``), so ``next_step.run_id`` is that run and the idempotency
+key above follows it. Its own run-end hook then finds the conversation, whether by its own
+row or by an ancestor's (:func:`_linked_conversation`). ``next_step.chain_run_ids`` (only
+when a hand-off is involved) lists every run the message speaks for, which is how a client
+stops waiting on the parent. A run with no hand-off gets the same row as before.
 """
 from __future__ import annotations
 
+import dataclasses
 import logging
 from typing import Any, Mapping
 
@@ -60,8 +68,11 @@ _LINK_SQL = (
 
 def envelope(message: RunMessage) -> dict[str, Any]:
     """The ``next_step`` JSONB of a run message — the live turn's own cards."""
-    return {"run_id": message.run_id, "kind": message.kind, "phase": message.phase,
-            "cards": [dict(c) for c in message.cards]}
+    out = {"run_id": message.run_id, "kind": message.kind, "phase": message.phase,
+           "cards": [dict(c) for c in message.cards]}
+    if message.chain_run_ids:
+        out["chain_run_ids"] = list(message.chain_run_ids)
+    return out
 
 
 def conversation_of(conn: Any, *, tenant_id: str, run_id: str) -> str | None:
@@ -70,6 +81,25 @@ def conversation_of(conn: Any, *, tenant_id: str, run_id: str) -> str | None:
         cur.execute(_LINK_SQL, (tenant_id, list(KINDS), str(run_id)))
         row = cur.fetchone()
     return str(row["conversation_id"]) if row else None
+
+
+def _linked_conversation(conn: Any, store: Any, run: Mapping[str, Any], *,
+                         tenant_id: str) -> str | None:
+    """:func:`conversation_of` for ``run``, else for the runs that handed work to it: a child
+    can end before anything was written under its own id. Same tenant, bounded like the
+    chain. A run with no parent costs exactly the one probe it always did."""
+    from .chat_run_chain import MAX_DEPTH
+
+    cursor: Mapping[str, Any] | None = run
+    for _ in range(MAX_DEPTH + 1):
+        if not cursor or str(cursor.get("tenant_id") or "") != tenant_id:
+            return None
+        found = conversation_of(conn, tenant_id=tenant_id, run_id=str(cursor.get("run_id") or ""))
+        if found:
+            return found
+        parent = str(cursor.get("parent_run_id") or "")
+        cursor = store.get_run(parent) if parent else None
+    return None
 
 
 def write(conn: Any, *, tenant_id: str, conversation_id: str,
@@ -102,11 +132,18 @@ def write(conn: Any, *, tenant_id: str, conversation_id: str,
 def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str | None,
                 tool_reply: str | None = None,
                 approval_card: Mapping[str, Any] | None = None) -> RunMessage:
-    """Compose the message for ``run`` from its own rows (pinned definition, steps)."""
+    """Compose the message from the rows of ``run``'s EFFECTIVE run (pinned definition,
+    steps): ``run`` itself unless it handed work on (``chat_run_chain``). ``approval_card``
+    counts only for that run; a parked one without it gets its pending approval read here,
+    so the row is right also when the relay never saw the card (hook, client gone)."""
     from ..workflow_versions.runtime_load import definition_for_activity
+    from . import chat_cards
+    from .chat_run_chain import chain_context, chain_from_store, definition_of, pending_approval
     from .chat_run_followup import compose
     from .surface_cowork import guard_answer, workflow_context
 
+    chain = chain_from_store(store, run)
+    run = chain.effective
     run_id = str(run.get("run_id") or "")
     workflow_id = str(run.get("workflow_id") or "")
     tenant_id = str(run.get("tenant_id") or "")
@@ -118,10 +155,27 @@ def message_for(conn: Any, store: Any, run: Mapping[str, Any], *, turn_id: str |
                             turn_id=str(turn_id or run_id))
 
     steps = store.list_steps(run_id)
-    return compose(run=run, steps=steps, definition=definition or {},
-                   name=name, turn_id=turn_id, tool_reply=tool_reply,
-                   approval_card=approval_card, guard=guard,
-                   result_card=_result_card(store, run, definition=definition, steps=steps))
+    if approval_card is not None and str(approval_card.get("run_id") or "") != run_id:
+        approval_card = None
+    if approval_card is None and str(run.get("status") or "") == "awaiting_approval":
+        row = pending_approval(store, run_id)
+        approval_card = chat_cards.approval_from_row(row) if row else None
+    earlier = tuple(
+        card for card in (_result_card(store, r, definition=definition_of(store, r),
+                                       steps=store.list_steps(str(r.get("run_id") or "")))
+                          for r in chain.runs if str(r.get("run_id") or "") != run_id
+                          and str(r.get("status") or "") in TERMINAL_RUN_PHASES)
+        if card)
+    message = compose(run=run, steps=steps, definition=definition or {},
+                      name=name, turn_id=turn_id, tool_reply=tool_reply,
+                      approval_card=approval_card, guard=guard,
+                      result_card=_result_card(store, run, definition=definition, steps=steps),
+                      chain=chain_context(chain, result_cards=earlier))
+    root = chain.runs[0]
+    if root is not run:  # a conversation opened for the request is named after the request
+        message = dataclasses.replace(
+            message, title=str(root.get("workflow_name") or message.title))
+    return message
 
 
 def _result_card(store: Any, run: Mapping[str, Any], *, definition: dict | None,
@@ -145,7 +199,9 @@ def _result_card(store: Any, run: Mapping[str, Any], *, definition: dict | None,
 
 
 def post_result(run_id: str, *, store: Any | None = None) -> str | None:
-    """Run-end hook: write the ``run_result`` message of a chat-started run (R-12).
+    """Run-end hook: write the message of a chat-started run that ended (R-12): its
+    ``run_result``, or the ``run_follow`` of the child it handed work to while that child is
+    still going (spec chat-inline-approval R-1).
 
     Returns the message id, or ``None`` (run unknown / not ended / not started from a
     Portal conversation). Idempotent — the hook fires again on an activity retry."""
@@ -157,12 +213,10 @@ def post_result(run_id: str, *, store: Any | None = None) -> str | None:
         return None
     tenant_id = str(run.get("tenant_id") or "")
     with store._conn() as conn:  # noqa: SLF001 — the canonical pooled door
-        conversation_id = conversation_of(conn, tenant_id=tenant_id, run_id=run_id)
+        conversation_id = _linked_conversation(conn, store, run, tenant_id=tenant_id)
         if conversation_id is None:
             return None
         message = message_for(conn, store, run, turn_id=None)
-        if message.kind != KIND_RESULT:  # cannot happen for a terminal run
-            return None
         message_id, _created = write(conn, tenant_id=tenant_id,
                                      conversation_id=conversation_id, message=message)
     return message_id

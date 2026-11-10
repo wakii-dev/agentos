@@ -35,7 +35,7 @@ from typing import Any, Mapping, Sequence
 
 # Module level (never inside a function): this runs in the Temporal workflow sandbox,
 # where a call-time import is a trapdoor (``specs/guard.py`` docstring).
-from .guard import eval_guard_tristate
+from .guard import GUARD_ERROR_KEY, eval_guard_tristate
 from .text_render import render_text
 
 #: ``workflow.patched`` id guarding the new terminal decision.
@@ -88,6 +88,18 @@ def _case_reasons(declared: Mapping[str, Any],
             if text:
                 out.append((text, case.get(RECHECK_KEY) is True))
     return out
+
+
+def _guard_error_cause(step_id: str, result: Any) -> str:
+    """The reason sentence of a step skipped because its guard did not evaluate
+    (``guard_error`` in the skip record, ``specs.guard.skip_record``); ``""`` otherwise.
+    Spec ams-w1-auto-access-monitor R-1: "không comment, không lý do" is the bug."""
+    if not (isinstance(result, Mapping) and result.get("skipped")):
+        return ""
+    error = str(result.get(GUARD_ERROR_KEY) or "").strip()
+    if not error:
+        return ""
+    return f"bước '{step_id}' không chạy vì điều kiện lỗi ({error})"
 
 
 def declared_degrade_reason(step: Mapping[str, Any]) -> str | None:
@@ -166,11 +178,15 @@ def degrade_causes(
     for step in steps or ():
         if not isinstance(step, Mapping):
             continue
+        step_id = str(step.get("id") or "")
+        result = results.get(step_id)
+        broken = _guard_error_cause(step_id, result)
+        if broken:  # R-1: a guard that broke is a reason on its own, declared or not
+            causes.append((broken, False))
+            continue
         reason = declared_degrade_reason(step)
         if reason is None:
             continue
-        step_id = str(step.get("id") or "")
-        result = results.get(step_id)
         if isinstance(result, Mapping) and result.get("skipped"):
             declared = step.get(DECLARE_KEY) or {}
             unless = str(declared.get(UNLESS_KEY) or "").strip()

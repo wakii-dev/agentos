@@ -168,7 +168,7 @@ def _upsert_tool(cur, tenant_id: str, row: dict[str, Any], actor: str) -> bool:
     old = dict(old) if isinstance(old, dict) else (
         dict(zip(("effects", "source", "delegation_level", "override_effects",
                   "label_source", "input_schema"), old)) if old else {})
-    row["input_schema"] = refreshed_contract_schema(old.get("input_schema") or {}, row)
+    row["input_schema"] = refreshed_contract_schema(old, row)  # T-2c: seed keeps limits
     row["schema_hash"] = _schema_hash(row["input_schema"], row["output_schema"])
     keep_seed = old.get("label_source") == "seed" and row["label_source"] == "default"
     if keep_seed:

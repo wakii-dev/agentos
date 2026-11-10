@@ -23,6 +23,7 @@ function renderRun() {
     { path: "/runs/:id", element: <div>Run started</div> },
   ], { initialEntries: ["/workflows/wf_1/run"] });
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
+  return client;
 }
 
 /** Các ô `WorkflowInput` mà server sinh từ schema tham số (`recording_params.workflow_inputs`). */
@@ -154,6 +155,37 @@ describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
     expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("đã có danh sách rồi refetch nền (promise treo) ⇒ select + Chạy KHÔNG khoá, không nháy 'Chưa có danh sách' (TD-2283)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValueOnce({ options: { leave_type: {
+      choices: [{ value: "ODY", label: "Phép năm", hint: null }], error: null } } });
+    const client = renderRun();
+    const select = await screen.findByLabelText("Loại phép") as HTMLSelectElement;
+    await screen.findByRole("option", { name: "Phép năm" });
+    await waitFor(() => expect(select.disabled).toBe(false));
+
+    vi.mocked(api.workflowInputOptions).mockReturnValue(new Promise(() => {}));
+    void client.invalidateQueries({ queryKey: ["workflow-input-options", "wf_1"] });
+    await waitFor(() => expect(client.isFetching({ queryKey: ["workflow-input-options", "wf_1"] })).toBe(1));
+
+    expect(select.disabled).toBe(false);
+    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole("option", { name: "Đang lấy danh sách…" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "— Chưa có danh sách để chọn —" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Phép năm" })).toBeTruthy();
+  });
+
+  it("lần nạp đầu (chưa có data) vẫn khoá + hiện 'Đang lấy danh sách…', chưa giải thích lý do khoá (TD-2283)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockReturnValue(new Promise(() => {}));
+    renderRun();
+    const select = await screen.findByLabelText("Loại phép") as HTMLSelectElement;
+    await waitFor(() => expect(select.disabled).toBe(true));
+    expect(screen.getByRole("option", { name: "Đang lấy danh sách…" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Chạy" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText(/Chưa chạy được: có ô bắt buộc/)).toBeNull();
+  });
+
   it("ô lỗi từ server ⇒ câu lỗi + Thử lại nạp lại; Chạy khoá tới khi có danh sách; KHÔNG rơi về ô chữ", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
     vi.mocked(api.workflowInputOptions)
@@ -209,6 +241,16 @@ describe("ô có nguồn lựa chọn (R-1…R-3)", () => {
     } } });
     renderRun();
     expect(await screen.findByText("Inside - Nghỉ phép chỉ nhận yêu cầu từ tài khoản công ty.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
+  });
+
+  it("lý do sso_relogin ⇒ giữ câu của server (cách đăng nhập lại), không Thử lại (#1877)", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(workflow(SOURCED));
+    vi.mocked(api.workflowInputOptions).mockResolvedValue({ options: { leave_type: {
+      choices: [], reason: "sso_relogin", error: "Inside - Nghỉ phép chưa nhận được phiên đăng nhập công ty.",
+    } } });
+    renderRun();
+    expect(await screen.findByText("Inside - Nghỉ phép chưa nhận được phiên đăng nhập công ty.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Thử lại/ })).toBeNull();
   });
 

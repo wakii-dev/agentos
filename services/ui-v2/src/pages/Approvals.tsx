@@ -15,7 +15,7 @@
  * mcp-enablement R-13) — `components/devices/WriteConfirmationsSection.tsx`.
  */
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useCapability, useCapabilitySet } from "@/lib/useCapability";
 import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
@@ -23,18 +23,10 @@ import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalList } from "@/components/approvals/ApprovalList";
 import { ApprovalDecisionDialog } from "@/components/approvals/ApprovalDecisionDialog";
+import { decisionNotice, useApprovalDecision } from "@/components/approvals/useApprovalDecision";
 import { WriteConfirmationsSection } from "@/components/devices/WriteConfirmationsSection";
 import { TabCountBadge } from "@/components/TabCountBadge";
-import {
-  approvalErrorMessage,
-  listLoadErrorMessage,
-  approvalsApi,
-  isQuorumPending,
-  quorumRemaining,
-  type Approval,
-  type ReasonCategory,
-} from "@/lib/approvalsApi";
-import { amendmentFieldErrors, type ApprovalAmendments } from "@/lib/approvalAmendments";
+import { listLoadErrorMessage, approvalsApi, type Approval } from "@/lib/approvalsApi";
 
 const MSG = defineMessages({
   tabPending: { id: "work.approvals.page.tab-pending", defaultMessage: "Chờ duyệt", description: "Tab phiếu đang chờ duyệt" },
@@ -45,13 +37,6 @@ const MSG = defineMessages({
   emptyRejected: { id: "work.approvals.page.empty-rejected", defaultMessage: "Chưa có phiếu nào bị từ chối.", description: "Trống: chưa có phiếu bị từ chối" },
   tabAll: { id: "work.approvals.page.tab-all", defaultMessage: "Tất cả", description: "Tab tất cả phiếu" },
   emptyAll: { id: "work.approvals.page.empty-all", defaultMessage: "Chưa có phiếu duyệt nào.", description: "Trống: chưa có phiếu nào" },
-  quorumPending: {
-    id: "work.approvals.page.quorum-pending",
-    defaultMessage: "Đã ghi chữ ký của bạn. Phiếu cần thêm {n, plural, other {{n} người duyệt}} nữa mới chạy tiếp.",
-    description: "Thông báo khi chưa đủ quorum; {n} = số người duyệt còn thiếu",
-  },
-  approved: { id: "work.approvals.page.approved", defaultMessage: "Đã duyệt phiếu.", description: "Thông báo sau khi duyệt" },
-  rejected: { id: "work.approvals.page.rejected", defaultMessage: "Đã từ chối phiếu.", description: "Thông báo sau khi từ chối" },
   title: { id: "work.approvals.page.title", defaultMessage: "Phiếu duyệt", description: "Tiêu đề trang Phiếu duyệt" },
   desc: {
     id: "work.approvals.page.desc",
@@ -82,12 +67,8 @@ export function ApprovalsPage() {
   const [tab, setTab] = useState<TabId>("pending");
   const [selected, setSelected] = useState<Approval | null>(null);
   const [notice, setNotice] = useState<string>("");
-  const [decideError, setDecideError] = useState<string>("");
-  /** Lỗi theo ô sửa trên phiếu (R-10, 422 `fields`) — hiện dưới đúng ô. */
-  const [amendErrors, setAmendErrors] = useState<Record<string, string>>({});
   const capability = useCapability("approvals.decide");
   const { can } = useCapabilitySet();
-  const queryClient = useQueryClient();
 
   const list = useQuery({
     queryKey: ["approvals", tab],
@@ -102,35 +83,10 @@ export function ApprovalsPage() {
     select: (rows) => rows.length,
   });
 
-  const decide = useMutation({
-    mutationFn: (vars: {
-      id: string; status: "approved" | "rejected"; category: ReasonCategory; note: string;
-      amendments?: ApprovalAmendments;
-    }) =>
-      approvalsApi.decide(vars.id, {
-        status: vars.status,
-        reason_category: vars.category,
-        reason_note: vars.note,
-        // R-10: chỉ khi người duyệt đã sửa ô — không sửa ⇒ thân y như cũ.
-        ...(vars.amendments ? { amendments: vars.amendments } : {}),
-      }),
-    onSuccess: (result, vars) => {
-      // Làm mới cả danh sách phiếu lẫn ca làm liên quan (trạng thái ca làm đổi
-      // khi phiếu thành terminal).
-      queryClient.invalidateQueries({ queryKey: ["approvals"] });
-      queryClient.invalidateQueries({ queryKey: ["run"] });
-      setDecideError("");
-      setAmendErrors({});
+  const decision = useApprovalDecision({
+    onDecided: (result, vars) => {
       setSelected(null);
-      if (vars.status === "approved" && isQuorumPending(result)) {
-        setNotice(t(MSG.quorumPending, { n: quorumRemaining(result) }));
-        return;
-      }
-      setNotice(vars.status === "approved" ? t(MSG.approved) : t(MSG.rejected));
-    },
-    onError: (error) => {
-      setDecideError(approvalErrorMessage(error));
-      setAmendErrors(amendmentFieldErrors(error));
+      setNotice(decisionNotice(vars.status, result));
     },
   });
 
@@ -201,8 +157,7 @@ export function ApprovalsPage() {
             items={items}
             onOpen={(a) => {
               setSelected(a);
-              setDecideError("");
-              setAmendErrors({});
+              decision.clearErrors();
               setNotice("");
             }}
           />
@@ -213,15 +168,14 @@ export function ApprovalsPage() {
         approval={selected}
         onClose={() => {
           setSelected(null);
-          setDecideError("");
-          setAmendErrors({});
+          decision.clearErrors();
         }}
-        deciding={decide.isPending}
-        errorMessage={decideError}
-        fieldErrors={amendErrors}
+        deciding={decision.deciding}
+        errorMessage={decision.errorMessage}
+        fieldErrors={decision.fieldErrors}
         onDecide={(status, category, note, amendments) => {
           if (!selected) return;
-          decide.mutate({ id: selected.approval_id, status, category, note, amendments });
+          decision.decide({ id: selected.approval_id, status, category, note, amendments });
         }}
       />
     </>

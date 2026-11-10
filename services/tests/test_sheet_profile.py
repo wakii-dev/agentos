@@ -17,6 +17,7 @@ from openpyxl.styles import Font, PatternFill
 from services.runtime.sheet_profile import (
     WORKBOOK_UNSUPPORTED,
     WorkbookUnsupportedError,
+    _cell_kind,
     link_rows,
     parse_row_key,
     profile_sheet,
@@ -138,6 +139,21 @@ def test_profile_counts_kinds_and_link_hosts():
         "valid": 4,
         "invalid_rows": ["r6"],
     }]
+
+
+@pytest.mark.parametrize("text", ["١٢٣", "１２３", "١٢/٠٣/٢٠٢٦", "٢٠٢٦-٠٣-١٢", "１２/０３/２０２６"])
+def test_non_ascii_digits_are_text_not_number_or_date(text):
+    assert _cell_kind(text) == "text"
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("123", "number"),
+    ("-1,5", "number"),
+    ("12/03/2026", "date"),
+    ("2026-03-12 10:30:00", "date"),
+])
+def test_ascii_digits_keep_number_and_date_kinds(text, kind):
+    assert _cell_kind(text) == kind
 
 
 def test_profile_csv_reports_no_sheet():

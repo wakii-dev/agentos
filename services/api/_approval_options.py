@@ -77,7 +77,8 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
     from services.runtime.ai.chat_card_form import _build_field
     from services.runtime.approval_amendments import editable_inputs, effective_inputs
 
-    from services.runtime.approval_amendments import SUGGESTED_KEY, suggested_values
+    from services.runtime.approval_amendments import (
+        SUGGESTED_FROM_KEY, SUGGESTED_KEY, entry_multiple, suggested_values)
 
     run, definition = _context(store, appr)
     allowed = editable_inputs(definition, str(appr["step_id"]))
@@ -85,8 +86,17 @@ def editable_fields(store: Any, appr: Mapping[str, Any]) -> list[dict[str, Any]]
     board = None  # the run's blackboard, read only when an entry declares suggestions
     fields = []
     for _name, (entry, spec) in allowed.items():
-        field = _build_field(spec, params=current, text="", today=date.today())
-        field["has_options"] = _source_of(entry, spec) is not None
+        # R-20: an entry ``"required": true`` makes the field required even when the
+        # workflow input is optional (the entry wins over the input spec).
+        require = True if (isinstance(entry, Mapping) and entry.get("required") is True
+                           ) else None
+        field = _build_field(spec, params=current, text="", today=date.today(),
+                             required=require)
+        if entry_multiple(entry):  # R-26: a list, one value per line (chips on the card)
+            field["multiple"] = True
+        # a picker also when the run suggests values (R-11: suggestions are its first options)
+        field["has_options"] = _source_of(entry, spec) is not None or any(
+            entry.get(k) is not None for k in (SUGGESTED_KEY, SUGGESTED_FROM_KEY))
         if entry.get(SUGGESTED_KEY) is not None:  # R-11: the run's own candidates
             if board is None:
                 from services.runtime.ai.chat_run_followup import blackboard
@@ -127,8 +137,12 @@ async def _tool_choices(store: Any, raw: Any, *, tenant_id: str, query: str,
     search = raw.get(SEARCH_KEY) if isinstance(raw.get(SEARCH_KEY), str) else ""
     arguments = {**(bound or {}), **({search: query} if (search and query) else {})}
 
+    keep = raw.get("keep_items") if isinstance(raw, Mapping) else None
+
     async def _call(conn: Any, **kw: Any) -> Any:  # same door, the search argument added
-        return await call_tool(conn, **{**kw, "arguments": arguments})
+        # + the source's keep_items: the hub minimises the answer before it is stored
+        return await call_tool(conn, **{**kw, "arguments": arguments,
+                                        **({"keep_items": keep} if keep is not None else {})})
 
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
         usage = None
@@ -172,13 +186,61 @@ def _bound(store: Any, raw: Any, run: Mapping[str, Any], definition: dict,
 
     if not isinstance(raw, Mapping) or raw.get(ARGUMENTS_KEY) is None:
         return {}, []
+    return bound_arguments(raw, _board(store, run, definition, edits))
+
+
+def _board(store: Any, run: Mapping[str, Any], definition: dict,
+           edits: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The run's blackboard under its effective inputs under the card's unsaved edits."""
     from services.runtime.ai.chat_run_followup import blackboard
     from services.runtime.approval_amendments import effective_inputs
 
-    current = effective_inputs(store, run)
-    board = {**blackboard(definition, run, store.list_steps(str(run.get("run_id") or "")))[0],
-             **current, **dict(edits or {})}
-    return bound_arguments(raw, board)
+    return {**blackboard(definition, run, store.list_steps(str(run.get("run_id") or "")))[0],
+            **effective_inputs(store, run), **dict(edits or {})}
+
+
+async def _suggested(store: Any, entry: Mapping[str, Any], run: Mapping[str, Any],
+                     definition: dict, edits: Mapping[str, str], *, query: str,
+                     load: Any) -> tuple[list[Choice], str | None]:
+    """R-11: the run's suggestions as choices. ``suggested_from`` (an options-source shape
+    whose ``arguments`` read the card's CURRENT values — an edited input re-computes it)
+    wins; else / when it yields nothing, the static ``suggested`` ref. A source that cannot
+    be read gives the static list (or none) plus its reason — never a 500."""
+    from services.runtime.approval_amendments import (
+        SUGGESTED_FROM_KEY, SUGGESTED_KEY, suggested_values)
+    from services.runtime.intent.slot_values import fold
+
+    pairs: list[Choice] = []
+    reason = None
+    raw = entry.get(SUGGESTED_FROM_KEY)
+    if raw is not None:
+        from services.runtime.tools.mcp_client_hub import McpCallError
+        from services.runtime.tools.mcp_options import OptionsSourceError, bound_arguments
+
+        from ._approval_suggest_fanout import EACH_KEY, fan_out
+
+        try:
+            board = _board(store, run, definition, edits)
+            bound, missing = bound_arguments(raw, board)
+            if not missing:  # R-17: ``each`` = one call per listed entry, unioned
+                pairs = await (fan_out(raw, bound, board, load) if isinstance(
+                    raw, Mapping) and raw.get(EACH_KEY) is not None else load(raw, bound))
+        except (OptionsSourceError, McpCallError) as exc:
+            reason = f"Không tải được danh sách đề xuất: {exc}"
+    if not pairs and entry.get(SUGGESTED_KEY) is not None:
+        pairs = [Choice(v, v) for v in suggested_values(
+            entry, _board(store, run, definition, edits)) or []]
+    if query:
+        needle = fold(query)
+        pairs = [c for c in pairs if needle in fold(c.value) or needle in fold(c.label)]
+    return pairs, reason
+
+
+def merge_suggested(suggested: list[Choice], others: list[Choice]
+                    ) -> list[tuple[Choice, bool]]:
+    """Suggestions first (marked ``True``), then the other choices not already listed."""
+    seen = {c.value for c in suggested}
+    return [(c, True) for c in suggested] + [(c, False) for c in others if c.value not in seen]
 
 
 async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
@@ -190,6 +252,7 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     from services.runtime.approval_amendments import editable_inputs
     from services.runtime.tools.mcp_client_hub import McpCallError
     from services.runtime.tools.mcp_options import OptionsSourceError
+    from ._approval_table_options import is_table_source, table_choices
 
     run, definition = _context(store, appr)
     allowed = editable_inputs(definition, str(appr["step_id"]))
@@ -199,10 +262,26 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
     entry, spec = allowed[name]
     raw = _source_of(entry, spec)
     reason = None
+    edited = card_edits(edits, allowed)
+    tenant = str(run.get("tenant_id") or "")
+    owner_of = {"run": run, "definition": definition, "approval_step": appr["step_id"]}
+
+    async def _load(source: Any, bound: dict[str, str]) -> list[Choice]:
+        from services.runtime.workers.membership import worker_of_run
+
+        return await _tool_choices(
+            store, source, tenant_id=tenant, query="", token=token, sub=sub,
+            worker_id=worker_of_run(store, str(run.get("run_id") or "")) or None,
+            bound=bound, owner_of=owner_of)
+
+    suggested, suggest_reason = await _suggested(
+        store, entry, run, definition, edited, query=query, load=_load)
     if raw is None:  # a fixed list on the input (or none)
         from services.runtime.intent.slot_values import fold
         values = [str(v) for v in (spec.get("values") or spec.get("enum") or [])]
         pairs = [Choice(v, v) for v in values if not query or fold(query) in fold(v)]
+    elif is_table_source(raw):  # R-20: rows of a pack table (run tenant, newest active)
+        pairs, reason = table_choices(store, raw, tenant_id=tenant, query=query)
     else:
         from services.runtime.workers.membership import worker_of_run
 
@@ -210,22 +289,28 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
         # bound credential (R-3) — for the run's own worker (the vault binds it)
         worker = worker_of_run(store, str(run.get("run_id") or "")) or None
         try:
-            bound, missing = _bound(store, raw, run, definition, card_edits(edits, allowed))
+            bound, missing = _bound(store, raw, run, definition, edited)
             if missing:  # a list that depends on another value: ask for it first, by label
                 labels = [str(allowed[m][1].get("label") or m) if m in allowed else m
                           for m in missing]
                 pairs, reason = [], f"Chọn «{'», «'.join(labels)}» trước để xem danh sách."
             else:
                 pairs = await _tool_choices(
-                    store, raw, tenant_id=str(run.get("tenant_id") or ""), query=query,
-                    token=token, sub=sub, worker_id=worker, bound=bound,
-                    owner_of={"run": run, "definition": definition,
-                              "approval_step": appr["step_id"]})
+                    store, raw, tenant_id=tenant, query=query, token=token, sub=sub,
+                    worker_id=worker, bound=bound, owner_of=owner_of)
         except (OptionsSourceError, McpCallError) as exc:
             pairs, reason = [], f"Không tải được danh sách: {exc}"
-    return {"items": [{"value": c.value, "label": c.label, "hint": c.hint}
-                      for c in pairs[:limit]],
-            "has_more": len(pairs) > limit, "reason": reason}
+    merged = merge_suggested(suggested, pairs)
+    if suggested:  # the run's own suggestions stand: a failed search is not "no list"
+        reason = None
+    elif not merged and reason is None:
+        reason = suggest_reason
+    # ``suggested`` only when the run suggests something (FE contract: absent = no
+    # suggestions; ``false`` = outside them, which the card flags).
+    return {"items": [{"value": c.value, "label": c.label, "hint": c.hint,
+                       **({"suggested": mark} if suggested else {})}
+                      for c, mark in merged[:limit]],
+            "has_more": len(merged) > limit, "reason": reason}
 
 
 async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mapping[str, Any],
@@ -245,7 +330,13 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
     allowed = editable_inputs(definition, step_id)
     flags: dict[str, dict[str, bool]] = {}
     for name, (_old, new) in changes.items():
-        if not new or name not in allowed or _source_of(*allowed[name]) is None:
+        if not new or name not in allowed:
+            continue
+        entry, spec = allowed[name]
+        from services.runtime.approval_amendments import SUGGESTED_FROM_KEY, SUGGESTED_KEY
+
+        if _source_of(entry, spec) is None and not any(
+                entry.get(k) is not None for k in (SUGGESTED_KEY, SUGGESTED_FROM_KEY)):
             continue
         # The list only suggests (R-11): a value outside it, or a list that cannot be
         # loaded, is accepted on the input's own contract (checked above) and flagged.
@@ -260,4 +351,5 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
 
 
 __all__ = ["DEFAULT_LIMIT", "MAX_QUERY_LEN", "SEARCH_KEY", "choices", "editable_fields",
+           "merge_suggested",
            "refused", "take_amendments", "with_editable_inputs"]

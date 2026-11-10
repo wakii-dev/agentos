@@ -538,16 +538,14 @@ class PgStore:
     # ── Approvals ───────────────────────────────────────────────────────
     def create_approval(self, run_id: str, step_id: str, approver_role: str | None,
                         payload: dict, *, required_approvers: int = 1,
-                        escalated: bool = False, amount: float | None = None) -> str:
-        # Stamp the tenant from the parent run's chain at write time (hard
-        # isolation boundary for the /inbox read). Absent run-tenant → NULL
-        # (legacy/untagged, visible to all). Bound as TEXT. See
-        # ``migrations/approvals_tenant.py``.
+                        escalated: bool = False, amount: float | None = None,
+                        assigned_sub: str | None = None) -> str:
+        # Stamp the tenant from the parent run's chain at write time (hard isolation
+        # boundary for the /inbox read; NULL = legacy, visible to all; ``migrations/
+        # approvals_tenant.py``). ``assigned_sub`` (ams-w1 R-9): the ONE decider.
         #
-        # Quorum/escalation (governance-policy enforcement): the keyword-only
-        # params default to the legacy single-approver/non-escalated behavior so
-        # every existing positional caller is unchanged. ``required_approvers`` is
-        # floored at 1 (a 0/negative would make the approval unresolvable).
+        # Quorum/escalation: keyword-only params default to the legacy single-approver
+        # behaviour (positional callers unchanged); ``required_approvers`` floored at 1.
         approval_id = f"appr_{uuid.uuid4().hex[:16]}"
         tenant_id = self._run_tenant(run_id)
         required = max(1, int(required_approvers))
@@ -564,12 +562,12 @@ class PgStore:
                 c,
                 "INSERT INTO approvals (approval_id, run_id, step_id, approver_role, status, "
                 "payload_json, created_at, tenant_id, required_approvers, escalated, amount, "
-                "signatures_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "signatures_json, assigned_sub) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                 "ON CONFLICT (run_id, step_id) WHERE status='pending' DO NOTHING "
                 "RETURNING approval_id",
                 (approval_id, run_id, step_id, approver_role, "pending",
                  self._json(payload), self._now(), tenant_id,
-                 required, bool(escalated), amount, self._json([])),
+                 required, bool(escalated), amount, self._json([]), assigned_sub or None),
             )
             inserted = cur.fetchone()
         if inserted is None:
@@ -592,7 +590,8 @@ class PgStore:
         self.audit(run_id=run_id, event_type="approval.created",
                    payload={"approval_id": approval_id, "step_id": step_id,
                             "role": approver_role, "required_approvers": required,
-                            "escalated": bool(escalated), "amount": amount})
+                            "escalated": bool(escalated), "amount": amount,
+                            "assigned_sub": assigned_sub or None})
         return approval_id
 
     def find_open_approval(self, run_id: str, step_id: str,

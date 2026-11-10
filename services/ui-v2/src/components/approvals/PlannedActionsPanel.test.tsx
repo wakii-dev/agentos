@@ -40,6 +40,23 @@ describe("PlannedActionsPanel — người duyệt ≠ tài khoản thực hiệ
     );
   });
 
+  it("item_actor_pat ⇒ mỗi ticket một dòng, đứng tên người phụ trách của chính ticket đó", () => {
+    const rows = [
+      { ...ACTION, step_id: "s05[0]", server: "jira-write", tool: "jira_add_comment", actor: "item",
+        actor_name: "anhhh30 (AnhHH30@fpt.com)", ticket: "TADS-1", ticket_url: "",
+        arguments: { issue_key: "TADS-1", body: "Ticket TADS-1 đã hơn 5 phút chưa có trao đổi mới." } },
+      { ...ACTION, step_id: "s05[1]", server: "jira-write", tool: "jira_add_comment", actor: "item",
+        actor_name: "", ticket: "TADS-2", ticket_url: "", arguments: { issue_key: "TADS-2" } },
+    ];
+    render(<PlannedActionsPanel approval={approvalWith(rows)} />);
+    const roles = screen.getAllByTestId("planned-roles").map((n) => n.textContent);
+    expect(roles).toEqual([
+      "Người duyệt: bạn · Thực hiện bằng tài khoản của người phụ trách ticket: anhhh30 (AnhHH30@fpt.com)",
+      "Người duyệt: bạn · Chưa xác định được tài khoản thực hiện",
+    ]);
+    expect(screen.getByText("Ticket TADS-1 đã hơn 5 phút chưa có trao đổi mới.")).toBeTruthy();
+  });
+
   it("không có planned_actions ⇒ không render", () => {
     const { container } = render(<PlannedActionsPanel approval={approvalWith(undefined)} />);
     expect(container.textContent).toBe("");

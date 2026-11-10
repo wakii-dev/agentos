@@ -99,6 +99,9 @@ class LiveCapability:
     dedicated_resolver: str | None = None
     activity: str | None = None
     records_key: str = "records"
+    #: ``True`` ⇒ zero rows is a valid answer (an empty table), not a fetch failure — only
+    #: for a capability whose "nothing found" is itself the fact (``prior_run_table``).
+    allow_empty: bool = False
 
     @property
     def activity_name(self) -> str:
@@ -183,6 +186,29 @@ LIVE_CAPABILITIES: tuple[LiveCapability, ...] = (
         session_role="fetch.bi",
         generic_resolvable=False,
         activity="fetch_bi_source",
+    ),
+    # ── Reuse an earlier run's result table (GitLab #1851) — the platform's OWN record
+    # (run_steps outputs of a succeeded run of the same workflow, same tenant, same
+    # anchor), never an outside system; "no saved run" is an empty table (allow_empty).
+    LiveCapability(
+        access_method="prior_run_table",
+        label="Bảng kết quả đã lưu của lượt chạy trước",
+        description=(
+            "Lấy lại bảng kết quả của lượt chạy thành công gần nhất của CHÍNH quy trình "
+            "này với cùng mốc tra (cùng tenant); chỉ bước kết quả quy trình đã khai báo. "
+            "Không có lượt nào ⇒ bảng rỗng."
+        ),
+        params=(
+            LiveParam("step", "string", "Bước kết quả cần dùng lại (thuộc result_steps)",
+                      required=True),
+            LiveParam("anchor_input", "string", "Đầu vào của bước này làm mốc so khớp",
+                      required=True, placeholder="VD: anchor"),
+            LiveParam("output", "string", "Tên đầu ra bảng của bước (để trống = tự chọn)"),
+            LiveParam("max_age_days", "number", "Chỉ dùng lượt chạy trong số ngày gần nhất"),
+        ),
+        generic_resolvable=True,
+        activity="prior_run_table",
+        allow_empty=True,
     ),
     LiveCapability(
         access_method="fetch_einvoice_sources",

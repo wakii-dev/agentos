@@ -159,7 +159,8 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
    * Còn lượt chạy chưa kết thúc ⇒ nạp lại theo nhịp để tin kết quả tới sau cửa sổ chuyển
    * tiếp tự hiện (R-12 — luật ở `runResultPoll.ts`).
    */
-  const runResultPoll = useRunResultPoll(conversationId);
+  const [runPollNonce, setRunPollNonce] = useState(0);
+  const runResultPoll = useRunResultPoll(conversationId, runPollNonce);
   const detail = useInfiniteQuery({
     queryKey: conversationKey(conversationId ?? ""),
     queryFn: ({ pageParam }) =>
@@ -452,6 +453,15 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     [send],
   );
 
+  /**
+   * Phiếu trên thẻ vừa đổi: đọc lại thẻ theo người xem (hết nút, trạng thái cuối) + đếm lại nhịp
+   * nạp để tin kết quả của lượt chạy tiếp về sớm (spec chat-inline-approval R-4).
+   */
+  const onApprovalDecided = useCallback(async () => {
+    setRunPollNonce((n) => n + 1);
+    if (conversationId) await qc.invalidateQueries({ queryKey: conversationKey(conversationId) });
+  }, [conversationId, qc]);
+
   /** Gửi thẻ form trong chat: một lượt mới, nhãn = tiêu đề thẻ, giá trị đi trong `form`. */
   const submitForm = useCallback(
     (title: string, form: KbChatForm) => send(title, { form }),
@@ -474,6 +484,6 @@ export function useKbChat(conversationId: string | undefined, onConversationCrea
     live, streamError, activeScope,
     conversationQuery, searchConversations: setConversationQuery,
     send, resendWithScope, resendWithSection, resendWithIntent, submitForm, stop, chooseScope,
-    confirmRun, recheckRun,
+    confirmRun, recheckRun, onApprovalDecided,
   };
 }

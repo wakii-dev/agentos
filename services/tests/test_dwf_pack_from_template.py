@@ -382,3 +382,24 @@ def test_an_unmapped_who_value_fails_loud_instead_of_being_copied():
 def test_every_configured_who_hint_is_free_of_legacy_tokens():
     hints = json.loads(CONFIG.read_text(encoding="utf-8"))["approver_hints"]
     assert hints and not [v for v in hints.values() if re.search(r"\bagents?\b", v, re.I)]
+
+
+def test_a_server_the_config_declares_keeps_its_identity_when_a_step_calls_it():
+    """INC-08.1 (spec ams-inc-08-1-aegis R-14, owner OQ-16): a step reads the ticket on
+    ``jira-requester-read``, a config ``read_servers`` entry (the asker's own PAT). The
+    generated server is that entry - wire, ``runner_pat`` - not the owner-credential default
+    of a step-called server; the level stays the tool's, and an undeclared server keeps the
+    default."""
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
+    declared = cfg["workflow_inputs"]["read_servers"]
+    records = [{"servers": {"jira-requester-read": ["jira_get_issue"], "ict-order-read":
+                            ["getOrderByOrderCode"]}}]
+    got = {s["server_key"]: s for s in build._servers(records, declared)}
+    assert got["jira-requester-read"] == {
+        "server_key": "jira-requester-read", **declared["jira-requester-read"],
+        "allow_tools": ["jira_get_issue"]}
+    assert got["jira-requester-read"]["token_strategy"] == "runner_pat"
+    assert got["ict-order-read"]["token_strategy"] == build.TOKEN_STRATEGY
+    assert "base_url" not in got["ict-order-read"]
+    assert {s["server_key"]: s["token_strategy"] for s in build._servers(records)}[
+        "jira-requester-read"] == build.TOKEN_STRATEGY  # nothing declared ⇒ the old default

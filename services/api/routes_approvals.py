@@ -38,9 +38,12 @@ async def list_approvals(status: str | None = None, p: Principal = Depends(curre
     # their tenant's approvals (+ legacy NULL/'' rows); admin sees all. Tenant
     # comes ONLY from the verified identity (fail-closed via tenant_of).
     tenant = None if p.is_admin else tenant_of(p)
-    rows = _get_store().list_approvals(status=status, tenant_id=tenant)
+    store = _get_store()
+    rows = store.list_approvals(status=status, tenant_id=tenant)
+    from . import _approval_cross_tenant as xt  # cross-tenant-person-pat R-10
+    rows = xt.merge(rows, xt.assigned_elsewhere(store, p, status=status, home=tenant))
     from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
-    return with_editable_inputs(_get_store(), _only_assigned(rows, p))
+    return with_editable_inputs(store, _only_assigned(rows, p))
 
 
 def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
@@ -48,7 +51,7 @@ def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
 
     Spec O-4: "phiếu chỉ hiện ở hộp của người duyệt được giao". The filter is the
     read-side twin of the ``decide`` gate below and shares its rule
-    (``workers/membership.decidable_run_ids``) — if the two disagreed, a user would
+    (``workers/membership.visible_approvals``) — if the two disagreed, a user would
     see a card that 403s when clicked, which is worse than not seeing it.
 
     Batched: one query resolves every run's owning worker, then the rule is applied
@@ -57,14 +60,18 @@ def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
     """
     if p.is_admin or not rows:
         return rows
-    run_ids = [str(r.get("run_id") or "") for r in rows if r.get("run_id")]
-    if not run_ids:
-        return rows
-    from ..runtime.workers.membership import decidable_run_ids
+    # ams-w1 R-9: a row stamped ``assigned_sub`` shows ONLY to that subject — same
+    # rule as the decide gate (``membership.visible_approvals`` ⇄ ``may_decide``).
+    from ..runtime.workers.membership import visible_approvals
 
-    visible = decidable_run_ids(_get_store(), p, run_ids)
-    return [r for r in rows
-            if not r.get("run_id") or str(r["run_id"]) in visible]
+    store = _get_store()
+    visible = visible_approvals(store, p, rows)
+    # ams-w1 R-21: a PENDING card dropped above is still SHOWN (read-only) to a
+    # principal holding one of the step's ``visible_to_roles`` — the decide/options
+    # gates stay unchanged (still 403 for them).
+    from ._approval_visibility import readmit_by_role
+
+    return readmit_by_role(store, p, rows, visible)
 
 
 class ApprovalDecision(BaseModel):
@@ -111,7 +118,7 @@ def _assert_not_initiator(store, run_id: str, p: Principal, approval_id: str) ->
 
 
 def _assert_assigned_approver(store, run_id: str, p: Principal,
-                              approval_id: str) -> str:
+                              approval_id: str, assigned_sub: str | None = None) -> str:
     """Spec O-4: an L3+ step goes to the owning worker's ASSIGNED approver.
 
     When the digital worker that owns the run has ``approver`` assignments, holding
@@ -130,7 +137,7 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
     """
     from ..runtime.workers.membership import may_decide
 
-    decision = may_decide(store, p, run_id=run_id)
+    decision = may_decide(store, p, run_id=run_id, assigned_sub=assigned_sub)  # R-9 first
     if decision.allowed:
         return decision.via
     from .errors import workflow_problem
@@ -149,7 +156,7 @@ def _assert_assigned_approver(store, run_id: str, p: Principal,
 
 # ``membership.may_decide`` branches that already name THIS principal as a decider of
 # this approval: admin, or an O-4 assigned approver (a stricter, identity-level grant).
-_ROLE_GATE_EXEMPT_VIAS = frozenset({"admin", "assigned_approver"})
+_ROLE_GATE_EXEMPT_VIAS = frozenset({"admin", "assigned_approver", "assigned_sub"})
 
 
 def approver_role_required(appr: dict, p: Principal, *, via: str = "") -> str:
@@ -209,16 +216,46 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
     from .routes_runs_views import _assert_run_tenant
     from .routes_runs import _get_store as _runs_get_store
     via = ""
+    from ._approval_cross_tenant import decides_elsewhere
     if appr.get("run_id"):  # always set by create_approval; legacy run-less rows
-        _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
+        # cross-tenant-person-pat R-10: a row assigned BY NAME to a person who works in
+        # the run's tenant skips only this tenant check; the gates below still run.
+        if not decides_elsewhere(store, appr, p, home=tenant_of(p)):
+            _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
         # O-4 BEFORE the self-decision rule: "you are not the assigned approver" is
         # the coarser, identity-level answer; both are 403 and both are fail-closed.
-        via = _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id)
+        via = _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id,
+                                        appr.get("assigned_sub"))
     # R-8: the approval's role (unless admin / assigned approver), then SoD.
     _assert_approver_role(appr, p, via=via, approval_id=approval_id)
     if appr.get("run_id"):
         _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id)
     return appr
+
+
+#: Said when a gate refuses without a sentence of its own (the tenant gate's plain 403).
+_NOT_YOURS = "Anh chị không có quyền quyết định phiếu này."
+_NO_DECIDE_PERMISSION = "Anh chị chưa có quyền duyệt phiếu."
+
+
+def decide_refusal(store, approval_id: str, p: Principal) -> str | None:
+    """Why ``p`` may not decide this approval (safe Vietnamese text), ``None`` when they
+    may. The read-side twin of ``decide``'s gates BY CONSTRUCTION: it runs the route's
+    permission and :func:`_decidable` themselves, so a card can never promise what the
+    route refuses (spec chat-inline-approval R-2). Decides nothing, and runs on every read of a
+    transcript, so it stays out of the evaluator's enforcement telemetry."""
+    from .authz_evaluator import authorize
+    from .errors import AppException
+
+    if not authorize(p, "approvals.decide", _telemetry=False).allow:
+        return _NO_DECIDE_PERMISSION
+    try:
+        _decidable(store, approval_id, p)
+    except AppException as exc:
+        return exc.safe_detail
+    except HTTPException:
+        return _NOT_YOURS
+    return None
 
 
 @router.get("/approvals/{approval_id}/options/{input_name}")
@@ -264,6 +301,10 @@ async def decide(approval_id: str, body: ApprovalDecision,
         return await _deliver_approval_signal(
             approval_id, appr, appr.get("status"), p.username, combined_comment,
             body.reason_category, body.reason_note)
+    # ams-w1 R-20: an ``approved`` decision needs every entry-required editable input
+    # filled (effective value + this decision's amendments) — refused (422) with
+    # nothing recorded/decided. Runs BEFORE amendments are recorded.
+    _assert_required_filled(store, appr, body)
     if body.amendments:  # R-10: validated + recorded BEFORE the decision is written
         await _take_amendments(store, appr, body, p, creds)
 
@@ -292,6 +333,25 @@ async def decide(approval_id: str, body: ApprovalDecision,
     return await _deliver_approval_signal(
         approval_id, appr, result.get("status"), p.username, combined_comment,
         body.reason_category, body.reason_note, result=result)
+
+
+def _assert_required_filled(store, appr: dict, body: ApprovalDecision) -> None:
+    """Refuse an ``approved`` decision while an entry-required editable input is empty
+    (R-20). The effective value = the run's inputs + earlier amendments, overlaid with
+    THIS decision's ``amendments``. Only applies on approve of a run-backed approval;
+    rejection and terminal re-delivery never reach here."""
+    if body.status != "approved" or not appr.get("run_id"):
+        return
+    from ._approval_options import _context, refused
+    from ..runtime.approval_amendments import effective_inputs, required_missing
+
+    run, definition = _context(store, appr)
+    overlay = {k: v.strip() for k, v in (body.amendments or {}).items()
+               if isinstance(v, str)}
+    values = {**effective_inputs(store, run), **overlay}
+    missing = required_missing(definition, str(appr["step_id"]), values)
+    if missing:
+        raise refused(missing)
 
 
 async def _take_amendments(store, appr: dict, body: ApprovalDecision, p: Principal,

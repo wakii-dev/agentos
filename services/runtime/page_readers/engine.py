@@ -95,7 +95,7 @@ ELLIPSIS = "…"
 #: A run of whitespace or control characters (C0 + DEL + C1 = Unicode ``Cc``).
 _WS_RUN_RE = re.compile(r"[\s\x00-\x1f\x7f-\x9f]+")
 
-_ABBREV_RE = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(k|n|nghìn|tr|triệu|m|tỷ|b)?\s*$", re.I)
+_ABBREV_RE = re.compile(r"^\s*([0-9]+(?:[.,][0-9]+)?)\s*(k|n|nghìn|tr|triệu|m|tỷ|b)?\s*$", re.I)
 _MULTIPLIER = {
     "k": 1e3, "n": 1e3, "nghìn": 1e3,
     "tr": 1e6, "triệu": 1e6, "m": 1e6,

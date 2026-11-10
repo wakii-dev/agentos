@@ -210,6 +210,36 @@ def test_workflow_call_op_compiles_to_a_handoff_step():
     assert compile_handoff_step(other) is other
 
 
+def test_library_workflow_handoff_1_1_0_carries_item_key_through_compile():
+    """R-23: the shipped ``workflow_handoff@1.1.0`` library definition resolved with an
+    ``item_key`` value carries it into the compiled handoff inputs; absent (optional input
+    left out) compiles to ``""`` (no dedupe) \u2014 never the literal ``${item_key}`` nor an error."""
+    import json as _json
+    from pathlib import Path as _Path
+
+    from services.runtime.activities.handoff_compile import compile_handoff_step
+    from services.runtime.workforce_seed.skill_library import apply_params
+
+    pack = _json.loads((_Path(__file__).resolve().parents[1]
+                        / "runtime/workforce_seed/packs/library-workflow.json")
+                       .read_text(encoding="utf-8"))
+    spec = next(e["spec"] for e in pack["skills"]
+                if e["skill_id"] == "workflow_handoff" and e["version"] == "1.1.0")
+    usage = {"target_workflow": "wf_b", "handoff_inputs": {"ticket": "${ticket}"},
+             "allowed_targets": ["wf_b"]}
+
+    with_key = apply_params(spec, {**usage, "item_key": "${ticket.key}"}, "u")
+    step = compile_handoff_step({"id": "h", "type": "ai_generated",
+                                 "config": {"skill_spec": with_key}})
+    assert step["inputs"]["item_key"] == "${ticket.key}"
+
+    without_key = apply_params(spec, usage, "u")
+    assert "item_key" not in without_key["operations"][0]["params"]  # optional, left out
+    step2 = compile_handoff_step({"id": "h", "type": "ai_generated",
+                                  "config": {"skill_spec": without_key}})
+    assert step2["inputs"]["item_key"] == ""
+
+
 def test_workflow_call_op_passes_the_skill_spec_schema():
     from services.runtime.specs.validator import validate_skill_spec
 
@@ -325,3 +355,26 @@ def test_the_same_item_is_not_handed_twice_from_another_parent_run(store, tmp_pa
         reused = store._fetchall(conn, "SELECT 1 FROM audit_events "
                                        "WHERE event_type='run.handoff.reused'", ())
     assert len(reused) == 2
+
+
+def test_a_rejected_hand_is_made_again_only_when_its_inputs_change(store, tmp_path):
+    """ams-w1: a hand whose run the approver REJECTED blocks only that same proposal — the
+    next poll with unchanged inputs reuses it (no re-ask every scan), changed inputs mint
+    a new run (a new card)."""
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                     inputs={"ticket": {"key": "AMS-9"}, "note": "v1"}, item_key="AMS-9")
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded', outcome='rejected' "
+                          "WHERE run_id=%s", (first["run_id"],))
+    same = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                    inputs={"ticket": {"key": "AMS-9"}, "note": "v1"}, item_key="AMS-9")
+    assert same["run_id"] == first["run_id"]
+    changed = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                       inputs={"ticket": {"key": "AMS-9"}, "note": "v2"}, item_key="AMS-9")
+    assert changed["run_id"] != first["run_id"]
+    # the new hand is live — a further poll with the new inputs reuses it
+    again = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                     inputs={"ticket": {"key": "AMS-9"}, "note": "v2"}, item_key="AMS-9")
+    assert again["run_id"] == changed["run_id"]

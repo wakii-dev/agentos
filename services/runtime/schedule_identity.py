@@ -47,6 +47,12 @@ def apply_schedule_identity(store: Any, workflow_def_id: str, workflow_row: dict
             f"scheduled workflow {workflow_def_id}: {decision.reason}",
             type="WorkerNotAssigned", non_retryable=True)
     _assert_credentials_ready(store, workflow_def_id, workflow_row)
+    # A scheduled run is the worker's run, like one started at a door or spawned by a
+    # ticket (``triggers.spawn``): person-PAT steps read the vault AS this worker
+    # (``mcp_person_pat._read_person_pat``). Server-authoritative, like ``chain``.
+    worker_id = str(workflow_row.get("worker_id") or "")
+    if worker_id:
+        run_inputs["worker_id"] = worker_id
     if owner:
         run_inputs[RUN_ACTOR_INPUT_KEY] = owner
         return run_inputs

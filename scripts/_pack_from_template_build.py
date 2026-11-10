@@ -250,7 +250,10 @@ def _skill_step(base: dict, prefix: str, row: dict, keys: list[str], d: LibDef |
     return step, {k: sorted(v) for k, v in servers.items() if v}
 
 
-def _servers(records: list[dict]) -> list[dict]:
+def _servers(records: list[dict], declared: dict | None = None) -> list[dict]:
+    """Servers the steps call; one declared in ``workflow_inputs.read_servers`` keeps its
+    declared wire + identity (one server, one identity); the level stays the tools' own."""
+    declared = declared or {}
     tools: dict[str, set] = collections.defaultdict(set)
     for r in records:
         for srv, tls in r["servers"].items():
@@ -258,9 +261,11 @@ def _servers(records: list[dict]) -> list[dict]:
     out = []
     for srv in sorted(tools):
         levels = [_level(CATALOG.TOOL_LEVEL[(srv, t)]) for t in tools[srv]]
-        out.append({"server_key": srv, "display_name": CATALOG.SERVER_INDEX[srv][1],
-                    "token_strategy": TOKEN_STRATEGY, "delegation_level": max(levels),
-                    "allow_tools": sorted(tools[srv])})
+        entry = {"server_key": srv, "display_name": CATALOG.SERVER_INDEX[srv][1],
+                 "token_strategy": TOKEN_STRATEGY, "delegation_level": max(levels),
+                 "allow_tools": sorted(tools[srv])}
+        own = {k: v for k, v in declared.get(srv, {}).items() if k != "delegation_level"}
+        out.append({**entry, **copy.deepcopy(own)})
     return out
 
 
@@ -395,7 +400,8 @@ def build_pack(worker: dict, rows: list[dict], wf_tenants: dict, wf_trigger: dic
                    "owner_sub": TODO_AUTHOR, "visibility": "tenant", "workplace": "cluster",
                    "delegation_level": int(_level(worker["level"])[1]), "status": "active",
                    "version": "1.0.0"},
-        "mcp_servers": _servers(records),
+        "mcp_servers": _servers(records, (flow.cfg.get("workflow_inputs") or {}).get(
+            "read_servers")),
         "workflows": workflows,
         "intent_labels": [f"workflow:{w['id']}" for w in workflows],
     }

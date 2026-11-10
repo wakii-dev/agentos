@@ -48,7 +48,7 @@ from ._steps_core import (
     _apply_teams_tenant_backfill_postgres,
     _apply_teams_workflow_name_backfill_postgres,
     _apply_policy_decisions_tenant_postgres,
-    _apply_approvals_tenant_postgres,
+    _apply_approvals_tenant_postgres, _apply_approvals_assignee_postgres,
     _apply_approvals_quorum_postgres,
     _apply_analytics_tenant_postgres,
     _apply_audit_core_tenant_postgres,
@@ -332,8 +332,8 @@ def _apply_all(conn) -> None:
     _apply_teams_workflow_name_backfill_postgres(conn)
     _apply_policy_decisions_tenant_postgres(conn)
     _apply_approvals_tenant_postgres(conn)
-    # Quorum + escalation columns on approvals (governance-policy enforcement).
-    # Additive ADD COLUMN IF NOT EXISTS; safe after the tenant column lands.
+    _apply_approvals_assignee_postgres(conn)  # ams-w1 R-9: approvals.assigned_sub
+    # Quorum + escalation columns on approvals (additive, after the tenant column).
     _apply_approvals_quorum_postgres(conn)
     _apply_analytics_tenant_postgres(conn)
     # ── Tenant denormalisation on the audit core. (Its FKs are declared by the

@@ -278,7 +278,11 @@ async def get_conversation(
         with cursor_errors():
             page = store.list_message_page(
                 conn, tenant_id, conversation_id, limit=limit, before=before)
-        return conversation_detail(conn, tenant_id, row, page)
+        detail = conversation_detail(conn, tenant_id, row, page)
+    from ._kb_chat_viewer import with_viewer_state  # chat-inline-approval R-2 / R-4
+
+    # Off the loop: per approval and per followed run, on a transcript polled every 10 s.
+    return {**detail, "messages": await asyncio.to_thread(with_viewer_state, detail["messages"], p)}
 
 
 @router.post("/kb/messages/{message_id}/feedback")

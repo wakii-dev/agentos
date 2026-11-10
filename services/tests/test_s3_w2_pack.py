@@ -44,7 +44,7 @@ COMMENT = ("jira-confluence", "jira_add_comment")
 LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
              "library-outbound-fsell",
              "library-jira-confluence", "library-rules", "library-table", "library-reconcile",
-             "library-workflow")
+             "library-workflow", "library-report")
 
 #: spec ams-inc-08-1-aegis: the aegis server INC-08.1 reads with the REQUESTER's token
 INC08 = "wf_ams_inc_08_1"
@@ -53,10 +53,20 @@ INC08_ORDER, INC08_SUMMARY = "s01a_get_order_by_order_code", "s01b_payment_summa
 #: spec ams-inc-08-1-aegis draft 4 (R-8/R-9): generated after-parts of the ONE read, in order
 INC08_ROWS, INC08_TABLE, INC08_TOTALS = ("s01c_payment_rows", "s01d_payment_table",
                                          "s01e_payment_totals")
-INC08_RECONCILE, INC08_MISMATCH = "s01f_oms_reconcile", "s01g_reconcile_summary"
+INC08_RECONCILE, INC08_STATE, INC08_MISMATCH = ("s01f_oms_reconcile", "s01g_reconcile_state",
+                                                "s01h_reconcile_summary")
+#: draft 5 (R-10, R-13): after the conclusion, the PL + team lookup and the evidence image
+INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF = "s03b_conclusion", "s03c_evidence", "s03d_handoff"
 INC08_STEPS = (INC08_ORDER, INC08_SUMMARY, INC08_ROWS, INC08_TABLE, INC08_TOTALS,
-               INC08_RECONCILE, INC08_MISMATCH, "s03a_detect", "s03b_handoff")
-USER_TOKEN_ONLY = {INC08}  # no owner credential gates publish (aegis user token, R-4)
+               INC08_RECONCILE, INC08_STATE, INC08_MISMATCH, "s01i_payment_text", "s03a_detect",
+               INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF)
+#: entry check (require an image/clip, v1.6.0): read the ticket with the runner's PAT, derive
+#: has_media; no comment, no write of any kind
+INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check")
+#: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
+SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
+#: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
+USER_TOKEN_ONLY = {INC08, SR021}
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -150,7 +160,13 @@ def test_only_author_data_differs_from_the_generator_draft():
         assert names[:len(src["definition"]["inputs"])] == \
             [i["name"] for i in src["definition"]["inputs"]]  # generated ones kept, in order
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
-    assert pack["deployment"] == draft["deployment"]  # HO-shared, per-workflow scope (G-c)
+    # HO-shared, per-workflow scope (G-c); spec ams-sr-02-1-aegis AD-5 / AD-4 / OQ-6: the
+    # author scopes SR-02.1 to fptshop and gives fptshop its data (retention, e-invoice flag)
+    authored = {**draft["deployment"], "workflow_tenants": {
+        **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"]},
+        "tenant_params": {"fptshop": {"sr021_einvoice_check": "off",
+                                      "sr021_log_retention_days": "7"}}}
+    assert pack["deployment"] == authored
 
 
 def test_status_published_except_the_promotion_phone_lookup_gap():
@@ -208,18 +224,31 @@ def test_no_comment_carries_the_customer_phone():
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
     for wf in pack["workflows"]:
-        hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff"))
+        hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
+                    and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
         if wf["id"] == "wf_ams_inc_07_1":  # PL1 / PL2.2 from the template (ams_w2_conclusions)
             assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
             assert hand["guard"] == "s03b_conclusion.rows_mapped.0._join_status == 'both'"
+        elif wf["id"] == INC08:  # draft 5 (R-10): the table's PL by conclusion, AMS may override
+            assert pl == "${pl || s03b_conclusion.rows_mapped.0.pl}"
+            assert hand["guard"] == ("s03a_detect.decisions.0.check_id and (pl or "
+                                     "s03b_conclusion.rows_mapped.0._join_status == 'both')")
         else:
             assert pl == "${pl}" and hand["guard"].startswith("pl"), wf["id"]
             decl = next(i for i in wf["definition"]["inputs"] if i["name"] == "pl")
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert {r["pl"] for r in table["rows"]} == {"PL1", "PL2.2"}
+    assert table["version"] == "1.1.0"
+    assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]} == {
+        ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
+        ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment")}
+    assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
+        "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment",
+        "not_paid": "payment"}
+    assert all(r["project"] == "FADS" and r["in_masterdata"] and r["labels"] == []
+               for r in table["rows"] if r["use_case"] == "INC-08.1")
 
 
 # ── INC-08.1 on aegis (spec ams-inc-08-1-aegis R-1, R-3, R-4) ─────────────────
@@ -239,32 +268,46 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     assert (s["transport"], s["token_strategy"], s["delegation_level"]) == ("aegis", "user", "L0")
     assert s["base_url"] == (f"http://mcp-mock-{INC08_SERVER}.agentos.svc.cluster.local:8000"
                              f"/mcp/{INC08_SERVER}")
-    assert s["allow_tools"] == [INC08_TOOL]
+    assert INC08_TOOL in s["allow_tools"]  # + SR-02.1's reads on the same server (SR021_READS)
+    assert sorted(s["allow_tools"]) == sorted({INC08_TOOL, *SR021_READS})
     assert {t["name"]: t["effects"] for t in load_fixture(INC08_SERVER)["tools"]} == \
-        {INC08_TOOL: "read"}
+        dict.fromkeys((INC08_TOOL, "getOrderCheckSnapshot", "getEInvoiceByOrderCode"), "read")
     assert "rsa-by-project" in servers
     steps = compiled_definition(pack, INC08)["steps"]
     calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
-    assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls] == \
+    assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls
+            if c["server"] == INC08_SERVER] == \
         [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order_code}"})]
-    assert tuple(st["id"] for st in steps) == INC08_STEPS
+    # the entry check reads the ticket with the runner's PAT; INC-08.1 calls nothing that writes
+    assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls
+            if c["server"] != INC08_SERVER] == [("jira-requester-read", "jira_get_issue", "read")]
+    assert {c["compiled_effects"] for c in calls} == {"read"}
+    assert tuple(st["id"] for st in steps) == (*INC08_ENTRY, *INC08_STEPS)
     by_id = _steps(INC08)
     refs = {sid: (st["skill_ref"]["skill_id"], st["skill_ref"]["version"])
             for sid, st in by_id.items()}
     assert refs == {
+        "s00a_jira_get_issue": ("mcp_jira_requester_read_jira_get_issue", "1.0.0"),
+        "s00b_media_check": ("column_derive", "1.0.1"),
         INC08_ORDER: ("mcp_ict_order_read_get_order_by_order_code", "1.1.0"),  # omsPayments
         INC08_SUMMARY: ("rule_check_summary", "1.1.0"),
         INC08_ROWS: ("column_derive", "1.0.1"), INC08_TABLE: ("template_columns_select", "1.0.1"),
         INC08_TOTALS: ("table_totals", "1.0.0"), INC08_RECONCILE: ("keyed_reconcile", "1.0.0"),
-        INC08_MISMATCH: ("rule_check_summary", "1.1.0"),
-        "s03a_detect": ("rule_table_decision", "1.1.0"), "s03b_handoff": ("workflow_handoff", "1.0.0")}
+        INC08_STATE: ("column_derive", "1.0.1"), INC08_MISMATCH: ("rule_check_summary", "1.1.0"),
+        "s01i_payment_text": ("column_derive", "1.0.1"),
+        "s03a_detect": ("rule_table_decision", "1.1.0"), INC08_LOOKUP: ("table_lookup", "1.0.0"),
+        INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
+        INC08_HANDOFF: ("workflow_handoff", "1.0.0")}
     assert by_id[INC08_SUMMARY]["inputs"] == {"facts": f"${{{INC08_ORDER}.payments}}"}
     assert by_id[INC08_ORDER]["title"].startswith("Tra RSA ICT:")
     assert "Thuốc" not in json.dumps(_wf(pack, INC08)["definition"], ensure_ascii=False)
     # #1818 F-1: result_steps display metadata changed the definition hash ⇒ new version.
     # #1825: issue_key / order_code carry a pattern (chat reads them from the turn) ⇒ 1.4.1;
     # #1832 R-21: the ticket envelope derives issue_key / project_key / issue_type ⇒ 1.4.2.
-    assert _wf(pack, INC08)["version"] == "1.4.2"
+    # #1888 draft 5: PL + team from the table, amount_unknown, the evidence image ⇒ 1.5.0.
+    # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
+    # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
+    assert _wf(pack, INC08)["version"] == "1.6.1"  # requester_read get_issue 1.0.1 (#1966)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -322,7 +365,7 @@ def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, runs, reason):
         assert said == []
         return
     assert len(said) == 1 and reason in said[0], said
-    for later in INC08_STEPS[1:-2]:  # each later step reads a missing output ⇒ skipped
+    for later in INC08_STEPS[1:8]:  # each later step reads a missing output ⇒ skipped
         assert not eval_guard_strict(by_id[later]["guard"], vars_, raise_with=RuntimeError), later
         if later != INC08_SUMMARY:
             assert eval_guard_strict((by_id[later].get("degrade_when_skipped") or {}).get(
@@ -330,8 +373,11 @@ def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, runs, reason):
         vars_[later] = {"skipped": True}
     assert not eval_guard_strict(by_id["s03a_detect"]["guard"], vars_, raise_with=RuntimeError)
     vars_["s03a_detect"] = {"skipped": True}
-    assert not eval_guard_strict(by_id["s03b_handoff"]["guard"], vars_, raise_with=RuntimeError)
-    assert eval_guard_strict(by_id["s03b_handoff"]["degrade_when_skipped"]["unless"], vars_,
+    for later in (INC08_LOOKUP, INC08_EVIDENCE):  # no conclusion ⇒ no lookup, no image
+        assert not eval_guard_strict(by_id[later]["guard"], vars_, raise_with=RuntimeError)
+        vars_[later] = {"skipped": True}
+    assert not eval_guard_strict(by_id[INC08_HANDOFF]["guard"], vars_, raise_with=RuntimeError)
+    assert eval_guard_strict(by_id[INC08_HANDOFF]["degrade_when_skipped"]["unless"], vars_,
                              raise_with=RuntimeError)  # the PL sentence is NOT said too
 
 
@@ -357,6 +403,8 @@ def test_inc08_without_oms_data_skips_only_the_reconcile_and_still_concludes():
         assert rec["degrade_when_skipped"]["reason"].startswith(
             "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu")
         vars_[INC08_RECONCILE] = {"skipped": True}
+        assert not ev(by_id[INC08_STATE]["guard"], vars_)
+        vars_[INC08_STATE] = {"skipped": True}
         assert not ev(by_id[INC08_MISMATCH]["guard"], vars_)
         vars_[INC08_MISMATCH] = {"skipped": True}
         assert ev(by_id["s03a_detect"]["guard"], vars_)  # the conclusion still runs
@@ -379,20 +427,22 @@ def _fires(rules: list[dict], fact: dict) -> list[str]:
 def test_inc08_concludes_exactly_once_and_the_oms_mismatch_first():
     """OQ-10: ``oms_gateway_mismatch`` has precedence over paid / partly_paid / not_paid,
     only when OMS was reconciled (``oms_checked`` = codes reconciled > 0). Each isPayment
-    conclusion has two exclusive rows — reconciled with ``mismatch == 0``, or not reconciled
+    conclusion has three exclusive rows — reconciled and clean, reconciled with an amount
+    missing on one side (R-11: concludes from isPayment and says so), or not reconciled
     (``oms_checked == 0``, mismatch facts null) — so EVERY fact row gets exactly ONE
     conclusion (the detect op would otherwise join two ids into one "a; b" cell)."""
     import itertools
 
     rules = _steps(INC08)["s03a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["oms_gateway_mismatch", "paid", "paid", "partly_paid",
-                                        "partly_paid", "not_paid", "not_paid"]
-    for payments, paid, checked, mismatch in itertools.product(
-            (1, 2, 3), (0, 1, 2, 3), (0, 1, 2), (None, 0, 1, 2)):
-        if paid > payments or (checked == 0) != (mismatch is None):
+    assert [r["id"] for r in rules] == ["oms_gateway_mismatch", *["paid"] * 3,
+                                        *["partly_paid"] * 3, *["not_paid"] * 3]
+    for payments, paid, checked, mismatch, unknown in itertools.product(
+            (1, 2, 3), (0, 1, 2, 3), (0, 1, 2), (None, 0, 1, 2), (None, 0, 1, 2)):
+        if paid > payments or (checked == 0) != (mismatch is None) \
+                or (checked == 0) != (unknown is None):
             continue
         fact = {"payments": payments, "paid": paid, "unpaid": payments - paid,
-                "oms_checked": checked, "mismatch": mismatch}
+                "oms_checked": checked, "mismatch": mismatch, "amount_unknown": unknown}
         got = _fires(rules, fact)
         want = ("oms_gateway_mismatch" if mismatch else "paid" if paid == payments
                 else "not_paid" if paid == 0 else "partly_paid")
@@ -401,6 +451,9 @@ def test_inc08_concludes_exactly_once_and_the_oms_mismatch_first():
             reason = next(r["reason"] for r in rules if r["id"] == want
                           and r["conditions"][-1]["column"] == "oms_checked")
             assert "chưa đối chiếu OMS" in reason
+    # R-10: PL is the table's now — no reason may still send AMS to conclude it
+    assert not any("AMS kết luận PL" in r["reason"] or "template chưa nêu" in r["reason"]
+                   for r in rules)
 
 
 def test_inc08_paid_amount_keeps_an_unknown_remaining_null():
@@ -449,11 +502,41 @@ def test_inc08_reconcile_counts_a_code_only_on_the_gateway_side():
                      {"left": left, "right": right}, "run_t", INC08_RECONCILE)["reconciled"]
     assert {r["paymentCode"]: r["_match"] for r in rec} == {
         "P1": "match", "P2": "missing_right", "P3": "mismatch"}
-    verdict = _interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"], {"facts": rec},
+    state = _interpret(by_id[INC08_STATE]["config"]["skill_spec"], {"rows": rec}, "run_t",
+                       INC08_STATE)["rows_derived"]
+    verdict = _interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"], {"facts": state},
                          "run_t", INC08_MISMATCH)["verdict"]
     assert verdict["by_check"] == {"checked_row": 3, "oms_mismatch_row": 2,
-                                   "amount_mismatch_row": 1,
+                                   "amount_mismatch_row": 1, "amount_unknown_row": 0,
                                    "oms_only_row": 0, "gateway_only_row": 1}
+
+
+@pytest.mark.parametrize(("left", "right", "state", "unknown", "real"), [
+    (None, 100, "amount_unknown", 1, 0),     # the gateway has no amount (order …592086099)
+    (100, None, "amount_unknown", 1, 0),     # OMS has no amount
+    (100, 90, "mismatch", 0, 1),             # both known and different: a real mismatch
+    (0, 100, "mismatch", 0, 1),              # 0 is an amount, never "empty"
+    (100, 100, "match", 0, 0),
+])
+def test_inc08_a_missing_amount_is_not_a_mismatch(left, right, state, unknown, real):
+    """R-11 / AD-31: keyed_reconcile keeps its generic rule (null vs a number = ``mismatch``);
+    the state step words that row ``amount_unknown`` and the count keeps it out of the
+    mismatch rows. A real difference, including against 0, stays a mismatch."""
+    from services.tests._golden_fake_engine import _interpret
+
+    by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
+    rec = _interpret(by_id[INC08_RECONCILE]["config"]["skill_spec"],
+                     {"left": [{"paymentCode": "P", "total": left}],
+                      "right": [{"paymentCode": "P", "total": right}]}, "run_t",
+                     INC08_RECONCILE)["reconciled"]
+    assert rec[0]["_match"] == ("match" if state == "match" else "mismatch")
+    rows = _interpret(by_id[INC08_STATE]["config"]["skill_spec"], {"rows": rec}, "run_t",
+                      INC08_STATE)["rows_derived"]
+    assert rows["records"][0]["_match"] == state
+    got = _interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"], {"facts": rows}, "run_t",
+                     INC08_MISMATCH)["verdict"]["by_check"]
+    assert (got["amount_unknown_row"], got["oms_mismatch_row"], got["amount_mismatch_row"]) == \
+        (unknown, real, real)
 
 
 def test_inc08_declares_its_result_tables():
@@ -465,7 +548,7 @@ def test_inc08_declares_its_result_tables():
 
     definition = _wf(_pack(), INC08)["definition"]
     entries = {e.step_id: e.columns for e in declared_result_entries(definition)}
-    assert list(entries) == ["s03a_detect", INC08_TOTALS, INC08_TABLE, INC08_RECONCILE]
+    assert list(entries) == ["s03a_detect", INC08_TOTALS, INC08_TABLE, INC08_STATE]
     # F-4 / AD-26: each table declares its display order — conclusion + reason first, the
     # payment table + totals in their authored (template) order, the reconcile key first.
     assert entries["s03a_detect"][:2] == ["check_id", "reason"]
@@ -475,29 +558,35 @@ def test_inc08_declares_its_result_tables():
     assert entries[INC08_TABLE] == [c["as"] for c in steps[INC08_TABLE]["params"]["columns"]]
     assert entries[INC08_TOTALS] == [a["as"] for a in
                                      steps[INC08_TOTALS]["params"]["aggregations"]]
-    assert entries[INC08_RECONCILE] == ["paymentCode", "total_left", "total_right", "_match"]
+    assert entries[INC08_STATE] == ["paymentCode", "total_left", "total_right", "_match"]
     # #1818 R-5 / OQ-1: the conclusion's chat headline + 8 key fields (in order) and the
     # labels a reader sees — every labelled column/value is one this table really has.
     meta = {e.step_id: e for e in declared_result_entries(definition)}
     head = meta["s03a_detect"]
     assert head.headline == "reason"
     assert head.key_columns == ["order_status", "total_bill", "payments", "paid", "unpaid",
-                                "paid_total", "owing_total", "mismatch"]
+                                "paid_display", "owing_display", "mismatch"]
     assert set(head.labels) == set(entries["s03a_detect"])
     assert head.labels["mismatch"] == "Lệch OMS"
+    assert head.labels["amount_unknown"] == "Chưa có số tiền để đối chiếu"  # R-11
     assert head.value_labels == {"check_id": {
         "paid": "Đã thu đủ", "partly_paid": "Thu một phần", "not_paid": "Chưa thu",
         "oms_gateway_mismatch": "OMS lệch cổng thanh toán"}}
-    rec = meta[INC08_RECONCILE]
-    assert set(rec.labels) == set(entries[INC08_RECONCILE])
-    assert set(rec.value_labels["_match"]) == {"match", "mismatch", "missing_left",
-                                               "missing_right"}
+    rec = meta[INC08_STATE]
+    assert set(rec.labels) == set(entries[INC08_STATE])
+    assert rec.value_labels["_match"] == {
+        "match": "Khớp", "mismatch": "Lệch số tiền", "missing_left": "Chỉ có ở OMS",
+        "missing_right": "Chỉ có ở cổng thanh toán",
+        "amount_unknown": "Chưa có số tiền để đối chiếu"}
     assert rec.headline is None and rec.key_columns is None
-    assert meta[INC08_TOTALS].labels is None and meta[INC08_TABLE].labels is None
+    assert meta[INC08_TABLE].labels is None
+    assert meta[INC08_TOTALS].labels == {
+        "Tổng đã thu": "Tổng đã thu (cộng các mã có số)",
+        "Tổng còn thiếu": "Tổng còn thiếu (cộng các mã có số)"}
     check_result_steps(definition)
     with pytest.raises(ValueError, match="does not have"):
         check_result_steps({**definition, "steps": [s for s in definition["steps"]
-                                                   if s["id"] != INC08_RECONCILE]})
+                                                   if s["id"] != INC08_STATE]})
 
 
 # ── PG: install → publish refused → bind → published ─────────────────────────
@@ -558,7 +647,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
-    assert published == 15  # 13 published workflows; SR-02.1 + SR-13.1 in both tenants
+    assert published == 14  # 13 published workflows; SR-13.1 in both tenants (SR-02.1: fptshop)
 
 
 @pytest.mark.usefixtures("self_hosted_llm")

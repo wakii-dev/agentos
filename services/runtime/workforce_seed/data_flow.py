@@ -43,7 +43,9 @@ from .pack_tables import TABLE_REF_ROOT
 #: ``source`` values a usage binds through ``inputs`` (``const`` / unset ⇒ ``params``).
 BINDABLE_SOURCES = ("skill", "user", "upload", "fetch")
 #: Run variables every engine puts on the blackboard (``executor._run``, workflow body).
-RUN_VARS = ("run_id", "initiator", "chain", "_skip_reasons")  # specs/run_terminal.SKIP_REASONS_VAR
+#: ``_handoff`` exists only on a handed-off run (activities/handoff.py): read it with ``|| null``.
+RUN_VARS = ("run_id", "initiator", "chain", "_skip_reasons",  # specs/run_terminal.SKIP_REASONS_VAR
+            "_handoff")
 #: What an ``mcp_call`` result carries besides the tool's declared outputs (flattened).
 MCP_RESULT_KEYS = ("ok", "output", "idempotency_key", "server", "tool", "latency_ms",
                    "delegation_level", "reused")
@@ -149,6 +151,11 @@ class _Scope:
                for o in spec.get("outputs") or [] if isinstance(o, dict)}
         if _is_mcp(spec):
             out.update({k: "any" for k in MCP_RESULT_KEYS})
+            from ..tools.mcp_soft_read import ON_ERROR_KEY, TOOL_ERROR_FIELD
+
+            if any(((op or {}).get("params") or {}).get(ON_ERROR_KEY)
+                   for op in spec.get("operations") or []):
+                out[TOOL_ERROR_FIELD] = "any"  # a degraded read ends with it (tools/mcp_soft_read)
         return out
 
 

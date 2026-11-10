@@ -1,7 +1,8 @@
 /**
  * Ô chọn có tìm cho một ô sửa được của phiếu duyệt (spec access-request-chat-self-service
  * R-6/R-10): lựa chọn do server nạp từ hệ thống gốc bằng PAT của người duyệt
- * (`approvalAmendmentsApi.options`), không có danh sách chép tay ở FE. Cùng khuôn với
+ * (`approvalAmendmentsApi.options`), không có danh sách chép tay ở FE. Giá trị quy trình đề xuất
+ * (`suggested: true`) đứng đầu, có nhãn "Đề xuất" (R-11). Cùng khuôn với
  * `components/kb/DocumentPicker.tsx` (combobox + listbox, gõ xong mới gọi API).
  *
  * Danh sách chỉ là ĐỀ XUẤT (R-11, T-22): chữ đã gõ mà không trùng giá trị nào có một dòng
@@ -16,7 +17,7 @@ import { useDebouncedValue } from "@/lib/kbDebounce";
 import { formatApiError } from "@/lib/teachErrors";
 import { USE_TYPED_LABEL, approvalAmendmentsApi, type ApprovalOption } from "@/lib/approvalAmendments";
 import { cn } from "@/lib/format";
-import { Spinner, TextInput } from "@/components/ui";
+import { Badge, Spinner, TextInput } from "@/components/ui";
 
 const MSG = defineMessages({
   placeholderSelected: { id: "work.approvals.picker.placeholder-selected", defaultMessage: "Đang chọn: {value} — gõ để tìm giá trị khác…", description: "Placeholder ô tìm khi đã có giá trị; {value} = giá trị đang chọn" },
@@ -26,6 +27,7 @@ const MSG = defineMessages({
   loadError: { id: "work.approvals.picker.load-error", defaultMessage: "Không tải được lựa chọn — kiểm tra kết nối cá nhân của bạn rồi thử lại.", description: "Lỗi khi nạp lựa chọn từ server" },
   noMatch: { id: "work.approvals.picker.no-match", defaultMessage: "Không có lựa chọn nào khớp.", description: "Không có lựa chọn khớp chữ đã gõ" },
   typedHint: { id: "work.approvals.picker.typed-hint", defaultMessage: "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.", description: "Ghi chú dưới dòng Dùng giá trị đã gõ" },
+  suggestedTag: { id: "work.approvals.picker.suggested", defaultMessage: "Đề xuất", description: "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)" },
   hasMore: { id: "work.approvals.picker.has-more", defaultMessage: "Còn nữa — gõ thêm để thu hẹp.", description: "Còn nhiều kết quả hơn — gõ thêm để lọc" },
 });
 
@@ -67,14 +69,20 @@ export function ApprovalOptionPicker({
     onTermChange?.(next);
   }
 
+  const hasSuggested = rows.some((option) => option.suggested === true);
+
   function pick(option: ApprovalOption) {
-    onPick(option);
+    // có đề xuất mà chọn giá trị khác ⇒ `suggested: false` để nơi gọi gắn cờ (R-11)
+    onPick(hasSuggested ? { ...option, suggested: option.suggested === true } : option);
     changeTerm("");
     setOpen(false);
   }
 
   return (
-    <div className="relative">
+    // Focus rời khỏi cả ô tìm lẫn danh sách (bấm ra ngoài, Tab đi) ⇒ đóng danh sách (#1968).
+    <div className="relative" onBlur={(e) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false);
+    }}>
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
         aria-hidden="true" />
       <TextInput
@@ -127,7 +135,12 @@ export function ApprovalOptionPicker({
                   "w-full rounded-lg px-3 py-2 text-left text-sm text-ink transition",
                   "hover:bg-card-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                 )}>
-                <span className="block truncate font-medium" data-i18n="user-content">{option.label}</span>
+                <span className="flex items-center gap-2">
+                  <span className="truncate font-medium" data-i18n="user-content">{option.label}</span>
+                  {option.suggested && (
+                    <Badge className="bg-status-ok-bg text-status-ok">{t(MSG.suggestedTag)}</Badge>
+                  )}
+                </span>
                 {option.label !== option.value && <span className="block text-xs text-muted">{option.value}</span>}
               </button>
             </li>

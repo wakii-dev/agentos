@@ -58,6 +58,20 @@ def test_a_pack_schedule_fire_acts_as_the_worker_owner(store, temporal,  # noqa:
     assert run["initiator"] == "scheduler" and run["inputs_json"]["_on_behalf_of"] == OWNER
 
 
+def test_a_pack_schedule_fire_carries_the_workflows_worker(store, temporal,  # noqa: F811
+                                                          monkeypatch):
+    """#1940: a scheduled run carries its workflow's ``worker_id`` in the run inputs (a
+    person-PAT step reads the vault AS that worker). Through the REAL firing path
+    (``create_scheduled_run`` loads the workflow row itself) — red when its SELECT drops
+    ``worker_id`` or ``schedule_identity`` stops stamping it."""
+    seed_worker_pack(store, wire_pack(triggers=[SCHEDULE]))
+    worker = rows(store, "SELECT worker_id FROM workflows WHERE id = %s", (WF,))[0]["worker_id"]
+    assert worker
+    out = _fire(store, monkeypatch, _pack_action(temporal))
+    run = rows(store, "SELECT inputs_json FROM runs WHERE run_id = %s", (out["run_id"],))[0]
+    assert run["inputs_json"]["worker_id"] == worker
+
+
 def test_a_person_schedule_keeps_its_creator_rule(store, temporal, monkeypatch):  # noqa: F811
     """A non-pack firing (action id ``sched-run-<wf>-…``) is unchanged: the creator rule."""
     from services.runtime.triggers.arming import pack_schedule_firing

@@ -53,6 +53,10 @@ export interface McpCredential {
   account_ref?: string;
   /** Hệ thống (R-12) của máy chủ kết nối được đăng ký — dùng để lọc khi gắn. */
   credential_system?: string | null;
+  /** Các bản ghi của cùng MỘT lần đăng ký nhiều đơn vị (spec cross-tenant-person-pat); `null` = bản ghi đơn. */
+  group_id?: string | null;
+  /** Các đơn vị mà lần đăng ký này phủ (đổi mã / thu hồi áp cho cả nhóm); `[]` = chỉ đơn vị này. */
+  group_tenants?: string[];
 }
 
 /**
@@ -112,6 +116,8 @@ export interface MyCredentials {
   max_days: number;
   /** Văn bản của mã chủ sở hữu; văn bản dùng khi đăng ký là `servers[].consent`. */
   consent: Consent;
+  /** Mọi đơn vị đang hoạt động — người làm việc xuyên đơn vị tick thêm khi đăng ký (cross-tenant-person-pat R-1). */
+  tenants_selectable?: string[];
 }
 
 export interface CredentialRegister {
@@ -123,6 +129,8 @@ export interface CredentialRegister {
   consent_text_version: string;
   /** Đơn vị của một bản nhân viên số dùng chung; bỏ trống = đơn vị của bạn. */
   tenant?: string;
+  /** Đăng ký cùng mã ở thêm các đơn vị này (một bản ghi mỗi đơn vị, chung vòng đời). */
+  tenants?: string[];
 }
 
 export interface SkillUsage {

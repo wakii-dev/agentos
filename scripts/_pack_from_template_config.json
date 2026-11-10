@@ -545,6 +545,7 @@
     "suffix": "compare",
     "server_systems": {
       "jira-files": "jira",
+      "jira-files-write": "jira",
       "jira-write": "jira",
       "jira-admin": "jira",
       "confluence-admin": "confluence"

@@ -63,6 +63,8 @@ export interface ChatBubbleProps {
   onConfirm?: (card: KbConfirmCard, decision: "approve" | "cancel") => void;
   /** Chip "Em đăng nhập rồi, kiểm lại" trên tin về lượt chạy (R-8). */
   onRecheck?: (option: KbNextStepOption) => void;
+  /** Phiếu trên thẻ duyệt vừa đổi ⇒ nạp lại hội thoại (spec chat-inline-approval R-4). */
+  onApprovalDecided?: () => void | Promise<void>;
   /** Khoá nút trên thẻ (vd một lượt khác đang chạy) — mặc định theo `streaming`. */
   cardsDisabled?: boolean;
 }
@@ -71,7 +73,7 @@ export function ChatBubble({
   role, text, streaming, toolNote, progress, verdict, tier, citations, scope, scopeOptions,
   standaloneQuestion, clarifyOptions, contact, messageId, feedback,
   onPickScope, onPickSection, citationsOpenable = true, cards, onPickIntent,
-  onSubmitForm, onConfirm, onRecheck, cardsDisabled,
+  onSubmitForm, onConfirm, onRecheck, onApprovalDecided, cardsDisabled,
 }: ChatBubbleProps) {
   const isUser = role === "user";
   // v2 R-40/R-41: lượt bị công tắc tạm dừng chặn — frame `done` mang `verdict="paused"`,
@@ -158,7 +160,8 @@ export function ChatBubble({
       )}
 
       <IntentCards cards={cards} onPickIntent={onPickIntent} onSubmitForm={onSubmitForm}
-        onConfirm={onConfirm} onRecheck={onRecheck} disabled={cardsDisabled ?? streaming} />
+        onConfirm={onConfirm} onRecheck={onRecheck} onApprovalDecided={onApprovalDecided}
+        disabled={cardsDisabled ?? streaming} />
 
       <CitationList citations={citations ?? []} openable={citationsOpenable} />
 

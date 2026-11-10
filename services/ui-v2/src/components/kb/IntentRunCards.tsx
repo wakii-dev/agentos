@@ -6,6 +6,7 @@
  * `onRecheck` (hook `useKbChat.recheckRun` gọi `POST /kb/chat/recheck` và theo dõi lượt
  * chạy mới trong cùng hội thoại). Tách khỏi `IntentCards.tsx` (budget 300 LOC, rules §6.2).
  */
+import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import type { KbApprovalCard, KbNextStepOption } from "@/lib/kbTypes";
 import { Badge, Button } from "@/components/ui";
@@ -52,7 +53,8 @@ function approvalCls(state: KbApprovalCard["state"]): string {
   return "bg-status-warn-bg text-status-warn";
 }
 
-export function ApprovalView({ card }: { card: KbApprovalCard }) {
+/** Thuần hiển thị; nút quyết định do `ChatApprovalCard` truyền vào qua `action`. */
+export function ApprovalView({ card, action }: { card: KbApprovalCard; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl bg-card-2 px-3 py-2 text-sm"
       data-card="approval" data-state={card.state}>
@@ -61,6 +63,13 @@ export function ApprovalView({ card }: { card: KbApprovalCard }) {
         {RUN_FOLLOW.approver}:{" "}
         <span className="font-semibold">{card.approver_display || card.approver_role}</span>
       </span>
+      {action && <span className="ml-auto">{action}</span>}
+      {card.blocked_reason && (
+        <p className="w-full text-xs text-muted" data-testid="approval-blocked-reason"
+          data-i18n="user-content">
+          {card.blocked_reason}
+        </p>
+      )}
     </div>
   );
 }

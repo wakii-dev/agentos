@@ -1,0 +1,116 @@
+{
+  "_comment": "DRAFT Responsible AI record (AIMS-RAI-001 v1.0) for pack hr-h9-work-assignment-decision 1.0.0 — NOT SIGNED. The approver (A) has not reviewed it: signed_by / signed_at / decision are pending and every item is false (an item is true only when A accepts it). pack_lint keeps its `rai` finding for this pack until A signs. Canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai).",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "hr-h9-work-assignment-decision",
+  "pack_version": "1.0.0",
+  "worker_id": "wk_hr_h9",
+  "effective_level": "L0",
+  "decision": "pending",
+  "signed_by": {
+    "sub": null,
+    "capacity": []
+  },
+  "signed_at": null,
+  "authority": "pending — no approver has signed. Owner decision 2026-11-07 (recorded in spec hr-16-work-assignment-decision §Design Autonomous Decisions): worker wk_hr_h9 and workflow wf_hr_16 run at delegation L0.",
+  "data_classes": {
+    "wf_hr_16": [
+      "employee_identifier",
+      "employee_personal_data"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": false,
+    "security_threats_assessed": false,
+    "human_oversight_defined": false,
+    "bias_fairness_evaluated": false,
+    "transparency_documented": false,
+    "error_handling_tested": false,
+    "performance_baselined": false,
+    "data_quality_validated": false,
+    "rollback_plan_ready": false,
+    "stakeholder_approval_obtained": false
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "pending",
+      "evidence": [
+        "Chỉ đọc: một tool aegis lc-inside-hr.getCoreEmployeesByShopChange (L0, token của người chạy). Không có bước mô hình (không extract / llm_generate), nên dữ liệu nhân viên không đi vào LLM.",
+        "Trường đọc: mã shop, địa chỉ shop, mã tỉnh, mã và họ tên nhân viên, mã chức danh, cờ chứng chỉ hành nghề (không CCCD, lương, số điện thoại, dữ liệu sức khoẻ).",
+        "File QĐPC chứa họ tên + chức danh; tải về cho HR tự kiểm tra, không gửi đi đâu. Golden và mock chỉ dùng tên giả (Mock)."
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "pending",
+      "evidence": [
+        "Mẫu .docx đọc bằng defusedxml, chặn macro (.docm) và zip-bomb (spec G-1); chỉ word/document.xml đổi, các part khác giữ nguyên byte (test_hr_work_assignment_pack.py::test_each_file_fills_every_cell_and_leaves_no_marker).",
+        "Tên file lấy từ mã shop qua Path(...).name, ký tự không an toàn → '_', tên trùng → dừng (test_report_split_by.py).",
+        "Không có tool ghi; server lc-inside-hr khai allow_tools chỉ getCoreEmployeesByShopChange."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "pending",
+      "evidence": [
+        "Không có bước duyệt trong luồng (spec R-10, quyết định B 2026-11-07). Giám sát của người nằm ở sau: HR mở từng file Word, điền số quyết định, trình ký và ban hành ngoài AgentOS.",
+        "Bảng 'Cảnh báo theo shop' trên màn Kết quả báo shop thiếu nhóm chức danh, gán thay Bác sĩ trưởng và shop thiếu mapping để HR xử lý."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "pending",
+      "evidence": [
+        "Không có chấm điểm hay xếp hạng con người bằng mô hình. Việc gán thay Bác sĩ trưởng theo quy tắc cố định của HR: mã 01016, rồi bác sĩ có chứng chỉ hành nghề đầu danh sách, rồi bác sĩ đầu danh sách; thứ tự theo API."
+      ]
+    },
+    "transparency_documented": {
+      "status": "pending",
+      "evidence": [
+        "docs/specs/hr-16-work-assignment-decision.html mô tả 10 quy tắc, nguồn dữ liệu và các điểm lệch so với mockup HR.",
+        "Mô tả workflow và bảng cảnh báo nói rõ nhân viên số không ban hành, không gửi QĐPC."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "pending",
+      "evidence": [
+        "test_hr_work_assignment_pack.py: 403 từ Inside dừng lượt tại nguồn (không thành danh sách rỗng); shop thiếu mapping → dòng lỗi, không file; ngày không có thay đổi hiện dừng ở s03_scope (khoảng trống đã ghi trong handoff stage 3).",
+        "Golden wf_hr_16 + bản _broken (exit 1)."
+      ]
+    },
+    "performance_baselined": {
+      "status": "pending",
+      "evidence": [
+        "Chưa đo trên CI. Trần 500 file mỗi lượt (REPORT_SPLIT_MAX_FILES). Số liệu thời gian chạy thật sẽ có ở bước chạy trên cổng CI (T-10)."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "pending",
+      "evidence": [
+        "File mapping lưu sẵn kiểm cột bắt buộc và khoá trùng (uploaded_table_intake@1.1.0); mã shop trùng giữ dòng đầu (sheet 'Mã shop trùng').",
+        "Dòng thiếu mã shop → lỗi, bỏ dòng; chức danh không có trong mapping → cảnh báo, bỏ dòng; thiếu họ tên → cảnh báo, giữ dòng."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "pending",
+      "evidence": [
+        "Chỉ đọc và chỉ tạo file tải về, không có thay đổi cần hoàn tác. Gỡ pack bằng cách bỏ khỏi sync manifest; trigger lịch có thể tắt riêng (spec AD-4)."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pending",
+      "evidence": [
+        "Spec được B duyệt 2026-11-07 (GitLab #1930). Chữ ký của A chưa có."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "A xem và ký hồ sơ này (signed_by, signed_at, decision) trước khi chạy dữ liệu thật.",
+    "Xác nhận cách lượt chạy theo lịch lấy danh tính người chạy với token_strategy 'user' (spec AD-4, T-10); nếu không chạy được không người thì bỏ trigger lịch."
+  ],
+  "residual_risks_accepted": [],
+  "sources": [
+    "docs/specs/hr-16-work-assignment-decision.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/_handoff/hr-16-work-assignment-decision-stage-3-done.md"
+  ],
+  "notes": [
+    "Bản nháp do M (AI) soạn; không có chữ ký của người nào. Quyết định chủ 2026-11-07: wk_hr_h9 và wf_hr_16 chạy ở delegation L0."
+  ]
+}

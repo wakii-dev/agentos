@@ -15,6 +15,10 @@ class AttachmentReferenceError(ValueError):
     """
 
 
+class DeliveryRefError(AttachmentReferenceError):
+    """A file a later step needs could not be stored: the step fails, never a warning."""
+
+
 def upload_rendered_content(content: bytes, *, key: str, media_type: str) -> int | None:
     """Upload bytes when object storage is configured; mirror table streamer semantics."""
     from services.api.config_infra import get_s3_bucket_if_set, get_s3_endpoint
@@ -28,11 +32,44 @@ def upload_rendered_content(content: bytes, *, key: str, media_type: str) -> int
     return len(content)
 
 
+def _store_handed_on(
+    delivery: Any, *, run_id: str, key: str, tenant_id: str | None, store: Any,
+) -> str:
+    """Store a file a later step reads and return its ref (``object_refs`` checks the tenant
+    prefix, hence ``tenants/<t>/runs/…``, a prefix retention already sweeps). Fail loud: the
+    error carries the exception type only, a raw message can embed a key or URL."""
+    from services.api.config_infra import get_s3_bucket_if_set
+    from services.infra.object_key_scope import ObjectKeyScopeError, tenant_key_prefix
+
+    try:
+        scoped = tenant_key_prefix(tenant_id) + key
+    except ObjectKeyScopeError as exc:
+        raise DeliveryRefError(f"report {delivery.filename!r} needs the run's tenant") from exc
+    try:
+        size = upload_rendered_content(delivery.content, key=scoped, media_type=delivery.media_type)
+        bucket = get_s3_bucket_if_set()
+        if size is None or not bucket:
+            raise DeliveryRefError(
+                f"report {delivery.filename!r} was not stored (object storage not configured)")
+        store.add_artifact(
+            run_id, delivery.filename, scoped,
+            content_type=delivery.media_type, size_bytes=size,
+        )
+    except DeliveryRefError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - every storage failure means nothing to hand on
+        raise DeliveryRefError(
+            f"report {delivery.filename!r} was not stored ({type(exc).__name__})") from exc
+    return f"minio://{bucket}/{scoped}"
+
+
 def materialize_rendered_deliveries(
     deliveries: tuple[Any, ...], *, run_id: str, step_scope: str, store: Any,
-    warnings_out: list[str] | None = None,
+    warnings_out: list[str] | None = None, tenant_id: str | None = None,
+    refs_out: dict[str, str] | None = None,
 ) -> list[str]:
     from services.runtime.operations.report import make_report_key
+    from services.runtime.report_delivery.capabilities import CAPABILITIES
 
     written: list[str] = []
     for delivery in deliveries:
@@ -61,6 +98,13 @@ def materialize_rendered_deliveries(
         if delivery.content is None or not delivery.filename:
             raise ValueError("download delivery requires rendered content and filename")
         key = make_report_key(run_id, step_scope, delivery.filename)
+        if CAPABILITIES[delivery.format].hands_on_ref:
+            ref = _store_handed_on(
+                delivery, run_id=run_id, key=key, tenant_id=tenant_id, store=store)
+            if refs_out is not None:
+                refs_out[delivery.filename] = ref
+            written.append(delivery.filename)
+            continue
         size = upload_rendered_content(delivery.content, key=key, media_type=delivery.media_type)
         if size is not None:
             store.add_artifact(

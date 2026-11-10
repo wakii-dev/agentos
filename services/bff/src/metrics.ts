@@ -35,6 +35,7 @@ type SessionLabel = 'event';
 type RejectionLabel = 'reason';
 type IdpLogoutLabel = 'result' | 'reason';
 type SsoGuardLabel = 'stage' | 'result';
+type SsoTenantCookieLabel = 'outcome';
 
 /**
  * Kết cục back-channel logout tới Keycloak (R-4) — nhãn cố định. `ended` là
@@ -81,6 +82,12 @@ export type SsoGuardResult =
   | 'mismatch_retry'
   | 'idp_unverified';
 
+/**
+ * Cookie `tenantId` ở `/auth/oidc/start?idp=` (spec `v3-sso-login` R-9, `ssoTenantCookie.ts`):
+ * `set` = IdP có mã, đã đặt cookie (Domain=.frt.vn); `cleared` = IdP không mã, đã xoá cookie cũ.
+ */
+export type SsoTenantCookieOutcome = 'set' | 'cleared';
+
 /** Buckets (giây) cho latency HTTP nội bộ — đủ mịn ở dải 5ms..10s. */
 const DURATION_BUCKETS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
 
@@ -122,6 +129,8 @@ export interface BffMetrics {
   readonly idpLogoutTotal: Counter<IdpLogoutLabel>;
   /** Dò phiên Keycloak trước SSO + kiểm danh tính sau SSO (`ssoProbe.ts`). */
   readonly ssoGuardTotal: Counter<SsoGuardLabel>;
+  /** Cookie `tenantId` theo IdP (R-9), theo kết cục. */
+  readonly ssoTenantCookieTotal: Counter<SsoTenantCookieLabel>;
 }
 
 /**
@@ -195,6 +204,13 @@ export function createMetrics(): BffMetrics {
     registers: [registry],
   });
 
+  const ssoTenantCookieTotal = new Counter<SsoTenantCookieLabel>({
+    name: `${METRIC_PREFIX}sso_tenant_cookie_total`,
+    help: 'Cookie tenantId ở /auth/oidc/start?idp= (R-9), theo kết cục (set/cleared).',
+    labelNames: ['outcome'],
+    registers: [registry],
+  });
+
   return {
     registry,
     httpRequestsTotal,
@@ -205,5 +221,6 @@ export function createMetrics(): BffMetrics {
     authRejectionsTotal,
     idpLogoutTotal,
     ssoGuardTotal,
+    ssoTenantCookieTotal,
   };
 }

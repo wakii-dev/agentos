@@ -196,6 +196,7 @@ export function KbChatPage() {
                 }
                 cards={messageCards(m)}
                 onRecheck={chat.recheckRun}
+                onApprovalDecided={chat.onApprovalDecided}
                 cardsDisabled={streaming}
               />
             ))}
@@ -227,6 +228,7 @@ export function KbChatPage() {
                   onSubmitForm={(title, form) => chat.submitForm(title, form)}
                   onConfirm={chat.confirmRun}
                   onRecheck={chat.recheckRun}
+                  onApprovalDecided={chat.onApprovalDecided}
                 />
               </>
             )}

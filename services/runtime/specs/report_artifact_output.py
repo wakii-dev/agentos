@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +16,7 @@ def materialize_report_artifacts(
     step_id: str | None,
     store: Any,
     warnings_out: list[str] | None = None,
+    tenant_id: str | None = None,
 ) -> list[str]:
     """Best-effort persistence for legacy frames and generic report deliveries."""
     from services.runtime.operations.base import ReportArtifact
@@ -30,6 +32,7 @@ def materialize_report_artifacts(
                     materialize_rendered_deliveries,
                 )
 
+                refs: dict[str, str] = {}
                 written.extend(
                     materialize_rendered_deliveries(
                         value.deliveries,
@@ -37,8 +40,21 @@ def materialize_report_artifacts(
                         step_scope=step_id or name,
                         store=store,
                         warnings_out=warnings_out,
+                        tenant_id=tenant_id,
+                        refs_out=refs,
                     )
                 )
+                if refs:
+                    value.deliveries = tuple(
+                        replace(item, ref=refs[item.filename]) if item.filename in refs else item
+                        for item in value.deliveries
+                    )
+                continue
+            if value.format == "bundle":
+                # The deliverables path (``report`` op) answered with NO file — e.g. a ``split_by``
+                # over an empty table (spec hr-16 AD-13, #1931). That is the whole answer: the
+                # legacy frame fallback below is only for the frame-only artifact (csv/xlsx), and
+                # must never invent a ``<name>.csv`` the author did not ask for.
                 continue
             filename = value.filename or f"{name}.csv"
             ext = Path(filename).suffix.lower()

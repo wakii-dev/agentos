@@ -32,6 +32,10 @@ import logging
 import re
 from typing import Any
 
+from ..refs import FRAME_ENVELOPE_KIND as _FRAME_ENVELOPE_KIND
+from ..refs import PROJECT_SEGMENT as _PROJECT_SEGMENT
+from ..refs import TABLE_REF_KIND
+from ..refs import table_cell as _table_cell
 from ..refs import walk_path as _walk_path
 from ..refs import lists_indexable as _lists_indexable
 
@@ -51,6 +55,16 @@ try:
 except Exception:  # noqa: BLE001 - expr_engine import must never crash guard import
     _ExprError = None  # type: ignore[assignment,misc]
     _evaluate_bool = None  # type: ignore[assignment]
+
+# Guard evaluation errors are a metric, not only a log line (R-1). Bound at module load
+# for the same sandbox reason as above; a missing client never breaks guard import.
+try:
+    from prometheus_client import Counter as _Counter
+
+    _GUARD_ERRORS = _Counter("agentos_step_guard_errors_total",
+                             "Step guards that could not be evaluated", ["kind"])
+except Exception:  # noqa: BLE001 - metrics must never crash guard import
+    _GUARD_ERRORS = None
 
 # A ``||`` fallback RUN: ``a || b`` (optionally ``a || b || c``), each operand a
 # dotted name. ``||`` is the legacy ``_lookup`` "first non-None" operator (NOT Python
@@ -88,20 +102,81 @@ _KEEP = frozenset({
 })
 
 
-def _lookup(path: str, vars_: dict) -> Any:
+#: ``workflow.patched`` id of the table-aware guard values (#1866, :func:`_guard_value`).
+GUARD_TABLE_PATCH = "guard-table-values-v1"
+
+
+def _lookup(path: str, vars_: dict, *, table_aware: bool = False) -> Any:
     """Look up a dotted path in ``vars_``. Supports ``a || b`` fallback (try ``a``
     first, then ``b``) — byte-identical to the legacy ``workflow._lookup`` so the
-    shared evaluator resolves names exactly as both engines did."""
+    shared evaluator resolves names exactly as both engines did.
+
+    ``table_aware`` (#1866): a step table that crossed the activity boundary SPILLED
+    (a ``TableRef`` handle, rows in the object store) answers ``table.0`` — "has a first
+    row" — from its row count, and refuses (raise ⇒ unevaluable, fail-loud) a path INTO
+    a row it does not carry. Before, ``table.0`` on a handle read ``handle["0"]`` = None:
+    a guard on a large table was silently FALSE and the step skipped. A cell the workflow
+    body read before this step (``refs.table_cell``, #1886) is known, so it answers."""
     if " || " in path:
         for alt in path.split(" || "):
-            result = _lookup(alt.strip(), vars_)
+            result = _lookup(alt.strip(), vars_, table_aware=table_aware)
             if result is not None:
                 return result
         return None
-    return _walk_path(vars_, path.split("."), index_lists=_lists_indexable(vars_))
+    parts = path.split(".")
+    index_lists = _lists_indexable(vars_)
+    if not table_aware:
+        return _walk_path(vars_, parts, index_lists=index_lists)
+    cur: Any = vars_
+    for n, part in enumerate(parts):
+        found, cell = _table_cell(vars_, cur, parts[n:])
+        if found:
+            return cell
+        if _is_table_ref(cur) and index_lists and (part.isdigit() or part == _PROJECT_SEGMENT):
+            if part.isdigit() and n == len(parts) - 1:
+                return True if int(part) < int(cur.get("rows") or 0) else None
+            raise ValueError(f"guard path {path!r} reads into a spilled table (TableRef) — "
+                             "only its row count is known to a guard; test 'table.0'")
+        if part == _PROJECT_SEGMENT:
+            return _walk_path(cur, parts[n:], index_lists=index_lists)
+        cur = _walk_path(cur, [part], index_lists=index_lists)
+        if cur is None:
+            return None
+    return cur
 
 
-def _rewrite(expr: str, vars_: dict) -> str:
+def _is_table_ref(value: Any) -> bool:
+    return isinstance(value, dict) and value.get("__kind__") == TABLE_REF_KIND
+
+
+def _guard_value(value: Any) -> Any:
+    """A resolved value as a LITERAL ``expr_engine`` can read back (#1866).
+
+    ``repr`` of a step value is not always a literal: a table row that crossed the
+    activity boundary carries ``nan`` for a missing cell (JSON keeps NaN), a live frame /
+    timestamp reprs as a call. Each made the WHOLE guard unevaluable (GUARD_UNEVALUABLE
+    on real log data). Here: NaN/inf ⇒ None (a missing cell), a frame envelope / frame ⇒
+    its rows, a spilled TableRef ⇒ its row count (truthy iff it has rows), any other
+    non-literal ⇒ its text. Plain scalars, lists and dicts keep their value."""
+    if value is None or isinstance(value, (bool, int, str)):
+        return value
+    if isinstance(value, float):
+        return None if value != value or value in (float("inf"), float("-inf")) else value
+    if isinstance(value, dict):
+        if value.get("__kind__") == TABLE_REF_KIND:
+            return int(value.get("rows") or 0)
+        if value.get("__kind__") == _FRAME_ENVELOPE_KIND:
+            return [_guard_value(r) for r in value.get("records") or []]
+        return {k if isinstance(k, (str, int)) else str(k): _guard_value(v)
+                for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_guard_value(v) for v in value]
+    if hasattr(value, "iloc") and hasattr(value, "columns") and hasattr(value, "to_dict"):
+        return [_guard_value(r) for r in value.to_dict(orient="records")]
+    return str(value)
+
+
+def _rewrite(expr: str, vars_: dict, *, table_aware: bool = False) -> str:
     """Substitute every (dotted) name token with the ``repr`` of its ``_lookup`` value,
     leaving operators, numeric literals, STRING LITERALS and boolean/null keywords
     intact — so the result is a literal-only expression ``expr_engine`` evaluates
@@ -120,11 +195,14 @@ def _rewrite(expr: str, vars_: dict) -> str:
         if m.lastgroup == "fallback":
             # Canonical ``" || "`` spacing so ``_lookup``'s split matches every operand.
             run = " || ".join(part.strip() for part in m.group(0).split("||"))
-            return repr(_lookup(run, vars_))
+            return _literal(_lookup(run, vars_, table_aware=table_aware))
         tok = m.group(0)  # bare (dotted) name
         if tok in _KEEP:
             return tok
-        return repr(_lookup(tok, vars_))
+        return _literal(_lookup(tok, vars_, table_aware=table_aware))
+
+    def _literal(value: Any) -> str:
+        return repr(_guard_value(value) if table_aware else value)
 
     return _TOKEN_RE.sub(_repl, expr)
 
@@ -166,9 +244,11 @@ def eval_guard(expr: str | None, vars_: dict, *, default: bool) -> bool:
         return bool(_evaluate_bool(rewritten))
     except _ExprError as exc:
         logger.warning("guard: invalid/unsafe expr %r → default %s (%s)", expr, default, exc)
+        _count_error("invalid")
         return default
     except Exception as exc:  # noqa: BLE001 - any resolution/eval error fails safe
         logger.warning("guard: eval error for %r → default %s (%s)", expr, default, exc)
+        _count_error("eval_error")
         return default
 
 
@@ -198,14 +278,17 @@ def select_guard(patched: Any, *, shared: Any, legacy: Any, raise_with: Any) -> 
     Order matters: the newest gate is asked FIRST, so a replay that lacks it falls
     back to the verdict its own history recorded.
     """
+    table_aware = patched(GUARD_TABLE_PATCH)
     if patched(GUARD_STRICT_PATCH):
         def _strict(expr: str | None, vars_: dict) -> bool:
-            return eval_guard_strict(expr, vars_, raise_with=raise_with)
+            return eval_guard_strict(expr, vars_, raise_with=raise_with,
+                                     table_aware=table_aware)
         return _strict
     return shared if patched(SHARED_GUARD_PATCH) else legacy
 
 
-def eval_guard_strict(expr: str | None, vars_: dict, *, raise_with: Any) -> bool:
+def eval_guard_strict(expr: str | None, vars_: dict, *, raise_with: Any,
+                      table_aware: bool = True) -> bool:
     """Evaluate a guard for an EFFECTFUL step: unevaluable ⇒ raise, never "skip".
 
     Reached only for a run started after :data:`GUARD_STRICT_PATCH` (see
@@ -222,7 +305,7 @@ def eval_guard_strict(expr: str | None, vars_: dict, *, raise_with: Any) -> bool
     retrying the workflow task forever) — this module stays free of any Temporal
     import.
     """
-    verdict = eval_guard_tristate(expr, vars_)
+    verdict = eval_guard_tristate(expr, vars_, table_aware=table_aware)
     if verdict is None:
         raise raise_with(
             f"GUARD_UNEVALUABLE: {expr!r} could not be evaluated — refusing to "
@@ -231,7 +314,8 @@ def eval_guard_strict(expr: str | None, vars_: dict, *, raise_with: Any) -> bool
     return verdict
 
 
-def eval_guard_tristate(expr: str | None, vars_: dict) -> bool | None:
+def eval_guard_tristate(expr: str | None, vars_: dict, *,
+                        table_aware: bool = True) -> bool | None:
     """Evaluate a guard to a THREE-way verdict for CONTROL barriers (governance_gate
     / approval), TD-0159:
 
@@ -246,20 +330,69 @@ def eval_guard_tristate(expr: str | None, vars_: dict) -> bool | None:
     workflow sandbox (an exception crossing that boundary can fail the workflow task
     because the sandbox may re-import the exception class under a different identity).
     Name resolution is identical to :func:`eval_guard` (same ``_rewrite`` pre-pass),
-    so the two agree on every cleanly-evaluable guard."""
+    so the two agree on every cleanly-evaluable guard. ``table_aware`` (default on; the
+    Temporal body asks :data:`GUARD_TABLE_PATCH` so a replay keeps its verdict) reads a
+    table value as data, not as its ``repr`` (:func:`_guard_value`, #1866)."""
+    return guard_verdict(expr, vars_, table_aware=table_aware)[0]
+
+
+def guard_verdict(expr: str | None, vars_: dict, *,
+                  table_aware: bool = True) -> tuple[bool | None, str | None]:
+    """``(verdict, error)`` — :func:`eval_guard_tristate` plus WHY it is ``None``.
+
+    ``error`` is a short sentence when a NON-empty guard could not be evaluated
+    (spec ams-w1-auto-access-monitor R-1: a guard error must reach the run's reasons,
+    never be a silent skip); ``None`` for a clean verdict or an empty guard. Every
+    error is counted (``agentos_step_guard_errors_total{kind}``) and logged."""
     if not expr or not str(expr).strip():
-        return None
+        return None, None
     if _evaluate_bool is None:  # expr_engine genuinely unavailable (should not happen)
         logger.warning("guard(tristate): expr_engine unavailable; %r → None", expr)
-        return None
+        _count_error("unavailable")
+        return None, "bộ đánh giá điều kiện không sẵn sàng"
     try:
-        return bool(_evaluate_bool(_rewrite(str(expr), vars_)))
+        return bool(_evaluate_bool(_rewrite(str(expr), vars_, table_aware=table_aware))), None
     except _ExprError as exc:
         logger.warning("guard(tristate): invalid/unsafe expr %r → None (fail-closed) (%s)", expr, exc)
-        return None
+        _count_error("invalid")
+        return None, _error_text(exc)
     except Exception as exc:  # noqa: BLE001 - any resolution/eval error → unevaluable
         logger.warning("guard(tristate): eval error for %r → None (fail-closed) (%s)", expr, exc)
-        return None
+        _count_error("eval_error")
+        return None, _error_text(exc)
+
+
+#: Ceiling on a guard error sentence (it lands in ``runs.error`` via the skip reasons).
+MAX_GUARD_ERROR_CHARS = 200
+
+
+def _error_text(exc: BaseException) -> str:
+    return (str(exc) or type(exc).__name__)[:MAX_GUARD_ERROR_CHARS]
+
+
+def _count_error(kind: str) -> None:
+    if _GUARD_ERRORS is not None:
+        _GUARD_ERRORS.labels(kind=kind).inc()
+
+
+#: ``workflow.patched`` id of R-1 (ams-w1): a guard skip records ``guard_error``.
+GUARD_ERROR_PATCH = "guard-error-skip-reason-v1"
+#: The skip-record key carrying the guard's evaluation error (read by ``run_terminal``).
+GUARD_ERROR_KEY = "guard_error"
+
+
+def skip_record(expr: Any, vars_: dict, patched: Any) -> dict[str, Any]:
+    """The blackboard entry of a guard-skipped step: ``{"skipped", "guard"}`` and, on a
+    run started after :data:`GUARD_ERROR_PATCH`, ``guard_error`` when the guard did not
+    evaluate (so "skipped because the condition was false" and "skipped because the
+    condition broke" are no longer the same record). ``patched`` is injected
+    (``workflow.patched``); asked only on the skip path, deterministic."""
+    rec: dict[str, Any] = {"skipped": True, "guard": expr}
+    if patched(GUARD_ERROR_PATCH):
+        error = guard_verdict(expr, vars_)[1]
+        if error:
+            rec[GUARD_ERROR_KEY] = error
+    return rec
 
 
 #: ``workflow.patched`` id of TD-0159: an UNEVALUABLE barrier guard enforces.
@@ -284,13 +417,16 @@ def barrier_skip(expr: str | None, vars_: dict, patched: Any, *, legacy: Any) ->
     if not expr:
         return not patched(APPROVAL_NO_GUARD_PATCH)
     if patched(BARRIER_FAILCLOSED_PATCH):
-        return eval_guard_tristate(expr, vars_) is False
+        return eval_guard_tristate(expr, vars_,
+                                   table_aware=patched(GUARD_TABLE_PATCH)) is False
     try:
         return not legacy(expr, vars_)
     except Exception:  # noqa: BLE001 - legacy fail-safe parity (pre-patch replay only)
         return False
 
 
-__all__ = ["APPROVAL_NO_GUARD_PATCH", "BARRIER_FAILCLOSED_PATCH", "GUARD_STRICT_PATCH",
-           "SHARED_GUARD_PATCH", "barrier_skip", "eval_guard", "eval_guard_strict",
+__all__ = ["APPROVAL_NO_GUARD_PATCH", "BARRIER_FAILCLOSED_PATCH", "GUARD_ERROR_KEY",
+           "GUARD_ERROR_PATCH", "GUARD_STRICT_PATCH", "GUARD_TABLE_PATCH", "guard_verdict",
+           "skip_record", "SHARED_GUARD_PATCH", "TABLE_REF_KIND", "barrier_skip", "eval_guard",
+           "eval_guard_strict",
            "eval_guard_tristate", "neutralize_fallbacks", "select_guard"]

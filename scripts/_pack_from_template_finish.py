@@ -14,7 +14,9 @@ an id, a skill) goes to the generator. Shape::
               "worker": {"owner_sub", "display_name", "description",
                          "org_unit" (department slug, resolved by the loader)},
               "tenant_params", "tables" (each may carry "provenance" / "owner",
-                                         spec wf-readiness R-5; passed through as-is),
+                                         spec wf-readiness R-5; passed through as-is; a
+                                         generated table only with "extends": true —
+                                         ``_pack_from_template_tables``),
               "mcp_servers": {"<server_key>": {how the server is reached + whose token:
                               "display_name", "token_strategy", "transport", "base_url",
                               "credential_system", "credential_headers"}}},
@@ -68,6 +70,7 @@ import re
 from pathlib import Path
 
 import _pack_from_template_notice as NOTICE
+import _pack_from_template_tables as TABLES
 
 from services.runtime.intent.slots import HANDOFF_ONLY_KEY
 
@@ -88,7 +91,7 @@ WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden
 #: ``ai/chat_cards.next_steps_from_definition``; ``result_steps`` = the steps whose first
 #: table the run page shows, ``run_result_tables`` — checked by ``pack_checks``).
 DEFINITION_KEYS = {"next_steps", "result_steps"}
-STEP_KEYS = {"params", "config", "approver_role", "guard", "degrade_when_skipped",
+STEP_KEYS = {"params", "config", "approver_role", "approver_from", "guard", "degrade_when_skipped",
              "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
@@ -235,7 +238,9 @@ def _servers(pack: dict, library: list, level_of, read_servers: dict | None = No
     (``workflow_inputs.read_servers``: ``{server_key: wire + identity + level}``, spec
     access-request-chat-self-service R-21 — e.g. a ticket read with the asker's own PAT);
     it is installed with exactly the tools the data reads (``pack_checks`` then refuses a
-    tool that is not a no-approval read)."""
+    tool that is not a no-approval read). A step MAY also call such a server (a ticket read
+    in the middle of a flow): it is then ONE server with the declared identity and the union
+    of the tools."""
     used = step_tools(pack["workflows"], library)
     reads = authored_reads(pack)
     declared = read_servers or {}
@@ -247,12 +252,12 @@ def _servers(pack: dict, library: list, level_of, read_servers: dict | None = No
         key = server["server_key"]
         tools = sorted(set(server["allow_tools"]) & used.get(key, set()))
         if tools:
-            out.append({**server, "allow_tools": sorted(set(tools) | reads.get(key, set())),
-                        "delegation_level": max(level_of(key, t) for t in tools)})
-    clash = sorted(set(declared) & {s["server_key"] for s in out})
-    if clash:
-        raise FinishError(f"read server(s) {clash} are also called by a step — declare the "
-                          "read on that server instead")
+            entry = {**server, "allow_tools": sorted(set(tools) | reads.get(key, set())),
+                     "delegation_level": max(level_of(key, t) for t in tools)}
+            if key in declared:  # one server, one identity: the declared one, step or derive read
+                entry.update(copy.deepcopy({k: v for k, v in declared[key].items()
+                                            if k != "delegation_level"}))
+            out.append(entry)
     for key in sorted(set(reads) - set(used)):
         out.append({"server_key": key, **copy.deepcopy(declared[key]),
                     "allow_tools": sorted(reads[key])})
@@ -309,11 +314,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
         elif key == "tenant_params":
             pack.setdefault("deployment", {})["tenant_params"] = copy.deepcopy(value)
         elif key == "tables":
-            names = {t["name"] for t in pack.get("tables") or []}
-            clash = sorted(names & {t["name"] for t in value})
-            if clash:
-                raise FinishError(f"{stem}.pack.tables: {clash} is a generated table")
-            pack["tables"] = [*(pack.get("tables") or []), *copy.deepcopy(value)]
+            pack["tables"] = TABLES.author_tables(pack.get("tables") or [], value, stem,
+                                                  FinishError)
         elif key == "mcp_servers":
             continue  # merged onto the servers the deployed steps still call (below)
         else:
@@ -403,6 +405,15 @@ def widen_contracts(packs: dict[str, dict]) -> None:
                 for t in allowed:
                     for i in _required(by_id[t]):
                         union.setdefault(i["name"], i)
+                # #1845: every key the dispatcher hands on must be declared by every
+                # target, else check_declared_inputs refuses the hand-off — optional
+                # target inputs (jira_project, monitor …) included, not only required.
+                for key in (params.get("handoff_inputs") or {}):
+                    if key in union or str(key).startswith("_") or key == "chain":
+                        continue
+                    decl = next((i for t in allowed for i in by_id[t]["definition"]
+                                 .get("inputs") or [] if i.get("name") == key), None)
+                    union[key] = decl or {"name": key, "type": "string", "label": key}
                 for t in allowed:
                     declared = {i["name"] for i in by_id[t]["definition"].get("inputs") or []}
                     extra = [{"name": i["name"], "type": i.get("type") or "string",

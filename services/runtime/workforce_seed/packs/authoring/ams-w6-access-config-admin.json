@@ -1,5 +1,6 @@
 {
   "_comment": [
+    "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "AUTHORING overlay of drafts/ams-w6-access-config-admin.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w6-access-config-admin.json; never edit the finished pack."
   ],
   "pack": {
@@ -71,6 +72,21 @@
         ],
         "transport": "aegis",
         "base_url": "http://mcp-mock-confluence-admin.agentos.svc.cluster.local:8000/mcp/confluence-admin"
+      },
+      "dsms-master-data": {
+        "token_strategy": "user",
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-dsms-master-data.agentos.svc.cluster.local:8000/mcp/dsms-master-data"
+      },
+      "dsms-shop-read": {
+        "token_strategy": "user",
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-dsms-shop-read.agentos.svc.cluster.local:8000/mcp/dsms-shop-read"
+      },
+      "dsms-shop-write": {
+        "token_strategy": "user",
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-dsms-shop-write.agentos.svc.cluster.local:8000/mcp/dsms-shop-write"
       }
     }
   },
@@ -150,7 +166,7 @@
           }
         }
       },
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     "wf_ams_inc_17_2": {
       "status": "published",
@@ -230,21 +246,28 @@
           }
         }
       },
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     "wf_ams_sr_05_1": {
       "status": "published",
       "data_classes": [
         "shop_master_data"
       ],
-      "data_purpose": "Tạo/cập nhật shop và 9 kho con trên DSMS theo thông tin KSNH trên ticket, sau khi AMS xác nhận; không xử lý dữ liệu cá nhân.",
+      "data_purpose": "Tạo/cập nhật shop và bản ghi kho (9 kho con) trên DSMS Long Châu theo thông tin KSNH trên ticket, sau khi AMS xác nhận và chỉ khi mã shop khớp đúng; không xử lý dữ liệu cá nhân.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_05_1.jsonl",
       "inputs": [
         {
           "name": "shop_info",
           "label": "Thông tin shop từ KSNH",
-          "note": "Đối tượng các trường DSMS do W1 trích từ ticket/tệp KSNH — khoá: legal_entity, region, name, address, main_warehouse, tm_account, sales_zone, business_type (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM FPT, Vùng BH, đặc điểm kinh doanh). Tên input do generator sinh (chờ cụm vào config workflow_inputs.phrases).",
+          "note": "Ngữ cảnh: đối tượng thông tin shop (tên, không phải mã DSMS) do W1 trích từ ticket/tệp KSNH. Không dùng để ghi: DSMS nhận MÃ, xem shop_value (spec ams-dsms-aegis AD-3).",
           "type": "object"
+        },
+        {
+          "name": "shop_value",
+          "type": "object",
+          "required": true,
+          "label": "Giá trị shop đã mã hoá (DSMS)",
+          "note": "Đối tượng các trường của template Shop trên DSMS (khoá = tên trường, trường tham chiếu nhận MÃ), do người chuẩn bị theo thông tin KSNH; AMS kiểm khi duyệt. Có đủ 20 trường bắt buộc (code, name, status, shopType, nameOnBill, shopScope, legalEntity, address, province, district, ward, region, area, regionInsurance, provinceInside, regulatedProvince, regulatedWard, regulatedAddress, wareHouseHO, wareHouseHOMRP) và code bằng shop_code. Bắt buộc: thiếu thì workflow báo lỗi ngay từ đầu vào, không chạy tiếp (AD-14)."
         },
         {
           "name": "shop_code",
@@ -253,7 +276,8 @@
           "advanced": false,
           "max_length": 64,
           "label": "Mã shop",
-          "note": "Mã shop trong thông tin KSNH (nhà thuốc 8xxxx, vaccine/xét nghiệm 58xxx)."
+          "note": "Mã shop trong thông tin KSNH (nhà thuốc 8xxxx, vaccine/xét nghiệm 58xxx).",
+          "pattern": "^(8[0-9]{4}|58[0-9]{3})$"
         },
         {
           "name": "connector_code",
@@ -299,51 +323,114 @@
         "s02_approval": {
           "approver_role": "ams.approver"
         },
-        "s04a_get_shop": {
+        "s04a_find_dsms_shop": {
           "params": {
-            "shop_code": "${shop_code}"
+            "search_text": "${shop_code}"
           }
         },
-        "s04b_upsert_shop": {
-          "guard": "s04a_get_shop.name",
+        "s04b_get_dsms_shop": {
+          "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code",
           "params": {
-            "shop_code": "${shop_code}",
-            "fields": "${shop_info}"
+            "shop_id": "${s04a_find_dsms_shop.items.0.id}"
           }
         },
-        "s05a_get_shop": {
+        "s04c_update_dsms_shop": {
+          "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
           "params": {
-            "shop_code": "${shop_code}"
+            "shop_id": "${s04a_find_dsms_shop.items.0.id}",
+            "modify_description": "${issue_key}: cập nhật shop ${shop_code} theo yêu cầu KSNH (AMS đã duyệt)",
+            "value": "${shop_value}"
           }
         },
-        "s05b_upsert_shop": {
-          "guard": "not s04a_get_shop.name",
+        "s05_create_dsms_shop": {
+          "guard": "s04a_find_dsms_shop.total == 0 and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
           "params": {
-            "shop_code": "${shop_code}",
-            "fields": "${shop_info}"
+            "value": "${shop_value}"
           }
         },
-        "s06_create_warehouses": {
+        "s06a_find_dsms_warehouse": {
+          "guard": "(s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id",
           "params": {
-            "shop_code": "${shop_code}",
-            "connector_code": "${connector_code}",
-            "sub_warehouses": [
-              "010",
-              "020",
-              "030",
-              "040",
-              "050",
-              "060",
-              "073",
-              "077",
-              "090"
+            "search_text": "${shop_code}"
+          }
+        },
+        "s06b_create_dsms_warehouse": {
+          "guard": "s06a_find_dsms_warehouse.total == 0 and ((s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id) and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+          "params": {
+            "value": {
+              "code": "${shop_code}",
+              "name": "${connector_code}",
+              "status": true,
+              "warehouseSubtype": [
+                "010",
+                "020",
+                "030",
+                "040",
+                "050",
+                "060",
+                "073",
+                "077",
+                "090"
+              ]
+            }
+          }
+        },
+        "s06c_result": {
+          "inputs": {
+            "rows": [
+              {
+                "shop_code": "${shop_code}",
+                "connector_code": "${connector_code}",
+                "value_code": "${shop_value.code?}",
+                "shop_name": "${s04b_get_dsms_shop.name?}",
+                "find_total": "${s04a_find_dsms_shop.total?}",
+                "find_code": "${s04a_find_dsms_shop.items.0.code?}",
+                "upd_id": "${s04c_update_dsms_shop.id?}",
+                "new_id": "${s05_create_dsms_shop.id?}",
+                "wh_total": "${s06a_find_dsms_warehouse.total?}",
+                "wh_code": "${s06a_find_dsms_warehouse.items.0.code?}",
+                "wh_new_id": "${s06b_create_dsms_warehouse.id?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "found_exact",
+                "expr": "1 if find_total == 1 and find_code == shop_code else 0"
+              },
+              {
+                "as": "absent",
+                "expr": "1 if find_total == 0 else 0"
+              },
+              {
+                "as": "shop_state",
+                "expr": "'updated' if cell_text(upd_id) else ('created' if cell_text(new_id) else ('unclear' if not (found_exact or absent) else ('value_mismatch' if cell_text(value_code) != shop_code else 'not_written')))"
+              },
+              {
+                "as": "wh_state",
+                "expr": "'created' if cell_text(wh_new_id) else ('exists' if wh_total == 1 and wh_code == shop_code else ('unclear' if wh_total not in (0, None, '') else ('waiting' if not (found_exact or cell_text(new_id)) else 'not_written')))"
+              },
+              {
+                "as": "shop_text",
+                "expr": "('Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng), AMS kiểm tay trên DSMS' if shop_state == 'unclear' else ('Không ghi shop: code trong shop_value (' + cell_text(value_code) + ') khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: shop_value thiếu trường bắt buộc của template Shop (20 trường), AMS kiểm lại' if shop_state == 'not_written' else 'Không ghi shop')))))"
+              },
+              {
+                "as": "wh_text",
+                "expr": "('Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng, AMS kiểm tay trên DSMS' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho')))) "
+              },
+              {
+                "as": "reply",
+                "expr": "shop_text + '. ' + wh_text + '. AMS kiểm lại trên DSMS rồi chụp ảnh shop và kho đính kèm ticket.'"
+              }
             ]
           }
         },
         "s08a_jira_add_comment": {
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "Đã tạo/cập nhật shop ${shop_code} trên DSMS sau khi AMS xác nhận (mã shop DSMS: ${s04b_upsert_shop.shop_id?}${s05b_upsert_shop.shop_id?}; trường đã ghi: ${s04b_upsert_shop.updated_fields?}${s05b_upsert_shop.updated_fields?}). Kho cửa hàng mã kết nối ${connector_code}, 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090: ${s06_create_warehouses.warehouse_ids}. Thông tin shop sau khi ghi: tên '${s05a_get_shop.name}', khu vực '${s05a_get_shop.region}'."
+            "comment_body": "${s06c_result.rows_derived.0.reply}"
           }
         },
         "s08b_handoff": {
@@ -354,7 +441,10 @@
           }
         }
       },
-      "version": "1.1.5"
+      "version": "1.2.0",
+      "tenants": [
+        "long_chau"
+      ]
     },
     "wf_ams_sr_09_1": {
       "data_classes": [
@@ -447,7 +537,7 @@
           }
         }
       },
-      "version": "1.1.5"
+      "version": "1.1.6"
     },
     "wf_ams_sr_10_1": {
       "status": "published",
@@ -621,6 +711,15 @@
           "max_length": 128,
           "label": "Group Tailieu cần add",
           "note": "Chỉ khi ticket yêu cầu quyền Tailieu."
+        },
+        {
+          "name": "monitor",
+          "type": "string",
+          "required": false,
+          "advanced": true,
+          "max_length": 128,
+          "label": "Người Monitor (tài khoản Jira)",
+          "note": "Tài khoản Jira của người Monitor ticket (= tài khoản AgentOS). WF-W1-01 điền khi lấy ticket; khi có thì CHỈ người này thấy và duyệt phiếu. Để trống (xin qua chat, AMS chủ động cấp) thì phiếu vào hộp duyệt chung của vai trò ams.approver."
         }
       ],
       "intent": {
@@ -716,6 +815,7 @@
         },
         "s03_approval": {
           "approver_role": "ams.approver",
+          "approver_from": "${monitor?}",
           "guard": "(((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
           "payload": {
             "title": "Cấp quyền Jira/Confluence/Tailieu cho tài khoản ${username}",
@@ -733,7 +833,58 @@
                 "label": ".",
                 "search": "query"
               },
-              "suggested": "${s02e_role_groups.groups}"
+              "suggested": "${s02e_role_groups.groups}",
+              "suggested_from": {
+                "server": "jira",
+                "tool": "jira_list_project_roles",
+                "items": "/items",
+                "value": "value",
+                "label": "key",
+                "arguments": {
+                  "project_key": "${jira_project}"
+                },
+                "each": {
+                  "as": "project_role",
+                  "exclude": [
+                    "Administrators",
+                    "Project Administrator",
+                    "Project Administrators"
+                  ],
+                  "derive": {
+                    "id": "regex_extract(col['value'], '[0-9]+$')"
+                  },
+                  "tool": "jira_get_project_role",
+                  "items": "/actors",
+                  "value": "group",
+                  "label": "group",
+                  "hint": {
+                    "field": "role",
+                    "format": "vai trò {value}"
+                  },
+                  "arguments": {
+                    "project_key": "${jira_project}",
+                    "role_id": "${project_role.id}"
+                  },
+                  "keep_items": {
+                    "field": "actors",
+                    "where": {
+                      "type": [
+                        "atlassian-group-role-actor"
+                      ]
+                    },
+                    "drop": {
+                      "name": [
+                        "jira-administrators"
+                      ]
+                    },
+                    "select": {
+                      "group": "name",
+                      "role": "/name"
+                    }
+                  },
+                  "max": 50
+                }
+              }
             },
             "jira_project",
             "jira_role",
@@ -795,7 +946,7 @@
         "s04b_jira_add_user_to_group": {
           "guard": "(jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
           "params": {
-            "group": "${jira_group || s02e_role_groups.groups.0}",
+            "group": "${jira_group || s02e_role_groups.groups.0 || '—'}",
             "username": "${username}"
           }
         },
@@ -877,7 +1028,7 @@
               },
               {
                 "when": "((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) not in s04g_jira_get_user_access.groups",
-                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0}' trên Jira; nhờ AMS kiểm trực tiếp."
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0 || '—'}' trên Jira; nhờ AMS kiểm trực tiếp."
               },
               {
                 "when": "(space_key and s02g_confluence_list_spaces.spaces.0 and s02f_confluence_get_user_groups.found) and group and s04h_confluence_get_user_groups.found and group not in s04h_confluence_get_user_groups.items",
@@ -887,7 +1038,7 @@
           },
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0}', project ${jira_project?}, vai trò '${s04a_jira_add_user_to_project_role.name?}'; Confluence: space ${space_key?}, group '${group?}'; Tailieu: group '${doc_group?}', mã audit ${s04d_grant_user_access.audit_ref?}."
+            "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0 || '—'}', project ${jira_project || '—'}, vai trò '${s04a_jira_add_user_to_project_role.name || '—'}'; Confluence: space ${space_key || '—'}, group '${group || '—'}'; Tailieu: group '${doc_group || '—'}', mã audit ${s04d_grant_user_access.audit_ref || '—'}."
           }
         },
         "s05b_notify": {
@@ -911,7 +1062,7 @@
           }
         }
       },
-      "version": "1.19.1"
+      "version": "1.20.3"
     },
     "wf_ams_sr_12_1": {
       "status": "published",
@@ -985,7 +1136,7 @@
           }
         }
       },
-      "version": "1.2.5",
+      "version": "1.2.6",
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_17_1": {
@@ -993,7 +1144,7 @@
       "data_classes": [
         "shop_master_data"
       ],
-      "data_purpose": "Kiểm tra khu vực mới có chứa tỉnh thành của shop trên DSMS để AMS thay đổi khu vực; chỉ đọc, không xử lý dữ liệu cá nhân.",
+      "data_purpose": "Kiểm tra khu vực mới có chứa tỉnh thành của shop trên DSMS Long Châu để AMS thay đổi khu vực; chỉ đọc (tra shop theo mã khớp đúng, đọc danh mục Vùng miền), không xử lý dữ liệu cá nhân.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_17_1.jsonl",
       "inputs": [
         {
@@ -1028,16 +1179,81 @@
         ]
       },
       "steps": {
-        "s01_get_region": {
+        "s01a_find_dsms_shop": {
           "params": {
-            "shop_code": "${shop_code}",
-            "region": "${new_region}"
+            "search_text": "${shop_code}"
+          }
+        },
+        "s01b_get_dsms_shop": {
+          "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+          "params": {
+            "shop_id": "${s01a_find_dsms_shop.items.0.id}"
+          }
+        },
+        "s01c_get_dsms_master_data": {
+          "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+          "params": {
+            "tenant_name": "flc",
+            "template_code": "Region"
+          }
+        },
+        "s01d_region_check": {
+          "inputs": {
+            "rows": [
+              {
+                "shop_code": "${shop_code}",
+                "new_region": "${new_region}",
+                "find_total": "${s01a_find_dsms_shop.total?}",
+                "find_code": "${s01a_find_dsms_shop.items.0.code?}",
+                "shop_name": "${s01b_get_dsms_shop.name?}",
+                "shop_province": "${s01b_get_dsms_shop.province?}",
+                "shop_reg_province": "${s01b_get_dsms_shop.regulatedProvince?}",
+                "regions": "${s01c_get_dsms_master_data.items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "shop_found",
+                "expr": "1 if find_total == 1 and find_code == shop_code else 0"
+              },
+              {
+                "as": "region_name",
+                "expr": "first_text([r['name'] for r in (regions or []) if r['name'] == new_region or r['code'] == new_region])"
+              },
+              {
+                "as": "region_found",
+                "expr": "1 if region_name else 0"
+              },
+              {
+                "as": "match_old",
+                "expr": "sum([1 for r in (regions or []) if r['name'] == region_name and 'province' in r for p in r['province'] if p['code'] == shop_province])"
+              },
+              {
+                "as": "match_new",
+                "expr": "sum([1 for r in (regions or []) if r['name'] == region_name and 'regulatedProvince' in r for p in r['regulatedProvince'] if p['code'] == shop_reg_province])"
+              },
+              {
+                "as": "region_provinces",
+                "expr": "join_text([p['name'] for r in (regions or []) if r['name'] == region_name and 'province' in r for p in r['province']], sep=', ')"
+              },
+              {
+                "as": "verdict",
+                "expr": "'shop_not_found' if not shop_found else ('region_not_found' if not region_found else ('province_unknown' if not cell_text(shop_province) else ('region_contains_province' if match_old > 0 else 'region_mismatch')))"
+              },
+              {
+                "as": "reply",
+                "expr": "('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực. AMS kiểm lại mã shop trong yêu cầu.' if verdict == 'shop_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực nào có tên hoặc mã “' + new_region + '” trong danh mục Vùng miền. AMS kiểm lại tên khu vực.' if verdict == 'region_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”. AMS bổ sung tỉnh thành của shop trên DSMS rồi kiểm lại.' if verdict == 'province_unknown' else ('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '. ' + ('AMS thực hiện thay đổi khu vực.' if verdict == 'region_contains_province' else 'AMS xác nhận lại khu vực hoặc tỉnh thành của shop với người yêu cầu.')))))"
+              }
+            ]
           }
         },
         "s02a_jira_add_comment": {
           "params": {
             "issue_key": "${issue_key}",
-            "comment_body": "Kết quả kiểm tra DSMS cho shop ${shop_code}: tỉnh thành của shop '${s01_get_region.province}'; khu vực '${s01_get_region.region}' gồm các tỉnh ${s01_get_region.region_provinces} (khu vực yêu cầu: ${new_region}). AMS kiểm tỉnh thành của shop có thuộc khu vực mới rồi thực hiện thay đổi khu vực."
+            "comment_body": "${s01d_region_check.rows_derived.0.reply}"
           }
         },
         "s02b_handoff": {
@@ -1048,7 +1264,10 @@
           }
         }
       },
-      "version": "1.1.4"
+      "version": "1.2.0",
+      "tenants": [
+        "long_chau"
+      ]
     }
   }
 }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import PurePath
 from typing import Any, Iterable
@@ -18,6 +19,10 @@ class Capability:
     passthrough: bool = False
     extension_locked: bool = False
     aliases: frozenset[str] = frozenset()
+    #: The rendered file is handed on to a later step of the run: it is stored under the
+    #: run's tenant (what ``object_refs`` reads) and its ``minio://`` ref rides in the step
+    #: output; a file that cannot be stored fails the step (nothing to hand on).
+    hands_on_ref: bool = False
 
 
 @dataclass(frozen=True)
@@ -30,6 +35,12 @@ class DeliveryRequest:
     #: ``mode = "update_by_key"`` (spec cowork-sheet-row-enrich H7) it also carries
     #: ``key, set, stamp?, note?`` and ``sheet`` may be omitted (first visible sheet).
     template: dict[str, Any] | None = None
+    #: Heading lines of an image deliverable, printed above the table.
+    title: str | None = None
+    source_note: str | None = None
+    #: One file per distinct value of this column (spec hr-16 G-2); ``filename`` then holds
+    #: ``{column}`` placeholders filled per group (``operations/report.py``).
+    split_by: str | None = None
 
 
 _CAPABILITIES: tuple[Capability, ...] = (
@@ -48,6 +59,10 @@ _CAPABILITIES: tuple[Capability, ...] = (
         "Word (.docx)", "Word (.docx)", aliases=frozenset({"word"}),
     ),
     Capability("csv", frozenset({"download"}), ".csv", "text/csv; charset=utf-8", "CSV (.csv)", "CSV (.csv)"),
+    Capability(
+        "png", frozenset({"download"}), ".png", "image/png", "Ảnh PNG (.png)", "PNG image (.png)",
+        hands_on_ref=True,
+    ),
     Capability(
         "attachment", frozenset({"download"}), None, "application/octet-stream",
         "Tệp đính kèm", "Attachment", passthrough=True, extension_locked=True,
@@ -167,6 +182,10 @@ def supported_format_options(language: str = "vi") -> list[dict[str, Any]]:
     ]
 
 
+#: Longest download file name (characters, extension included) — a file system / object-key bound.
+MAX_FILENAME_CHARS = 200
+
+
 def _safe_filename(value: Any, capability: Capability) -> str:
     raw = str(value or "report").strip()
     if not raw or raw in {".", ".."} or raw.startswith("."):
@@ -175,7 +194,11 @@ def _safe_filename(value: Any, capability: Capability) -> str:
         raise ValueError("report filename must not contain a directory")
     extension = capability.extension or ""
     stem = PurePath(raw).stem if PurePath(raw).suffix else raw
-    return f"{stem}{extension}"
+    name = f"{stem}{extension}"
+    if len(name) > MAX_FILENAME_CHARS:
+        raise ValueError(f"report filename is too long ({len(name)} characters, "
+                         f"at most {MAX_FILENAME_CHARS})")
+    return name
 
 
 #: Template write modes: ``fill`` replaces the sheet's data block (R-9, the default);
@@ -188,14 +211,16 @@ def _template(item: dict[str, Any], fmt: str, channel: str) -> dict[str, Any] | 
     raw = item.get("template")
     if raw is None:
         return None
-    if fmt != "xlsx" or channel != "download":
-        raise ValueError("report template requires an xlsx download deliverable")
+    if fmt not in ("xlsx", "docx") or channel != "download":
+        raise ValueError("report template requires an xlsx or docx download deliverable")
     if not isinstance(raw, dict):
         raise ValueError("report template requires non-empty 'input' and 'sheet'")
     mode = raw.get("mode", "fill")
     if mode not in TEMPLATE_MODES:
         raise ValueError(f"report template mode must be one of {', '.join(TEMPLATE_MODES)}")
-    required = ("input",) if mode == "update_by_key" else ("input", "sheet")
+    if fmt == "docx" and mode != "marker":
+        raise ValueError("a docx report template requires mode 'marker'")
+    required = ("input",) if mode == "update_by_key" or fmt == "docx" else ("input", "sheet")
     if not all(isinstance(raw.get(key), str) and raw[key].strip() for key in required):
         raise ValueError(f"report template requires non-empty {' and '.join(map(repr, required))}")
     # ``fill`` stays byte-identical to the historic shape (no ``mode`` key added).
@@ -229,6 +254,43 @@ def _update_by_key_members(raw: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"update_by_key template '{name}' requires a 'header'")
         out[name] = dict(value)
     return out
+
+
+def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
+    """``title`` / ``source_note`` of a deliverable: non-empty text, png only (fail loud)."""
+    out: dict[str, str] = {}
+    for name in ("title", "source_note"):
+        value = item.get(name)
+        if value is None:
+            continue
+        if fmt != "png":
+            raise ValueError(f"report {name!r} requires a png deliverable")
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"report {name!r} must be non-empty text")
+        out[name] = value.strip()
+    return out
+
+
+SPLIT_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
+
+
+def _split_by(item: dict[str, Any], channel: str, filename: str | None,
+              template: dict[str, Any] | None) -> str | None:
+    """``split_by`` of a deliverable: a column name, download only, with ``{column}`` in the
+    file name (else every group would get the same name). Shape only; the column itself is
+    checked against the table at run time."""
+    value = item.get("split_by")
+    if value is None:
+        return None
+    if channel != "download":
+        raise ValueError("report 'split_by' requires a download deliverable")
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("report 'split_by' must be a column name")
+    if (template or {}).get("mode") == "update_by_key":
+        raise ValueError("report 'split_by' cannot be combined with an update_by_key template")
+    if not SPLIT_PLACEHOLDER.search(filename or ""):
+        raise ValueError("report 'split_by' requires a filename with a {column} placeholder")
+    return value.strip()
 
 
 def normalize_output_filename(fmt: str, value: Any) -> str:
@@ -280,10 +342,13 @@ def normalize_deliverables(
         filename = None
         if channel == "download":
             filename = _safe_filename(item.get("filename"), capability)
-            if filename in download_names:
+            if item.get("split_by") is None and filename in download_names:
                 raise ValueError(f"duplicate report download filename {filename!r}")
             download_names.add(filename)
-        normalized.append(DeliveryRequest(channel, fmt, filename, _template(item, fmt, channel)))
+        template = _template(item, fmt, channel)
+        normalized.append(DeliveryRequest(
+            channel, fmt, filename, template, **_image_heading(item, fmt),
+            split_by=_split_by(item, channel, filename, template)))
     return tuple(normalized)
 
 

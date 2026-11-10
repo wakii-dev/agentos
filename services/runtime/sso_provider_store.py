@@ -17,8 +17,13 @@ var is ignored (``source == "db"``).
 
 Entry shape (stored and returned to the admin API)::
 
-    {"alias": str, "label": str, "enabled": bool, "order": int,
+    {"alias": str, "label": str, "enabled": bool, "order": int, "tenant_hint": str | None,
      "updated_by": str | None, "updated_at": str | None}
+
+``tenant_hint`` (spec v3-sso-login R-9, #1885) is the company IdP's own tenant code for
+that button; the BFF sends it to the IdP as the ``tenantId`` cookie. It is NOT a secret
+(anyone pressing the button receives it). Rows saved before R-9 have no such key and
+read as ``None`` — backward compatible, no migration.
 
 FAIL-LOUD: a stored row that does not parse into that shape raises
 :class:`SsoProviderStoreCorrupt` — never a silently empty or partial login page.
@@ -36,10 +41,17 @@ from .governance_policy_store import PLATFORM_TENANT
 from .tenant_config_store import get_value, set_value
 
 _KEY = "auth.sso_providers"
-_FIELDS = ("alias", "label", "enabled", "order", "updated_by", "updated_at")
+_FIELDS = ("alias", "label", "enabled", "order", "tenant_hint", "updated_by", "updated_at")
+#: Keys a row written before R-9 may lack; read as ``None``.
+_OPTIONAL_FIELDS = frozenset({"tenant_hint"})
 #: Bounds shared with the admin API body validation.
 LABEL_MAX = 80
 ORDER_MAX = 1000
+#: A tenant code becomes a cookie VALUE on the BFF: no ``;`` ``=`` ``,`` or whitespace may
+#: get in (cookie-attribute injection). GUIDs and plain codes fit. Mirrored by the BFF
+#: (``authProviders.ts``) and the contract (``TenantHint``).
+TENANT_HINT_PATTERN = r"^[A-Za-z0-9-]{1,64}$"
+_TENANT_HINT_RE = re.compile(TENANT_HINT_PATTERN)
 
 
 class SsoProviderStoreCorrupt(RuntimeError):
@@ -63,14 +75,20 @@ def _seed() -> list[dict[str, Any]]:
     from services.api.config_infra import get_keycloak_idp_aliases
     return [
         {"alias": p["alias"], "label": p["label"], "enabled": True, "order": i,
-         "updated_by": None, "updated_at": None}
+         "tenant_hint": None, "updated_by": None, "updated_at": None}
         for i, p in enumerate(get_keycloak_idp_aliases())
     ]
 
 
+def valid_tenant_hint(value: Any) -> bool:
+    """``None`` (no cookie) or a code matching :data:`TENANT_HINT_PATTERN`."""
+    return value is None or (isinstance(value, str) and bool(_TENANT_HINT_RE.fullmatch(value)))
+
+
 def _valid_entry(e: Any) -> bool:
     return (
-        isinstance(e, dict) and set(e) == set(_FIELDS)
+        isinstance(e, dict) and set(_FIELDS) - _OPTIONAL_FIELDS <= set(e) <= set(_FIELDS)
+        and valid_tenant_hint(e.get("tenant_hint"))
         and isinstance(e["alias"], str) and bool(_alias_re().match(e["alias"]))
         and isinstance(e["label"], str) and 0 < len(e["label"].strip()) <= LABEL_MAX
         and isinstance(e["enabled"], bool)
@@ -91,7 +109,7 @@ def _parse_row(raw: str) -> list[dict[str, Any]]:
     aliases = [e["alias"] for e in data]
     if len(aliases) != len(set(aliases)):
         raise SsoProviderStoreCorrupt(f"{_KEY} holds a duplicate alias")
-    return data
+    return [{**e, "tenant_hint": e.get("tenant_hint")} for e in data]
 
 
 def _sorted(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -116,13 +134,21 @@ def enabled_providers(store: Any) -> list[dict[str, str]]:
             for e in entries if e.get("enabled") is True]
 
 
+def enabled_tenant_hints(store: Any) -> dict[str, str]:
+    """``{alias: tenant_hint}`` for ENABLED providers that carry one (R-9) — the public
+    ``GET /auth/providers.tenant_hints`` the BFF turns into the ``tenantId`` cookie."""
+    entries, _ = list_providers(store)
+    return {e["alias"]: e["tenant_hint"] for e in entries
+            if e.get("enabled") is True and e.get("tenant_hint") is not None}
+
+
 def _save(store: Any, entries: list[dict[str, Any]]) -> None:
     set_value(store, PLATFORM_TENANT, _KEY,
               json.dumps(_sorted(entries), ensure_ascii=False, separators=(",", ":")))
 
 
 def create_provider(store: Any, *, alias: str, label: str, enabled: bool, order: int | None,
-                    actor: str) -> dict[str, Any]:
+                    actor: str, tenant_hint: str | None = None) -> dict[str, Any]:
     """Append one provider (``order`` defaults to after the last one). Raises
     :class:`SsoProviderExists` when the alias is already listed."""
     entries, _ = list_providers(store)
@@ -130,8 +156,11 @@ def create_provider(store: Any, *, alias: str, label: str, enabled: bool, order:
         raise SsoProviderExists(alias)
     if order is None:
         order = min(ORDER_MAX, max((e["order"] for e in entries), default=-1) + 1)
+    if not valid_tenant_hint(tenant_hint):
+        raise ValueError("tenant_hint does not match TENANT_HINT_PATTERN")
     entry = {"alias": alias, "label": label.strip(), "enabled": bool(enabled),
-             "order": int(order), "updated_by": actor, "updated_at": now_iso()}
+             "order": int(order), "tenant_hint": tenant_hint,
+             "updated_by": actor, "updated_at": now_iso()}
     _save(store, [*entries, entry])
     return entry
 
@@ -141,10 +170,18 @@ def get_provider(store: Any, alias: str) -> dict[str, Any] | None:
     return next((e for e in entries if e["alias"] == alias), None)
 
 
+#: ``update_provider(tenant_hint=KEEP)`` — leave the code as is (``None`` CLEARS it).
+KEEP: Any = object()
+
+
 def update_provider(store: Any, alias: str, *, actor: str, label: str | None = None,
-                    enabled: bool | None = None, order: int | None = None) -> dict[str, Any]:
-    """Patch ``label`` / ``enabled`` / ``order`` of one provider (``None`` = keep).
-    The alias itself is immutable. Raises :class:`SsoProviderNotFound`."""
+                    enabled: bool | None = None, order: int | None = None,
+                    tenant_hint: Any = KEEP) -> dict[str, Any]:
+    """Patch ``label`` / ``enabled`` / ``order`` of one provider (``None`` = keep) and
+    ``tenant_hint`` (:data:`KEEP` = keep, ``None`` = clear). The alias itself is
+    immutable. Raises :class:`SsoProviderNotFound`."""
+    if tenant_hint is not KEEP and not valid_tenant_hint(tenant_hint):
+        raise ValueError("tenant_hint does not match TENANT_HINT_PATTERN")
     entries, _ = list_providers(store)
     current = next((e for e in entries if e["alias"] == alias), None)
     if current is None:
@@ -156,6 +193,8 @@ def update_provider(store: Any, alias: str, *, actor: str, label: str | None = N
         updated["enabled"] = bool(enabled)
     if order is not None:
         updated["order"] = int(order)
+    if tenant_hint is not KEEP:
+        updated["tenant_hint"] = tenant_hint
     updated["updated_by"] = actor
     updated["updated_at"] = now_iso()
     _save(store, [updated if e["alias"] == alias else e for e in entries])

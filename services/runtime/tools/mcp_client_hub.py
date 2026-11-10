@@ -57,10 +57,13 @@ from typing import Any
 
 from prometheus_client import Counter, Histogram
 from services.infra.object_key_scope import RUN_HEADER, TENANT_HEADER  # S2b / D-4
-from .mcp_arg_format import ArgumentFormatError, render_arguments
+from .mcp_arg_validate import validate_schema as _validate  # both directions (T-2c)
+from .mcp_args_check import _reject_blank_required, checked_arguments  # noqa: F401
 from .mcp_policy import McpPolicyDenied, McpToolPolicy, resolve_tool_policy
 from .mcp_file_ingest import hub_fetch, ingest_file_refs
+from .mcp_file_input import mask_content_echo, resolve_file_inputs
 from .mcp_keep_items import keep_at_hub
+from .mcp_redact_items import redact_at_hub
 from .mcp_usage_policy import with_usage_strategy
 
 logger = logging.getLogger("agentos.runtime.tools.mcp_client_hub")
@@ -75,6 +78,7 @@ MCP_TIMEOUT_DEFAULT_S = 30
 CALL_REASONS: tuple[str, ...] = (
     "policy", "schema", "http", "ssrf", "timeout", "auth", "not_permitted",
     "sso_required",  # requester signed in by password; company system needs SSO
+    "sso_relogin",  # company sign-in the gateway could not use: sign in again (#1877)
 )
 
 MCP_CALL_SECONDS = Histogram(
@@ -151,32 +155,6 @@ class McpCallOutcome:
     identity: CallIdentity | None = None
     #: Egress-guard audit fields of an external write (content hash, approver, classes).
     egress: dict[str, Any] = field(default_factory=dict)
-
-
-def _schema_error_text(payload: Any, schema: dict) -> str:
-    from .mcp_wire import error_text
-
-    return error_text(payload, schema.get("x-agentos-error-text"))
-
-
-def _validate(payload: Any, schema: dict, *, what: str) -> None:
-    """Validate against a stored JSON Schema — OUR gate on both directions (MCP SDK v2
-    dropped automatic validation). The seed loader refuses a tool without schemas."""
-    import jsonschema
-
-    try:
-        jsonschema.validate(payload, schema)
-    except jsonschema.ValidationError as exc:
-        # exc.message is the library's own short reason; the path locates the
-        # offending field. Neither echoes a secret (the value is not interpolated).
-        path = "/".join(str(p) for p in exc.absolute_path) or "(gốc)"
-        raise McpCallError(
-            f"{what} không đạt lược đồ tại {path}: {exc.message}"
-            + _schema_error_text(payload, schema), reason="schema",
-        ) from exc
-    except jsonschema.SchemaError as exc:
-        raise McpCallError(
-            f"Lược đồ {what} được lưu bị sai: {exc.message}", reason="policy") from exc
 
 
 async def _resolve_token(
@@ -260,6 +238,8 @@ async def _resolve_token(
                             grant_id=grant.id, token=secret)
     if policy.token_strategy in ("runner_pat", "approver_pat", "item_actor_pat"):
         from .mcp_person_pat import item_actor_identity, person_identity  # R-11 / per-item actor
+        from .mcp_actor_subject import approver_fallback  # blank actor + opt-in ⇒ approver_pat
+        policy = approver_fallback(policy, usage or {})
         if policy.token_strategy == "item_actor_pat":  # per-item actor (e.g. ticket Monitor)
             return item_actor_identity(policy, vault=vault, worker_id=worker_id, conn=conn, usage=usage or {})
         return person_identity(policy, principal_token=principal_token, vault=vault,
@@ -377,7 +357,8 @@ async def call_tool(
     usage_id: str | None = None,
     workflow_id: str | None = None,
     egress: Any = None,
-    keep_items: Any = None, item_actor_sub: str | None = None,
+    keep_items: Any = None, item_actor_sub: str | None = None, redact_items: Any = None,
+    item_actor_fallback: str | None = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -391,7 +372,8 @@ async def call_tool(
     ``egress`` (``mcp_external_call.EgressContext``) is what the egress guard needs for a
     WRITE to the external zone; absent there ⇒ refused before any byte leaves (R-6).
     ``keep_items`` (the read op's declaration, ``mcp_keep_items``): only those answer items
-    leave the hub — the ledger, audit and step output never see the others.
+    leave the hub — the ledger, audit and step output never see the others. ``redact_items``
+    (``mcp_redact_items``): those item fields leave the hub masked.
 
     Ordering is the contract (ADR-0053): policy BEFORE schema BEFORE credential BEFORE
     network — a refusal never performs a side effect; a bad argument never goes out.
@@ -422,30 +404,35 @@ async def call_tool(
     labels = (policy.server_key, policy.tool_name)
     started = time.monotonic()
     try:
-        try:
-            arguments = render_arguments(arguments, policy.input_schema)
-        except ArgumentFormatError as exc:
-            raise McpCallError(f"Tham số đầu vào: {exc}", reason="schema") from exc
-        _validate(arguments, policy.input_schema, what="Tham số đầu vào")
+        schema, tool = policy.input_schema, f"{policy.server_key}.{policy.tool_name}"
+        arguments = checked_arguments(  # names the tool + argument (T-2c); final (R-7)
+            arguments, schema,
+            lambda a: _validate(a, schema, what=f"Tham số đầu vào của {tool}"))
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,
-            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id, "item_actor_sub": item_actor_sub})
+            usage={"run_id": run_id, "usage_id": usage_id, "workflow_id": workflow_id, "item_actor_sub": item_actor_sub,
+                   "item_actor_fallback": item_actor_fallback})
         guarded: dict[str, Any] = {}
         if policy.zone == "external":  # R-6: data class + redactor + guard + approval hash
             from .mcp_external_call import guard_write
             guarded = guard_write(conn, policy, arguments, egress=egress,
                                   requester=principal_sub, identity=identity)
+        # AD-34: a declared file field goes out as base64, on a copy, after the guard
+        wire_arguments = resolve_file_inputs(conn, policy, arguments, run_id=run_id)
         try:
             output, status = await _dial(
-                policy, arguments, token=identity.token, idempotency_key=idempotency_key,
+                policy, wire_arguments, token=identity.token, idempotency_key=idempotency_key,
                 extra_headers={**(identity.headers or {}), TENANT_HEADER: policy.tenant_id,
                                **({RUN_HEADER: str(run_id)} if run_id else {})})
         except McpCallError as exc:  # R-12: an echoed credential is masked
             from .mcp_credentials_call import scrub_secrets
             from .mcp_person_pat import refused_by_system
-            masked = refused_by_system(scrub_secrets(exc, identity), conn, policy, identity,
+            from .mcp_requester_identity import stale_sign_in_refusal
+            unechoed = mask_content_echo(exc, wire_arguments, arguments)
+            masked = refused_by_system(scrub_secrets(unechoed, identity), conn, policy, identity,
                                        {"run_id": run_id, "usage_id": usage_id})
+            masked = stale_sign_in_refusal(masked, conn, policy)
             if masked is exc:
                 raise
             raise masked from None
@@ -454,6 +441,8 @@ async def call_tool(
             output = contract_view(output, policy.output_schema)  # R-4: name → value map
             _validate(output, policy.output_schema, what="Kết quả trả về")
         output = keep_at_hub(output, keep_items)  # data minimisation BEFORE anything is stored
+        if redact_items:  # NER: off the event loop
+            output = await asyncio.to_thread(redact_at_hub, output, redact_items)
         if policy.output_schema:
             output = await ingest_file_refs(conn, policy, output, run_id=run_id, fetch=hub_fetch(
                 conn, tenant_id=tenant_id, server_key=server_key, principal_token=principal_token,

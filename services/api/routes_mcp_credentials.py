@@ -3,10 +3,10 @@
 Owner surface (``mcp.credential.manage`` — self-service; the row-level control is
 ownership + tenant, enforced by the writers in ``runtime/tools/mcp_credentials``):
 
-  - ``GET    /mcp/credentials``                                     my credentials + servers + consent text
-  - ``POST   /mcp/credentials``                                     register a PAT (consent required)
-  - ``PUT    /mcp/credentials/{credential_id}``                     replace the value (same id, bindings kept)
-  - ``DELETE /mcp/credentials/{credential_id}``                     revoke (+ every binding using it)
+  - ``GET|POST /mcp/credentials`` · ``PUT|DELETE /mcp/credentials/{credential_id}``: list,
+    register (consent; ``tenants`` = more tenants, spec cross-tenant-person-pat), replace
+    the value, revoke (+ bindings). Replace / revoke act on the whole tenant group
+    (``DELETE ?only=true`` = this row alone) — ``_mcp_credentials_group``.
   - ``GET    /mcp/credentials/workflows/{workflow_id}``             readiness per skill usage
   - ``PUT    /mcp/credentials/workflows/{workflow_id}/usages/{usage_id}``    bind one usage
   - ``DELETE /mcp/credentials/workflows/{workflow_id}/usages/{usage_id}``    unbind (``?server_key=``)
@@ -36,7 +36,7 @@ from typing import Any
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import _acting_tenant as x1, _mcp_credentials_view as view
+from . import _acting_tenant as x1, _mcp_credentials_group as xt, _mcp_credentials_view as view
 from ._admin_helpers import normalize_tenant_slug_or_problem
 from .auth import Principal, require_permission, tenant_of
 from .errors import canonical_errors
@@ -101,10 +101,10 @@ async def list_my_credentials(
         rows = list_credentials(conn, tenant_id=tenant_id, owner_sub=p.username)
         servers = view.registrable_servers(conn, tenant_id)  # one entry per system (R-12)
         tenants = manageable_tenants(conn, owner_sub=p.username, home_tenant=tenant_of(p))
-    return {"tenant_id": tenant_id, "tenants": tenants,
-            "items": [view.credential_out(r) for r in rows],
-            "servers": list(servers.values()), "max_days": MAX_CREDENTIAL_DAYS,
-            "consent": dict(view.OWNER_CONSENT)}  # per server: servers[].consent
+        extras = xt.list_extras(conn, items := [view.credential_out(r) for r in rows])
+    return {"tenant_id": tenant_id, "tenants": tenants, "items": items,
+            **extras, "servers": list(servers.values()),
+            "max_days": MAX_CREDENTIAL_DAYS, "consent": dict(view.OWNER_CONSENT)}
 
 
 @router.post("/mcp/credentials", status_code=201)
@@ -115,9 +115,13 @@ async def register_my_credential(
     from ..runtime.tools.mcp_credentials import CredentialRefused, register_credential
     from ..runtime.tools.mcp_credentials_resolve import CredentialUnavailable
 
-    fields = view.secret_fields(body, need_server=True)
+    fields, more = view.secret_fields(body, need_server=True), xt.tenants_field(body)
     with _store()._conn() as conn:
         tenant_id, acting = _tenant(conn, p, fields["tenant"])
+        if more is not None:  # one row per ticked tenant (R-1); resume waits in each
+            rows = xt.register(conn, _vault(), owner_sub=p.username, home=tenant_id,
+                               tenants=more, fields=fields)
+            return [await view.registered(r) for r in rows][0]
         try:
             row = register_credential(
                 conn, _vault(), tenant_id=tenant_id, owner_sub=p.username,
@@ -138,17 +142,18 @@ async def rotate_my_credential(
     credential_id: str, body: Any = Body(...), tenant: str | None = _TENANT_Q,
     p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
-    from ..runtime.tools.mcp_credentials import CredentialRefused, rotate_credential
+    from ..runtime.tools.mcp_credentials import CredentialRefused
+    from ..runtime.tools.mcp_credentials_group import rotate_group
 
     fields = view.secret_fields(body, need_server=False)
     with _store()._conn() as conn:
         tenant_id, acting = _tenant(conn, p, tenant)
         _owned_credential(conn, p, credential_id, tenant_id)
         try:
-            row = rotate_credential(
+            row = rotate_group(  # every tenant of the registration (R-2)
                 conn, _vault(), tenant_id=tenant_id, credential_id=credential_id,
-                secret=fields["secret"], expires_at=fields["expires_at"],
-                actor=p.username, is_admin=p.is_admin, acting_tenant=acting)
+                secret=fields["secret"], expires_at=fields["expires_at"], actor=p.username,
+                home_tenant=tenant_of(p), acting_tenant=acting)
         except CredentialRefused as exc:
             raise view.refusal_problem(exc) from exc
     return await view.registered(row)
@@ -157,23 +162,17 @@ async def rotate_my_credential(
 @router.delete("/mcp/credentials/{credential_id}")
 @canonical_errors("PERMISSION_DENIED")
 async def revoke_my_credential(
-    credential_id: str, tenant: str | None = _TENANT_Q,
+    credential_id: str, tenant: str | None = _TENANT_Q, only: bool = False,
     p: Principal = Depends(require_permission(_MANAGE)),
 ) -> dict:
-    from ..runtime.tools.mcp_credentials import CredentialRefused, revoke_credential
-
     store = _store()
     with store._conn() as conn:
         tenant_id, acting = _tenant(conn, p, tenant)
         _owned_credential(conn, p, credential_id, tenant_id)
-        flows = view.credential_workflows(conn, tenant_id=tenant_id, credential_id=credential_id)
-        try:
-            unbound = revoke_credential(conn, _vault(), tenant_id=tenant_id,
-                                        credential_id=credential_id, actor=p.username,
-                                        is_admin=p.is_admin, acting_tenant=acting)
-        except CredentialRefused as exc:
-            raise view.refusal_problem(exc) from exc
-    view.resync_after_binding(store, flows)
+        flows, unbound = xt.revoke(conn, _vault(), tenant_id=tenant_id, only=only,
+                                   credential_id=credential_id, actor=p.username,
+                                   home=tenant_of(p), is_admin=p.is_admin, acting=acting)
+    view.resync_after_binding(store, flows)  # the whole group unless ``only`` (R-2)
     return {"status": "revoked", "credential_id": credential_id, "bindings_revoked": unbound}
 
 

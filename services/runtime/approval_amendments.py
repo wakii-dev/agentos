@@ -49,6 +49,9 @@ MAX_AMENDMENTS = 32
 MAX_VALUE_LEN = 512
 #: ``editable_inputs`` entry key: a ``${ref}`` to the run's own suggestions (R-11).
 SUGGESTED_KEY = "suggested"
+# R-11: suggestions read from a tool on the card's CURRENT values (an options-source shape:
+# server/tool/arguments with ${input} refs/items/value), resolved per options request.
+SUGGESTED_FROM_KEY = "suggested_from"
 #: Most suggestions shown on one field (a card, not a list page).
 MAX_SUGGESTED = 50
 #: Step types never re-run by an amendment: control barriers and detached hand-offs
@@ -58,6 +61,9 @@ _TEMPLATE_RE = re.compile(r"\$\{([^}]*)\}")
 _READ_KEYS = ("params", "inputs", "for_each", "config")
 
 _REFUSED = "Ô này không sửa được trên phiếu duyệt."
+#: Refused when a decision would approve while a required editable input is empty
+#: (entry ``"required": true`` wins over the input spec) — nothing is recorded.
+_REQUIRED_EMPTY = "Ô này bắt buộc — chọn giá trị trước khi duyệt."
 
 
 def _get(step: Any, key: str) -> Any:
@@ -74,6 +80,41 @@ def editable_entries(step: Any) -> dict[str, dict[str, Any]]:
             name = entry["name"].strip()
             if name:
                 out[name] = {**dict(entry), "name": name}
+    return out
+
+
+def _entry_required(entry: Mapping[str, Any]) -> bool:
+    """``True`` when the ``editable_inputs`` entry itself declares ``"required": true``
+    (R-20). The entry wins over the input spec: a workflow input may be optional yet the
+    approval step still demand a value before it approves."""
+    return isinstance(entry, Mapping) and entry.get("required") is True
+
+
+#: An ``editable_inputs`` entry with ``"multiple": true`` holds a LIST (spec
+#: ams-w1-auto-access-monitor R-26): carried and stored as text, one value per line, so the
+#: whole amendment path (API, trail, run overlay) stays the one string path.
+MULTI_KEY = "multiple"
+MULTI_SEP = chr(10)  # one value per line
+MAX_MULTI_ITEMS = 20
+
+
+def entry_multiple(entry: Any) -> bool:
+    """``True`` when the ``editable_inputs`` entry declares ``"multiple": true``."""
+    return isinstance(entry, Mapping) and entry.get(MULTI_KEY) is True
+
+
+def multi_items(value: Any) -> list[str]:
+    """The values of a multi-value text: one per line, trimmed, empty and repeated dropped
+    (first one kept, order kept)."""
+    if isinstance(value, (list, tuple)):
+        parts = [str(v) for v in value]
+    else:
+        parts = str(value or "").split(MULTI_SEP)
+    out: list[str] = []
+    for part in parts:
+        part = part.strip()
+        if part and part not in out:
+            out.append(part)
     return out
 
 
@@ -151,19 +192,51 @@ def amendment_problems(
         if name not in allowed:
             problems[name] = _REFUSED
             continue
-        if not isinstance(raw, str) or len(raw) > MAX_VALUE_LEN:
+        entry, spec = allowed[name]
+        multiple = entry_multiple(entry)
+        if multiple and isinstance(raw, str):  # R-26: one value per line, normalised
+            items = multi_items(raw)
+            if len(items) > MAX_MULTI_ITEMS or any(len(i) > MAX_VALUE_LEN for i in items):
+                problems[name] = (f"Tối đa {MAX_MULTI_ITEMS} giá trị, mỗi giá trị tối đa "
+                                  f"{MAX_VALUE_LEN} ký tự.")
+                continue
+            raw = MULTI_SEP.join(items)
+        elif not isinstance(raw, str) or len(raw) > MAX_VALUE_LEN:
             problems[name] = f"Giá trị phải là chữ, tối đa {MAX_VALUE_LEN} ký tự."
             continue
         value = raw.strip()
-        slot = spec_from_input(allowed[name][1])
-        if not value and slot is not None and slot.required:
+        slot = spec_from_input(spec)
+        if not value and (_entry_required(entry)
+                          or (slot is not None and slot.required)):
             problems[name] = "Ô này bắt buộc, không để trống được."
             continue
         old = _text(current.get(name))
+        if multiple:  # compare as lists: a re-ordered or re-spaced same list is no change
+            old = MULTI_SEP.join(multi_items(current.get(name))) or old
         if value != (old or ""):
             changes[name] = (old, value)
     problems.update(value_problems(definition, {k: v for k, (_o, v) in changes.items()}))
     return {k: v for k, v in changes.items() if k not in problems}, problems
+
+
+def required_missing(definition: Mapping[str, Any] | None, step_id: str,
+                     values: Mapping[str, Any]) -> dict[str, str]:
+    """``{input: reason}`` for every editable input the approval step marks
+    ``"required": true`` (R-20) whose EFFECTIVE value in ``values`` is empty — ``{}`` when
+    all are filled. ``values`` is the run's inputs overlaid with this decision's
+    amendments (``effective_inputs`` + ``body.amendments``). Pure: the decide route calls
+    it BEFORE anything is recorded, so an empty required field refuses the approval with
+    nothing written. Only entry-declared required inputs are checked here — an optional
+    workflow input is unaffected unless the step demands it."""
+    out: dict[str, str] = {}
+    for name, (entry, _spec) in editable_inputs(definition, step_id).items():
+        if not _entry_required(entry):
+            continue
+        raw = values.get(name)
+        text = raw.strip() if isinstance(raw, str) else ("" if raw is None else str(raw).strip())
+        if not text:
+            out[name] = _REQUIRED_EMPTY
+    return out
 
 
 # ── which pre-approval steps read an amended input (pure, deterministic) ─────
@@ -365,8 +438,10 @@ async def settle_in_process(executor: Any, wf: Any, step: Any, ctx: Any,
     return approval_id, decision
 
 
-__all__ = ["AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
+__all__ = ["MAX_MULTI_ITEMS", "MULTI_KEY", "MULTI_SEP", "entry_multiple", "multi_items",
+           "SUGGESTED_FROM_KEY", "AMENDMENTS_KEY", "AMEND_PATCH", "EDITABLE_KEY", "MAX_AMENDMENTS",
            "MAX_VALUE_LEN", "PROBLEM_KEY", "amended_values", "amendment_problems",
            "conjuncts", "dependent_steps", "editable_entries", "editable_inputs",
-           "effective_inputs", "find_step", "input_specs", "recheck_problem", "record",
-           "rows_for", "settle_in_process", "step_reads", "suggested_values"]
+           "effective_inputs", "find_step", "input_specs", "recheck_problem",
+           "record", "required_missing", "rows_for", "settle_in_process",
+           "step_reads", "suggested_values"]

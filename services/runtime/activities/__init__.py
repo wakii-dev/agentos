@@ -52,3 +52,5 @@ from . import mcp_call as _mcp_call  # noqa: F401,E402
 from . import edge_dispatch as _edge_dispatch  # noqa: F401,E402
 # notify skill type (spec teach-recorded-workflow-e2e D-12): the FPT Chat sender.
 from . import notify_send as _notify_send  # noqa: F401,E402
+# Reuse an earlier run's result table (GitLab #1851): a generic live capability.
+from . import prior_run_table as _prior_run_table  # noqa: F401,E402

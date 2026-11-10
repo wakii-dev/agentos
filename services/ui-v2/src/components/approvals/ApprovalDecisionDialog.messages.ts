@@ -21,5 +21,7 @@ export const DECISION_MSG = defineMessages({
   noteTooShort: { id: "work.approvals.decision.note-too-short", defaultMessage: "Ghi chú cần ít nhất {min} ký tự.", description: "Lỗi ghi chú quá ngắn; {min} = số ký tự tối thiểu" },
   reject: { id: "work.approvals.decision.reject", defaultMessage: "Từ chối", description: "Nút từ chối phiếu" },
   sending: { id: "work.approvals.decision.sending", defaultMessage: "Đang gửi…", description: "Nút duyệt khi đang gửi" },
+  requiredEmpty: { id: "work.approvals.decision.required-empty", defaultMessage: "Ô này bắt buộc — chọn giá trị trước khi duyệt.", description: "Lỗi khi duyệt mà một ô sửa bắt buộc còn trống" },
+  readOnly: { id: "work.approvals.decision.read-only", defaultMessage: "Phiếu này anh chị thấy nhưng không phải người duyệt nên chỉ xem được.", description: "Ghi chú khi phiếu chỉ xem (can_decide=false) mà không có lý do cụ thể" },
   approve: { id: "work.approvals.decision.approve", defaultMessage: "Đồng ý duyệt", description: "Nút đồng ý duyệt phiếu" },
 });

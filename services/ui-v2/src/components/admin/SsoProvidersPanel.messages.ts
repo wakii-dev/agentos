@@ -15,6 +15,11 @@ export const MSG = defineMessages({
   colAlias: { id: "admin.sso.col-alias", defaultMessage: "Alias", description: "Cột alias" },
   colLabel: { id: "admin.sso.col-label", defaultMessage: "Nhãn", description: "Cột nhãn" },
   colOrder: { id: "admin.sso.col-order", defaultMessage: "Thứ tự", description: "Cột thứ tự + nhãn ô thứ tự trong form thêm" },
+  colTenant: { id: "admin.sso.col-tenant", defaultMessage: "Mã đơn vị bên IdP", description: "Cột mã đơn vị (cookie tenantId gửi sang IdP) + nhãn ô trong form thêm" },
+  tenantOf: { id: "admin.sso.tenant-of", defaultMessage: "Mã đơn vị bên IdP của {alias}", description: "aria-label ô mã đơn vị" },
+  tenantPlaceholder: { id: "admin.sso.tenant-placeholder", defaultMessage: "Trống = không gửi", description: "Placeholder ô mã đơn vị: để trống thì không gửi cookie" },
+  tenantHint: { id: "admin.sso.create.tenant-hint", defaultMessage: "Gửi sang trang đăng nhập SSO dưới dạng cookie tenantId. Để trống nếu IdP không cần.", description: "Gợi ý ô mã đơn vị trong form thêm" },
+  tenantInvalid: { id: "admin.sso.create.tenant-invalid", defaultMessage: "Mã đơn vị chỉ gồm chữ không dấu, số và dấu gạch ngang, tối đa 64 ký tự.", description: "Lỗi khi server từ chối mã đơn vị" },
   colStatus: { id: "admin.sso.col-status", defaultMessage: "Trạng thái", description: "Cột trạng thái" },
   labelOf: { id: "admin.sso.label-of", defaultMessage: "Nhãn của {alias}", description: "aria-label ô nhãn" },
   orderOf: { id: "admin.sso.order-of", defaultMessage: "Thứ tự của {alias}", description: "aria-label ô thứ tự" },
@@ -34,4 +39,4 @@ export const MSG = defineMessages({
   checking: { id: "admin.sso.create.checking", defaultMessage: "Đang kiểm tra alias…", description: "Nút gửi khi đang kiểm tra" },
 });
 
-export const COLUMNS = [MSG.colAlias, MSG.colLabel, MSG.colOrder, MSG.colStatus, null] as const;
+export const COLUMNS = [MSG.colAlias, MSG.colLabel, MSG.colOrder, MSG.colTenant, MSG.colStatus, null] as const;

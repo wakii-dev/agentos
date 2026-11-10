@@ -70,6 +70,7 @@ from ..ai.mcp_step import compile_mcp_steps
 from ..tools.mcp_catalog_levels import is_destructive
 from ..tools.mcp_gate import MCP_ACTIVITY, assert_mcp_gate
 from . import data_flow, pack_checks, pack_tables, pack_v2
+from .pack_deploy import current_deploy_params, deploy_view
 from .skill_library import LibraryError
 from ..triggers.pack_triggers import DEFINITION_KEY as TRIGGERS_KEY
 from ..specs.run_form import run_form_layout
@@ -403,6 +404,7 @@ def seed_worker_pack(store, pack: dict | str, *, tenant_id: str | None = None,
         _validate_document(document, "<in-memory dict>")  # a dict arrives unvalidated
     try:
         tenants = pack_v2.deployment_tenants(document, tenant_id)
+        document = deploy_view(document, current_deploy_params())  # ${deploy.*} (#1852)
     except pack_v2.PackShapeError as exc:
         raise PackValidationError(str(exc)) from exc
     if pack_v2.pack_kind(document) == pack_v2.KIND_LIBRARY:

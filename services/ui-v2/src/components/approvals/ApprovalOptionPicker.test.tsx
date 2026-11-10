@@ -80,3 +80,38 @@ describe("ApprovalOptionPicker — danh sách chỉ là đề xuất (T-22)", ()
     expect(screen.queryByRole("button", { name: new RegExp(t(USE_TYPED_LABEL)) })).toBeNull();
   });
 });
+
+describe("ApprovalOptionPicker — giá trị quy trình đề xuất (R-11)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("lựa chọn đề xuất đứng đầu, có nhãn; chọn giá trị ngoài ⇒ suggested=false", async () => {
+    vi.mocked(approvalAmendmentsApi.options).mockResolvedValue({
+      items: [
+        { value: "grp-a", label: "grp-a", suggested: true },
+        { value: "grp-z", label: "grp-z", suggested: false },
+      ],
+      has_more: false, reason: null,
+    });
+    const onPick = renderPicker();
+    const options = await screen.findAllByRole("option");
+    expect(options[0].textContent).toContain("grp-a");
+    expect(options[0].textContent).toContain("Đề xuất");
+    expect(options[1].textContent).not.toContain("Đề xuất");
+    fireEvent.click(screen.getByText("grp-z"));
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ value: "grp-z", suggested: false }));
+  });
+});
+
+describe("ApprovalOptionPicker — đóng khi bấm ra ngoài (#1968)", () => {
+  it("focus rời khỏi ô tìm + danh sách ⇒ danh sách đóng; focus vào danh sách thì vẫn mở", async () => {
+    vi.mocked(approvalAmendmentsApi.options).mockResolvedValue({ items: [{ value: "PL8", label: "PL8" }], has_more: false, reason: null });
+    renderPicker();
+    const box = screen.getByRole("combobox");
+    fireEvent.focus(box);
+    expect(await screen.findByRole("listbox")).toBeTruthy();
+    fireEvent.blur(box, { relatedTarget: screen.getByRole("listbox") });
+    expect(screen.queryByRole("listbox")).toBeTruthy();
+    fireEvent.blur(box, { relatedTarget: document.body });
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+});

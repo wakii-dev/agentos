@@ -534,6 +534,10 @@ export interface paths {
          *     The BFF uses the same list as its `kc_idp_hint` allow-list and serves it
          *     to the browser as `/bff/auth/providers` (the browser never calls core).
          *     No secret is carried: the issuer and IdP aliases are public values.
+         *     `tenant_hints` (spec v3-sso-login R-9) maps an enabled alias to the
+         *     company IdP's tenant code; the BFF sends it as the `tenantId` cookie when
+         *     that button is pressed. Every visitor pressing the button receives the
+         *     code anyway, so it is not a secret.
          */
         get: operations["list_auth_providers"];
         put?: never;
@@ -4778,7 +4782,8 @@ export interface paths {
         post?: never;
         /**
          * Revoke the credential and every binding that uses it.
-         * @description Requires `mcp.credential.manage`; owner (or admin) only.
+         * @description Requires `mcp.credential.manage`; owner (or admin) only. A row of a multi-tenant
+         *     registration revokes the whole group unless `only=true` (cross-tenant-person-pat R-2).
          */
         delete: operations["revoke_my_mcp_credential"];
         options?: never;
@@ -6432,6 +6437,14 @@ export interface components {
             authority: string;
             /** @description Enabled providers only, in display order. */
             providers: components["schemas"]["AuthProvider"][];
+            /**
+             * @description `{alias: tenant code}` of enabled providers that carry one (R-9). At the
+             *     root, not on each `providers[]` item, so released Cowork builds (which
+             *     reject unknown item fields) keep working.
+             */
+            tenant_hints: {
+                [key: string]: components["schemas"]["TenantHint"];
+            };
         };
         /** @description One catalog hit, carrying enough signal to rank by reliability. */
         CatalogEntry: {
@@ -10757,6 +10770,10 @@ export interface components {
             created_by: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description Ties the per-tenant rows of one multi-tenant registration (cross-tenant-person-pat); null = a single row. */
+            group_id?: string | null;
+            /** @description Tenants the registration covers (list view only); replace / revoke act on all of them. */
+            group_tenants?: string[];
             id: string;
             label: string;
             owner_sub: string;
@@ -10793,6 +10810,8 @@ export interface components {
             server_key: string;
             /** @description Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant. */
             tenant?: string | null;
+            /** @description Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1). */
+            tenants?: string[];
         };
         McpCredentialRevokeResult: {
             bindings_revoked: number;
@@ -10890,6 +10909,8 @@ export interface components {
             tenant_id: string;
             /** @description Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1). */
             tenants: string[];
+            /** @description Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1). */
+            tenants_selectable?: string[];
         };
         McpOwnerSecretServer: {
             /**
@@ -11460,6 +11481,13 @@ export interface components {
             narrative?: string | null;
             /** @enum {string} */
             narrative_status: "verified" | "held" | "none";
+            /**
+             * @description Present only when a step of the run left a note (`outputs._warnings`: an op skipped
+             *     because its input table had no rows, a `split_by` that made no file, a report that
+             *     was not stored — spec hr-16-work-assignment-decision AD-13, #1931). Distinct texts in
+             *     step order, read at request time (never stored), at most 20 of at most 300 characters.
+             */
+            notes?: string[];
             numbers: components["schemas"]["RunSummaryNumbers"];
             recovery?: components["schemas"]["RunSummaryRecovery"];
             /**
@@ -11782,6 +11810,8 @@ export interface components {
             label: string;
             /** @description Ascending display order (ties broken by alias). */
             order: number;
+            /** @description Tenant code sent as the `tenantId` cookie; `null` = no cookie. */
+            tenant_hint: components["schemas"]["TenantHint"] | null;
             /**
              * Format: date-time
              * @description UTC ISO-8601 of the last edit; `null` for an unsaved env seed.
@@ -11797,6 +11827,8 @@ export interface components {
             label: string;
             /** @description Omitted ⇒ after the last entry. */
             order?: number | null;
+            /** @description Omitted or `null` ⇒ no `tenantId` cookie for this button. */
+            tenant_hint?: components["schemas"]["TenantHint"] | null;
         };
         SsoProviderList: {
             providers: components["schemas"]["SsoProvider"][];
@@ -11806,11 +11838,15 @@ export interface components {
              */
             source: "db" | "env";
         };
-        /** @description Every field optional; an omitted field keeps its value. */
+        /**
+         * @description Every field optional; an omitted field keeps its value. `tenant_hint` is
+         *     the one field where an explicit `null` acts: it clears the code.
+         */
         SsoProviderPatch: {
             enabled?: boolean | null;
             label?: string | null;
             order?: number | null;
+            tenant_hint?: components["schemas"]["TenantHint"] | null;
         };
         TeachChatTurnPayload: {
             /** @description A chat card (contracts/schemas/chat-card.schema.json) when the turn carries one. */
@@ -12094,6 +12130,12 @@ export interface components {
             test_replay_id: string;
             verdict: components["schemas"]["DeviceTestReplayVerdict"];
         };
+        /**
+         * @description The company IdP's own tenant code for one SSO button (e.g. a tenant GUID).
+         *     Sent by the BFF as the `tenantId` cookie value, so the pattern keeps out
+         *     every character that could add a cookie attribute (`;`, `=`, `,`, space).
+         */
+        TenantHint: string;
         /** @description `POST /uploads` form fields (`routes_uploads.upload`). */
         UploadForm: {
             /**
@@ -13216,6 +13258,7 @@ export type SchemaTeachSessionPatched = components['schemas']['TeachSessionPatch
 export type SchemaTeachSessionSummary = components['schemas']['TeachSessionSummary'];
 export type SchemaTeachTeamProposal = components['schemas']['TeachTeamProposal'];
 export type SchemaTeachTestReplayPayload = components['schemas']['TeachTestReplayPayload'];
+export type SchemaTenantHint = components['schemas']['TenantHint'];
 export type SchemaUploadForm = components['schemas']['UploadForm'];
 export type SchemaUploadResult = components['schemas']['UploadResult'];
 export type SchemaUsageStats = components['schemas']['UsageStats'];
@@ -19137,6 +19180,7 @@ export interface operations {
     revoke_my_mcp_credential: {
         parameters: {
             query?: {
+                only?: boolean;
                 /**
                  * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
                  *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any

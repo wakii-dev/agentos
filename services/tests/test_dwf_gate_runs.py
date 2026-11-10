@@ -120,6 +120,24 @@ def test_schedule_firing_refused_non_retryable(monkeypatch, db):
     assert "tracker-search" in str(exc.value)
 
 
+def test_schedule_firing_stamps_the_workflows_worker(monkeypatch, db, vault):
+    """A scheduled run carries its workflow's ``worker_id`` (like a spawned one), so an
+    ``item_actor_pat`` / person-PAT step can read the vault as that worker — W1-03 on a
+    schedule failed 'Không xác định được nhân viên số' without it. Red when reverted."""
+    from services.runtime import schedule_identity
+    from services.runtime.workers import membership
+
+    with db._conn() as conn:
+        bind_all(conn, vault)
+    monkeypatch.setattr(membership, "may_run_as_subject",
+                        lambda *a, **k: SimpleNamespace(allowed=True, reason=""))
+    row = {"tenant_id": TENANT, "definition_json": json.dumps(DEFINITION),
+           "created_by": OWNER, "owner_role": "", "worker_id": WORKER}
+    inputs = schedule_identity.apply_schedule_identity(
+        db, WORKFLOW, row, {"chain": TENANT, "worker_id": "authored-elsewhere"})
+    assert inputs["worker_id"] == WORKER          # the workflow's worker, not an authored value
+
+
 def test_handoff_door_function_refuses_and_passes(db, vault):
     """``start_handoff_run`` (C-run) calls :func:`assert_run_ready` with the TARGET."""
     with pytest.raises(gate.CredentialNotReady):

@@ -2,12 +2,13 @@
 text, clock-range hours, ``text_replace`` and ``join_text``. Split out of ``expr_engine`` (size budget); the engine still
 owns registration (``SAFE_FUNCTIONS`` / call shapes / docs) so the audited surface is one list.
 
-Pure + deterministic: no I/O, no clock, no randomness.
+Pure + deterministic: no I/O, no clock, no randomness (``pick_stable`` hashes, never samples).
 """
 
 from __future__ import annotations
 
 import datetime as _datetime
+import hashlib
 import re
 from typing import Any
 
@@ -134,6 +135,26 @@ def _text_replace(value: Any, old: Any, new: Any, count: Any = -1) -> Any:
 _JOIN_SCALARS = (str, int, float, _datetime.date, _datetime.time)
 
 
+def _split_text(value: Any, sep: Any = ", ") -> list[str]:
+    """Split a text into its non-blank, trimmed parts (`split_text(col['pl'], '\n')`).
+
+    The closed-vocabulary form of ``value.split(sep)`` + strip (attributes stay banned),
+    the mirror of :func:`_join_text` (spec ams-w1-auto-access-monitor R-25: a list carried
+    as one text, one value per line). Null/blank ⇒ ``[]``; a list/tuple ⇒ each element
+    split (one level); a non-text separator, or empty, fails loud."""
+    ExprSyntaxError, _limit = _expr_errors()
+    if not isinstance(sep, str) or sep == "":
+        raise ExprSyntaxError("split_text separator must be non-empty text")
+    values = value if isinstance(value, (list, tuple)) else [value]
+    out: list[str] = []
+    for v in values:
+        for part in _cell_text(v).split(sep):
+            part = part.strip()
+            if part:
+                out.append(part)
+    return out
+
+
 def _join_text(items: Any, sep: Any = ", ") -> Any:
     """Join a list of cell values into one text (`join_text([m['name'] for m in xs], ' + ')`).
 
@@ -170,3 +191,34 @@ def _join_text(items: Any, sep: Any = ", ") -> Any:
     if sum(len(p) for p in parts) + len(sep) * max(len(parts) - 1, 0) > limit:
         raise ExprLimitError(f"join_text result exceeds {limit} characters")
     return sep.join(parts)
+
+
+def _first_text(value: Any) -> str:
+    """One text from a cell that may be MULTI-VALUED (`first_text(map_value('trace_id', col,
+    ''))`): a log source can send a field as a list (.NET Serilog ``TraceId`` = ``["c09…"]``,
+    #1876). A scalar → :func:`_cell_text`; a list/tuple → its first non-blank element's text
+    (null/NaN/"" skipped); null/NaN/empty list → ``""``. Never the Python repr of a list (which
+    joins nothing and silently breaks a key). A dict, or a nested list/dict element, fails loud.
+    """
+    ExprSyntaxError, _limit = _expr_errors()
+    items = value if isinstance(value, (list, tuple)) else [value]
+    for item in items:
+        if item is None or (isinstance(item, float) and item != item):
+            continue
+        if not isinstance(item, _JOIN_SCALARS):
+            raise ExprSyntaxError(
+                f"first_text cannot read a {type(item).__name__} value as text")
+        text = _cell_text(item)
+        if text != "":
+            return text
+    return ""
+
+
+def _pick_stable(items: Any, seed: Any) -> Any:
+    """Deterministically pick one element of ``items`` by ``sha256(str(seed))`` (never
+    Python ``hash()``, which is salted per process) → same seed + same list ⇒ same element
+    in every process; a changed list may change the pick. Empty / non-list → ``None``."""
+    if not isinstance(items, (list, tuple)) or not items:
+        return None
+    digest = hashlib.sha256(str(seed).encode("utf-8")).digest()
+    return items[int.from_bytes(digest[:8], "big") % len(items)]

@@ -1,0 +1,669 @@
+{
+  "server_key": "dsms-shop-read",
+  "display_name": "DSMS — tra shop và kho (aegis dsms-shop-read)",
+  "_comment": [
+    "aegis dsms-shop-read (spec ams-dsms-aegis R-1 / R-2 / R-5, T-1; aegis MR !106): three read tools of lc-master-data-be (kong-routes/apis/lc-master-data-be). findDsmsShop and findDsmsWarehouse = GET /api/TemplateValue/template-value-list with TemplateId (Shop / Warehouse), TenantId, PageIndex=1, PageSize=10 fixed and SearchText as the argument; getDsmsShop = GET /api/Shop/shop-detail/{shopId}. aegis MR not delivered: no tools/list probe; verified_against null.",
+    "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text). SearchText matches PART of the code or the name, so the caller must take the row whose code EQUALS the shop code (AD-2); the fixtures include a partial match (89904 -> 189904) and two matches (89905) for that guard. Empty items = no such shop / warehouse (not an error). Shape read from CI on 2026-11-08.",
+    "getDsmsShop answers an allowlist (response.select over templateComponents[propertyName].value): reference fields hold the referenced record's CODE. pwDQG, accDQG, cashAccount, codeDQG and contact fields are never in the output (R-5). Data is SYNTHETIC: shops 89901 (has a warehouse) and 89902 (none), province codes 901 / 903; 89906 has an empty province (a shop whose province is not set)."
+  ],
+  "tools": [
+    {
+      "name": "findDsmsShop",
+      "description": "Tra shop trên DSMS Long Châu theo mã shop. SearchText khớp một phần (mã hoặc tên): lấy dòng có code BẰNG ĐÚNG mã cần tra. items rỗng = chưa có shop. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "SearchText"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "SearchText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Mã shop cần tra, ví dụ 82934"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "code"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên"
+                },
+                "status": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Đang hoạt động"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "fixture_by_argument": "SearchText",
+      "fixture_overrides": {
+        "89901": {
+          "total": 1,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbbba1c89901",
+              "code": "89901",
+              "name": "SHOP MOCK 89901",
+              "status": true
+            }
+          ]
+        },
+        "89902": {
+          "total": 1,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbbba1c89902",
+              "code": "89902",
+              "name": "SHOP MOCK 89902",
+              "status": true
+            }
+          ]
+        },
+        "89904": {
+          "total": 1,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbba1c189904",
+              "code": "189904",
+              "name": "SHOP MOCK 189904",
+              "status": true
+            }
+          ]
+        },
+        "89906": {
+          "total": 1,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbbba1c89906",
+              "code": "89906",
+              "name": "SHOP MOCK 89906",
+              "status": true
+            }
+          ]
+        },
+        "89905": {
+          "total": 2,
+          "items": [
+            {
+              "id": "5e0a0000-0000-4000-8000-bbbba1c89905",
+              "code": "89905",
+              "name": "SHOP MOCK 89905",
+              "status": true
+            },
+            {
+              "id": "5e0a0000-0000-4000-8000-bbba1c89905b",
+              "code": "89905B",
+              "name": "SHOP MOCK 89905B",
+              "status": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "findDsmsWarehouse",
+      "description": "Tra bản ghi kho của một shop trên DSMS Long Châu theo mã shop (code bản ghi kho trùng mã shop; name là mã kết nối). SearchText khớp một phần: lấy dòng có code BẰNG ĐÚNG mã shop. items rỗng = shop chưa có kho. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "SearchText"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "SearchText": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Mã shop cần tra kho, ví dụ 82433"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "code"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên"
+                },
+                "status": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Đang hoạt động"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "total": 0,
+          "items": []
+        }
+      },
+      "fixture_by_argument": "SearchText",
+      "fixture_overrides": {
+        "89901": {
+          "total": 1,
+          "items": [
+            {
+              "id": "7a0b0000-0000-4000-8000-cccca1c89901",
+              "code": "89901",
+              "name": "L9901",
+              "status": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "getDsmsShop",
+      "description": "Xem thông tin một shop trên DSMS theo id (lấy từ findDsmsShop): mã, tên, trạng thái, loại cửa hàng, pháp nhân, vùng, khu vực, tỉnh, quận, phường, địa chỉ, tên in bill, kho tổng, ngày. Trường tham chiếu trả MÃ. Không trả mật khẩu, tài khoản hay thông tin liên lạc. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "shopId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "shopId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "id shop lấy từ findDsmsShop"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã shop"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên shop"
+          },
+          "status": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Đang hoạt động"
+          },
+          "shopType": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Mã loại cửa hàng"
+          },
+          "legalEntity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "area": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "province": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "district": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "ward": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "address"
+          },
+          "shortAddress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "shortAddress"
+          },
+          "nameOnBill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "nameOnBill"
+          },
+          "shortName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "shortName"
+          },
+          "shopScope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "shopScope"
+          },
+          "wareHouseHO": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "wareHouseHOMRP": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "regionInsurance": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "provinceInside": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "regionInside": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "regulatedProvince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "regulatedWard": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Trường tham chiếu: MÃ của bản ghi được tham chiếu"
+          },
+          "regulatedAddress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "regulatedAddress"
+          },
+          "regulatedShortAddress": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "regulatedShortAddress"
+          },
+          "openingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "openingDate"
+          },
+          "grandOpeningDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "grandOpeningDate"
+          },
+          "closingDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "closingDate"
+          },
+          "shopFeatures": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Mã đặc điểm kinh doanh"
+          },
+          "isGDP": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Đạt chuẩn GDP"
+          },
+          "isSameHubAddress": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Cùng địa chỉ hub"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "code": "89900",
+          "name": "SHOP MOCK DEFAULT",
+          "status": true,
+          "shopType": [
+            "LC"
+          ],
+          "legalEntity": "090800",
+          "region": "00901",
+          "area": "01901",
+          "province": "901",
+          "district": "901",
+          "ward": "90101",
+          "address": "1 Đường Mock, Phường Mock, Tỉnh Mock 901",
+          "shortAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "nameOnBill": "NHATHUOCLONGCHAU",
+          "shortName": "LC9900-MOCK",
+          "shopScope": "1",
+          "wareHouseHO": "80001",
+          "wareHouseHOMRP": "80001",
+          "regionInsurance": "3",
+          "provinceInside": "01911",
+          "regionInside": "6",
+          "regulatedProvince": "911",
+          "regulatedWard": "90101",
+          "regulatedAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "regulatedShortAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "openingDate": "2026-10-01T00:00:00",
+          "grandOpeningDate": null,
+          "closingDate": null,
+          "shopFeatures": [],
+          "isGDP": false,
+          "isSameHubAddress": false
+        }
+      },
+      "fixture_by_argument": "shopId",
+      "fixture_overrides": {
+        "NO-SUCH-SHOP": {},
+        "5e0a0000-0000-4000-8000-bbbba1c89901": {
+          "code": "89901",
+          "name": "SHOP MOCK 89901",
+          "status": true,
+          "shopType": [
+            "LC"
+          ],
+          "legalEntity": "090800",
+          "region": "00901",
+          "area": "01901",
+          "province": "901",
+          "district": "901",
+          "ward": "90101",
+          "address": "1 Đường Mock, Phường Mock, Tỉnh Mock 901",
+          "shortAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "nameOnBill": "NHATHUOCLONGCHAU",
+          "shortName": "LC9901-MOCK",
+          "shopScope": "1",
+          "wareHouseHO": "80001",
+          "wareHouseHOMRP": "80001",
+          "regionInsurance": "3",
+          "provinceInside": "01911",
+          "regionInside": "6",
+          "regulatedProvince": "911",
+          "regulatedWard": "90101",
+          "regulatedAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "regulatedShortAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "openingDate": "2026-10-01T00:00:00",
+          "grandOpeningDate": null,
+          "closingDate": null,
+          "shopFeatures": [],
+          "isGDP": false,
+          "isSameHubAddress": false
+        },
+        "5e0a0000-0000-4000-8000-bbbba1c89902": {
+          "code": "89902",
+          "name": "SHOP MOCK 89902",
+          "status": true,
+          "shopType": [
+            "LC"
+          ],
+          "legalEntity": "090800",
+          "region": "00902",
+          "area": "01902",
+          "province": "903",
+          "district": "901",
+          "ward": "90101",
+          "address": "1 Đường Mock, Phường Mock, Tỉnh Mock 903",
+          "shortAddress": "1 Đường Mock, Tỉnh Mock 903",
+          "nameOnBill": "NHATHUOCLONGCHAU",
+          "shortName": "LC9902-MOCK",
+          "shopScope": "1",
+          "wareHouseHO": "80001",
+          "wareHouseHOMRP": "80001",
+          "regionInsurance": "3",
+          "provinceInside": "01911",
+          "regionInside": "6",
+          "regulatedProvince": "913",
+          "regulatedWard": "90101",
+          "regulatedAddress": "1 Đường Mock, Tỉnh Mock 903",
+          "regulatedShortAddress": "1 Đường Mock, Tỉnh Mock 903",
+          "openingDate": "2026-10-01T00:00:00",
+          "grandOpeningDate": null,
+          "closingDate": null,
+          "shopFeatures": [],
+          "isGDP": false,
+          "isSameHubAddress": false
+        },
+        "5e0a0000-0000-4000-8000-bbba1c189904": {
+          "code": "189904",
+          "name": "SHOP MOCK 189904",
+          "status": true,
+          "shopType": [
+            "LC"
+          ],
+          "legalEntity": "090800",
+          "region": "00903",
+          "area": "01902",
+          "province": "904",
+          "district": "901",
+          "ward": "90101",
+          "address": "1 Đường Mock, Phường Mock, Tỉnh Mock 904",
+          "shortAddress": "1 Đường Mock, Tỉnh Mock 904",
+          "nameOnBill": "NHATHUOCLONGCHAU",
+          "shortName": "LC9904-MOCK",
+          "shopScope": "1",
+          "wareHouseHO": "80001",
+          "wareHouseHOMRP": "80001",
+          "regionInsurance": "3",
+          "provinceInside": "01911",
+          "regionInside": "6",
+          "regulatedProvince": "914",
+          "regulatedWard": "90101",
+          "regulatedAddress": "1 Đường Mock, Tỉnh Mock 904",
+          "regulatedShortAddress": "1 Đường Mock, Tỉnh Mock 904",
+          "openingDate": "2026-10-01T00:00:00",
+          "grandOpeningDate": null,
+          "closingDate": null,
+          "shopFeatures": [],
+          "isGDP": false,
+          "isSameHubAddress": false
+        },
+        "5e0a0000-0000-4000-8000-bbbba1c89906": {
+          "code": "89906",
+          "name": "SHOP MOCK 89906",
+          "status": true,
+          "shopType": [
+            "LC"
+          ],
+          "legalEntity": "090800",
+          "region": "00901",
+          "area": "01901",
+          "province": "",
+          "district": "901",
+          "ward": "90101",
+          "address": "1 Đường Mock, Phường Mock, Tỉnh Mock 901",
+          "shortAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "nameOnBill": "NHATHUOCLONGCHAU",
+          "shortName": "LC9906-MOCK",
+          "shopScope": "1",
+          "wareHouseHO": "80001",
+          "wareHouseHOMRP": "80001",
+          "regionInsurance": "3",
+          "provinceInside": "01911",
+          "regionInside": "6",
+          "regulatedProvince": "",
+          "regulatedWard": "90101",
+          "regulatedAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "regulatedShortAddress": "1 Đường Mock, Tỉnh Mock 901",
+          "openingDate": "2026-10-01T00:00:00",
+          "grandOpeningDate": null,
+          "closingDate": null,
+          "shopFeatures": [],
+          "isGDP": false,
+          "isSameHubAddress": false
+        }
+      }
+    }
+  ],
+  "wire": {
+    "mcp_path": "/mcp/dsms-shop-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  }
+}

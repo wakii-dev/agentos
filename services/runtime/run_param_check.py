@@ -22,10 +22,12 @@ rows of one run can never straddle a month boundary.
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from .recording_param_checks import _INT_RE, _as_number
 from .recording_params import ParamInvalid, RecordingParamError, normalize_schema, validate_params
 
 #: Modes whose values reach a run from a person or a schedule (see ``workflow_inputs``).
@@ -108,6 +110,64 @@ def check_run_params(definition: dict, inputs: dict | None, load: RecordingLoade
                                loc=["body", "inputs", exc.key]) from exc
 
 
+#: Declared ``definition.inputs`` types a run door types from text (declared name → the type
+#: ``recording_param_checks._as_number`` reads). The form's value comes as text only when a
+#: caller or a chat slot did not type it; every other declared type keeps its value.
+_DECLARED_NUMBERS = {"integer": "integer", "int": "integer", "number": "number"}
+#: What the Portal form takes as a number (``paramRules.ts`` NUM_RE); ``float`` alone also takes
+#: ``1_000``.
+_NUMBER_TEXT = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")
+
+
+def typed_run_inputs(definition: Any, inputs: dict | None) -> dict:
+    """``inputs`` with every declared number typed, BEFORE a run exists (#1916) — the one rule
+    of the person and schedule doors (``POST /runs`` with the Portal form on it, the chat / MCP
+    confirm, a schedule firing).
+
+    A step's tool checks its own schema, so text reaching it fails the run late with that
+    tool's words (``partnerId: '11' is not of type 'integer'``). Numeric text → the number
+    (same validator as a recording's parameters, same result as the Portal form's value);
+    anything else ⇒ :class:`ParamInvalid` naming the input, which each door answers as it does
+    a bad recording parameter (422 on the field / asked back / terminal firing). A blank value
+    is no value: the declared default typed (nothing else applies one at run start), else
+    dropped so a guard reads it as absent, ``param_missing`` when required.
+    Undeclared keys and other types are untouched; ``inputs`` itself is not modified."""
+    out = dict(inputs or {})
+    declared = definition.get("inputs") if isinstance(definition, dict) else None
+    for item in declared if isinstance(declared, list) else ():
+        ptype = _DECLARED_NUMBERS.get(str(item.get("type") or "").lower()) \
+            if isinstance(item, dict) else None
+        name = str(item.get("name") or "") if ptype else ""
+        if out.get(name) is None:  # no such input, not a number, or nothing supplied
+            continue
+        label = item.get("label") or name
+        loc = ["body", "inputs", name]
+        value = out[name]
+        if isinstance(value, str) and not value.strip():
+            value = item.get("default")
+            if value is None:
+                if item.get("required"):
+                    raise ParamInvalid(name, "required", f"thiếu đầu vào bắt buộc {label!r}",
+                                       code="param_missing", loc=loc)
+                del out[name]
+                continue
+        text = value.strip() if isinstance(value, str) else ""
+        # whole text is read as whole for type number too: a float would round a long one
+        kind = "integer" if _INT_RE.match(text) else ptype
+        try:
+            if text and kind == "number" and not _NUMBER_TEXT.match(text):
+                raise ParamInvalid(name, "type")
+            number = _as_number({"key": name, "type": kind}, value)
+        except ParamInvalid as exc:
+            word = "số nguyên" if ptype == "integer" else "số"
+            raise ParamInvalid(name, exc.reason, f"đầu vào {label!r} phải là {word}",
+                               loc=loc) from exc
+        # the Portal sends 12 for "12.0": a whole number stays whole, also for type number
+        whole = bool(text) and isinstance(number, float) and number.is_integer()
+        out[name] = int(number) if whole else number
+    return out
+
+
 def schedule_zone(store, workflow_id: str, tenant_id: str) -> str:
     """The IANA zone of the workflow's schedule — the enabled row first (one per
     workflow), else the newest; :data:`DEFAULT_SCHEDULE_TZ` when the workflow has
@@ -178,5 +238,6 @@ def run_start_clock(store, definition: dict, inputs: dict | None, *, tenant_id: 
 __all__ = [
     "CHECKED_MODES", "PARAM_CLOCK_KEY", "ParamClockInvalid", "ScheduleZoneError",
     "check_run_params", "clock_of", "param_clock", "recording_steps_loader", "run_start_clock",
+    "typed_run_inputs",
     "schedule_now", "schedule_zone",
 ]

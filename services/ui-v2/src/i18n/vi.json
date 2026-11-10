@@ -451,6 +451,10 @@
     "defaultMessage": "Duyệt đồng ý",
     "description": "Nhãn loại sự kiện nhật ký `approval.approved`"
   },
+  "admin.audit.event.approval-approver-missing": {
+    "defaultMessage": "Không tạo phiếu: người duyệt được giao không hợp lệ",
+    "description": "Nhãn loại sự kiện nhật ký `approval.approver_missing` (#1845): bước duyệt giao cho một người (vd Monitor của ticket) nhưng người đó không có tài khoản hoặc thiếu quyền duyệt"
+  },
   "admin.audit.event.approval-auto-approved": {
     "defaultMessage": "Tự duyệt (dưới ngưỡng)",
     "description": "Nhãn loại sự kiện nhật ký `approval.auto_approved_below_threshold`"
@@ -4971,6 +4975,10 @@
     "defaultMessage": "Trạng thái",
     "description": "Cột trạng thái"
   },
+  "admin.sso.col-tenant": {
+    "defaultMessage": "Mã đơn vị bên IdP",
+    "description": "Cột mã đơn vị (cookie tenantId gửi sang IdP) + nhãn ô trong form thêm"
+  },
   "admin.sso.create.add-error": {
     "defaultMessage": "Không thêm được nhà cung cấp SSO.",
     "description": "Lỗi thêm IdP"
@@ -5006,6 +5014,14 @@
   "admin.sso.create.order-hint": {
     "defaultMessage": "Bỏ trống = xếp cuối.",
     "description": "Gợi ý ô thứ tự"
+  },
+  "admin.sso.create.tenant-hint": {
+    "defaultMessage": "Gửi sang trang đăng nhập SSO dưới dạng cookie tenantId. Để trống nếu IdP không cần.",
+    "description": "Gợi ý ô mã đơn vị trong form thêm"
+  },
+  "admin.sso.create.tenant-invalid": {
+    "defaultMessage": "Mã đơn vị chỉ gồm chữ không dấu, số và dấu gạch ngang, tối đa 64 ký tự.",
+    "description": "Lỗi khi server từ chối mã đơn vị"
   },
   "admin.sso.empty": {
     "defaultMessage": "Chưa có nhà cung cấp nào — trang đăng nhập chỉ có form mật khẩu.",
@@ -5066,6 +5082,14 @@
   "admin.sso.shown": {
     "defaultMessage": "Đang hiện",
     "description": "Huy hiệu: nút đang hiện"
+  },
+  "admin.sso.tenant-of": {
+    "defaultMessage": "Mã đơn vị bên IdP của {alias}",
+    "description": "aria-label ô mã đơn vị"
+  },
+  "admin.sso.tenant-placeholder": {
+    "defaultMessage": "Trống = không gửi",
+    "description": "Placeholder ô mã đơn vị: để trống thì không gửi cookie"
   },
   "admin.teach-lesson.idle-timeout-hint": {
     "defaultMessage": "Không chat trong bài dạy quá số phút này thì lượt dạy kết thúc; lần dạy tiếp theo có lại đủ hạn mức.",
@@ -6586,6 +6610,18 @@
   "kb.category-suggest.use": {
     "defaultMessage": "Dùng đề xuất",
     "description": "Nút"
+  },
+  "kb.chat-approval-card.gone": {
+    "defaultMessage": "Phiếu này không còn chờ duyệt. Trạng thái trên thẻ đang được cập nhật.",
+    "description": "Bấm mở phiếu nhưng phiếu đã được quyết ở nơi khác"
+  },
+  "kb.chat-approval-card.opening": {
+    "defaultMessage": "Đang mở phiếu…",
+    "description": "Nút trên thẻ duyệt trong chat khi đang nạp phiếu"
+  },
+  "kb.chat-approval-card.review": {
+    "defaultMessage": "Xem và duyệt",
+    "description": "Nút trên thẻ duyệt trong chat, mở hộp quyết định phiếu"
   },
   "kb.chat-bubble.applies-to": {
     "defaultMessage": "Áp dụng cho: {scope}",
@@ -20607,6 +20643,10 @@
     "defaultMessage": "— Để trống —",
     "description": "Lựa chọn để trống trong ô chọn không bắt buộc"
   },
+  "work.approvals.amend.multi-hint": {
+    "defaultMessage": "Chọn được nhiều giá trị — chọn thêm ở ô tìm, bấm × để bỏ.",
+    "description": "Gợi ý ô nhiều giá trị trên phiếu duyệt"
+  },
   "work.approvals.amend.no-value": {
     "defaultMessage": "Chưa có giá trị",
     "description": "Ô sửa chưa có giá trị"
@@ -20614,6 +20654,10 @@
   "work.approvals.amend.off-suggested": {
     "defaultMessage": "Ngoài danh sách đề xuất",
     "description": "Huy hiệu: giá trị ô sửa nằm ngoài danh sách quy trình đề xuất"
+  },
+  "work.approvals.amend.remove": {
+    "defaultMessage": "Bỏ {value}",
+    "description": "aria-label nút bỏ một giá trị của ô nhiều giá trị; {value} = giá trị"
   },
   "work.approvals.amend.section": {
     "defaultMessage": "Sửa trước khi duyệt",
@@ -20656,7 +20700,7 @@
     "description": "Nút trên phiếu duyệt: bật tự duyệt cho bước duyệt này của quy trình"
   },
   "work.approvals.auto.enable-hint": {
-    "defaultMessage": "Các ca làm sau, bước này được duyệt tự động thay mặt anh/chị (dùng PAT của chính anh/chị). Tắt được ở trang quy trình.",
+    "defaultMessage": "Các ca làm sau, bước này được duyệt tự động thay mặt anh/chị; lệnh ghi dùng đúng tài khoản ghi ở mục \"Nếu duyệt, hệ thống sẽ\". Tắt được bất cứ lúc nào ở trang quy trình (khối Tự duyệt).",
     "description": "Giải thích dưới nút bật tự duyệt"
   },
   "work.approvals.auto.enabled-by": {
@@ -20747,6 +20791,10 @@
     "defaultMessage": "Ghi chú cần ít nhất {min} ký tự.",
     "description": "Lỗi ghi chú quá ngắn; {min} = số ký tự tối thiểu"
   },
+  "work.approvals.decision.read-only": {
+    "defaultMessage": "Phiếu này anh chị thấy nhưng không phải người duyệt nên chỉ xem được.",
+    "description": "Ghi chú khi phiếu chỉ xem (can_decide=false) mà không có lý do cụ thể"
+  },
   "work.approvals.decision.reason-category": {
     "defaultMessage": "Nhóm lý do",
     "description": "Nhãn ô chọn nhóm lý do"
@@ -20758,6 +20806,10 @@
   "work.approvals.decision.reject": {
     "defaultMessage": "Từ chối",
     "description": "Nút từ chối phiếu"
+  },
+  "work.approvals.decision.required-empty": {
+    "defaultMessage": "Ô này bắt buộc — chọn giá trị trước khi duyệt.",
+    "description": "Lỗi khi duyệt mà một ô sửa bắt buộc còn trống"
   },
   "work.approvals.decision.run": {
     "defaultMessage": "Ca làm: {id}",
@@ -20826,6 +20878,10 @@
   "work.approvals.list.submitted-by": {
     "defaultMessage": "Người gửi: {name}",
     "description": "Người gửi phiếu; {name} = tên người gửi"
+  },
+  "work.approvals.list.view-only": {
+    "defaultMessage": "Chỉ xem",
+    "description": "Huy hiệu phiếu anh chị thấy nhưng không phải người duyệt (can_decide=false)"
   },
   "work.approvals.list.view-run": {
     "defaultMessage": "Xem ca làm →",
@@ -20927,6 +20983,10 @@
     "defaultMessage": "Đang tìm…",
     "description": "Spinner khi đang tìm lựa chọn"
   },
+  "work.approvals.picker.suggested": {
+    "defaultMessage": "Đề xuất",
+    "description": "Nhãn trên lựa chọn do quy trình đề xuất (đứng đầu danh sách)"
+  },
   "work.approvals.picker.typed-hint": {
     "defaultMessage": "Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.",
     "description": "Ghi chú dưới dòng Dùng giá trị đã gõ"
@@ -20946,6 +21006,10 @@
   "work.approvals.planned.heading": {
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
+  },
+  "work.approvals.planned.item": {
+    "defaultMessage": "Thực hiện bằng tài khoản của người phụ trách ticket: {name}",
+    "description": "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản"
   },
   "work.approvals.planned.owner": {
     "defaultMessage": "Thực hiện bằng tài khoản: {name}",
@@ -21118,6 +21182,10 @@
   "work.connections.list.confirm-revoke-aria": {
     "defaultMessage": "Xác nhận thu hồi {name}",
     "description": "aria-label nút xác nhận thu hồi; {name} tên kết nối"
+  },
+  "work.connections.list.group-tenants": {
+    "defaultMessage": "Dùng ở các đơn vị: {units}",
+    "description": "Các đơn vị cùng một lần đăng ký mã (đổi mã / thu hồi áp cho tất cả); {units} danh sách mã đơn vị"
   },
   "work.connections.list.new-expiry": {
     "defaultMessage": "Hạn dùng mới",
@@ -21310,6 +21378,22 @@
   "work.connections.register.label-hint": {
     "defaultMessage": "Ví dụ: Jira của tôi (tuỳ chọn).",
     "description": "Gợi ý ô tên gợi nhớ"
+  },
+  "work.connections.register.multi": {
+    "defaultMessage": "Tôi làm việc ở nhiều đơn vị",
+    "description": "Ô bật đăng ký cùng mã cho nhiều đơn vị (người làm việc xuyên đơn vị)"
+  },
+  "work.connections.register.multi-confirm": {
+    "defaultMessage": "Tôi xác nhận được phép làm việc ở các đơn vị đã chọn.",
+    "description": "Ô xác nhận khi đăng ký cho nhiều đơn vị"
+  },
+  "work.connections.register.multi-hint": {
+    "defaultMessage": "Tick các đơn vị anh chị được phép làm việc. Mỗi đơn vị giữ một bản riêng; đổi mã hoặc thu hồi áp cho tất cả.",
+    "description": "Gợi ý ô làm việc ở nhiều đơn vị"
+  },
+  "work.connections.register.multi-legend": {
+    "defaultMessage": "Đơn vị dùng thêm mã này",
+    "description": "Tiêu đề nhóm ô chọn đơn vị"
   },
   "work.connections.register.no-servers": {
     "defaultMessage": "Chưa có hệ thống nào nhận kết nối cá nhân — quản trị cần bật cho hệ thống trước.",
@@ -22906,6 +22990,10 @@
   "work.runs.summary.narrative-held": {
     "defaultMessage": "Phần tóm tắt bằng lời đã bị giữ lại vì chưa khớp số đã tính — chỉ hiện bảng số.",
     "description": "Khi câu kể tóm tắt bị giữ (chưa khớp số)"
+  },
+  "work.runs.summary.notes-label": {
+    "defaultMessage": "Lưu ý của các bước",
+    "description": "aria-label danh sách lưu ý các bước để lại (vd bước bỏ qua vì không có dữ liệu đầu vào)"
   },
   "work.runs.summary.numbers-caption": {
     "defaultMessage": "Số liệu tính tất định từ kết quả lượt chạy",
