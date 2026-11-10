@@ -50,13 +50,12 @@ def client():
 
 def _lead(role: str = "kb.lead") -> TestClient:
     """The final-stage holder (``kb.lead``; or ``role``) of ``hr`` on the real FAQ router."""
-    from fastapi import FastAPI
+    from ._isolated_app import isolated_app
 
     from services.api import routes_kb_faq
     from services.api.auth import Principal, current_principal
 
-    app_ = FastAPI()
-    app_.include_router(routes_kb_faq.router)
+    app_ = isolated_app(routes_kb_faq.router)
     principal = Principal(username=LEAD_USER, email="t@local", name="T", roles=[role],
                           groups=[role], tenant_id=TENANT, departments=[DEPT])
     app_.dependency_overrides[current_principal] = lambda: principal

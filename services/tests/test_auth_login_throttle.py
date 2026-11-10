@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from services.api import auth as auth_mod
 from services.api import routes_auth
 from services.api.rate_limit_redis import QuotaLimiter
+
+from ._isolated_app import isolated_app
 
 
 class _Rejected:
@@ -30,8 +31,7 @@ def client(monkeypatch):
     monkeypatch.setattr(httpx, "post", lambda *a, **k: _Rejected())
     fresh = QuotaLimiter(redis_client=None)
     monkeypatch.setattr(routes_auth, "limiter", lambda: fresh)
-    app = FastAPI()
-    app.include_router(routes_auth.router)
+    app = isolated_app(routes_auth.router)
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -78,8 +78,7 @@ def test_quota_key_never_carries_the_raw_username(monkeypatch):
 
     monkeypatch.setattr(auth_mod, "DEV_AUTH", False)
     monkeypatch.setattr(routes_auth, "limiter", lambda: _Spy())
-    app = FastAPI()
-    app.include_router(routes_auth.router)
+    app = isolated_app(routes_auth.router)
     huge = "finance.lead" + "x" * 100_000
     r = TestClient(app).post("/auth/login", json={"username": huge, "password": "p"})
     assert r.status_code == 429

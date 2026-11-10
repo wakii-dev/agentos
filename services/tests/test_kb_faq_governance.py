@@ -21,7 +21,7 @@ with its approval + lifecycle sub-routers). Each block is red when its rule is r
 from __future__ import annotations
 
 import pytest
-from fastapi import FastAPI
+from ._isolated_app import isolated_app
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
@@ -56,8 +56,7 @@ def _client(*roles: str, user: str = "",
     spec v2 R-25: a token with no department holds no level anywhere)."""
     from services.api import routes_kb_faq
 
-    app = FastAPI()
-    app.include_router(routes_kb_faq.router)
+    app = isolated_app(routes_kb_faq.router)
     name = user or f"t.{roles[0]}"
     # built per request: carries what the fake IdP granted at that moment (ADR-0097)
     app.dependency_overrides[current_principal] = lambda: principal(

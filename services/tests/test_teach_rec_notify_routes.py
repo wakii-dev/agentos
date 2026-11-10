@@ -12,7 +12,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
-from fastapi import FastAPI
+from ._isolated_app import isolated_app
 from fastapi.testclient import TestClient
 
 TENANT = "fptshop"
@@ -42,8 +42,7 @@ def api(pg_store):
     # R6b: extras must pass the tenant's recipient policy (allowed e-mail domains).
     from services.runtime.notify_recipient_policy import set_domains
     set_domains(pg_store, TENANT, ["corp.test"])
-    app = FastAPI()
-    app.include_router(routes_notify_recipients.router)
+    app = isolated_app(routes_notify_recipients.router)
 
     def call(method: str, user: str, json: dict | None = None):
         headers = {"Authorization": f"Bearer {make_dev_token(user)}"}
