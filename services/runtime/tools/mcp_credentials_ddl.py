@@ -241,6 +241,11 @@ def statements() -> tuple[str, ...]:
         f"CHECK (token_strategy IN ({_in_list(TOKEN_STRATEGIES)}))",
         f"CREATE INDEX IF NOT EXISTS idx_mcp_usage_strategies_server ON "
         f"{TABLE_USAGE_STRATEGIES} (tenant_id, server_key, token_strategy)",
+        # spec cross-tenant-person-pat R-2: the rows ONE registration wrote, one per tenant
+        # the person ticked, share a group id (NULL = an ordinary single-tenant row).
+        f"ALTER TABLE {TABLE_CREDENTIALS} ADD COLUMN IF NOT EXISTS group_id TEXT",
+        f"CREATE INDEX IF NOT EXISTS idx_mcp_credentials_group ON "
+        f"{TABLE_CREDENTIALS} (group_id) WHERE group_id IS NOT NULL",
         *tenant_rls_statements(TABLE_USAGE_STRATEGIES),
     )
 

@@ -301,11 +301,16 @@ def _is_cancel(exc: BaseException) -> bool:
 
 
 async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any],
-                    run_child: Callable[[dict, dict], Awaitable[Any]]) -> tuple[dict, Any]:
+                    run_child: Callable[[dict, dict], Awaitable[Any]],
+                    propagate: Callable[[BaseException], bool] | None = None,
+                    ) -> tuple[dict, Any]:
     """Run every item through the engine's own dispatcher ``run_child(child, vars)``.
 
     ``run_child`` returns ``(result, control)``; a control other than ``None`` /
     ``"continue"`` (a risky-action gate parked the run) stops the loop and is returned.
+    ``propagate(exc)`` true ⇒ the item's error is NOT an item failure but leaves the step
+    as is — a resolvable person wait (missing PAT / login, spec cross-tenant-person-pat
+    R-5) that the run-level waiter parks and resumes FROM this step.
     Returns ``(step result, control)``; raises :class:`ForEachError` per module doc."""
     as_var = item_var(step)
     results: list[tuple[str, Any, str | None]] = []
@@ -315,7 +320,7 @@ async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]
         try:
             result, control = await run_child(child_step(step, index, item), scope)
         except Exception as exc:  # noqa: BLE001 — one item's failure is reported, not lost
-            if _is_cancel(exc):
+            if _is_cancel(exc) or (propagate is not None and propagate(exc)):
                 raise
             results.append(("failed", None, f"{type(exc).__name__}: {exc}"))
             continue
@@ -365,8 +370,14 @@ async def run_on_temporal(host: Any, step: dict, vars_: dict, outputs: dict, *,
         control = await host._execute_step(c, scope, scratch, **dispatch)
         return scratch.get(c["id"], scope.get(c["id"])), control
 
+    from temporalio import workflow
+
+    from .session_resume import is_awaiting_login_failure
+    # R-5: an item parked on a person wait propagates to ``frontier_with_login_waits``
+    # (patched: a pre-patch run replays the old "item failed" commands).
+    wait = is_awaiting_login_failure if workflow.patched("for-each-login-wait-v1") else None
     try:
-        result, control = await run_items(step, vars_, resolve, child)
+        result, control = await run_items(step, vars_, resolve, child, wait)
     except ForEachError as exc:
         from temporalio.exceptions import ApplicationError
 

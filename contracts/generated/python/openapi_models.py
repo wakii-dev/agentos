@@ -3029,6 +3029,14 @@ class McpCredential(BaseModel):
     updated_at: AwareDatetime
     revoked_at: AwareDatetime | None
     revoked_by: str | None
+    group_id: str | None = None
+    """
+    Ties the per-tenant rows of one multi-tenant registration (cross-tenant-person-pat); null = a single row.
+    """
+    group_tenants: list[str] | None = None
+    """
+    Tenants the registration covers (list view only); replace / revoke act on all of them.
+    """
 
 
 class Consent(BaseModel):
@@ -3095,6 +3103,14 @@ class McpMyCredentials(BaseModel):
     """
     The owner (`skill_owner_secret`) text; the per-server `servers[].consent` is authoritative.
     """
+    tenants_selectable: list[str] | None = None
+    """
+    Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1).
+    """
+
+
+class Tenant(RootModel[str]):
+    root: Annotated[str, Field(max_length=63, min_length=1)]
 
 
 class McpCredentialRegisterRequest(BaseModel):
@@ -3106,6 +3122,10 @@ class McpCredentialRegisterRequest(BaseModel):
     tenant: Annotated[str | None, Field(max_length=63)] = None
     """
     Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
+    """
+    tenants: Annotated[list[Tenant] | None, Field(max_length=20)] = None
+    """
+    Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1).
     """
 
 

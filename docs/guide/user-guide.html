@@ -1064,11 +1064,12 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Chọn <b>Hệ thống</b>, đặt <b>Tên gợi nhớ</b> (tuỳ chọn), dán <b>Mã truy cập cá nhân (PAT)</b>.</li>
   <li>Chọn <b>Hạn dùng (ngày cuối)</b> — tối đa 365 ngày. Trước hạn 7 ngày, hệ thống nhắc bạn qua FPT Chat; quá hạn thì kết nối chuyển <b>Hết hạn</b> và các bước dùng nó dừng.</li>
   <li>Đọc và tick văn bản <b>ủy quyền</b>, rồi bấm <b>Lưu kết nối</b>. Không đồng ý thì không lưu được. Văn bản tuỳ hệ thống đã chọn: mã để <b>nhân viên số của bạn</b> dùng ở các bước bạn gắn ("Tôi cho phép nhân viên số của tôi dùng mã truy cập này…"), hoặc <b>mã cá nhân</b> AgentOS dùng thay mặt bạn chỉ khi chính bạn chạy hay duyệt một bước ("Tôi cho phép AgentOS dùng mã truy cập cá nhân này…"). Với hệ thống có bước tự động comment đứng tên người giám sát ticket (vd Jira cho W1-03), form có thêm một ô <b>tuỳ chọn</b> "…tự động ghi comment … đứng tên tôi cho các ticket tôi phụ trách…": tick thì nhân viên số được comment thay bạn ở luồng tự động; không tick thì mã dùng như cũ và ticket bạn giám sát sẽ chuyển sang phiếu duyệt.</li>
+  <li><b>Làm việc ở nhiều đơn vị</b> (vd đội AMS phục vụ cả FPT Shop và Long Châu): tick <b>Tôi làm việc ở nhiều đơn vị</b>, chọn các đơn vị anh chị được phép làm việc, tick ô xác nhận <b>“Tôi xác nhận được phép làm việc ở các đơn vị đã chọn.”</b> rồi lưu. Mỗi đơn vị có một bản riêng của cùng mã; danh sách hiện <b>Dùng ở các đơn vị: …</b>. Quy trình chạy ở đơn vị nào thì chỉ dùng bản của đơn vị đó — chưa tick đơn vị nơi quy trình chạy thì quy trình báo <i>“… có PAT Jira ở đơn vị … nhưng chưa có ở đơn vị …”</i> và chờ tới khi anh chị đăng ký thêm. Mã đã đăng ký từ trước không tự mở rộng: thu hồi rồi đăng ký lại với các đơn vị cần dùng.</li>
 </ol>
 <h3>Thay mã, thu hồi</h3>
 <ul>
-  <li><b>Thay mã</b>: dán mã mới + hạn mới. Kết nối giữ nguyên, các bước đã gắn tiếp tục chạy với mã mới.</li>
-  <li><b>Thu hồi</b> (bấm thêm <b>Xác nhận thu hồi</b>): kết nối dừng ngay và <b>bị gỡ khỏi mọi bước</b> đang dùng — các quy trình đó báo thiếu kết nối cho tới khi bạn gắn kết nối khác.</li>
+  <li><b>Thay mã</b>: dán mã mới + hạn mới. Kết nối giữ nguyên, các bước đã gắn tiếp tục chạy với mã mới. Mã đăng ký cho nhiều đơn vị thì thay ở <b>mọi</b> đơn vị cùng lúc.</li>
+  <li><b>Thu hồi</b> (bấm thêm <b>Xác nhận thu hồi</b>): kết nối dừng ngay và <b>bị gỡ khỏi mọi bước</b> đang dùng — các quy trình đó báo thiếu kết nối cho tới khi bạn gắn kết nối khác. Mã đăng ký cho nhiều đơn vị bị thu hồi ở <b>mọi</b> đơn vị.</li>
 </ul>
 <h3>Gắn kết nối vào từng bước</h3>
 <ol>

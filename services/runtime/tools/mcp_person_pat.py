@@ -305,10 +305,13 @@ def item_actor_identity(policy: Any, *, vault: Any, worker_id: str | None, conn:
     cred = person_credential(conn, tenant_id=policy.tenant_id, person=person,
                              server_key=policy.server_key, system=system,
                              consent_text_version=AUTO_COMMENT_CONSENT_VERSION)
-    if cred is None:
+    if cred is None:  # R-6 (cross-tenant-person-pat): the sentence names the real cause
+        from .mcp_person_pat_reason import missing_reason
         label = system_label(conn, tenant_id=policy.tenant_id, system=system)
-        raise PersonPatMissing(missing_message(person, label),
-                               person=person, system=system, label=label)
+        raise PersonPatMissing(missing_reason(
+            conn, tenant_id=policy.tenant_id, person=person, server_key=policy.server_key,
+            system=system, label=label, consent=AUTO_COMMENT_CONSENT_VERSION,
+            fallback=missing_message(person, label)), person=person, system=system, label=label)
     _secret, headers = _read_person_pat(policy, vault, worker_id, conn=conn, person=person,
                                         cred=cred, system=system)
     bearer = ""

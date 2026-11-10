@@ -4782,7 +4782,8 @@ export interface paths {
         post?: never;
         /**
          * Revoke the credential and every binding that uses it.
-         * @description Requires `mcp.credential.manage`; owner (or admin) only.
+         * @description Requires `mcp.credential.manage`; owner (or admin) only. A row of a multi-tenant
+         *     registration revokes the whole group unless `only=true` (cross-tenant-person-pat R-2).
          */
         delete: operations["revoke_my_mcp_credential"];
         options?: never;
@@ -10769,6 +10770,10 @@ export interface components {
             created_by: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description Ties the per-tenant rows of one multi-tenant registration (cross-tenant-person-pat); null = a single row. */
+            group_id?: string | null;
+            /** @description Tenants the registration covers (list view only); replace / revoke act on all of them. */
+            group_tenants?: string[];
             id: string;
             label: string;
             owner_sub: string;
@@ -10805,6 +10810,8 @@ export interface components {
             server_key: string;
             /** @description Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant. */
             tenant?: string | null;
+            /** @description Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1). */
+            tenants?: string[];
         };
         McpCredentialRevokeResult: {
             bindings_revoked: number;
@@ -10902,6 +10909,8 @@ export interface components {
             tenant_id: string;
             /** @description Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1). */
             tenants: string[];
+            /** @description Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1). */
+            tenants_selectable?: string[];
         };
         McpOwnerSecretServer: {
             /**
@@ -19171,6 +19180,7 @@ export interface operations {
     revoke_my_mcp_credential: {
         parameters: {
             query?: {
+                only?: boolean;
                 /**
                  * @description Tenant of ONE instance of an HO-shared worker family (factory X1). Allowed only to
                  *     the owner of the same family in their home tenant (or `mcp.credential.admin`); any

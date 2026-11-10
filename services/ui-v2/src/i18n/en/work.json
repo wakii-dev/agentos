@@ -1123,5 +1123,10 @@
   "work.runs.chat-results.more-rows": "{count} more rows — see details",
   "work.runs.chat-results.region": "Results in this message",
   "work.runs.chat-results.conclusion": "Conclusion: {text}",
-  "work.runs.chat-results.more-tables": "Show {count} more tables"
+  "work.runs.chat-results.more-tables": "Show {count} more tables",
+  "work.connections.register.multi": "I work in several units",
+  "work.connections.register.multi-hint": "Tick the units you are allowed to work in. Each unit keeps its own copy; replacing or revoking the token applies to all of them.",
+  "work.connections.register.multi-legend": "Units that also use this token",
+  "work.connections.register.multi-confirm": "I confirm I am allowed to work in the selected units.",
+  "work.connections.list.group-tenants": "Used in units: {units}"
 }

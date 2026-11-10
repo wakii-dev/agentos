@@ -37,6 +37,10 @@ const MSG = defineMessages({
   consentVersion: { id: "work.connections.register.consent-version", defaultMessage: "Văn bản ủy quyền phiên bản {version}.", description: "Phiên bản văn bản uỷ quyền; {version} mã phiên bản" },
   alsoOthers: { id: "work.connections.register.also-others", defaultMessage: "Đăng ký cùng mã cho cả pháp nhân {units}", description: "Ô chọn đăng ký cùng mã cho các pháp nhân khác; {units} danh sách mã pháp nhân" },
   alsoOthersHint: { id: "work.connections.register.also-others-hint", defaultMessage: "Chỉ dùng khi các pháp nhân dùng chung một hệ thống; nếu hệ thống khác nhau, đăng ký mã riêng ở từng pháp nhân.", description: "Gợi ý ô đăng ký cho các pháp nhân khác" },
+  multi: { id: "work.connections.register.multi", defaultMessage: "Tôi làm việc ở nhiều đơn vị", description: "Ô bật đăng ký cùng mã cho nhiều đơn vị (người làm việc xuyên đơn vị)" },
+  multiHint: { id: "work.connections.register.multi-hint", defaultMessage: "Tick các đơn vị anh chị được phép làm việc. Mỗi đơn vị giữ một bản riêng; đổi mã hoặc thu hồi áp cho tất cả.", description: "Gợi ý ô làm việc ở nhiều đơn vị" },
+  multiLegend: { id: "work.connections.register.multi-legend", defaultMessage: "Đơn vị dùng thêm mã này", description: "Tiêu đề nhóm ô chọn đơn vị" },
+  multiConfirm: { id: "work.connections.register.multi-confirm", defaultMessage: "Tôi xác nhận được phép làm việc ở các đơn vị đã chọn.", description: "Ô xác nhận khi đăng ký cho nhiều đơn vị" },
   saveError: { id: "work.connections.register.save-error", defaultMessage: "Không lưu được kết nối.", description: "Lỗi khi lưu kết nối" },
   saving: { id: "work.connections.register.saving", defaultMessage: "Đang lưu…", description: "Nút lưu khi đang lưu" },
   save: { id: "work.connections.register.save", defaultMessage: "Lưu kết nối", description: "Nút lưu kết nối" },
@@ -70,6 +74,13 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
   const [autoAgreed, setAutoAgreed] = useState(false);
   const [alsoOthers, setAlsoOthers] = useState(false);
   const others = (data.tenants ?? []).filter((t) => t !== data.tenant_id);
+  // cross-tenant-person-pat R-1: tick thêm đơn vị (tự do); một yêu cầu, server ghi mỗi đơn vị một bản.
+  const selectable = (data.tenants_selectable ?? []).filter((x) => x !== data.tenant_id);
+  const [multi, setMulti] = useState(false);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [multiOk, setMultiOk] = useState(false);
+  const extraTenants = multi ? picked : [];
+  const toggle = (x: string, on: boolean) => setPicked((p) => (on ? [...p, x] : p.filter((y) => y !== x)));
   const chosen = servers.find((s) => s.server_key === server);
   const serverName = chosen?.display_name ?? server;
   // TD-2089: mỗi hệ thống mang văn bản của đúng loại kết nối (chủ sở hữu / mã cá nhân).
@@ -84,13 +95,15 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
         consent_text_version: (autoConsent && autoAgreed ? autoConsent.version : consent?.version) ?? "",
       };
       const tenant = foreignTenant(data);
-      const row = await mcpCredentialsApi.register(tenant ? { ...body, tenant } : body);
+      const withTenants = extraTenants.length ? { ...body, tenants: extraTenants } : body;
+      const row = await mcpCredentialsApi.register(tenant ? { ...withTenants, tenant } : withTenants);
       const extra = alsoOthers ? others : [];
       for (const t of extra) await mcpCredentialsApi.register({ ...body, tenant: t });
-      return { row, extra };
+      return { row, extra: [...extraTenants, ...extra] };
     },
     onSuccess: ({ row, extra }) => {
       setSecret(""); setLabel(""); setAgreed(false); setAutoAgreed(false); setAlsoOthers(false);
+      setMulti(false); setPicked([]); setMultiOk(false);
       const name = row.label || serverName;
       onDone(extra.length ? t(MSG.savedUnits, { name, units: extra.join(", ") }) : t(MSG.saved, { name }));
     },
@@ -101,9 +114,10 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
     return <p className="text-sm text-muted">{t(MSG.noServers)}</p>;
   }
 
+  const multiReady = !multi || (picked.length > 0 && multiOk);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (secret.trim() && agreed && server && consent) save.mutate();
+    if (secret.trim() && agreed && server && consent && multiReady) save.mutate();
   };
 
   return (
@@ -141,9 +155,24 @@ export function CredentialRegisterForm({ data, onDone, initialSystem = "" }: {
           label={t(MSG.alsoOthers, { units: others.join(", ") })}
           hint={t(MSG.alsoOthersHint)} />
       )}
+      {selectable.length > 0 && (
+        <CheckboxField id="cred-multi" checked={multi} onChange={(e) => setMulti(e.target.checked)}
+          label={t(MSG.multi)} hint={t(MSG.multiHint)} />
+      )}
+      {multi && (
+        <fieldset className="flex flex-col gap-2 rounded-md border border-line p-3">
+          <legend className="px-1 text-sm text-muted">{t(MSG.multiLegend)}</legend>
+          {selectable.map((x) => (
+            <CheckboxField key={x} id={`cred-tenant-${x}`} checked={picked.includes(x)}
+              onChange={(e) => toggle(x, e.target.checked)} label={x} />
+          ))}
+          <CheckboxField id="cred-multi-confirm" checked={multiOk} onChange={(e) => setMultiOk(e.target.checked)}
+            label={t(MSG.multiConfirm)} />
+        </fieldset>
+      )}
       {save.isError && <ErrorNote message={connectionErrorMessage(save.error, t(MSG.saveError))} />}
       <div>
-        <Button type="submit" disabled={!secret.trim() || !agreed || !expiry || save.isPending}>
+        <Button type="submit" disabled={!secret.trim() || !agreed || !expiry || !multiReady || save.isPending}>
           {save.isPending ? t(MSG.saving) : t(MSG.save)}
         </Button>
       </div>

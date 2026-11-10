@@ -182,6 +182,40 @@ describe("Kết nối của tôi", () => {
     expect(api.register.mock.calls[0][0]).toMatchObject({ consent_text_version: "mcp-owner-consent-v1" });
   });
 
+  it("cross-tenant-person-pat R-1: tick nhiều đơn vị ⇒ MỘT yêu cầu mang tenants[], cần xác nhận", async () => {
+    api.listMine.mockResolvedValue({ ...MINE, tenants_selectable: ["fptshop", "long_chau", "ho"] });
+    api.register.mockResolvedValue({ ...CRED, id: "mcpc_3" });
+    wrap(<MyConnectionsPage />);
+    fireEvent.change(await screen.findByLabelText("Mã truy cập cá nhân (PAT)"), { target: { value: PAT } });
+    fireEvent.click(screen.getByLabelText(/gọi Jira/));
+    fireEvent.click(screen.getByLabelText("Tôi làm việc ở nhiều đơn vị"));
+    expect(screen.queryByLabelText("fptshop")).toBeNull(); // đơn vị đang xem luôn có, không tick
+    fireEvent.click(screen.getByLabelText("long_chau"));
+    const save = screen.getByRole("button", { name: "Lưu kết nối" });
+    expect((save as HTMLButtonElement).disabled).toBe(true); // chưa xác nhận được phép
+    fireEvent.click(screen.getByLabelText(/được phép làm việc ở các đơn vị đã chọn/));
+    fireEvent.click(save);
+    await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1));
+    expect(api.register.mock.calls[0][0]).toMatchObject({ tenants: ["long_chau"] });
+  });
+
+  it("cross-tenant-person-pat: không bật nhiều đơn vị ⇒ body không có tenants", async () => {
+    api.listMine.mockResolvedValue({ ...MINE, tenants_selectable: ["fptshop", "long_chau"] });
+    api.register.mockResolvedValue({ ...CRED, id: "mcpc_4" });
+    wrap(<MyConnectionsPage />);
+    fireEvent.change(await screen.findByLabelText("Mã truy cập cá nhân (PAT)"), { target: { value: PAT } });
+    fireEvent.click(screen.getByLabelText(/gọi Jira/));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu kết nối" }));
+    await waitFor(() => expect(api.register).toHaveBeenCalledTimes(1));
+    expect(api.register.mock.calls[0][0]).not.toHaveProperty("tenants");
+  });
+
+  it("cross-tenant-person-pat R-2: kết nối của nhóm hiện các đơn vị dùng chung", async () => {
+    api.listMine.mockResolvedValue({ ...MINE, items: [{ ...CRED, group_id: "mcpg_1", group_tenants: ["fptshop", "long_chau"] }] });
+    wrap(<MyConnectionsPage />);
+    await screen.findByText("Dùng ở các đơn vị: fptshop, long_chau");
+  });
+
   it("thu hồi cần bấm xác nhận lần hai", async () => {
     api.revoke.mockResolvedValue({ status: "revoked", credential_id: "mcpc_1", bindings_revoked: 2 });
     wrap(<MyConnectionsPage />);
