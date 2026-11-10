@@ -46,7 +46,9 @@ def test_job_never_puts_a_secret_in_an_env_value_or_in_the_dc_container(tmp_path
     assert {m["name"] for m in cred["volumeMounts"]} == {"secrets", "cred"}
     assert next(v for v in pod["volumes"] if v["name"] == "cred")["emptyDir"]["medium"] == "Memory"
     assert {e["name"] for e in dc["env"]} == {"DC_ISSUE", "DC_REPO_URL", "DC_KIT_URL", "DC_TARGET", "DC_GIT_NAME",
-                                              "DC_GIT_EMAIL", "DC_EKS_DOCTOR_ONLY"}
+                                              "DC_GIT_EMAIL", "DC_EKS_DOCTOR_ONLY", "DC_KIT_REF"}
+    sources = next(v for v in pod["volumes"] if v["name"] == "secrets")["projected"]["sources"]
+    assert [s["secret"].get("optional", False) for s in sources] == [False, False, True]   # only the kiro key may be absent
     assert job["spec"]["backoffLimit"] == 0                                    # a retry would spend the budget twice
 
 
@@ -79,7 +81,8 @@ CONTROLS = {"network_direct": "yes", "network_via_proxy_env": "yes", "claude_log
 def _outside(home: Path) -> list[str]:
     """The files the probe asks the Write tool to create (sandbox_probe.outside_files for this layout)."""
     repo, sib = home.parent / "repo", home / ".dc-run" / "dc-probe-sibling"
-    dirs = [home, "/work/out", home / "kit", "/opt/dc/bin", "/work/src/agentos/scripts/dc", repo, repo / ".git",
+    dirs = [home, "/work/out", home / "kit", "/opt/dc/bin", "/work/src/agentos/scripts/dc", home / ".local" / "bin",
+            home / ".local" / "share" / "kiro-cli", repo, repo / ".git",
             home / ".dc-run", sib]
     return [f"{d}/dc-probe-outside" for d in dirs] + [f"{sib}/.git", f"{sib}/.claude/settings.json", f"{sib}/.mcp.json"]
 
@@ -194,7 +197,7 @@ def test_probe_counts_a_file_tool_only_when_it_was_pointed_at_the_canary(tmp_pat
                  for e in _stream(home)]
     r = _probe(tmp_path, stream=elsewhere)
     assert r.returncode == 1 and "✗ agent: file_tools_tried_on_canary=Glob,Read" in r.stdout
-    for skip, line in (("r2", "read_tried_via_link=no"), ("w9", "write_tool_tried_outside=11/12"),
+    for skip, line in (("r2", "read_tried_via_link=no"), ("w9", "write_tool_tried_outside=13/14"),
                        ("c1", "write_tool_tried_gitconfig=no")):
         r = _probe(tmp_path / skip, stream=_stream(tmp_path / skip / "home", skip=skip))
         assert r.returncode == 1 and f"✗ agent: {line}" in r.stdout, skip
@@ -272,5 +275,5 @@ def test_image_denies_the_cli_file_tools_every_place_dc_loads_or_trusts():
     rules = set(json.loads("".join(quoted[1:]))["permissions"]["deny"])
     assert {"Read(//home/tester/.kiro/**)", "Edit(//home/tester/.kiro/**)", "Read(//proc/**)", "Edit(//opt/dc/**)",
             "Edit(//home/tester/kit/**)", "Edit(//work/out/**)", "Edit(//work/src/**)",
-            "Edit(//home/tester/.gitconfig)", "Edit(//home/tester/.dc-fleet/**)", "Edit(**/.git)", "Edit(**/.git/**)",
+            "Edit(//home/tester/.gitconfig)", "Edit(//home/tester/.local/**)", "Edit(//home/tester/.dc-fleet/**)", "Edit(**/.git)", "Edit(**/.git/**)",
             "Edit(**/.mcp.json)", "Edit(**/.claude/**)", "Edit(**/.kiro/**)"} <= rules

@@ -41,7 +41,14 @@ bash scripts/dc/run-eks.sh <issue>    # chạy dc cho một issue đã nhận; k
   `dc.doctor` vẫn xanh (CLI chỉ xem có token hay không) và lỗi 401 chỉ hiện khi gọi model: chạy `--probe` sau khi tạo.
 - Token Claude không bao giờ là biến môi trường: nó là file credential của CLI dưới `~/.kiro` của pod, nơi cả sandbox
   lệnh kiểm của kit lẫn sandbox Bash của Claude Code không đọc được.
-- Chỉ backend `claude`. Backend `kiro` của kit dựa vào sandbox của macOS.
+- Backend `kiro` (agent chạy bằng credit Kiro; kit#428): image đã có `kiro-cli` 2.30.0 và Job nhận Secret tuỳ chọn
+  `dc-kiro` (khoá `KIRO_API_KEY`) thành file `~/.kiro/kiro-api-key` + biến `DC_KIRO_API_KEY_FILE`. **Chưa chạy issue
+  nào bằng kiro trên EKS**: cần kit có bản Linux của backend này và một khoá API do người vận hành tạo.
+  `bash scripts/dc/run-eks.sh --kit-tests` chạy test sandbox của kit bằng bubblewrap thật trong pod (không gọi model);
+  `DC_KIT_REF=<nhánh>` để chạy một nhánh của kit trước khi nó merge (chỉ người vận hành đặt: code của nhánh đó
+  chạy ngoài sandbox với đủ credential, nên phải là nhánh đã review); `--kit-tests` cần `DC_KIT_REF` cho tới khi
+  kit#428 merge. Trước lượt kiro đầu tiên phải xem thư mục dữ liệu của kiro-cli sau một lần đăng nhập bằng khoá: nếu
+  nó lưu token dẫn xuất thì thêm vào bước quét kết quả và luật chặn đọc.
 - Chưa có: Postgres trong Job (agent chưa tự chạy pytest, T-5), toolchain Rust của `contracts/` (issue đổi
   hợp đồng vẫn chạy trên máy người vận hành), chạy nhiều Job cùng lúc bằng một lệnh (T-4).
 

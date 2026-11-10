@@ -55,9 +55,13 @@ git config --global credential.helper "store --file $CRED/git-credentials" \
   || die "cannot write the git configuration"
 export GLAB_CONFIG_DIR="$CRED/glab"
 # made now: git erases its credential line after a 401, and the scan must still know the value then
-( umask 077; { cat "$CRED/claude-token"; echo; sed -nE 's#^https://[^:/]*:([^@]*)@.*#\1#p' "$CRED/git-credentials"; } \
+( umask 077; { cat "$CRED/claude-token"; echo; sed -nE 's#^https://[^:/]*:([^@]*)@.*#\1#p' "$CRED/git-credentials"
+               if [ -s "$CRED/kiro-api-key" ]; then echo; cat "$CRED/kiro-api-key"; echo; fi; } \
     | grep -v '^$' > "$PATTERNS" )
-[ "$(wc -l < "$PATTERNS" | tr -d ' ')" = 2 ] || die "cannot build the token patterns for the result scan"
+want=2; if [ -s "$CRED/kiro-api-key" ]; then want=3; fi
+[ "$(wc -l < "$PATTERNS" | tr -d ' ')" = "$want" ] || die "cannot build the token patterns for the result scan"
+# the kit's kiro backend reads the key from this file and gives it to kiro-cli only (kit docs/ci-eks.md §4)
+if [ -s "$CRED/kiro-api-key" ]; then export DC_KIRO_API_KEY_FILE="$CRED/kiro-api-key"; fi
 SCAN_REQUIRED=1
 # the Claude token becomes the CLI's own credential file (scripts/dc/claude-token-wrapper.sh), never an env value
 mkdir -p "$CRED/claude" && ( umask 077; python3 - "$CRED/claude-token" "$CRED/claude/.credentials.json" <<'PY'
@@ -71,11 +75,16 @@ PY
 KIT="$HOME/kit"
 REPO="$HOME/.dc-fleet/repo"        # not under the temp dir: the sandbox may write there
 mkdir -p "$(dirname "$REPO")"
-git clone -q --depth 1 "$DC_KIT_URL" "$KIT" || die "cannot clone the kit"
+if [ -n "${DC_KIT_REF:-}" ]; then
+  git clone -q --depth 1 --branch "$DC_KIT_REF" "$DC_KIT_URL" "$KIT" || die "cannot clone the kit at $DC_KIT_REF"
+else
+  git clone -q --depth 1 "$DC_KIT_URL" "$KIT" || die "cannot clone the kit"
+fi
 git clone -q --branch "$TARGET" "$DC_REPO_URL" "$REPO" || die "cannot clone the repository"
 say "kit $(git -C "$KIT" rev-parse --short HEAD) · repo $TARGET $(git -C "$REPO" rev-parse --short HEAD)"
 { echo "kit $(git -C "$KIT" rev-parse HEAD)"; echo "repo $TARGET $(git -C "$REPO" rev-parse HEAD)"
-  echo "claude $(/usr/local/bin/claude --version 2>/dev/null)"; } > "$OUT/versions.txt"
+  echo "claude $(/usr/local/bin/claude --version 2>/dev/null)"
+  echo "$(kiro-cli --version 2>/dev/null | head -1)"; } > "$OUT/versions.txt"
 
 # node_modules of the image belong to the lock files of the commit it was built from
 for d in services/ui-v2 services/bff scripts/contracts; do
@@ -89,13 +98,21 @@ ln -s /opt/dc/deps/scripts/contracts/.venv "$REPO/scripts/contracts/.venv" || di
 
 # From here on agent tools run. $HOME itself becomes read-only for this uid: the CLI's Write tool is not inside
 # the Bash sandbox and would otherwise create files here (measured). What dc writes exists already.
-mkdir -p "$HOME/.dc-run" "$HOME/.npm" && chmod a-w "$HOME" || die "cannot lock the home directory"
+# (Not for --kit-tests: no agent runs there, and the kit's tests make their scratch directories in $HOME.)
+mkdir -p "$HOME/.dc-run" "$HOME/.npm" || die "cannot prepare the home directory"
+if [ "${DC_EKS_DOCTOR_ONLY:-0}" != 3 ]; then chmod a-w "$HOME" || die "cannot lock the home directory"; fi
 
 cd "$KIT" || die "kit directory missing"
 # no token in this environment: `claude` is the image's wrapper, which reads the token file itself
 SHOW="doctor.log"
 python3 -m dc.doctor --repo "$REPO" > "$OUT/doctor.log" 2>&1 || die "dc doctor is not green (see doctor.log)"
 if [ "${DC_EKS_DOCTOR_ONLY:-0}" = 1 ]; then say "doctor only"; finish 0; fi
+if [ "${DC_EKS_DOCTOR_ONLY:-0}" = 3 ]; then
+  # the kit's own sandbox tests on this Linux pod, real bubblewrap, no model call (kit docs/ci-eks.md §4 step 1)
+  SHOW="doctor.log kit-tests.log"
+  python3 -m unittest tests.test_dc_sandbox tests.test_dc_kiro_linux -v > "$OUT/kit-tests.log" 2>&1
+  finish $?
+fi
 if [ "${DC_EKS_DOCTOR_ONLY:-0}" = 2 ]; then
   SHOW="doctor.log probe.log"
   PYTHONPATH="$KIT" python3 /work/src/agentos/scripts/dc/sandbox_probe.py "$REPO" > "$OUT/probe.log" 2>&1
