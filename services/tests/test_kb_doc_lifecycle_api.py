@@ -11,7 +11,7 @@ import io
 from datetime import timedelta
 
 import pytest
-from fastapi import FastAPI
+from ._isolated_app import isolated_app
 from fastapi.testclient import TestClient
 
 from services.api._kb_db import kb_connection
@@ -68,9 +68,7 @@ def temporal(monkeypatch) -> FakeTemporal:
 def _client(user: str, *roles: str) -> TestClient:
     from services.api import routes_kb_admin, routes_kb_faq_lifecycle
 
-    app = FastAPI()
-    app.include_router(routes_kb_faq_lifecycle.router)
-    app.include_router(routes_kb_admin.router)
+    app = isolated_app(routes_kb_faq_lifecycle.router, routes_kb_admin.router)
     app.dependency_overrides[current_principal] = lambda: principal(user, roles, TENANT)
     return TestClient(app, raise_server_exceptions=False)
 

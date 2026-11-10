@@ -156,7 +156,7 @@ def _stage_client(stage_key: str, *, username: str = "") -> TestClient:
     The HR roles exist in ``auth.VALID_ROLES`` + the realm but have no dev-token seed
     user, so the principal is injected instead of inventing a shared seed identity.
     """
-    from fastapi import FastAPI
+    from ._isolated_app import isolated_app
 
     from services.api import routes_kb_faq
     from services.api.auth import Principal, current_principal
@@ -165,8 +165,7 @@ def _stage_client(stage_key: str, *, username: str = "") -> TestClient:
         stage = faq_approval.stage_by_key(
             faq_approval.load_chain(conn, TENANT), stage_key)
     assert stage is not None, stage_key
-    app_ = FastAPI()
-    app_.include_router(routes_kb_faq.router)
+    app_ = isolated_app(routes_kb_faq.router)
     principal = Principal(username=username or f"test.{stage.role}", email="t@local", name="T",
                           roles=[stage.role], groups=[stage.role], tenant_id=TENANT,
                           departments=[DEPT])

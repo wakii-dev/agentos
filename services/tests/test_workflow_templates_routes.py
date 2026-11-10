@@ -7,7 +7,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
-from fastapi import FastAPI
+from ._isolated_app import isolated_app
 from fastapi.testclient import TestClient
 
 from services.tests._de_support import OWNER
@@ -25,8 +25,7 @@ def api(pg_store, objects):  # noqa: F811
     from services.api import routes_workflow_templates
     from services.api.auth import make_dev_token
 
-    app = FastAPI()
-    app.include_router(routes_workflow_templates.router)
+    app = isolated_app(routes_workflow_templates.router)
 
     def headers(user: str = OWNER) -> dict:
         return {"Authorization": f"Bearer {make_dev_token(user)}"}

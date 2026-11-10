@@ -12,7 +12,6 @@ from __future__ import annotations
 import contextlib
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from services.api import routes_capabilities
@@ -21,6 +20,8 @@ from services.runtime.intent import events
 from services.tests._capability_support import (
     TENANT, WF_SHARED, Caller, fake_embed, seed_registry,
 )
+
+from ._isolated_app import isolated_app
 
 ADMIN = Caller(username="cap.reviewer", roles=("platform.admin",))
 
@@ -31,8 +32,7 @@ def client(pg_conn, monkeypatch):
     monkeypatch.setattr(routes_capabilities, "_connection",
                         lambda: lambda: contextlib.nullcontext(pg_conn))
     monkeypatch.setattr("services.runtime.intent.router.embed", fake_embed)
-    app = FastAPI()
-    app.include_router(routes_capabilities.router)
+    app = isolated_app(routes_capabilities.router)
     for route in routes_capabilities.router.routes:
         for dep in route.dependant.dependencies:
             app.dependency_overrides[dep.call] = lambda: ADMIN

@@ -50,10 +50,11 @@ def test_source_file_download_accepts_token_in_query_param():
 # overridden + the store / S3 presign client swapped for doubles (no DB, no MinIO)
 # — mirroring the dependency-override pattern used elsewhere in services/tests.
 # ─────────────────────────────────────────────────────────────────────────────
-from fastapi import FastAPI
 
 from services.api import routes_runs_views
 from services.api.auth import Principal, current_principal
+
+from ._isolated_app import isolated_app
 
 
 class _FakeStore:
@@ -92,8 +93,7 @@ def _download_url_client(monkeypatch, store, principal, presign=None):
     monkeypatch.setattr(routes_runs_views, "_get_store", lambda: store)
     if presign is not None:
         monkeypatch.setattr(routes_runs_views, "_s3_presign_client", lambda: presign)
-    test_app = FastAPI()
-    test_app.include_router(routes_runs_views.router)
+    test_app = isolated_app(routes_runs_views.router)
     test_app.dependency_overrides[current_principal] = lambda: principal
     return TestClient(test_app)
 

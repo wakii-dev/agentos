@@ -116,13 +116,12 @@ def _list(client, username: str, **params) -> dict:
 def _lead_list(**params) -> dict:
     """``GET /kb/faq`` as the final-stage holder (``kb.lead``) — spec
     kb-doc-faq-lifecycle BR-04: only level 2 acts on a released FAQ."""
-    from fastapi import FastAPI
+    from ._isolated_app import isolated_app
 
     from services.api import routes_kb_faq
     from services.api.auth import Principal, current_principal
 
-    app_ = FastAPI()
-    app_.include_router(routes_kb_faq.router)
+    app_ = isolated_app(routes_kb_faq.router)
     principal = Principal(username="t.lead", email="t@local", name="T", roles=["kb.lead"],
                           groups=["kb.lead"], tenant_id=TENANT, departments=[DEPT])
     app_.dependency_overrides[current_principal] = lambda: principal
