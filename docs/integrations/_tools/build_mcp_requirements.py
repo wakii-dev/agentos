@@ -85,6 +85,8 @@ class Tool:
     via_alias: str = ""
     example: dict = field(default_factory=dict)
     planned: str = ""               #: catalog PLANNED reason (the system's MCP is still to be built)
+    #: tools whose output names this one as the download tool (the platform calls it itself)
+    implicit_of: list[str] = field(default_factory=list)
 
     @property
     def tenant_scope(self) -> list[str]:
@@ -277,6 +279,21 @@ def _auth(token: str) -> str:
     return " + ".join(modes) or token
 
 
+def download_tools(schema) -> set[str]:
+    """Download tools an output schema names (``x-agentos-download-tool``): the platform calls
+    them by itself when the tool returns a file ref, so no definition lists them."""
+    found: set[str] = set()
+    if isinstance(schema, dict):
+        if schema.get("x-agentos-download-tool"):
+            found.add(schema["x-agentos-download-tool"])
+        for v in schema.values():
+            found |= download_tools(v)
+    elif isinstance(schema, list):
+        for v in schema:
+            found |= download_tools(v)
+    return found
+
+
 def _data_classes(tools: list[Tool], catalog_tools: dict, wf_classes: dict) -> str:
     text = " ".join(" ".join(str(x) for x in catalog_tools.get((t.server, t.name), ())[2:])
                     for t in tools)
@@ -317,6 +334,15 @@ def build_model() -> Model:
         for srv in targets or [key[0]]:
             wfs, via = rows.get((srv, key[1]), (set(), ""))
             rows[(srv, key[1])] = (wfs | use.get(key, set()), via or (key[0] if targets else ""))
+    # a download tool named by an asked tool's output is asked too (the platform calls it)
+    implicit: dict[tuple[str, str], set[str]] = defaultdict(set)
+    for (srv, name), (wfs, via) in sorted(rows.items()):
+        contract = contracts.get((srv, name)) or contracts[(via, name)]
+        for dl in sorted(download_tools(contract.get("output_schema") or {})):
+            if (srv, dl) in catalog_tools and (srv, dl) in contracts:
+                implicit[(srv, dl)].add(name)
+                more = rows.get((srv, dl), (set(), ""))
+                rows[(srv, dl)] = (more[0] | wfs, more[1])
 
     deferred, tools_by_srv, external = [], defaultdict(list), []
     for key, tup in sorted(catalog_tools.items()):
@@ -343,7 +369,8 @@ def build_model() -> Model:
             outputs=_outputs(contract), outputs_detail=tup[4],
             dry_run=DRY_RUN_CUE in tup[3], workflows=sorted(rows[key][0]),
             via_alias=rows[key][1], example=_example(contract, inputs),
-            planned=str(getattr(cat, "PLANNED", {}).get(srv) or "")))
+            planned=str(getattr(cat, "PLANNED", {}).get(srv) or ""),
+            implicit_of=sorted(implicit.get(key, ()))))
     for key, (label, rw, note) in sorted(cat.EXTERNAL.items()):
         deferred.append({"server": key, "tool": f"{label} — {note}", "effect": rw,
                          "level": "—", "reason": reasons["external"]})
@@ -354,7 +381,8 @@ def build_model() -> Model:
         wfs = sorted({w for t in tools for w in t.workflows})
         systems.append(System(
             key=srv, name=name, tenant=_tenant(tenant), auth=_auth(token),
-            data_classes=_data_classes(tools, catalog_tools, wf_classes), tools=tools,
+            data_classes=_data_classes([t for t in tools if not t.implicit_of],
+                                       catalog_tools, wf_classes), tools=tools,
             workflows=wfs, workers=sorted({owner[w] for w in wfs if w in owner}),
             priority=_priority(len(wfs))))
     systems.sort(key=lambda s: (-len(s.workflows), s.key))

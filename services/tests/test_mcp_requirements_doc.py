@@ -172,3 +172,25 @@ def test_html_is_self_contained_and_matches_the_workbook(built):
     assert "http://" not in page and "https://" not in page   # no external dependency
     for srv, tool in _pairs(_sheet(built / builder.XLSX_NAME, "Tools")):
         assert f"<code>{tool}</code>" in page, f"{srv}.{tool}"
+
+
+def test_a_download_tool_named_by_an_asked_tool_is_asked(built):
+    xlsx = built / builder.XLSX_NAME
+    asked, deferred = _pairs(_sheet(xlsx, "Tools")), _pairs(_sheet(xlsx, "Không làm đợt này"))
+    contracts = builder._contracts()
+    named = {(srv, dl) for srv, tool in asked
+             for dl in builder.download_tools((contracts.get((srv, tool)) or {})
+                                              .get("output_schema") or {})
+             if (srv, dl) in contracts}
+    assert ("inside", "download_file") in named
+    assert sorted(named - asked) == []
+    assert named & deferred == set()
+    assert ("survey-tool", "download_file") in deferred   # nothing asked names it
+
+
+def test_download_tools_walks_nested_schemas():
+    schema = dict(properties=dict(
+        rows=dict(items=dict(properties=dict(file={"x-agentos-download-tool": "download_file"}))),
+        att=dict(anyOf=[{"x-agentos-download-tool": "fetch_attachment"}])))
+    assert builder.download_tools(schema) == {"download_file", "fetch_attachment"}
+    assert builder.download_tools(dict(properties=dict(a=dict(type="string")))) == set()

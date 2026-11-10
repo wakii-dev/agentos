@@ -354,17 +354,7 @@ def _download_docs(sysdocs: list[ToolDoc], server: str, contracts: dict) -> list
     return out
 
 
-def _download_tools(schema) -> set[str]:
-    found: set[str] = set()
-    if isinstance(schema, dict):
-        if schema.get("x-agentos-download-tool"):
-            found.add(schema["x-agentos-download-tool"])
-        for v in schema.values():
-            found |= _download_tools(v)
-    elif isinstance(schema, list):
-        for v in schema:
-            found |= _download_tools(v)
-    return found
+_download_tools = req.download_tools
 
 
 def build() -> Model:
@@ -383,7 +373,7 @@ def build() -> Model:
 
     systems = []
     for system in base.systems:
-        docs = [doc_for(t) for t in system.tools]
+        docs = [doc_for(t) for t in system.tools if not t.implicit_of]
         docs += _download_docs(docs, system.key, contracts)
         wf_ids = sorted({w for d in docs for w in d.tool.workflows})
         wfs = [flows[w] for w in wf_ids if w in flows]
