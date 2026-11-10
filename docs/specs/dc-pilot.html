@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pilot kit Digital Coder (dc v4) trên AgentOS</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Pilot kit Digital Coder (dc v4) trên AgentOS</h1>
+  <div class="sub">Spec slug <code>dc-pilot</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-11-10 · GitLab #1954</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-10</td><td>Senior review lượt 2 (xem §Reviewer Log): vùng cổng thêm <code>.npmrc</code>, <code>vitest.workspace.*</code> và tên file có dấu nháy; <code>PYTHONSAFEPATH</code>; <code>metrics.py</code> sửa số sau merge (đổi tên file, commit viết trước lúc merge). R-3 ghi thêm hai loại file. README và handoff stage 2 sửa cho khớp code.</td></tr>
+      <tr><td>2026-11-10</td><td>Sau review lượt 1, xử lý 3 mục để lại: cấu hình công cụ vào vùng cổng và vùng cổng dừng ngay; <code>gate_paths</code> của <code>.dc.toml</code> gắn nhãn MR cho dữ liệu cổng đọc; <code>metrics.py</code> thêm số sau merge, file của người vận hành (<code>--operator</code>) và bỏ note của session khỏi nhận xét của người (R-10).</td></tr>
+      <tr><td>2026-11-10</td><td>Senior review lượt 1 (T-3, xem §Reviewer Log): vá lệnh kiểm (diff bỏ sót file, vùng cổng lọt, mã chưa ai rà trong <code>node_modules</code>/<code>.venv</code>, đỏ giả khi chỉ có file <code>.py</code> mới, vitest lỗi ngoài test). R-3 ghi thêm các script hook gọi từ worktree.</td></tr>
+      <tr><td>2026-11-10</td><td>B <code>approve spec dc-pilot</code> và duyệt mô tả mới của #632. T-1, T-2 xong: exit gate ở §Verification. Mô tả #632 đã ghi lên GitLab.</td></tr>
+      <tr><td>2026-11-10</td><td>B yêu cầu đo đủ các chiều của dự án (velocity, tỷ lệ trả về, chất lượng, tốc độ, chi phí). Thêm R-10, bộ chỉ số và số nền của dự án ở §Design, <code>scripts/dc/metrics.py</code>. Kit cập nhật lên <code>origin/ci</code> @ a8229b5 (có <code>status.json</code>, log agent, <code>dc.status</code>).</td></tr>
+      <tr><td>2026-11-10</td><td>B đổi phạm vi pilot: chỉ tech-debt trước, feature sau; loại việc team đang làm. Rà 1.102 issue mở, đối chiếu 34 ứng viên với code trên <code>ci</code> @ 5fc68a70. Danh sách mới: #1444, #1083, #1813, #1209, #632 (OQ-5, R-5, R-9).</td></tr>
+      <tr><td>2026-11-10</td><td>Bản đầu. B đã chốt 5 quyết định (OQ-1…OQ-5). <span class="gate">CHỜ <code>approve spec dc-pilot</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Kit dc v4 (repo <code>kiro-crew</code>, package <code>dc/</code>) nhận một issue GitLab rồi tự lập kế hoạch, code, kiểm, review và mở MR. Kit đã chạy trên một dự án TS/pnpm: khoảng 90 lượt, 28 MR được merge, tỷ lệ đạt khoảng 31%. Nguyên nhân trượt chính là cổng chặn nhầm và test phụ thuộc môi trường. B muốn biết kit có dùng được cho AgentOS không, bằng một pilot có đo trên 5 issue thật.</p>
+    <p>Thành phần harness: <strong>Orchestration</strong> (dc điều phối agent viết code) và <strong>Validation</strong> (lệnh kiểm deterministic quyết định xanh/đỏ, không phải agent). Spec này không đổi mã sản phẩm; nó thêm cấu hình và một lệnh kiểm.</p>
+    <h3>Số đo trên <code>origin/ci</code> @ 12980152 (máy macOS 15 CPU, 2026-11-10)</h3>
+    <table>
+      <tr><th>Lệnh</th><th>Thời gian</th><th>Kết quả trên HEAD</th></tr>
+      <tr><td><code>python3 -m dc.doctor</code></td><td>~5 s</td><td>mọi dòng ✓ (chưa có <code>.dc.toml</code>)</td></tr>
+      <tr><td><code>ruff check services/ scripts/</code></td><td>0,8 s</td><td>đỏ sẵn: 15 lỗi (13 F401, 2 E402)</td></tr>
+      <tr><td><code>lint-guardrails.sh</code> toàn repo</td><td>102 s (đo lúc máy đang chạy <code>npm ci</code>)</td><td>xanh, 334 cảnh báo</td></tr>
+      <tr><td>ui-v2 <code>npm run check:fe</code></td><td>33 s</td><td>xanh</td></tr>
+      <tr><td>ui-v2 <code>vitest run</code> toàn bộ</td><td>79 s</td><td>đỏ sẵn 2/2646 (issue #1794)</td></tr>
+      <tr><td>bff <code>npm run check</code></td><td>10 s</td><td>xanh, 296 test</td></tr>
+      <tr><td><code>scripts/contracts/check.sh</code></td><td>9 s</td><td>xanh</td></tr>
+      <tr><td><code>.githooks/pre-commit</code> trên diff 28 file, chạy trong sandbox của dc (bản thử, xem §Design)</td><td>17 s</td><td>xanh</td></tr>
+      <tr><td>pytest</td><td>—</td><td>không chạy được trên máy dev: harness bắt buộc có PG, PG chỉ có trong Job trên EKS</td></tr>
+    </table>
+    <h3>Kit cần gì, AgentOS có gì, khoảng trống</h3>
+    <table>
+      <tr><th>#</th><th>Kit</th><th>AgentOS</th><th>Xử lý trong spec</th></tr>
+      <tr><td>G-1</td><td>Mọi lệnh git của dc chạy với <code>core.hooksPath=/dev/null</code>: hook của repo không chạy.</td><td>P8.1 cấm bỏ qua hook; <code>pre-commit</code> A–I là cổng duy nhất.</td><td>Lệnh kiểm của dc chạy lại chính <code>.githooks/pre-commit</code> trên diff của nhánh (R-2). Ngoại lệ ghi ở ADR-0101.</td></tr>
+      <tr><td>G-2</td><td>Không có khoá <code>locked</code> trong <code>.dc.toml</code>. dc chỉ khoá file nêu trong <code>check</code>/<code>accept</code>/<code>generate</code>, <code>.gitlab-ci.yml</code>, <code>.dc.toml</code>; giữ lại cho người các glob rủi ro (<code>.kiro/*</code>, <code>.claude/*</code>, <code>Dockerfile*</code>…).</td><td>Cần khoá thêm <code>.githooks/</code>, <code>scripts/ci/</code>, <code>scripts/dc/</code>, <code>infra/</code>, <code>CLAUDE.md</code>, <code>scripts/gitlab/labels.json</code>.</td><td>Lệnh kiểm đỏ khi diff chạm các đường đó (R-3). Issue ở repo kit: khoá cấu hình được.</td></tr>
+      <tr><td>G-3</td><td>Lệnh kiểm phải xanh trên nhánh đích sạch.</td><td>HEAD đỏ sẵn (ruff 15 lỗi, vitest 2 test).</td><td>Chỉ lỗi mới so với merge-base mới chặn (R-4).</td></tr>
+      <tr><td>G-4</td><td>Lệnh kiểm chạy trong sandbox không mạng.</td><td>pytest cần PG trên EKS.</td><td>pytest chạy sau khi MR mở, qua <code>scripts/test-eks.sh</code> (R-6).</td></tr>
+      <tr><td>G-5</td><td><code>watch_ci</code> chờ pipeline của MR.</td><td>CI opt-in, MR không có pipeline.</td><td><code>watch_ci = false</code>.</td></tr>
+      <tr><td>G-6</td><td>Commit của dc có dạng <code>dc: &lt;task&gt;</code>; tiêu đề MR là tiêu đề issue.</td><td>P8.1 đòi conventional commit.</td><td>MR của dc merge bằng squash, người merge đặt tiêu đề conventional (ADR-0101). Issue ở repo kit: mẫu message cấu hình được.</td></tr>
+      <tr><td>G-7</td><td>dc không nhận việc (không gán, không <code>status::doing</code>).</td><td>G10: nhận việc bằng <code>claim.sh</code> trước khi làm.</td><td>Session chạy <code>claim.sh &lt;n&gt; --no-worktree</code> trước mỗi lượt (R-5).</td></tr>
+      <tr><td>G-8</td><td>Worktree của dc không có <code>node_modules</code> / venv.</td><td>ui-v2, bff, contracts cần chúng.</td><td>Lệnh kiểm link từ clone chính, mỗi mục một link (R-2).</td></tr>
+    </table>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><code>.dc.toml</code> ở gốc repo theo 5 quyết định của B.</td><td><code>python3 -m dc.doctor --repo &lt;clone&gt;</code> mọi dòng ✓.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Lệnh kiểm <code>scripts/dc/check.sh</code> chạy trong sandbox của dc (không mạng, không ghi ngoài worktree và thư mục tạm), chạy lại <code>.githooks/pre-commit</code> trên diff <code>merge-base(origin/ci)..HEAD</code>, không chép luật của hook.</td><td>Xanh trên <code>origin/ci</code> sạch. Đỏ với từng mẫu cố tình làm hỏng: secret giả, <code>os.getenv</code> ngoài allowlist, lỗi eslint ui-v2, contract đổi mà chưa sinh lại. Thư mục git thật không đổi sau khi chạy.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Diff chạm vùng cổng (<code>.githooks/</code>, <code>scripts/ci/</code>, <code>scripts/dc/</code>, <code>scripts/gitlab/</code>, <code>infra/</code>, <code>CLAUDE.md</code>, <code>.kiro/</code>, <code>scripts/secret-scan.sh</code>, <code>scripts/lint-guardrails.sh</code>, các file baseline <code>scripts/.*.tsv</code>, và mọi script hook chạy từ worktree: <code>scripts/check*</code>, <code>scripts/lint-*</code>, <code>scripts/lib/</code>, <code>scripts/hooks/</code>, <code>Makefile</code>; cấu hình công cụ: <code>package.json</code>, <code>package-lock.json</code>, <code>.npmrc</code>, <code>vitest.workspace.*</code>, <code>pyproject.toml</code>, <code>requirements*.txt</code>, <code>Cargo.*</code>, <code>tsconfig*.json</code>, <code>eslint/vite/vitest/playwright.config.*</code>) ⇒ lệnh kiểm đỏ, nêu file, và dừng ngay: không bước nào chạy từ một worktree đã sửa chính thứ chấm nó. Đổi tên, đổi kiểu, symlink mới, tên có dấu hoặc có dấu nháy đều tính.</td><td>Test: sửa một file trong mỗi nhóm ⇒ đỏ kèm tên file.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Kiểm theo vùng đổi; chỉ lỗi mới so với merge-base mới chặn. <code>check</code>: ruff trên file <code>.py</code> đổi; <code>vitest related</code> / test bff khi diff chạm cây đó. <code>--accept</code>: thêm <code>check:fe</code> + vitest đủ của cây bị chạm, <code>npm run check</code> của bff, <code>contracts/check.sh</code> khi chạm <code>contracts/</code>.</td><td>Trên <code>origin/ci</code> sạch (đang có 15 lỗi ruff, 2 test vitest đỏ) cả hai chế độ đều xanh. Thêm một lỗi ruff mới hoặc một test vitest đỏ mới ⇒ đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Pilot 5 issue <code>kind::tech-debt</code>, mỗi issue một lượt <code>dc run --from-issue N</code>, theo thứ tự #1444 → #1083 → #1813 → #1209 → #632. Dự bị khi một issue bị loại giữa chừng: #1820, #1792 (phần nhãn), #694, #1764 (phần a và c), #931. Backend claude, <code>budget_usd = 10</code> mỗi lượt, trần cả pilot 50 USD. dc mở MR, không merge.</td><td>5 file <code>report.json</code> có <code>impact</code>, <code>phases</code>, <code>usd</code>, lý do trượt. Tổng <code>usd</code> ≤ 50; chạm trần thì dừng và báo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>MR có đổi Python: session chạy pytest vùng ảnh hưởng qua <code>scripts/test-eks.sh</code> trên nhánh MR và trên merge-base, so danh sách test đỏ, ghi kết quả vào MR.</td><td>Mỗi MR Python có một note nêu lệnh, số test, danh sách đỏ mới (hoặc "không có").</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>ADR-0101 + một dòng ở rules P8.1 cho ngoại lệ "dc commit/push trên nhánh <code>feat/&lt;n&gt;-dc-*</code>".</td><td>ADR có trong <code>docs/roadmap/decisions/</code>; P8.1 trỏ tới ADR.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Rà issue trước mỗi lượt: issue không có dấu hiệu team đang làm (status doing/review, gán người khác, nhánh/MR mở, milestone của spec đang mở), file nêu trong mô tả còn trên <code>origin/ci</code>, mô tả nêu file + cách biết đã xong. Mô tả cần sửa thì B duyệt bản sửa trước khi ghi lên GitLab.</td><td>Báo cáo ghi kết quả rà của từng issue. #632 được sửa mô tả trước lượt chạy.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Đo mỗi lượt theo bộ chỉ số ở §Design (velocity, tốc độ, tỷ lệ trả về, chất lượng, chi phí, tự chủ, độ chính xác của cổng) bằng <code>scripts/dc/metrics.py</code>: đọc <code>report.json</code>, <code>status.json</code>, MR trên GitLab, <code>git</code> và kết quả <code>test-eks</code>; ghi một dòng mỗi lượt vào sổ đo. Số nào đọc được từ file, GitLab hay git thì script tự đọc. Ba thứ không nguồn nào có (số lần người can thiệp, cổng chặn nhầm hay đúng, danh sách test đỏ trên EKS) do người vận hành ghi vào file <code>--operator</code>; không ghi thì bản ghi để trống, nghĩa là "chưa đo".</td><td>Sau 5 lượt, sổ đo có 5 dòng đủ cột; chạy lại script cho cùng một lượt ra cùng kết quả; bảng so với số nền của dự án có trong báo cáo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Báo cáo pilot một trang HTML và issue cho từng khoảng trống của kit ở repo kit (không ghi thông tin nội bộ vào repo kit).</td><td><code>docs/_handoff/dc-pilot-report.html</code>: đủ 7 chiều của R-10 kèm so với số nền, nguyên nhân trượt theo nhóm, link issue kit, đề xuất mở rộng.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+    <p class="muted">Ngoài phạm vi: chạy nhiều lane song song, backend kiro, bật CI cho MR, để dc tự merge, sửa mã của kit trong repo này.</p>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng một lượt</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">claim.sh</span><span class="d">session nhận issue</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">dc run</span><span class="d">kế hoạch, agent code trong sandbox</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">scripts/dc/check.sh</span><span class="d">pre-commit trên diff, ruff, vitest, contracts</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">review + MR</span><span class="d">reviewer độc lập, <code>Closes #n</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">test-eks.sh</span><span class="d">pytest vùng ảnh hưởng, ghi vào MR</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">B merge</span><span class="d">squash, tiêu đề conventional</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới trong spec này</span><span class="l-accent">Người làm</span></div>
+    </div>
+
+    <h3>Vị trí và file sẽ tạo/sửa</h3>
+    <table>
+      <tr><th>File</th><th>Việc</th></tr>
+      <tr><td><code>.dc.toml</code></td><td>mới</td></tr>
+      <tr><td><code>scripts/dc/check.sh</code></td><td>mới: lệnh kiểm (<code>--accept</code> là chế độ đủ)</td></tr>
+      <tr><td><code>scripts/dc/generate.sh</code></td><td>mới: gọi <code>scripts/contracts/gen.sh</code> khi diff chạm <code>contracts/</code></td></tr>
+      <tr><td><code>scripts/dc/metrics.py</code> + test</td><td>mới: gom số đo của một lượt (R-10); lệnh con <code>baseline</code> tính số nền của dự án từ GitLab</td></tr>
+      <tr><td><code>scripts/dc/README.md</code></td><td>mới: cách chạy một lượt, cách đọc báo cáo</td></tr>
+      <tr><td><code>scripts/dc/checklib.py</code></td><td>mới: phép so "mới so với merge-base" cho ruff và vitest</td></tr>
+      <tr><td><code>scripts/ci/tests/test_dc_check.py</code>, <code>test_dc_metrics.py</code></td><td>mới: test cho R-2/R-3/R-4/R-10, theo khuôn <code>scripts/ci/tests/test_gitlab_claim.py</code></td></tr>
+      <tr><td><code>docs/roadmap/decisions/0101-dc-autonomous-commit-on-dc-branches.md</code></td><td>mới</td></tr>
+      <tr><td><code>.kiro/steering/rules.md</code> (P8.1, P2.2)</td><td>sửa: một dòng ngoại lệ + một dòng lệnh</td></tr>
+      <tr><td><code>docs/specs/dc-pilot.html</code>, <code>docs/_handoff/dc-pilot*.md</code>, <code>docs/_handoff/dc-pilot-report.html</code></td><td>mới</td></tr>
+    </table>
+
+    <h3><code>.dc.toml</code></h3>
+<pre>check = "bash scripts/dc/check.sh"
+accept = "bash scripts/dc/check.sh --accept"
+generate = "bash scripts/dc/generate.sh"
+target = "ci"
+backend = "claude"
+budget_usd = 10
+parallel = 2          # trần chi phí là trần mềm, nhân theo parallel
+publish = true
+watch_ci = false      # MR không có pipeline
+test_hooks = "file"   # chỉ có hiệu lực với file test vitest mới
+allow_localhost = true
+agent_cmds = ["npm", "npx", "node", "ruff", "bash"]
+# vùng cổng thật do scripts/dc/check.sh chặn (R-3); khoá này chỉ gắn mục "Gate/infra touched" vào MR
+gate_paths = "^(contracts/naming-map\\.json|scripts/fe-i18n-rules\\.json|docs/reports/error-contract-inventory\\.json)$"</pre>
+
+    <h3>Chạy lại cổng của repo trên diff của nhánh (đã thử, 17 s)</h3>
+    <p><code>.githooks/pre-commit</code> và các script nó gọi đều đọc "diff đã stage" (<code>git diff --cached</code>). Trong sandbox của dc, thư mục git thật bị chặn ghi. Lệnh kiểm dựng một thư mục git tạm trong <code>$TMPDIR</code>: <code>objects/info/alternates</code> trỏ về kho object thật (chỉ đọc), <code>HEAD</code> = merge-base với <code>origin/ci</code>, index = cây của <code>HEAD</code> thật, <code>GIT_WORK_TREE</code> = worktree của dc. Với <code>GIT_DIR</code> tạm đó, "diff đã stage" chính là diff của nhánh, nên chạy <code>bash .githooks/pre-commit</code> nguyên bản. Một nguồn luật, không có đường thứ hai.</p>
+    <p>Đã thử trên clone ở <code>origin/ci</code> với diff 28 file, qua <code>dc.gates.run_check</code> (sandbox thật): hook chạy đủ A–I, xanh, 17 s, thư mục git thật không bị ghi.</p>
+
+    <h3>Lỗi có sẵn (R-4)</h3>
+    <p>ruff: chạy trên các file <code>.py</code> đổi ở cả bản merge-base (xuất ra thư mục tạm bằng <code>git show</code>) và bản hiện tại; so danh sách <code>mã lỗi + nội dung dòng</code>, chỉ mục mới mới chặn. vitest (cả <code>check</code> lẫn <code>--accept</code>): khi có test đỏ, chạy đúng các file test đó trên cây merge-base (xuất ra thư mục tạm bằng <code>git archive</code>) rồi so danh sách <code>file &gt; tên test</code>; test đỏ không có trong danh sách của merge-base mới chặn. vitest thoát khác 0 mà không có test đỏ (lỗi ngoài test) là đỏ. Không lưu cache, không ghim danh sách đỏ vào repo, không <code>skip</code>.</p>
+    <p>Giới hạn: file <code>.py</code> đổi tên thì mọi lỗi ruff của nó tính là mới. Khi đã có test đỏ sẵn trên merge-base, một lỗi vitest ngoài test (unhandled rejection) xuất hiện thêm không được nhận ra.</p>
+    <h3>Mã không ai rà (R-2)</h3>
+    <p>dc không commit <code>node_modules</code>, <code>.venv</code>, <code>__pycache__</code>, <code>.pytest_cache</code>, <code>.cache</code>, <code>.npm</code>, <code>.pnpm-store</code>. Index tạm chỉ bỏ đúng các thư mục đó (và file <code>.gitignore</code> loại); mọi file khác dc sẽ commit đều vào diff. Vì không ai thấy nội dung các thư mục đó, lệnh kiểm không chạy mã từ chúng: thư mục <code>node_modules</code> link trong worktree được dọn về đúng các link tới clone chính ở mỗi lượt; <code>.venv</code> ở gốc worktree là đỏ; Python đọc bytecode ở thư mục tạm (<code>PYTHONPYCACHEPREFIX</code>).</p>
+
+    <h3>Bộ chỉ số (R-10)</h3>
+    <table>
+      <tr><th>Chiều</th><th>Chỉ số</th><th>Nguồn</th></tr>
+      <tr><td>Velocity</td><td>Issue đã chạy, MR mở, MR được merge, tính theo ngày; so với số issue tech-debt mới mở cùng kỳ.</td><td><code>report.json</code> (<code>mr_url</code>), GitLab MR/issue</td></tr>
+      <tr><td>Tốc độ</td><td>Thời gian một lượt và theo pha (lập kế hoạch, agent, lệnh kiểm, review, publish); thời gian pytest trên EKS; thời gian MR chờ người merge.</td><td><code>report.json</code> (<code>secs</code>, <code>phases</code>), <code>tmp/test-eks/</code>, GitLab MR</td></tr>
+      <tr><td>Tỷ lệ trả về</td><td>Trong dc: số vòng mỗi task, lượt không ra MR theo nhóm nguyên nhân, task chờ người quyết. Sau MR: MR bị yêu cầu sửa (commit thêm sau khi mở), MR đóng không merge, pytest EKS có test đỏ mới. Sau merge: revert hoặc MR sửa tiếp cùng file trong 7 ngày, job <code>deploy-eks</code> đỏ.</td><td><code>report.json</code> (<code>results.*.rounds</code>, <code>reason</code>, <code>publish_error</code>), GitLab MR, <code>git log</code></td></tr>
+      <tr><td>Chất lượng</td><td>Phát hiện của reviewer theo mức P0–P3; số file và dòng đổi; file đổi nằm ngoài các file issue nêu; test mới thêm; nhận xét của B khi duyệt MR; issue theo sau được mở.</td><td>Mô tả MR do dc dựng, <code>git diff --stat</code>, GitLab notes</td></tr>
+      <tr><td>Chi phí</td><td>USD mỗi lượt, mỗi MR mở, mỗi MR được merge; số lần gọi agent; số lần người vận hành phải can thiệp (rà issue, sửa mô tả, chạy EKS, sửa lệnh kiểm).</td><td><code>report.json</code> (<code>usd</code>, <code>agent_calls</code>), sổ can thiệp của session</td></tr>
+      <tr><td>Tự chủ</td><td>Tỷ lệ lượt đi từ issue tới MR không cần người; số quyết định dc đưa ra thay owner.</td><td><code>report.json</code> (<code>results.*.decisions</code>, <code>waiting</code>)</td></tr>
+      <tr><td>Độ chính xác của cổng</td><td>Số lần mỗi cổng chặn (nới test, secret, file khoá, vùng cổng, lệnh kiểm); trong đó bao nhiêu lần chặn nhầm (session đọc log rồi phân loại, ghi lý do).</td><td><code>_logs/*.log</code>, <code>report.json</code> (<code>fix_notes</code>, <code>reason</code>)</td></tr>
+    </table>
+    <p>Chỗ kit chưa ghi sẵn nên <code>metrics.py</code> phải tự suy ra: số issue, backend và giờ bắt đầu (lấy từ <code>status.json</code>); phát hiện review theo mức (đọc từ mô tả MR); cỡ diff (từ <code>git</code>). Các mục này sẽ thành issue ở repo kit (R-8).</p>
+    <h3>Số nền của dự án (GitLab, đo 2026-11-10)</h3>
+    <table>
+      <tr><th>Chỉ số</th><th>Giá trị</th><th>Kỳ</th></tr>
+      <tr><td>MR merge vào <code>ci</code></td><td>138 MR/tuần (tuần trước đó 179)</td><td>02–08/11</td></tr>
+      <tr><td>Thời gian từ mở MR tới merge</td><td>trung vị 6 phút; 75% dưới 45 phút; 90% dưới 6,3 giờ</td><td>375 MR, 19/10–10/11</td></tr>
+      <tr><td>MR có ít nhất một nhận xét của người</td><td>68/375 (18%)</td><td>19/10–10/11</td></tr>
+      <tr><td>MR đóng không merge</td><td>10/385 (2,6%)</td><td>19/10–10/11</td></tr>
+      <tr><td>MR revert</td><td>2/375</td><td>19/10–10/11</td></tr>
+      <tr><td>Tỷ trọng MR loại <code>fix</code></td><td>234/375 (62%)</td><td>19/10–10/11</td></tr>
+      <tr><td>Tech-debt: mở mới / đóng</td><td>80 / 21</td><td>31/10–10/11</td></tr>
+      <tr><td>Bug: mở mới / đóng</td><td>175 / 141</td><td>31/10–10/11</td></tr>
+    </table>
+    <p class="muted">Số nền gồm cả MR do các phiên AI khác mở và người merge ngay, nên "6 phút tới merge" không phải thời gian review của người. Pilot so trên cùng thước đo, không coi số nền là chuẩn chất lượng.</p>
+
+    <h3>pytest sau MR (R-6)</h3>
+    <p>Session chọn file test theo module bị đổi (<code>grep</code> tên module trong <code>services/tests</code>), chạy <code>bash scripts/test-eks.sh &lt;các file&gt;</code> hai lần (merge-base, nhánh MR), so danh sách đỏ. Mọi lệnh <code>kubectl</code> do script gọi dùng context <code>eks-agentos-dev</code>. EKS hỏng ⇒ dừng và báo, không mock.</p>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Thứ tự pilot đi từ dễ tới khó: #1444 kiểm được bằng vitest ngay trong dc; #1083 đo đường pytest trên EKS; #1813 nằm ở file đang đổi nhiều; #1209 phải đổi một assertion có chủ đích; #632 chạy sau khi sửa mô tả.</li>
+      <li>2 test vitest đỏ sẵn trên <code>ci</code> (#1794) không nằm trong pilot, nên <code>--accept</code> dựa vào so danh sách đỏ với merge-base (R-4).</li>
+      <li><code>parallel = 2</code> để trần 10 USD không bị vượt quá khoảng 2 lần.</li>
+      <li>Vùng cổng (R-3) chặn bằng lệnh kiểm vì kit chưa có khoá cấu hình được. Khi kit có, chuyển sang khoá của kit.</li>
+      <li>Lệnh kiểm đo cả thay đổi chưa commit (index tạm dựng từ cây trên đĩa), để agent tự chạy lệnh kiểm trước khi dc commit vẫn ra đúng kết quả.</li>
+      <li>So với merge-base áp cho cả <code>check</code> lẫn <code>--accept</code>: test vitest liên quan tới diff cũng gặp 2 test đỏ sẵn. Số nền đo bằng cách chạy đúng các file test đang đỏ trên cây merge-base, không lưu cache.</li>
+      <li>dc chỉ đưa cho agent 4.000 ký tự cuối của output, nên lệnh kiểm in lại mọi lý do đỏ trong một bản tóm tắt ở cuối.</li>
+      <li>Chỉ link từng gói trong <code>node_modules</code> và <code>.bin</code>; không link thư mục cache của công cụ (đã gặp: link <code>.vite-temp</code> làm vitest ghi ra ngoài sandbox).</li>
+      <li>Test đặt ở <code>scripts/ci/tests/</code> (job <code>assurance-selftest</code> chạy thư mục này). Image của job không có node và ruff: phần ui-v2/bff/contracts được kiểm trong sandbox của dc trên máy (kết quả ở handoff stage 2); 2 test cần ruff tự bỏ qua khi máy không có ruff, phép so của chúng có test riêng không cần ruff.</li>
+      <li>File cấu hình công cụ (<code>package.json</code>, <code>pyproject.toml</code>, cấu hình eslint/vitest/tsc…) nằm trong vùng cổng: sửa <code>"check": "true"</code> là qua được cổng. Cả 5 issue pilot không cần đổi các file này; issue cần đổi dependency sẽ đỏ và về tay người.</li>
+      <li>Dữ liệu cổng đọc mà việc hợp lệ vẫn phải sửa (<code>contracts/naming-map.json</code>, <code>scripts/fe-i18n-rules.json</code>, <code>docs/reports/error-contract-inventory.json</code>) không chặn; <code>gate_paths</code> gắn mục "Gate/infra touched" vào MR để người duyệt nhìn.</li>
+      <li>Giới hạn đã biết: <code>scripts/.fe-i18n-baseline.tsv</code> nằm trong vùng cổng, nên issue ui-v2 làm giảm số chuỗi tiếng Việt viết cứng sẽ kẹt giữa <code>check:fe</code> và vùng cổng. Không issue nào trong pilot thuộc loại này.</li>
+      <li>Giới hạn của lệnh kiểm (ghi ở ADR-0101): nó chạy mã từ chính worktree đang được chấm (script của hook, eslint, vitest, bản thân các test), nên không thể chặn hết một diff cố tình vượt cổng. Hai lượt review tìm ra 7 lỗ mức P1, đều đã vá. Nguyên tắc chốt lại: mọi đường mà MR <em>không</em> cho thấy (<code>node_modules</code>, <code>.venv</code>, bytecode chưa commit, file bị bỏ sót) phải đóng; diff sửa cổng hoặc cấu hình công cụ bị từ chối; phần còn lại nằm trong diff của MR, do reviewer độc lập của kit và người merge kiểm. Vì vậy dc không bao giờ tự merge.</li>
+      <li>Còn mở, không vá trong đợt này: mã do file cấu hình nạp vào (<code>vite.config.ts</code> import <code>scripts/build-fe-i18n.mjs</code>, <code>src/test/setup.ts</code>) và <code>conftest.py</code> / <code>pytest.ini</code> không thuộc vùng cổng vì việc hợp lệ vẫn sửa chúng; thay đổi ở đó hiện trong diff của MR. <code>post_merge.complete</code> tính theo đồng hồ: phải <code>git fetch</code> clone trước khi đo sau merge. Bản ghi chưa có cột cho job <code>deploy-eks</code> đỏ.</li>
+      <li>Số mà không file hay API nào có (người can thiệp mấy lần, cổng chặn nhầm hay đúng, danh sách test đỏ trên EKS) do người vận hành ghi vào một file JSON có khuôn cố định (<code>--operator</code>); không ghi thì bản ghi để <code>null</code> = "chưa đo". Note của session trên MR bắt đầu bằng <code>[dc-pilot]</code> và không tính là nhận xét của người.</li>
+      <li>Lệnh kiểm đặt <code>PYTHONSAFEPATH=1</code> (review lượt 2): script cổng bằng Python của hook nằm ở <code>scripts/</code>, nên một file mới cạnh nó trùng tên thư viện chuẩn sẽ được import thay. Cần Python 3.11 trở lên; bản cũ hơn bỏ qua biến này.</li>
+      <li>Số sau merge của <code>metrics.py</code>: chỉ tính commit <code>fix</code>/<code>revert</code> tạo (ngày commit) sau lúc merge và trong 7 ngày, đọc từ <code>origin/ci</code> của clone, không tự fetch; đổi tên file tính là xoá + thêm. Job <code>deploy-eks</code> đỏ chưa có cột trong bản ghi.</li>
+      <li><code>metrics.py</code> nhận <code>--glab</code> làm điểm thay thế khi test, vì guardrail cấm đọc biến môi trường ngoài module config.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Bản dùng</th><th>Ghi chú</th><th>Status</th></tr>
+      <tr><td>kit dc</td><td><code>origin/ci</code> @ a8229b5 (2026-11-10)</td><td>đọc <code>docs/onboarding.md</code>, <code>dc/config.py</code>, <code>gates.py</code>, <code>locks.py</code>, <code>publish.py</code></td><td><span class="ok">OK</span></td></tr>
+      <tr><td>ruff</td><td>0.15.13 (máy dev)</td><td>chưa đối chiếu bản ghim của CI</td><td>unverified</td></tr>
+      <tr><td>vitest <code>related</code></td><td>3.2.7 (bản cài ở clone chính)</td><td><code>vitest related --run &lt;file&gt;</code> đã chạy thật ở review lượt 1; không có test liên quan thì thoát 0</td><td>OK</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Spec + ADR-0101 + dòng P8.1/P2.2 trong rules (R-7).</td><td>M</td><td>—</td><td>✅ <code>docs/roadmap/decisions/0101-…md</code>, <code>.kiro/steering/rules.md</code> P8.1 + P2.2</td></tr>
+      <tr><td>T-2</td><td><code>.dc.toml</code>, <code>scripts/dc/check.sh</code>, <code>generate.sh</code>, <code>metrics.py</code>, README, test (R-1…R-4, R-10). Exit: doctor ✓; check và accept xanh trên <code>origin/ci</code>; đỏ với từng mẫu hỏng.</td><td>M</td><td>T-1</td><td>✅ doctor 13/13 ✓; 60 test mới xanh (29 trước review lượt 1, 47 sau lượt 1); lệnh kiểm xanh trên <code>ci</code> sạch, đỏ với từng mẫu hỏng (bảng ở §Verification)</td></tr>
+      <tr><td>T-3</td><td>Senior review (G8) → scan (G9) → MR <code>feat/1954-dc-pilot</code> vào <code>ci</code>; B duyệt và merge.</td><td>M / B</td><td>T-2</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Sửa mô tả #632 sau khi B duyệt (R-9). Pilot 5 issue (R-5), pytest sau MR (R-6). Trượt thì phân nhóm và sửa ở đúng tầng (kit, lệnh kiểm, issue).</td><td>M</td><td>T-3</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Báo cáo + issue ở repo kit (R-8).</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: <code>python3 -m dc.doctor --repo &lt;clone&gt;</code>.</li>
+    </ul>
+    <h3>Kết quả exit gate T-2 (2026-11-10, trong sandbox của dc qua <code>dc.gates.run_check</code>, kit @ a8229b5, <code>ci</code> @ 5fc68a70)</h3>
+    <table>
+      <tr><th>Ca</th><th>Kết quả</th><th>Thời gian</th></tr>
+      <tr><td><code>dc.doctor</code> trên nhánh có <code>.dc.toml</code></td><td>13/13 dòng ✓</td><td>—</td></tr>
+      <tr><td>Cây sạch, <code>check</code> và <code>--accept</code></td><td>xanh</td><td>15 s / 14 s</td></tr>
+      <tr><td>Đổi vô hại trong một file <code>.py</code></td><td>xanh</td><td>13 s</td></tr>
+      <tr><td><code>os.getenv</code> ngoài allowlist + import thừa</td><td>đỏ (guardrail của hook + ruff mới)</td><td>15 s</td></tr>
+      <tr><td>Secret giả trong file mới</td><td>đỏ (bước A của hook)</td><td>11 s</td></tr>
+      <tr><td>Sửa <code>.githooks/pre-commit</code></td><td>đỏ (vùng cổng)</td><td>11 s</td></tr>
+      <tr><td>ui-v2: đổi vô hại, <code>check</code></td><td>xanh; 1 test đỏ sẵn được nhận ra là có trên merge-base</td><td>32 s</td></tr>
+      <tr><td>ui-v2: sửa hằng số làm hỏng test</td><td>đỏ, nêu 6 test mới đỏ</td><td>30 s</td></tr>
+      <tr><td>ui-v2: lỗi eslint</td><td>đỏ (bước B của hook), lý do có trong tóm tắt cuối</td><td>35–43 s</td></tr>
+      <tr><td>ui-v2: đổi vô hại, <code>--accept</code> (check:fe + cả bộ vitest)</td><td>xanh; 2 test đỏ sẵn có trên merge-base</td><td>104 s</td></tr>
+      <tr><td>bff: đổi vô hại / lỗi kiểu</td><td>xanh (296 test) / đỏ</td><td>20 s / 15 s</td></tr>
+      <tr><td>Đổi OpenAPI chưa sinh lại → chạy <code>generate.sh</code> → kiểm lại</td><td>đỏ (bước G) → sinh 2 file → xanh</td><td>19 s / 4 s / 18 s</td></tr>
+      <tr><td><code>pytest scripts/ci/tests/test_dc_check.py test_dc_metrics.py</code></td><td>60 passed (sau review lượt 2)</td><td>93 s</td></tr>
+      <tr><td>Sau review lượt 1, trong sandbox: <code>generate.sh</code> khi đổi <code>chat_card_schema.py</code>; <code>check.sh</code> có đổi ui-v2 + bước G; <code>--accept</code> có đổi ui-v2</td><td>xanh; 1 và 2 test đỏ sẵn được nhận ra là có trên merge-base</td><td>4 s / 44 s / 100 s</td></tr>
+      <tr><td><code>metrics.py baseline --since 2026-10-19</code> trên GitLab thật</td><td>khớp số nền ở §Design (375 MR, trung vị 0,1 giờ)</td><td>57 s</td></tr>
+    </table>
+    <p class="muted">Giới hạn thời gian mỗi lệnh kiểm của dc là 600 s; ca chậm nhất đo được là 104 s khi máy rảnh.</p>
+    <ul>
+      <li>R-2/R-3/R-4: test của <code>scripts/dc/check.sh</code>, chạy qua <code>dc.gates.run_check</code> (sandbox thật), gồm các mẫu hỏng; so <code>git count-objects</code> và mtime của thư mục git thật trước/sau.</li>
+      <li>R-5: <code>~/.dc-run/&lt;run&gt;/report.json</code> của 5 lượt; MR trên GitLab.</li>
+      <li>R-6: kết quả <code>tmp/test-eks/&lt;run&gt;/</code>, note trên MR.</li>
+      <li>E2E qua ingress không áp dụng cho T-2 (không đổi mã sản phẩm). MR của pilot đổi hành vi sản phẩm thì B quyết E2E khi duyệt MR đó.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>P8.1 và chế độ tự động của dc</td><td>dc commit/push trên nhánh <code>feat/&lt;n&gt;-dc-*</code> và mở MR; B merge. Ghi ADR + một dòng P8.1.</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-2</td><td>Kiểm chứng Python</td><td>Kiểm tĩnh trong dc; pytest vùng ảnh hưởng qua <code>test-eks.sh</code> sau khi MR mở.</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-3</td><td>CI</td><td><code>watch_ci = false</code>; không bật runner local.</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-4</td><td>Backend và trần chi phí</td><td>claude; 10 USD mỗi issue; 50 USD cả pilot.</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-5</td><td>Issue pilot</td><td>Chỉ tech-debt trước. #1444, #1083, #1813, #1209, #632 (B chốt sau khi rà issue). Danh sách đầu (#1794, #631, #931, #1813, #1820) bị thay: #1794 là bug; #631 cần B quyết về cache lỗi; #931, #1820 cần sửa mô tả.</td><td>2026-11-10</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>.kiro/steering/rules.md</code> G1, G4, G9, G10, G13, P2.2, P2.3, P8.1, P8.2</li>
+      <li><code>docs/roadmap/decisions/0101-dc-autonomous-commit-on-dc-branches.md</code></li>
+      <li><code>.githooks/pre-commit</code>, <code>scripts/check-commit-ref.sh</code>, <code>scripts/gitlab/claim.sh</code>, <code>scripts/test-eks.sh</code></li>
+      <li>Rà soát issue 2026-11-10: trong 34 ứng viên, 4 giao được ngay, 16 cần sửa mô tả, 5 lỗi thời, 9 không giao agent; 145 issue team đang làm. Báo cáo gửi B, không commit.</li>
+      <li>Kit dc: <code>docs/onboarding.md</code>, <code>docs/guidelines.md</code>, <code>dc/config.py</code></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-10 (senior review, T-3)</h3>
+    <p>Phạm vi: <code>.dc.toml</code>, <code>scripts/dc/*</code>, hai file test, hai dòng ở rules, ADR-0101, spec, handoff. Mỗi mục dưới đã tái hiện bằng lệnh trước khi vá và có test đỏ khi gỡ bản vá, trừ chỗ ghi rõ.</p>
+    <table>
+      <tr><th>Mức</th><th>Lỗi</th><th>Gốc</th><th>Xử lý</th></tr>
+      <tr><td>P1</td><td>Diff chỉ có file <code>.py</code> mới ⇒ đỏ giả "ruff wrote no JSON".</td><td><code>xargs</code> của macOS không chạy lệnh khi đầu vào rỗng, file kết quả của merge-base rỗng.</td><td>Vá: không có file ở merge-base thì danh sách nền là <code>[]</code>. Test mới.</td></tr>
+      <tr><td>P1</td><td>Vùng cổng lọt khi: đổi tên file ra ngoài vùng, đổi file thành symlink, thêm symlink mới, thêm file tên có dấu.</td><td><code>git diff --name-only</code> mặc định gộp đổi tên về tên mới và in tên có dấu trong ngoặc kép; bộ lọc <code>ACMRD</code> bỏ kiểu T; index tạm bỏ mọi symlink.</td><td>Vá: <code>--no-renames</code>, không lọc trạng thái, <code>core.quotePath=false</code>, nhận symlink mới. 4 test mới.</td></tr>
+      <tr><td>P1</td><td>File mới dưới thư mục tên <code>target/</code>, <code>.ruff_cache/</code> được dc commit nhưng lệnh kiểm không quét (secret giả ở <code>services/runtime/target/</code> ⇒ xanh).</td><td>Danh sách bỏ qua của index tạm rộng hơn danh sách dc không commit.</td><td>Vá: bỏ đúng <code>JUNK_DIRS</code> của kit. Test mới.</td></tr>
+      <tr><td>P1</td><td>Agent đặt sẵn <code>node_modules/.bin/vitest</code> (hoặc <code>.venv/bin/python</code> ở gốc, hoặc <code>__pycache__</code>) trong worktree thì cổng chạy mã đó; dc không commit các thư mục này nên MR không thấy.</td><td>Link chỉ tạo khi chưa có mục cùng tên; hook chọn <code>.venv/bin/python</code> của worktree.</td><td>Vá: dọn thư mục link về đúng link tới clone chính; <code>.venv</code> ở gốc worktree là đỏ; <code>PYTHONPYCACHEPREFIX</code>. 2 test mới (phần <code>__pycache__</code> đã thử bằng tay: bytecode đặt sẵn chạy khi không có biến này, bị bỏ qua khi có; chưa có test tự động).</td></tr>
+      <tr><td>P1</td><td>Script hook gọi từ worktree nằm ngoài vùng cổng (<code>scripts/check*</code>, <code>scripts/lint-*</code>, <code>scripts/lib/repo-python.sh</code>, <code>Makefile</code>…): diff sửa chúng tự chấm chính nó.</td><td>Regex vùng cổng chỉ liệt kê ba script.</td><td>Vá regex + 8 ca test.</td></tr>
+      <tr><td>P2</td><td>vitest thoát 1 vì unhandled rejection, không test nào đỏ ⇒ xanh.</td><td>Chỉ đọc báo cáo JSON, bỏ mã thoát.</td><td>Vá: mã thoát khác 0 mà không có test đỏ là đỏ, lý do có trong tóm tắt. Đã chạy thật, chưa có test tự động (CI không có node).</td></tr>
+      <tr><td>P2</td><td>Test đỏ nằm ở file test mới (không có ở merge-base) ⇒ script thoát 1 không in tóm tắt.</td><td><code>[ -f … ] &amp;&amp; echo</code> là lệnh cuối của vòng lặp dưới <code>pipefail</code>.</td><td>Vá bằng <code>if</code>. Đã chạy thật.</td></tr>
+      <tr><td>P2</td><td>Đổi file Python sở hữu schema (<code>chat_card_schema.py</code>): <code>generate.sh</code> không sinh lại, <code>check.sh</code> không link toolchain ⇒ bước G đỏ giả.</td><td>Hai script tự đặt điều kiện hẹp hơn bước G của hook.</td><td>Vá: <code>generate.sh</code> theo cùng nguồn; <code>check.sh</code> link toolchain khi clone chính có. Đã chạy thật trong sandbox.</td></tr>
+      <tr><td>P3</td><td><code>comm</code> theo locale; sổ đo ghi đè không nguyên tử; <code>pages()</code> lặp vô hạn nếu forge trả object; tên file có khoảng trắng qua <code>xargs</code>.</td><td>—</td><td>Vá cả bốn; 2 test mới cho sổ đo và lỗi forge.</td></tr>
+    </table>
+    <p><strong>Để B quyết (chưa vá):</strong></p>
+    <ul>
+      <li>P2 — File cấu hình của chính công cụ (<code>pyproject.toml</code>, <code>package.json</code>, <code>eslint.config.*</code>, <code>vitest.config.*</code>, <code>tsconfig*.json</code>) và dữ liệu cổng đọc (<code>contracts/naming-map.json</code>, <code>scripts/fe-i18n-rules.json</code>, <code>docs/reports/error-contract-inventory.json</code>) không thuộc vùng cổng. Chặn cứng sẽ chặn cả việc hợp lệ (thêm dependency, giảm baseline lỗi). Phương án: thêm vào <code>gate_paths</code> của <code>.dc.toml</code> để MR có mục "Gate/infra touched", hoặc giữ nguyên và dựa vào người duyệt.</li>
+      <li>P2 — <code>scripts/.fe-i18n-baseline.tsv</code> thuộc vùng cổng, nhưng <code>npm run check:fe</code> (chế độ <code>--accept</code>) đỏ khi số literal tiếng Việt của một file <strong>giảm</strong> mà baseline chưa hạ. Issue ui-v2 chuyển copy sang <code>t()</code> sẽ kẹt giữa hai cổng. Chưa đối chiếu với nội dung 5 issue pilot (review không gọi GitLab).</li>
+      <li>P2 — R-10: <code>metrics.py</code> chưa đọc kết quả <code>test-eks</code>, chưa có chiều "độ chính xác của cổng", "sau merge" (revert, <code>deploy-eks</code>) và số lần người can thiệp. Bản ghi không có cột cho các mục này; R-10 yêu cầu ghi "chưa đo" kèm lý do. Note của session trên MR (R-6) cũng được đếm vào <code>human_notes</code>.</li>
+      <li>P3 — <code>scripts/gitlab/labels.json</code> nằm trong vùng cổng. Nếu "phần nhãn" của issue dự bị #1792 sửa file này thì lượt đó sẽ đỏ (chưa đọc nội dung issue).</li>
+      <li>P3 — Vòng lặp link toolchain có ở cả <code>check.sh</code> và <code>generate.sh</code>; gom về một file dùng chung cần thêm file mới.</li>
+    </ul>
+    <p><strong>Bốn câu hỏi bắt buộc.</strong> (a) Vá triệu chứng / case riêng: không thấy. (b) Dòng không trace về spec: có, trước khi vá — vùng cổng trong code rộng hơn R-3 (đã ghi lại vào R-3); R-10 thiếu như trên. (c) Symbol/API chưa chắc tồn tại: không; khoá <code>.dc.toml</code> khớp <code>dc/config.py TYPES</code>, cờ vitest/ruff/git đã chạy thật; trường GitLab chỉ đối chiếu qua test giả lập và lần chạy <code>baseline</code> ghi ở §Verification. (d) Theo khuôn và canonical path: có, trừ vòng lặp link bị lặp (P3).</p>
+    <p>Chưa kiểm ở lượt này: chạy trong một lượt <code>dc run</code> thật; job <code>assurance-selftest</code>; <code>metrics.py</code> trên GitLab thật.</p>
+
+    <h3>Pass 2 — 2026-11-10 (senior review, phần đổi sau Pass 1)</h3>
+    <p>Phạm vi: phần đổi sau Pass 1 ở <code>scripts/dc/check.sh</code> (cấu hình công cụ vào vùng cổng, dừng ngay), <code>.dc.toml</code> (<code>gate_paths</code>), <code>scripts/dc/metrics.py</code> (note của session, <code>post_merge</code>, <code>--operator</code>), hai file test, README, spec, handoff stage 2. Mỗi mục đã vá dưới đây đã tái hiện bằng lệnh trước khi vá và có test đỏ khi gỡ bản vá (đã gỡ thử từng bản vá).</p>
+    <table>
+      <tr><th>Mức</th><th>Lỗi</th><th>Gốc</th><th>Xử lý</th></tr>
+      <tr><td>P1</td><td>File mới <code>services/bff/.npmrc</code> có <code>script-shell=/usr/bin/true</code> ⇒ <code>npm run check</code> và <code>npx &lt;tool&gt;</code> thoát 0 (đã thử trong thư mục tạm: script <code>exit 7</code> ra 0). <code>npx eslint</code> của hook và <code>npm run check</code> của bff thành không kiểm gì.</td><td>Nhóm "cấu hình công cụ" của regex không có <code>.npmrc</code>.</td><td>Vá regex. Test mới.</td></tr>
+      <tr><td>P1</td><td>File mới <code>scripts/json.py</code> ⇒ <code>error_contract_inventory.py</code> và <code>check_pack_versions.py</code> của hook import nó thay thư viện chuẩn; lệnh kiểm xanh (đã chạy trong clone tạm). Có từ trước Pass 1, Pass 1 không thấy.</td><td>Python đặt thư mục của script đang chạy lên đầu <code>sys.path</code>.</td><td>Vá: <code>export PYTHONSAFEPATH=1</code>. Test mới. Bước G của hook chạy đủ với biến này (clone tạm có toolchain contracts, ngoài sandbox).</td></tr>
+      <tr><td>P2</td><td>File mới <code>services/ui-v2/vitest.workspace.ts</code> ⇒ vitest 3.2.7 lấy danh sách test từ đó; <code>vitest related</code> ghi báo cáo 0 test trong khi có 1 test đỏ (đã thử trong thư mục tạm với <code>node_modules</code> của clone chính).</td><td>Regex chỉ có <code>vitest.config.*</code>.</td><td>Vá regex. Test mới.</td></tr>
+      <tr><td>P2</td><td>File mới trong vùng cổng có dấu nháy kép trong tên (<code>infra/eks/a"b.yaml</code>) không bị chặn.</td><td><code>git diff --name-only</code> vẫn in tên đó trong ngoặc kép dù <code>core.quotePath=false</code>.</td><td>Vá: danh sách file đổi lấy bằng <code>-z</code>. Test mới.</td></tr>
+      <tr><td>P2</td><td><code>post_merge</code>: MR có đổi tên file ⇒ <code>git log</code> nhận pathspec <code>services/{old.py =&gt; new.py}</code>, không khớp gì, báo 0 commit sửa tiếp; <code>diff.outside_issue_files</code> cũng chứa chuỗi đó. Tên có dấu bị in trong ngoặc kép.</td><td><code>--numstat</code> mặc định gộp đổi tên.</td><td>Vá: <code>--no-renames</code> + <code>core.quotePath=false</code> cho cả ba lệnh numstat. Fixture test có một file đổi tên.</td></tr>
+      <tr><td>P2</td><td><code>post_merge</code>: commit <code>fix</code> viết trên nhánh khác trước lúc MR merge, merge vào <code>ci</code> sau đó (không squash) bị tính là sửa tiếp của MR.</td><td>Chỉ có <code>--until</code>; dải <code>sha..origin/ci</code> gồm mọi commit vào sau, kể cả commit cũ.</td><td>Vá: thêm <code>--since=&lt;merged_at&gt;</code>. Fixture test có nhánh phụ như vậy; mọi commit của fixture có ngày cố định.</td></tr>
+      <tr><td>P3</td><td><code>grep</code> lỗi (mã thoát 2) ở bước vùng cổng bị coi là "không chạm"; file <code>--operator</code> là mảng JSON ⇒ traceback thay vì thông báo lỗi.</td><td>—</td><td>Vá cả hai (thoát 2; <code>MetricsError</code>). Test cho file <code>--operator</code>; nhánh <code>grep</code> lỗi chưa có test.</td></tr>
+      <tr><td>P3</td><td>README còn đoạn "cấu hình công cụ không thuộc vùng cổng"; handoff stage 2 còn "metrics.py chưa có…", số test cũ, một dòng số test lặp; khối <code>.dc.toml</code> ở §Design còn <code>gate_paths</code> cũ.</td><td>Tài liệu không được sửa cùng code.</td><td>Sửa cho khớp code.</td></tr>
+    </table>
+    <p><strong>Đã kiểm, không có lỗi:</strong> regex vùng cổng với <code>grep -E</code> của macOS: <code>tsconfig.e2e.json</code>, <code>eslint.config.mjs</code>, <code>requirements-dev.txt</code>, <code>package.json</code> ở mọi độ sâu đều chặn; <code>sample_data/…requirements.txt</code> không chặn. Thoát sớm nằm sau <code>trap … EXIT</code>, không có nhánh nào đi vòng. <code>.eslintrc*</code> không có tác dụng (eslint 9/10, flat config); ruff luôn nhận <code>--config pyproject.toml</code> của gốc nên <code>ruff.toml</code> mới trong thư mục con không được đọc (đã thử trong thư mục tạm); lệnh kiểm không chạy pytest nên <code>conftest.py</code>, <code>pytest.ini</code> không làm cổng này mất tác dụng. <code>gate_paths</code> của <code>.dc.toml</code>: <code>re.compile</code> được, kit dùng <code>search</code> (<code>dc/run.py:696</code>), khớp đúng ba file và cả ba có trong repo. <code>git log --until/--since</code> lọc theo ngày commit, nhận ISO có múi giờ và phần lẻ giây (git 2.50.1); <code>origin/&lt;target&gt;</code> thiếu hoặc sha không có trong clone ⇒ git lỗi, script thoát 1. Khoá vắng trong file <code>--operator</code> là <code>null</code>; MR chưa merge thì <code>post_merge</code> là <code>null</code>.</p>
+    <p><strong>Để B quyết (chưa vá):</strong></p>
+    <ul>
+      <li>P2 — Mã mà file cấu hình nạp vào không thuộc vùng cổng: <code>vite.config.ts</code> của ui-v2 import <code>scripts/build-fe-i18n.mjs</code>, <code>src/lib/buildAssetNames</code> và đặt <code>setupFiles: src/test/setup.ts</code>. Diff sửa các file này chạy bên trong vitest của cổng. Chặn cứng sẽ chặn cả việc hợp lệ.</li>
+      <li>P2 — <code>post_merge.complete</code> tính theo đồng hồ, không biết <code>origin/ci</code> của clone đã fetch tới đâu: clone cũ ⇒ <code>complete: true</code> với danh sách thiếu. README đã ghi phải fetch trước; script không tự fetch.</li>
+      <li>P3 — R-10 ghi "không số nào gõ tay", còn file <code>--operator</code> do người ghi (đã nêu ở Autonomous Decisions). Bộ chỉ số có "job <code>deploy-eks</code> đỏ" nhưng bản ghi không có cột cho nó.</li>
+      <li>P3 — <code>conftest.py</code> và <code>pytest.ini</code> không thuộc vùng cổng; pytest chạy ở bước R-6 trên EKS từ nhánh MR, nên diff sửa <code>conftest.py</code> có thể đổi kết quả ở đó.</li>
+      <li>P3 — <code>PYTHONSAFEPATH</code> không có tác dụng với Python cũ hơn 3.11; lệnh kiểm không kiểm phiên bản. Máy này: python3 3.15.2.</li>
+    </ul>
+    <p><strong>Bốn câu hỏi bắt buộc.</strong> (a) Vá triệu chứng / case riêng: không; hai mục regex là thêm loại file vào cùng một nhóm, mục import sửa ở cách Python tìm module, không theo tên file. (b) Dòng không trace về spec: R-3 đã ghi thêm <code>.npmrc</code>, <code>vitest.workspace.*</code>; <code>PYTHONSAFEPATH</code> và <code>--since</code> ghi ở Autonomous Decisions. (c) Symbol/API chưa chắc tồn tại: <code>--no-renames</code>, <code>--since</code>, <code>-z</code>, <code>PYTHONSAFEPATH</code> đã chạy thật; trường GitLab vẫn chỉ đối chiếu qua test giả lập. (d) Theo khuôn và canonical path: có.</p>
+    <p>Đã chạy sau khi vá: <code>pytest scripts/ci/tests/test_dc_check.py scripts/ci/tests/test_dc_metrics.py</code> 60 passed (93 s); <code>bash -n</code> hai script; <code>ruff check</code> sạch. Chưa kiểm ở lượt này: lệnh kiểm trong sandbox thật của dc sau các bản vá; <code>--accept</code> có đổi ui-v2; <code>grep -E</code> của GNU; <code>metrics.py</code> trên GitLab thật; một lượt <code>dc run</code> thật.</p>
+  </section>
+
+</div>
+</body>
+</html>
