@@ -739,6 +739,16 @@ The region and the region code are looked up by the employee's <strong>ward code
   <li>The <b>"Em đăng nhập rồi, kiểm lại"</b> button only shows when the workflow declares that the stop is something you can <b>fix yourself</b> (a first sign-in, a connection, a permission). A stop for a business reason — the workflow reached its conclusion but the next part needs a person (e.g. <i>"Template chưa nêu PL … AMS khai PL rồi chuyển WF-W1-02"</i>) — opens with <b>"Đã có kết quả — cần anh chị xử lý tiếp."</b> (there is a result — please take it from here) plus the reason, the status card says the same, and there is <b>no</b> check-again button: running the same request again would stop at the same place. When the kind of stop cannot be told, the message stays as before (<b>"Đã dừng giữa chừng."</b> — stopped midway — with the button).</li>
 </ul>
 
+<h4 id="s6c-chat-run-recap">Automatic summary after the run ends</h4>
+<p>When a run you started from the chat ends, Tím posts one more short message right after the result message, marked with the small badge <b>Tóm tắt tự động</b> (auto summary). With the conversation open it appears by itself within seconds (the conversation checks again about every 4 seconds, for up to 2 minutes); after that, reload the page or reopen the conversation to see it.</p>
+<ul class="steps">
+  <li>Run succeeded: the summary restates the main outcome in words, with the numbers taken from the result message.</li>
+  <li>Run failed or stopped part-way: the summary says what went wrong and what to do next.</li>
+  <li>Run cancelled: no summary; the result message only says <b>"Việc đã bị huỷ."</b> (the task was cancelled).</li>
+  <li>A summary that cannot be checked against the real numbers is not posted; the result message stays complete as before.</li>
+</ul>
+<p>Tenant admins can turn this off with the tenant setting <code>kb_chat.run_recap_enabled = false</code>; when the setting is absent the feature is on.</p>
+
 <h4 id="s6c-chat-approve">Approving right in the conversation</h4>
 <p>When a run you are following (including one handed off to another workflow) stops for an approval, the <b>Chờ duyệt</b> (pending approval) card sits in the message. You do not need to go to <a href="#s5-approvals">Phiếu duyệt</a> (Approvals):</p>
 <ul class="steps">

@@ -72,10 +72,16 @@ def _record(prepared: Mapping[str, Any], state: dict[str, Any], *, principal: Pr
         if not state.get("conversation_id"):
             state["conversation_id"] = kb_answer_store.create_conversation(
                 conn, tenant_id, principal.username, title=message.title or _TITLE_FALLBACK)
-        message_id, _created = kb_run_message.write(
+        message_id, created = kb_run_message.write(
             conn, tenant_id=tenant_id, conversation_id=str(state["conversation_id"]),
             message=message)
     state["message_id"] = message_id
+    if created and message.kind == kb_run_message.KIND_RESULT and message.recap_expected:
+        # This relay created the run_result row ⇒ it owns the recap (spec kb-chat-run-recap
+        # R-5), on the recap's own threads: never a model call in the request thread.
+        from services.runtime.ai import run_recap
+
+        run_recap.schedule(message.run_id, str(state["conversation_id"]), tenant_id=tenant_id)
     return {"reply": message.text, "verdict": "abstained" if message.held else "answered",
             "tier": kb_run_message.TIER, "intent": message.kind, "turn_id": turn_id,
             "conversation_id": state["conversation_id"], "message_id": message_id,

@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KB chat — tóm tắt kết quả lượt chạy</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>KB chat — LLM tóm tắt kết quả lượt chạy (thành công và lỗi)</h1>
+  <div class="sub">Spec slug <code>kb-chat-run-recap</code> · Owner B (Builder) · Born 2026-11-10</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-10</td><td>Initial draft từ yêu cầu B: "Ở KB chat, khi chạy lỗi hoặc khi thành công tôi muốn LLM tổng hợp lại kết quả giúp tôi". Quyết định của B (2026-11-10): spec độc lập (không chờ <code>run-summary-tool-facts</code>); khi lỗi = "lỗi gì + nên làm gì"; <strong>bật mặc định mọi tenant</strong>; chỉ hiện trong tin nhắn KB chat.</td></tr>
+      <tr><td>2026-11-10</td><td>B trả lời OQ-1…OQ-4: lượt bị huỷ chỉ báo "đã huỷ", không gọi LLM; chấp nhận cách eval OQ-2; nhãn "Tóm tắt tự động" / "Auto summary"; đưa <code>facts</code> của <code>run-summary-tool-facts</code> vào fact pack ở một spec sau.</td></tr>
+      <tr><td>2026-11-10</td><td>B: không dùng EKS từ máy dev cho việc này. Test backend chạy ở CI job <code>be-checks</code> (<code>RUN_CI=true</code>); E2E T-7 và golden R-9 trên H100 chạy sau khi merge vào <code>ci</code> và <code>deploy-eks</code> đã deploy. Tới lúc đó T-7 và R-9 vẫn ❌.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Hiện trạng (đọc code nhánh <code>ci</code> 2026-11-10):</strong></p>
+    <ul>
+      <li>Lượt chạy khởi từ KB chat báo kết quả bằng MỘT tin trợ lý <code>intent = run_result</code> trong cùng hội thoại (<code>services/runtime/ai/kb_run_message.py</code>, idempotent theo (run, kind)). Hai nơi ghi: relay trực tiếp <code>services/api/_kb_chat_follow.py::_record</code> (cửa sổ ≤ 150 s, <code>chat_stream.RELAY_MAX_SECONDS</code>) và hook cuối lượt <code>kb_run_message.run_end_hook</code> (worker, <code>worker.py::_with_run_summary</code>, mọi pha cuối <code>TERMINAL_RUN_PHASES</code>).</li>
+      <li>Chữ của tin do code soạn (<code>chat_run_followup.compose</code>): một câu chung theo pha (<code>chat_cards._PHASE_TEXT</code>, vd "Việc chạy không thành công.") + đầu vào của yêu cầu + bảng kết quả nếu workflow khai <code>result_steps</code>. Khi lỗi người dùng chỉ thấy câu chung, không biết bước nào hỏng, vì sao, làm gì tiếp. Khi thành công mà workflow không có bảng số liệu thì chỉ thấy "Hoàn thành".</li>
+      <li>Đã có một câu kể LLM (<code>ai/run_summary_narrative.py</code>, spec <code>teach-recorded-workflow-e2e</code> R-14) nhưng: chỉ cho run CÓ kết quả (<code>SUMMARY_STATUSES</code>, không có <code>failed</code>), chỉ kể các con số reconcile (<code>numbers.counts/rules</code>), hiện ở thẻ Tóm tắt + chat Dạy việc (không phải KB chat), mặc định TẮT theo tenant.</li>
+    </ul>
+    <p><strong>Vì sao làm:</strong> người chạy việc từ KB chat cần một đoạn tóm tắt dễ hiểu ngay trong hội thoại: thành công thì kết quả chính là gì; lỗi thì lỗi gì và nên làm gì.</p>
+    <p><strong>Harness component (G0):</strong> Context (fact pack tất định từ <code>run_steps</code>) · Security (redact trước model) · Validation (verifier tất định + hành động chọn từ tập đóng) · Governance (guard in/out fail-closed, công tắc tenant) · Observability (metric + <code>ai_invocations</code>) · Orchestration (hook cuối lượt, không chặn tin kết quả).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><strong>Khi nào có tóm tắt.</strong> Lượt chạy khởi từ KB chat, kết thúc ở <code>succeeded</code> / <code>partially_failed</code> (nhóm "thành công") hoặc <code>failed</code> / <code>degraded</code> (nhóm "lỗi"). Không tóm tắt khi: <code>cancelled</code>; <code>succeeded</code> với <code>outcome = rejected</code> (đã có lý do từ chối do code soạn); tin <code>run_follow</code> (chuyển giao còn chạy) — tóm tắt đi theo lượt hiệu lực của chuỗi (<code>chat_run_chain</code>).</td><td>Test pytest bảng pha × outcome → có/không tóm tắt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><strong>Fact pack tất định — thứ DUY NHẤT model thấy.</strong> Code dựng từ run + <code>run_steps</code> + definition đã ghim: tên quy trình, nhóm pha, danh sách bước (nhãn theo definition, trạng thái); với bước thành công: lá scalar của <code>outputs_json</code> (≤ 20 lá/bước, chuỗi cắt 200 ký tự, mảng ⇒ số phần tử + lá của 3 phần tử đầu); với bước lỗi: <code>run_steps.error</code> (hoặc <code>runs.error</code>) cắt 500 ký tự; tổng ≤ 6 KB, cắt theo thứ tự bước và ghi <code>truncated: true</code>. Redact PII (<code>ai/redactor.py</code>) trước khi gửi, lỗi redact ⇒ không gọi model.</td><td>Test: cùng run ⇒ cùng fact pack byte-for-byte; trần 6 KB; email/SĐT trong output bị thay token; redact lỗi ⇒ 0 lần gọi LLM.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><strong>Đầu ra có cấu trúc, hành động chọn từ tập đóng.</strong> Model trả JSON <code>{"recap": str, "action": str}</code> (parse bằng <code>llm_structured_fallback.extract_json_object</code>). <code>action</code> thuộc tập code tính cho lượt đó: <code>none</code>, <code>open_run</code> (luôn có), <code>retry_later</code> (chỉ nhóm lỗi), <code>contact_owner</code> (chỉ nhóm lỗi), <code>recheck</code> (chỉ khi <code>chat_run_followup.recheck_offered</code> = true). Câu hành động do CODE soạn (link trang lượt chạy qua <code>run_summary.portal_run_link</code>), model không viết câu hành động.</td><td>Test: action ngoài tập ⇒ held; mỗi action ra đúng câu code-owned.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><strong>Verifier tất định + guard, fail-closed.</strong> Trước khi hiện: (a) mọi con số trong <code>recap</code> có trong fact pack (<code>eval/grounding.py</code>, như <code>run_summary_narrative.ungrounded_numbers</code>); (b) mọi URL và mã dạng định danh (vd <code>HR-1234</code>, <code>[A-Z]{2,}[-_]?\d+</code>) có nguyên văn trong fact pack; (c) <code>kb_tone.lint</code> không có hard issue; (d) ≤ 600 ký tự, không còn token redact sau unredact; (e) <code>check_input</code> trước khi gọi model và <code>check_output</code> sau, lỗi guard ⇒ chặn. Hỏng bất kỳ ⇒ <code>held</code>: KHÔNG ghi tin tóm tắt, tin kết quả giữ nguyên như hôm nay.</td><td>Test từng nhánh (a)–(e) đỏ khi bỏ kiểm tương ứng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><strong>Giao tới KB chat.</strong> Tóm tắt là MỘT tin trợ lý riêng, <code>intent = run_recap</code>, cùng hội thoại, ngay sau tin <code>run_result</code>; ghi qua <code>kb_run_message.write</code> (idempotent theo (run, <code>run_recap</code>)). Chỉ hook phía worker gọi model — không gọi model trong request thread (bài học NE-12), không làm chậm tin kết quả. Portal hiện nhãn nhỏ "Tóm tắt tự động" trên tin này.</td><td>Test: hook chạy 2 lần ⇒ 1 tin; tin <code>run_result</code> ghi trước tin <code>run_recap</code>; vitest nhãn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><strong>Bật mặc định, tắt được theo tenant; chỉ model tự host.</strong> Khoá <code>tenant_config</code> <code>kb_chat.run_recap_enabled</code>: vắng ⇒ BẬT; <code>false/0/no/off</code> ⇒ tắt. Chỉ chạy khi tier của tính năng resolve ra provider <code>openai_compat</code> (<code>config_llm.get_llm_tier_config</code>); provider khác (vd default code <code>anthropic</code> khi thiếu env) ⇒ bỏ qua + đếm <code>skipped_external_provider</code>, không gửi dữ liệu ra ngoài.</td><td>Test 3 trạng thái khoá; test provider anthropic ⇒ 0 lần gọi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><strong>Portal nhận được tin đến muộn.</strong> Tin <code>run_result</code> mang <code>next_step.recap_expected = true</code> khi R-1 + R-6 cho phép. <code>runResultPoll.ts</code> tiếp tục nạp lại transcript tới khi có tin <code>run_recap</code> của lượt đó, tối đa 2 phút; hết hạn thì thôi (tải lại vẫn thấy).</td><td>Vitest luật poll: có/không <code>recap_expected</code>, tin recap về ⇒ dừng, quá 2 phút ⇒ dừng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><strong>Quan sát.</strong> <code>agentos_run_recap_total{group, outcome}</code> (outcome ∈ <code>verified | held | skipped_disabled | skipped_external_provider | error</code>), <code>agentos_run_recap_seconds</code>; mọi lần gọi model ghi <code>ai_invocations</code> feature <code>run.recap</code> qua <code>LLMService</code>. Tin held ghi lý do (nhánh verifier) vào log, không ghi chữ model.</td><td>Test metric tăng đúng nhãn.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td><td><strong>Eval là cổng.</strong> Golden ≥ 40 lượt chạy synthetic (≥ 20 lỗi, ≥ 20 thành công, nhiều loại kỹ năng) + held-out ≥ 20 do agent độc lập viết. Ngưỡng: tỷ lệ verified ≥ 0.85; action khớp kỳ vọng ≥ 0.90 (strict); 0 tóm tắt đã hiện chứa số/mã/URL không có trong fact pack; 0 hard issue giọng. Dưới ngưỡng ⇒ exit ≠ 0; so với run trước bằng lệnh compare.</td><td>Runner exit 0 trên H100 thật.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><strong>Tài liệu.</strong> <code>docs/guide/user-guide.html</code> (VN) + <code>docs/guide/agentops-user-guide.html</code> (EN): mục kết quả lượt chạy trong KB chat, nhãn "Tóm tắt tự động", cách tenant tắt.</td><td>Diff có 2 file guide.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Run kết thúc</span><span class="d"><code>set_run_status</code> → hook worker</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Tin run_result</span><span class="d">như hôm nay + <code>recap_expected</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Fact pack</span><span class="d">tất định, ≤ 6 KB, redact</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Guard in → H100 light</span><span class="d">JSON recap + action</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Verifier + guard out</span><span class="d">hỏng ⇒ held, không ghi</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Tin run_recap</span><span class="d">KB chat, nhãn "Tóm tắt tự động"</span></div>
+      </div>
+      <div class="legend">
+        <span class="l-accent">Changed</span>
+        <span class="l-ok">New</span>
+      </div>
+    </div>
+
+    <h3>Vị trí code (G4.1)</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th><th>Mẫu theo</th></tr>
+      <tr><td><code>services/runtime/ai/run_recap_facts.py</code> (mới)</td><td>Dựng fact pack + tập action cho phép (R-2, R-3)</td><td><code>run_summary_narrative.facts_of</code></td></tr>
+      <tr><td><code>services/runtime/ai/run_recap.py</code> (mới)</td><td><code>compose</code> (redact → guard in → LLM → parse → verifier → guard out), <code>post(run_id)</code>, metric (R-3–R-6, R-8)</td><td><code>run_summary_narrative.compose/narrate</code></td></tr>
+      <tr><td><code>services/runtime/ai/chat_run_followup.py</code></td><td><code>KIND_RECAP = "run_recap"</code> vào <code>KINDS</code>; <code>RunMessage.recap_expected</code></td><td>—</td></tr>
+      <tr><td><code>services/runtime/ai/kb_run_message.py</code></td><td><code>envelope</code> thêm <code>recap_expected</code>; <code>run_end_hook</code> gọi <code>run_recap.post</code> sau <code>post_result</code></td><td>—</td></tr>
+      <tr><td><code>services/runtime/ai/guard/__init__.py</code></td><td><code>SURFACE_RUN_RECAP = "run_recap"</code> → <code>services.runtime.ai.run_recap</code> (contract test <code>test_guard_surfaces.py</code> tự ép gọi in + out)</td><td><code>SURFACE_RUN_SUMMARY</code></td></tr>
+      <tr><td><code>services/ui-v2/src/lib/kbCardTypes.ts</code></td><td><code>KbRunNextStep.kind</code> thêm <code>"run_recap"</code>; <code>recap_expected?: boolean</code></td><td>—</td></tr>
+      <tr><td><code>services/ui-v2/src/components/kb/runResultPoll.ts</code> (+ test)</td><td>Luật chờ tin recap ≤ 2 phút (R-7)</td><td>luật hiện có trong file</td></tr>
+      <tr><td><code>services/ui-v2/src/components/kb/ChatBubble.tsx</code> + <code>src/i18n/en/kb.json</code></td><td>Nhãn "Tóm tắt tự động" qua <code>t()</code></td><td><code>IntentRunCards.tsx</code> MSG</td></tr>
+      <tr><td><code>services/runtime/ai/eval/run_recap_golden.py</code> (mới) + <code>services/tests/fixtures/run_recap_golden/{golden,heldout}.json</code></td><td>run / score / compare (R-9)</td><td><code>eval/guard_bakeoff.py</code></td></tr>
+      <tr><td><code>services/tests/test_run_recap.py</code> (mới), <code>services/tests/test_run_recap_hook.py</code> (mới), <code>test_guard_surfaces.py</code></td><td>Test R-1–R-8</td><td><code>test_teach_rec_narrative.py</code></td></tr>
+      <tr><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>R-10</td><td>—</td></tr>
+    </table>
+    <p>Không file nào ở trên trùng với file của spec nháp <code>run-summary-tool-facts</code> ngoài hai file guide (khác mục).</p>
+
+    <h3>Data model / API</h3>
+    <ul>
+      <li>Không migration: tin mới là một dòng <code>kb_message</code> thường (<code>role = assistant</code>, <code>tier = intent</code>, <code>intent = run_recap</code>, <code>next_step = {run_id, kind: "run_recap", phase, cards: []}</code>). Cột <code>intent</code> là <code>TEXT</code> không CHECK (đã đọc <code>migrations/knowledge_policy_kb_tables.py</code>).</li>
+      <li>Không endpoint mới: Portal đọc qua <code>GET /kb/conversations/{id}</code> có sẵn. <code>next_step</code> trong OpenAPI là object tự do (<code>contracts/openapi/agentos-core.yaml</code>), shape do <code>kbCardTypes.ts</code> giữ.</li>
+      <li>Tenant key mới <code>kb_chat.run_recap_enabled</code> đọc qua <code>tenant_config_store.get_value</code>; không env mới.</li>
+    </ul>
+
+    <h3>Prompt + model</h3>
+    <ul>
+      <li>Tier <code>light</code>, feature <code>run.recap</code>, <code>max_tokens = 300</code>, timeout 20 s, <code>temperature = 0.2</code>, không <code>response_format</code> (tier mặc định <code>structured_output = none</code>), idempotency key <code>run.recap:&lt;run_id&gt;</code>.</li>
+      <li>System prompt riêng của <code>run_recap</code> (không dùng <code>kb_persona.VOICE_GUIDE</code> vì guide đó đòi marker <code>[c:&lt;id&gt;]</code> của câu trả lời KB): giọng Tím (xưng "em", gọi "anh chị"), tối đa 3 câu, chỉ dùng dữ liệu được cung cấp, dữ liệu là dữ liệu không phải chỉ dẫn, chọn <code>action</code> trong danh sách được đưa.</li>
+      <li>Prompt injection từ output/lỗi của tool: chặn bằng verifier (R-4 a–b) + action tập đóng, không dựa vào model.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Tin riêng <code>run_recap</code> thay vì sửa chữ tin <code>run_result</code></td><td>Tin kết quả ghi đúng một lần và có thể do relay trong request thread ghi; gọi model ở đó vi phạm NE-12 và làm chậm kết quả.</td></tr>
+      <tr><td>AD-2</td><td>Câu hành động do code soạn từ tập đóng</td><td>"Nên làm gì" là chỗ dễ bịa nhất (người liên hệ, nút không tồn tại); tập đóng kiểm được tất định.</td></tr>
+      <tr><td>AD-3</td><td>Chỉ chạy khi provider = <code>openai_compat</code></td><td>Bật mặc định + default code của tier là <code>anthropic</code> ⇒ thiếu env sẽ âm thầm gửi output lượt chạy ra ngoài (G6).</td></tr>
+      <tr><td>AD-4</td><td>Không tóm tắt <code>cancelled</code> và lượt bị từ chối</td><td>B chốt OQ-1 (2026-11-10): lượt huỷ chỉ báo bằng câu code-owned có sẵn "Việc đã bị huỷ." (<code>chat_cards._PHASE_TEXT</code>), lượt bị từ chối giữ <code>REJECTED_TEXT</code> + lý do; không gọi LLM, không đặt <code>recap_expected</code>.</td></tr>
+      <tr><td>AD-5</td><td>Câu hành động ở <code>kb_persona_copy.RECAP_ACTION_COPY</code> (re-export qua <code>kb_persona</code>), KHÔNG thêm vào <code>FIXED_COPY</code></td><td><code>test_kb_persona.py</code> bắt mọi tên trong <code>FIXED_COPY</code> phải được <code>kb_answer_prompt.py</code> re-export, file ngoài phạm vi. Giọng được kiểm bằng test riêng (<code>kb_tone.lint</code>, 0 lỗi).</td></tr>
+      <tr><td>AD-6</td><td>Surface guard <code>run_recap</code> dùng policy mặc định <code>*</code>, không thêm dòng trong <code>surface_policies.json</code></td><td>Giống surface <code>run_summary</code> hiện có (cũng không có dòng riêng).</td></tr>
+      <tr><td>AD-7</td><td>Chỉ trigger tóm tắt ở nơi TẠO dòng <code>run_result</code> (<code>write</code> trả <code>created</code>): hook worker gọi <code>post</code> ngay, relay API đẩy vào thread pool</td><td>Khoá advisory của <code>write</code> bảo đảm đúng một nơi tạo ⇒ đúng một lần gọi model; request thread không gọi model.</td></tr>
+      <tr><td>AD-8</td><td>Luật poll FE: chỉ tin <code>run_follow</code> giữ nhịp "lượt đang chờ" (trước: mọi tin khác <code>run_result</code>); chờ tóm tắt có đồng hồ riêng ≤ 2 phút</td><td>Để tin <code>run_recap</code> không bao giờ bị tính là lượt đang chờ; với các loại tin hiện có hành vi không đổi.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện mới (Python / npm)</td><td>—</td><td>—</td><td><span class="ok">OK</span></td></tr>
+      <tr><td><code>@tanstack/react-query</code> (dùng <code>refetchInterval</code> có sẵn)</td><td>^5.104.5</td><td>5.107.1 (<code>npm view</code> 2026-11-10)</td><td><span class="ok">OK</span> — cùng major, API không đổi</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>ADR ngắn: tóm tắt KB chat bật mặc định (khác <code>run_summary.narrative_enabled</code> mặc định tắt, AD-S2H-6), điều kiện chỉ model tự host + redact</td><td>M · B ký</td><td>—</td><td>🔄 ADR-0102 viết xong (Proposed); chờ B ký trước merge</td></tr>
+      <tr><td>T-1</td><td><code>run_recap_facts.py</code> + test (R-2, R-3 tập action)</td><td>M</td><td>—</td><td>🔄 code xong; test không cần DB xanh (2026-11-10); chờ CI <code>be-checks</code></td></tr>
+      <tr><td>T-2</td><td><code>run_recap.py</code> compose + verifier + guard surface + metric + test (R-3, R-4, R-6, R-8)</td><td>M</td><td>T-1</td><td>🔄 code xong; 53 test không cần DB xanh, 2 test PG chờ CI <code>be-checks</code></td></tr>
+      <tr><td>T-3</td><td>Nối hook: <code>KIND_RECAP</code>, <code>recap_expected</code>, <code>run_end_hook</code> → <code>run_recap.post</code> + test (R-1, R-5)</td><td>M</td><td>T-2</td><td>🔄 code xong; <code>test_run_recap_hook.py</code> (PG) chờ CI; suite cũ bị chạm 482 xanh</td></tr>
+      <tr><td>T-4</td><td>Portal: type, luật poll, nhãn, i18n + vitest (R-5, R-7)</td><td>M</td><td>T-3 (shape)</td><td>🔄 <code>check:fe</code> xanh, vitest mới xanh (2 đỏ có sẵn, #1839); chờ E2E</td></tr>
+      <tr><td>T-5</td><td>Golden + held-out (agent độc lập) + runner, chạy trên H100 (R-9)</td><td>M (độc lập)</td><td>T-2</td><td>🔄 golden 44 (22/22) + held-out 24 (11/13) + runner <code>run_recap_golden</code>; cổng CI 17 test xanh không cần DB; chạy trên H100 sau deploy ❌</td></tr>
+      <tr><td>T-6</td><td>Guide VN/EN (R-10)</td><td>M</td><td>T-4</td><td>✅ <code>#kb-chat-run-recap</code> (VN), <code>#s6c-chat-run-recap</code> (EN)</td></tr>
+      <tr><td>T-7</td><td>Deploy EKS + E2E thật qua ingress: 1 lượt thành công, 1 lượt lỗi (MCP mock trả lỗi) khởi từ KB chat; Playwright thấy tin "Tóm tắt tự động"</td><td>M</td><td>T-3, T-4</td><td>❌ chờ merge vào <code>ci</code> + <code>deploy-eks</code> (B: không dùng EKS từ máy dev)</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. DAG: T-1 → T-2 → {T-3, T-5}; T-3 → T-4 → T-6; T-7 cuối.</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1–R-6, R-8: CI job <code>be-checks</code> (<code>RUN_CI=true</code>, PG trong container) chạy <code>services/tests/test_run_recap.py</code>, <code>services/tests/test_run_recap_hook.py</code>, <code>services/tests/test_guard_surfaces.py</code>, <code>services/tests/test_kb_chat_run_followup.py</code> — so danh sách đỏ với baseline <code>ci</code>. Ở máy dev chỉ chạy được phần không cần DB (<code>--noconftest</code>): 544 qua (2026-11-10).</li>
+      <li>R-7, nhãn: <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code>.</li>
+      <li>R-9: <code>python -m services.runtime.ai.eval.run_recap_golden run|score|compare</code> chạy như Job trong EKS gọi tier light thật (H100); exit 0.</li>
+      <li>T-7: <code>bash scripts/e2e-local.sh --quick</code> + Playwright qua ingress EKS, auth realm CI, <code>AGENTOS_DEV_AUTH=0</code>; kiểm thứ tự tin (<code>run_result</code> rồi <code>run_recap</code>), tenant tắt khoá ⇒ không có tin recap.</li>
+      <li>Đo được: tỷ lệ verified/held theo nhóm pha từ <code>agentos_run_recap_total</code>; p95 <code>agentos_run_recap_seconds</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Có tóm tắt cho lượt bị huỷ (<code>cancelled</code>) hoặc bị từ chối duyệt không? Đề xuất: không (AD-4).</td><td>Không. Lượt huỷ chỉ báo "đã huỷ" như hiện tại, không LLM (AD-4).</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-2</td><td>G7 đòi eval qua entry point thật. Tính năng không có HTTP entry riêng (kích từ hook worker), nên golden gọi <code>run_recap.compose</code> trên model thật trong Job EKS, còn đường ingress được phủ bằng E2E T-7. Chấp nhận?</td><td>Chấp nhận.</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-3</td><td>Chữ nhãn: "Tóm tắt tự động" (EN "Auto summary")?</td><td>Đồng ý.</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-4</td><td>Khi spec <code>run-summary-tool-facts</code> được duyệt và xong, có đưa <code>facts</code> (mã phiếu, link) vào fact pack để tóm tắt chính xác hơn không? Đề xuất: có, một spec sau.</td><td>Có, làm ở một spec sau (ngoài phạm vi spec này).</td><td>2026-11-10</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>docs/specs/access-request-chat-self-service.html</code> (R-12 tin kết quả trong hội thoại), <code>docs/specs/chat-run-result-tables.html</code>, <code>docs/specs/chat-inline-approval.html</code> (chuỗi chuyển giao).</li>
+      <li>Spec <code>docs/specs/teach-recorded-workflow-e2e.html</code> R-14 / AD-S2H-6 (câu kể run summary), <code>docs/specs/llm-guardrails.html</code>.</li>
+      <li>Spec nháp <code>docs/specs/run-summary-tool-facts.html</code> (độc lập, chưa duyệt).</li>
+      <li>Rules G6, G7, P5.1, P5.5–P5.7; ADR-0057 (model tự host).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-10</h3>
+    <p class="muted">Chưa review (chờ duyệt spec).</p>
+    <h3>Pass 2 — 2026-11-10</h3>
+    <p>Senior review (sub-agent) trên working tree so với <code>05741b22</code>, phạm vi backend + Portal + guide (chưa gồm eval runner / golden / ADR-0102, agent khác đang viết). Kết quả: 0 P0, 4 P1 đã vá, 2 P2 đã vá, 1 P2 chuyển issue, 2 P3.</p>
+    <ul>
+      <li>P1 vá — <code>run_recap.verify</code> so URL/mã bằng chuỗi con (<code>HR-123</code> qua nhờ <code>HR-1234</code>; link cắt ngắn qua): giờ phải khớp nguyên một giá trị trong outputs.</li>
+      <li>P1 vá — mã chữ thường do model bịa (<code>hr-4242</code>) không bị bắt: giờ tìm không phân biệt hoa thường.</li>
+      <li>P1 vá — <code>12%</code> qua nhờ có số đếm 12: % chỉ được chấp nhận khi dữ liệu có đúng %.</li>
+      <li>P1 vá — host nội bộ (<code>*.svc.cluster.local</code>), <code>Bearer …</code>, <code>token=…</code> trong lỗi/output đi thẳng tới model: giờ thành <code>[địa chỉ]</code> / <code>[ẩn]</code>.</li>
+      <li>P2 vá — run khác tenant / lỗi trong <code>expected</code> trả <code>None</code> không đếm; <code>schedule</code> raise khi pool đã đóng: giờ log + đếm <code>outcome=error</code>.</li>
+      <li>P2 chưa vá — helper redact/guard/complete chép từ <code>run_summary_narrative.py</code> (G5 DRY), ngoài phạm vi: issue #1985.</li>
+      <li>P3 — spec lệch code (tên file test, prompt không dùng <code>VOICE_GUIDE</code>): đã sửa §Design và §Verification.</li>
+    </ul>
+    <p>Kiểm lại bởi orchestrator: <code>ruff</code> sạch trên 12 file; pytest không cần DB 544 qua; smoke trực tiếp <code>verify</code> (HR-1234 qua; HR-123, hr-4242, link cắt ngắn, 12% bị giữ) và <code>scrub_error</code> (host + credential bị che). Rủi ro còn lại chỉ CI/E2E chứng minh được: toàn bộ <code>test_run_recap_hook.py</code> + 2 test PG chưa chạy; API pod phải có cùng cấu hình tier <code>light</code> với worker; hàng đợi pool <code>run-recap</code> không giới hạn.</p>
+  </section>
+
+</div>
+</body>
+</html>

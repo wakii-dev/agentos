@@ -178,6 +178,7 @@
   "kb.category-suggest.suggested": "Suggestion:",
   "kb.category-suggest.use": "Use suggestion",
   "kb.chat-bubble.applies-to": "Applies to: {scope}",
+  "kb.chat-bubble.auto-summary": "Auto summary",
   "kb.chat-composer.asking": "Asking within scope <b>{scope}</b>. You can change it any time.",
   "kb.chat-composer.no-scope": "Not selected — Tím will ask if needed",
   "kb.chat-composer.own": " (your unit)",

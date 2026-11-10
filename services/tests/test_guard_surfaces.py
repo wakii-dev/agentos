@@ -36,6 +36,8 @@ OUTPUT_GUARD_MODULES = {
     # teach-recorded-workflow-e2e R-14: the run_result narrative guards both directions
     # in its own module (fail-closed).
     "run_summary": "services.runtime.ai.run_summary_narrative",
+    # kb-chat-run-recap R-4: the KB chat run recap guards both directions (fail-closed).
+    "run_recap": "services.runtime.ai.run_recap",
     # mcp-external-gateway R-6: text about to leave for a vendor SaaS (output only).
     "external_publish": "services.runtime.tools.mcp_egress_guard",
     # #1607 (TD-2168): the Intent Gateway's light-tier slot fill proposes values shown on

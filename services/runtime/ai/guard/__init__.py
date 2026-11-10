@@ -55,6 +55,11 @@ SURFACE_INTENT = "intent"
 #: Rule-clarification turns (R-9, ``check_rule``) are NOT a new surface: they are turns
 #: of ``teams_chat`` and pass its guard.
 SURFACE_RUN_SUMMARY = "run_summary"
+#: The KB chat run recap (spec kb-chat-run-recap): a model summary of a chat-started run,
+#: posted as its own message after the ``run_result``. The model reads step outputs and
+#: errors (data from tools) and its text reaches the chat, so both directions are guarded,
+#: fail-CLOSED, in ``services.runtime.ai.run_recap``.
+SURFACE_RUN_RECAP = "run_recap"
 #: Content a digital worker is about to send OUT of the company to a vendor SaaS (a
 #: public post, a comment reply, a message to one customer — spec mcp-external-gateway
 #: R-6). No person types into it, so there is no input turn to judge: the guard runs on
@@ -70,6 +75,7 @@ CONVERSATIONAL_SURFACES: dict[str, str] = {
     SURFACE_COWORK: "services.runtime.ai.surface_cowork",
     SURFACE_INTENT: "services.runtime.intent.gateway",
     SURFACE_RUN_SUMMARY: "services.runtime.ai.run_summary_narrative",
+    SURFACE_RUN_RECAP: "services.runtime.ai.run_recap",
     SURFACE_EXTERNAL_PUBLISH: "services.runtime.tools.mcp_egress_guard",
 }
 
@@ -96,6 +102,7 @@ __all__ = [
     "SURFACE_EXTERNAL_PUBLISH",
     "SURFACE_INTENT",
     "SURFACE_KB_CHAT",
+    "SURFACE_RUN_RECAP",
     "SURFACE_RUN_SUMMARY",
     "SURFACE_TEAMS_CHAT",
     "check_input",

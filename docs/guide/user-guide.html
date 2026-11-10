@@ -1699,6 +1699,15 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Việc dừng giữa chừng vì thiếu kết nối? Đăng ký ở <a href="#my-connections">Kết nối của tôi</a> rồi bấm nút <b>"Em đăng nhập rồi, kiểm lại"</b> dưới tin kết quả: Tím chạy lại <b>đúng yêu cầu cũ</b> (cùng thông tin, cùng người xin) và theo dõi tiếp. Bấm lại nút đó không chạy hai lần. Nếu việc trước còn đang chạy hoặc chờ duyệt, hay yêu cầu không còn khớp, Tím nói rõ lý do thay vì chạy.</li>
   <li>Nút <b>"Em đăng nhập rồi, kiểm lại"</b> chỉ hiện khi quy trình khai rằng lý do dừng là việc anh chị <b>tự gỡ được</b> (đăng nhập lần đầu, kết nối, quyền). Việc dừng vì lý do nghiệp vụ — quy trình đã có kết luận nhưng phần tiếp theo cần người xử lý (ví dụ <i>"Template chưa nêu PL … AMS khai PL rồi chuyển WF-W1-02"</i>) — thì tin kết quả mở đầu <b>"Đã có kết quả — cần anh chị xử lý tiếp."</b> kèm lý do, thẻ trạng thái ghi cùng câu đó, và <b>không có</b> nút kiểm lại: chạy lại đúng yêu cầu cũ cũng sẽ dừng ở cùng chỗ. Khi không xác định được lý do thuộc loại nào, tin giữ như cũ (<b>"Đã dừng giữa chừng."</b> kèm nút).</li>
 </ol>
+<h3 id="kb-chat-run-recap">Tóm tắt tự động sau khi việc kết thúc</h3>
+<p>Khi một việc anh chị gửi từ chat chạy xong, ngay sau tin kết quả Tím viết thêm một tin tóm tắt ngắn, có nhãn nhỏ <b>Tóm tắt tự động</b>. Đang mở hội thoại thì tin này tự hiện sau vài giây (hội thoại tự kiểm lại khoảng 4 giây một lần, trong tối đa 2 phút); quá thời gian đó thì tải lại trang hoặc mở lại hội thoại là thấy.</p>
+<ul>
+  <li>Việc xong: tóm tắt nói lại kết quả chính bằng lời, số liệu lấy đúng từ tin kết quả.</li>
+  <li>Việc lỗi hoặc dừng giữa chừng: tóm tắt nói chuyện gì không thành và anh chị nên làm gì tiếp.</li>
+  <li>Việc bị huỷ: không có tóm tắt, tin kết quả chỉ ghi <b>"Việc đã bị huỷ."</b></li>
+  <li>Tóm tắt không kiểm được với số liệu thật thì Tím không gửi; tin kết quả vẫn đầy đủ như trước.</li>
+</ul>
+<p>Quản trị đơn vị muốn tắt tính năng này thì đặt cấu hình đơn vị <code>kb_chat.run_recap_enabled = false</code>; không đặt gì thì tính năng đang bật.</p>
 <h3 id="kb-chat-approve">Duyệt phiếu ngay trong hội thoại</h3>
 <p>Khi lượt chạy đang theo dõi (kể cả lượt được chuyển giao sang quy trình khác) dừng chờ duyệt, thẻ <b>Chờ duyệt</b> nằm ngay trong tin. Không cần sang <a href="#approvals">Phiếu duyệt</a>:</p>
 <ol>

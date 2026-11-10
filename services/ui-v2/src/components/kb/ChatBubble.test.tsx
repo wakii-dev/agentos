@@ -56,6 +56,19 @@ describe("ChatBubble — lượt thao tác (T0_action) không có thẻ nghỉ p
   });
 });
 
+describe("ChatBubble — tin tóm tắt tự động sau lượt chạy (kb-chat-run-recap R-5)", () => {
+  it("autoSummary ⇒ nhãn 'Tóm tắt tự động' kèm nội dung tóm tắt", () => {
+    render(wrap(<ChatBubble role="assistant" text="Đã đối soát xong 120 dòng." autoSummary messageId="kbm_r" />));
+    expect(screen.getByText("Tóm tắt tự động")).toBeTruthy();
+    expect(screen.getByText("Đã đối soát xong 120 dòng.")).toBeTruthy();
+  });
+
+  it("đối chứng: tin thường không có nhãn tóm tắt", () => {
+    render(wrap(<ChatBubble role="assistant" text="Có." verdict="answered" messageId="kbm_1" />));
+    expect(screen.queryByText("Tóm tắt tự động")).toBeNull();
+  });
+});
+
 describe("ChatBubble — lượt tạm dừng (v2 R-41, OQ-20 / TD-2169)", () => {
   const NOTICE = "Trợ lý hỏi đáp đang tạm dừng.";
 
