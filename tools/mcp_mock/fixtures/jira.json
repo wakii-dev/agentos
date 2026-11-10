@@ -1077,6 +1077,7 @@
           "name": "90001",
           "display_name": "Nhân viên Mẫu 01",
           "email": "nv90001@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
           "active": true,
           "groups": [
             "jira-software-users",
@@ -1090,6 +1091,7 @@
           "name": "90002",
           "display_name": "Nhân viên Mẫu 02",
           "email": "nv90002@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
           "active": true,
           "groups": [
             "jira-software-users",
@@ -1103,6 +1105,7 @@
           "name": "90005",
           "display_name": "Nhân viên Mẫu 05",
           "email": "nv90005@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
           "active": true,
           "groups": [
             "jira-software-users"
@@ -1112,6 +1115,7 @@
           "name": "90006",
           "display_name": "Nhân viên Mẫu 06",
           "email": "nv90006@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
           "active": true,
           "groups": [
             "jira-software-users",
@@ -1124,6 +1128,17 @@
           "active": true,
           "groups": [
             "jira-software-users"
+          ],
+          "last_login": "2026-11-01T09:00:00+0700"
+        },
+        "90008": {
+          "name": "90008",
+          "display_name": "Nhân viên Mẫu 08 (chưa đăng nhập Jira)",
+          "email": "nv90008@example.com",
+          "last_login": "",
+          "active": true,
+          "groups": [
+            "tads-members"
           ]
         }
       },
