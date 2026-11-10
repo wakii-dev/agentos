@@ -138,7 +138,7 @@ GET /api/<resource>?cursor=<opaque>&limit=<int (default 50, max 200)>
 | `302 Found` | Redirect (download presign) | artifact + source-file downloads redirect to MinIO presigned URL | `services/api/app.py:512, 549` |
 | `400 Bad Request` | Validation failure (manual `HTTPException`) | invalid inputs e.g. empty `cqt_files` | `services/api/app.py:253-255` |
 | `401 Unauthorized` | Missing / invalid bearer or query token | `auth.py:178, 183, 216, 222` | `services/api/auth.py` |
-| `403 Forbidden` | Role check failed | `require_role` rejects | `services/api/auth.py:240-241` |
+| `403 Forbidden` | Permission check failed | `require_permission` rejects (problem `PERMISSION_DENIED`) | `services/api/auth.py` (`require_permission`) |
 | `404 Not Found` | Resource missing | `_store.get_run() → None` etc. | `services/api/app.py:218, 357, 526, 570, 1191` |
 | `409 Conflict` | State invariant violated | approval already decided, draft already published, session revoked | `services/api/app.py:440, 649, 1213, 1272` |
 | `422 Unprocessable Entity` | FastAPI Pydantic validation failure (automatic) | client sent malformed JSON / wrong type | FastAPI default |
@@ -385,7 +385,7 @@ GET /artifacts/42/download?t=<jwt>
 
 The full endpoint × role matrix lives in [ADR-0006 §"Endpoint → role matrix"](../roadmap/decisions/0006-rbac-matrix.md). Summary:
 
-- Mutating routes use `Depends(require_role(<roles>...))`.
+- Mutating routes use `Depends(require_permission("<key>"))`.
 - Read-only routes use `Depends(current_principal)`.
 - 4 endpoints currently lack ANY auth (`/api/runs/{id}/contributions`, `/api/runs/{id}/agent-work`, `/api/inbox`, `/api/runs/{id}/audit`) — **flagged as [P1] gap in ADR-0006 §"Identified Gaps"**. Convention: new endpoints MUST NOT ship without an explicit `Depends(...)`.
 
@@ -452,7 +452,7 @@ app.add_middleware(
 | Remove or rename a response field | ✅ Yes | ADR + 90-day deprecation alias |
 | Change a HTTP status code | ✅ Yes | ADR + clear changelog row |
 | Rename / remove an event name in SSE | ✅ Yes | ADR superseder, per ADR-0005 §"Neutral" |
-| Rename a role string in `require_role` | ✅ Yes | ADR amending ADR-0006 |
+| Rename a role string used by `require_permission` | ✅ Yes | ADR amending ADR-0006 |
 
 ### Deprecation timeline rule
 
@@ -476,7 +476,7 @@ Below: representative requests + responses captured from the codebase. Schemas a
 
 #### `POST /runs` — start a workflow run
 
-Auth: `Depends(require_role("finance.tax_lead", "finance.operator", "platform.admin"))` (`app.py:307-308`).
+Auth: `Depends(require_permission("<key>"))` (`app.py:307-308`).
 
 ```jsonc
 // Request — services/api/app.py:299-302
@@ -545,7 +545,7 @@ Auth: `Depends(current_principal)`. Timestamps in GMT+7 (`app.py:366-384`).
 
 #### `POST /approvals/{approval_id}/decide` — per [ADR-0002](../roadmap/decisions/0002-approval-reason-schema.md)
 
-Auth: `require_role("finance.approver", "platform.admin")`.
+Auth: `require_permission("<key>")`.
 
 ```jsonc
 // Request — app.py:421-427
@@ -661,7 +661,7 @@ These are real issues in the current codebase. **DO NOT replicate them in new co
 
 | Smell | Evidence | Owner / cleanup |
 |-------|----------|-----------------|
-| ~~4 endpoints lack ANY auth~~ — **CLOSED 2026-05-20 (Wave 1 Stream A, commit `ed5c516`)**: all 4 retrofitted with `Depends(require_role(...))`; allowlist `scripts/.be-checks-allowlist.json` `entries=[]`; `scripts/check-be-auth.mjs` CI gate blocks regression | (historical) | guard = `check-be-auth.mjs` CI gate |
+| ~~4 endpoints lack ANY auth~~ — **CLOSED 2026-05-20 (Wave 1 Stream A, commit `ed5c516`)**: all 4 retrofitted with a role gate (then `require_role`, since replaced by `Depends(require_permission("<key>"))`; TD-1008); allowlist `scripts/.be-checks-allowlist.json` `entries=[]`; `scripts/check-be-auth.mjs` CI gate blocks regression | (historical) | guard = `check-be-auth.mjs` CI gate |
 | Mixed `/api/` vs bare-prefix routes (two generations) | app.py:165-707 (bare) vs app.py:814-1480 (`/api/...`) | Pillar 04 W4.x deprecation sweep |
 | Timestamps in `/runs/*` returned as GMT+7 strings, all other routes return ISO UTC | `_convert_timestamps_to_local` (app.py:366-384) | Pick one (recommend ISO UTC + FE localizes). ADR required. |
 | `POST /runs` returns 200 not 201 | app.py:340, 345 | Cosmetic; not breaking. Next breaking ADR may align. |

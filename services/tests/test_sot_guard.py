@@ -19,8 +19,7 @@ say so in the docstring — we do not ship a flaky check.
   B. No NEW module-level role-group TUPLE/LIST/SET literal in
      ``services/api/routes_*.py`` / ``app.py`` (a ``_*_ROLES = (...)`` of role
      strings). Endpoint role gates must go through ``require_permission(key)``
-     (the RBAC matrix, DB-overridable) or an inline ``require_role("a.b", ...)``
-     dependency — NOT a hoisted module constant that a future edit can quietly
+     (the RBAC matrix, DB-overridable) — NOT a hoisted module constant that a future edit can quietly
      grow into a parallel, un-auditable RBAC source. One legitimate WebSocket
      gate is allowlisted with justification.
 
@@ -211,8 +210,8 @@ def test_no_raw_os_environ_outside_config_home():
 # ─────────────────────────────────────────────────────────────────────────────
 # A module-level name -> (tuple|list|set|frozenset) of role strings is a parallel,
 # un-auditable RBAC source. Endpoint gates MUST go through require_permission(key)
-# (DB-overridable matrix) or an INLINE require_role("a.b", ...) Depends — neither
-# of which is a module-level _ROLES constant, so neither trips this check.
+# (DB-overridable matrix), which is not a module-level _ROLES constant, so it
+# does not trip this check.
 #
 # A string element is "role-like" iff it is in VALID_ROLES OR matches the role
 # id shape ``namespace.name`` (lowercase, dotted) — this deliberately does NOT
@@ -274,7 +273,7 @@ def _is_role_like(s: str) -> bool:
 
 def test_no_module_level_role_tuple_in_routes():
     """No NEW module-level role-group tuple in routes_*.py / app.py — endpoint
-    gates go through require_permission(key) or an inline require_role(...)."""
+    gates go through require_permission(key)."""
     files = sorted(_API.glob("routes_*.py")) + [_API / "app.py"]
     offenders: list[str] = []
     for f in files:
@@ -305,8 +304,8 @@ def test_no_module_level_role_tuple_in_routes():
     assert not offenders, (
         "Module-level role-group tuple found in a routes file. Do NOT hoist role "
         "sets into a module constant — gate the endpoint with require_permission("
-        "'<key>') (the DB-overridable RBAC matrix) or an inline "
-        "require_role('a.b', ...) dependency. If this is a genuine non-Depends "
+        "'<key>') (the DB-overridable RBAC matrix). "
+        "If this is a genuine non-Depends "
         f"gate (e.g. a WebSocket handshake), add it to _ROLE_TUPLE_ALLOWLIST with "
         f"a justification. See {_BOUNDARY_DOC}:\n  " + "\n  ".join(offenders)
     )

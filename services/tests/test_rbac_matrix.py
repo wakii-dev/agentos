@@ -78,7 +78,7 @@ _ALL_VALID_ROLES = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
 # v3-identity-access-layer R-1 / D-2: "every app role" EXCLUDES the implicit
 # tenant.member; the three baseline permissions name it explicitly on top.
 _BASELINE = (*_ALL_VALID_ROLES, "tenant.member")
-# role-parameterization P1: the ~20 require_role() sites folded into the matrix.
+# role-parameterization P1: the ~20 former role-decorator sites folded into the matrix.
 _APPROVALS_DECIDE = ("finance.approver", "platform.admin")
 _RUNS_TRIGGER = ("finance.tax_lead", "finance.operator", "platform.admin")
 _RUNS_AUDIT_EXPORT = ("finance.auditor", "platform.admin")
@@ -121,7 +121,7 @@ _EXPECTED_DEFAULTS = {
     # See spec docs/specs/rbac-open-to-all-drift.html + test_rbac_open_to_all.py.
     "teams.list": tuple(sorted(VALID_ROLES - IMPLICIT_ROLES)),
     # hardcode-cleanup #3: recording library + legacy app.py finance endpoints
-    # migrated from require_role → require_permission (parity-preserving defaults).
+    # migrated from role decorators → require_permission (parity-preserving defaults).
     "recording.manage": _RECORDING_MANAGE,
     # SessionVaultPolicy (services/runtime/policy.py) — now matrix-backed. read +
     # test_run open (self-service recording/test-run, ownership-gated in the vault);
@@ -142,12 +142,12 @@ _EXPECTED_DEFAULTS = {
     "tools.admin": _ADMIN_ONLY,
     "skill_types.admin": _ADMIN_ONLY,
     "capabilities.admin": _ADMIN_ONLY,
-    # role-parameterization P1: the ~20 require_role() decorator sites migrated to
+    # role-parameterization P1: the ~20 former role-decorator sites migrated to
     # require_permission, each default tuple reproducing the old decorator EXACTLY.
     "approvals.decide": _APPROVALS_DECIDE,        # app.py POST /approvals/{id}/decide
     "tasks.manage": _OWNER_WRITE,                 # routes_tasks (3 endpoints)
     "sessions.manage": _OWNER_WRITE,              # routes_sessions (5 endpoints)
-    "sessions.service_authorize": _OWNER_WRITE,   # routes_sessions service-authorize (POST+DELETE) — migrated from inline require_role
+    "sessions.service_authorize": _OWNER_WRITE,   # routes_sessions service-authorize (POST+DELETE) — migrated from an inline role gate
     "sessions.admin": _ADMIN_ONLY,                # routes_sessions DELETE/transfer
     "workflows.manage": _OWNER_WRITE,             # routes_workflows schedule mgmt
     "runs.trigger": _RUNS_TRIGGER,                # routes_runs POST /runs
@@ -285,7 +285,7 @@ class TestCatalogCompleteness:
 class TestRegistryImportValidation:
     def test_assert_defaults_valid_rejects_unknown_role(self, monkeypatch):
         # A registry with a role ∉ VALID_ROLES must fail the import-time assertion
-        # (fail-on-boot, mirroring require_role).
+        # (fail-on-boot, mirroring require_permission).
         bad = dict(perms.PERMISSIONS)
         bad["metrics.read"] = perms.Permission(
             "metrics.read", ("not.a.real.role",), "x")
@@ -313,7 +313,7 @@ class TestRegistryImportValidation:
 
 class TestRequirePermissionConstruction:
     def test_unknown_permission_fails_at_construction(self):
-        # Mirrors require_role: a typo'd permission key crashes the dependency
+        # Mirrors require_permission: a typo'd permission key crashes the dependency
         # construction (→ would fail the API boot), not silently 403 in prod.
         with pytest.raises(ValueError):
             require_permission("nope.not.a.permission")
