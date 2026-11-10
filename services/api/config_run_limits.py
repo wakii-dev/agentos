@@ -6,6 +6,9 @@ keep ``from services.api.config_tunables import get_map_max_rows``.
 from __future__ import annotations
 
 import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 
 # ── Workflow artifact retention seeds (factory GOV2, DPIA HR pilot C-3) ───────
@@ -101,11 +104,33 @@ def get_ticket_poll_summary_prefixes() -> tuple[str, ...]:
     return tuple(p.strip() for p in raw.split(",") if p.strip())
 
 
+# A deterministic run (the library contract trial, GitLab #1995) must not depend on which
+# environment it happens to execute in: it pins the signal for the duration of the run,
+# exactly as it freezes the run clock. ``None`` = no pin, read the environment.
+_TEST_TICKET_ENV_OVERRIDE: ContextVar[bool | None] = ContextVar(
+    "agentos_test_ticket_env_override", default=None)
+
+
+@contextmanager
+def pinned_test_ticket_env(value: bool) -> Iterator[None]:
+    """Pin :func:`is_test_ticket_env` to ``value`` inside the block (restored on exit,
+    also on error) — so a contract trial gives the same result on every cluster (#1995)."""
+    token = _TEST_TICKET_ENV_OVERRIDE.set(bool(value))
+    try:
+        yield
+    finally:
+        _TEST_TICKET_ENV_OVERRIDE.reset(token)
+
+
 def is_test_ticket_env() -> bool:
     """THE one reading of "this is a test environment" for ticket automation: summary
     prefixes are set (spec ams-w1-03-monitor-pat-auto R-9). Gates the test-only
     cadence knobs — a schedule's ``test_cron`` and ``comment_staleness.test_stale_hours``
-    — so prod/dev (unset) keep the declared ``cron`` / ``stale_hours``."""
+    — so prod/dev (unset) keep the declared ``cron`` / ``stale_hours``. A
+    :func:`pinned_test_ticket_env` block wins over the environment (#1995)."""
+    pinned = _TEST_TICKET_ENV_OVERRIDE.get()
+    if pinned is not None:
+        return pinned
     return bool(get_ticket_poll_summary_prefixes())
 
 
@@ -115,5 +140,5 @@ __all__ = [
     "MAP_MAX_ROWS_DEFAULT", "get_artifact_retention_days",
     "get_feedback_attachment_retention_days", "get_feedback_closed_retention_days",
     "get_map_breaker_consecutive", "get_map_max_rows", "get_ticket_poll_summary_prefixes",
-    "is_test_ticket_env",
+    "is_test_ticket_env", "pinned_test_ticket_env",
 ]

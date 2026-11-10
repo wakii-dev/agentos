@@ -722,7 +722,8 @@
         "test_stale_hours": { "type": "number", "minimum": 0, "description": "Ngưỡng thay cho stale_hours CHỈ ở môi trường test (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES có giá trị); prod/dev bỏ qua." },
         "max_len": { "type": "integer", "minimum": 0, "default": 100 },
         "bot_username": { "type": "string", "description": "Tác giả comment của chính workflow — bỏ qua khi chọn comment cuối (OQ-7b)." },
-        "ack_keywords": { "type": "array", "items": { "type": "string" }, "description": "Bộ từ cảm ơn/xác nhận; comment ≤max_len khớp thì bỏ qua (so khớp bỏ dấu)." }
+        "ack_keywords": { "type": "array", "items": { "type": "string" }, "description": "Bộ từ cảm ơn/xác nhận; comment ≤max_len khớp thì bỏ qua (so khớp bỏ dấu)." },
+        "ack_stops_reminder": { "type": "boolean", "default": false, "description": "false (mặc định, comment_staleness ≤1.2.0): comment ack bị bỏ qua khi chọn comment cuối. true (1.3.0, OQ-10): comment người cuối cùng là ack ⇒ ngừng nhắc tới khi có comment người mới hơn." }
       },
       "additionalProperties": false
     },

@@ -18,11 +18,18 @@ Newest human comment (R-2/R-4, OQ-7b): the comment with the greatest ``created``
 neither authored by ``bot_username`` nor this workflow's own reminder text — else one
 reminder would reset the 24h clock forever.
 
-Ack ⇒ stop (R-3, OQ-5=A / OQ-6 / OQ-10): when that newest human comment is an ack —
-``len(body) <= max_len`` AND its accent-folded, lower-cased text contains one of
-``ack_keywords`` (with or without a ``[~user]`` tag) — the ticket is NOT reminded until a
-newer human comment arrives. A comment longer than ``max_len``, or short but matching no
-keyword, is an ordinary comment. An ack older than the newest comment has no effect.
+Ack (R-3, OQ-5=A / OQ-6): a comment is an ack when ``len(body) <= max_len`` AND its
+accent-folded, lower-cased text contains one of ``ack_keywords`` (with or without a
+``[~user]`` tag). A comment longer than ``max_len``, or short but matching no keyword, is an
+ordinary comment. What an ack DOES depends on the param ``ack_stops_reminder`` — a published
+skill version is immutable, so each behaviour is its own version (GitLab #1995):
+
+- ``False`` (default; ``comment_staleness@1.0.x`` – ``1.2.0``) — an ack is SKIPPED when picking
+  the newest valid comment: staleness is measured from the newest NON-ack human comment, and
+  a ticket whose human comments are all acks is dropped.
+- ``True`` (``comment_staleness@1.3.0``, OQ-10) — an ack is a normal candidate; when it is
+  the NEWEST human comment the ticket is NOT reminded until a newer human comment arrives
+  (an ack older than the newest comment has no effect).
 
 Branch routing on the last valid comment's mentions (``[~username]``, matched by
 USERNAME not display name — OQ-3), against the ticket's own {assignee, monitor, reporter}:
@@ -44,6 +51,7 @@ import datetime as dt
 import logging
 import re
 import unicodedata
+from collections.abc import Callable
 
 import pandas as pd
 
@@ -123,11 +131,14 @@ def _is_own_reminder(body: str) -> bool:
     return bool(_OWN_REMINDER.search(_fold(body)))
 
 
-def _pick_last_human(comments: list, *, bot_username: str) -> dict | None:
+def _pick_last_human(comments: list, *, bot_username: str,
+                     skip_body: Callable[[str], bool] | None = None) -> dict | None:
     """The newest comment written by a person: not the bot's and not this workflow's own
-    reminder (whoever it is attributed to — OQ-7b). Ack comments are NOT skipped here:
-    whether the newest one is an ack is decided by the caller (R-3, OQ-10). ``None`` if
-    there is no human comment."""
+    reminder (whoever it is attributed to — OQ-7b). ``skip_body`` additionally drops a
+    comment by its body — the caller passes the ack predicate when acks are skipped
+    (``ack_stops_reminder`` false); ``None`` keeps acks as candidates, and whether the
+    newest one is an ack is then the caller's decision (R-3, OQ-10). ``None`` if there is
+    no human comment."""
     candidates: list[tuple[dt.datetime, dict]] = []
     for c in comments:
         if not isinstance(c, dict):
@@ -137,6 +148,8 @@ def _pick_last_human(comments: list, *, bot_username: str) -> dict | None:
             continue
         body = str(c.get("body") or "")
         if _is_own_reminder(body):  # our reminder, even when written AS the Monitor
+            continue
+        if skip_body is not None and skip_body(body):  # ack skipped (ack_stops_reminder off)
             continue
         created = _parse_instant(c.get("created"), field="comment.created")
         candidates.append((created, c))
@@ -254,7 +267,14 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
         raise OperationError("comment_staleness: ack_keywords must be a list",
                              kind="comment_staleness")
     folded_keywords = [_fold(str(k)) for k in keywords if str(k).strip()]
+    ack_stops = params.get("ack_stops_reminder", False)
+    if not isinstance(ack_stops, bool):
+        raise OperationError("comment_staleness: ack_stops_reminder must be a boolean",
+                             kind="comment_staleness")
     summary_matcher = _resolve_summary_matcher(params)
+
+    def is_ack(body: str) -> bool:
+        return _is_ack(body, folded_keywords, max_len)
 
     rows: list[dict] = []
     acked: list[str] = []
@@ -272,10 +292,11 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
                 f"comment_staleness: ticket {record.get('key')!r} comments must be a list, "
                 f"got {type(comments).__name__}", kind="comment_staleness")
 
-        last = _pick_last_human(list(comments), bot_username=bot_username)
-        if last is None:  # R-2: no human comment ⇒ not in list
+        last = _pick_last_human(list(comments), bot_username=bot_username,
+                                skip_body=None if ack_stops else is_ack)
+        if last is None:  # R-2: no (valid) human comment ⇒ not in list
             continue
-        if _is_ack(str(last.get("body") or ""), folded_keywords, max_len):
+        if ack_stops and is_ack(str(last.get("body") or "")):
             # R-3 / OQ-10: the newest human comment is an ack ⇒ stop reminding until a
             # newer human comment arrives (stateless: re-decided every run).
             acked.append(str(record.get("key") or ""))
