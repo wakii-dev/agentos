@@ -21171,6 +21171,10 @@
     "defaultMessage": "Xác nhận thu hồi {name}",
     "description": "aria-label nút xác nhận thu hồi; {name} tên kết nối"
   },
+  "work.connections.list.group-tenants": {
+    "defaultMessage": "Dùng ở các đơn vị: {units}",
+    "description": "Các đơn vị cùng một lần đăng ký mã (đổi mã / thu hồi áp cho tất cả); {units} danh sách mã đơn vị"
+  },
   "work.connections.list.new-expiry": {
     "defaultMessage": "Hạn dùng mới",
     "description": "Nhãn ô hạn dùng mới"
@@ -21362,6 +21366,22 @@
   "work.connections.register.label-hint": {
     "defaultMessage": "Ví dụ: Jira của tôi (tuỳ chọn).",
     "description": "Gợi ý ô tên gợi nhớ"
+  },
+  "work.connections.register.multi": {
+    "defaultMessage": "Tôi làm việc ở nhiều đơn vị",
+    "description": "Ô bật đăng ký cùng mã cho nhiều đơn vị (người làm việc xuyên đơn vị)"
+  },
+  "work.connections.register.multi-confirm": {
+    "defaultMessage": "Tôi xác nhận được phép làm việc ở các đơn vị đã chọn.",
+    "description": "Ô xác nhận khi đăng ký cho nhiều đơn vị"
+  },
+  "work.connections.register.multi-hint": {
+    "defaultMessage": "Tick các đơn vị anh chị được phép làm việc. Mỗi đơn vị giữ một bản riêng; đổi mã hoặc thu hồi áp cho tất cả.",
+    "description": "Gợi ý ô làm việc ở nhiều đơn vị"
+  },
+  "work.connections.register.multi-legend": {
+    "defaultMessage": "Đơn vị dùng thêm mã này",
+    "description": "Tiêu đề nhóm ô chọn đơn vị"
   },
   "work.connections.register.no-servers": {
     "defaultMessage": "Chưa có hệ thống nào nhận kết nối cá nhân — quản trị cần bật cho hệ thống trước.",

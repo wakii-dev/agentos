@@ -4108,8 +4108,12 @@ paths:
     delete:
       operationId: revoke_my_mcp_credential
       summary: Revoke the credential and every binding that uses it.
-      description: Requires `mcp.credential.manage`; owner (or admin) only.
+      description: |
+        Requires `mcp.credential.manage`; owner (or admin) only. A row of a multi-tenant
+        registration revokes the whole group unless `only=true` (cross-tenant-person-pat R-2).
       tags: [mcp-credentials]
+      parameters:
+        - { name: only, in: query, required: false, schema: { type: boolean, default: false } }
       responses:
         '200':
           description: Revoked.
@@ -11809,6 +11813,13 @@ components:
         updated_at: { type: string, format: date-time }
         revoked_at: { type: [string, 'null'], format: date-time }
         revoked_by: { type: [string, 'null'] }
+        group_id:
+          type: [string, 'null']
+          description: Ties the per-tenant rows of one multi-tenant registration (cross-tenant-person-pat); null = a single row.
+        group_tenants:
+          type: array
+          items: { type: string }
+          description: Tenants the registration covers (list view only); replace / revoke act on all of them.
       additionalProperties: false
     McpOwnerSecretServer:
       type: object
@@ -11850,6 +11861,10 @@ components:
             version: { type: string }
             text: { type: string }
           additionalProperties: false
+        tenants_selectable:
+          type: array
+          items: { type: string }
+          description: Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1).
       additionalProperties: false
     McpCredentialRegisterRequest:
       type: object
@@ -11864,6 +11879,11 @@ components:
           type: [string, 'null']
           maxLength: 63
           description: Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
+        tenants:
+          type: array
+          maxItems: 20
+          items: { type: string, minLength: 1, maxLength: 63 }
+          description: Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1).
     McpCredentialRotateRequest:
       type: object
       required: [secret, expires_at]

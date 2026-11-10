@@ -21,6 +21,7 @@ const MSG = defineMessages({
   newExpiry: { id: "work.connections.list.new-expiry", defaultMessage: "Hạn dùng mới", description: "Nhãn ô hạn dùng mới" },
   saving: { id: "work.connections.list.saving", defaultMessage: "Đang lưu…", description: "Nút lưu mã khi đang lưu" },
   saveSecret: { id: "work.connections.list.save-secret", defaultMessage: "Lưu mã mới", description: "Nút lưu mã truy cập mới" },
+  groupTenants: { id: "work.connections.list.group-tenants", defaultMessage: "Dùng ở các đơn vị: {units}", description: "Các đơn vị cùng một lần đăng ký mã (đổi mã / thu hồi áp cho tất cả); {units} danh sách mã đơn vị" },
   rotateError: { id: "work.connections.list.rotate-error", defaultMessage: "Không thay được mã.", description: "Lỗi khi thay mã" },
   revoked: { id: "work.connections.list.revoked", defaultMessage: "Đã thu hồi “{name}” và gỡ khỏi {count, plural, other {{count} bước}}.", description: "Sau khi thu hồi kết nối; {name} tên kết nối, {count} số bước bị gỡ" },
   revokeError: { id: "work.connections.list.revoke-error", defaultMessage: "Không thu hồi được.", description: "Lỗi khi thu hồi kết nối" },
@@ -90,6 +91,9 @@ function CredentialRow({ cred, serverName, maxDays, tenant, onDone }: {
       <td className="px-4 py-3 text-ink">
         <p className="font-semibold" data-i18n="user-content">{name}</p>
         <p className="text-xs text-muted">{serverName}</p>
+        {(cred.group_tenants?.length ?? 0) > 1 && (
+          <p className="text-xs text-muted">{t(MSG.groupTenants, { units: cred.group_tenants!.join(", ") })}</p>
+        )}
         {rotating && <RotateForm cred={cred} maxDays={maxDays} tenant={tenant} onDone={(m) => { setRotating(false); onDone(m); }} />}
         {revoke.isError && <ErrorNote message={connectionErrorMessage(revoke.error, t(MSG.revokeError))} />}
       </td>

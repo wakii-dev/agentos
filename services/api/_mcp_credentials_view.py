@@ -114,7 +114,8 @@ def credential_out(row: dict) -> dict[str, Any]:
             "consent_at", "consent_text_version", "rotation_reminded_at", "created_by",
             "created_at", "updated_at", "revoked_at", "revoked_by",
             # vendor connections (mcp-external-gateway T-8): opaque vendor ids, no secret
-            "credential_kind", "account_kind", "account_ref", "credential_system")
+            "credential_kind", "account_kind", "account_ref", "credential_system",
+            "group_id")  # spec cross-tenant-person-pat: rows of one multi-tenant registration
     return {k: iso(row.get(k)) for k in keys}
 
 
