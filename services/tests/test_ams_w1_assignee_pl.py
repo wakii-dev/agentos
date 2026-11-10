@@ -167,3 +167,33 @@ def test_w1_02_card_offers_pl_as_a_multi_value_jira_list():
     src = pl["x-agentos-options-from"]
     assert src["tool"] == "jira_get_edit_fields"
     assert src["items"] == "/items/[id=customfield_10530]/allowed_values"
+
+
+# ── load-time validation: what pack sync runs (the CI failure of 2026-11-10) ──
+
+def test_every_w1_step_passes_the_pack_sync_param_validation():
+    """``apply_params`` (strict expression vocabulary — no ``.strip``/``.split``) on every
+    library-backed step of the W1 pack: a pack that fails here is refused at sync."""
+    import glob
+
+    from services.runtime.workforce_seed.skill_library import apply_params
+
+    lib = {}
+    for f in glob.glob(str(PACK.parent / "library-*.json")):
+        for sk in json.loads(Path(f).read_text(encoding="utf-8")).get("skills", []):
+            lib[(sk["skill_id"], sk["version"])] = sk["spec"]
+    data = json.loads(PACK.read_text(encoding="utf-8"))
+    for w in data["workflows"]:
+        for st in w.get("definition", w)["steps"]:
+            ref = st.get("skill_ref")
+            if ref:
+                apply_params(lib[(ref["skill_id"], ref["version"])], st.get("params") or {},
+                             f"{w['id']}/{st['id']}")
+
+
+def test_split_text_is_the_mirror_of_join_text():
+    from services.runtime.specs.expr_engine import evaluate
+
+    assert evaluate(r"split_text(' a \n\nb ', '\n')") == ["a", "b"]
+    assert evaluate(r"split_text(None, '\n')") == []
+    assert evaluate("split_text(['a, b', 'c'], ', ')") == ["a", "b", "c"]

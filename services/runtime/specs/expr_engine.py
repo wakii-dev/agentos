@@ -38,7 +38,7 @@ from typing import Any, Callable, Mapping
 import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
 from .expr_text import (_cell_text, _clock_span_hours, _first_text, _join_text,
-                        _regex_extract, _regex_match, _text_replace)
+                        _regex_extract, _regex_match, _split_text, _text_replace)
 from .expr_rows import ROW_CALL_SHAPES, ROW_FUNCTIONS, ROW_VOCAB, limit_message
 from .expr_language import (
     ExpressionAnalysisError,
@@ -510,7 +510,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "cell_text": _cell_text,
     "first_text": _first_text,  # first non-blank text of a maybe-list cell (#1876)
     "text_replace": _text_replace,
-    "join_text": _join_text, **ROW_FUNCTIONS,
+    "join_text": _join_text, "split_text": _split_text, **ROW_FUNCTIONS,
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
     # Deliberately NOT ``dt_``-prefixed: it reads TEXT, not a date column.
     "clock_span_hours": _clock_span_hours,
@@ -559,7 +559,7 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
     "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),), **ROW_CALL_SHAPES,
     "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
-    "join_text": (_C(1, 2, allowed_keywords=("sep",)),),
+    **dict.fromkeys(("join_text", "split_text"), (_C(1, 2, allowed_keywords=("sep",)),)),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
     "dt_year": (_C(1, 1),), "dt_month": (_C(1, 1),), "dt_day": (_C(1, 1),),
     "dt_hour": (_C(1, 1),), "dt_minute": (_C(1, 1),), "dt_second": (_C(1, 1),),

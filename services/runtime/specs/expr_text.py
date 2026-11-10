@@ -135,6 +135,26 @@ def _text_replace(value: Any, old: Any, new: Any, count: Any = -1) -> Any:
 _JOIN_SCALARS = (str, int, float, _datetime.date, _datetime.time)
 
 
+def _split_text(value: Any, sep: Any = ", ") -> list[str]:
+    """Split a text into its non-blank, trimmed parts (`split_text(col['pl'], '\n')`).
+
+    The closed-vocabulary form of ``value.split(sep)`` + strip (attributes stay banned),
+    the mirror of :func:`_join_text` (spec ams-w1-auto-access-monitor R-25: a list carried
+    as one text, one value per line). Null/blank ⇒ ``[]``; a list/tuple ⇒ each element
+    split (one level); a non-text separator, or empty, fails loud."""
+    ExprSyntaxError, _limit = _expr_errors()
+    if not isinstance(sep, str) or sep == "":
+        raise ExprSyntaxError("split_text separator must be non-empty text")
+    values = value if isinstance(value, (list, tuple)) else [value]
+    out: list[str] = []
+    for v in values:
+        for part in _cell_text(v).split(sep):
+            part = part.strip()
+            if part:
+                out.append(part)
+    return out
+
+
 def _join_text(items: Any, sep: Any = ", ") -> Any:
     """Join a list of cell values into one text (`join_text([m['name'] for m in xs], ' + ')`).
 

@@ -3765,7 +3765,7 @@
                 },
                 {
                   "as": "pl_list",
-                  "expr": "[v.strip() for v in cell_text(col['pl']).split('\\n') if v.strip()]"
+                  "expr": "split_text(col['pl'], '\\n')"
                 },
                 {
                   "as": "pl_first",
@@ -3973,7 +3973,7 @@
                 },
                 {
                   "as": "pl_list",
-                  "expr": "[v.strip() for v in cell_text(col['pl_all']).split('\\n') if v.strip()] or ([cell_text(col['pl'])] if cell_text(col['pl']) else [])"
+                  "expr": "split_text(col['pl_all'], '\\n') or split_text(col['pl'], '\\n')"
                 },
                 {
                   "as": "pl_options",
@@ -4447,7 +4447,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.0"
+      "version": "1.12.1"
     },
     {
       "data_classes": [
