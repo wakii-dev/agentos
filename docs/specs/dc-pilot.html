@@ -83,6 +83,8 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-10</td><td>B đổi OQ-1 sau pilot: phiên vận hành được tự merge MR khi đủ 4 điều kiện (ADR-0101 mục Amendment; rules P8.1; <code>scripts/dc/README.md</code>).</td></tr>
+      <tr><td>2026-11-10</td><td>Pilot xong (T-3…T-5): MR cấu hình !390 đã merge; 5/5 issue ra MR (!392–!396), cả 5 đã merge; 11,26 USD; 1 MR bị trả về (!395). Báo cáo ở <code>docs/_handoff/dc-pilot-report.html</code>; 8 issue ở repo kit (kit#416–#423).</td></tr>
       <tr><td>2026-11-10</td><td>Senior review lượt 2 (xem §Reviewer Log): vùng cổng thêm <code>.npmrc</code>, <code>vitest.workspace.*</code> và tên file có dấu nháy; <code>PYTHONSAFEPATH</code>; <code>metrics.py</code> sửa số sau merge (đổi tên file, commit viết trước lúc merge). R-3 ghi thêm hai loại file. README và handoff stage 2 sửa cho khớp code.</td></tr>
       <tr><td>2026-11-10</td><td>Sau review lượt 1, xử lý 3 mục để lại: cấu hình công cụ vào vùng cổng và vùng cổng dừng ngay; <code>gate_paths</code> của <code>.dc.toml</code> gắn nhãn MR cho dữ liệu cổng đọc; <code>metrics.py</code> thêm số sau merge, file của người vận hành (<code>--operator</code>) và bỏ note của session khỏi nhận xét của người (R-10).</td></tr>
       <tr><td>2026-11-10</td><td>Senior review lượt 1 (T-3, xem §Reviewer Log): vá lệnh kiểm (diff bỏ sót file, vùng cổng lọt, mã chưa ai rà trong <code>node_modules</code>/<code>.venv</code>, đỏ giả khi chỉ có file <code>.py</code> mới, vitest lỗi ngoài test). R-3 ghi thêm các script hook gọi từ worktree.</td></tr>
@@ -269,9 +271,9 @@ gate_paths = "^(contracts/naming-map\\.json|scripts/fe-i18n-rules\\.json|docs/re
       <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
       <tr><td>T-1</td><td>Spec + ADR-0101 + dòng P8.1/P2.2 trong rules (R-7).</td><td>M</td><td>—</td><td>✅ <code>docs/roadmap/decisions/0101-…md</code>, <code>.kiro/steering/rules.md</code> P8.1 + P2.2</td></tr>
       <tr><td>T-2</td><td><code>.dc.toml</code>, <code>scripts/dc/check.sh</code>, <code>generate.sh</code>, <code>metrics.py</code>, README, test (R-1…R-4, R-10). Exit: doctor ✓; check và accept xanh trên <code>origin/ci</code>; đỏ với từng mẫu hỏng.</td><td>M</td><td>T-1</td><td>✅ doctor 13/13 ✓; 60 test mới xanh (29 trước review lượt 1, 47 sau lượt 1); lệnh kiểm xanh trên <code>ci</code> sạch, đỏ với từng mẫu hỏng (bảng ở §Verification)</td></tr>
-      <tr><td>T-3</td><td>Senior review (G8) → scan (G9) → MR <code>feat/1954-dc-pilot</code> vào <code>ci</code>; B duyệt và merge.</td><td>M / B</td><td>T-2</td><td>⬜</td></tr>
-      <tr><td>T-4</td><td>Sửa mô tả #632 sau khi B duyệt (R-9). Pilot 5 issue (R-5), pytest sau MR (R-6). Trượt thì phân nhóm và sửa ở đúng tầng (kit, lệnh kiểm, issue).</td><td>M</td><td>T-3</td><td>⬜</td></tr>
-      <tr><td>T-5</td><td>Báo cáo + issue ở repo kit (R-8).</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Senior review (G8) → scan (G9) → MR <code>feat/1954-dc-pilot</code> vào <code>ci</code>; B duyệt và merge.</td><td>M / B</td><td>T-2</td><td>✅ MR !390 merge vào <code>ci</code> (baa78117); hai lượt senior review, scan sạch</td></tr>
+      <tr><td>T-4</td><td>Sửa mô tả #632 sau khi B duyệt (R-9). Pilot 5 issue (R-5), pytest sau MR (R-6). Trượt thì phân nhóm và sửa ở đúng tầng (kit, lệnh kiểm, issue).</td><td>M</td><td>T-3</td><td>✅ 5 lượt: #1444 → !392, #1083 → !393, #1813 → !394, #1209 → !395, #632 → !396; pytest EKS cho 4 MR Python không có test đỏ mới; sổ đo 5 dòng</td></tr>
+      <tr><td>T-5</td><td>Báo cáo + issue ở repo kit (R-8).</td><td>M</td><td>T-4</td><td>✅ <code>docs/_handoff/dc-pilot-report.html</code>; kit#416–#423</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -313,7 +315,7 @@ gate_paths = "^(contracts/naming-map\\.json|scripts/fe-i18n-rules\\.json|docs/re
   <section class="card">
     <table>
       <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
-      <tr><td>OQ-1</td><td>P8.1 và chế độ tự động của dc</td><td>dc commit/push trên nhánh <code>feat/&lt;n&gt;-dc-*</code> và mở MR; B merge. Ghi ADR + một dòng P8.1.</td><td>2026-11-10</td></tr>
+      <tr><td>OQ-1</td><td>P8.1 và chế độ tự động của dc</td><td>dc commit/push trên nhánh <code>feat/&lt;n&gt;-dc-*</code> và mở MR; B merge. Ghi ADR + một dòng P8.1. <strong>Sửa 2026-11-10 sau pilot:</strong> phiên vận hành tự merge khi đủ 4 điều kiện của ADR-0101, còn lại B merge.</td><td>2026-11-10</td></tr>
       <tr><td>OQ-2</td><td>Kiểm chứng Python</td><td>Kiểm tĩnh trong dc; pytest vùng ảnh hưởng qua <code>test-eks.sh</code> sau khi MR mở.</td><td>2026-11-10</td></tr>
       <tr><td>OQ-3</td><td>CI</td><td><code>watch_ci = false</code>; không bật runner local.</td><td>2026-11-10</td></tr>
       <tr><td>OQ-4</td><td>Backend và trần chi phí</td><td>claude; 10 USD mỗi issue; 50 USD cả pilot.</td><td>2026-11-10</td></tr>

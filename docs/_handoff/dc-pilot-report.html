@@ -1,0 +1,128 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo pilot dc trên AgentOS</title><style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+
+ a{color:var(--accent);text-decoration:none} .wrap{max-width:1100px} h3.ok{color:var(--ok)}</style></head><body><div class="wrap">
+<h1>Báo cáo pilot kit dc trên AgentOS</h1>
+<div class="sub">Spec <code>dc-pilot</code> · GitLab #1954 · chạy ngày 2026-11-10 · kit <code>origin/ci</code> @ 74fa4b9 · số đo từ <code>scripts/dc/metrics.py</code></div>
+
+<h2>Kết luận</h2><section class="card"><ul>
+<li><strong>5/5 issue ra MR, 5/5 MR đã merge.</strong> Tổng 26 phút máy chạy và 11.26 USD (trần 50 USD); trung bình 5.4 phút và 2.25 USD mỗi issue.</li>
+<li><strong>1/5 MR bị trả về:</strong> !395 phải sửa thêm hai phát hiện P2 trước khi merge; người vận hành viết bản sửa.</li>
+<li><strong>Lệnh kiểm không chặn nhầm lần nào.</strong> Một lần chặn đúng (test mới viết sai, reviewer của kit bắt được).</li>
+<li><strong>pytest trên EKS: không MR nào có test đỏ mới.</strong> Bước này do người vận hành chạy tay và dài hơn thời gian dc làm ra MR.</li>
+<li><strong>Chưa đủ để kết luận chung.</strong> Năm issue này được lọc là dễ nhất trong 960 tech-debt đang mở; chất lượng sau merge phải chờ hết cửa sổ 7 ngày (2026-11-17).</li>
+</ul></section>
+
+<h2>Từng lượt</h2><section class="card">
+<table><tr><th>Issue</th><th>MR</th><th>Thời gian</th><th>USD</th><th>Task / vòng nhiều nhất</th><th>Diff</th><th>Phát hiện của reviewer</th><th>Mở → merge</th><th>Commit sửa thêm</th><th>Test đỏ mới (EKS)</th></tr><tr><td>#1444 (ui-v2)</td><td>!392</td><td>476 s</td><td>2.25</td><td>1 / 1</td><td>2 file, +36/−2</td><td>1 P2, 1 P3</td><td>5 phút</td><td>0</td><td>—</td></tr><tr><td>#1083 (Python)</td><td>!393</td><td>205 s</td><td>2.36</td><td>2 / 1</td><td>4 file, +25/−3</td><td>1 P2, 1 P3</td><td>27 phút</td><td>0</td><td>0</td></tr><tr><td>#1813 (Python)</td><td>!394</td><td>402 s</td><td>2.84</td><td>1 / 2</td><td>2 file, +56/−6</td><td>1 P3</td><td>20 phút</td><td>0</td><td>0</td></tr><tr><td>#1209 (Python)</td><td>!395</td><td>293 s</td><td>2.13</td><td>1 / 1</td><td>4 file, +123/−14</td><td>2 P2, 2 P3</td><td>39 phút</td><td>1</td><td>0</td></tr><tr><td>#632 (Python)</td><td>!396</td><td>239 s</td><td>1.68</td><td>1 / 1</td><td>2 file, +37/−2</td><td>không có</td><td>34 phút</td><td>0</td><td>0</td></tr>
+<tr><td><strong>Tổng</strong></td><td>5 MR</td><td>1615 s</td><td>11.26</td><td>6 task</td><td>+277/−27</td><td>4 P2, 5 P3</td><td></td><td>1</td><td>0</td></tr></table>
+<p class="muted">"Mở → merge" gồm cả thời gian chờ pytest trên EKS. Cột EKS "—" là MR không đổi Python.</p>
+</section>
+
+<h2>Bảy chiều đo</h2><section class="card">
+<table><tr><th>Chiều</th><th>Pilot</th><th>Số nền của dự án</th></tr>
+<tr><td>Velocity</td><td>5 issue tech-debt → 5 MR merge trong 65 phút (14:00–15:05), kể cả chờ EKS và chờ người merge.</td><td>138 MR/tuần; tech-debt mở mới / đóng = 80 / 21 trong 10 ngày.</td></tr>
+<tr><td>Tốc độ</td><td>Issue → MR: 205–476 s, trung bình 323 s. Theo pha (cộng 5 lượt): lập kế hoạch 121 s · agent viết code 490 s · lệnh kiểm theo task 98 s · review theo task 206 s · lệnh kiểm cuối 272 s · publish 373 s (trong đó rà cuối 266 s). MR → merge: 5–39 phút.</td><td>Mở → merge: trung vị 6 phút, 90% dưới 6,3 giờ.</td></tr>
+<tr><td>Tỷ lệ trả về</td><td>Trong dc: 1/5 lượt cần vòng thứ hai; 0 lượt không ra MR. Sau MR: 1/5 MR bị yêu cầu sửa; 0 MR đóng không merge; 0 test đỏ mới trên EKS. Sau merge: chưa có commit fix/revert nào trên cùng file (cửa sổ 7 ngày chưa hết).</td><td>MR đóng không merge 2,6%; revert 2/375.</td></tr>
+<tr><td>Chất lượng</td><td>Reviewer của kit: 4 phát hiện P2, 5 P3 trên 4/5 MR; 0 P0/P1. Kit mở 4 issue theo sau (#1969–#1972). Mọi MR có test mới (6 file test). Không file nào đổi ngoài phạm vi issue ở 2 lượt đo được; 3 lượt còn lại issue không nêu đường dẫn đầy đủ nên chưa đo.</td><td>18% MR có nhận xét của người.</td></tr>
+<tr><td>Chi phí</td><td>11.26 USD, 24 lần gọi agent; 2.25 USD mỗi MR được merge. Người vận hành: 1 lần viết lại mô tả issue, 1 commit sửa !395, 13 lượt pytest EKS (8 lượt cho kết quả, 5 lượt hỏng hoặc bỏ — xem "Điều chưa ổn").</td><td>Dự án trước của kit: 3–4 USD mỗi issue.</td></tr>
+<tr><td>Tự chủ</td><td>5/5 lượt đi từ issue tới MR không cần người. 4/5 MR merge mà người không sửa code. dc không phải quyết định thay owner lần nào.</td><td>—</td></tr>
+<tr><td>Độ chính xác của cổng</td><td>Chặn nhầm: 0. Chặn đúng: 1 (review theo task, lượt #1813). Cổng "nới test" cho qua đúng một thay đổi assertion có chủ đích (lượt #1209). 2 test vitest đỏ sẵn trên <code>ci</code> được nhận ra là có từ trước.</td><td>Dự án trước: cổng chặn nhầm là nguyên nhân trượt chính; tỷ lệ đạt khoảng 31%.</td></tr>
+</table></section>
+
+<h2>Điều rút ra</h2><section class="card"><ul>
+<li><strong>Rà issue trước khi chạy quyết định kết quả.</strong> Trong 34 tech-debt trông sạch nhất, 4 giao được ngay, 16 cần sửa mô tả, 5 đã lỗi thời, 9 không giao được. Lượt duy nhất không có phát hiện review là issue đã được viết lại mô tả (#632), cũng là lượt rẻ nhất.</li>
+<li><strong>Reviewer của kit hữu ích nhưng chỉ chặn P0/P1.</strong> Hai phát hiện P2 là hồi quy do chính MR gây ra (!392: nút "Thử lại" mất trạng thái đang nạp; !395: lỗi đang báo to thành bỏ qua im lặng). Mỗi MR đóng một nợ và mở một nợ nhỏ hơn.</li>
+<li><strong>Với Python, agent viết test mà không chạy được test.</strong> pytest cần Postgres trên EKS. Bước EKS sau MR là chỗ kiểm thật duy nhất: mỗi MR hai lượt, 2–9 phút mỗi lượt.</li>
+<li><strong>Thời gian không nằm ở agent viết code.</strong> Agent viết code chiếm 30% thời gian của dc; kiểm, review và publish chiếm phần còn lại. Cộng bước EKS và chờ người merge thì phần của agent còn nhỏ hơn.</li>
+<li><strong>Lệnh kiểm chạy lại cổng của repo hoạt động đúng trong lượt thật,</strong> kể cả với 2 test đỏ sẵn trên <code>ci</code>.</li>
+</ul></section>
+
+<h2>Điều chưa ổn</h2><section class="card"><ul>
+<li><strong>Cả 5 MR được merge thường, không squash.</strong> Commit tên <code>dc: …</code> đã nằm trên <code>ci</code>, lệch với ADR-0101.</li>
+<li><strong>Hai pipeline <code>deploy-eks</code> đỏ sau merge</strong> của !390 (rollout <code>api</code> quá 300 giây) và !392 (dừng ở bước lấy credential đẩy image). Các lượt deploy sau đó xanh. Chưa xác định nguyên nhân; !390 không đổi mã dịch vụ và !392 chỉ đổi ui-v2.</li>
+<li><strong>Bước EKS do người vận hành làm tay có lỗi thao tác:</strong> 3 lượt chạy ra "0 test" vì truyền danh sách file sai trong lệnh shell; 1 lượt thoát sau 46 giây không in gì, chạy lại thì bình thường (chưa rõ nguyên nhân); 1 lượt chạy thử bị cắt giữa chừng.</li>
+<li><strong>Mẫu nhỏ và đã chọn lọc.</strong> 5 issue, đều cỡ nhỏ, đều tech-debt, đều được đối chiếu với code trước. Không suy ra được tỷ lệ cho issue lớn hơn hay cho feature.</li>
+<li><strong>Chưa đo:</strong> chất lượng sau merge (chờ 2026-11-17); hành vi trên dev EKS của 5 thay đổi (không chạy E2E).</li>
+</ul></section>
+
+<h2>Khoảng trống của kit</h2><section class="card">
+<p>Đã mở ở repo kit (milestone <code>dc-v3-workflow</code>):</p>
+<table><tr><th>Issue</th><th>Mức</th><th>Nội dung</th></tr><tr><td>kit#416</td><td>P1</td><td>dc run: bước kiểm sau publish cho test cần hạ tầng (agent đang viết test mà không chạy được)</td></tr><tr><td>kit#417</td><td>P2</td><td>dc run: phát hiện P2 làm đổi hành vi không chặn — mỗi MR đóng một nợ và mở một nợ</td></tr><tr><td>kit#418</td><td>P2</td><td>dc run: vùng cấm cấu hình được trong .dc.toml (chặn cứng trước lệnh kiểm)</td></tr><tr><td>kit#419</td><td>P2</td><td>dc run: mẫu message commit và tiêu đề MR cấu hình được</td></tr><tr><td>kit#420</td><td>P2</td><td>report.json thiếu số issue, backend, model, giờ bắt đầu, phát hiện review theo mức, cỡ diff</td></tr><tr><td>kit#421</td><td>P2</td><td>Output lệnh kiểm chỉ giữ 4.000 ký tự cuối: lý do đỏ ở đầu bị mất</td></tr><tr><td>kit#422</td><td>P2</td><td>Onboarding: cách chạy hook pre-commit của repo trên diff của nhánh, và các bẫy khi viết lệnh kiểm</td></tr><tr><td>kit#423</td><td>P3</td><td>dc run: bước nhận việc trên tracker trước lượt chạy</td></tr></table>
+</section>
+
+<h2>Đề xuất</h2><section class="card"><ul>
+<li><strong>Mở rộng với tech-debt, chưa sang feature.</strong> Đợt kế: 10–15 issue lấy từ nhóm "sửa mô tả rồi giao" (16 issue đã đối chiếu), có bước viết lại mô tả do người duyệt.</li>
+<li><strong>Trước đợt kế nên có:</strong> bước kiểm sau publish tự động (kit#416) để không chạy EKS bằng tay; reviewer chặn P2 hồi quy (kit#417).</li>
+<li><strong>Chốt chính sách merge:</strong> hoặc người merge bằng squash như ADR-0101, hoặc sửa ADR cho phép phiên vận hành merge khi đủ điều kiện (0 P0/P1, không P2 hồi quy, pytest EKS không có đỏ mới).</li>
+<li><strong>Chạy nhiều lane và backend kiro:</strong> chờ kit có fleet (kit#405) và sau khi đợt kế cho tỷ lệ ổn định.</li>
+<li><strong>Dọn backlog trước:</strong> 5 issue đã lỗi thời trong mẫu 34 (15%) gợi ý nên rà cả nhóm 26 issue nhắc tới môi trường kind đã gỡ.</li>
+</ul></section>
+</div></body></html>

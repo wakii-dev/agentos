@@ -25,7 +25,16 @@ to the dev EKS cluster (P8.1, job `deploy-eks`), so the merge itself must stay w
 - dc MAY commit and push without per-commit confirmation, **only** on branches it creates itself,
   named `feat/<issue>-dc-<run>`, and MAY open a merge request from such a branch into `ci`.
 - dc MUST NOT merge, and MUST NOT push to `ci`, `main` or any branch it did not create.
-  A human merges, by **squash**, with a conventional-commit title that names the issue.
+  The merge is by **squash**, with a conventional-commit title that names the issue.
+- **Who merges (amended 2026-11-10, B, after the pilot — see "Amendment" below):** the session that
+  operates dc MAY merge a merge request through the forge when ALL of these hold; otherwise a human does:
+  1. the kit's independent reviewer reports no P0/P1, and no P2 that is a regression caused by the
+     merge request itself (a behaviour that was correct or loud before and is wrong or silent after);
+  2. a merge request that changes Python has no test that is red on its branch and not on its
+     merge-base, measured on the cluster (`scripts/test-eks.sh`, lists compared, not counts);
+  3. no conflict, secret scan clean, the check command green;
+  4. squash, conventional-commit title with the issue number.
+  The session reports every merge it made, with that evidence, after the fact.
 - Because dc skips the repo hooks, the project check command (`scripts/dc/check.sh`) MUST run the
   unmodified `.githooks/pre-commit` over the branch diff (`merge-base(origin/ci)..HEAD`) and MUST
   fail when the diff touches the gate area (`.githooks/`, `scripts/ci/`, `scripts/dc/`,
@@ -41,6 +50,16 @@ to the dev EKS cluster (P8.1, job `deploy-eks`), so the merge itself must stay w
 - Every other rule of P8.1 is unchanged for people and for other agents.
 - The exception lasts for the pilot of spec `dc-pilot`. Extending it (more issues, several lanes,
   another backend) needs B's decision recorded in the pilot report.
+
+## Amendment — 2026-11-10
+
+The first version said "a human merges". In the pilot (spec `dc-pilot`, report
+`docs/_handoff/dc-pilot-report.html`) B merged five merge requests by hand, four of them only after
+the operating session had finished the cluster tests and said so; all five were merged as plain merge
+commits, so the `dc: …` commits reached `ci` — the squash the ADR asked for did not happen. B decided
+(2026-11-10): the operating session merges when the conditions above hold. !395 is the example of a
+merge request that would NOT have qualified: its reviewer found a P2 that turned a loud refusal into
+a silent skip.
 
 ## Consequences
 
@@ -64,7 +83,7 @@ to the dev EKS cluster (P8.1, job `deploy-eks`), so the merge itself must stay w
 |---|-------------|--------------|
 | A1 | `publish = false`: dc stops at a local branch, a person reviews and pushes | Measures less of the kit (no MR description, no publish gate) and puts a manual step on every run |
 | A2 | Let dc run the repo hooks directly | The kit disables hooks on purpose: a hook in the worktree is agent-editable code run outside the sandbox |
-| A3 | Let dc merge when its gates are green | A merge into `ci` deploys to dev EKS; MRs have no pipeline here (CI is opt-in) |
+| A3 | Let dc merge when its gates are green | A merge into `ci` deploys to dev EKS; MRs have no pipeline here (CI is opt-in). Since the amendment the operating session — not the kit — merges, and only after the cluster tests the kit cannot run |
 
 ## Implementation Tasks
 
