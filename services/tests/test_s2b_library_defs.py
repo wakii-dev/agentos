@@ -191,3 +191,54 @@ def test_s2b_definitions_are_trialled_and_published_in_both_tenants(db):
             "params": {"columns": ["ma_nv"]}, "inputs": {"ref": "${rows_ref}"}}, "long_chau")
     assert status == "published" and ref["ref"] == "ref_table_read@1.0.0"
     assert step["config"]["skill_spec"]["operations"][0]["params"]["max_rows"] == 50000
+
+
+# ── contract_trial checks the answer with the hub's own validator (#1810 F-3) ──
+
+
+class _BrokenSchemaMock:
+    """The real mock, but its tool promises a field the answer never carries."""
+
+    def __init__(self, mock, server: str, tool: str):
+        self._mock, self._server, self._tool = mock, server, tool
+
+    def __getattr__(self, name):
+        return getattr(self._mock, name)
+
+    def load_fixture(self, server):
+        fixture = copy.deepcopy(self._mock.load_fixture(server))
+        if server == self._server:
+            for t in fixture["tools"]:
+                if t["name"] == self._tool:
+                    schema = t["output_schema"]
+                    schema.setdefault("properties", {})["zz_never_served"] = {"type": "string"}
+                    schema["required"] = [*schema.get("required", []), "zz_never_served"]
+        return fixture
+
+
+def _mcp_entry() -> dict:
+    return next(e for e in load_pack("ams-log-trace")["skills"] if e.get("mcp_server"))
+
+
+def test_contract_trial_rejects_an_answer_breaking_output_schema():
+    import tools.mcp_mock as mock
+
+    e = _mcp_entry()
+    assert trial(mock, e) == gate_signature(e["spec"])  # green on the real mock
+    with pytest.raises(ContractTrialError, match="breaks output_schema"):
+        trial(_BrokenSchemaMock(mock, e["mcp_server"], e["tools"][0]), e)
+
+
+def test_contract_trial_follows_the_hub_validator_not_a_second_path(monkeypatch):
+    """Red if contract_trial validates with ``jsonschema`` itself instead of the hub's
+    ``_validate``: a patched hub validator must change the trial's verdict."""
+    import tools.mcp_mock as mock
+
+    from services.runtime.tools import mcp_client_hub
+
+    def refuse(payload, schema, *, what):
+        raise mcp_client_hub.McpCallError(f"{what}: hub says no", reason="schema")
+
+    monkeypatch.setattr(mcp_client_hub, "_validate", refuse)
+    with pytest.raises(ContractTrialError, match="breaks output_schema.*hub says no"):
+        trial(mock, _mcp_entry())
