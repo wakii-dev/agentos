@@ -439,7 +439,9 @@
           "monitor": "Giám sát Mẫu",
           "monitor_name": "giamsatmau",
           "monitor_email": "giamsatmau@example.com",
-          "pl": ["PL8. Hệ thống khác"]
+          "pl": [
+            "PL8. Hệ thống khác"
+          ]
         }
       }
     },
@@ -997,7 +999,7 @@
     },
     {
       "name": "jira_get_user_access",
-      "description": "Tài khoản Jira của một người theo username: tên hiển thị, còn hoạt động không, các group đang thuộc.",
+      "description": "Tài khoản Jira của một người theo username: tên hiển thị, email, còn hoạt động không, lần đăng nhập gần nhất (rỗng = chưa đăng nhập lần nào), các group đang thuộc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -1042,6 +1044,13 @@
               "string",
               "null"
             ]
+          },
+          "last_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Jira lastLoginTime — rỗng khi tài khoản chưa đăng nhập Jira lần nào."
           },
           "groups": {
             "type": [

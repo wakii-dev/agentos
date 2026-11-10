@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.9.0",
+  "pack_version": "1.10.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -15,7 +15,8 @@
     "1.8.0 (spec ams-inc-08-1-aegis R-14, owner OQ-16 = B 2026-11-09): + mcp_jira_requester_read_jira_get_issue — the SAME jira_get_issue contract on the server jira-requester-read (aegis client-pat jira, token_strategy runner_pat, generator workflow_inputs.read_servers): a ticket read with the PAT of the person who runs, so a workflow that only reads the ticket (INC-08.1's image/clip entry check) needs no owner credential and stays read-only (L1).",
     "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py.",
-    "1.9.0 (spec ams-w1-auto-access-monitor R-25, aegis !127): jira_get_issue answers pl (mcp_jira_jira_get_issue 1.0.3, mcp_jira_requester_read_jira_get_issue 1.0.1) — the PL values (customfield_10530) already on the ticket; absent/empty = none."
+    "1.9.0 (spec ams-w1-auto-access-monitor R-25, aegis !127): jira_get_issue answers pl (mcp_jira_jira_get_issue 1.0.3, mcp_jira_requester_read_jira_get_issue 1.0.1) — the PL values (customfield_10530) already on the ticket; absent/empty = none.",
+    "1.10.0 (spec ams-w1-auto-access-monitor R-28, aegis !130): jira_get_user_access answers last_login (Jira lastLoginTime) — empty = never signed in to Jira (an AD-synced account); mcp_jira_jira_get_user_access 1.0.2."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -376,7 +377,7 @@
     },
     {
       "skill_id": "mcp_jira_jira_get_user_access",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "status": "published",
       "mcp_server": "jira",
       "tools": [
@@ -423,6 +424,10 @@
           },
           {
             "name": "email",
+            "type": "string"
+          },
+          {
+            "name": "last_login",
             "type": "string"
           }
         ],

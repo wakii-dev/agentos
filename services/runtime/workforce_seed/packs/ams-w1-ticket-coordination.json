@@ -2909,15 +2909,47 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
-              "version": "1.0.1"
+              "version": "1.0.2"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.7",
             "title": "Ticket xin cấp quyền: tài khoản cần cấp đã đăng nhập Jira lần đầu chưa",
             "type": "ai_generated"
           },
           {
+            "id": "s08h_jira_login_state",
+            "type": "ai_generated",
+            "title": "Người được cấp đã đăng nhập Jira lần nào chưa (lastLoginTime)",
             "depends_on": [
               "s08g_jira_get_user_access"
+            ],
+            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != ''",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.7",
+            "inputs": {
+              "rows": [
+                {
+                  "name": "${s08g_jira_get_user_access.name || ''}",
+                  "last_login": "${s08g_jira_get_user_access.last_login?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "never_logged_in",
+                  "expr": "1 if cell_text(col['name']) != '' and not is_null(col['last_login']) and cell_text(col['last_login']) == '' else 0"
+                }
+              ]
+            }
+          },
+          {
+            "depends_on": [
+              "s08g_jira_get_user_access",
+              "s08h_jira_login_state"
             ],
             "id": "s03_evaluator",
             "inputs": {
@@ -2942,7 +2974,8 @@
                   "approval_word": "${s08c_confirm_facts.rows_derived.0.approval_word || ''}",
                   "quote_in_confirmer_comment": "${s08c_confirm_facts.rows_derived.0.quote_in_confirmer_comment || ''}",
                   "target_username": "${s07a_project_key.rows_derived.0.access_username || ''}",
-                  "jira_user_name": "${s08g_jira_get_user_access.name || ''}"
+                  "jira_user_name": "${s08g_jira_get_user_access.name || ''}",
+                  "jira_never_logged_in": "${s08h_jira_login_state.rows_derived.0.never_logged_in || 0}"
                 }
               ]
             },
@@ -3314,6 +3347,29 @@
                   "match": "all",
                   "severity": "error",
                   "reason": "tài khoản cần cấp quyền chưa đăng nhập Jira lần nào — nhờ người được cấp đăng nhập Jira một lần rồi báo lại trên ticket"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "route_workflow",
+                      "op": "==",
+                      "value": "wf_ams_sr_10_1"
+                    },
+                    {
+                      "column": "target_username",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "jira_never_logged_in",
+                      "op": "==",
+                      "value": "1"
+                    }
+                  ],
+                  "id": "access_user_never_logged_in",
+                  "match": "all",
+                  "severity": "error",
+                  "reason": "tài khoản cần cấp quyền có trên Jira nhưng chưa đăng nhập Jira lần nào — nhờ người được cấp đăng nhập Jira một lần rồi báo lại trên ticket"
                 }
               ]
             },
@@ -3576,7 +3632,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.25.2"
+      "version": "1.25.3"
     },
     {
       "data_classes": [
@@ -4172,7 +4228,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_user_access",
-              "version": "1.0.1"
+              "version": "1.0.2"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4b",
             "title": "Monitor được chọn trên phiếu: đọc email tài khoản Jira (để ghi Jira đúng tên Monitor)",
@@ -4448,7 +4504,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.1"
+      "version": "1.12.2"
     },
     {
       "data_classes": [
