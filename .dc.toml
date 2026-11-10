@@ -1,0 +1,16 @@
+# Digital Coder kit (dc) — cấu hình của repo này. Spec docs/specs/dc-pilot.html, ADR-0101.
+# dc khoá file này và các script nêu ở check / accept / generate: agent không sửa được.
+check = "bash scripts/dc/check.sh"
+accept = "bash scripts/dc/check.sh --accept"
+generate = "bash scripts/dc/generate.sh"
+target = "ci"
+backend = "claude"
+budget_usd = 10          # trần mềm mỗi lượt (OQ-4); trần cả pilot do người vận hành giữ
+parallel = 2             # trần mềm nhân theo parallel
+publish = true           # dc mở MR; người merge (ADR-0101)
+watch_ci = false         # MR không có pipeline (CI opt-in)
+test_hooks = "file"      # chỉ có hiệu lực với file test vitest mới
+allow_localhost = true   # test dựng server 127.0.0.1
+agent_cmds = ["npm", "npx", "node", "ruff", "bash"]
+# vùng cổng thật do scripts/dc/check.sh chặn; khoá này chỉ gắn mục "Gate/infra touched" vào MR cho dữ liệu cổng đọc
+gate_paths = "^(contracts/naming-map\\.json|scripts/fe-i18n-rules\\.json|docs/reports/error-contract-inventory\\.json)$"
