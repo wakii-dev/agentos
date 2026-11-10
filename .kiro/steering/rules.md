@@ -518,6 +518,7 @@ cd services/bff && npm run check                          # tsc + eslint + vites
 cd services/edge-gateway && cargo test
 make contracts-gen    # sinh lại client;  make contracts-check (pre-commit bước G)
 bash scripts/dc/check.sh [--accept]   # lệnh kiểm của kit dc trên diff của nhánh (scripts/dc/README.md)
+bash scripts/dc/run-eks.sh <issue>     # chạy dc cho một issue thành một Job trên dev EKS (--doctor, --probe); spec dc-on-eks
 ```
 
 - PG cho pytest: **Job trên EKS** (`scripts/lib/test-eks.sh`, ns `agentos-test`; launch/stream/thu kết quả qua `scripts/lib/eks-job.sh` — dùng chung với E2E in-cluster): PG sidecar cùng image pgvector của env, mật khẩu ngẫu nhiên mỗi lần chạy trong Secret (chỉ vào pod qua `PGPASSWORD` secretKeyRef). Image repo `DEV_EKS_TEST_IMAGE_REPO` (mặc định `frt/agentos/agentos-test` — chờ DevOps; tạm `frt/agentos/agentos-worker`, tag `test-…`). Có red sẵn trên HEAD → so **danh sách** test đỏ với baseline sạch, không so số. `make test` / `test-services` / `test-pg` cũng chạy qua Job này. Container `agentos-test-pg` (:5434) và PG kind **đã gỡ** (2026-10-30, GitLab #1579) — không có đường PG local.

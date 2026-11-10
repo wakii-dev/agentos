@@ -79,12 +79,21 @@ sgit read-tree "$TIP"
 sgit add -u -- . >/dev/null                       # tracked files as they are on disk (uncommitted edits too)
 # New files: everything dc would commit. Left out is exactly what dc itself drops from every commit (kit
 # gates.JUNK_DIRS — a linked node_modules is a file to git); the rest is the repo's .gitignore. A new
-# symlink is committed by dc, so it is in the diff too.
+# symlink is committed by dc, so it is in the diff too. Left out: /dev/null itself (char device 1:3). On
+# Linux the agent CLI's sandbox mounts it over names such as .gitconfig and .mcp.json in the worktree while
+# a command runs, so this script sees them when the agent runs it; it has no content and code in the
+# sandbox cannot create one. Any other device node stays in the list and `git update-index` refuses it.
 sgit ls-files -o --exclude-standard -z | python3 -c '
-import sys
+import os, stat, sys
 JUNK = {".pnpm-store", ".cache", ".npm", "__pycache__", "node_modules", ".pytest_cache", ".venv"}
+def device(p):
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return False
+    return stat.S_ISCHR(st.st_mode) and st.st_rdev == os.makedev(1, 3)
 keep = [p for p in sys.stdin.buffer.read().split(b"\0")
-        if p and not (set(p.decode("utf-8", "replace").split("/")) & JUNK)]
+        if p and not (set(p.decode("utf-8", "replace").split("/")) & JUNK) and not device(p)]
 sys.stdout.buffer.write(b"\0".join(keep) + (b"\0" if keep else b""))
 ' > "$WORK/new.z"
 [ -s "$WORK/new.z" ] && sgit update-index --add -z --stdin < "$WORK/new.z"
