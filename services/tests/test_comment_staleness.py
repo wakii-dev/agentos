@@ -14,6 +14,8 @@ Branches (R-5, OQ-3/3c/4):
      no monitor ⇒ reporter replaces it; no assignee ⇒ only the other; tag everyone tagged
 Ack filter (R-3, OQ-5=A): a comment is SKIPPED iff len(body) <= max_len AND it matches
 the ack keyword set (accent-folded, case-insensitive, OQ-6). >max_len is always counted.
+``ack_stops_reminder=True`` (comment_staleness@1.3.0, OQ-10) instead keeps the ack as a
+candidate and STOPS the reminder when it is the newest human comment.
 Bot comment (OQ-7b): a comment authored by ``bot_username`` never counts as the newest.
 """
 
@@ -22,6 +24,7 @@ from __future__ import annotations
 import asyncio
 
 import pandas as pd
+import pytest
 
 from services.runtime.operations.base import OpContext, OperationError
 from services.runtime.specs.expr_engine import ExprEngine
@@ -64,37 +67,60 @@ def test_ticket_with_no_comment_is_dropped():
 
 
 def test_ticket_with_only_ack_comments_is_dropped():
-    # Newest human comment is an ack ⇒ stop reminding (OQ-10).
-    out = _run([_ticket(comments=[_c("an", 48, "ok"), _c("rep", 30, "cảm ơn nhé")])])
-    assert list(out["key"]) == []
+    # Only acks ⇒ no reminder, whichever way the flag is set.
+    comments = [_c("an", 48, "ok"), _c("rep", 30, "cảm ơn nhé")]
+    assert list(_run([_ticket(comments=comments)])["key"]) == []
+    assert list(_run([_ticket(comments=comments)], ack_stops_reminder=True)["key"]) == []
 
 
 # ── R-3: ack filter (OQ-5=A, OQ-6) ────────────────────────────────────────────────
 
-# OQ-10: the newest human comment being an ack STOPS the reminder (it used to be skipped
-# and the clock measured from the comment before — TADS-66740 re-reminded every cycle).
+# OQ-10 (``ack_stops_reminder=True``, comment_staleness@1.3.0): the newest human comment being
+# an ack STOPS the reminder (it used to be skipped and the clock measured from the comment
+# before — TADS-66740 re-reminded every cycle). Without the flag (<=1.2.0, published, immutable)
+# the ack is still skipped: GitLab #1995 — #1980 changed the code under the published versions.
 
 def test_newest_ack_stops_reminder_even_with_older_stale_comment():
     out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn, nhờ kiểm tra"),
-                                   _c("rep", 30, "Em đã rõ thông tin, cảm ơn anh")])])
+                                   _c("rep", 30, "Em đã rõ thông tin, cảm ơn anh")])],
+               ack_stops_reminder=True)
     assert list(out["key"]) == []
 
 
 def test_newest_ack_with_a_tag_still_stops_reminder():
-    out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn"), _c("rep", 30, "ok [~an]")])])
+    out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn"), _c("rep", 30, "ok [~an]")])],
+               ack_stops_reminder=True)
     assert list(out["key"]) == []
 
 
 def test_ack_then_bot_reminder_still_stops():
     out = _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn"), _c("rep", 30, "đã rõ"),
-                                   _c("ams.bot", 2, "[~an] Nhắc hạn xử lý ...")])])
+                                   _c("ams.bot", 2, "[~an] Nhắc hạn xử lý ...")])],
+               ack_stops_reminder=True)
     assert list(out["key"]) == []
 
 
 def test_ack_then_newer_ordinary_comment_reminds_from_that_comment():
-    out = _run([_ticket(comments=[_c("rep", 48, "cảm ơn"), _c("an", 30, "lỗi vẫn còn")])])
+    out = _run([_ticket(comments=[_c("rep", 48, "cảm ơn"), _c("an", 30, "lỗi vẫn còn")])],
+               ack_stops_reminder=True)
     assert list(out["key"]) == ["TADS-1"]
     assert round(float(out.iloc[0]["last_comment_hours"]), 1) == 30.0
+
+
+def test_ack_newest_is_skipped_when_the_flag_is_absent_old_behaviour():
+    # Pre-#1980 (comment_staleness@1.1.0 / 1.2.0): the newest ack is skipped and staleness is
+    # measured from the newest NON-ack human comment (48h), so the ticket is still reminded.
+    comments = [_c("an", 48, "lỗi vẫn còn, nhờ kiểm tra"), _c("rep", 30, "Em đã rõ, cảm ơn anh")]
+    for kwargs in ({}, {"ack_stops_reminder": False}):
+        out = _run([_ticket(comments=comments)], **kwargs)
+        assert list(out["key"]) == ["TADS-1"]
+        assert round(float(out.iloc[0]["last_comment_hours"]), 1) == 48.0
+        assert out.iloc[0]["last_comment_author"] == "an"
+
+
+def test_ack_stops_reminder_must_be_a_boolean():
+    with pytest.raises(OperationError, match="ack_stops_reminder"):
+        _run([_ticket(comments=[_c("an", 48, "lỗi vẫn còn")])], ack_stops_reminder="true")
 
 
 def test_101_char_comment_with_ack_word_is_ordinary_and_reminds():

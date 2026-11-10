@@ -43,3 +43,35 @@ def test_jira_user_access_mock_answers_last_login_both_ways():
     tool = next(t for t in data["tools"] if t["name"] == "jira_get_user_access")
     assert tool["fixtures"]["default"]["last_login"]
     assert tool["fixture_overrides"]["90008"]["last_login"] == ""
+
+
+@pytest.mark.parametrize("version", ["1.1.0", "1.2.0", "1.3.0"])
+def test_comment_staleness_trial_ignores_the_live_test_ticket_env(monkeypatch, version):
+    """#1995: a CI cluster sets the summary prefixes (=> ``is_test_ticket_env()`` True), which
+    made ``comment_staleness`` read ``test_stale_hours`` (5 min) instead of the declared 24h and
+    refused pack ``library-table``. The trial pins the signal to prod semantics like its clock."""
+    import tools.mcp_mock as mock
+    from services.runtime.skills.contract_trial import trial
+
+    entry = next(e for _, e in _entries()
+                 if e["skill_id"] == "comment_staleness" and e["version"] == version)
+    monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+
+    trial(mock, entry)  # raises ContractTrialError when the live env leaks into the case
+
+
+def test_pinned_test_ticket_env_wins_and_resets(monkeypatch):
+    from services.api.config_run_limits import is_test_ticket_env, pinned_test_ticket_env
+
+    monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+    assert is_test_ticket_env() is True
+    with pinned_test_ticket_env(False):
+        assert is_test_ticket_env() is False
+    assert is_test_ticket_env() is True
+
+    monkeypatch.delenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES")
+    with pytest.raises(RuntimeError), pinned_test_ticket_env(True):
+        assert is_test_ticket_env() is True
+        raise RuntimeError("boom")
+    assert is_test_ticket_env() is False  # restored even when the block raised
+

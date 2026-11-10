@@ -183,6 +183,8 @@ def _run(spec: dict, case: dict, where: str) -> None:
 
     import pandas as pd
 
+    from services.api.config_run_limits import pinned_test_ticket_env
+
     from ..specs.interpreter import Interpreter
 
     extra: dict[str, Any] = {"run_id": "trial", "step_id": "trial", "trial": True,
@@ -195,8 +197,12 @@ def _run(spec: dict, case: dict, where: str) -> None:
         from ..run_param_check import PARAM_CLOCK_KEY
 
         extra["run_inputs"] = {PARAM_CLOCK_KEY: dict(case["clock"])}
-    result = asyncio.run(Interpreter().run_skill_spec(
-        spec, _frame_inputs(case.get("inputs") or {}), extra=extra))
+    # A contract case is the declared-params contract (prod semantics): freeze the
+    # "test ticket environment" signal like the clock, so the result is the same on every
+    # cluster (#1995 — comment_staleness read test_stale_hours where prefixes were set).
+    with pinned_test_ticket_env(False):
+        result = asyncio.run(Interpreter().run_skill_spec(
+            spec, _frame_inputs(case.get("inputs") or {}), extra=extra))
     for name, want in (case.get("expect") or {}).items():
         if name not in result.outputs:
             raise _error(where, f"no output {name!r} (got {sorted(result.outputs)})")
