@@ -3763,7 +3763,7 @@
                   "space_key": "${space_key || ''}",
                   "doc_group": "${doc_group || ''}",
                   "doc_audit": "${s04d_grant_user_access.audit_ref || ''}",
-                  "conf_done": "${s04c_confluence_add_user_to_group.result?}",
+                  "conf_done": "${s04c_confluence_add_user_to_group.ok?}",
                   "conf_group": "${group || ''}"
                 }
               ]
@@ -3949,7 +3949,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.20.5"
+      "version": "1.20.6"
     },
     {
       "data_classes": [
