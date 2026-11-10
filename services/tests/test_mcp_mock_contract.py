@@ -404,7 +404,8 @@ def test_every_fixture_meets_the_contract(mock_pkg, server_key):
 
 #: Candidate strings for a ``pattern``-constrained argument (test-local argument synthesis).
 _PATTERN_CANDIDATES = ("X-MOCK-1", "2026-10", "2026-10-01", "MOCK-1", "MOCK", "10001",
-                       "customfield_10001", "https://mock.example/x", "text/plain", "nv.mau")
+                       "customfield_10001", "https://mock.example/x", "text/plain", "nv.mau",
+                       'type=user and user="10001"')
 
 
 def _example(schema: dict):
@@ -598,7 +599,7 @@ AEGIS_ATLASSIAN = {
         "jira_list_groups": [], "jira_list_projects": []}),  # R-6 list tools, live 2026-10-28
     "confluence": ("X-Confluence-Token", {
         "confluence_search": ["cql"], "confluence_get_page": ["page_id"],
-        "confluence_get_user_groups": ["username"],
+        "confluence_get_user_groups": ["username"], "confluence_find_user": ["cql"],
         "confluence_list_groups": [], "confluence_list_spaces": []}),
     "jira-write": ("X-Jira-Token", {
         "jira_add_comment": ["issue_key", "comment_body"],
