@@ -37,7 +37,7 @@ from ..factory_metrics import record_run
 from .spawn import mint_spawned_run, open_spawned_run, pending_spawns, spawn_key
 from .targets import (SpawnRefused, application_error, assert_target_runnable,
                       check_declared_inputs, load_target)
-from .ticket_query import (build_poll_arguments, extract_items, next_watermark, parse_ts,
+from .ticket_query import (build_poll_arguments, next_watermark, parse_ts, split_items,
                            summary_prefix_matcher)
 
 logger = logging.getLogger("agentos.runtime.triggers.ticket_poll")
@@ -208,7 +208,12 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
     batch = [s.as_dispatch() for s in pending_spawns(
         store, tenant_id=tenant_id, origin=ORIGIN, source_ref=key)]
     output, identity = await _search(store, cursor, target)
-    items = extract_items(output)
+    items, no_key = split_items(output)
+    for bad in no_key:  # one bad ticket must not abort the poll (TD-2049): skip + count + audit
+        record_run(worker=target.worker_id, workflow=target.id, trigger=ORIGIN,
+                   outcome="skipped_no_key")
+        logger.warning("ticket trigger %s: ticket #%s has no %s — skipped", key,
+                       bad["position"], "/".join(bad["missing"]))
     # A TEST environment only starts runs for tickets opened for testing (#1752); the
     # skipped ones still move the watermark, so they are not re-read every poll.
     from services.api.config_tunables import get_ticket_poll_summary_prefixes
@@ -248,13 +253,14 @@ async def poll_once(store: Any, *, tenant_id: str, key: str, workspace: str) -> 
     # tools) advancing could skip the unreturned middle, so the watermark HOLDS and the
     # audit flags it (the ledger absorbs re-reads) — degrade-to-resolvable, never a loss.
     limit = cursor.get("_page_limit")
-    saturated = isinstance(limit, int) and limit > 0 and len(items) >= limit
+    saturated = isinstance(limit, int) and limit > 0 and len(items) + len(no_key) >= limit
     watermark = (cursor.get("watermark") if saturated and not cursor.get("_ordered")
                  else next_watermark(cursor.get("watermark"), items))
     _advance(store, cursor, watermark)  # only after EVERY ticket has its ledger row
     store.audit(
         event_type="trigger.ticket.polled", actor=target.owner_sub, tenant_id=tenant_id,
         payload={"trigger_key": key, "workflow_id": target.id, "seen": len(items),
+                 "skipped_no_key": len(no_key), "skipped_no_key_items": no_key,
                  "skipped_by_prefix": len(items) - len(kept),
                  "held_open_run": held,
                  "to_dispatch": len(batch), "watermark": watermark, "saturated": saturated,

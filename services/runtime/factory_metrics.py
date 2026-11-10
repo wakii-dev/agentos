@@ -23,7 +23,7 @@ from prometheus_client import Counter
 
 TRIGGERS: tuple[str, ...] = ("chat", "schedule", "ticket", "handoff", "manual")
 RUN_OUTCOMES: tuple[str, ...] = ("started", "refused", "succeeded", "failed",
-                                 "skipped_open_run")
+                                 "skipped_open_run", "skipped_no_key")
 DECISIONS: tuple[str, ...] = ("accepted", "edited", "rejected")
 OTHER = "other"
 _EPHEMERAL_PREFIX = "wf_eph_"
