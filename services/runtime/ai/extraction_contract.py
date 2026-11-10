@@ -161,7 +161,15 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
         value = data[name]
         ev = evidence[name]
         if not isinstance(ev, dict) or set(ev) != {"source_span"}:
-            raise _error(f"Evidence của trường {name!r} không hợp lệ.")
+            # #1993: the self-hosted tier answers a per-field evidence of the wrong shape
+            # at random (``null``, ``{}``, a bare quote, extra keys) — same ticket, same
+            # version, passing one poll and failing the next. That is "no proof for this
+            # field", not a broken envelope: keep only ``source_span`` (a bare string is
+            # the quote) and let the demotion below decide (#1717). The envelope check
+            # above still fails loud.
+            span = ev.get("source_span") if isinstance(ev, dict) else ev
+            ev = evidence[name] = {"source_span": span if isinstance(span, (str, dict)) else None}
+            EXTRACTION_SPAN_RECOVERED.labels("bad_evidence_shape").inc()
         span = ev["source_span"]
         if isinstance(span, str) and span.strip():
             # The self-hosted tier does not enforce the nested tool schema and answers
