@@ -8,7 +8,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/format";
-import { TextInput } from "@/components/ui";
+import { TextInput } from "./TextInput";
 import {
   WEEKDAY_SHORT, addMonths, clampIso, dayAriaLabel, formatDisplay, initialFocus, isOutOfRange,
   monthGrid, monthLabel, navigateKey, parseDisplay, todayIso,

@@ -1,7 +1,21 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { DatePicker } from "./ui";
+import { DatePicker, TextInput as TextInputFromUi } from "@/components/ui";
+import { TextInput as TextInputDirect } from "@/components/TextInput";
+
+describe("design-system: không import vòng ui ⇄ DatePicker", () => {
+  it("DatePicker.tsx không import từ @/components/ui", () => {
+    const src = readFileSync(join(process.cwd(), "src/components/DatePicker.tsx"), "utf8");
+    expect(src).not.toContain('from "@/components/ui"');
+  });
+
+  it("TextInput re-export từ ui là cùng một hàm", () => {
+    expect(TextInputFromUi).toBe(TextInputDirect);
+  });
+});
 
 function Harness(props: { initial?: string; min?: string; max?: string; onChange?: (v: string) => void }) {
   const [v, setV] = useState(props.initial ?? "");
