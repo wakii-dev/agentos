@@ -38,9 +38,12 @@ async def list_approvals(status: str | None = None, p: Principal = Depends(curre
     # their tenant's approvals (+ legacy NULL/'' rows); admin sees all. Tenant
     # comes ONLY from the verified identity (fail-closed via tenant_of).
     tenant = None if p.is_admin else tenant_of(p)
-    rows = _get_store().list_approvals(status=status, tenant_id=tenant)
+    store = _get_store()
+    rows = store.list_approvals(status=status, tenant_id=tenant)
+    from . import _approval_cross_tenant as xt  # cross-tenant-person-pat R-10
+    rows = xt.merge(rows, xt.assigned_elsewhere(store, p, status=status, home=tenant))
     from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
-    return with_editable_inputs(_get_store(), _only_assigned(rows, p))
+    return with_editable_inputs(store, _only_assigned(rows, p))
 
 
 def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
@@ -213,8 +216,12 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
     from .routes_runs_views import _assert_run_tenant
     from .routes_runs import _get_store as _runs_get_store
     via = ""
+    from ._approval_cross_tenant import decides_elsewhere
     if appr.get("run_id"):  # always set by create_approval; legacy run-less rows
-        _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
+        # cross-tenant-person-pat R-10: a row assigned BY NAME to a person who works in
+        # the run's tenant skips only this tenant check; the gates below still run.
+        if not decides_elsewhere(store, appr, p, home=tenant_of(p)):
+            _assert_run_tenant(_runs_get_store(), appr["run_id"], p)  # cannot be isolated
         # O-4 BEFORE the self-decision rule: "you are not the assigned approver" is
         # the coarser, identity-level answer; both are 403 and both are fail-closed.
         via = _assert_assigned_approver(_runs_get_store(), appr["run_id"], p, approval_id,
