@@ -30,6 +30,32 @@ describe("TeachDeviceEffectField — gợi ý loại thao tác", () => {
     expect(screen.queryByTestId("device-effect-proposal")).toBeNull();
   });
 
+  it("chưa phân loại, không có gợi ý ⇒ nút Xác nhận là Ghi; bấm mới gọi onChange('write')", async () => {
+    const onChange = vi.fn();
+    render(<TeachDeviceEffectField idBase="t" recording={REC} saving={false} error={null} onChange={onChange} />);
+    const btn = screen.getByRole("button", { name: "Xác nhận là Ghi" });
+    expect(onChange).not.toHaveBeenCalled();
+    await userEvent.click(btn);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("write");
+  });
+
+  it("chưa phân loại + gợi ý Chỉ đọc ⇒ có cả Dùng gợi ý và Xác nhận là Ghi", () => {
+    render(<TeachDeviceEffectField idBase="t" recording={REC} proposed="read" saving={false} error={null} onChange={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Dùng gợi ý" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Xác nhận là Ghi" })).toBeTruthy();
+  });
+
+  it("chưa phân loại + gợi ý Ghi ⇒ không có Xác nhận là Ghi", () => {
+    render(<TeachDeviceEffectField idBase="t" recording={REC} proposed="write" saving={false} error={null} onChange={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Xác nhận là Ghi" })).toBeNull();
+  });
+
+  it.each(["write", "read"] as const)("đã phân loại %s ⇒ không có Xác nhận là Ghi", (effect) => {
+    render(<TeachDeviceEffectField idBase="t" recording={{ ...REC, effect }} saving={false} error={null} onChange={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Xác nhận là Ghi" })).toBeNull();
+  });
+
   it("đề xuất đọc từ config_draft.proposed_effect của thẻ bước máy", () => {
     const [step] = deviceSteps({
       session_id: "s",

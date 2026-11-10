@@ -61,6 +61,7 @@
   "teach.describe-columns-table.placeholder": "Describe how this column is calculated…",
   "teach.describe-columns-table.remove-source": "Remove source {file} {col}",
   "teach.describe-columns-table.title": "🧩 How each result column is calculated",
+  "teach.device-effect-field.confirm-write": "Confirm as Write",
   "teach.device-effect-field.effect-read": "Read only",
   "teach.device-effect-field.effect-write": "Write",
   "teach.device-effect-field.legend": "Action type",
