@@ -75,6 +75,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-10</td><td><b>v3 — cột AA (HLDenThang) theo mốc ngày 15 của Z</b> (HR qua B, issue #1981, cùng luật với 12a R-24). Ngày của Z (= <code>maternityLeaveDate</code>) từ 1 đến 14 ⇒ AA = tháng của Z; từ 15 đến cuối tháng ⇒ AA = tháng sau. Thay câu "nghỉ 31/12 ⇒ AA = 12/2026 (không sang năm sau)" của R-2: B chốt 2026-11-10 là sang 01 năm sau. Z, AD, AG không đổi. Thêm R-9, T-8; sửa R-2 và dòng AA ở bảng "Khác với HR-12a". Workflow 12b 1.1.0 → 1.2.0. <span class="gate">CHỜ <code>approve spec hr-12b-bhxh-decrease-maternity</code> (v3)</span></td></tr>
       <tr><td>2026-11-02</td><td><b>B duyệt</b> (<code>approve spec hr-12b-bhxh-decrease-maternity</code>), OQ-1 và OQ-2 theo mặc định. B thêm cùng lượt: ô Từ ngày / Đến ngày của form chạy dùng ô chọn ngày (R-8, T-7), áp cho cả HR-12a và HR-12b. Issue #1753.</td></tr>
       <tr><td>2026-11-02</td><td>Bản nháp đầu. B: "Giảm BHXH như 12a nhưng có 2 điểm khác: ngày nghỉ thai sản không +1 như lastDay; cột AG = 2". Nguồn: tool aegis mới <code>lc-inside-hr.getMaternityLeaveEmployees</code>. <span class="gate">CHỜ <code>approve spec hr-12b-bhxh-decrease-maternity</code></span></td></tr>
     </table>
@@ -106,8 +107,8 @@
       <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
       <tr><td>R-1</td><td><b>Nguồn dữ liệu.</b> Bước đầu gọi aegis <code>lc-inside-hr.getMaternityLeaveEmployees(fromDate, toDate)</code>: L0, chỉ đọc, token của người chạy, cùng server với 12a. Mock fixture giả có cùng hợp đồng 18 trường (<code>maternityLeaveDate</code>; có cả <code>""</code> và <code>null</code>).</td>
           <td>Tool có trong <code>allow_tools</code> của pack, fixture <code>lc-inside-hr.json</code>, skill thư viện mới. Tài liệu MCP sinh lại, test doc và test catalog aegis xanh.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-2</td><td><b>Điểm khác 1 — ngày không +1.</b> Z (Kết thúc đóng) = <code>maternityLeaveDate</code>, giữ nguyên ngày. AA = tháng của Z. AD (Ngày ký QĐ) = Z. Đầu vào vẫn là hai ô ngày <code>from_date</code> / <code>to_date</code>, lọc theo ngày nghỉ thai sản. Mặc định kỳ tháng N là 01/N đến ngày cuối tháng N.</td>
-          <td>Golden có ca biên: nghỉ 31/10 ⇒ Z = 31/10/2026, AA = 10/2026; nghỉ 01/11 ⇒ Z = 01/11/2026, AA = 11/2026; nghỉ 31/12 ⇒ AA = 12/2026 (không sang năm sau).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Điểm khác 1 — ngày không +1.</b> Z (Kết thúc đóng) = <code>maternityLeaveDate</code>, giữ nguyên ngày. AA theo R-9 (v3; trước v3 là tháng của Z). AD (Ngày ký QĐ) = Z. Đầu vào vẫn là hai ô ngày <code>from_date</code> / <code>to_date</code>, lọc theo ngày nghỉ thai sản. Mặc định kỳ tháng N là 01/N đến ngày cuối tháng N.</td>
+          <td>Golden có ca biên: nghỉ 31/10 ⇒ Z = 31/10/2026 (không +1), AA = 11/2026 (R-9); nghỉ 01/11 ⇒ Z = 01/11/2026, AA = 11/2026; nghỉ 31/12 ⇒ Z = 31/12/2026, AA = 01/2027 (R-9, v3).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-3</td><td><b>Điểm khác 2 — AG = 2.</b> Cột AG (Lý do, CT21) cố định <code>2</code>.</td>
           <td>Golden: mọi dòng có AG = 2.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-4</td><td><b>Còn lại giống HR-12a v2.3.</b> Gồm file quy đổi 3 sheet (vùng và Mã vùng theo <code>wardCode</code>, chức danh theo mã, chuẩn hoá tỉnh rồi phường), bảng tỷ lệ đóng (32 ⇒ GH, 0,5 ⇒ GL, khác ⇒ trống + lý do), các luật kiểm dòng và lý do ở AJ, điền mẫu D02-LT bằng marker, HR duyệt. Câu lỗi ngày đổi thành "Không đọc được ngày nghỉ thai sản (maternityLeaveDate)".</td>
@@ -120,6 +121,8 @@
           <td><code>GET /workflows/wf_hr_bhxh_decrease_maternity.&lt;tenant&gt;/stored-templates</code> có <code>bhxh_template</code> và <code>bhxh_mapping</code>.</td><td><span class="pill p2">Should</span></td></tr>
       <tr><td>R-8</td><td><b>Ô chọn ngày.</b> <code>from_date</code> / <code>to_date</code> của HR-12a và HR-12b khai <code>"type": "date"</code>, nên form chạy (<code>TypedRunField</code>) vẽ ô chọn ngày <code>DatePicker</code> có sẵn (hiện dd/MM/yyyy, gửi ISO <code>yyyy-MM-dd</code>). Không có code giao diện mới. Nhãn bỏ chữ "YYYY-MM-DD". Workflow 12a lên 2.3.1 (định nghĩa đã phát hành không được sửa).</td>
           <td>Test pack: cả 2 workflow có <code>type: date</code>; giá trị gửi đi vẫn là <code>YYYY-MM-DD</code> nên bước s01 và golden không đổi. Trên CI: form chạy hiện ô lịch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>AA (HLDenThang) theo mốc ngày 15 của Z (v3, HR 2026-11-10).</b> Cùng luật với 12a R-24: ngày của Z 1–14 ⇒ AA = tháng/năm của Z; 15 đến cuối tháng ⇒ tháng sau, tháng 12 sang 01 năm sau. <code>maternityLeaveDate</code> trống hoặc không đọc được ⇒ AA trống (lý do <code>ngay_nghi_khong_doc_duoc</code> giữ nguyên).</td>
+          <td>Golden ca biên: nghỉ 14/10 ⇒ AA 10/2026; nghỉ 15/10 ⇒ AA 11/2026; nghỉ 31/10 ⇒ AA 11/2026; nghỉ 31/12 ⇒ AA 01/2027; ngày trống ⇒ AA trống, dòng vẫn có. Test so bước chung với 12a vẫn xanh (s05 khác 12a đúng ở cột ngày nguồn).</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -148,7 +151,7 @@
       <tr><td>s01 tool</td><td><code>getResignedEmployees</code></td><td><code>getMaternityLeaveEmployees</code></td><td>R-1</td></tr>
       <tr><td>Cột ngày nguồn</td><td><code>lastDay</code></td><td><code>maternityLeaveDate</code></td><td>DTO aegis</td></tr>
       <tr><td>Z <code>ket_thuc_dong</code></td><td><code>dt_add_days(lastDay, 1)</code></td><td><code>dt_text(maternityLeaveDate, 'dd/MM/yyyy')</code></td><td>R-2 (B)</td></tr>
-      <tr><td>AA <code>den_thang</code></td><td>tháng của lastDay + 1</td><td><code>dt_text(maternityLeaveDate, 'MM/yyyy')</code></td><td>R-2</td></tr>
+      <tr><td>AA <code>den_thang</code></td><td>mốc ngày 15 của Z = lastDay + 1 (12a R-24)</td><td>cùng biểu thức, đọc từ <code>maternityLeaveDate</code> (Z không +1)</td><td>R-9 (v3)</td></tr>
       <tr><td>AG <code>ly_do</code></td><td><code>1</code></td><td><code>2</code></td><td>R-3 (B)</td></tr>
       <tr><td>Lý do lỗi ngày</td><td>"…ngày làm việc cuối (lastDay)"</td><td>"…ngày nghỉ thai sản (maternityLeaveDate)"</td><td>R-4</td></tr>
       <tr><td>Nhãn ô ngày</td><td>"ngày làm việc cuối"</td><td>"ngày nghỉ thai sản", gợi ý kỳ 01/N → cuối tháng N</td><td>R-2</td></tr>
@@ -207,6 +210,7 @@
       <tr><td>T-5</td><td>Hướng dẫn VN/EN, sửa phạm vi spec 12a, review G8, scan G9, MR vào <code>ci</code></td><td>T-4</td><td>review 0 P0–P1, scan sạch</td><td>🔄</td></tr>
       <tr><td>T-7</td><td>R-8: đổi kiểu 2 ô ngày của 12a (2.3.1) và 12b sang <code>date</code></td><td>T-3</td><td>test pack 12a + 12b xanh</td><td>✅</td></tr>
       <tr><td>T-6</td><td>CI: build api + worker; kiểm aegis CI có tool mới; refresh danh mục MCP (thao tác quản trị, hỏi trước); lưu mẫu + file quy đổi cho 12b ở long_chau; chạy thật một kỳ</td><td>T-5 merge</td><td>run <code>succeeded</code>, file D02-LT có Z không +1 và AG = 2</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>v3 (R-9, #1981): đổi biểu thức <code>den_thang</code> ở s05 của fragment 12b, workflow 1.2.0; sinh lại pack; golden <code>wf_hr_12b{,_broken}.jsonl</code> sửa AA + thêm ca biên ngày 14 / 15 / 31/12; test pack ghim version + ca biên. Làm cùng nhánh với 12a T-23.</td><td>—</td><td>Golden 12b strict 1.0, broken exit 1; test pack 12a + 12b trên EKS không có test đỏ mới so với <code>origin/ci</code></td><td>🔄 code + golden + test xong; pytest EKS chưa chạy (B bỏ qua 2026-11-10)</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>

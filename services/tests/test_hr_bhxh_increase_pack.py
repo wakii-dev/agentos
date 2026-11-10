@@ -8,7 +8,8 @@ Pinned (red when the property breaks):
   * R-1: s01 reads aegis ``lc-inside-hr.getFirstContractEmployees(fromDate, toDate)`` (read,
     L0) and the library definition passes its contract trial on the mock;
   * R-2 / R-3: X = AD = ``contractSignDate`` (dd/MM/yyyy, real Excel dates in the file), Y its
-    month; AB TL ⇔ ``dualInsuranceFlag`` true (null ⇒ TM + reason); AE / AF follow AB;
+    month; AB TL ⇔ ``dualInsuranceFlag`` true, else ON (v8 #1981; null ⇒ ON + reason); AE / AF
+    follow AB (ON as TM: 32 / 1);
   * OQ-9: no sổ BHXH ⇒ no reason (12d: a reason — set in its own s05x);
   * R-4 / R-6: the 28 template markers are exactly the filled fields; AC and AG are always
     empty (#1842, B 2026-11-05: s05x makes them null, s08 numbers nothing);
@@ -103,7 +104,7 @@ def test_the_workflow_is_hr_12c_of_the_bhxh_worker_long_chau_only_chat_only():
 
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
-    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.0.1", "published", WF)
+    assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == ("1.1.0", "published", WF)
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
     assert wf["source_ref"] == "docs/specs/hr-12c-bhxh-increase-new-contract.html"
@@ -321,7 +322,8 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
 
 def test_x_and_ad_are_the_contract_date_and_the_variant_follows_the_dual_flag(tmp_path):
     """R-2 / R-3: X = AD = the first-contract date (no +1), Y its month (31/12 stays in
-    12/2026); TL only when dualInsuranceFlag is true; a null flag is TM plus a warn note."""
+    12/2026); TL only when dualInsuranceFlag is true, else ON (v8); a null flag is ON plus a
+    warn note."""
     _golden(tmp_path)
     records = _records(tmp_path)
     months = {MONTH: "10/2026", "hbi_first_of_month_is_that_month": "11/2026",
@@ -334,13 +336,15 @@ def test_x_and_ad_are_the_contract_date_and_the_variant_follows_the_dual_flag(tm
             if row["ngay_ky_qd"]:
                 assert row["hieu_luc_tu_thang"] == month == row["ngay_ky_qd"][3:]
             assert (row["phuong_an"], row["ty_le"], row["doi_tuong"]) in (
-                ("TM", 32, 1), ("TL", 0.5, 6))
+                ("ON", 32, 1), ("TL", 0.5, 6))
     rows = {r["ma_nv"]: r for r in records[MONTH]["run"]["outputs"]["s07_select"]
             ["rows_templated"]["records"]}
     assert rows["NV-MOCK-0411"]["hieu_luc_tu_ngay"] == "01/10/2026"  # not 02/10
     assert rows["NV-MOCK-0412"]["phuong_an"] == "TL"  # dualInsuranceFlag true
-    assert rows["NV-MOCK-0414"]["phuong_an"] == "TM"  # null flag ⇒ TM + note
-    assert rows["NV-MOCK-0414"]["ghi_chu"].startswith("Chưa có cờ đóng BHXH 2 nơi")
+    assert rows["NV-MOCK-0414"]["phuong_an"] == "ON"  # null flag ⇒ ON + note (v8)
+    assert "Chưa có cờ đóng BHXH 2 nơi, tạm để ON" in rows["NV-MOCK-0414"]["ghi_chu"].split("; ")
+    assert "TM" not in {r["phuong_an"] for c in months
+                        for r in records[c]["run"]["outputs"]["s07_select"]["rows_templated"]["records"]}
     assert rows["NV-MOCK-0420"]["ghi_chu"] == (
         "Không đọc được ngày hiệu lực (cột X); Không đọc được ngày hiệu lực")
 
@@ -411,7 +415,7 @@ def test_the_filled_sheet_leaves_ac_ag_empty_and_keeps_every_flagged_row(tmp_pat
     first = at["NV-MOCK-0411"]
     assert (ws[f"X{first}"].value, ws[f"AD{first}"].value) == (datetime(2026, 10, 1),) * 2
     assert (ws[f"Y{first}"].value, ws[f"AB{first}"].value, ws[f"AC{first}"].value) == (
-        "10/2026", "TM", None)
+        "10/2026", "ON", None)
     assert (ws[f"AK{first}"].value, ws[f"AM{first}"].value, ws[f"AN{first}"].value) == (
         "99", "VN", "01")
     assert ws[f"L{first}"].value == "Số 11 Đường Mock, Phường Hòa Bình, Thành phố Cần Thơ"

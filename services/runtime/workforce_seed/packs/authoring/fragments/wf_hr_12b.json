@@ -14,7 +14,7 @@
   ],
   "workflow": {
     "id": "wf_hr_12b",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-12b - Giảm BHXH do nghỉ thai sản",
@@ -331,7 +331,7 @@
               },
               {
                 "as": "den_thang",
-                "expr": "dt_text(maternityLeaveDate, 'MM/yyyy')"
+                "expr": "dt_text(dt_add_days(maternityLeaveDate, (32 - dt_day(maternityLeaveDate)) if dt_day(maternityLeaveDate) >= 15 else 0), 'MM/yyyy') if not_null(maternityLeaveDate) else ''"
               },
               {
                 "as": "ngay_ky_qd",

@@ -9,7 +9,7 @@
   ],
   "workflow": {
     "id": "wf_hr_12d",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "status": "published",
     "domain": "hr",
     "name": "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại",
@@ -360,11 +360,11 @@
               },
               {
                 "as": "ty_le",
-                "expr": "32 if phuong_an == 'TM' else (0.5 if phuong_an == 'TL' else null)"
+                "expr": "32 if (phuong_an == 'TM' or phuong_an == 'ON') else (0.5 if phuong_an == 'TL' else null)"
               },
               {
                 "as": "doi_tuong",
-                "expr": "1 if phuong_an == 'TM' else (6 if phuong_an == 'TL' else null)"
+                "expr": "1 if (phuong_an == 'TM' or phuong_an == 'ON') else (6 if phuong_an == 'TL' else null)"
               },
               {
                 "as": "chuc_danh",
@@ -510,9 +510,31 @@
                     "column": "dualInsuranceFlag",
                     "op": "==",
                     "value": ""
+                  },
+                  {
+                    "column": "phuong_an",
+                    "op": "==",
+                    "value": "TM"
                   }
                 ],
                 "reason": "Chưa có cờ đóng BHXH 2 nơi, tạm để TM",
+                "severity": "warn"
+              },
+              {
+                "id": "co_2_noi_trong_on",
+                "conditions": [
+                  {
+                    "column": "dualInsuranceFlag",
+                    "op": "==",
+                    "value": ""
+                  },
+                  {
+                    "column": "phuong_an",
+                    "op": "==",
+                    "value": "ON"
+                  }
+                ],
+                "reason": "Chưa có cờ đóng BHXH 2 nơi, tạm để ON",
                 "severity": "warn"
               },
               {

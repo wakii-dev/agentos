@@ -857,7 +857,7 @@
                 },
                 {
                   "as": "den_thang",
-                  "expr": "dt_text(dt_add_days(lastDay, 1), 'MM/yyyy')"
+                  "expr": "dt_text(dt_add_days(lastDay, 1 + ((32 - dt_day(dt_add_days(lastDay, 1))) if dt_day(dt_add_days(lastDay, 1)) >= 15 else 0)), 'MM/yyyy') if not_null(lastDay) else ''"
                 },
                 {
                   "as": "ngay_ky_qd",
@@ -1178,7 +1178,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.4.0"
+      "version": "2.5.0"
     },
     {
       "data_classes": [
@@ -1460,7 +1460,7 @@
                 },
                 {
                   "as": "den_thang",
-                  "expr": "dt_text(maternityLeaveDate, 'MM/yyyy')"
+                  "expr": "dt_text(dt_add_days(maternityLeaveDate, (32 - dt_day(maternityLeaveDate)) if dt_day(maternityLeaveDate) >= 15 else 0), 'MM/yyyy') if not_null(maternityLeaveDate) else ''"
                 },
                 {
                   "as": "ngay_ky_qd",
@@ -1781,7 +1781,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [
@@ -2037,7 +2037,7 @@
                 },
                 {
                   "as": "phuong_an",
-                  "expr": "'TL' if dualInsuranceFlag == true else 'TM'"
+                  "expr": "'TL' if dualInsuranceFlag == true else 'ON'"
                 },
                 {
                   "as": "ngay_ky_qd",
@@ -2096,11 +2096,11 @@
                 },
                 {
                   "as": "ty_le",
-                  "expr": "32 if phuong_an == 'TM' else (0.5 if phuong_an == 'TL' else null)"
+                  "expr": "32 if (phuong_an == 'TM' or phuong_an == 'ON') else (0.5 if phuong_an == 'TL' else null)"
                 },
                 {
                   "as": "doi_tuong",
-                  "expr": "1 if phuong_an == 'TM' else (6 if phuong_an == 'TL' else null)"
+                  "expr": "1 if (phuong_an == 'TM' or phuong_an == 'ON') else (6 if phuong_an == 'TL' else null)"
                 },
                 {
                   "as": "chuc_danh",
@@ -2244,10 +2244,32 @@
                       "column": "dualInsuranceFlag",
                       "op": "==",
                       "value": ""
+                    },
+                    {
+                      "column": "phuong_an",
+                      "op": "==",
+                      "value": "TM"
                     }
                   ],
                   "id": "co_2_noi_trong",
                   "reason": "Chưa có cờ đóng BHXH 2 nơi, tạm để TM",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "dualInsuranceFlag",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "phuong_an",
+                      "op": "==",
+                      "value": "ON"
+                    }
+                  ],
+                  "id": "co_2_noi_trong_on",
+                  "reason": "Chưa có cờ đóng BHXH 2 nơi, tạm để ON",
                   "severity": "warn"
                 },
                 {
@@ -2557,7 +2579,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.1.0"
     },
     {
       "data_classes": [
@@ -2873,11 +2895,11 @@
                 },
                 {
                   "as": "ty_le",
-                  "expr": "32 if phuong_an == 'TM' else (0.5 if phuong_an == 'TL' else null)"
+                  "expr": "32 if (phuong_an == 'TM' or phuong_an == 'ON') else (0.5 if phuong_an == 'TL' else null)"
                 },
                 {
                   "as": "doi_tuong",
-                  "expr": "1 if phuong_an == 'TM' else (6 if phuong_an == 'TL' else null)"
+                  "expr": "1 if (phuong_an == 'TM' or phuong_an == 'ON') else (6 if phuong_an == 'TL' else null)"
                 },
                 {
                   "as": "chuc_danh",
@@ -3021,10 +3043,32 @@
                       "column": "dualInsuranceFlag",
                       "op": "==",
                       "value": ""
+                    },
+                    {
+                      "column": "phuong_an",
+                      "op": "==",
+                      "value": "TM"
                     }
                   ],
                   "id": "co_2_noi_trong",
                   "reason": "Chưa có cờ đóng BHXH 2 nơi, tạm để TM",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "dualInsuranceFlag",
+                      "op": "==",
+                      "value": ""
+                    },
+                    {
+                      "column": "phuong_an",
+                      "op": "==",
+                      "value": "ON"
+                    }
+                  ],
+                  "id": "co_2_noi_trong_on",
+                  "reason": "Chưa có cờ đóng BHXH 2 nơi, tạm để ON",
                   "severity": "warn"
                 },
                 {
@@ -3335,7 +3379,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     },
     {
       "data_classes": [

@@ -14,7 +14,7 @@
   ],
   "workflow": {
     "id": "wf_hr_12a",
-    "version": "2.4.0",
+    "version": "2.5.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-12a - Giảm BHXH do nghỉ việc",
@@ -330,7 +330,7 @@
               },
               {
                 "as": "den_thang",
-                "expr": "dt_text(dt_add_days(lastDay, 1), 'MM/yyyy')"
+                "expr": "dt_text(dt_add_days(lastDay, 1 + ((32 - dt_day(dt_add_days(lastDay, 1))) if dt_day(dt_add_days(lastDay, 1)) >= 15 else 0)), 'MM/yyyy') if not_null(lastDay) else ''"
               },
               {
                 "as": "ngay_ky_qd",
