@@ -42,6 +42,9 @@ env:
   AGENTOS_RERANK_BASE_URL: null
   AGENTOS_RERANK_MODEL: null
   AGENTOS_RERANK_TIMEOUT_S: null
+  # Since 2026-11-11 this env IS dev-ci (FCI CI cluster migrated here, FCI closed): it polls
+  # the REAL Jira, so only test tickets are picked up — same filter the FCI env.ci carried.
+  AGENTOS_TICKET_POLL_SUMMARY_PREFIXES: "AI TEST,TEST AI"
 networkPolicy:
   # values-local.yaml's list minus the Docker Desktop host blocks (kind-only); H100 kept.
   extraEgress:
