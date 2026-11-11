@@ -34,13 +34,13 @@ bash infra/helm/bootstrap/install-all.sh --target eks     # idempotent: infra + 
 KUBECONFIG=~/.kube/agentos-eks-dev.yaml kubectl --context eks-agentos-dev get pods -n agentos
 ```
 
-Reach it through an ingress port-forward until the public route is mapped (Cloudflare):
-
-Truy cập qua port-forward ingress cho tới khi DevOps map tên miền (Cloudflare):
+Public host: **https://ci-agentos.frt.vn** — the single dev-ci env since 2026-11-11 (the FCI
+CI cluster was migrated onto this EKS env and its host moved with it; `dev-agentos.frt.vn` is
+retired — GitLab #1996). Route: Cloudflare → ALB `istio-system/external-alb-ingress` → Istio
+gateway → ingress-nginx.
 
 ```bash
-kubectl --context eks-agentos-dev port-forward -n ingress-nginx svc/ingress-nginx-controller 18443:443 &
-curl -sk --connect-to dev-agentos.frt.vn:443:127.0.0.1:18443 https://dev-agentos.frt.vn/api/healthz
+curl -s https://ci-agentos.frt.vn/api/healthz
 ```
 
 > `/api/metrics` and `/bff/metrics` return **403 at the ingress** by design — metrics
