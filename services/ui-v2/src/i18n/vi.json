@@ -21055,6 +21055,34 @@
     "defaultMessage": "Chưa xác định được tài khoản thực hiện",
     "description": "Quyền dùng để ghi"
   },
+  "work.approvals.ticket-view.empty": {
+    "defaultMessage": "chưa có",
+    "description": "Giá trị ticket chưa có"
+  },
+  "work.approvals.ticket-view.heading": {
+    "defaultMessage": "Thông tin ticket",
+    "description": "Tiêu đề khối thông tin ticket trên phiếu duyệt"
+  },
+  "work.approvals.ticket-view.key": {
+    "defaultMessage": "Mã ticket",
+    "description": "Nhãn mã ticket Jira"
+  },
+  "work.approvals.ticket-view.priority": {
+    "defaultMessage": "Mức ưu tiên",
+    "description": "Nhãn mức ưu tiên ticket"
+  },
+  "work.approvals.ticket-view.reporter": {
+    "defaultMessage": "Người tạo",
+    "description": "Nhãn người tạo ticket"
+  },
+  "work.approvals.ticket-view.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn trạng thái ticket"
+  },
+  "work.approvals.ticket-view.title": {
+    "defaultMessage": "Tiêu đề",
+    "description": "Nhãn tiêu đề ticket"
+  },
   "work.artifact-preview.close": {
     "defaultMessage": "Đóng",
     "description": "Nút đóng hộp thoại xem trước"

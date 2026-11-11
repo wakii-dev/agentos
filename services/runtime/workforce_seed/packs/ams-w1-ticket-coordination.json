@@ -4275,7 +4275,14 @@
             "payload": {
               "title": "${s00_run_inputs.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)"
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
+              "ticket_view": {
+                "issue_key": "${issue_key}",
+                "title": "${s02a_jira_get_issue.summary}",
+                "priority": "${s02a_jira_get_issue.priority}",
+                "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
+                "status": "${s02a_jira_get_issue.status}"
+              }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5",
             "title": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
@@ -4504,7 +4511,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.2"
+      "version": "1.12.3"
     },
     {
       "data_classes": [
