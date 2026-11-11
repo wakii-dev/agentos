@@ -35,15 +35,28 @@ env:
   # LLM tiers: inherited from values-local.yaml (the company H100, same as kind) — DevOps
   # opened VPC -> H100 on 2026-10-30 (spec dev-env-eks OQ-2; probed from an EKS pod:
   # /v1/models lists gemma-4-26b, gemma-4-e4b, bge-m3, bge-reranker-v2-m3).
-  # Rerank stays OFF here: kind points at a reranker on the dev machine, which does not
-  # exist on EKS; the H100 reranker needs the TEI adapter that sends `model`
-  # (kb-learning-loop) — switch it on once that is on ci (TD-2313).
-  AGENTOS_RERANK_BACKEND: null
-  AGENTOS_RERANK_BASE_URL: null
-  AGENTOS_RERANK_MODEL: null
-  AGENTOS_RERANK_TIMEOUT_S: null
-  # Since 2026-11-11 this env IS dev-ci (FCI CI cluster migrated here, FCI closed): it polls
-  # the REAL Jira, so only test tickets are picked up — same filter the FCI env.ci carried.
+  # ── Since 2026-11-11 this env IS dev-ci: the FCI CI cluster was migrated here and closed
+  # (GitLab #1996). The integrations FCI ran are wired here, each probed from an EKS pod.
+  # Rerank: the H100 bge-reranker-v2-m3 via the TEI adapter (sends `model`; the vllm adapter
+  # gets 422). Base URL = server root, the adapter appends /rerank (TD-2313).
+  AGENTOS_RERANK_BACKEND: "tei"
+  AGENTOS_RERANK_BASE_URL: "http://10.206.137.95:8090"
+  AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
+  AGENTOS_RERANK_TIMEOUT_S: "2.0"
+  # Real FPT Chat (values-local.yaml points at the kind stub). Bot token: chart Secret.
+  AGENTOS_FPTCHAT_ENABLED: "true"
+  AGENTOS_FPTCHAT_BASE_URL: "https://api-chat.fpt.com/bot-external-api/ext-bot"
+  # The api chart carries these in values.yaml; the worker chart does not (FCI set both).
+  AGENTOS_FPTCHAT_ESCALATION_GROUP: "6905f2d34b47b091a38b5b6b"
+  AGENTOS_FPTCHAT_ESCALATION_EMAIL: "khoipd@fpt.com"
+  AGENTOS_FPTCHAT_RATE_LIMIT_RPM: "150"
+  AGENTOS_FPTCHAT_TIMEOUT_S: "10"
+  AGENTOS_FPTCHAT_MAX_RETRIES: "3"
+  # Company Log Center (same index family FCI wrote). AGENTOS_LOG_CENTER_AUTH: chart Secret.
+  AGENTOS_LOG_CENTER_ENABLED: "true"
+  AGENTOS_LOG_CENTER_URL: "https://log-ingest.ict.frt.vn"
+  AGENTOS_LOG_CENTER_INDEX: "logs-ci-agentos-worker-{yyyy.MM.dd}"
+  # It polls the REAL Jira, so only test tickets are picked up — same filter FCI carried.
   AGENTOS_TICKET_POLL_SUMMARY_PREFIXES: "AI TEST,TEST AI"
 networkPolicy:
   # values-local.yaml's list minus the Docker Desktop host blocks (kind-only); H100 kept.
