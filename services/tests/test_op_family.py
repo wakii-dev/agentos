@@ -29,7 +29,9 @@ def test_op_family_matches_inverse_of_canonical_map():
 def test_op_family_lookup():
     assert at.op_family("transform") == frozenset(
         {"merge", "aggregate", "transform", "derive_column", "pivot", "unpivot",
-         "interval_continuity", "comment_staleness", "path_template_lookup"})  # S2b date-interval + WF-W1-03 stale-comment + T-2b path template
+         "interval_continuity", "comment_staleness", "actor_readiness", "path_template_lookup",
+         "plan_time_slices"})  # S2b date-interval + WF-W1-03 stale-comment + actor PAT readiness
+    # + T-2b path template + ams-log-trace-multi-chain T-9 time slices
     assert at.op_family("reconcile") == frozenset({"reconcile"})
     # a non-op skill_type (human gate) has an EMPTY family.
     assert at.op_family("approval") == frozenset()

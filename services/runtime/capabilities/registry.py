@@ -100,15 +100,15 @@ def typed_inputs(inputs: Any) -> list[dict[str, Any]]:
 
 
 def mcp_tool_refs(spec: Any) -> list[tuple[str, str]]:
-    """``(server, tool)`` pairs an op-chain calls (``ai.mcp_step.is_mcp_op``)."""
+    """``(server, tool)`` pairs an op-chain calls (``ai.mcp_step.is_mcp_op``); an op that
+    chooses them at run time lists every pair of its ``allowed_targets``."""
     from ..ai.mcp_step import is_mcp_op
+    from ..tools.mcp_targets import call_targets
 
     refs = []
     for op in (spec or {}).get("operations") or []:
         if is_mcp_op(op):
-            params = op.get("params") or {}
-            if params.get("server") and params.get("tool"):
-                refs.append((str(params["server"]), str(params["tool"])))
+            refs += [(s, t) for s, t in call_targets(op.get("params") or {}) if s and t]
     return sorted(set(refs))
 
 

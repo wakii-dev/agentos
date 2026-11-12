@@ -8,7 +8,9 @@
 #   mcp-mock-<aegis>  aegis-wired servers at /mcp/<server_key>, one pod each:
 #                     lc-leave, lc-leave-request, lc-inside-hr, ict-order-read,
 #                     lc-rsa-order-read, lc-rsa-order-customer-read, lc-voucher-read,
-#                     lc-loyalty-point-read, ict-log-read, ict-payment-read,
+#                     lc-loyalty-point-read, ict-log-read, ict-log-errors,
+#                     lc-log-read, lc-log-errors, vac-log-read, vac-log-errors,
+#                     ict-payment-read,
 #                     dsms-master-data, dsms-shop-read, dsms-shop-write.
 #                     lc-hr-profile is co-hosted by the lc-inside-hr pod
 #                     (`--server lc-inside-hr,lc-hr-profile`) behind its own Service.
@@ -806,6 +808,316 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: ict-log-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-ict-log-errors
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-log-errors, role: mock-only }
+spec:
+  # Its own pod: wire path /mcp/ict-log-errors, the aegis URL shape (spec ams-log-trace-multi-chain
+  # AD-1 / AD-9 T-4: one Log Center API per chain, two servers <c>-log-read / <c>-log-errors;
+  # AgentOS mock first, aegis after). Synthetic lines only — no Elasticsearch behind it.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: ict-log-errors }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: ict-log-errors, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "ict-log-errors", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-ict-log-errors
+  namespace: agentos
+  labels: { app: mcp-mock, server: ict-log-errors, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: ict-log-errors }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-lc-log-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-log-read, role: mock-only }
+spec:
+  # Its own pod: wire path /mcp/lc-log-read, the aegis URL shape (spec ams-log-trace-multi-chain
+  # AD-1 / AD-9 T-4: one Log Center API per chain, two servers <c>-log-read / <c>-log-errors;
+  # AgentOS mock first, aegis after). Synthetic lines only — no Elasticsearch behind it.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: lc-log-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-log-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "lc-log-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-log-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-log-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-log-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-lc-log-errors
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-log-errors, role: mock-only }
+spec:
+  # Its own pod: wire path /mcp/lc-log-errors, the aegis URL shape (spec ams-log-trace-multi-chain
+  # AD-1 / AD-9 T-4: one Log Center API per chain, two servers <c>-log-read / <c>-log-errors;
+  # AgentOS mock first, aegis after). Synthetic lines only — no Elasticsearch behind it.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: lc-log-errors }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: lc-log-errors, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "lc-log-errors", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-log-errors
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-log-errors, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-log-errors }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-vac-log-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-log-read, role: mock-only }
+spec:
+  # Its own pod: wire path /mcp/vac-log-read, the aegis URL shape (spec ams-log-trace-multi-chain
+  # AD-1 / AD-9 T-4: one Log Center API per chain, two servers <c>-log-read / <c>-log-errors;
+  # AgentOS mock first, aegis after). Synthetic lines only — no Elasticsearch behind it.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: vac-log-read }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: vac-log-read, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "vac-log-read", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-vac-log-read
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-log-read, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: vac-log-read }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-mock-vac-log-errors
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-log-errors, role: mock-only }
+spec:
+  # Its own pod: wire path /mcp/vac-log-errors, the aegis URL shape (spec ams-log-trace-multi-chain
+  # AD-1 / AD-9 T-4: one Log Center API per chain, two servers <c>-log-read / <c>-log-errors;
+  # AgentOS mock first, aegis after). Synthetic lines only — no Elasticsearch behind it.
+  replicas: 1
+  selector:
+    matchLabels: { app: mcp-mock, server: vac-log-errors }
+  template:
+    metadata:
+      # mcp-transport: the api's kind egress rule for aegis servers selects it.
+      labels: { app: mcp-mock, server: vac-log-errors, role: mock-only, mcp-transport: aegis }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: mcp-mock
+          image: mcp-mock:dev
+          imagePullPolicy: Never
+          args: ["--server", "vac-log-errors", "--host", "0.0.0.0", "--port", "8000"]
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "25m", memory: "64Mi" }
+            limits: { cpu: "500m", memory: "256Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-vac-log-errors
+  namespace: agentos
+  labels: { app: mcp-mock, server: vac-log-errors, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: vac-log-errors }
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

@@ -12311,6 +12311,7 @@
                 "as_of": "${s01j_check_facts.rows_derived.0.as_of_text}",
                 "expected_events": "${s01d_expected_events.rows_templated?}",
                 "order_code": "${s01b_get_order_check_snapshot.orderCode}",
+                "order_created_at": "${s01b_get_order_check_snapshot.createdDate?}",
                 "requester_claim": "${requester_goal?}",
                 "ticket_key": "${issue_key}",
                 "window_from": "${date_from?}",
@@ -12624,7 +12625,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     {
       "data_classes": [

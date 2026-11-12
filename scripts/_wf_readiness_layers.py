@@ -45,7 +45,7 @@ from _pack_lint_checks import Finding
 from _pack_lint_follow_up import check_follow_ups
 from _pack_lint_readiness import check_readiness
 from _pack_lint_workflow import (
-    RAI_FLOOR, check_approvals, check_golden, check_rai, effective_level, mcp_calls,
+    RAI_FLOOR, check_approvals, check_golden, check_rai, effective_level, mcp_targets,
 )
 from _wf_readiness_report import Gap, gap
 from _wf_readiness_sources import (
@@ -140,11 +140,8 @@ def check_tool(ctx, subject: Subject, sources: Sources) -> list[Gap]:
     out: list[Gap] = []
     planned = {_step_of(f.where): f for f in _readiness_findings(ctx, subject)
                if f.check == "planned_tool"}
-    for step in mcp_calls(subject.definition):
-        sid = str(step.get("id"))
-        inputs = step.get("inputs") or {}
-        server, tool = str(inputs.get("server")), str(inputs.get("tool"))
-        name = f"{server}.{tool}"
+    for step, server, tool in mcp_targets(subject.definition):  # bound: each allowed pair
+        sid, name = str(step.get("id")), f"{server}.{tool}"
         if ctx.catalog_tool(server, tool) is None:
             out.append(gap("tool", "missing", name, "không có trong catalog dwf_catalog",
                            "thêm dòng server/tool vào docs/specs/_tools/dwf_catalog.py SERVERS",
@@ -361,8 +358,7 @@ def _transports(sources: Sources, subject: Subject, server: str) -> set[str | No
 
 def check_env(ctx, subject: Subject, sources: Sources) -> list[Gap]:
     out: list[Gap] = []
-    servers = sorted({str((s.get("inputs") or {}).get("server"))
-                      for s in mcp_calls(subject.definition)})
+    servers = sorted({server for _, server, _ in mcp_targets(subject.definition)})
     keys: dict[str, str] = {k: "luôn cần" for k in env_keys_for(None)}
     for server in servers:
         transports = _transports(sources, subject, server)

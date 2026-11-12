@@ -45,6 +45,13 @@ CONTENT = HERE / "mcp_requirements_content.json"
 OUT_DIR = ROOT / "docs" / "integrations"
 XLSX_NAME, HTML_NAME = "mcp-requirements.xlsx", "mcp-requirements.html"
 
+_ROOT = Path(__file__).resolve().parents[3]
+if str(_ROOT) not in sys.path:  # builder run from anywhere in the repo
+    sys.path.insert(0, str(_ROOT))
+
+from services.runtime.workforce_seed.skill_library import spec_targets  # noqa: E402
+
+
 for p in (CATALOG_DIR, HERE):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
@@ -138,15 +145,26 @@ def _library() -> dict[tuple[str, str], list[dict]]:
     lib: dict[tuple[str, str], list[dict]] = defaultdict(list)
     for path in sorted(PACK_DIR.glob("library-*.json")):
         for skill in _load(path).get("skills", []):
-            for tool in skill.get("tools") or []:
-                if skill.get("mcp_server"):
-                    lib[(skill["mcp_server"], tool)].append(skill)
+            # literal skill: its server × tools; bound skill (``${server}``/``${tool}`` +
+            # allowed_targets, spec ams-log-trace-multi-chain AD-4): every listed pair
+            pairs = ([(skill["mcp_server"], tool) for tool in skill.get("tools") or []]
+                     if skill.get("mcp_server") else spec_targets(skill.get("spec") or {}))
+            for key in pairs:
+                lib[key].append(skill)
     return lib
 
 
 def _workflow_use(lib: dict) -> dict[tuple[str, str], set[str]]:
     """(server, tool) → workflow ids, from finished worker packs ∪ drafts (one pack id)."""
-    skill_tool = {s["skill_id"]: key for key, skills in lib.items() for s in skills}
+    # literal skill: one key, as before (the last of its tools); a bound skill (no
+    # mcp_server, allowed_targets — ams-log-trace-multi-chain AD-4): every listed pair
+    skill_tool: dict[str, set[tuple[str, str]]] = {}
+    for key, skills in lib.items():
+        for s in skills:
+            if s.get("mcp_server"):
+                skill_tool[s["skill_id"]] = {key}
+            else:
+                skill_tool.setdefault(s["skill_id"], set()).add(key)
     use: dict[tuple[str, str], set[str]] = defaultdict(set)
     paths = sorted(PACK_DIR.glob("*.json")) + sorted((PACK_DIR / "drafts").glob("*.json"))
     for path in paths:
@@ -157,8 +175,7 @@ def _workflow_use(lib: dict) -> dict[tuple[str, str], set[str]]:
         covered: set[tuple[str, str]] = set()
         for wf in flows:
             for step in (wf.get("definition") or {}).get("steps", []):
-                key = skill_tool.get((step.get("skill_ref") or {}).get("skill_id"))
-                if key:
+                for key in skill_tool.get((step.get("skill_ref") or {}).get("skill_id"), ()):
                     use[key].add(wf["id"])
                     covered.add(key)
         for srv in pack.get("mcp_servers", []):     # inline pack skills (no library ref)

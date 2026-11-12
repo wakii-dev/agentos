@@ -24,7 +24,8 @@ from services.tests._golden_fake_engine import compile_workflows, load_pack_file
 
 ROOT = Path(__file__).resolve().parents[2]
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_log_trace.jsonl"
-FIXTURE = ROOT / "tools" / "mcp_mock" / "fixtures" / "ict-log-read.json"
+#: R-7 (ams-log-trace-multi-chain): the error tools are served by <chain>-log-errors
+FIXTURE = ROOT / "tools" / "mcp_mock" / "fixtures" / "ict-log-errors.json"
 PACK = "ams-log-trace.json"
 ERROR_TOOLS = {"rsa_order": "searchRsaOrderErrorLogs", "rsa_ecom": "searchRsaEcomErrorLogs",
                "einvoice": "searchEinvoiceErrorLogs",
@@ -55,6 +56,14 @@ def _run_of(engine, anchor: str) -> dict:
                 and _reply(r).startswith(f"Truy vết thao tác cho mốc {anchor} "))
 
 
+def _err(run: dict, source: str) -> dict:
+    """The answer of the ONE error step (for_each over the sources the profile saw failing,
+    wf 2.0.0) for ``source``."""
+    sources = [s["source"] for s in _records(run["outputs"]["s02q_profiles"]["rows_derived"])[0][
+        "err_sources"]]
+    return run["outputs"]["s03i_errors"]["items"][sources.index(source)]
+
+
 def _lines(run: dict) -> list[str]:
     return [ln for ln in _reply(run).split("\n") if ln.startswith("- ")]
 
@@ -76,10 +85,10 @@ def test_a_name_and_a_phone_in_the_message_never_reach_the_reply_or_a_table(engi
     line = _lines(run)[1]
     assert "Đơn hàng đã được hoàn tất bởi «NAME_1»" in line and "· log mock-log-2001" in line
     assert FAKE_NAME not in _reply(run) and FAKE_PHONE not in _reply(run)
-    for step in ("s03i_err_rsa_order", "s03j_err_table", "s03l_err_rows", "s04_identify", "s04c_timeline", "s07a_shown",
-                 "s06_conclusion", "s07_reply"):
+    for step in ("s03i_errors", "s03j_err_table", "s03l_err_rows", "s04_identify", "s04c_timeline",
+                 "s07a_shown", "s06_conclusion", "s07_reply"):
         text = json.dumps(run["outputs"][step], ensure_ascii=False, default=str)
-        if step == "s03i_err_rsa_order":  # masked at the hub, before any step output
+        if step == "s03i_errors":  # masked at the hub, before any step output
             assert "NAME_1" in text
         assert FAKE_NAME not in text and FAKE_PHONE not in text, step
 
@@ -107,39 +116,42 @@ def test_a_row_without_a_trace_is_joined_by_its_id_and_detail_is_read(engine):
 def test_a_tool_error_degrades_and_the_run_succeeds(engine):
     run = _run_of(engine, "00000TEST00000021")
     assert run["status"] == "succeeded"
-    assert run["outputs"]["s03i_err_rsa_order"]["tool_error"]
-    assert "hits" not in run["outputs"]["s03i_err_rsa_order"]
+    assert _err(run, "rsa_order")["tool_error"]
+    assert "hits" not in _err(run, "rsa_order")
     assert f"HTTP 500 · {NO_MESSAGE} · log mock-log-2101" in _lines(run)[0]
 
 
 def test_a_run_without_a_failed_row_makes_no_error_call(engine):
     run = _run_of(engine, "00000TEST00000001")
     steps = {s["step_id"]: s["status"] for s in run["steps"]}
-    for source in ERROR_TOOLS:
-        assert steps[f"s03i_err_{source}"] == "skipped"
+    assert run["outputs"]["s03i_errors"]["count"] == 0  # no source with a failed line: no call
     assert steps["s03j_err_table"] == "skipped" and steps["s03k_err_join"] == "skipped"
     assert "❌" not in _reply(run)
 
 
 def test_a_source_without_a_failed_row_makes_no_error_call(engine):
-    steps = {s["step_id"]: s["status"] for s in _run_of(engine, "00000TEST00000002")["steps"]}
-    assert steps["s03i_err_rsa_order"] != "skipped"
-    for source in ("rsa_ecom", "einvoice", "payment_gateway"):
-        assert steps[f"s03i_err_{source}"] == "skipped"
+    run = _run_of(engine, "00000TEST00000002")
+    sources = [s["source"] for s in _records(run["outputs"]["s02q_profiles"]["rows_derived"])[0][
+        "err_sources"]]
+    assert sources == ["rsa_order"] and run["outputs"]["s03i_errors"]["count"] == 1
 
 
 def test_each_error_step_is_a_degrading_published_definition():
+    """wf 2.0.0: ONE error step, bound per source row to <chain>-log-errors (R-6, R-7)."""
     pack = load_pack_file(PACK)
-    library = {s["skill_id"]: s for s in load_pack_file("library-ict-log.json")["skills"]}
+    library = {s["skill_id"]: s for s in load_pack_file("library-log-center.json")["skills"]}
     steps = {s["id"]: s for s in pack["workflows"][0]["definition"]["steps"]}
-    for source, tool in ERROR_TOOLS.items():
-        ref = steps[f"s03i_err_{source}"]["skill_ref"]
-        entry = library[ref["skill_id"]]
-        assert (ref["version"], entry["version"], entry["status"]) == ("1.0.0", "1.0.0", "published")
-        assert entry["tools"] == [tool] and tool in pack["mcp_servers"][0]["allow_tools"]
-        (op,) = entry["spec"]["operations"]
-        assert op["params"]["on_tool_error"] == "degrade" and op["params"]["tool"] == tool
-        assert op["params"]["redact_items"] == {"field": "hits", "keys": ["message", "detail"]}
+    ref = steps["s03i_errors"]["skill_ref"]
+    entry = library[ref["skill_id"]]
+    assert (ref["version"], entry["version"], entry["status"]) == ("1.0.0", "1.0.0", "published")
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    (op,) = entry["spec"]["operations"]
+    targets = {(t["server"], t["tool"]) for t in op["params"]["allowed_targets"]}
+    assert {("ict-log-errors", tool) for tool in ERROR_TOOLS.values()} <= targets
+    for server, tool in targets:
+        assert server.endswith("-log-errors") and tool in servers[server]["allow_tools"]
+    assert op["params"]["on_tool_error"] == "degrade"
+    assert op["params"]["redact_items"] == {"field": "hits", "keys": ["message", "detail"]}
 
 
 def test_the_contract_carries_no_body_header_or_stack_field():
@@ -267,8 +279,8 @@ def test_repeats_outside_the_newest_rows_are_one_line_with_the_message(engine):
     assert "×30" in line and "HTTP 409 · ❌ Hết hàng · log mock-log-2301 … mock-log-2330" in line
     assert "câu lỗi khác" not in line and run["status"] == "succeeded"
     assert "số dòng lỗi cũ hơn không có câu riêng theo nguồn: rsa_order: 10" in _reply(run)
-    assert "tool_error" not in run["outputs"]["s03i_err_rsa_order"]
-    newest = run["outputs"]["s03i_err_rsa_order"]["hits"][0]
+    assert "tool_error" not in _err(run, "rsa_order")
+    newest = _err(run, "rsa_order")["hits"][0]
     assert newest["id"] == "mock-log-2330" and "message" not in newest
 
 

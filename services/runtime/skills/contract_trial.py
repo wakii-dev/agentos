@@ -127,18 +127,36 @@ def _tool(mock: Any, server: str, tool: str) -> dict:
 
 
 def contract_trial(mock: Any, entry: dict) -> str:
-    """Trial one MCP library entry on ``mock`` (``tools.mcp_mock``); return its signature."""
+    """Trial one MCP library entry on ``mock`` (``tools.mcp_mock``); return its signature.
+    A bound op (``${…}`` server/tool) is trialled on EVERY pair of its ``allowed_targets``
+    (``tools.mcp_targets.call_targets``): each tool it may reach must honour the contract."""
     from ..ai.mcp_step import compile_mcp_step
-    from ..tools.mcp_arg_format import render_arguments
-    from ..tools.mcp_client_hub import McpCallError, _validate
-    from ..tools.mcp_wire import contract_view, hub_view
+    from ..tools.mcp_targets import call_targets, is_bound
 
     spec = entry["spec"]
     where = f"{entry['skill_id']}@{entry['version']}"
     compiled = compile_mcp_step({"id": "trial", "type": "ai_generated",
                                  "config": {"skill_spec": spec}})
     _check(compiled.get("type") == "activity", where, "does not compile to mcp_call")
-    call = compiled["inputs"]
+    targets = call_targets(compiled["inputs"])
+    _check(bool(targets), where, "names no server/tool it may call")
+    for server, tool in targets:
+        at = f"{where} → {server}.{tool}" if is_bound(compiled["inputs"]) else where
+        _trial_target(mock, entry, {**compiled["inputs"], "server": server, "tool": tool}, at)
+    _check(set(compiled["outputs"]) == {o["name"] for o in spec["outputs"]}, where,
+           "compiled outputs differ from the declared outputs")
+    signature = gate_signature(spec)
+    _check(bool(signature), where, "no op-chain to sign")
+    return str(signature)
+
+
+def _trial_target(mock: Any, entry: dict, call: dict, where: str) -> None:
+    """One ``call["server"].call["tool"]`` of the entry on the mock (see ``contract_trial``)."""
+    from ..tools.mcp_arg_format import render_arguments
+    from ..tools.mcp_client_hub import McpCallError, _validate
+    from ..tools.mcp_wire import contract_view, hub_view
+
+    spec = entry["spec"]
     tool = _tool(mock, call["server"], call["tool"])
     _check(call["compiled_effects"] == tool["effects"], where,
            f"effects {call['compiled_effects']!r} ≠ the tool's {tool['effects']!r}")
@@ -176,17 +194,12 @@ def contract_trial(mock: Any, entry: dict) -> str:
     if (tool["output_schema"].get("properties") or {}):
         missing = [o["name"] for o in spec["outputs"] if o["name"] not in seen]
         _check(not missing, where, f"the tool answer has no {missing}")
-    _check(set(compiled["outputs"]) == {o["name"] for o in spec["outputs"]}, where,
-           "compiled outputs differ from the declared outputs")
     if write:
         again = mock.run_call(state, call["server"], call["tool"], arguments,
                               idempotency_key=key)
         _check(again.replayed and again.audit_ref == first.audit_ref, where,
                "a replayed write was not de-duplicated by its idempotency key")
         _check(len(state.stats()["writes"]) == 1, where, "a replayed write wrote twice")
-    signature = gate_signature(spec)
-    _check(bool(signature), where, "no op-chain to sign")
-    return str(signature)
 
 
 def bind_usage(entry: dict, params: dict) -> dict:
@@ -229,7 +242,9 @@ def rule_trial(entry: dict) -> str:
 def trial(mock: Any, entry: dict) -> str:
     """The contract trial that fits the definition: MCP tool on the mock, else its shipped
     contract case (``contract_trial_cases``), else the rule-table trial."""
-    if entry.get("mcp_server"):
+    from ..workforce_seed.skill_library import spec_targets
+
+    if entry.get("mcp_server") or spec_targets(entry.get("spec")):  # bound: no mcp_server
         return contract_trial(mock, entry)
     from .contract_trial_cases import case_for, case_trial
 

@@ -537,6 +537,15 @@ class GoldenEngine:
                 _resolve_value(step.get("inputs") or {}, vars_))
         if step.get("activity") == "mcp_call":
             inputs = step["inputs"]
+            # a bound step (ams-log-trace-multi-chain R-6) names its server/tool as ``${…}``:
+            # resolved per item like the engine does, then checked against allowed_targets by
+            # the activity's own rule before any call (McpTargetNotAllowed, never degraded)
+            from services.runtime.activities.mcp_target import check_target
+
+            server = str(_resolve_value(inputs["server"], vars_, fail_loud=True))
+            tool = str(_resolve_value(inputs["tool"], vars_, fail_loud=True))
+            check_target(inputs, server, tool)
+            inputs = {**inputs, "server": server, "tool": tool}
             args = _resolve_value(inputs.get("arguments") or {}, vars_, fail_loud=True)
             write = inputs.get("compiled_effects") == "write"
             from services.runtime.tools.mcp_keep_items import apply as keep_items

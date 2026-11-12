@@ -19,6 +19,7 @@ from services.runtime.ai.responsible_ai_check import validate_checklist
 from services.runtime.data_classes import PERSONAL_CATEGORIES, category_of, personal_classes
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY, enforced_approval_upstream
 from services.runtime.tools.mcp_policy import assert_approval_ancestor
+from services.runtime.tools.mcp_targets import call_targets
 from services.runtime.workforce_seed.pack_checks import tenant_scope_problem
 from services.runtime.workforce_seed.pack_v2 import is_shared
 
@@ -43,6 +44,13 @@ def mcp_calls(definition: dict) -> list[dict]:
             if isinstance(s, dict) and s.get("activity") == MCP_ACTIVITY]
 
 
+def mcp_targets(definition: dict) -> list[tuple[dict, str, str]]:
+    """``(step, server, tool)`` per tool a call step may reach: its literal pair, or —
+    server/tool chosen at run time — each pair of its ``allowed_targets``."""
+    return [(step, server, tool) for step in mcp_calls(definition)
+            for server, tool in call_targets(step.get("inputs") or {})]
+
+
 def pack_tool_index(pack: dict) -> tuple[dict[tuple[str, str], dict], list[Finding]]:
     """The tools the pack may call, resolved by the LOADER's own function
     (``workforce_seed.pack_tools.tool_index``) in offline mode — v2 from the contract
@@ -64,9 +72,8 @@ def check_tools(pack: dict, workflow: dict, definition: dict, tools: dict, ctx,
     import jsonschema
 
     out = []
-    for step in mcp_calls(definition):
+    for step, server, tool in mcp_targets(definition):
         inputs = step.get("inputs") or {}
-        server, tool = str(inputs.get("server")), str(inputs.get("tool"))
         at = f"{where}.step[{step.get('id')}]"
         if server in ctx.human_only_servers:
             out.append(Finding("human_only", at, f"{server}.{tool} is done by a person — "
@@ -309,17 +316,17 @@ def check_approvals(definition: dict, ctx, where: str,
     levels: dict[str, str] = {}
     notices: list[dict] = []
     unknown: list[Finding] = []
-    for step in mcp_calls(definition):
-        inputs = step.get("inputs") or {}
-        server, tool = str(inputs.get("server")), str(inputs.get("tool"))
+    for step, server, tool in mcp_targets(definition):
         if ctx.catalog_tool(server, tool) is None:
             unknown.append(Finding("approval", f"{where}.step[{step.get('id')}]",
                                    f"{server}.{tool} is not in the MCP catalog nor an "
                                    "external-zone tool contract — its approval level is "
                                    "unknown (add it to dwf_catalog)"))
-        elif ctx.catalog.gated_writes({server: [tool]}):
-            levels[str(step.get("id"))] = ctx.catalog.gate_level(server, tool)
-        elif ctx.catalog.gated_writes({server: [tool]}, personal=personal):
+        elif ctx.catalog.gated_writes({server: [tool]}):  # highest pair of a step
+            sid, level = str(step.get("id")), ctx.catalog.gate_level(server, tool)
+            levels[sid] = max(levels.get(sid, level), level, key=_level)
+        elif ctx.catalog.gated_writes({server: [tool]}, personal=personal) \
+                and step not in notices:
             notices.append(step)
     out = unknown
     for step_id, level in levels.items():
@@ -385,9 +392,8 @@ def effective_level(pack: dict, definitions: list[dict], ctx) -> int:
     """R-10: max(worker level, highest catalog level of a WRITE tool the worker calls)."""
     level = _level((pack.get("worker") or {}).get("delegation_level"))
     for definition in definitions:
-        for step in mcp_calls(definition):
-            inputs = step.get("inputs") or {}
-            known = ctx.catalog_tool(str(inputs.get("server")), str(inputs.get("tool")))
+        for _, server, tool in mcp_targets(definition):
+            known = ctx.catalog_tool(server, tool)
             if known and known[0] == "write":
                 level = max(level, _level(known[1]))
     return level

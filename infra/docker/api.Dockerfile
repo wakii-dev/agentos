@@ -66,6 +66,7 @@ COPY tools/mcp_mock/fixtures /app/tools/mcp_mock/fixtures
 COPY tools/__init__.py /app/tools/__init__.py
 COPY tools/mcp_mock/__init__.py tools/mcp_mock/contract.py tools/mcp_mock/records.py \
      tools/mcp_mock/file_refs.py tools/mcp_mock/reflects.py tools/mcp_mock/answers.py \
+     tools/mcp_mock/selectors.py \
      /app/tools/mcp_mock/
 COPY scripts /app/scripts
 
