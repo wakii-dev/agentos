@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.0.0",
+  "pack_version": "1.1.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -9,7 +9,8 @@
     "Every output is OPTIONAL (SkillSpecOutput has no optional flag — name/type/schema only): the tool's output_schema has required [] and nullable types, because GJSON multipath omits a missing field; a consumer reads a field it needs through a guard / ${ref?} (a missing key resolves to None), never assumes it. getOrderByOrderCode answers {count: 0} (every other key absent) when the order does not exist.",
     "Output TYPES are unverified on the real upstream until the spec gate T-0a (probe on CI with a real SSO session); getPaymentHistory.methods is an object of transaction COUNTS per method and getPaymentHistory.transfers an array of the 6 fields amount / realAmount / transferNum / referenceBanking / isConfirm / dateTranfer (one object per transfer).",
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants.",
-    "Contract test: services/tests/test_lc_library_defs.py."
+    "Contract test: services/tests/test_lc_library_defs.py.",
+    "1.1.0 (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176): mcp_lc_payment_read_get_payment_history@1.1.0 — 1.0.0 (kept byte-identical) + the outputs qr (array: txnCode, referenceId, realAmount, orgAmount, transactionTime, isPayed, status, partnerName, paymentMethod), eWallets and eWalletsOnline (array: transactionVendor, amount, realAmount, typeWalletId, createdDate) and payoo (object: isPayed, orderAmount, referenceId, uniqueNo, paymentMethodPayoo), all optional. Added outputs only ⇒ a compatible minor (versioning.infer_bump). The new fields are unverified on CI until the aegis MR !176 is delivered."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -208,6 +209,79 @@
             "id": "call_get_payment_history",
             "kind": "fetch",
             "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods) và danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch chuyển khoản ⇒ transfers vắng, null hoặc rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-payment-read",
+              "tool": "getPaymentHistory",
+              "idempotency": "none",
+              "arguments": {
+                "paymentCode": "${payment_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-payment-read.getPaymentHistory"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_payment_read_get_payment_history",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "lc-payment-read",
+      "tools": [
+        "getPaymentHistory"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "payment_code",
+          "description": "Mã thanh toán",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_payment_read_get_payment_history",
+        "name": "Đọc lịch sử thanh toán Long Châu theo mã thanh toán (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null.",
+        "inputs": [
+          {
+            "name": "payment_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã thanh toán"
+          }
+        ],
+        "outputs": [
+          {"name": "paymentCode", "type": "string"},
+          {"name": "paymentRequestCode", "type": "string"},
+          {"name": "isPayment", "type": "boolean"},
+          {"name": "isPaymentRequest", "type": "boolean"},
+          {"name": "status", "type": "boolean"},
+          {"name": "type", "type": "integer"},
+          {"name": "total", "type": "number"},
+          {"name": "totalRealAmount", "type": "number"},
+          {"name": "remainingAmount", "type": "number"},
+          {"name": "paymentDate", "type": "string"},
+          {"name": "createdDate", "type": "string"},
+          {"name": "shopCode", "type": "string"},
+          {"name": "methods", "type": "object"},
+          {"name": "transfers", "type": "array"},
+          {"name": "qr", "type": "array"},
+          {"name": "eWallets", "type": "array"},
+          {"name": "eWalletsOnline", "type": "array"},
+          {"name": "payoo", "type": "object"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_payment_history",
+            "kind": "fetch",
+            "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null.",
             "params": {
               "source": "mcp",
               "server": "lc-payment-read",

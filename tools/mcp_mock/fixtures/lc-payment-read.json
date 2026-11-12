@@ -4,7 +4,8 @@
   "_comment": [
     "aegis lc-payment-read (spec ams-inc-03-1-aegis R-1 / R-2 / T-1; aegis MR !149, branch feat/dieppnn/lc-order-payment-read, not delivered to CI yet): TWO tools on the payment-gateway upstream of Long Châu (RSA Thuốc) — getPaymentRequest(paymentRequestCode) and getPaymentHistory(paymentCode). No tools/list probe yet: names and inputSchema follow the spec (+ \"additionalProperties\": false, which the mock contract requires of every input schema); the descriptions are ours until a probe. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own SSO token.",
     "SYNTHETIC. output_schema is the platform contract = the aegis response.select of each tool (10 keys / 14 keys, in the select's order): every field OPTIONAL and nullable — GJSON multipath OMITS a missing field instead of returning null, so required is []. Types are UNVERIFIED on the real upstream until the spec gate T-0a. getPaymentHistory.methods is an object of TRANSACTION COUNTS per method (cash, card, transfer, eWallet, eWalletOnline, voucher, cod, installment, debtSale, qr), not amounts. getPaymentHistory.transfers[] (NEW in aegis MR !149, spec R-2) is one object per bank transfer with exactly amount / realAmount / transferNum / referenceBanking / isConfirm / dateTranfer (the field name keeps the system's spelling); the account number, account holder, bank name, image, original image and transfer content are cut at aegis and are not here.",
-    "Keyed on the one argument of each tool (fixture_by_argument) — the golden cases of INC-03.1, chained to fixtures/lc-order-read.json: PR-MOCK-0301 → PC-MOCK-0301 = paid by TWO bank transfers (300000 + 400000, both confirmed); PR-MOCK-0302 → PC-MOCK-0302 = not paid (isPayment false, remainingAmount = total, paymentDate null, transfers []). Any other code answers the default PR-MOCK-0300 → PC-MOCK-0300 (paid by one bank transfer) so the contract trial sees every field. The integer codes (typePayment, status, paymentRequestStatus, type) are placeholders, not the system's enumeration."
+    "Keyed on the one argument of each tool (fixture_by_argument) — the golden cases of INC-03.1, chained to fixtures/lc-order-read.json: PR-MOCK-0301 → PC-MOCK-0301 = paid by TWO bank transfers (300000 + 400000, both confirmed); PR-MOCK-0302 → PC-MOCK-0302 = not paid (isPayment false, remainingAmount = total, paymentDate null, transfers []). Any other code answers the default PR-MOCK-0300 → PC-MOCK-0300 (paid by one bank transfer) so the contract trial sees every field. The integer codes (typePayment, status, paymentRequestStatus, type) are placeholders, not the system's enumeration.",
+    "getPaymentHistory 18 keys (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176 adds four keys beside the 14): qr[] (txnCode / referenceId / realAmount / orgAmount / transactionTime / isPayed / status / partnerName / paymentMethod), eWallets[] and eWalletsOnline[] (transactionVendor / amount / realAmount / typeWalletId / createdDate — the same shape), payoo (ONE object: isPayed / orderAmount / referenceId / uniqueNo / paymentMethodPayoo). Every new field is optional and nullable like the rest; no account number / holder / bank name / card number / customer / content field (cut at aegis). Union types (isPayed boolean|integer, status integer|string|boolean, paymentMethod string|integer) are UNVERIFIED on the real upstream until the spec gate T-0a. Synthetic QR case PC-MOCK-0304 (code kept apart from the chain 0300-0303): the payment record says not paid (isPayment false, totalRealAmount 0) while the gateway has a received QR transaction (isPayed 1, realAmount = total) — the shape of the QR-paid-but-not-recorded incident. Every other record answers the four keys with [] / null."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-payment-read",
@@ -160,7 +161,7 @@
     },
     {
       "name": "getPaymentHistory",
-      "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức và danh sách giao dịch chuyển khoản (số tiền, số đã nhận, mã giao dịch, đã xác nhận, ngày chuyển). Không có số tài khoản, tên chủ tài khoản, tên ngân hàng, ảnh, nội dung chuyển khoản. Không tìm thấy ⇒ {} (không trường nào); trường thiếu thì vắng. Chỉ đọc.",
+      "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức và danh sách giao dịch chuyển khoản (số tiền, số đã nhận, mã giao dịch, đã xác nhận, ngày chuyển), danh sách giao dịch QR, ví điện tử, ví điện tử online và giao dịch Payoo. Không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh, nội dung chuyển khoản. Không tìm thấy ⇒ {} (không trường nào); trường thiếu thì vắng. Chỉ đọc.",
       "effects": "read",
       "delegation_level": "L0",
       "idempotency": "none",
@@ -401,6 +402,228 @@
                 }
               }
             }
+          },
+          "qr": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch QR của mã thanh toán, một object mỗi giao dịch; vắng, null hoặc [] = chưa có giao dịch QR",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "txnCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch QR (txnCode)"
+                },
+                "referenceId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã tham chiếu của giao dịch QR (referenceId)"
+                },
+                "realAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã nhận thực tế của giao dịch QR"
+                },
+                "orgAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền gốc của giao dịch QR"
+                },
+                "transactionTime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm giao dịch QR"
+                },
+                "isPayed": {
+                  "type": [
+                    "boolean",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Giao dịch QR đã thu tiền (kiểu chưa xác minh trên upstream thật: boolean hoặc 0/1)"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Trạng thái giao dịch QR (kiểu chưa xác minh trên upstream thật: mã số, chuỗi hoặc boolean)"
+                },
+                "partnerName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên đối tác QR"
+                },
+                "paymentMethod": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Phương thức thanh toán của giao dịch QR (kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số)"
+                }
+              }
+            }
+          },
+          "eWallets": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch ví điện tử của mã thanh toán, một object mỗi giao dịch; vắng, null hoặc [] = chưa có giao dịch ví điện tử",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "transactionVendor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch phía nhà cung cấp ví (transactionVendor)"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền của giao dịch ví điện tử"
+                },
+                "realAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã nhận thực tế của giao dịch ví điện tử"
+                },
+                "typeWalletId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã loại ví điện tử"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm tạo giao dịch ví điện tử"
+                }
+              }
+            }
+          },
+          "eWalletsOnline": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các giao dịch ví điện tử online của mã thanh toán (cùng dạng eWallets), một object mỗi giao dịch; vắng, null hoặc [] = chưa có giao dịch ví điện tử online",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "transactionVendor": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch phía nhà cung cấp ví (transactionVendor)"
+                },
+                "amount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền của giao dịch ví điện tử online"
+                },
+                "realAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền đã nhận thực tế của giao dịch ví điện tử online"
+                },
+                "typeWalletId": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã loại ví điện tử"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm tạo giao dịch ví điện tử online"
+                }
+              }
+            }
+          },
+          "payoo": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "Giao dịch Payoo của mã thanh toán (một object; null / vắng = không có giao dịch Payoo)",
+            "properties": {
+              "isPayed": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Giao dịch Payoo đã thu tiền (mã số)"
+              },
+              "orderAmount": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Số tiền đơn của giao dịch Payoo"
+              },
+              "referenceId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã tham chiếu của giao dịch Payoo (referenceId)"
+              },
+              "uniqueNo": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã duy nhất của giao dịch Payoo (uniqueNo)"
+              },
+              "paymentMethodPayoo": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ],
+                "description": "Phương thức thanh toán Payoo (kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số)"
+              }
+            }
           }
         }
       },
@@ -439,7 +662,11 @@
               "isConfirm": true,
               "dateTranfer": "2026-11-04T09:03:00"
             }
-          ]
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
         }
       },
       "fixture_by_argument": "paymentCode",
@@ -486,7 +713,11 @@
               "isConfirm": true,
               "dateTranfer": "2026-11-04T10:04:00"
             }
-          ]
+          ],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
         },
         "PC-MOCK-0302": {
           "paymentCode": "PC-MOCK-0302",
@@ -513,7 +744,54 @@
             "debtSale": 0,
             "qr": 0
           },
-          "transfers": []
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0304": {
+          "paymentCode": "PC-MOCK-0304",
+          "paymentRequestCode": "PR-MOCK-0304",
+          "isPayment": false,
+          "isPaymentRequest": true,
+          "status": false,
+          "type": 1,
+          "total": 198000,
+          "totalRealAmount": 0,
+          "remainingAmount": 198000,
+          "paymentDate": null,
+          "createdDate": "2026-11-01T12:03:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 1
+          },
+          "transfers": [],
+          "qr": [
+            {
+              "txnCode": "QR-MOCK-0304-1",
+              "referenceId": null,
+              "realAmount": 198000,
+              "orgAmount": 198000,
+              "transactionTime": "2026-11-01T12:06:49",
+              "isPayed": 1,
+              "status": 1,
+              "partnerName": "PARTNER-MOCK-QR",
+              "paymentMethod": "QR"
+            }
+          ],
+          "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
         }
       },
       "annotations": {
