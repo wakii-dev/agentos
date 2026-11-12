@@ -134,6 +134,34 @@ def is_test_ticket_env() -> bool:
     return bool(get_ticket_poll_summary_prefixes())
 
 
+# Test cadence (GitLab #2028): a test environment keeps filtering test tickets and runs them
+# on the business cadence unless a tester opts in. ``AGENTOS_TICKET_TEST_CADENCE`` = ``prod``
+# (default — declared ``cron`` / ``stale_hours``) | ``fast`` (``test_cron`` / ``test_stale_hours``).
+TICKET_TEST_CADENCE_DEFAULT = "prod"
+_TICKET_TEST_CADENCES = ("fast", "prod")
+
+
+def get_ticket_test_cadence() -> str:
+    """``fast`` | ``prod``; any other value raises (fail loud, no silent cadence)."""
+    raw = os.environ.get("AGENTOS_TICKET_TEST_CADENCE", "").strip().lower()
+    value = raw or TICKET_TEST_CADENCE_DEFAULT
+    if value not in _TICKET_TEST_CADENCES:
+        raise ValueError(
+            f"AGENTOS_TICKET_TEST_CADENCE={raw!r}: expected one of {_TICKET_TEST_CADENCES}")
+    return value
+
+
+def use_test_cadence() -> bool:
+    """THE gate of the test-only cadence knobs (``test_cron``, ``test_stale_hours``): a test
+    environment (:func:`is_test_ticket_env`, pin included) whose cadence is ``fast``. A pinned
+    contract trial ignores the env cadence so its result never depends on the cluster."""
+    if not is_test_ticket_env():
+        return False
+    if _TEST_TICKET_ENV_OVERRIDE.get() is not None:
+        return True
+    return get_ticket_test_cadence() == "fast"
+
+
 __all__ = [
     "ARTIFACT_RETENTION_DAYS_DEFAULT", "FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT",
     "FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT",
@@ -141,4 +169,5 @@ __all__ = [
     "get_feedback_attachment_retention_days", "get_feedback_closed_retention_days",
     "get_map_breaker_consecutive", "get_map_max_rows", "get_ticket_poll_summary_prefixes",
     "is_test_ticket_env", "pinned_test_ticket_env",
+    "TICKET_TEST_CADENCE_DEFAULT", "get_ticket_test_cadence", "use_test_cadence",
 ]

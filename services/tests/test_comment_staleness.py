@@ -298,11 +298,23 @@ def test_test_stale_hours_applies_only_in_a_test_environment(monkeypatch):
     # A comment 10 minutes old: stale under the 5-minute test threshold, not under 24h.
     fresh = [_ticket(comments=[_c("an", 10 / 60, "lỗi vẫn còn")])]
     monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+    monkeypatch.setenv("AGENTOS_TICKET_TEST_CADENCE", "fast")
     out = _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[])
     assert list(out["key"]) == ["TADS-1"]
     assert "đã hơn 5 phút chưa có trao đổi mới" in out.iloc[0]["comment_body"]
     monkeypatch.delenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES")  # prod/dev: ignored
     assert _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[]).empty
+
+
+def test_prod_cadence_in_a_test_environment_keeps_24_hours(monkeypatch):
+    # #2028: test tickets only (prefixes set) but AGENTOS_TICKET_TEST_CADENCE=prod ⇒ 24h.
+    fresh = [_ticket(comments=[_c("an", 10 / 60, "lỗi vẫn còn")])]
+    monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+    monkeypatch.setenv("AGENTOS_TICKET_TEST_CADENCE", "prod")
+    assert _run(fresh, test_stale_hours=5 / 60, summary_prefixes=[]).empty
+    out = _run([_ticket(comments=[_c("an", 25, "lỗi vẫn còn")])],
+               test_stale_hours=5 / 60, summary_prefixes=[])
+    assert "đã hơn 24 giờ chưa có trao đổi mới" in out.iloc[0]["comment_body"]
 
 
 def test_default_reminder_still_states_24_hours():
@@ -322,6 +334,7 @@ def test_own_reminder_written_as_the_monitor_does_not_reset_the_clock():
 
 def test_own_reminder_is_recognised_at_the_test_threshold_too(monkeypatch):
     monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+    monkeypatch.setenv("AGENTOS_TICKET_TEST_CADENCE", "fast")
     reminder = "[~an] Ticket TADS-1 đã hơn 5 phút chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
     out = _run([_ticket(comments=[_c("an", 1, "đang kiểm tra lỗi này"),
                                   _c("mon", 2 / 60, reminder)])],
