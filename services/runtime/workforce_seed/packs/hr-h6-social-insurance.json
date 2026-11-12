@@ -2836,7 +2836,7 @@
                 },
                 {
                   "as": "phuong_an",
-                  "expr": "'TL' if dualInsuranceFlag == true else 'TM'"
+                  "expr": "'TL' if dualInsuranceFlag == true else 'ON'"
                 },
                 {
                   "as": "ngay_ky_qd",
@@ -3379,7 +3379,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.2"
+      "version": "1.1.0"
     },
     {
       "data_classes": [
