@@ -244,7 +244,7 @@ derivations:
       <tr><td>Ai vào file / gọi API</td><td>Ngày ký HĐLĐ trong kỳ</td><td><code>maternityEndDate</code> (ngày hết thai sản) trong kỳ; truyền thẳng <code>fromDate, toDate</code> của form</td><td>R-2</td></tr>
       <tr><td>X <code>hieu_luc_tu_ngay</code></td><td>Ngày ký HĐLĐ</td><td><code>maternityEndDate</code> + 1</td><td>R-3</td></tr>
       <tr><td>AD <code>ngay_ky_qd</code></td><td>= X (từ <code>contractSignDate</code>)</td><td>= X = <code>maternityEndDate</code> + 1, tính ở s05x</td><td>R-4</td></tr>
-      <tr><td>AB <code>phuong_an</code></td><td>TL nếu <code>dualInsuranceFlag</code> true, còn lại ON (12c v8; null có lỗi)</td><td>Giống (v9)</td><td>R-5</td></tr>
+      <tr><td>AB <code>phuong_an</code></td><td>TL nếu <code>dualInsuranceFlag</code> true, còn lại TM (null có lỗi; v8 đổi sang ON là nhầm, bỏ ở #2004)</td><td>TL / <b>ON</b> (v9, #2002; null ⇒ ON + lỗi)</td><td>R-5</td></tr>
       <tr><td>Thiếu số sổ (C, AG, BN)</td><td>AG trống (v7 12c, #1842; trước: AG = 1), C trống, không lỗi</td><td>C trống, AG trống, BN "Thiếu số sổ BHXH", dòng vẫn có</td><td>R-11</td></tr>
       <tr><td><code>data_classes</code></td><td>personal + social_insurance</td><td>thêm <code>health_data</code></td><td>R-9</td></tr>
       <tr><td>Tên, ý định, tên file</td><td>12c</td><td>"HR-12d - …", <code>d02-lt-increase-maternity-return.xlsx</code></td><td>R-7, R-8</td></tr>
