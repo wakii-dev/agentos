@@ -4,9 +4,10 @@
  * Dùng lại `components/sessions/Modal` — overlay DUY NHẤT của ui-v2 đã có
  * focus-trap + Esc + `aria-modal` (rules.md §3.7 P1); không dựng overlay thứ hai.
  *
- * Luật nghiệp vụ giữ từ v2 (ADR-0002): mỗi quyết định PHẢI kèm cặp
- * `{reason_category, reason_note}`, ghi chú tối thiểu `REASON_NOTE_MIN` ký tự —
- * một phiếu bị từ chối mà không nói rõ vì sao là không truy vết được.
+ * Ghi chú (ADR-0104, thay phần nhóm lý do + ghi chú bắt buộc khi Đồng ý của ADR-0002): không
+ * còn ô "Nhóm lý do"; Đồng ý không cần ghi chú; Từ chối PHẢI có ghi chú ≥ `REASON_NOTE_MIN` ký
+ * tự — một phiếu bị từ chối mà không nói rõ vì sao là không truy vết được. Ghi chú chỉ lưu ở
+ * nhật ký duyệt, không đăng lên Jira (nói rõ ngay trên ô).
  *
  * Lỗi của lần quyết định hiện NGAY TRONG hộp này (chỗ người dùng vừa bấm), đặc
  * biệt là 403 "tự duyệt việc của mình" — lời do backend viết, FE không diễn giải lại.
@@ -21,11 +22,11 @@
  * được qua `Linkify` dùng chung: chỉ http(s), tab mới + `rel="noopener noreferrer"`,
  * không dựng HTML từ chuỗi. Mã Jira trần (ABC-123) giữ là chữ — FE không biết host.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t, tNode } from "@/lib/i18n";
 import { DECISION_MSG as M } from "@/components/approvals/ApprovalDecisionDialog.messages";
 import { Modal } from "@/components/sessions/Modal";
-import { Badge, Button, ErrorNote, Field } from "@/components/ui";
+import { Badge, Button, ErrorNote } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel";
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
@@ -38,15 +39,7 @@ import {
   amendmentProblemOf, changedAmendments, currentValue, editableInputsOf, unpickedTermError,
   type ApprovalAmendments,
 } from "@/lib/approvalAmendments";
-import {
-  REASON_CATEGORIES,
-  REASON_CATEGORY_LABELS,
-  REASON_NOTE_MIN,
-  approvalStatusLabel,
-  riskLabel,
-  type Approval,
-  type ReasonCategory,
-} from "@/lib/approvalsApi";
+import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime, fmtNumber } from "@/lib/format";
 import { deciderLabel } from "@/lib/approvalDecider";
 
@@ -69,16 +62,15 @@ export function ApprovalDecisionDialog({
   approval: Approval | null;
   onClose: () => void;
   onDecide: (
-    status: "approved" | "rejected", category: ReasonCategory, note: string,
-    amendments?: ApprovalAmendments,
+    status: "approved" | "rejected", note: string, amendments?: ApprovalAmendments,
   ) => void;
   deciding?: boolean;
   errorMessage?: string;
   /** Lỗi theo ô sửa (422 `fields`) của lần gửi trước. */
   fieldErrors?: Record<string, string>;
 }) {
-  const [category, setCategory] = useState<ReasonCategory | "">("");
   const [note, setNote] = useState("");
+  const noteRef = useRef<HTMLTextAreaElement>(null);
   const [edits, setEdits] = useState<ApprovalAmendments>({});
   const [showValidation, setShowValidation] = useState(false);
   /** Chữ đang gõ chưa chọn của từng ô chọn có tìm + lỗi FE khi bấm Đồng ý lúc còn chữ đó. */
@@ -89,7 +81,6 @@ export function ApprovalDecisionDialog({
   // Mở phiếu khác ⇒ xoá form cũ: giữ lý do của phiếu trước là một đường ghi sai
   // lý do cho phiếu sau.
   useEffect(() => {
-    setCategory("");
     setNote("");
     setEdits({});
     setShowValidation(false);
@@ -99,8 +90,8 @@ export function ApprovalDecisionDialog({
 
   if (!approval) return null;
 
-  const noteValid = note.trim().length >= REASON_NOTE_MIN;
-  const categoryValid = category !== "";
+  // Ghi chú chỉ bắt buộc khi Từ chối (ADR-0104); lỗi tự tắt khi đã đủ chữ.
+  const noteError = showValidation && note.trim().length < REASON_NOTE_MIN;
   const settled = approval.status === "approved" || approval.status === "rejected";
   const decider = deciderLabel(approval.decided_by);
   // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
@@ -121,7 +112,13 @@ export function ApprovalDecisionDialog({
       ...Object.fromEntries(unpicked.map((f) => [f.name, unpickedTermError(terms[f.name])])),
       ...Object.fromEntries(missingRequired.map((f) => [f.name, t(M.requiredEmpty)])),
     });
-    if (!categoryValid || !noteValid) setShowValidation(true);
+    // Lỗi ghi chú chỉ thuộc về Từ chối: bấm Đồng ý sau đó thì tắt lỗi cũ.
+    const noteMissing = status === "rejected" && note.trim().length < REASON_NOTE_MIN;
+    setShowValidation(noteMissing);
+    if (noteMissing) {
+      noteRef.current?.focus();
+      return;
+    }
     if (unpicked.length > 0) {
       focusPicker(unpicked[0].name);
       return;
@@ -130,10 +127,8 @@ export function ApprovalDecisionDialog({
       focusPicker(missingRequired[0].name);
       return;
     }
-    if (!categoryValid || !noteValid) return;
     const amendments = status === "approved" ? changedAmendments(editable, edits) : {};
-    onDecide(status, category as ReasonCategory, note.trim(),
-      Object.keys(amendments).length > 0 ? amendments : undefined);
+    onDecide(status, note.trim(), Object.keys(amendments).length > 0 ? amendments : undefined);
   }
 
   return (
@@ -243,48 +238,30 @@ export function ApprovalDecisionDialog({
         )}
 
         {!settled && !readOnly && (
-          <section className="flex flex-col gap-3 border-t border-line pt-4">
-            <Field label={t(M.reasonCategory)} id="approval-reason-category">
-              <select
-                id="approval-reason-category"
-                required
-                aria-required="true"
-                value={category}
-                onChange={(e) => setCategory(e.target.value as ReasonCategory)}
-                className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
-              >
-                <option value="">{t(M.chooseCategory)}</option>
-                {REASON_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {t(REASON_CATEGORY_LABELS[c])}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {showValidation && !categoryValid && (
-              <p className="text-xs text-status-err" role="alert">{t(M.categoryRequired)}</p>
-            )}
-
-            <Field
-              label={t(M.reasonNote)}
+          <section className="flex flex-col gap-1.5 border-t border-line pt-4">
+            <label htmlFor="approval-reason-note" className="text-sm font-medium text-ink">
+              {t(M.note)}
+              <span aria-hidden="true" className="text-status-err"> *</span>
+              <span className="font-normal text-muted"> {t(M.noteRequiredWhen)}</span>
+            </label>
+            <textarea
               id="approval-reason-note"
-              hint={t(M.noteCount, { count: note.trim().length, min: REASON_NOTE_MIN })}
-            >
-              <textarea
-                id="approval-reason-note"
-                required
-                aria-required="true"
-                aria-invalid={showValidation && !noteValid}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                rows={3}
-                className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
-                placeholder={t(M.notePlaceholder)}
-              />
-            </Field>
-            {showValidation && !noteValid && (
-              <p className="text-xs text-status-err" role="alert">
-                {t(M.noteTooShort, { min: REASON_NOTE_MIN })}
+              ref={noteRef}
+              aria-invalid={noteError}
+              aria-describedby={noteError
+                ? "approval-reason-note-hint approval-reason-note-error" : "approval-reason-note-hint"}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+              className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent"
+              placeholder={t(M.notePlaceholder)}
+            />
+            <p id="approval-reason-note-hint" className="text-xs text-muted">
+              {t(M.noteHint, { min: REASON_NOTE_MIN })}
+            </p>
+            {noteError && (
+              <p id="approval-reason-note-error" className="text-xs text-status-err" role="alert">
+                {t(M.noteRequiredOnReject, { min: REASON_NOTE_MIN })}
               </p>
             )}
           </section>

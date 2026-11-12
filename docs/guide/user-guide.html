@@ -109,7 +109,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Vào <b>Dạy việc</b> (<code>/workflows/new</code>) để kể việc bằng lời và kéo file mẫu vào. Hệ thống dựng bản nháp gồm các kỹ năng nối thành quy trình để bạn chạy thử, rồi giao cho một nhân viên số phụ trách. Bản nháp chưa kích hoạt nằm ở danh sách <a href="#teams">Quy trình đang thiết lập</a>.</li>
   <li>Mở <b>Chạy quy trình</b> (<code>/workflows</code>), chọn một quy trình, bấm <b>Chạy quy trình</b> ở trang chi tiết, điền dữ liệu rồi bấm <b>Chạy</b> để tạo một <b>ca làm</b>. Quy trình đặt lịch <b>Tự động</b> thì hệ thống tự tạo ca làm đúng giờ.</li>
   <li>Mở <b>Ca làm</b> (<code>/runs</code>) và chọn một ca làm để xem trạng thái, kết quả và tệp tạo ra.</li>
-  <li>Mở <b>Phiếu duyệt</b> (<code>/approvals</code>) để xem các phiếu đang <b>Chờ duyệt</b>; mỗi quyết định phải kèm nhóm lý do và ghi chú. Việc cần chính bạn nhập OTP, thông tin đăng nhập hay giải captcha nằm ở <b>Việc chờ tôi</b> (<code>/tasks</code>).</li>
+  <li>Mở <b>Phiếu duyệt</b> (<code>/approvals</code>) để xem các phiếu đang <b>Chờ duyệt</b>; đồng ý thì ghi chú không bắt buộc, từ chối thì phải ghi rõ vì sao. Việc cần chính bạn nhập OTP, thông tin đăng nhập hay giải captcha nằm ở <b>Việc chờ tôi</b> (<code>/tasks</code>).</li>
   <li>Vào <b>Nhật ký</b> (<code>/audit</code>) để xem các thao tác đã được ghi vết kiểm toán: ai làm, làm gì, lúc nào.</li>
 </ol>
 
@@ -752,7 +752,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <div class="callout warn"><b>Lưu ý.</b> Câu tóm tắt bằng lời chỉ hiện khi đã kiểm khớp với số hệ thống tính. Nếu thẻ báo câu tóm tắt bị giữ lại, hãy dựa vào bảng số.</div>
 <div class="callout role"><b>Quyền.</b> Xem ca làm: mọi người dùng đã đăng nhập, trong phạm vi chuỗi của mình (Quản trị viên xem được tất cả). Thẻ <b>Nhật ký</b> cần quyền <code>audit.read</code>; thiếu quyền thì thẻ báo <i>“Bạn chưa được cấp quyền đọc nhật ký (audit.read). Liên hệ quản trị nền tảng.”</i> Chỉ chủ máy chạy bước mới bấm được <b>Tôi đã đăng nhập</b> và <b>Mở trang đăng nhập trên máy</b>.</div></section><section id="approvals" class="feature"><h2>Phiếu duyệt &amp; Việc chờ tôi</h2>
 <p class="meta">Vị trí: menu <b>Phiếu duyệt</b> · Đường dẫn <code>/approvals</code> · Xem danh sách: mọi người dùng đã đăng nhập · Duyệt hoặc từ chối: cần quyền <code>approvals.decide</code> (mặc định: <b>finance.approver</b>, <b>platform.admin</b>). Phần <a href="#approvals-tasks">Việc chờ tôi</a> ở cuối mục này nằm ở menu <b>Việc chờ tôi</b> (<code>/tasks</code>).</p>
-<p class="lead">Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định phải kèm <b>Nhóm lý do</b> và <b>Ghi chú lý do</b> để sau này tra lại được.</p>
+<p class="lead">Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; <b>Từ chối</b> phải kèm <b>Ghi chú</b> nói rõ vì sao để sau này tra lại được.</p>
 
 <h3>Duyệt hoặc từ chối một phiếu</h3>
 <ol class="steps">
@@ -761,8 +761,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Mỗi dòng cho biết tiêu đề phiếu, mức rủi ro (<b>Rủi ro thấp</b> / <b>Rủi ro trung bình</b> / <b>Rủi ro cao</b>), <b>Người duyệt</b> (vai trò được giao), <b>Người gửi</b>, thời điểm tạo và trạng thái. Liên kết <b>Xem ca làm →</b> mở ca làm đã sinh ra phiếu (<code>/runs/&lt;mã ca làm&gt;</code>).</li>
   <li>Bấm vào tiêu đề của dòng để mở phiếu thành <b>hộp thoại giữa màn hình</b>. Hộp thoại hiện trạng thái, mức rủi ro, <b>Ca làm: &lt;mã&gt;</b>, <b>Tạo lúc …</b>, <b>Số tiền</b> (nếu phiếu có), phần tóm tắt, <b>Vì sao cần duyệt</b> và khối <b>AI tóm tắt (không thay quyết định của bạn)</b> khi có.</li>
   <li>Đọc khối <b>Nếu duyệt, hệ thống sẽ</b> (xem bên dưới) để biết việc gì sẽ chạy sau khi bạn đồng ý.</li>
-  <li>Chọn <b>Nhóm lý do</b> trong danh sách: <b>Tuân thủ quy định</b>, <b>Rủi ro</b>, <b>Chất lượng dữ liệu</b>, <b>Ngoại lệ quy trình</b>, <b>Lý do khác</b>. Chưa chọn thì hộp báo <b>Hãy chọn nhóm lý do.</b></li>
-  <li>Nhập <b>Ghi chú lý do</b> — tối thiểu <b>10 ký tự</b>; dưới ô có bộ đếm <b>Đã nhập n/10 ký tự tối thiểu.</b> Quá ngắn thì hộp báo <b>Ghi chú cần ít nhất 10 ký tự.</b></li>
+  <li>Ô <b>Ghi chú</b> có dấu <b>*</b> và chữ <b>(bắt buộc khi Từ chối)</b>: <b>Đồng ý duyệt</b> thì có thể để trống; <b>Từ chối</b> thì phải nhập ít nhất <b>10 ký tự</b>. Từ chối mà ghi chú trống hoặc quá ngắn thì hộp báo ngay dưới ô <b>Từ chối cần ghi chú ít nhất 10 ký tự — nói rõ vì sao để người sau tra lại được.</b> và đưa con trỏ về ô. Ghi chú <b>chỉ lưu ở nhật ký duyệt, không đăng lên Jira</b>.</li>
   <li>Bấm <kbd>Đồng ý duyệt</kbd> (nút bên phải) hoặc <kbd>Từ chối</kbd> (nút đỏ bên trái). Thành công thì trang báo <b>Đã duyệt phiếu.</b> hoặc <b>Đã từ chối phiếu.</b></li>
 </ol>
 <p>Phiếu đã được xử lý (tab <b>Đã duyệt</b> / <b>Đã từ chối</b>) mở ra ở dạng chỉ đọc: hộp thoại không còn ô lý do và nút, chỉ ghi lại trạng thái, người quyết định, thời điểm và ghi chú.</p>
@@ -794,7 +793,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Trong ô chọn, giá trị quy trình đề xuất đứng <b>đầu danh sách</b>, có nhãn <b>Đề xuất</b> — bấm chọn thay vì gõ tay. Đề xuất phụ thuộc ô khác (vd project) được tính lại theo giá trị vừa chọn ở ô đó.</li>
   <li>Dưới ô có thể có dòng <b>Đề xuất: …</b> (các giá trị quy trình gợi ý). Chọn giá trị ngoài danh sách này ⇒ thấy nhãn <b>Ngoài danh sách đề xuất</b> — vẫn duyệt được, nhãn chỉ để lưu ý. Ô đã đổi hiện thêm <b>· Đã sửa (trước: …)</b>.</li>
   <li>Danh sách chọn chỉ là đề xuất: giá trị không có trong danh sách thì gõ vào ô tìm rồi bấm dòng <b>Dùng giá trị đã gõ</b> (kèm ghi chú <i>Danh sách chỉ là đề xuất — giá trị được kiểm lại khi chạy.</i>). Gõ chữ mà chưa chọn rồi bấm <kbd>Đồng ý duyệt</kbd> thì hộp báo ngay dưới ô <i>“Anh chị đã gõ «…» nhưng chưa chọn — bấm «Dùng giá trị đã gõ» hoặc xoá ô tìm.”</i> và chưa gửi gì đi.</li>
-  <li>Chọn nhóm lý do, nhập ghi chú rồi bấm <kbd>Đồng ý duyệt</kbd>. Chỉ các ô <b>đã đổi</b> được gửi. <kbd>Từ chối</kbd> không gửi giá trị đã sửa.</li>
+  <li>Bấm <kbd>Đồng ý duyệt</kbd> (ghi chú không bắt buộc). Chỉ các ô <b>đã đổi</b> được gửi. <kbd>Từ chối</kbd> không gửi giá trị đã sửa.</li>
   <li>Giá trị không hợp lệ ⇒ phiếu <b>chưa</b> được duyệt, lý do hiện ngay dưới ô đó.</li>
   <li>Sau khi duyệt, ca làm kiểm lại điều kiện của phiếu với giá trị mới. Không còn đủ điều kiện ⇒ phiếu được <b>mở lại</b>, lý do hiện ở khung vàng phía trên phần sửa — anh chị sửa lại giá trị hoặc bấm <kbd>Từ chối</kbd>. Mỗi lần sửa được ghi vào <a href="#audit">Nhật ký</a> với tên <b>Sửa dữ liệu khi duyệt</b>.</li>
 </ol>
@@ -854,16 +853,15 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
     <tr><td>Huy hiệu <b>Vượt ngưỡng</b></td><td>Số tiền vượt ngưỡng nên phiếu cần người duyệt cấp cao hơn.</td></tr>
     <tr><td>Huy hiệu <b>Nội dung từ bên ngoài</b></td><td>Nội dung sắp gửi ra hãng ngoài dựa trên dữ liệu không tin cậy — xem <a href="#approvals-vendor-egress">phần trên</a>.</td></tr>
     <tr><td><b>Đã k/n người duyệt</b></td><td>Số người đã duyệt trên số người cần thiết, chỉ hiện khi phiếu cần từ hai người.</td></tr>
-    <tr><td><b>Nhóm lý do</b></td><td>Bắt buộc chọn: Tuân thủ quy định, Rủi ro, Chất lượng dữ liệu, Ngoại lệ quy trình, Lý do khác.</td></tr>
-    <tr><td><b>Ghi chú lý do</b></td><td>Bắt buộc, tối thiểu 10 ký tự, để ghi lại căn cứ quyết định.</td></tr>
+    <tr><td><b>Ghi chú</b></td><td>Không bắt buộc khi Đồng ý; bắt buộc (tối thiểu 10 ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.</td></tr>
     <tr><td>Nút <kbd>Đồng ý duyệt</kbd></td><td>Gửi quyết định duyệt; nếu chưa đủ số người duyệt, phiếu vẫn chờ người khác.</td></tr>
-    <tr><td>Nút <kbd>Từ chối</kbd></td><td>Gửi quyết định từ chối (cần cùng nhóm lý do và ghi chú). Từ chối không gửi kèm giá trị đã sửa.</td></tr>
+    <tr><td>Nút <kbd>Từ chối</kbd></td><td>Gửi quyết định từ chối (cần ghi chú từ 10 ký tự). Từ chối không gửi kèm giá trị đã sửa.</td></tr>
     <tr><td><b>Xem ca làm →</b></td><td>Liên kết tới trang chi tiết ca làm để xem đầy đủ quy trình từ đầu.</td></tr>
     <tr><td><b>AI tóm tắt (không thay quyết định của bạn)</b></td><td>Đoạn tóm tắt do AI viết, chỉ để tham khảo; quyết định vẫn là của bạn.</td></tr>
   </tbody>
 </table>
 
-<div class="callout tip"><b>Mẹo.</b> Ghi chú nên có ý nghĩa (từ 10 ký tự trở lên) để người kiểm toán hiểu được vì sao bạn duyệt hoặc từ chối; mọi quyết định đều ghi vào <a href="#audit">Nhật ký</a>.</div>
+<div class="callout tip"><b>Mẹo.</b> Khi từ chối, ghi chú nên nói rõ vì sao (từ 10 ký tự trở lên) để người kiểm toán hiểu được; mọi quyết định đều ghi vào <a href="#audit">Nhật ký</a>.</div>
 
 <div class="callout tip"><b>Mẹo.</b> Phiếu có số tiền dưới ngưỡng do quản trị cấu hình được hệ thống tự duyệt, nên bạn sẽ không thấy nó trong <b>Chờ duyệt</b>; việc này được ghi vào Nhật ký với tên <b>Tự duyệt (dưới ngưỡng)</b>. Dùng tab <b>Tất cả</b> để xem lại.</div>
 
@@ -1716,7 +1714,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <h3 id="kb-chat-approve">Duyệt phiếu ngay trong hội thoại</h3>
 <p>Khi lượt chạy đang theo dõi (kể cả lượt được chuyển giao sang quy trình khác) dừng chờ duyệt, thẻ <b>Chờ duyệt</b> nằm ngay trong tin. Không cần sang <a href="#approvals">Phiếu duyệt</a>:</p>
 <ol>
-  <li>Anh chị được phép quyết định thì thẻ có nút <b>Xem và duyệt</b>. Nút mở đúng hộp quyết định của trang Phiếu duyệt: thấy việc sắp ghi, sửa ô nếu phiếu cho sửa, và phải chọn <b>Nhóm lý do</b> cùng <b>Ghi chú lý do</b> cho cả <b>Đồng ý duyệt</b> lẫn <b>Từ chối</b>.</li>
+  <li>Anh chị được phép quyết định thì thẻ có nút <b>Xem và duyệt</b>. Nút mở đúng hộp quyết định của trang Phiếu duyệt: thấy việc sắp ghi, sửa ô nếu phiếu cho sửa, ghi chú không bắt buộc khi <b>Đồng ý duyệt</b>, bắt buộc (từ 10 ký tự) khi <b>Từ chối</b>.</li>
   <li>Quyết định xong, thẻ chuyển sang <b>Đã duyệt</b> hoặc <b>Không được duyệt</b> và hết nút; kết quả cuối của lượt chạy tự hiện thành tin trong hội thoại. Phiếu cần nhiều người duyệt thì thẻ báo còn thiếu bao nhiêu người; anh chị đã ký rồi thì thẻ chỉ đọc và nói phiếu đang chờ thêm người duyệt. Từ chối thì tin kết quả và thẻ lượt chạy đều báo <b>Yêu cầu không được duyệt.</b></li>
   <li>Không được phép quyết định (không có quyền, không phải người được giao, hoặc chính anh chị chạy trực tiếp việc đó) thì thẻ chỉ đọc và nêu lý do.</li>
   <li>Phiếu đã được quyết ở nơi khác: thẻ tự cập nhật theo trạng thái thật. Mở hộp mà phiếu không còn chờ thì Portal báo <b>"Phiếu này không còn chờ duyệt."</b> Trang Phiếu duyệt và thẻ trong chat cùng đọc một phiếu, quyết định ở đâu cũng được ghi nhật ký như nhau.</li>
@@ -2862,7 +2860,7 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <tr><td><b>Dạy việc</b></td><td>Cách tạo quy trình mới: bạn kể việc hằng ngày bằng lời và kéo file mẫu vào; hệ thống dựng bản nháp để bạn xem lại, chạy thử, rồi giao cho một nhân viên số phụ trách.</td><td><b>Dạy việc</b></td></tr>
 <tr><td><b>Mẫu quy trình</b></td><td>Quy trình dựng sẵn đã phát hành; bạn cài cho pháp nhân của mình rồi chạy ở <b>Chạy quy trình</b>.</td><td><b>Mẫu quy trình</b></td></tr>
 <tr><td><b>Ca làm</b></td><td>Một lần quy trình được chạy. Mở một ca làm để xem kết quả và đối soát.</td><td><b>Ca làm</b></td></tr>
-<tr><td><b>Phiếu duyệt</b></td><td>Việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định duyệt hoặc từ chối phải kèm nhóm lý do và ghi chú.</td><td><b>Phiếu duyệt</b></td></tr>
+<tr><td><b>Phiếu duyệt</b></td><td>Việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Từ chối phải kèm ghi chú nói rõ vì sao.</td><td><b>Phiếu duyệt</b></td></tr>
 <tr><td><b>Việc chờ tôi</b></td><td>Chỗ nhân viên số phải nhờ người thật: nhập mã OTP, nhập thông tin đăng nhập, giải captcha. Gửi xong là ca làm chạy tiếp.</td><td><b>Việc chờ tôi</b></td></tr>
 <tr><td><b>Phiên đăng nhập</b></td><td>Phiên đăng nhập cổng web được lưu an toàn để quy trình làm việc được trên hệ thống khác. Có thể kiểm tra, đăng nhập lại hoặc thu hồi.</td><td><b>Phiên đăng nhập</b></td></tr>
 <tr><td><b>Kết nối của tôi</b></td><td>Mã truy cập cá nhân (PAT) để nhân viên số của bạn gọi hệ thống công ty thay bạn. Mã được mã hoá và không hiển thị lại.</td><td><b>Kết nối của tôi</b></td></tr>

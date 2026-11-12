@@ -64,8 +64,7 @@ function renderPage() {
 /** Mở hộp quyết định rồi điền lý do hợp lệ. */
 async function openAndFillReason() {
   fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
-  fireEvent.change(await screen.findByLabelText("Nhóm lý do"), { target: { value: "compliance" } });
-  fireEvent.change(screen.getByLabelText(/Ghi chú lý do/), {
+  fireEvent.change(await screen.findByRole("textbox", { name: /^Ghi chú/ }), {
     target: { value: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ." },
   });
 }
@@ -146,22 +145,29 @@ describe("ApprovalsPage — danh sách", () => {
 });
 
 describe("ApprovalsPage — quyết định", () => {
-  it("thiếu nhóm lý do / ghi chú quá ngắn ⇒ chặn, KHÔNG gọi API (ADR-0002)", async () => {
+  it("Từ chối thiếu ghi chú / ghi chú toàn khoảng trắng ⇒ chặn, KHÔNG gọi API (ADR-0104)", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Đồng ý duyệt" }));
-    expect(await screen.findByText("Hãy chọn nhóm lý do.")).toBeTruthy();
-    expect(screen.getByText(/ít nhất 10 ký tự/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Từ chối" }));
+    expect(await screen.findByText(/Từ chối cần ghi chú ít nhất 10 ký tự/)).toBeTruthy();
+    expect(screen.queryByText("Nhóm lý do")).toBeNull();
     expect(approvalsApi.decide).not.toHaveBeenCalled();
 
     // Ghi chú chỉ toàn khoảng trắng cũng không tính là đủ.
-    fireEvent.change(screen.getByLabelText("Nhóm lý do"), { target: { value: "risk" } });
-    fireEvent.change(screen.getByLabelText(/Ghi chú lý do/), { target: { value: "          " } });
-    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+    fireEvent.change(screen.getByRole("textbox", { name: /^Ghi chú/ }), { target: { value: "          " } });
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
     expect(approvalsApi.decide).not.toHaveBeenCalled();
   });
 
-  it("đủ lý do ⇒ POST decide với cặp snake_case rồi báo đã duyệt", async () => {
+  it("Đồng ý không ghi chú ⇒ POST decide chỉ có status (không reason_category, không reason_note)", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Đồng ý duyệt" }));
+    await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", { status: "approved" }));
+    expect(await screen.findByText("Đã duyệt phiếu.")).toBeTruthy();
+  });
+
+  it("có ghi chú ⇒ POST decide gửi reason_note (không reason_category) rồi báo đã duyệt", async () => {
     renderPage();
     await openAndFillReason();
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
@@ -169,7 +175,6 @@ describe("ApprovalsPage — quyết định", () => {
     await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalled());
     expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", {
       status: "approved",
-      reason_category: "compliance",
       reason_note: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.",
     });
     expect(await screen.findByText("Đã duyệt phiếu.")).toBeTruthy();
@@ -237,7 +242,7 @@ describe("ApprovalsPage — quyết định", () => {
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(within(screen.getByRole("dialog")).getByText(/finance.lead/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
-    expect(screen.queryByLabelText("Nhóm lý do")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Ghi chú/ })).toBeNull();
   });
 
   it("thẻ phiếu đã xong hiện đúng người quyết định, không hiện vai trò bắt buộc", async () => {
@@ -357,7 +362,7 @@ describe("Phiếu duyệt — sửa trước khi duyệt (access-request-chat-se
     fireEvent.change(screen.getByLabelText("Project Jira"), { target: { value: "NOPE" } });
     fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
     await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", {
-      status: "approved", reason_category: "compliance",
+      status: "approved",
       reason_note: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.", amendments: { jira_project: "NOPE" },
     }));
     expect(await screen.findByText("Không có project «NOPE» trên Jira.")).toBeTruthy();

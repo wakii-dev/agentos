@@ -171,33 +171,17 @@ export function approvalTitle(approval: Approval, workflowName?: string | null):
   return name ? t(M.titleWithName, { name }) : t(M.titleGeneric);
 }
 
-/** Nhóm lý do bắt buộc khi quyết định (ADR-0002 — giữ snake_case cho đúng backend). */
-export const REASON_CATEGORIES = [
-  "compliance",
-  "risk",
-  "data_quality",
-  "process_exception",
-  "other",
-] as const;
-
-export type ReasonCategory = (typeof REASON_CATEGORIES)[number];
-
-/** Descriptor — dịch bằng `t()` lúc render. */
-export const REASON_CATEGORY_LABELS: Record<ReasonCategory, MessageDescriptor> = {
-  compliance: M.reasonCompliance,
-  risk: M.reasonRisk,
-  data_quality: M.reasonDataQuality,
-  process_exception: M.reasonProcessException,
-  other: M.reasonOther,
-};
-
-/** Độ dài tối thiểu của ghi chú lý do (giữ nguyên luật v2 để người duyệt phải nói rõ). */
+/**
+ * Độ dài tối thiểu của ghi chú khi TỪ CHỐI (ADR-0104, thay một phần ADR-0002): Đồng ý không
+ * cần ghi chú; Từ chối phải nói rõ vì sao. Ghi chú chỉ lưu ở nhật ký duyệt, không đăng lên Jira.
+ */
 export const REASON_NOTE_MIN = 10;
 
 export interface ApprovalDecisionBody {
   status: "approved" | "rejected";
   comment?: string;
-  reason_category?: string;
+  /** Ghi chú của người duyệt — chỉ gửi khi có chữ (ADR-0104). Backend vẫn nhận
+   *  `reason_category` (tuỳ chọn) để tương thích, FE không gửi nữa. */
   reason_note?: string;
   /** Ô người duyệt đã sửa (R-10) — chỉ khi Đồng ý; hợp đồng ở `lib/approvalAmendments.ts`. */
   amendments?: Record<string, string>;

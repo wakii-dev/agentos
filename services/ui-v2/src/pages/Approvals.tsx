@@ -1,8 +1,8 @@
 /**
  * Trang "Phiếu duyệt" (`/approvals`) — parity v2 `pages-next/Approvals.tsx`.
  *
- * `GET /approvals?status=` + `POST /approvals/{id}/decide`. Quyết định phải kèm
- * nhóm lý do + ghi chú (ADR-0002); hộp quyết định ở `components/approvals/`.
+ * `GET /approvals?status=` + `POST /approvals/{id}/decide`. Từ chối phải kèm ghi chú,
+ * Đồng ý thì không (ADR-0104); hộp quyết định ở `components/approvals/`.
  *
  * Hai điều dễ sai, xử lý tường minh ở đây:
  *   1. **Chưa đủ quorum**: backend trả `{status:"pending", approvals:k, required:N}`
@@ -40,7 +40,7 @@ const MSG = defineMessages({
   title: { id: "work.approvals.page.title", defaultMessage: "Phiếu duyệt", description: "Tiêu đề trang Phiếu duyệt" },
   desc: {
     id: "work.approvals.page.desc",
-    defaultMessage: "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định phải kèm nhóm lý do và ghi chú để sau này tra lại được.",
+    defaultMessage: "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
     description: "Mô tả trang Phiếu duyệt",
   },
   noDecide: {
@@ -173,9 +173,9 @@ export function ApprovalsPage() {
         deciding={decision.deciding}
         errorMessage={decision.errorMessage}
         fieldErrors={decision.fieldErrors}
-        onDecide={(status, category, note, amendments) => {
+        onDecide={(status, note, amendments) => {
           if (!selected) return;
-          decision.decide({ id: selected.approval_id, status, category, note, amendments });
+          decision.decide({ id: selected.approval_id, status, note, amendments });
         }}
       />
     </>

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  REASON_CATEGORIES,
   REASON_NOTE_MIN,
   approvalErrorMessage,
   approvalStatusLabel,
@@ -65,11 +64,10 @@ describe("approvalsApi — đường dẫn & method khớp backend", () => {
     expect(lastCall()[0]).toBe(`${BASE}/approvals?status=pending`);
   });
 
-  it("decide: POST /approvals/{id}/decide với cặp lý do snake_case (ADR-0002)", async () => {
+  it("decide: POST /approvals/{id}/decide với ghi chú snake_case, không nhóm lý do (ADR-0104)", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ approval_id: "ap_1", status: "approved", terminal: true }));
     await approvalsApi.decide("ap_1", {
       status: "approved",
-      reason_category: "compliance",
       reason_note: "Khớp quy định nội bộ 2026",
     });
     const [url, init] = lastCall();
@@ -79,7 +77,6 @@ describe("approvalsApi — đường dẫn & method khớp backend", () => {
     expect(init.body).toBe(
       JSON.stringify({
         status: "approved",
-        reason_category: "compliance",
         reason_note: "Khớp quy định nội bộ 2026",
       }),
     );
@@ -197,10 +194,7 @@ describe("nhãn tiếng Việt", () => {
     expect(taskTypeLabel(null)).toBe("—");
   });
 
-  it("mọi nhóm lý do của ADR-0002 đều có nhãn + ngưỡng ghi chú giữ như v2", async () => {
-    const { REASON_CATEGORY_LABELS } = await import("@/lib/approvalsApi");
-    for (const c of REASON_CATEGORIES) expect(REASON_CATEGORY_LABELS[c]).toBeTruthy();
-    expect(REASON_CATEGORIES).toHaveLength(5);
+  it("ngưỡng ghi chú khi Từ chối giữ như v2 (ADR-0104)", () => {
     expect(REASON_NOTE_MIN).toBe(10);
   });
 
