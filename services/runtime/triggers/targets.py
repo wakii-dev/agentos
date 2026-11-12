@@ -10,6 +10,7 @@ a config/permission problem does not heal by retrying.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -151,6 +152,21 @@ def _is_table_value(value: Any) -> bool:
     return is_frame_envelope(value) or is_table_ref(value)
 
 
+def _check_item_pattern(name: str, decl: dict[str, Any], value: Any) -> None:
+    items = decl.get("items")
+    pattern = items.get("pattern") if isinstance(items, dict) else None
+    if not isinstance(value, list) or not isinstance(pattern, str) or not pattern:
+        return
+    try:
+        bad = [v for v in value if not isinstance(v, str) or re.fullmatch(pattern, v) is None]
+    except re.error as exc:
+        raise SpawnRefused(f"đầu vào {name!r} khai mẫu phần tử sai: {exc}",
+                           code="HandoffInputInvalid") from exc
+    if bad:
+        raise SpawnRefused(f"đầu vào {name!r} có phần tử sai mẫu: {bad[0]!r}",
+                           code="HandoffInputInvalid")
+
+
 def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) -> None:
     """``inputs`` against the target's declared ``definition.inputs`` — fail-loud.
 
@@ -160,7 +176,9 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
     * a value's JSON type must match the declared ``type`` (types outside the table
       — ``file`` … — cannot be supplied by a machine and are refused); a ``table`` takes
       the rows an upstream step produced (:func:`_is_table_value`, ams-sr-02-1-aegis);
-    * an ``enum`` (``values``) must contain the value.
+    * an ``enum`` (``values``) must contain the value;
+    * an ``array`` whose ``items`` declare a ``pattern`` takes only text elements that
+      ``re.fullmatch`` it (spec ams-inc-08-1-aegis AD-51).
 
     Keys starting with ``_`` and ``chain`` are platform-stamped and not checked.
     """
@@ -195,6 +213,7 @@ def check_declared_inputs(definition: dict[str, Any], inputs: dict[str, Any]) ->
             raise SpawnRefused(f"đầu vào {name!r} phải là {kind}", code="HandoffInputInvalid")
         if not isinstance(value, allowed):
             raise SpawnRefused(f"đầu vào {name!r} phải là {kind}", code="HandoffInputInvalid")
+        _check_item_pattern(name, decl, value)
         values = decl.get("values")
         if isinstance(values, list) and values and value not in values:
             raise SpawnRefused(f"đầu vào {name!r} ngoài danh sách cho phép",

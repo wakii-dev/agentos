@@ -135,7 +135,9 @@ def test_the_inc_08_1_turn_fills_the_ticket_and_the_order_from_the_pack_inputs()
     text = ("Hoàn tất đơn báo đã được ghi nhận thanh toán bằng phương thức đã chọn, kiểm "
             "tra giúp em đơn 314381061191793593393161, ticket FADS-TEST")
     res = _fill(specs, text)
-    assert res.params == {"issue_key": "FADS-TEST", "order_code": "314381061191793593393161"}
+    # v1.7.0 (R-15, AD-51): the codes of the turn fill the list input order_codes; the single
+    # order_code (W1-01's hand-off) stays empty instead of being ambiguous
+    assert res.params == {"issue_key": "FADS-TEST", "order_codes": ["314381061191793593393161"]}
     assert res.ambiguous == ()
 
 

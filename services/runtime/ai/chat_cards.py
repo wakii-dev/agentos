@@ -261,6 +261,15 @@ def auto_filled_suffix(source: str | None, from_label: str | None = None) -> str
     return AUTO_FILLED_SUFFIXES.get(str(source), AUTO_FILLED_SUFFIX)
 
 
+def row_value_text(value: Any) -> str:
+    """A confirm-row value as a person reads it: a list (an ``array`` input, e.g. several order
+    codes read from one sentence — intent/slots ``KIND_PATTERN_LIST``) is its items joined by
+    ", ", never Python's ``['A', 'B']``; anything else is ``str(value)`` as before."""
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(v) for v in value if v is not None and str(v) != "")
+    return str(value)
+
+
 def confirm_from_plan(
     plan: Any, *, definition: Mapping[str, Any] | None = None,
     title: str = "", manager: Mapping[str, Any] | None = None,
@@ -287,7 +296,7 @@ def confirm_from_plan(
              else [(labels.get(name, name) + auto_filled_suffix(
                  sources.get(name), labels.get(str(read_from.get(name) or ""))), value)
                    for name, value in shown_params(plan).items()])  # R-4: label of a code
-    shown = [{"label": label, "value": str(value)[:ROW_VALUE_CHARS]}
+    shown = [{"label": label, "value": row_value_text(value)[:ROW_VALUE_CHARS]}
              for label, value in pairs[:MAX_ROWS]]
     if manager:
         source = str(manager.get("source") or "")

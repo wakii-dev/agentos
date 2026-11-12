@@ -8,7 +8,9 @@ an expr), ``fill`` (null fill), ``dedupe``, ``normalize`` (no-expression column
 cleanup — the messy-Excel-export fixes: strip the Excel TEXT-guard apostrophe,
 reformat a date to ``dd/MM/yyyy``, trim, upper/lower, strip leading zeros, keep
 alnum), ``select`` (keep / rename / order a column subset — spec teach-compose-v2
-R-2), ``sort`` (stable multi-key row sort — spec hr-16 G-3, ``_sort_rows.py``). Rules apply in declared order.
+R-2), ``sort`` (stable multi-key row sort — spec hr-16 G-3, ``_sort_rows.py``), ``explode``
+(one row per element of a list column — spec ams-inc-08-1-aegis AD-54, ``_explode_rows.py``).
+Rules apply in declared order.
 
 ``run_date`` (spec teach-compose-v2 R-2): a ``predicate`` / ``derive`` expression may name
 the run's calendar date. It is taken ONLY from the run's frozen parameter clock
@@ -35,6 +37,7 @@ from ._conditions_vectorised import ConditionError, conditions_mask
 from ._numeric import to_numeric_locale
 from ._predicate import row_mask, strip_expr_prefix
 from ._sort_rows import sort_rows
+from ._explode_rows import explode_rows
 from services.runtime.reconciliation.provenance import derive_lineage, select_lineage
 
 
@@ -398,6 +401,9 @@ def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
 
     if rtype == "sort":
         return sort_rows(df, rule)
+
+    if rtype == "explode":
+        return explode_rows(df, rule)
 
     raise OperationError(f"unknown transform rule type {rtype!r}", kind="transform")
 

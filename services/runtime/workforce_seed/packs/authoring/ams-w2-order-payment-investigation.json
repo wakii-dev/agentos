@@ -42,12 +42,17 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.1.0",
+        "version": "1.2.0",
         "columns": [
           {
             "name": "team",
             "type": "string",
             "default": ""
+          },
+          {
+            "name": "priority",
+            "type": "integer",
+            "default": null
           }
         ],
         "rows": [
@@ -58,7 +63,8 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "ict"
+            "team": "ict",
+            "priority": 4
           },
           {
             "use_case": "INC-08.1",
@@ -67,7 +73,8 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "ict"
+            "team": "ict",
+            "priority": 1
           },
           {
             "use_case": "INC-08.1",
@@ -76,7 +83,8 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "payment"
+            "team": "payment",
+            "priority": 3
           },
           {
             "use_case": "INC-08.1",
@@ -85,7 +93,8 @@
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
-            "team": "payment"
+            "team": "payment",
+            "priority": 2
           }
         ]
       }
@@ -891,7 +900,7 @@
         "payment",
         "ticket_attachment"
       ],
-      "data_purpose": "Đọc trạng thái đơn, tổng tiền, các giao dịch thanh toán (isPayment, số còn phải thu, phương thức, số tiền, ngày thu, mã giao dịch đối tác, trạng thái online) và ghi nhận thanh toán phía OMS của một đơn FPTShop trên RSA ICT qua aegis, để lập bảng thanh toán, tổng đã thu / còn thiếu và đối chiếu OMS ↔ cổng thanh toán cho lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; đọc RSA ICT chỉ đọc, không có dữ liệu khách hàng, nhân viên, tài khoản ngân hàng hay thẻ. Trước khi tra, đọc ticket Jira bằng PAT của người chạy để biết đã có ảnh/clip lỗi đính kèm chưa (chỉ dùng tên tệp đính kèm); chưa có thì không tra RSA ICT và không ghi gì lên Jira — quy trình chỉ đọc.",
+      "data_purpose": "Đọc trạng thái đơn, tổng tiền, các giao dịch thanh toán (isPayment, số còn phải thu, phương thức, số tiền, ngày thu, mã giao dịch đối tác, trạng thái online) và ghi nhận thanh toán phía OMS của các đơn FPTShop (tối đa 10) của một ticket trên RSA ICT qua aegis, để lập bảng thanh toán, tổng đã thu / còn thiếu và đối chiếu OMS ↔ cổng thanh toán cho lỗi hoàn tất 'đã được ghi nhận thanh toán bằng Phương thức đã chọn'; đọc RSA ICT chỉ đọc, không có dữ liệu khách hàng, nhân viên, tài khoản ngân hàng hay thẻ. Trước khi tra, đọc ticket Jira bằng PAT của người chạy để biết đã có ảnh/clip lỗi đính kèm chưa (chỉ dùng tên tệp đính kèm, và tiêu đề + mô tả để đọc mã đơn khi người chạy không nhập mã); chưa có thì không tra RSA ICT và không ghi gì lên Jira — quy trình chỉ đọc.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_08_1.jsonl",
       "inputs": [
         {
@@ -901,6 +910,23 @@
           "note": "PL và đội lấy theo kết luận ở bảng ams_w2_conclusions; chỉ khai khi AMS muốn dùng PL khác (đội vẫn theo bảng).",
           "required": false,
           "type": "string"
+        },
+        {
+          "name": "order_code",
+          "required": false,
+          "note": "Một mã đơn (W1-01 chuyển giao, lượt cũ). Nhiều mã: dùng ô Các mã đơn hàng; bỏ trống cả hai thì đọc mã đơn từ tiêu đề + mô tả ticket."
+        },
+        {
+          "name": "order_codes",
+          "type": "array",
+          "label": "Các mã đơn hàng",
+          "required": false,
+          "items": {
+            "type": "string",
+            "pattern": "^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$"
+          },
+          "x-agentos-pattern-reason": "Mỗi mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng.",
+          "note": "Mọi mã đơn của ticket (tối đa 10). Bỏ trống thì đọc mã đơn từ tiêu đề + mô tả ticket."
         }
       ],
       "intent": {
@@ -945,86 +971,232 @@
             ]
           }
         },
+        "s00c_order_codes": {
+          "inputs": {
+            "rows": [
+              {
+                "typed": "${order_codes?}",
+                "single": "${order_code?}",
+                "summary": "${s00a_jira_get_issue.summary?}",
+                "description": "${s00a_jira_get_issue.description?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "code_pattern",
+                "expr": "'\\\\b[0-9]{20,25}\\\\b'"
+              },
+              {
+                "as": "max_text_chars",
+                "expr": "10000"
+              },
+              {
+                "as": "max_codes",
+                "expr": "10"
+              },
+              {
+                "as": "typed_all",
+                "expr": "[cell_text(x) for x in (col['typed'] or []) + [col['single']] if cell_text(x) != '']"
+              },
+              {
+                "as": "typed_codes",
+                "expr": "[c for i, c in enumerate(col['typed_all']) if c not in col['typed_all'][:i]]"
+              },
+              {
+                "as": "ticket_text",
+                "expr": "cell_text(col['summary']) + '\\n' + cell_text(col['description'])"
+              },
+              {
+                "as": "text_too_long",
+                "expr": "len(col['ticket_text']) > col['max_text_chars']"
+              },
+              {
+                "as": "codes",
+                "expr": "col['typed_codes'] if len(col['typed_codes']) > 0 else ([] if col['text_too_long'] else regex_findall(col['ticket_text'], col['code_pattern']))"
+              },
+              {
+                "as": "source",
+                "expr": "'typed' if len(col['typed_codes']) > 0 else 'ticket'"
+              },
+              {
+                "as": "count",
+                "expr": "len(col['codes'])"
+              },
+              {
+                "as": "run_codes",
+                "expr": "col['codes'] if col['count'] <= col['max_codes'] else []"
+              },
+              {
+                "as": "run_count",
+                "expr": "len(col['run_codes'])"
+              },
+              {
+                "as": "codes_text",
+                "expr": "join_text(col['codes'], ', ')"
+              },
+              {
+                "as": "codes_phrase",
+                "expr": "'đơn ' + col['codes_text'] if col['count'] > 0 else 'ticket'"
+              }
+            ]
+          }
+        },
         "s01a_get_order_by_order_code": {
           "params": {
-            "order_code": "${order_code}"
+            "order_code": "${order}"
           },
           "title": "Tra RSA ICT: Trạng thái đơn; phương thức thanh toán; số tiền thanh toán (1.1)",
           "guard": "s00b_media_check.rows_derived.0.has_media",
+          "for_each": {
+            "over": "${s00c_order_codes.rows_derived.0.run_codes}",
+            "as": "order",
+            "max_items": 10,
+            "on_item_error": "continue"
+          }
+        },
+        "s01b_order_list": {
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0",
           "degrade_when_skipped": {
             "cases": [
               {
                 "when": "not s00b_media_check.rows_derived.0.has_media",
-                "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho đơn ${order_code}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
+                "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho ${s00c_order_codes.rows_derived.0.codes_phrase}. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
+              },
+              {
+                "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and not s00c_order_codes.rows_derived.0.text_too_long",
+                "reason": "Không tìm thấy mã đơn trên ticket (tiêu đề, mô tả) — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+              },
+              {
+                "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count == 0 and s00c_order_codes.rows_derived.0.text_too_long",
+                "reason": "Mô tả ticket dài quá 10.000 ký tự nên không đọc mã đơn từ ticket — chưa tra RSA ICT. AMS nhập mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
+              },
+              {
+                "when": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.count > 10",
+                "reason": "Ticket có ${s00c_order_codes.rows_derived.0.count} mã đơn, quá giới hạn 10 mã một lượt — chưa tra RSA ICT. AMS nhập tối đa 10 mã đơn trong chat (ô Các mã đơn hàng) rồi chạy lại."
               }
             ],
-            "reason": "Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT. AMS xin Requester đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại."
-          }
-        },
-        "s01b_payment_summary": {
-          "guard": "s01a_get_order_by_order_code.orderCode and s01a_get_order_by_order_code.payments.0",
-          "inputs": {
-            "facts": "${s01a_get_order_by_order_code.payments}"
+            "reason": "Chưa tra RSA ICT: ticket chưa có ảnh/clip đính kèm hoặc chưa có 1–10 mã đơn. AMS kiểm tra ticket rồi chạy lại."
           },
-          "params": {
-            "checks": [
+          "inputs": {
+            "rows": [
               {
-                "id": "paid_row",
-                "severity": "info",
-                "reason": "Mã thanh toán đã thu (isPayment = True)",
-                "conditions": [
-                  {
-                    "column": "isPayment",
-                    "op": "==",
-                    "value": true
-                  }
-                ]
-              },
-              {
-                "id": "unpaid_row",
-                "severity": "info",
-                "reason": "Mã thanh toán chưa thu (isPayment chưa bằng True)",
-                "conditions": [
-                  {
-                    "column": "isPayment",
-                    "op": "!=",
-                    "value": true
-                  }
-                ]
-              },
-              {
-                "id": "owing_row",
-                "severity": "info",
-                "reason": "Mã thanh toán còn phải thu (remainingAmount > 0)",
-                "conditions": [
-                  {
-                    "column": "remainingAmount",
-                    "op": ">",
-                    "value": 0
-                  }
-                ]
+                "codes": "${s00c_order_codes.rows_derived.0.run_codes}",
+                "items": "${s01a_get_order_by_order_code.items}",
+                "report": "${s01a_get_order_by_order_code.report}",
+                "use_case": "INC-08.1",
+                "project": "${project_key}"
               }
             ]
           },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "orders_raw",
+                "expr": "[{'orderCode': c, 'o': col['items'][i] if i < len(col['items']) else None, 'error': cell_text(map_value('error', col['report'][i], '')) if i < len(col['report']) else ''} for i, c in enumerate(col['codes'])]"
+              },
+              {
+                "as": "orders",
+                "expr": "[{'orderCode': r['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': map_value('orderStatusName', o), 'total_bill': map_value('totalBill', o), 'resolved': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else 0, 'oms_known': 1 if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) and map_value('omsPayments', o) != None else 0, 'unresolved_reason': None if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) else ('Chưa tra được đơn ' + r['orderCode'] + ' trên RSA ICT (' + r['error'][:200] + ') — chưa kết luận isPayment; AMS tra lại đơn này.' if o == None else 'Không tìm thấy đơn ' + r['orderCode'] + ' trên RSA ICT — chưa tra thanh toán, chưa kết luận isPayment; AMS kiểm tra lại mã đơn trên ticket.' if cell_text(map_value('orderCode', o)) == '' else 'Đơn ' + r['orderCode'] + ' chưa có giao dịch thanh toán trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra đơn trên hệ thống.')} for r in col['orders_raw'] for o in [r['o']]]"
+              },
+              {
+                "as": "pay_rows",
+                "expr": "[{'orderCode': r['orderCode'], **p} for r in col['orders_raw'] for o in [r['o']] if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) for p in map_value('payments', o)]"
+              },
+              {
+                "as": "gw_rows",
+                "expr": "[{'orderCode': r['orderCode'], 'paymentCode': map_value('paymentCode', p), 'total': map_value('total', p)} for r in col['orders_raw'] for o in [r['o']] if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) and map_value('omsPayments', o) != None for p in map_value('payments', o)]"
+              },
+              {
+                "as": "oms_rows",
+                "expr": "[{'orderCode': r['orderCode'], 'paymentCode': map_value('paymentCode', q), 'total': map_value('total', q)} for r in col['orders_raw'] for o in [r['o']] if (o != None and cell_text(map_value('orderCode', o)) != '' and len(map_value('payments', o) or []) > 0) for q in (map_value('omsPayments', o) or [])]"
+              },
+              {
+                "as": "resolved_count",
+                "expr": "len([x for x in col['orders'] if x['resolved'] == 1])"
+              },
+              {
+                "as": "oms_count",
+                "expr": "len([x for x in col['orders'] if x['oms_known'] == 1])"
+              },
+              {
+                "as": "unresolved_text",
+                "expr": "join_text([x['unresolved_reason'] for x in col['orders'] if x['resolved'] == 0], ' · ')"
+              },
+              {
+                "as": "no_oms_text",
+                "expr": "join_text([x['orderCode'] for x in col['orders'] if x['resolved'] == 1 and x['oms_known'] == 0], ', ')"
+              }
+            ]
+          }
+        },
+        "s01c_order_rows": {
+          "inputs": {
+            "rows": "${s01b_order_list.rows_derived}"
+          },
+          "params": {
+            "column": "orders",
+            "carry": []
+          },
+          "guard": "s00b_media_check.rows_derived.0.has_media and s00c_order_codes.rows_derived.0.run_count > 0"
+        },
+        "s01d_payments": {
+          "inputs": {
+            "rows": "${s01b_order_list.rows_derived}"
+          },
+          "params": {
+            "column": "pay_rows",
+            "carry": []
+          },
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "not s01a_get_order_by_order_code.orderCode",
-                "reason": "Không tìm thấy đơn ${order_code} trên RSA ICT — chưa tra thanh toán, chưa kết luận isPayment; AMS kiểm tra lại mã đơn trên ticket."
-              },
-              {
-                "when": "s01a_get_order_by_order_code.orderCode and not s01a_get_order_by_order_code.payments.0",
-                "reason": "Đơn ${order_code} chưa có giao dịch thanh toán trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra đơn trên hệ thống."
+                "when": "s01b_order_list.rows_derived.0.resolved_count == 0",
+                "reason": "${s01b_order_list.rows_derived.0.unresolved_text}"
               }
             ],
-            "reason": "Chưa đọc được thanh toán của đơn ${order_code} trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra.",
-            "unless": "not s00b_media_check.rows_derived.0.has_media"
+            "reason": "Chưa tra được đơn nào của ticket trên RSA ICT — chưa kết luận isPayment; AMS kiểm tra các mã đơn.",
+            "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0"
           }
         },
-        "s01c_payment_rows": {
-          "guard": "s01b_payment_summary.verdict.total",
+        "s01h_gateway_rows": {
           "inputs": {
-            "rows": "${s01a_get_order_by_order_code.payments}"
+            "rows": "${s01b_order_list.rows_derived}"
+          },
+          "params": {
+            "column": "gw_rows",
+            "carry": []
+          },
+          "guard": "s01b_order_list.rows_derived.0.oms_count",
+          "degrade_when_skipped": {
+            "cases": [
+              {
+                "when": "s01b_order_list.rows_derived.0.resolved_count > 0 and s01b_order_list.rows_derived.0.oms_count == 0",
+                "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${s01b_order_list.rows_derived.0.no_oms_text} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống."
+              }
+            ],
+            "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
+            "unless": "not s00b_media_check.rows_derived.0.has_media or s00c_order_codes.rows_derived.0.run_count == 0 or s01b_order_list.rows_derived.0.resolved_count == 0"
+          }
+        },
+        "s01i_oms_rows": {
+          "inputs": {
+            "rows": "${s01b_order_list.rows_derived}"
+          },
+          "params": {
+            "column": "oms_rows",
+            "carry": []
+          },
+          "guard": "s01b_order_list.rows_derived.0.oms_count"
+        },
+        "s01e_payment_rows": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
+          "inputs": {
+            "rows": "${s01d_payments.rows_unnested}"
           },
           "params": {
             "column_formats": {},
@@ -1072,17 +1244,29 @@
               {
                 "as": "paid_unknown",
                 "expr": "1 if isPayment != False and is_null(paid_amount) else 0"
+              },
+              {
+                "as": "unpaid_flag",
+                "expr": "0 if isPayment == True else 1"
+              },
+              {
+                "as": "owing_flag",
+                "expr": "1 if remainingAmount > 0 else 0"
               }
             ]
           }
         },
-        "s01d_payment_table": {
-          "guard": "s01b_payment_summary.verdict.total",
+        "s01f_payment_table": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
           "inputs": {
-            "rows": "${s01c_payment_rows.rows_derived}"
+            "rows": "${s01e_payment_rows.rows_derived}"
           },
           "params": {
             "columns": [
+              {
+                "field": "orderCode",
+                "as": "Mã đơn"
+              },
               {
                 "field": "paymentCode",
                 "as": "Mã thanh toán"
@@ -1130,12 +1314,15 @@
             ]
           }
         },
-        "s01e_payment_totals": {
-          "guard": "s01b_payment_summary.verdict.total",
+        "s01g_payment_totals": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
           "inputs": {
-            "rows": "${s01c_payment_rows.rows_derived}"
+            "rows": "${s01e_payment_rows.rows_derived}"
           },
           "params": {
+            "group_by": [
+              "orderCode"
+            ],
             "aggregations": [
               {
                 "field": "paymentCode",
@@ -1146,6 +1333,16 @@
                 "field": "paid_flag",
                 "func": "sum",
                 "as": "Số mã đã thu"
+              },
+              {
+                "field": "unpaid_flag",
+                "func": "sum",
+                "as": "Số mã chưa thu"
+              },
+              {
+                "field": "owing_flag",
+                "func": "sum",
+                "as": "Số mã còn phải thu"
               },
               {
                 "field": "paid_amount",
@@ -1170,18 +1367,38 @@
             ]
           }
         },
-        "s01f_oms_reconcile": {
-          "guard": "s01b_payment_summary.verdict.total and s01a_get_order_by_order_code.omsPayments != None",
-          "degrade_when_skipped": {
-            "reason": "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu OMS ↔ cổng thanh toán cho đơn ${order_code} (omsPayments vắng); kết luận theo isPayment, AMS đối chiếu OMS trên hệ thống.",
-            "unless": "not s01b_payment_summary.verdict.total"
-          },
+        "s01j_oms_columns": {
+          "guard": "s01b_order_list.rows_derived.0.oms_count",
           "inputs": {
-            "left": "${s01a_get_order_by_order_code.payments}",
-            "right": "${s01a_get_order_by_order_code.omsPayments}"
+            "rows": "${s01i_oms_rows.rows_unnested}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "orderCode",
+                "expr": "map_value('orderCode', col)"
+              },
+              {
+                "as": "paymentCode",
+                "expr": "map_value('paymentCode', col)"
+              },
+              {
+                "as": "total",
+                "expr": "map_value('total', col)"
+              }
+            ]
+          }
+        },
+        "s01k_oms_reconcile": {
+          "guard": "s01b_order_list.rows_derived.0.oms_count",
+          "inputs": {
+            "left": "${s01h_gateway_rows.rows_unnested}",
+            "right": "${s01j_oms_columns.rows_derived}"
           },
           "params": {
             "keys": [
+              "orderCode",
               "paymentCode"
             ],
             "compare_fields": [
@@ -1190,33 +1407,248 @@
             "tolerance": 0
           }
         },
-        "s03a_detect": {
-          "guard": "s01b_payment_summary.verdict.total",
+        "s01l_reconcile_state": {
+          "guard": "s01b_order_list.rows_derived.0.oms_count",
           "inputs": {
-            "facts": [
+            "rows": "${s01k_oms_reconcile.reconciled}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
               {
-                "payments": "${s01b_payment_summary.verdict.total}",
-                "paid": "${s01b_payment_summary.verdict.by_check.paid_row}",
-                "unpaid": "${s01b_payment_summary.verdict.by_check.unpaid_row}",
-                "owing": "${s01b_payment_summary.verdict.by_check.owing_row}",
-                "paid_total": "${s01e_payment_totals.totals.0.Tổng đã thu}",
-                "owing_total": "${s01e_payment_totals.totals.0.Tổng còn thiếu}",
-                "unknown_remaining": "${s01e_payment_totals.totals.0.Số mã chưa có số còn phải thu}",
-                "mismatch": "${s01h_reconcile_summary.verdict.by_check.oms_mismatch_row?}",
-                "amount_mismatch": "${s01h_reconcile_summary.verdict.by_check.amount_mismatch_row?}",
-                "amount_unknown": "${s01h_reconcile_summary.verdict.by_check.amount_unknown_row?}",
-                "oms_only": "${s01h_reconcile_summary.verdict.by_check.oms_only_row?}",
-                "gateway_only": "${s01h_reconcile_summary.verdict.by_check.gateway_only_row?}",
-                "order_status": "${s01a_get_order_by_order_code.orderStatusName?}",
-                "total_bill": "${s01a_get_order_by_order_code.totalBill?}",
-                "oms_checked": "${s01h_reconcile_summary.verdict.by_check.checked_row || 0}",
-                "paid_display": "${s01i_payment_text.rows_derived.0.paid_display}",
-                "owing_display": "${s01i_payment_text.rows_derived.0.owing_display}"
+                "as": "_match",
+                "expr": "'amount_unknown' if col['_match'] in ['match', 'mismatch'] and (is_null(col['total_left']) or is_null(col['total_right'])) else col['_match']"
+              },
+              {
+                "as": "checked_row",
+                "expr": "1"
+              },
+              {
+                "as": "oms_mismatch_row",
+                "expr": "1 if col['_match'] not in ['match', 'amount_unknown'] else 0"
+              },
+              {
+                "as": "amount_mismatch_row",
+                "expr": "1 if col['_match'] == 'mismatch' else 0"
+              },
+              {
+                "as": "amount_unknown_row",
+                "expr": "1 if col['_match'] == 'amount_unknown' else 0"
+              },
+              {
+                "as": "oms_only_row",
+                "expr": "1 if col['_match'] == 'missing_left' else 0"
+              },
+              {
+                "as": "gateway_only_row",
+                "expr": "1 if col['_match'] == 'missing_right' else 0"
               }
             ]
+          }
+        },
+        "s01m_reconcile_summary": {
+          "guard": "s01b_order_list.rows_derived.0.oms_count",
+          "inputs": {
+            "rows": "${s01l_reconcile_state.rows_derived}"
+          },
+          "params": {
+            "group_by": [
+              "orderCode"
+            ],
+            "aggregations": [
+              {
+                "field": "checked_row",
+                "func": "sum",
+                "as": "n_checked_row"
+              },
+              {
+                "field": "oms_mismatch_row",
+                "func": "sum",
+                "as": "n_oms_mismatch_row"
+              },
+              {
+                "field": "amount_mismatch_row",
+                "func": "sum",
+                "as": "n_amount_mismatch_row"
+              },
+              {
+                "field": "amount_unknown_row",
+                "func": "sum",
+                "as": "n_amount_unknown_row"
+              },
+              {
+                "field": "oms_only_row",
+                "func": "sum",
+                "as": "n_oms_only_row"
+              },
+              {
+                "field": "gateway_only_row",
+                "func": "sum",
+                "as": "n_gateway_only_row"
+              }
+            ]
+          }
+        },
+        "s01n_order_totals": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
+          "inputs": {
+            "rows": "${s01c_order_rows.rows_unnested}",
+            "reference": "${s01g_payment_totals.summary}"
+          },
+          "params": {
+            "left_on": [
+              "orderCode"
+            ],
+            "right_on": [
+              "orderCode"
+            ]
+          }
+        },
+        "s01o_order_reconcile": {
+          "guard": "s01b_order_list.rows_derived.0.oms_count",
+          "inputs": {
+            "rows": "${s01n_order_totals.rows_mapped}",
+            "reference": "${s01m_reconcile_summary.summary}"
+          },
+          "params": {
+            "left_on": [
+              "orderCode"
+            ],
+            "right_on": [
+              "orderCode"
+            ]
+          }
+        },
+        "s01p_order_facts": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
+          "inputs": {
+            "rows": "${s01o_order_reconcile.rows_mapped || s01n_order_totals.rows_mapped}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "payments",
+                "expr": "(map_value('Tổng số mã', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "paid",
+                "expr": "(map_value('Số mã đã thu', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "unpaid",
+                "expr": "(map_value('Số mã chưa thu', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "owing",
+                "expr": "(map_value('Số mã còn phải thu', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "paid_total",
+                "expr": "(map_value('Tổng đã thu', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "owing_total",
+                "expr": "(map_value('Tổng còn thiếu', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "unknown_remaining",
+                "expr": "(map_value('Số mã chưa có số còn phải thu', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "paid_unknown",
+                "expr": "(map_value('Số mã chưa có số đã thu', col)) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "oms_checked",
+                "expr": "((map_value('n_checked_row', col) or 0) if col['oms_known'] == 1 else 0) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "mismatch",
+                "expr": "((map_value('n_oms_mismatch_row', col) or 0) if col['oms_known'] == 1 else None) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "amount_mismatch",
+                "expr": "((map_value('n_amount_mismatch_row', col) or 0) if col['oms_known'] == 1 else None) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "amount_unknown",
+                "expr": "((map_value('n_amount_unknown_row', col) or 0) if col['oms_known'] == 1 else None) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "oms_only",
+                "expr": "((map_value('n_oms_only_row', col) or 0) if col['oms_known'] == 1 else None) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "gateway_only",
+                "expr": "((map_value('n_gateway_only_row', col) or 0) if col['oms_known'] == 1 else None) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "bill_digits",
+                "expr": "(join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['total_bill'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '')) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "paid_digits",
+                "expr": "(join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['paid_total'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '')) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "owing_digits",
+                "expr": "(join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['owing_total'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '')) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "paid_display",
+                "expr": "(col['paid_digits'] + ' đ' if col['paid_unknown'] == 0 else 'chưa xác định (' + cell_text(col['paid_unknown']) + ' mã chưa có số đã thu)') if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "owing_display",
+                "expr": "(col['owing_digits'] + ' đ' if col['unknown_remaining'] == 0 else 'chưa xác định (' + cell_text(col['unknown_remaining']) + ' mã chưa có số còn phải thu)') if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "bill_text",
+                "expr": "('tổng hoá đơn ' + col['bill_digits'] + ' đ' if not_null(col['total_bill']) else 'tổng hoá đơn chưa có') if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "paid_text",
+                "expr": "('tổng đã thu ' + col['paid_digits'] + ' đ' if col['paid_unknown'] == 0 else 'chưa xác định được tổng đã thu (' + cell_text(col['paid_unknown']) + ' mã chưa có số đã thu' + ('; các mã còn lại đã thu ' + col['paid_digits'] + ' đ' if col['paid_total'] != 0 else '') + ')') if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "owing_text",
+                "expr": "('tổng còn thiếu ' + col['owing_digits'] + ' đ' if col['unknown_remaining'] == 0 else 'chưa xác định được số còn thiếu (' + cell_text(col['unknown_remaining']) + ' mã chưa có số còn phải thu' + ('; các mã còn lại còn thiếu ' + col['owing_digits'] + ' đ' if col['owing_total'] != 0 else '') + ')') if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "money_text",
+                "expr": "(col['bill_text'] + '; ' + col['paid_text'] + '; ' + col['owing_text']) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "oms_text",
+                "expr": "(join_text([t for n, t in [(col['oms_checked'], 'Đã đối chiếu OMS ↔ cổng thanh toán theo mã thanh toán'), (col['mismatch'], 'Mã thanh toán lệch giữa OMS và cổng thanh toán (lệch số tiền hoặc chỉ một bên có)'), (col['amount_mismatch'], 'Cùng mã thanh toán, số tiền OMS khác cổng thanh toán'), (col['amount_unknown'], 'Chưa có số tiền để đối chiếu: cùng mã thanh toán nhưng một bên không có số tiền (không tính là lệch)'), (col['oms_only'], 'Mã thanh toán chỉ có ở OMS, cổng thanh toán không có'), (col['gateway_only'], 'Mã thanh toán chỉ có ở cổng thanh toán, OMS không ghi nhận')] if n > 0], '; ')) if col['resolved'] == 1 else None"
+              },
+              {
+                "as": "note_tail",
+                "expr": "('. Thanh toán: ' + cell_text(col['payments']) + ' mã, ' + cell_text(col['paid']) + ' mã đã thu; ' + col['money_text'] + '. OMS ↔ cổng thanh toán: ' + (col['oms_text'] if col['oms_text'] != '' else 'chưa đối chiếu OMS (RSA ICT chưa trả ghi nhận thanh toán OMS)') + ' — ' + cell_text(col['oms_checked']) + ' mã đã đối chiếu; mã lệch: ' + (cell_text(col['mismatch']) if not_null(col['mismatch']) else 'chưa đối chiếu') + ' (lệch số tiền ' + (cell_text(col['amount_mismatch']) if not_null(col['amount_mismatch']) else 'chưa đối chiếu') + ', chỉ có ở OMS ' + (cell_text(col['oms_only']) if not_null(col['oms_only']) else 'chưa đối chiếu') + ', chỉ có ở cổng thanh toán ' + (cell_text(col['gateway_only']) if not_null(col['gateway_only']) else 'chưa đối chiếu') + ', chưa có số tiền để đối chiếu ' + (cell_text(col['amount_unknown']) if not_null(col['amount_unknown']) else 'chưa đối chiếu') + ').') if col['resolved'] == 1 else None"
+              }
+            ]
+          }
+        },
+        "s03a_detect": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
+          "inputs": {
+            "facts": "${s01p_order_facts.rows_derived}"
           },
           "params": {
             "rules": [
+              {
+                "id": "order_unresolved",
+                "severity": "info",
+                "conditions": [
+                  {
+                    "column": "resolved",
+                    "op": "==",
+                    "value": 0
+                  }
+                ],
+                "reason": "Chưa tra được — RSA ICT chưa trả được đơn hoặc giao dịch thanh toán của đơn; không tính vào kết luận của ticket (xem lý do ở dòng của đơn)"
+              },
               {
                 "id": "oms_gateway_mismatch",
                 "severity": "info",
@@ -1465,125 +1897,17 @@
             ]
           }
         },
-        "s01g_reconcile_state": {
-          "guard": "s01f_oms_reconcile.reconciled.0",
-          "inputs": {
-            "rows": "${s01f_oms_reconcile.reconciled}"
-          },
-          "params": {
-            "column_formats": {},
-            "derivations": [
-              {
-                "as": "_match",
-                "expr": "'amount_unknown' if col['_match'] in ['match', 'mismatch'] and (is_null(col['total_left']) or is_null(col['total_right'])) else col['_match']"
-              }
-            ]
-          }
-        },
-        "s01h_reconcile_summary": {
-          "guard": "s01g_reconcile_state.rows_derived.0",
-          "inputs": {
-            "facts": "${s01g_reconcile_state.rows_derived}"
-          },
-          "params": {
-            "checks": [
-              {
-                "id": "checked_row",
-                "severity": "info",
-                "reason": "Đã đối chiếu OMS ↔ cổng thanh toán theo mã thanh toán",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ]
-              },
-              {
-                "id": "oms_mismatch_row",
-                "severity": "info",
-                "reason": "Mã thanh toán lệch giữa OMS và cổng thanh toán (lệch số tiền hoặc chỉ một bên có)",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "!=",
-                    "value": "match"
-                  },
-                  {
-                    "column": "_match",
-                    "op": "!=",
-                    "value": "amount_unknown"
-                  }
-                ]
-              },
-              {
-                "id": "amount_mismatch_row",
-                "severity": "info",
-                "reason": "Cùng mã thanh toán, số tiền OMS khác cổng thanh toán",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "==",
-                    "value": "mismatch"
-                  }
-                ]
-              },
-              {
-                "id": "amount_unknown_row",
-                "severity": "info",
-                "reason": "Chưa có số tiền để đối chiếu: cùng mã thanh toán nhưng một bên không có số tiền (không tính là lệch)",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "==",
-                    "value": "amount_unknown"
-                  }
-                ]
-              },
-              {
-                "id": "oms_only_row",
-                "severity": "info",
-                "reason": "Mã thanh toán chỉ có ở OMS, cổng thanh toán không có",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "==",
-                    "value": "missing_left"
-                  }
-                ]
-              },
-              {
-                "id": "gateway_only_row",
-                "severity": "info",
-                "reason": "Mã thanh toán chỉ có ở cổng thanh toán, OMS không ghi nhận",
-                "conditions": [
-                  {
-                    "column": "_match",
-                    "op": "==",
-                    "value": "missing_right"
-                  }
-                ]
-              }
-            ]
-          }
-        },
         "s03b_conclusion": {
-          "guard": "s03a_detect.decisions.0.check_id",
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
           "inputs": {
-            "reference": "${table.ams_w2_conclusions}",
-            "rows": [
-              {
-                "use_case": "INC-08.1",
-                "project": "${project_key}",
-                "conclusion": "${s03a_detect.decisions.0.check_id}"
-              }
-            ]
+            "rows": "${s03a_detect.decisions}",
+            "reference": "${table.ams_w2_conclusions}"
           },
           "params": {
             "left_on": [
               "use_case",
               "project",
-              "conclusion"
+              "check_id"
             ],
             "right_on": [
               "use_case",
@@ -1592,16 +1916,78 @@
             ]
           }
         },
-        "s03c_evidence": {
-          "guard": "s03a_detect.decisions.0.check_id and (pl or s03b_conclusion.rows_mapped.0._join_status == 'both')",
+        "s03c_conclusion_order": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
           "inputs": {
-            "rows": "${s01c_payment_rows.rows_derived}",
-            "title": "Bằng chứng thanh toán đơn ${order_code}",
-            "source_note": "Dữ liệu đọc từ RSA ICT qua API tại thời điểm chạy lượt ${run_id}, không phải ảnh chụp màn hình. Kết luận: ${s03a_detect.decisions.0.reason}. Số tiền: ${s01i_payment_text.rows_derived.0.money_text}.",
+            "rows": "${s03b_conclusion.rows_mapped}"
+          },
+          "params": {
+            "by": [
+              {
+                "field": "priority",
+                "order": "asc"
+              },
+              {
+                "field": "resolved",
+                "order": "desc"
+              }
+            ]
+          }
+        },
+        "s03d_order_lines": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
+          "inputs": {
+            "rows": "${s03b_conclusion.rows_mapped}"
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "note_line",
+                "expr": "'Đơn ' + col['orderCode'] + ' (RSA ICT) — kết luận: ' + col['reason'] + col['note_tail'] if col['resolved'] == 1 else col['unresolved_reason']"
+              },
+              {
+                "as": "image_line",
+                "expr": "'Đơn ' + col['orderCode'] + ' — Kết luận: ' + col['reason'] + '. Số tiền: ' + col['money_text'] + '.' if col['resolved'] == 1 else col['unresolved_reason']"
+              }
+            ]
+          }
+        },
+        "s03e_ticket_text": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
+          "inputs": {
+            "rows": [
+              {
+                "note_lines": "${s03d_order_lines.rows_derived.*.note_line}",
+                "image_lines": "${s03d_order_lines.rows_derived.*.image_line}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "ticket_note",
+                "expr": "join_text(col['note_lines'], '\\n')"
+              },
+              {
+                "as": "image_note",
+                "expr": "join_text(col['image_lines'], ' ')"
+              }
+            ]
+          }
+        },
+        "s03f_evidence": {
+          "guard": "s03c_conclusion_order.rows_sorted.0.check_id and (pl or s03c_conclusion_order.rows_sorted.0.conclusion)",
+          "inputs": {
+            "rows": "${s01e_payment_rows.rows_derived}",
+            "title": "Bằng chứng thanh toán ${s00c_order_codes.rows_derived.0.codes_phrase}",
+            "source_note": "Dữ liệu đọc từ RSA ICT qua API tại thời điểm chạy lượt ${run_id}, không phải ảnh chụp màn hình. ${s03e_ticket_text.rows_derived.0.image_note}",
             "filename": "payment-evidence-${run_id}.png"
           },
           "params": {
             "columns": [
+              "Mã đơn",
               "Mã thanh toán",
               "Phương thức",
               "Số tiền",
@@ -1611,6 +1997,10 @@
               "Ngày thu"
             ],
             "column_map": [
+              {
+                "as": "Mã đơn",
+                "from": "orderCode"
+              },
               {
                 "as": "Mã thanh toán",
                 "from": "paymentCode"
@@ -1645,95 +2035,42 @@
             ]
           }
         },
-        "s03d_handoff": {
-          "guard": "s03a_detect.decisions.0.check_id and (pl or s03b_conclusion.rows_mapped.0._join_status == 'both')",
+        "s03g_handoff": {
+          "guard": "s03c_conclusion_order.rows_sorted.0.check_id and (pl or s03c_conclusion_order.rows_sorted.0.conclusion)",
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s03a_detect.decisions.0.check_id and not pl and s03b_conclusion.rows_mapped.0._join_status != 'both'",
-                "reason": "Không tra được PL + đội cho kết luận ${s03a_detect.decisions.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
+                "when": "s03c_conclusion_order.rows_sorted.0.check_id and not pl and not s03c_conclusion_order.rows_sorted.0.conclusion",
+                "reason": "Không tra được PL + đội cho kết luận ${s03c_conclusion_order.rows_sorted.0.check_id} của project ${project_key} trong bảng ams_w2_conclusions — chưa chuyển WF-W1-02; AMS bổ sung bảng hoặc khai PL rồi chạy lại."
               }
             ],
             "reason": "Chưa chuyển WF-W1-02: không tra được PL + đội theo kết luận trong bảng ams_w2_conclusions; AMS bổ sung bảng hoặc khai PL rồi chạy lại.",
-            "unless": "not s03a_detect.decisions.0.check_id"
+            "unless": "not s03c_conclusion_order.rows_sorted.0.check_id"
           },
           "params": {
             "handoff_inputs": {
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
               "project_key": "${project_key}",
-              "pl": "${pl || s03b_conclusion.rows_mapped.0.pl}",
-              "assignee_team": "${s03b_conclusion.rows_mapped.0.team?}",
-              "labels": "${s03b_conclusion.rows_mapped.0.labels?}",
-              "evidence_ref": "${s03c_evidence.report.ref}",
+              "pl": "${pl || s03c_conclusion_order.rows_sorted.0.pl}",
+              "assignee_team": "${s03c_conclusion_order.rows_sorted.0.team?}",
+              "labels": "${s03c_conclusion_order.rows_sorted.0.labels?}",
+              "evidence_ref": "${s03f_evidence.report.ref}",
               "evidence_filename": "payment-evidence-${run_id}.png",
-              "ticket_note": "Đơn ${order_code} (RSA ICT) — kết luận: ${s03a_detect.decisions.0.reason}. Thanh toán: ${s03a_detect.decisions.0.payments} mã, ${s03a_detect.decisions.0.paid} mã đã thu; ${s01i_payment_text.rows_derived.0.money_text}. OMS ↔ cổng thanh toán: ${s01h_reconcile_summary.verdict.reasons_text || 'chưa đối chiếu OMS (RSA ICT chưa trả ghi nhận thanh toán OMS)'} — ${s03a_detect.decisions.0.oms_checked} mã đã đối chiếu; mã lệch: ${s03a_detect.decisions.0.mismatch || 'chưa đối chiếu'} (lệch số tiền ${s03a_detect.decisions.0.amount_mismatch || 'chưa đối chiếu'}, chỉ có ở OMS ${s03a_detect.decisions.0.oms_only || 'chưa đối chiếu'}, chỉ có ở cổng thanh toán ${s03a_detect.decisions.0.gateway_only || 'chưa đối chiếu'}, chưa có số tiền để đối chiếu ${s03a_detect.decisions.0.amount_unknown || 'chưa đối chiếu'})."
+              "ticket_note": "${s03e_ticket_text.rows_derived.0.ticket_note}"
             }
-          }
-        },
-        "s01i_payment_text": {
-          "guard": "s01b_payment_summary.verdict.total",
-          "inputs": {
-            "rows": [
-              {
-                "paid_total": "${s01e_payment_totals.totals.0.Tổng đã thu}",
-                "owing_total": "${s01e_payment_totals.totals.0.Tổng còn thiếu}",
-                "unknown_remaining": "${s01e_payment_totals.totals.0.Số mã chưa có số còn phải thu}",
-                "paid_unknown": "${s01e_payment_totals.totals.0.Số mã chưa có số đã thu}",
-                "total_bill": "${s01a_get_order_by_order_code.totalBill?}"
-              }
-            ]
-          },
-          "params": {
-            "column_formats": {},
-            "derivations": [
-              {
-                "as": "bill_digits",
-                "expr": "join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['total_bill'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '')"
-              },
-              {
-                "as": "paid_digits",
-                "expr": "join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['paid_total'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '')"
-              },
-              {
-                "as": "owing_digits",
-                "expr": "join_text([(',' if ok and s[i] == '.' else s[i]) + ('.' if ok and s[i] != '-' and i < w - 1 and (w - i - 1) % 3 == 0 else '') for s in [cell_text(col['owing_total'])] for ok in [regex_match(s, '^-?\\\\d+(\\\\.\\\\d+)?$')] for w in [len(regex_extract(s, '^-?\\\\d*'))] for i in range(len(s))], '')"
-              },
-              {
-                "as": "paid_display",
-                "expr": "col['paid_digits'] + ' đ' if col['paid_unknown'] == 0 else 'chưa xác định (' + cell_text(col['paid_unknown']) + ' mã chưa có số đã thu)'"
-              },
-              {
-                "as": "owing_display",
-                "expr": "col['owing_digits'] + ' đ' if col['unknown_remaining'] == 0 else 'chưa xác định (' + cell_text(col['unknown_remaining']) + ' mã chưa có số còn phải thu)'"
-              },
-              {
-                "as": "bill_text",
-                "expr": "'tổng hoá đơn ' + col['bill_digits'] + ' đ' if not_null(col['total_bill']) else 'tổng hoá đơn chưa có'"
-              },
-              {
-                "as": "paid_text",
-                "expr": "'tổng đã thu ' + col['paid_digits'] + ' đ' if col['paid_unknown'] == 0 else 'chưa xác định được tổng đã thu (' + cell_text(col['paid_unknown']) + ' mã chưa có số đã thu' + ('; các mã còn lại đã thu ' + col['paid_digits'] + ' đ' if col['paid_total'] != 0 else '') + ')'"
-              },
-              {
-                "as": "owing_text",
-                "expr": "'tổng còn thiếu ' + col['owing_digits'] + ' đ' if col['unknown_remaining'] == 0 else 'chưa xác định được số còn thiếu (' + cell_text(col['unknown_remaining']) + ' mã chưa có số còn phải thu' + ('; các mã còn lại còn thiếu ' + col['owing_digits'] + ' đ' if col['owing_total'] != 0 else '') + ')'"
-              },
-              {
-                "as": "money_text",
-                "expr": "col['bill_text'] + '; ' + col['paid_text'] + '; ' + col['owing_text']"
-              }
-            ]
           }
         }
       },
-      "version": "1.6.0",
+      "version": "1.7.0",
       "result_steps": [
         {
           "step": "s03a_detect",
           "columns": [
+            "orderCode",
             "check_id",
             "reason",
+            "unresolved_reason",
             "order_status",
             "total_bill",
             "payments",
@@ -1773,31 +2110,35 @@
             "severity": "Mức độ",
             "amount_unknown": "Chưa có số tiền để đối chiếu",
             "paid_display": "Tổng đã thu",
-            "owing_display": "Tổng còn thiếu"
+            "owing_display": "Tổng còn thiếu",
+            "orderCode": "Mã đơn",
+            "unresolved_reason": "Lý do chưa tra được"
           },
           "value_labels": {
             "check_id": {
               "paid": "Đã thu đủ",
               "partly_paid": "Thu một phần",
               "not_paid": "Chưa thu",
-              "oms_gateway_mismatch": "OMS lệch cổng thanh toán"
+              "oms_gateway_mismatch": "OMS lệch cổng thanh toán",
+              "order_unresolved": "Chưa tra được"
             }
           },
           "headline": "reason",
           "key_columns": [
+            "orderCode",
             "order_status",
             "total_bill",
             "payments",
             "paid",
-            "unpaid",
             "paid_display",
             "owing_display",
             "mismatch"
           ]
         },
         {
-          "step": "s01e_payment_totals",
+          "step": "s01g_payment_totals",
           "columns": [
+            "orderCode",
             "Tổng số mã",
             "Số mã đã thu",
             "Tổng đã thu",
@@ -1807,12 +2148,14 @@
           ],
           "labels": {
             "Tổng đã thu": "Tổng đã thu (cộng các mã có số)",
-            "Tổng còn thiếu": "Tổng còn thiếu (cộng các mã có số)"
+            "Tổng còn thiếu": "Tổng còn thiếu (cộng các mã có số)",
+            "orderCode": "Mã đơn"
           }
         },
         {
-          "step": "s01d_payment_table",
+          "step": "s01f_payment_table",
           "columns": [
+            "Mã đơn",
             "Mã thanh toán",
             "Phương thức",
             "Số tiền",
@@ -1827,8 +2170,9 @@
           ]
         },
         {
-          "step": "s01g_reconcile_state",
+          "step": "s01l_reconcile_state",
           "columns": [
+            "orderCode",
             "paymentCode",
             "total_left",
             "total_right",
@@ -1838,7 +2182,8 @@
             "paymentCode": "Mã thanh toán",
             "total_left": "Số tiền cổng thanh toán",
             "total_right": "Số tiền OMS",
-            "_match": "Đối chiếu"
+            "_match": "Đối chiếu",
+            "orderCode": "Mã đơn"
           },
           "value_labels": {
             "_match": {

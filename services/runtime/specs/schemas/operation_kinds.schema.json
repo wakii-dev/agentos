@@ -27,7 +27,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select", "sort"]
+          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select", "sort", "explode"]
         }
       },
       "allOf": [
@@ -111,8 +111,20 @@
                   "additionalProperties": false
                 }
               },
-              "group_first_seen": { "$ref": "#/$defs/fieldName" },
+              "group_first_seen": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }], "description": "Empty = unset: an optional usage param (table_sort) binds as \"\" — _sort_rows reads it as no grouping." },
               "nulls": { "const": "last" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "explode" } } },
+          "then": {
+            "description": "One row per element of a list column (operations/_explode_rows.py): rows and elements keep their order; carry = columns copied onto each element row (absent = every other column); object elements spread their keys into columns (a key equal to a carried column fails closed); keep_empty false drops a row whose list is empty or null. A cell that is not a list fails closed at run time.",
+            "required": ["column"],
+            "properties": {
+              "column": { "$ref": "#/$defs/fieldName" },
+              "carry": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
+              "keep_empty": { "type": "boolean" }
             }
           }
         },

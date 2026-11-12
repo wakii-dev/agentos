@@ -34,3 +34,17 @@ def test_asymmetric_join_float_keeps_nan_and_complete_columns_keep_dtype():
     # float columns keep NaN + dtype (numeric aggregates downstream unchanged)
     assert v != v and pd.api.types.is_float_dtype(out["v"].dtype)
     assert pd.api.types.is_integer_dtype(out["n"].dtype)
+
+
+def test_a_list_cell_beside_an_unmatched_row_stays_a_value():
+    """T-28: a reference column of lists (``labels: []``) joined where another row has no
+    match — the null cleanup used ``pd.isna`` on each cell, which answers an ARRAY for a list
+    and crashed ("truth value of an empty array is ambiguous")."""
+    left = pd.DataFrame({"k": ["A", "B"]})
+    right = pd.DataFrame({"k": ["A"], "labels": [[]], "tags": [["x", "y"]]})
+    out = asyncio.run(execute({"mode": "join", "join_key": "k", "join_how": "left",
+                               "mark_unmatched": True}, [left, right],
+                              OpContext(expr=ExprEngine())))
+    rec = out.to_dict(orient="records")
+    assert (rec[0]["labels"], rec[0]["tags"]) == ([], ["x", "y"])
+    assert (rec[1]["labels"], rec[1]["tags"], rec[1]["_join_status"]) == (None, None, "left_only")

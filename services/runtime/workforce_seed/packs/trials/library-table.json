@@ -1526,6 +1526,85 @@
       ]
     },
     {
+      "skill_id": "table_sort",
+      "version": "1.0.1",
+      "params": {
+        "by": [
+          {
+            "field": "n",
+            "order": "desc"
+          }
+        ],
+        "group_first_seen": "g"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          },
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          }
+        ]
+      },
+      "expect": {
+        "rows_sorted": [
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "by": "n"
+          },
+          "match": "operations/0/params/rules/0/by"
+        }
+      ]
+    },
+    {
       "skill_id": "table_group_summary",
       "version": "1.0.0",
       "params": {
@@ -1596,6 +1675,150 @@
             ]
           },
           "match": "operations/0/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.1",
+      "params": {
+        "group_by": [
+          "g"
+        ],
+        "aggregations": [
+          {
+            "field": "k",
+            "func": "count",
+            "as": "n"
+          },
+          {
+            "field": "v",
+            "func": "first",
+            "as": "v_first"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "k": "a",
+            "v": null
+          },
+          {
+            "g": "y",
+            "k": "b",
+            "v": "p"
+          },
+          {
+            "g": "x",
+            "k": "c",
+            "v": "q"
+          },
+          {
+            "g": "x",
+            "k": "d",
+            "v": "r"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "g": "x",
+            "n": 3,
+            "v_first": "q"
+          },
+          {
+            "g": "y",
+            "n": 1,
+            "v_first": "p"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": "g",
+            "aggregations": [
+              {
+                "field": "k",
+                "func": "count",
+                "as": "n"
+              }
+            ]
+          },
+          "match": "operations/0/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_unnest",
+      "version": "1.0.0",
+      "params": {
+        "column": "items",
+        "carry": [
+          "key"
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "key": "K1",
+            "note": "x",
+            "items": [
+              {
+                "code": "c1",
+                "amount": 10
+              },
+              {
+                "code": "c2"
+              }
+            ]
+          },
+          {
+            "key": "K2",
+            "note": "y",
+            "items": []
+          },
+          {
+            "key": "K3",
+            "note": "z",
+            "items": [
+              {
+                "code": "c3",
+                "amount": 5
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_unnested": [
+          {
+            "key": "K1",
+            "code": "c1",
+            "amount": 10
+          },
+          {
+            "key": "K1",
+            "code": "c2",
+            "amount": null
+          },
+          {
+            "key": "K3",
+            "code": "c3",
+            "amount": 5
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "column": "items",
+            "carry": "key"
+          },
+          "match": "param 'carry' must be a array"
         }
       ]
     }

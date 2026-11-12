@@ -121,3 +121,12 @@ def test_library_skill_table_sort_is_published_hand_authored():
     assert e["version"] == "1.0.0" and e["spec"]["skill_type"] == "transform"
     assert "library_key" not in e["spec"].get("provenance", {})
     assert [o["kind"] for o in e["spec"]["operations"]] == ["transform"]
+
+
+def test_schema_accepts_an_unset_group_param_as_the_op_does():
+    """T-28: a table_sort usage that does not set the optional group_first_seen binds it as ""
+    — the op reads that as "no grouping" (test above), so the schema must not refuse it (it
+    did: every such usage failed with "should be non-empty" before any row was sorted)."""
+    _validator().validate({"type": "sort", "by": [_by("a")], "group_first_seen": ""})
+    with pytest.raises(jsonschema.ValidationError):
+        _validator().validate({"type": "sort", "by": [_by("a")], "group_first_seen": 3})

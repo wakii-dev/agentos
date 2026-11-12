@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.22.0",
+  "pack_version": "1.23.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -24,7 +24,8 @@
     "1.19.0 (GitLab #1995, spec ams-w1-03-stale-comment-remind OQ-10): comment_staleness@1.3.0 — 1.2.0 + the op param ack_stops_reminder: true. #1980 changed the op CODE so that a newest human comment that is an ack stops the reminder; that silently changed the already-published 1.1.0 / 1.2.0 (published versions are immutable). The op now keeps the skip-the-ack behaviour by default (ack_stops_reminder false, what 1.1.0 / 1.2.0 were published with) and 1.3.0 opts in to the stop. 1.1.0 / 1.2.0 unchanged; no library key; WF-W1-03 pins 1.3.0.",
     "1.20.0 (spec ams-inc-03-1-aegis R-5, T-3): comment_staleness@1.4.0 — 1.3.0 + the op param skip_awaiting_requester: true. A ticket is DROPPED while the newest ask-for-information comment (author in the usage's asker_usernames — usernames and/or \"monitor\" = the ticket's own Monitor — AND text matching the usage's awaiting_requester_patterns) has no later comment by the reporter and no later attachment by the reporter. An attachment missing author or created cannot be placed, so it is never used to drop a ticket (fail-safe: the ticket stays, a run opens). Both lists are usage DATA (parameters), not code. 1.1.0 / 1.2.0 / 1.3.0 unchanged (immutable); no library key. Contract case: packs/trials/library-table.json.",
     "1.21.0 (spec hr-07a-econtract-import-prep R-15, OQ-T13): uploaded_table_intake@1.2.0 = 1.1.0 + OPTIONAL `unique_key_columns` (≥2 columns, the pair must be unique) and `max_rows` (0 rows or more than max_rows ⇒ stop naming the count), and the op constant `drop_blank_rows: true` (a fully blank row, middle or trailing, is not a data row). No library key; 1.0.0/1.1.0 unchanged.",
-    "1.22.0 (spec ams-inc-03-1-aegis, R-20): comment_staleness@1.4.1 replaces 1.4.0 (never installed: the CI sync refused it as a breaking change because asker_usernames / awaiting_requester_patterns were required) — same op, those two inputs now OPTIONAL (absent ⇒ off), so 1.3.0 → 1.4.1 is a compatible minor."
+    "1.22.0 (spec ams-inc-03-1-aegis, R-20): comment_staleness@1.4.1 replaces 1.4.0 (never installed: the CI sync refused it as a breaking change because asker_usernames / awaiting_requester_patterns were required) — same op, those two inputs now OPTIONAL (absent ⇒ off), so 1.3.0 → 1.4.1 is a compatible minor.",
+    "1.23.0 (spec ams-inc-08-1-aegis AD-54, T-27): table_unnest@1.0.0 — \"Trải danh sách thành dòng\": ONE transform op, rule explode (operations/_explode_rows.py). One row per element of the list column the usage names, rows and elements in order; carry = the columns copied onto each row (unset = every other column); object elements spread their keys into columns (a key equal to a carried column ⇒ stop, rename first); an empty / null list drops the row unless keep_empty; a cell that is not a list ⇒ stop. Deterministic, no model. Contract case: packs/trials/library-table.json. T-28 (AD-53…AD-57): library_key \"transform:trải danh sách thành dòng\" so a reviewed binding's `after` can place it (the generator only resolves keyed definitions); table_sort@1.0.1 (key \"transform:sắp xếp bảng theo khoá\") and table_group_summary@1.0.1 (key \"transform:tổng hợp bảng theo nhóm\") = 1.0.0 + that key only, same op and contract (1.0.0 unchanged, immutable; contract cases copied)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -2175,6 +2176,90 @@
       }
     },
     {
+      "skill_id": "table_sort",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "by",
+          "description": "Khoá sắp xếp theo thứ tự ưu tiên: {field, order (asc | desc)}",
+          "required": true
+        },
+        {
+          "name": "group_first_seen",
+          "description": "Tuỳ chọn: tên cột nhóm — giữ các nhóm theo thứ tự xuất hiện đầu tiên, chỉ sắp xếp bên trong từng nhóm",
+          "required": false,
+          "default": ""
+        }
+      ],
+      "spec": {
+        "skill_id": "table_sort",
+        "name": "Sắp xếp bảng",
+        "skill_type": "transform",
+        "mission": "Sắp xếp các dòng của bảng theo khoá lượt dùng khai — ổn định (dòng bằng nhau giữ thứ tự cũ), ô trống xếp cuối; có thể giữ các nhóm theo thứ tự xuất hiện rồi sắp xếp trong từng nhóm. Tất định, không dùng mô hình; cột không có hoặc cột lẫn chữ với số ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần sắp xếp"
+          },
+          {
+            "name": "by",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Khoá sắp xếp: {field, order} (do lượt dùng khai)"
+          },
+          {
+            "name": "group_first_seen",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột nhóm giữ theo thứ tự xuất hiện đầu (do lượt dùng khai)",
+            "default": ""
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_sorted",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "sort_rows",
+            "kind": "transform",
+            "input_ref": "rows",
+            "description": "Sắp xếp ổn định theo khoá khai; ô trống cuối; cột không có ⇒ dừng.",
+            "params": {
+              "rules": [
+                {
+                  "type": "sort",
+                  "by": "${by}",
+                  "group_first_seen": "${group_first_seen}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "same_rows_reordered",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng các dòng và cột của bảng vào, chỉ đổi thứ tự; dòng bằng khoá giữ thứ tự cũ."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:sắp xếp bảng theo khoá"
+        }
+      }
+    },
+    {
       "skill_id": "table_group_summary",
       "version": "1.0.0",
       "status": "published",
@@ -2246,6 +2331,180 @@
           }
         ],
         "version": 1
+      }
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.1",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "group_by",
+          "description": "Cột nhóm: mỗi tổ hợp giá trị cho một dòng kết quả",
+          "required": true
+        },
+        {
+          "name": "aggregations",
+          "description": "Các phép tính trong từng nhóm: {field, func (sum | count | mean | min | max | nunique | first | last), as} — first / last / sum / count bỏ ô trống",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "table_group_summary",
+        "name": "Tổng hợp theo nhóm",
+        "skill_type": "transform",
+        "mission": "Gom các dòng của bảng theo cột nhóm lượt dùng khai và tính các phép tổng hợp cố định trong từng nhóm (đếm, tổng, giá trị đầu…) thành một dòng mỗi nhóm — tất định, không dùng mô hình; cột không có ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần tổng hợp"
+          },
+          {
+            "name": "group_by",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Cột nhóm (do lượt dùng khai)"
+          },
+          {
+            "name": "aggregations",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các phép tính: {field, func, as} (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "summary",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "group_rows",
+            "kind": "aggregate",
+            "input_ref": "rows",
+            "description": "Mỗi giá trị của cột nhóm một dòng; cột không có ⇒ dừng, không đoán.",
+            "params": {
+              "group_by": "${group_by}",
+              "aggregations": "${aggregations}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "one_row_per_group",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng một dòng cho mỗi tổ hợp giá trị của cột nhóm, gồm cột nhóm và các cột tổng hợp khai báo."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:tổng hợp bảng theo nhóm"
+        }
+      }
+    },
+    {
+      "skill_id": "table_unnest",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "column",
+          "description": "Cột chứa danh sách cần trải: mỗi phần tử thành một dòng",
+          "required": true
+        },
+        {
+          "name": "carry",
+          "description": "Tuỳ chọn: các cột chép sang mỗi dòng mới (bỏ trống = mọi cột còn lại)",
+          "required": false
+        },
+        {
+          "name": "keep_empty",
+          "description": "Giữ dòng có danh sách rỗng (một dòng, các cột phần tử để trống) — mặc định không",
+          "required": false,
+          "default": false
+        }
+      ],
+      "spec": {
+        "skill_id": "table_unnest",
+        "name": "Trải danh sách thành dòng",
+        "skill_type": "transform",
+        "mission": "Trải một cột danh sách của bảng thành các dòng: mỗi phần tử một dòng, kèm các cột giữ lại; phần tử là đối tượng thì mỗi khoá thành một cột. Tất định, không dùng mô hình; cột không có, ô không phải danh sách hoặc khoá trùng cột giữ lại ⇒ dừng, không đoán.",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng có cột danh sách"
+          },
+          {
+            "name": "column",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Cột danh sách cần trải (do lượt dùng khai)"
+          },
+          {
+            "name": "carry",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột chép sang mỗi dòng (do lượt dùng khai)"
+          },
+          {
+            "name": "keep_empty",
+            "type": "boolean",
+            "source": "const",
+            "required": false,
+            "description": "Giữ dòng có danh sách rỗng",
+            "default": false
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_unnested",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "unnest_rows",
+            "kind": "transform",
+            "input_ref": "rows",
+            "description": "Mỗi phần tử của cột danh sách một dòng; ô không phải danh sách ⇒ dừng.",
+            "params": {
+              "rules": [
+                {
+                  "type": "explode",
+                  "column": "${column}",
+                  "carry": "${carry}",
+                  "keep_empty": "${keep_empty}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "one_row_per_element",
+            "kind": "invariant",
+            "expect": "Bảng ra có đúng một dòng cho mỗi phần tử của cột danh sách (theo thứ tự dòng rồi thứ tự phần tử), kèm các cột giữ lại; dòng có danh sách rỗng bị bỏ trừ khi giữ."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "transform:trải danh sách thành dòng"
+        }
       }
     }
   ]

@@ -105,10 +105,22 @@ INC08_CALL = "calls.ict-order-read.getOrderByOrderCode"
 #: entry check (require an image/clip): the cases whose ticket has none - no RSA call at all
 INC08_NO_MEDIA = ("no_attachments_asks_for_media", "only_pdf_and_xlsx_asks_for_media",
                   "lookalike_names_ask_for_media")
-INC08_LATER = ("s01b_payment_summary", "s01c_payment_rows", "s01d_payment_table",
-               "s01e_payment_totals", "s01f_oms_reconcile", "s01g_reconcile_state",
-               "s01h_reconcile_summary", "s01i_payment_text", "s03a_detect", "s03b_conclusion",
-               "s03c_evidence", "s03d_handoff")
+#: v1.7.0 (R-15): the cases of a ticket with several codes / codes read from the ticket / the
+#: PL already on the ticket (R-16) — test_s3_w2_inc08_orders.py; the rest keep v1.6's meaning
+INC08_ORDERS = ("two_orders_paid_and_mismatch_go_to_ict", "paid_and_not_paid_go_to_payment",
+                "one_order_not_found_one_paid_hands_off", "every_order_unresolved_degrades",
+                "eleven_codes_degrade_before_any_rsa_call",
+                "codes_read_from_the_ticket_when_none_typed", "typed_codes_win_over_the_ticket",
+                "ticket_already_has_a_pl")
+#: the steps that need at least one order read with its payments (all skipped otherwise)
+INC08_LATER = ("s01d_payments", "s01e_payment_rows", "s01f_payment_table", "s01g_payment_totals",
+               "s01h_gateway_rows", "s01i_oms_rows", "s01j_oms_columns", "s01k_oms_reconcile",
+               "s01l_reconcile_state", "s01m_reconcile_summary", "s01n_order_totals",
+               "s01o_order_reconcile", "s01p_order_facts", "s03a_detect", "s03b_conclusion",
+               "s03c_conclusion_order", "s03d_order_lines", "s03e_ticket_text", "s03f_evidence",
+               "s03g_handoff")
+INC08_HANDOFF, INC08_EVIDENCE, INC08_TOP = "s03g_handoff", "s03f_evidence", "s03c_conclusion_order"
+DECISION = "outputs.s03a_detect.decisions"
 #: spec ams-inc-08-1-aegis draft 4: (conclusion, Σ paid, Σ owing, codes of unknown remaining,
 #: OMS ↔ gateway mismatches) per mock order — to the đồng (R-8), the mismatch first (OQ-10)
 INC08_EXPECTED = {
@@ -123,68 +135,89 @@ INC08_EXPECTED = {
 }
 
 
+def _decisions(d: dict) -> list[dict]:
+    """The pinned decision rows of a case (``outputs.s03a_detect.decisions.<i>.<field>``)."""
+    rows: dict[int, dict] = {}
+    for key, value in d.items():
+        if key.startswith(DECISION + "."):
+            i, field = key[len(DECISION) + 1:].split(".", 1)
+            rows.setdefault(int(i), {})[field] = value
+    return [rows[i] for i in sorted(rows)]
+
+
+def _rows(table) -> list[dict]:
+    """A table output as rows (a frame envelope or a plain list)."""
+    return list(table["records"]) if isinstance(table, dict) else list(table)
+
+
 def test_inc08_concludes_over_every_payment_and_degrades_without_one():
-    """spec ams-inc-08-1-aegis R-3/R-8/R-9: one read per run; ONE conclusion over ALL
-    payments (0805: a paid deposit + an unpaid final ⇒ partly_paid, never paid), the OMS ↔
-    gateway mismatch first (0806 amount, 0807 a code only in OMS); totals to the đồng and a
-    null remainingAmount (0808) never counted as paid; no order / no payment ⇒
+    """spec ams-inc-08-1-aegis R-3/R-8/R-9: one read per order; ONE conclusion over ALL
+    payments of the order (0805: a paid deposit + an unpaid final ⇒ partly_paid, never paid),
+    the OMS ↔ gateway mismatch first (0806 amount, 0807 a code only in OMS); totals to the đồng
+    and a null remainingAmount (0808) never counted as paid; no order / no payment ⇒
     ``degraded`` with the reason, every later step skipped and no conclusion."""
-    cases = {cid: c for cid, c in _cases(INC08).items() if cid not in INC08_NO_MEDIA}
+    cases = {cid: c for cid, c in _cases(INC08).items()
+             if cid not in INC08_NO_MEDIA + INC08_ORDERS}
     assert {c["trigger"]["inputs"]["order_code"] for c in cases.values()} == \
         {f"ICT-MOCK-08{n:02d}" for n in range(1, 11)}
     assert all(c["expect"]["decisions"][INC08_CALL] == 1 for c in cases.values())
     got = {}
     for c in cases.values():
         d = c["expect"]["decisions"]
-        if "outputs.s03a_detect.decisions" not in d:
+        if not _decisions(d):
             continue
-        (row,) = d["outputs.s03a_detect.decisions"]  # exactly one conclusion
+        (row,) = _decisions(d)  # exactly one order, one conclusion
         got[c["trigger"]["inputs"]["order_code"]] = (
             row["check_id"], row["paid_total"], row["owing_total"], row["unknown_remaining"],
             row["mismatch"])
-        totals = d["outputs.s01e_payment_totals.totals.0"]
+        totals = d["outputs.s01g_payment_totals.summary.0"]
         assert (totals["Tổng đã thu"], totals["Tổng còn thiếu"]) == got[
             c["trigger"]["inputs"]["order_code"]][1:3]
     assert got == INC08_EXPECTED
     table = _cases(INC08)["remaining_unknown_never_counted_paid"]["expect"]["decisions"][
-        "outputs.s01d_payment_table.rows_templated"]
+        "outputs.s01f_payment_table.rows_templated"]
     assert [(r["Số đã thu"], r["Còn phải thu"]) for r in table] == [(None, None)]
     mism = _cases(INC08)["oms_amount_differs_from_gateway"]["expect"]["decisions"]
-    assert (mism["outputs.s01f_oms_reconcile.reconciled.0._match"],
-            mism["outputs.s01f_oms_reconcile.reconciled.0.total_left"],
-            mism["outputs.s01f_oms_reconcile.reconciled.0.total_right"]) == \
+    assert (mism["outputs.s01k_oms_reconcile.reconciled.0._match"],
+            mism["outputs.s01k_oms_reconcile.reconciled.0.total_left"],
+            mism["outputs.s01k_oms_reconcile.reconciled.0.total_right"]) == \
         ("mismatch", 2590000, 2500000)
     only = _cases(INC08)["code_only_in_oms"]["expect"]["decisions"]
-    assert (only["outputs.s01f_oms_reconcile.reconciled.1.paymentCode"],
-            only["outputs.s01f_oms_reconcile.reconciled.1._match"]) == \
+    assert (only["outputs.s01k_oms_reconcile.reconciled.1.paymentCode"],
+            only["outputs.s01k_oms_reconcile.reconciled.1._match"]) == \
         ("PAY-MOCK-0807X", "missing_left")
     for cid in ("no_order_degrades", "no_payments_degrades"):
         d = cases[cid]["expect"]["decisions"]
         assert d["run.status"] == "degraded" and d["run.error"], cid
-        assert all(d[f"steps.{s}.status"] == "skipped" for s in INC08_LATER), cid
-        assert "outputs.s03a_detect.decisions" not in d, cid
+        assert all(d[f"steps.{s}.status"] == "skipped" for s in (
+            "s01d_payments", "s01e_payment_rows", "s01f_payment_table", "s01g_payment_totals",
+            "s01k_oms_reconcile", "s01l_reconcile_state", "s01m_reconcile_summary",
+            "s01p_order_facts", "s03a_detect", "s03b_conclusion", INC08_EVIDENCE,
+            INC08_HANDOFF)), cid
+        assert not _decisions(d), cid
     assert cases["no_order_degrades"]["expect"]["decisions"][
-        "outputs.s01a_get_order_by_order_code"] == {}
+        "outputs.s01a_get_order_by_order_code.items"] == [{}]
 
 
-@pytest.mark.parametrize("weakened", [
-    "s01a_get_order_by_order_code.orderCode",            # payments no longer checked
-    None,                                                # guard removed
-])
-def test_inc08_golden_is_red_when_the_degrade_guard_is_reverted(tmp_path, weakened):
-    """Red-on-revert: the same golden on a pack whose fold guard is weakened or removed
-    exits 1 — a run without an order or a payment then fails or concludes instead of
-    degrading with its reason."""
-    pack = _pack()
-    wf = next(w for w in pack["workflows"] if w["id"] == INC08)
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == INC08_LATER[0])
-    if weakened is None:
-        step.pop("guard")
-        step.pop("degrade_when_skipped")
-    else:
-        step["guard"] = weakened
+def _payments_unchecked(steps: dict, _definition: dict) -> None:
+    """An order counts as read even without a payment (the fold no longer checks them)."""
+    for d in steps["s01b_order_list"]["params"]["derivations"]:
+        d["expr"] = d["expr"].replace("len(map_value('payments', o) or []) > 0", "True")
+
+
+def _no_fold_guard(steps: dict, _definition: dict) -> None:
+    steps["s01d_payments"].pop("guard")
+    steps["s01d_payments"].pop("degrade_when_skipped")
+
+
+@pytest.mark.parametrize("mutate", [_payments_unchecked, _no_fold_guard])
+def test_inc08_golden_is_red_when_the_degrade_guard_is_reverted(tmp_path, mutate):
+    """Red-on-revert: the same golden on a pack whose fold is weakened or removed exits 1 — a
+    run without an order or a payment then fails or concludes instead of degrading with its
+    reason."""
     code, scores, _ = run_golden(GOLDEN / f"{INC08}.jsonl", tmp_path,
-                                 compile_workflows(pack, "fptshop"), tenant="fptshop")
+                                 compile_workflows(_inc08_pack_with(mutate), "fptshop"),
+                                 tenant="fptshop")
     assert code == 1
     assert {c["id"] for c in scores["cases"] if not c["strict"]} & {
         "no_order_degrades", "no_payments_degrades"}
@@ -199,24 +232,30 @@ def _inc08_pack_with(mutate) -> dict:
 
 def _num_remaining(steps: dict, _definition: dict) -> None:
     """The silent-wrong trap of T-9: ``num()`` turns a null remainingAmount into 0."""
-    for d in steps["s01c_payment_rows"]["params"]["derivations"]:
+    for d in steps["s01e_payment_rows"]["params"]["derivations"]:
         if d["as"] == "paid_amount":
             d["expr"] = "num(total) - num(remainingAmount)"
 
 
+#: the OMS ↔ gateway reconcile of v1.7.0 and the steps that only feed it
+_RECONCILE = ("s01h_gateway_rows", "s01i_oms_rows", "s01j_oms_columns", "s01k_oms_reconcile",
+              "s01l_reconcile_state", "s01m_reconcile_summary", "s01o_order_reconcile")
+
+
 def _no_reconcile(steps: dict, definition: dict) -> None:
-    """s02 (the OMS ↔ gateway reconcile + its count) removed: the conclusion reads isPayment
-    only (``oms_checked`` falls to 0)."""
-    gone = ("s01f_oms_reconcile", "s01g_reconcile_state", "s01h_reconcile_summary")
-    definition["steps"] = [s for s in definition["steps"] if s["id"] not in gone]
-    steps["s01i_payment_text"]["depends_on"] = ["s01e_payment_totals"]
+    """The reconcile removed: the conclusion reads isPayment only (``oms_checked`` falls to 0)."""
+    definition["steps"] = [s for s in definition["steps"] if s["id"] not in _RECONCILE]
+    steps["s01n_order_totals"]["depends_on"] = ["s01g_payment_totals"]
+    steps["s01p_order_facts"]["depends_on"] = ["s01n_order_totals"]
+    steps["s01p_order_facts"]["inputs"]["rows"] = "${s01n_order_totals.rows_mapped}"
     definition["result_steps"] = [s for s in definition["result_steps"]
-                                  if s["step"] not in gone]
+                                  if s["step"] not in _RECONCILE]
 
 
 @pytest.mark.parametrize(("mutate", "red"), [
     (_num_remaining, {"remaining_unknown_never_counted_paid"}),
-    (_no_reconcile, {"oms_amount_differs_from_gateway", "code_only_in_oms"}),
+    (_no_reconcile, {"oms_amount_differs_from_gateway", "code_only_in_oms",
+                     "two_orders_paid_and_mismatch_go_to_ict"}),
 ])
 def test_inc08_golden_is_red_when_the_paid_math_or_the_reconcile_is_reverted(
         tmp_path, mutate, red):
@@ -229,8 +268,8 @@ def test_inc08_golden_is_red_when_the_paid_math_or_the_reconcile_is_reverted(
     failed = {c["id"]: json.dumps(c, ensure_ascii=False) for c in scores["cases"]
               if not c["strict"]}
     assert red <= set(failed)
-    assert all("outputs.s03a_detect.decisions" in failed[cid]
-               or "outputs.s01d_payment_table.rows_templated" in failed[cid] for cid in red)
+    assert all(DECISION in failed[cid] or "rows_sorted" in failed[cid]
+               or "outputs.s01f_payment_table.rows_templated" in failed[cid] for cid in red)
 
 
 def test_inc08_golden_is_red_when_a_mismatch_is_expected_as_paid(tmp_path):
@@ -240,8 +279,7 @@ def test_inc08_golden_is_red_when_a_mismatch_is_expected_as_paid(tmp_path):
     for line in lines[1:]:
         case = json.loads(line)
         if case["id"] == "oms_amount_differs_from_gateway":
-            row = case["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]
-            row["check_id"] = "paid"
+            case["expect"]["decisions"][f"{DECISION}.0.check_id"] = "paid"
             out.append(json.dumps(case, ensure_ascii=False))
     golden = tmp_path / "broken.jsonl"
     golden.write_text("\n".join(out) + "\n", encoding="utf-8")
@@ -251,7 +289,7 @@ def test_inc08_golden_is_red_when_a_mismatch_is_expected_as_paid(tmp_path):
 
 
 def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path):
-    """OQ-12: W1-02 receives ``ticket_note`` — one deterministic paragraph (conclusion,
+    """OQ-12: W1-02 receives ``ticket_note`` — one deterministic line per order (conclusion,
     totals, unknown count, mismatches; numbers from the steps, no model). OQ-11: the run
     page's result tables come from the declared steps' own outputs (run_result_tables)."""
     from services.runtime.executor import _resolve_value
@@ -260,7 +298,9 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
     _code, _scores, engine = run_golden(GOLDEN / f"{INC08}.jsonl", tmp_path,
                                         compile_workflows(_pack(), "fptshop"), tenant="fptshop")
     notes, tables = {}, {}
-    for run_id, state in engine._state.items():
+    for cid, (run_id, state) in zip(_cases(INC08), engine._state.items(), strict=True):
+        if cid in INC08_ORDERS:
+            continue
         definition = state["compiled"].definition
         order = state["vars"]["order_code"]
         run = engine.runs[run_id]
@@ -269,7 +309,7 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
                              [{"step_id": s["step_id"], "status": s["status"],
                                "outputs_json": s["outputs"]} for s in run["steps"]],
                              definition)}
-        handoff = next(s for s in definition["steps"] if s["id"] == "s03d_handoff")
+        handoff = next(s for s in definition["steps"] if s["id"] == INC08_HANDOFF)
         if run["status"] == "succeeded":
             notes[order] = _resolve_value(handoff["inputs"], state["vars"])["inputs"][
                 "ticket_note"]
@@ -282,6 +322,7 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
     assert notes["ICT-MOCK-0806"].startswith(
         "Đơn ICT-MOCK-0806 (RSA ICT) — kết luận: OMS lệch cổng thanh toán — ghi nhận thanh toán "
         "hai bên khác nhau")
+    assert "\n" not in notes["ICT-MOCK-0806"]  # one order, one line
     assert "tổng đã thu 2.590.000 đ; tổng còn thiếu 0 đ" in notes["ICT-MOCK-0806"]
     assert "tổng hoá đơn 5.990.000 đ; tổng đã thu 1.000.000 đ; tổng còn thiếu 4.990.000 đ" in \
         notes["ICT-MOCK-0805"]
@@ -289,15 +330,15 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
         notes["ICT-MOCK-0808"]
     assert "chỉ có ở OMS 1" in notes["ICT-MOCK-0807"]
     assert tables["ICT-MOCK-0805"] == {  # AD-26: the declared column order, not JSONB's
-        "s03a_detect": ("succeeded", ["check_id", "reason", "order_status", "total_bill"], 1),
-        "s01e_payment_totals": ("succeeded", ["Tổng số mã", "Số mã đã thu", "Tổng đã thu",
-                                              "Tổng còn thiếu"], 1),
-        "s01d_payment_table": ("succeeded", ["Mã thanh toán", "Phương thức", "Số tiền",
-                                             "Đã thu"], 2),
-        "s01g_reconcile_state": ("succeeded", ["paymentCode", "total_left", "total_right",
-                                               "_match"], 2)}
+        "s03a_detect": ("succeeded", ["orderCode", "check_id", "reason", "unresolved_reason"], 1),
+        "s01g_payment_totals": ("succeeded", ["orderCode", "Tổng số mã", "Số mã đã thu",
+                                              "Tổng đã thu"], 1),
+        "s01f_payment_table": ("succeeded", ["Mã đơn", "Mã thanh toán", "Phương thức",
+                                             "Số tiền"], 2),
+        "s01l_reconcile_state": ("succeeded", ["orderCode", "paymentCode", "total_left",
+                                               "total_right"], 2)}
     assert {sid: st for sid, (st, _c, _n) in tables["ICT-MOCK-0803"].items()} == dict.fromkeys(
-        ("s03a_detect", "s01e_payment_totals", "s01d_payment_table", "s01g_reconcile_state"),
+        ("s03a_detect", "s01g_payment_totals", "s01f_payment_table", "s01l_reconcile_state"),
         "skipped")
 
 
@@ -338,7 +379,7 @@ def _run_inc08(answer: dict) -> tuple[dict, str]:
         "issue_key": "FADS-9202", "issue_type": "Incident", "project_key": "FADS",
         "order_code": "ICT-T-1", "pl": "ICT1"}}, "finance.lead")
     (run,), (state,) = engine.runs.values(), engine._state.values()
-    handoff = next(s for s in state["compiled"].definition["steps"] if s["id"] == "s03d_handoff")
+    handoff = next(s for s in state["compiled"].definition["steps"] if s["id"] == INC08_HANDOFF)
     note = _resolve_value(handoff["inputs"], state["vars"])["inputs"]["ticket_note"]
     return run, note
 
@@ -352,12 +393,11 @@ def test_inc08_without_oms_data_still_concludes_and_hands_off(oms):
     status = {s["step_id"]: s["status"] for s in run["steps"]}
     assert run["status"] == "degraded"
     assert run["error"].startswith("Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu")
-    assert (status["s01f_oms_reconcile"], status["s01g_reconcile_state"],
-            status["s01h_reconcile_summary"]) == ("skipped",) * 3
-    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    assert {status[s] for s in _RECONCILE} == {"skipped"}
+    (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert (row["check_id"], row["oms_checked"], row["mismatch"], row["gateway_only"]) == \
         ("paid", 0, None, None)
-    assert status["s03d_handoff"] == "succeeded"
+    assert status[INC08_HANDOFF] == "succeeded"
     assert "chưa đối chiếu OMS" in note and "mã lệch: chưa đối chiếu" in note
 
 
@@ -366,7 +406,7 @@ def test_inc08_empty_oms_payments_is_a_gateway_only_mismatch():
     gateway code is then only on the gateway side ⇒ ``oms_gateway_mismatch``, never paid."""
     run, note = _run_inc08({**_PAID_ORDER, "omsPayments": []})
     assert run["status"] == "succeeded"
-    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert (row["check_id"], row["oms_checked"], row["mismatch"], row["gateway_only"]) == \
         ("oms_gateway_mismatch", 1, 1, 1)
     assert "chỉ có ở cổng thanh toán 1" in note
@@ -398,7 +438,7 @@ def test_inc08_golden_is_red_when_the_oms_codes_are_string_only_again(tmp_path, 
     assert code == 1
     failed = {c["id"] for c in scores["cases"] if not c["strict"]}
     assert failed == {cid for cid, c in _cases(INC08).items()
-                      if "outputs.s03a_detect.decisions" in c["expect"]["decisions"]}
+                      if _decisions(c["expect"]["decisions"])}
 
 
 def test_inc08_concludes_on_ict_numeric_payment_codes():
@@ -416,15 +456,16 @@ def test_inc08_concludes_on_ict_numeric_payment_codes():
     _validate(contract_view(answer, schema), schema, what="Kết quả trả về")
     run, note = _run_inc08(answer)
     assert run["status"] == "succeeded"
-    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert (row["check_id"], row["paid_total"], row["mismatch"]) == ("paid", 700000, 0)
     assert "tổng đã thu 700.000 đ" in note
 
 
 # ── draft 5: routing, R-11, evidence image, hand-off to W1-02 (R-10, R-11, R-13) ─────────────
 
-#: AD-33: the only columns of the image — no partner transaction / payment request code
-EVIDENCE_COLUMNS = ["Mã thanh toán", "Phương thức", "Số tiền", "Đã thu", "Số đã thu",
+#: AD-33: the only columns of the image — no partner transaction / payment request code; AD-57:
+#: the order code first (one image for every order of the ticket)
+EVIDENCE_COLUMNS = ["Mã đơn", "Mã thanh toán", "Phương thức", "Số tiền", "Đã thu", "Số đã thu",
                     "Còn phải thu", "Ngày thu"]
 EVIDENCE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")  # jira_add_attachment.filename
 #: golden case → (conclusion, the PL handed over, the team handed over)
@@ -440,9 +481,19 @@ INC08_ROUTES = {
     "manual_pl_wins_team_stays": ("not_paid", "PL-AMS", "payment"),
     "uppercase_jpg_continues": ("paid", "ICT1", "ict"),
     "mp4_clip_with_a_pdf_continues": ("not_paid", "ICT1", "payment"),
+    # v1.7.0 (R-15): the worst order of the ticket by the table's priority (AD-56)
+    "two_orders_paid_and_mismatch_go_to_ict": ("oms_gateway_mismatch", "ICT1", "ict"),
+    "paid_and_not_paid_go_to_payment": ("not_paid", "ICT1", "payment"),
+    "one_order_not_found_one_paid_hands_off": ("paid", "ICT1", "ict"),
+    "codes_read_from_the_ticket_when_none_typed": ("not_paid", "ICT1", "payment"),
+    "typed_codes_win_over_the_ticket": ("not_paid", "ICT1", "payment"),
+    # R-16: the ticket already names a PL (``pl: ["ICT1"]`` in the read) — the hand-off still
+    # carries the table's PL as TEXT, never the ticket's list (the run seeds its own inputs)
+    "ticket_already_has_a_pl": ("not_paid", "ICT1", "payment"),
 }
 INC08_NO_HANDOFF = ("no_order_degrades", "no_payments_degrades",
-                    "no_table_row_degrades_with_reason")
+                    "no_table_row_degrades_with_reason", "every_order_unresolved_degrades",
+                    "eleven_codes_degrade_before_any_rsa_call")
 
 
 def _inc08_handoffs(tmp_path: Path, pack: dict | None = None) -> tuple[int, dict, dict]:
@@ -457,8 +508,8 @@ def _inc08_handoffs(tmp_path: Path, pack: dict | None = None) -> tuple[int, dict
     for cid, (run_id, state) in zip(_cases(INC08), engine._state.items(), strict=True):
         run = engine.runs[run_id]
         step = next(s for s in state["compiled"].definition["steps"]
-                    if s["id"] == "s03d_handoff")
-        sent = any(s["step_id"] == "s03d_handoff" and s["status"] == "succeeded"
+                    if s["id"] == INC08_HANDOFF)
+        sent = any(s["step_id"] == INC08_HANDOFF and s["status"] == "succeeded"
                    for s in run["steps"])
         out[cid] = (run, _resolve_value(step["inputs"], state["vars"], fail_loud=True)["inputs"]
                     if sent else None)
@@ -475,9 +526,9 @@ def test_inc08_hands_w1_02_the_pl_the_team_and_the_evidence_of_its_conclusion(tm
         assert runs[cid][1] is None, cid
     for cid, (conclusion, pl, team) in INC08_ROUTES.items():
         run, sent = runs[cid]
-        assert run["outputs"]["s03a_detect"]["decisions"][0]["check_id"] == conclusion, cid
+        assert _rows(run["outputs"][INC08_TOP]["rows_sorted"])[0]["check_id"] == conclusion, cid
         assert (sent["pl"], sent["assignee_team"], sent["labels"]) == (pl, team, []), cid
-        report = run["outputs"]["s03c_evidence"]["report"]
+        report = run["outputs"][INC08_EVIDENCE]["report"]
         assert sent["evidence_ref"] == report["ref"], cid
         assert sent["evidence_filename"] == f"payment-evidence-{run['run_id']}.png", cid
         assert report["ref"].endswith("/" + sent["evidence_filename"]), cid
@@ -495,7 +546,7 @@ def test_inc08_no_conclusion_or_no_table_row_hands_nothing_over_and_says_why(tmp
     missed = runs["no_table_row_degrades_with_reason"][0]
     assert "kết luận not_paid của project TADS trong bảng ams_w2_conclusions" in missed["error"]
     # nothing will carry the image, so it is not drawn (and a storage fault cannot hide the reason)
-    assert {s["step_id"]: s["status"] for s in missed["steps"]}["s03c_evidence"] == "skipped"
+    assert {s["step_id"]: s["status"] for s in missed["steps"]}[INC08_EVIDENCE] == "skipped"
 
 
 def test_inc08_a_manual_pl_with_no_table_row_still_hands_over_without_a_team():
@@ -512,9 +563,20 @@ def test_inc08_a_manual_pl_with_no_table_row_still_hands_over_without_a_team():
         "order_code": "ICT-T-1", "pl": "PL-AMS"}}, "finance.lead")
     (run,), (state,) = engine.runs.values(), engine._state.values()
     assert run["status"] == "succeeded", run["error"]
-    step = next(s for s in state["compiled"].definition["steps"] if s["id"] == "s03d_handoff")
+    step = next(s for s in state["compiled"].definition["steps"] if s["id"] == INC08_HANDOFF)
     sent = _resolve_value(step["inputs"], state["vars"], fail_loud=True)["inputs"]
     assert (sent["pl"], sent["assignee_team"], sent["labels"]) == ("PL-AMS", None, None)
+
+
+def _evidence_inputs(tmp_path: Path, case_id: str) -> dict:
+    """The image step's resolved inputs (title, source line, file name) in a golden case."""
+    from services.runtime.executor import _resolve_value
+
+    _code, _scores, engine = run_golden(GOLDEN / f"{INC08}.jsonl", tmp_path / case_id,
+                                        compile_workflows(_pack(), "fptshop"), tenant="fptshop")
+    state = list(engine._state.values())[list(_cases(INC08)).index(case_id)]
+    step = next(s for s in state["compiled"].definition["steps"] if s["id"] == INC08_EVIDENCE)
+    return _resolve_value(step["inputs"], state["vars"])
 
 
 def test_inc08_the_image_holds_only_the_declared_fields_and_names_its_source(tmp_path):
@@ -523,7 +585,7 @@ def test_inc08_the_image_holds_only_the_declared_fields_and_names_its_source(tmp
     and the totals. What is drawn is read off the frame the renderer got."""
     _code, _scores, runs = _inc08_handoffs(tmp_path)
     run = runs["deposit_paid_final_owing"][0]
-    report = run["outputs"]["s03c_evidence"]["report"]
+    report = run["outputs"][INC08_EVIDENCE]["report"]
     assert report["columns"] == EVIDENCE_COLUMNS
     drawn = report["frame"]
     assert [r["Đã thu"] for r in drawn] == ["Đã thu", "Chưa thu"]
@@ -531,21 +593,14 @@ def test_inc08_the_image_holds_only_the_declared_fields_and_names_its_source(tmp
         [(1000000, 1000000, 0), (4990000, 0, 4990000)]
     assert not {"TXN", "PRQ"} & {w for r in drawn for v in r.values()
                                  for w in re.findall(r"TXN|PRQ", str(v))}
-    from services.runtime.executor import _resolve_value
-
-    step = next(s for s in _pack()["workflows"] if s["id"] == INC08)["definition"]["steps"]
-    evidence = next(s for s in step if s["id"] == "s03c_evidence")
-    text = _resolve_value(evidence["inputs"], {
-        "order_code": "O-1", "run_id": "run_x",
-        "s03a_detect": {"decisions": [{"check_id": "paid", "reason": "Lý do"}]},
-        "s01i_payment_text": {"rows_derived": [{"money_text": "câu số tiền"}]},
-        "s01c_payment_rows": {"rows_derived": []}})
-    assert "O-1" in text["title"]
-    assert text["filename"] == "payment-evidence-run_x.png"
-    for piece in ("RSA ICT qua API", "không phải ảnh chụp màn hình", "run_x",
-                  "Kết luận: Lý do.", "Số tiền: câu số tiền."):
+    text = _evidence_inputs(tmp_path, "deposit_paid_final_owing")
+    assert "ICT-MOCK-0805" in text["title"]
+    assert text["filename"] == f"payment-evidence-{run['run_id']}.png"
+    for piece in ("RSA ICT qua API", "không phải ảnh chụp màn hình", run["run_id"],
+                  "Đơn ICT-MOCK-0805 — Kết luận: Thu một phần — ",
+                  "Số tiền: tổng hoá đơn 5.990.000 đ; tổng đã thu 1.000.000 đ"):
         assert piece in text["source_note"], piece
-    assert "paid" not in text["source_note"]  # the code stays in the data, the reader gets words
+    assert "partly_paid" not in text["source_note"]  # the code stays in the data
 
 
 def test_inc08_a_run_whose_image_was_not_stored_fails_instead_of_handing_over(monkeypatch):
@@ -562,13 +617,13 @@ def test_inc08_a_run_whose_image_was_not_stored_fails_instead_of_handing_over(mo
         "order_code": "ICT-T-1"}}, "finance.lead")
     (run,) = engine.runs.values()
     assert run["status"] == "failed"
-    assert run["error"].startswith("s03d_handoff: UnresolvedReferenceError")
-    assert "s03d_handoff" not in run["outputs"]
+    assert run["error"].startswith(f"{INC08_HANDOFF}: UnresolvedReferenceError")
+    assert INC08_HANDOFF not in run["outputs"]
 
 
 def _pass_match_through(steps: dict, _definition: dict) -> None:
     """R-11 reverted: the state step keeps keyed_reconcile's ``mismatch`` for a null amount."""
-    steps["s01g_reconcile_state"]["params"]["derivations"][0]["expr"] = "col['_match']"
+    steps["s01l_reconcile_state"]["params"]["derivations"][0]["expr"] = "col['_match']"
 
 
 def test_inc08_golden_is_red_when_the_missing_amount_check_is_reverted(tmp_path):
@@ -594,7 +649,9 @@ def test_inc08_golden_is_red_when_the_routing_row_changes(tmp_path):
     assert {c["id"] for c in scores["cases"] if not c["strict"]} == {
         "no_payment_paid", "remaining_unknown_never_counted_paid",
         "gateway_amount_null_concludes_from_is_payment", "manual_pl_wins_team_stays",
-        "mp4_clip_with_a_pdf_continues"}
+        "mp4_clip_with_a_pdf_continues", "paid_and_not_paid_go_to_payment",
+        "codes_read_from_the_ticket_when_none_typed", "typed_codes_win_over_the_ticket",
+        "ticket_already_has_a_pl"}
 
 
 def test_the_other_w2_use_case_ignores_the_new_table_column(tmp_path):
@@ -655,7 +712,7 @@ def test_inc08_a_missing_amount_is_stated_whatever_the_column_type(payments, oms
         "payments": [{"paymentCode": c, "isPayment": p, "total": t, "remainingAmount": r,
                       "methods": []} for c, p, t, r in payments],
         "omsPayments": [{"paymentCode": c, "total": t} for c, t in oms]})
-    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert (row["check_id"], row["amount_unknown"], row["mismatch"]) == (conclusion, unknown, 0)
     assert ("có mã chưa có số tiền" in row["reason"]) == bool(unknown)
     assert f"chưa có số tiền để đối chiếu {unknown}" in note

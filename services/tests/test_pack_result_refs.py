@@ -7,6 +7,9 @@ Red when reverted:
     (a key never in the result makes the guard false ⇒ the step skips SILENTLY);
   * the activity envelope, the presence field and a ``for_each`` step's collected keys
     stay readable; a contract that declares no ``properties`` is not judged;
+  * a ``for_each`` usage's items are the tool's results: ``<step>.items.<i>.<key>`` and
+    the usage's declared ``outputs`` (what a later step's untraceable expression over
+    ``<step>.items`` reads — ams-inc-08-1-aegis #2009) must be keys of an item;
   * the loader runs the check at install (``loader._validate_workflow``);
   * the envelope the check allows is exactly what ``activities.mcp_call._result`` returns.
 Synthetic declarations only.
@@ -62,6 +65,30 @@ def test_a_for_each_usage_has_its_collected_keys_not_the_tools():
     check_result_refs({"steps": [fan, ok]}, TOOLS)
     with pytest.raises(ValueError, match="s1.found"):  # the tool's key is per item only
         check_result_refs({"steps": [fan, {"id": "s2", "guard": "s1.found"}]}, TOOLS)
+
+
+@pytest.mark.parametrize("reader", [{"id": "s2", "guard": "s1.items.0.missing"},
+                                    {"id": "s2", "params": {"v": "${s1.items.1.missing}"}}])
+def test_a_for_each_item_read_is_judged_on_the_tools_keys(reader):
+    fan = _mcp("s1", for_each={"over": "${rows}"})
+    ok = {"id": "s2", "guard": "s1.items.0.found", "params": {"v": "${s1.items.1.items}"}}
+    check_result_refs({"steps": [fan, ok]}, TOOLS)  # no raise
+    with pytest.raises(ValueError, match=r"s1\.items\.[01]\.missing"):
+        check_result_refs({"steps": [fan, reader]}, TOOLS)
+
+
+def test_a_for_each_usage_declares_only_outputs_an_item_has():
+    """Its items reach a later step whole (``${s1.items}``), where the fields are read in
+    an expression the check cannot trace: the usage's ``outputs`` stand for those reads,
+    so a catalog row older than the skill still fails loud at install."""
+    fan = _mcp("s1", for_each={"over": "${rows}"}, outputs=["items", "found"])
+    check_result_refs({"steps": [fan]}, TOOLS)  # no raise
+    with pytest.raises(ValueError, match=r"for_each outputs reads s1\.items\.\*\.newer"):
+        check_result_refs({"steps": [{**fan, "outputs": ["items", "newer"]}]}, TOOLS)
+    # a tool answering nothing (no properties) is not judged; nor a step without for_each
+    check_result_refs({"steps": [{**fan, "outputs": ["result"]}]},
+                      {ROLES: {"output_schema": {"type": "object", "properties": {}}}})
+    check_result_refs({"steps": [_mcp("s1", outputs=["newer"])]}, TOOLS)
 
 
 def test_a_contract_without_properties_or_an_unknown_tool_is_not_judged():
