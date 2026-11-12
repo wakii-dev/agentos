@@ -15,6 +15,11 @@ Pinned (red when the property is broken):
   * ``getPaymentHistory.transfers[]`` carries exactly the six fields of R-2, ``methods`` the
     ten method counters; no account number / holder / bank name / image / transfer content /
     customer field exists anywhere in a schema or a canned answer (cut at aegis);
+  * OQ-5 / T-0b (aegis MR !176): ``getPaymentHistory`` @1.1.0 = @1.0.0 (kept byte-identical)
+    + four optional outputs ``qr`` / ``eWallets`` / ``eWalletsOnline`` / ``payoo`` — a compatible
+    minor (``versioning.infer_bump``); the latest version's outputs == the fixture's keys ==
+    the new select; the new fields carry no account / bank / card / customer / content field;
+    every canned answer carries the four keys; ``PC-MOCK-0304`` is the QR-paid case;
   * the synthetic records the INC-03.1 golden is built on: LC-MOCK-0301 paid by two bank
     transfers, 0302 not paid, 0303 no order (``{"count": 0}``), and the code chain
     order → payment request → payment history agrees per case.
@@ -44,18 +49,29 @@ ORDER_SELECT = ["count", "orderCode", "orderStatus", "orderStatusName", "payment
                 "paymentRequestCode"]
 REQUEST_SELECT = ["orderCode", "paymentCode", "paymentRequestCode", "totalPayment", "typePayment",
                   "status", "paymentRequestStatus", "isRepayment", "createdDate", "modifiedDate"]
-HISTORY_SELECT = ["paymentCode", "paymentRequestCode", "isPayment", "isPaymentRequest", "status",
-                  "type", "total", "totalRealAmount", "remainingAmount", "paymentDate",
-                  "createdDate", "shopCode", "methods", "transfers"]
+HISTORY_SELECT_V1 = ["paymentCode", "paymentRequestCode", "isPayment", "isPaymentRequest", "status",
+                     "type", "total", "totalRealAmount", "remainingAmount", "paymentDate",
+                     "createdDate", "shopCode", "methods", "transfers"]
+#: aegis MR !176 (spec OQ-5 / T-0b): four keys beside the 14, every one optional / nullable.
+HISTORY_NEW_KEYS = ["qr", "eWallets", "eWalletsOnline", "payoo"]
+HISTORY_SELECT = [*HISTORY_SELECT_V1, *HISTORY_NEW_KEYS]
 TRANSFER_FIELDS = {"amount", "realAmount", "transferNum", "referenceBanking", "isConfirm",
                    "dateTranfer"}
 METHOD_FIELDS = {"cash", "card", "transfer", "eWallet", "eWalletOnline", "voucher", "cod",
                  "installment", "debtSale", "qr"}
+QR_FIELDS = {"txnCode", "referenceId", "realAmount", "orgAmount", "transactionTime", "isPayed",
+             "status", "partnerName", "paymentMethod"}
+EWALLET_FIELDS = {"transactionVendor", "amount", "realAmount", "typeWalletId", "createdDate"}
+PAYOO_FIELDS = {"isPayed", "orderAmount", "referenceId", "uniqueNo", "paymentMethodPayoo"}
 #: Fields that must never cross the aegis boundary (spec R-2 + the customer name / phone).
 FORBIDDEN = {"accountnum", "accountname", "bankname", "image", "imageorigin", "content",
              "custname", "phone"}
+#: What the four new keys must never carry (spec OQ-5): account / bank / card / content, and
+#: any ``customer*`` / ``cust*`` field.
+FORBIDDEN_NEW = {"accountnum", "accountname", "bankname", "cardnumber", "content"}
+FORBIDDEN_NEW_PREFIXES = ("customer", "cust")
 
-#: skill_id → (server, tool, input name, aegis argument, select keys)
+#: skill_id → (server, tool, input name, aegis argument, select keys of the LATEST version)
 DEFS = {
     "mcp_lc_order_read_get_order_by_order_code": (
         "lc-order-read", "getOrderByOrderCode", "order_code", "orderCode", ORDER_SELECT),
@@ -66,6 +82,17 @@ DEFS = {
         "lc-payment-read", "getPaymentHistory", "payment_code", "paymentCode", HISTORY_SELECT),
 }
 SKILL_IDS = list(DEFS)
+HISTORY_ID = "mcp_lc_payment_read_get_payment_history"
+#: skill_id → published versions of the pack, oldest first (a published one never changes).
+VERSIONS = {
+    "mcp_lc_order_read_get_order_by_order_code": ["1.0.0"],
+    "mcp_lc_payment_read_get_payment_request": ["1.0.0"],
+    HISTORY_ID: ["1.0.0", "1.1.0"],
+}
+ENTRY_KEYS = [(s, v) for s, vs in VERSIONS.items() for v in vs]
+#: the outputs each published entry declares (the latest = the aegis select)
+OUTPUTS_OF = {(s, v): (HISTORY_SELECT_V1 if (s, v) == (HISTORY_ID, "1.0.0") else DEFS[s][4])
+              for s, v in ENTRY_KEYS}
 #: ≥ 9 digits in a row would trip the PII-shape scan.
 LONG_DIGITS = re.compile(r"\d{9,}")
 
@@ -81,8 +108,10 @@ def _entries() -> list[dict]:
     return load_pack(PACK_ID)["skills"]
 
 
-def _entry(skill_id: str) -> dict:
-    (entry,) = [e for e in _entries() if e["skill_id"] == skill_id]
+def _entry(skill_id: str, version: str | None = None) -> dict:
+    """The pack entry of ``skill_id`` at ``version`` (default: its latest published one)."""
+    version = version or VERSIONS[skill_id][-1]
+    (entry,) = [e for e in _entries() if (e["skill_id"], e["version"]) == (skill_id, version)]
     return entry
 
 
@@ -100,19 +129,20 @@ def _non_null(prop: dict) -> str:
 
 
 def test_the_pack_ships_exactly_the_three_reads_shared_like_every_library():
+    """The three reads, the history one at both versions (1.0.0 first, then 1.1.0)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.0.0"
+    assert pack["pack_version"] == "1.1.0"
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
-    assert [e["skill_id"] for e in pack["skills"]] == SKILL_IDS
+    assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == ENTRY_KEYS
 
 
-@pytest.mark.parametrize("skill_id", SKILL_IDS)
-def test_the_definition_is_one_aegis_read_with_the_platform_labels(skill_id):
+@pytest.mark.parametrize(("skill_id", "version"), ENTRY_KEYS)
+def test_the_definition_is_one_aegis_read_with_the_platform_labels(skill_id, version):
     server, tool, name, arg, _select = DEFS[skill_id]
-    e, t = _entry(skill_id), _tool(server, tool)
+    e, t = _entry(skill_id, version), _tool(server, tool)
     assert (e["mcp_server"], e["tools"]) == (server, [tool])
     assert (e["status"], e["version"], e["credential"], e["delegation_level"]) == (
-        "published", "1.0.0", "required", "L0")
+        "published", version, "required", "L0")
     assert (t["effects"], t["delegation_level"], t["idempotency"]) == ("read", "L0", "none")
     spec = e["spec"]
     assert spec["skill_id"] == skill_id and spec["skill_type"] == "fetch"
@@ -129,16 +159,45 @@ def test_the_definition_is_one_aegis_read_with_the_platform_labels(skill_id):
     assert t["verified_against"] is None  # no probe on real data before the T-0a gate
 
 
-@pytest.mark.parametrize("skill_id", SKILL_IDS)
-def test_skill_outputs_equal_fixture_keys_equal_the_aegis_select(skill_id):
-    """The boundary contract, read on all three sides at once, field by field."""
+@pytest.mark.parametrize(("skill_id", "version"), ENTRY_KEYS)
+def test_skill_outputs_equal_fixture_keys_equal_the_aegis_select(skill_id, version):
+    """The boundary contract, read on all three sides at once, field by field. The LATEST
+    version declares every key of the fixture (= the aegis select); an older published
+    version declares its own, smaller select, the same keys in the same order and types."""
     server, tool, _name, _arg, select = DEFS[skill_id]
     props = _tool(server, tool)["output_schema"]["properties"]
-    outputs = _entry(skill_id)["spec"]["outputs"]
-    assert [o["name"] for o in outputs] == select
-    assert list(props) == select
+    outputs = _entry(skill_id, version)["spec"]["outputs"]
+    declared = OUTPUTS_OF[(skill_id, version)]
+    assert [o["name"] for o in outputs] == declared
     assert [(o["name"], o["type"]) for o in outputs] == [
-        (k, _non_null(props[k])) for k in select]
+        (k, _non_null(props[k])) for k in declared]
+    if version == VERSIONS[skill_id][-1]:
+        assert list(props) == select == declared
+    else:
+        assert list(props)[:len(declared)] == declared
+
+
+def test_the_new_version_only_adds_optional_outputs_to_the_published_one():
+    """@1.0.0 stays the 14-key select (a published definition never changes); @1.1.0 = the
+    same definition + qr / eWallets / eWalletsOnline / payoo — a compatible minor."""
+    from services.runtime.skills.versioning import infer_bump
+
+    old, new = _entry(HISTORY_ID, "1.0.0")["spec"], _entry(HISTORY_ID, "1.1.0")["spec"]
+    assert [o["name"] for o in old["outputs"]] == HISTORY_SELECT_V1
+    assert [o["name"] for o in new["outputs"]] == HISTORY_SELECT
+    assert infer_bump(old, new) == "minor"
+    assert [(o["name"], o["type"]) for o in new["outputs"][len(HISTORY_SELECT_V1):]] == [
+        ("qr", "array"), ("eWallets", "array"), ("eWalletsOnline", "array"),
+        ("payoo", "object")]
+    strip = ("outputs", "mission", "operations")
+    assert {k: v for k, v in old.items() if k not in strip} == {
+        k: v for k, v in new.items() if k not in strip}
+    assert old["operations"] == [
+        {**new["operations"][0], "description": old["operations"][0]["description"]}]
+    # the entry-level labels (server / tools / credential / parameters …) do not change
+    entry_old, entry_new = _entry(HISTORY_ID, "1.0.0"), _entry(HISTORY_ID, "1.1.0")
+    assert {k: v for k, v in entry_old.items() if k not in ("version", "spec")} == {
+        k: v for k, v in entry_new.items() if k not in ("version", "spec")}
 
 
 @pytest.mark.parametrize(("server", "tool"), [(s, t) for s, t, *_ in DEFS.values()])
@@ -179,6 +238,71 @@ def _canned(tool: dict) -> list[dict]:
     return [*tool["fixtures"].values(), *tool["fixture_overrides"].values()]
 
 
+def _history_tool() -> dict:
+    return _tool("lc-payment-read", "getPaymentHistory")
+
+
+def test_the_new_history_keys_carry_exactly_the_aegis_fields():
+    """aegis MR !176: qr[] (9 fields), eWallets[] / eWalletsOnline[] (5, the same shape),
+    payoo (one object, 5 fields) — every field nullable, closed objects, the union types of
+    the spec (unverified on the real upstream until the T-0a gate)."""
+    props = _history_tool()["output_schema"]["properties"]
+    for key in ("qr", "eWallets", "eWalletsOnline"):
+        assert props[key]["type"] == ["array", "null"], key
+        assert props[key]["items"]["additionalProperties"] is False, key
+    qr = props["qr"]["items"]["properties"]
+    assert set(qr) == QR_FIELDS and len(qr) == 9
+    for key in ("eWallets", "eWalletsOnline"):
+        assert set(props[key]["items"]["properties"]) == EWALLET_FIELDS, key
+        # the same shape: types equal, only the free-text descriptions differ
+        assert {f: p["type"] for f, p in props[key]["items"]["properties"].items()} == {
+            f: p["type"] for f, p in props["eWallets"]["items"]["properties"].items()}
+    payoo = props["payoo"]
+    assert payoo["type"] == ["object", "null"] and payoo["additionalProperties"] is False
+    assert set(payoo["properties"]) == PAYOO_FIELDS
+    every = [*qr.values(), *props["eWallets"]["items"]["properties"].values(),
+             *props["eWalletsOnline"]["items"]["properties"].values(),
+             *payoo["properties"].values()]
+    assert all("null" in p["type"] for p in every)
+    assert {k: set(qr[k]["type"]) for k in ("isPayed", "status", "paymentMethod")} == {
+        "isPayed": {"boolean", "integer", "null"},
+        "status": {"integer", "string", "boolean", "null"},
+        "paymentMethod": {"string", "integer", "null"}}
+    assert {k: qr[k]["type"] for k in ("realAmount", "orgAmount")} == {
+        "realAmount": ["number", "null"], "orgAmount": ["number", "null"]}
+    ew = props["eWallets"]["items"]["properties"]
+    assert ew["typeWalletId"]["type"] == ["integer", "null"]
+    assert ew["amount"]["type"] == ew["realAmount"]["type"] == ["number", "null"]
+    assert payoo["properties"]["isPayed"]["type"] == ["integer", "null"]
+    assert payoo["properties"]["orderAmount"]["type"] == ["number", "null"]
+    assert payoo["properties"]["paymentMethodPayoo"]["type"] == ["string", "integer", "null"]
+
+
+def test_the_new_history_keys_carry_no_account_bank_card_customer_or_content_field():
+    tool = _history_tool()
+    schema = {k: v for k, v in tool["output_schema"]["properties"].items()
+              if k in HISTORY_NEW_KEYS}
+    answers = [{k: v for k, v in answer.items() if k in HISTORY_NEW_KEYS}
+               for answer in _canned(tool)]
+    names = [n.casefold() for n in (*_field_names(schema), *_field_names(answers))]
+    assert [n for n in names if n in FORBIDDEN_NEW or n.startswith(FORBIDDEN_NEW_PREFIXES)] == []
+    # the same guard on the skill: no output of @1.1.0 is such a field
+    declared = [o["name"].casefold() for o in _entry(HISTORY_ID)["spec"]["outputs"]]
+    assert [n for n in declared
+            if n in FORBIDDEN_NEW or n.startswith(FORBIDDEN_NEW_PREFIXES)] == []
+
+
+def test_every_canned_history_answer_carries_the_four_new_keys():
+    """The hub refuses an answer outside the contract; a record without the keys would hide
+    the field from the contract trial and from a consumer's golden."""
+    tool = _history_tool()
+    assert all(set(HISTORY_NEW_KEYS) <= set(answer) for answer in _canned(tool))
+    for answer in _canned(tool):
+        assert isinstance(answer["qr"], list)
+        assert isinstance(answer["eWallets"], list) and isinstance(answer["eWalletsOnline"], list)
+        assert answer["payoo"] is None or isinstance(answer["payoo"], dict)
+
+
 @pytest.mark.parametrize(("server", "tool"), [(s, t) for s, t, *_ in DEFS.values()])
 def test_no_account_bank_image_or_customer_field_crosses_the_boundary(server, tool):
     t = _tool(server, tool)
@@ -211,9 +335,9 @@ def test_every_canned_answer_satisfies_the_contract_and_default_has_every_field(
     assert set(t["fixtures"]["default"]) == set(t["output_schema"]["properties"])
 
 
-@pytest.mark.parametrize("skill_id", SKILL_IDS)
-def test_definition_contract_on_the_mock(mock, skill_id):
-    assert trial(mock, _entry(skill_id))
+@pytest.mark.parametrize(("skill_id", "version"), ENTRY_KEYS)
+def test_definition_contract_on_the_mock(mock, skill_id, version):
+    assert trial(mock, _entry(skill_id, version))
 
 
 @pytest.mark.parametrize("skill_id", SKILL_IDS)
@@ -262,6 +386,27 @@ def test_the_golden_records(mock):
                          (_history, HISTORY_SELECT)):
         default = call(mock, "X-MOCK-1")  # any other code answers the default
         assert set(default) == set(select)
+    # the four aegis MR !176 keys on the default: no QR / wallet transaction, no Payoo
+    default = _history(mock, "X-MOCK-1")
+    assert (default["qr"], default["eWallets"], default["eWalletsOnline"], default["payoo"]) == (
+        [], [], [], None)
+
+
+def test_the_qr_paid_but_not_recorded_case(mock):
+    """PC-MOCK-0304 (spec OQ-5): the payment record is NOT paid (isPayment false, nothing
+    received, remainingAmount = total) while the gateway holds one received QR transaction
+    for the full amount (isPayed 1) — what the QR keys exist to show. A null referenceId
+    stays null (the field is nullable); the QR counter of ``methods`` says 1."""
+    out = _history(mock, "PC-MOCK-0304")
+    assert out["isPayment"] is False and out["paymentDate"] is None
+    assert out["totalRealAmount"] == 0 and out["remainingAmount"] == out["total"] == 198000
+    assert out["transfers"] == [] and out["methods"]["qr"] == 1
+    assert out["eWallets"] == [] and out["eWalletsOnline"] == [] and out["payoo"] is None
+    (qr,) = out["qr"]
+    assert set(qr) == QR_FIELDS
+    assert qr["isPayed"] == 1 and qr["referenceId"] is None
+    assert qr["realAmount"] == qr["orgAmount"] == out["total"]
+    assert qr["transactionTime"] == "2026-11-01T12:06:49" and qr["txnCode"]
 
 
 @pytest.mark.parametrize("n", ["0300", "0301", "0302"])
