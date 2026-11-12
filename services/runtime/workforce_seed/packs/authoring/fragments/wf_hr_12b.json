@@ -10,11 +10,12 @@
     "The worker NEVER submits to the BHXH software (R-8): the run ends on the filled file + the HR approval. The pack has no write tool. The only pack table left is hr_bhxh_insurance_rate_codes (REAL since v2.3, HR confirmed: 32PT → 32, 05PT and 5PT → 0,5). The three mapping tables of v2.1 are gone: their data is the HR workbook saved per workflow (enterprise data, never committed; the golden uses files/hr12-bhxh-mapping-synthetic.xlsx).",
     "Chỉ chạy tay (B 2026-10-31: tạm chưa chạy theo lịch; OQ-14 hoãn) — triggers chỉ còn chat / chạy tay với từ ngày / đến ngày. File mẫu (bhxh_template) và file quy đổi (bhxh_mapping) đều là input 'stored' (R-11, R-20): chủ quy trình lưu một lần trên trang cấu hình; lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới; chưa lưu thì dừng báo thiếu đầu vào.",
     "2026-11-02 v2.3 (B, R-21..R-23): file quy đổi mới 'Mapping HR-12' — vùng + Mã Vùng BHXH tra theo mã phường wardCode của Inside (cả FO lẫn BO, bỏ tra theo mã kho; sheet 'Mã Vùng BHXH'); sheet 'Chức danh'; sheet 'Mapping tỉnh' có HAI bảng đặt cạnh nhau (tỉnh A→B, phường D→E) ⇒ hai phép replace_by_table cùng bảng, dòng trống cả hai phía của bảng ngắn được bỏ qua; bảng tỷ lệ thành dữ liệu thật; lý do AB 'Tỷ lệ đóng chưa xác định được'; tên 'HR-12a - Giảm BHXH do nghỉ việc' (id kỹ thuật giữ nguyên).",
-    "v2.4 (spec hr-12b-bhxh-decrease-maternity, B 2026-11-02): second workflow wf_hr_12b 'HR-12b - Giảm BHXH do nghỉ thai sản' in the SAME pack (one pack owns the lc-inside-hr server row: two packs would overwrite each other's allow_tools on sync). It is wf_hr_12a with exactly: s01 = aegis getMaternityLeaveEmployees (maternityLeaveDate instead of lastDay); Z/AA/AD = the maternity date itself (no +1); AG (ly_do) = 2; the unreadable-date reason; labels, names, intent, data_classes + health_data, output filename. Every other step is identical — services/tests/test_hr_bhxh_decrease_maternity_pack.py fails when the two drift. R-8: from_date / to_date of both workflows are type date (the run form draws the DatePicker; the value stays YYYY-MM-DD), so wf_hr_12a is 2.3.1."
+    "v2.4 (spec hr-12b-bhxh-decrease-maternity, B 2026-11-02): second workflow wf_hr_12b 'HR-12b - Giảm BHXH do nghỉ thai sản' in the SAME pack (one pack owns the lc-inside-hr server row: two packs would overwrite each other's allow_tools on sync). It is wf_hr_12a with exactly: s01 = aegis getMaternityLeaveEmployees (maternityLeaveDate instead of lastDay); Z/AA/AD = the maternity date itself (no +1); AG (ly_do) = 2; the unreadable-date reason; labels, names, intent, data_classes + health_data, output filename. Every other step is identical — services/tests/test_hr_bhxh_decrease_maternity_pack.py fails when the two drift. R-8: from_date / to_date of both workflows are type date (the run form draws the DatePicker; the value stays YYYY-MM-DD), so wf_hr_12a is 2.3.1.",
+    "#2003 (B 2026-11-12, spec hr-12b v3): AB (phuong_an) mặc định TS cho mọi dòng 12b (thay GH/GL theo tỷ lệ; 12a giữ GH/GL). AE (ty_le) vẫn theo mã Inside; check ty_le_ngoai_danh_muc của 12b đọc cột ty_le (trống ⇒ lỗi \"Tỷ lệ đóng chưa xác định được\"). Workflow 1.2.0 → 1.3.0."
   ],
   "workflow": {
     "id": "wf_hr_12b",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-12b - Giảm BHXH do nghỉ thai sản",
@@ -347,7 +348,7 @@
               },
               {
                 "as": "phuong_an",
-                "expr": "'GH' if ty_le == 32 else ('GL' if ty_le == 0.5 else '')"
+                "expr": "'TS'"
               },
               {
                 "as": "chuc_danh",
@@ -429,7 +430,7 @@
                 "id": "ty_le_ngoai_danh_muc",
                 "conditions": [
                   {
-                    "column": "phuong_an",
+                    "column": "ty_le",
                     "op": "==",
                     "value": ""
                   }
