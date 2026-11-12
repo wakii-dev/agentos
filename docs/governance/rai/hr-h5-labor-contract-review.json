@@ -36,14 +36,14 @@
     "data_privacy_verified": {
       "status": "conditional",
       "evidence": [
-        "HR-07a (wf_hr_07a, chỉ Long Châu): chỉ đọc, không ghi hệ thống nào. Đọc Inside qua aegis lc-hr-profile.getEmployeeProfilesByCodes (L0, effects read, token của người chạy), một lần gọi cho cả đợt, tối đa 200 mã NV.",
+        "HR-07a (wf_hr_07a, chỉ Long Châu): chỉ đọc, không ghi hệ thống nào. Đọc Inside qua aegis lc-hr-profile.getEmployeeProfilesByCodes (L0, effects read, token của người chạy), một lần gọi cho cả đợt, tối đa 500 mã NV (v11.2, AD-30).",
         "Không có bước LLM; dữ liệu không vào mô hình. Đường chat (R-13): chỉ câu HR nhắn đi qua guard và bộ định tuyến ý định; nội dung file không vào mô hình (surface_cowork.guard_form_values chỉ xét ô kiểu chữ, _FREE_TEXT_TYPES; ô file mang khoá kho).",
-        "Dữ liệu: 9 cột của file danh sách ký HR tải lên (gồm mức lương HĐ / phụ lục, số / ngày quyết định bổ nhiệm, ngày kết thúc) + 17 trường Inside liệt kê trong data_purpose của wf_hr_07a (R-16); 9 cột là required_columns của bước s01_contract_list. So với WF-HR-07 (1.0.0), dữ liệu mở rộng thành hai nguồn này vì file import eContract và PPX cần chúng (ví dụ nhạy cảm nhất: mức lương HĐ / phụ lục, số CCCD, ngày sinh, SĐT, email FPT).",
+        "Dữ liệu: 9 cột của file danh sách ký HR tải lên (gồm mức lương HĐ / phụ lục, số / ngày quyết định bổ nhiệm, ngày kết thúc) + 18 trường Inside liệt kê trong data_purpose của wf_hr_07a (R-16; v11.2 thêm currentContract — mã loại HĐ hiện tại, không nhạy cảm, để đối chiếu mã HR ghi); 9 cột là required_columns của bước s01_contract_list. So với WF-HR-07 (1.0.0), dữ liệu mở rộng thành hai nguồn này vì file import eContract và PPX cần chúng (ví dụ nhạy cảm nhất: mức lương HĐ / phụ lục, số CCCD, ngày sinh, SĐT, email FPT).",
         "labor_contract = sensitive trong services/runtime/data_classes.py (phần phân loại của DPIA C-11 đạt trong code; phần 'trường mẫu eContract thật được xác nhận' chờ file thật, T-0) ⇒ tệp tải lên và 5 file kết quả theo hạn lưu nhạy cảm (30 ngày mặc định, config_run_limits.ARTIFACT_RETENTION_DAYS_DEFAULT).",
-        "Repo chỉ có dữ liệu giả (R-17): mock lc-hr-profile 17 dòng NV-MOCK-0701…0717 (CCCD-MOCK-07xx), 14 file fixture hr07a-*.xlsx giữ tiêu đề BU, thay giá trị; 6 file lưu sẵn trên EKS dev là bản giả (R-18). File quy đổi thật (sheet Chức danh có tên, email người ký) chỉ HR lưu trong tenant, không vào repo."
+        "Repo chỉ có dữ liệu giả (R-17): mock lc-hr-profile 22 dòng NV-MOCK-0701…0722 (CCCD-MOCK-07xx), 14 file fixture hr07a-*.xlsx giữ tiêu đề BU, thay giá trị; 6 file lưu sẵn trên EKS dev là bản giả (R-18). File quy đổi thật (sheet Chức danh có tên, email người ký) chỉ HR lưu trong tenant, không vào repo."
       ],
       "conditions": [
-        "Trước dữ liệu thật: DPIA HR pilot (docs/governance/dpia/hr-pilot-2026-10.md §9A.3) được xem lại cho WF-HR-07a — so với WF-HR-07, dữ liệu mở rộng thành 9 cột của file danh sách ký HR tải lên (gồm mức lương HĐ / phụ lục, số / ngày quyết định bổ nhiệm, ngày kết thúc) + 17 trường Inside liệt kê trong data_purpose của wf_hr_07a (ví dụ nhạy cảm nhất: mức lương HĐ / phụ lục, số CCCD, ngày sinh, SĐT, email FPT).",
+        "Trước dữ liệu thật: DPIA HR pilot (docs/governance/dpia/hr-pilot-2026-10.md §9A.3) được xem lại cho WF-HR-07a — so với WF-HR-07, dữ liệu mở rộng thành 9 cột của file danh sách ký HR tải lên (gồm mức lương HĐ / phụ lục, số / ngày quyết định bổ nhiệm, ngày kết thúc) + 18 trường Inside liệt kê trong data_purpose của wf_hr_07a (ví dụ nhạy cảm nhất: mức lương HĐ / phụ lục, số CCCD, ngày sinh, SĐT, email FPT).",
         "Dữ liệu thật chỉ chạy trên CI khi A cho phép, sau khi A ký pack_version của bản đang chạy (hiện 1.2.0) (OQ-T8)."
       ]
     },
@@ -51,19 +51,19 @@
       "status": "conditional",
       "evidence": [
         "Tool duy nhất là lc-hr-profile.getEmployeeProfilesByCodes L0 READ qua aegis, token của người chạy (token_strategy user): HR chỉ đọc được nhân viên mà tài khoản của mình được Inside cho đọc. Không có tool ghi, không credential dùng chung.",
-        "File Excel tải lên qua uploaded_table_intake (@1.2.0 cho danh sách ký và sheet HĐ, @1.1.0 cho sheet Chức danh): đúng sheet / cột, mã đọc dạng chữ, khoá không trùng theo một cột hoặc cặp cột; ở @1.2.0 danh sách ký 1…200 dòng, dòng trống hoàn toàn bị bỏ; danh sách ký sai ⇒ dừng trước khi tra Inside. Mẫu lưu sẵn kiểm kích thước, zip-bomb, macro (template_store.validate_workbook); 5 file kết quả điền bằng template_report_fill@1.2.0 (marker, chặn zip-bomb / macro); xem / tải mẫu đã lưu qua link ký sẵn có kiểm workflow.read + khoá trong phạm vi tenant, audit workflow_template.downloaded.",
+        "File Excel tải lên qua uploaded_table_intake (@1.2.0 cho danh sách ký và sheet HĐ, @1.1.0 cho sheet Chức danh): đúng sheet / cột, mã đọc dạng chữ, khoá không trùng theo một cột hoặc cặp cột (sheet HĐ v11.2 không khoá, gom theo mã bằng table_group_summary, mã có hai giá trị ⇒ dòng bị loại); ở @1.2.0 danh sách ký 1…500 dòng, dòng trống hoàn toàn bị bỏ; danh sách ký sai ⇒ dừng trước khi tra Inside. Mẫu lưu sẵn kiểm kích thước, zip-bomb, macro (template_store.validate_workbook); 5 file kết quả điền bằng template_report_fill@1.2.0 (marker, chặn zip-bomb / macro); xem / tải mẫu đã lưu qua link ký sẵn có kiểm workflow.read + khoá trong phạm vi tenant, audit workflow_template.downloaded.",
         "Nội dung file là DỮ LIỆU — không thực thi chỉ dẫn trong file, không vào mô hình.",
         "Inside lỗi (vd 403 FORBIDDEN, mock __forbidden__) ⇒ lượt dừng ở bước nguồn, không thành danh sách rỗng."
       ],
       "conditions": [
-        "Trước khi bật trên CI: aegis phục vụ lc-hr-profile.getEmployeeProfilesByCodes THẬT, hợp đồng (tên, input employeeCodes[1..200], 17 trường output, ngày dd/MM/yyyy) khớp hợp đồng đề nghị của spec mà mock đang dùng (AD-4, aegis T-1); tới lúc đó chỉ chạy trên mock."
+        "Trước khi bật trên CI: aegis phục vụ lc-hr-profile.getEmployeeProfilesByCodes THẬT, hợp đồng (tên, input employeeCodes[1..500], 18 trường output, ngày dd/MM/yyyy) khớp hợp đồng đề nghị của spec mà mock đang dùng (AD-4, aegis T-1); tới lúc đó chỉ chạy trên mock."
       ]
     },
     "human_oversight_defined": {
       "status": "conditional",
       "evidence": [
         "Giai đoạn 1 không có bước duyệt (OQ-T12, B 2026-11-11) vì worker không ghi hệ thống nào: HR xem bảng Bị loại / Cảnh báo và 5 file trên trang Ca làm (hoặc thẻ kết quả Cowork), kiểm rồi tự import lên eContract và PPX.",
-        "Dòng lỗi không bị bỏ im lặng: mỗi dòng bị loại hay có cảnh báo đều ghi lý do tiếng Việt (cột ly_do_loi / canh_bao); các nhóm kiểm là E-FILE, E-TEMPLATE, E-PLBN, E-INSIDE, V1, V2, V4, V5 (lỗi) và tên lệch / thiếu mã PPX / thiếu số hồ sơ nhân sự (cảnh báo); dòng bị loại không vào file import.",
+        "Dòng lỗi không bị bỏ im lặng: mỗi dòng bị loại hay có cảnh báo đều ghi lý do tiếng Việt (cột ly_do_loi / canh_bao); các nhóm kiểm là E-FILE, E-TEMPLATE, E-PLBN, E-INSIDE, V1, V2, V4, V5 (lỗi) và tên lệch / thiếu mã PPX / thiếu số hồ sơ nhân sự / Inside không có mã loại HĐ hiện tại (cảnh báo, v11.2); dòng bị loại không vào file import.",
         "Ký HĐ vẫn do người có thẩm quyền và CBNV trên eContract sau khi HR import; worker không gửi gì cho CBNV."
       ],
       "conditions": [
@@ -73,8 +73,8 @@
     "bias_fairness_evaluated": {
       "status": "pass",
       "evidence": [
-        "Không chấm / xếp hạng người: luật deterministic theo mã loại HĐ, cặp (mã loại HĐ, mẫu) trong sheet HĐ, chức danh, ngày; không có quyết định tự động về người lao động — HR quyết định ký và tự import.",
-        "V2 (đã có 2 HĐ có thời hạn liên tiếp) chỉ áp khi sheet HĐ của BU đặt 'Chặn khi đã có 2 HĐ liên tiếp' = Có; dòng bị loại kèm lý do để HR xem."
+        "Không chấm / xếp hạng người: luật deterministic theo mã loại HĐ (quy đổi theo cột mũi tên của sheet HĐ, v11.2), bảng cố định theo mã HĐ sẽ ký (mẫu dùng được, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu), chức danh, ngày; không có quyết định tự động về người lao động — HR quyết định ký và tự import.",
+        "V2 (đã có 2 HĐ có thời hạn liên tiếp) chỉ áp khi HĐ sẽ ký là HĐ có thời hạn (0005, 0006 — bảng cố định của quy trình, v11.2); dòng bị loại kèm lý do để HR xem."
       ]
     },
     "transparency_documented": {
@@ -90,7 +90,7 @@
     "error_handling_tested": {
       "status": "conditional",
       "evidence": [
-        "Thiếu cột / sheet, trùng Mã NV hay trùng cặp (mã loại HĐ, mẫu), 0 hoặc quá 200 dòng ⇒ từ chối cả file, nêu lý do (uploaded_table_intake@1.2.0; services/tests/test_uploaded_table_intake_sheet.py).",
+        "Thiếu cột / sheet, trùng Mã NV, 0 hoặc quá 500 dòng ⇒ từ chối cả file, nêu lý do (uploaded_table_intake@1.2.0; services/tests/test_uploaded_table_intake_sheet.py).",
         "dt_add_months kẹp ngày cuối tháng, giá trị thiếu ⇒ null (services/tests/test_expr_dates.py); hợp đồng mock getEmployeeProfilesByCodes, cả ca 403 (services/tests/test_lc_hr_profile_contract.py)."
       ],
       "conditions": [
@@ -100,16 +100,16 @@
     "performance_baselined": {
       "status": "conditional",
       "evidence": [
-        "Metric factory + mcp_call latency / counter; một lần gọi Inside cho cả đợt (≤ 200 mã)."
+        "Metric factory + mcp_call latency / counter; một lần gọi Inside cho cả đợt (≤ 500 mã). Offline (fake engine, v11.2): 500 dòng ~9 s, bước lớn nhất ~2,3 MB JSON. Inside CI gọi thẳng: 500 mã ~0,9 s (1000 mã ⇒ HTTP 414)."
       ],
       "conditions": [
-        "Đo thời gian một lượt 50 nhân viên trên EKS qua ingress (T-9) + soak CI. Chưa đo."
+        "Đo thời gian một lượt 350–500 nhân viên trên EKS qua ingress (T-9; HR 12/11: ~350 người/đợt, 7–8 đợt/tháng, làm tay 45–60 phút/đợt) + soak CI. Chưa đo trên EKS."
       ]
     },
     "data_quality_validated": {
       "status": "conditional",
       "evidence": [
-        "Kiểm ở biên, fail loud: mã gõ dạng số hay có khoảng trắng thừa ⇒ dòng bị loại, lý do trích nguyên giá trị; mức lương chỉ nhận dạng 4812000 / 4.812.000 / 4,812,000 (AD-10), dạng khác ⇒ E-FILE; nhân viên không có trên Inside ⇒ E-INSIDE theo _join_status (AD-5); trường Inside mà mẫu cần bị trống ⇒ V1."
+        "Kiểm ở biên, fail loud: mã gõ dạng số hay có khoảng trắng thừa ⇒ dòng bị loại, lý do trích nguyên giá trị; mức lương chỉ nhận dạng 4812000 / 4.812.000 / 4,812,000 (AD-10), dạng khác ⇒ E-FILE; nhân viên không có trên Inside ⇒ E-INSIDE theo _join_status (AD-5); trường Inside mà mẫu cần bị trống ⇒ V1. v11.2: mã loại HĐ HR ghi khi tái ký khác currentContract của Inside ⇒ dòng bị loại; sheet HĐ ghi hai giá trị khác nhau cho một mã ⇒ dòng bị loại; mã trong sheet HĐ có khoảng trắng đầu / cuối cùng nhóm với mã đã cắt (s04j), không nhân dòng HR."
       ],
       "conditions": [
         "Bố cục file import thật của eContract / PPX (T-0) chưa có: 5 mẫu hiện là file giả giữ tiêu đề BU (AD-9, AD-11); kiểm lại trên file thật trước dữ liệu thật.",
@@ -134,7 +134,7 @@
     }
   },
   "conditions_before_real_data": [
-    "Trước dữ liệu thật: DPIA HR pilot (docs/governance/dpia/hr-pilot-2026-10.md §9A.3) được xem lại cho WF-HR-07a — so với WF-HR-07, dữ liệu mở rộng thành 9 cột của file danh sách ký HR tải lên (gồm mức lương HĐ / phụ lục, số / ngày quyết định bổ nhiệm, ngày kết thúc) + 17 trường Inside liệt kê trong data_purpose của wf_hr_07a (ví dụ nhạy cảm nhất: mức lương HĐ / phụ lục, số CCCD, ngày sinh, SĐT, email FPT).",
+    "Trước dữ liệu thật: DPIA HR pilot (docs/governance/dpia/hr-pilot-2026-10.md §9A.3) được xem lại cho WF-HR-07a — so với WF-HR-07, dữ liệu mở rộng thành 9 cột của file danh sách ký HR tải lên (gồm mức lương HĐ / phụ lục, số / ngày quyết định bổ nhiệm, ngày kết thúc) + 18 trường Inside liệt kê trong data_purpose của wf_hr_07a (ví dụ nhạy cảm nhất: mức lương HĐ / phụ lục, số CCCD, ngày sinh, SĐT, email FPT).",
     "Dữ liệu thật chỉ chạy trên CI khi A cho phép, sau khi A ký pack_version của bản đang chạy (hiện 1.2.0) (OQ-T8).",
     "Trước khi bật trên CI: aegis phục vụ lc-hr-profile.getEmployeeProfilesByCodes THẬT, hợp đồng khớp mock (AD-4, aegis T-1).",
     "Bố cục file import thật của eContract / PPX (T-0) được kiểm trên 5 mẫu trước dữ liệu thật.",
@@ -175,12 +175,16 @@
     {
       "revision": "2.1",
       "date": "2026-11-12",
-      "source": "review aegis!165 (K5, K6); spec hr-07a-econtract-import-prep AD-27; GitLab #1997, Jira AIN-1513",
+      "source": "review aegis!165 (K5, K6); spec hr-07a-econtract-import-prep AD-27; GitLab #1997, Jira AIN-1513; spec v11 / v11.1 / v11.2 (B duyệt 2026-11-12: AD-28, AD-29, AD-30, OQ-T23)",
       "signature": "Chờ A ký 1.2.0 — pack_version / signed_by / signed_at / authority của hồ sơ vẫn là bản 1.1.0 (daidx, 2026-11-12) tới khi A ký; pack_lint [rai] đỏ có chủ đích tới lúc đó. Khi A ký: đổi pack_version thành 1.2.0 và ghi signed_by / signed_at / authority của A cùng lúc.",
       "changes": [
         "Tool hồ sơ nhân viên chuyển sang server aegis riêng lc-hr-profile (chỉ cấp cho use case HR soạn hợp đồng), không còn trong lc-inside-hr (K5).",
-        "aegis lọc kết quả bằng response.select allowlist 17 trường WF-HR-07a dùng; bỏ currentContract và placeOfBirth (K6). Dữ liệu tới AgentOS ít hơn bản 1.1.0.",
-        "wf_hr_07a 1.1.0; skill mcp_lc_hr_profile_get_employee_profiles_by_codes@1.0.0 thay mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0."
+        "(v10) aegis lọc kết quả bằng response.select allowlist 17 trường WF-HR-07a dùng; bỏ currentContract và placeOfBirth (K6). Dữ liệu tới AgentOS ít hơn bản 1.1.0 (v11.2 thêm lại currentContract, xem dưới).",
+        "wf_hr_07a 1.1.0; skill mcp_lc_hr_profile_get_employee_profiles_by_codes@1.0.0 thay mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0.",
+        "v11.2: sheet HĐ đọc đúng file BU Script AI_HĐLĐ_V2.xlsx (7 cột); mã loại HĐ HR ghi là mã HĐ hiện tại, quy đổi sang HĐ sẽ ký theo cột mũi tên (trừ HĐ thử việc); mẫu dùng được, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu cố định trong quy trình theo mã HĐ sẽ ký (AD-28). Cột file HR đổi tên 'Mã loại HĐ'.",
+        "v11.2: aegis select thêm lại currentContract (mã loại HĐ hiện tại, không nhạy cảm) ⇒ 18 trường; dòng tái ký mà mã HR ghi khác Inside ⇒ bị loại, Inside trống ⇒ cảnh báo (OQ-T23).",
+        "v11.1: tối đa 500 nhân viên một lượt, một lần gọi Inside (AD-30).",
+        "Phiên bản (pre-commit gate: bản đã commit trên nhánh MR là bất biến): wf_hr_07a 1.2.0, skill mcp_lc_hr_profile_get_employee_profiles_by_codes@1.1.0 (thêm currentContract, tối đa 500 mã); hr-h5 vẫn 1.2.0 (A chưa ký 1.2.0)."
       ]
     }
   ]

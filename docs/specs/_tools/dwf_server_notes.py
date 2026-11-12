@@ -18,7 +18,7 @@ SERVER_NOTES: dict[str, str] = {
     "lc-leave": "qua aegis (server lc-leave), chỉ đọc",
     "lc-leave-request": "qua aegis (server lc-leave-request)",
     "lc-inside-hr": "qua aegis (server lc-inside-hr), chỉ đọc",
-    "lc-hr-profile": "qua aegis (server lc-hr-profile, hồ sơ định danh nhân viên — chỉ cấp cho HR soạn hợp đồng, select allowlist 17 trường), chỉ đọc",
+    "lc-hr-profile": "qua aegis (server lc-hr-profile, hồ sơ định danh nhân viên — chỉ cấp cho HR soạn hợp đồng, select allowlist 18 trường), chỉ đọc",
     "ict-order-read": "qua aegis (server ict-order-read, ict-be-rsa-v2-service: đơn, snapshot đối chiếu, HĐĐT), chỉ đọc",
     "ict-log-read": "qua aegis (server ict-log-read, Log Center ITBU), chỉ đọc, không body",
     "ict-payment-read": "qua aegis (server ict-payment-read, ict-payment-gateway), chỉ đọc",

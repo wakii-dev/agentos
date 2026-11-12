@@ -1,14 +1,16 @@
 """lc-hr-profile.getEmployeeProfilesByCodes: mock contract + library fetch skill (hr-07a R-3).
 
 Spec v10 (AD-21 … AD-23) + AD-27 (aegis MR !165 review: the tool lives on its own aegis
-server ``lc-hr-profile``, not ``lc-inside-hr``; a ``response.select`` allowlist of the 17
-fields WF-HR-07a reads), checked against the real Inside API on CI 2026-11-12
-(``verified_against``):
+server ``lc-hr-profile``, not ``lc-inside-hr``; a ``response.select`` allowlist of the
+fields WF-HR-07a reads) + v11 (OQ-T23: ``currentContract`` is back, 18 fields; AD-30: 500
+codes a call), checked against the real Inside API on CI 2026-11-12 (``verified_against``):
   * ONE argument ``employeeCodes``, a STRING "a,b,c" (aegis query ``EmployeeCode``); the
     workflow binds a list and ``x-agentos-list-separator`` makes the hub join it (AD-21);
-    the pattern keeps 1 … 200 non-empty codes on the tool, for every caller;
+    the pattern keeps 1 … 500 non-empty codes on the tool, for every caller (AD-30: Inside
+    CI answered 500 codes in one call, 1000 ⇒ HTTP 414);
   * aegis answers the OBJECT ``{"items": [...]}`` (its select), which the hub keeps as it is
-    (``mcp_wire.hub_view``); ``currentContract`` / ``placeOfBirth`` are not in it (AD-27);
+    (``mcp_wire.hub_view``); ``currentContract`` (the current contract's 4-digit type code,
+    string | null) is in it, ``placeOfBirth`` is not (AD-27, OQ-T23);
   * no code found ⇒ 404 EMPLOYEE_NOT_FOUND, NOT declared absent: a tool error carrying
     Inside's sentence "Không tìm thấy nhân viên." (B 12/11, AD-22) — the run stops at s03;
   * currentContractEndDate carries the time (``dd/MM/yyyy HH:mm:ss``), other dates do not.
@@ -21,30 +23,39 @@ import re
 import pytest
 
 SERVER, TOOL = "lc-hr-profile", "getEmployeeProfilesByCodes"
-SKILL = ("mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.0.0")
-#: The 17 fields of one row: the UC-03 fields WF-HR-07a reads (spec §Design "Hợp đồng
-#: nguồn", AD-27) — the aegis select allowlist, in Inside's order.
+SKILL = ("mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.1.0")
+#: The 18 fields of one row: the UC-03 fields WF-HR-07a reads (spec §Design "Hợp đồng
+#: nguồn", AD-27, OQ-T23) — the aegis select allowlist, in Inside's order.
 UC03_FIELDS = (
-    "employeeCode", "employeeName", "longChauStartDate", "currentContractEndDate",
+    "employeeCode", "employeeName", "longChauStartDate", "currentContract",
+    "currentContractEndDate",
     "dateOfBirth", "gender", "idCardAddress", "idCardNumber", "idCardIssueDate",
     "idCardIssuePlace", "phoneNumber1", "fptEmail", "jobCode", "fptLevel",
     "hasTwoConsecutiveFixedTermContracts", "ppxCode", "employeeRecordNumber")
-#: Inside fields aegis no longer passes on (AD-27: no template of WF-HR-07a uses them).
-DROPPED = ("currentContract", "placeOfBirth")
+#: The Inside field aegis does not pass on (AD-27: no template of WF-HR-07a uses it).
+DROPPED = ("placeOfBirth",)
+#: The batch bound on the tool (AD-30).
+MAX_CODES = 500
 DATE_FIELDS = ("longChauStartDate", "dateOfBirth", "idCardIssueDate")
 DATE = "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
 DATE_TIME = "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$"
 NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",'
              '"message":"Không tìm thấy nhân viên."}')
 #: What each synthetic employee changes from the shared defaults (one golden case each).
+#: currentContract (default "0018", the HD12T renewals) = the CURRENT contract that converts
+#: through sheet HĐ's arrow column to the code of hr07a-contract-list-synthetic.xlsx:
+#: 0005 ⇒ 0006 (HD24T), 0006 / 0007 ⇒ 0008 (indefinite term); the HDTV new hire has none.
+#: v11 Stage 2 (conversion checks): 18 "0008" (no arrow), 19 "0005" (template not for 0006),
+#: 20 "0006" (HR writes 0005: differs), 21 none on a renewal (warning), 22 "0006" (⇒ 0008 + PL).
 CHANGES = {
     1: {"longChauStartDate": "03/11/2026", "currentContractEndDate": None,
-        "employeeRecordNumber": "0"},
+        "employeeRecordNumber": "0", "currentContract": None},
     2: {"currentContractEndDate": "13/11/2026 00:00:00"},
-    3: {"currentContractEndDate": "14/11/2026 00:00:00", "fptLevel": "21N"},  # short form (AD-25)
-    4: {"currentContractEndDate": "14/11/2026 00:00:00"},
+    3: {"currentContractEndDate": "14/11/2026 00:00:00", "fptLevel": "21N",  # short form (AD-25)
+        "currentContract": "0005"},
+    4: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0006"},
     5: {"currentContractEndDate": "30/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
-        "fptLevel": "3.2M"},
+        "fptLevel": "3.2M", "currentContract": "0007"},
     6: {"currentContractEndDate": "28/02/2027 00:00:00"},
     7: {"hasTwoConsecutiveFixedTermContracts": True},
     8: {"idCardNumber": ""},
@@ -54,11 +65,17 @@ CHANGES = {
     12: {"ppxCode": None},
     13: {"currentContractEndDate": "14/11/2026 00:00:00"},
     14: {"longChauStartDate": "", "currentContractEndDate": "", "idCardNumber": "",
-         "fptLevel": "x"},
-    15: {"currentContractEndDate": "14/11/2026 00:00:00"},
-    16: {"currentContractEndDate": "14/11/2026 00:00:00"},
+         "fptLevel": "x", "currentContract": "0006"},
+    15: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0005"},
+    16: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0005"},
     17: {"currentContractEndDate": "14/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
-         "fptLevel": "32M"},
+         "fptLevel": "32M", "currentContract": "0005"},
+    18: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0008"},
+    19: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0005"},
+    20: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0006"},
+    21: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": None},
+    22: {"currentContractEndDate": "14/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
+         "fptLevel": "3.2M", "currentContract": "0006"},
 }
 
 
@@ -70,7 +87,7 @@ def _expected_row(n: int) -> dict:
     nn = f"{n:02d}"
     row = {
         "employeeCode": f"NV-MOCK-07{nn}", "employeeName": f"Nhân Viên Mock {nn}",
-        "longChauStartDate": "01/06/2026",
+        "longChauStartDate": "01/06/2026", "currentContract": "0018",
         "currentContractEndDate": "31/07/2026 00:00:00", "dateOfBirth": "15/03/1998",
         "gender": "Nữ",
         "idCardAddress": f"Số {nn} Đường Mock, Phường Mock, Tỉnh Mock",
@@ -117,14 +134,14 @@ def test_the_tool_is_read_l0_and_takes_one_comma_joined_string(tool):
         "type": "object", "required": ["employeeCodes"], "additionalProperties": False,
         "properties": {"employeeCodes": codes}}
     assert {k: v for k, v in codes.items() if k != "description"} == {
-        "type": "string", "minLength": 1, "pattern": "^[^,]+(,[^,]+){0,199}$",
+        "type": "string", "minLength": 1, "pattern": "^[^,]+(,[^,]+){0,499}$",
         LIST_SEPARATOR_KEY: ","}
     assert "dấu phẩy" in codes["description"] and "không khoảng trắng" in codes["description"]
     assert "fixture_by_argument" not in tool and "fixture_overrides" not in tool  # AD-3
     assert set(tool["fixtures"]) == {"default", "__forbidden__", "__none_found__"}
 
 
-def test_the_answer_is_items_of_the_17_fields_and_declares_no_absent_status(tool):
+def test_the_answer_is_items_of_the_18_fields_and_declares_no_absent_status(tool):
     from services.runtime.tools.mcp_aegis_result import ABSENT_KEY
 
     out = tool["output_schema"]
@@ -134,8 +151,12 @@ def test_the_answer_is_items_of_the_17_fields_and_declares_no_absent_status(tool
     assert "totalEmployee" not in json.dumps(out)
     row = out["properties"]["items"]["items"]
     assert (row["required"], row["additionalProperties"]) == (list(UC03_FIELDS), False)
-    assert set(row["properties"]) == set(UC03_FIELDS) and len(UC03_FIELDS) == 17
+    assert set(row["properties"]) == set(UC03_FIELDS) and len(UC03_FIELDS) == 18
+    assert list(row["properties"]) == list(UC03_FIELDS)  # Inside's order
     assert not set(DROPPED) & set(row["properties"])  # AD-27: outside aegis's select
+    # OQ-T23: the current contract's type code, required (Inside always sends the key) and
+    # nullable; no pattern — a code the workflow cannot use is a row check, not a failed call
+    assert row["properties"]["currentContract"] == {"type": ["string", "null"]}
     assert row["properties"]["employeeCode"] == {"type": "string", "minLength": 1}
     assert row["properties"]["employeeName"] == {"type": "string"}
     for name in DATE_FIELDS:
@@ -165,7 +186,7 @@ def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
     import jsonschema
 
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"})
-    assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 17
+    assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 22
     view = _hub_view(tool, answer)
     assert view == answer
     assert all(tuple(r) == UC03_FIELDS for r in view["items"])
@@ -175,9 +196,43 @@ def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
 
 
 def test_the_default_rows_are_the_synthetic_golden_cases(mock):
-    """One row per golden case of the plan (NV-MOCK-0701 … 0717): T-5/T-6 rely on them."""
+    """One row per golden case of the plan (NV-MOCK-0701 … 0722): T-5/T-6 rely on them."""
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0717"})
-    assert answer == {"items": [_expected_row(n) for n in range(1, 18)]}
+    assert answer == {"items": [_expected_row(n) for n in range(1, 23)]}
+
+
+def test_the_current_contract_is_a_four_digit_code_or_null_on_the_hub_gate(mock, tool):
+    """OQ-T23: every synthetic row carries ``currentContract`` (a 4-digit code, or null for
+    the HDTV new hire and the renewal 0721 Inside left blank); the hub's gate keeps a string or null and refuses another type or
+    a row without the key (red when the field leaves the contract)."""
+    import jsonschema
+
+    answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"})
+    values = [r["currentContract"] for r in answer["items"]]
+    assert [i for i, v in enumerate(values) if v is None] == [0, 20]
+    assert all(re.fullmatch(r"[0-9]{4}", v) for v in values if v is not None)
+    first = answer["items"][1]
+    for value in ("0006", "", None):
+        assert _hub_view(tool, {"items": [{**first, "currentContract": value}]})["items"][0][
+            "currentContract"] == value
+    without = {k: v for k, v in first.items() if k != "currentContract"}
+    for bad in ({**first, "currentContract": 6}, without):
+        with pytest.raises(jsonschema.ValidationError):
+            _hub_view(tool, {"items": [bad]})
+
+
+def test_the_texts_say_at_most_five_hundred(mock, tool):
+    """AD-30: the tool, its argument and the library skill all say "tối đa 500"."""
+    from services.runtime.workforce_seed import load_pack
+
+    codes = tool["input_schema"]["properties"]["employeeCodes"]
+    entry = next(e for e in load_pack("library-inside")["skills"]
+                 if (e["skill_id"], e["version"]) == SKILL)
+    texts = [tool["description"], codes["description"], entry["parameters"][0]["description"],
+             entry["spec"]["mission"], entry["spec"]["inputs"][0]["description"],
+             entry["spec"]["operations"][0]["description"]]
+    assert all("tối đa 500" in t and "200" not in t for t in texts)
+    assert "currentContract" in tool["description"]
 
 
 def test_lc_inside_hr_no_longer_serves_the_profile_tool(mock):
@@ -189,7 +244,7 @@ def test_lc_inside_hr_no_longer_serves_the_profile_tool(mock):
 
 @pytest.mark.parametrize("arguments", [
     {"employeeCodes": ""},                              # minLength 1
-    {"employeeCodes": ",".join(_codes(201))},           # 201 codes
+    {"employeeCodes": ",".join(_codes(MAX_CODES + 1))}, # 501 codes (AD-30)
     {"employeeCodes": "NV-MOCK-0001,"},                 # an empty code
     {"employeeCodes": "NV-MOCK-0001,,NV-MOCK-0002"},
     {"employeeCodes": ["NV-MOCK-0001"]},                # a list nobody joined
@@ -203,9 +258,9 @@ def test_the_mock_refuses_an_empty_a_too_long_or_an_unjoined_list(mock, argument
         mock.validate_arguments(SERVER, TOOL, arguments)
 
 
-def test_the_hub_rendering_joins_the_list_and_keeps_two_hundred(mock, tool):
+def test_the_hub_rendering_joins_the_list_and_keeps_five_hundred(mock, tool):
     """The hub renders before its schema gate (``mcp_args_check``): a bound list becomes
-    "a,b" (no space); 200 codes pass, 201 fail at the pattern."""
+    "a,b" (no space); 500 codes pass, 501 fail at the pattern (AD-30)."""
     import jsonschema
 
     from services.runtime.tools.mcp_arg_format import render_arguments
@@ -213,11 +268,12 @@ def test_the_hub_rendering_joins_the_list_and_keeps_two_hundred(mock, tool):
     schema = tool["input_schema"]
     assert render_arguments({"employeeCodes": ["NV-MOCK-0701", "NV-MOCK-0702"]}, schema) == {
         "employeeCodes": "NV-MOCK-0701,NV-MOCK-0702"}
-    mock.validate_arguments(SERVER, TOOL, render_arguments({"employeeCodes": _codes(200)},
-                                                           schema))
+    for count in (1, 200, MAX_CODES):
+        mock.validate_arguments(SERVER, TOOL, render_arguments(
+            {"employeeCodes": _codes(count)}, schema))
     with pytest.raises(jsonschema.ValidationError):
-        mock.validate_arguments(SERVER, TOOL, render_arguments({"employeeCodes": _codes(201)},
-                                                               schema))
+        mock.validate_arguments(SERVER, TOOL, render_arguments(
+            {"employeeCodes": _codes(MAX_CODES + 1)}, schema))
 
 
 def test_no_code_found_is_an_inside_error_carrying_its_sentence(mock, tool):

@@ -8,7 +8,9 @@ workflow's three intake steps and five marked templates.
 Pinned (red when the property breaks):
   * R-1 / R-12: the H5 worker, ``long_chau`` only, chat trigger, two-column form, one
     workflow deployed; the run form is one upload + six stored files;
-  * the 33 steps of the plan with their library skills; no approval, no model step;
+  * the 37 steps of the plan with their library skills (v11.2: sheet HĐ key trimmed by
+    s04j, grouped by ``table_group_summary`` s04k / s04m, joined s05c / s05d); no approval,
+    no model step;
   * R-3: ONE read call of ``lc-hr-profile.getEmployeeProfilesByCodes`` with the non-blank
     codes; the server block (AD-27: aegis server of its own) is reached like hr-h6's
     ``lc-inside-hr`` (aegis, the requester's token, L0, the mock at /mcp/<server_key>);
@@ -57,16 +59,20 @@ BRANCHES = {"hdtv": ("tpl_hdtv", 55, "hr07a-econtract-hdtv.xlsx"),
             "hd24t": ("tpl_hd24t", 29, "hr07a-econtract-hd24t.xlsx"),
             "hd24t_plbn": ("tpl_hd24t_plbn", 65, "hr07a-econtract-hd24t-plbn.xlsx"),
             "ppx": ("tpl_ppx", 27, "hr07a-ppx-import.xlsx")}
-STEPS = [  # (step id, skill_id, version) — the plan's table as built (stage-2-done, 33)
+STEPS = [  # (step id, skill_id, version) — the plan's table as built (v11.2: 37)
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
     ("s02_rename", "template_columns_select", "1.0.1"),
     ("s02f_with_code", "rule_partition", "1.0.0"),
-    ("s03_inside", "mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.0.0"),
+    ("s03_inside", "mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.1.0"),
     ("s04c_job_title_table", "uploaded_table_intake", "1.1.0"),
     ("s04h_contract_type_table", "uploaded_table_intake", "1.2.0"),
+    ("s04j_contract_key", "column_derive", "1.1.0"),
+    ("s04k_contract_symbol", "table_group_summary", "1.0.1"),
+    ("s04m_contract_next", "table_group_summary", "1.0.1"),
     ("s05a_join_inside", "table_lookup", "1.0.0"),
     ("s05b_join_job_title", "table_lookup", "1.0.0"),
     ("s05c_join_contract_type", "table_lookup", "1.0.0"),
+    ("s05d_join_contract_next", "table_lookup", "1.0.0"),
     ("s06a_dates", "column_derive", "1.1.0"),
     ("s06b_texts", "column_derive", "1.1.0"),
     ("s07_errors", "row_rule_check", "1.2.0"),
@@ -124,7 +130,7 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.1.0", "published", WF)
+        "1.2.0", "published", WF)
     assert pack["pack_version"] == "1.2.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
@@ -147,11 +153,11 @@ def test_the_run_form_is_one_upload_and_six_stored_files():
     assert {inputs[n]["provenance"] for n in list(inputs)[1:]} == {"synthetic"}
 
 
-def test_the_steps_are_the_33_of_the_plan_with_their_skills():
+def test_the_steps_are_the_37_of_the_plan_with_their_skills():
     steps = _wf()["definition"]["steps"]
     assert [(s["id"], s["skill_ref"]["skill_id"], s["skill_ref"]["version"])
             for s in steps] == STEPS
-    assert len(steps) == 33 and not any(s.get("type") == "approval" for s in steps)
+    assert len(steps) == 37 and not any(s.get("type") == "approval" for s in steps)
     compiled = compiled_definition(_pack(), WF)
     kinds = {op.get("kind") for s in compiled["steps"]
              for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []}
@@ -338,9 +344,7 @@ def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
     ("h07a_missing_column_stops", "s01_contract_list", ["thiếu cột bắt buộc: Mức lương HĐ"]),
     ("h07a_duplicate_code_stops", "s01_contract_list", ["'NV-MOCK-0701'", "'Mã NV'"]),
     ("h07a_empty_file_stops", "s01_contract_list", ["không có dòng"]),
-    ("h07a_201_rows_stops", "s01_contract_list", ["201 dòng, quá 200"]),
-    ("h07a_duplicate_pair_stops", "s04h_contract_type_table",
-     ["sheet 'HĐ'", "Mã loại Hợp đồng  = '0008'", "= 'HD24T'"]),
+    ("h07a_501_rows_stops", "s01_contract_list", ["501 dòng, quá 500"]),
     ("h07a_missing_sheet_stops", "s04h_contract_type_table", ["sheet 'HĐ' không tồn tại"]),
     ("h07a_inside_403_stops", "s03_inside",
      ["status: 403", "User không có quyền xem dữ liệu này."]),
@@ -362,7 +366,7 @@ def test_every_stop_names_what_hr_must_fix_and_fills_no_file(batch, case, step, 
 
 @pytest.mark.parametrize(("sheet", "column", "step"), [
     ("Chức danh", "Người ký HĐ", "s04c_job_title_table"),
-    ("HĐ", "Chặn khi đã có 2 HĐ liên tiếp", "s04h_contract_type_table"),
+    ("HĐ", "Mã loại Hợp đồng mới", "s04h_contract_type_table"),
 ])
 def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path, sheet,
                                                                         column, step):
