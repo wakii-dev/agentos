@@ -83,6 +83,12 @@
       "pack": "ams-w2-order-payment-investigation"
     },
     {
+      "id": "wf_hr_07a",
+      "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
+      "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-inside-hr), nối sheet Chức danh và sheet HĐ của file quy đổi đã lưu, tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
+      "pack": "hr-h5-labor-contract-review"
+    },
+    {
       "id": "wf_hr_12c",
       "name": "HR-12c - Tăng BHXH do ký HĐLĐ lần đầu",
       "description": "Tăng BHXH do ký HĐLĐ lần đầu (mẫu D02-LT): lấy danh sách nhân viên ký hợp đồng lao động lần đầu trong kỳ từ Inside (aegis lc-inside-hr), đọc 3 bảng quy đổi từ file Excel đã lưu của HR (vùng bảo hiểm và nơi KCB theo mã phường, chức danh theo mã chức danh, chuẩn hoá tỉnh rồi phường), tính các cột vàng của mẫu D02-LT chiều tăng (ngày hiệu lực, phương án TM/TL theo cờ đóng BHXH 2 nơi, tỷ lệ, đối tượng, địa chỉ và phường thường trú, số điện thoại), kiểm từng dòng (lý do lỗi ghi vào cột Ghi chú lỗi), điền vào file mẫu D02-LT đã lưu của HR rồi chờ HR duyệt. HR tự nộp trên phần mềm BHXH. Kích hoạt: chạy tay với từ ngày / đến ngày.",

@@ -25,7 +25,16 @@ def jsonsafe_outputs(outputs: Any, *, run_id: str | None = None,
         # A datetime array's ``tolist`` is bare integers: keep its elements (ISO text below).
         return list(value) if value.dtype.kind in "mM" else value.tolist()
 
+    def _is_nat(value: Any) -> bool:
+        # #1997 hr-07a: a missing date is null on every path; "NaT" text reads as a filled cell.
+        if pd is not None and value is pd.NaT:
+            return True
+        return (np is not None and isinstance(value, (np.datetime64, np.timedelta64))
+                and bool(np.isnat(value)))
+
     def _arrays_to_lists(value: Any) -> Any:
+        if _is_nat(value):
+            return None
         if np is not None and isinstance(value, np.ndarray):
             return _arrays_to_lists(_array_items(value))
         if isinstance(value, dict):
@@ -39,8 +48,9 @@ def jsonsafe_outputs(outputs: Any, *, run_id: str | None = None,
             inline = table_transport.frame_to_inline(value)
             if not table_transport.is_frame_envelope(inline):
                 return _coerce(inline)
-            # #1886: only list cells change here. The other values of an envelope keep the
-            # final ``default=str`` (a Timestamp stays ISO text), which ``_coerce`` would alter.
+            # #1886: only list cells (and NaT → None, #1997) change here. The other values of
+            # an envelope keep the final ``default=str`` (a Timestamp stays ISO text), which
+            # ``_coerce`` would alter.
             return {**inline, "records": _arrays_to_lists(inline["records"])}
         if np is not None and isinstance(value, np.ndarray):
             # #1886: a list cell read back from Parquet; it used to become ``str(value)``, a
@@ -48,6 +58,12 @@ def jsonsafe_outputs(outputs: Any, *, run_id: str | None = None,
             return _coerce(_array_items(value))
         if pd is not None and isinstance(value, pd.Series):
             return _coerce(value.tolist())
+        if _is_nat(value):
+            return None  # #1997 hr-07a T-3d: a missing date is null, not ``{}`` / "NaT" text.
+        if pd is not None and isinstance(value, (pd.Timestamp, pd.Timedelta)):
+            # #1997 hr-07a T-3d: its empty ``__dict__`` made every date cell ``{}``. The text
+            # ``default=str`` gives an envelope and a plain ``datetime``, so the paths agree.
+            return str(value)
         from services.runtime.operations.base import ReportArtifact
         if isinstance(value, ReportArtifact):
             return _coerce(value.public_dict())

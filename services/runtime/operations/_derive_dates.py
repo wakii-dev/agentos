@@ -57,7 +57,8 @@ _MOMENT_ARGS: dict[str, tuple[frozenset[int], frozenset[str]]] = {
     "dt_minute": _ONE, "dt_second": _ONE, "dt_weekday": _ONE,
     "dt_seconds_between": _TWO, "dt_minutes_between": _TWO,
     "dt_hours_between": _TWO, "dt_days_between": _TWO,
-    "dt_add_days": _ONE, "dt_add": _ONE, "dt_at_time": _ONE, "dt_time_in_window": _ONE,
+    "dt_add_days": _ONE, "dt_add": _ONE, "dt_add_months": _ONE, "dt_at_time": _ONE,
+    "dt_time_in_window": _ONE,
     "dt_le": _TWO, "dt_lt": _TWO, "dt_ge": _TWO, "dt_gt": _TWO, "dt_eq": _TWO,
     "dt_text": _ONE,
 }

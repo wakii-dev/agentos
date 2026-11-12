@@ -539,7 +539,8 @@
     { "token": "agentops.test", "match": "literal", "why": "host của v2 — ETL/doc hiện trạng trỏ tới" },
     { "token": "temporalio", "match": "snake", "why": "SDK bên thứ ba" },
     { "token": "mcp", "match": "snake", "why": "chuẩn Model Context Protocol" },
-    { "token": "MCP", "match": "literal", "why": "chuẩn Model Context Protocol" }
+    { "token": "MCP", "match": "literal", "why": "chuẩn Model Context Protocol" },
+    { "token": "Template chuẩn sẽ tạo trên Agent (flow 0)", "match": "literal", "why": "tiêu đề cột của file quy đổi HR (sheet HĐ, BU Long Châu) — reader đòi khớp nguyên văn (hr-07a, #1997)" }
   ],
   "exclude_paths": [
     {

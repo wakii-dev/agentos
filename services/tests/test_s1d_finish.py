@@ -265,6 +265,29 @@ def test_deploy_false_drops_the_workflow_its_label_its_tools_and_narrows_tenants
     assert not {"ar", "pim", "rsa-ecom"} & {s["server_key"] for s in w3["mcp_servers"]}
 
 
+def test_a_pack_whose_draft_workflows_are_all_held_finishes_with_its_fragments(library,
+                                                                               tmp_path):
+    """spec hr-07a-econtract-import-prep AD-1: the deployed fragments count — a pack that
+    holds every draft workflow back still finishes with what it includes."""
+    _write(tmp_path, frag_a=_fragment())  # tenants ["long_chau"]
+    overlay = _h6_overlay()
+    overlay["workflows"]["wf_hr_08"] = {"deploy": False}  # wf_hr_12 is already held back
+    overlay["include_workflows"] = ["frag_a"]
+    pack = _finish_with(overlay, library, tmp_path)
+    assert [w["id"] for w in pack["workflows"]] == [FRAG_WF]
+    assert pack["intent_labels"] == [f"workflow:{FRAG_WF}"]
+    assert [s["server_key"] for s in pack["mcp_servers"]] == ["lc-inside-hr"]
+    dep = pack["deployment"]  # narrowed to the fragment's tenants; the scope is implied
+    assert (dep["tenants"], "workflow_tenants" in dep) == (["long_chau"], False)
+
+
+def test_no_draft_workflow_and_no_fragment_is_still_refused(library):
+    overlay = _h6_overlay()
+    overlay["workflows"]["wf_hr_08"] = {"deploy": False}
+    with pytest.raises(fin.FinishError, match="no workflow is deployed"):
+        _finish(H6, overlay, library)
+
+
 def test_a_dispatcher_widens_every_target_to_the_union_of_required_inputs():
     def wf(wid, *inputs, steps=()):
         return {"id": wid, "definition": {"inputs": list(inputs), "steps": list(steps)}}

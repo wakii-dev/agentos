@@ -46,6 +46,7 @@ import io
 import json
 import re
 import sys
+from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 
@@ -238,10 +239,11 @@ def test_one_read_tool_and_nothing_is_submitted():
         "allow_tools": sorted([AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL]),
         "base_url": f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}"}
     effects = {t["name"]: t["effects"] for t in load_fixture(AEGIS)["tools"]}
-    # the mock also serves HR-16's getCoreEmployeesByShopChange; this pack does not allow it
+    # the mock also serves HR-16's getCoreEmployeesByShopChange and HR-07a's
+    # getEmployeeProfilesByCodes; this pack allows neither
     assert effects == dict.fromkeys(
         (AEGIS_TOOL, MATERNITY_TOOL, INCREASE_TOOL, RETURN_TOOL, SALARY_TOOL,
-         "getCoreEmployeesByShopChange"), "read")
+         "getCoreEmployeesByShopChange", "getEmployeeProfilesByCodes"), "read")
     calls = [s for s in compiled_definition(_pack(), WF)["steps"]
              if s.get("activity") == "mcp_call"]
     assert [(s["inputs"]["server"], s["inputs"]["tool"], s["inputs"]["compiled_effects"])
@@ -461,12 +463,16 @@ def test_intent_is_the_decrease_only():
 
 
 def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None,
-         mapping: bytes | None = None, template: Path = TEMPLATE, template_input: str = "bhxh_template"):
+         mapping: bytes | None = None, template: Path = TEMPLATE, template_input: str = "bhxh_template",
+         *, intakes: Mapping[str, str] | None = None, templates: Mapping[str, Path] | None = None):
     """The golden on the fake engine, ``template`` = that workflow's marked D02-LT (run input
     ``template_input``; HR-12e names its own). The fake
     engine reads only CSV uploads into rows, so each intake step's ``file`` is bound
     (``bindings``) to the REAL upload bridge (``materialize_upload_inputs``: sheet + text dtypes) over the uploaded mapping workbook —
-    or ``mapping`` (an edited copy) — then the REAL interpreter runs the step."""
+    or ``mapping`` (an edited copy) — then the REAL interpreter runs the step.
+    ``intakes`` = intake step id → the run input it reads (default: :data:`INTAKES` on
+    ``bhxh_mapping``); ``templates`` = run input → marked template (default:
+    ``{template_input: template}``) — HR-07a has 3 intakes on 2 inputs and 5 templates."""
     from services.api import config
     from services.runtime.ai.eval import workflow_golden_run as runner
     from services.runtime.ai.eval import workflow_golden_score as scorer
@@ -475,13 +481,15 @@ def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None,
     from services.tests._golden_fake_engine import GoldenEngine, GoldenMocks
 
     workflows = compile_workflows(pack or _pack(), tenant)
+    intakes = intakes or dict.fromkeys(INTAKES, "bhxh_mapping")
+    templates = templates or {template_input: template}
     uploads = tmp_path / "uploads"
     uploads.mkdir(parents=True, exist_ok=True)
     held: dict[str, GoldenEngine] = {}
 
     def reader(spec: dict, sid: str):
         def read(vars_: dict):
-            key = vars_["bhxh_mapping"]
+            key = vars_[intakes[sid]]
             local = uploads / f"{vars_['run_id']}-{sid}.xlsx"
             local.write_bytes(mapping if mapping is not None else held["engine"].uploads[key])
             return materialize_upload_inputs(spec, {"file": str(local)}, run_id=vars_["run_id"],
@@ -489,12 +497,12 @@ def _run(tmp_path: Path, golden: Path, tenant: str, pack: dict | None = None,
         return read
 
     bindings = {c.canonical: {s["id"]: {"file": reader(s["config"]["skill_spec"], s["id"])}
-                              for s in c.definition["steps"] if s["id"] in INTAKES}
+                              for s in c.definition["steps"] if s["id"] in intakes}
                 for c in workflows.values()}
     mocks = GoldenMocks(load_golden(golden).config["mock_servers"])
     engine = held["engine"] = GoldenEngine(
         workflows, mocks, tenant=tenant, bindings=bindings,
-        extra={"template_files": {template_input: template.read_bytes()}})
+        extra={"template_files": {name: path.read_bytes() for name, path in templates.items()}})
     http = engine.client()
     out = tmp_path / "out"
     argv = ["--golden", str(golden), "--out", str(out), "--poll-s", "0", "--password", "demo",

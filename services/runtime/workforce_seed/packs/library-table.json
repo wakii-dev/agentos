@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.20.0",
+  "pack_version": "1.21.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -22,7 +22,8 @@
     "1.17.0 (spec hr-16-work-assignment-decision T-7): table_group_summary@1.0.0 — \"Tổng hợp theo nhóm\": ONE aggregate op, group_by + aggregations are the usage's (func sum | count | mean | min | max | nunique | first | last; first / last skip an empty cell). One row per group, groups sorted by key. Same op as table_totals with a non-empty group_by; deterministic, no model, no library key (the generator never picks it). Contract case: packs/trials/library-table.json.",
     "1.18.0 (spec ams-w1-03-stale-comment-remind OQ-10): comment_staleness@1.2.0 — 1.1.0 minus the ack keyword \"confirm\" (a short comment asking for a confirmation, e.g. \"lấy confirm của TBP\", is a request, not an ack — TADS-66752). Same op, only the ack_keywords data changes. No library key: the generator keeps resolving to 1.1.0 (unchanged, immutable); WF-W1-03 pins 1.2.0.",
     "1.19.0 (GitLab #1995, spec ams-w1-03-stale-comment-remind OQ-10): comment_staleness@1.3.0 — 1.2.0 + the op param ack_stops_reminder: true. #1980 changed the op CODE so that a newest human comment that is an ack stops the reminder; that silently changed the already-published 1.1.0 / 1.2.0 (published versions are immutable). The op now keeps the skip-the-ack behaviour by default (ack_stops_reminder false, what 1.1.0 / 1.2.0 were published with) and 1.3.0 opts in to the stop. 1.1.0 / 1.2.0 unchanged; no library key; WF-W1-03 pins 1.3.0.",
-    "1.20.0 (spec ams-inc-03-1-aegis R-5, T-3): comment_staleness@1.4.0 — 1.3.0 + the op param skip_awaiting_requester: true. A ticket is DROPPED while the newest ask-for-information comment (author in the usage's asker_usernames — usernames and/or \"monitor\" = the ticket's own Monitor — AND text matching the usage's awaiting_requester_patterns) has no later comment by the reporter and no later attachment by the reporter. An attachment missing author or created cannot be placed, so it is never used to drop a ticket (fail-safe: the ticket stays, a run opens). Both lists are usage DATA (parameters), not code. 1.1.0 / 1.2.0 / 1.3.0 unchanged (immutable); no library key. Contract case: packs/trials/library-table.json."
+    "1.20.0 (spec ams-inc-03-1-aegis R-5, T-3): comment_staleness@1.4.0 — 1.3.0 + the op param skip_awaiting_requester: true. A ticket is DROPPED while the newest ask-for-information comment (author in the usage's asker_usernames — usernames and/or \"monitor\" = the ticket's own Monitor — AND text matching the usage's awaiting_requester_patterns) has no later comment by the reporter and no later attachment by the reporter. An attachment missing author or created cannot be placed, so it is never used to drop a ticket (fail-safe: the ticket stays, a run opens). Both lists are usage DATA (parameters), not code. 1.1.0 / 1.2.0 / 1.3.0 unchanged (immutable); no library key. Contract case: packs/trials/library-table.json.",
+    "1.21.0 (spec hr-07a-econtract-import-prep R-15, OQ-T13): uploaded_table_intake@1.2.0 = 1.1.0 + OPTIONAL `unique_key_columns` (≥2 columns, the pair must be unique) and `max_rows` (0 rows or more than max_rows ⇒ stop naming the count), and the op constant `drop_blank_rows: true` (a fully blank row, middle or trailing, is not a data row). No library key; 1.0.0/1.1.0 unchanged."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -586,6 +587,149 @@
             "id": "declared_shape_or_stop",
             "kind": "invariant",
             "expect": "Thiếu cột bắt buộc hoặc trùng khoá thì dừng, nêu đúng sheet, cột, giá trị; không ra bảng sai."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.2.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "sheet",
+          "description": "Tên sheet cần đọc (đúng tên trong file; bỏ trống ⇒ như 1.0.0)",
+          "required": false
+        },
+        {
+          "name": "required_columns",
+          "description": "Tên cột bắt buộc ở dòng tiêu đề; thiếu ⇒ dừng, nêu sheet và cột thiếu",
+          "required": false
+        },
+        {
+          "name": "text_columns",
+          "description": "Tên cột đọc dạng chữ (mã kho, mã chức danh…): số 57013 ⇒ \"57013\", chữ \"00791\" giữ nguyên",
+          "required": false
+        },
+        {
+          "name": "unique_key",
+          "description": "Tên cột khoá không được trùng (sau khi đọc dạng chữ); trùng ⇒ dừng, nêu giá trị",
+          "required": false
+        },
+        {
+          "name": "unique_key_columns",
+          "description": "Các cột cùng làm khoá không trùng (từ 2 cột); trùng cặp ⇒ dừng, nêu cặp",
+          "required": false
+        },
+        {
+          "name": "max_rows",
+          "description": "Số dòng tối đa của bảng; 0 dòng hoặc vượt ⇒ dừng, nêu số dòng",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "uploaded_table_intake",
+        "name": "Nhận file người dùng tải lên",
+        "skill_type": "form_upload",
+        "mission": "Nhận bảng từ file người nghiệp vụ tải lên cho lượt chạy (đủ dòng có dữ liệu, bỏ dòng trống hoàn toàn, không đổi dữ liệu); bước dùng có thể chọn sheet, khai cột bắt buộc, cột đọc dạng chữ, khoá không trùng (một cột hoặc từ 2 cột cùng làm khoá) và số dòng tối đa — file không đúng như khai thì dừng trước khi dùng.",
+        "inputs": [
+          {
+            "name": "file",
+            "type": "table",
+            "source": "upload",
+            "required": true,
+            "description": "File dữ liệu tải lên (Excel/CSV) — hoặc bản đã lưu của ô dữ liệu \"stored\" của quy trình"
+          },
+          {
+            "name": "sheet",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Sheet cần đọc (do lượt dùng khai)"
+          },
+          {
+            "name": "required_columns",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột bắt buộc (do lượt dùng khai)"
+          },
+          {
+            "name": "text_columns",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột đọc dạng chữ (do lượt dùng khai)"
+          },
+          {
+            "name": "unique_key",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Cột khoá không trùng (do lượt dùng khai)"
+          },
+          {
+            "name": "unique_key_columns",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Các cột cùng làm khoá không trùng, từ 2 cột (do lượt dùng khai; không khai cùng unique_key)"
+          },
+          {
+            "name": "max_rows",
+            "type": "integer",
+            "source": "const",
+            "required": false,
+            "description": "Số dòng tối đa của bảng (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "ingest",
+            "kind": "merge",
+            "input_ref": "file",
+            "description": "Nhận nguyên bảng tải lên (sheet đã chọn, bỏ dòng trống hoàn toàn); thiếu cột, trùng khoá (một cột hoặc cặp cột), 0 dòng hoặc quá số dòng tối đa ⇒ dừng; cột khai dạng chữ đọc thành chữ.",
+            "params": {
+              "mode": "concat",
+              "drop_blank_rows": true,
+              "sheet": "${sheet}",
+              "required_columns": "${required_columns}",
+              "text_columns": "${text_columns}",
+              "unique_key": "${unique_key}",
+              "unique_key_columns": "${unique_key_columns}",
+              "max_rows": "${max_rows}"
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "every_row_kept",
+            "kind": "row_count",
+            "expect": "Đủ mọi dòng có dữ liệu của file tải lên."
+          },
+          {
+            "id": "declared_shape_or_stop",
+            "kind": "invariant",
+            "expect": "Thiếu cột bắt buộc hoặc trùng khoá thì dừng, nêu đúng sheet, cột, giá trị; không ra bảng sai."
+          },
+          {
+            "id": "row_count_within_limit",
+            "kind": "invariant",
+            "expect": "0 dòng hoặc quá max_rows dòng thì dừng, nêu số dòng."
+          },
+          {
+            "id": "blank_rows_dropped",
+            "kind": "invariant",
+            "expect": "Dòng trống hoàn toàn không tính là dòng dữ liệu."
           }
         ],
         "version": 1

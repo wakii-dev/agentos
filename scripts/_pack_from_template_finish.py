@@ -51,6 +51,8 @@ an id, a skill) goes to the generator. Shape::
 Rules (all fail loud, ``FinishError``): an unknown key, workflow or step id is refused;
 a ``TODO_AUTHOR`` / ``TODO_NEW_SKILL`` left anywhere is refused. Generic consequences
 of ``deploy: false``: the workflow, its intent label and the MCP tools only it used go;
+the pack must still deploy at least one workflow — a draft one or an included fragment
+(``include_workflows``; spec hr-07a-econtract-import-prep AD-1), none ⇒ refused;
 an ``ho_shared`` deployment narrows to the tenants of the deployed workflows
 (``deployment.workflow_tenants``, authored ``tenants`` included; a scope equal to the
 narrowed tenants is dropped). Across ALL finished packs (``widen_contracts``): a
@@ -346,8 +348,6 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
                 wf[key] = copy.deepcopy(value)
         NOTICE.gate_personal_notices(wf, library, catalog, cfg, FinishError)
         kept.append(wf)
-    if not kept:
-        raise FinishError(f"{stem}: no workflow is deployed")
     pack["workflows"] = kept
     ids = {wf["id"] for wf in kept}
     pack["intent_labels"] = [lb for lb in pack.get("intent_labels") or []
@@ -356,6 +356,8 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
     pack["mcp_servers"] = _author_servers(_servers(pack, library, level_of, read_servers),
                                           top.get("mcp_servers") or {}, stem)
     scopes.update(INCLUDE.include(pack, included, library, catalog, cfg, known, stem))
+    if not pack["workflows"]:  # the included fragments count (spec hr-07a AD-1)
+        raise FinishError(f"{stem}: no workflow is deployed")
     INCLUDE.scope_tenants(pack, scopes, stem)
     _narrow_deployment(pack)
     return pack

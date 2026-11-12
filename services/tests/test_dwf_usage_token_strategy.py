@@ -27,10 +27,12 @@ from services.tests._golden_fake_engine import (
     set_header_names,
     workflow_row,
 )
+from services.tests._legacy_hr_h5_pack import LEGACY_HR_H5_PACK_PATH, legacy_hr_h5_pack
 from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
 
 TENANT = "fptshop"
-HR_PACK, HR_WF = "hr-h5-labor-contract-review", f"wf_hr_07.{TENANT}"
+# The frozen hr-h5 1.0.0 (wf_hr_07, fptshop): the shipped 1.1.0 is Long Châu only (R-12).
+HR_PACK, HR_WF = str(LEGACY_HR_H5_PACK_PATH), f"wf_hr_07.{TENANT}"
 LEAVE_PACK, LEAVE_WF = str(LEGACY_LEAVE_PACK_PATH), "wf_leave_request"
 HR_LIBRARIES = ("library-inside", "library-econtract", "library-long-chill",
                 "library-table", "library-rules", "library-report")
@@ -61,11 +63,7 @@ def _install(order: tuple[str, ...]) -> None:
 
 
 def _hr_owner() -> str:
-    import json
-
-    from services.tests._golden_fake_engine import PACKS
-
-    return json.loads((PACKS / f"{HR_PACK}.json").read_text("utf-8"))["worker"]["owner_sub"]
+    return legacy_hr_h5_pack()["worker"]["owner_sub"]
 
 
 @pytest.mark.usefixtures("self_hosted_llm")
