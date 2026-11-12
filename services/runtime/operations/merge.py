@@ -103,6 +103,14 @@ def _keep_integer_columns(result: pd.DataFrame, frames: list[pd.DataFrame]) -> p
     return result
 
 
+def _missing(value) -> bool:
+    """``pd.isna`` for ONE cell: a container (list / tuple / dict / array) is a value — on an
+    empty one ``pd.isna`` answers an empty array, whose truth value raises."""
+    if isinstance(value, (list, tuple, dict, set)) or getattr(value, "ndim", 0) > 0:
+        return False
+    return bool(pd.isna(value))
+
+
 def _nulls_to_none(result: pd.DataFrame) -> pd.DataFrame:
     """Unmatched join rows leave NaN / NaT / pd.NA in the other side's cells. Downstream
     templates read those cells as plain values (``(x.col or '')``) — NaN is truthy and pd.NA
@@ -114,8 +122,8 @@ def _nulls_to_none(result: pd.DataFrame) -> pd.DataFrame:
         col = result[c]
         if pd.api.types.is_float_dtype(col):
             continue
-        if col.isna().any():
-            result[c] = pd.Series([None if pd.isna(v) else v for v in col.tolist()],
+        if col.isna().any():  # a list / dict cell (``labels: []``) is a value, never "missing"
+            result[c] = pd.Series([None if _missing(v) else v for v in col.tolist()],
                                   index=result.index, dtype=object)
     return result
 

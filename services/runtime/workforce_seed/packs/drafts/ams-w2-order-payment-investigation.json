@@ -1115,7 +1115,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_requester_read_jira_get_issue",
-              "version": "1.0.0"
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#0.1",
             "title": "Đọc ticket Jira: tệp đính kèm (0.1)",
@@ -1142,6 +1142,23 @@
             "depends_on": [
               "s00b_media_check"
             ],
+            "id": "s00c_order_codes",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#0.3",
+            "title": "Gom các mã đơn của ticket: mã nhập khi chạy, không có thì mã đọc từ tiêu đề + mô tả ticket (tối đa 10)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_order_codes"
+            ],
             "id": "s01a_get_order_by_order_code",
             "params": {
               "order_code": "TODO_AUTHOR"
@@ -1158,23 +1175,7 @@
             "depends_on": [
               "s01a_get_order_by_order_code"
             ],
-            "id": "s01b_payment_summary",
-            "params": {
-              "checks": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "rule_check_summary",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.2",
-            "title": "Gộp các mã thanh toán của đơn (đã thu / chưa thu / còn phải thu)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01b_payment_summary"
-            ],
-            "id": "s01c_payment_rows",
+            "id": "s01b_order_list",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -1183,15 +1184,64 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.2",
+            "title": "Gom kết quả tra từng đơn: đơn tra được và đơn chưa tra được kèm lý do",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01b_order_list"
+            ],
+            "id": "s01c_order_rows",
+            "params": {
+              "column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.3",
+            "title": "Bảng các đơn của ticket (mỗi đơn một dòng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01c_order_rows"
+            ],
+            "id": "s01d_payments",
+            "params": {
+              "column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.4",
+            "title": "Bảng các mã thanh toán của mọi đơn (kèm mã đơn)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01d_payments"
+            ],
+            "id": "s01e_payment_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.5",
             "title": "Tính từng mã thanh toán: số đã thu, phương thức, ngày thu, mã giao dịch đối tác",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01c_payment_rows"
+              "s01e_payment_rows"
             ],
-            "id": "s01d_payment_table",
+            "id": "s01f_payment_table",
             "params": {
               "columns": "TODO_AUTHOR"
             },
@@ -1199,31 +1249,81 @@
               "skill_id": "template_columns_select",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.4",
-            "title": "Bảng thanh toán của đơn (mỗi mã thanh toán một dòng)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.6",
+            "title": "Bảng thanh toán của các đơn (mỗi mã thanh toán một dòng)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01d_payment_table"
+              "s01f_payment_table"
             ],
-            "id": "s01e_payment_totals",
+            "id": "s01g_payment_totals",
             "params": {
-              "aggregations": "TODO_AUTHOR"
+              "aggregations": "TODO_AUTHOR",
+              "group_by": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "table_totals",
-              "version": "1.0.0"
+              "skill_id": "table_group_summary",
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.5",
-            "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.7",
+            "title": "Tổng thanh toán theo từng đơn (số mã, đã thu, còn thiếu)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01e_payment_totals"
+              "s01g_payment_totals"
             ],
-            "id": "s01f_oms_reconcile",
+            "id": "s01h_gateway_rows",
+            "params": {
+              "column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.8",
+            "title": "Mã thanh toán phía cổng thanh toán của các đơn có ghi nhận OMS",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01h_gateway_rows"
+            ],
+            "id": "s01i_oms_rows",
+            "params": {
+              "column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.9",
+            "title": "Mã thanh toán phía OMS của các đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01i_oms_rows"
+            ],
+            "id": "s01j_oms_columns",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.10",
+            "title": "Giữ đủ cột mã đơn, mã thanh toán, số tiền phía OMS (kể cả khi OMS không ghi nhận mã nào)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01j_oms_columns"
+            ],
+            "id": "s01k_oms_reconcile",
             "params": {
               "compare_fields": "TODO_AUTHOR",
               "keys": "TODO_AUTHOR",
@@ -1233,15 +1333,15 @@
               "skill_id": "keyed_reconcile",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.6",
-            "title": "Đối chiếu ghi nhận thanh toán OMS ↔ cổng thanh toán theo mã thanh toán",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.11",
+            "title": "Đối chiếu ghi nhận thanh toán OMS ↔ cổng thanh toán theo mã đơn + mã thanh toán",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01f_oms_reconcile"
+              "s01k_oms_reconcile"
             ],
-            "id": "s01g_reconcile_state",
+            "id": "s01l_reconcile_state",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -1250,31 +1350,66 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.7",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.12",
             "title": "Tách mã chưa có số tiền để đối chiếu khỏi mã lệch thật",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01g_reconcile_state"
+              "s01l_reconcile_state"
             ],
-            "id": "s01h_reconcile_summary",
+            "id": "s01m_reconcile_summary",
             "params": {
-              "checks": "TODO_AUTHOR"
+              "aggregations": "TODO_AUTHOR",
+              "group_by": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "rule_check_summary",
-              "version": "1.1.0"
+              "skill_id": "table_group_summary",
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.8",
-            "title": "Đếm mã lệch OMS ↔ cổng thanh toán (lệch số tiền / chỉ một bên có)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.13",
+            "title": "Đếm mã lệch OMS ↔ cổng thanh toán theo từng đơn (lệch số tiền / chỉ một bên có)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01h_reconcile_summary"
+              "s01m_reconcile_summary"
             ],
-            "id": "s01i_payment_text",
+            "id": "s01n_order_totals",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.14",
+            "title": "Gắn tổng thanh toán vào từng đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01n_order_totals"
+            ],
+            "id": "s01o_order_reconcile",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.15",
+            "title": "Gắn số mã lệch OMS ↔ cổng thanh toán vào từng đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01o_order_reconcile"
+            ],
+            "id": "s01p_order_facts",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -1283,13 +1418,13 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.9",
-            "title": "Viết câu số tiền của đơn từ các tổng đã tính (chưa đủ số thì nói chưa xác định)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#1.16",
+            "title": "Dữ kiện kết luận từng đơn và câu số tiền (chưa đủ số thì nói chưa xác định)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01i_payment_text"
+              "s01p_order_facts"
             ],
             "id": "s03a_detect",
             "params": {
@@ -1317,14 +1452,64 @@
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.2",
-            "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)",
+            "title": "Tra PL + đội + độ ưu tiên theo kết luận từng đơn (bảng ams_w2_conclusions)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s03b_conclusion"
             ],
-            "id": "s03c_evidence",
+            "id": "s03c_conclusion_order",
+            "params": {
+              "by": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_sort",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.3",
+            "title": "Xếp các đơn theo độ ưu tiên kết luận — đơn đầu quyết PL, đội, label của ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_conclusion_order"
+            ],
+            "id": "s03d_order_lines",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.4",
+            "title": "Viết dòng ghi chú ticket và dòng nguồn ảnh của từng đơn",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_order_lines"
+            ],
+            "id": "s03e_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.5",
+            "title": "Gộp các dòng thành ghi chú ticket (mỗi đơn một dòng) và dòng nguồn của ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_ticket_text"
+            ],
+            "id": "s03f_evidence",
             "params": {
               "columns": "TODO_AUTHOR"
             },
@@ -1332,15 +1517,15 @@
               "skill_id": "table_evidence_image",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.3",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.6",
             "title": "Tạo ảnh bằng chứng thanh toán từ dữ liệu của lượt",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03c_evidence"
+              "s03f_evidence"
             ],
-            "id": "s03d_handoff",
+            "id": "s03g_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -1352,8 +1537,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.4",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.4)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.7",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.7)",
             "type": "ai_generated"
           }
         ],

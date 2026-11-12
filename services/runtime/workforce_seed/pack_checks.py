@@ -428,28 +428,55 @@ def check_result_refs(definition: dict, tools: dict[tuple[str, str], dict]) -> N
     A key the contract does not declare is never in the result, so the guard is always
     false and the step is skipped SILENTLY (access-request-chat-self-service T-20: a
     catalog row older than its contract lacked the presence key ``found``). Fail loud at
-    install instead, naming step, expression, key and tool. Knows no use case."""
+    install instead, naming step, expression, key and tool. Knows no use case.
+
+    A ``for_each`` usage: its items are results of the tool, read as
+    ``<step>.items.<i>.<key>`` (judged here) or handed whole to a later step whose
+    expressions cannot be traced — there the usage's declared ``outputs`` (its skill's
+    output contract) stand for what is read, and each must be a key of an item (judged
+    when the tool's contract declares properties; an empty one, e.g. a write answering
+    nothing, is not)."""
+    from ..step_for_each import FOR_EACH_KEY
     from ..tools.mcp_gate import MCP_ACTIVITY
 
     steps = [s for s in definition.get("steps") or [] if isinstance(s, dict)]
-    usages = {}
+    usages: dict[str, tuple] = {}
     for step in steps:
         if step.get("activity") == MCP_ACTIVITY:
             inputs = step.get("inputs") or {}
             ref = (str(inputs.get("server") or ""), str(inputs.get("tool") or ""))
-            usages[str(step.get("id"))] = (ref, mcp_result_keys(step, tools.get(ref)))
+            item = None
+            if isinstance(step.get(FOR_EACH_KEY), dict):
+                item = mcp_result_keys({k: v for k, v in step.items() if k != FOR_EACH_KEY},
+                                       tools.get(ref))
+                schema = (tools.get(ref) or {}).get("output_schema") or {}
+                missing = sorted({str(o) for o in step.get("outputs") or []} - item) \
+                    if item is not None and schema.get("properties") else []
+                if missing:
+                    raise ValueError(_missing_key(step.get("id"), "for_each outputs",
+                                                  f"{step.get('id')}.items.*.{missing[0]}",
+                                                  missing[0], ref, item))
+            usages[str(step.get("id"))] = (ref, mcp_result_keys(step, tools.get(ref)), item)
     for step in steps:
         for where, name in _step_reads(step):
             root, _, rest = name.partition(".")
-            key = rest.split(".", 1)[0]
-            if not key or root not in usages or usages[root][1] is None:
+            parts = rest.split(".")
+            if not parts[0] or root not in usages:
                 continue
-            (server, tool), keys = usages[root]
-            if key not in keys:
-                raise ValueError(
-                    f"step {step.get('id')!r} {where} reads {root}.{key}, but {server}.{tool} "
-                    f"does not declare {key!r} in its output contract (declares "
-                    f"{sorted(keys)}) — the expression would never see it (silent skip)")
+            ref, keys, item = usages[root]
+            key = parts[0]
+            if item is not None and key == "items" and len(parts) > 2 and parts[1].isdigit():
+                keys, key = item, parts[2]
+            if keys is not None and key not in keys:
+                raise ValueError(_missing_key(step.get("id"), where, name, key, ref, keys))
+
+
+def _missing_key(step_id: Any, where: str, read: str, key: str, ref: tuple[str, str],
+                 keys: frozenset[str]) -> str:
+    server, tool = ref
+    return (f"step {step_id!r} {where} reads {read}, but {server}.{tool} does not declare "
+            f"{key!r} in its output contract (declares {sorted(keys)}) — the expression "
+            "would never see it (silent skip)")
 
 
 __all__ = ["ORG_UNIT_KEY", "TENANT_SCOPE_KEY", "check_degrade_declaration",

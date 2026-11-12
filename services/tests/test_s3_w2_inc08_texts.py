@@ -12,7 +12,9 @@ import pymupdf
 import pytest
 
 from services.tests._golden_fake_engine import compile_workflows, run_golden
-from services.tests.test_s3_w2_golden import INC08, _OneAnswer, _pack
+from services.tests.test_s3_w2_golden import (
+    INC08, INC08_EVIDENCE, INC08_HANDOFF, _OneAnswer, _pack, _rows,
+)
 
 
 @pytest.fixture
@@ -56,8 +58,8 @@ def _inc08_texts(order: dict) -> tuple[dict, str, str]:
         "order_code": "ICT-T-1"}}, "finance.lead")
     (run,), (state,) = engine.runs.values(), engine._state.values()
     steps = {s["id"]: s for s in state["compiled"].definition["steps"]}
-    note = _resolve_value(steps["s03d_handoff"]["inputs"], state["vars"])["inputs"]["ticket_note"]
-    image = _resolve_value(steps["s03c_evidence"]["inputs"], state["vars"])["source_note"]
+    note = _resolve_value(steps[INC08_HANDOFF]["inputs"], state["vars"])["inputs"]["ticket_note"]
+    image = _resolve_value(steps[INC08_EVIDENCE]["inputs"], state["vars"])["source_note"]
     return run, note, image
 
 
@@ -65,7 +67,7 @@ def test_inc08_a_code_without_remaining_never_reads_as_nothing_owed():
     """The CI order: gateway amount and remainingAmount absent, unpaid. Both texts say the amount
     is not determined and give the bill; the conclusion and routing facts stay as they were."""
     run, note, image = _inc08_texts(_inc08_order([_inc08_payment("P-1", False, None, None)]))
-    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert (row["check_id"], row["unknown_remaining"], row["owing_total"]) == ("not_paid", 1, 0)
     wanted = ("tổng hoá đơn 1.790.000 đ; tổng đã thu 0 đ; "
               "chưa xác định được số còn thiếu (1 mã chưa có số còn phải thu)")
@@ -132,12 +134,12 @@ def test_inc08_a_code_whose_payment_state_is_absent_never_reads_as_nothing_colle
     """isPayment is nullable on the contract: no state and no amount is unknown, not 0 đ, and its
     cell in the image says so rather than "Chưa thu". The conclusion rules stay as they are."""
     run, note, image = _inc08_texts(_inc08_order([_inc08_payment("P-1", None, None, None)]))
-    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     assert row["check_id"] == "not_paid"
     for text in (note, image):
         assert "chưa xác định được tổng đã thu (1 mã chưa có số đã thu)" in text
         assert "tổng đã thu 0" not in text
-    assert run["outputs"]["s03c_evidence"]["report"]["frame"][0]["Đã thu"] is None
+    assert run["outputs"][INC08_EVIDENCE]["report"]["frame"][0]["Đã thu"] is None
 
 
 def test_inc08_what_the_others_owe_is_stated_when_it_is_negative_too():
@@ -155,10 +157,10 @@ def test_inc08_only_the_amounts_are_declared_quantities_and_the_code_stays_digit
     run, _note, _image = _inc08_texts(_inc08_order(
         [_inc08_payment("592086099", True, 29190000, 0)], total_bill=29190000))
     wf = next(w for w in _pack()["workflows"] if w["id"] == INC08)
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s03c_evidence")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == INC08_EVIDENCE)
     assert {e["as"] for e in step["params"]["column_map"] if e.get("number")} == {
         "Số tiền", "Số đã thu", "Còn phải thu"}
-    frame = pd.DataFrame(run["outputs"]["s03c_evidence"]["report"]["frame"])
+    frame = pd.DataFrame(run["outputs"][INC08_EVIDENCE]["report"]["frame"])
     asyncio.run(report.execute(
         {"column_map": [{**e, "from": e["as"]} for e in step["params"]["column_map"]],
          "columns": step["params"]["columns"], "deliverables": [
@@ -175,7 +177,7 @@ def test_inc08_only_the_amounts_are_declared_quantities_and_the_code_stays_digit
 def test_inc08_the_texts_read_the_conclusion_as_words(payments):
     """The labels of the run page, no rule code and no double prefix; isPayment only as a field."""
     run, note, image = _inc08_texts(_inc08_order([_inc08_payment(*p) for p in payments]))
-    (row,) = run["outputs"]["s03a_detect"]["decisions"]
+    (row,) = _rows(run["outputs"]["s03a_detect"]["decisions"])
     wf = next(w for w in _pack()["workflows"] if w["id"] == INC08)
     labels = wf["definition"]["result_steps"][0]["value_labels"]["check_id"]
     for text in (note, image):
@@ -201,9 +203,12 @@ def test_inc08_the_image_note_only_uses_characters_its_font_can_draw():
     wf = next(w for w in _pack()["workflows"] if w["id"] == INC08)
     steps = {s["id"]: s for s in wf["definition"]["steps"]}
     texts = [r["reason"] for r in steps["s03a_detect"]["params"]["rules"]]
-    texts.append(steps["s03c_evidence"]["inputs"]["source_note"])
-    texts.extend(d["expr"] for d in steps["s01i_payment_text"]["params"]["derivations"]
-                 if d["as"].endswith("_text"))
+    texts.append(steps[INC08_EVIDENCE]["inputs"]["source_note"])
+    texts.extend(d["expr"] for d in steps["s01p_order_facts"]["params"]["derivations"]
+                 if d["as"].endswith("_text") and d["as"] != "oms_text")  # oms_text: note only
+    texts.extend(d["expr"] for d in steps["s03d_order_lines"]["params"]["derivations"]
+                 if d["as"] == "image_line")
+    texts.append(steps["s01b_order_list"]["params"]["derivations"][1]["expr"])  # unresolved
     missing = {c for text in texts for c in text if not font.has_glyph(ord(c))}
     assert not missing
 
@@ -219,7 +224,7 @@ def test_inc08_paid_dates_read_day_first_and_name_utc_when_the_source_does(raw, 
     """No zone conversion: the expression language cannot parse a nested ISO text or shift a
     zone (``coerce_scalar`` refuses text, ``dt_of`` takes literals only), so UTC stays named."""
     run, _note, _image = _inc08_texts(_inc08_order([_inc08_payment("P-1", True, 5, 0, [raw])]))
-    assert run["outputs"]["s03c_evidence"]["report"]["frame"][0]["Ngày thu"] == shown
+    assert run["outputs"][INC08_EVIDENCE]["report"]["frame"][0]["Ngày thu"] == shown
 
 
 @pytest.mark.parametrize(("payment", "present", "absent"), [
@@ -302,7 +307,7 @@ def test_inc08_the_result_card_says_not_determined_and_a_known_zero_stays_zero(
 
 def test_inc08_the_totals_table_labels_its_sums_as_sums():
     _card, _labels, tables = _inc08_card(_inc08_order([_inc08_payment("P-1", False, None, None)]))
-    totals = tables["s01e_payment_totals"]
+    totals = tables["s01g_payment_totals"]
     shown = dict(zip(totals["columns"], totals["column_labels"], strict=True))
     row = dict(zip(totals["columns"], totals["rows"][0], strict=True))
     assert shown["Tổng còn thiếu"] == "Tổng còn thiếu (cộng các mã có số)"

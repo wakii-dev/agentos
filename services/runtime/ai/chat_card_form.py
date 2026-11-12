@@ -232,7 +232,8 @@ def value_problems(definition: Mapping[str, Any] | None,
     (``x-agentos-options-from``) are checked by ``slot_options.prepare``, not here.
     """
     from services.runtime.intent.slots import (
-        KIND_PATTERN, KIND_TEXT, _pattern_ok, spec_from_input,
+        KIND_PATTERN, KIND_PATTERN_LIST, KIND_TEXT, _pattern_ok, item_ok, list_values,
+        spec_from_input,
     )
 
     by_name = {_name(i): i for i in (definition or {}).get("inputs") or ()
@@ -240,6 +241,14 @@ def value_problems(definition: Mapping[str, Any] | None,
     out: dict[str, str] = {}
     for name, value in (values or {}).items():
         spec = spec_from_input(by_name.get(str(name)))
+        if spec is not None and spec.kind == KIND_PATTERN_LIST:  # AD-51: each element
+            bad = [v for v in list_values(value) if not item_ok(spec, v)]
+            if bad:
+                label = spec.description or spec.name
+                out[spec.name] = (f"«{label}»: {spec.pattern_reason}" if spec.pattern_reason
+                                  else f"«{label}»: «{bad[0]}» chưa đúng định dạng — anh chị "
+                                  "kiểm tra rồi nhập lại giúp em.")
+            continue
         if spec is None or not isinstance(value, str) or not value.strip():
             continue
         label = spec.description or spec.name

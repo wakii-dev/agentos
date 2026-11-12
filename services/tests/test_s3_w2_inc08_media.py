@@ -15,6 +15,9 @@ from services.tests.test_s3_w2_golden import (
 )
 
 CHECK, READ, ORDER = "s00b_media_check", "s00a_jira_get_issue", "s01a_get_order_by_order_code"
+#: v1.7.0 (R-15): the codes of the run, then the fold of the per-order reads that says why
+#: nothing was read (one place for the media / no code / too many codes reasons)
+CODES, FOLD = "s00c_order_codes", "s01b_order_list"
 HAS_MEDIA = f"{CHECK}.rows_derived.0.has_media"
 REASON = ("Ticket chưa có ảnh/clip đính kèm — chưa tra RSA ICT cho đơn {order}. AMS xin Requester "
           "đính kèm ảnh hoặc clip lỗi (jpg, png, heic, webp, mp4, mov) vào ticket rồi chạy lại.")
@@ -61,7 +64,10 @@ def test_only_an_image_or_clip_extension_counts_as_media(filenames, media):
     has_media = run["outputs"][CHECK]["rows_derived"]["records"][0]["has_media"]
     assert has_media is media
     steps = {s["step_id"]: s["status"] for s in run["steps"]}
-    assert steps[READ] == "succeeded" and steps[ORDER] == ("succeeded" if media else "skipped")
+    assert steps[READ] == "succeeded" and steps[FOLD] == ("succeeded" if media else "skipped")
+    # the read runs once per order code (for_each): with no image/clip its item is skipped
+    read = run["outputs"][ORDER]
+    assert (read["succeeded"], read["skipped"]) == ((1, 0) if media else (0, 1))
     assert run["status"] == ("succeeded" if media else "degraded"), run["error"]
     assert run["approvals"] == []  # nothing waits for a person, in either case
     if not media:
@@ -71,14 +77,18 @@ def test_only_an_image_or_clip_extension_counts_as_media(filenames, media):
 def test_the_entry_guard_skips_the_lookup_and_the_reason_is_said_once():
     steps = {s["id"]: s for s in _pack()["workflows"][
         [w["id"] for w in _pack()["workflows"]].index(INC08)]["definition"]["steps"]}
-    assert steps[ORDER]["guard"] == HAS_MEDIA and steps[ORDER]["depends_on"] == [CHECK]
+    assert steps[ORDER]["guard"] == HAS_MEDIA and steps[ORDER]["depends_on"] == [CODES]
+    assert steps[CODES]["depends_on"] == [CHECK]
     assert steps[CHECK]["depends_on"] == [READ] and steps[READ]["depends_on"] == []
-    # one sentence, in words: the media reason (a `cases` entry, so ${order_code} is filled);
-    # the RSA fold stays silent on it
-    (case,) = steps[ORDER]["degrade_when_skipped"]["cases"]
+    # one sentence, in words: the media reason (a `cases` entry of the fold, so the codes are
+    # filled); the per-item read declares none, the payment fold stays silent on it
+    assert "degrade_when_skipped" not in steps[ORDER]
+    case = steps[FOLD]["degrade_when_skipped"]["cases"][0]
     assert case["when"] == f"not {HAS_MEDIA}"
-    assert case["reason"] == REASON.format(order="${order_code}")
-    assert steps["s01b_payment_summary"]["degrade_when_skipped"]["unless"] == f"not {HAS_MEDIA}"
+    assert case["reason"] == REASON.replace("đơn {order}",
+                                            "${" + CODES + ".rows_derived.0.codes_phrase}")
+    assert steps["s01d_payments"]["degrade_when_skipped"]["unless"].startswith(
+        f"not {HAS_MEDIA} or ")
 
 
 def test_the_workflow_stays_read_only_and_needs_no_owner_credential():
@@ -90,7 +100,8 @@ def test_the_workflow_stays_read_only_and_needs_no_owner_credential():
     pack = _pack()
     compiled = compile_workflows(pack, "fptshop")[f"{INC08}.fptshop"].definition
     assert all(s.get("type") != "approval" for s in compiled["steps"])
-    assert not any(s["id"].startswith("s00c") for s in compiled["steps"])
+    # s00c reads the order codes off the ticket already read: deterministic, no call of its own
+    assert next(s for s in compiled["steps"] if s["id"] == CODES).get("activity") != "mcp_call"
     calls = [s["inputs"] for s in compiled["steps"] if s.get("activity") == "mcp_call"]
     assert {c["compiled_effects"] for c in calls} == {"read"}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
@@ -115,7 +126,8 @@ def test_no_media_runs_call_no_rsa_step_write_nothing_and_say_one_reason(tmp_pat
     assert "Không tìm thấy đơn" not in run["error"] and " · " not in run["error"]
     done = {s["step_id"]: s["status"] for s in run["steps"]}
     assert done[READ] == done[CHECK] == "succeeded"
-    assert all(done[s] == "skipped" for s in done if s.startswith(("s01", "s03")))
+    assert all(done[s] == "skipped" for s in done if s.startswith(("s01", "s03")) and s != ORDER)
+    assert run["outputs"][ORDER]["succeeded"] == 0  # its one item was skipped: no RSA call
     assert run["approvals"] == []  # no card, no write: the golden pins calls.* = 0 and writes = 0
 
 

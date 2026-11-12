@@ -1,4 +1,4 @@
-"""Text primitives of the expression language — regex extract/match, Excel-faithful cell
+"""Text primitives of the expression language — regex extract/match/findall, Excel-faithful cell
 text, clock-range hours, ``text_replace`` and ``join_text``. Split out of ``expr_engine`` (size budget); the engine still
 owns registration (``SAFE_FUNCTIONS`` / call shapes / docs) so the audited surface is one list.
 
@@ -109,6 +109,45 @@ def _regex_match(text: Any, pattern: Any) -> bool:
         return re.search(p, s) is not None
     except re.error:
         return False
+
+#: Most matches :func:`_regex_findall` returns — more fails loud (never a silent cut).
+_MAX_REGEX_FINDALL = 100
+
+
+def _regex_findall(text: Any, pattern: Any) -> list[str]:
+    """Every DISTINCT whole match of ``pattern`` in ``text``, in order of first appearance
+    (``regex_findall(col['Mô tả'], '[0-9]{20,25}')`` → every code a ticket names). Capture
+    groups do not change the result (always the whole match). Null / blank text → ``[]``;
+    a list or object as text fails loud. Same bounds as :func:`_regex_extract`, but a breach
+    FAILS LOUD instead of answering "nothing found": a bad / too-long pattern ⇒
+    :class:`ExprSyntaxError`; text over the cap or more than :data:`_MAX_REGEX_FINDALL`
+    distinct matches ⇒ :class:`ExprLimitError` — a list a later step iterates must never be
+    silently empty or cut."""
+    ExprSyntaxError, ExprLimitError = _expr_errors()
+    if text is None or (isinstance(text, float) and text != text):
+        return []
+    if not isinstance(text, _JOIN_SCALARS):
+        raise ExprSyntaxError(f"regex_findall cannot read a {type(text).__name__} as text")
+    if not isinstance(pattern, str) or not pattern or len(pattern) > _MAX_REGEX_PATTERN:
+        raise ExprSyntaxError(
+            f"regex_findall pattern must be non-empty text of at most {_MAX_REGEX_PATTERN} chars")
+    s = _cell_text(text)
+    if len(s) > _MAX_REGEX_TEXT:
+        raise ExprLimitError(f"regex_findall text exceeds {_MAX_REGEX_TEXT} characters")
+    try:
+        rx = re.compile(pattern)
+    except re.error as exc:
+        raise ExprSyntaxError(f"regex_findall pattern is not a valid regex: {exc}") from exc
+    out: list[str] = []
+    for m in rx.finditer(s):
+        value = m.group(0)
+        if value and value not in out:
+            if len(out) == _MAX_REGEX_FINDALL:
+                raise ExprLimitError(
+                    f"regex_findall found more than {_MAX_REGEX_FINDALL} distinct matches")
+            out.append(value)
+    return out
+
 
 def _expr_errors() -> tuple[type[Exception], type[Exception]]:
     """``(ExprSyntaxError, ExprLimitError)``, imported at call time: ``expr_engine``

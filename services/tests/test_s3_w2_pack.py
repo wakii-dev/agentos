@@ -49,20 +49,28 @@ LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-p
 #: spec ams-inc-08-1-aegis: the aegis server INC-08.1 reads with the REQUESTER's token
 INC08 = "wf_ams_inc_08_1"
 INC08_SERVER, INC08_TOOL = "ict-order-read", "getOrderByOrderCode"
-INC08_ORDER, INC08_SUMMARY = "s01a_get_order_by_order_code", "s01b_payment_summary"
-#: spec ams-inc-08-1-aegis draft 4 (R-8/R-9): generated after-parts of the ONE read, in order
-INC08_ROWS, INC08_TABLE, INC08_TOTALS = ("s01c_payment_rows", "s01d_payment_table",
-                                         "s01e_payment_totals")
-INC08_RECONCILE, INC08_STATE, INC08_MISMATCH = ("s01f_oms_reconcile", "s01g_reconcile_state",
-                                                "s01h_reconcile_summary")
-#: draft 5 (R-10, R-13): after the conclusion, the PL + team lookup and the evidence image
-INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF = "s03b_conclusion", "s03c_evidence", "s03d_handoff"
-INC08_STEPS = (INC08_ORDER, INC08_SUMMARY, INC08_ROWS, INC08_TABLE, INC08_TOTALS,
-               INC08_RECONCILE, INC08_STATE, INC08_MISMATCH, "s01i_payment_text", "s03a_detect",
-               INC08_LOOKUP, INC08_EVIDENCE, INC08_HANDOFF)
+#: v1.7.0 (R-15, AD-53…AD-57): the read runs once per order code (for_each); the fold gathers
+#: every order (read or not, with its reason); the payments / OMS records become tables with
+#: the order code, are totalled and reconciled per order, and give one facts row per order
+INC08_ORDER, INC08_FOLD = "s01a_get_order_by_order_code", "s01b_order_list"
+INC08_PAYMENTS, INC08_ROWS, INC08_TABLE, INC08_TOTALS = (
+    "s01d_payments", "s01e_payment_rows", "s01f_payment_table", "s01g_payment_totals")
+INC08_GATEWAY = "s01h_gateway_rows"
+INC08_RECONCILE, INC08_STATE, INC08_MISMATCH = ("s01k_oms_reconcile", "s01l_reconcile_state",
+                                                "s01m_reconcile_summary")
+INC08_FACTS = "s01p_order_facts"
+#: after the conclusions: the PL + team + priority lookup, the worst order first, the note
+#: lines, the evidence image, ONE hand-off (AD-56, AD-57)
+INC08_LOOKUP, INC08_TOP = "s03b_conclusion", "s03c_conclusion_order"
+INC08_EVIDENCE, INC08_HANDOFF = "s03f_evidence", "s03g_handoff"
+INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08_ROWS,
+               INC08_TABLE, INC08_TOTALS, INC08_GATEWAY, "s01i_oms_rows", "s01j_oms_columns",
+               INC08_RECONCILE, INC08_STATE, INC08_MISMATCH, "s01n_order_totals",
+               "s01o_order_reconcile", INC08_FACTS, "s03a_detect", INC08_LOOKUP, INC08_TOP,
+               "s03d_order_lines", "s03e_ticket_text", INC08_EVIDENCE, INC08_HANDOFF)
 #: entry check (require an image/clip, v1.6.0): read the ticket with the runner's PAT, derive
-#: has_media; no comment, no write of any kind
-INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check")
+#: has_media; then (v1.7.0) the order codes of the run; no comment, no write of any kind
+INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
@@ -231,16 +239,21 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
             assert hand["guard"] == "s03b_conclusion.rows_mapped.0._join_status == 'both'"
         elif wf["id"] == INC08:  # draft 5 (R-10): the table's PL by conclusion, AMS may override
-            assert pl == "${pl || s03b_conclusion.rows_mapped.0.pl}"
-            assert hand["guard"] == ("s03a_detect.decisions.0.check_id and (pl or "
-                                     "s03b_conclusion.rows_mapped.0._join_status == 'both')")
+            # v1.7.0 (AD-56): the worst order's row; a matched row carries its conclusion
+            assert pl == f"${{pl || {INC08_TOP}.rows_sorted.0.pl}}"
+            assert hand["guard"] == (f"{INC08_TOP}.rows_sorted.0.check_id and (pl or "
+                                     f"{INC08_TOP}.rows_sorted.0.conclusion)")
         else:
             assert pl == "${pl}" and hand["guard"].startswith("pl"), wf["id"]
             decl = next(i for i in wf["definition"]["inputs"] if i["name"] == "pl")
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.1.0"
+    assert table["version"] == "1.2.0"  # T-28 (AD-56): + priority, the worst order decides
+    assert {r["conclusion"]: r["priority"] for r in table["rows"]
+            if r["use_case"] == "INC-08.1"} == {
+        "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
+    assert all(r["priority"] is None for r in table["rows"] if r["use_case"] != "INC-08.1")
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
         ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment")}
@@ -277,7 +290,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     calls = [st["inputs"] for st in steps if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"], c["arguments"]) for c in calls
             if c["server"] == INC08_SERVER] == \
-        [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order_code}"})]
+        [(INC08_SERVER, INC08_TOOL, "read", {"orderCode": "${order}"})]
     # the entry check reads the ticket with the runner's PAT; INC-08.1 calls nothing that writes
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls
             if c["server"] != INC08_SERVER] == [("jira-requester-read", "jira_get_issue", "read")]
@@ -286,19 +299,28 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     by_id = _steps(INC08)
     refs = {sid: (st["skill_ref"]["skill_id"], st["skill_ref"]["version"])
             for sid, st in by_id.items()}
+    derive, unnest = ("column_derive", "1.0.1"), ("table_unnest", "1.0.0")
     assert refs == {
-        "s00a_jira_get_issue": ("mcp_jira_requester_read_jira_get_issue", "1.0.0"),
-        "s00b_media_check": ("column_derive", "1.0.1"),
+        "s00a_jira_get_issue": ("mcp_jira_requester_read_jira_get_issue", "1.0.1"),
+        "s00b_media_check": derive, "s00c_order_codes": derive,
         INC08_ORDER: ("mcp_ict_order_read_get_order_by_order_code", "1.1.0"),  # omsPayments
-        INC08_SUMMARY: ("rule_check_summary", "1.1.0"),
-        INC08_ROWS: ("column_derive", "1.0.1"), INC08_TABLE: ("template_columns_select", "1.0.1"),
-        INC08_TOTALS: ("table_totals", "1.0.0"), INC08_RECONCILE: ("keyed_reconcile", "1.0.0"),
-        INC08_STATE: ("column_derive", "1.0.1"), INC08_MISMATCH: ("rule_check_summary", "1.1.0"),
-        "s01i_payment_text": ("column_derive", "1.0.1"),
+        INC08_FOLD: derive, "s01c_order_rows": unnest, INC08_PAYMENTS: unnest,
+        INC08_ROWS: derive, INC08_TABLE: ("template_columns_select", "1.0.1"),
+        INC08_TOTALS: ("table_group_summary", "1.0.1"), INC08_GATEWAY: unnest,
+        "s01i_oms_rows": unnest, "s01j_oms_columns": derive,
+        INC08_RECONCILE: ("keyed_reconcile", "1.0.0"), INC08_STATE: derive,
+        INC08_MISMATCH: ("table_group_summary", "1.0.1"),
+        "s01n_order_totals": ("table_lookup", "1.0.0"),
+        "s01o_order_reconcile": ("table_lookup", "1.0.0"), INC08_FACTS: derive,
         "s03a_detect": ("rule_table_decision", "1.1.0"), INC08_LOOKUP: ("table_lookup", "1.0.0"),
-        INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
+        INC08_TOP: ("table_sort", "1.0.1"), "s03d_order_lines": derive,
+        "s03e_ticket_text": derive, INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
         INC08_HANDOFF: ("workflow_handoff", "1.0.0")}
-    assert by_id[INC08_SUMMARY]["inputs"] == {"facts": f"${{{INC08_ORDER}.payments}}"}
+    # R-15 / AD-53: one read per code of the run, at most 10, a failed read does not stop it
+    assert by_id[INC08_ORDER]["for_each"] == {
+        "over": "${s00c_order_codes.rows_derived.0.run_codes}", "as": "order",
+        "max_items": 10, "on_item_error": "continue"}
+    assert by_id[INC08_FOLD]["inputs"]["rows"][0]["items"] == f"${{{INC08_ORDER}.items}}"
     assert by_id[INC08_ORDER]["title"].startswith("Tra RSA ICT:")
     assert "Thuốc" not in json.dumps(_wf(pack, INC08)["definition"], ensure_ascii=False)
     # #1818 F-1: result_steps display metadata changed the definition hash ⇒ new version.
@@ -307,7 +329,8 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 draft 5: PL + team from the table, amount_unknown, the evidence image ⇒ 1.5.0.
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
-    assert _wf(pack, INC08)["version"] == "1.6.1"  # requester_read get_issue 1.0.1 (#1966)
+    # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
+    assert _wf(pack, INC08)["version"] == "1.7.0"
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -334,11 +357,32 @@ def test_inc08_without_the_requester_token_fails_loud_before_any_call():
     assert err.value.reason == "auth" and f"{INC08_SERVER}.{INC08_TOOL}" in str(err.value)
 
 
-#: the tool answer → (does the fold run, the ONE degrade reason's opening words)
+#: the tool answer → (is the order read, the ONE reason it is not)
 _NO_ORDER, _NO_PAYMENT = "Không tìm thấy đơn", "chưa có giao dịch thanh toán"
 
 
-@pytest.mark.parametrize(("order", "runs", "reason"), [
+def _fold(*answers, codes=None) -> dict:
+    """The fold's one row (s01b_order_list) on the read results ``answers`` (None = failed)."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    codes = codes or [f"ICT-{i}" for i in range(1, len(answers) + 1)]
+    report = [{"index": i, "status": "failed" if a is None else "succeeded",
+               **({"error": "McpCallError: hỏng"} if a is None else {})}
+              for i, a in enumerate(answers)]
+    rows = pd.DataFrame([{"codes": codes, "items": list(answers), "report": report,
+                          "use_case": "INC-08.1", "project": "FADS"}])
+    out = asyncio.run(derive_column.execute(_steps(INC08)[INC08_FOLD]["params"], rows,
+                                            OpContext(expr=ExprEngine())))
+    return out.iloc[0].to_dict()
+
+
+@pytest.mark.parametrize(("order", "read", "reason"), [
     ({}, False, _NO_ORDER),                                            # aegis: no order
     ({"orderCode": None}, False, _NO_ORDER),
     ({"orderCode": ""}, False, _NO_ORDER),                             # empty code
@@ -346,72 +390,79 @@ _NO_ORDER, _NO_PAYMENT = "Không tìm thấy đơn", "chưa có giao dịch than
     ({"orderCode": "ICT-1"}, False, _NO_PAYMENT),                      # payments key absent
     ({"orderCode": "ICT-1", "payments": None}, False, _NO_PAYMENT),
     ({"orderCode": "ICT-1", "payments": []}, False, _NO_PAYMENT),
+    (None, False, "Chưa tra được đơn ICT-1 trên RSA ICT (McpCallError: hỏng)"),  # the read failed
     ({"orderCode": "ICT-1", "payments": [{"isPayment": False}]}, True, None),
 ])
-def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, runs, reason):
-    """R-3: the fold is guarded on BOTH the order and its first payment — an absent / empty
-    order or payments[] skips it (red when the guard is removed or weakened to
-    ``orderCode``), and exactly ONE degrade case says why; the decision and the hand-off
-    then read a missing verdict and stay skipped (no conclusion invented)."""
+def test_inc08_no_step_reads_an_empty_order_or_no_payment(order, read, reason):
+    """R-3 / R-15: the fold reads an order only with its code AND a payment; otherwise the
+    order is "chưa tra được" with exactly ONE reason, contributes no payment row, and — the
+    only order of the run — the payment step is skipped with that reason (no conclusion
+    invented), the hand-off then reads a missing row and says nothing more."""
     from services.runtime.specs.guard import eval_guard_strict
 
-    by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
-    fold = by_id[INC08_SUMMARY]
-    vars_ = {"order_code": "ICT-1", "pl": "ICT1", INC08_ORDER: order}
-    assert eval_guard_strict(fold["guard"], vars_, raise_with=RuntimeError) is runs
-    said = [c["reason"] for c in fold["degrade_when_skipped"]["cases"]
-            if eval_guard_strict(c["when"], vars_, raise_with=RuntimeError)]
-    if runs:
-        assert said == []
+    row = _fold(order)
+    (o,) = row["orders"]
+    assert o["resolved"] == (1 if read else 0) and row["resolved_count"] == o["resolved"]
+    assert bool(row["pay_rows"]) is read
+    if read:
+        assert o["unresolved_reason"] is None
         return
-    assert len(said) == 1 and reason in said[0], said
-    for later in INC08_STEPS[1:8]:  # each later step reads a missing output ⇒ skipped
+    assert reason in o["unresolved_reason"] and row["unresolved_text"] == o["unresolved_reason"]
+    by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
+    vars_ = {"pl": None, INC08_FOLD: {"rows_derived": [row]},
+             "s00b_media_check": {"rows_derived": [{"has_media": True}]},
+             "s00c_order_codes": {"rows_derived": [{"run_count": 1}]}}
+    step = by_id[INC08_PAYMENTS]
+    assert not eval_guard_strict(step["guard"], vars_, raise_with=RuntimeError)
+    declared = step["degrade_when_skipped"]
+    assert not eval_guard_strict(declared["unless"], vars_, raise_with=RuntimeError)
+    said = [c["reason"] for c in declared["cases"]
+            if eval_guard_strict(c["when"], vars_, raise_with=RuntimeError)]
+    assert said == ["${" + INC08_FOLD + ".rows_derived.0.unresolved_text}"]
+    for later in INC08_STEPS[3:]:  # each later step reads a missing output ⇒ skipped
         assert not eval_guard_strict(by_id[later]["guard"], vars_, raise_with=RuntimeError), later
-        if later != INC08_SUMMARY:
-            assert eval_guard_strict((by_id[later].get("degrade_when_skipped") or {}).get(
-                "unless", "True"), vars_, raise_with=RuntimeError), later  # no second reason
         vars_[later] = {"skipped": True}
-    assert not eval_guard_strict(by_id["s03a_detect"]["guard"], vars_, raise_with=RuntimeError)
-    vars_["s03a_detect"] = {"skipped": True}
-    for later in (INC08_LOOKUP, INC08_EVIDENCE):  # no conclusion ⇒ no lookup, no image
-        assert not eval_guard_strict(by_id[later]["guard"], vars_, raise_with=RuntimeError)
-        vars_[later] = {"skipped": True}
-    assert not eval_guard_strict(by_id[INC08_HANDOFF]["guard"], vars_, raise_with=RuntimeError)
     assert eval_guard_strict(by_id[INC08_HANDOFF]["degrade_when_skipped"]["unless"], vars_,
                              raise_with=RuntimeError)  # the PL sentence is NOT said too
 
 
 def test_inc08_without_oms_data_skips_only_the_reconcile_and_still_concludes():
-    """R-9 / OQ-10 (review P1): omsPayments ABSENT or null ⇒ the reconcile and its count are
-    skipped with ONE degrade reason (resolvable: AMS reconciles OMS by hand) while the
-    conclusion still runs on isPayment (as v1.2.0) and the hand-off says nothing more. An
-    EMPTY omsPayments is OMS data — it is reconciled (every gateway code only on one side)."""
+    """R-9 / OQ-10 (review P1): omsPayments ABSENT or null on every order ⇒ the reconcile
+    steps are skipped with ONE degrade reason naming the orders (resolvable: AMS reconciles
+    OMS by hand) while the conclusion still runs on isPayment. An EMPTY omsPayments is OMS
+    data — it is reconciled (every gateway code only on one side)."""
     from services.runtime.specs.guard import eval_guard_strict
 
     by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
     order = {"orderCode": "ICT-1", "payments": [{"paymentCode": "P1", "isPayment": True}]}
-    verdict = {"verdict": {"total": 1, "by_check": {"paid_row": 1}}}
-    rec = by_id[INC08_RECONCILE]
 
     def ev(expr, vars_):
         return eval_guard_strict(expr, vars_, raise_with=RuntimeError)
 
+    gateway = by_id[INC08_GATEWAY]
     for oms in ({}, {"omsPayments": None}):
-        vars_ = {"order_code": "ICT-1", INC08_ORDER: {**order, **oms}, INC08_SUMMARY: verdict}
-        assert not ev(rec["guard"], vars_), oms
-        assert not ev(rec["degrade_when_skipped"]["unless"], vars_)  # its reason IS said
-        assert rec["degrade_when_skipped"]["reason"].startswith(
+        row = _fold({**order, **oms})
+        assert (row["oms_count"], row["no_oms_text"], row["gw_rows"]) == (0, "ICT-1", [])
+        vars_ = {INC08_FOLD: {"rows_derived": [row]},
+                 "s00b_media_check": {"rows_derived": [{"has_media": True}]},
+                 "s00c_order_codes": {"rows_derived": [{"run_count": 1}]}}
+        assert not ev(gateway["guard"], vars_), oms
+        declared = gateway["degrade_when_skipped"]
+        assert not ev(declared["unless"], vars_)  # its reason IS said
+        (case,) = declared["cases"]
+        assert ev(case["when"], vars_) and case["reason"].startswith(
             "Chưa có dữ liệu ghi nhận OMS từ RSA ICT — chưa đối chiếu")
-        vars_[INC08_RECONCILE] = {"skipped": True}
-        assert not ev(by_id[INC08_STATE]["guard"], vars_)
-        vars_[INC08_STATE] = {"skipped": True}
-        assert not ev(by_id[INC08_MISMATCH]["guard"], vars_)
-        vars_[INC08_MISMATCH] = {"skipped": True}
+        for later in ("s01i_oms_rows", "s01j_oms_columns", INC08_RECONCILE, INC08_STATE,
+                      INC08_MISMATCH, "s01o_order_reconcile"):
+            assert not ev(by_id[later]["guard"], vars_), later
         assert ev(by_id["s03a_detect"]["guard"], vars_)  # the conclusion still runs
     for oms in ([], [{"paymentCode": "P1", "total": 1}]):
-        vars_ = {"order_code": "ICT-1", INC08_SUMMARY: verdict,
-                 INC08_ORDER: {**order, "omsPayments": oms}}
-        assert ev(rec["guard"], vars_), oms
+        row = _fold({**order, "omsPayments": oms})
+        assert row["oms_count"] == 1 and len(row["gw_rows"]) == 1, oms
+
+
+def _rows(table) -> list[dict]:
+    return list(table["records"]) if isinstance(table, dict) else list(table)
 
 
 def _fires(rules: list[dict], fact: dict) -> list[str]:
@@ -434,14 +485,18 @@ def test_inc08_concludes_exactly_once_and_the_oms_mismatch_first():
     import itertools
 
     rules = _steps(INC08)["s03a_detect"]["params"]["rules"]
-    assert [r["id"] for r in rules] == ["oms_gateway_mismatch", *["paid"] * 3,
-                                        *["partly_paid"] * 3, *["not_paid"] * 3]
+    assert [r["id"] for r in rules] == ["order_unresolved", "oms_gateway_mismatch",
+                                        *["paid"] * 3, *["partly_paid"] * 3, *["not_paid"] * 3]
+    # R-15: an order not read has null facts — only order_unresolved fires on it
+    assert _fires(rules, {"resolved": 0, "payments": None, "paid": None, "unpaid": None,
+                          "oms_checked": None, "mismatch": None,
+                          "amount_unknown": None}) == ["order_unresolved"]
     for payments, paid, checked, mismatch, unknown in itertools.product(
             (1, 2, 3), (0, 1, 2, 3), (0, 1, 2), (None, 0, 1, 2), (None, 0, 1, 2)):
         if paid > payments or (checked == 0) != (mismatch is None) \
                 or (checked == 0) != (unknown is None):
             continue
-        fact = {"payments": payments, "paid": paid, "unpaid": payments - paid,
+        fact = {"resolved": 1, "payments": payments, "paid": paid, "unpaid": payments - paid,
                 "oms_checked": checked, "mismatch": mismatch, "amount_unknown": unknown}
         got = _fires(rules, fact)
         want = ("oms_gateway_mismatch" if mismatch else "paid" if paid == payments
@@ -494,21 +549,22 @@ def test_inc08_reconcile_counts_a_code_only_on_the_gateway_side():
     from services.tests._golden_fake_engine import _interpret
 
     by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
-    left = [{"paymentCode": "P1", "total": 100, "isPayment": True},
-            {"paymentCode": "P2", "total": 200, "isPayment": True},
-            {"paymentCode": "P3", "total": 300, "isPayment": True}]
-    right = [{"paymentCode": "P1", "total": 100}, {"paymentCode": "P3", "total": 290}]
+    left = [{"orderCode": "O", "paymentCode": "P1", "total": 100},
+            {"orderCode": "O", "paymentCode": "P2", "total": 200},
+            {"orderCode": "O", "paymentCode": "P3", "total": 300}]
+    right = [{"orderCode": "O", "paymentCode": "P1", "total": 100},
+             {"orderCode": "O", "paymentCode": "P3", "total": 290}]
     rec = _interpret(by_id[INC08_RECONCILE]["config"]["skill_spec"],
                      {"left": left, "right": right}, "run_t", INC08_RECONCILE)["reconciled"]
     assert {r["paymentCode"]: r["_match"] for r in rec} == {
         "P1": "match", "P2": "missing_right", "P3": "mismatch"}
     state = _interpret(by_id[INC08_STATE]["config"]["skill_spec"], {"rows": rec}, "run_t",
                        INC08_STATE)["rows_derived"]
-    verdict = _interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"], {"facts": state},
-                         "run_t", INC08_MISMATCH)["verdict"]
-    assert verdict["by_check"] == {"checked_row": 3, "oms_mismatch_row": 2,
-                                   "amount_mismatch_row": 1, "amount_unknown_row": 0,
-                                   "oms_only_row": 0, "gateway_only_row": 1}
+    (summary,) = _rows(_interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"],
+                                  {"rows": state}, "run_t", INC08_MISMATCH)["summary"])
+    assert summary == {"orderCode": "O", "n_checked_row": 3, "n_oms_mismatch_row": 2,
+                       "n_amount_mismatch_row": 1, "n_amount_unknown_row": 0,
+                       "n_oms_only_row": 0, "n_gateway_only_row": 1}
 
 
 @pytest.mark.parametrize(("left", "right", "state", "unknown", "real"), [
@@ -526,17 +582,18 @@ def test_inc08_a_missing_amount_is_not_a_mismatch(left, right, state, unknown, r
 
     by_id = {s["id"]: s for s in compiled_definition(_pack(), INC08)["steps"]}
     rec = _interpret(by_id[INC08_RECONCILE]["config"]["skill_spec"],
-                     {"left": [{"paymentCode": "P", "total": left}],
-                      "right": [{"paymentCode": "P", "total": right}]}, "run_t",
+                     {"left": [{"orderCode": "O", "paymentCode": "P", "total": left}],
+                      "right": [{"orderCode": "O", "paymentCode": "P", "total": right}]},
+                     "run_t",
                      INC08_RECONCILE)["reconciled"]
     assert rec[0]["_match"] == ("match" if state == "match" else "mismatch")
     rows = _interpret(by_id[INC08_STATE]["config"]["skill_spec"], {"rows": rec}, "run_t",
                       INC08_STATE)["rows_derived"]
     assert rows["records"][0]["_match"] == state
-    got = _interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"], {"facts": rows}, "run_t",
-                     INC08_MISMATCH)["verdict"]["by_check"]
-    assert (got["amount_unknown_row"], got["oms_mismatch_row"], got["amount_mismatch_row"]) == \
-        (unknown, real, real)
+    (got,) = _rows(_interpret(by_id[INC08_MISMATCH]["config"]["skill_spec"], {"rows": rows},
+                              "run_t", INC08_MISMATCH)["summary"])
+    assert (got["n_amount_unknown_row"], got["n_oms_mismatch_row"],
+            got["n_amount_mismatch_row"]) == (unknown, real, real)
 
 
 def test_inc08_declares_its_result_tables():
@@ -551,27 +608,29 @@ def test_inc08_declares_its_result_tables():
     assert list(entries) == ["s03a_detect", INC08_TOTALS, INC08_TABLE, INC08_STATE]
     # F-4 / AD-26: each table declares its display order — conclusion + reason first, the
     # payment table + totals in their authored (template) order, the reconcile key first.
-    assert entries["s03a_detect"][:2] == ["check_id", "reason"]
+    assert entries["s03a_detect"][:3] == ["orderCode", "check_id", "reason"]
     steps = {s["id"]: s for s in definition["steps"]}
-    facts = set(steps["s03a_detect"]["inputs"]["facts"][0])
-    assert facts <= set(entries["s03a_detect"])
+    facts = {c["column"] for r in steps["s03a_detect"]["params"]["rules"] for c in r["conditions"]}
+    assert facts - {"resolved"} <= set(entries["s03a_detect"])
     assert entries[INC08_TABLE] == [c["as"] for c in steps[INC08_TABLE]["params"]["columns"]]
-    assert entries[INC08_TOTALS] == [a["as"] for a in
-                                     steps[INC08_TOTALS]["params"]["aggregations"]]
-    assert entries[INC08_STATE] == ["paymentCode", "total_left", "total_right", "_match"]
+    assert entries[INC08_TOTALS] == ["orderCode"] + [
+        a["as"] for a in steps[INC08_TOTALS]["params"]["aggregations"]
+        if a["as"] not in ("Số mã chưa thu", "Số mã còn phải thu")]  # the conclusion shows those
+    assert entries[INC08_STATE] == ["orderCode", "paymentCode", "total_left", "total_right",
+                                    "_match"]
     # #1818 R-5 / OQ-1: the conclusion's chat headline + 8 key fields (in order) and the
     # labels a reader sees — every labelled column/value is one this table really has.
     meta = {e.step_id: e for e in declared_result_entries(definition)}
     head = meta["s03a_detect"]
     assert head.headline == "reason"
-    assert head.key_columns == ["order_status", "total_bill", "payments", "paid", "unpaid",
+    assert head.key_columns == ["orderCode", "order_status", "total_bill", "payments", "paid",
                                 "paid_display", "owing_display", "mismatch"]
     assert set(head.labels) == set(entries["s03a_detect"])
     assert head.labels["mismatch"] == "Lệch OMS"
     assert head.labels["amount_unknown"] == "Chưa có số tiền để đối chiếu"  # R-11
     assert head.value_labels == {"check_id": {
         "paid": "Đã thu đủ", "partly_paid": "Thu một phần", "not_paid": "Chưa thu",
-        "oms_gateway_mismatch": "OMS lệch cổng thanh toán"}}
+        "oms_gateway_mismatch": "OMS lệch cổng thanh toán", "order_unresolved": "Chưa tra được"}}
     rec = meta[INC08_STATE]
     assert set(rec.labels) == set(entries[INC08_STATE])
     assert rec.value_labels["_match"] == {
@@ -581,7 +640,7 @@ def test_inc08_declares_its_result_tables():
     assert rec.headline is None and rec.key_columns is None
     assert meta[INC08_TABLE].labels is None
     assert meta[INC08_TOTALS].labels == {
-        "Tổng đã thu": "Tổng đã thu (cộng các mã có số)",
+        "orderCode": "Mã đơn", "Tổng đã thu": "Tổng đã thu (cộng các mã có số)",
         "Tổng còn thiếu": "Tổng còn thiếu (cộng các mã có số)"}
     check_result_steps(definition)
     with pytest.raises(ValueError, match="does not have"):

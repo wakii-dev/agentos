@@ -15,7 +15,7 @@ from typing import Any
 import simpleeval
 
 from .expr_language import CallShape, VocabEntry
-from .expr_text import _cell_text, _expr_errors, _pick_stable
+from .expr_text import _cell_text, _expr_errors, _pick_stable, _regex_findall
 
 
 def limit_message(exc: Exception) -> str:
@@ -179,15 +179,24 @@ def _collapse_runs(rows: Any, columns: Any, time_column: Any, id_column: Any,
 
 ROW_FUNCTIONS = {"sort_rows": _sort_rows, "dedupe_rows": _dedupe_rows,
                  "coverage_by": _coverage_by, "collapse_runs": _collapse_runs,
-                 "pick_stable": _pick_stable}  # #1845: list pick, lives here for engine size
+                 "pick_stable": _pick_stable,  # #1845: list pick, lives here for engine size
+                 "regex_findall": _regex_findall}  # AD-54 list of matches, same reason
 ROW_CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "sort_rows": (CallShape(2, 2),),
     "dedupe_rows": (CallShape(2, 5, allowed_keywords=("time_column", "seconds", "prefer_column")),),
     "coverage_by": (CallShape(3, 3),),
     "collapse_runs": (CallShape(4, 5),),
     "pick_stable": (CallShape(2, 2),),
+    "regex_findall": (CallShape(2, 2),),
 }
 ROW_VOCAB = {
+    "regex_findall": VocabEntry(
+        "regex_findall(text, pattern)", "text", "empty-on-missing",
+        "Mọi đoạn khớp biểu thức chính quy (khác nhau, theo thứ tự xuất hiện); ô rỗng → []; "
+        "mẫu sai, chữ quá dài hoặc quá 100 đoạn khớp ⇒ lỗi.",
+        "Every distinct regex match, in order; blank → []; a bad pattern, text too long or "
+        "over 100 matches ⇒ error.",
+        "regex_findall(col['Mô tả'], '[0-9]{20,25}')", ROW_CALL_SHAPES["regex_findall"]),
     "pick_stable": VocabEntry(
         "pick_stable(items, seed)", "text", "null-on-missing",
         "Chọn ổn định 1 phần tử theo băm sha256 của seed (không ngẫu nhiên); danh sách rỗng → null.",
