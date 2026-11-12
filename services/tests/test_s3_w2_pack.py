@@ -8,6 +8,8 @@ Pinned (red when the property is broken):
   * no comment carries the customer's phone; PL comes from the template (INC-07.1) or the
     AMS run input ``pl`` — never invented — and an absent PL skips the hand-back loudly;
   * INC-10.1 / INC-15.x stay ``tested`` (Promotion lookup by SĐT has no definition yet);
+  * INC-15.1 (spec ams-inc-15-1-aegis) reads four Long Châu aegis servers with the runner's
+    token, concludes once and hands EVERY conclusion to WF-W1-02 with the run's images;
   * INC-08.1 (spec ams-inc-08-1-aegis) is FPTShop only and reads ONE aegis server,
     ict-order-read, with the requester's token; payments[] is folded by rule_check_summary,
     laid out as the payment table + one-row totals, reconciled OMS <-> gateway and concluded
@@ -19,6 +21,7 @@ Pinned (red when the property is broken):
 """
 from __future__ import annotations
 
+import itertools
 import json
 import sys
 
@@ -28,7 +31,7 @@ from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
     realm_roles, seed_cli, set_header_names, workflow_row,
 )
-from services.tests._dwf_finish_support import without_notice_gates
+from services.tests._dwf_finish_support import omitted_steps, without_notice_gates
 
 PACK_ID = "ams-w2-order-payment-investigation"
 PACK_FILE = f"{PACK_ID}.json"
@@ -44,7 +47,7 @@ COMMENT = ("jira-confluence", "jira_add_comment")
 LIBRARIES = ("library-rsa", "library-ict-sales", "library-promotion", "library-ptt-notify",
              "library-outbound-fsell",
              "library-jira-confluence", "library-rules", "library-table", "library-reconcile",
-             "library-workflow", "library-report")
+             "library-workflow", "library-report", "library-lc")
 
 #: spec ams-inc-08-1-aegis: the aegis server INC-08.1 reads with the REQUESTER's token
 INC08 = "wf_ams_inc_08_1"
@@ -76,7 +79,12 @@ INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
-USER_TOKEN_ONLY = {INC08, SR021}
+USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_15_1"}
+#: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
+INC15 = "wf_ams_inc_15_1"
+INC15_SERVERS = {"lc-rsa-order-read": "getOrderHistory", "lc-voucher-read": "getVoucherBySeriesCode",
+                 "lc-rsa-order-customer-read": "getOrderCustomer",
+                 "lc-loyalty-point-read": "getPointTransactionsByPhone"}
 
 sys.path.insert(0, str(ROOT / "scripts"))
 
@@ -158,7 +166,8 @@ def test_only_author_data_differs_from_the_generator_draft():
         for key in ("name", "source_ref", "triggers", "description"):
             assert wf[key] == src[key], (wf["id"], key)
         got = without_notice_gates(wf["definition"]["steps"])
-        gen = src["definition"]["steps"]
+        dropped = omitted_steps(PACK_ID).get(wf["id"], set())  # the author's `omit: true`
+        gen = [s for s in src["definition"]["steps"] if s["id"] not in dropped]
         assert [s["id"] for s in got] == [s["id"] for s in gen]
         for a, b in zip(got, gen, strict=True):
             assert {k: v for k, v in a.items() if k not in AUTHOR_KEYS} == \
@@ -184,7 +193,8 @@ def test_status_published_except_the_promotion_phone_lookup_gap():
     assert {w["id"] for w in pack["workflows"] if w["status"] == "tested"} == TESTED
     assert {w["status"] for w in pack["workflows"]} == {"published"}
     # S3i-gen: the phone lookups use the reviewed by-phone definition (binding `definitions`)
-    for wid in ("wf_ams_inc_10_1", "wf_ams_inc_15_1", "wf_ams_inc_15_2"):
+    # INC-15.1 (spec ams-inc-15-1-aegis) tracks the voucher by the ORDER's serial instead
+    for wid in ("wf_ams_inc_10_1", "wf_ams_inc_15_2"):
         refs = [s["skill_ref"]["skill_id"] for s in _wf(pack, wid)["definition"]["steps"]
                 if "voucher" in s["id"]]
         assert refs and set(refs) == {"mcp_promotion_find_vouchers_by_phone"}, wid
@@ -240,6 +250,13 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
         if wf["id"] == "wf_ams_inc_07_1":  # PL1 / PL2.2 from the template (ams_w2_conclusions)
             assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
             assert hand["guard"] == "s03b_conclusion.rows_mapped.0._join_status == 'both'"
+        elif wf["id"] == INC15:  # R-8 / OQ-3: every conclusion hands over; PL only from the table
+            text = "${s04c_ticket_text.rows_derived.0.handoff_pl?}"
+            assert pl == text and hand["guard"] == "s04b_conclusion.rows_mapped.0.check_id"
+            assert hand["params"]["handoff_inputs"]["assignee"] == \
+                "${s04c_ticket_text.rows_derived.0.handoff_assignee?}"
+            assert not hand.get("degrade_when_skipped")  # it runs on every conclusion
+            continue
         elif wf["id"] == INC08:  # draft 5 (R-10): the table's PL by conclusion, AMS may override
             # v1.7.0 (AD-56): the worst order's row; a matched row carries its conclusion
             assert pl == f"${{pl || {INC08_TOP}.rows_sorted.0.pl}}"
@@ -251,14 +268,17 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.2.0"  # T-28 (AD-56): + priority, the worst order decides
+    # T-28 (AD-56): + priority; 1.3.0 (spec ams-inc-15-1-aegis R-8): + assignee
+    assert table["version"] == "1.3.0"
     assert {r["conclusion"]: r["priority"] for r in table["rows"]
             if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] != "INC-08.1")
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
-        ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment")}
+        ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", "")}
+    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"]
+            if r["assignee"]} == {("INC-15.1", "TADS", "not_refunded", "CuongVD14")}
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment",
         "not_paid": "payment"}
@@ -649,6 +669,57 @@ def test_inc08_declares_its_result_tables():
     with pytest.raises(ValueError, match="does not have"):
         check_result_steps({**definition, "steps": [s for s in definition["steps"]
                                                    if s["id"] != INC08_STATE]})
+
+
+# ── INC-15.1 on aegis (spec ams-inc-15-1-aegis R-1…R-8, #2032) ─────────────────
+
+
+def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
+    """R-1…R-4/R-6: Long Châu only; one tool per aegis server at the in-cluster mock, the
+    runner's token; the mock servers of the template era are no longer called by INC-15.1."""
+    from services.runtime.workforce_seed import pack_v2
+
+    pack, wf = _pack(), _wf(_pack(), INC15)
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.2.0"
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    for key, tool in INC15_SERVERS.items():
+        s = servers[key]
+        assert (s["transport"], s["token_strategy"], s["delegation_level"]) == \
+            ("aegis", "user", "L0"), key
+        assert s["allow_tools"] == [tool], key
+        assert s["base_url"] == f"http://mcp-mock-{key}.agentos.svc.cluster.local:8000/mcp/{key}"
+    calls = {(s["inputs"]["server"], s["inputs"]["tool"])
+             for s in compiled_definition(pack, INC15)["steps"] if s.get("activity") == "mcp_call"}
+    assert calls == {*INC15_SERVERS.items(), ("jira-requester-read", "jira_get_issue")}
+    steps = _steps(INC15)
+    assert list(steps) == [
+        "s00_jira_get_issue", "s01a_get_order_history", "s01b_order_facts",
+        "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
+        "s03a_get_order_customer", "s03b_get_point_transactions_by_phone", "s03c_points_ledger",
+        "s03d_points_marks", "s03e_points_rows", "s03f_points_evidence", "s04a_detect",
+        "s04b_conclusion", "s04c_ticket_text", "s04d_handoff"]  # s04e (→ W1-04) omitted, OQ-3
+    assert steps["s02a_get_voucher_by_series_code"]["for_each"]["on_item_error"] == "continue"
+    assert steps["s03a_get_order_customer"]["guard"].endswith("and not customer_phone")
+    assert steps["s03b_get_point_transactions_by_phone"]["params"]["max_result_count"] == 1000
+    required = {i["name"] for i in wf["definition"]["inputs"] if i.get("required")}
+    assert {"issue_key", "order_code"} <= required and "customer_phone" not in required
+    assert "omit" not in json.dumps(wf) and "wf_ams_w1_04" not in json.dumps(wf)
+
+
+def test_inc15_concludes_exactly_once_on_every_reachable_fact_row():
+    rules = _steps(INC15)["s04a_detect"]["params"]["rules"]
+    seen = set()
+    for found, cancelled, voucher, read, refunded, short in itertools.product((0, 1), repeat=6):
+        if (read and not (found and cancelled and voucher)) or (not read and (refunded or short)):
+            continue  # the ledger is read only for a cancelled order with a voucher line
+        fact = {"order_found": found, "cancelled": cancelled, "voucher_line": voucher,
+                "points_read": read, "refunded": refunded, "history_short": short}
+        if not found:
+            fact.update(cancelled=0, voucher_line=0)
+        fired = _fires(rules, fact)
+        assert len(fired) == 1, (fact, fired)
+        seen.update(fired)
+    assert seen == {r["id"] for r in rules}
 
 
 # ── PG: install → publish refused → bind → published ─────────────────────────

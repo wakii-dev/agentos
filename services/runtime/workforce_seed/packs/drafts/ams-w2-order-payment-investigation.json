@@ -111,6 +111,42 @@
     },
     {
       "allow_tools": [
+        "getPointTransactionsByPhone"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Long Châu — lịch sử điểm của khách",
+      "server_key": "lc-loyalty-point-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getOrderCustomer"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Long Châu — khách của đơn hàng",
+      "server_key": "lc-rsa-order-customer-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getOrderHistory"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Long Châu — xem đơn hàng RSA",
+      "server_key": "lc-rsa-order-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getVoucherBySeriesCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Long Châu — tra voucher theo serial",
+      "server_key": "lc-voucher-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "list_points_history"
       ],
       "delegation_level": "L0",
@@ -2174,53 +2210,201 @@
         "steps": [
           {
             "depends_on": [],
-            "id": "s01_get_order",
+            "id": "s00_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00_jira_get_issue"
+            ],
+            "id": "s01a_get_order_history",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
+              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#1",
-            "title": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#1.1",
+            "title": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ (1.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01_get_order"
+              "s01a_get_order_history"
             ],
-            "id": "s02_get_voucher_status",
+            "id": "s01b_order_facts",
             "params": {
-              "phone": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_promotion_find_vouchers_by_phone",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#2",
-            "title": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#1.2",
+            "title": "Dữ kiện của đơn: đã huỷ chưa, có dòng thanh toán voucher không, thời điểm huỷ, các serial voucher",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02_get_voucher_status"
+              "s01b_order_facts"
             ],
-            "id": "s03_list_points_history",
+            "id": "s02a_get_voucher_by_series_code",
+            "params": {
+              "series_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_voucher_read_get_voucher_by_series_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#2.1",
+            "title": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell (2.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02a_get_voucher_by_series_code"
+            ],
+            "id": "s02b_voucher_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#2.2",
+            "title": "Bảng voucher của đơn: mã voucher, tên, serial, trạng thái, thời gian sử dụng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02b_voucher_rows"
+            ],
+            "id": "s02c_voucher_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#2.3",
+            "title": "Tạo ảnh bằng chứng voucher từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_voucher_evidence"
+            ],
+            "id": "s03a_get_order_customer",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_outbound_fsell_list_points_history",
+              "skill_id": "mcp_lc_rsa_order_customer_read_get_order_customer",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3",
-            "title": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.1",
+            "title": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ (3.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03_list_points_history"
+              "s03a_get_order_customer"
+            ],
+            "id": "s03b_get_point_transactions_by_phone",
+            "params": {
+              "customer_phone": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_loyalty_point_read_get_point_transactions_by_phone",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.2",
+            "title": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ (3.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_get_point_transactions_by_phone"
+            ],
+            "id": "s03c_points_ledger",
+            "params": {
+              "column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.3",
+            "title": "Trải lịch sử điểm đã đọc thành bảng (mỗi giao dịch một dòng, kèm giờ tạo và giờ huỷ của đơn)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_points_ledger"
+            ],
+            "id": "s03d_points_marks",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.4",
+            "title": "Đánh dấu từng giao dịch: của đơn, hoàn điểm voucher, mới hơn giờ tạo đơn, gần thời điểm huỷ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_points_marks"
+            ],
+            "id": "s03e_points_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.5",
+            "title": "Lịch sử điểm của khách: các dòng của đơn, đã hoàn điểm chưa, đã đọc đủ lịch sử chưa",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03e_points_rows"
+            ],
+            "id": "s03f_points_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.6",
+            "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03f_points_evidence"
             ],
             "id": "s04a_detect",
             "params": {
@@ -2238,7 +2422,41 @@
             "depends_on": [
               "s04a_detect"
             ],
-            "id": "s04b_handoff",
+            "id": "s04b_conclusion",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.2",
+            "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_conclusion"
+            ],
+            "id": "s04c_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.3",
+            "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_ticket_text"
+            ],
+            "id": "s04d_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -2250,15 +2468,15 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.2)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.4",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.4)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04b_handoff"
+              "s04d_handoff"
             ],
-            "id": "s04c_handoff",
+            "id": "s04e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -2270,8 +2488,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.3)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
             "type": "ai_generated"
           }
         ],

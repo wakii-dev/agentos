@@ -1,0 +1,709 @@
+{
+  "server_key": "lc-loyalty-point-read",
+  "display_name": "Long Châu — lịch sử điểm của khách (aegis lc-loyalty-point-read)",
+  "_comment": [
+    "aegis lc-loyalty-point-read (spec ams-inc-15-1-aegis R-6 / T-5): ONE tool, getPointTransactionsByPhone(customerPhone, skipCount?, maxResultCount?), upstream lc-be-helpdesk-service GET /api/v1/loyalty-core/customers/points-transactions (the Helpdesk point history). Paged: maxResultCount default 10, max 1000; no filter by order code. The answer has no phone or name. Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml, 2026-11-12), keys in the select's order; GJSON multipath OMITS a missing field ⇒ every field optional and nullable. Types follow the Catalyst openapi snapshot where it types a field; a field it does not type carries a union (unverified until the first real answer on CI, spec ams-inc-15-1-aegis T-8). verified_against stays null until then.",
+    "Refund rule (spec OQ-2, real data): refunded ⇔ an item with transactionCode == the order code, transactionType 1, transactionSubType 6, transactionPoint > 0 ('Hoàn điểm voucher hủy đơn chưa hoàn tất', LoyaltyApp). 'Hoàn điểm voucher đổi quà' is also type 1 sub 6 but carries another code (AAA-…).",
+    "SYNTHETIC (phones masked, no real number). Keyed on customerPhone: 090****151 holds the refund line of order 99001…1501; 090****152 holds a gift refund (sub 6, code AAA-MOCK-0001) and a voucher use but NO line of …1502; 090****153 the earn line of the completed …1503; 090****154 no line of …1504; 090****155 totalCount 1200 > the rows returned, none of …1505 (history not read to the end). The mock ignores skipCount / maxResultCount. Any other phone answers the default (the refund line of …1500, every key present).",
+    "Stage 2 (golden of wf_ams_inc_15_1): 090****156 = totalCount 1300 > 2 rows read, BOTH newer than order …1506 (created 2026-11-01T02:05Z) and none of it ⇒ 'chưa đọc đủ lịch sử điểm' (090****155 also has more rows left, but its oldest row read is older than order …1505 ⇒ the ledger covers the order: 'chưa hoàn')."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-loyalty-point-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getPointTransactionsByPhone",
+      "description": "Liệt kê giao dịch điểm thưởng của một khách Long Châu theo số điện thoại, gần như mới nhất trước, có phân trang (skipCount, maxResultCount mặc định 10, tối đa 1000): totalCount và items (transactionCode = mã đơn với giao dịch theo đơn, description, fromSystem, transactionType / transactionCodeType / transactionSubType, transactionDate, transactionAmount, transactionPoint, actualPoint, actualExpiredDate, shopCode, details). Không lọc theo mã đơn. Trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "customerPhone"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "customerPhone": {
+            "type": "string",
+            "description": "Số điện thoại của khách: 10 chữ số bắt đầu bằng 0"
+          },
+          "skipCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Số dòng bỏ qua (phân trang), mặc định 0"
+          },
+          "maxResultCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Số dòng lấy, mặc định 10, tối đa 1000"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "totalCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số giao dịch của khách (mọi trang)"
+          },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Giao dịch của trang đọc được, gần như mới nhất trước",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "transactionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch: mã đơn 23 chữ số với giao dịch theo đơn"
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mô tả (ví dụ 'Hoàn điểm voucher hủy đơn chưa hoàn tất')"
+                },
+                "fromSystem": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Hệ thống ghi (LoyaltyApp, Voucher-Core, RSA)"
+                },
+                "transactionType": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Loại giao dịch (1 cộng, 2 trừ)"
+                },
+                "transactionCodeType": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Loại mã giao dịch"
+                },
+                "transactionSubType": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Loại con (6 = hoàn điểm voucher)"
+                },
+                "transactionDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Ngày giao dịch"
+                },
+                "transactionAmount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền"
+                },
+                "transactionPoint": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số điểm"
+                },
+                "actualPoint": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Điểm thực"
+                },
+                "actualExpiredDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Hạn điểm"
+                },
+                "shopCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhà thuốc (có thể vắng)"
+                },
+                "details": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "description": "Các dòng hàng",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Mã hàng"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Tên hàng"
+                      },
+                      "unitName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Đơn vị"
+                      },
+                      "quantity": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Số lượng"
+                      },
+                      "price": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Đơn giá"
+                      },
+                      "finalPrice": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Thành tiền"
+                      },
+                      "point": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Điểm"
+                      },
+                      "voucherAmount": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Tiền voucher"
+                      },
+                      "voucherPoint": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "description": "Điểm voucher"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalCount": 3,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001500",
+              "description": "Hoàn điểm voucher hủy đơn chưa hoàn tất",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 6,
+              "transactionDate": "2026-11-01T03:31:00Z",
+              "transactionAmount": 50000,
+              "transactionPoint": 50,
+              "actualPoint": 50,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 50000,
+                  "finalPrice": 50000,
+                  "point": 50,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "VC-MOCK-USE-1500",
+              "description": "Sử dụng voucher",
+              "fromSystem": "Voucher-Core",
+              "transactionType": 2,
+              "transactionCodeType": 2,
+              "transactionSubType": 1,
+              "transactionDate": "2026-11-01T02:10:00Z",
+              "transactionAmount": 50000,
+              "transactionPoint": -50,
+              "actualPoint": -50,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 50000,
+                  "finalPrice": 50000,
+                  "point": -50,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001490",
+              "description": "Tích điểm đơn hàng-99001000000000000001490",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "customerPhone",
+      "fixture_overrides": {
+        "090****151": {
+          "totalCount": 3,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001501",
+              "description": "Hoàn điểm voucher hủy đơn chưa hoàn tất",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 6,
+              "transactionDate": "2026-11-01T03:31:00Z",
+              "transactionAmount": 50000,
+              "transactionPoint": 50,
+              "actualPoint": 50,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 50000,
+                  "finalPrice": 50000,
+                  "point": 50,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "VC-MOCK-USE-1501",
+              "description": "Sử dụng voucher",
+              "fromSystem": "Voucher-Core",
+              "transactionType": 2,
+              "transactionCodeType": 2,
+              "transactionSubType": 1,
+              "transactionDate": "2026-11-01T02:10:00Z",
+              "transactionAmount": 50000,
+              "transactionPoint": -50,
+              "actualPoint": -50,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 50000,
+                  "finalPrice": 50000,
+                  "point": -50,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001490",
+              "description": "Tích điểm đơn hàng-99001000000000000001490",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****152": {
+          "totalCount": 3,
+          "items": [
+            {
+              "transactionCode": "AAA-MOCK-0001",
+              "description": "Hoàn điểm voucher đổi quà",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 2,
+              "transactionSubType": 6,
+              "transactionDate": "2026-10-30T03:00:00Z",
+              "transactionAmount": 0,
+              "transactionPoint": 20,
+              "actualPoint": 20,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 0,
+                  "finalPrice": 0,
+                  "point": 20,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "VC-MOCK-USE-1502",
+              "description": "Sử dụng voucher",
+              "fromSystem": "Voucher-Core",
+              "transactionType": 2,
+              "transactionCodeType": 2,
+              "transactionSubType": 1,
+              "transactionDate": "2026-11-01T02:10:00Z",
+              "transactionAmount": 50000,
+              "transactionPoint": -50,
+              "actualPoint": -50,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 50000,
+                  "finalPrice": 50000,
+                  "point": -50,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001490",
+              "description": "Tích điểm đơn hàng-99001000000000000001490",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****153": {
+          "totalCount": 1,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001503",
+              "description": "Tích điểm đơn hàng-99001000000000000001503",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-11-01T04:00:00Z",
+              "transactionAmount": 120000,
+              "transactionPoint": 120,
+              "actualPoint": 120,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 120000,
+                  "finalPrice": 120000,
+                  "point": 120,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****154": {
+          "totalCount": 2,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001480",
+              "description": "Trừ điểm đơn hàng trả hàng",
+              "fromSystem": "RSA",
+              "transactionType": 2,
+              "transactionCodeType": 1,
+              "transactionSubType": 4,
+              "transactionDate": "2026-10-28T03:00:00Z",
+              "transactionAmount": 80000,
+              "transactionPoint": -80,
+              "actualPoint": -80,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 80000,
+                  "finalPrice": 80000,
+                  "point": -80,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001490",
+              "description": "Tích điểm đơn hàng-99001000000000000001490",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****155": {
+          "totalCount": 1200,
+          "items": [
+            {
+              "transactionCode": "VC-MOCK-USE-1555",
+              "description": "Sử dụng voucher",
+              "fromSystem": "Voucher-Core",
+              "transactionType": 2,
+              "transactionCodeType": 2,
+              "transactionSubType": 1,
+              "transactionDate": "2026-11-01T02:10:00Z",
+              "transactionAmount": 50000,
+              "transactionPoint": -50,
+              "actualPoint": -50,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 50000,
+                  "finalPrice": 50000,
+                  "point": -50,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001490",
+              "description": "Tích điểm đơn hàng-99001000000000000001490",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****156": {
+          "totalCount": 1300,
+          "items": [
+            {
+              "transactionCode": "VC-MOCK-USE-1566",
+              "description": "Sử dụng voucher",
+              "fromSystem": "Voucher-Core",
+              "transactionType": 2,
+              "transactionCodeType": 2,
+              "transactionSubType": 1,
+              "transactionDate": "2026-11-08T03:00:00Z",
+              "transactionAmount": 50000,
+              "transactionPoint": -50,
+              "actualPoint": -50,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 50000,
+                  "finalPrice": 50000,
+                  "point": -50,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001496",
+              "description": "Tích điểm đơn hàng-99001000000000000001496",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-11-05T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
