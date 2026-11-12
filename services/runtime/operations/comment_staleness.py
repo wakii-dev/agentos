@@ -33,7 +33,7 @@ skill version is immutable, so each behaviour is its own version (GitLab #1995):
 
 Awaiting requester (spec ams-inc-03-1-aegis R-5, param ``skip_awaiting_requester``, default
 ``False`` ⇒ every earlier version behaves byte-for-byte as published; the new behaviour is its
-own library version, ``comment_staleness@1.4.0``): a ticket is DROPPED when the newest "ask for
+own library version, ``comment_staleness@1.4.1``): a ticket is DROPPED when the newest "ask for
 information" comment has had no activity from the requester (the ticket's ``reporter``) since.
 Decisions (all deterministic, no model, no wall-clock):
 
