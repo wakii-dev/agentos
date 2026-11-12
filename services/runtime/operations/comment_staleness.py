@@ -326,12 +326,12 @@ def _resolve_summary_matcher(params: dict):
 
 def _stale_hours(params: dict) -> float:
     """``stale_hours`` (default 24), or ``test_stale_hours`` in a test environment
-    (``config_tunables.is_test_ticket_env`` — the same signal as the summary filter, spec
+    (``config_tunables.use_test_cadence`` — the same signal as the summary filter, spec
     ams-w1-03-monitor-pat-auto R-9). Prod/dev never see the test threshold."""
-    from services.api.config_tunables import is_test_ticket_env
+    from services.api.config_tunables import use_test_cadence
 
     test = params.get("test_stale_hours")
-    if test is not None and is_test_ticket_env():
+    if test is not None and use_test_cadence():
         return float(test)
     return float(params.get("stale_hours", 24))
 

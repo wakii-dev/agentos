@@ -58,6 +58,9 @@ env:
   AGENTOS_LOG_CENTER_INDEX: "logs-ci-agentos-worker-{yyyy.MM.dd}"
   # It polls the REAL Jira, so only test tickets are picked up — same filter FCI carried.
   AGENTOS_TICKET_POLL_SUMMARY_PREFIXES: "AI TEST,TEST AI"
+  # Remind cadence for those test tickets (#2028): prod = the declared cron/stale_hours (24h,
+  # default); fast = test_cron/test_stale_hours (5 min) while testing. --helm + worker restart.
+  AGENTOS_TICKET_TEST_CADENCE: "prod"
   # Parity with the FCI CI env.ci (audit 2026-11-12, #1999): limits/tunables FCI ran with.
   AGENTOS_DOC_LIMIT_DOCX_BYTES: "26214400"
   AGENTOS_DOC_LIMIT_HTML_BYTES: "26214400"
