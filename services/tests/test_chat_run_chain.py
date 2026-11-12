@@ -575,3 +575,11 @@ def test_request_rows_hide_platform_stamps_and_handed_over_inputs():
         "_spawn_key": "sha256:abc", "_handoff": {"step_id": "s"}, "_on_behalf_of": "someone"})
     assert rows == [("Mã ticket", "FADS-1")]
 
+
+def test_request_rows_show_a_list_input_as_a_person_reads_it():
+    """#2021: UAT INC-08.1 showed "Các mã đơn hàng: ['A', 'B']" (``str`` of the list)."""
+    definition = {"inputs": [{"name": "order_codes", "label": "Các mã đơn hàng"},
+                             {"name": "note", "label": "Ghi chú"}]}
+    rows = chat_run_followup.request_rows(definition, {
+        "order_codes": ["26111000001", "26111000002"], "note": [None, ""]})
+    assert rows == [("Các mã đơn hàng", "26111000001, 26111000002")]
