@@ -75,6 +75,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-12</td><td><b>v4 — cột AB (Phương án) mặc định TS</b> (HR qua B, issue #2003; B duyệt cùng lượt yêu cầu). Mọi dòng 12b có AB = <code>TS</code> (thai sản), thay cho GH/GL theo tỷ lệ đóng; 12a giữ GH/GL. AE (tỷ lệ) vẫn theo mã Inside; tỷ lệ lạ vẫn để AE trống + lý do "Tỷ lệ đóng chưa xác định được" (check <code>ty_le_ngoai_danh_muc</code> của 12b đọc cột <code>ty_le</code> thay vì <code>phuong_an</code>). Workflow 1.2.0 → 1.3.0. Thêm R-10, T-9; đóng lại OQ-1.</td></tr>
       <tr><td>2026-11-10</td><td><b>v3 — cột AA (HLDenThang) theo mốc ngày 15 của Z</b> (HR qua B, issue #1981, cùng luật với 12a R-24). Ngày của Z (= <code>maternityLeaveDate</code>) từ 1 đến 14 ⇒ AA = tháng của Z; từ 15 đến cuối tháng ⇒ AA = tháng sau. Thay câu "nghỉ 31/12 ⇒ AA = 12/2026 (không sang năm sau)" của R-2: B chốt 2026-11-10 là sang 01 năm sau. Z, AD, AG không đổi. Thêm R-9, T-8; sửa R-2 và dòng AA ở bảng "Khác với HR-12a". Workflow 12b 1.1.0 → 1.2.0. <span class="gate">CHỜ <code>approve spec hr-12b-bhxh-decrease-maternity</code> (v3)</span></td></tr>
       <tr><td>2026-11-02</td><td><b>B duyệt</b> (<code>approve spec hr-12b-bhxh-decrease-maternity</code>), OQ-1 và OQ-2 theo mặc định. B thêm cùng lượt: ô Từ ngày / Đến ngày của form chạy dùng ô chọn ngày (R-8, T-7), áp cho cả HR-12a và HR-12b. Issue #1753.</td></tr>
       <tr><td>2026-11-02</td><td>Bản nháp đầu. B: "Giảm BHXH như 12a nhưng có 2 điểm khác: ngày nghỉ thai sản không +1 như lastDay; cột AG = 2". Nguồn: tool aegis mới <code>lc-inside-hr.getMaternityLeaveEmployees</code>. <span class="gate">CHỜ <code>approve spec hr-12b-bhxh-decrease-maternity</code></span></td></tr>
@@ -123,6 +124,8 @@
           <td>Test pack: cả 2 workflow có <code>type: date</code>; giá trị gửi đi vẫn là <code>YYYY-MM-DD</code> nên bước s01 và golden không đổi. Trên CI: form chạy hiện ô lịch.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-9</td><td><b>AA (HLDenThang) theo mốc ngày 15 của Z (v3, HR 2026-11-10).</b> Cùng luật với 12a R-24: ngày của Z 1–14 ⇒ AA = tháng/năm của Z; 15 đến cuối tháng ⇒ tháng sau, tháng 12 sang 01 năm sau. <code>maternityLeaveDate</code> trống hoặc không đọc được ⇒ AA trống (lý do <code>ngay_nghi_khong_doc_duoc</code> giữ nguyên).</td>
           <td>Golden ca biên: nghỉ 14/10 ⇒ AA 10/2026; nghỉ 15/10 ⇒ AA 11/2026; nghỉ 31/10 ⇒ AA 11/2026; nghỉ 31/12 ⇒ AA 01/2027; ngày trống ⇒ AA trống, dòng vẫn có. Test so bước chung với 12a vẫn xanh (s05 khác 12a đúng ở cột ngày nguồn).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>AB (Phương án) = TS (v4, HR 2026-11-12, #2003).</b> Mọi dòng 12b có AB = <code>TS</code>, không phụ thuộc tỷ lệ đóng (12a vẫn GH / GL). AE vẫn là tỷ lệ tra từ mã Inside (32 / 0,5); mã tỷ lệ lạ ⇒ AE trống + lý do "Tỷ lệ đóng chưa xác định được" ở cột ghi chú, dòng vẫn có (check đọc cột <code>ty_le</code>).</td>
+          <td>Golden: mọi dòng AB = TS; NV-MOCK-0318 (99PT) AE trống, ghi chú có "Tỷ lệ đóng chưa xác định được". Test so bước chung với 12a: 12b khác đúng ở biểu thức <code>phuong_an</code> và điều kiện check <code>ty_le_ngoai_danh_muc</code>.</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -211,6 +214,7 @@
       <tr><td>T-7</td><td>R-8: đổi kiểu 2 ô ngày của 12a (2.3.1) và 12b sang <code>date</code></td><td>T-3</td><td>test pack 12a + 12b xanh</td><td>✅</td></tr>
       <tr><td>T-6</td><td>CI: build api + worker; kiểm aegis CI có tool mới; refresh danh mục MCP (thao tác quản trị, hỏi trước); lưu mẫu + file quy đổi cho 12b ở long_chau; chạy thật một kỳ</td><td>T-5 merge</td><td>run <code>succeeded</code>, file D02-LT có Z không +1 và AG = 2</td><td>⬜</td></tr>
       <tr><td>T-8</td><td>v3 (R-9, #1981): đổi biểu thức <code>den_thang</code> ở s05 của fragment 12b, workflow 1.2.0; sinh lại pack; golden <code>wf_hr_12b{,_broken}.jsonl</code> sửa AA + thêm ca biên ngày 14 / 15 / 31/12; test pack ghim version + ca biên. Làm cùng nhánh với 12a T-23.</td><td>—</td><td>Golden 12b strict 1.0, broken exit 1; test pack 12a + 12b trên EKS không có test đỏ mới so với <code>origin/ci</code></td><td>🔄 code + golden + test xong; pytest EKS chưa chạy (B bỏ qua 2026-11-10)</td></tr>
+      <tr><td>T-9</td><td>v4 (R-10, #2003): s05 <code>phuong_an = 'TS'</code>, check <code>ty_le_ngoai_danh_muc</code> đọc <code>ty_le</code>; workflow 1.3.0; sinh lại pack; golden 12b AB = TS; test pack ghim version, TS mọi dòng, lý do tỷ lệ lạ; hướng dẫn VN/EN</td><td>—</td><td>Golden 12b strict 1.0, broken exit 1; golden 12a không đổi; test so bước 12a ↔ 12b xanh; không test đỏ mới so với <code>origin/ci</code></td><td>🔄 code + golden + test + hướng dẫn xong. Offline (<code>pytest --noconftest</code>, test pack 12a/12b + <code>test_s1d_finish</code>): 97 passed; 4 đỏ ở pack ams và 3 lỗi thiếu fixture conftest (PG), đều có sẵn trên <code>origin/ci</code>; pack HR = <code>--finish</code> mới (kiểm riêng). Chưa chạy pytest EKS, chưa chạy thật trên CI</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -227,6 +231,7 @@
       <tr><td>R-6</td><td>Pack lint; test không có bước LLM.</td></tr>
       <tr><td>R-7</td><td>API stored-templates trên CI cho 2 tenant.</td></tr>
       <tr><td>R-8</td><td>Test pack (kiểu ô); trên CI mở form chạy 12a và 12b, thấy nút lịch.</td></tr>
+      <tr><td>R-10</td><td>Golden 12b mọi dòng AB = TS; ca 99PT có AE trống + lý do; test so bước 12a ↔ 12b. Trên CI: file kết quả 12b cột AB toàn TS.</td></tr>
     </table>
   </section>
 
@@ -235,7 +240,7 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Question</th><th>Mặc định nếu B không đổi</th><th>Date</th></tr>
-      <tr><td>OQ-1</td><td>Cột AB (Phương án) cho thai sản vẫn theo tỷ lệ đóng như 12a (32 ⇒ GH, 0,5 ⇒ GL)? Hay HR dùng một mã phương án riêng cho thai sản?</td><td>Giữ như 12a — B duyệt theo mặc định</td><td>2026-11-02</td></tr>
+      <tr><td>OQ-1</td><td>Cột AB (Phương án) cho thai sản vẫn theo tỷ lệ đóng như 12a (32 ⇒ GH, 0,5 ⇒ GL)? Hay HR dùng một mã phương án riêng cho thai sản?</td><td>Giữ như 12a — B duyệt theo mặc định. <b>Đổi 2026-11-12 (v4, #2003):</b> AB = TS cho mọi dòng 12b (R-10).</td><td>2026-11-02</td></tr>
       <tr><td>OQ-2</td><td>Đổi tên worker "An Giảm BHXH Nghỉ Việc" thành "An Giảm BHXH" vì worker làm cả hai việc?</td><td>Đổi thành "An Giảm BHXH" — B duyệt theo mặc định</td><td>2026-11-02</td></tr>
     </table>
   </section>
@@ -253,7 +258,8 @@
   <!-- ═════════════════════════ REVIEWER LOG ═════════════════════════ -->
   <h2>Reviewer Log</h2>
   <section class="card">
-    <p class="muted">Chưa có pass nào.</p>
+    <h3>Pass 1 — 2026-11-12</h3>
+    <p>#2003 (v4): HR yêu cầu "cột 27" của 12b mặc định TS; B chốt đó là cột AB (Phương án, cột 28 theo chữ Excel; cột 27 = AA là tháng). Bỏ biểu thức GH/GL của 12b; check tỷ lệ lạ chuyển sang đọc <code>ty_le</code> để không mất lỗi khi AB luôn có giá trị (luật ô trống của <code>detect</code> coi null và chuỗi rỗng như nhau).</p>
   </section>
 </div>
 </body>
