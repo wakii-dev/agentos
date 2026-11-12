@@ -38,6 +38,7 @@
   "mcp_servers": [
     {
       "allow_tools": [
+        "confluence_find_user",
         "confluence_get_user_groups",
         "confluence_list_spaces"
       ],
@@ -1211,12 +1212,12 @@
             "depends_on": [
               "s02g_confluence_list_spaces"
             ],
-            "id": "s02h_get_user_access",
+            "id": "s02h_confluence_find_user",
             "params": {
               "username": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_doc_library_get_user_access",
+              "skill_id": "mcp_confluence_confluence_find_user",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.8",
@@ -1224,9 +1225,25 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s02h_confluence_find_user"
+            ],
+            "id": "s02i_get_user_access",
+            "params": {
+              "username": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_doc_library_get_user_access",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.9",
+            "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.9)",
+            "type": "ai_generated"
+          },
+          {
             "approver_role": "TODO_AUTHOR",
             "depends_on": [
-              "s02h_get_user_access"
+              "s02i_get_user_access"
             ],
             "guard": "True",
             "id": "s03_approval",
