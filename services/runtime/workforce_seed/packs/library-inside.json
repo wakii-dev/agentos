@@ -387,6 +387,65 @@
       }
     },
     {
+      "skill_id": "mcp_lc_inside_hr_get_employee_profiles_by_codes",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-inside-hr",
+      "tools": [
+        "getEmployeeProfilesByCodes"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "employee_codes",
+          "description": "Danh sách mã nhân viên của đợt (tối đa 200)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_inside_hr_get_employee_profiles_by_codes",
+        "name": "Đọc hồ sơ nhân viên theo danh sách mã (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 200 mã một lần): ngày vào Long Châu, hợp đồng hiện tại và ngày hết hạn, ngày và nơi sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "employee_codes",
+            "type": "array",
+            "required": true,
+            "description": "Danh sách mã nhân viên của đợt (tối đa 200)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_employee_profiles_by_codes",
+            "kind": "fetch",
+            "description": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 200 mã một lần): ngày vào Long Châu, hợp đồng hiện tại và ngày hết hạn, ngày và nơi sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-inside-hr",
+              "tool": "getEmployeeProfilesByCodes",
+              "idempotency": "none",
+              "arguments": {
+                "employeeCodes": "${employee_codes}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-inside-hr.getEmployeeProfilesByCodes"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_lc_inside_hr_get_maternity_end_employees",
       "version": "1.0.0",
       "status": "published",

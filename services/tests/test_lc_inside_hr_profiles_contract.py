@@ -1,0 +1,278 @@
+"""lc-inside-hr.getEmployeeProfilesByCodes: mock contract + library fetch skill (hr-07a R-3).
+
+Spec v10 (AD-21 … AD-23), checked against the real Inside API on CI 2026-11-12
+(``verified_against``) and the aegis tool (branch feat/lc-inside-hr-profiles-by-codes):
+  * ONE argument ``employeeCodes``, a STRING "a,b,c" (aegis query ``EmployeeCode``); the
+    workflow binds a list and ``x-agentos-list-separator`` makes the hub join it (AD-21);
+    the pattern keeps 1 … 200 non-empty codes on the tool, for every caller;
+  * Inside answers a BARE ARRAY ⇒ the hub reads ``{"items": [...]}`` (``mcp_wire.hub_view``);
+  * no code found ⇒ 404 EMPLOYEE_NOT_FOUND, NOT declared absent: a tool error carrying
+    Inside's sentence "Không tìm thấy nhân viên." (B 12/11, AD-22) — the run stops at s03;
+  * currentContractEndDate carries the time (``dd/MM/yyyy HH:mm:ss``), other dates do not.
+The mock answers ``fixtures.default`` only (AD-3); a code missing from it finds no row.
+"""
+
+import json
+import re
+
+import pytest
+
+SERVER, TOOL = "lc-inside-hr", "getEmployeeProfilesByCodes"
+SKILL = ("mcp_lc_inside_hr_get_employee_profiles_by_codes", "1.0.0")
+#: The 19 UC-03 fields of one row (spec §Design "Hợp đồng nguồn").
+UC03_FIELDS = (
+    "employeeCode", "employeeName", "longChauStartDate", "currentContract",
+    "currentContractEndDate", "dateOfBirth", "placeOfBirth", "gender", "idCardAddress",
+    "idCardNumber", "idCardIssueDate", "idCardIssuePlace", "phoneNumber1", "fptEmail",
+    "jobCode", "fptLevel", "hasTwoConsecutiveFixedTermContracts", "ppxCode",
+    "employeeRecordNumber")
+DATE_FIELDS = ("longChauStartDate", "dateOfBirth", "idCardIssueDate")
+DATE = "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
+DATE_TIME = "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$"
+NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",'
+             '"message":"Không tìm thấy nhân viên."}')
+#: What each synthetic employee changes from the shared defaults (one golden case each).
+CHANGES = {
+    1: {"longChauStartDate": "03/11/2026", "currentContract": None,
+        "currentContractEndDate": None, "employeeRecordNumber": "0"},
+    2: {"currentContractEndDate": "13/11/2026 00:00:00"},
+    3: {"currentContractEndDate": "14/11/2026 00:00:00", "fptLevel": "21N"},  # short form (AD-25)
+    4: {"currentContractEndDate": "14/11/2026 00:00:00"},
+    5: {"currentContractEndDate": "30/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
+        "fptLevel": "3.2M"},
+    6: {"currentContractEndDate": "28/02/2027 00:00:00"},
+    7: {"hasTwoConsecutiveFixedTermContracts": True},
+    8: {"idCardNumber": ""},
+    9: {"jobCode": "JD-MOCK-99"},
+    10: {"fptLevel": "ABC"},
+    11: {"employeeName": "Nhân Viên Mock Khác Tên"},
+    12: {"ppxCode": None},
+    13: {"currentContractEndDate": "14/11/2026 00:00:00"},
+    14: {"longChauStartDate": "", "currentContractEndDate": "", "idCardNumber": "",
+         "fptLevel": "x"},
+    15: {"currentContractEndDate": "14/11/2026 00:00:00"},
+    16: {"currentContractEndDate": "14/11/2026 00:00:00"},
+    17: {"currentContractEndDate": "14/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
+         "fptLevel": "32M"},
+}
+
+
+def _codes(count: int) -> list[str]:
+    return [f"NV-MOCK-{n:04d}" for n in range(1, count + 1)]
+
+
+def _expected_row(n: int) -> dict:
+    nn = f"{n:02d}"
+    row = {
+        "employeeCode": f"NV-MOCK-07{nn}", "employeeName": f"Nhân Viên Mock {nn}",
+        "longChauStartDate": "01/06/2026", "currentContract": "0018",
+        "currentContractEndDate": "31/07/2026 00:00:00", "dateOfBirth": "15/03/1998",
+        "placeOfBirth": "Tỉnh Mock", "gender": "Nữ",
+        "idCardAddress": f"Số {nn} Đường Mock, Phường Mock, Tỉnh Mock",
+        "idCardNumber": f"CCCD-MOCK-07{nn}", "idCardIssueDate": "01/01/2021",
+        "idCardIssuePlace": "Cục CS QLHC về TTXH", "phoneNumber1": f"090****7{nn}",
+        "fptEmail": f"nv.mock07{nn}@example.com", "jobCode": "JD-MOCK-01", "fptLevel": "2.1N",
+        "hasTwoConsecutiveFixedTermContracts": False, "ppxCode": f"PPX-MOCK-07{nn}",
+        "employeeRecordNumber": "1"}
+    return {**row, **CHANGES[n]}
+
+
+@pytest.fixture(scope="module")
+def mock():
+    import tools.mcp_mock as pkg
+
+    return pkg
+
+
+@pytest.fixture(scope="module")
+def tool(mock):
+    return next(t for t in mock.load_fixture(SERVER)["tools"] if t["name"] == TOOL)
+
+
+def _hub_view(tool: dict, answer):
+    """The answer as the hub reads it (``mcp_wire.hub_view`` + ``contract_view``), checked
+    against the stored output contract (the hub's gate)."""
+    import jsonschema
+
+    from services.runtime.tools.mcp_wire import contract_view, hub_view
+
+    view = contract_view(hub_view(answer), tool["output_schema"])
+    jsonschema.validate(view, tool["output_schema"])
+    return view
+
+
+def test_the_tool_is_read_l0_and_takes_one_comma_joined_string(tool):
+    from services.runtime.tools.mcp_arg_format import LIST_SEPARATOR_KEY
+
+    assert (tool["effects"], tool["delegation_level"], tool["idempotency"]) == (
+        "read", "L0", "none")
+    assert tool["verified_against"] == "2026-11-12"
+    codes = tool["input_schema"]["properties"]["employeeCodes"]
+    assert tool["input_schema"] == {
+        "type": "object", "required": ["employeeCodes"], "additionalProperties": False,
+        "properties": {"employeeCodes": codes}}
+    assert {k: v for k, v in codes.items() if k != "description"} == {
+        "type": "string", "minLength": 1, "pattern": "^[^,]+(,[^,]+){0,199}$",
+        LIST_SEPARATOR_KEY: ","}
+    assert "dấu phẩy" in codes["description"] and "không khoảng trắng" in codes["description"]
+    assert "fixture_by_argument" not in tool and "fixture_overrides" not in tool  # AD-3
+    assert set(tool["fixtures"]) == {"default", "__forbidden__", "__none_found__"}
+
+
+def test_the_answer_is_items_of_the_19_uc03_fields_and_declares_no_absent_status(tool):
+    from services.runtime.tools.mcp_aegis_result import ABSENT_KEY
+
+    out = tool["output_schema"]
+    assert (out["required"], out["additionalProperties"]) == (["items"], False)
+    assert set(out["properties"]) == {"items"}
+    assert ABSENT_KEY not in json.dumps(tool)  # 404 is an error, nowhere an absent answer
+    assert "totalEmployee" not in json.dumps(out)
+    row = out["properties"]["items"]["items"]
+    assert (row["required"], row["additionalProperties"]) == (list(UC03_FIELDS), False)
+    assert set(row["properties"]) == set(UC03_FIELDS)
+    assert row["properties"]["employeeCode"] == {"type": "string", "minLength": 1}
+    assert row["properties"]["employeeName"] == {"type": "string"}
+    for name in DATE_FIELDS:
+        assert row["properties"][name] == {"type": ["string", "null"], "pattern": DATE}, name
+    assert row["properties"]["currentContractEndDate"] == {
+        "type": ["string", "null"], "pattern": DATE_TIME}
+    assert row["properties"]["hasTwoConsecutiveFixedTermContracts"] == {
+        "type": ["boolean", "null"]}
+    others = set(UC03_FIELDS) - set(DATE_FIELDS) - {
+        "currentContractEndDate", "employeeCode", "employeeName",
+        "hasTwoConsecutiveFixedTermContracts"}
+    assert all(row["properties"][n] == {"type": ["string", "null"]} for n in others)
+
+
+@pytest.mark.parametrize(("value", "ok"), [
+    ("14/11/2026 00:00:00", True), ("14/11/2026", True), ("", True),
+    ("2026-11-14", False), ("14/11/2026 00:00", False), ("14/11/2026T00:00:00", False),
+])
+def test_the_end_date_takes_the_time_the_real_api_sends(value, ok):
+    assert bool(re.fullmatch(DATE_TIME, value)) is ok
+
+
+def test_the_default_answer_is_the_bare_array_the_hub_reads_as_items(mock, tool):
+    answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"})
+    assert isinstance(answer, list) and len(answer) == 17
+    view = _hub_view(tool, answer)
+    assert list(view) == ["items"] and len(view["items"]) == 17
+    assert all(tuple(r) == UC03_FIELDS for r in view["items"])
+
+
+def test_the_default_rows_are_the_synthetic_golden_cases(mock):
+    """One row per golden case of the plan (NV-MOCK-0701 … 0717): T-5/T-6 rely on them."""
+    answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0717"})
+    assert answer == [_expected_row(n) for n in range(1, 18)]
+
+
+@pytest.mark.parametrize("arguments", [
+    {"employeeCodes": ""},                              # minLength 1
+    {"employeeCodes": ",".join(_codes(201))},           # 201 codes
+    {"employeeCodes": "NV-MOCK-0001,"},                 # an empty code
+    {"employeeCodes": "NV-MOCK-0001,,NV-MOCK-0002"},
+    {"employeeCodes": ["NV-MOCK-0001"]},                # a list nobody joined
+    {"employee_codes": "NV-MOCK-0001"},                 # a misspelt argument name
+    {},                                                 # the codes are required
+])
+def test_the_mock_refuses_an_empty_a_too_long_or_an_unjoined_list(mock, arguments):
+    import jsonschema
+
+    with pytest.raises(jsonschema.ValidationError):
+        mock.validate_arguments(SERVER, TOOL, arguments)
+
+
+def test_the_hub_rendering_joins_the_list_and_keeps_two_hundred(mock, tool):
+    """The hub renders before its schema gate (``mcp_args_check``): a bound list becomes
+    "a,b" (no space); 200 codes pass, 201 fail at the pattern."""
+    import jsonschema
+
+    from services.runtime.tools.mcp_arg_format import render_arguments
+
+    schema = tool["input_schema"]
+    assert render_arguments({"employeeCodes": ["NV-MOCK-0701", "NV-MOCK-0702"]}, schema) == {
+        "employeeCodes": "NV-MOCK-0701,NV-MOCK-0702"}
+    mock.validate_arguments(SERVER, TOOL, render_arguments({"employeeCodes": _codes(200)},
+                                                           schema))
+    with pytest.raises(jsonschema.ValidationError):
+        mock.validate_arguments(SERVER, TOOL, render_arguments({"employeeCodes": _codes(201)},
+                                                               schema))
+
+
+def test_no_code_found_is_an_inside_error_carrying_its_sentence(mock, tool):
+    """404 EMPLOYEE_NOT_FOUND (every code unknown, probe 12/11) is an Inside ERROR (B 12/11,
+    AD-22): the hub's aegis reading does not answer it (no declared absent status), so the
+    generic tool-error path raises with Inside's own text — the step fails, never an empty
+    list. A 403 keeps its credential reason; a 200 ``[]`` still reads ``{"items": []}``."""
+    from services.runtime.tools.mcp_aegis_result import tool_error_hook
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.runtime.tools.mcp_wire import tool_output
+
+    none = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0799"},
+                               mode="__none_found__")
+    assert mock.tool_error_text(none) == NOT_FOUND
+    hook = tool_error_hook(qualified=f"{SERVER}.{TOOL}", output_schema=tool["output_schema"],
+                           is_write=False)
+    result = {"isError": True, "content": [{"type": "text", "text": NOT_FOUND}]}
+    assert hook(result) is None  # not absent: the generic error path
+    with pytest.raises(McpCallError) as err:
+        tool_output(result, qualified=f"{SERVER}.{TOOL}", tool_error=hook)
+    assert str(err.value) == f"{SERVER}.{TOOL} báo lỗi: {NOT_FOUND}"
+    assert "Không tìm thấy nhân viên." in str(err.value)
+    forbidden = {"isError": True, "content": [{"type": "text", "text": NOT_FOUND.replace(
+        "status: 404", "status: 403")}]}
+    with pytest.raises(McpCallError) as denied:
+        hook(forbidden)
+    assert denied.value.reason == "not_permitted"
+    assert _hub_view(tool, []) == {"items": []}  # an empty 200 array is not the 404
+
+
+def test_the_forbidden_mode_is_the_403_tool_error(mock):
+    forbidden = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"},
+                                    mode="__forbidden__")
+    first = mock.resolve_output(SERVER, "getFirstContractEmployees",
+                                {"fromDate": "2026-10-01", "toDate": "2026-10-31"},
+                                mode="__forbidden__")
+    assert forbidden == first
+    assert "status: 403" in mock.tool_error_text(forbidden)
+
+
+def test_the_fixture_passes_the_mock_contract(mock):
+    from tools.mcp_mock.contract import tool_verified_against, validate_fixture
+
+    data = mock.load_fixture(SERVER)
+    validate_fixture(data, expected_key=SERVER)
+    entry = next(t for t in data["tools"] if t["name"] == TOOL)
+    assert tool_verified_against(entry) == "2026-11-12"
+
+
+def test_the_library_skill_wraps_exactly_this_tool(mock):
+    from services.runtime.skills.contract_trial import trial
+    from services.runtime.skills.versioning import gate_signature
+    from services.runtime.workforce_seed import load_pack
+
+    entry = next(e for e in load_pack("library-inside")["skills"]
+                 if (e["skill_id"], e["version"]) == SKILL)
+    assert (entry["status"], entry["mcp_server"], entry["tools"], entry["credential"],
+            entry["delegation_level"]) == ("published", SERVER, [TOOL], "required", "L0")
+    assert [(p["name"], p["required"]) for p in entry["parameters"]] == [
+        ("employee_codes", True)]
+    spec = entry["spec"]
+    assert [(i["name"], i["type"], i["required"]) for i in spec["inputs"]] == [
+        ("employee_codes", "array", True)]  # a list: the hub joins it (AD-21)
+    assert [(o["name"], o["type"]) for o in spec["outputs"]] == [("items", "array")]
+    [op] = spec["operations"]
+    assert (op["id"], op["kind"], spec["skill_type"]) == (
+        "call_get_employee_profiles_by_codes", "fetch", "fetch")
+    assert {k: op["params"][k] for k in ("source", "server", "tool", "idempotency")} == {
+        "source": "mcp", "server": SERVER, "tool": TOOL, "idempotency": "none"}
+    assert op["params"]["arguments"] == {"employeeCodes": "${employee_codes}"}
+    assert spec["provenance"]["library_key"] == f"mcp:{SERVER}.{TOOL}"
+    assert trial(mock, entry) == gate_signature(spec)
+
+
+def test_no_fixture_value_looks_like_personal_data(tool):
+    """Synthetic only (R-17): no run of 9+ digits (a CCCD / phone shape) in the entry."""
+    blob = json.dumps(tool, ensure_ascii=False)
+    assert not re.search(r"\d{9,}", blob)
+    assert not re.search(r"(?:\+?84|0)[35789]\d{8}", blob)

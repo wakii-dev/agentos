@@ -128,6 +128,7 @@ def _tool(mock: Any, server: str, tool: str) -> dict:
 def contract_trial(mock: Any, entry: dict) -> str:
     """Trial one MCP library entry on ``mock`` (``tools.mcp_mock``); return its signature."""
     from ..ai.mcp_step import compile_mcp_step
+    from ..tools.mcp_arg_format import render_arguments
     from ..tools.mcp_client_hub import McpCallError, _validate
     from ..tools.mcp_wire import contract_view, hub_view
 
@@ -155,6 +156,7 @@ def contract_trial(mock: Any, entry: dict) -> str:
         if arg in left_out and declared[match.group(1)].get("required", True) is False:
             continue  # an absent optional parameter is left out of the call (S1c I-1)
         arguments[arg] = example_value(tool["input_schema"]["properties"][arg])
+    arguments = render_arguments(arguments, tool["input_schema"])  # as the hub sends them
     state = mock.MockState(call["server"])  # the mock validates the call itself
     write = tool["effects"] == "write"
     key = "TRIAL-KEY-1" if write else None

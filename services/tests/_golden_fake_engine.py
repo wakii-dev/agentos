@@ -199,12 +199,14 @@ class GoldenMocks:
         the same ``mcp_aegis_result.tool_error_hook`` — a declared 404 of a read = absent),
         then validated against ``output_schema`` as the hub does (``_validate``, #1810)."""
         from services.runtime.tools.mcp_aegis_result import tool_error_hook
+        from services.runtime.tools.mcp_arg_format import render_arguments
         from services.runtime.tools.mcp_client_hub import McpCallError, _validate
         from services.runtime.tools.mcp_wire import contract_view, hub_view
         from tools.mcp_mock import MockToolError, load_fixture, run_call
 
         entry = next(t for t in load_fixture(server)["tools"] if t["name"] == tool)
         schema = entry.get("output_schema")
+        arguments = render_arguments(arguments, entry.get("input_schema") or {})  # as the hub
         try:
             out = run_call(self.state(server), server, tool, arguments,
                            idempotency_key=key, tenant=tenant, run_id=run_id).output

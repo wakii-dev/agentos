@@ -5,8 +5,9 @@ Captures the "An Khoa: gộp 6 file CQT" requirement as parameters: ``mode``
 ``dedupe_key`` + ``dedupe_strategy``. Deterministic: stable concat order, stable
 dedupe (``keep_first`` / ``keep_last``).
 
-Received-file checks (spec hr-12-bhxh-decrease-resigned R-19/R-20), each only when declared:
-``required_columns`` / ``text_columns`` / ``unique_key`` (``_intake_checks``). ``sheet`` /
+Received-file checks (spec hr-12-bhxh-decrease-resigned R-19/R-20; hr-07a-econtract-import-prep
+R-15), each only when declared: ``required_columns`` / ``text_columns`` / ``unique_key`` /
+``unique_key_columns`` / ``max_rows`` / ``drop_blank_rows`` (``_intake_checks``). ``sheet`` /
 ``sheet_pattern`` are read by the upload bridge (``specs/upload_data.py``), not here.
 """
 
@@ -257,8 +258,10 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
         result = select_lineage(result, result.drop_duplicates(subset=dedupe_key, keep=keep))
         result = result.reset_index(drop=True)
 
-    # Received-file checks (required_columns / text_columns / unique_key) — only when the
-    # usage declares them (spec hr-12-bhxh-decrease-resigned R-19/R-20; ``_intake_checks``).
+    # Received-file checks (required_columns / text_columns / unique_key / unique_key_columns /
+    # max_rows / drop_blank_rows) — only when the op params declare them (spec
+    # hr-12-bhxh-decrease-resigned R-19/R-20, hr-07a-econtract-import-prep R-15;
+    # ``_intake_checks``).
     from . import _intake_checks
 
     return _intake_checks.apply(result, params)

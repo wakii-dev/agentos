@@ -438,6 +438,97 @@
       ]
     },
     {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.2.0",
+      "params": {
+        "sheet": "Bảng mẫu",
+        "required_columns": [
+          "Mã kho",
+          "Mã vùng"
+        ],
+        "text_columns": [
+          "Mã kho",
+          "Mã chức danh"
+        ],
+        "unique_key_columns": [
+          "Mã kho",
+          "Mã chức danh"
+        ],
+        "max_rows": 5
+      },
+      "inputs": {
+        "file": [
+          {
+            "Mã kho": 10001,
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": null,
+            "Mã vùng": " "
+          },
+          {
+            "Mã kho": 10002.0,
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "Mã kho": "10001",
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": "10002",
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "required_columns": "Mã kho"
+          },
+          "match": "required_columns"
+        },
+        {
+          "params": {
+            "sheet": ""
+          },
+          "match": "operations/0/params/sheet"
+        },
+        {
+          "params": {
+            "unique_key_columns": [
+              "Mã kho"
+            ]
+          },
+          "match": "operations/0/params/unique_key_columns"
+        },
+        {
+          "params": {
+            "max_rows": 0
+          },
+          "match": "operations/0/params/max_rows"
+        }
+      ]
+    },
+    {
       "skill_id": "template_columns_select",
       "version": "1.0.0",
       "params": {

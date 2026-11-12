@@ -87,10 +87,15 @@
 #                                                         read in a real Chromium → updated copy
 #                                                         (3 REAL public links + 200 synthetic rows;
 #                                                         spec cowork-sheet-row-enrich, needs internet)
+#   hr_07a      scripts/e2e/hr_07a_cowork_e2e.py          HR-07a file import eContract + PPX: Cowork
+#               + playwright --project=hr-07a             chat → form → confirm → run → summary, 5 files
+#                                                         == golden cell by cell; Portal: 6 stored files
+#                                                         + upload → Bị loại 10 / Cảnh báo 2 → 5 downloads
 #
 # `--quick` drops `teach`, `kb`, `kb_admin`, `kb_uat`, `intent_chat` (the real-model lanes) and the two
 # `teach_recorded*` lanes (each waits for a scheduled firing) and `sheet_row_enrich` (opens
-# real public pages on the internet); everything else runs.
+# real public pages on the internet) and `hr_07a` (a 33-step run on the Long Châu pack, up to
+# 10 min per half); everything else runs.
 #
 # What this script adds over running the lanes by hand:
 #   1. Pre-flight that FAILS LOUD instead of letting a lane report an environment
@@ -194,7 +199,7 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich hr_07a"
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity i18n_en sso mcp_admin mcp_onboarding factory pack_goldens mcp_credentials capability_review intent_settings"
@@ -307,6 +312,15 @@ lane_mcp_onboarding() {
   fi
   return "$rc"
 }
+# HR-07a: the Cowork driver (chat → run → summary → cells == golden), then the Portal half.
+# Both run; the lane exits with the first non-zero code (as lane_mcp_onboarding).
+lane_hr_07a() {
+  local rc=0 pw=0
+  "$PY" -u "$REPO_ROOT/scripts/e2e/hr_07a_cowork_e2e.py" || rc=$?
+  ( pw_run hr-07a ) || pw=$?
+  [ "$rc" -ne 0 ] || rc="$pw"
+  return "$rc"
+}
 
 has_pw_project() { # has_pw_project <name> → 0 when playwright.config.ts declares it
   grep -qE "name:[[:space:]]*\"$1\"" "$PW_CONFIG" 2>/dev/null
@@ -333,6 +347,7 @@ lane_desc() {
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;
     sheet_row_enrich) echo "Cowork: file link → kế hoạch → cho phép trang → đọc từng dòng (Chromium thật) → bản sao" ;;
+    hr_07a)     echo "HR-07a file import eContract + PPX: Cowork chat → 5 file == golden; Portal 6 tệp lưu sẵn + tải (API + Playwright)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     i18n_en)    echo "Playwright · Portal in English, no Vietnamese outside user-content" ;;
     teach)      echo "Playwright · Dạy việc (REAL MODEL, ~8 min)" ;;
@@ -481,7 +496,8 @@ need_playwright() {
     || in_list kb_admin "$SELECTED" || in_list kb_uat "$SELECTED" || in_list kb_lifecycle "$SELECTED" \
     || in_list mcp_admin "$SELECTED" \
     || in_list mcp_onboarding "$SELECTED" \
-    || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED"
+    || in_list teach_recorded "$SELECTED" || in_list teach_recorded_generic "$SELECTED" \
+    || in_list hr_07a "$SELECTED"
 }
 
 preflight() {

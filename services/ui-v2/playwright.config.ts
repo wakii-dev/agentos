@@ -176,5 +176,9 @@ export default defineConfig({
     // SR-10.1 qua Jira/Confluence của aegis (spec mcp-aegis-jira-confluence R-8a · R-13d): đúng các bước
     // mục SR-10.1 của hướng dẫn kiểm thử; mock aegis trên kind. Tự đăng nhập (2 vai).
     { name: "aegis-access-grant", testMatch: /aegis-access-grant\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
+    // HR-07a file import eContract + PPX (spec hr-07a-econtract-import-prep R-1 · R-10 · R-13): 6 tệp lưu
+    // sẵn + tải danh sách ký → chạy → Bị loại / Cảnh báo → 5 file tải được. UI half of lane `hr_07a`
+    // (the Cowork driver scripts/e2e/hr_07a_cowork_e2e.py runs first). Tự đăng nhập (E2E_HR07A_USER).
+    { name: "hr-07a", testMatch: /hr-07a-econtract-import\.spec\.ts/, timeout: 900_000, use: { ...devices["Desktop Chrome"] } },
   ],
 });

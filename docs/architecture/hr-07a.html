@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HR-07a — Bản để BU xem trước: chuẩn bị file import HĐLĐ lên eContract và PPX</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #5f5f64;
+    --line: #e3e3e6; --accent: #0066cc; --ok: #146c3c; --warn: #8f4000; --err: #b3203f;
+    --soft: #f2f2f4; --ok-bg: rgba(29,138,78,.10); --warn-bg: rgba(178,80,0,.10); --err-bg: rgba(196,38,74,.09);
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #aeaeb2;
+      --line: #2c2c2e; --accent: #4da3ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff6b6b;
+      --soft: #2c2c2e; --ok-bg: rgba(48,209,88,.12); --warn-bg: rgba(255,159,10,.12); --err-bg: rgba(255,69,58,.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 40px 20px; font-size: 15px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 26px; }
+  h2 { font-size: 20px; margin: 34px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16px; margin: 18px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; margin-bottom: 16px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 10px 0; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 5px 0; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; }
+  .ok { background: var(--ok-bg); color: var(--ok); }
+  .warn { background: var(--warn-bg); color: var(--warn); }
+  .err { background: var(--err-bg); color: var(--err); }
+  .callout { border-left: 4px solid var(--accent); background: var(--soft); padding: 12px 16px; border-radius: 0 10px 10px 0; margin: 12px 0; }
+  .summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 6px; }
+  .summary div { background: var(--soft); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+  .summary b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 4px; }
+  @media (max-width: 760px) { .summary { grid-template-columns: 1fr; } }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 0; margin: 12px 0; }
+  .fnode { flex: 1 1 0; min-width: 140px; background: var(--soft); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; }
+  .fnode .t { font-weight: 650; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12.5px; }
+  .fnode.hr { border-color: var(--warn); } .fnode.dw { border-color: var(--ok); } .fnode.res { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; border: 2px solid; }
+  .lg-hr::before { border-color: var(--warn) !important; } .lg-dw::before { border-color: var(--ok) !important; } .lg-res::before { border-color: var(--accent) !important; }
+  .q { counter-reset: q; list-style: none; padding-left: 0; }
+  .q li { counter-increment: q; position: relative; padding: 10px 12px 10px 46px; border: 1px solid var(--line); border-radius: 12px; margin: 8px 0; background: var(--card); }
+  .q li::before { content: counter(q); position: absolute; left: 12px; top: 10px; width: 24px; height: 24px; border-radius: 999px; background: var(--soft); color: var(--ink); font-weight: 700; font-size: 13px; text-align: center; line-height: 24px; }
+  .q .prop { display: block; color: var(--muted); font-size: 13.5px; margin-top: 4px; }
+  .scroll { overflow-x: auto; }
+  .scroll td { white-space: nowrap; }
+  td ul { margin: 6px 0 0; }
+  td.nw { white-space: nowrap; }
+  .cw { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+  .cw-step { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.15fr); gap: 14px; align-items: start; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .cw-num { width: 30px; height: 30px; border-radius: 999px; border: 2px solid var(--line); text-align: center; line-height: 26px; font-weight: 700; font-size: 14px; }
+  .cw-num.hr { border-color: var(--warn); color: var(--warn); } .cw-num.dw { border-color: var(--ok); color: var(--ok); } .cw-num.res { border-color: var(--accent); color: var(--accent); }
+  .cw-text { font-size: 14px; } .cw-text > b:first-child { display: block; margin-bottom: 2px; }
+  .cw-mock { background: var(--soft); border-radius: 12px; padding: 10px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+  .cw-mock:empty { display: none; }
+  .mk-me { align-self: flex-end; background: var(--accent); color: var(--card); padding: 7px 11px; border-radius: 14px 14px 4px 14px; max-width: 90%; }
+  .mk-tim { align-self: flex-start; background: var(--card); border: 1px solid var(--line); padding: 7px 11px; border-radius: 14px 14px 14px 4px; max-width: 90%; }
+  .mk-card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .mk-title { font-weight: 650; font-size: 13.5px; }
+  .mk-label { font-size: 12.5px; color: var(--muted); }
+  .mk-sub { font-weight: 650; font-size: 12.5px; margin-top: 4px; }
+  .mk-small { font-size: 12px; color: var(--muted); }
+  .mk-btn { display: inline-block; font-size: 12.5px; font-weight: 600; padding: 3px 12px; border-radius: 999px; background: var(--accent); color: var(--card); }
+  .mk-btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  .mk-badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 9px; border-radius: 999px; }
+  .mk-badge.ok { background: var(--ok-bg); color: var(--ok); } .mk-badge.run { background: rgba(0,102,204,.12); color: var(--accent); }
+  .mk-file { display: flex; gap: 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .mk-ico { font-size: 10px; font-weight: 700; color: var(--card); background: var(--ok); border-radius: 5px; padding: 4px 5px; }
+  .mk-tbl { font-size: 12px; margin: 0; } .mk-tbl th, .mk-tbl td { padding: 3px 6px; }
+  .mk-files { list-style: none; padding: 0; margin: 2px 0; font-size: 12.5px; } .mk-files li { margin: 2px 0; color: var(--accent); } .mk-files li::before { content: "▤ "; color: var(--muted); }
+  @media (max-width: 760px) { .cw-step { grid-template-columns: 34px minmax(0, 1fr); } .cw-mock { grid-column: 2; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HR-07a — Chuẩn bị file import hợp đồng lao động lên eContract và PPX</h1>
+  <div class="sub">Bản để BU xem trước và góp ý · ngày 11/11/2026 · Áp dụng trước cho Long Châu · Dựa trên các tài liệu chị Nhi gửi: hướng dẫn flow HR Agent, mockup import eContract, file Template Econtract.PPX. Mapping (bản 10/11).</div>
+
+  <section class="card">
+    <h3 style="margin-top:0">Tóm tắt</h3>
+    <div class="summary">
+      <div><b>HR làm</b>Mỗi đợt nhắn Tím một câu trên Cowork, chọn file danh sách ký trên thẻ Tím gửi, bấm Đồng ý. Xem và tải file kết quả ngay trong Cowork (hoặc trang Ca làm), kiểm tra rồi tự import lên eContract và PPX.</div>
+      <div><b>Nhân viên số làm</b>Lấy thông tin nhân viên trên Inside, kiểm tra, tính ngày và các trường, điền đúng mẫu import.</div>
+      <div><b>Kết quả</b>Mỗi mẫu hợp đồng một file import eContract, một file import PPX, danh sách người bị loại kèm lý do, danh sách cảnh báo.</div>
+    </div>
+    <div class="callout"><b>Cập nhật theo góp ý của chị (11/11):</b> HR làm một lần cho cả đợt, không nhắn từng người. HR nhắn Tím trên Cowork; Tím xác nhận quy trình rồi hiện ô để HR chọn file danh sách ký. Kết quả hiện ngay trong Cowork và lưu ở trang Ca làm. HR vẫn có thể mở thẳng quy trình trên Portal để chạy. Mục 2 có hình từng bước; mục 7 (ý 6) và 10 đã sửa theo.</div>
+    <div class="callout"><b>Cách góp ý:</b> chị đọc các mục, rồi trả lời theo số thứ tự ở mục 7 (chỗ làm khác tài liệu) và mục 8 (câu hỏi), ví dụ "3: đồng ý", "15: sửa thành …". Góp ý thêm cho mục khác nếu thấy chưa đúng nghiệp vụ.</div>
+    <div class="callout">Giai đoạn này nhân viên số <b>chỉ đọc</b> Inside và <b>không ghi</b> vào hệ thống nào. Theo đúng tài liệu của BU, HR là người kiểm file và tự import. Vì vậy giai đoạn này không có bước HR "xác nhận với nhân viên số"; bước đó sẽ có ở giai đoạn 2, khi nhân viên số tự import.</div>
+  </section>
+
+  <!-- 1 -->
+  <h2>1. Phạm vi lần này</h2>
+  <section class="card">
+    <table>
+      <tr><th style="width:50%">Làm trong lần này</th><th>Chưa làm (các phần sau)</th></tr>
+      <tr><td>
+        <ul>
+          <li>Long Châu, mọi phòng ban.</li>
+          <li>Flow 1, giai đoạn 1: HR gửi danh sách ký; nhân viên số kiểm và tạo file import eContract và PPX; HR tự import.</li>
+          <li>Đủ 4 mẫu eContract hiện có: Hợp đồng thử việc (HDTV), HĐLĐ 12 tháng (HD12T), HĐLĐ 24 tháng / 36 tháng / không thời hạn (HD24T), và mẫu kèm Phụ lục bổ nhiệm (HD24T_PLBN).</li>
+          <li>File import PPX.</li>
+          <li>Các file mẫu và dữ liệu quy đổi (sheet Chức danh, sheet HĐ, mẫu PPX, 4 mẫu eContract) lưu sẵn trong quy trình. HR cập nhật được khi có thay đổi.</li>
+        </ul>
+      </td><td>
+        <ul>
+          <li>Giai đoạn 2: nhân viên số đăng nhập eContract, PPX để tự import (cần tài khoản cho nhân viên số).</li>
+          <li>Flow 2: theo dõi ký và nhắc ký qua FChat ở ngày D+2, D+3.</li>
+          <li>Flow 3: lấy PDF đã ký, lưu lên Inside.</li>
+          <li>Flow 4: báo cáo tổng hợp.</li>
+          <li>FPT Shop và các công ty khác của FRT.</li>
+          <li>HR tự thêm mẫu có bố cục mới (mẫu mới do đội kỹ thuật thêm).</li>
+        </ul>
+      </td></tr>
+    </table>
+    <p class="muted">Nhân viên số phụ trách: <b>An QHLĐ Hợp Đồng Đánh Giá</b>, đúng như đã xếp nhóm QHLĐ trong bảng quy trình HR. Quy trình hiện có của nhân viên số này cho HR-07 là bản thử nghiệm (mỗi lần một nhân viên); bản này sẽ thay thế nó.</p>
+  </section>
+
+  <!-- 2 -->
+  <h2>2. HR làm như thế nào</h2>
+  <section class="card">
+    <h3>Chuẩn bị một lần (và cập nhật khi có thay đổi)</h3>
+    <p>Trên trang cấu hình của quy trình, HR lưu sẵn:</p>
+    <ul>
+      <li><b>File quy đổi</b>, gồm sheet <b>Chức danh</b> (người ký, ủy quyền, người xem xét, người đóng dấu, chức danh trên HĐ, thời hạn thử việc) và sheet <b>HĐ</b> (mã loại HĐ, ký hiệu, mẫu dùng được). HR lưu nguyên file mapping hiện có cũng được.</li>
+      <li><b>4 file import eContract</b>, mỗi mẫu một file.</li>
+      <li><b>File import PPX.</b></li>
+    </ul>
+    <p class="muted">Khi người ký, ủy quyền hay chức danh thay đổi, HR sửa file và lưu bản mới. Lần chạy sau sẽ dùng bản mới nhất. Các bản cũ vẫn được giữ lại.</p>
+
+    <h3>Mỗi đợt ký (ngày 01, 10, 20): làm trên Cowork, theo ý chị</h3>
+    <p>HR làm <b>một lần cho cả đợt</b>: một file Excel vài chục người, gồm nhiều loại hợp đồng. HR không nhắn cho từng người.</p>
+    <div class="cw">
+      <div class="cw-step"><div class="cw-num hr">1</div>
+        <div class="cw-text"><b>Chốt danh sách</b>Như hiện nay, ngoài hệ thống. Kết quả là một file Excel 9 cột (mục 3).</div>
+        <div class="cw-mock"><div class="mk-file"><span class="mk-ico">XLSX</span><span><b>danh-sach-ky-dot-01-12.xlsx</b><br><span class="muted">9 cột · 48 người · HDTV, HD12T, HD24T, HD24T_PLBN</span></span></div></div>
+      </div>
+      <div class="cw-step"><div class="cw-num hr">2</div>
+        <div class="cw-text"><b>Nhắn Tím một câu</b>Mở Cowork, nhắn yêu cầu cho cả đợt. Không cần nhớ tên quy trình.</div>
+        <div class="cw-mock"><div class="mk-me">Chuẩn bị hợp đồng ký eContract cho đợt 01/12</div></div>
+      </div>
+      <div class="cw-step"><div class="cw-num dw">3</div>
+        <div class="cw-text"><b>Tím xác nhận quy trình và mời HR chọn file</b>Tím nhận ra việc "HR-07a", hiện một thẻ chỉ hỏi <b>file danh sách ký</b>. File quy đổi và các file mẫu đã lưu sẵn nên Tím không hỏi lại.</div>
+        <div class="cw-mock"><div class="mk-tim">Em cần thêm file danh sách ký để chạy việc này ạ.</div>
+          <div class="mk-card"><div class="mk-title">HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX</div>
+            <div class="mk-label">Danh sách ký (file 9 cột) *</div><span class="mk-btn ghost">Chọn tệp</span>
+            <div><span class="mk-btn">Tiếp tục</span></div></div></div>
+      </div>
+      <div class="cw-step"><div class="cw-num hr">4</div>
+        <div class="cw-text"><b>Chọn file trên máy, bấm "Tiếp tục"</b>Bấm "Chọn tệp", hộp chọn file của máy mở ra. Chọn file của đợt; thẻ ghi tên file đã chọn.</div>
+        <div class="cw-mock"><div class="mk-card"><div class="mk-label">Danh sách ký (file 9 cột) *</div><span class="mk-btn ghost">Chọn tệp khác</span>
+            <div class="mk-small">Đã chọn: danh-sach-ky-dot-01-12.xlsx</div>
+            <div><span class="mk-btn">Tiếp tục</span></div></div></div>
+      </div>
+      <div class="cw-step"><div class="cw-num hr">5</div>
+        <div class="cw-text"><b>Xác nhận</b>Tím hỏi lại một lần trước khi chạy. Bấm "Đồng ý"; bấm "Thôi" nếu chọn nhầm file.</div>
+        <div class="cw-mock"><div class="mk-card"><div class="mk-title">Xác nhận hr-07a - chuẩn bị file import…</div>
+            <div><span class="mk-btn">Đồng ý</span> <span class="mk-btn ghost">Thôi</span></div></div></div>
+      </div>
+      <div class="cw-step"><div class="cw-num dw">6</div>
+        <div class="cw-text"><b>Nhân viên số làm</b>Lấy thông tin trên Inside, kiểm tra, tính ngày, điền mẫu. Thẻ cho biết đang ở bước nào.</div>
+        <div class="cw-mock"><div class="mk-card"><div><span class="mk-badge run">Đang chạy</span> <span class="mk-small">· bước 12/31</span></div>
+            <div class="mk-small" style="margin-top:6px">rồi chuyển thành <span class="mk-badge ok">Xong</span></div></div></div>
+      </div>
+      <div class="cw-step"><div class="cw-num res">7</div>
+        <div class="cw-text"><b>Xem kết quả ngay trong Cowork</b>Thẻ "Kết quả ca làm" có bảng người bị loại (kèm lý do), bảng cảnh báo, và nút tải 5 file: 4 file import eContract (mỗi mẫu một file) và 1 file import PPX.</div>
+        <div class="cw-mock"><div class="mk-card"><span class="mk-badge ok">Kết quả ca làm</span>
+            <div class="mk-sub">Bị loại</div>
+            <table class="mk-tbl"><tr><th>Mã NV</th><th>Tên NV</th><th>Lý do</th></tr>
+              <tr><td>50003</td><td>Phạm Văn C</td><td>Không tìm thấy nhân viên trên Inside</td></tr>
+              <tr><td>50011</td><td>Đỗ Thị K</td><td>Thiếu ngày hết hạn HĐ hiện tại trên Inside</td></tr></table>
+            <div class="mk-sub">Cảnh báo</div>
+            <table class="mk-tbl"><tr><th>Mã NV</th><th>Tên NV</th><th>Cảnh báo</th></tr>
+              <tr><td>50007</td><td>Lê Văn G</td><td>HR nhập "Lê Văn G", Inside là "Lê Văn Giang"</td></tr></table>
+            <ul class="mk-files"><li>Tải file import eContract HDTV</li><li>Tải file import eContract HD12T</li><li>Tải file import eContract HD24T</li><li>Tải file import eContract HD24T_PLBN</li><li>Tải file import PPX</li></ul>
+            <span class="mk-btn ghost">Xem chi tiết</span></div></div>
+      </div>
+      <div class="cw-step"><div class="cw-num hr">8</div>
+        <div class="cw-text"><b>Kiểm file rồi tự import</b>HR mở file, kiểm, rồi import lên eContract và PPX như hiện nay. Người bị loại: HR sửa thông tin trên Inside rồi đưa vào đợt sau.</div>
+        <div class="cw-mock"></div>
+      </div>
+    </div>
+    <div class="legend"><span class="lg-hr">HR làm</span><span class="lg-dw">Tím / nhân viên số làm</span><span class="lg-res">Kết quả trả về</span></div>
+    <ul class="muted" style="margin-top:12px">
+      <li>Hình minh hoạ, dữ liệu giả; chữ trên màn hình thật có thể khác đôi chút.</li>
+      <li>Mỗi bảng trong thẻ hiện tối đa 20 dòng. Dài hơn thì bấm "Còn … dòng — xem chi tiết" để mở trang Ca làm trên Portal, nơi có đủ các dòng. Nút "Xem chi tiết" mở tab "Lượt chạy" trong Cowork.</li>
+      <li>Các đợt trước: xem lại ở tab "Việc của tôi" trong Cowork, hoặc mục "Ca làm" trên Portal.</li>
+      <li>Nút ghim "Đính kèm bảng tính" ở khung chat hiện chỉ để Tím đọc bảng tính, chưa đưa được file vào quy trình. Vì vậy HR chọn file bằng nút "Chọn tệp" trên thẻ Tím gửi. Cách chị nêu (đính file ngay ở khung chat rồi đẩy vào quy trình) là việc chung của nền tảng, sẽ làm sau.</li>
+      <li><b>Cách khác, không cần chat:</b> mở quy trình HR-07a trên Portal, bấm "Chạy quy trình", tải file danh sách ký, bấm "Chạy". Kết quả ở trang Ca làm, giống HR-12 và HR-16.</li>
+      <li>Bước chọn file trên thẻ của Cowork đội dự án sẽ chạy thử đầy đủ trước khi giao cho HR.</li>
+    </ul>
+  </section>
+
+  <!-- 3 -->
+  <h2>3. File danh sách ký HR gửi</h2>
+  <section class="card">
+    <p>Đúng như tài liệu hướng dẫn: 5 cột bắt buộc, cộng 4 cột chỉ điền khi dùng mẫu kèm Phụ lục bổ nhiệm. Ngoài 9 cột này HR không phải nhập gì thêm.</p>
+    <table>
+      <tr><th>Cột</th><th>Bắt buộc</th><th>Ghi chú</th></tr>
+      <tr><td>Mã NV</td><td>Có</td><td>mã nhân viên trên Inside</td></tr>
+      <tr><td>Tên NV</td><td>Có</td><td>để đối chiếu với tên trên Inside</td></tr>
+      <tr><td>Mã loại HĐ mới</td><td>Có</td><td>0018, 0004: thử việc · 0005, 0024: 12 tháng · 0006: 24 tháng · 0007: 36 tháng · 0008: không thời hạn</td></tr>
+      <tr><td>Mã mẫu</td><td>Có</td><td>HR chọn cho từng người: HDTV, HD12T, HD24T, HD24T_PLBN</td></tr>
+      <tr><td>Mức lương HĐ</td><td>Có</td><td>HR nhập; gõ 4726000 hay 4.726.000 đều được. Nhân viên số không tính, không đổi.</td></tr>
+      <tr><td>Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục</td><td>Chỉ với mẫu HD24T_PLBN</td><td>ngày gõ dạng 15/12/2026 hoặc nhập ô ngày của Excel</td></tr>
+    </table>
+    <p class="muted">Ví dụ (dữ liệu giả, lấy từ mockup; màn hình hẹp thì kéo ngang để xem hết cột):</p>
+    <div class="scroll">
+    <table>
+      <tr><th>Mã NV</th><th>Tên NV</th><th>Mã loại HĐ mới</th><th>Mã mẫu</th><th>Mức lương HĐ</th><th>Số QĐ</th><th>Ngày QĐ</th><th>Ngày kết thúc</th><th>Lương PL</th></tr>
+      <tr><td>50001</td><td>Nguyễn Văn An</td><td>0018</td><td>HDTV</td><td>4.726.000</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>50002</td><td>Trần Thị Bình</td><td>0005</td><td>HD12T</td><td>5.560.000</td><td></td><td></td><td></td><td></td></tr>
+      <tr><td>50005</td><td>Hoàng Văn Em</td><td>0008</td><td>HD24T_PLBN</td><td>5.560.000</td><td>805/2026/QĐ-FLC-HR</td><td>15/12/2026</td><td>30/06/2027</td><td>5.740.000</td></tr>
+    </table>
+    </div>
+  </section>
+
+  <!-- 4 -->
+  <h2>4. Nhân viên số kiểm tra gì</h2>
+  <section class="card">
+    <h3>Trả lại cả file (không xử lý đợt đó)</h3>
+    <ul>
+      <li>File thiếu cột bắt buộc, hoặc một mã NV xuất hiện hai lần.</li>
+      <li>File quy đổi thiếu sheet, thiếu cột, hoặc sheet Chức danh trùng mã chức danh.</li>
+      <li>Inside không phản hồi. HR chạy lại sau.</li>
+    </ul>
+    <h3>Loại từng người <span class="pill err">không vào file nào</span></h3>
+    <p class="muted">Một người có thể bị nhiều lý do; nhân viên số ghi đủ mọi lý do. Người không tìm thấy trên Inside chỉ có một lý do đó. Người còn lại vẫn được xử lý bình thường.</p>
+    <table>
+      <tr><th>Trường hợp</th><th style="width:36%">Lý do hiện cho HR (ví dụ)</th></tr>
+      <tr><td>Dòng trong file thiếu thông tin bắt buộc, lương không phải số dương, ngày phụ lục sai dạng, hoặc mã loại HĐ không thuộc 7 mã trên</td><td>Dòng file sai: thiếu Mức lương HĐ</td></tr>
+      <tr><td>Mẫu HR chọn không dùng được cho loại HĐ đó (ví dụ loại 0005 mà chọn mẫu thử việc)</td><td>Mẫu HDTV không dùng được cho loại HĐ 0005</td></tr>
+      <tr><td>Chọn mẫu kèm Phụ lục bổ nhiệm mà thiếu một trong 4 thông tin phụ lục</td><td>Thiếu Số quyết định bổ nhiệm của phụ lục bổ nhiệm</td></tr>
+      <tr><td>Không tìm thấy mã NV trên Inside</td><td>Không tìm thấy nhân viên trên Inside</td></tr>
+      <tr><td>Inside thiếu thông tin mà mẫu cần:
+        <ul>
+          <li>mọi mẫu: họ tên, ngày sinh, giới tính, địa chỉ CCCD, số CCCD, ngày cấp, nơi cấp, SĐT, email FPT;</li>
+          <li>thêm cho HĐ thử việc: ngày vào làm Long Châu;</li>
+          <li>thêm cho HĐ tái ký: ngày hết HĐ hiện tại;</li>
+          <li>thêm cho mẫu phụ lục: level FPT.</li>
+        </ul></td><td>Thiếu ngày cấp CCCD, nơi cấp CCCD trên Inside</td></tr>
+      <tr><td>Inside báo đã có 2 HĐ có thời hạn liên tiếp, mà loại HĐ mới là 0024, 0005, 0006 hoặc 0007</td><td>Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký</td></tr>
+      <tr><td>Chức danh không có trong sheet Chức danh, hoặc thiếu người ký, người xem xét, người đóng dấu, chức danh ghi trên HĐ</td><td>Thiếu Người đóng dấu 1 ở sheet Chức danh</td></tr>
+      <tr><td>Level FPT không đúng dạng 2 chữ số và 1 chữ cái (ví dụ 21N), với mẫu có level</td><td>Level FPT "2N" không chuẩn hoá được</td></tr>
+    </table>
+    <h3>Cảnh báo <span class="pill warn">vẫn vào file</span></h3>
+    <ul>
+      <li>Tên HR gõ khác tên trên Inside: vẫn làm hợp đồng, báo để HR kiểm.</li>
+      <li>Inside thiếu Mã PS hoặc số hồ sơ công việc PPX: vẫn vào file eContract, nhưng không có trong file PPX.</li>
+    </ul>
+  </section>
+
+  <!-- 5 -->
+  <h2>5. Nhân viên số tính gì</h2>
+  <section class="card">
+    <table>
+      <tr><th>Thông tin</th><th>Cách tính (theo tài liệu và file mapping)</th></tr>
+      <tr><td>Ngày bắt đầu HĐ</td><td>Thử việc: ngày vào làm Long Châu. Tái ký: ngày hết HĐ hiện tại + 1 ngày.</td></tr>
+      <tr><td>Ngày kết thúc HĐ</td><td>Thử việc: ngày bắt đầu + 59 hoặc + 29 ngày theo thời hạn thử việc của chức danh. 0005 và 0024: + 12 tháng − 1 ngày. 0006: + 24 tháng − 1 ngày. 0007: + 36 tháng − 1 ngày. 0008: không có ngày kết thúc.</td></tr>
+      <tr><td>Phụ lục bổ nhiệm</td><td>Ngày bắt đầu: ngày muộn hơn giữa ngày bắt đầu HĐ và Ngày quyết định. Ngày kết thúc: ngày sớm hơn giữa ngày kết thúc HĐ và Ngày kết thúc bổ nhiệm; với HĐ không thời hạn là Ngày kết thúc bổ nhiệm.</td></tr>
+      <tr><td>Level trên HĐ</td><td>Khối Shop: 2.1N. Khối BO có level FPT loại M từ 3.2 trở lên: 2.1N. Còn lại: đúng level FPT, viết lại có dấu chấm (21N thành 2.1N).</td></tr>
+      <tr><td>Số tài liệu</td><td>Mã NV / ngày bắt đầu / ký hiệu HĐ / FLC, ví dụ 50001/10112026/THV/FLC</td></tr>
+      <tr><td>Tên tài liệu</td><td>Mã NV - Họ tên - ký hiệu, ví dụ 50001 - Nguyễn Văn An - HĐTV</td></tr>
+      <tr><td>Người ký, người xem xét, người đóng dấu</td><td>Theo chức danh, lấy từ sheet Chức danh</td></tr>
+      <tr><td>Ngày trong file</td><td>File eContract ghi dạng 10-11-2026; file PPX ghi dạng 10/11/2026</td></tr>
+    </table>
+    <p class="muted">Cách tính trên cho kết quả trùng với các dòng mẫu trong file mapping của chị: thử việc, 12 tháng, 24 tháng, không thời hạn, và các dòng mẫu PPX.</p>
+  </section>
+
+  <!-- 6 -->
+  <h2>6. Ví dụ kết quả HR nhận được</h2>
+  <section class="card">
+    <p>Lấy 12 dòng ví dụ trong mockup (dữ liệu giả). Kết quả: <span class="pill ok">6 người vào file</span> <span class="pill err">6 người bị loại</span> <span class="pill warn">1 cảnh báo</span></p>
+    <h3>Các file import</h3>
+    <table>
+      <tr><th>File</th><th>Người trong file</th><th>Ví dụ ngày trên HĐ</th></tr>
+      <tr><td class="nw">eContract – HDTV</td><td>50001</td><td>10-11-2026 đến ngày 08-01-2027 (thử việc 60 ngày)</td></tr>
+      <tr><td class="nw">eContract – HD12T</td><td>50002, 50010</td><td>50002: 16-11-2026 đến ngày 15-11-2027</td></tr>
+      <tr><td class="nw">eContract – HD24T</td><td>50004, 50012</td><td>50004: không thời hạn, từ 01-12-2026 · 50012: 36 tháng, 11-12-2026 đến ngày 10-12-2029</td></tr>
+      <tr><td class="nw">eContract – HD24T_PLBN</td><td>50005</td><td>HĐ không thời hạn từ 01-12-2026; phụ lục từ 15-12-2026 đến 30-06-2027</td></tr>
+      <tr><td>PPX</td><td>50001, 50002, 50004, 50005, 50012</td><td>50010 không có vì thiếu số hồ sơ công việc PPX</td></tr>
+    </table>
+    <h3>Danh sách bị loại</h3>
+    <table>
+      <tr><th>Mã NV</th><th>Mẫu</th><th>Lý do</th></tr>
+      <tr><td>50003</td><td>HD24T</td><td>Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký</td></tr>
+      <tr><td>50006</td><td>HD24T_PLBN</td><td>Thiếu Số quyết định bổ nhiệm của phụ lục bổ nhiệm</td></tr>
+      <tr><td>50007</td><td>HDTV</td><td>Mẫu HDTV không dùng được cho loại HĐ 0005</td></tr>
+      <tr><td>50008</td><td>HD12T</td><td>Thiếu địa chỉ CCCD, ngày cấp CCCD, nơi cấp CCCD trên Inside</td></tr>
+      <tr><td>50009</td><td>HDTV</td><td>Chức danh 99999 không có trong sheet Chức danh</td></tr>
+      <tr><td>50099</td><td>HD12T</td><td>Không tìm thấy nhân viên trên Inside</td></tr>
+    </table>
+    <h3>Cảnh báo</h3>
+    <table>
+      <tr><th>Mã NV</th><th>Cảnh báo</th></tr>
+      <tr><td>50010</td><td>Thiếu số hồ sơ công việc PPX, không có trong file PPX</td></tr>
+    </table>
+  </section>
+
+  <!-- 7 -->
+  <h2>7. Chỗ đội dự án làm khác hoặc thêm so với tài liệu, nhờ BU đồng ý</h2>
+  <section class="card">
+    <ol class="q">
+      <li><b>Inside không phản hồi:</b> dừng cả đợt và báo để HR chạy lại, thay vì bỏ từng người và tự thử lại 3 lần như tài liệu đề xuất.<span class="prop">Lý do: nhân viên số hỏi Inside một lần cho cả danh sách. Dừng cả đợt thì không có ai bị sót mà HR không biết.</span></li>
+      <li><b>Một mã NV xuất hiện hai lần trong file:</b> trả lại cả file. Tài liệu có nêu việc kiểm trùng nhưng chưa nói cách xử lý.</li>
+      <li><b>HĐ tái ký mà Inside chưa có ngày hết HĐ hiện tại:</b> loại người đó, vì không tính được ngày bắt đầu. Mockup hiện chỉ để trống ngày.</li>
+      <li><b>Kiểm tên mẫu trên eContract:</b> để sang giai đoạn 2, vì cần tài khoản eContract cho nhân viên số.</li>
+      <li><b>Mẫu có bố cục mới</b> (bộ trường khác): đội kỹ thuật thêm vào quy trình. HR vẫn tự sửa được dữ liệu và thay file của 4 mẫu hiện có.</li>
+      <li><b>Nơi chạy và xem kết quả:</b> HR nhắn Tím trên Cowork và chọn file trên thẻ Tím gửi, hoặc mở thẳng quy trình trên Portal. Kết quả hiện trong Cowork và ở trang Ca làm (tài liệu để "chờ" về kênh gửi).<span class="prop">Đã sửa theo góp ý của chị ngày 11/11.</span></li>
+    </ol>
+  </section>
+
+  <!-- 8 -->
+  <h2>8. Câu hỏi cần BU trả lời</h2>
+  <section class="card">
+    <h3>Các đề xuất trong tài liệu, nhờ xác nhận</h3>
+    <ol class="q" style="counter-reset: q 6">
+      <li>File thiếu cột bắt buộc thì trả lại cả file?<span class="prop">Đề xuất: đúng.</span></li>
+      <li>Mỗi mẫu bắt buộc đủ mọi thông tin lấy từ Inside, thiếu là loại người đó?<span class="prop">Đề xuất: đúng.</span></li>
+      <li>Chức danh không tra được, hoặc thiếu người ký, người xem xét, người đóng dấu, thì loại người đó?<span class="prop">Đề xuất: đúng.</span></li>
+      <li>Level FPT sai dạng thì loại người đó?<span class="prop">Đề xuất: đúng.</span></li>
+      <li>Tên HR gõ khác tên trên Inside thì chỉ cảnh báo, vẫn làm hợp đồng?<span class="prop">Đề xuất: đúng.</span></li>
+      <li>Mã 0012 (khoán dịch vụ), 0014 (khoán 06 tháng), 0017 (thỏa thuận hợp tác) thì loại?<span class="prop">Đề xuất: đúng, chưa thuộc phạm vi.</span></li>
+      <li>Mẫu kèm Phụ lục bổ nhiệm dùng cho cả 0006, 0007, 0008? Sheet HĐ hiện chỉ ghi 0008. Với HĐ không thời hạn, ngày kết thúc phụ lục lấy theo ngày kết thúc bổ nhiệm?<span class="prop">Đề xuất: dùng cho cả ba mã; HR chỉ cần thêm dòng vào sheet HĐ. Ngày kết thúc như tài liệu.</span></li>
+    </ol>
+    <h3>Thông tin còn thiếu hoặc chưa khớp trong file mapping</h3>
+    <ol class="q" style="counter-reset: q 13">
+      <li>Ký hiệu trong tên tài liệu của mã 0024 và 0007 là gì? Các dòng mẫu đã có HĐTV, HĐ12TH, HĐ24TH, HĐKXĐTH.</li>
+      <li>Trường "Loại HĐ" của mẫu 24 tháng ghi chữ nào? Dòng mẫu ghi "Hợp đồng lao động xác định thời hạn 24 tháng", khác cột Tên Hợp đồng ở sheet HĐ ("HĐLĐ Xác định thời hạn 24 tháng"). Với 36 tháng ghi thế nào?</li>
+      <li>Mẫu thử việc: "Tên / Email người đóng dấu 1" đang lấy cột "Email người xem xét 2" và một cột trống của sheet Chức danh. Đúng ra là "Người đóng dấu 1" và "Email người đóng dấu 1"?<span class="prop">Đề xuất: sửa thành Người đóng dấu 1.</span></li>
+      <li>Mẫu kèm Phụ lục bổ nhiệm có 2 người đóng dấu, nhưng cả hai đều lấy "Người đóng dấu 1". Có đúng không?</li>
+      <li>Tên người ký ở phần "Tổ chức" có bỏ chữ "Ông / Bà" không? Ở phần đầu hợp đồng thì giữ.</li>
+      <li>Chức danh chưa có số ủy quyền (người ký là Tổng Giám đốc) thì ô giấy ủy quyền để trống?<span class="prop">Đề xuất: để trống.</span></li>
+      <li>Chức danh đã tắt (OFF) có còn chạy hợp đồng không?<span class="prop">Đề xuất: vẫn chạy.</span></li>
+      <li>Chức danh chưa có "Chức danh chạy HĐ chính thức" (cột này chưa điền xong) thì loại người đó?<span class="prop">Đề xuất: loại, báo HR bổ sung sheet Chức danh.</span></li>
+      <li>Level trên phụ lục ghi "21N" như Inside hay "2.1N"?<span class="prop">Đề xuất: "2.1N".</span></li>
+      <li>HĐ 12 tháng bắt đầu ngày 29/02 thì kết thúc ngày nào?<span class="prop">Đề xuất: 27/02 năm sau, theo cách tính trong mockup.</span></li>
+      <li>"Bao gồm thử việc" trong file PPX luôn là N, kể cả hợp đồng thử việc?<span class="prop">Đề xuất: luôn N như tài liệu.</span></li>
+      <li>Sheet "Sheet1" trong file mapping (4 cột: Mã NV, Mã loại HĐ, Lương ký HĐLĐ, Phụ lục bổ nhiệm Y) dùng để làm gì? Tài liệu hướng dẫn dùng file 9 cột.<span class="prop">Đề xuất: theo file 9 cột.</span></li>
+      <li>Hiện HR mất bao lâu để làm tay một đợt (khoảng bao nhiêu người)? Đội dự án dùng con số này để đo hiệu quả sau khi chạy.</li>
+    </ol>
+  </section>
+
+  <!-- 9 -->
+  <h2>9. BU cần gửi thêm</h2>
+  <section class="card">
+    <ol>
+      <li><b>File import trống thật</b> xuất từ eContract của 4 mẫu, và file import trống của PPX. Các sheet trong file mapping là bản mô tả (có cột ghi chú, có dòng mẫu), chưa phải file để import.</li>
+      <li><b>Thêm 5 cột vào sheet HĐ.</b> Như vậy HR tự sửa được sau này, không cần đội kỹ thuật:
+        <table>
+          <tr><th>Cột thêm</th><th>Giá trị đề xuất ban đầu</th></tr>
+          <tr><td>Ký hiệu tên tài liệu</td><td>0018, 0004: HĐTV · 0005: HĐ12TH · 0006: HĐ24TH · 0008: HĐKXĐTH · 0024, 0007: BU điền</td></tr>
+          <tr><td>Tên loại HĐ ghi trên hợp đồng</td><td>0006: Hợp đồng lao động xác định thời hạn 24 tháng · 0008: Hợp đồng lao động không xác định thời hạn · 0007: BU điền</td></tr>
+          <tr><td>Thời hạn</td><td>Theo chức danh (0018, 0004) · 12 (0005, 0024) · 24 (0006) · 36 (0007) · Không thời hạn (0008)</td></tr>
+          <tr><td>Chặn khi đã có 2 HĐ liên tiếp</td><td>Có: 0024, 0005, 0006, 0007 · Không: các mã khác</td></tr>
+          <tr><td>Trạng thái</td><td>Đang dùng (ghi "Ngừng dùng" khi bỏ một mẫu, không cần xoá dòng)</td></tr>
+        </table>
+      </li>
+    </ol>
+  </section>
+
+  <!-- 10 -->
+  <h2>10. Sau khi BU góp ý</h2>
+  <section class="card">
+    <ol>
+      <li>Đội dự án cập nhật theo câu trả lời và chốt bản thiết kế.</li>
+      <li>Đội kỹ thuật làm và chạy thử với dữ liệu giả. Song song, nhờ đội Inside mở chức năng tra thông tin theo danh sách mã nhân viên, trả đủ các trường trên.</li>
+      <li>HR chạy thử trên Cowork (và trên Portal) với dữ liệu giả, xem kết quả, kiểm từng ô của file so với cách làm tay.</li>
+      <li>Chạy với dữ liệu thật của một đợt khi được phép; HR đối chiếu trước khi import.</li>
+    </ol>
+    <p class="muted">Cách góp ý: chị trả lời theo số thứ tự ở mục 7 và mục 8 (đồng ý / sửa thành…), và góp ý trực tiếp cho các mục khác nếu thấy chưa đúng nghiệp vụ.</p>
+  </section>
+</div>
+</body>
+</html>
