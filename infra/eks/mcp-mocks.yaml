@@ -8,7 +8,8 @@
 #   mcp-mock-<aegis>  aegis-wired servers at /mcp/<server_key>, one pod each:
 #                     lc-leave, lc-leave-request, lc-inside-hr, ict-order-read,
 #                     ict-log-read, ict-payment-read, dsms-master-data, dsms-shop-read,
-#                     dsms-shop-write.
+#                     dsms-shop-write. lc-hr-profile is co-hosted by the lc-inside-hr pod
+#                     (`--server lc-inside-hr,lc-hr-profile`) behind its own Service.
 #   mcp-mock-atlassian  ONE pod, `--server jira,jira-write,jira-files,jira-files-write,jira-requester-read,jira-admin,confluence,confluence-admin`
 #                     (need X-Jira-Token / X-Confluence-Token): one process so a read-back
 #                     reflects the grant of the same run (R-21, AD-11). Each key keeps its
@@ -371,6 +372,10 @@ metadata:
 spec:
   # Its own pod (not the --server all one): its wire path is /mcp/<server_key>, the
   # aegis URL shape the hr-h6-social-insurance pack's lc-inside-hr base_url points at (mcp-aegis-inside).
+  # It also serves lc-hr-profile (spec hr-07a-econtract-import-prep AD-27: the employee-profile
+  # tool moved to its own aegis server; base_url of hr-h5-labor-contract-review) in the same
+  # process (tools/mcp_mock/multi.py): each key keeps its wire path /mcp/<key> and its own
+  # Service (mcp-mock-lc-hr-profile below), whose Host routes the root controls to that key.
   replicas: 1
   selector:
     matchLabels: { app: mcp-mock, server: lc-inside-hr }
@@ -387,7 +392,7 @@ spec:
         - name: mcp-mock
           image: mcp-mock:dev
           imagePullPolicy: Never
-          args: ["--server", "lc-inside-hr", "--host", "0.0.0.0", "--port", "8000"]
+          args: ["--server", "lc-inside-hr,lc-hr-profile", "--host", "0.0.0.0", "--port", "8000"]
           ports:
             - { name: http, containerPort: 8000 }
           readinessProbe:
@@ -420,6 +425,18 @@ metadata:
 spec:
   type: ClusterIP
   selector: { app: mcp-mock, server: lc-inside-hr }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-mock-lc-hr-profile
+  namespace: agentos
+  labels: { app: mcp-mock, server: lc-hr-profile, role: mock-only }
+spec:
+  type: ClusterIP
+  selector: { app: mcp-mock, server: lc-inside-hr }  # the co-hosting lc-inside-hr pod above
   ports:
     - { name: http, port: 8000, targetPort: 8000 }
 ---

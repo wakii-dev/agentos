@@ -8,7 +8,7 @@
  *   2. Mở `/workflows/wf_hr_07a.long_chau` → "Chạy quy trình": 6 ô tệp hiện "Đang dùng mẫu đã
  *      lưu" (mapping + 5 mẫu), chỉ ô "danh sách ký" cần chọn tệp.
  *   3. Chọn tệp danh sách ký synthetic → "Đã tải lên 1 tệp." → "Chạy" → trang lượt chạy.
- *   4. Lượt chạy kết thúc "succeeded"; thẻ "Kết quả" có bảng "Bị loại" 10 dòng, "Cảnh báo" 2.
+ *   4. Lượt chạy kết thúc "succeeded"; thẻ "Kết quả" có bảng "Bị loại" 13 dòng, "Cảnh báo" 3.
  *   5. Thẻ "Báo cáo" có đúng 5 nút "Tải hr07a-…"; mỗi file: `/artifacts/{id}/download-url` 200
  *      và bấm nút tải thật ⇒ trình duyệt nhận một file > 0 byte.
  *
@@ -17,8 +17,8 @@
  * `s3.<host>` của link ký sẵn (xem `helpers/api.ts`). So từng ô với golden ở nửa Python (AD-7:
  * ui-v2 không có thư viện xlsx).
  *
- * Cần sẵn (T-9): pack hr-h5 1.1.0 đã nạp ở long_chau, 6 tệp lưu sẵn đã lưu (AD-12), mock
- * `lc-inside-hr` đang chạy. Dữ liệu chỉ là synthetic (R-17).
+ * Cần sẵn (T-9): pack hr-h5 1.2.0 đã nạp ở long_chau, 6 tệp lưu sẵn đã lưu (AD-12), mock
+ * `lc-hr-profile` đang chạy (AD-27). Dữ liệu chỉ là synthetic (R-17).
  *
  * Chạy: `bash scripts/e2e-local.sh --only hr_07a` (hoặc `npx playwright test --project=hr-07a`).
  */
@@ -36,7 +36,7 @@ const CONTRACT_LIST = new URL(
 /** Ô tệp có mẫu cố định: mapping HĐLĐ + 5 mẫu import. */
 const STORED_INPUTS = 6;
 /** Tiêu đề bảng kết quả (tên bước khai ở `result_steps`) → số dòng của lô synthetic. */
-const RESULT_ROWS: Record<string, number> = { "Bị loại": 10, "Cảnh báo": 2 };
+const RESULT_ROWS: Record<string, number> = { "Bị loại": 13, "Cảnh báo": 3 };
 /** Nhãn cột của từng bảng (`result_steps[].labels`, theo thứ tự `columns`) — R-10 "đúng cột". */
 const RESULT_HEADERS: Record<string, string[]> = {
   "Bị loại": ["Mã NV", "Tên NV", "Mã mẫu", "Lý do"],
@@ -54,7 +54,7 @@ const BUSY = ["running", "queued", "pending"];
 interface SummaryArtifact { artifact_id: number; name: string }
 
 /**
- * Ngân sách chờ lượt chạy 33 bước. Nhỏ hơn timeout của project `hr-07a` (900 s) đủ chỗ cho
+ * Ngân sách chờ lượt chạy 37 bước. Nhỏ hơn timeout của project `hr-07a` (900 s) đủ chỗ cho
  * đăng nhập, tải lên và 5 lần tải file (≤ 60 s mỗi lần) ⇒ chạy chậm báo bằng assertion rõ ràng,
  * không bằng timeout của test.
  */
@@ -92,7 +92,7 @@ async function downloadedBytes(page: Page, button: Locator): Promise<number> {
 }
 
 test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => {
-  test("chạy với 6 tệp lưu sẵn + danh sách ký ⇒ Bị loại 10, Cảnh báo 2, 5 file tải được", async ({ browser }) => {
+  test("chạy với 6 tệp lưu sẵn + danh sách ký ⇒ Bị loại 13, Cảnh báo 3, 5 file tải được", async ({ browser }) => {
     const page = await guideSession(browser, HR);
     await page.goto(`/workflows/${WORKFLOW}`);
     await page.getByRole("button", { name: "Chạy quy trình" }).click();

@@ -110,27 +110,32 @@ def _server_arg(deploy: dict) -> str:
 def test_every_co_hosted_key_keeps_its_service_and_it_selects_the_one_pod():
     """A list Deployment ⇒ ONE replica, and for every key a Service ``mcp-mock-<key>``
     (the Host the dispatcher reads — ``multi.SERVICE_HOST_PREFIX``) on port 8000 that
-    selects exactly that Deployment's pods (no leftover per-key pod behind it)."""
+    selects exactly that Deployment's pods (no leftover per-key pod behind it). Two list
+    Deployments: the Atlassian family, and lc-inside-hr co-hosting lc-hr-profile (spec
+    hr-07a-econtract-import-prep AD-27)."""
     docs = _docs()
     deploys = [d for d in docs if d["kind"] == "Deployment"]
     services = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Service"}
-    lists = [d for d in deploys if "," in _server_arg(d)]
-    assert [d["metadata"]["name"] for d in lists] == ["mcp-mock-atlassian"]
-    (atlassian,) = lists
-    keys = multi.parse_servers(_server_arg(atlassian))
-    assert keys == ATLASSIAN
-    assert atlassian["spec"]["replicas"] == 1  # the ledger is per process
-    for key in keys:
-        service = services[f"{multi.SERVICE_HOST_PREFIX}{key}"]
-        assert service["spec"]["ports"] == [{"name": "http", "port": 8000, "targetPort": 8000}]
-        selector = service["spec"]["selector"]
-        matched = [d["metadata"]["name"] for d in deploys
-                   if all(d["spec"]["template"]["metadata"]["labels"].get(k) == v
-                          for k, v in selector.items())]
-        assert matched == ["mcp-mock-atlassian"], f"{key}: Service selects {matched}"
-    labels = atlassian["spec"]["template"]["metadata"]["labels"]
-    assert labels["mcp-transport"] == "aegis"  # the api's kind egress rule selects it
-    assert all(labels.get(k) == v for k, v in atlassian["spec"]["selector"]["matchLabels"].items())
+    lists = {d["metadata"]["name"]: d for d in deploys if "," in _server_arg(d)}
+    assert sorted(lists) == ["mcp-mock-atlassian", "mcp-mock-lc-inside-hr"]
+    assert multi.parse_servers(_server_arg(lists["mcp-mock-atlassian"])) == ATLASSIAN
+    assert multi.parse_servers(_server_arg(lists["mcp-mock-lc-inside-hr"])) == (
+        "lc-inside-hr", "lc-hr-profile")
+    for name, deploy in lists.items():
+        assert deploy["spec"]["replicas"] == 1  # the ledger is per process
+        for key in multi.parse_servers(_server_arg(deploy)):
+            service = services[f"{multi.SERVICE_HOST_PREFIX}{key}"]
+            assert service["spec"]["ports"] == [
+                {"name": "http", "port": 8000, "targetPort": 8000}]
+            selector = service["spec"]["selector"]
+            matched = [d["metadata"]["name"] for d in deploys
+                       if all(d["spec"]["template"]["metadata"]["labels"].get(k) == v
+                              for k, v in selector.items())]
+            assert matched == [name], f"{key}: Service selects {matched}"
+        labels = deploy["spec"]["template"]["metadata"]["labels"]
+        assert labels["mcp-transport"] == "aegis"  # the api's kind egress rule selects it
+        assert all(labels.get(k) == v
+                   for k, v in deploy["spec"]["selector"]["matchLabels"].items())
 
 
 # ── HTTP through server.build_all_app (needs the mcp SDK) ────────────────────────────────

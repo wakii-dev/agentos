@@ -1,6 +1,6 @@
 {
   "pack_id": "library-inside",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a — HR quick wins): Inside (HR).",
@@ -9,7 +9,8 @@
     "Contract test: services/tests/test_s2a_library_defs.py.",
     "Factory Wave L (HR H1/H5/H7/H8): + mcp_inside_get_headcount, mcp_inside_get_employee_relations, mcp_inside_get_dependents, mcp_inside_fetch_report, mcp_inside_attach_contract, mcp_inside_import_dependents — contract test services/tests/test_wl_hr_library_defs.py.",
     "WF-HR-12 v2 (spec hr-12-bhxh-decrease-resigned R-1): + mcp_inside_list_resigned_employees (Inside v2 get-list-resigned-employees; answer {totalEmployee, data[]} camelCase).",
-    "WF-HR-12 v2.1 (spec hr-12-bhxh-decrease-resigned R-14): mcp_inside_list_resigned_employees is replaced by mcp_lc_inside_hr_get_resigned_employees — the same answer served by aegis server lc-inside-hr (tool getResignedEmployees, arguments fromDate/toDate; the definition keeps the inputs from_date/to_date and maps them). skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase). The old definition left this pack with its only user (as e3d2f0c9 dropped lc-inside-service); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill."
+    "WF-HR-12 v2.1 (spec hr-12-bhxh-decrease-resigned R-14): mcp_inside_list_resigned_employees is replaced by mcp_lc_inside_hr_get_resigned_employees — the same answer served by aegis server lc-inside-hr (tool getResignedEmployees, arguments fromDate/toDate; the definition keeps the inputs from_date/to_date and maps them). skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase). The old definition left this pack with its only user (as e3d2f0c9 dropped lc-inside-service); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill.",
+    "WF-HR-07a (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review 2026-11-12; pack 1.3.0): mcp_lc_inside_hr_get_employee_profiles_by_codes@1.0.0 is replaced by mcp_lc_hr_profile_get_employee_profiles_by_codes (1.0.0, then 1.1.0) — the tool getEmployeeProfilesByCodes moved to its own aegis server lc-hr-profile (one server per sensitivity level) and answers 18 fields (placeOfBirth dropped; currentContract kept back by OQ-T23) for at most 500 codes a call (AD-30); same inputs/outputs. 1.1.0 = 1.0.0 + currentContract in the output contract and the 500-code bound (OQ-T23 / AD-30, spec v11.2): 1.0.0 was committed on the MR branch, so the pack-version gate needs a new version; 1.0.0 was never on ci and is dropped from the pack. skill_id = mcp_<server>_<tool>, as the WF-HR-12 v2.1 move above. The old definition left this pack (its only user, wf_hr_07a, moves with it; lc-inside-hr no longer serves the tool, so it could not trial); rows already installed are left as they are — retire them with skills.lifecycle.deprecate_skill."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -387,10 +388,10 @@
       }
     },
     {
-      "skill_id": "mcp_lc_inside_hr_get_employee_profiles_by_codes",
-      "version": "1.0.0",
+      "skill_id": "mcp_lc_hr_profile_get_employee_profiles_by_codes",
+      "version": "1.1.0",
       "status": "published",
-      "mcp_server": "lc-inside-hr",
+      "mcp_server": "lc-hr-profile",
       "tools": [
         "getEmployeeProfilesByCodes"
       ],
@@ -399,21 +400,21 @@
       "parameters": [
         {
           "name": "employee_codes",
-          "description": "Danh sách mã nhân viên của đợt (tối đa 200)",
+          "description": "Danh sách mã nhân viên của đợt (tối đa 500)",
           "required": true
         }
       ],
       "spec": {
-        "skill_id": "mcp_lc_inside_hr_get_employee_profiles_by_codes",
+        "skill_id": "mcp_lc_hr_profile_get_employee_profiles_by_codes",
         "name": "Đọc hồ sơ nhân viên theo danh sách mã (aegis)",
         "skill_type": "fetch",
-        "mission": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 200 mã một lần): ngày vào Long Châu, hợp đồng hiện tại và ngày hết hạn, ngày và nơi sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+        "mission": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 500 mã một lần): ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-hr-profile) — chỉ đọc.",
         "inputs": [
           {
             "name": "employee_codes",
             "type": "array",
             "required": true,
-            "description": "Danh sách mã nhân viên của đợt (tối đa 200)"
+            "description": "Danh sách mã nhân viên của đợt (tối đa 500)"
           }
         ],
         "outputs": [
@@ -426,10 +427,10 @@
           {
             "id": "call_get_employee_profiles_by_codes",
             "kind": "fetch",
-            "description": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 200 mã một lần): ngày vào Long Châu, hợp đồng hiện tại và ngày hết hạn, ngày và nơi sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-inside-hr) — chỉ đọc.",
+            "description": "Đọc hồ sơ của các nhân viên theo danh sách mã (tối đa 500 mã một lần): ngày vào Long Châu, mã loại hợp đồng hiện tại, ngày hết hạn hợp đồng hiện tại, ngày sinh, giới tính, CCCD, số điện thoại, email FPT, mã chức danh, level FPT, cờ đã có 2 HĐ xác định thời hạn liên tiếp, mã PeopleX và số hồ sơ nhân sự trên Inside qua aegis (lc-hr-profile) — chỉ đọc.",
             "params": {
               "source": "mcp",
-              "server": "lc-inside-hr",
+              "server": "lc-hr-profile",
               "tool": "getEmployeeProfilesByCodes",
               "idempotency": "none",
               "arguments": {
@@ -441,7 +442,7 @@
         "acceptance_criteria": [],
         "version": 1,
         "provenance": {
-          "library_key": "mcp:lc-inside-hr.getEmployeeProfilesByCodes"
+          "library_key": "mcp:lc-hr-profile.getEmployeeProfilesByCodes"
         }
       }
     },

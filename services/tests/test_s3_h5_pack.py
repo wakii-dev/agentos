@@ -71,8 +71,9 @@ def test_the_finished_pack_is_this_stem_s_draft_plus_its_overlay():
     assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
-def test_the_pack_lints_with_zero_findings():
-    """A signed the RAI record for 1.1.0 (2026-11-12, HR-07a): the pack lints clean."""
+def test_the_pack_lints_clean():
+    """A signed the RAI record for 1.2.0 (2026-11-12, HR-07a: AD-27 lc-hr-profile + v11.2
+    sheet HĐ BU V2, 18 fields, 500 cap) — the pack lints clean, the [rai] check included."""
     import pack_lint
     from _pack_lint_context import build_context
 
@@ -93,7 +94,7 @@ def test_the_generated_workflows_are_held_and_the_fragment_is_deployed_verbatim(
     assert _wf(pack, WF) == fragment["workflow"]  # the finish adds nothing
     assert fragment["tenants"] == ["long_chau"]
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["long_chau"]}
-    assert {s["server_key"] for s in pack["mcp_servers"]} == {"lc-inside-hr"}
+    assert {s["server_key"] for s in pack["mcp_servers"]} == {"lc-hr-profile"}
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
 
 

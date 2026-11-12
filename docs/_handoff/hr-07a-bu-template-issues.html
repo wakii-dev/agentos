@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HR-07a — Các vấn đề của file template HĐLĐ V2 (gửi BU)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73; --line: #d2d2d7;
+    --accent: #0071e3; --warn-bg: #fff4e5; --warn-ink: #8a4b00; --code-bg: #f0f0f3;
+    --p1: #c62828; --p2: #a15c00; --p3: #2e7d32;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #a1a1a6; --line: #38383a;
+      --accent: #2997ff; --warn-bg: #3a2a10; --warn-ink: #ffcc80; --code-bg: #2c2c2e;
+      --p1: #ff6b6b; --p2: #ffb74d; --p3: #81c784;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font-size: 20px; margin: 32px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; margin: 12px 0; }
+  .note { background: var(--warn-bg); color: var(--warn-ink); border-radius: 12px; padding: 12px 16px; margin: 16px 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
+  tr:last-child td { border-bottom: 0; }
+  td.n { width: 36px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  td.lv { width: 92px; }
+  code { background: var(--code-bg); border-radius: 5px; padding: 1px 5px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .pill { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; border: 1px solid currentColor; white-space: nowrap; }
+  .p1 { color: var(--p1); } .p2 { color: var(--p2); } .p3 { color: var(--p3); }
+  ul { margin: 6px 0; padding-left: 20px; }
+  .legend span { margin-right: 14px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 32px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>HR-07a — Các vấn đề của file template HĐLĐ V2</h1>
+  <p class="sub">File: <code>Script AI_HĐLĐ_V2.xlsx</code> · Ngày rà: 12/11/2026 · Gửi: BU (QHLĐ Long Châu) · Người rà: nhóm AgentOS</p>
+
+  <div class="card">
+    <p style="margin:0 0 8px"><b>Cách rà.</b> Đã đối chiếu từng cột "Nguồn" của 5 sheet mẫu (eContract HĐ TV, 12T, 24T-KTH, 24T-KTH (PLBN), PPX_Import HĐ) với tiêu đề thật của sheet <b>Chức danh</b> và sheet <b>HĐ</b>. Không chép tên, email hay số điện thoại thật ra ngoài file.</p>
+    <p style="margin:0 0 8px"><b>Đã ổn.</b> 5 sheet mẫu đã tách thành 5 file import để lưu sẵn trên quy trình (tiêu đề giữ nguyên của BU). Sheet Chức danh đủ các cột quy trình cần, không trùng mã chức danh.</p>
+    <p class="legend" style="margin:0"><span class="pill p1">Cần trả lời</span> ảnh hưởng nội dung file ra · <span class="pill p2">Cần xác nhận</span> quy trình đang làm theo đề xuất · <span class="pill p3">Nên sửa</span> không chặn</p>
+  </div>
+
+  <h2>A. Cột "Nguồn" trỏ sai hoặc không còn khớp file mới</h2>
+  <div class="card">
+    <table>
+      <tr><th></th><th>Vấn đề</th><th>Câu hỏi / đề xuất</th><th>Mức</th></tr>
+      <tr><td class="n">1</td><td><b>HĐ thử việc – Người đóng dấu 1:</b> "Tên người đóng dấu" và "Email người đóng dấu" (cột AX, AY) đang trỏ <code>Chức danh!Z</code> (Email người xem xét 2) và <code>Chức danh!AA</code> (cột trống).</td><td>Đúng ra là AB "Người đóng dấu 1" và AC "Email người đóng dấu 1"?</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+      <tr><td class="n">2</td><td><b>HĐ 24T/KTH kèm phụ lục – 2 người đóng dấu:</b> cả hai (cột BH–BK) cùng trỏ AB/AC ⇒ một người đóng dấu 2 lần.</td><td>Người thứ hai có phải AD/AE "Người đóng dấu 2" như mẫu thử việc?</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+      <tr><td class="n">3</td><td><b>Người ký 1 và Người ký 2</b> (mẫu thử việc AT–AW, mẫu phụ lục BD–BG) cùng trỏ Q/U.</td><td>Hai vị trí là cùng một người ký, hay cần cột riêng cho người ký 2?</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+      <tr><td class="n">4</td><td><b>Loai_HD</b> (mẫu 24T cột N, mẫu phụ lục cột Q) ghi nguồn <code>HĐ!E2</code>. Ở sheet HĐ mới, cột E là cột mũi tên "-&gt;"; giá trị mẫu khớp cột F "Tên Hợp đồng mới (Econtract)".</td><td>Xác nhận nguồn đúng là cột F.</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">5</td><td><b>Số tài liệu, ContractTypeCode (PPX)</b> ghi nguồn <code>HĐ!B2</code> (ký hiệu HĐ <i>hiện tại</i>). Dòng mẫu tái ký lại dùng ký hiệu HĐ <i>mới</i>: 12T ⇒ PR4, 24T ⇒ PR6, KTH ⇒ PR2.</td><td>Xác nhận lấy ký hiệu của loại HĐ mới.</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">6</td><td><b>Tên tài liệu</b> ghi nguồn <code>HĐ!B2</code>, nhưng dòng mẫu dùng HĐTV / HĐ12TH / HĐ24TH / HĐKXĐTH — sheet HĐ không có cột nào chứa các giá trị này.</td><td>BU thêm một cột, hay chốt 4 giá trị này cố định (quy trình đang để cố định)?</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+    </table>
+  </div>
+
+  <h2>B. Sheet HĐ</h2>
+  <div class="card">
+    <table>
+      <tr><th></th><th>Vấn đề</th><th>Câu hỏi / đề xuất</th><th>Mức</th></tr>
+      <tr><td class="n">7</td><td>BU đã trả lời (12/11): mã loại HĐ HR ghi được quy đổi <b>theo cột mũi tên</b> (vd đang 0007 ⇒ ký 0008). Sheet không có cột cho biết HĐ sẽ ký dùng mẫu eContract nào.</td><td>Xác nhận bảng sau, theo <b>HĐ sẽ ký</b> sau quy đổi (sẽ cố định trong quy trình):
+        <ul>
+          <li>HĐ thử việc (0018, 0004): mẫu thử việc — HR ghi 0018 / 0004, không quy đổi</li>
+          <li>HĐ 12T (0005): mẫu 12T — HR ghi mã hiện tại 0018 / 0004</li>
+          <li>HĐ 24T (0006): mẫu 24T/KTH — HR ghi mã hiện tại 0024 / 0005</li>
+          <li>HĐ không thời hạn (0008): mẫu 24T/KTH hoặc mẫu kèm phụ lục bổ nhiệm — HR ghi mã hiện tại 0006 / 0007</li>
+        </ul></td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">8</td><td>Sheet không có thời hạn và không ghi loại nào bị chặn khi đã có 2 HĐ liên tiếp.</td><td>Xác nhận, theo HĐ sẽ ký:
+        <ul>
+          <li>Thời hạn: 0018/0004 theo chức danh · 0005 là 12 tháng · 0006 là 24 tháng · 0008 không thời hạn.</li>
+          <li>Chặn khi đã có 2 HĐ liên tiếp: 0005 và 0006.</li>
+        </ul></td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">9</td><td>Tài liệu hướng dẫn cũ ghi cột của file danh sách ký là "Mã loại HĐ mới (mã HĐ sẽ ký)", trái với cách quy đổi theo mũi tên.</td><td>Đổi tiêu đề cột thành "Mã loại HĐ" (tái ký: mã HĐ hiện tại; thử việc: 0018 / 0004) và sửa mẫu file danh sách ký của HR theo?</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+      <tr><td class="n">10</td><td>Nhân viên đang HĐ không thời hạn (0008) chỉ ký thêm phụ lục bổ nhiệm, không ký HĐ mới: 0008 không có mũi tên nên dòng này sẽ bị loại.</td><td>Có trường hợp này trong đợt ký không? Nếu có, HR ghi mã gì?</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+    </table>
+  </div>
+
+  <h2>C. Định dạng file import</h2>
+  <div class="card">
+    <table>
+      <tr><th></th><th>Vấn đề</th><th>Câu hỏi / đề xuất</th><th>Mức</th></tr>
+      <tr><td class="n">11</td><td><b>Định dạng ô ở dòng mẫu không thống nhất:</b>
+        <ul>
+          <li>Mẫu 12T: gần hết các cột định dạng phần trăm (0%) — số như level, lương sẽ hiện thành %.</li>
+          <li>Mẫu thử việc: ngày sinh dạng mm-dd-yy (kiểu Mỹ).</li>
+          <li>PPX: StartDate / ExpectedDateTo là chữ, còn EndDate / SignDate là ngày mm-dd-yy.</li>
+        </ul></td><td>eContract và PPX nhận ngày dạng chữ (dd-MM-yyyy cho eContract, dd/MM/yyyy cho PPX) hay ô ngày Excel? Quy trình hiện ghi ngày dạng chữ, ô định dạng General. Nên sửa định dạng 0% trong file template gốc.</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">12</td><td><b>Tên cột trùng nhau:</b> mẫu thử việc có Ho_ten 7 lần, Ngay_bat_dau_HD 3 lần; các mẫu khác cũng có.</td><td>eContract đọc file import theo vị trí cột hay theo tên cột? Nếu theo tên thì các cột trùng sẽ bị lẫn.</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+      <tr><td class="n">13</td><td><b>Có thể là lỗi gõ ở mẫu phụ lục:</b> cột H ghi "Giay_uy_uyen", cột AA ghi "Giay_uy_quyen".</td><td>Tên nào đúng với template eContract?</td><td class="lv"><span class="pill p3">Nên sửa</span></td></tr>
+      <tr><td class="n">14</td><td><b>"Email của cá nhân"</b> có chú thích "&lt;[tên] @FPT.COMl&gt;" (tên người trong file BU đã bỏ).</td><td>Lấy email công ty hay email cá nhân trên Inside?</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">15</td><td><b>PPX cho HĐ kèm phụ lục bổ nhiệm:</b> các cột phụ lục (ContractAppendix…) đều ghi "Trống".</td><td>Xác nhận PPX không nhập phụ lục.</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+    </table>
+  </div>
+
+  <h2>D. Rules tổng quan và sheet Chức danh</h2>
+  <div class="card">
+    <table>
+      <tr><th></th><th>Vấn đề</th><th>Câu hỏi / đề xuất</th><th>Mức</th></tr>
+      <tr><td class="n">16</td><td><b>Level HĐ:</b> sau "Chức danh BO:" để trống.</td><td>Quy trình đang hiểu FO là chức danh có Khối = Khối Shop. Đúng không?</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">17</td><td>Rules ghi "Chức danh HĐ (cột N – chưa hoàn thiện)", nhưng cột N hiện đã điền đủ 399/399 chức danh.</td><td>Cột này đã chốt chưa?</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+      <tr><td class="n">18</td><td><b>47/399 chức danh chưa có Số ủy quyền.</b></td><td>Với các chức danh này, để trống trên HĐ hay loại khỏi danh sách ký?</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+    </table>
+  </div>
+
+  <h2>E. Dữ liệu trong file</h2>
+  <div class="note">
+    <p style="margin:0 0 6px"><b>19. File chứa dữ liệu thật:</b></p>
+    <ul>
+      <li>dòng mẫu của các sheet mẫu và PPX: Mã PS, số HĐ, số điện thoại;</li>
+      <li>sheet Chức danh: tên, email, ngày sinh người ký.</li>
+    </ul>
+    <p style="margin:6px 0 0">Đề nghị BU không gửi file này qua kênh chung, và lần sau gửi bản template không có dòng mẫu. Muốn lưu sheet Chức danh lên hệ thống thử nghiệm thì cần người phê duyệt đồng ý.</p>
+  </div>
+
+  <h2>Câu hỏi cũ còn chờ BU</h2>
+  <div class="card">
+    <ul>
+      <li>HĐ bắt đầu ngày 29/02 thì kết thúc ngày nào?</li>
+      <li>Tên người ký ở phần "Tổ chức" có bỏ chữ "Ông/Bà" không?</li>
+      <li>"Bao gồm thử việc" trong PPX có luôn là N, kể cả HĐ thử việc?</li>
+    </ul>
+    <p style="margin:8px 0 0" class="sub">Đã nhận từ HR (12/11): khai báo mẫu bằng file Excel; PPX import sau khi đã đẩy lên eContract; mỗi đợt ~350 người, 7–8 đợt/tháng, 45–60 phút/đợt — quy trình nhận tối đa 500 người một đợt.</p>
+  </div>
+
+  <footer>Câu 7–8 là các giá trị quy trình đang đặt cố định theo HĐ sẽ ký; nếu BU trả lời khác, quy trình sẽ được chỉnh lại. Câu 1–6 không chặn việc lưu 5 file mẫu, nhưng nếu BU đổi nguồn thì phần ánh xạ cột trong quy trình sẽ được sửa theo.</footer>
+</main>
+</body>
+</html>
