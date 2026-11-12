@@ -33,6 +33,21 @@
   "mcp_servers": [
     {
       "allow_tools": [
+        "confluence_find_user"
+      ],
+      "base_url": "http://mcp-mock-confluence.agentos.svc.cluster.local:8000/mcp/confluence",
+      "credential_headers": [
+        "X-Confluence-Token"
+      ],
+      "credential_system": "confluence",
+      "delegation_level": "L0",
+      "display_name": "Confluence",
+      "server_key": "confluence",
+      "token_strategy": "skill_owner_secret",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
         "jira_get_edit_fields",
         "jira_get_issue",
         "jira_get_transitions",
@@ -2501,6 +2516,18 @@
                 {
                   "as": "access_username",
                   "expr": "cell_text(col['ticket_username']) if regex_match(cell_text(col['ticket_username']), '^[A-Za-z0-9._@-]{1,128}$') else ''"
+                },
+                {
+                  "as": "asks_jira",
+                  "expr": "1 if regex_match(col['text'], '(?i)(^|[^a-z0-9])jira([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "asks_confluence",
+                  "expr": "1 if regex_match(col['text'], '(?i)confluence|(^|[^a-z0-9])conflu([^a-z0-9]|$)') else 0"
+                },
+                {
+                  "as": "check_jira",
+                  "expr": "1 if col['asks_jira'] == 1 or col['asks_confluence'] == 0 else 0"
                 }
               ]
             },
@@ -2902,7 +2929,7 @@
             "depends_on": [
               "s08c_confirm_facts"
             ],
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != ''",
+            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != '' and s07a_project_key.rows_derived.0.check_jira == 1",
             "id": "s08g_jira_get_user_access",
             "params": {
               "username": "${s07a_project_key.rows_derived.0.access_username}"
@@ -2922,7 +2949,7 @@
             "depends_on": [
               "s08g_jira_get_user_access"
             ],
-            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != ''",
+            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != '' and s07a_project_key.rows_derived.0.check_jira == 1",
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
@@ -2947,9 +2974,70 @@
             }
           },
           {
+            "id": "s08i_confluence_find_user",
+            "type": "ai_generated",
+            "title": "Ticket xin cấp quyền: người được cấp đã đăng nhập Confluence lần đầu chưa (tìm user)",
+            "depends_on": [
+              "s08h_jira_login_state"
+            ],
+            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != '' and s07a_project_key.rows_derived.0.asks_confluence == 1",
+            "params": {
+              "username": "${s07a_project_key.rows_derived.0.access_username}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_confluence_confluence_find_user",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.7"
+          },
+          {
+            "id": "s08j_access_login_state",
+            "type": "ai_generated",
+            "title": "Trạng thái đăng nhập lần đầu theo từng hệ thống được xin; chỉ chặn khi không hệ thống nào sẵn sàng",
+            "depends_on": [
+              "s08i_confluence_find_user"
+            ],
+            "guard": "(s07b_route.rows_mapped.0.workflow_id or '') == 'wf_ams_sr_10_1' and (s07a_project_key.rows_derived.0.access_username or '') != ''",
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.7",
+            "inputs": {
+              "rows": [
+                {
+                  "check_jira": "${s07a_project_key.rows_derived.0.check_jira || 0}",
+                  "check_confluence": "${s07a_project_key.rows_derived.0.asks_confluence || 0}",
+                  "jira_name": "${s08g_jira_get_user_access.name || ''}",
+                  "jira_never": "${s08h_jira_login_state.rows_derived.0.never_logged_in || 0}",
+                  "conf_size": "${s08i_confluence_find_user.size?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "jira_state",
+                  "expr": "'skip' if num(col['check_jira']) != 1 else ('absent' if cell_text(col['jira_name']) == '' else ('never' if num(col['jira_never']) == 1 else 'ok'))"
+                },
+                {
+                  "as": "conf_state",
+                  "expr": "'skip' if num(col['check_confluence']) != 1 else ('unknown' if is_null(col['conf_size']) or cell_text(col['conf_size']) == '' else ('never' if num(col['conf_size']) == 0 else 'ok'))"
+                },
+                {
+                  "as": "any_ready",
+                  "expr": "1 if col['jira_state'] == 'ok' or col['conf_state'] == 'ok' else 0"
+                }
+              ]
+            }
+          },
+          {
             "depends_on": [
               "s08g_jira_get_user_access",
-              "s08h_jira_login_state"
+              "s08h_jira_login_state",
+              "s08i_confluence_find_user",
+              "s08j_access_login_state"
             ],
             "id": "s03_evaluator",
             "inputs": {
@@ -2975,7 +3063,10 @@
                   "quote_in_confirmer_comment": "${s08c_confirm_facts.rows_derived.0.quote_in_confirmer_comment || ''}",
                   "target_username": "${s07a_project_key.rows_derived.0.access_username || ''}",
                   "jira_user_name": "${s08g_jira_get_user_access.name || ''}",
-                  "jira_never_logged_in": "${s08h_jira_login_state.rows_derived.0.never_logged_in || 0}"
+                  "jira_never_logged_in": "${s08h_jira_login_state.rows_derived.0.never_logged_in || 0}",
+                  "jira_state": "${s08j_access_login_state.rows_derived.0.jira_state || ''}",
+                  "confluence_state": "${s08j_access_login_state.rows_derived.0.conf_state || ''}",
+                  "any_system_ready": "${s08j_access_login_state.rows_derived.0.any_ready || 0}"
                 }
               ]
             },
@@ -3338,9 +3429,14 @@
                       "value": ""
                     },
                     {
-                      "column": "jira_user_name",
+                      "column": "jira_state",
                       "op": "==",
-                      "value": ""
+                      "value": "absent"
+                    },
+                    {
+                      "column": "any_system_ready",
+                      "op": "==",
+                      "value": "0"
                     }
                   ],
                   "id": "access_user_not_logged_in",
@@ -3361,15 +3457,48 @@
                       "value": ""
                     },
                     {
-                      "column": "jira_never_logged_in",
+                      "column": "jira_state",
                       "op": "==",
-                      "value": "1"
+                      "value": "never"
+                    },
+                    {
+                      "column": "any_system_ready",
+                      "op": "==",
+                      "value": "0"
                     }
                   ],
                   "id": "access_user_never_logged_in",
                   "match": "all",
                   "severity": "error",
                   "reason": "tài khoản cần cấp quyền có trên Jira nhưng chưa đăng nhập Jira lần nào — nhờ người được cấp đăng nhập Jira một lần rồi báo lại trên ticket"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "route_workflow",
+                      "op": "==",
+                      "value": "wf_ams_sr_10_1"
+                    },
+                    {
+                      "column": "target_username",
+                      "op": "!=",
+                      "value": ""
+                    },
+                    {
+                      "column": "confluence_state",
+                      "op": "==",
+                      "value": "never"
+                    },
+                    {
+                      "column": "any_system_ready",
+                      "op": "==",
+                      "value": "0"
+                    }
+                  ],
+                  "id": "access_user_never_logged_in_confluence",
+                  "match": "all",
+                  "severity": "error",
+                  "reason": "tài khoản cần cấp quyền có trên Confluence nhưng chưa đăng nhập Confluence lần nào — nhờ người được cấp đăng nhập Confluence (https://confluence.frt.vn) một lần rồi báo lại trên ticket"
                 }
               ]
             },
@@ -3632,7 +3761,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.25.3"
+      "version": "1.26.0"
     },
     {
       "data_classes": [

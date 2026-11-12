@@ -48,11 +48,13 @@ def test_w1_01_check_blocks_on_never_logged_in():
     ev = _step("ams-w1-ticket-coordination", "wf_ams_w1_01", "s03_evaluator")
     check = next(c for c in ev["params"]["checks"] if c["id"] == "access_user_never_logged_in")
     expr = compose_conditions(check["conditions"], check["match"])
-    row = {"route_workflow": "wf_ams_sr_10_1", "target_username": "42113"}
-    assert evaluate(expr, {**row, "jira_never_logged_in": 1}) is True
-    assert evaluate(expr, {**row, "jira_never_logged_in": 0}) is False
-    assert "jira_never_logged_in" in ev["inputs"]["facts"][0]
-    assert "s08h_jira_login_state" in ev["depends_on"]
+    row = {"route_workflow": "wf_ams_sr_10_1", "target_username": "42113", "any_system_ready": 0}
+    assert evaluate(expr, {**row, "jira_state": "never"}) is True
+    assert evaluate(expr, {**row, "jira_state": "ok"}) is False
+    # #2006: another requested system is ready ⇒ hand over, W6 skips Jira with its reason
+    assert evaluate(expr, {**row, "jira_state": "never", "any_system_ready": 1}) is False
+    assert "jira_state" in ev["inputs"]["facts"][0]
+    assert "s08j_access_login_state" in ev["depends_on"]
 
 
 def _comment(**row) -> str:
