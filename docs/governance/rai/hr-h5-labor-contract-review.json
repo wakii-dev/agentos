@@ -2,7 +2,7 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "hr-h5-labor-contract-review",
-  "pack_version": "1.1.0",
+  "pack_version": "1.2.0",
   "worker_id": "wk_hr_h5",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
@@ -13,7 +13,7 @@
     ]
   },
   "signed_at": "2026-11-12",
-  "authority": "A, chat 2026-11-12 (nguyên văn): \"tôi ký rai luôn\" — ký pack_version 1.1.0 (HR-07a #1997, AIN-1513, MR !436; ADR-0105). Bản 1.0.0 do khoipd ký 2026-10-25 (giữ trong lịch sử git của hồ sơ này).",
+  "authority": "A, chat 2026-11-12 (nguyên văn): \"commit push. kí rai và build ci đi\" — ký pack_version 1.2.0 (HR-07a #1997, AIN-1513, MR !445: lc-hr-profile 18 trường, sheet HĐ BU V2 quy đổi theo cột mũi tên, tối đa 500 người). Bản 1.1.0 do daidx ký 2026-11-12 (\"tôi ký rai luôn\"); bản 1.0.0 do khoipd ký 2026-10-25 (giữ trong lịch sử git của hồ sơ này).",
   "data_classes": {
     "wf_hr_07a": [
       "employee_personal_data",
@@ -129,7 +129,7 @@
     "stakeholder_approval_obtained": {
       "status": "pass",
       "evidence": [
-        "khoipd ký bản 1.0.0 (authority). Bản 1.1.0 (WF-HR-07a) chờ A ký — xem revisions 2.0."
+        "khoipd ký bản 1.0.0 (authority). Bản 1.1.0 và 1.2.0 (WF-HR-07a) do daidx (A) ký 2026-11-12 — xem revisions 2.0, 2.1."
       ]
     }
   },
@@ -176,7 +176,7 @@
       "revision": "2.1",
       "date": "2026-11-12",
       "source": "review aegis!165 (K5, K6); spec hr-07a-econtract-import-prep AD-27; GitLab #1997, Jira AIN-1513; spec v11 / v11.1 / v11.2 (B duyệt 2026-11-12: AD-28, AD-29, AD-30, OQ-T23)",
-      "signature": "Chờ A ký 1.2.0 — pack_version / signed_by / signed_at / authority của hồ sơ vẫn là bản 1.1.0 (daidx, 2026-11-12) tới khi A ký; pack_lint [rai] đỏ có chủ đích tới lúc đó. Khi A ký: đổi pack_version thành 1.2.0 và ghi signed_by / signed_at / authority của A cùng lúc.",
+      "signature": "ký 2026-11-12 — signed_by.sub = daidx (A), pack_version = 1.2.0, gồm AD-27 và v11 / v11.1 / v11.2 của HR-07a. Điều kiện trước dữ liệu thật (conditions_before_real_data) vẫn áp dụng.",
       "changes": [
         "Tool hồ sơ nhân viên chuyển sang server aegis riêng lc-hr-profile (chỉ cấp cho use case HR soạn hợp đồng), không còn trong lc-inside-hr (K5).",
         "(v10) aegis lọc kết quả bằng response.select allowlist 17 trường WF-HR-07a dùng; bỏ currentContract và placeOfBirth (K6). Dữ liệu tới AgentOS ít hơn bản 1.1.0 (v11.2 thêm lại currentContract, xem dưới).",
