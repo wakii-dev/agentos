@@ -42,6 +42,13 @@ logger = logging.getLogger("agentos.runtime.session_runner_gate")
 #: already carries ``initiator``.
 RUN_ACTOR_INPUT_KEY = "_on_behalf_of"
 
+#: Run-input keys only the SERVER writes: the BYOT actor above, the Temporal nesting that
+#: :func:`_from_inputs` also reads, the run-start session wiring and the hand-off stamp.
+#: ``POST /runs`` drops a caller's value (``build_run_inputs``) — a caller naming
+#: ``_on_behalf_of`` would otherwise read THAT person's login (O-5).
+SERVER_OWNED_RUN_INPUT_KEYS = frozenset({
+    RUN_ACTOR_INPUT_KEY, "_inputs", "_run_chain", "_session_worker_map", "_handoff"})
+
 #: ``ScheduledRunWorkflow`` stamps this literal as ``initiator`` — it is a machine
 #: marker, not a person, so it must never be used as the BYOT identity (that would
 #: compare a session owner against the string "scheduler" and always deny, or worse,
@@ -259,6 +266,7 @@ __all__ = [
     "NOT_OWNED_ERROR",
     "RUN_ACTOR_INPUT_KEY",
     "SCHEDULER_INITIATOR",
+    "SERVER_OWNED_RUN_INPUT_KEYS",
     "awaiting_login_detail",
     "awaiting_login_message",
     "is_awaiting_login",

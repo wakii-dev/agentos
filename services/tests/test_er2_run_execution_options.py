@@ -33,6 +33,32 @@ def test_build_run_inputs_overwrites_untrusted_reserved_options_in_both_snapshot
     assert supplied["_execution_options"] == {"reconciliation_projection": True}
 
 
+@pytest.mark.parametrize("worker_map", [{}, {"sess_runner": "skill_fetch"}])
+def test_build_run_inputs_drops_client_supplied_server_owned_keys(worker_map):
+    """BYOT O-5 / spec recording-screenshot-evidence R-11 (d): ``POST /runs`` inputs are the
+    caller's; ``_on_behalf_of`` outranks ``initiator`` in ``resolve_run_actor``, so a caller
+    naming another person read THAT person's login session (the vault compares the session
+    owner with ``on_behalf_of``). ``_inputs`` reaches the same key through the Temporal
+    nesting; ``_run_chain`` / ``_session_worker_map`` survived whenever the run-start map was
+    empty. Red when ``build_run_inputs`` copies the client dict as is."""
+    from services.runtime.session_runner_gate import resolve_run_actor
+
+    supplied = {"amount": 7, "_on_behalf_of": "victim", "_inputs": {"_on_behalf_of": "victim"},
+                "_run_chain": "other-tenant", "_session_worker_map": {"sess_victim": "x"},
+                "_handoff": {"parent_run_id": "r0"}}
+    run_inputs, record_inputs = build_run_inputs(supplied, "tenant-a", worker_map,
+                                                 execution_options={})
+    for snapshot in (run_inputs, record_inputs):
+        for key in ("_on_behalf_of", "_inputs", "_handoff"):
+            assert key not in snapshot
+        assert snapshot.get("_session_worker_map") in (None, worker_map)
+    assert run_inputs["_run_chain"] == "tenant-a"  # server-set even with no session map
+    assert "_run_chain" not in record_inputs
+    assert run_inputs["amount"] == 7
+    # routes_runs adds the authenticated user as ``initiator`` (Temporal + in-process)
+    assert resolve_run_actor({"inputs": {**run_inputs, "initiator": "caller"}}) == "caller"
+
+
 def test_build_run_inputs_keeps_projection_option_in_runtime_and_record_snapshots():
     run_inputs, record_inputs = build_run_inputs(
         {},
