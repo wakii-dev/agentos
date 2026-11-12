@@ -3,13 +3,13 @@
     "FRAGMENT of the factory pack hr-h6-social-insurance (authoring/hr-h6-social-insurance.json include_workflows): workflow wf_hr_12d 'HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại' (spec docs/specs/hr-12d-bhxh-increase-maternity-return.html, B duyệt 2026-11-03; GitLab #1785, Jira AIN-1487). Long Châu only.",
     "Nguồn: aegis lc-inside-hr.getMaternityEndEmployees (aegis a435a8a6, EmployeeMaternityEndDto 21 trường, L0, chỉ đọc, token của người chạy). s01 truyền thẳng from_date / to_date của form (không cộng / trừ ngày): nhân viên có maternityEndDate trong kỳ được đưa vào file (OQ-2). Không bước LLM; dòng lỗi không bao giờ bị bỏ (lý do ở cột ghi_chu = BN).",
     "RANH GIỚI VỚI 12c (spec 12c R-7): chỉ s01 (nguồn) và s05x_variant (5 cột riêng) khác; mọi bước khác giống hệt wf_hr_12c — services/tests/test_hr_bhxh_increase_pack.py::assert_shared_steps_equal (gọi từ test_hr_bhxh_increase_maternity_pack.py) đỏ khi lệch. Tên bước nguồn: s01_list_maternity_return.",
-    "Quyết định B / HR (2026-11-03): X = AD = maternityEndDate + 1 (ô ngày Excel dd/mm/yyyy; OQ-8); AG để trống; thiếu số sổ ⇒ dòng vẫn có, C trống, BN 'Thiếu số sổ BHXH' (cờ bat_buoc_so_so_bhxh = true bật check chung thieu_so_so_bhxh); AB = TL khi dualInsuranceFlag true, còn lại TM (null ⇒ TM + lý do warn); AC = số thứ tự; không đối chiếu 12b (OQ-7). OQ-10 (maternityEndDate có phải ngày nghỉ cuối) còn chờ xác nhận trên CI: nếu là ngày đi làm lại thì bỏ dt_add_days ở X, AD.",
+    "Quyết định B / HR (2026-11-03): X = AD = maternityEndDate + 1 (ô ngày Excel dd/mm/yyyy; OQ-8); AG để trống; thiếu số sổ ⇒ dòng vẫn có, C trống, BN 'Thiếu số sổ BHXH' (cờ bat_buoc_so_so_bhxh = true bật check chung thieu_so_so_bhxh); AB = TL khi dualInsuranceFlag true, còn lại ON (v9 #2002 như 12c v8; null ⇒ ON + lý do co_2_noi_trong_on, warn); AC = số thứ tự; không đối chiếu 12b (OQ-7). OQ-10 (maternityEndDate có phải ngày nghỉ cuối) còn chờ xác nhận trên CI: nếu là ngày đi làm lại thì bỏ dt_add_days ở X, AD.",
     "Check chung ngay_ky_dau_khong_doc_duoc (cột ngay_ky_qd trống ⇒ 'Không đọc được ngày hiệu lực') là câu chung của 12c và 12d (B chốt 2026-11-03); vì AD = X, ngày lỗi ghi hai câu cùng nghĩa (cột X và câu chung), tính theo hai check riêng.",
     "Khối mcp_servers lc-inside-hr phải giống hệt ở cả bốn fragment (finisher từ chối hai khai báo khác nhau) — đổi ở đây thì đổi cả wf_hr_12a.json, wf_hr_12b.json và wf_hr_12c.json."
   ],
   "workflow": {
     "id": "wf_hr_12d",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại",
@@ -301,7 +301,7 @@
               },
               {
                 "as": "phuong_an",
-                "expr": "'TL' if dualInsuranceFlag == true else 'TM'"
+                "expr": "'TL' if dualInsuranceFlag == true else 'ON'"
               },
               {
                 "as": "ngay_ky_qd",
