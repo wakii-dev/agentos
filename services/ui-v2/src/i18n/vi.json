@@ -14103,6 +14103,18 @@
     "defaultMessage": "Nhân viên số tự động hóa",
     "description": "Khẩu hiệu lớn ở cột trái trang đăng nhập"
   },
+  "login.password.back": {
+    "defaultMessage": "Quay lại đăng nhập bằng tài khoản công ty",
+    "description": "Liên kết đóng form mật khẩu, về SSO"
+  },
+  "login.password.hint": {
+    "defaultMessage": "Chỉ dành cho tài khoản do quản trị AgentOS cấp.",
+    "description": "Dòng nhỏ dưới liên kết mở form mật khẩu"
+  },
+  "login.password.show": {
+    "defaultMessage": "Đăng nhập bằng tài khoản nội bộ",
+    "description": "Liên kết phụ mở form tài khoản/mật khẩu (SSO là cách chính, #2005)"
+  },
   "login.sso.button": {
     "defaultMessage": "Đăng nhập {provider}",
     "description": "Nút SSO; {provider} = tên IdP do quản trị đặt"
@@ -14110,6 +14122,10 @@
   "login.sso.list": {
     "defaultMessage": "Đăng nhập bằng tài khoản công ty",
     "description": "aria-label danh sách nút SSO"
+  },
+  "login.sso.loading": {
+    "defaultMessage": "Đang tải cách đăng nhập…",
+    "description": "Spinner khi đang tải danh sách nút SSO"
   },
   "login.sso.or": {
     "defaultMessage": "hoặc dùng tài khoản và mật khẩu",

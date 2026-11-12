@@ -77,7 +77,7 @@ async function expectPortal(page: Page): Promise<void> {
 }
 
 async function passwordLogin(page: Page, user: Account = USERS.lead): Promise<void> {
-  await page.goto("/login");
+  await page.goto("/login?method=password");
   await page.getByLabel("Tài khoản", { exact: true }).fill(user.username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
@@ -85,12 +85,16 @@ async function passwordLogin(page: Page, user: Account = USERS.lead): Promise<vo
 
 // ── không cần tài khoản SSO ──────────────────────────────────────────────────
 
-test("/login hiện một nút SSO cho mỗi IdP trong allow-list của BFF, form mật khẩu vẫn còn", async ({ page }) => {
+test("/login hiện một nút SSO cho mỗi IdP trong allow-list của BFF; form mật khẩu ẩn sau liên kết phụ (#2005)", async ({ page }) => {
   await page.goto("/login");
   const list = await providers(page);
   expect(list.length, "realm CI phải có ít nhất một IdP công ty được bật").toBeGreaterThan(0);
   for (const p of list) await expect(ssoButton(page, p.label)).toBeVisible();
+  // SSO-first (spec login-sso-first): không có ô mật khẩu cho tới khi người dùng bấm liên kết phụ.
+  await expect(page.getByLabel("Tài khoản", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Đăng nhập bằng tài khoản nội bộ", exact: true }).click();
   await expect(page.getByLabel("Tài khoản", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]method=password/);
   await expect(page.getByRole("button", { name: "Đăng nhập", exact: true })).toBeVisible();
 });
 

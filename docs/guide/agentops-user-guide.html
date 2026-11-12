@@ -172,17 +172,18 @@
 <h2 id="s2">Bắt đầu</h2>
 
 <h3 id="s2-login">Đăng nhập</h3>
-<p>AgentOS dùng <strong>Keycloak / OIDC</strong> làm hệ thống định danh. Truy cập URL nền tảng → trang <code>/login</code> → nhập tài khoản công ty.</p>
+<p>AgentOS dùng <strong>Keycloak / OIDC</strong> làm hệ thống định danh. The main way to sign in is your <strong>company account (SSO)</strong> — see <a href="#s2-login-sso">Company sign-in</a>. The username/password form is a secondary option for <strong>internal accounts</strong> issued by an AgentOS administrator (admin and test accounts); do not type your company account into it.</p>
 <ul class="steps">
   <li>Mở nền tảng. Nếu chưa đăng nhập, mọi route đều chuyển về <code>/login</code>.</li>
+  <li>The password form is hidden by default: click <b>Đăng nhập bằng tài khoản nội bộ</b> (“Sign in with an internal account”) under the company sign-in buttons, or open <code>/login?method=password</code> directly (bookmark it if you use it often). If no company identity provider is enabled (or the list cannot load), the form is shown straight away. <b>Quay lại đăng nhập bằng tài khoản công ty</b> (“Back to signing in with a company account”) closes it again.</li>
   <li>Nhập username &amp; mật khẩu (do quản trị Keycloak cấp). Hệ thống đổi lấy một token (RS256) từ Keycloak.</li>
   <li>Đăng nhập thành công → bạn quay lại trang đang mở dở, nếu không có thì vào <code>/workflows</code>. Token mang theo các <em>roles</em>, <em>groups</em> và <em>chain</em> (tenant) của bạn.</li>
 </ul>
 <h4 id="s2-login-sso">Company sign-in (SSO)</h4>
 <ul class="steps">
-  <li>Above the password form, <code>/login</code> shows one button per enabled company identity provider, for example <b>Đăng nhập FPTShop</b> and <b>Đăng nhập Long Châu</b>.</li>
+  <li><code>/login</code> shows one prominent (primary) button per enabled company identity provider, for example <b>Đăng nhập FPTShop</b> and <b>Đăng nhập Long Châu</b>.</li>
   <li>Click your company's button: the browser goes to the company sign-in page (no Keycloak form) and comes back to the page you were opening.</li>
-  <li>The username/password form stays available.</li>
+  <li>The username/password form stays available as a secondary option behind <b>Đăng nhập bằng tài khoản nội bộ</b> (or <code>/login?method=password</code>).</li>
   <li>If you see <b>“Tài khoản chưa được gán pháp nhân — liên hệ quản trị hệ thống”</b> (EN: “This account has not been assigned to a legal entity”), your company account is not assigned to a legal entity yet. Ask an administrator, then sign in again.</li>
   <li>Password sign-in shows the same “not assigned” message. If you see <b>“Cấu hình đăng nhập chưa đúng — liên hệ quản trị hệ thống”</b>, the sign-in configuration is wrong (not your password): do not retry, report it to an administrator.</li>
   <li>If you see <b>“Đăng nhập sai quá nhiều lần. Đợi khoảng một phút rồi thử lại.”</b>, that account has had too many sign-in attempts within a minute (password-guessing protection): wait about a minute, then sign in again.</li>

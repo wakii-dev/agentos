@@ -316,7 +316,7 @@ export async function loginAs(
   page: Page,
   user: { username: string; password: string },
 ): Promise<void> {
-  await page.goto("/login");
+  await page.goto("/login?method=password");
   await page.getByLabel("Tài khoản", { exact: true }).fill(user.username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(user.password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
