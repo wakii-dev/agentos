@@ -188,3 +188,38 @@ def test_every_new_case_names_its_ticket_and_the_codes_it_expects():
         case = _cases(INC08)[cid]
         (record,) = case["mock"]["records"]["jira-requester-read"]
         assert record["key"] == case["trigger"]["inputs"]["issue_key"], cid
+
+
+def _chat_tables(run: dict) -> list[dict]:
+    """The result tables the chat card carries for ``run`` — the platform's own path
+    (``run_result_tables.result_tables`` → ``run_result_chat.chat_results``, the caps of
+    spec chat-run-result-tables R-7) over the run's step rows and its definition."""
+    from services.runtime.ai.chat_card_run_result import CHAT_RESULT_MAX_ROWS
+    from services.runtime.run_result_chat import chat_results
+    from services.runtime.run_result_tables import result_tables
+
+    definition = compile_workflows(_pack(), "fptshop")[f"{INC08}.fptshop"].definition
+    steps = [{"step_id": s["step_id"], "status": s["status"], "outputs_json": s["outputs"]}
+             for s in run["steps"]]
+    return chat_results(result_tables(steps, definition, max_rows=CHAT_RESULT_MAX_ROWS))
+
+
+
+@pytest.mark.parametrize("codes", [["A-0001", "B-0002", "C-0003"], ["A-0001"]])
+def test_the_chat_conclusion_card_lists_every_order(codes):
+    """#2024 (UAT 12/11): the chat showed ONE order — the conclusion table carried every
+    intermediate column of the facts (52 > the chat cap of 40 columns), so the chat dropped
+    it as too large and only the payment tables (orders WITH a payment) were left. The
+    conclusion card must fit the chat and hold one line per order, in ticket order — a failed
+    read included; one order (v1.6) keeps its card too."""
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    orders = {"A-0001": PAID, "B-0002": UNPAID,
+              "C-0003": McpCallError("ict-order-read báo lỗi: 503")}
+    run, _asked = _run({"order_codes": codes}, {c: orders[c] for c in codes})
+    assert run["status"] == "succeeded", run["error"]
+    first = _chat_tables(run)[0]
+    assert first["status"] == "succeeded", first["status"]
+    assert first["headline_column"] == "reason" and first["row_count"] == len(codes)
+    column = first["columns"].index("orderCode")
+    assert [row[column] for row in first["rows"]] == codes

@@ -1525,7 +1525,23 @@
             "depends_on": [
               "s03f_evidence"
             ],
-            "id": "s03g_handoff",
+            "id": "s03g_result",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.7",
+            "title": "Kết luận từng đơn hàng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03g_result"
+            ],
+            "id": "s03h_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -1537,8 +1553,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.7",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.7)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-08.1#3.8",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.8)",
             "type": "ai_generated"
           }
         ],

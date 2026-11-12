@@ -273,7 +273,7 @@ def _inc08_card(order: dict) -> tuple[dict, dict, dict]:
     tables = {t["step_id"]: t for t in result_tables(
         [{"step_id": s["step_id"], "status": s["status"], "outputs_json": s["outputs"]}
          for s in run["steps"]], state["compiled"].definition)}
-    head = tables["s03a_detect"]
+    head = tables["s03g_result"]  # #2024: the declared conclusion table (AD-68)
     row = dict(zip(head["columns"], head["rows"][0], strict=True))
     labels = dict(zip(head["columns"], head["column_labels"], strict=True))
     return {k: row[k] for k in head["key_columns"]} | {"_raw": row}, labels, tables
