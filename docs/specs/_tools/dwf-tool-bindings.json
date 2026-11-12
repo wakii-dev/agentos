@@ -647,7 +647,7 @@
    },
    "verdict_pass1": "ok",
    "verdict_pass2": "fixed",
-   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-3/R-6/R-7: SĐT + tên khách của đơn qua aegis lc-rsa-order-customer-read.getOrderCustomer (chỉ khi người chạy không nhập SĐT), rồi lịch sử điểm qua lc-loyalty-point-read.getPointTransactionsByPhone (lc-be-helpdesk-service, tới 1000 dòng mới nhất) thay cho tool Fsell của Outbound. Các bước sau (tất định): table_unnest trải giao dịch thành dòng, column_derive đánh dấu từng dòng (ngày đọc theo định dạng ISO-8601 khai báo, không đoán), column_derive gộp: đã hoàn ⇔ có dòng transactionCode == mã đơn, transactionType 1, transactionSubType 6, transactionPoint > 0 (OQ-2); không có dòng của đơn mà dòng cũ nhất đã đọc còn mới hơn giờ tạo đơn và totalCount lớn hơn số dòng đã đọc ⇒ 'chưa đọc đủ lịch sử điểm', không kết luận 'chưa hoàn'. Rồi table_evidence_image dựng ảnh lưới điểm có SĐT + tên khách (bước 4.5, OQ-4: không che).",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-3/R-6/R-7: SĐT + tên khách của đơn qua aegis lc-rsa-order-customer-read.getOrderCustomer (chỉ khi người chạy không nhập SĐT), rồi lịch sử điểm qua lc-loyalty-point-read.getPointTransactionsByPhone (lc-be-helpdesk-service, tới 1000 dòng mới nhất) thay cho tool Fsell của Outbound. Các bước sau (tất định): table_unnest trải giao dịch thành dòng, column_derive đánh dấu từng dòng (ngày đọc theo định dạng ISO-8601 khai báo, không đoán), column_derive gộp: đã hoàn ⇔ có dòng transactionCode == mã đơn, transactionType 1, transactionSubType 6, transactionPoint > 0 (OQ-2); không có dòng của đơn mà dòng cũ nhất đã đọc còn mới hơn giờ tạo đơn và totalCount lớn hơn số dòng đã đọc ⇒ 'chưa đọc đủ lịch sử điểm', không kết luận 'chưa hoàn'. Draft 4.1 (#2035, R-10): table_sort xếp lịch sử theo ngày giao dịch mới nhất trước, table_row_window giữ mọi dòng của đơn (transactionCode == mã đơn, so chữ) + 5 dòng mới hơn + 5 dòng cũ hơn (thiếu bên nào bù bên kia), đánh dấu cột 'Dòng chính'; không có dòng nào của đơn ⇒ cửa sổ quanh dòng gần giờ huỷ nhất, không đánh dấu. Kết luận vẫn đọc TOÀN BỘ lịch sử đã đọc, không đọc cửa sổ. Ảnh lưới điểm (bước 4.5) dựng sau kết luận (#4) vì phần đầu ảnh ghi kết luận.",
    "after": {
     "lc-loyalty-point-read.getPointTransactionsByPhone": [
      {
@@ -666,9 +666,14 @@
       "title": "Lịch sử điểm của khách: các dòng của đơn, đã hoàn điểm chưa, đã đọc đủ lịch sử chưa"
      },
      {
-      "definition": "table_evidence_image",
-      "suffix": "points_evidence",
-      "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt"
+      "definition": "table_sort",
+      "suffix": "points_sorted",
+      "title": "Xếp lịch sử điểm theo ngày giao dịch, mới nhất trước"
+     },
+     {
+      "definition": "table_row_window",
+      "suffix": "points_window",
+      "title": "Giữ các dòng của đơn và tối đa 10 dòng quanh (5 mới hơn, 5 cũ hơn, thiếu bên nào bù bên kia); không có dòng nào của đơn thì quanh thời điểm huỷ"
      }
     ]
    }
@@ -677,13 +682,18 @@
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-8 (OQ-3): kết luận tra PL + người phụ trách ở bảng ams_w2_conclusions (chỉ kết luận 'chưa hoàn' có PL2.2 + assignee — dữ liệu, không nằm trong bước), một bước column_derive viết ghi chú ticket (mỗi bước kiểm một câu + kết luận); mọi nhánh chuyển WF-W1-02 kèm các ảnh bằng chứng của lượt (nhánh Bước 8 không truyền PL / người phụ trách).",
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-8 (OQ-3): kết luận tra PL + người phụ trách ở bảng ams_w2_conclusions (chỉ kết luận 'chưa hoàn' có PL2.2 + assignee — dữ liệu, không nằm trong bước), một bước column_derive viết ghi chú ticket (mỗi bước kiểm một câu + kết luận); mọi nhánh chuyển WF-W1-02 kèm các ảnh bằng chứng của lượt (nhánh Bước 8 không truyền PL / người phụ trách). Draft 4.1 (#2035, R-11): ảnh lưới điểm dựng ngay sau khi tra kết luận — phần đầu ảnh có mã đơn, SĐT, tên khách, câu kết luận và nguồn; các dòng của đơn tô vàng.",
    "after": {
     "definition:rule_table_decision": [
      {
       "definition": "table_lookup",
       "suffix": "conclusion",
       "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "points_evidence",
+      "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt: phần đầu (mã đơn, SĐT, tên khách, kết luận, nguồn), dòng của đơn tô vàng"
      },
      {
       "definition": "column_derive",

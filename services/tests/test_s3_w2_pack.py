@@ -251,10 +251,10 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
             assert hand["guard"] == "s03b_conclusion.rows_mapped.0._join_status == 'both'"
         elif wf["id"] == INC15:  # R-8 / OQ-3: every conclusion hands over; PL only from the table
-            text = "${s04c_ticket_text.rows_derived.0.handoff_pl?}"
+            text = "${s04d_ticket_text.rows_derived.0.handoff_pl?}"
             assert pl == text and hand["guard"] == "s04b_conclusion.rows_mapped.0.check_id"
             assert hand["params"]["handoff_inputs"]["assignee"] == \
-                "${s04c_ticket_text.rows_derived.0.handoff_assignee?}"
+                "${s04d_ticket_text.rows_derived.0.handoff_assignee?}"
             assert not hand.get("degrade_when_skipped")  # it runs on every conclusion
             continue
         elif wf["id"] == INC08:  # draft 5 (R-10): the table's PL by conclusion, AMS may override
@@ -680,7 +680,7 @@ def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.2.0"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.3.0"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -696,8 +696,11 @@ def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
         "s00_jira_get_issue", "s01a_get_order_history", "s01b_order_facts",
         "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
         "s03a_get_order_customer", "s03b_get_point_transactions_by_phone", "s03c_points_ledger",
-        "s03d_points_marks", "s03e_points_rows", "s03f_points_evidence", "s04a_detect",
-        "s04b_conclusion", "s04c_ticket_text", "s04d_handoff"]  # s04e (→ W1-04) omitted, OQ-3
+        "s03d_points_marks", "s03e_points_rows", "s03f_points_sorted", "s03g_points_window",
+        "s04a_detect", "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text",
+        "s04e_handoff"]  # s04f (→ W1-04) omitted, OQ-3; Draft 4.1 (#2035): window + 2 images
+    assert steps["s04c_points_evidence"]["skill_ref"]["version"] == "1.1.0"  # decision: FULL ledger
+    assert steps["s03e_points_rows"]["inputs"]["rows"][0]["items"].startswith("${s03b_get_point")
     assert steps["s02a_get_voucher_by_series_code"]["for_each"]["on_item_error"] == "continue"
     assert steps["s03a_get_order_customer"]["guard"].endswith("and not customer_phone")
     assert steps["s03b_get_point_transactions_by_phone"]["params"]["max_result_count"] == 1000

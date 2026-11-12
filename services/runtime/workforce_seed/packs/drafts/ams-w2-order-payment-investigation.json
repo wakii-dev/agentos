@@ -2298,7 +2298,7 @@
             },
             "skill_ref": {
               "skill_id": "table_evidence_image",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#2.3",
             "title": "Tạo ảnh bằng chứng voucher từ dữ liệu của lượt",
@@ -2390,21 +2390,39 @@
             "depends_on": [
               "s03e_points_rows"
             ],
-            "id": "s03f_points_evidence",
+            "id": "s03f_points_sorted",
             "params": {
-              "columns": "TODO_AUTHOR"
+              "by": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "table_evidence_image",
-              "version": "1.0.0"
+              "skill_id": "table_sort",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.6",
-            "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt",
+            "title": "Xếp lịch sử điểm theo ngày giao dịch, mới nhất trước",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s03f_points_evidence"
+              "s03f_points_sorted"
+            ],
+            "id": "s03g_points_window",
+            "params": {
+              "after": "TODO_AUTHOR",
+              "before": "TODO_AUTHOR",
+              "match_column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_row_window",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#3.7",
+            "title": "Giữ các dòng của đơn và tối đa 10 dòng quanh (5 mới hơn, 5 cũ hơn, thiếu bên nào bù bên kia); không có dòng nào của đơn thì quanh thời điểm huỷ",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03g_points_window"
             ],
             "id": "s04a_detect",
             "params": {
@@ -2439,7 +2457,23 @@
             "depends_on": [
               "s04b_conclusion"
             ],
-            "id": "s04c_ticket_text",
+            "id": "s04c_points_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.3",
+            "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt: phần đầu (mã đơn, SĐT, tên khách, kết luận, nguồn), dòng của đơn tô vàng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_points_evidence"
+            ],
+            "id": "s04d_ticket_text",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -2448,15 +2482,15 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.3",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.4",
             "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04c_ticket_text"
+              "s04d_ticket_text"
             ],
-            "id": "s04d_handoff",
+            "id": "s04e_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
@@ -2468,15 +2502,15 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.4",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.4)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s04d_handoff"
+              "s04e_handoff"
             ],
-            "id": "s04e_handoff",
+            "id": "s04f_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_04"
@@ -2488,8 +2522,8 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.6",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.6)",
             "type": "ai_generated"
           }
         ],

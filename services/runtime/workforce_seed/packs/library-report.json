@@ -1,6 +1,6 @@
 {
   "pack_id": "library-report",
-  "pack_version": "1.5.0",
+  "pack_version": "1.6.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory S2a): result files for a PERSON — a download artifact of the run (MinIO, link with access check), never a mail attachment.",
@@ -12,7 +12,8 @@
     "1.3.0 (ams-inc-08-1-aegis T-18): table_evidence_image@1.0.0 — a table as ONE PNG with a heading and a source line, stored under the run's tenant; a later step takes ${<step>.report.ref}. Earlier definitions unchanged; contract case packs/trials/library-report.json.",
     "hr-16-work-assignment-decision T-4 (G-2): template_report_fill@1.3.0 — 1.2.0 + the OPTIONAL usage parameter `split_by` (deliverables[0].split_by: one file per distinct value of the column, first-seen order, `filename` with a {column} placeholder; report_delivery SPLIT_PLACEHOLDER, operations/report.py REPORT_SPLIT_MAX_FILES = 500). Same library key 'report:điền mẫu theo ô' (minor bump) so the generator picks 1.3.0; 1.0.0–1.2.0 unchanged byte-for-byte and every pack pinned to them unchanged; contract case packs/trials/library-report.json.",
     "hr-16-work-assignment-decision (#1930, R-20 fix): template_report_fill@1.3.0 is re-cut as 1.2.0's EXACT input/output contract + the OPTIONAL `split_by` (xlsx only — `sheet` stays required, no `format`), so infer_bump(1.2.0, 1.3.0) is `minor` and the pack installs. The Word fill is its OWN skill template_docx_fill@1.0.0 (a NEW skill_id: a changed input contract is a major change, R-20) under its own key 'report:điền mẫu word theo ô'; test: services/tests/test_library_versions_no_major_bump.py.",
-    "1.5.0 (spec recording-screenshot-evidence R-3, T-4): web_capture_by_recording@1.0.0 — replay a taught browser recording on the server with the login session bound to the digital worker (the existing browser_recording fetch: binding, run gate, awaiting_login) and return its `screenshot` steps as a table `screenshots` (one row per PNG: name, ref minio://… under the run's tenant, filename, size_bytes, sha256); a later step takes ${<step>.screenshots}. Read-only (L0), no MCP, no library key (a workflow references it by skill_ref). A replay with no screenshot and no file fails loud. Contract case: packs/trials/library-report.json (fetch_data snapshot)."
+    "1.5.0 (spec recording-screenshot-evidence R-3, T-4): web_capture_by_recording@1.0.0 — replay a taught browser recording on the server with the login session bound to the digital worker (the existing browser_recording fetch: binding, run gate, awaiting_login) and return its `screenshot` steps as a table `screenshots` (one row per PNG: name, ref minio://… under the run's tenant, filename, size_bytes, sha256); a later step takes ${<step>.screenshots}. Read-only (L0), no MCP, no library key (a workflow references it by skill_ref). A replay with no screenshot and no file fails loud. Contract case: packs/trials/library-report.json (fetch_data snapshot).",
+    "1.6.0 (ams-inc-15-1-aegis R-11, T-11): table_evidence_image@1.1.0 — 1.0.0 + the OPTIONAL usage parameters `info` (deliverables[0].info: label | value lines under the title, each {label, from} read from the OPTIONAL one-row table input `header` — op param header_table — or {label, value}) and `highlight` (deliverables[0].highlight {column, equals, fill? = #FFFF00, bold? = true}: the rows whose column reads equals drawn on fill, bold). Same library key 'report:ảnh bằng chứng' (minor bump: only optional inputs added) so the generator picks 1.1.0; without info / highlight / header it binds to 1.0.0's op params plus header_table and draws the same image; 1.0.0 unchanged byte-for-byte; contract case packs/trials/library-report.json."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -902,6 +903,167 @@
             "id": "image_size_capped",
             "kind": "invariant",
             "expect": "Ảnh quá 5 MB ⇒ dừng, không cắt bớt."
+          }
+        ],
+        "version": 1,
+        "provenance": {
+          "library_key": "report:ảnh bằng chứng"
+        }
+      }
+    },
+    {
+      "skill_id": "table_evidence_image",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "columns",
+          "description": "Các cột đưa vào ảnh, đúng thứ tự hiển thị; cột không có trong bảng ⇒ dừng",
+          "required": true
+        },
+        {
+          "name": "column_map",
+          "description": "Dựng cột hiển thị trước khi chọn (tuỳ chọn), ví dụ {as: tên cột tiếng Việt, from: tên trường}",
+          "required": false
+        },
+        {
+          "name": "info",
+          "description": "Các dòng thông tin dưới tiêu đề (tuỳ chọn), mỗi dòng {label, from} = lấy trường của bảng header (một dòng) hoặc {label, value} = chữ cố định; trường không có trong header ⇒ dừng. Bỏ trống ⇒ ảnh như bản 1.0.0",
+          "required": false
+        },
+        {
+          "name": "highlight",
+          "description": "Tô dòng theo cột cờ (tuỳ chọn): {column, equals, fill?, bold?} — dòng có giá trị cột column bằng equals được tô nền fill (mặc định #FFFF00, vàng) và chữ đậm (bold mặc định true); cột không có trong ảnh ⇒ dừng. Bỏ trống ⇒ ảnh như bản 1.0.0",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "table_evidence_image",
+        "name": "Tạo ảnh bằng chứng từ bảng",
+        "skill_type": "report",
+        "mission": "Vẽ bảng dữ liệu của lượt chạy thành một ảnh PNG có tiêu đề và dòng ghi nguồn, lưu ở kho tệp của lượt chạy để bước sau dùng tham chiếu report.ref — không chụp màn hình, không gửi tệp đi, không ghi hệ thống ngoài. Ô không có dữ liệu ghi \"chưa có\". Bản 1.1.0: các dòng thông tin (nhãn | giá trị) dưới tiêu đề lấy từ bảng `header` một dòng, và tô màu + chữ đậm các dòng có cột cờ bằng giá trị khai báo (`highlight`).",
+        "inputs": [
+          {
+            "name": "rows",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng cần vẽ"
+          },
+          {
+            "name": "title",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Tiêu đề ảnh (lượt dùng nối từ đầu vào của quy trình)"
+          },
+          {
+            "name": "source_note",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Một dòng ghi nguồn dữ liệu (lượt dùng nối từ đầu vào của quy trình)"
+          },
+          {
+            "name": "filename",
+            "type": "string",
+            "source": "user",
+            "required": true,
+            "description": "Tên tệp ảnh (.png), cố định theo lượt chạy"
+          },
+          {
+            "name": "columns",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các cột đưa vào ảnh, đúng thứ tự hiển thị"
+          },
+          {
+            "name": "column_map",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Cột hiển thị dựng trước khi chọn: {as, from} | {as, from, map} | {as, value}"
+          },
+          {
+            "name": "header",
+            "type": "table",
+            "source": "skill",
+            "required": false,
+            "description": "Bảng MỘT dòng chứa giá trị các dòng thông tin (info.from); hai dòng trở lên ⇒ dừng"
+          },
+          {
+            "name": "info",
+            "type": "array",
+            "source": "const",
+            "required": false,
+            "description": "Dòng thông tin dưới tiêu đề: {label, from} | {label, value}"
+          },
+          {
+            "name": "highlight",
+            "type": "object",
+            "source": "const",
+            "required": false,
+            "description": "Tô dòng theo cột cờ: {column, equals, fill?, bold?}"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "report",
+            "type": "file"
+          }
+        ],
+        "operations": [
+          {
+            "id": "render_image",
+            "kind": "report",
+            "input_ref": "rows",
+            "description": "Một ảnh PNG từ bản PDF của bảng; nhiều trang thì ghép dọc thành một ảnh. Có info ⇒ khối nhãn | giá trị dưới tiêu đề; có highlight ⇒ dòng có cột cờ khớp được tô nền và chữ đậm.",
+            "params": {
+              "column_map": "${column_map}",
+              "columns": "${columns}",
+              "header_table": "header",
+              "deliverables": [
+                {
+                  "channel": "download",
+                  "format": "png",
+                  "filename": "${filename}",
+                  "title": "${title}",
+                  "source_note": "${source_note}",
+                  "info": "${info}",
+                  "highlight": "${highlight}"
+                }
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "declared_columns_only",
+            "kind": "invariant",
+            "expect": "Ảnh chỉ có các cột khai trong columns; thiếu cột ⇒ dừng."
+          },
+          {
+            "id": "absent_is_stated",
+            "kind": "invariant",
+            "expect": "Ô không có dữ liệu ghi \"chưa có\", không bao giờ thành 0 hay để trống."
+          },
+          {
+            "id": "image_size_capped",
+            "kind": "invariant",
+            "expect": "Ảnh quá 5 MB ⇒ dừng, không cắt bớt."
+          },
+          {
+            "id": "info_lines_from_header",
+            "kind": "invariant",
+            "expect": "Mỗi dòng info in đúng nhãn và giá trị (trường from của bảng header một dòng, hoặc value cố định); trường không có ⇒ dừng; header hai dòng trở lên ⇒ dừng."
+          },
+          {
+            "id": "flagged_rows_highlighted",
+            "kind": "invariant",
+            "expect": "Đúng các dòng có cột highlight.column bằng highlight.equals được tô nền và chữ đậm, các dòng khác giữ nền trắng; cột cờ không có trong ảnh ⇒ dừng; không có info / highlight ⇒ ảnh như bản 1.0.0."
           }
         ],
         "version": 1,

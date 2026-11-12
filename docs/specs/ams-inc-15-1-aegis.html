@@ -73,7 +73,9 @@
       <tr><th>Date</th><th>Change</th></tr>
       <tr><td>2026-11-12</td><td>Draft 1: đơn → serial → tra voucher theo serial; bước Outbound để sau.</td></tr>
       <tr><td>2026-11-12</td><td>Draft 2 (B): đầu vào = ticket Jira + mã đơn (SĐT khách tuỳ chọn); làm đủ 6 bước template (2.1, 4.1–4.5); bước điểm dùng <code>lc-loyalty-point-read</code> (đã lên aegis); 2 bước chụp màn hình thay bằng <b>ảnh bằng chứng dựng từ dữ liệu của lượt</b> như INC-08.1; bước cuối comment ticket kèm các ảnh. Kết luận theo template: Bước 8 hoặc Bước 5 PL2.2 + assign. Phần aegis (T-1..T-3 của Draft 1) đã xong.</td></tr>
-      <tr><td>2026-11-12</td><td>Draft 3 (B trả lời OQ): OQ-2 chốt từ dữ liệu thật (dòng "Hoàn điểm voucher hủy đơn chưa hoàn tất", mã giao dịch = mã đơn); OQ-3 nhánh Bước 8 đi qua <b>W1-02</b>; OQ-4 ảnh <b>không che</b> SĐT / tên; OQ-5 cấp vào <b><code>UC-AO-001</code></b> (cùng UC với Inside LC). R-2 / R-4 sửa theo phát hiện: đơn huỷ có voucher có thể không có <code>voucherSerials</code>, timeline không có mốc "Cancel". <span class="gate">CHỜ <code>approve spec ams-inc-15-1-aegis</code></span></td></tr>
+      <tr><td>2026-11-12</td><td>Draft 3 (B trả lời OQ): OQ-2 chốt từ dữ liệu thật (dòng "Hoàn điểm voucher hủy đơn chưa hoàn tất", mã giao dịch = mã đơn); OQ-3 nhánh Bước 8 đi qua <b>W1-02</b>; OQ-4 ảnh <b>không che</b> SĐT / tên; OQ-5 cấp vào <b><code>UC-AO-001</code></b> (cùng UC với Inside LC). R-2 / R-4 sửa theo phát hiện: đơn huỷ có voucher có thể không có <code>voucherSerials</code>, timeline không có mốc "Cancel". </td></tr>
+      <tr><td>2026-11-13</td><td>Draft 4 (B, #2035): sau MR !454 (WF 1.2.0 chạy thật trên CI, 3 sub-task AIN-1525/1526/1527 ra đúng kết luận). Thêm <b>báo cáo Excel từ mẫu</b> (2 sheet Voucher + Lịch sử điểm) và <b>ảnh có dòng lịch sử chính tô vàng</b> + tối đa 10 dòng quanh (5 trước + 5 sau, bù bên kia); đính file Excel + 2 ảnh lên ticket. Cần 3 năng lực chung mới (R-10..R-12). B duyệt 2026-11-13.</td></tr>
+      <tr><td>2026-11-13</td><td>Draft 4.1 (B, giữa stage 1): <b>bỏ file Excel</b> — chỉ đính 2 ảnh PNG. R-9 và R-12 huỷ (T-12 dừng, phần đã làm hoàn lại); giữ R-10 (cửa sổ dòng) + R-11 (ảnh tô vàng + phần thông tin đầu ảnh). Không cần mẫu upload ở trang cấu hình quy trình.</td></tr>
     </table>
   </section>
 
@@ -112,6 +114,10 @@
       <tr><td>R-6</td><td>Bước 4.4: lịch sử điểm của khách, tìm line <b>+ điểm</b> của giao dịch huỷ.</td><td>Skill trên <code>lc-loyalty-point-read.getPointTransactionsByPhone</code> (đọc tới 1000 dòng mới nhất). Dòng của đơn ⇔ <code>transactionCode == order_code</code>. "Đã hoàn" ⇔ có dòng <code>transactionCode == order_code</code>, <code>transactionType == 1</code>, <code>transactionSubType == 6</code>, <code>transactionPoint &gt; 0</code> (mô tả "Hoàn điểm voucher hủy đơn chưa hoàn tất", hệ thống LoyaltyApp) — OQ-2. Giao dịch của đơn cũ hơn trang đọc được ⇒ kết luận "chưa đọc đủ lịch sử" để AMS xử lý, không kết luận "chưa hoàn".</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-7</td><td>Bước 4.5: ảnh bằng chứng lịch sử điểm.</td><td><code>table_evidence_image</code>: đầu ảnh SĐT + tên khách (template yêu cầu), lưới các giao dịch của đơn (và các dòng quanh thời điểm huỷ): ngày, mô tả, mã giao dịch, số tiền, điểm, nhà thuốc.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-8</td><td>Kết luận + bước cuối: comment ticket kèm các ảnh bằng chứng.</td><td>Đã hoàn ⇒ <b>Bước 8</b> phản hồi Requester. Chưa hoàn ⇒ <b>Bước 5: PL2.2, assign theo bảng kết luận</b> (thêm dòng INC-15.1 vào <code>ams_w2_conclusions</code>, assignee là dữ liệu bảng, không hard-code trong bước). Mọi nhánh đi qua <b>W1-02</b> (OQ-3): handoff kèm <code>evidence_files</code> (các ảnh đã dựng) + <code>ticket_note</code> (câu kết luận) — W1-02 đính kèm sau khi AMS duyệt rồi comment; chỉ nhánh PL2.2 truyền <code>pl</code> + <code>assignee</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><s>Báo cáo Excel từ mẫu lưu sẵn của quy trình</s> — <b>huỷ</b> (B 2026-11-13, Draft 4.1: chỉ ảnh).</td><td>Đầu vào <code>report_template</code> (<code>type: file, stored: true</code>, upload ở trang cấu hình quy trình như HR-12). Mẫu 1 file, 2 sheet: <b>Voucher</b> (phần đầu: mã đơn, trạng thái đơn, thời gian huỷ, nguồn; bảng: mã voucher, tên voucher, serial, trạng thái, thời gian sử dụng, mã đơn sử dụng) và <b>Lịch sử điểm</b> (phần đầu: mã đơn, SĐT khách, tên khách, kết luận, nguồn; bảng: STT, ngày GD, mô tả, mã GD / mã đơn, hệ thống, số tiền, điểm GD, điểm thực, nhà thuốc, Dòng chính). Điền bằng <code>template_report_fill</code> chế độ <code>marker</code>; dòng chính tô vàng bằng conditional formatting trong mẫu theo cột "Dòng chính" = <code>x</code>. Mẫu đầu tiên: <code>docs/specs/assets/inc-15-1-evidence-template.xlsx</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td>Cửa sổ dòng quanh dòng khớp — năng lực CHUNG.</td><td>Một phép tổng quát (không theo use case): đánh số dòng sau khi sắp xếp và giữ các dòng trong cửa sổ quanh các dòng khớp điều kiện, tham số <code>before</code> / <code>after</code> / <code>fill_other_side</code>. INC-15.1: sắp theo <code>transactionDate</code> giảm dần, khớp = <code>transactionCode == order_code</code> (mọi dòng của đơn, B), 5 trước + 5 sau, thiếu bên nào bù bên kia (tối đa 10 dòng ngoài dòng khớp). Không có dòng nào của đơn ⇒ cửa sổ quanh thời điểm huỷ, không tô.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Ảnh PNG tô màu dòng theo cột cờ — năng lực CHUNG.</td><td><code>table_evidence_image</code> phiên bản mới (R-20: skill cũ giữ nguyên) nhận tham số <code>highlight</code> {column, equals, fill} (vd cột "Dòng chính" = <code>x</code> ⇒ nền vàng, chữ đậm) và các dòng phần đầu (label/value) giống phần đầu sheet; renderer <code>report_delivery/renderers.py</code> vẽ theo. Ảnh 4.3 và 4.5 dựng từ cùng dữ liệu với Excel.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><s>Ô <code>{{field}}</code> đơn lẻ ở phần đầu mẫu Excel</s> — <b>huỷ</b> (Draft 4.1).</td><td>Chế độ <code>marker</code> nhận thêm các ô <code>{{field}}</code> nằm NGOÀI dòng dữ liệu, điền một giá trị (từ đầu vào <code>header</code> của bước), giữ style ô; thiếu giá trị ⇒ fail-loud như marker hiện tại. Kiểm vân tay mẫu vẫn áp dụng. Nhiều sheet: một bước điền một sheet, bước sau nhận file của bước trước làm mẫu (nếu engine chưa cho ⇒ đề xuất <code>sheets[]</code> trong một bước — chốt ở stage 1).</td><td><span class="pill p1">Must</span></td></tr>
     </table>
   </section>
 
@@ -156,6 +162,21 @@
     </table>
     <p class="muted"><b>Thực tế (stage 2, WF 1.2.0):</b> tên bước và bảng bước chi tiết ở <code>docs/_handoff/ams-inc-15-1-aegis-stage-2-done.md</code> (vd <code>s00_jira_get_issue</code>, các bước sổ điểm <code>s03c…s03f</code>, <code>s04d_handoff</code>); assignee là cột mới <code>assignee</code> của <code>ams_w2_conclusions</code> 1.3.0 (dòng INC-15.1: TADS / <code>not_refunded</code> / PL2.2).</p>
     <p class="muted">Bỏ khỏi WF: <code>mcp_rsa_get_order</code>, <code>mcp_promotion_find_vouchers_by_phone</code>, <code>mcp_outbound_fsell_list_points_history</code> (mock). Tên bước, cột ảnh và câu chữ chốt ở stage 2 theo dữ liệu thật; không đổi cấu trúc trên.</p>
+
+    <h3>Draft 4 — báo cáo Excel + ảnh tô vàng (#2035)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode"><span class="t">Sổ điểm (1000 dòng)</span><span class="d">s03c…s03e hiện có</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Cửa sổ ±5</span><span class="d">R-10: đánh số dòng + giữ quanh dòng của đơn, cờ "Dòng chính"</span></div>
+        <span class="farrow">→</span>
+                <div class="fnode good"><span class="t">2 ảnh PNG</span><span class="d">R-11: highlight theo cờ, cùng dữ liệu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-02</span><span class="d">evidence_files = 2 ảnh, ticket_note</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span></div>
+    </div>
+    <p>Bản xem trước (dữ liệu giả) đã gửi B 2026-11-13: ảnh 2 phần, dòng "Trừ điểm đổi quà" của đơn tô vàng, 4 dòng trước + 5 dòng sau; SĐT trong mẫu che chỉ vì dữ liệu giả (ảnh thật không che, OQ-4). Mọi năng lực mới đặt ở tầng chung (transform / renderer / template writer) với test riêng; INC-15.1 chỉ là dữ liệu pack + mẫu. W1-02 đã nhận <code>evidence_files</code> nhiều tệp — chỉ cần kiểm tệp .xlsx được đính như ảnh.</p>
 
     <h3>Thay đổi phía aegis (repo <code>ecc-public/aegis</code>)</h3>
     <ul>
@@ -202,6 +223,12 @@
       <li>Stage 2 — lưới ảnh điểm: các dòng của đơn; không có thì các dòng trong ±3 ngày quanh giờ huỷ; không có nữa thì 10 dòng mới nhất đã đọc. Tên khách chỉ có khi SĐT lấy từ đơn (SĐT nhập tay ⇒ ghi "tên khách chưa có").</li>
       <li>Stage 2 — đọc ticket (2.1) là binding mới <code>INC-15.1#0</code> (<code>jira-requester-read.jira_get_issue</code>, PAT người chạy, như INC-08.1#0); workbook cần dòng TT 0 tương ứng. Draft sinh qua <code>_pack_from_template_build._steps</code> trên dòng mẫu; <code>workflow_handoff</code> giữ 1.0.0 như mọi bước chuyển khác của draft W2.</li>
       <li>Stage 2 — đơn không có / bị ẩn (403 của <code>getOrderHistory</code>) làm lượt lỗi rõ ràng (fail-loud), không đoán; đơn rỗng (không có <code>orderCode</code>) ⇒ kết luận "Chưa tra được đơn".</li>
+      <li>Draft 4.1 stage 2 (T-13) — khớp dòng của đơn bằng phép so <b>chữ</b> (điều kiện <code>in</code>), không dùng <code>==</code>: với giá trị toàn chữ số, <code>==</code> của bộ điều kiện chung so theo số thực nên mã đơn 23 chữ số <code>…1501</code> khớp cả <code>…1490</code>/<code>…1500</code> (đã chạy thử: 3/4 dòng bị đánh dấu sai). Lỗi đó của bộ điều kiện chung nằm ngoài T-13 — cần issue riêng.</li>
+      <li>Draft 4.1 stage 2 — <code>match_value</code> / <code>nearest_value</code> của <code>table_row_window</code> là đầu vào <code>source: user</code> (như <code>title</code> của ảnh): tham số <code>const</code> của bước không nhận <code>${…}</code> lúc chạy (đã thấy <code>nearest_value</code> giữ nguyên chữ <code>${s01b…}</code>). Cả hai bắt buộc vì interpreter chỉ thay đầu vào đã nối; <code>nearest_value</code> được nối <code>""</code> khi không dùng.</li>
+      <li>Draft 4.1 stage 2 — dòng "Nguồn" của hai ảnh lấy từ cột <code>source</code> của bảng phần đầu (đầu vào của <code>s01b_order_facts</code> và dữ kiện của <code>s04a_detect</code>), vì <code>info[].value</code> là hằng, không thay <code>${run_id}</code>. SĐT + tên khách của ảnh lịch sử điểm cũng là dữ kiện của <code>s04a_detect</code> (từ <code>s03e</code>); "Kết luận" = lý do của kết luận (<code>reason</code>).</li>
+      <li>Draft 4.1 stage 2 — ảnh lịch sử điểm dời ra sau kết luận (<code>s04c_points_evidence</code>, binding <code>INC-15.1#4</code>) vì phần đầu ghi kết luận; sắp xếp + cửa sổ ở <code>#3</code> (<code>s03f_points_sorted</code>, <code>s03g_points_window</code>). Kết luận vẫn đọc TOÀN BỘ lịch sử đã đọc (<code>s03e</code>), không đọc cửa sổ. Id bước đổi: <code>s04d_ticket_text</code>, <code>s04e_handoff</code> (→ W1-02), <code>s04f_handoff</code> (→ W1-04, bỏ).</li>
+      <li>Draft 4.1 stage 2 — ảnh voucher giữ thêm cột "Ghi chú" (ngoài 6 cột của brief): dòng "RSA không trả serial" / "không tìm thấy" / "chưa tra được" chỉ hiện lý do ở cột này; bỏ đi thì ảnh có dòng trống, không đọc được (degrade-to-resolvable). Cột "Mã đơn sử dụng" = <code>orderCode</code> của lần <code>Used</code> trong lịch sử serial.</li>
+      <li>Draft 4.1 stage 2 — ngày giao dịch hiển thị bằng <code>dt_text(…, 'dd/MM/yyyy HH:mm') + ' UTC'</code> trong <code>s03d</code> (cột đã đọc ISO-8601, chuẩn hoá về UTC); xếp theo <code>transactionDate</code> dạng chữ ISO của API (đúng khi mọi dòng cùng dạng offset — dạng thật chưa kiểm, T-8). STT = vị trí trong toàn bộ lịch sử đã xếp.</li>
     </ul>
   </section>
 
@@ -218,6 +245,11 @@
       <tr><td>T-7</td><td>Nhánh Bước 8 comment kèm ảnh qua W1-02 (OQ-3)</td><td>M</td><td>T-6</td><td>golden (a)–(c) có handoff W1-02 kèm <code>evidence_files</code>, không đổi PL</td><td>✅ offline: (a)(b) handoff W1-02 không ảnh, (c) 2 ảnh, không PL / assignee</td></tr>
       <tr><td>T-8</td><td>Deploy CI (pipeline <code>deploy-eks</code> sau merge, B 2026-11-12) + E2E thật qua portal: một đơn huỷ đã hoàn điểm (→ Bước 8) và một đơn huỷ chưa hoàn (→ PL2.2), tới duyệt W1-02, ticket có ảnh + ghi chú; kiểm định dạng ngày RSA vs sổ điểm (UTC / giờ VN)</td><td>M</td><td>T-6, T-7</td><td>Run hoàn tất qua aegis thật; ảnh trên ticket</td><td>⬜</td></tr>
       <tr><td>T-9</td><td>Senior review → scan → commit + issue</td><td>M</td><td>T-8</td><td>0 P0–P1; scan CLEAN</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>R-10 phép cửa sổ dòng (chung) + test</td><td>M</td><td>—</td><td>test transform mới xanh (window 34 + parity keep/drop_rows 4×400 ca, 0 khác biệt); ruff</td><td>✅</td></tr>
+      <tr><td>T-11</td><td>R-11 <code>table_evidence_image</code> bản mới: highlight + dòng phần đầu (renderer + library-report) + test PNG</td><td>M</td><td>—</td><td>test_report_png_highlight 28 xanh; PNG không tham số mới giống từng byte bản cũ</td><td>✅</td></tr>
+      <tr><td>T-12</td><td><s>R-12 ô <code>{{field}}</code> đầu trang (Excel)</s> — huỷ (Draft 4.1)</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td>T-13</td><td>WF 15_1 1.3.0: cửa sổ ±5 (skill <code>table_row_window@1.0.0</code> mới ở library-table), 2 ảnh có phần đầu + dòng chính tô vàng, handoff 2 ảnh; golden cập nhật</td><td>M</td><td>T-10, T-11</td><td>golden 15_1 rc 0, <code>_broken</code> rc 1; pack_lint 0 finding mới</td><td>✅ offline (golden 13 ca rc 0 / broken rc 1; pack_lint 2 = 2 baseline; check_pack_versions rc 0; sinh lại 2 lần cùng md5 — <code>docs/_handoff/ams-inc-15-1-aegis-draft4-stage-2-done.md</code>); E2E ở T-14</td></tr>
+      <tr><td>T-14</td><td>Merge → pipeline deploy; chạy lại AIN-1525/1526/1527 (cần thành viên W1 + <code>ams.approver</code> cho người chạy)</td><td>B + M</td><td>T-13</td><td>ticket có 2 ảnh, dòng của đơn tô vàng</td><td>⬜</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
@@ -257,7 +289,7 @@
   <h2>Reviewer Log</h2>
   <section class="card">
     <h3>Pass 1 — 2026-11-12</h3>
-    <p class="muted">Chưa có senior review. Kiểm offline: golden 15_1 10 ca strict 1.0 (rc 0), <code>_broken</code> rc 1; pack_lint 0 finding mới; regenerate idempotent; test W2 / library: danh sách đỏ ⊆ origin/ci. <b>Chưa chạy:</b> pytest PG trên EKS (máy không có quyền ECR; B cho bỏ qua 2026-11-12), E2E thật (T-8, sau khi pipeline deploy). Follow-up W1-02: #2033.</p>
+    <p class="muted">Pass 1 (Draft 4.1, 2026-11-13): senior review code chung — P1 cờ rỗng ở window, P2 cờ số, P3 khớp số/true-false trong ảnh; đã sửa; parity keep/drop_rows 5.000 ca 0 khác biệt. Phát hiện lỗi chung so mã số dài ⇒ #2037 (INC-15.1 so bằng chuỗi). Draft 3: chưa có senior review. Kiểm offline: golden 15_1 10 ca strict 1.0 (rc 0), <code>_broken</code> rc 1; pack_lint 0 finding mới; regenerate idempotent; test W2 / library: danh sách đỏ ⊆ origin/ci. <b>Chưa chạy:</b> pytest PG trên EKS (máy không có quyền ECR; B cho bỏ qua 2026-11-12), E2E thật (T-8, sau khi pipeline deploy). Follow-up W1-02: #2033.</p>
   </section>
 </div>
 </body>

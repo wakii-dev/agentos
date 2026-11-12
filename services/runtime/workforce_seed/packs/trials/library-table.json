@@ -1821,6 +1821,78 @@
           "match": "param 'carry' must be a array"
         }
       ]
+    },
+    {
+      "skill_id": "table_row_window",
+      "version": "1.0.0",
+      "params": {
+        "match_column": "code",
+        "before": 2,
+        "after": 1,
+        "fill_other_side": true,
+        "flag_column": "main",
+        "row_number_column": "no"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "99001000000000000001502",
+            "at": "2026-11-05T03:00:00Z"
+          },
+          {
+            "code": "99001000000000000001501",
+            "at": "2026-11-04T03:00:00Z"
+          },
+          {
+            "code": "VC-1",
+            "at": "2026-11-03T03:00:00Z"
+          },
+          {
+            "code": "99001000000000000001500",
+            "at": "2026-11-02T03:00:00Z"
+          },
+          {
+            "code": "X-9",
+            "at": "2026-11-01T03:00:00Z"
+          }
+        ],
+        "match_value": "99001000000000000001501",
+        "nearest_value": ""
+      },
+      "expect": {
+        "rows_window": [
+          {
+            "code": "99001000000000000001502",
+            "main": "",
+            "no": 1
+          },
+          {
+            "code": "99001000000000000001501",
+            "main": "x",
+            "no": 2
+          },
+          {
+            "code": "VC-1",
+            "main": "",
+            "no": 3
+          },
+          {
+            "code": "99001000000000000001500",
+            "main": "",
+            "no": 4
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "match_column": "code",
+            "before": "two",
+            "after": 1
+          },
+          "match": "rules/0/before"
+        }
+      ]
     }
   ]
 }
