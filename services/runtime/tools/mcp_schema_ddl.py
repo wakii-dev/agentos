@@ -70,8 +70,11 @@ TABLE_MANAGER_OVERRIDE = "user_manager_override"
 #: ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto) = the PAT of the person named PER
 #: for_each item (e.g. the ticket's Monitor, from ``for_each.actor_from``), used unattended,
 #: so one auto run comments on many tickets each AS its own monitor (``tools/mcp_person_pat``).
+#: ``item_actor_sso`` (spec ams-inc-03-1-aegis, ADR-0103) = that same per-item person's own
+#: SSO bearer (their per-run vault slot), L0 reads only (``tools/mcp_item_actor_sso``).
 TOKEN_STRATEGIES: tuple[str, ...] = ("user", "client_credentials", "skill_owner_secret",
-                                     "runner_pat", "approver_pat", "item_actor_pat")
+                                     "runner_pat", "approver_pat", "item_actor_pat",
+                                     "item_actor_sso")
 
 #: ``mcp_servers.credential_system`` (R-12): servers that name the same system share ONE
 #: personal connection (a slug, e.g. ``jira``). NULL = the credential serves its own server.

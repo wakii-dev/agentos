@@ -106,5 +106,13 @@ def gateway_refusal(result: Any, *, secrets: Iterable[str] = ()) -> McpCallError
     return McpCallError(message, reason=reason, code=code, gateway_reason=said)
 
 
+def item_actor_forbidden_message(account: str, system_name: str) -> str:
+    """R-4 (spec ams-inc-03-1-aegis): a 403 on an ``item_actor_sso`` read — the named person
+    lacks the permission. Data-driven: ``system_name`` is the server's display name."""
+    return (f"Monitor {account} không có quyền xem đơn trên {system_name}. "
+            "Nhờ cấp quyền hoặc đổi Monitor cho ticket.")
+
+
 __all__ = ["GATEWAY_FORBIDDEN", "GATEWAY_UNAUTHENTICATED", "REASON_HEADER",
-           "REASON_MAX_CHARS", "gateway_reason", "gateway_refusal", "sanitize_reason"]
+           "REASON_MAX_CHARS", "gateway_reason", "gateway_refusal",
+           "item_actor_forbidden_message", "sanitize_reason"]
