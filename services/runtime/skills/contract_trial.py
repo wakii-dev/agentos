@@ -46,7 +46,8 @@ _TOKEN = re.compile(r"^\$\{([A-Za-z_][A-Za-z0-9_]*)\}$")
 
 #: Candidate strings for a ``pattern``-constrained argument (synthetic, PII-free).
 PATTERN_CANDIDATES = ("X-MOCK-1", "2026-10", "2026-10-01", "MOCK-1", "MOCK", "10001",
-                      "customfield_10001", "https://mock.example/x", "text/plain", "nv.mau")
+                      "customfield_10001", "https://mock.example/x", "text/plain", "nv.mau",
+                      'type=user and user="10001"')
 
 #: Synthetic rule table + facts of the rule-table trial (generic: status / channel / amount).
 TRIAL_RULES = [
