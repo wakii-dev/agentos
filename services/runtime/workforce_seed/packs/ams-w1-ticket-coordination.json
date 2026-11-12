@@ -3891,6 +3891,15 @@
           {
             "advanced": true,
             "handoff_only": true,
+            "label": "Danh sách ảnh bằng chứng",
+            "name": "evidence_files",
+            "note": "Danh sách {ref, filename} do quy trình chuyển giao truyền vào (mỗi ảnh một tệp của nền tảng do chuỗi lượt tạo); có ⇒ đính kèm từng ảnh lên ticket sau khi duyệt, trước mọi ghi khác, bỏ qua ảnh ticket đã có tệp cùng tên. Dùng cùng ảnh bằng chứng đơn lẻ được. Thiếu ref/tên tệp, hoặc hai ảnh khác nhau trùng tên ⇒ bước đính kèm lỗi, không ghi gì lên ticket. Trống ⇒ như cũ.",
+            "required": false,
+            "type": "array"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
             "label": "Chỉ ghi trường",
             "name": "fields_only",
             "required": false,
@@ -4075,13 +4084,15 @@
             "depends_on": [
               "s02c_team_pic"
             ],
-            "guard": "evidence_ref",
+            "guard": "evidence_ref or evidence_files",
             "id": "s02d_evidence_check",
             "inputs": {
               "rows": [
                 {
                   "evidence_filename": "${evidence_filename || ''}",
-                  "ticket_attachments": "${s02a_jira_get_issue.attachments?}"
+                  "ticket_attachments": "${s02a_jira_get_issue.attachments?}",
+                  "evidence_ref": "${evidence_ref || ''}",
+                  "evidence_files": "${evidence_files?}"
                 }
               ]
             },
@@ -4091,6 +4102,34 @@
                 {
                   "as": "evidence_attached",
                   "expr": "bool(col['evidence_filename']) and cell_text(col['evidence_filename']) in [cell_text(map_value('filename', a, '')) for a in (col['ticket_attachments'] or []) if a]"
+                },
+                {
+                  "as": "attached_names",
+                  "expr": "[cell_text(map_value('filename', a, '')) for a in (col['ticket_attachments'] or []) if a]"
+                },
+                {
+                  "as": "wanted",
+                  "expr": "([{'ref': (regex_extract(cell_text(col['evidence_ref']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''), 'filename': (regex_extract(cell_text(col['evidence_filename']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')}] if (regex_extract(cell_text(col['evidence_ref']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '') else []) + [{'ref': (regex_extract(cell_text(map_value('ref', f, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''), 'filename': (regex_extract(cell_text(map_value('filename', f, '')), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or '')} for f in (col['evidence_files'] or [])]"
+                },
+                {
+                  "as": "wanted_unique",
+                  "expr": "[w for i, w in enumerate(col['wanted']) if w not in col['wanted'][:i]]"
+                },
+                {
+                  "as": "incomplete",
+                  "expr": "len([w for w in col['wanted_unique'] if not w['ref'] or not w['filename']])"
+                },
+                {
+                  "as": "name_conflicts",
+                  "expr": "sorted(set([w['filename'] for w in col['wanted_unique'] if w['filename'] and len([u for u in col['wanted_unique'] if u['filename'] == w['filename']]) > 1]))"
+                },
+                {
+                  "as": "evidence_problem",
+                  "expr": "('thiếu tham chiếu hoặc tên tệp ở ' + cell_text(col['incomplete']) + ' ảnh' if col['incomplete'] else '') + (' · ' if col['incomplete'] and col['name_conflicts'] else '') + ('hai ảnh khác nhau trùng tên tệp ' + join_text(col['name_conflicts'], ', ') if col['name_conflicts'] else '')"
+                },
+                {
+                  "as": "evidence_due",
+                  "expr": "[] if col['evidence_problem'] else [w for w in col['wanted_unique'] if w['filename'] not in col['attached_names']]"
                 }
               ]
             },
@@ -4099,7 +4138,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.4",
-            "title": "Kiểm ticket đã có tệp bằng chứng cùng tên chưa (khi có ảnh bằng chứng)",
+            "title": "Kiểm ảnh bằng chứng nào ticket chưa có (khi có ảnh bằng chứng)",
             "type": "ai_generated"
           },
           {
@@ -4394,10 +4433,45 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s04c_actor",
+              "s02d_evidence_check"
+            ],
+            "guard": "evidence_ref or evidence_files",
+            "id": "s04d_evidence_items",
+            "inputs": {
+              "rows": [
+                {
+                  "due": "${s02d_evidence_check.rows_derived.0.evidence_due}",
+                  "key": "${issue_key}",
+                  "monitor_email": "${s04c_actor.rows_derived.0.monitor_email || ''}",
+                  "problem": "${s02d_evidence_check.rows_derived.0.evidence_problem}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "evidence_items",
+                  "expr": "('Không đính kèm ảnh bằng chứng: ' + col['problem']) if col['problem'] else [{'key': cell_text(col['key']), 'monitor_email': cell_text(col['monitor_email']), 'ref': w['ref'], 'filename': w['filename']} for w in (col['due'] or [])]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#4d",
+            "title": "Danh sách ảnh bằng chứng cần đính kèm (mỗi ảnh một dòng: mã ticket, email Monitor, tệp)",
+            "type": "ai_generated"
+          },
+          {
             "approver_role": "ams.approver",
             "depends_on": [
               "s04_narrative",
-              "s04c_actor"
+              "s04c_actor",
+              "s04d_evidence_items"
             ],
             "guard": "True",
             "id": "s05_approval",
@@ -4452,11 +4526,11 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "evidence_ref and not s02d_evidence_check.rows_derived.0.evidence_attached",
+            "guard": "evidence_ref or evidence_files",
             "id": "s06a_jira_add_attachment",
             "params": {
-              "file_ref": "${evidence_ref}",
-              "filename": "${evidence_filename}",
+              "file_ref": "${item.ref}",
+              "filename": "${item.filename}",
               "issue_key": "${item.key}",
               "mime": "image/png"
             },
@@ -4470,9 +4544,9 @@
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
-              "max_items": 1,
+              "max_items": 20,
               "on_item_error": "fail",
-              "over": "${s04c_actor.rows_derived}"
+              "over": "${s04d_evidence_items.rows_derived.0.evidence_items}"
             }
           },
           {
@@ -4640,7 +4714,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.3"
+      "version": "1.12.4"
     },
     {
       "data_classes": [

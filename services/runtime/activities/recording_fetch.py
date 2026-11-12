@@ -232,25 +232,32 @@ def _session_key_for_worker(ctx: dict, worker_id: str | None) -> str | None:
     return None
 
 
-def _runner_session_key(ctx: dict, worker_id: str | None) -> str | None:
-    """The session THIS dispatch reads for ``worker_id`` — re-resolved every time (#490).
+def _recording_session_key(ctx: dict, grant) -> str | None:
+    """The login THIS recording replays with — re-resolved on every dispatch (#490, R-11).
 
-    The run-start map (``_session_worker_map``) is frozen in the workflow inputs; a shift
-    resumed after its person logged in (``session_resume``) would otherwise replay the
-    teacher's session again and park forever. ``runner_session_for_worker`` keeps the
-    mapped key when this run may read it, else picks the runner's own bound session on
-    the same portal; the pick is threaded into ``ctx`` so ``_build_recording_job`` finds
-    its worker. The vault still enforces binding + owner on the chosen key."""
+    Recording first: the recording's own live ``session_ref`` (run start's priority 1
+    too). A self-owned recording without one falls back to the run-start session bound
+    to its worker (workflow snapshot / legacy binding, ``_session_worker_map``); a
+    cross-skill (library) usage never does — its usages share no worker identity that
+    could tell their portals apart. ``runner_session_for_worker`` then applies BYOT: keep
+    the key when this run may read it, else the runner's own bound session on the SAME
+    portal. The pick is threaded into ``ctx`` under the recording's login identity, so
+    ``_build_recording_job`` reads it as that worker. The vault still enforces binding +
+    tenant + owner on whatever is chosen here."""
     from ..session_binding_resolver import runner_session_for_worker
     from ..session_runner_gate import resolve_run_actor
 
-    mapped = _session_key_for_worker(ctx, worker_id)
+    mapped = grant.session_ref
+    if mapped is None and grant.self_owned:
+        mapped = _session_key_for_worker(ctx, grant.worker_id)
     key = runner_session_for_worker(
-        ctx.get("store"), worker_id=worker_id, tenant_id=_resolve_run_chain(ctx),
-        on_behalf_of=resolve_run_actor(ctx), mapped_key=mapped)
-    if key and key != mapped:
+        ctx.get("store"), worker_id=grant.worker_id, tenant_id=_resolve_run_chain(ctx),
+        on_behalf_of=resolve_run_actor(ctx), mapped_key=mapped,
+        same_portal_only=not grant.self_owned)
+    worker_map = _resolve_session_worker_map(ctx)
+    if key and grant.worker_id and worker_map.get(key) != grant.worker_id:
         inputs = dict(ctx.get("inputs") or {})
-        inputs["_session_worker_map"] = {**_resolve_session_worker_map(ctx), key: worker_id}
+        inputs["_session_worker_map"] = {**worker_map, key: grant.worker_id}
         ctx["inputs"] = inputs
     return key
 
@@ -271,7 +278,8 @@ async def resolve_browser_recording_fetch_data(
     worker); the dev executor's golden runs carry no real recordings → no-op there.
 
     Fail-closed: a taught op with no bound login session, or a replay that downloads
-    nothing / cannot be parsed, RAISES (never a silent empty frame)."""
+    nothing and takes no screenshot / cannot be parsed, RAISES (never a silent empty
+    frame). A screenshot-only replay yields the table of its PNG refs (R-3)."""
     # R-7: the recording family's OTHER mode — a recording replayed on the person's
     # own machine (``access_method=device_recording``) — lands its file in the same
     # ``fetch_data`` slot, read from the machine step's object key.
@@ -299,7 +307,7 @@ async def resolve_browser_recording_fetch_data(
     # single replay (keyed by recording id) — one download, each op parses its own sheet.
     replays: dict[tuple, dict] = {}
     ctx = {"run_id": run_id, "task_id": task_id, "store": store, "inputs": inputs}
-    worker_id = (skill_spec or {}).get("skill_id")
+    from ..recording_authority import authorize_recording_replay
 
     for op in rec_ops:
         op_id = op.get("id")
@@ -308,7 +316,13 @@ async def resolve_browser_recording_fetch_data(
             continue  # not taught yet — leave to the needs-teaching / fixture path
         if op_id in fetch_data:
             continue  # already supplied (e.g. a fixture snapshot in a trial)
-        session_key = _runner_session_key(ctx, worker_id)
+        # R-11: authority + login are scoped to the RECORDING (tenant + named by this
+        # step), not to skill_spec.skill_id — a library skill step replays its own one.
+        grant = authorize_recording_replay(store, recording_id=rec_id, op_id=op_id,
+                                           tenant_id=_resolve_run_chain(ctx),
+                                           skill_spec=skill_spec)
+        worker_id = grant.worker_id
+        session_key = _recording_session_key(ctx, grant)
         if not session_key:
             # DETERMINISTIC (no retry can conjure a missing binding) → SessionNotBoundError
             # ⊂ OperationError fails the run FAST (non_retryable) instead of retry-storming
@@ -347,16 +361,25 @@ async def resolve_browser_recording_fetch_data(
         # ``{filename, artifact_id, size_bytes}`` — NOT a top-level ``downloads`` key.
         # Reading the wrong key silently yielded [] → "downloaded no file" on a replay
         # that actually downloaded (the run-path bug this fixes).
-        downloads = (result.get("evidence") or {}).get("downloads") or []
-        if not downloads:
+        evidence = result.get("evidence") or {}
+        downloads = evidence.get("downloads") or []
+        # Spec recording-screenshot-evidence R-3: a recording whose deliverable is its
+        # ``screenshot`` steps downloads nothing — its result is the table of stored PNG
+        # refs (one row per shot). A downloaded file stays the result when there is one;
+        # neither a file nor a shot fails loud as before.
+        shots = [s for s in evidence.get("screenshots") or [] if s.get("ref")]
+        if not downloads and not shots:
             raise RuntimeError(
                 f"browser-recording fetch {op_id!r} replayed recording {rec_id} but "
-                f"downloaded no file")
-        dl = downloads[0]
+                f"downloaded no file and took no screenshot")
         params = op.get("params") or {}
-        fetch_data[op_id] = resolve_download_data(
-            store, dl, run_id=run_id, step_id=op_id,
-            sheet=params.get("sheet"), sheet_pattern=params.get("sheet_pattern"))
+        if downloads:
+            fetch_data[op_id] = resolve_download_data(
+                store, downloads[0], run_id=run_id, step_id=op_id,
+                sheet=params.get("sheet"), sheet_pattern=params.get("sheet_pattern"))
+        else:
+            from ..replay.screenshot import screenshot_table
+            fetch_data[op_id] = screenshot_table(shots)
         if not all(hasattr(store, name) for name in ("_conn", "_fetchone", "_now")):
             continue  # lightweight unit/test adapters do not provide runtime receipt metadata
         with store._conn() as connection:  # noqa: SLF001 - runtime store boundary

@@ -76,6 +76,7 @@ class EvidenceBundle:
     # Files downloaded during the fetch, surfaced so a downstream step can
     # resolve each via GET /artifacts/{artifact_id}/download.
     downloads: list[dict] = field(default_factory=list)
+    screenshots: list[dict] = field(default_factory=list)  # replay screenshot steps (R-2)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -274,15 +275,14 @@ class BrowserWorker:
         # the replay (it lands on the login page → first post-login selector fails).
         storage_state = extract_storage_state(payload)
 
-        # Load recording from DB — scope by skill_id: a recording may only be replayed by
-        # the skill it was taught for (``skill_recordings.skill_id``; the session was already
-        # gated by the binding). ``job.worker_id`` carries that id (1 value, 2 roles in v2).
+        # R-11: run's tenant AND login identity = recording owner (job.worker_id, grant_for):
+        # no caller (incl. a direct fetch_via_recording step) replays it on another's login.
         with self.store._conn() as c:
             row = self.store._fetchone(
-                c, "SELECT recorded_steps, session_phase_end FROM skill_recordings WHERE id=%s AND skill_id=%s",
-                (job.recording_id, job.worker_id))
-        if not row:
-            raise RuntimeError(f"Recording {job.recording_id} not found")
+                c, "SELECT recorded_steps, session_phase_end FROM skill_recordings WHERE id=%s AND tenant_id=%s AND skill_id=%s",
+                (job.recording_id, job.tenant_id, job.worker_id))
+        if not row or not job.tenant_id:
+            raise RuntimeError(f"Recording {job.recording_id} not found for the run's tenant")
         rowd = dict(row)
         steps = rowd.get("recorded_steps")
         if isinstance(steps, str):
@@ -333,12 +333,10 @@ class BrowserWorker:
             raise RecordingReplayError(reason, failed_step_seq=result.failed_step_seq)
 
         screenshot_id = writer.upload(name=f"recording_screenshot_{correlation_id}", body=screenshot, content_type="image/png")
-        # Surface downloaded files so a downstream step can pull each via
-        # GET /artifacts/{artifact_id}/download. result.downloads stores the
-        # artifact id under "minio_key" (return value of writer.upload). Skip
-        # entries whose upload failed (minio_key is None) — an artifact_id of
-        # None is not resolvable by a downstream step, so emitting it would be
-        # dead evidence. A failed upload is already logged by the writer.
+        # Surface downloaded files (GET /artifacts/{artifact_id}/download; result.downloads
+        # keeps the artifact id under "minio_key") — skip a failed upload (None is dead
+        # evidence, already logged by the writer) — and the screenshot steps' PNG refs
+        # ({name, filename, ref, size_bytes, sha256}; failure shots carry no ref).
         downloads = [
             {"filename": d["filename"], "artifact_id": d["minio_key"], "size_bytes": d.get("size_bytes", 0)}
             for d in result.downloads
@@ -350,6 +348,7 @@ class BrowserWorker:
             screenshot_artifact_id=screenshot_id,
             action_log=[{"action": "replay", "status": result.status, "steps_completed": result.steps_completed}],
             downloads=downloads,
+            screenshots=[s for s in getattr(result, "screenshots", None) or [] if s.get("ref")],
         )
 
     async def _fetch_real(

@@ -10,6 +10,8 @@ teach-recorded-workflow-e2e R-3 / R-4 / D-4). Pure: no DB, no model.
 | a write without a submit point is refused | a write can be saved that never pauses |
 | unknown / duplicate seq refused | the editor can invent steps |
 | deleting a bound step is refused by name | a parameter silently loses its step |
+| broken screenshot steps refused on both saves | a bad / duplicate name or an element shot
+  without a selector is stored and only fails at replay (recording-screenshot-evidence R-1) |
 """
 from __future__ import annotations
 
@@ -154,3 +156,97 @@ def test_a_bad_effect_value_is_refused():
 def test_submit_point_is_the_one_r13_algorithm():
     assert submit_point(FORM) == 4
     assert submit_point([_s(1, "navigate", url=URL)]) is None
+
+
+# ── screenshot rules on SAVE (spec recording-screenshot-evidence R-1) ────────
+# Both save paths — this editor and the Studio ``PUT /skills/{id}/recordings/{id}`` — run
+# ``check_recorded_steps``; replay refusing the same list later is not enough.
+
+SHOT_FORM = [{**s, "effect": "read"} for s in FORM[:1]] + [
+    _s(2, "screenshot", name="grid", effect="read"),
+    _s(3, "screenshot", name="grid-2", scope="element", selectors=SEL_A, effect="read")]
+BAD_SHOTS = [
+    ("name", [SHOT_FORM[0], {**SHOT_FORM[1], "name": "Bảng Kê"}, SHOT_FORM[2]],
+     "Bước 2: tên ảnh chỉ gồm"),
+    ("duplicate", [SHOT_FORM[0], SHOT_FORM[1], {**SHOT_FORM[2], "name": "grid"}],
+     "Bước 3: tên ảnh 'grid' đã dùng cho bước chụp 2"),
+    ("selector", [SHOT_FORM[0], SHOT_FORM[1], {**SHOT_FORM[2], "selectors": []}],
+     "Bước 3: chụp một vùng cần dấu nhận biết"),
+]
+
+
+def test_a_valid_screenshot_list_saves():
+    out = prepare_step_list(SHOT_FORM, SHOT_FORM, config=[])
+    assert [s.get("name") for s in out["steps"]] == [None, "grid", "grid-2"]
+
+
+@pytest.mark.parametrize(("case", "stored", "named"), BAD_SHOTS, ids=[c[0] for c in BAD_SHOTS])
+def test_the_step_editor_refuses_broken_screenshot_steps_by_step(case, stored, named):
+    with pytest.raises(StepRecordingError) as info:
+        prepare_step_list(stored, stored, config=[])
+    assert info.value.reason == "recording_invalid" and named in str(info.value)
+
+
+def _studio_save(steps):
+    """``recording_update`` with the store faked: the row exists, the save is in place.
+    Returns ``(response or the HTTPException, copy_on_write mock, store)``."""
+    import asyncio
+    from unittest.mock import MagicMock, patch
+
+    from fastapi import HTTPException
+
+    from services.api._recording_shared import RecordingUpdateBody
+    from services.api.routes_recording_versions import recording_update
+
+    store = MagicMock()
+    store._conn.return_value.__enter__.return_value = "conn"
+    store._fetchone.return_value = {"id": "rec_1"}
+    mod = "services.api.routes_recording_versions"
+    with patch(f"{mod}._get_store", return_value=store), \
+         patch(f"{mod}.effective_recording_tenant", return_value="t1"), \
+         patch(f"{mod}.copy_on_write", return_value={"copy_on_write": False}) as cow:
+        try:
+            out = asyncio.run(recording_update(
+                "skill_1", "rec_1", RecordingUpdateBody(recorded_steps=steps),
+                p=MagicMock(username="lead"), allow_provisional=False))
+        except HTTPException as exc:
+            out = exc
+    return out, cow, store
+
+
+def test_the_studio_save_keeps_a_valid_screenshot_list():
+    out, cow, store = _studio_save(SHOT_FORM)
+    assert out["ok"] is True and cow.call_args.kwargs["steps"] == SHOT_FORM
+    assert store._exec.called
+
+
+@pytest.mark.parametrize(("case", "steps", "named"), BAD_SHOTS, ids=[c[0] for c in BAD_SHOTS])
+def test_the_studio_save_refuses_broken_screenshot_steps_before_writing(case, steps, named):
+    from fastapi import HTTPException
+
+    refused, cow, store = _studio_save(steps)
+    assert isinstance(refused, HTTPException) and refused.status_code == 422
+    (detail,) = refused.detail
+    assert detail["type"] == "recording_invalid" and named in detail["msg"]
+    assert detail["loc"] == ["body", "recorded_steps"]
+    assert not cow.called and not store._exec.called  # nothing was written
+
+
+# Only the screenshot rules are new on these paths: a list the Studio save never
+# schema-checked before (legacy ``goto`` / ``selector``), or a stored step the editor keeps
+# as recorded, still saves (review Pass 1).
+LEGACY = [{"seq": 1, "action": "goto", "url": URL},
+          {"seq": 2, "action": "click", "selector": "#submit"}]
+
+
+def test_the_studio_save_still_takes_a_list_it_never_schema_checked():
+    out, cow, _ = _studio_save(LEGACY)
+    assert out["ok"] is True and cow.call_args.kwargs["steps"] == LEGACY
+
+
+def test_the_step_editor_keeps_a_stored_step_it_did_not_schema_check_before():
+    stored = [_s(1, "navigate", url=URL, effect="read", timeout_seconds=0),
+              _s(2, "screenshot", name="grid", effect="read")]
+    sent = [{k: v for k, v in s.items() if k != "timeout_seconds"} for s in stored]
+    out = prepare_step_list(stored, sent, config=[])
+    assert out["steps"][0]["timeout_seconds"] == 0

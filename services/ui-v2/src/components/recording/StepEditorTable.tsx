@@ -8,13 +8,15 @@
  * test). Đổi thứ tự bằng nút Lên/Xuống (bàn phím dùng được, không thêm dep kéo-thả).
  */
 import type { ReactNode } from "react";
-import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ImagePlus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { stepActionLabel } from "@/lib/recordingApi";
+import { SCREENSHOT_ACTION, stepActionLabel, type ScreenshotFields } from "@/lib/recordingApi";
 import {
-  DATE_PARAMS, LOGIN_BOUNDARY_ACTION, dateParamOf, type DateParam, type EditableStep, type StepRow, type TeachStep,
+  DATE_PARAMS, LOGIN_BOUNDARY_ACTION, dateParamOf, type DateParam, type EditableStep, type ScreenshotIssue, type StepRow,
+  type TeachStep,
 } from "@/components/recording/stepEditorModel";
 import { StepTeachCells, type StepTeachCellsProps } from "@/components/recording/StepTeachCells";
+import { ScreenshotStepCells } from "@/components/recording/ScreenshotStepCells";
 import { defineMessages, t, tNode, type MessageDescriptor } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -23,6 +25,7 @@ const MSG = defineMessages({
   moveUp: { id: "teach.step-editor-table.move-up", defaultMessage: "Đưa {subject} lên trên", description: "aria-label nút đưa lên; {subject} = \"bước N\" hoặc \"mốc đăng nhập\"" },
   moveDown: { id: "teach.step-editor-table.move-down", defaultMessage: "Đưa {subject} xuống dưới", description: "aria-label nút đưa xuống; {subject} = \"bước N\" hoặc \"mốc đăng nhập\"" },
   remove: { id: "teach.step-editor-table.remove", defaultMessage: "Xóa {subject}", description: "aria-label nút xoá; {subject} = \"bước N\"" },
+  insertShot: { id: "teach.step-editor-table.insert-screenshot", defaultMessage: "Chèn bước chụp ảnh sau {subject}", description: "aria-label + title nút chèn bước Chụp ảnh; {subject} = \"bước N\" hoặc \"mốc đăng nhập\"" },
   empty: { id: "teach.step-editor-table.empty", defaultMessage: "Bản ghi chưa có bước nào.", description: "Trạng thái rỗng của danh sách bước" },
   loginEnd: { id: "teach.step-editor-table.login-end", defaultMessage: "Hết pha đăng nhập", description: "Mốc ngăn cách: hết phần đăng nhập" },
   loginMarker: { id: "teach.step-editor-table.login-marker", defaultMessage: "mốc đăng nhập", description: "Chủ ngữ trong aria-label nút di chuyển mốc đăng nhập" },
@@ -63,6 +66,11 @@ export interface StudioStepEditorProps extends CommonProps<EditableStep> {
   onSelectorChange: (id: string, value: string) => void;
   onValueChange: (id: string, value: string) => void;
   onDateBind: (id: string, param: DateParam | "") => void;
+  /** Bước "Chụp ảnh" (spec recording-screenshot-evidence R-8): chèn sau dòng `index`, sửa field, lỗi theo `_id`. */
+  onInsertScreenshot: (index: number) => void;
+  onScreenshotChange: (id: string, patch: ScreenshotFields) => void;
+  onMaskChange: (id: string, text: string) => void;
+  screenshotIssues: Map<string, ScreenshotIssue[]>;
 }
 
 export interface TeachStepEditorProps extends CommonProps<TeachStep>, Omit<StepTeachCellsProps, "step" | "index"> {
@@ -71,12 +79,18 @@ export interface TeachStepEditorProps extends CommonProps<TeachStep>, Omit<StepT
 
 export type StepEditorTableProps = StudioStepEditorProps | TeachStepEditorProps;
 
-function MoveButtons({ index, count, label, onMove, onRemove, readOnly }: {
+function MoveButtons({ index, count, label, onMove, onRemove, onInsert, readOnly }: {
   index: number; count: number; label: string; onMove: (index: number, delta: -1 | 1) => void;
-  onRemove?: () => void; readOnly?: boolean;
+  onRemove?: () => void; onInsert?: () => void; readOnly?: boolean;
 }) {
   return (
     <div className="flex gap-1">
+      {onInsert && (
+        <button type="button" className={ICON_BTN_CLS} aria-label={t(MSG.insertShot, { subject: label })}
+          title={t(MSG.insertShot, { subject: label })} disabled={readOnly} onClick={onInsert}>
+          <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
       <button type="button" className={ICON_BTN_CLS} aria-label={t(MSG.moveUp, { subject: label })} disabled={readOnly || index === 0} onClick={() => onMove(index, -1)}>
         <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
@@ -94,6 +108,7 @@ function MoveButtons({ index, count, label, onMove, onRemove, readOnly }: {
 
 export function StepEditorTable(props: StepEditorTableProps) {
   const { steps, onMove, onRemove, readOnly } = props;
+  const insertAt = (index: number) => (props.host === "teach" ? undefined : () => props.onInsertScreenshot(index));
   if (steps.length === 0) {
     return <p className="text-sm text-muted">{t(MSG.empty)}</p>;
   }
@@ -107,7 +122,8 @@ export function StepEditorTable(props: StepEditorTableProps) {
               <span className="flex-1 border-t border-dashed border-accent/60" aria-hidden="true" />
               <Badge className="bg-status-info-bg text-status-info">{t(MSG.loginEnd)}</Badge>
               <span className="flex-1 border-t border-dashed border-accent/60" aria-hidden="true" />
-              <MoveButtons index={index} count={steps.length} label={t(MSG.loginMarker)} onMove={onMove} readOnly={readOnly} />
+              <MoveButtons index={index} count={steps.length} label={t(MSG.loginMarker)} onMove={onMove}
+                onInsert={insertAt(index)} readOnly={readOnly} />
             </li>
           );
         }
@@ -124,6 +140,19 @@ export function StepEditorTable(props: StepEditorTableProps) {
         }
 
         const studio = step as EditableStep;
+        const subject = t(MSG.stepSubject, { n: index + 1 });
+        if (studio.action === SCREENSHOT_ACTION) {
+          return (
+            <li key={step._id} className="grid gap-2 py-3 lg:grid-cols-[2.5rem_1fr_auto] lg:items-start">
+              <span className="font-mono text-xs text-muted">{index + 1}</span>
+              <ScreenshotStepCells step={studio} index={index} issues={props.screenshotIssues.get(step._id) ?? []}
+                onChange={props.onScreenshotChange} onSelectorChange={props.onSelectorChange}
+                onMaskChange={props.onMaskChange} readOnly={readOnly} />
+              <MoveButtons index={index} count={steps.length} label={subject} onMove={onMove}
+                onRemove={() => onRemove(step._id)} onInsert={insertAt(index)} readOnly={readOnly} />
+            </li>
+          );
+        }
         const selector = studio.selectors[0]?.value ?? "";
         const bound = dateParamOf(studio);
         return (
@@ -176,8 +205,8 @@ export function StepEditorTable(props: StepEditorTableProps) {
               </select>
             </label>
 
-            <MoveButtons index={index} count={steps.length} label={t(MSG.stepSubject, { n: index + 1 })} onMove={onMove}
-              onRemove={() => onRemove(step._id)} readOnly={readOnly} />
+            <MoveButtons index={index} count={steps.length} label={subject} onMove={onMove}
+              onRemove={() => onRemove(step._id)} onInsert={insertAt(index)} readOnly={readOnly} />
           </li>
         );
       })}
