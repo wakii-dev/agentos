@@ -44,7 +44,8 @@ An empty list is a success with ``count = 0`` (nothing due is a normal outcome),
 a list read from a step the run SKIPPED (its guard said it had no job — access-request-chat-
 self-service T-8); any other non-list fails loud. ``on_item_error = "fail"`` runs every item, THEN fails the step
 when any item failed (the report names them); ``"continue"`` keeps a partial result.
-Stdlib only — imported by ``workflow.py`` inside the Temporal sandbox.
+Stdlib only at import time (``temporalio`` and the pure ``workflow_step_policy`` are imported
+lazily) — imported by ``workflow.py`` inside the Temporal sandbox.
 """
 from __future__ import annotations
 
@@ -63,6 +64,10 @@ FOR_EACH_PATCH = "step-for-each-v1"
 #: the dev executor wrote it, Temporal did not, so readers that rebuild a run from rows
 #: never saw ``${<id>.groups}``). A history recorded before it has no such activity.
 PARENT_ROW_PATCH = "for-each-parent-row-v1"
+#: ``workflow.patched`` id of the item error text (#2021): an item's ``report[].error`` is the
+#: typed cause (:func:`describe_item_error`), not the ``ActivityError`` wrapper's "Activity task
+#: failed". The text lands in the step result (history-derived): an older history keeps it.
+ITEM_CAUSE_PATCH = "for-each-item-cause-v1"
 #: ``activities.step_row.ACTIVITY_NAME`` (named, not imported: workflow sandbox).
 PARENT_ROW_ACTIVITY = "record_step_row"
 DEFAULT_AS = "item"
@@ -295,6 +300,29 @@ def collect(results: list[tuple[str, Any, str | None]], gather: dict | None = No
     }
 
 
+def _legacy_item_error(exc: BaseException) -> str:
+    """The item error text of a run recorded before :data:`ITEM_CAUSE_PATCH` (replay only)."""
+    return f"{type(exc).__name__}: {exc}"
+
+
+def describe_item_error(exc: BaseException) -> str:
+    """One item's failure as ``report[].error`` — the SAME reason the run-level path records.
+
+    On Temporal the dispatcher raises the ``ActivityError`` WRAPPER, whose ``str()`` is the
+    opaque "Activity task failed"; the real cause (e.g. ``McpCallActivityError`` with the
+    person-facing "đăng nhập lại" sentence) sits on ``.cause``. A Temporal failure is therefore
+    described by the canonical ``workflow_step_policy._describe_failure`` (walks ``.cause`` to
+    the typed ``ApplicationError``); a plain Python exception (dev executor) already IS its
+    cause and keeps ``"Type: message"``."""
+    from temporalio.exceptions import FailureError
+
+    from .workflow_step_policy import _describe_failure
+
+    if isinstance(exc, FailureError):
+        return _describe_failure(exc)
+    return _legacy_item_error(exc)
+
+
 def _is_cancel(exc: BaseException) -> bool:
     # temporalio.exceptions.CancelledError is an Exception subclass: never an item error.
     return type(exc).__name__ == "CancelledError"
@@ -303,6 +331,7 @@ def _is_cancel(exc: BaseException) -> bool:
 async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any],
                     run_child: Callable[[dict, dict], Awaitable[Any]],
                     propagate: Callable[[BaseException], bool] | None = None,
+                    describe: Callable[[BaseException], str] = describe_item_error,
                     ) -> tuple[dict, Any]:
     """Run every item through the engine's own dispatcher ``run_child(child, vars)``.
 
@@ -311,6 +340,7 @@ async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]
     ``propagate(exc)`` true ⇒ the item's error is NOT an item failure but leaves the step
     as is — a resolvable person wait (missing PAT / login, spec cross-tenant-person-pat
     R-5) that the run-level waiter parks and resumes FROM this step.
+    ``describe(exc)`` is the item's ``report[].error`` (:func:`describe_item_error`).
     Returns ``(step result, control)``; raises :class:`ForEachError` per module doc."""
     as_var = item_var(step)
     results: list[tuple[str, Any, str | None]] = []
@@ -322,7 +352,7 @@ async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]
         except Exception as exc:  # noqa: BLE001 — one item's failure is reported, not lost
             if _is_cancel(exc) or (propagate is not None and propagate(exc)):
                 raise
-            results.append(("failed", None, f"{type(exc).__name__}: {exc}"))
+            results.append(("failed", None, describe(exc)))
             continue
         if control not in (None, "continue"):
             return collect(results, step[FOR_EACH_KEY].get("gather")), control
@@ -376,8 +406,11 @@ async def run_on_temporal(host: Any, step: dict, vars_: dict, outputs: dict, *,
     # R-5: an item parked on a person wait propagates to ``frontier_with_login_waits``
     # (patched: a pre-patch run replays the old "item failed" commands).
     wait = is_awaiting_login_failure if workflow.patched("for-each-login-wait-v1") else None
+    # #2021: the item's typed cause, not the wrapper (patched: an older run replays its text).
+    describe = (describe_item_error if workflow.patched(ITEM_CAUSE_PATCH)
+                else _legacy_item_error)
     try:
-        result, control = await run_items(step, vars_, resolve, child, wait)
+        result, control = await run_items(step, vars_, resolve, child, wait, describe)
     except ForEachError as exc:
         from temporalio.exceptions import ApplicationError
 
@@ -407,9 +440,10 @@ async def run_in_process(executor: Any, wf: Any, step: Any, ctx: Any) -> dict:
 
 
 __all__ = [
-    "DEFAULT_AS", "DEFAULT_MAX_ITEMS", "FOR_EACH_KEY", "FOR_EACH_PATCH", "ForEachError", "MAX_ITEMS_CEILING",
+    "DEFAULT_AS", "DEFAULT_MAX_ITEMS", "FOR_EACH_KEY", "FOR_EACH_PATCH", "ForEachError",
+    "ITEM_CAUSE_PATCH", "MAX_ITEMS_CEILING",
     "NOT_ITERABLE_TYPES", "ON_ITEM_ERROR", "PARENT_ROW_ACTIVITY", "PARENT_ROW_PATCH",
     "ACTOR_FALLBACKS", "ITEM_ACTOR_FALLBACK_INPUT", "actor_sub_of", "child_id", "child_step", "collect",
-    "config_problems", "gathered", "item_var", "resolve_items", "run_in_process", "run_items",
-    "run_on_temporal",
+    "config_problems", "describe_item_error", "gathered", "item_var", "resolve_items",
+    "run_in_process", "run_items", "run_on_temporal",
 ]
