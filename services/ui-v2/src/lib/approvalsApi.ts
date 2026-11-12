@@ -35,6 +35,8 @@ export interface ApprovalPayload {
   ai_summary?: { text: string; fallback?: boolean; model?: string };
   /** Những lần GHI ra hãng ngoài mà phiếu này cho phép (spec mcp-external-gateway R-6/R-7). */
   egress_bindings?: unknown;
+  /** Thông tin ticket chỉ-đọc hiện trên phiếu (spec ams-w1-02-approval-ticket-view R-1). */
+  ticket_view?: unknown;
   [key: string]: unknown;
 }
 
@@ -58,7 +60,7 @@ export interface EgressBinding {
   arguments_truncated?: boolean;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 

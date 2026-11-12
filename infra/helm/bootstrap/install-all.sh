@@ -18,7 +18,7 @@
 # pushes them to the dev registry (frt/agentos/*, scripts/lib/dev-eks.sh), then the apps with
 # values-local.yaml + values-dev-eks.yaml. The external MCP zone (agentos-external) is not on
 # EKS yet.
-#   DEV_EKS_HOST: the env's public host (default dev-agentos.frt.vn; drives ingress/issuer/
+#   DEV_EKS_HOST: the env's public host (default ci-agentos.frt.vn; drives ingress/issuer/
 #     redirects — scripts/lib/dev-eks.sh).
 #   DEV_EKS_LB_SCHEME: internal (default) | none (ClusterIP — reach it in-cluster, through the
 #     DevOps Cloudflare → ALB → Istio route, or `kubectl port-forward`). internet-facing is

@@ -253,6 +253,70 @@
       ]
     },
     {
+      "name": "confluence_find_user",
+      "description": "Tìm một người trên Confluence theo username (CQL type=user). 0 kết quả = người đó chưa đăng nhập Confluence lần nào nên chưa thể cấp quyền; nhờ họ đăng nhập một lần trước.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "cql"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cql": {
+            "type": "string",
+            "pattern": "^type=user and user=\"[A-Za-z0-9._@-]{1,128}\"$",
+            "description": "Câu CQL tìm đúng một người: type=user and user=\"<username>\""
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "size"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "size": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "x-agentos-note": "Live 2026-11-10 (GET /rest/api/search?cql=type=user and user=\"<u>\", chỉ đọc): a never-logged-in account (synced from LDAP, so /rest/api/user answers 200) gives size 0; the same account after its first login gives size 1. Spec R-25. The pattern pins the CQL to one quoted username (no CQL injection). Mock: fixture_by_argument on the whole cql string.",
+      "fixtures": {
+        "default": {
+          "size": 1,
+          "users": [
+            "user"
+          ]
+        }
+      },
+      "fixture_by_argument": "cql",
+      "fixture_overrides": {
+        "type=user and user=\"90099\"": {
+          "size": 0,
+          "users": []
+        },
+        "type=user and user=\"90005\"": {
+          "size": 0,
+          "users": []
+        },
+        "type=user and user=\"90077\"": {
+          "size": 0,
+          "users": []
+        }
+      }
+    },
+    {
       "name": "confluence_list_groups",
       "description": "Liệt kê group Confluence (có phân trang limit/start; không có tham số tìm). Gồm cả group hệ thống/AD.",
       "effects": "read",

@@ -8,11 +8,12 @@
 #
 #   DEV_EKS_AWS_PROFILE   AWS CLI profile (default agentos-dev; keys stay in ~/.aws)
 #   DEV_EKS_ECR_PREFIX    repository prefix (default frt/agentos)
-#   DEV_EKS_HOST          public host of this env (default dev-agentos.frt.vn — the host the
-#                         CI-realm BFF client redirects to; public DNS via Cloudflare pending,
-#                         reach it with the ingress port-forward + host mapping meanwhile). It
-#                         alone drives the ingress hosts, redirect URIs, the BFF origin and the
-#                         app URLs: switch = one value + re-run.
+#   DEV_EKS_HOST          public host of this env (default ci-agentos.frt.vn since 2026-11-11:
+#                         the FCI CI cluster was migrated here and its host moved with it,
+#                         dev-agentos.frt.vn retired — GitLab #1996). Public via Cloudflare →
+#                         ALB → Istio; s3.<host> must have its own DNS record too. It alone
+#                         drives the ingress hosts, redirect URIs, the BFF origin and the app
+#                         URLs: switch = one value + re-run (+ the ALB/Gateway host, DevOps side).
 #   DEV_EKS_OIDC_ISSUER   the realm this env authenticates against: the CI realm, NOT an own
 #                         Keycloak (B 2026-10-30, spec dev-env-eks R-9). The ONE copy: api/
 #                         worker issuer + JWKS + token URL, BFF issuer, mcp-gateway jwtAuth.
@@ -83,7 +84,7 @@ ecr_git_tag() {
   echo "$tag"
 }
 
-DEV_EKS_HOST="${DEV_EKS_HOST:-dev-agentos.frt.vn}"
+DEV_EKS_HOST="${DEV_EKS_HOST:-ci-agentos.frt.vn}"
 DEV_EKS_OIDC_ISSUER="${DEV_EKS_OIDC_ISSUER:-https://ci-keycloak.frt.vn/realms/ain-dev}"
 # (a literal default: `}` inside ${VAR:-…} would end the expansion early)
 _DEV_EKS_IDP_DEFAULT='[{"alias":"frt-identity","label":"FPTShop"},{"alias":"frt-identity-lc","label":"Long Châu"}]'

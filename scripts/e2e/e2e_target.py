@@ -10,7 +10,7 @@ and ``E2E_TARGET=kind`` is refused:
 env                   dev EKS (the default and only target)
 ====================  ==========================================================
 E2E_TARGET            ``eks``
-E2E_HOST              DEV_EKS_HOST (``dev-agentos.frt.vn``) — REQUIRED
+E2E_HOST              DEV_EKS_HOST (``ci-agentos.frt.vn``) — REQUIRED
 E2E_PORT              ``443`` (public URLs carry no port)
 E2E_DIAL_PORT         ``9443`` (ingress port-forward on 127.0.0.1)
 E2E_S3_DIAL_PORT      ``9080`` (same port-forward, ingress :80)

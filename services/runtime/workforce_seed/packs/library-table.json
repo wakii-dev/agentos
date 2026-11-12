@@ -1,6 +1,6 @@
 {
   "pack_id": "library-table",
-  "pack_version": "1.20.0",
+  "pack_version": "1.21.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions (factory Stage 1): deterministic table work (no model).",
@@ -22,7 +22,8 @@
     "1.17.0 (spec hr-16-work-assignment-decision T-7): table_group_summary@1.0.0 — \"Tổng hợp theo nhóm\": ONE aggregate op, group_by + aggregations are the usage's (func sum | count | mean | min | max | nunique | first | last; first / last skip an empty cell). One row per group, groups sorted by key. Same op as table_totals with a non-empty group_by; deterministic, no model, no library key (the generator never picks it). Contract case: packs/trials/library-table.json.",
     "1.18.0 (spec ams-w1-03-stale-comment-remind OQ-10): comment_staleness@1.2.0 — 1.1.0 minus the ack keyword \"confirm\" (a short comment asking for a confirmation, e.g. \"lấy confirm của TBP\", is a request, not an ack — TADS-66752). Same op, only the ack_keywords data changes. No library key: the generator keeps resolving to 1.1.0 (unchanged, immutable); WF-W1-03 pins 1.2.0.",
     "1.19.0 (GitLab #1995, spec ams-w1-03-stale-comment-remind OQ-10): comment_staleness@1.3.0 — 1.2.0 + the op param ack_stops_reminder: true. #1980 changed the op CODE so that a newest human comment that is an ack stops the reminder; that silently changed the already-published 1.1.0 / 1.2.0 (published versions are immutable). The op now keeps the skip-the-ack behaviour by default (ack_stops_reminder false, what 1.1.0 / 1.2.0 were published with) and 1.3.0 opts in to the stop. 1.1.0 / 1.2.0 unchanged; no library key; WF-W1-03 pins 1.3.0.",
-    "1.20.0 (spec hr-07a-econtract-import-prep R-15, OQ-T13): uploaded_table_intake@1.2.0 = 1.1.0 + OPTIONAL `unique_key_columns` (≥2 columns, the pair must be unique) and `max_rows` (0 rows or more than max_rows ⇒ stop naming the count), and the op constant `drop_blank_rows: true` (a fully blank row, middle or trailing, is not a data row). No library key; 1.0.0/1.1.0 unchanged."
+    "1.20.0 (spec ams-inc-03-1-aegis R-5, T-3): comment_staleness@1.4.0 — 1.3.0 + the op param skip_awaiting_requester: true. A ticket is DROPPED while the newest ask-for-information comment (author in the usage's asker_usernames — usernames and/or \"monitor\" = the ticket's own Monitor — AND text matching the usage's awaiting_requester_patterns) has no later comment by the reporter and no later attachment by the reporter. An attachment missing author or created cannot be placed, so it is never used to drop a ticket (fail-safe: the ticket stays, a run opens). Both lists are usage DATA (parameters), not code. 1.1.0 / 1.2.0 / 1.3.0 unchanged (immutable); no library key. Contract case: packs/trials/library-table.json.",
+    "1.21.0 (spec hr-07a-econtract-import-prep R-15, OQ-T13): uploaded_table_intake@1.2.0 = 1.1.0 + OPTIONAL `unique_key_columns` (≥2 columns, the pair must be unique) and `max_rows` (0 rows or more than max_rows ⇒ stop naming the count), and the op constant `drop_blank_rows: true` (a fully blank row, middle or trailing, is not a data row). No library key; 1.0.0/1.1.0 unchanged."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1526,6 +1527,120 @@
               "max_len": 100,
               "bot_username": "${bot_username}",
               "ack_stops_reminder": true,
+              "ack_keywords": [
+                "cảm ơn",
+                "cám ơn",
+                "cam on",
+                "thanks",
+                "thank you",
+                "tks",
+                "thank",
+                "đã rõ",
+                "da ro",
+                "rõ rồi",
+                "noted",
+                "ok",
+                "oke",
+                "okie",
+                "okay",
+                "đã nhận",
+                "da nhan",
+                "received",
+                "đã hiểu",
+                "da hieu",
+                "đã xác nhận",
+                "da xac nhan",
+                "ack",
+                "vâng",
+                "vang"
+              ]
+            }
+          }
+        ],
+        "acceptance_criteria": [
+          {
+            "id": "branch_in_range",
+            "kind": "row_count",
+            "expect": "Mỗi ticket giữ lại có branch 1..4 và mention_usernames không rỗng."
+          }
+        ],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "comment_staleness",
+      "version": "1.4.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "awaiting_requester_patterns",
+          "description": "Mẫu văn bản nhận diện comment xin thông tin (so khớp bỏ dấu, không phân biệt hoa thường) — dữ liệu do lượt dùng khai",
+          "required": true
+        },
+        {
+          "name": "asker_usernames",
+          "description": "Username được coi là người viết comment xin thông tin (vd chủ worker); giá trị \"monitor\" = Monitor của chính ticket",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "comment_staleness",
+        "name": "Chọn ticket im lặng quá hạn theo comment hợp lệ cuối",
+        "skill_type": "transform",
+        "mission": "Từ bảng ticket (mỗi dòng có comments, assignee, monitor, reporter) giữ những ticket mà comment hợp lệ gần nhất đã quá số giờ cho phép, rồi gắn nhánh nhắc và danh sách người cần tag — tất định, không dùng mô hình. Comment ngắn mang ý cảm ơn/xác nhận và comment do bot nhắc ghi không được tính là trao đổi mới. Bỏ ticket đang chờ requester: comment xin thông tin mới nhất (người viết thuộc asker_usernames, nội dung khớp mẫu) chưa có comment hoặc đính kèm của requester (reporter) sau đó — đính kèm thiếu người đăng/thời điểm thì không dùng để loại ticket. Môi trường TEST/UAT đặt AGENTOS_TICKET_POLL_SUMMARY_PREFIXES thì chỉ giữ ticket có tiêu đề bắt đầu bằng tiền tố (vd [AI TEST]); PROD không đặt thì giữ mọi ticket (như W1-01, GitLab #1752).",
+        "inputs": [
+          {
+            "name": "tickets",
+            "type": "table",
+            "source": "skill",
+            "required": true,
+            "description": "Bảng ticket: cột key, assignee, monitor, reporter (username), comments (danh sách {author, created, body}), attachments (danh sách {author_name, created, ...}, tuỳ chọn)"
+          },
+          {
+            "name": "bot_username",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Tác giả comment của chính workflow (chủ worker) — bỏ qua khi chọn comment cuối (OQ-7b)"
+          },
+          {
+            "name": "awaiting_requester_patterns",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Mẫu nhận diện comment xin thông tin (do lượt dùng khai)"
+          },
+          {
+            "name": "asker_usernames",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Username được coi là người xin thông tin; \"monitor\" = Monitor của chính ticket (do lượt dùng khai)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "stale",
+            "type": "table"
+          }
+        ],
+        "operations": [
+          {
+            "id": "stale",
+            "kind": "comment_staleness",
+            "input_ref": "tickets",
+            "description": "Bỏ ticket đang chờ requester trả lời comment xin thông tin; lọc comment bot, chọn comment người cuối (ack ngắn ⇒ ngừng nhắc); giữ ticket quá hạn, gắn branch + mention_usernames.",
+            "params": {
+              "stale_hours": 24,
+              "test_stale_hours": 0.0833,
+              "max_len": 100,
+              "bot_username": "${bot_username}",
+              "ack_stops_reminder": true,
+              "skip_awaiting_requester": true,
+              "awaiting_requester_patterns": "${awaiting_requester_patterns}",
+              "asker_usernames": "${asker_usernames}",
               "ack_keywords": [
                 "cảm ơn",
                 "cám ơn",

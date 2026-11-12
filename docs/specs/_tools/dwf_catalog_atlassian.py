@@ -24,6 +24,7 @@ ATLASSIAN_SERVERS: list[tuple[str, str, str, str, list[tuple]]] = [
     ]),
     ("confluence", "Confluence (đọc)", "cả hai", "runner_pat (PAT Confluence của người chạy — BYOT)", [
         ("confluence_get_user_groups", R, "L0", "username", "items[] (rỗng = chưa có tài khoản)"),
+        ("confluence_find_user", R, "L0", "cql (type=user and user=\"<username>\")", "size, users[] (0 = chưa đăng nhập Confluence lần nào — R-25)"),
         ("confluence_list_spaces", R, "L0", "space_key?, type?, limit?, start?", "start, size, spaces[{key, name, type, url}] (rỗng = không có space đó)"),
     ]),
     ("jira-write", "Jira (ghi)", "cả hai", "runner_pat (PAT Jira của người chạy — BYOT)", [

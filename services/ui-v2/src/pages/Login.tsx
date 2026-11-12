@@ -1,12 +1,11 @@
-import { useState, type FormEvent } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { ApiError } from "@/lib/http";
-import { fullPageTarget, safeInternalPath } from "@/lib/nav";
 import { ssoApi, ssoStartUrl } from "@/lib/ssoApi";
 import { Building2, FileCheck2, ShieldCheck, Workflow } from "lucide-react";
-import { Button, Field, TextInput, ErrorNote } from "@/components/ui";
+import { Button, ErrorNote, Spinner } from "@/components/ui";
+import { LoginPasswordForm, PASSWORD_FORM_ID } from "@/pages/LoginPasswordForm";
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
 
 const MSG = defineMessages({
@@ -31,10 +30,10 @@ const MSG = defineMessages({
   ssoList: { id: "login.sso.list", defaultMessage: "Đăng nhập bằng tài khoản công ty", description: "aria-label danh sách nút SSO" },
   ssoButton: { id: "login.sso.button", defaultMessage: "Đăng nhập {provider}", description: "Nút SSO; {provider} = tên IdP do quản trị đặt" },
   or: { id: "login.sso.or", defaultMessage: "hoặc dùng tài khoản và mật khẩu", description: "Dải phân cách giữa nút SSO và form mật khẩu" },
-  user: { id: "login.form.username", defaultMessage: "Tài khoản", description: "Nhãn ô tài khoản" },
-  pass: { id: "login.form.password", defaultMessage: "Mật khẩu", description: "Nhãn ô mật khẩu" },
-  busy: { id: "login.form.submitting", defaultMessage: "Đang đăng nhập…", description: "Nút đăng nhập khi đang gửi" },
-  submit: { id: "login.form.submit", defaultMessage: "Đăng nhập", description: "Nút đăng nhập" },
+  ssoLoading: { id: "login.sso.loading", defaultMessage: "Đang tải cách đăng nhập…", description: "Spinner khi đang tải danh sách nút SSO" },
+  showPassword: { id: "login.password.show", defaultMessage: "Đăng nhập bằng tài khoản nội bộ", description: "Liên kết phụ mở form tài khoản/mật khẩu (SSO là cách chính, #2005)" },
+  passwordHint: { id: "login.password.hint", defaultMessage: "Chỉ dành cho tài khoản do quản trị AgentOS cấp.", description: "Dòng nhỏ dưới liên kết mở form mật khẩu" },
+  backToSso: { id: "login.password.back", defaultMessage: "Quay lại đăng nhập bằng tài khoản công ty", description: "Liên kết đóng form mật khẩu, về SSO" },
   secure: { id: "login.form.secure", defaultMessage: "Phiên đăng nhập được bảo vệ", description: "Dòng nhỏ dưới form" },
 });
 
@@ -115,13 +114,14 @@ export function ssoErrorMessage(code: string | null): string | null {
   return t(MSG.ssoGeneric);
 }
 
+/** `?method=password` mở sẵn form mật khẩu (admin, tài khoản test, E2E) — spec login-sso-first R-3. */
+export const PASSWORD_METHOD = "password";
+
 export function LoginPage() {
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [params, setParams] = useSearchParams();
+  // Focus theo thao tác vừa bấm (mở form ⇒ ô Tài khoản; đóng ⇒ lại liên kết mở) — không cướp focus lúc tải trang.
+  const [focus, setFocus] = useState<"form" | "toggle" | null>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const ssoError = ssoErrorMessage(params.get("error"));
   // Lỗi tải danh sách ⇒ không có nút SSO, form mật khẩu vẫn dùng được (OQ-2).
   const providersQ = useQuery({
@@ -131,34 +131,30 @@ export function LoginPage() {
     staleTime: 60_000,
   });
   const providers = providersQ.data ?? [];
+  // SSO-first (#2005): có IdP ⇒ SSO là nút chính, form mật khẩu chỉ hiện khi URL có
+  // `?method=password` (một nguồn sự thật, không state song song). Không có IdP / tải lỗi
+  // ⇒ form hiện ngay như cũ (fail-open cho đăng nhập, OQ-2 của v3-sso-login).
+  const hasSso = providers.length > 0;
+  const showPassword = params.get("method") === PASSWORD_METHOD || (!providersQ.isPending && !hasSso);
+
+  const setPasswordMode = (open: boolean) => {
+    setFocus(open ? "form" : "toggle");
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (open) next.set("method", PASSWORD_METHOD);
+      else next.delete("method");
+      return next;
+    }, { replace: true });
+  };
+
+  useEffect(() => {
+    if (focus === "toggle" && !showPassword) toggleRef.current?.focus();
+  }, [focus, showPassword]);
 
   const startSso = (alias: string) => {
     // Rời app sang IdP công ty qua BFF (full-page, trang ngoài) — rules §3.7 cho
     // phép `assign` cho SSO redirect kèm comment; router không đi ra ngoài được.
     window.location.assign(ssoStartUrl(alias, params.get("next")));
-  };
-
-  const onSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      await api.login(username, password);
-      const next = params.get("next");
-      const fullPage = fullPageTarget(next);
-      if (fullPage !== null) {
-        // Rời portal sang app riêng cùng origin (Văn phòng số, spec living-enterprise R-33): router portal
-        // không có route đó — rules P4 cho phép điều hướng cả trang khi rời app, kèm comment. `fullPageTarget`
-        // chỉ nhận path nội bộ khớp đúng một mục `fullPage` của NAV_ITEMS (không open-redirect).
-        window.location.assign(fullPage);
-        return;
-      }
-      navigate(next ? safeInternalPath(next) ?? "/" : "/workflows", { replace: true });
-    } catch (err) {
-      setError(loginErrorMessage(err));
-    } finally {
-      setBusy(false);
-    }
   };
 
   return (
@@ -200,41 +196,45 @@ export function LoginPage() {
               <p className="mt-2 text-base leading-6 text-muted">{t(MSG.sub)}</p>
             </div>
             {ssoError && <div className="mb-5"><ErrorNote message={ssoError} /></div>}
-            {providers.length > 0 && (
+            {providersQ.isPending && !showPassword && <div className="mb-6 flex justify-center"><Spinner label={t(MSG.ssoLoading)} /></div>}
+            {hasSso && (
               <div className="mb-6 flex flex-col gap-3">
                 <ul className="flex flex-col gap-3" aria-label={t(MSG.ssoList)}>
                   {providers.map((p) => (
                     <li key={p.alias}>
-                      <Button type="button" variant="ghost" className="w-full py-3" onClick={() => startSso(p.alias)}>
+                      <Button type="button" variant={showPassword ? "ghost" : "primary"} className="w-full py-3" onClick={() => startSso(p.alias)}>
                         <Building2 className="h-4 w-4" aria-hidden="true" />
                         {t(MSG.ssoButton, { provider: p.label })}
                       </Button>
                     </li>
                   ))}
                 </ul>
-                <div className="flex items-center gap-3 text-xs text-muted" aria-hidden="true">
-                  <span className="h-px flex-1 bg-line" />{t(MSG.or)}<span className="h-px flex-1 bg-line" />
-                </div>
+                {showPassword && (
+                  <div className="flex items-center gap-3 text-xs text-muted" aria-hidden="true">
+                    <span className="h-px flex-1 bg-line" />{t(MSG.or)}<span className="h-px flex-1 bg-line" />
+                  </div>
+                )}
               </div>
             )}
-            <form onSubmit={onSubmit} className="flex flex-col gap-5">
-          <Field label={t(MSG.user)} id="username">
-            <TextInput
-              id="username" value={username} autoComplete="username" required
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </Field>
-          <Field label={t(MSG.pass)} id="password">
-            <TextInput
-              id="password" type="password" value={password} autoComplete="current-password" required
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </Field>
-          {error && <ErrorNote message={error} />}
-          <Button type="submit" disabled={busy} className="mt-1 w-full py-3">
-            {busy ? t(MSG.busy) : t(MSG.submit)}
-          </Button>
-            </form>
+            {!showPassword && (
+              <div className="flex flex-col items-center gap-1 text-center">
+                <button
+                  ref={toggleRef} type="button" aria-expanded={false} aria-controls={PASSWORD_FORM_ID}
+                  onClick={() => setPasswordMode(true)} className={LINK_CLASS}
+                >
+                  {t(MSG.showPassword)}
+                </button>
+                <p className="text-xs text-muted">{t(MSG.passwordHint)}</p>
+              </div>
+            )}
+            {showPassword && <LoginPasswordForm focusOnMount={focus === "form"} toMessage={loginErrorMessage} />}
+            {showPassword && hasSso && (
+              <div className="mt-4 text-center">
+                <button type="button" onClick={() => setPasswordMode(false)} className={LINK_CLASS}>
+                  {t(MSG.backToSso)}
+                </button>
+              </div>
+            )}
             <div className="mt-6 flex items-center gap-2 text-xs text-muted"><ShieldCheck className="h-4 w-4 text-status-ok" aria-hidden="true" />{t(MSG.secure)}</div>
           </div>
         </section>
@@ -243,6 +243,9 @@ export function LoginPage() {
     </div>
   );
 }
+
+/** Nút dạng liên kết (mẫu `pages/Audit.tsx`) — phương thức phụ, không cạnh tranh với nút chính. */
+const LINK_CLASS = "rounded text-sm font-semibold text-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 function Benefit({ icon: Icon, text }: { icon: typeof Workflow; text: string }) {
   return <div className="flex items-center gap-3 rounded-xl border border-on-ai/12 bg-on-ai/8 px-3.5 py-3 text-sm text-on-ai/85 backdrop-blur transition duration-200 hover:translate-x-1 hover:border-domain-operations/45 hover:bg-on-ai/12 hover:shadow-[0_0_24px_rgba(32,199,217,0.12)]"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-on-ai/12 text-domain-operations"><Icon className="h-4 w-4" aria-hidden="true" /></span>{text}</div>;

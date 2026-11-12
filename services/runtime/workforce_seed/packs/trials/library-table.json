@@ -1040,6 +1040,176 @@
       }
     },
     {
+      "skill_id": "comment_staleness",
+      "version": "1.4.0",
+      "params": {
+        "bot_username": "bot.mau",
+        "awaiting_requester_patterns": [
+          "vui lòng cung cấp ảnh"
+        ],
+        "asker_usernames": [
+          "bot.mau",
+          "monitor"
+        ]
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Cho khach gui anh",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Khach da tra loi bang comment",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              },
+              {
+                "author": "nv.r",
+                "created": "2026-10-02T08:00:00+07:00",
+                "body": "em da gui lai roi"
+              }
+            ]
+          },
+          {
+            "key": "AMS-3",
+            "summary": "[AI TEST] Khach da tra loi bang dinh kem",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "1",
+                "filename": "ck.png",
+                "author": "nv.r",
+                "created": "2026-10-02T09:00:00+07:00"
+              }
+            ]
+          },
+          {
+            "key": "AMS-4",
+            "summary": "[AI TEST] Dinh kem khong ro nguoi dang",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "2",
+                "filename": "anh.png"
+              }
+            ]
+          },
+          {
+            "key": "AMS-5",
+            "summary": "[AI TEST] Nguoi xin khong thuoc asker",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.a",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-2",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 25.0
+          },
+          {
+            "key": "AMS-3",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 50.0
+          },
+          {
+            "key": "AMS-4",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 50.0
+          },
+          {
+            "key": "AMS-5",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.a",
+            "last_comment_hours": 49.0
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "table_totals",
       "version": "1.0.0",
       "params": {

@@ -931,6 +931,69 @@
       }
     },
     {
+      "skill_id": "mcp_confluence_confluence_find_user",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "confluence",
+      "tools": [
+        "confluence_find_user"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Username Confluence",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_confluence_confluence_find_user",
+        "name": "Tìm một người trên Confluence (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tìm ĐÚNG một tài khoản Confluence qua aegis (CQL type=user) — chỉ đọc; 0 kết quả = người đó chưa đăng nhập Confluence lần nào (tài khoản sync sẵn vẫn chưa tìm được để cấp quyền).",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Username Confluence"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "size",
+            "type": "integer"
+          },
+          {
+            "name": "users",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_confluence_find_user",
+            "kind": "fetch",
+            "description": "Tìm ĐÚNG một tài khoản Confluence qua aegis (CQL type=user) — chỉ đọc; 0 kết quả = người đó chưa đăng nhập Confluence lần nào (tài khoản sync sẵn vẫn chưa tìm được để cấp quyền).",
+            "params": {
+              "source": "mcp",
+              "server": "confluence",
+              "tool": "confluence_find_user",
+              "idempotency": "none",
+              "arguments": {
+                "cql": "type=user and user=\"${username}\""
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:confluence.confluence_find_user"
+        }
+      }
+    },
+    {
       "skill_id": "mcp_confluence_confluence_list_spaces",
       "version": "1.0.0",
       "status": "published",

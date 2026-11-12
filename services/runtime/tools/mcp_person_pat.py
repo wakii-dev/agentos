@@ -30,7 +30,6 @@ from typing import Any
 
 from .mcp_client_hub import CallIdentity, McpCallError
 from .mcp_person_session import LOGIN_PATH, PersonSessionExpired, bearer_expired
-from .mcp_person_session import wait_source as session_wait_source
 
 RUNNER_PAT = "runner_pat"
 APPROVER_PAT = "approver_pat"
@@ -407,7 +406,9 @@ async def park_if_person_wait(exc: BaseException, store: Any, *, run_id: str | N
         source, target = wait_source(exc.system), CONNECTIONS_PATH
         title = f"Cần đăng ký PAT {exc.label}"
     elif isinstance(exc, PersonSessionExpired):
-        source = session_wait_source(exc.approval_id)
+        # ``exc.source`` names the slot the resumed step reads: runner, approver of ONE
+        # approval, or the per-item actor (``item_actor_sso``, ADR-0103) — never rebuilt here.
+        source = exc.source
         target = f"{LOGIN_PATH}?next=/runs/{run_id or ''}"
         title = "Cần đăng nhập lại để quy trình chạy tiếp"
     else:

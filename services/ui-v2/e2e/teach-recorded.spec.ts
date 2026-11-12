@@ -38,7 +38,7 @@ const COUNT_LABELS: Record<string, string> = {
 };
 
 async function login(page: Page): Promise<void> {
-  await page.goto("/login");
+  await page.goto("/login?method=password");
   await page.getByLabel("Tài khoản", { exact: true }).fill(USER);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();

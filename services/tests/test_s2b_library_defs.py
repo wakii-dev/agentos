@@ -50,8 +50,9 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # 1.17.0: table_group_summary (hr-16-work-assignment-decision T-7)
     # 1.18.0: comment_staleness@1.2.0 drops ack keyword "confirm" (TADS-66752)
     # 1.19.0: comment_staleness@1.3.0 = ack_stops_reminder (#1995; 1.1.0/1.2.0 restored)
-    # 1.20.0: uploaded_table_intake@1.2.0 pair key + max_rows + drop_blank_rows (hr-07a R-15)
-    assert load_pack("library-table")["pack_version"] == "1.20.0"
+    # 1.20.0: comment_staleness@1.4.0 = skip_awaiting_requester (ams-inc-03-1-aegis R-5, T-3)
+    # 1.21.0: uploaded_table_intake@1.2.0 pair key + max_rows + drop_blank_rows (hr-07a R-15)
+    assert load_pack("library-table")["pack_version"] == "1.21.0"
     assert load_pack("library-text")["pack_version"] == "1.3.0"
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}

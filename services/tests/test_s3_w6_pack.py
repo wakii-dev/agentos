@@ -264,7 +264,8 @@ def test_sr10_ships_1_9_0_above_every_published_number_with_the_chat_recipe():
     assert list(s10) == [
         "s01_jira_get_issue", "s02a_jira_get_user_access", "s02b_jira_list_project_roles",
         "s02c_role_id", "s02d_role_ids", "s02e_role_groups", "s02f_confluence_get_user_groups",
-        "s02g_confluence_list_spaces", "s02h_get_user_access", "s03_approval", "s04a_jira_add_user_to_project_role",
+        "s02g_confluence_list_spaces", "s02h_confluence_find_user", "s02i_get_user_access",
+        "s03_approval", "s04a_jira_add_user_to_project_role",
         "s04b_jira_add_user_to_group", "s04c_confluence_add_user_to_group",
         "s04d_grant_user_access", "s04e_jira_get_project_role", "s04f_role_actor",
         "s04g_jira_get_user_access", "s04h_confluence_get_user_groups", "s05a_jira_add_comment",
@@ -319,7 +320,8 @@ S10_STRATEGIES = {
     "s02e_role_groups": "skill_owner_secret",
     "s02f_confluence_get_user_groups": "skill_owner_secret",
     "s02g_confluence_list_spaces": "skill_owner_secret",     # R-20/G3: the space exists
-    "s02h_get_user_access": "skill_owner_secret",            # Tailieu (unchanged)
+    "s02h_confluence_find_user": "skill_owner_secret",       # R-25: first login
+    "s02i_get_user_access": "skill_owner_secret",            # Tailieu (unchanged)
     "s04a_jira_add_user_to_project_role": "skill_owner_secret",
     "s04b_jira_add_user_to_group": "skill_owner_secret",
     "s04c_confluence_add_user_to_group": "skill_owner_secret",
@@ -461,7 +463,8 @@ _SKIPPED = {"skipped": True}
 _NOTHING = {"jira_project": None, "s02a_jira_get_user_access": _SKIPPED,
             "s02b_jira_list_project_roles": _SKIPPED, "s02e_role_groups": _SKIPPED}
 _SPACE = {**_NOTHING, "space_key": "MAUSPACE", "access_request": "MAUSPACE",
-          "s02f_confluence_get_user_groups": {"found": True, "items": []}}
+          "s02f_confluence_get_user_groups": {"found": True, "items": []},
+          "s02h_confluence_find_user": {"size": 1, "users": ["90001"]}}
 
 
 @pytest.mark.parametrize(("label", "over", "approval", "writes"), [
@@ -479,6 +482,13 @@ _SPACE = {**_NOTHING, "space_key": "MAUSPACE", "access_request": "MAUSPACE",
      True, {"s04c_confluence_add_user_to_group"}),
     ("space not found ⇒ no phiếu", {**_SPACE, "group": "nhom-mau-xem",
                                     "s02g_confluence_list_spaces": {"spaces": []}},
+     False, set()),
+    # R-25: the account exists (LDAP sync) but never logged in ⇒ Confluence search finds
+    # nobody ⇒ AMS cannot grant it ⇒ no phiếu for Confluence
+    ("account never logged in ⇒ no phiếu", {
+        **_SPACE, "group": "nhom-mau-xem",
+        "s02g_confluence_list_spaces": {"spaces": [{"key": "MAUSPACE"}]},
+        "s02h_confluence_find_user": {"size": 0, "users": []}},
      False, set()),
 ])
 def test_sr10_a_description_alone_reaches_the_ams_and_writes_still_need_a_value(

@@ -84,6 +84,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-12</td><td><b>v9 (#2002, B duyệt cùng lượt yêu cầu): AB (Phương án) của 12d theo 12c v8 (#1981): TL nếu NV đóng BHXH 2 nơi, còn lại là ON</b> (thay TM). Đảo quyết định "không sửa 12d" ở OQ-20 của spec 12c. Cờ trống ⇒ ON + lý do "Chưa có cờ đóng BHXH 2 nơi, tạm để ON" (check chung <code>co_2_noi_trong_on</code>, đã có từ #1981); AE, AF của ON = 32 / 1 như TM cũ (bước chung s05 đã nhận ON). Chỉ đổi s05x của 12d; hai bước chung s05, s06 giữ nguyên nên test so bước chung 12c ↔ 12d vẫn xanh. Workflow 12d 1.0.2 → 1.1.0. Sửa R-5, Phạm vi, s05x, bảng cột, "Khác với 12c", hợp đồng nguồn, boundary, T-8, Verification R-5, OQ-4, OQ-6, OQ-12 (mới).</td></tr>
       <tr><td>2026-11-05</td><td><b>v8 (#1842, B duyệt lại qua <code>approve spec hr-12c-bhxh-increase-new-contract</code>, áp chung 12c và 12d): AC (số QĐ) và AG (chưa có sổ) luôn để trống.</b> Thay OQ-9 (AC = số thứ tự). Giữ marker trong mẫu; s05x thêm <code>so_qd = null</code> (<code>chua_co_so</code> vốn đã <code>null</code>); s07 chọn 28 trường; s08 bỏ <code>column_map</code>. Workflow 12d lên 1.0.1; pack giữ 1.3.0. Thiếu số sổ vẫn báo lỗi "Thiếu số sổ BHXH" (cờ <code>true</code>), không đổi.</td></tr>
       <tr><td>2026-11-03</td><td><b>v7: B chốt các điểm còn lại.</b> OQ-10: code đúng (ngày nghỉ cuối, +1). OQ-11: giữ nguyên dữ liệu Inside. Không sửa câu BN lặp và không làm tham số <code>on_unreadable</code> (giữ chặn chung của <code>column_derive</code>). RAI 1.3.0 do A ký. Kiểm thử trên CI thay cho EKS từ máy dev (MR !305).</td></tr>
       <tr><td>2026-11-03</td><td><b>v6: B chốt 3 điểm mở của v5.</b> (1) Câu lỗi của check chung <code>ngay_ky_dau_khong_doc_duoc</code> đổi từ "Không đọc được ngày ký HĐLĐ đầu tiên" thành câu chung "Không đọc được ngày hiệu lực", sửa một chỗ ở bước chung, áp cho cả 12c và 12d (golden, test, bước chung vẫn bằng nhau). (2) Ngày hết thai sản không đọc được: giữ dòng, X/AD trống, BN ghi lý do. Kiểm code: ô trống/null đã chạy đúng như vậy (kể cả khi mọi dòng trống); riêng khi mọi giá trị KHÔNG trống đều sai định dạng thì <code>column_derive</code> dừng cả lượt (chặn khai sai định dạng, R-7 của <code>derive-date-format</code>). Không có tham số nào ở tầng fragment để tắt chặn này, nên theo quyết định B không sửa engine; xem Pass 5. (3) Giữ tên workflow "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại"; sửa R-7, tiêu đề và mọi chỗ ghi "…đi làm lại sau thai sản" cho khớp (R-8 giữ vì là câu người dùng nói). Số version changelog: v5 trước đó là bản implement, nên đây là v6.</td></tr>
@@ -126,7 +127,7 @@
     <table>
       <tr><th>Trong phạm vi</th><th>Ngoài phạm vi</th></tr>
       <tr><td>Một workflow mới <code>wf_hr_bhxh_increase_maternity_return</code> (fragment của pack <code>hr-h6-social-insurance</code>, worker <code>wk_hr_h6</code>, chỉ <code>long_chau</code>). Phần riêng của 12d: nguồn danh sách (s01, tool <code>getMaternityEndEmployees</code>), cột X, AD, AB, AG và lỗi "Thiếu số sổ BHXH" (s05x), ý định chat, golden, mock, tài liệu. Thêm tool vào agentos (catalog, skill thư viện, mock, <code>allow_tools</code>).</td>
-          <td>Mọi bước dùng chung với 12c (đặc tả ở spec 12c). Sửa 12a / 12b / 12c. Phương án ON và cột Z/AA "hiệu lực đến" (rule mới chỉ TM/TL). Đối chiếu với lần báo giảm 12b trước đó (OQ-7, B đã chốt không đối chiếu). Ốm đau, nghỉ không lương, tăng từ nơi khác (TD), điều chỉnh lương.</td></tr>
+          <td>Mọi bước dùng chung với 12c (đặc tả ở spec 12c). Sửa 12a / 12b / 12c. Cột Z/AA "hiệu lực đến". (Phương án ON có từ v9, R-5.) Đối chiếu với lần báo giảm 12b trước đó (OQ-7, B đã chốt không đối chiếu). Ốm đau, nghỉ không lương, tăng từ nơi khác (TD), điều chỉnh lương.</td></tr>
     </table>
     <p class="muted">Harness component: Tool (2) nguồn Inside qua aegis · Orchestration (7) workflow trong pack · Validation (3) golden + kiểm dòng · Governance (5) HR duyệt, L3. Không có bước LLM.</p>
   </section>
@@ -144,8 +145,8 @@
           <td>Golden ca biên: 31/10/2026 ⇒ 01/11/2026; 30/11/2026 ⇒ 01/12/2026; 31/12/2026 ⇒ 01/01/2027; 28/02/2027 ⇒ 01/03/2027; 28/02/2028 ⇒ 29/02/2028 (năm nhuận); 03/04/2026 ⇒ 04/04/2026 (chống đọc nhầm tháng/ngày).</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-4</td><td><b>Cột Y</b> = tháng/năm của X, chữ <code>MM/yyyy</code>, tính ở bước chung của 12c từ <code>hieu_luc_tu_ngay</code>. <b>Cột AD</b> <code>ngay_ky_qd</code> = ngày kết thúc thai sản + 1 = X (rule HR 03/11), tính ở <b>s05x</b> cùng X, định dạng như X. Không dùng <code>contractSignDate</code> (nguồn không có trường này).</td>
           <td>Golden: 31/12/2026 ⇒ Y = 01/2027, AD = 01/01/2027; mọi dòng AD = X; ngày không đọc được ⇒ X và AD cùng trống + lý do R-6.</td><td><span class="pill p1">Must</span></td></tr>
-      <tr><td>R-5</td><td><b>Cột AB</b> <code>phuong_an</code>: <code>dualInsuranceFlag = true</code> (NV đóng BHXH 2 nơi) ⇒ <code>TL</code>, còn lại (<code>false</code>, <code>null</code>) ⇒ <code>TM</code>. Không dùng ON. Cờ <code>null</code> ⇒ TM kèm lý do "Chưa có cờ đóng BHXH 2 nơi, tạm để TM" (check chung <code>co_2_noi_trong</code> của 12c). AE (TM ⇒ 32, TL ⇒ 0,5; khác ⇒ trống + lỗi "Không xác định được tỷ lệ đóng") và AF (TM ⇒ 1, TL ⇒ 6) tính từ AB ở s05 chung.</td>
-          <td>Golden: cờ <code>true</code> ⇒ TL, 0,5, 6; <code>false</code> ⇒ TM, 32, 1; <code>null</code> ⇒ TM, 32, 1 và có lý do ở BN. Sample (<code>dualInsuranceFlag:false</code>) ⇒ TM.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Cột AB</b> <code>phuong_an</code>: <b>(v9, #2002, như 12c v8)</b> <code>dualInsuranceFlag = true</code> (NV đóng BHXH 2 nơi) ⇒ <code>TL</code>, còn lại (<code>false</code>, <code>null</code>) ⇒ <code>ON</code> (thay TM). Cờ <code>null</code> ⇒ ON kèm lý do "Chưa có cờ đóng BHXH 2 nơi, tạm để ON" (check chung <code>co_2_noi_trong_on</code> của 12c). AE (ON ⇒ 32, TL ⇒ 0,5; khác ⇒ trống + lỗi "Không xác định được tỷ lệ đóng") và AF (ON ⇒ 1, TL ⇒ 6) tính từ AB ở s05 chung.</td>
+          <td>Golden: cờ <code>true</code> ⇒ TL, 0,5, 6; <code>false</code> ⇒ ON, 32, 1; <code>null</code> ⇒ ON, 32, 1 và BN có "…tạm để ON". Sample (<code>dualInsuranceFlag:false</code>) ⇒ ON. Không còn dòng TM.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-6</td><td><b>Lỗi ngày fail-loud.</b> <code>maternityEndDate</code> trống / <code>null</code> / không đọc được ⇒ X và AD trống; dòng vẫn vào file, BN có lý do chung "Không đọc được ngày hiệu lực (cột X)" (check <code>ngay_hieu_luc_khong_doc_duoc</code>). Không đoán ngày.</td>
           <td>Golden: ngày <code>""</code>, <code>null</code>, <code>2026-10-31</code> (sai định dạng) ⇒ X, AD trống + lý do; số dòng ra = số dòng vào.</td><td><span class="pill p1">Must</span></td></tr>
       <tr><td>R-7</td><td><b>Workflow và chỗ ở.</b> Id <code>wf_hr_bhxh_increase_maternity_return</code>, tên "HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại" (B chốt 2026-11-03: giữ tên này), trigger chỉ <code>chat</code>, worker <code>wk_hr_h6</code>, tenant chỉ <code>long_chau</code>. Form: <code>from_date</code> / <code>to_date</code> kiểu <code>date</code>, mẫu D02-LT và file quy đổi là ô <code>stored</code> giống 12c, <code>form.columns: 2</code> (#1775 R-9).</td>
@@ -173,7 +174,7 @@
         <span class="farrow">→</span>
         <div class="fnode"><span class="t">s02m/j/t · s02a · s03 · s04 (12c)</span><span class="d">đọc mapping (s02m/j/t), chức danh, vùng / KCB theo <code>wardCode</code> shop, địa chỉ (s02a, s03, s04)</span></div>
         <span class="farrow">→</span>
-        <div class="fnode act"><span class="t">s05x cột riêng 12d</span><span class="d"><code>hieu_luc_tu_ngay</code> = <code>ngay_ky_qd</code> = kết thúc + 1 · <code>phuong_an</code> TM/TL · AG, lỗi thiếu số sổ</span></div>
+        <div class="fnode act"><span class="t">s05x cột riêng 12d</span><span class="d"><code>hieu_luc_tu_ngay</code> = <code>ngay_ky_qd</code> = kết thúc + 1 · <code>phuong_an</code> ON/TL · AG, lỗi thiếu số sổ</span></div>
         <span class="farrow">→</span>
         <div class="fnode"><span class="t">s05 · s06 · s06b · s07 · s08 (12c)</span><span class="d">Y, AE, AF, AM, AN, AR, AS; kiểm dòng; chọn 26 trường; điền mẫu "Tăng BHXH"</span></div>
         <span class="farrow">→</span>
@@ -209,7 +210,7 @@
 <pre>column_formats: { "maternityEndDate": "dd/MM/yyyy" }
 derivations:
   hieu_luc_tu_ngay = dt_text(dt_add_days(maternityEndDate, 1), 'dd/MM/yyyy')
-  phuong_an        = 'TL' if dualInsuranceFlag == true else 'TM'            # false ⇒ TM; null ⇒ TM, s06 chung ghi lỗi co_2_noi_trong
+  phuong_an        = 'TL' if dualInsuranceFlag == true else 'ON'            # v9: false ⇒ ON; null ⇒ ON, s06 chung ghi lỗi co_2_noi_trong_on
   ngay_ky_qd       = hieu_luc_tu_ngay                                       # AD = X = maternityEndDate + 1 (12c: dt_text(contractSignDate))
   chua_co_so       = null                                                   # AG trống (12c: 1 khi socialInsuranceCode trống)
   bat_buoc_so_so_bhxh = true                                                # bật check thieu_so_so_bhxh ở s06 (12c: false)</pre>
@@ -225,12 +226,12 @@ derivations:
     <table>
       <tr><th>Chủ đề</th><th>Quyết định / tên trong 12c</th></tr>
       <tr><td>Bước chung</td><td>s02m/j/t (đọc 3 sheet mapping), s02a, s03, s04, s05 (Y, AE, AF, G, E, D, AM, AN, AR = AP, AS = AQ; AD không còn ở đây, 12d tính ở s05x), s06 / s06b (<code>row_rule_check@1.2.0</code>, <code>reason_column: ghi_chu</code>), s07, s08 (<code>template_report_fill@1.1.0</code> mode marker, dữ liệu từ dòng 7), s09</td></tr>
-      <tr><td>Cột trung gian từ s05x</td><td><code>hieu_luc_tu_ngay</code> (X, chữ <code>dd/MM/yyyy</code>) · <code>phuong_an</code> (AB, <code>TM</code> | <code>TL</code>)</td></tr>
+      <tr><td>Cột trung gian từ s05x</td><td><code>hieu_luc_tu_ngay</code> (X, chữ <code>dd/MM/yyyy</code>) · <code>phuong_an</code> (AB, <code>ON</code> | <code>TL</code>)</td></tr>
       <tr><td>Check kiểm dòng dùng cho 12d</td><td><code>thieu_so_so_bhxh</code> (BẬT cho 12d, ghi "Thiếu số sổ BHXH"; 12c tắt), <code>thieu_ngay_sinh</code>, <code>thieu_cccd</code>, <code>thieu_muc_luong</code>, <code>ngay_hieu_luc_khong_doc_duoc</code>, <code>ty_le_khong_xac_dinh</code>, <code>khong_tra_duoc_ma_phuong</code>, <code>thieu_ma_tinh_kcb</code>, <code>thieu_ma_noi_kcb</code>, <code>thieu_dia_chi_thuong_tru</code>, <code>thieu_ma_phuong_thuong_tru</code>, <code>thieu_sdt</code>, <code>co_2_noi_trong</code></td></tr>
       <tr><td>Mẫu</td><td>Sheet "Tăng BHXH"; mẫu chuẩn tách từ file gốc (dòng 1–6) thêm cột BN "Ghi chú lỗi"; file kết quả của 12d tên <code>d02-lt-increase-maternity-return.xlsx</code></td></tr>
       <tr><td>Ngày, tháng</td><td>Ngày <code>dd/MM/yyyy</code> (X, AD là ô ngày Excel hiển thị dd/mm/yyyy), tháng <code>MM/yyyy</code>. Rule 12d ghi mm/dd/yyyy là lỗi của file rule; B đã chốt dd/mm/yyyy như 12c (OQ-8, 2026-11-03)</td></tr>
       <tr><td>AC</td><td>Luôn trống (v8, #1842 — thay quyết định OQ-9 "số thứ tự" của 2026-11-03). <b>AG, C: 12d KHÁC 12c</b> — thiếu số sổ ⇒ C trống, AG trống, lỗi (xem "Khác với 12c")</td></tr>
-      <tr><td>AE, AF</td><td>Từ AB: TM ⇒ AE 32 / AF 1; TL ⇒ 0,5 / 6; AB khác ⇒ AE trống + lỗi "Không xác định được tỷ lệ đóng"</td></tr>
+      <tr><td>AE, AF</td><td>Từ AB: ON (hoặc TM) ⇒ AE 32 / AF 1; TL ⇒ 0,5 / 6; AB khác ⇒ AE trống + lỗi "Không xác định được tỷ lệ đóng"</td></tr>
       <tr><td>Mapping, vùng, KCB</td><td><code>Mapping-HR-12-chuan.xlsx</code>; mã tỉnh KCB pad "01"; NV BO (<code>boFoFlag</code>) tra vùng giống 12a, theo wardCode cho cả FO và BO (R-21 v2.3); KCB theo <code>wardCode</code> shop, thiếu ⇒ lỗi</td></tr>
       <tr><td>Thường trú, liên hệ</td><td><code>permanentWard</code> dùng thẳng làm mã xã (AQ, AS); AP–AS trống ⇒ lỗi; CCCD, SĐT chỉ kiểm trống</td></tr>
     </table>
@@ -243,7 +244,7 @@ derivations:
       <tr><td>Ai vào file / gọi API</td><td>Ngày ký HĐLĐ trong kỳ</td><td><code>maternityEndDate</code> (ngày hết thai sản) trong kỳ; truyền thẳng <code>fromDate, toDate</code> của form</td><td>R-2</td></tr>
       <tr><td>X <code>hieu_luc_tu_ngay</code></td><td>Ngày ký HĐLĐ</td><td><code>maternityEndDate</code> + 1</td><td>R-3</td></tr>
       <tr><td>AD <code>ngay_ky_qd</code></td><td>= X (từ <code>contractSignDate</code>)</td><td>= X = <code>maternityEndDate</code> + 1, tính ở s05x</td><td>R-4</td></tr>
-      <tr><td>AB <code>phuong_an</code></td><td>TL nếu <code>dualInsuranceFlag</code> true, còn lại TM (null có lỗi)</td><td>Giống; không ON</td><td>R-5</td></tr>
+      <tr><td>AB <code>phuong_an</code></td><td>TL nếu <code>dualInsuranceFlag</code> true, còn lại TM (null có lỗi; v8 đổi sang ON là nhầm, bỏ ở #2004)</td><td>TL / <b>ON</b> (v9, #2002; null ⇒ ON + lỗi)</td><td>R-5</td></tr>
       <tr><td>Thiếu số sổ (C, AG, BN)</td><td>AG trống (v7 12c, #1842; trước: AG = 1), C trống, không lỗi</td><td>C trống, AG trống, BN "Thiếu số sổ BHXH", dòng vẫn có</td><td>R-11</td></tr>
       <tr><td><code>data_classes</code></td><td>personal + social_insurance</td><td>thêm <code>health_data</code></td><td>R-9</td></tr>
       <tr><td>Tên, ý định, tên file</td><td>12c</td><td>"HR-12d - …", <code>d02-lt-increase-maternity-return.xlsx</code></td><td>R-7, R-8</td></tr>
@@ -277,7 +278,7 @@ derivations:
       <tr><td><code>shopOrganCode</code>, <code>shopOrganAddress</code>, <code>wardCode</code>, <code>boFoFlag</code></td><td>string</td><td>L, AH, AK, AL, vùng</td><td><code>wardCode</code> là phường của <b>shop</b>. Không có <code>shopOrganName</code></td></tr>
       <tr><td><code>regionCode</code>, <code>regionName</code>, <code>socialInsuranceRate</code></td><td>string</td><td>không dùng</td><td></td></tr>
       <tr><td><code>positionSalary</code></td><td>number</td><td>M</td><td>null ⇒ lỗi "Thiếu mức lương" (sample có null)</td></tr>
-      <tr><td><code>dualInsuranceFlag</code></td><td>boolean</td><td><b>AB</b>, AE, AF</td><td>true ⇒ TL; còn lại TM</td></tr>
+      <tr><td><code>dualInsuranceFlag</code></td><td>boolean</td><td><b>AB</b>, AE, AF</td><td>true ⇒ TL; còn lại ON (v9)</td></tr>
       <tr><td><code>permanentAddress</code></td><td>string</td><td>AP, AR</td><td><code>""</code> và <code>null</code> đều là thiếu (sample có <code>""</code>)</td></tr>
       <tr><td><code>permanentWard</code></td><td>string</td><td>AQ, AS</td><td>Dùng thẳng làm mã xã</td></tr>
       <tr><td><code>phoneNumber1</code></td><td>string</td><td>AU</td><td></td></tr>
@@ -289,7 +290,7 @@ derivations:
  "jobName":"Phó quản lý Nhà Thuốc","shopOrganCode":"80000","shopOrganAddress":"1 Đường Mẫu, P. Mẫu, TP. Đà Nẵng",
  "wardCode":"20200","boFoFlag":"FO","regionCode":"00570","regionName":"Miền Trung","positionSalary":null,
  "socialInsuranceRate":"0PT","dualInsuranceFlag":false,"permanentAddress":"","permanentWard":null,"phoneNumber1":"0000000000"}]}</pre>
-    <p class="muted">Dòng mẫu này cho X = AD = 01/11/2026, AB = TM; lỗi: "Thiếu số sổ BHXH", "Thiếu mức lương", thêm lỗi địa chỉ thường trú và mã phường thường trú (chữ lỗi theo check <code>thieu_dia_chi_thuong_tru</code>, <code>thieu_ma_phuong_thuong_tru</code> của 12c). Dữ liệu giả, không phải HR thật; mock thêm ca biên R-3, ca ngày lỗi R-6, cờ true / false / null.</p>
+    <p class="muted">Dòng mẫu này cho X = AD = 01/11/2026, AB = ON (v9); lỗi: "Thiếu số sổ BHXH", "Thiếu mức lương", thêm lỗi địa chỉ thường trú và mã phường thường trú (chữ lỗi theo check <code>thieu_dia_chi_thuong_tru</code>, <code>thieu_ma_phuong_thuong_tru</code> của 12c). Dữ liệu giả, không phải HR thật; mock thêm ca biên R-3, ca ngày lỗi R-6, cờ true / false / null.</p>
 
     <h3>Vị trí và file sẽ sửa (G4.1)</h3>
     <table>
@@ -304,7 +305,7 @@ derivations:
     <h3>Boundary contracts</h3>
     <ul>
       <li><b>Inside ↔ aegis ↔ s01:</b> tham số <code>fromDate</code>/<code>toDate</code> <code>YYYY-MM-DD</code> (form gửi ISO; s01 truyền thẳng, R-2); vỏ <code>{totalEmployee, data[]}</code>; ngày trong <code>data</code> là chữ <code>dd/MM/yyyy</code>; <code>""</code> và <code>null</code> đều là thiếu; 403 ⇒ lỗi, không rỗng. Mock fixture viết theo <code>openapi.yaml</code>/<code>tools.yaml</code> aegis main và sample đã nêu.</li>
-      <li><b>s05x ↔ bước chung 12c:</b> các cột chữ <code>hieu_luc_tu_ngay</code> (<code>dd/MM/yyyy</code> hoặc trống), <code>phuong_an</code> (<code>TM</code> | <code>TL</code>), <code>ngay_ky_qd</code> (= X) và AG (trống). Bước chung đọc các trường nguồn <code>dualInsuranceFlag</code>, <code>permanentAddress</code>, <code>permanentWard</code>, <code>phoneNumber1</code>, <code>socialInsuranceCode</code> có cùng tên ở hai DTO. Hai DTO khác nhau đúng <code>contractSignDate</code> (chỉ 12c) và <code>maternityEndDate</code> (chỉ 12d), cả hai không có <code>shopOrganName</code>.</li>
+      <li><b>s05x ↔ bước chung 12c:</b> các cột chữ <code>hieu_luc_tu_ngay</code> (<code>dd/MM/yyyy</code> hoặc trống), <code>phuong_an</code> (<code>ON</code> | <code>TL</code>, v9), <code>ngay_ky_qd</code> (= X) và AG (trống). Bước chung đọc các trường nguồn <code>dualInsuranceFlag</code>, <code>permanentAddress</code>, <code>permanentWard</code>, <code>phoneNumber1</code>, <code>socialInsuranceCode</code> có cùng tên ở hai DTO. Hai DTO khác nhau đúng <code>contractSignDate</code> (chỉ 12c) và <code>maternityEndDate</code> (chỉ 12d), cả hai không có <code>shopOrganName</code>.</li>
       <li><b>Fragment ↔ finisher (#1775 R-6):</b> <code>{workflow, mcp_servers, intent_labels, tenants}</code>; server <code>lc-inside-hr</code> trong fragment phải giống hệt bản đã có trong pack (<code>_merge_by</code> từ chối bản khác), nên <code>allow_tools</code> của server thêm tool mới ở một chỗ duy nhất.</li>
       <li><b>Bảng giữa bước ↔ marker D02-LT:</b> bộ marker do 12c sở hữu (<code>ma_nv</code> A … <code>hieu_luc_tu_ngay</code> X, <code>hieu_luc_tu_thang</code> Y, <code>phuong_an</code> AB, <code>ngay_ky_qd</code> AD … <code>ghi_chu</code> BN; 26 trường). 12d dùng lại nguyên mẫu "Tăng BHXH" đã gắn marker của 12c, không tạo mẫu riêng.</li>
     </ul>
@@ -345,6 +346,7 @@ derivations:
       <tr><td>T-5</td><td>Hướng dẫn VN/EN, hồ sơ RAI, review G8, scan G9, B test xác nhận, MR vào <code>ci</code> với <code>Closes #1785</code></td><td>M / B</td><td>T-4</td><td>review 0 P0–P1, scan sạch</td><td>🔄 hướng dẫn + RAI nháp + review xong; còn scan, B test, MR</td></tr>
       <tr><td>T-6</td><td>Dev EKS: deploy api + worker, refresh danh mục MCP (thao tác quản trị, hỏi trước), lưu mẫu "Tăng BHXH" + mapping chuẩn cho 12d ở <code>long_chau</code>, chạy thật một kỳ qua ingress; HR duyệt file mẫu</td><td>M / HR</td><td>T-5 merge</td><td>run <code>succeeded</code>; một dòng có X = AD = kết thúc + 1 khớp Inside; 403 hiện đúng thông báo với người không có quyền HR; HR ký file mẫu</td><td>⬜</td></tr>
       <tr><td>T-7</td><td>#1842 (v8): AC, AG luôn trống — fragment 12d 1.0.1 (s05x <code>so_qd = null</code>, s07 28 trường, s08 bỏ <code>column_map</code>), pack sinh lại, golden + test; deploy CI, chạy lại 12d kỳ 01/09–04/11/2026</td><td>M</td><td>—</td><td>test pack 12d xanh; file kết quả CI có AC, AG trống mọi dòng</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>#2002 (v9, R-5): s05x của 12d ra 'TL' / 'ON' (như 12c v8); bước chung s05, s06 không đổi; workflow 12d 1.0.2 → 1.1.0; sinh lại pack; golden 12d sửa AB + lý do cờ trống; test pack 12d ghim ON; hướng dẫn VN/EN</td><td>M</td><td>—</td><td>golden 12d strict 1.0; golden 12c không đổi byte nào; <code>assert_shared_steps_equal</code> xanh; test pack HR-12 trên EKS không có test đỏ mới so với <code>origin/ci</code></td><td>🔄 code + golden + test + hướng dẫn xong. Offline (<code>pytest --noconftest</code>, 3 file test HR-12 + <code>test_s1d_finish</code>): 105 passed, 5 failed — đúng 5 test đỏ sẵn trên <code>origin/ci</code> (4 ở pack ams, 1 ở <code>test_an_unknown_plan_leaves_rate_and_group_empty[ON]</code>), không đỏ mới; pack HR = <code>--finish</code> mới (kiểm riêng). Golden 12c không đổi. Chưa chạy pytest EKS (máy không có kubeconfig), chưa E2E trên CI</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. 12d implement sau 12c.</p>
   </section>
@@ -357,7 +359,7 @@ derivations:
       <tr><td>R-1</td><td>Test catalog aegis + test doc MCP; trên EKS danh mục <code>lc-inside-hr</code> có <code>getMaternityEndEmployees</code> sau refresh; response thật đủ 21 trường (so tên với <code>openapi.yaml</code> aegis).</td></tr>
       <tr><td>R-2</td><td>Mock khoá theo <code>fromDate</code>/<code>toDate</code> nhận được (kiểm s01 truyền đúng bằng giá trị form, không lệch ngày); golden hai kỳ liền nhau: NV hết thai sản 30/11 chỉ ở kỳ tháng 11 (X = 01/12, chủ đích), hết 31/10 chỉ ở kỳ tháng 10; hai đầu kỳ đều vào file. Trên EKS: đối chiếu danh sách một kỳ với HR.</td></tr>
       <tr><td>R-3, R-4</td><td>Golden ca biên (31/10, 30/11, 31/12, 28/02 năm thường và nhuận, 03/04); mọi dòng AD = X. Mở file kết quả bằng openpyxl: ô X, AD là ngày Excel, ô Y theo định dạng ô mẫu (như 12c).</td></tr>
-      <tr><td>R-5</td><td>Golden ba trạng thái <code>dualInsuranceFlag</code> true / false / null ⇒ AB / AE / AF; null có lý do ở BN; không có giá trị ON; tỷ lệ lạ ⇒ AE trống + lỗi.</td></tr>
+      <tr><td>R-5</td><td>Golden ba trạng thái <code>dualInsuranceFlag</code> true / false / null ⇒ AB / AE / AF; null có lý do "…tạm để ON" ở BN; không còn giá trị TM (v9); tỷ lệ lạ ⇒ AE trống + lỗi.</td></tr>
       <tr><td>R-6</td><td>Golden ngày trống, null, sai định dạng ⇒ X, AD trống + lý do ở BN; số dòng ra = số dòng vào.</td></tr>
       <tr><td>R-7</td><td>Pack lint, <code>wf_readiness.py</code>; Playwright trên Portal EKS: tài khoản Long Châu thấy HR-12d dưới An Xử Lý BHXH, form 2 cột; tài khoản FPTShop không thấy.</td></tr>
       <tr><td>R-8</td><td>Intent golden ba chiều; golden 12a/12b/12c không đổi.</td></tr>
@@ -378,14 +380,15 @@ derivations:
       <tr><td>OQ-1</td><td><b>API nguồn (C-10).</b></td><td>—</td><td>—</td><td><b>Đã đóng 2026-11-03:</b> tool aegis <code>lc-inside-hr.getMaternityEndEmployees</code> (aegis main, merge <code>a435a8a6</code>), 21 trường <code>EmployeeMaternityEndDto</code>. Việc còn lại: thêm vào agentos (T-1, T-2).</td></tr>
       <tr><td>OQ-2</td><td><b>Lọc kỳ.</b> API lọc theo ngày <i>hết</i> thai sản; kỳ báo theo ngày nào?</td><td>—</td><td>—</td><td><b>Đã chốt 2026-11-03 (quyết định của B, khác đề xuất cũ):</b> gọi <code>getMaternityEndEmployees</code> với đúng <code>fromDate</code>, <code>toDate</code> người chạy chọn, không lùi 1 ngày; kỳ chọn theo ngày hết thai sản (<code>maternityEndDate</code> trong <code>[fromDate, toDate]</code>). X, AD vẫn = <code>maternityEndDate</code> + 1, nên NV hết thai sản đúng ngày cuối kỳ có X ở ngày đầu kỳ sau: chủ đích của B, không ghi lỗi. s01 truyền thẳng tham số form như 12b.</td></tr>
       <tr><td>OQ-3</td><td>Inside lưu ngày <b>kết thúc</b> hay ngày <b>đi làm lại</b>?</td><td>—</td><td>—</td><td><b>Đã đóng 2026-11-03:</b> lưu ngày kết thúc ⇒ X = +1. (Xác nhận trên CI: OQ-10.)</td></tr>
-      <tr><td>OQ-4</td><td><b>C-01 Phương án.</b> TM/TL hay ON?</td><td>—</td><td>—</td><td><b>Đã đóng 2026-11-03 (rule HR mới):</b> AB = TL nếu <code>dualInsuranceFlag</code> (đóng BHXH 2 nơi), còn lại TM. Không dùng ON, không cần Z/AA.</td></tr>
+      <tr><td>OQ-4</td><td><b>C-01 Phương án.</b> TM/TL hay ON?</td><td>—</td><td>—</td><td><b>Đã đóng 2026-11-03 (rule HR mới):</b> AB = TL nếu <code>dualInsuranceFlag</code> (đóng BHXH 2 nơi), còn lại TM. Không dùng ON, không cần Z/AA. <b>Đổi 2026-11-12 (v9, #2002):</b> AB = TL nếu đóng 2 nơi, còn lại ON, theo 12c v8.</td></tr>
       <tr><td>OQ-5</td><td><b>C-03.</b> X và AD cùng một ngày?</td><td>—</td><td>—</td><td><b>Đã đóng 2026-11-03 (rule HR mới):</b> X = AD = ngày kết thúc thai sản + 1; không dùng <code>contractSignDate</code>.</td></tr>
-      <tr><td>OQ-6 (C-02)</td><td>Xác định "đóng BHXH 2 nơi" thế nào, cờ trống thì sao?</td><td>—</td><td>HR (spec 12c)</td><td><b>Đã chốt 2026-11-03:</b> cờ = <code>dualInsuranceFlag</code>; true ⇒ TL, false ⇒ TM, null ⇒ TM + ghi lỗi.</td></tr>
+      <tr><td>OQ-6 (C-02)</td><td>Xác định "đóng BHXH 2 nơi" thế nào, cờ trống thì sao?</td><td>—</td><td>HR (spec 12c)</td><td><b>Đã chốt 2026-11-03:</b> cờ = <code>dualInsuranceFlag</code>; true ⇒ TL, false ⇒ TM, null ⇒ TM + ghi lỗi. <b>Đổi 2026-11-12 (v9):</b> false ⇒ ON, null ⇒ ON + ghi lỗi.</td></tr>
       <tr><td>OQ-7</td><td>12d có cần đối chiếu NV đã được báo giảm thai sản (12b) trước đó, và cảnh báo khi không thấy không?</td><td>—</td><td>—</td><td><b>Đã chốt 2026-11-03:</b> không đối chiếu với 12b.</td></tr>
       <tr><td>OQ-8</td><td><b>Định dạng hiển thị X, AD.</b> Rule 12d ghi mm/dd/yyyy; 12c đã chốt dd/mm/yyyy (ô ngày Excel, chung một mẫu), tháng Y <code>MM/yyyy</code>.</td><td>—</td><td>—</td><td><b>Đã chốt 2026-11-03:</b> X, AD là ô ngày Excel hiển thị dd/mm/yyyy như 12c; file rule 12d ghi mm/dd/yyyy là lỗi của file. Tháng Y vẫn <code>MM/yyyy</code>.</td></tr>
       <tr><td>OQ-9</td><td><b>Cột AC.</b> Rule 12d ghi "để trống"; 12c đã chốt số thứ tự 1, 2, 3…</td><td>—</td><td>—</td><td><b>Đã chốt 2026-11-03:</b> AC = số thứ tự 1, 2, 3… như 12c. <b>Đổi 2026-11-05 (#1842):</b> AC để trống ở cả 12c và 12d.</td></tr>
       <tr><td>OQ-10</td><td><b>Xác nhận trên CI.</b> <code>maternityEndDate</code> là ngày nghỉ <i>cuối</i> (sample "31/10/2026" là giá trị giả nên chưa chứng minh). Nếu là ngày đi làm lại thì bỏ +1 ở X, AD (và kỳ lọc theo ngày đi làm lại thay vì ngày hết, cần HR xác nhận lại OQ-2).</td><td>Ngày nghỉ cuối (X = +1).</td><td>HR + Inside (T-0)</td><td class="ok"><b>Đã chốt 2026-11-03 (B):</b> code đúng — <code>maternityEndDate</code> là ngày nghỉ cuối, X = AD = ngày đó + 1, giữ nguyên.</td></tr>
       <tr><td>OQ-11</td><td><b>Độ dài số CCCD.</b> <code>idCardNumber</code> ở cả 3 sample Inside dài 15 ký tự (vd "000000000000XXX") trong khi CCCD có 12 số. Spec điền nguyên văn theo OQ-19 của 12c, không cắt, không đoán. Phần mềm BHXH có nhận chuỗi này không? Áp cho cả 12c và 12d.</td><td>Điền nguyên văn (OQ-19 của 12c).</td><td>Inside + HR</td><td class="ok"><b>Đã chốt 2026-11-03 (B):</b> giữ nguyên dữ liệu từ Inside — điền <code>idCardNumber</code> nguyên văn, không cắt, không kiểm độ dài.</td></tr>
+      <tr><td>OQ-12</td><td>12d có đổi AB TM ⇒ ON theo 12c v8 (#1981) không? Spec 12c OQ-20 ghi "không sửa 12d".</td><td>—</td><td>B</td><td class="ok"><b>Đã chốt 2026-11-12 (B, #2002):</b> có — 12d theo 12c: TL / ON, cờ trống ⇒ ON + "…tạm để ON", ON ⇒ 32 / 1.</td></tr>
     </table>
   </section>
 
@@ -451,6 +454,8 @@ derivations:
     <p>B chốt OQ-10 (code đúng), OQ-11 (giữ nguyên dữ liệu Inside); không sửa câu BN lặp, không làm <code>on_unreadable</code>. RAI 1.3.0 ký. Bỏ kiểm thử EKS từ máy dev, test lại trên CI sau khi merge !305.</p>
   <h3>Pass 7 — 2026-11-05</h3>
     <p>#1842: AC, AG trống cho 12c và 12d. Marker giữ trong mẫu nên <code>so_qd</code> vẫn là một cột dữ liệu (<code>null</code>) để <code>template_marker._check_fields</code> khớp đủ 28 trường. Workflow 12d lên 1.0.1 (bản đã publish bất biến). Luật thiếu số sổ ⇒ lỗi giữ nguyên.</p>
+  <h3>Pass 8 — 2026-11-12</h3>
+    <p>#2002 (v9): B yêu cầu 12d theo 12c v8 — AB TL / ON. Đọc diff #1981 (<code>ac9db2f1</code>): fragment 12d đã nhận ON ở s05 (AE, AF) và có check <code>co_2_noi_trong_on</code> ở s06, chỉ s05x còn ra TM. Sửa đúng một biểu thức ở s05x, bước chung không đổi. Workflow 1.1.0 (định nghĩa và hành vi đổi).</p>
     </section>
 </div>
 </body>

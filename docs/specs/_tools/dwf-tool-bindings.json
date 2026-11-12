@@ -1822,7 +1822,8 @@
     ],
     "confluence": [
      "confluence_get_user_groups",
-     "confluence_list_spaces"
+     "confluence_list_spaces",
+     "confluence_find_user"
     ],
     "doc-library": [
      "get_user_access"
