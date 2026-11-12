@@ -179,8 +179,7 @@ describe("quyết định phiếu ngay trong chat (spec chat-inline-approval R-2
     fireEvent.click(await screen.findByRole("button", BUTTON));
     const approve = await screen.findByRole("button", { name: "Đồng ý duyệt" });
     await tick(0); // hiệu ứng dọn form của hộp chạy xong rồi mới điền
-    fireEvent.change(screen.getByLabelText("Nhóm lý do"), { target: { value: "compliance" } });
-    fireEvent.change(screen.getByLabelText("Ghi chú lý do"), { target: { value: "Đã đối chiếu đủ" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /^Ghi chú/ }), { target: { value: "Đã đối chiếu đủ" } });
     fireEvent.click(approve);
   }
 

@@ -17,7 +17,6 @@ import {
   isQuorumPending,
   quorumRemaining,
   type ApprovalDecisionResult,
-  type ReasonCategory,
 } from "@/lib/approvalsApi";
 import { amendmentFieldErrors, type ApprovalAmendments } from "@/lib/approvalAmendments";
 
@@ -34,7 +33,7 @@ const MSG = defineMessages({
 export interface ApprovalDecisionVars {
   id: string;
   status: "approved" | "rejected";
-  category: ReasonCategory;
+  /** Ghi chú (đã trim); rỗng ⇒ không gửi `reason_note` (Đồng ý không cần ghi chú — ADR-0104). */
   note: string;
   amendments?: ApprovalAmendments;
 }
@@ -67,8 +66,7 @@ export function useApprovalDecision({ onDecided, onFailed }: {
     mutationFn: (vars: ApprovalDecisionVars) =>
       approvalsApi.decide(vars.id, {
         status: vars.status,
-        reason_category: vars.category,
-        reason_note: vars.note,
+        ...(vars.note ? { reason_note: vars.note } : {}),
         // R-10: chỉ khi người duyệt đã sửa ô — không sửa ⇒ thân y như cũ.
         ...(vars.amendments ? { amendments: vars.amendments } : {}),
       }),

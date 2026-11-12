@@ -20563,26 +20563,6 @@
     "defaultMessage": "Không tải được danh sách — vui lòng thử lại.",
     "description": "Lỗi chung khi tải danh sách phiếu duyệt / việc chờ (thao tác ĐỌC, chưa ghi gì)"
   },
-  "work.approvals-api.reason-compliance": {
-    "defaultMessage": "Tuân thủ quy định",
-    "description": "Nhóm lý do quyết định: tuân thủ"
-  },
-  "work.approvals-api.reason-data-quality": {
-    "defaultMessage": "Chất lượng dữ liệu",
-    "description": "Nhóm lý do quyết định: chất lượng dữ liệu"
-  },
-  "work.approvals-api.reason-other": {
-    "defaultMessage": "Lý do khác",
-    "description": "Nhóm lý do quyết định: khác"
-  },
-  "work.approvals-api.reason-process-exception": {
-    "defaultMessage": "Ngoại lệ quy trình",
-    "description": "Nhóm lý do quyết định: ngoại lệ quy trình"
-  },
-  "work.approvals-api.reason-risk": {
-    "defaultMessage": "Rủi ro",
-    "description": "Nhóm lý do quyết định: rủi ro"
-  },
   "work.approvals-api.risk-high": {
     "defaultMessage": "Rủi ro cao",
     "description": "Huy hiệu mức rủi ro cao"
@@ -20795,41 +20775,33 @@
     "defaultMessage": "Đồng ý duyệt",
     "description": "Nút đồng ý duyệt phiếu"
   },
-  "work.approvals.decision.category-required": {
-    "defaultMessage": "Hãy chọn nhóm lý do.",
-    "description": "Lỗi khi chưa chọn nhóm lý do"
-  },
-  "work.approvals.decision.choose-category": {
-    "defaultMessage": "— Chọn nhóm lý do —",
-    "description": "Lựa chọn trống của ô nhóm lý do"
-  },
   "work.approvals.decision.created-at": {
     "defaultMessage": "Tạo lúc {time}",
     "description": "Thời điểm tạo phiếu; {time} đã định dạng"
   },
-  "work.approvals.decision.note-count": {
-    "defaultMessage": "Đã nhập {count}/{min} ký tự tối thiểu.",
-    "description": "Gợi ý độ dài ghi chú; {count} đã nhập, {min} tối thiểu"
+  "work.approvals.decision.note": {
+    "defaultMessage": "Ghi chú",
+    "description": "Nhãn ô ghi chú của người duyệt"
+  },
+  "work.approvals.decision.note-hint": {
+    "defaultMessage": "Không bắt buộc khi Đồng ý; bắt buộc (ít nhất {min} ký tự) khi Từ chối. Chỉ lưu ở nhật ký duyệt, không đăng lên Jira.",
+    "description": "Gợi ý dưới ô ghi chú; {min} = số ký tự tối thiểu khi từ chối"
   },
   "work.approvals.decision.note-placeholder": {
     "defaultMessage": "Nói rõ căn cứ quyết định để người sau tra lại được.",
     "description": "Placeholder ô ghi chú lý do"
   },
-  "work.approvals.decision.note-too-short": {
-    "defaultMessage": "Ghi chú cần ít nhất {min} ký tự.",
-    "description": "Lỗi ghi chú quá ngắn; {min} = số ký tự tối thiểu"
+  "work.approvals.decision.note-required-on-reject": {
+    "defaultMessage": "Từ chối cần ghi chú ít nhất {min} ký tự — nói rõ vì sao để người sau tra lại được.",
+    "description": "Lỗi khi bấm Từ chối mà ghi chú trống hoặc quá ngắn; {min} = số ký tự tối thiểu"
+  },
+  "work.approvals.decision.note-required-when": {
+    "defaultMessage": "(bắt buộc khi Từ chối)",
+    "description": "Chữ cạnh nhãn ô ghi chú: chỉ bắt buộc khi từ chối phiếu"
   },
   "work.approvals.decision.read-only": {
     "defaultMessage": "Phiếu này anh chị thấy nhưng không phải người duyệt nên chỉ xem được.",
     "description": "Ghi chú khi phiếu chỉ xem (can_decide=false) mà không có lý do cụ thể"
-  },
-  "work.approvals.decision.reason-category": {
-    "defaultMessage": "Nhóm lý do",
-    "description": "Nhãn ô chọn nhóm lý do"
-  },
-  "work.approvals.decision.reason-note": {
-    "defaultMessage": "Ghi chú lý do",
-    "description": "Nhãn ô ghi chú lý do"
   },
   "work.approvals.decision.reject": {
     "defaultMessage": "Từ chối",
@@ -20928,7 +20900,7 @@
     "description": "Thông báo sau khi duyệt"
   },
   "work.approvals.page.desc": {
-    "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Mỗi quyết định phải kèm nhóm lý do và ghi chú để sau này tra lại được.",
+    "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
     "description": "Mô tả trang Phiếu duyệt"
   },
   "work.approvals.page.empty-all": {

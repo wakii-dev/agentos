@@ -1,6 +1,7 @@
 # ADR-0002 — Approval reason schema: `{reason_category, reason_note}`
 
 **Status:** Accepted (auto-locked)
+**Superseded in part by ADR-0104** (2026-11-12, `0104-approval-decision-note.md`): no reason category in the UI; the note is optional on approve and required (≥ 10 characters) only on reject.
 **Auto-lock rationale:** Single decision-maker (vendor.01@frt.vn) + audit-based: the shape `{reason_category, reason_note}` is already shipped in `services/api/app.py:421-453` (`ApprovalDecision` Pydantic model + `/approvals/{approval_id}/decide` route) and consumed by `services/ui/src/pages-next/Approvals.tsx:22-147` (`REASON_CATEGORIES` enum + `api.decide(...)` call). This ADR codifies what exists; no new design.
 **PM revisit deadline:** 2026-06-19 (30 days from 2026-05-20)
 **Date:** 2026-05-20

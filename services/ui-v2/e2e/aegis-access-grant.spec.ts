@@ -219,8 +219,7 @@ async function decide(approver: Page, runId: string, decision: "approve" | "reje
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(runId)).toBeVisible();
   if (shots) await shot(approver, "06-approval");
-  await approver.getByLabel("Nhóm lý do").selectOption({ index: 1 });
-  await approver.getByLabel("Ghi chú lý do").fill(
+  await approver.getByRole("textbox", { name: /^Ghi chú/ }).fill(
     decision === "approve" ? "Đã đối chiếu ticket, đồng ý cấp quyền" : "Ticket chưa đủ thông tin, từ chối");
   await approver.getByRole("button", { name: decision === "approve" ? "Đồng ý duyệt" : "Từ chối" }).click();
   await expect(dialog).toBeHidden({ timeout: 30_000 });
