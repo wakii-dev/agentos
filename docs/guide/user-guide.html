@@ -1120,6 +1120,38 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
   <li>Ở hồ sơ nhân viên số, khối <b>Kết nối hệ thống</b> chia theo <b>Pháp nhân</b>: mỗi pháp nhân có nút <b>Gắn cho mọi bước</b> riêng; với bản ở pháp nhân khác, bấm <b>Gắn từng bước</b> cạnh quy trình để gắn/gỡ từng bước.</li>
 </ol>
 <div class="callout role"><b>Quyền.</b> Chỉ <b>chủ sở hữu</b> của chính nhân viên số dùng chung đó (hoặc quản trị <code>mcp.credential.admin</code>) mới thao tác được ở pháp nhân khác; người khác — kể cả người cùng pháp nhân — không thấy gì. Nhật ký ghi ở pháp nhân nhận thay đổi, kèm pháp nhân của người thao tác.</div>
+<h3 id="my-connections-log-center">Khoá Log Center theo chuỗi (nhân viên số Truy vết thao tác)</h3>
+<p>Nhân viên số <b>Truy vết thao tác</b> (gói <code>ams-log-trace</code>) đọc log thao tác ở Log Center của <b>từng chuỗi</b>: FPTShop (ICT), Long Châu và Vaccine. Mỗi chuỗi có Log Center riêng, kiểu khoá riêng và người cấp khoá riêng, nên mỗi chuỗi có <b>một khoá riêng</b>. Khoá của chuỗi này <b>không bao giờ</b> được gửi tới Log Center của chuỗi khác. Đổi địa chỉ Log Center là việc của cổng aegis; trên Portal anh chị chỉ quản khoá.</p>
+<table>
+  <tr><th>Chuỗi</th><th>Hệ thống trên Portal (mã máy chủ)</th><th>Chuỗi chạy quy trình (tenant)</th><th>Tình trạng</th></tr>
+  <tr><td>FPTShop (ICT)</td><td><code>ict-log-read</code> (đọc dòng log) + <code>ict-log-errors</code> (đọc câu lỗi), loại khoá <code>log-center-ict</code></td><td><code>fptshop</code></td><td>Đang chạy trên CI</td></tr>
+  <tr><td>Long Châu</td><td><code>lc-log-read</code> + <code>lc-log-errors</code>, loại khoá <code>log-center-lc</code></td><td><code>long_chau</code></td><td>Chờ cấp khoá; CI chỉ đọc index UAT của Long Châu</td></tr>
+  <tr><td>Vaccine</td><td><code>vac-log-read</code> + <code>vac-log-errors</code>, loại khoá <code>log-center-vac</code></td><td><code>long_chau</code> (Vaccine chạy trong tenant Long Châu)</td><td>Chờ tài khoản và khoá</td></tr>
+</table>
+<p>Hai máy chủ của cùng một chuỗi dùng <b>chung một khoá</b> (cùng loại khoá), nên mỗi chuỗi chỉ đăng ký một lần. Khoá do đội vận hành Log Center của chuỗi cấp: khoá ES <b>ApiKey</b> hoặc <b>Bearer</b>, <b>chỉ đọc</b>, giới hạn trong các mẫu index nhân viên số cần, có hạn dùng.</p>
+<h4>Gắn khoá cho một chuỗi</h4>
+<ol class="steps">
+  <li>Đăng nhập bằng tài khoản <b>chủ sở hữu</b> nhân viên số Truy vết thao tác ở đúng chuỗi chạy quy trình (bảng trên). Chủ sở hữu nhân viên số dùng chung thấy thêm ô <b>Pháp nhân</b>: chọn đúng pháp nhân trước.</li>
+  <li>Mở <a href="#my-connections">Kết nối của tôi</a> → khối <b>Đăng ký kết nối mới</b>. Ở ô <b>Hệ thống</b>, chọn mục Log Center <b>có tên chuỗi</b> cần gắn. Ô này chỉ liệt kê các hệ thống đã bật cho chuỗi đang chọn, nên ở FPTShop không thấy mục Long Châu và ngược lại.</li>
+  <li>Đặt <b>Tên gợi nhớ</b> (vd "Log Center Long Châu — khoá đọc"), dán khoá vào ô <b>Mã truy cập cá nhân (PAT)</b>, chọn <b>Hạn dùng (ngày cuối)</b> không muộn hơn hạn của chính khoá, tick văn bản ủy quyền rồi bấm <b>Lưu kết nối</b>. Khoá không bao giờ hiển thị lại.</li>
+  <li>Mở hồ sơ nhân viên số (<code>/workforce/…</code>) → khối <b>Kết nối hệ thống</b>. Ở dòng Log Center của chuỗi đó, chọn kết nối vừa lưu rồi bấm <b>Gắn cho mọi bước</b>. Thông báo <i>"Đã gắn cho N bước gọi …"</i> xác nhận đã gắn. Hệ thống vẫn ghi riêng từng bước (API <code>PUT /mcp/credentials/workers/{worker_id}/servers/{server_key}</code>), và chỉ gắn được khoá có <b>đúng loại khoá</b> của máy chủ đó: chọn nhầm khoá chuỗi khác ⇒ bị từ chối.</li>
+  <li>Kiểm: trang chạy quy trình hiện <b>Kết nối hệ thống: ✓ Đủ kết nối</b>. Hồ sơ chỉ đòi khoá cho chuỗi đã bật cho tenant, nên tenant FPTShop không bị báo thiếu khoá Long Châu.</li>
+</ol>
+<h4>Xoay khoá (thay khoá định kỳ hoặc khi lộ)</h4>
+<ol class="steps">
+  <li>Xin khoá mới từ đội Log Center của chuỗi. Ở <b>Kết nối của tôi</b>, dòng của kết nối Log Center chuỗi đó → <b>Thay mã</b>.</li>
+  <li>Dán khoá mới vào <b>Mã truy cập mới</b>, chọn <b>Hạn dùng mới</b> rồi bấm <b>Lưu mã mới</b>. Kết nối và các bước đã gắn <b>giữ nguyên</b>; lượt chạy sau dùng khoá mới, không cần gắn lại.</li>
+  <li>Báo đội Log Center vô hiệu khoá cũ sau khi lượt chạy kế tiếp đọc được log.</li>
+</ol>
+<h4>Thu hồi khoá</h4>
+<ul>
+  <li><b>Chủ sở hữu</b>: ở <b>Kết nối của tôi</b> bấm <b>Thu hồi</b> → <b>Xác nhận thu hồi</b>. Khoá dừng ngay và bị gỡ khỏi mọi bước (<i>"Đã thu hồi … và gỡ khỏi N bước"</i>).</li>
+  <li><b>Quản trị</b> (<code>mcp.credential.admin</code>): thu hồi kết nối của người khác ở <a href="#admin-mcp-servers">Kết nối hệ thống</a>, chọn đúng <b>Chuỗi (tenant)</b> và ghi lý do. Không ai xem được giá trị khoá.</li>
+  <li>Thu hồi khoá một chuỗi chỉ ảnh hưởng chuỗi đó: các chuỗi khác vẫn đọc log bình thường.</li>
+</ul>
+<h4>Khi chuỗi chưa sẵn sàng</h4>
+<p>Thiếu khoá, nguồn log chưa có cho môi trường đang chạy, hay khoảng tra nằm ngoài hạn lưu log thì lượt chạy <b>không</b> trả "không có log". Câu trả lời nêu chuỗi, nguồn và lý do (kết luận <code>log_source_unavailable</code>), và các nguồn khác vẫn được đọc. Gắn khoá xong thì chạy lại yêu cầu. Thao tác chưa có trong danh mục thao tác của chuỗi hiện "chưa định danh" kèm đường dẫn.</p>
+<div class="callout tip"><b>Dành cho đội phát triển/vận hành các chuỗi.</b> Cách ghi và đồng bộ log để truy vết được thao tác (BP-1..BP-10, kèm số đo hiện trạng) nằm ở trang <code>docs/architecture/log-practice-for-traceability.html</code>.</div>
 <h3 id="my-connections-vendor">Kết nối hãng ngoài (Facebook, TikTok, Zalo …)</h3>
 <p>Khối <b>Hãng ngoài</b> cùng trang dùng để kết nối <b>tài khoản của hãng</b> — Fanpage, tài khoản Instagram, số WhatsApp Business, Zalo OA, TikTok Shop, tài khoản quảng cáo — để nhân viên số đọc dữ liệu và (sau khi người duyệt đồng ý) đăng/nhắn thay bạn. Danh sách hãng là những hãng quản trị đã bật hồ sơ (xem <a href="#admin-vendor-profiles">Hồ sơ hãng ngoài</a>); không có hãng nào được viết cứng.</p>
 <ol class="steps">
