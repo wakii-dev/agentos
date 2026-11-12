@@ -28,3 +28,23 @@ def test_library_skill_edited_in_place_is_flagged_but_a_new_version_passes():
     bumped = {"skills": [{"skill_id": "s", "version": "1.0.2", "outputs": ["a", "b"]}]}
     assert unbumped(old, edited) == ["skill s v1.0.1"]
     assert unbumped(old, bumped) == []
+
+
+def _sk(version: str, inp: str, skill_id: str = "lib_find") -> dict:
+    return {"skill_id": skill_id, "version": version,
+            "spec": {"skill_id": skill_id, "skill_type": "fetch",
+                     "inputs": [{"name": inp, "type": "string", "required": True}],
+                     "outputs": [{"name": "size", "type": "integer"}], "operations": []}}
+
+
+def test_new_version_that_changes_the_contract_is_flagged_r20():
+    """#2020 — 1.0.0 took `username`, 1.0.1 took `cql`: the loader refused the whole library
+    after deploy (R-20). The gate flags it at commit time; a new skill_id passes."""
+    from check_pack_versions import contract_breaks
+
+    old = {"skills": [_sk("1.0.0", "username")]}
+    assert contract_breaks(old, {"skills": [_sk("1.0.1", "cql")]}) == [
+        "skill lib_find 1.0.0 → 1.0.1 đổi hợp đồng vào/ra — phải là skill_id MỚI (R-20)"]
+    assert contract_breaks(old, {"skills": [_sk("1.0.0", "cql", "lib_find_by_cql")]}) == []
+    assert contract_breaks(old, {"skills": [_sk("1.0.0", "username"),
+                                            _sk("1.0.1", "username")]}) == []

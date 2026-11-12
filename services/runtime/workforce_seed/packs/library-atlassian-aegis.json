@@ -931,8 +931,8 @@
       }
     },
     {
-      "skill_id": "mcp_confluence_confluence_find_user",
-      "version": "1.0.1",
+      "skill_id": "mcp_confluence_confluence_find_user_by_cql",
+      "version": "1.0.0",
       "status": "published",
       "mcp_server": "confluence",
       "tools": [
@@ -948,7 +948,7 @@
         }
       ],
       "spec": {
-        "skill_id": "mcp_confluence_confluence_find_user",
+        "skill_id": "mcp_confluence_confluence_find_user_by_cql",
         "name": "Tìm một người trên Confluence (aegis)",
         "skill_type": "fetch",
         "mission": "Tìm ĐÚNG một tài khoản Confluence qua aegis (CQL type=user) — chỉ đọc; 0 kết quả = người đó chưa đăng nhập Confluence lần nào (tài khoản sync sẵn vẫn chưa tìm được để cấp quyền).",

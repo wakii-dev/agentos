@@ -108,7 +108,7 @@ def test_reads_are_guarded_by_the_system_asked_and_wired_into_the_check():
     assert "check_jira == 1" in _step("s08g_jira_get_user_access")["guard"]
     conf = _step("s08i_confluence_find_user")
     assert "asks_confluence == 1" in conf["guard"]
-    assert conf["skill_ref"]["skill_id"] == "mcp_confluence_confluence_find_user"
+    assert conf["skill_ref"]["skill_id"] == "mcp_confluence_confluence_find_user_by_cql"
     ev = _step("s03_evaluator")
     assert {"s08i_confluence_find_user", "s08j_access_login_state"} <= set(ev["depends_on"])
     assert tuple(int(x) for x in _wf()["version"].split(".")) >= (1, 26, 0)
