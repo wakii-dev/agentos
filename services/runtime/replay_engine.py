@@ -25,12 +25,8 @@ from .replay_settle import settle_after_state_change
 # every existing ``from services.runtime.replay_engine import ...`` (callers + tests)
 # keeps working UNCHANGED, and ``replay()`` below calls them exactly as before.
 from .replay.dates import (
-    _DATE_PARSE_FORMATS,
-    _DATE_RENDER_FORMATS,
-    _date_candidates,
-    _parse_date_flexible,
-    _set_date_value,
-)
+    _DATE_PARSE_FORMATS, _DATE_RENDER_FORMATS, _date_candidates, _parse_date_flexible,
+    _set_date_value)
 from .replay.diagnose import _diagnose_download_failure, _diagnose_hidden_target
 from .replay.resolve import (
     _MAX_RECOVERED_MATCHES,
@@ -42,10 +38,8 @@ from .replay.resolve import (
     _selector_still_specific,
 )
 from .replay.reveal import (
-    _reveal_collapsed_ancestors,
-    _reveal_lazy_menu_popups,
-    _reveal_menu_ancestors,
-)
+    _reveal_collapsed_ancestors, _reveal_lazy_menu_popups, _reveal_menu_ancestors)
+from .replay.screenshot import SCREENSHOT_ACTION, take_screenshot
 
 logger = logging.getLogger(__name__)
 
@@ -511,6 +505,10 @@ async def replay(
                             + await _diagnose_download_failure(current_page)
                         )
                     result.downloads.append(await _process_download(download, minio_writer, seq))
+                elif action == SCREENSHOT_ACTION:  # stored PNG ref (replay/screenshot.py)
+                    result.screenshots.append(await take_screenshot(
+                        current_page, step, minio_writer=minio_writer, timeout_ms=timeout_ms,
+                        taken=result.screenshots))
                 elif action == "hover":
                     # A reveal-hover the recorder captured (tags ['reveal']) to OPEN a
                     # hover-revealed submenu before the following click — the root-cause

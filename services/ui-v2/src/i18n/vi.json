@@ -18231,6 +18231,10 @@
     "defaultMessage": "Bấm phím",
     "description": "Loại thao tác đã ghi: bấm phím"
   },
+  "teach.recording-api.action-screenshot": {
+    "defaultMessage": "Chụp ảnh",
+    "description": "Loại bước: chụp ảnh trang web làm bằng chứng (chèn trong màn sửa bước)"
+  },
   "teach.recording-api.action-scroll": {
     "defaultMessage": "Cuộn trang",
     "description": "Loại thao tác đã ghi: cuộn trang"
@@ -18688,8 +18692,12 @@
     "description": "Nút quay về màn xem lại bản ghi"
   },
   "teach.recording-studio-edit-page.desc": {
-    "defaultMessage": "Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, hoặc bỏ bước không cần.",
+    "defaultMessage": "Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, chèn bước chụp ảnh, hoặc bỏ bước không cần.",
     "description": "Mô tả màn sửa các bước"
+  },
+  "teach.recording-studio-edit-page.fix-screenshots": {
+    "defaultMessage": "Sửa lỗi ở các bước chụp ảnh trước khi lưu.",
+    "description": "Lý do khoá nút lưu: còn bước Chụp ảnh sai tên / thiếu dấu nhận biết"
   },
   "teach.recording-studio-edit-page.forked": {
     "defaultMessage": "Bản đang dùng không bị ghi đè. Hệ thống đã tạo <b>bản nháp v{version}</b> với thay đổi của bạn — bạn đang sửa tiếp trên bản nháp đó. Muốn đưa vào dùng thì vào “Xem lại bản ghi” và chọn “Dùng bản này”.",
@@ -19399,6 +19407,66 @@
     "defaultMessage": "{description}, múi giờ {timezone}.",
     "description": "Câu tóm tắt lịch kèm múi giờ IANA"
   },
+  "teach.screenshot-step-cells.mask": {
+    "defaultMessage": "Vùng che (mỗi dòng một dấu nhận biết)",
+    "description": "Nhãn ô các vùng bị che bằng khối đặc trên ảnh"
+  },
+  "teach.screenshot-step-cells.mask-aria": {
+    "defaultMessage": "Vùng che của bước {n}",
+    "description": "aria-label ô vùng che; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.name": {
+    "defaultMessage": "Tên ảnh",
+    "description": "Nhãn ô tên ảnh của bước chụp (thành tên tệp <tên>.png)"
+  },
+  "teach.screenshot-step-cells.name-aria": {
+    "defaultMessage": "Tên ảnh của bước {n}",
+    "description": "aria-label ô tên ảnh; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.name-duplicate": {
+    "defaultMessage": "Tên ảnh này đã dùng cho một bước chụp khác.",
+    "description": "Lỗi: tên ảnh trùng trong cùng bản ghi"
+  },
+  "teach.screenshot-step-cells.name-pattern": {
+    "defaultMessage": "Tên ảnh chỉ gồm chữ thường không dấu, số và dấu gạch nối, bắt đầu bằng chữ, tối đa 63 ký tự.",
+    "description": "Lỗi: tên ảnh sai mẫu"
+  },
+  "teach.screenshot-step-cells.scope": {
+    "defaultMessage": "Chụp",
+    "description": "Nhãn ô chọn vùng chụp"
+  },
+  "teach.screenshot-step-cells.scope-aria": {
+    "defaultMessage": "Vùng chụp của bước {n}",
+    "description": "aria-label ô chọn vùng chụp; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.scope-element": {
+    "defaultMessage": "Một vùng trên trang",
+    "description": "Vùng chụp: một phần tử trên trang (theo dấu nhận biết)"
+  },
+  "teach.screenshot-step-cells.scope-full-page": {
+    "defaultMessage": "Cả trang",
+    "description": "Vùng chụp: toàn bộ trang, kể cả phần phải cuộn"
+  },
+  "teach.screenshot-step-cells.scope-viewport": {
+    "defaultMessage": "Phần đang hiện trên màn hình",
+    "description": "Vùng chụp: phần trang đang thấy trên màn hình"
+  },
+  "teach.screenshot-step-cells.selector": {
+    "defaultMessage": "Dấu nhận biết vùng chụp",
+    "description": "Nhãn ô dấu nhận biết (selector) của vùng cần chụp"
+  },
+  "teach.screenshot-step-cells.selector-aria": {
+    "defaultMessage": "Dấu nhận biết vùng chụp của bước {n}",
+    "description": "aria-label ô dấu nhận biết vùng chụp; {n} = số bước"
+  },
+  "teach.screenshot-step-cells.selector-missing": {
+    "defaultMessage": "Chụp một vùng cần dấu nhận biết của vùng đó.",
+    "description": "Lỗi: chọn chụp một vùng nhưng chưa có dấu nhận biết"
+  },
+  "teach.screenshot-step-cells.server-only": {
+    "defaultMessage": "Chỉ chạy trên trình duyệt của máy chủ, không chạy trên Cowork.",
+    "description": "Ghi chú: bước chụp ảnh không chạy được trên máy người dùng (Cowork)"
+  },
   "teach.session-unavailable.back": {
     "defaultMessage": "Về danh sách bản nháp",
     "description": "Nút quay lại danh sách bản nháp"
@@ -19518,6 +19586,10 @@
   "teach.step-editor-table.fixed-date": {
     "defaultMessage": "Ngày cố định",
     "description": "Lựa chọn ngày cố định (không gán tham số)"
+  },
+  "teach.step-editor-table.insert-screenshot": {
+    "defaultMessage": "Chèn bước chụp ảnh sau {subject}",
+    "description": "aria-label + title nút chèn bước Chụp ảnh; {subject} = \"bước N\" hoặc \"mốc đăng nhập\""
   },
   "teach.step-editor-table.login-end": {
     "defaultMessage": "Hết pha đăng nhập",

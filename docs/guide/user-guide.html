@@ -1416,15 +1416,18 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 
 <h3>Sửa các bước sau khi ghi</h3>
 <ol class="steps">
-  <li>Từ trang xem lại bấm <b>Sửa các bước</b>, hoặc từ thư viện bấm <b>Sửa bước</b> ở đúng dòng bản ghi. Trang <b>Sửa các bước</b> có mô tả “Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, hoặc bỏ bước không cần.”</li>
+  <li>Từ trang xem lại bấm <b>Sửa các bước</b>, hoặc từ thư viện bấm <b>Sửa bước</b> ở đúng dòng bản ghi. Trang <b>Sửa các bước</b> có mô tả “Đổi thứ tự, sửa dấu nhận biết, gán khoảng ngày động, chèn bước chụp ảnh, hoặc bỏ bước không cần.”</li>
   <li>Mỗi dòng bước có: loại thao tác (kèm <b>Nhạy cảm</b> nếu có), ô <b>Dấu nhận biết</b> (vị trí phần tử trên trang), ô <b>Giá trị</b> (kèm mô tả tự động bên dưới), ô chọn <b>Ngày</b> và cụm nút điều khiển.</li>
   <li>Để đổi thứ tự, dùng nút mũi tên lên hoặc xuống ở cuối dòng; để bỏ một bước, bấm nút thùng rác của bước đó.</li>
   <li>Với bước ngày tháng, ở ô <b>Ngày</b> chọn <b>Ngày cố định</b>, <b>Từ ngày</b> hoặc <b>Đến ngày</b>. Chọn <b>Từ ngày</b>/<b>Đến ngày</b> thì ô <b>Giá trị</b> bị khóa và bước trở thành tham số động, xuất hiện ở <b>Tham số chạy thử</b> của trang xem lại.</li>
   <li>Nút <b>Thêm mốc “hết pha đăng nhập”</b> chèn dòng ngăn cách <b>Hết pha đăng nhập</b>, di chuyển được bằng nút mũi tên. Muốn bỏ hẳn mốc thì phải ghi lại bản mới.</li>
+  <li><b>Chèn bước chụp ảnh</b>: bấm nút hình ảnh có dấu cộng (<i>Chèn bước chụp ảnh sau bước N</i>) ở cuối dòng bước, hoặc ở mốc <i>Hết pha đăng nhập</i>, để thêm một bước <b>Chụp ảnh</b> ngay sau đó. Bước mới có tên ảnh đề xuất <code>screenshot-1</code> và chụp <b>Cả trang</b>. Sửa ô <b>Tên ảnh</b> (chữ thường không dấu, số và dấu gạch nối, bắt đầu bằng chữ, không trùng với bước chụp khác trong bản ghi; ảnh được lưu thành <code>&lt;tên&gt;.png</code>), chọn ô <b>Chụp</b>: <b>Cả trang</b>, <b>Phần đang hiện trên màn hình</b> hoặc <b>Một vùng trên trang</b> (khi đó điền <b>Dấu nhận biết vùng chụp</b>), và nếu cần điền <b>Vùng che</b> (mỗi dòng một dấu nhận biết; vùng đó bị phủ một khối đặc trên ảnh). Tên sai mẫu, tên trùng hoặc thiếu dấu nhận biết thì lỗi hiện ngay dưới dòng và nút <b>Lưu thay đổi</b> bị khóa (“Sửa lỗi ở các bước chụp ảnh trước khi lưu.”).</li>
   <li>Bấm <b>Lưu thay đổi</b> để lưu (thông báo “Đã lưu thay đổi.”), hoặc <b>Hoàn tác về bản đã lưu</b> để bỏ thay đổi chưa lưu. <b>← Xem lại bản ghi</b> đưa bạn về trang xem lại.</li>
 </ol>
 <div class="callout warn"><b>Sửa bản đang dùng không ghi đè.</b> Khi bạn lưu một bản đang ở trạng thái <b>Đang dùng</b>, hệ thống giữ nguyên bản đó và tạo <b>bản nháp vN</b> với thay đổi của bạn; bạn tiếp tục sửa trên bản nháp đó. Muốn đưa vào dùng, vào <b>Xem lại bản ghi</b> và chọn <b>Dùng bản này</b>.</div>
 <div class="callout warn"><b>Lưu ý.</b> Giá trị gán <b>Từ ngày</b>/<b>Đến ngày</b> chỉ áp dụng cho <i>giá trị</i> của bước, không áp dụng cho <b>Dấu nhận biết</b>.</div>
+<div class="callout tip"><b>Ảnh chụp dùng làm gì.</b> Mỗi lần chạy bản ghi, mỗi bước <b>Chụp ảnh</b> tạo một ảnh PNG lưu cùng các tệp của lượt chạy đó; bước sau của quy trình đọc được ảnh này, ví dụ để <b>đính kèm vào ticket</b> làm bằng chứng sau bước duyệt. Bước chụp không bấm, không nhập gì trên trang.</div>
+<div class="callout warn"><b>Chỉ chạy trên trình duyệt của máy chủ.</b> Bước chụp ảnh chạy bằng trình duyệt của nền tảng với phiên đăng nhập đã lưu, <b>không chạy trên Cowork</b> (máy của bạn). Bản ghi có bước chụp mà được giao cho Cowork sẽ bị từ chối ngay từ đầu, trước khi chạy bất kỳ bước nào, với lý do “Bản ghi có thao tác Cowork chưa hỗ trợ.”. Trình sửa bước ở <a href="#teach-step-list">Dạy việc</a> hiện được bước chụp nhưng không chèn được (chỉ xoá và sắp lại).</div>
 
 <h3>Quản lý các bản của kỹ năng</h3>
 <p>Dưới trang xem lại có thẻ <b>Các bản của kỹ năng này</b>, liệt kê từng bản với số bản, trạng thái, thời điểm ghi, người ghi; bản đang xem mang huy hiệu <b>Đang mở</b>.</p>
@@ -1449,6 +1452,8 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
     <tr><td><b>Sửa các bước</b> / <b>Sửa bước</b></td><td>Mở trang sửa các bước của bản ghi.</td></tr>
     <tr><td><b>Dấu nhận biết</b>, <b>Giá trị</b>, <b>Ngày</b></td><td>Ba ô sửa của mỗi bước; <b>Ngày</b> chọn <b>Ngày cố định</b>, <b>Từ ngày</b> hoặc <b>Đến ngày</b>.</td></tr>
     <tr><td><b>Thêm mốc “hết pha đăng nhập”</b></td><td>Chèn mốc ngăn phần đăng nhập với phần lấy dữ liệu.</td></tr>
+    <tr><td>Nút hình ảnh có dấu cộng (<i>Chèn bước chụp ảnh sau bước N</i>)</td><td>Chèn bước <b>Chụp ảnh</b> ngay sau bước (hoặc mốc) đó.</td></tr>
+    <tr><td><b>Tên ảnh</b>, <b>Chụp</b>, <b>Dấu nhận biết vùng chụp</b>, <b>Vùng che</b></td><td>Các ô của bước <b>Chụp ảnh</b>: tên tệp ảnh, vùng chụp (<b>Cả trang</b> / <b>Phần đang hiện trên màn hình</b> / <b>Một vùng trên trang</b>), vùng cần chụp khi chọn một vùng, các vùng bị che trên ảnh.</td></tr>
     <tr><td><b>Lưu thay đổi</b> / <b>Hoàn tác về bản đã lưu</b></td><td>Lưu các sửa đổi, hoặc bỏ sửa đổi chưa lưu.</td></tr>
     <tr><td><b>So với bản đang mở</b> / <b>Ẩn so sánh</b></td><td>Xem hoặc gập khác biệt giữa bản này và bản đang mở.</td></tr>
     <tr><td><b>Dùng bản này</b></td><td>Đặt bản đã chọn làm bản đang dùng của kỹ năng.</td></tr>

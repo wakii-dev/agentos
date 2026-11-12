@@ -22,12 +22,12 @@ from fastapi.responses import Response
 
 from services.time_utils import utc_now_iso as _iso_now
 
+from ..runtime.browser_worker_artifacts import put_object_ref
 from ..runtime.skills.recording_lifecycle import promote_tested
 from .auth import Principal, current_principal_or_token, require_permission
 from .config import settings
 from ._recording_shared import TestRunBody
-from .routes_recording import (_get_store, _get_vault, _vault_tenant,
-                               _legacy_recording_scope)
+from .routes_recording import _get_store, _get_vault, _legacy_recording_scope, _vault_tenant
 from ._dev_full_access import effective_recording_tenant, is_dev_full_access
 from .routes_runs import _s3_client
 from ._recording_library_scope import _content_disposition, _resolve_owner_key
@@ -51,28 +51,29 @@ def _valid_test_run_key(key: str, tenant_id: str, recording_id: str) -> bool:
 
 
 class _TestRunArtifactWriter:
-    """Persists test-run downloads to a tenant + recording scoped S3 key.
-
-    A test-run is not a real run (no ``run_id``/artifacts row), so this returns
-    the S3 KEY (not an artifact id); retrieval is via the ``test-run/file``
-    endpoint, which re-validates the tenant/recording prefix. No-ops (returns
-    None) when S3 is unreachable so envs without MinIO still get filename/size.
-    """
+    """Test-run files under a tenant + recording key (no run, no artifacts row). ``upload``
+    returns the KEY (served by ``test-run/file``) or None when S3 is down; ``upload_ref`` is
+    the run writer's ``screenshot`` contract (``put_object_ref``): a ``minio://`` ref, loud."""
 
     def __init__(self, *, tenant_id: str, recording_id: str) -> None:
-        self.tenant_id = tenant_id
-        self.recording_id = recording_id
-        self.bucket = settings.s3_bucket
+        self.tenant_id, self.recording_id, self.bucket = tenant_id, recording_id, settings.s3_bucket
+
+    def _key(self, name: str) -> str:
+        prefix = _test_run_prefix(self.tenant_id, self.recording_id)
+        return f"{prefix}{uuid4().hex[:12]}-{Path(name).name}"
 
     def upload(self, *, name: str, body: bytes, content_type: str) -> str | None:
-        safe = Path(name).name
-        key = f"{_test_run_prefix(self.tenant_id, self.recording_id)}{uuid4().hex[:12]}-{safe}"
+        key = self._key(name)
         try:
             _s3_client().put_object(Bucket=self.bucket, Key=key, Body=body, ContentType=content_type)
             return key
         except Exception as exc:  # pragma: no cover - infra path
             logger.warning("test-run download upload failed (%s): %s", name, exc)
             return None
+
+    def upload_ref(self, *, name: str, body: bytes, content_type: str) -> str:
+        return put_object_ref(_s3_client(), bucket=self.bucket, key=self._key(name),
+                              body=body, content_type=content_type)
 
 
 # ── Async test-run job ───────────────────────────────────────────────────────
@@ -394,8 +395,7 @@ async def _run_replay_job(
         # offload to a thread.
         await asyncio.to_thread(
             _persist_test_result, store, skill_id=skill_id, recording_id=recording_id,
-            tid=tid, payload=result_dict,
-            allow_provisional=allow_provisional,
+            tid=tid, payload=result_dict, allow_provisional=allow_provisional,
         )
         await asyncio.to_thread(
             store.audit, event_type="recording.test_run", actor=actor, tenant_id=tid,

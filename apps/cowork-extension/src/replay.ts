@@ -17,8 +17,9 @@
  *   recording ([`isCaptureOnly`]) is exempt: it acts on nothing, and the server
  *   checks the page it saved (spec cowork-sheet-row-enrich H1).
  * * **An action this build cannot replay faithfully is refused, not improvised.**
- *   `new_page` / `close_page` / `wait_manual` end the attempt with a named
- *   reason instead of a click somewhere unintended.
+ *   `new_page` / `close_page` / `wait_manual` / `screenshot` (server browser only,
+ *   spec recording-screenshot-evidence R-9) end the attempt with a named reason
+ *   BEFORE any step runs ([`firstUnreplayable`]) — never half a job, then a stop.
  * * **Nothing about the page leaves the machine — except what was recorded to.**
  *   The outcome carries a status, a local description of the file that was
  *   downloaded, or a reason — never a URL with a session token in it. Page
@@ -48,6 +49,7 @@ import { detectLogin, siteName } from "./login";
 import {
   type Step,
   StepError,
+  firstUnreplayable,
   isCaptureOnly,
   replayStartIndex,
   resolveValue,
@@ -224,6 +226,13 @@ async function runLoop(
   let run = from.steps_run;
   let activity: PageActivity | undefined;
   const checkLogin = !isCaptureOnly(options.steps);
+
+  const refused = firstUnreplayable(options.steps, from.nextIndex, REPLAYABLE_ACTIONS,
+    options.testMode ? options.testStopBeforeSeq : undefined);
+  if (refused) {
+    cursor.seq = refused.seq;
+    return { status: "failed", reason: `unsupported_action:${refused.action}` };
+  }
 
   try {
     await session.send("Page.enable");

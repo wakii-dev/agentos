@@ -473,8 +473,8 @@ def build_run_inputs(
     corrected inputs but without the internal binding keys (those are runtime
     wiring, not user inputs, and `_session_worker_map` can be large/sensitive).
 
-    ``_execution_options`` is reserved server-owned state: callers cannot smuggle
-    it through ``inputs``. The already validated option model is copied into both
+    ``_execution_options`` and ``SERVER_OWNED_RUN_INPUT_KEYS`` (BYOT actor, run-start
+    wiring) are server-owned: callers cannot smuggle them through ``inputs``. The already validated option model is copied into both
     snapshots so persistence, Temporal retries and in-process execution observe
     the same decision.
 
@@ -482,19 +482,18 @@ def build_run_inputs(
     the run-start clock (:func:`assert_recording_params`) is frozen into BOTH, so a
     retry or a re-run of this shift resolves "last month" exactly as it first did."""
     from ..runtime.run_param_check import PARAM_CLOCK_KEY
+    from ..runtime.session_runner_gate import SERVER_OWNED_RUN_INPUT_KEYS as owned
 
-    run_inputs = dict(inputs)
-    run_inputs.pop(PARAM_CLOCK_KEY, None)
+    run_inputs = {k: v for k, v in inputs.items() if k not in owned and k != PARAM_CLOCK_KEY}
     if param_clock:
         run_inputs[PARAM_CLOCK_KEY] = dict(param_clock)
     run_inputs["chain"] = tenant_id
     run_inputs["_execution_options"] = dict(execution_options)
     record_inputs = dict(run_inputs)
     record_inputs["_execution_options"] = dict(execution_options)
-    if worker_map:
-        # Stage 3E: which worker identity each fetch activity reads its session as.
+    # Stage 3I / R-11: the run's chain ALWAYS (per-chain runtime credential; the recording
+    # replay gate scopes to it) — also with no session yet, so that step asks for a login.
+    run_inputs["_run_chain"] = tenant_id
+    if worker_map:  # Stage 3E: which worker identity each fetch reads its session as.
         run_inputs["_session_worker_map"] = worker_map
-        # Stage 3I: the run's chain — selects the per-chain runtime credential so
-        # the service read is tenant-scoped (the API rejects a chain-less token).
-        run_inputs["_run_chain"] = tenant_id
     return run_inputs, record_inputs

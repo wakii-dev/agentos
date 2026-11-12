@@ -7,6 +7,7 @@ import {
   detectLogin,
   normalizeReadText,
   replay,
+  replayUntil,
   resolverSource,
   systemName,
 } from "../src/replay";
@@ -160,6 +161,50 @@ describe("what this build refuses to improvise", () => {
       expect(outcome).toEqual({ status: "failed", reason: `unsupported_action:${action}`, failed_step_seq: 0 });
     },
   );
+
+  it("refuses a recording with a screenshot step before running ANY step (R-9)", async () => {
+    // RED when the refusal moves back into the loop (the click and the download
+    // would run first, then stop) or when screenshot becomes "replayable" here
+    // and is skipped: this lane cannot take the picture the workflow attaches.
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [
+        { seq: 0, action: "click", selectors: [{ strategy: "css", value: "#tra-cuu" }] },
+        { seq: 1, action: "download" },
+        { seq: 2, action: "screenshot" },
+      ],
+      downloads: watcher(completed),
+    });
+    expect(outcome).toEqual({ status: "failed", reason: "unsupported_action:screenshot", failed_step_seq: 2 });
+    expect(session.sent).toEqual([]);
+  });
+
+  it("refuses a held run (R-13) whose screenshot sits after the commit point, before filling", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replayUntil(session, {
+      steps: [
+        { seq: 0, action: "input", value: "1", selectors: [{ strategy: "css", value: "#a" }] },
+        { seq: 1, action: "click", selectors: [{ strategy: "css", value: "#gui" }] },
+        { seq: 2, action: "screenshot" },
+      ],
+    }, 1);
+    expect(outcome).toEqual({ status: "failed", reason: "unsupported_action:screenshot", failed_step_seq: 2 });
+    expect(session.sent.filter((call) => call.method === "Input.insertText")).toEqual([]);
+  });
+
+  it("does not count a step a test replay never reaches", async () => {
+    const session = fakeCdp({ evaluate: page({}) });
+    const outcome = await replay(session, {
+      steps: [
+        { seq: 0, action: "click", selectors: [{ strategy: "css", value: "#x" }] },
+        { seq: 1, action: "click", selectors: [{ strategy: "css", value: "#gui" }] },
+        { seq: 2, action: "screenshot" },
+      ],
+      testMode: true,
+      testStopBeforeSeq: 1,
+    });
+    expect(outcome).toMatchObject({ status: "success", steps_run: 1, stopped_before_seq: 1 });
+  });
 
   it("refuses a step with no selector", async () => {
     const session = fakeCdp({ evaluate: page({}) });

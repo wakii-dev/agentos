@@ -38,6 +38,7 @@ const MSG = defineMessages({
   actDownload: { id: "teach.recording-api.action-download", defaultMessage: "Tải tệp", description: "Loại thao tác đã ghi: tải tệp" },
   actPress: { id: "teach.recording-api.action-press", defaultMessage: "Bấm phím", description: "Loại thao tác đã ghi: bấm phím" },
   actPaste: { id: "teach.recording-api.action-paste", defaultMessage: "Dán", description: "Loại thao tác đã ghi: dán" },
+  actScreenshot: { id: "teach.recording-api.action-screenshot", defaultMessage: "Chụp ảnh", description: "Loại bước: chụp ảnh trang web làm bằng chứng (chèn trong màn sửa bước)" },
   errFallback: { id: "teach.recording-api.error-fallback", defaultMessage: "Không thực hiện được — vui lòng thử lại.", description: "Lỗi chung khi thao tác với thư viện bản ghi" },
   err400: { id: "teach.recording-api.error-nothing-to-save", defaultMessage: "Không có gì để lưu (chưa thay đổi bước nào).", description: "Lỗi 400: chưa thay đổi bước nào" },
   err403: { id: "teach.recording-api.error-forbidden", defaultMessage: "Bạn chưa được cấp quyền quản lý bản ghi (recording.manage).", description: "Lỗi 403: thiếu quyền recording.manage" },
@@ -123,7 +124,30 @@ export const STEP_ACTION_LABELS: Record<string, MessageDescriptor> = {
   download: MSG.actDownload,
   press: MSG.actPress,
   paste: MSG.actPaste,
+  screenshot: MSG.actScreenshot,
 };
+
+/**
+ * Bước `screenshot` (spec recording-screenshot-evidence R-1; schema
+ * `services/runtime/skill_types/_schemas.py::RECORDED_STEP_SCHEMA`). Chỉ màn sửa bước
+ * chèn bước này (trình ghi không ghi ra); chỉ trình duyệt phía server chạy nó — Cowork
+ * từ chối bản ghi có bước chụp (R-9).
+ */
+export const SCREENSHOT_ACTION = "screenshot";
+export type ScreenshotScope = "viewport" | "full_page" | "element";
+export const SCREENSHOT_SCOPES: ScreenshotScope[] = ["full_page", "viewport", "element"];
+/** `scope` vắng ⇒ chụp cả trang (OQ-5) — cũng là giá trị editor đề xuất. */
+export const SCREENSHOT_DEFAULT_SCOPE: ScreenshotScope = "full_page";
+/** `name`: tên ảnh (tệp `<name>.png`), duy nhất trong một bản ghi. */
+export const SCREENSHOT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,62}$/;
+
+/** Field riêng của bước `screenshot`; `selectors` (bắt buộc khi `element`) dùng field chung. */
+export interface ScreenshotFields {
+  name?: string;
+  scope?: ScreenshotScope;
+  /** Vùng bị che bằng khối đặc — danh sách dấu nhận biết, cùng shape `selectors`. */
+  mask?: { strategy: string; value: string }[];
+}
 
 export function stepActionLabel(action: string | null | undefined): string {
   if (!action) return "—";
