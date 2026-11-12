@@ -244,6 +244,10 @@ async def _resolve_token(
             return item_actor_identity(policy, vault=vault, worker_id=worker_id, conn=conn, usage=usage or {})
         return person_identity(policy, principal_token=principal_token, vault=vault,
                                principal_sub=principal_sub, worker_id=worker_id, conn=conn, usage=usage or {})
+    if policy.token_strategy == "item_actor_sso":  # per-item person's own SSO (ADR-0103)
+        from .mcp_item_actor_sso import item_actor_sso_identity
+        return item_actor_sso_identity(policy, vault=vault, worker_id=worker_id, conn=conn,
+                                       usage=usage or {})
     if policy.token_strategy == "skill_owner_secret":  # gateway: service JWT (OQ-A)
         from .mcp_gateway_identity import owner_identity
         return await owner_identity(
@@ -427,11 +431,13 @@ async def call_tool(
                                **({RUN_HEADER: str(run_id)} if run_id else {})})
         except McpCallError as exc:  # R-12: an echoed credential is masked
             from .mcp_credentials_call import scrub_secrets
+            from .mcp_item_actor_sso import refused_for_item_actor
             from .mcp_person_pat import refused_by_system
             from .mcp_requester_identity import stale_sign_in_refusal
             unechoed = mask_content_echo(exc, wire_arguments, arguments)
             masked = refused_by_system(scrub_secrets(unechoed, identity), conn, policy, identity,
                                        {"run_id": run_id, "usage_id": usage_id})
+            masked = refused_for_item_actor(masked, conn, policy, identity)
             masked = stale_sign_in_refusal(masked, conn, policy)
             if masked is exc:
                 raise

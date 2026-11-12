@@ -1,0 +1,92 @@
+"""``item_actor_sso`` — an MCP read made with the live SSO bearer of the person named PER
+for_each item (e.g. the ticket's Monitor). Spec ams-inc-03-1-aegis R-3/R-4, AD-2, ADR-0103.
+
+Harness component (rules.md §0): **Security** (whose identity a call carries) +
+**Governance** (an absent/expired session degrades to the EXISTING resolvable
+``awaiting_login`` wait assigned to THAT person; never another person's token).
+
+Differs from ``item_actor_pat`` (``mcp_person_pat.item_actor_identity``) in the one thing
+that matters to aegis ``lc-sso-user``: the bearer is the PERSON's own SSO JWT, read from
+their per-run slot (``mcp_user_token.load_actor_token``), not the platform service JWT.
+
+Fail-closed rules, in order:
+
+* no conn/vault ⇒ ``auth``; tool not an L0 read ⇒ ``policy`` (scope of ADR-0103);
+* no person named on the item ⇒ a FINAL error naming the tool;
+* slot absent or JWT expired ⇒ :class:`PersonSessionExpired` for THAT person
+  (``item_actor=True`` ⇒ wait source ``mcp-session:actor:<person>``).
+
+:func:`refused_for_item_actor` maps the gateway's answer: 401 ⇒ the same session wait,
+403 ⇒ the R-4 final sentence (no retry, no identity change).
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .mcp_client_hub import CallIdentity, McpCallError
+from .mcp_person_session import PersonSessionExpired, bearer_expired
+
+ITEM_ACTOR_SSO = "item_actor_sso"
+#: The only delegation level this strategy may run at (ADR-0103 §Phạm vi).
+ALLOWED_LEVEL = "L0"
+
+
+def _final(message: str, reason: str = "auth") -> McpCallError:
+    from .mcp_person_pat import _final as final  # one definition of "no retry/no wait"
+    return final(message, reason)
+
+
+def item_actor_sso_identity(policy: Any, *, vault: Any, worker_id: str | None, conn: Any,
+                            usage: dict[str, Any]) -> CallIdentity:
+    """The ``item_actor_sso`` identity: ``CallIdentity(kind='user', sub=<person>,
+    token=<their live SSO bearer>)``. Raises per the module rules; never widens."""
+    if conn is None or vault is None:
+        raise McpCallError("Không có kết nối dữ liệu/vault để đọc phiên đăng nhập.",
+                           reason="auth")
+    if policy.effects != "read" or policy.delegation_level != ALLOWED_LEVEL:
+        raise McpCallError(
+            f"{policy.server_key}.{policy.tool_name} không được gọi bằng phiên đăng nhập "
+            f"của người đứng tên: chỉ cho phép tool đọc mức {ALLOWED_LEVEL} "
+            f"(đang là {policy.effects}/{policy.delegation_level}).", reason="policy")
+    from .mcp_person_pat import ITEM_ACTOR_SUB_KEY
+
+    person = str(usage.get(ITEM_ACTOR_SUB_KEY) or "").strip()
+    if not person:
+        raise _final(f"Không xác định được người đứng tên (Monitor) cho lượt gọi "
+                     f"{policy.server_key}.{policy.tool_name} — không chọn được phiên đăng nhập.")
+    from .mcp_actor_subject import actor_subject
+    from .mcp_user_token import load_actor_token
+
+    person = actor_subject(person)
+    bearer = load_actor_token(vault, tenant_id=policy.tenant_id,
+                              run_id=str(usage.get("run_id") or ""), person=person,
+                              worker_id=worker_id)
+    if bearer_expired(bearer):
+        raise PersonSessionExpired(person, item_actor=True)
+    return CallIdentity(kind="user", sub=person, token=bearer or "")
+
+
+def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
+                           identity: CallIdentity | None) -> McpCallError:
+    """How a refused ``item_actor_sso`` call reads (``exc`` unchanged for any other call)."""
+    from .mcp_gateway_deny import (
+        GATEWAY_FORBIDDEN, GATEWAY_UNAUTHENTICATED, item_actor_forbidden_message,
+    )
+
+    if (policy.token_strategy != ITEM_ACTOR_SSO or identity is None
+            or exc.reason not in ("auth", "not_permitted")):
+        return exc
+    person = identity.sub or ""
+    if exc.code == GATEWAY_UNAUTHENTICATED:
+        return PersonSessionExpired(person, item_actor=True)
+    if exc.code in (GATEWAY_FORBIDDEN, "upstream_forbidden") or exc.reason == "not_permitted":
+        from .mcp_person_pat import system_label, system_of
+
+        system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
+        label = system_label(conn, tenant_id=policy.tenant_id, system=system)
+        return _final(item_actor_forbidden_message(person, label), reason="not_permitted")
+    return exc
+
+
+__all__ = ["ALLOWED_LEVEL", "ITEM_ACTOR_SSO", "item_actor_sso_identity",
+           "refused_for_item_actor"]

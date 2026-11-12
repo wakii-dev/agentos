@@ -22,7 +22,8 @@ REF_MASK = "(tệp của nền tảng)"
 FILE_ROW = "file"
 _ACTOR_BY_STRATEGY = {"skill_owner_secret": "owner", "approver_pat": "approver",
                       "runner_pat": "runner", "user": "runner",
-                      "client_credentials": "service", "item_actor_pat": "item"}
+                      "client_credentials": "service", "item_actor_pat": "item",
+                      "item_actor_sso": "item"}
 
 
 def _text(value: Any) -> str:

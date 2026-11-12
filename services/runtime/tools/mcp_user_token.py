@@ -153,14 +153,59 @@ def load_approver_token(vault: Any, *, tenant_id: str, run_id: str, approval_id:
         return None
 
 
+#: Variant prefix of the PER-ITEM acting person's SSO bearer (spec ams-inc-03-1-aegis R-3,
+#: ADR-0103 ``item_actor_sso``): one slot per (tenant, run, person) — e.g. a ticket's Monitor.
+#: Same run-scoped key and TTL; never the requester's or an approver's slot.
+ACTOR_VARIANT_PREFIX = "actor:"
+
+
+def actor_variant(person: str) -> str:
+    ref = (person or "").strip()
+    if not ref:
+        raise ValueError("a person is required to key the item actor's token")
+    return f"{ACTOR_VARIANT_PREFIX}{ref}"
+
+
+def store_actor_token(
+    vault: Any, *, tenant_id: str, run_id: str, person: str, token: str,
+    actor: str | None = None, worker_id: str | None = None,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+) -> str:
+    """Vault ``person``'s bearer for ``run_id`` (their own item slot), worker-bound like the
+    approver's slot. Raises on an empty token / vault failure (caller decides)."""
+    return cache_access_token(
+        vault, tenant_id=tenant_id, op_ref=token_op_ref(run_id), token=token,
+        ttl_seconds=ttl_seconds, actor=actor or person, variant=actor_variant(person),
+        worker_id=worker_id)
+
+
+def load_actor_token(vault: Any, *, tenant_id: str, run_id: str, person: str,
+                     worker_id: str | None = None) -> str | None:
+    """``person``'s item-actor bearer for ``run_id``, or ``None`` (absent/expired)."""
+    if vault is None or not run_id or not (person or "").strip():
+        return None
+    try:
+        return load_cached_token(
+            vault, tenant_id=tenant_id, op_ref=token_op_ref(run_id),
+            variant=actor_variant(person), caller_kind="service",
+            caller_worker_id=worker_id)
+    except Exception as exc:  # noqa: BLE001 - absence is a normal answer here
+        logger.warning("item actor token lookup failed (run=%s): %s", run_id, exc)
+        return None
+
+
 __all__ = [
+    "ACTOR_VARIANT_PREFIX",
     "APPROVER_VARIANT_PREFIX",
     "DEFAULT_TTL_SECONDS",
     "REQUESTER_SERVICE_ID",
     "TOKEN_OWNER",
     "TOKEN_VARIANT",
+    "actor_variant",
     "approver_variant",
+    "load_actor_token",
     "load_approver_token",
+    "store_actor_token",
     "load_user_token",
     "store_approver_token",
     "store_user_token",

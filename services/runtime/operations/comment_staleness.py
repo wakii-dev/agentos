@@ -31,6 +31,38 @@ skill version is immutable, so each behaviour is its own version (GitLab #1995):
   the NEWEST human comment the ticket is NOT reminded until a newer human comment arrives
   (an ack older than the newest comment has no effect).
 
+Awaiting requester (spec ams-inc-03-1-aegis R-5, param ``skip_awaiting_requester``, default
+``False`` ⇒ every earlier version behaves byte-for-byte as published; the new behaviour is its
+own library version, ``comment_staleness@1.4.0``): a ticket is DROPPED when the newest "ask for
+information" comment has had no activity from the requester (the ticket's ``reporter``) since.
+Decisions (all deterministic, no model, no wall-clock):
+
+1. Anchor = the NEWEST ask comment. A comment is an ask when BOTH hold: its author is one of the
+   askers AND its accent-folded text contains one of ``awaiting_requester_patterns`` (a data
+   param, the same folding as ``ack_keywords``; required and non-empty when the rule is on).
+   This workflow's own reminder text is never an ask. The askers are NOT hard-wired to
+   ``bot_username``: the reminder/ask is written by whoever the step acts as (the bot's owner,
+   or — with ``item_actor_pat`` — the ticket's Monitor), so ``asker_usernames`` is a list param
+   (required and non-empty when the rule is on) whose entries are Jira usernames, plus the
+   reserved value ``"monitor"`` meaning "read this row's own ``monitor`` / ``monitor_name``"
+   (a row without a Monitor adds no asker from that entry; a real user literally named
+   ``monitor`` cannot be listed). Typical value: ``["${bot_username}", "monitor"]``. A later
+   non-ask comment by an asker does NOT move the anchor: the ask stays unanswered until the
+   requester acts.
+2. Requester activity after the anchor = a comment by the reporter with ``created`` strictly
+   after the anchor, OR an attachment with ``author_name`` == reporter and ``created`` strictly
+   after the anchor. Anyone else's comment or attachment does not answer the ask. The attachment
+   fields are the aegis ``jira_get_issue`` contract's, like a comment's: ``author`` is the
+   DISPLAY name, ``author_name`` the Jira USERNAME (what the reporter's username is compared
+   with), ``created`` the instant it was added. FAIL-SAFE: an attachment missing ``author_name``
+   or ``created`` has no determinable time/owner, so it is NOT
+   used to drop the ticket — the ticket is kept (a run opens; the requester is never missed)
+   even if the evidence would otherwise say "unanswered". A connector that returns
+   ``author_name`` and ``created`` for every attachment makes the rule tighter (fewer spurious
+   runs); until then
+   any tickets with undated attachments are always kept. A ticket with no resolvable reporter
+   is never dropped (nobody to wait for).
+
 Branch routing on the last valid comment's mentions (``[~username]``, matched by
 USERNAME not display name — OQ-3), against the ticket's own {assignee, monitor, reporter}:
 
@@ -159,6 +191,59 @@ def _pick_last_human(comments: list, *, bot_username: str,
     return max(candidates, key=lambda pair: pair[0])[1]
 
 
+#: Reserved ``asker_usernames`` entry: "this ticket's Monitor" (read from the row).
+_MONITOR_ASKER = "monitor"
+
+
+def _row_askers(entries: list[str], record: dict) -> set[str]:
+    """The usernames whose ask comments count on ONE ticket: the literal entries, plus the
+    row's own Monitor when the reserved entry ``"monitor"`` is listed."""
+    askers = {e for e in entries if e != _MONITOR_ASKER}
+    if _MONITOR_ASKER in entries:
+        monitor = _username(record, "monitor")
+        if monitor:
+            askers.add(monitor)
+    return askers
+
+
+def _awaiting_requester(comments: list, attachments: list, *, askers: set[str],
+                        requester: str, folded_patterns: list[str]) -> bool:
+    """True when the newest ask for information is still unanswered by ``requester``
+    (see the module docstring, "Awaiting requester")."""
+    anchor_at: dt.datetime | None = None
+    for c in comments:
+        if not isinstance(c, dict) or _username(c, "author") not in askers:
+            continue
+        body = str(c.get("body") or "")
+        if _is_own_reminder(body):  # a reminder is not an ask
+            continue
+        folded = _fold(body)
+        if not any(p in folded for p in folded_patterns):  # by TEXT as well as by author
+            continue
+        created = _parse_instant(c.get("created"), field="comment.created")
+        if anchor_at is None or created > anchor_at:
+            anchor_at = created
+    if anchor_at is None:
+        return False  # nobody asked ⇒ nothing is awaited
+    for c in comments:
+        if isinstance(c, dict) and _username(c, "author") == requester and (
+                _parse_instant(c.get("created"), field="comment.created") > anchor_at):
+            return False
+    for a in attachments:
+        if not isinstance(a, dict):
+            continue
+        author, added = _clean(a.get("author_name")), _clean(a.get("created"))
+        if author is None or added is None:
+            # Unknown owner (no username) or time ⇒ cannot be used to drop the ticket: keep it
+            # (fail-safe). ``author`` (the DISPLAY name) is never compared with the reporter's
+            # username — it would be silently wrong.
+            return False
+        if author == requester and (
+                _parse_instant(added, field="attachment.created") > anchor_at):
+            return False
+    return True
+
+
 def _route(tagged: list[str], *, assignee: str | None, monitor: str | None,
            reporter: str | None) -> tuple[int, list[str]]:
     """The branch (1..4) + the usernames to mention for one ticket (R-5, OQ-3/3c/4)."""
@@ -271,6 +356,33 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     if not isinstance(ack_stops, bool):
         raise OperationError("comment_staleness: ack_stops_reminder must be a boolean",
                              kind="comment_staleness")
+    skip_awaiting = params.get("skip_awaiting_requester", False)
+    if not isinstance(skip_awaiting, bool):
+        raise OperationError("comment_staleness: skip_awaiting_requester must be a boolean",
+                             kind="comment_staleness")
+    folded_awaiting: list[str] = []
+    asker_entries: list[str] = []
+    if skip_awaiting:
+        raw_patterns = params.get("awaiting_requester_patterns")
+        if not isinstance(raw_patterns, (list, tuple)):
+            raise OperationError(
+                "comment_staleness: awaiting_requester_patterns must be a list when "
+                "skip_awaiting_requester is on", kind="comment_staleness")
+        folded_awaiting = [_fold(str(p)) for p in raw_patterns if str(p).strip()]
+        if not folded_awaiting:  # an empty rule would silently drop nothing
+            raise OperationError(
+                "comment_staleness: skip_awaiting_requester needs at least one non-empty "
+                "awaiting_requester_patterns entry", kind="comment_staleness")
+        raw_askers = params.get("asker_usernames")
+        if not isinstance(raw_askers, (list, tuple)):
+            raise OperationError(
+                "comment_staleness: asker_usernames must be a list when "
+                "skip_awaiting_requester is on", kind="comment_staleness")
+        asker_entries = _dedup([str(a).strip() for a in raw_askers if str(a).strip()])
+        if not asker_entries:  # nobody can ask ⇒ the rule could never fire
+            raise OperationError(
+                "comment_staleness: skip_awaiting_requester needs at least one non-empty "
+                "asker_usernames entry (a username, or \"monitor\")", kind="comment_staleness")
     summary_matcher = _resolve_summary_matcher(params)
 
     def is_ack(body: str) -> bool:
@@ -278,6 +390,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
 
     rows: list[dict] = []
     acked: list[str] = []
+    awaiting: list[str] = []
     for record in data.to_dict(orient="records"):
         # Test/UAT safety (GitLab #1752): with a summary-prefix filter configured, only
         # tickets opened for testing ([AI TEST] …) pass; PROD (no config) ⇒ matcher is
@@ -291,6 +404,22 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             raise OperationError(
                 f"comment_staleness: ticket {record.get('key')!r} comments must be a list, "
                 f"got {type(comments).__name__}", kind="comment_staleness")
+
+        if skip_awaiting:
+            attachments = record.get("attachments")
+            if attachments is None or (isinstance(attachments, float) and pd.isna(attachments)):
+                attachments = []
+            if not isinstance(attachments, (list, tuple)):
+                raise OperationError(
+                    f"comment_staleness: ticket {record.get('key')!r} attachments must be a "
+                    f"list, got {type(attachments).__name__}", kind="comment_staleness")
+            requester = _username(record, "reporter")
+            askers = _row_askers(asker_entries, record)
+            if requester and askers and _awaiting_requester(
+                    list(comments), list(attachments), askers=askers,
+                    requester=requester, folded_patterns=folded_awaiting):
+                awaiting.append(str(record.get("key") or ""))
+                continue
 
         last = _pick_last_human(list(comments), bot_username=bot_username,
                                 skip_body=None if ack_stops else is_ack)
@@ -331,6 +460,9 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     if acked:
         logger.info("comment_staleness: %d ticket(s) stopped by ack: %s",
                     len(acked), ", ".join(acked))
+    if awaiting:
+        logger.info("comment_staleness: %d ticket(s) dropped, awaiting requester: %s",
+                    len(awaiting), ", ".join(awaiting))
     if not rows:
         base_cols = list(data.columns)
         return pd.DataFrame(columns=base_cols + [c for c in _OUT_COLUMNS if c not in base_cols])
