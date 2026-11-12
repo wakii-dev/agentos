@@ -23,7 +23,7 @@ const LOCK = process.env.E2E_TL_LOCK === "1";
 const EXAM = process.env.E2E_TL_EXAM ?? "";
 
 async function login(page: Page): Promise<void> {
-  await page.goto("/login");
+  await page.goto("/login?method=password");
   await page.getByLabel("Tài khoản", { exact: true }).fill(USER);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();

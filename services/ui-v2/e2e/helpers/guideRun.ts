@@ -14,7 +14,7 @@ import { account, kubeContext } from "./target";
 /** Một phiên trình duyệt riêng cho `user`, đăng nhập qua form thật (cookie BFF). */
 export async function guideSession(browser: Browser, user: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await page.goto("/login");
+  await page.goto("/login?method=password");
   await signIn(page, user);
   return page;
 }
@@ -26,6 +26,13 @@ export async function guideSession(browser: Browser, user: string): Promise<Page
  */
 export async function signIn(page: Page, user: string): Promise<void> {
   const acct = account(user);
+  // Form mật khẩu chỉ hiện với `?method=password` khi có IdP SSO (spec login-sso-first) —
+  // thêm vào URL đang mở (giữ `?next=`) nếu chưa có.
+  const url = new URL(page.url());
+  if (url.searchParams.get("method") !== "password") {
+    url.searchParams.set("method", "password");
+    await page.goto(url.toString());
+  }
   await page.getByLabel("Tài khoản", { exact: true }).fill(acct.username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill(acct.password);
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();

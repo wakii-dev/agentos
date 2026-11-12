@@ -11,7 +11,7 @@ import { AUTH_STATE, USERS } from "./helpers/kb";
  * khi trang login hỏng. API trong test gọi qua `helpers/api.ts::apiCall`.
  */
 async function login(page: Page, username: string, password: string, statePath: string) {
-  await page.goto("/login");
+  await page.goto("/login?method=password");
   // `exact` ở cả ba locator: khi có IdP được bật (R-2) trang còn danh sách SSO
   // ("Đăng nhập bằng tài khoản công ty") và các nút "Đăng nhập <IdP>" — so khớp
   // một phần sẽ trúng cả chúng (strict-mode violation) ngay khi danh sách tải xong.
