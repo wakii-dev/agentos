@@ -932,7 +932,7 @@
     },
     {
       "skill_id": "mcp_confluence_confluence_find_user",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "status": "published",
       "mcp_server": "confluence",
       "tools": [
@@ -942,8 +942,8 @@
       "delegation_level": "L0",
       "parameters": [
         {
-          "name": "username",
-          "description": "Username Confluence",
+          "name": "cql",
+          "description": "Câu CQL tìm đúng một người: type=user and user=\"<username>\" (bước gọi dựng)",
           "required": true
         }
       ],
@@ -954,10 +954,10 @@
         "mission": "Tìm ĐÚNG một tài khoản Confluence qua aegis (CQL type=user) — chỉ đọc; 0 kết quả = người đó chưa đăng nhập Confluence lần nào (tài khoản sync sẵn vẫn chưa tìm được để cấp quyền).",
         "inputs": [
           {
-            "name": "username",
+            "name": "cql",
             "type": "string",
             "required": true,
-            "description": "Username Confluence"
+            "description": "Câu CQL tìm đúng một người: type=user and user=\"<username>\""
           }
         ],
         "outputs": [
@@ -981,7 +981,7 @@
               "tool": "confluence_find_user",
               "idempotency": "none",
               "arguments": {
-                "cql": "type=user and user=\"${username}\""
+                "cql": "${cql}"
               }
             }
           }
