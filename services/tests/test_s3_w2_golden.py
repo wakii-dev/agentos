@@ -118,8 +118,8 @@ INC08_LATER = ("s01d_payments", "s01e_payment_rows", "s01f_payment_table", "s01g
                "s01l_reconcile_state", "s01m_reconcile_summary", "s01n_order_totals",
                "s01o_order_reconcile", "s01p_order_facts", "s03a_detect", "s03b_conclusion",
                "s03c_conclusion_order", "s03d_order_lines", "s03e_ticket_text", "s03f_evidence",
-               "s03g_handoff")
-INC08_HANDOFF, INC08_EVIDENCE, INC08_TOP = "s03g_handoff", "s03f_evidence", "s03c_conclusion_order"
+               "s03h_handoff")
+INC08_HANDOFF, INC08_EVIDENCE, INC08_TOP = "s03h_handoff", "s03f_evidence", "s03c_conclusion_order"
 DECISION = "outputs.s03a_detect.decisions"
 #: spec ams-inc-08-1-aegis draft 4: (conclusion, Σ paid, Σ owing, codes of unknown remaining,
 #: OMS ↔ gateway mismatches) per mock order — to the đồng (R-8), the mismatch first (OQ-10)
@@ -330,7 +330,7 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
         notes["ICT-MOCK-0808"]
     assert "chỉ có ở OMS 1" in notes["ICT-MOCK-0807"]
     assert tables["ICT-MOCK-0805"] == {  # AD-26: the declared column order, not JSONB's
-        "s03a_detect": ("succeeded", ["orderCode", "check_id", "reason", "unresolved_reason"], 1),
+        "s03g_result": ("succeeded", ["orderCode", "check_id", "reason", "unresolved_reason"], 1),
         "s01g_payment_totals": ("succeeded", ["orderCode", "Tổng số mã", "Số mã đã thu",
                                               "Tổng đã thu"], 1),
         "s01f_payment_table": ("succeeded", ["Mã đơn", "Mã thanh toán", "Phương thức",
@@ -338,7 +338,7 @@ def test_inc08_hands_w1_02_one_ticket_note_and_shows_four_result_tables(tmp_path
         "s01l_reconcile_state": ("succeeded", ["orderCode", "paymentCode", "total_left",
                                                "total_right"], 2)}
     assert {sid: st for sid, (st, _c, _n) in tables["ICT-MOCK-0803"].items()} == dict.fromkeys(
-        ("s03a_detect", "s01g_payment_totals", "s01f_payment_table", "s01l_reconcile_state"),
+        ("s03g_result", "s01g_payment_totals", "s01f_payment_table", "s01l_reconcile_state"),
         "skipped")
 
 

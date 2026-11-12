@@ -1214,10 +1214,10 @@
             ],
             "id": "s02h_confluence_find_user",
             "params": {
-              "username": "TODO_AUTHOR"
+              "cql": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_confluence_confluence_find_user",
+              "skill_id": "mcp_confluence_confluence_find_user_by_cql",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.8",

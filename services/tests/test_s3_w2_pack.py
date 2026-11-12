@@ -62,12 +62,14 @@ INC08_FACTS = "s01p_order_facts"
 #: after the conclusions: the PL + team + priority lookup, the worst order first, the note
 #: lines, the evidence image, ONE hand-off (AD-56, AD-57)
 INC08_LOOKUP, INC08_TOP = "s03b_conclusion", "s03c_conclusion_order"
-INC08_EVIDENCE, INC08_HANDOFF = "s03f_evidence", "s03g_handoff"
+INC08_EVIDENCE, INC08_HANDOFF = "s03f_evidence", "s03h_handoff"
+#: #2024 (AD-68): the conclusion table the run page and the chat show — declared columns only
+INC08_RESULT = "s03g_result"
 INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08_ROWS,
                INC08_TABLE, INC08_TOTALS, INC08_GATEWAY, "s01i_oms_rows", "s01j_oms_columns",
                INC08_RECONCILE, INC08_STATE, INC08_MISMATCH, "s01n_order_totals",
                "s01o_order_reconcile", INC08_FACTS, "s03a_detect", INC08_LOOKUP, INC08_TOP,
-               "s03d_order_lines", "s03e_ticket_text", INC08_EVIDENCE, INC08_HANDOFF)
+               "s03d_order_lines", "s03e_ticket_text", INC08_EVIDENCE, INC08_RESULT, INC08_HANDOFF)
 #: entry check (require an image/clip, v1.6.0): read the ticket with the runner's PAT, derive
 #: has_media; then (v1.7.0) the order codes of the run; no comment, no write of any kind
 INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
@@ -315,6 +317,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
         "s03a_detect": ("rule_table_decision", "1.1.0"), INC08_LOOKUP: ("table_lookup", "1.0.0"),
         INC08_TOP: ("table_sort", "1.0.1"), "s03d_order_lines": derive,
         "s03e_ticket_text": derive, INC08_EVIDENCE: ("table_evidence_image", "1.0.0"),
+        INC08_RESULT: ("template_columns_select", "1.0.1"),
         INC08_HANDOFF: ("workflow_handoff", "1.0.0")}
     # R-15 / AD-53: one read per code of the run, at most 10, a failed read does not stop it
     assert by_id[INC08_ORDER]["for_each"] == {
@@ -330,7 +333,7 @@ def test_inc08_reads_the_ict_aegis_server_with_the_requester_token():
     # #1888 first CI run: the money sentence + readable wording ⇒ 1.5.1.
     # entry check (the ticket needs an image/clip before any RSA call) ⇒ 1.6.0.
     # requester_read get_issue 1.0.1 (#1966) ⇒ 1.6.1; every order code of the ticket ⇒ 1.7.0.
-    assert _wf(pack, INC08)["version"] == "1.7.0"
+    assert _wf(pack, INC08)["version"] == "1.7.1"  # #2024: result table step (AD-68)
 
 
 def test_inc08_without_the_requester_token_fails_loud_before_any_call():
@@ -605,13 +608,13 @@ def test_inc08_declares_its_result_tables():
 
     definition = _wf(_pack(), INC08)["definition"]
     entries = {e.step_id: e.columns for e in declared_result_entries(definition)}
-    assert list(entries) == ["s03a_detect", INC08_TOTALS, INC08_TABLE, INC08_STATE]
+    assert list(entries) == [INC08_RESULT, INC08_TOTALS, INC08_TABLE, INC08_STATE]
     # F-4 / AD-26: each table declares its display order — conclusion + reason first, the
     # payment table + totals in their authored (template) order, the reconcile key first.
-    assert entries["s03a_detect"][:3] == ["orderCode", "check_id", "reason"]
+    assert entries[INC08_RESULT][:3] == ["orderCode", "check_id", "reason"]
     steps = {s["id"]: s for s in definition["steps"]}
     facts = {c["column"] for r in steps["s03a_detect"]["params"]["rules"] for c in r["conditions"]}
-    assert facts - {"resolved"} <= set(entries["s03a_detect"])
+    assert facts - {"resolved"} <= set(entries[INC08_RESULT])
     assert entries[INC08_TABLE] == [c["as"] for c in steps[INC08_TABLE]["params"]["columns"]]
     assert entries[INC08_TOTALS] == ["orderCode"] + [
         a["as"] for a in steps[INC08_TOTALS]["params"]["aggregations"]
@@ -621,11 +624,11 @@ def test_inc08_declares_its_result_tables():
     # #1818 R-5 / OQ-1: the conclusion's chat headline + 8 key fields (in order) and the
     # labels a reader sees — every labelled column/value is one this table really has.
     meta = {e.step_id: e for e in declared_result_entries(definition)}
-    head = meta["s03a_detect"]
+    head = meta[INC08_RESULT]
     assert head.headline == "reason"
     assert head.key_columns == ["orderCode", "order_status", "total_bill", "payments", "paid",
                                 "paid_display", "owing_display", "mismatch"]
-    assert set(head.labels) == set(entries["s03a_detect"])
+    assert set(head.labels) == set(entries[INC08_RESULT])
     assert head.labels["mismatch"] == "Lệch OMS"
     assert head.labels["amount_unknown"] == "Chưa có số tiền để đối chiếu"  # R-11
     assert head.value_labels == {"check_id": {

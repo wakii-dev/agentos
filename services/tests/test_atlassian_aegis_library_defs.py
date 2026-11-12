@@ -68,6 +68,11 @@ def _tool(server: str, tool: str) -> dict:
 BUMPED = {"mcp_jira_jira_get_issue": "1.0.3", "mcp_jira_jira_get_user_access": "1.0.2",
           "mcp_jira_requester_read_jira_get_issue": "1.0.1"}  # pl (#1966)
 
+#: Definitions renamed because their input/output contract changed: R-20 makes a breaking
+#: change a NEW skill_id (the old id stays installed for its pins), so the suffix here is
+#: not a second job on the tool and the library_key stays the tool's own (GitLab #2020).
+RENAMED = {"mcp_confluence_confluence_find_user_by_cql": "_by_cql"}
+
 
 def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
     entries = _entries()
@@ -77,9 +82,10 @@ def test_every_definition_is_one_aegis_tool_with_the_platform_labels():
         t = _tool(server, tool)
         # one tool = one job: a second job on the same tool is suffixed in both names
         job = e["skill_id"].removeprefix(f"mcp_{server.replace('-', '_')}_{tool}")
-        assert job in ("", "_groups"), e["skill_id"]
+        renamed = RENAMED.get(e["skill_id"])
+        assert job in ("", "_groups") or job == renamed, e["skill_id"]
         assert e["spec"]["provenance"]["library_key"] == f"mcp:{server}.{tool}" + \
-            job.replace("_", ".")
+            ("" if renamed else job.replace("_", "."))
         version = BUMPED.get(e["skill_id"], "1.0.0")
         assert (e["status"], e["version"], e["credential"]) == ("published", version, "required")
         assert e["delegation_level"] == t["delegation_level"]

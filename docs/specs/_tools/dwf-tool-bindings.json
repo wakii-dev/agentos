@@ -430,7 +430,7 @@
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không gọi hệ thống · Bản nháp 5 (R-10, R-13): sau kết luận, tra PL + đội ở bảng ams_w2_conclusions và tạo ảnh bằng chứng từ dữ liệu của lượt, rồi chuyển WF-W1-02. · Bản nháp 7 (R-15, AD-56/AD-57): kết luận từng đơn tra bảng ams_w2_conclusions (thêm cột priority), xếp theo priority, đơn đầu quyết PL/đội/label của cả ticket; ghi chú ticket mỗi đơn một dòng; một ảnh bằng chứng có cột Mã đơn; vẫn một lần chuyển WF-W1-02.",
+   "note": "Chỉ suy luận/duyệt nội bộ, không gọi hệ thống · Bản nháp 5 (R-10, R-13): sau kết luận, tra PL + đội ở bảng ams_w2_conclusions và tạo ảnh bằng chứng từ dữ liệu của lượt, rồi chuyển WF-W1-02. · Bản nháp 7 (R-15, AD-56/AD-57): kết luận từng đơn tra bảng ams_w2_conclusions (thêm cột priority), xếp theo priority, đơn đầu quyết PL/đội/label của cả ticket; ghi chú ticket mỗi đơn một dòng; một ảnh bằng chứng có cột Mã đơn; vẫn một lần chuyển WF-W1-02. · #2024 (AD-68): bảng kết quả đầu là bước chọn đúng các cột kết luận của từng đơn (không mang cột trung gian), để thẻ kết luận trong chat vừa trần 40 cột và hiện mọi đơn.",
    "after": {
     "definition:rule_table_decision": [
      {
@@ -457,6 +457,11 @@
       "definition": "table_evidence_image",
       "suffix": "evidence",
       "title": "Tạo ảnh bằng chứng thanh toán từ dữ liệu của lượt"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết luận từng đơn hàng"
      }
     ]
    }

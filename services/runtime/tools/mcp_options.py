@@ -35,6 +35,12 @@ OPTIONS_FROM_KEY = "x-agentos-options-from"
 
 #: Most choices one source may return. More is an error, never a silent truncation —
 #: a dropped choice would be a value the person could not pick and nobody would know.
+#: It bounds the tool answer, not what a screen shows: a real system list (Confluence
+#: has ~180 groups, GitLab #2027) must load whole so search and slot matching see it all.
+MAX_SOURCE_ROWS = 1000
+
+#: Most choices ONE answer shows (a page). A longer list is cut here with ``has_more`` —
+#: the person types to narrow it (``api/_approval_options.choices``), never an error.
 MAX_OPTIONS = 100
 
 _FIELDS = ("tool", "items", "value", "label")
@@ -213,8 +219,8 @@ def pick(output: Any, source: OptionsSource) -> list[Choice]:
     rows = [] if rows is None else rows  # a nullable array the system left empty
     if not isinstance(rows, list):
         raise OptionsSourceError(f"{source.items!r} trong kết quả không phải danh sách.")
-    if len(rows) > MAX_OPTIONS:
-        raise OptionsSourceError(f"có {len(rows)} lựa chọn, vượt giới hạn {MAX_OPTIONS}.")
+    if len(rows) > MAX_SOURCE_ROWS:
+        raise OptionsSourceError(f"có {len(rows)} lựa chọn, vượt giới hạn {MAX_SOURCE_ROWS}.")
     pairs: list[Choice] = []
     values: set[str] = set()
     labels: set[str] = set()
@@ -337,7 +343,8 @@ async def load_options(
     return pick(outcome.output, source)
 
 
-__all__ = ["ARGUMENTS_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS", "OPTIONS_FROM_KEY",
+__all__ = ["ARGUMENTS_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS", "MAX_SOURCE_ROWS",
+           "OPTIONS_FROM_KEY",
            "OWNER_STRATEGY", "Choice", "OptionsHint", "OptionsSource", "OptionsSourceError",
            "bound_arguments", "call_read", "load_options", "owner_usage", "parse_source", "pick",
            "source_tool_problem"]

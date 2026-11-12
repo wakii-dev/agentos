@@ -17,6 +17,7 @@ import argparse
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 PACK_DIR = "services/runtime/workforce_seed/packs/"
 
@@ -55,6 +56,35 @@ def unbumped(old: dict, new: dict) -> list[str]:
     return found
 
 
+def contract_breaks(old: dict, new: dict) -> list[str]:
+    """Library skills whose input/output contract changed under the SAME ``skill_id`` (#2020).
+
+    The loader refuses a MAJOR move from the newest installed version (``skill_library`` —
+    R-20: a breaking change is a NEW skill_id), and the whole library pack then stops
+    loading after deploy. Same check at commit time, against the base file."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from services.runtime.skills.versioning import infer_bump
+
+    from services.runtime.skills.versioning import parse_semver
+
+    base: dict[str, dict[str, dict]] = {}
+    for sk in old.get("skills") or []:
+        if isinstance(sk, dict) and sk.get("skill_id"):
+            base.setdefault(str(sk["skill_id"]), {})[str(sk.get("version"))] = sk
+    found = []
+    for sk in new.get("skills") or []:
+        if not isinstance(sk, dict) or not sk.get("skill_id"):
+            continue
+        shipped = base.get(str(sk["skill_id"])) or {}
+        if not shipped or str(sk.get("version")) in shipped:
+            continue  # a new skill, or a version already shipped (``unbumped`` owns it)
+        newest = max(shipped, key=parse_semver)
+        if infer_bump(shipped[newest].get("spec") or {}, sk.get("spec") or {}) == "major":
+            found.append(f"skill {sk['skill_id']} {newest} → {sk.get('version')} "
+                         "đổi hợp đồng vào/ra — phải là skill_id MỚI (R-20)")
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="HEAD")
@@ -67,9 +97,10 @@ def main(argv: list[str] | None = None) -> int:
             continue  # new pack: nothing published under its versions yet
         new_text = (_git("show", f":{path}") if not args.files
                     else open(path, encoding="utf-8").read())
-        bad += [f"{path}: {u}" for u in unbumped(json.loads(old_text), json.loads(new_text))]
+        old_doc, new_doc = json.loads(old_text), json.loads(new_text)
+        bad += [f"{path}: {u}" for u in unbumped(old_doc, new_doc) + contract_breaks(old_doc, new_doc)]
     if bad:
-        print("Pack đổi định nghĩa mà KHÔNG tăng version (bản đã phát hành là bất biến):")
+        print("Pack đổi định nghĩa mà KHÔNG tăng version, hoặc đổi hợp đồng kỹ năng dưới cùng skill_id:")
         print("\n".join(f"  - {b}" for b in bad))
         return 1
     return 0

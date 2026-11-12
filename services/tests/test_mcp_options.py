@@ -26,7 +26,8 @@ import pytest
 from services.runtime.intent.slots import KIND_ENUM, KIND_NONE, spec_from_input, spec_from_property
 from services.runtime.tools import mcp_options
 from services.runtime.tools.mcp_options import (
-    MAX_OPTIONS, OPTIONS_FROM_KEY, Choice, OptionsHint, OptionsSource, OptionsSourceError,
+    MAX_OPTIONS, MAX_SOURCE_ROWS, OPTIONS_FROM_KEY, Choice, OptionsHint, OptionsSource,
+    OptionsSourceError,
     load_options, parse_source, pick,
 )
 from services.tests._legacy_leave_pack import LEGACY_LEAVE_PACK_PATH
@@ -107,9 +108,19 @@ def test_a_list_of_texts_is_its_own_values_and_labels_only_when_declared():
 
 
 def test_too_many_choices_is_an_error_not_a_truncation():
-    rows = [{"code": f"C{i}", "name": f"Loại {i}"} for i in range(MAX_OPTIONS + 1)]
+    rows = [{"code": f"C{i}", "name": f"Loại {i}"} for i in range(MAX_SOURCE_ROWS + 1)]
     with pytest.raises(OptionsSourceError, match="vượt giới hạn"):
         pick({"types": rows}, _src())
+
+
+def test_a_real_list_longer_than_one_page_loads_whole():
+    """#2027 — Confluence answered 179 groups and the card said "vượt giới hạn 100" for any
+    search: the page size (MAX_OPTIONS) capped the source. The source loads whole; the
+    card cuts a page with has_more (approval choices)."""
+    texts = {"types": [f"group-{i:03d}" for i in range(179)]}
+    got = pick(texts, _src(value=mcp_options.ITSELF, label=mcp_options.ITSELF))
+    assert len(got) == 179 and got[-1].value == "group-178"
+    assert MAX_OPTIONS < 179 <= MAX_SOURCE_ROWS
 
 
 @pytest.mark.parametrize("raw,expected", [

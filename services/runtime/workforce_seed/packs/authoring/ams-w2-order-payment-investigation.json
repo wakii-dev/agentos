@@ -2035,7 +2035,39 @@
             ]
           }
         },
-        "s03g_handoff": {
+        "s03g_result": {
+          "guard": "s01b_order_list.rows_derived.0.resolved_count",
+          "inputs": {
+            "rows": "${s03a_detect.decisions}"
+          },
+          "params": {
+            "columns": [
+              "orderCode",
+              "check_id",
+              "reason",
+              "unresolved_reason",
+              "order_status",
+              "total_bill",
+              "payments",
+              "paid",
+              "unpaid",
+              "owing",
+              "paid_display",
+              "owing_display",
+              "paid_total",
+              "owing_total",
+              "unknown_remaining",
+              "oms_checked",
+              "mismatch",
+              "amount_mismatch",
+              "amount_unknown",
+              "oms_only",
+              "gateway_only",
+              "severity"
+            ]
+          }
+        },
+        "s03h_handoff": {
           "guard": "s03c_conclusion_order.rows_sorted.0.check_id and (pl or s03c_conclusion_order.rows_sorted.0.conclusion)",
           "degrade_when_skipped": {
             "cases": [
@@ -2062,10 +2094,10 @@
           }
         }
       },
-      "version": "1.7.0",
+      "version": "1.7.1",
       "result_steps": [
         {
-          "step": "s03a_detect",
+          "step": "s03g_result",
           "columns": [
             "orderCode",
             "check_id",
