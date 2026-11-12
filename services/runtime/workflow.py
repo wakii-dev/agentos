@@ -78,6 +78,7 @@ from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
 from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
+from .run_vars import DECLARED_INPUTS_PATCH, seed_declared_inputs  # noqa: E402
 from .tools.mcp_egress_bindings import (  # noqa: E402
     CANDIDATES_KEY, egress_candidates, strip_authored,
 )
@@ -1916,6 +1917,8 @@ class RunWorkflow(FrontierSchedulerMixin):
 
             vars_: dict[str, Any] = dict(inputs)
             vars_.setdefault("run_id", run_id)
+            if workflow.patched(DECLARED_INPUTS_PATCH):  # R-16: an unsupplied input owns its name
+                seed_declared_inputs(vars_, wf_def.get("inputs"))
             outputs: dict[str, Any] = {}
 
             # P1-11: ONE shared, compound-correct guard evaluator (the legacy
