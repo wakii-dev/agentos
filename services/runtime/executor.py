@@ -29,6 +29,7 @@ from .executor_governance import (
 )
 from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal, walk_path as _walk_path
 from .executor_handoff import run_handoff_step
+from .run_vars import seed_declared_inputs
 from .step_for_each import run_in_process as run_for_each_in_process
 
 logger = logging.getLogger(__name__)
@@ -183,6 +184,7 @@ class Executor:
         vars_: dict[str, Any] = dict(inputs)
         vars_["run_id"] = run_id
         vars_["initiator"] = initiator
+        seed_declared_inputs(vars_, wf.inputs)  # R-16: an unsupplied input owns its name
         ctx = ExecutionContext(run_id=run_id, workspace=workspace, store=self.store, inputs=inputs, vars=vars_, initiator=initiator)
         tracer = get_tracer("ho-agentos.executor")
         has_depends_on = any(s.depends_on is not None for s in wf.steps)
