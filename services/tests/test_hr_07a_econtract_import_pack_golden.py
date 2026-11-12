@@ -310,7 +310,7 @@ def test_the_golden_reads_both_level_forms_inside_sends(batch):
     from tools.mcp_mock import load_fixture
 
     tool = next(t for t in load_fixture(AEGIS)["tools"] if t["name"] == TOOL)
-    sent = {r["employeeCode"]: r["fptLevel"] for r in tool["fixtures"]["default"]}
+    sent = {r["employeeCode"]: r["fptLevel"] for r in tool["fixtures"]["default"]["items"]}
     assert (sent[LEVEL_ROW], sent["NV-MOCK-0703"]) == ("2.1N", "21N")
     out = _outputs(batch)
     for code in (LEVEL_ROW, "NV-MOCK-0703"):

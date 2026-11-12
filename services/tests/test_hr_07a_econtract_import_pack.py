@@ -1,7 +1,7 @@
 """WF-HR-07a ``wf_hr_07a`` — chuẩn bị file import HĐLĐ lên eContract và PPX (H5 worker).
 
 Spec ``docs/specs/hr-07a-econtract-import-prep.html`` (B duyệt 2026-11-11, GitLab #1997). A
-fragment of ``hr-h5-labor-contract-review`` (1.1.0), Long Châu only; WF-HR-07 is held. The
+fragment of ``hr-h5-labor-contract-review`` (1.2.0), Long Châu only; WF-HR-07 is held. The
 fake-engine golden run is HR-12a's ``_run`` (``test_hr_bhxh_decrease_pack``) with this
 workflow's three intake steps and five marked templates.
 
@@ -9,8 +9,9 @@ Pinned (red when the property breaks):
   * R-1 / R-12: the H5 worker, ``long_chau`` only, chat trigger, two-column form, one
     workflow deployed; the run form is one upload + six stored files;
   * the 33 steps of the plan with their library skills; no approval, no model step;
-  * R-3: ONE read call of ``lc-inside-hr.getEmployeeProfilesByCodes`` with the non-blank
-    codes; the server block is hr-h6's but for its tools;
+  * R-3: ONE read call of ``lc-hr-profile.getEmployeeProfilesByCodes`` with the non-blank
+    codes; the server block (AD-27: aegis server of its own) is reached like hr-h6's
+    ``lc-inside-hr`` (aegis, the requester's token, L0, the mock at /mcp/<server_key>);
   * R-8 / R-9: the two result tables ("Bị loại", "Cảnh báo"); each template's markers sit
     on one row, follow the header (the marker rule) and ARE the select's columns, in order;
     every selected field is made by the workflow;
@@ -38,7 +39,7 @@ PACK_FILE = f"{PACK_ID}.json"
 WF = "wf_hr_07a"
 NAME = "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX"
 FRAGMENT = PACKS / "authoring" / "fragments" / f"{WF}.json"
-AEGIS, TOOL = "lc-inside-hr", "getEmployeeProfilesByCodes"
+AEGIS, TOOL = "lc-hr-profile", "getEmployeeProfilesByCodes"
 QUALIFIED = f"{AEGIS}.{TOOL}"
 FILES = GOLDEN / "files"
 #: run input → marked template fixture (AD-11: sheet "Import")
@@ -60,7 +61,7 @@ STEPS = [  # (step id, skill_id, version) — the plan's table as built (stage-2
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
     ("s02_rename", "template_columns_select", "1.0.1"),
     ("s02f_with_code", "rule_partition", "1.0.0"),
-    ("s03_inside", "mcp_lc_inside_hr_get_employee_profiles_by_codes", "1.0.0"),
+    ("s03_inside", "mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.0.0"),
     ("s04c_job_title_table", "uploaded_table_intake", "1.1.0"),
     ("s04h_contract_type_table", "uploaded_table_intake", "1.2.0"),
     ("s05a_join_inside", "table_lookup", "1.0.0"),
@@ -123,8 +124,8 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.0.0", "published", WF)
-    assert pack["pack_version"] == "1.1.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
+        "1.1.0", "published", WF)
+    assert pack["pack_version"] == "1.2.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
@@ -169,20 +170,31 @@ def test_every_call_is_a_read_of_the_one_inside_tool():
     assert [c["conditions"] for c in blank] == [[{"column": "ma_nv", "op": "==", "value": ""}]]
 
 
-def test_the_inside_server_block_matches_hr_h6_but_its_tools():
-    """Shared server block (Global Constraints): hr-h6's ``lc-inside-hr`` but allow_tools."""
-    [mine] = _pack()["mcp_servers"]
-    h6 = next(s for s in load_pack_file("hr-h6-social-insurance.json")["mcp_servers"]
-              if s["server_key"] == AEGIS)
-    assert mine["allow_tools"] == [TOOL]
-    assert {k: v for k, v in mine.items() if k != "allow_tools"} == \
-        {k: v for k, v in h6.items() if k != "allow_tools"}
-    assert (mine["transport"], mine["token_strategy"], mine["delegation_level"]) == (
-        "aegis", "user", "L0")
+def test_the_inside_server_block_is_its_own_aegis_server_reached_like_hr_h6():
+    """AD-27 (aegis MR !165 review, K5): ``getEmployeeProfilesByCodes`` is served by its own
+    aegis server ``lc-hr-profile`` — the pack's ONLY server, no other pack declares it — and
+    is reached exactly like hr-h6's ``lc-inside-hr`` (aegis, the requester's token, L0,
+    timeout, the mock at ``/mcp/<server_key>``); ``lc-inside-hr`` no longer serves it."""
     from tools.mcp_mock import load_fixture
 
+    [mine] = _pack()["mcp_servers"]
+    h6 = next(s for s in load_pack_file("hr-h6-social-insurance.json")["mcp_servers"]
+              if s["server_key"] == "lc-inside-hr")
+    assert (mine["server_key"], mine["allow_tools"]) == (AEGIS, [TOOL])
+    same = ("transport", "token_strategy", "delegation_level", "timeout_s")
+    assert {k: mine[k] for k in same} == {k: h6[k] for k in same}
+    assert (mine["transport"], mine["token_strategy"], mine["delegation_level"]) == (
+        "aegis", "user", "L0")
+    assert mine["base_url"] == h6["base_url"].replace("lc-inside-hr", AEGIS) == (
+        f"http://mcp-mock-{AEGIS}.agentos.svc.cluster.local:8000/mcp/{AEGIS}")
+    assert "aegis_server" not in mine  # the aegis key IS the server_key
+    others = [p.name for p in PACKS.glob("*.json") if p.name != PACK_FILE
+              and AEGIS in {s.get("server_key") for s in
+                            json.loads(p.read_text("utf-8")).get("mcp_servers") or []}]
+    assert others == []
     tool = next(t for t in load_fixture(AEGIS)["tools"] if t["name"] == TOOL)
     assert (tool["effects"], tool["delegation_level"]) == ("read", "L0")
+    assert TOOL not in {t["name"] for t in load_fixture("lc-inside-hr")["tools"]}
 
 
 def test_result_steps_show_the_two_tables_with_titles_and_labels():
@@ -426,7 +438,7 @@ def _one_row_run(tmp_path: Path, pack: dict) -> dict:
     case["id"] = "h07a_one_hd12t_row"
     case["trigger"]["inputs"]["contract_list"]["fixture_file"] = "hr07a-contract-list-one-row.xlsx"
     case["expect"] = {"decisions": {"run.status": "succeeded",
-                                    "calls.lc-inside-hr.getEmployeeProfilesByCodes": 1},
+                                    f"calls.{QUALIFIED}": 1},
                       "evidence": [{"conclusion": "outputs.s10_hd12t.rows_templated",
                                     "tools": [QUALIFIED]}]}
     golden = tmp_path / "golden" / f"{WF}.jsonl"

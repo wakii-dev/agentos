@@ -1,11 +1,14 @@
-"""lc-inside-hr.getEmployeeProfilesByCodes: mock contract + library fetch skill (hr-07a R-3).
+"""lc-hr-profile.getEmployeeProfilesByCodes: mock contract + library fetch skill (hr-07a R-3).
 
-Spec v10 (AD-21 … AD-23), checked against the real Inside API on CI 2026-11-12
-(``verified_against``) and the aegis tool (branch feat/lc-inside-hr-profiles-by-codes):
+Spec v10 (AD-21 … AD-23) + AD-27 (aegis MR !165 review: the tool lives on its own aegis
+server ``lc-hr-profile``, not ``lc-inside-hr``; a ``response.select`` allowlist of the 17
+fields WF-HR-07a reads), checked against the real Inside API on CI 2026-11-12
+(``verified_against``):
   * ONE argument ``employeeCodes``, a STRING "a,b,c" (aegis query ``EmployeeCode``); the
     workflow binds a list and ``x-agentos-list-separator`` makes the hub join it (AD-21);
     the pattern keeps 1 … 200 non-empty codes on the tool, for every caller;
-  * Inside answers a BARE ARRAY ⇒ the hub reads ``{"items": [...]}`` (``mcp_wire.hub_view``);
+  * aegis answers the OBJECT ``{"items": [...]}`` (its select), which the hub keeps as it is
+    (``mcp_wire.hub_view``); ``currentContract`` / ``placeOfBirth`` are not in it (AD-27);
   * no code found ⇒ 404 EMPLOYEE_NOT_FOUND, NOT declared absent: a tool error carrying
     Inside's sentence "Không tìm thấy nhân viên." (B 12/11, AD-22) — the run stops at s03;
   * currentContractEndDate carries the time (``dd/MM/yyyy HH:mm:ss``), other dates do not.
@@ -17,15 +20,17 @@ import re
 
 import pytest
 
-SERVER, TOOL = "lc-inside-hr", "getEmployeeProfilesByCodes"
-SKILL = ("mcp_lc_inside_hr_get_employee_profiles_by_codes", "1.0.0")
-#: The 19 UC-03 fields of one row (spec §Design "Hợp đồng nguồn").
+SERVER, TOOL = "lc-hr-profile", "getEmployeeProfilesByCodes"
+SKILL = ("mcp_lc_hr_profile_get_employee_profiles_by_codes", "1.0.0")
+#: The 17 fields of one row: the UC-03 fields WF-HR-07a reads (spec §Design "Hợp đồng
+#: nguồn", AD-27) — the aegis select allowlist, in Inside's order.
 UC03_FIELDS = (
-    "employeeCode", "employeeName", "longChauStartDate", "currentContract",
-    "currentContractEndDate", "dateOfBirth", "placeOfBirth", "gender", "idCardAddress",
-    "idCardNumber", "idCardIssueDate", "idCardIssuePlace", "phoneNumber1", "fptEmail",
-    "jobCode", "fptLevel", "hasTwoConsecutiveFixedTermContracts", "ppxCode",
-    "employeeRecordNumber")
+    "employeeCode", "employeeName", "longChauStartDate", "currentContractEndDate",
+    "dateOfBirth", "gender", "idCardAddress", "idCardNumber", "idCardIssueDate",
+    "idCardIssuePlace", "phoneNumber1", "fptEmail", "jobCode", "fptLevel",
+    "hasTwoConsecutiveFixedTermContracts", "ppxCode", "employeeRecordNumber")
+#: Inside fields aegis no longer passes on (AD-27: no template of WF-HR-07a uses them).
+DROPPED = ("currentContract", "placeOfBirth")
 DATE_FIELDS = ("longChauStartDate", "dateOfBirth", "idCardIssueDate")
 DATE = "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
 DATE_TIME = "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$"
@@ -33,8 +38,8 @@ NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",
              '"message":"Không tìm thấy nhân viên."}')
 #: What each synthetic employee changes from the shared defaults (one golden case each).
 CHANGES = {
-    1: {"longChauStartDate": "03/11/2026", "currentContract": None,
-        "currentContractEndDate": None, "employeeRecordNumber": "0"},
+    1: {"longChauStartDate": "03/11/2026", "currentContractEndDate": None,
+        "employeeRecordNumber": "0"},
     2: {"currentContractEndDate": "13/11/2026 00:00:00"},
     3: {"currentContractEndDate": "14/11/2026 00:00:00", "fptLevel": "21N"},  # short form (AD-25)
     4: {"currentContractEndDate": "14/11/2026 00:00:00"},
@@ -65,9 +70,9 @@ def _expected_row(n: int) -> dict:
     nn = f"{n:02d}"
     row = {
         "employeeCode": f"NV-MOCK-07{nn}", "employeeName": f"Nhân Viên Mock {nn}",
-        "longChauStartDate": "01/06/2026", "currentContract": "0018",
+        "longChauStartDate": "01/06/2026",
         "currentContractEndDate": "31/07/2026 00:00:00", "dateOfBirth": "15/03/1998",
-        "placeOfBirth": "Tỉnh Mock", "gender": "Nữ",
+        "gender": "Nữ",
         "idCardAddress": f"Số {nn} Đường Mock, Phường Mock, Tỉnh Mock",
         "idCardNumber": f"CCCD-MOCK-07{nn}", "idCardIssueDate": "01/01/2021",
         "idCardIssuePlace": "Cục CS QLHC về TTXH", "phoneNumber1": f"090****7{nn}",
@@ -119,7 +124,7 @@ def test_the_tool_is_read_l0_and_takes_one_comma_joined_string(tool):
     assert set(tool["fixtures"]) == {"default", "__forbidden__", "__none_found__"}
 
 
-def test_the_answer_is_items_of_the_19_uc03_fields_and_declares_no_absent_status(tool):
+def test_the_answer_is_items_of_the_17_fields_and_declares_no_absent_status(tool):
     from services.runtime.tools.mcp_aegis_result import ABSENT_KEY
 
     out = tool["output_schema"]
@@ -129,7 +134,8 @@ def test_the_answer_is_items_of_the_19_uc03_fields_and_declares_no_absent_status
     assert "totalEmployee" not in json.dumps(out)
     row = out["properties"]["items"]["items"]
     assert (row["required"], row["additionalProperties"]) == (list(UC03_FIELDS), False)
-    assert set(row["properties"]) == set(UC03_FIELDS)
+    assert set(row["properties"]) == set(UC03_FIELDS) and len(UC03_FIELDS) == 17
+    assert not set(DROPPED) & set(row["properties"])  # AD-27: outside aegis's select
     assert row["properties"]["employeeCode"] == {"type": "string", "minLength": 1}
     assert row["properties"]["employeeName"] == {"type": "string"}
     for name in DATE_FIELDS:
@@ -152,18 +158,33 @@ def test_the_end_date_takes_the_time_the_real_api_sends(value, ok):
     assert bool(re.fullmatch(DATE_TIME, value)) is ok
 
 
-def test_the_default_answer_is_the_bare_array_the_hub_reads_as_items(mock, tool):
+def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
+    """AD-27: aegis's ``response.select`` answers an OBJECT ``{"items": [...]}``; the hub
+    keeps an object as it is (``hub_view``), so the mock answers that object, not a bare
+    array, and a row carrying a dropped field fails the hub's gate."""
+    import jsonschema
+
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"})
-    assert isinstance(answer, list) and len(answer) == 17
+    assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 17
     view = _hub_view(tool, answer)
-    assert list(view) == ["items"] and len(view["items"]) == 17
+    assert view == answer
     assert all(tuple(r) == UC03_FIELDS for r in view["items"])
+    for name in DROPPED:
+        with pytest.raises(jsonschema.ValidationError):
+            _hub_view(tool, {"items": [{**answer["items"][0], name: None}]})
 
 
 def test_the_default_rows_are_the_synthetic_golden_cases(mock):
     """One row per golden case of the plan (NV-MOCK-0701 … 0717): T-5/T-6 rely on them."""
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0717"})
-    assert answer == [_expected_row(n) for n in range(1, 18)]
+    assert answer == {"items": [_expected_row(n) for n in range(1, 18)]}
+
+
+def test_lc_inside_hr_no_longer_serves_the_profile_tool(mock):
+    """AD-27 (K5: one aegis server per sensitivity level): the tool moved, it is not on
+    both servers."""
+    assert TOOL not in {t["name"] for t in mock.load_fixture("lc-inside-hr")["tools"]}
+    assert mock.wire_config(SERVER)["mcp_path"] == f"/mcp/{SERVER}"
 
 
 @pytest.mark.parametrize("arguments", [
@@ -230,7 +251,7 @@ def test_no_code_found_is_an_inside_error_carrying_its_sentence(mock, tool):
 def test_the_forbidden_mode_is_the_403_tool_error(mock):
     forbidden = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"},
                                     mode="__forbidden__")
-    first = mock.resolve_output(SERVER, "getFirstContractEmployees",
+    first = mock.resolve_output("lc-inside-hr", "getFirstContractEmployees",
                                 {"fromDate": "2026-10-01", "toDate": "2026-10-31"},
                                 mode="__forbidden__")
     assert forbidden == first

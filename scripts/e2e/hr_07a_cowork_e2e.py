@@ -4,7 +4,7 @@ R-1 · R-10 · R-13; AD-6, AD-7).
 
 HR-07a "Chuẩn bị file import HĐLĐ lên eContract và PPX" (``wf_hr_07a.long_chau``) asked for
 in the Cowork chat door, over the REAL ingress of dev EKS (Keycloak password grant, BFF-less
-API door ``/api``, Temporal, MinIO, the ``lc-inside-hr`` MCP mock):
+API door ``/api``, Temporal, MinIO, the ``lc-hr-profile`` MCP mock):
 
 1. ``POST /uploads`` (multipart ``file``) the synthetic contract list ⇒ its object ``key``;
 2. text turn "chuẩn bị hợp đồng ký eContract cho đợt 01/12" ⇒ exactly ONE ``form`` card whose

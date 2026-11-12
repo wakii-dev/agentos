@@ -75,6 +75,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-12</td><td>Theo review aegis!165: tool sang server riêng <code>lc-hr-profile</code>, select allowlist 17 trường (bỏ <code>currentContract</code>, <code>placeOfBirth</code>) — AD-27.</td></tr>
       <tr><td>2026-11-12</td><td>B chọn (b): Inside 404 "không tìm thấy ai" ⇒ lượt dừng với câu của Inside; bỏ AD-26.</td></tr>
       <tr><td>2026-11-12</td><td>v10 (B duyệt): Inside đã trả mảng khi truyền <code>a,b,c</code> ⇒ hợp đồng output <code>{"items": [...]}</code> theo quy ước <code>hub_view</code> có sẵn, không cần <code>response.select</code> ở aegis; bỏ giới hạn file 1 nhân viên. A1 (AD-21) và tool aegis (nhánh <code>feat/lc-inside-hr-profiles-by-codes</code>) xong.</td></tr>
       <tr><td>2026-11-12</td><td><b>v10 (chờ B duyệt):</b> chỉnh hợp đồng Inside theo API thật trên CI (<code>get-employee-profile-by-code</code>, truyền <code>a,b,c</code>, hiện chỉ trả 1 hồ sơ). Tool aegis nhận chuỗi; AgentOS nối danh sách bằng chú thích chung <code>x-agentos-list-separator</code>; aegis bọc kết quả về <code>{"data": [...]}</code>; 404 = không có ⇒ E-INSIDE; <code>currentContractEndDate</code> có giờ. Trước mắt chạy thật với file 1 nhân viên; thêm OQ-T21, AD-21…AD-24.</td></tr>
@@ -593,7 +594,7 @@
       <tr><td><code>ppxCode</code>, <code>employeeRecordNumber</code></td><td>string | null</td><td>file PPX</td></tr>
     </table>
 
-    <h3>Hợp đồng nguồn — bản chạy với Inside hiện tại (v10, B duyệt 2026-11-12)</h3>
+    <h3>Hợp đồng nguồn — bản chạy với Inside hiện tại (v10, B duyệt 2026-11-12; server aegis <code>lc-hr-profile</code>, 17 trường — AD-27)</h3>
     <p>Đã gọi thử Inside CI (tài khoản HR do B cấp, chỉ xem cấu trúc, không lưu giá trị). API có sẵn <code>GET /api/inside/v2/employee-working-info/get-employee-profile-by-code?EmployeeCode=…</code> trả đúng 19 field ở bảng trên, cùng tên, cùng thứ tự. Khác đề nghị ở 4 điểm:</p>
     <table>
       <tr><th>Thấy trên CI</th><th>Cách làm (v10)</th></tr>
@@ -739,6 +740,7 @@ s06b — chữ và cờ
       <tr><td>AD-24</td><td>(v10) Giữ <code>max_rows: 200</code>. BU: một đợt thường 2–10 người.</td><td>Inside đã trả danh sách (OQ-T21 phần danh sách xong).</td></tr>
       <tr><td>AD-25</td><td>(v10) <code>level_fpt_chuan</code> nhận cả "2.1N" (dạng Inside thật trả) lẫn "21N"; đích vẫn "2.1N" (OQ-B13).</td><td>Gọi thử Inside CI 12/11: <code>fptLevel</code> = "2.1N"; luật cũ chỉ nhận "21N" sẽ loại mọi dòng HD12T/HD24T/PLBN với V5.</td></tr>
       <tr><td>AD-26</td><td><s>Nối trái với bảng tham chiếu rỗng không cột.</s> <b>Bỏ</b> (B 12/11 chọn coi 404 là lỗi; bản sửa <code>merge.py</code> đã gỡ).</td><td>Câu trả lời rỗng không mang cột nên các bước nối sau vẫn thiếu cột (luật 2 lần, §13.3); cách đúng là bảng rỗng có cột theo schema cho mọi tool MCP — việc lớn, không làm trong 07a.</td></tr>
+      <tr><td>AD-27</td><td>(Review aegis!165, 2026-11-12) Tool <code>getEmployeeProfilesByCodes</code> chuyển sang server aegis riêng <b><code>lc-hr-profile</code></b> (hồ sơ định danh nhân viên, chỉ cấp cho use case HR soạn hợp đồng), không nằm trong <code>lc-inside-hr</code>. aegis dùng <code>response.select</code> allowlist <code>{items:#.{…}}</code> với <b>17 trường</b> WF-HR-07a dùng; bỏ <code>currentContract</code>, <code>placeOfBirth</code> (không mẫu nào dùng). Hợp đồng AgentOS: server_key <code>lc-hr-profile</code>, output <code>{"items": [17 field]}</code>.</td><td>Reviewer aegis (K5: một server một mức nhạy cảm; K6: dữ liệu nhóm đặc biệt phải có select allowlist). Đã đếm trong fragment: 17/19 trường được dùng.</td></tr>
     </table>
 
     <h3>Technology verification</h3>

@@ -17,8 +17,8 @@
  * `s3.<host>` của link ký sẵn (xem `helpers/api.ts`). So từng ô với golden ở nửa Python (AD-7:
  * ui-v2 không có thư viện xlsx).
  *
- * Cần sẵn (T-9): pack hr-h5 1.1.0 đã nạp ở long_chau, 6 tệp lưu sẵn đã lưu (AD-12), mock
- * `lc-inside-hr` đang chạy. Dữ liệu chỉ là synthetic (R-17).
+ * Cần sẵn (T-9): pack hr-h5 1.2.0 đã nạp ở long_chau, 6 tệp lưu sẵn đã lưu (AD-12), mock
+ * `lc-hr-profile` đang chạy (AD-27). Dữ liệu chỉ là synthetic (R-17).
  *
  * Chạy: `bash scripts/e2e-local.sh --only hr_07a` (hoặc `npx playwright test --project=hr-07a`).
  */
