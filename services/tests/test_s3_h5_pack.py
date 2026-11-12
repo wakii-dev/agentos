@@ -71,15 +71,13 @@ def test_the_finished_pack_is_this_stem_s_draft_plus_its_overlay():
     assert finished_text(PACK_ID) == (PACKS / PACK_FILE).read_text(encoding="utf-8")
 
 
-def test_the_pack_lints_clean_but_for_the_rai_record_a_signs():
-    """The one finding is the RAI record still signed for 1.0.0 (T-7 ruling: A signs 1.1.0);
-    when A signs, this list becomes empty — tighten it to ``== []`` then."""
+def test_the_pack_lints_with_zero_findings():
+    """A signed the RAI record for 1.1.0 (2026-11-12, HR-07a): the pack lints clean."""
     import pack_lint
     from _pack_lint_context import build_context
 
     found = pack_lint.lint_pack(_pack(), build_context(library_paths=[PACKS / PACK_FILE]))
-    assert [f.check for f in found] == ["rai"], [(f.check, f.message) for f in found]
-    assert "pack_version '1.0.0'" in found[0].message and "'1.1.0'" in found[0].message
+    assert found == [], [(f.check, f.message) for f in found]
 
 
 def test_the_generated_workflows_are_held_and_the_fragment_is_deployed_verbatim():
