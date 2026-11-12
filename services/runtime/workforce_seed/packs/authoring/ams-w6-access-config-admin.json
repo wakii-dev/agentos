@@ -3,7 +3,8 @@
     "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
     "AUTHORING overlay of drafts/ams-w6-access-config-admin.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w6-access-config-admin.json; never edit the finished pack.",
     "SR-10.1 1.21.0 (spec mcp-aegis-jira-confluence R-25, #1994): an account synced from LDAP exists on Confluence before its first login (s02f found) but Confluence user search does not find it, so AMS cannot grant it. s02h_confluence_find_user (aegis confluence_find_user, CQL type=user, read on the owner's connection like s02f/s02g) runs when space_key is set; every Confluence account test is now (s02f found AND s02h size). size 0 ⇒ the Confluence part is left out with its own reason + recheck; Jira is untouched. The Tailieu read moves from s02h to s02i (generator order: SR-10.1#2 tools). Pack hand-edited to match the generator (template workbook not available).",
-    "SR-10.1 1.21.1 (#2019): confluence_find_user 1.0.1 binds its MCP argument straight to the input cql (contract trial); the step builds the CQL."
+    "SR-10.1 1.21.1 (#2019): confluence_find_user 1.0.1 binds its MCP argument straight to the input cql (contract trial); the step builds the CQL.",
+    "SR-10.1 1.21.2 (#2020): the CQL find-user skill is a NEW skill_id mcp_confluence_confluence_find_user_by_cql (R-20: 1.0.0 of the old id was installed with input username; changing the contract needs a new id)."
   ],
   "pack": {
     "_comment": [
@@ -1075,7 +1076,7 @@
           }
         }
       },
-      "version": "1.21.1"
+      "version": "1.21.2"
     },
     "wf_ams_sr_12_1": {
       "status": "published",

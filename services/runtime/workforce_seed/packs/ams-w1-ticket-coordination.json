@@ -2985,8 +2985,8 @@
               "cql": "type=user and user=\"${s07a_project_key.rows_derived.0.access_username}\""
             },
             "skill_ref": {
-              "skill_id": "mcp_confluence_confluence_find_user",
-              "version": "1.0.1"
+              "skill_id": "mcp_confluence_confluence_find_user_by_cql",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#8.7"
           },
@@ -3761,7 +3761,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.26.1"
+      "version": "1.26.2"
     },
     {
       "data_classes": [

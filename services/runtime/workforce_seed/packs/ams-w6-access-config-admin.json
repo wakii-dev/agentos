@@ -3394,8 +3394,8 @@
               "cql": "type=user and user=\"${s00_jira_username.rows_derived.0.jira_username}\""
             },
             "skill_ref": {
-              "skill_id": "mcp_confluence_confluence_find_user",
-              "version": "1.0.1"
+              "skill_id": "mcp_confluence_confluence_find_user_by_cql",
+              "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-10.1#2.8",
             "title": "Tra Jira/conflu/Tailieu: Trạng thái đăng nhập lần đầu của user (2.8)",
@@ -3972,7 +3972,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.21.1"
+      "version": "1.21.2"
     },
     {
       "data_classes": [
