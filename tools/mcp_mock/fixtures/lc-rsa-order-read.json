@@ -1,0 +1,1450 @@
+{
+  "server_key": "lc-rsa-order-read",
+  "display_name": "Long Châu — xem đơn hàng RSA (aegis lc-rsa-order-read)",
+  "_comment": [
+    "aegis lc-rsa-order-read (spec ams-inc-15-1-aegis R-2 / T-5): ONE tool, getOrderHistory(orderCode, shopCode?), upstream lc-rsa-ecom-api GET /api/v1/oms/order/history/{orderCode} (the RSA order detail screen). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml, 2026-11-12), keys in the select's order; GJSON multipath OMITS a missing field ⇒ every field optional and nullable. Types follow the Catalyst openapi snapshot where it types a field; a field it does not type carries a union (unverified until the first real answer on CI, spec ams-inc-15-1-aegis T-8). verified_against stays null until then.",
+    "No customer field (cut at aegis: cust*, phone, receiver, driver, employee names, prescription) — the order's customer is lc-rsa-order-customer-read. An unknown or hidden order is the upstream 403 + message (a TOOL error, not {}). voucherSerials is ABSENT when RSA kept no serial — a cancelled order can still have totalVoucher > 0 (real CI order: totalVoucher 8600, no serial).",
+    "SYNTHETIC. Order codes are 23 digits like a real Long Châu order code but start with the non-existent shop 99001 (99001 + zero padding + the case number); phones are masked 090****1xx (no real number), names 'Khách Mẫu …', employee codes NV-MOCK-*. Keyed on orderCode (fixture_by_argument) — the wf_ams_inc_15_1 cases: …1501 cancelled (orderStatus 2), totalVoucher 50000, one serial VCMOCK1501 (Used on that order), cancel step in timeline; …1502 cancelled, totalVoucher 8600, voucherSerials ABSENT; …1503 completed (orderStatus 4, not cancelled, no voucher, no reasonCancel); …1504 cancelled with serial VCMOCK1599 (unknown at lc-voucher-read: 404); …1505 cancelled with serial VCMOCK1505, the customer's ledger has more rows than one page; …1509 = upstream 403 (no such order). Any other code answers the default …1500 (cancelled, every key present) so the contract trial sees every field. orderType / orderChanel / codes are placeholders.",
+    "Stage 2 (golden of wf_ams_inc_15_1): …1506 cancelled, totalVoucher 20000, no serial, its customer's ledger reads only rows newer than the order with more left (history not read far enough); …1507 cancelled, totalVoucher 10000, no serial, its customer has NO phone; …1508 cancelled, totalVoucher 0, no serial (no voucher line)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-rsa-order-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getOrderHistory",
+      "description": "Đọc một đơn hàng Long Châu theo mã đơn như màn chi tiết đơn của RSA: trạng thái (orderStatus, orderStatusName), giờ tạo / sửa / chốt, lý do huỷ, tổng tiền (total, totalDiscount, totalVoucher, totalTax, totalBill, remain), voucherSerials (serial voucher đơn đã dùng, vắng khi không có), timeline các mốc, dòng hàng, khuyến mãi, người theo từng bước (chỉ mã), thanh toán, giao hàng. Không có thông tin khách. Đơn không tồn tại / bị ẩn ⇒ lỗi 403. Trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng Long Châu, 23 chữ số, không dấu cách"
+          },
+          "shopCode": {
+            "type": "string",
+            "description": "Mã nhà thuốc, ví dụ 80006 (không bắt buộc)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn (23 chữ số, bắt đầu bằng mã nhà thuốc)"
+          },
+          "orderStatus": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Mã trạng thái đơn (thấy trên CI: 1 Confirmed, 2 Cancelled, 4 Completed, 5 PartialReturn, 6 FinishDeposit)"
+          },
+          "orderStatusName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên trạng thái đơn"
+          },
+          "orderType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Loại đơn"
+          },
+          "orderChanel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Kênh bán của đơn (tên trường giữ nguyên chính tả của hệ thống)"
+          },
+          "shopCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã nhà thuốc"
+          },
+          "shopName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên nhà thuốc"
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Giờ tạo đơn"
+          },
+          "modifiedDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Giờ sửa đơn lần cuối"
+          },
+          "commitTime": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Giờ chốt đơn"
+          },
+          "reasonCancel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Lý do huỷ"
+          },
+          "createdBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã nhân viên tạo đơn (chỉ mã)"
+          },
+          "modifiedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã nhân viên sửa cuối (chỉ mã)"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền hàng"
+          },
+          "totalDiscount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng giảm giá"
+          },
+          "totalVoucher": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền trả bằng voucher (> 0 = đơn có dòng thanh toán voucher)"
+          },
+          "totalTax": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng thuế"
+          },
+          "totalBill": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Tổng tiền hoá đơn"
+          },
+          "remain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Số còn phải thu"
+          },
+          "isCOD": {
+            "type": [
+              "boolean",
+              "string",
+              "null"
+            ],
+            "description": "Đơn thu hộ COD (kiểu chưa xác minh: boolean hoặc chuỗi)"
+          },
+          "amountCOD": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Số tiền COD"
+          },
+          "voucherSerials": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Serial các voucher đơn đã dùng (chuỗi ~10 ký tự); vắng khi RSA không ghi serial — đơn vẫn có thể có totalVoucher > 0"
+          },
+          "timeline": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Các mốc trạng thái của đơn",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "status": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái của mốc"
+                },
+                "statusName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên trạng thái của mốc"
+                },
+                "displayName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên hiển thị của mốc"
+                },
+                "originTime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ tới mốc"
+                },
+                "enable": {
+                  "type": [
+                    "boolean",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Đã tới mốc chưa"
+                }
+              }
+            }
+          },
+          "lines": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Dòng hàng",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "lineNum": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ],
+                  "description": "Số dòng"
+                },
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã hàng"
+                },
+                "itemName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên hàng"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng"
+                },
+                "unitName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đơn vị"
+                },
+                "price": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Đơn giá"
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Giảm giá"
+                },
+                "total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thành tiền"
+                },
+                "totalBill": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Thành tiền sau giảm"
+                }
+              }
+            }
+          },
+          "promotions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Khuyến mãi đang áp",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "promotionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã khuyến mãi"
+                },
+                "promotionName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên khuyến mãi"
+                },
+                "discountCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã giảm"
+                },
+                "discount": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số tiền giảm"
+                },
+                "itemCodeRoot": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã hàng được áp"
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng"
+                }
+              }
+            }
+          },
+          "employees": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Người theo từng bước (chỉ mã nhân viên)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "employeeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã nhân viên (chỉ mã)"
+                },
+                "step": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ],
+                  "description": "Bước xử lý"
+                },
+                "createdDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Giờ"
+                },
+                "orderCancelChannel": {
+                  "type": [
+                    "integer",
+                    "string",
+                    "null"
+                  ],
+                  "description": "Kênh huỷ (mã số)"
+                }
+              }
+            }
+          },
+          "payment": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "paymentCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã thanh toán"
+              },
+              "isPayment": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Đã thu đủ chưa"
+              },
+              "isPaymentCompleted": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "Thanh toán đã hoàn tất chưa"
+              },
+              "total": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Số tiền phải thu"
+              },
+              "remainingAmount": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Số còn phải thu"
+              },
+              "totalCash": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Tiền mặt"
+              },
+              "totalVoucher": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "description": "Tiền voucher"
+              },
+              "methods": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "description": "Phương thức đã thu",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "paymentMethodId": {
+                      "type": [
+                        "integer",
+                        "string",
+                        "null"
+                      ],
+                      "description": "Mã phương thức"
+                    },
+                    "details": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "description": "Từng lần thu",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Tên phương thức"
+                          },
+                          "amount": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "description": "Số tiền"
+                          },
+                          "createdDate": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Giờ thu"
+                          },
+                          "transactionId": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Mã giao dịch"
+                          },
+                          "transactionVendor": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Mã giao dịch đối tác"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Thanh toán của đơn"
+          },
+          "shipment": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "carrierName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Hãng giao"
+              },
+              "deliveryOrderCode": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Mã vận đơn"
+              },
+              "statusName": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Trạng thái giao"
+              },
+              "statusLastTime": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Giờ cập nhật trạng thái giao"
+              },
+              "deliveryTargetAt": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Hẹn giao"
+              }
+            },
+            "description": "Giao hàng"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "99001000000000000001500",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Khách đổi ý (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 150000,
+          "totalDiscount": 0,
+          "totalVoucher": 50000,
+          "totalTax": 0,
+          "totalBill": 150000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "voucherSerials": [
+            "VCMOCK1500"
+          ],
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 150000,
+              "discount": 0,
+              "total": 150000,
+              "totalBill": 150000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1500",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 150000,
+            "remainingAmount": 0,
+            "totalCash": 100000,
+            "totalVoucher": 50000,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 100000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1500",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1500",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "99001000000000000001501": {
+          "orderCode": "99001000000000000001501",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Khách đổi ý (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 150000,
+          "totalDiscount": 0,
+          "totalVoucher": 50000,
+          "totalTax": 0,
+          "totalBill": 150000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "voucherSerials": [
+            "VCMOCK1501"
+          ],
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 150000,
+              "discount": 0,
+              "total": 150000,
+              "totalBill": 150000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1501",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 150000,
+            "remainingAmount": 0,
+            "totalCash": 100000,
+            "totalVoucher": 50000,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 100000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1501",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1501",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        },
+        "99001000000000000001502": {
+          "orderCode": "99001000000000000001502",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Hết hàng (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 86000,
+          "totalDiscount": 0,
+          "totalVoucher": 8600,
+          "totalTax": 0,
+          "totalBill": 86000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 86000,
+              "discount": 0,
+              "total": 86000,
+              "totalBill": 86000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1502",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 86000,
+            "remainingAmount": 0,
+            "totalCash": 77400,
+            "totalVoucher": 8600,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 77400,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1502",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1502",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        },
+        "99001000000000000001503": {
+          "orderCode": "99001000000000000001503",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T04:00:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 120000,
+          "totalDiscount": 0,
+          "totalVoucher": 0,
+          "totalTax": 0,
+          "totalBill": 120000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 4,
+              "statusName": "Completed",
+              "displayName": "Hoàn tất",
+              "originTime": "2026-11-01T04:00:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 120000,
+              "discount": 0,
+              "total": 120000,
+              "totalBill": 120000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1503",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 120000,
+            "remainingAmount": 0,
+            "totalCash": 120000,
+            "totalVoucher": 0,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 120000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1503",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1503",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T04:00:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        },
+        "99001000000000000001504": {
+          "orderCode": "99001000000000000001504",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Khách đổi ý (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 200000,
+          "totalDiscount": 0,
+          "totalVoucher": 30000,
+          "totalTax": 0,
+          "totalBill": 200000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "voucherSerials": [
+            "VCMOCK1599"
+          ],
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 200000,
+              "discount": 0,
+              "total": 200000,
+              "totalBill": 200000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1504",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 200000,
+            "remainingAmount": 0,
+            "totalCash": 170000,
+            "totalVoucher": 30000,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 170000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1504",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1504",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        },
+        "99001000000000000001505": {
+          "orderCode": "99001000000000000001505",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Khách đổi ý (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 99000,
+          "totalDiscount": 0,
+          "totalVoucher": 20000,
+          "totalTax": 0,
+          "totalBill": 99000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "voucherSerials": [
+            "VCMOCK1505"
+          ],
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 99000,
+              "discount": 0,
+              "total": 99000,
+              "totalBill": 99000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1505",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 99000,
+            "remainingAmount": 0,
+            "totalCash": 79000,
+            "totalVoucher": 20000,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 79000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1505",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1505",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        },
+        "99001000000000000001509": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMS_ORDER_NOT_FOUND\",\"message\":\"Đơn hàng không tồn tại hoặc đã bị ẩn (mock)\"}}"
+        },
+        "99001000000000000001506": {
+          "orderCode": "99001000000000000001506",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Khách đổi ý (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 86000,
+          "totalDiscount": 0,
+          "totalVoucher": 20000,
+          "totalTax": 0,
+          "totalBill": 86000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 86000,
+              "discount": 0,
+              "total": 86000,
+              "totalBill": 86000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1506",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 86000,
+            "remainingAmount": 0,
+            "totalCash": 66000,
+            "totalVoucher": 20000,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 66000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1506",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1506",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        },
+        "99001000000000000001507": {
+          "orderCode": "99001000000000000001507",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Khách đổi ý (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 86000,
+          "totalDiscount": 0,
+          "totalVoucher": 10000,
+          "totalTax": 0,
+          "totalBill": 86000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 86000,
+              "discount": 0,
+              "total": 86000,
+              "totalBill": 86000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1507",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 86000,
+            "remainingAmount": 0,
+            "totalCash": 76000,
+            "totalVoucher": 10000,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 76000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1507",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1507",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        },
+        "99001000000000000001508": {
+          "orderCode": "99001000000000000001508",
+          "orderStatus": 2,
+          "orderStatusName": "Cancelled",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-01T02:05:00Z",
+          "modifiedDate": "2026-11-01T03:30:00Z",
+          "commitTime": "2026-11-01T02:10:00Z",
+          "reasonCancel": "Khách đổi ý (mock)",
+          "createdBy": "NV-MOCK-1501",
+          "modifiedBy": "NV-MOCK-1502",
+          "total": 86000,
+          "totalDiscount": 0,
+          "totalVoucher": 0,
+          "totalTax": 0,
+          "totalBill": 86000,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-01T02:10:00Z",
+              "enable": true
+            },
+            {
+              "status": 2,
+              "statusName": "Cancelled",
+              "displayName": "Đã huỷ",
+              "originTime": "2026-11-01T03:30:00Z",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-1501",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 86000,
+              "discount": 0,
+              "total": 86000,
+              "totalBill": 86000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-1501",
+              "step": 1,
+              "createdDate": "2026-11-01T02:05:00Z",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-1508",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 86000,
+            "remainingAmount": 0,
+            "totalCash": 86000,
+            "totalVoucher": 0,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 86000,
+                    "createdDate": "2026-11-01T02:10:00Z",
+                    "transactionId": "TXN-MOCK-1508",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-1508",
+            "statusName": "Chưa giao",
+            "statusLastTime": "2026-11-01T03:30:00Z",
+            "deliveryTargetAt": "2026-11-02T02:00:00Z"
+          }
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}
