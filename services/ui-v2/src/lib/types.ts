@@ -97,6 +97,10 @@ export interface WorkflowInput {
    * cùng nhánh select với ô có nguồn, không gọi API.
    */
   choices?: InputChoice[];
+  /** Ô tệp có file mẫu cho người chạy tải về (spec run-input-sample-file R-1); không phải dữ liệu lượt chạy. */
+  sample?: boolean;
+  /** Ghi chú của ô do người dựng quy trình viết — hiện dưới ô ở form chạy (R-6). */
+  note?: string;
   [k: string]: unknown;
 }
 

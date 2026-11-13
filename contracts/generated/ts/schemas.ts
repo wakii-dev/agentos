@@ -86,6 +86,12 @@ export type ChatCard =
         max_length?: number | null;
         values?: string[];
         value_hints?: (string | null)[];
+        sample?: {
+          workflow_id: string;
+          input_name: string;
+          version: number;
+          filename: string;
+        };
       }[];
       advanced: {
         name: string;
@@ -100,6 +106,12 @@ export type ChatCard =
         max_length?: number | null;
         values?: string[];
         value_hints?: (string | null)[];
+        sample?: {
+          workflow_id: string;
+          input_name: string;
+          version: number;
+          filename: string;
+        };
       }[];
     }
   | {
@@ -3985,6 +3997,10 @@ export interface WorkerPackWorkflowInput {
    * Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system.
    */
   provenance?: "synthetic" | "real";
+  /**
+   * A single-file input (`type: file`) the runner uploads every run offers a sample file to download (spec run-input-sample-file R-1): the workflow owner saves it on the workflow settings page (`?role=sample` of the stored-templates routes); a run never uses it as its data. Never together with `stored: true` (the pack lint / seed refuses it).
+   */
+  sample?: boolean;
   /**
    * Only meaningful for file inputs: the team or role that supplies the real file (e.g. `hr.c-and-b`) — never a person.
    */

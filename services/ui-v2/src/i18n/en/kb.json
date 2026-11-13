@@ -1223,6 +1223,8 @@
   "kb.intent-form-card.uploading": "Uploading file…",
   "kb.intent-form-file-field.has-file": "File attached.",
   "kb.intent-form-file-field.not-stored": "The file was not saved to the store used by the shift.",
+  "kb.intent-form-file-field.sample-download": "Download sample file",
+  "kb.intent-form-file-field.sample-download-label": "Download sample file {name}",
   "kb.intent-form-file-field.upload-error": "Could not upload the file. Try again.",
   "kb.intent-form-file-field.uploaded": "Uploaded: {name}",
   "kb.intent-form-model.derived": "I inferred this from the link you pasted — you can edit it.",

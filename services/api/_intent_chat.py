@@ -152,6 +152,7 @@ def _missing_inputs(
     refused ones with their reason. No renderable field ⇒ only the link, as before.
     """
     from services.runtime.ai import chat_cards as cards
+    from services.runtime.ai.chat_card_samples import with_samples
     from services.runtime.ai.surface_cowork import definition_of
     from services.runtime.intent.labels import ref_of
     from services.runtime.intent.slots import tenant_today
@@ -160,7 +161,9 @@ def _missing_inputs(
     name = str(context.get("name") or plan.target)
     path = WORKFLOW_PATH.format(workflow_id=ref_of(plan.target))
     definition = context.get("definition") or {}
-    form = cards.missing_form(definition, plan, title=name, text=text,
+    shown = with_samples(definition, conn, tenant_id=tenant_id,  # R-5: "Tải file mẫu"
+                         workflow_id=context.get("workflow_id"))
+    form = cards.missing_form(shown, plan, title=name, text=text,
                               today=tenant_today(tenant_id), submitted=submitted,
                               problems=problems, turn_id=turn_id) if definition else None
     link = cards.next_steps([{"id": path, "kind": "link", "label": (

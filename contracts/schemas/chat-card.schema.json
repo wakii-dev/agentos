@@ -275,6 +275,31 @@
                     "null"
                   ]
                 }
+              },
+              "sample": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "workflow_id": {
+                    "type": "string"
+                  },
+                  "input_name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "filename": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "workflow_id",
+                  "input_name",
+                  "version",
+                  "filename"
+                ]
               }
             },
             "required": [
@@ -368,6 +393,31 @@
                     "null"
                   ]
                 }
+              },
+              "sample": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "workflow_id": {
+                    "type": "string"
+                  },
+                  "input_name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "filename": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "workflow_id",
+                  "input_name",
+                  "version",
+                  "filename"
+                ]
               }
             },
             "required": [

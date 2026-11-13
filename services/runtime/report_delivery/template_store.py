@@ -14,7 +14,8 @@ preview / download (spec ``hr-bhxh-worker-consolidation`` R-10, audited
 ``workflow_template.downloaded``). Check (R-12): the fingerprint is, per sheet that has
 exactly one marker row, the cell values of the header block above it. A run whose template
 differs stops with "mẫu đã đổi, cần xác nhận lại", naming the first differing cell — the owner
-confirms the new layout by saving it as a new version.
+confirms the new layout by saving it as a new version. Role (spec ``run-input-sample-file``):
+every row is ``stored`` or ``sample`` (``template_sample``); the run side reads ``stored`` only.
 
 Generic, fail-loud: every refusal is a :class:`StoredTemplateError` (``ValueError``).
 A ``.docx`` template (spec ``hr-16`` G-4) is fingerprinted by its ``{{…}}`` name set.
@@ -35,6 +36,7 @@ from services.infra.object_key_scope import require_tenant_scoped_key, tenant_ke
 
 from .template_docx_marker import content_type_of, docx_difference, docx_fingerprint, is_docx, object_name_of
 from .template_marker import MARKER
+from .template_sample import ROLE_SAMPLE, ROLE_STORED, check_role, inputs_for_role, is_stored_input, stored_inputs
 from .template_writer import MACRO_PART, TEMPLATE_MAX_BYTES, _zip_parts
 from .xlsx_sheet_xml import cell_text, parse_xml, q, shared_strings, split_ref, workbook_sheet_part
 
@@ -59,7 +61,7 @@ _WHOLE_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\??\}")
 
 _COLUMNS = ("template_id, tenant_id, workflow_id, input_name, version, object_key, filename, "
             "size_bytes, content_sha256, header_fingerprint, header_digest, uploaded_by, "
-            "uploaded_at, status")
+            "uploaded_at, status, role")
 
 
 class StoredTemplateError(ValueError):
@@ -72,21 +74,6 @@ class TemplateChanged(StoredTemplateError):
 
 class StoredTemplateStorageError(RuntimeError):
     """Object storage is not configured or the write failed — nothing was recorded."""
-
-
-# ── declaration ──────────────────────────────────────────────────────────────────
-
-
-def is_stored_input(decl: Any) -> bool:
-    """A single-file workflow input declared ``"stored": true``."""
-    return (isinstance(decl, dict) and decl.get("stored") is True and bool(decl.get("name"))
-            and str(decl.get("type") or "").lower() == "file")
-
-
-def stored_inputs(definition: Any) -> list[dict]:
-    """The ``stored`` file inputs of a workflow definition, in declaration order."""
-    inputs = (definition or {}).get("inputs") if isinstance(definition, dict) else None
-    return [d for d in inputs or [] if is_stored_input(d)]
 
 
 # ── workbook checks + fingerprint (pure) ─────────────────────────────────────────
@@ -174,10 +161,6 @@ def fingerprint_digest(fingerprint: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _ref_order(ref: str) -> tuple[int, int]:
-    return split_ref(ref)
-
-
 def first_difference(saved: dict, current: dict | None, sheet: str) -> str | None:
     """The first differing header cell (row-major) between two sheet headers, as a
     Vietnamese sentence; ``None`` when identical."""
@@ -189,7 +172,7 @@ def first_difference(saved: dict, current: dict | None, sheet: str) -> str | Non
         return (f"dòng đánh dấu của sheet '{sheet}' chuyển từ dòng {saved.get('marker_row')} "
                 f"sang dòng {current.get('marker_row')}")
     before, after = saved.get("cells") or {}, current.get("cells") or {}
-    for ref in sorted(set(before) | set(after), key=_ref_order):
+    for ref in sorted(set(before) | set(after), key=split_ref):
         if before.get(ref) != after.get(ref):
             return (f"ô {ref} của sheet '{sheet}' khác lúc lưu (lúc lưu: "
                     f"'{before.get(ref, '')}', bây giờ: '{after.get(ref, '')}')")
@@ -234,46 +217,53 @@ def _full(row: Any) -> dict | None:
 def public_view(row: dict) -> dict:
     """What the API/FE sees of a version (no object key, no fingerprint cell values)."""
     return {"template_id": row["template_id"], "workflow_id": row["workflow_id"],
-            "input_name": row["input_name"],
+            "input_name": row["input_name"], "role": row.get("role") or ROLE_STORED,
             "version": int(row["version"]), "filename": row["filename"],
             "size_bytes": int(row["size_bytes"]), "uploaded_by": row["uploaded_by"],
             "uploaded_at": _stamp(row["uploaded_at"]), "content_sha256": row["content_sha256"],
             "header_sheets": sorted((row.get("header_fingerprint") or {}).keys())}
 
 
-def latest_in(conn, *, tenant_id: str, workflow_id: str, input_name: str) -> dict | None:
-    """The newest ``active`` version of the input read on an open connection, or ``None``
-    (callers that hold a connection, not a store — the chat slot schema, issue #1628)."""
+def latest_in(conn, *, tenant_id: str, workflow_id: str, input_name: str,
+              role: str = ROLE_STORED) -> dict | None:
+    """The newest ``active`` version of the input in ``role`` read on an open connection, or
+    ``None`` (callers that hold a connection, not a store — the chat slot schema, #1628)."""
     with conn.cursor() as cur:
         cur.execute(f"SELECT {_COLUMNS} FROM workflow_stored_templates WHERE tenant_id = %s "
-                    "AND workflow_id = %s AND input_name = %s AND status = 'active' "
-                    "ORDER BY version DESC LIMIT 1", (tenant_id, workflow_id, input_name))
+                    "AND workflow_id = %s AND input_name = %s AND role = %s AND status = "
+                    "'active' ORDER BY version DESC LIMIT 1",
+                    (tenant_id, workflow_id, input_name, check_role(role)))
         return _full(cur.fetchone())
 
 
-def latest(store, *, tenant_id: str, workflow_id: str, input_name: str) -> dict | None:
-    """The newest ``active`` version of the input, or ``None``."""
+def latest(store, *, tenant_id: str, workflow_id: str, input_name: str,
+           role: str = ROLE_STORED) -> dict | None:
+    """The newest ``active`` version of the input in ``role``, or ``None``."""
     with store._conn() as conn:
         return latest_in(conn, tenant_id=tenant_id, workflow_id=workflow_id,
-                         input_name=input_name)
+                         input_name=input_name, role=role)
 
 
 def history(store, *, tenant_id: str, workflow_id: str, input_name: str,
-            limit: int = HISTORY_LIMIT) -> list[dict]:
+            limit: int = HISTORY_LIMIT, role: str = ROLE_STORED) -> list[dict]:
     with store._conn() as conn:
         rows = store._fetchall(
             conn, f"SELECT {_COLUMNS} FROM workflow_stored_templates WHERE tenant_id = %s "
-                  "AND workflow_id = %s AND input_name = %s AND status = 'active' "
-                  "ORDER BY version DESC LIMIT %s", (tenant_id, workflow_id, input_name, limit))
+                  "AND workflow_id = %s AND input_name = %s AND role = %s AND status = "
+                  "'active' ORDER BY version DESC LIMIT %s",
+            (tenant_id, workflow_id, input_name, check_role(role), limit))
     return [_full(r) for r in rows]
 
 
-def summaries(store, *, tenant_id: str, workflow_id: str, definition: Any) -> list[dict]:
-    """One entry per ``stored`` input: label, newest version (or ``None``), history."""
+def summaries(store, *, tenant_id: str, workflow_id: str, definition: Any,
+              role: str = ROLE_STORED) -> list[dict]:
+    """One entry per input declared for ``role``: label, newest version (or ``None``),
+    history (``template_sample.inputs_for_role``)."""
     out = []
-    for decl in stored_inputs(definition):
+    for decl in inputs_for_role(definition, role):
         name = str(decl["name"])
-        versions = history(store, tenant_id=tenant_id, workflow_id=workflow_id, input_name=name)
+        versions = history(store, tenant_id=tenant_id, workflow_id=workflow_id,
+                           input_name=name, role=role)
         out.append({"input_name": name, "label": decl.get("label") or name,
                     "required": bool(decl.get("required")),
                     "latest": public_view(versions[0]) if versions else None,
@@ -301,37 +291,41 @@ def _put_object(key: str, content: bytes) -> None:
 
 
 def save_version(store, *, tenant_id: str, workflow_id: str, input_name: str, filename: Any,
-                 content: bytes, actor: str) -> dict:
-    """Store ``content`` as the next version of ``input_name`` and return its public view.
+                 content: bytes, actor: str, role: str = ROLE_STORED) -> dict:
+    """Store ``content`` as the next ``role`` version of ``input_name``; its public view.
 
     Validated first (``.xlsx``, size, zip-bomb, macro); the object is written under the
-    tenant-scoped key BEFORE the row, inside a per-input advisory lock, so a row never
-    points at a missing object and two concurrent saves cannot mint the same version."""
+    tenant-scoped key BEFORE the row, inside a per-input-and-role advisory lock, so a row
+    never points at a missing object and two concurrent saves cannot mint the same version.
+    A ``sample`` lives under ``…/{input}/sample/v{n}/`` (never a ``stored`` key)."""
+    role = check_role(role)
     name = safe_filename(filename)
     fingerprint = header_fingerprint(content, f"tệp mẫu '{name}'")
     digest = fingerprint_digest(fingerprint)
     sha = hashlib.sha256(content).hexdigest()
     with store._conn() as conn:
         store._exec(conn, "SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
-                    (f"workflow_stored_templates|{tenant_id}|{workflow_id}|{input_name}",))
+                    (f"workflow_stored_templates|{tenant_id}|{workflow_id}|{input_name}|{role}",))
         top = store._fetchone(
             conn, "SELECT COALESCE(MAX(version), 0) AS top FROM workflow_stored_templates "
-                  "WHERE tenant_id = %s AND workflow_id = %s AND input_name = %s",
-            (tenant_id, workflow_id, input_name))
+                  "WHERE tenant_id = %s AND workflow_id = %s AND input_name = %s AND role = %s",
+            (tenant_id, workflow_id, input_name, role))
         version = int(dict(top)["top"]) + 1
-        key = tenant_key_prefix(tenant_id, KEY_SCOPE, workflow_id, input_name,
-                                f"v{version}") + object_name_of(name, OBJECT_NAME)
+        folder = (input_name, f"v{version}") if role == ROLE_STORED \
+            else (input_name, ROLE_SAMPLE, f"v{version}")
+        key = tenant_key_prefix(tenant_id, KEY_SCOPE, workflow_id, *folder) \
+            + object_name_of(name, OBJECT_NAME)
         _put_object(key, content)
         row = store._fetchone(
             conn, "INSERT INTO workflow_stored_templates (template_id, tenant_id, workflow_id, "
                   "input_name, version, object_key, filename, size_bytes, content_sha256, "
-                  "header_fingerprint, header_digest, uploaded_by) VALUES "
-                  f"(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {_COLUMNS}",
+                  "header_fingerprint, header_digest, uploaded_by, role) VALUES "
+                  f"(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {_COLUMNS}",
             (f"wst_{uuid4().hex[:16]}", tenant_id, workflow_id, input_name, version, key, name,
-             len(content), sha, store._json(fingerprint), digest, actor))
+             len(content), sha, store._json(fingerprint), digest, actor, role))
     saved = _full(row)
     store.audit(event_type=AUDIT_SAVED, actor=actor, tenant_id=tenant_id,
-                payload={"workflow_id": workflow_id, "input_name": input_name,
+                payload={"workflow_id": workflow_id, "input_name": input_name, "role": role,
                          "version": version, "template_id": saved["template_id"],
                          "size_bytes": len(content), "content_sha256": sha,
                          "header_digest": digest, "header_sheets": sorted(fingerprint)})
@@ -339,13 +333,14 @@ def save_version(store, *, tenant_id: str, workflow_id: str, input_name: str, fi
 
 
 def get_version(store, *, tenant_id: str, workflow_id: str, input_name: str,
-                version: int) -> dict | None:
-    """One ``active`` version of the input inside ``tenant_id``, or ``None``."""
+                version: int, role: str = ROLE_STORED) -> dict | None:
+    """One ``active`` ``role`` version of the input inside ``tenant_id``, or ``None``."""
     with store._conn() as conn:
         row = store._fetchone(
             conn, f"SELECT {_COLUMNS} FROM workflow_stored_templates WHERE tenant_id = %s "
-                  "AND workflow_id = %s AND input_name = %s AND version = %s "
-                  "AND status = 'active'", (tenant_id, workflow_id, input_name, int(version)))
+                  "AND workflow_id = %s AND input_name = %s AND role = %s AND version = %s "
+                  "AND status = 'active'",
+            (tenant_id, workflow_id, input_name, check_role(role), int(version)))
     return _full(row)
 
 
@@ -364,6 +359,7 @@ def download_link(store, row: dict, *, actor: str, disposition: str) -> dict:
         raise StoredTemplateStorageError("không tạo được link tải tệp mẫu") from exc
     store.audit(event_type=AUDIT_DOWNLOADED, actor=actor, tenant_id=row["tenant_id"],
                 payload={"workflow_id": row["workflow_id"], "input_name": row["input_name"],
+                         "role": row.get("role") or ROLE_STORED,
                          "version": int(row["version"]), "template_id": row["template_id"]})
     return {"url": url, "filename": row["filename"]}
 
@@ -400,13 +396,14 @@ def run_definition(store, *, run_id: Any, tenant_id: Any) -> dict | None:
 
 
 def for_run(store, *, run_id: Any, tenant_id: Any, input_name: str) -> dict | None:
-    """The newest stored version of ``input_name`` for the workflow of ``run_id`` (raw lookup
-    by name — whether the run may USE it is :func:`choose_for_run`'s rule)."""
+    """The newest ``stored`` version of ``input_name`` for the workflow of ``run_id`` (raw
+    lookup by name — whether the run may USE it is :func:`choose_for_run`'s rule). Always
+    role ``stored``: a sample file is never data of a run (spec run-input-sample-file R-3)."""
     workflow_id = _run_workflow_id(store, run_id, tenant_id)
     if workflow_id is None:
         return None
     return latest(store, tenant_id=str(tenant_id), workflow_id=workflow_id,
-                  input_name=input_name)
+                  input_name=input_name, role=ROLE_STORED)
 
 
 def choose_for_run(store, *, run_id: Any, tenant_id: Any, input_name: str,
@@ -471,6 +468,8 @@ def read_stored(store, row: dict) -> bytes:
     """The stored bytes, read inside the row's tenant and checked against its sha256."""
     from services.runtime.specs.artifact_data import resolve_artifact_bytes
 
+    if (row.get("role") or ROLE_STORED) != ROLE_STORED:  # a sample is never run data (R-3)
+        raise StoredTemplateError(f"tệp mẫu '{row['input_name']}' không phải dữ liệu chạy")
     key = require_tenant_scoped_key(row["object_key"], row["tenant_id"], KEY_SCOPE)
     body, _content_type = resolve_artifact_bytes(store, key, max_bytes=TEMPLATE_MAX_BYTES)
     if hashlib.sha256(body).hexdigest() != row["content_sha256"]:
@@ -484,8 +483,8 @@ def record_use(store, *, run_id: Any, tenant_id: Any, row: dict, source: str) ->
     """Audit which stored version a run used (``source``: ``stored`` | ``run_upload``)."""
     store.audit(event_type=AUDIT_USED, run_id=str(run_id), tenant_id=str(tenant_id),
                 payload={"workflow_id": row["workflow_id"], "input_name": row["input_name"],
-                         "version": int(row["version"]), "template_id": row["template_id"],
-                         "source": source})
+                         "role": ROLE_STORED, "version": int(row["version"]),
+                         "template_id": row["template_id"], "source": source})
 
 
 __all__ = [

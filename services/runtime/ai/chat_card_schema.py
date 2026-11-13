@@ -216,6 +216,10 @@ _FIELD = _obj({
     "values": {"type": "array", "items": _STR},
     # Note per ``values`` member, same order; ``null`` = none (run-form-options-datepicker R-2).
     "value_hints": {"type": "array", "items": _STR_OR_NULL},
+    # A ``file`` field's saved sample file (run-input-sample-file R-5 / AD-4); absent = none.
+    "sample": _obj({"workflow_id": _STR, "input_name": _STR,
+                    "version": {"type": "integer", "minimum": 1}, "filename": _STR},
+                   ("workflow_id", "input_name", "version", "filename")),
 }, ("name", "type", "label", "required", "value"))
 _ROW = _obj({"label": _STR, "value": _STR}, ("label", "value"))
 _NON_NEG = {"type": "integer", "minimum": 0}

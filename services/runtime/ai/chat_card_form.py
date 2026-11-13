@@ -25,6 +25,7 @@ import logging
 from datetime import date
 from typing import Any, Iterable, Mapping
 
+from .chat_card_samples import SAMPLE_REF_KEY
 from .chat_card_schema import CARD_FORM, validate_card
 from .chat_card_values import _coerce, _default_of, _field_type, derive_date
 
@@ -77,6 +78,9 @@ def _build_field(
     }
     if note:
         field["note"] = str(note)
+    sample = spec.get(SAMPLE_REF_KEY)  # put there by chat_card_samples.with_samples
+    if field_type == "file" and isinstance(sample, Mapping):
+        field["sample"] = dict(sample)
     for key in ("min", "max", "max_length"):
         if spec.get(key) is not None:
             try:
@@ -182,6 +186,9 @@ def form_from_definition(
     SAME helper the Portal run form uses (``spec_inputs.normalize_upload_input_types``,
     spec cowork-run-form-file-upload R-3); the skill_spec's runtime ``type`` is left
     untouched — only the form contract is mapped.
+
+    A ``file`` input carrying ``sample_ref`` (``chat_card_samples.with_samples``, the
+    caller's I/O step) becomes the field's ``sample`` (spec run-input-sample-file R-5).
     """
     inputs = (definition or {}).get("inputs")
     if isinstance(inputs, list) and isinstance(definition, Mapping):

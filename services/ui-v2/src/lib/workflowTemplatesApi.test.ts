@@ -3,7 +3,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { call } from "@/lib/http";
-import { storedTemplateSource, workflowTemplatesApi, type StoredTemplateVersion } from "@/lib/workflowTemplatesApi";
+import {
+  isSampleInput, sampleTemplatesQueryKey, storedTemplateSource, storedTemplatesQueryKey, workflowTemplatesApi,
+  type StoredTemplateVersion,
+} from "@/lib/workflowTemplatesApi";
 
 vi.mock("@/lib/http", async (orig) => ({ ...(await orig<typeof import("@/lib/http")>()), call: vi.fn() }));
 
@@ -38,5 +41,47 @@ describe("storedTemplateSource", () => {
     await source.getUrl();
     await source.getUrl();
     expect(call).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("file mẫu — role=sample (spec run-input-sample-file AD-3)", () => {
+  it("list / upload / downloadUrl gửi ?role=sample chỉ khi là file mẫu", async () => {
+    vi.mocked(call).mockResolvedValue({ url: "https://files.test/s" });
+    await workflowTemplatesApi.list("wf_1", "sample");
+    expect(call).toHaveBeenLastCalledWith("/workflows/wf_1/stored-templates?role=sample");
+    await workflowTemplatesApi.list("wf_1");
+    expect(call).toHaveBeenLastCalledWith("/workflows/wf_1/stored-templates");
+    const file = new File(["x"], "mau.xlsx");
+    await workflowTemplatesApi.upload("wf_1", "contract_list", file, "sample");
+    expect(vi.mocked(call).mock.lastCall?.[0]).toBe("/workflows/wf_1/stored-templates/contract_list?role=sample");
+    await workflowTemplatesApi.downloadUrl("wf_1", "contract_list", 1, "sample");
+    expect(call).toHaveBeenLastCalledWith(
+      "/workflows/wf_1/stored-templates/contract_list/versions/1/download-url?role=sample");
+    await workflowTemplatesApi.downloadUrl("wf_1", "contract_list", 1, "stored");
+    expect(call).toHaveBeenLastCalledWith("/workflows/wf_1/stored-templates/contract_list/versions/1/download-url");
+  });
+
+  it("nguồn của file mẫu xin link ở route sample (theo tham số hoặc role của phiên bản); docx đúng loại", async () => {
+    vi.mocked(call).mockResolvedValue({ url: "https://files.test/s" });
+    const sample = { ...VERSION, workflow_id: "wf_1", input_name: "hd", role: "sample" as const, filename: "mau.docx" };
+    const source = storedTemplateSource("wf_1", sample);
+    expect(source.contentType).toContain("wordprocessingml");
+    expect(source.key).not.toBe(storedTemplateSource("wf_1", { ...sample, role: "stored" }).key);
+    await source.getUrl();
+    expect(call).toHaveBeenLastCalledWith("/workflows/wf_1/stored-templates/hd/versions/2/download-url?role=sample");
+    await storedTemplateSource("wf_1", { ...sample, role: undefined }, "sample").getUrl();
+    expect(call).toHaveBeenLastCalledWith("/workflows/wf_1/stored-templates/hd/versions/2/download-url?role=sample");
+  });
+
+  it("isSampleInput: ô tệp đơn, sample=true, không stored", () => {
+    expect(isSampleInput({ name: "a", type: "file", sample: true })).toBe(true);
+    expect(isSampleInput({ name: "a", type: "file", sample: true, stored: true })).toBe(false);
+    expect(isSampleInput({ name: "a", type: "file[]", sample: true })).toBe(false);
+    expect(isSampleInput({ name: "a", type: "string", sample: true })).toBe(false);
+    expect(isSampleInput({ name: "a", type: "file" })).toBe(false);
+  });
+
+  it("khoá cache tách khỏi mẫu cố định", () => {
+    expect(sampleTemplatesQueryKey("wf_1")).not.toEqual(storedTemplatesQueryKey("wf_1"));
   });
 });

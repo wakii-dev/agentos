@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from services.tests._de_support import OWNER
 from services.tests.test_template_store import (  # noqa: F401 — ``objects`` is a fixture
-    INPUT, WF, objects, seed_workflow, workbook,
+    INPUT, SAMPLE_DEFINITION, SAMPLE_INPUT, WF, objects, seed_workflow, workbook,
 )
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -35,9 +35,10 @@ def api(pg_store, objects):  # noqa: F811
 
 
 def _post(api, content: bytes, *, name: str = "mau.xlsx", user: str = OWNER,
-          input_name: str = INPUT):
+          input_name: str = INPUT, role: str | None = None):
     client, headers, _ = api
-    return client.post(f"/workflows/{WF}/stored-templates/{input_name}",
+    query = f"?role={role}" if role else ""
+    return client.post(f"/workflows/{WF}/stored-templates/{input_name}{query}",
                        files={"file": (name, content, XLSX)}, headers=headers(user))
 
 
@@ -45,7 +46,7 @@ def test_save_then_list_shows_the_newest_version_and_history(api):
     client, headers, store = api
     seed_workflow(store)
     listed = client.get(f"/workflows/{WF}/stored-templates", headers=headers()).json()
-    assert listed == {"workflow_id": WF, "inputs": [
+    assert listed == {"workflow_id": WF, "role": "stored", "inputs": [
         {"input_name": INPUT, "label": "File mẫu", "required": True, "latest": None,
          "versions": []}]}
     assert _post(api, workbook()).json()["version"] == 1
@@ -179,3 +180,117 @@ def test_download_url_without_storage_is_503(api, presign, monkeypatch):
     monkeypatch.delenv("AGENTOS_S3_BUCKET")
     response = client.get(_url(1), headers=headers())
     assert response.status_code == 503 and "Chưa tạo được link tải" in response.json()["detail"]
+
+
+# ── ?role=sample (spec run-input-sample-file R-2 / AD-3) ─────────────────────────────────
+
+
+def test_sample_save_list_download_is_its_own_series_and_audited(api, presign):
+    from services.tests.test_template_store import audits
+
+    client, headers, store = api
+    seed_workflow(store, definition=SAMPLE_DEFINITION)
+    saved = _post(api, workbook("MẪU"), name="mau-danh-sach.xlsx", input_name=SAMPLE_INPUT,
+                  role="sample")
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["version"], saved.json()["role"]) == (1, "sample")
+    listed = client.get(f"/workflows/{WF}/stored-templates?role=sample", headers=headers())
+    assert listed.json()["role"] == "sample"
+    (entry,) = listed.json()["inputs"]
+    assert (entry["input_name"], entry["label"], entry["latest"]["version"]) == (
+        SAMPLE_INPUT, "Danh sách ký", 1)
+    stored = client.get(f"/workflows/{WF}/stored-templates", headers=headers()).json()
+    assert [(e["input_name"], e["latest"]) for e in stored["inputs"]] == [(INPUT, None)]
+    url = f"{_url(1, input_name=SAMPLE_INPUT)}?role=sample"
+    body = client.get(url, headers=headers()).json()
+    assert body["filename"] == "mau-danh-sach.xlsx"
+    assert presign[0]["Key"].endswith(f"/{SAMPLE_INPUT}/sample/v1/template.xlsx")
+    assert client.get(_url(1, input_name=SAMPLE_INPUT), headers=headers()).status_code == 404
+    (event,) = [a for a in audits(store, "workflow_template.saved")]
+    assert (event["input_name"], event["role"], event["version"]) == (SAMPLE_INPUT, "sample", 1)
+    (download,) = audits(store, "workflow_template.downloaded")
+    assert download["role"] == "sample"
+
+
+def test_sample_access_and_declaration(api):
+    client, headers, store = api
+    seed_workflow(store, definition=SAMPLE_DEFINITION)
+    assert _post(api, workbook(), input_name=SAMPLE_INPUT, role="sample",
+                 user=NON_OWNER).status_code == 403
+    assert _post(api, workbook(), input_name=SAMPLE_INPUT, role="sample",
+                 user=OTHER_TENANT_USER).status_code == 404
+    for input_name, role in ((INPUT, "sample"), ("phu_luc", "sample"),
+                             (SAMPLE_INPUT, None), ("khong_co", "sample")):
+        assert _post(api, workbook(), input_name=input_name, role=role).status_code == 404
+    bad = _post(api, b"x", name="mau.csv", input_name=SAMPLE_INPUT, role="sample")
+    assert bad.status_code == 422 and "Chưa lưu" in bad.json()["detail"]
+    assert client.get(f"/workflows/{WF}/stored-templates?role=bogus",
+                      headers=headers()).status_code == 422
+
+
+# ── ?role= on the route layer, no PostgreSQL (seams replaced, like test_template_store_accept)
+
+
+@pytest.fixture
+def offline():
+    from fastapi import FastAPI
+
+    from services.api import routes_workflow_templates as routes
+    from services.api.auth import Principal
+
+    app = FastAPI()
+    app.include_router(routes.router)
+    principal = Principal(username="hr", email="", name="", roles=[], groups=[])
+    for route in routes.router.routes:
+        for dep in route.dependant.dependencies:
+            app.dependency_overrides[dep.call] = lambda: principal
+    row = {"tenant_id": "long_chau", "definition": SAMPLE_DEFINITION}
+    calls: list[tuple[str, dict]] = []
+
+    def recorder(name, answer):
+        return lambda store, **kw: calls.append((name, kw)) or answer
+
+    with patch.object(routes, "_store", lambda: object()), \
+            patch.object(routes, "_workflow", lambda *a, **k: row), \
+            patch.object(routes.template_store, "save_version",
+                         recorder("save", {"version": 1, "role": "sample"})), \
+            patch.object(routes.template_store, "summaries", recorder("summaries", [])), \
+            patch.object(routes.template_store, "get_version", recorder("get", None)):
+        yield TestClient(app), calls
+
+
+def test_offline_role_reaches_the_store_and_defaults_to_stored(offline):
+    http, calls = offline
+    assert http.get(f"/workflows/{WF}/stored-templates?role=sample").json() == {
+        "workflow_id": WF, "role": "sample", "inputs": []}
+    assert http.get(f"/workflows/{WF}/stored-templates").json()["role"] == "stored"
+    response = http.post(f"/workflows/{WF}/stored-templates/{SAMPLE_INPUT}?role=sample",
+                         files={"file": ("mau.xlsx", b"x", XLSX)})
+    assert response.status_code == 200, response.text
+    assert http.get(f"{_url(1, input_name=SAMPLE_INPUT)}?role=sample").status_code == 404
+    assert [(name, kw["role"]) for name, kw in calls] == [
+        ("summaries", "sample"), ("summaries", "stored"), ("save", "sample"), ("get", "sample")]
+
+
+def test_offline_input_not_declared_for_the_role_is_404_naming_it(offline):
+    http, calls = offline
+    response = http.post(f"/workflows/{WF}/stored-templates/{INPUT}?role=sample",
+                         files={"file": ("mau.xlsx", b"x", XLSX)})
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        f"Quy trình {WF} không có ô dữ liệu '{INPUT}' có file mẫu")
+    stored = http.post(f"/workflows/{WF}/stored-templates/{SAMPLE_INPUT}",
+                       files={"file": ("mau.xlsx", b"x", XLSX)})
+    assert stored.status_code == 404 and "dùng mẫu cố định" in stored.json()["detail"]
+    assert http.get(f"{_url(1)}?role=sample").status_code == 404
+    assert calls == []
+
+
+@pytest.mark.parametrize("role", ["bogus", "STORED", ""])
+def test_offline_unknown_role_is_422_on_every_route(offline, role):
+    http, calls = offline
+    assert http.get(f"/workflows/{WF}/stored-templates?role={role}").status_code == 422
+    assert http.post(f"/workflows/{WF}/stored-templates/{SAMPLE_INPUT}?role={role}",
+                     files={"file": ("mau.xlsx", b"x", XLSX)}).status_code == 422
+    assert http.get(f"{_url(1, input_name=SAMPLE_INPUT)}?role={role}").status_code == 422
+    assert calls == []

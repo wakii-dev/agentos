@@ -27,6 +27,11 @@ DEFINITION = {"name": "Mẫu cố định", "steps": [], "inputs": [
     {"name": "phu_luc", "type": "file", "required": False},
 ]}
 MARKER_TEMPLATE = {"input": INPUT, "mode": "marker", "sheet": SHEET}
+#: spec run-input-sample-file: a per-run file input that offers a sample file to download.
+SAMPLE_INPUT = "danh_sach"
+SAMPLE_DEFINITION = {**DEFINITION, "inputs": [*DEFINITION["inputs"], {
+    "name": SAMPLE_INPUT, "label": "Danh sách ký", "type": "file", "required": True,
+    "sample": True}]}
 
 
 def workbook(title: str = "DANH SÁCH BÁO GIẢM", *, marker_row: int = 3,
@@ -52,6 +57,30 @@ def test_only_single_file_inputs_marked_stored_are_stored_inputs():
     assert ts.stored_inputs({"inputs": [{"name": "x", "type": "file[]", "stored": True}]}) == []
     assert ts.stored_inputs({"inputs": [{"name": "x", "type": "file", "stored": "yes"}]}) == []
     assert ts.stored_inputs(None) == []
+
+
+def test_sample_inputs_are_single_file_inputs_marked_sample_and_not_stored():
+    """spec run-input-sample-file R-1: each role has its own declared inputs."""
+    from services.runtime.report_delivery import template_sample as tsm
+
+    assert [d["name"] for d in tsm.sample_inputs(SAMPLE_DEFINITION)] == [SAMPLE_INPUT]
+    for bad in ({"type": "file[]", "sample": True}, {"type": "text", "sample": True},
+                {"type": "file", "sample": "yes"}, {"type": "file", "sample": True,
+                                                    "stored": True}):
+        assert tsm.sample_inputs({"inputs": [{"name": "x", **bad}]}) == []
+    assert tsm.inputs_for_role(SAMPLE_DEFINITION, "stored") == ts.stored_inputs(SAMPLE_DEFINITION)
+    assert tsm.declared_for_role(SAMPLE_DEFINITION, SAMPLE_INPUT, "sample")["name"] == SAMPLE_INPUT
+    assert tsm.declared_for_role(SAMPLE_DEFINITION, SAMPLE_INPUT, "stored") is None
+    assert tsm.declared_for_role(SAMPLE_DEFINITION, INPUT, "sample") is None
+    with pytest.raises(ValueError, match="role"):
+        tsm.inputs_for_role(SAMPLE_DEFINITION, "other")
+
+
+def test_a_sample_row_is_never_read_as_run_data():
+    """R-3 (defence in depth): ``read_stored`` refuses a ``sample`` row before any read."""
+    with pytest.raises(ts.StoredTemplateError, match="không phải dữ liệu chạy"):
+        ts.read_stored(None, {"role": "sample", "input_name": SAMPLE_INPUT, "object_key": "k",
+                              "tenant_id": TENANT, "content_sha256": "x", "version": 1})
 
 
 @pytest.mark.parametrize("name", ["", "..", ".an.xlsx", "mau.xls", "mau.xlsm", "mau.csv",
@@ -200,7 +229,8 @@ def objects(monkeypatch) -> dict[str, bytes]:
     return bucket
 
 
-def seed_workflow(pg_store, wf_id: str = WF, owner: str = OWNER, tenant: str = TENANT) -> None:
+def seed_workflow(pg_store, wf_id: str = WF, owner: str = OWNER, tenant: str = TENANT,
+                  definition: dict = DEFINITION) -> None:
     now = pg_store._now()
     with pg_store._conn() as c:
         pg_store._exec(
@@ -208,7 +238,7 @@ def seed_workflow(pg_store, wf_id: str = WF, owner: str = OWNER, tenant: str = T
                "created_by, definition_json, created_at, updated_at) "
                "VALUES (?,?,?,?,?,?,?,?,?,?)",
             (wf_id, "Mẫu cố định", "hr", "draft", tenant, owner, owner,
-             pg_store._json(DEFINITION), now, now))
+             pg_store._json(definition), now, now))
 
 
 def seed_run(pg_store, run_id: str = "run_tpl_1", wf_id: str = WF) -> str:
@@ -241,6 +271,78 @@ def test_migration_is_idempotent(pg_store):
     with pg_store._conn() as conn:
         apply_postgres(conn)
         apply_postgres(conn)
+        with conn.cursor() as cur:  # spec run-input-sample-file AD-1: role column + indexes
+            cur.execute("SELECT column_default, is_nullable FROM information_schema.columns "
+                        "WHERE table_name = 'workflow_stored_templates' AND column_name = 'role'")
+            default, nullable = tuple(dict(cur.fetchone()).values())
+            cur.execute("SELECT indexname FROM pg_indexes "
+                        "WHERE tablename = 'workflow_stored_templates'")
+            indexes = {dict(r)["indexname"] for r in cur.fetchall()}
+    assert "'stored'" in str(default) and nullable == "NO"
+    assert {"uq_workflow_stored_templates_role_version",
+            "idx_workflow_stored_templates_role_latest"} <= indexes
+    assert not {"uq_workflow_stored_templates_version",
+                "idx_workflow_stored_templates_latest"} & indexes
+
+
+def save_sample(pg_store, input_name: str = SAMPLE_INPUT, name: str = "mau-danh-sach.xlsx",
+                content: bytes | None = None) -> dict:
+    return ts.save_version(pg_store, tenant_id=TENANT, workflow_id=WF, input_name=input_name,
+                           filename=name, content=content or workbook("MẪU"), actor=OWNER,
+                           role="sample")
+
+
+def test_pg_role_check_constraint_refuses_an_unknown_role(pg_store, objects):
+    seed_workflow(pg_store, definition=SAMPLE_DEFINITION)
+    save_sample(pg_store)
+    with pytest.raises(Exception, match="chk_workflow_stored_templates_role"):
+        with pg_store._conn() as c:
+            pg_store._exec(c, "UPDATE workflow_stored_templates SET role = 'other'")
+
+
+def test_pg_samples_are_their_own_version_series_and_key_folder(pg_store, objects):
+    seed_workflow(pg_store, definition=SAMPLE_DEFINITION)
+    save(pg_store, workbook())  # stored v1 of INPUT
+    first, second = save_sample(pg_store), save_sample(pg_store, name="mau-2.xlsx")
+    same_name = save_sample(pg_store, input_name=INPUT)  # a sample under the stored name
+    assert [(v["version"], v["role"]) for v in (first, second, same_name)] == [
+        (1, "sample"), (2, "sample"), (1, "sample")]
+    row = ts.latest(pg_store, tenant_id=TENANT, workflow_id=WF, input_name=SAMPLE_INPUT,
+                    role="sample")
+    assert row["object_key"] == (
+        f"tenants/{TENANT}/workflow-templates/{WF}/{SAMPLE_INPUT}/sample/v2/template.xlsx")
+    stored = ts.latest(pg_store, tenant_id=TENANT, workflow_id=WF, input_name=INPUT)
+    assert (stored["version"], stored["role"]) == (1, "stored")
+    assert stored["object_key"].endswith(f"/{INPUT}/v1/template.xlsx")
+    assert ts.get_version(pg_store, tenant_id=TENANT, workflow_id=WF, input_name=SAMPLE_INPUT,
+                          version=2) is None  # role defaults to stored
+    listed = ts.summaries(pg_store, tenant_id=TENANT, workflow_id=WF,
+                          definition=SAMPLE_DEFINITION, role="sample")
+    assert [(e["input_name"], e["latest"]["version"]) for e in listed] == [(SAMPLE_INPUT, 2)]
+    assert [(a["input_name"], a["role"], a["version"]) for a in audits(
+        pg_store, ts.AUDIT_SAVED)] == [(INPUT, "stored", 1), (SAMPLE_INPUT, "sample", 1),
+                                       (SAMPLE_INPUT, "sample", 2), (INPUT, "sample", 1)]
+
+
+@pytest.mark.parametrize("flip", [False, True], ids=["declared-sample", "later-declared-stored"])
+def test_pg_a_saved_sample_never_becomes_run_data(pg_store, objects, flip):
+    """R-3: with a sample saved, a run that sends no file for the input still misses it —
+    also when a later definition turns the input into a stored one (AD-1 (b))."""
+    definition = SAMPLE_DEFINITION if not flip else {**SAMPLE_DEFINITION, "inputs": [
+        {**d, "stored": True, "sample": False} if d["name"] == SAMPLE_INPUT else d
+        for d in SAMPLE_DEFINITION["inputs"]]}
+    seed_workflow(pg_store, definition=definition)
+    save_sample(pg_store)
+    run_id = seed_run(pg_store)
+    assert ts.latest(pg_store, tenant_id=TENANT, workflow_id=WF, input_name=SAMPLE_INPUT) is None
+    assert ts.for_run(pg_store, run_id=run_id, tenant_id=TENANT, input_name=SAMPLE_INPUT) is None
+    assert ts.choose_for_run(pg_store, run_id=run_id, tenant_id=TENANT, input_name=SAMPLE_INPUT,
+                             client_supplied=False, definition=definition) == (None, None)
+    load = template_loader_from_context({"store": pg_store, "run_id": run_id,
+                                         "tenant_id": TENANT, "run_inputs": {}})
+    with pytest.raises(ValueError, match=SAMPLE_INPUT):
+        load({"input": SAMPLE_INPUT, "mode": "marker", "sheet": SHEET})
+    assert audits(pg_store, ts.AUDIT_USED) == []
 
 
 def test_replacing_creates_a_new_version_and_keeps_the_old_one(pg_store, objects):
@@ -277,8 +379,8 @@ def test_run_without_a_file_uses_the_newest_stored_version_and_audits_it(pg_stor
     body = load(MARKER_TEMPLATE)
     assert ts.header_fingerprint(body)[SHEET]["cells"]["A1"] == "BẢN 2"
     used = audits(pg_store, ts.AUDIT_USED)
-    assert used == [{"run_id": run_id, "workflow_id": WF, "input_name": INPUT, "version": 2,
-                     "template_id": used[0]["template_id"], "source": "stored"}]
+    assert used == [{"run_id": run_id, "workflow_id": WF, "input_name": INPUT, "role": "stored",
+                     "version": 2, "template_id": used[0]["template_id"], "source": "stored"}]
 
 
 def test_run_upload_with_the_same_header_is_used_for_that_run_only(pg_store, objects):

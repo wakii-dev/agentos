@@ -540,7 +540,7 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li><b>Lịch chạy</b>: chọn chạy thủ công hoặc để hệ thống tự chạy theo lịch, rồi bấm <b>Lưu lịch chạy</b> (thành công báo <i>Đã cập nhật lịch chạy.</i>).</li>
   <li><b>Kết nối hệ thống của từng bước</b>: gắn kết kết nối cho các bước gọi hệ thống bên ngoài (đăng ký kết nối ở <b>Kết nối của tôi</b>).</li>
   <li><b>Danh sách chạy lặp</b> và <b>Người nhận tin FPT Chat</b>: chỉ hiện với người có quyền sửa quy trình.</li>
-  <li><b>Dữ liệu cần cung cấp khi chạy</b>: danh sách ô nhập; ô tệp dùng mẫu cố định có thêm phần lưu mẫu (xem bên dưới).</li>
+  <li><b>Dữ liệu cần cung cấp khi chạy</b>: danh sách ô nhập; ô tệp dùng mẫu cố định có thêm phần lưu mẫu, ô tệp có file mẫu có thêm phần lưu file mẫu (xem bên dưới).</li>
   <li><b>Cách quy trình hoạt động</b>: các bước của quy trình.</li>
 </ul>
 
@@ -567,6 +567,14 @@ Vùng và Mã vùng tra theo <b>mã phường</b> (<i>wardCode</i>) của nhân 
 <br><b>HR-12d - Tăng BHXH do nghỉ thai sản đi làm lại</b> (chỉ có ở Long Châu, cùng nhân viên số An Xử Lý BHXH) lấy danh sách nhân viên <b>hết nghỉ thai sản</b> trong kỳ trên Inside và điền cùng mẫu D02-LT <b>chiều tăng</b> như 12c (lưu mẫu tăng đã đánh dấu và file quy đổi riêng cho quy trình 12d). Chỉ khác 12c ba điểm: (1) kỳ chọn theo <b>ngày hết thai sản</b>, nên Từ ngày / Đến ngày được gửi nguyên cho Inside; (2) cột X và AD là <b>ngày hết thai sản cộng 1 ngày</b> (ngày đi làm lại), Y là tháng của ngày đó, nên người hết thai sản đúng ngày cuối kỳ có ngày hiệu lực ở ngày đầu kỳ sau; (3) nhân viên <b>chưa có số sổ BHXH</b> vẫn có dòng trong file, cột C và AG để trống và cột BN ghi “Thiếu số sổ BHXH”. Ngày hết thai sản không đọc được thì X, AD để trống và có lý do ở BN. Cột AB: <b>TL</b> khi nhân viên đóng BHXH 2 nơi, còn lại <b>ON</b> (khác 12c, 12c dùng TM) (chưa có cờ thì tạm để ON và ghi lý do; ON là 32 / 1 ở AE / AF). Không đối chiếu với lần báo giảm thai sản (12b) trước đó.
 <br><b>HR-12e - Điều chỉnh lương BHXH</b> (chỉ có ở Long Châu, cùng nhân viên số An Xử Lý BHXH) lấy từ Inside danh sách nhân viên có <b>lương chức danh tháng N khác tháng N-1</b> và điền mẫu D02-LT <b>điều chỉnh lương</b> (sheet <i>Điều chỉnh lương - BHXH</i>; lưu mẫu điều chỉnh lương đã đánh dấu và file quy đổi riêng cho quy trình 12e). Chạy tay; form có hai ô file đã lưu (mẫu điều chỉnh lương, file quy đổi) nằm ngang hàng ở trên và ô <b>Ngày chạy</b> ở cuối, <b>điền sẵn ngày hôm nay</b> (thường chạy ngày 16 hằng tháng, có nút lịch để đổi): <b>tháng N là tháng liền trước tháng của ngày chạy</b> — chạy 16/11/2026 thì cột Y và AE là 01/10/2026, cột Z là 10/2026; chạy tháng 1 thì tháng N là tháng 12 năm trước. Cột AC luôn là DC, M là lương tháng N, N là lương tháng N-1, AF và AG theo tỷ lệ đóng (32% ⇒ đối tượng 1; 0,5% ⇒ 6). <b>Mọi dòng Inside trả về đều có trong file</b>; dòng thiếu số sổ BHXH, ngày sinh, CCCD, lương tháng N, tỷ lệ đóng ngoài danh mục hay mã phường không có trong bảng vùng vẫn giữ, lý do ghi ở cột <b>BO</b> (Ghi chú lỗi), nhiều lý do nối bằng dấu “; ”. HR duyệt file rồi tự nộp trên phần mềm BHXH.
 <br>Ô <b>Từ ngày</b> / <b>Đến ngày</b> của 12a, 12b, 12c và 12d có <b>nút lịch</b> để chọn ngày (hiện dạng dd/MM/yyyy); gõ tay cũng được.</div>
+
+<h3 id="workflow-sample-file">File mẫu: "Tải file mẫu" cho ô tệp tải lên mỗi ca làm</h3>
+<p>Có ô tệp mà người chạy phải tải tệp của mình lên <b>mỗi ca làm</b> (ví dụ <i>Danh sách ký</i> của HR-07a). Nếu ô đó được khai là <b>có file mẫu</b>, chủ quy trình lưu sẵn một tệp mẫu đúng khuôn để người chạy tải về, điền rồi tải lên.</p>
+<ol class="steps">
+  <li><b>Lưu file mẫu (chủ quy trình).</b> Trang cấu hình quy trình (<code>/workflows/:id/detail</code>), mục <b>Dữ liệu cần cung cấp khi chạy</b>: dưới ô tệp có khối <i>File mẫu cho người chạy tải về</i> với ô <b>Tải file mẫu lên</b> (chỉ chủ quy trình hoặc quản trị viên lưu được; tệp được kiểm như mẫu cố định). Thay tệp ở ô <b>Thay file mẫu (tạo phiên bản mới, bản cũ vẫn giữ)</b>.</li>
+  <li><b>Tải về khi chạy.</b> Trên form chạy (và trong thẻ form ở chat Tím / Cowork), ô tệp hiện nút <b>Tải file mẫu</b> kèm tên tệp; bấm để tải bản mới nhất. Ai xem được quy trình (<code>workflow.read</code>) đều tải được. Chưa lưu file mẫu thì không có nút. Ghi chú của ô (ví dụ các mã cần điền) hiện ngay dưới tên ô.</li>
+</ol>
+<p><b>File mẫu không phải dữ liệu của ca làm.</b> Ô vẫn bắt buộc chọn tệp như thường; ca làm không chọn tệp vẫn báo thiếu tệp, kể cả khi đã có file mẫu.</p>
 
 <h3 id="templates-marketplace">Mẫu quy trình (<code>/templates</code>)</h3>
 <p>Menu <b>Mẫu quy trình</b> là nơi chọn mẫu đã phát hành để cài cho pháp nhân của bạn, rồi chạy ở menu <b>Chạy quy trình</b>. Đây không phải danh sách quy trình của bạn.</p>

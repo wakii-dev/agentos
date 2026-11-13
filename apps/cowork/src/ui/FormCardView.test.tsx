@@ -3,13 +3,14 @@
  * T-6): option hints beside each choice (R-2) and the design-system DatePicker for
  * `date` fields (R-4). Submission shape is unchanged — covered here end to end.
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FormCard } from "../cards";
 import { FormCardView } from "./FormCardView";
 
-vi.mock("../ipc", () => ({ runPickUpload: vi.fn() }));
+vi.mock("../ipc", () => ({ runPickUpload: vi.fn(), sampleDownload: vi.fn() }));
+import { sampleDownload } from "../ipc";
 
 afterEach(cleanup);
 
@@ -90,5 +91,48 @@ describe("FormCardView — date field (R-4)", () => {
     fireEvent.click(screen.getByTestId("form-submit"));
     expect(screen.getByTestId("form-errors").textContent).toMatch(/Thiếu từ ngày/);
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("FormCardView — saved sample file (run-input-sample-file R-5)", () => {
+  const SAMPLE = { workflow_id: "wf_hr07a", input_name: "contract_list", version: 2, filename: "mau-danh-sach.xlsx" };
+  const fileCard = (sample?: typeof SAMPLE): FormCard => ({
+    ...CARD, fields: [{
+      name: "contract_list", type: "file", label: "Danh sách ký", required: true,
+      ...(sample ? { sample } : {}),
+    }],
+  });
+
+  it("shows 'Tải file mẫu' named by the file, and the host opens it by ids only", async () => {
+    vi.mocked(sampleDownload).mockResolvedValue(undefined);
+    const onSubmit = vi.fn();
+    render(<FormCardView card={fileCard(SAMPLE)} disabled={false} onSubmit={onSubmit} />);
+    const button = screen.getByRole("button", { name: "Tải file mẫu mau-danh-sach.xlsx cho Danh sách ký" });
+    expect(button.textContent).toBe("Tải file mẫu");
+    fireEvent.click(button);
+    await waitFor(() => expect(sampleDownload).toHaveBeenCalledWith(SAMPLE));
+    // R-3: the sample never becomes the run's file — the field stays empty.
+    expect(screen.getByTestId("field-contract_list")).toHaveProperty("value", "");
+    fireEvent.click(screen.getByTestId("form-submit"));
+    expect(screen.getByTestId("form-errors").textContent).toMatch(/Thiếu danh sách ký/);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("no saved sample ⇒ no button", () => {
+    render(<FormCardView card={fileCard()} disabled={false} onSubmit={vi.fn()} />);
+    expect(screen.queryByTestId("field-contract_list-sample")).toBeNull();
+    expect(screen.getByTestId("field-contract_list-pick")).toBeTruthy();
+  });
+
+  it.each([
+    ["status_404:not_found", /File mẫu không còn nữa/],
+    ["status_403:forbidden", /chưa có quyền tải file mẫu/],
+    ["not_authenticated", /đăng nhập lại/],
+    ["sample_download:insecure_url", /Chưa tải được file mẫu/],
+  ])("a host error %s becomes a short Vietnamese message", async (code, text) => {
+    vi.mocked(sampleDownload).mockRejectedValue(code);
+    render(<FormCardView card={fileCard(SAMPLE)} disabled={false} onSubmit={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("field-contract_list-sample"));
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });
