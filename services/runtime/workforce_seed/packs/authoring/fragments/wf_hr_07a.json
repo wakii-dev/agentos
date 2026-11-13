@@ -1,21 +1,21 @@
 {
   "_comment": [
     "FRAGMENT of the factory pack hr-h5-labor-contract-review (authoring/hr-h5-labor-contract-review.json include_workflows): workflow wf_hr_07a 'HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX' (spec docs/specs/hr-07a-econtract-import-prep.html, B duyệt 2026-11-11; GitLab #1997, Jira AIN-1513). Long Châu only.",
-    "Nguồn: aegis lc-hr-profile.getEmployeeProfilesByCodes (AD-27: server aegis riêng cho hồ sơ định danh nhân viên, select allowlist 18 trường (v11 OQ-T23: thêm lại currentContract — mã loại HĐ hiện tại, đối chiếu với mã HR ghi khi tái ký), bỏ placeOfBirth mà không bước nào đọc; v10 AD-21…AD-23: API Inside thật get-employee-profile-by-code, các mã nối thành một chuỗi \"a,b,c\" bởi x-agentos-list-separator; aegis trả {items}, s05a nối ${s03_inside.items}; không mã nào có ⇒ Inside trả lỗi 404 EMPLOYEE_NOT_FOUND ⇒ lượt dừng ở s03 với đúng câu của Inside \"Không tìm thấy nhân viên.\" (AD-22); mã sai lẫn trong đợt ⇒ chỉ dòng đó E-INSIDE; currentContractEndDate và idCardIssueDate Inside gửi dạng MM/dd/yyyy HH:mm:ss (tháng trước ngày, có giờ — AD-31, đo trên CI 13/11: 58 hồ sơ thật, currentContractEndDate 52 dòng phần thứ hai > 12, 0 dòng phần đầu > 12; 29 idCardIssueDate khác null đều có giờ), s06a đọc đúng dạng đó; ngày khác dd/MM/yyyy; L0, chỉ đọc, token của người chạy), gọi MỘT lần cho cả đợt với các Mã NV khác rỗng (s02f_with_code). Không bước LLM, không bước duyệt (OQ-T12): HR kiểm file rồi tự import. Dòng lỗi không bao giờ bị bỏ im lặng: vào bảng Bị loại kèm lý do (s08e), cảnh báo vào bảng Cảnh báo (s08w2).",
+    "Nguồn: aegis lc-hr-profile.getEmployeeProfilesByCodes (AD-27: server aegis riêng cho hồ sơ định danh nhân viên, select allowlist 18 trường (v11 OQ-T23 thêm lại currentContract; v12 OQ-T26: giữ trong select, không bước nào đọc), bỏ placeOfBirth mà không bước nào đọc; v10 AD-21…AD-23: API Inside thật get-employee-profile-by-code, các mã nối thành một chuỗi \"a,b,c\" bởi x-agentos-list-separator; aegis trả {items}, s05a nối ${s03_inside.items}; không mã nào có ⇒ Inside trả lỗi 404 EMPLOYEE_NOT_FOUND ⇒ lượt dừng ở s03 với đúng câu của Inside \"Không tìm thấy nhân viên.\" (AD-22); mã sai lẫn trong đợt ⇒ chỉ dòng đó E-INSIDE; currentContractEndDate và idCardIssueDate Inside gửi dạng MM/dd/yyyy HH:mm:ss (tháng trước ngày, có giờ — AD-31, đo trên CI 13/11: 58 hồ sơ thật, currentContractEndDate 52 dòng phần thứ hai > 12, 0 dòng phần đầu > 12; 29 idCardIssueDate khác null đều có giờ), s06a đọc đúng dạng đó; ngày khác dd/MM/yyyy; L0, chỉ đọc, token của người chạy), gọi MỘT lần cho cả đợt với các Mã NV khác rỗng (s02f_with_code). Không bước LLM, không bước duyệt (OQ-T12): HR kiểm file rồi tự import. Dòng lỗi không bao giờ bị bỏ im lặng: vào bảng Bị loại kèm lý do (s08e), cảnh báo vào bảng Cảnh báo (s08w2).",
     "Tên cột của file HR, sheet Chức danh, sheet HĐ chép từ file fixture bằng code, không gõ lại. Danh sách field của s10_<mẫu> theo đúng thứ tự dòng đánh dấu của file mẫu (test so 3 phía). Marker 'giay_uy_uyen' của HD24T_PLBN giữ đúng lỗi chính tả của file BU.",
-    "v11.2 (AD-28, B duyệt 2026-11-12): sheet HĐ đọc đúng file BU V2 (7 cột, không khoá: một mã có thể nhiều dòng), gom theo Mã loại Hợp đồng hiện tại bằng table_group_summary (s04j trước đó bỏ khoảng trắng đầu / cuối của mã, như phép nối s05c / s05d cắt khoảng trắng khoá: '0018 ' và '0018' là MỘT nhóm, nếu không sẽ thành hai dòng tóm tắt cùng khớp và nhân dòng HR; s04k: ký hiệu hiện tại; s04m: mã / ký hiệu / tên HĐ mới của cột mũi tên — first và nunique bỏ ô trống, nên dòng không có mũi tên không tạo đích giả) rồi nối trái theo mã HR ghi (s05c, s05d: mỗi mã một dòng, không nhân dòng HR). Mã HR ghi (cột 'Mã loại HĐ', OQ-B21): Mã mẫu HDTV ⇒ mã HĐ thử việc sẽ ký, giữ nguyên; mẫu khác ⇒ mã HĐ HIỆN TẠI, quy đổi theo cột mũi tên thành ma_hd_ky (s06a). Mẫu dùng được, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu là bảng cố định theo ma_hd_ky (OQ-B20 = A). Một mã có hai giá trị khác nhau trong sheet (nunique > 1) ⇒ dòng E-FILE, không lấy bừa. Tái ký: mã HR ghi khác currentContract của Inside ⇒ E-FILE; Inside trống ⇒ cảnh báo (OQ-T23). Mã loại HĐ được nối bằng bản sao khoa_loai_hd (phép nối cắt khoảng trắng); ma_loai_hd, ma_mau giữ nguyên chữ HR gõ, nên ' 0005', 'HD12T ' hay 5 (số) bị loại và lý do nêu đúng giá trị (s07r_reason_values thay các chỗ §cột§ trong lý do bằng giá trị của dòng).",
+    "v12 (AD-32, B duyệt 2026-11-13; thay phần quy đổi của AD-28): BU 13/11 'cột C là hợp đồng sẽ ký luôn' ⇒ cột 'Mã loại HĐ mới' của file HR là mã HĐ sẽ ký (ma_hd_ky = mã HR ghi, mọi mẫu, không đọc mã HĐ hiện tại). Sheet HĐ = file BU 13/11, 5 cột, quy trình chỉ đọc A / B / D (C, E chỉ giúp HR chọn file trên eContract, thiếu không dừng; tiêu đề đã cắt khoảng trắng, OQ-T25), mỗi dòng một cặp (mã loại HĐ, mẫu chuẩn) dùng được; một mã có thể nhiều dòng. s04j bỏ khoảng trắng đầu / cuối của mã và mẫu (khoá gom = khoá nối: phép nối s05c / s05d cắt khoảng trắng khoá, '0018 ' và '0018' là MỘT nhóm, nếu không sẽ thành hai dòng tóm tắt cùng khớp và nhân dòng HR). s04k gom theo mã: ký hiệu HĐ (first) + nunique — một mã hai ký hiệu ⇒ E-FILE nêu mã, không lấy bừa. s04m gom theo cặp (mã, mẫu): mỗi cặp một dòng (so_dong_cap = số dòng của cặp); s05d nối trái theo (khoa_loai_hd, khoa_ma_mau) — cặp không có ⇒ E-TEMPLATE nêu mẫu và mã; HR / BU thêm hay bỏ cặp bằng cách lưu bản mới của file quy đổi, không đổi quy trình. Thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu, Loai_HD (HD24T, HD24T_PLBN) là bảng cố định theo ma_hd_ky (7 mã, OQ-B20, OQ-B22, OQ-B23); ô thiếu giá trị của một cặp hợp lệ ⇒ E-TEMPLATE, không điền đoán. Mã loại HĐ được nối bằng bản sao khoa_loai_hd, mẫu bằng khoa_ma_mau (phép nối cắt khoảng trắng); ma_loai_hd, ma_mau giữ nguyên chữ HR gõ, nên ' 0005', 'HD12T ' hay 5 (số) bị loại và lý do nêu đúng giá trị (s07r_reason_values thay các chỗ §cột§ trong lý do bằng giá trị của dòng).",
     "Ngày quyết định / Ngày kết thúc của phụ lục là ô ngày Excel hoặc chữ dd/mm/yyyy: s06a đưa cả hai về chữ dd/mm/yyyy (qd_txt, kt_bn_txt), s06b đọc bằng column_formats; ô có chữ mà không đọc được ⇒ E-FILE. Lương: AD-10 (chữ số thuần hoặc nhóm 3 chữ số ngăn bằng . , hay khoảng trắng; số thập phân ⇒ E-FILE).",
-    "OQ-B5 (chưa có trả lời BU, theo đề xuất của spec): HDTV 'Tên / Email người đóng dấu 1' lấy Người đóng dấu 1 / Email người đóng dấu 1; HD24T_PLBN giữ như file (người đóng dấu 1 và 2 đều lấy Người đóng dấu 1). OQ-B6: không có Số ủy quyền thì để trống (không loại). OQ-B12: thiếu Chức danh chạy HĐ chính thức ⇒ V4. OQ-B13: Level_PL dạng 2.1N. OQ-B14: Bao gồm thử việc luôn N. OQ-B15 (v11.2): Loai_HD = 'Tên Hợp đồng mới (Econtract)' của dòng có mũi tên.",
+    "OQ-B5 (chưa có trả lời BU, theo đề xuất của spec): HDTV 'Tên / Email người đóng dấu 1' lấy Người đóng dấu 1 / Email người đóng dấu 1; HD24T_PLBN giữ như file (người đóng dấu 1 và 2 đều lấy Người đóng dấu 1). OQ-B6: không có Số ủy quyền thì để trống (không loại). OQ-B12: thiếu Chức danh chạy HĐ chính thức ⇒ V4. OQ-B13: Level_PL dạng 2.1N. OQ-B14: Bao gồm thử việc luôn N. OQ-B15 / OQ-B23 (v12): Loai_HD cố định theo mã HĐ sẽ ký (0006, 0007, 0008), không lấy cột 'Tên Hợp đồng' (tên nội bộ) của sheet HĐ.",
     "Khối mcp_servers lc-hr-profile (AD-27): cùng dạng khối lc-inside-hr của hr-h6 (transport aegis, token_strategy user, L0, timeout_s 30, base_url của mock /mcp/<server_key>); display_name và allow_tools riêng. Không pack nào khác khai server này.",
     "AD-31 (2026-11-13): s06a column_formats đọc currentContractEndDate và idCardIssueDate bằng MM/dd/yyyy HH:mm:ss, đúng dạng đo trên Inside CI qua aegis (58 hồ sơ thật). Bộ đọc không phát hiện được thứ tự ngày/tháng bị đảo: ngày mơ hồ (cả hai phần ≤ 12, vd 05/06/2027) đọc theo dạng khai báo; nếu Inside đổi sang dd/MM, ngày quá 12 ⇒ E-INSIDE ngày sai, ngày mơ hồ đảo âm thầm (đã xin Inside xác nhận / thống nhất)."
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.2.2",
+    "version": "1.3.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
-    "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet HĐ của file quy đổi đã lưu (mã loại HĐ hiện tại quy đổi theo cột mũi tên sang HĐ sẽ ký, trừ HĐ thử việc; đối chiếu mã HĐ hiện tại với Inside), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
+    "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet HĐ của file quy đổi đã lưu (mã loại HĐ HR ghi là HĐ sẽ ký; cặp mã loại HĐ – mẫu phải có trong sheet HĐ), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
     "source_ref": "docs/specs/hr-07a-econtract-import-prep.html",
     "golden": "services/tests/fixtures/workflow_golden/wf_hr_07a.jsonl",
     "data_classes": [
@@ -62,7 +62,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Danh sách ký HĐLĐ (file 9 cột)",
-          "note": "Một file mỗi lượt chạy; bấm 'Tải file mẫu' để lấy file đúng mẫu. Sheet đầu, dòng 1 là tiêu đề đúng 9 cột: Mã NV, Tên NV, Mã loại HĐ, Mã mẫu, Mức lương HĐ, Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục. Mã loại HĐ: tái ký ghi mã HĐ hiện tại (quy đổi theo cột mũi tên của sheet HĐ), HĐ thử việc ghi 0018 / 0004. Cột Mã mẫu: HDTV (HĐ thử việc, Mã loại HĐ 0018 / 0004) · HD12T (đang 0018 / 0004, ký 12 tháng) · HD24T (đang 0024 / 0005 ⇒ 24 tháng; đang 0006 / 0007 ⇒ không xác định thời hạn) · HD24T_PLBN (đang 0006 / 0007, kèm phụ lục: bắt buộc 4 cột Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục). Từ 1 tới 500 dòng, Mã NV không trùng; thiếu cột, trùng mã hoặc quá 500 dòng thì lượt chạy dừng và nêu cột / mã / số dòng. Dòng trống hoàn toàn được bỏ qua."
+          "note": "Một file mỗi lượt chạy; bấm 'Tải file mẫu' để lấy file đúng mẫu. Sheet đầu, dòng 1 là tiêu đề đúng 9 cột: Mã NV, Tên NV, Mã loại HĐ mới, Mã mẫu, Mức lương HĐ, Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục. Mã loại HĐ mới: mã HĐ sẽ ký. Cặp Mã loại HĐ mới – Mã mẫu phải có trong sheet HĐ của file quy đổi: HDTV (HĐ thử việc 0018 / 0004) · HD12T (0024 / 0005, 12 tháng) · HD24T (0006: 24 tháng / 0007: 36 tháng / 0008: không xác định thời hạn) · HD24T_PLBN (0008 kèm phụ lục: bắt buộc 4 cột Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục). Từ 1 tới 500 dòng, Mã NV không trùng; thiếu cột, trùng mã hoặc quá 500 dòng thì lượt chạy dừng và nêu cột / mã / số dòng. Dòng trống hoàn toàn được bỏ qua."
         },
         {
           "name": "hdld_mapping",
@@ -74,7 +74,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "File quy đổi (sheet Chức danh, HĐ)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. Cần 2 sheet, đọc theo tên cột ở dòng 1: 'Chức danh' (Mã chức danh, người ký, xem xét, đóng dấu, chức danh HĐ, thời hạn thử việc) và 'HĐ' theo file BU V2 (5 cột: Mã loại Hợp đồng hiện tại, Ký hiệu Hợp đồng hiện tại, rồi theo mũi tên: Tên Hợp đồng mới (Econtract), Ký hiệu Hợp đồng mới, Mã loại Hợp đồng mới; một mã có thể nhiều dòng). Sheet và cột khác được bỏ qua. Thiếu sheet / cột, trùng Mã chức danh, hoặc một mã ghi hai giá trị khác nhau ở sheet HĐ thì lượt chạy dừng hoặc dòng bị loại, nêu đúng sheet, cột, giá trị."
+          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. Cần 2 sheet, đọc theo tên cột ở dòng 1: 'Chức danh' (Mã chức danh, người ký, xem xét, đóng dấu, chức danh HĐ, thời hạn thử việc) và 'HĐ' (đọc 3 cột: Mã loại Hợp đồng, Ký hiệu Hợp đồng, Template chuẩn sẽ tạo trên Agent (flow 0); mỗi dòng một cặp mã loại HĐ – mẫu dùng được, một mã có thể nhiều dòng). Sheet và cột khác được bỏ qua. Thiếu sheet / cột, trùng Mã chức danh, hoặc một mã ghi hai ký hiệu khác nhau ở sheet HĐ thì lượt chạy dừng hoặc dòng bị loại, nêu đúng sheet, cột, giá trị."
         },
         {
           "name": "tpl_hdtv",
@@ -154,7 +154,7 @@
             "required_columns": [
               "Mã NV",
               "Tên NV",
-              "Mã loại HĐ",
+              "Mã loại HĐ mới",
               "Mã mẫu",
               "Mức lương HĐ",
               "Số quyết định bổ nhiệm",
@@ -164,7 +164,7 @@
             ],
             "text_columns": [
               "Mã NV",
-              "Mã loại HĐ",
+              "Mã loại HĐ mới",
               "Mã mẫu",
               "Mức lương HĐ",
               "Mức lương phụ lục",
@@ -201,7 +201,7 @@
                 "as": "ten_nv"
               },
               {
-                "field": "Mã loại HĐ",
+                "field": "Mã loại HĐ mới",
                 "as": "ma_loai_hd"
               },
               {
@@ -229,8 +229,12 @@
                 "as": "muc_luong_pl"
               },
               {
-                "field": "Mã loại HĐ",
+                "field": "Mã loại HĐ mới",
                 "as": "khoa_loai_hd"
+              },
+              {
+                "field": "Mã mẫu",
+                "as": "khoa_ma_mau"
               },
               {
                 "field": "Mã NV",
@@ -326,7 +330,7 @@
         },
         {
           "id": "s04h_contract_type_table",
-          "title": "Đọc sheet HĐ của file quy đổi (file BU V2: loại HĐ hiện tại → HĐ mới theo cột mũi tên)",
+          "title": "Đọc sheet HĐ của file quy đổi (mỗi dòng một cặp mã loại HĐ – mẫu dùng được)",
           "type": "ai_generated",
           "depends_on": [],
           "skill_ref": {
@@ -339,21 +343,18 @@
           "params": {
             "sheet": "HĐ",
             "required_columns": [
-              "Mã loại Hợp đồng hiện tại",
-              "Ký hiệu Hợp đồng hiện tại",
-              "Tên Hợp đồng mới (Econtract)",
-              "Ký hiệu Hợp đồng mới",
-              "Mã loại Hợp đồng mới"
+              "Mã loại Hợp đồng",
+              "Ký hiệu Hợp đồng",
+              "Template chuẩn sẽ tạo trên Agent (flow 0)"
             ],
             "text_columns": [
-              "Mã loại Hợp đồng hiện tại",
-              "Mã loại Hợp đồng mới"
+              "Mã loại Hợp đồng"
             ]
           }
         },
         {
           "id": "s04j_contract_key",
-          "title": "Bỏ khoảng trắng đầu / cuối của mã loại HĐ hiện tại trong sheet HĐ (khoá gom = khoá nối)",
+          "title": "Bỏ khoảng trắng đầu / cuối của mã loại HĐ và mẫu chuẩn trong sheet HĐ (khoá gom = khoá nối)",
           "type": "ai_generated",
           "depends_on": [
             "s04h_contract_type_table"
@@ -369,15 +370,19 @@
             "column_formats": {},
             "derivations": [
               {
-                "as": "Mã loại Hợp đồng hiện tại",
-                "expr": "regex_extract(cell_text(col['Mã loại Hợp đồng hiện tại']), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+                "as": "Mã loại Hợp đồng",
+                "expr": "regex_extract(cell_text(col['Mã loại Hợp đồng']), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
+              },
+              {
+                "as": "Template chuẩn sẽ tạo trên Agent (flow 0)",
+                "expr": "regex_extract(cell_text(col['Template chuẩn sẽ tạo trên Agent (flow 0)']), '^\\\\s*(.*\\\\S)\\\\s*$', 1)"
               }
             ]
           }
         },
         {
           "id": "s04k_contract_symbol",
-          "title": "Gom sheet HĐ theo mã loại HĐ hiện tại: ký hiệu HĐ (một dòng mỗi mã)",
+          "title": "Gom sheet HĐ theo mã loại HĐ: ký hiệu HĐ (một dòng mỗi mã)",
           "type": "ai_generated",
           "depends_on": [
             "s04j_contract_key"
@@ -391,25 +396,25 @@
           },
           "params": {
             "group_by": [
-              "Mã loại Hợp đồng hiện tại"
+              "Mã loại Hợp đồng"
             ],
             "aggregations": [
               {
-                "field": "Ký hiệu Hợp đồng hiện tại",
+                "field": "Ký hiệu Hợp đồng",
                 "func": "first",
-                "as": "ky_hieu_hien_tai"
+                "as": "ky_hieu_theo_ma"
               },
               {
-                "field": "Ký hiệu Hợp đồng hiện tại",
+                "field": "Ký hiệu Hợp đồng",
                 "func": "nunique",
-                "as": "so_ky_hieu_hien_tai"
+                "as": "so_ky_hieu_theo_ma"
               }
             ]
           }
         },
         {
-          "id": "s04m_contract_next",
-          "title": "Gom sheet HĐ theo mã loại HĐ hiện tại: HĐ chuyển tiếp theo cột mũi tên (ô trống không tính)",
+          "id": "s04m_contract_pair",
+          "title": "Gom sheet HĐ theo cặp (mã loại HĐ, mẫu chuẩn): một dòng mỗi cặp dùng được",
           "type": "ai_generated",
           "depends_on": [
             "s04j_contract_key"
@@ -423,38 +428,14 @@
           },
           "params": {
             "group_by": [
-              "Mã loại Hợp đồng hiện tại"
+              "Mã loại Hợp đồng",
+              "Template chuẩn sẽ tạo trên Agent (flow 0)"
             ],
             "aggregations": [
               {
-                "field": "Mã loại Hợp đồng mới",
-                "func": "first",
-                "as": "ma_hd_moi"
-              },
-              {
-                "field": "Mã loại Hợp đồng mới",
-                "func": "nunique",
-                "as": "so_ma_hd_moi"
-              },
-              {
-                "field": "Ký hiệu Hợp đồng mới",
-                "func": "first",
-                "as": "ky_hieu_moi"
-              },
-              {
-                "field": "Ký hiệu Hợp đồng mới",
-                "func": "nunique",
-                "as": "so_ky_hieu_moi"
-              },
-              {
-                "field": "Tên Hợp đồng mới (Econtract)",
-                "func": "first",
-                "as": "ten_hd_moi"
-              },
-              {
-                "field": "Tên Hợp đồng mới (Econtract)",
-                "func": "nunique",
-                "as": "so_ten_hd_moi"
+                "field": "Mã loại Hợp đồng",
+                "func": "count",
+                "as": "so_dong_cap"
               }
             ]
           }
@@ -530,17 +511,17 @@
               "khoa_loai_hd"
             ],
             "right_on": [
-              "Mã loại Hợp đồng hiện tại"
+              "Mã loại Hợp đồng"
             ]
           }
         },
         {
-          "id": "s05d_join_contract_next",
-          "title": "Nối HĐ chuyển tiếp (cột mũi tên) của sheet HĐ theo mã loại HĐ HR ghi",
+          "id": "s05d_join_contract_pair",
+          "title": "Nối cặp (mã loại HĐ, mẫu) của sheet HĐ theo mã loại HĐ và mã mẫu HR ghi",
           "type": "ai_generated",
           "depends_on": [
             "s05c_join_contract_type",
-            "s04m_contract_next"
+            "s04m_contract_pair"
           ],
           "skill_ref": {
             "skill_id": "table_lookup",
@@ -548,30 +529,32 @@
           },
           "inputs": {
             "rows": "${s05c_join_contract_type.rows_mapped}",
-            "reference": "${s04m_contract_next.summary}"
+            "reference": "${s04m_contract_pair.summary}"
           },
           "params": {
             "left_on": [
-              "khoa_loai_hd"
+              "khoa_loai_hd",
+              "khoa_ma_mau"
             ],
             "right_on": [
-              "Mã loại Hợp đồng hiện tại"
+              "Mã loại Hợp đồng",
+              "Template chuẩn sẽ tạo trên Agent (flow 0)"
             ]
           }
         },
         {
           "id": "s06a_dates",
-          "title": "Quy đổi mã HĐ sẽ ký (cột mũi tên, trừ HĐ thử việc), bảng cố định theo mã đó; tính ngày bắt đầu, kết thúc HĐ, số tài liệu",
+          "title": "Mã HĐ sẽ ký (mã HR ghi), bảng cố định theo mã đó; tính ngày bắt đầu, kết thúc HĐ, số tài liệu",
           "type": "ai_generated",
           "depends_on": [
-            "s05d_join_contract_next"
+            "s05d_join_contract_pair"
           ],
           "skill_ref": {
             "skill_id": "column_derive",
             "version": "1.1.0"
           },
           "inputs": {
-            "rows": "${s05d_join_contract_next.rows_mapped}"
+            "rows": "${s05d_join_contract_pair.rows_mapped}"
           },
           "params": {
             "column_formats": {
@@ -583,31 +566,31 @@
             "derivations": [
               {
                 "as": "ma_hd_ky",
-                "expr": "cell_text(ma_loai_hd) if cell_text(ma_mau) == 'HDTV' else regex_extract(cell_text(ma_hd_moi), '^[ ]*(.*[^ ])[ ]*$', 1)"
+                "expr": "cell_text(ma_loai_hd)"
               },
               {
                 "as": "thoi_han",
-                "expr": "map_value(ma_hd_ky, {'0018': 'Theo chức danh', '0004': 'Theo chức danh', '0005': '12', '0006': '24', '0008': 'Không thời hạn'}, '')"
+                "expr": "map_value(ma_hd_ky, {'0018': 'Theo chức danh', '0004': 'Theo chức danh', '0024': '12', '0005': '12', '0006': '24', '0007': '36', '0008': 'Không thời hạn'}, '')"
               },
               {
                 "as": "chan_2hd",
-                "expr": "map_value(ma_hd_ky, {'0018': 'Không', '0004': 'Không', '0005': 'Có', '0006': 'Có', '0008': 'Không'}, '')"
+                "expr": "map_value(ma_hd_ky, {'0018': 'Không', '0004': 'Không', '0024': 'Có', '0005': 'Có', '0006': 'Có', '0007': 'Có', '0008': 'Không'}, '')"
               },
               {
                 "as": "ky_hieu_ten_tl",
-                "expr": "map_value(ma_hd_ky, {'0018': 'HĐTV', '0004': 'HĐTV', '0005': 'HĐ12TH', '0006': 'HĐ24TH', '0008': 'HĐKXĐTH'}, '')"
+                "expr": "map_value(ma_hd_ky, {'0018': 'HĐTV', '0004': 'HĐTV', '0024': 'HĐ12TH', '0005': 'HĐ12TH', '0006': 'HĐ24TH', '0007': 'HĐ36TH', '0008': 'HĐKXĐTH'}, '')"
               },
               {
                 "as": "mau_dung_duoc",
-                "expr": "'1' if cell_text(ma_mau) in map_value(ma_hd_ky, {'0018': ['HDTV'], '0004': ['HDTV'], '0005': ['HD12T'], '0006': ['HD24T'], '0008': ['HD24T', 'HD24T_PLBN']}, []) else ''"
+                "expr": "'1' if (cell_text(so_dong_cap) not in ['', '0'] and cell_text(ma_mau) != '' and cell_text(khoa_ma_mau) == cell_text(ma_mau)) else ''"
               },
               {
                 "as": "ky_hieu_hd",
-                "expr": "regex_extract(cell_text(ky_hieu_hien_tai), '^[ ]*(.*[^ ])[ ]*$', 1) if cell_text(ma_mau) == 'HDTV' else regex_extract(cell_text(ky_hieu_moi), '^[ ]*(.*[^ ])[ ]*$', 1)"
+                "expr": "regex_extract(cell_text(ky_hieu_theo_ma), '^[ ]*(.*[^ ])[ ]*$', 1)"
               },
               {
                 "as": "loai_hd_ten",
-                "expr": "regex_extract(cell_text(ten_hd_moi), '^[ ]*(.*[^ ])[ ]*$', 1)"
+                "expr": "map_value(ma_hd_ky, {'0006': 'Hợp đồng lao động xác định thời hạn 24 tháng', '0007': 'Hợp đồng lao động xác định thời hạn 36 tháng', '0008': 'Hợp đồng lao động không xác định thời hạn'}, '')"
               },
               {
                 "as": "so_thang",
@@ -792,39 +775,11 @@
               },
               {
                 "as": "trung_ky_hieu",
-                "expr": "'1' if (cell_text(so_ky_hieu_hien_tai) not in ['', '0', '1']) else ''"
-              },
-              {
-                "as": "trung_ma_moi",
-                "expr": "'1' if (cell_text(ma_mau) != 'HDTV' and cell_text(so_ma_hd_moi) not in ['', '0', '1']) else ''"
-              },
-              {
-                "as": "trung_ky_hieu_moi",
-                "expr": "'1' if (cell_text(ma_mau) != 'HDTV' and cell_text(so_ky_hieu_moi) not in ['', '0', '1']) else ''"
-              },
-              {
-                "as": "trung_ten_moi",
-                "expr": "'1' if (cell_text(ma_mau) != 'HDTV' and cell_text(so_ten_hd_moi) not in ['', '0', '1']) else ''"
-              },
-              {
-                "as": "hdtv_sai_ma",
-                "expr": "'1' if (cell_text(ma_mau) == 'HDTV' and cell_text(ma_loai_hd) != '' and loai_hd_ngoai_danh_muc == '' and cell_text(ma_loai_hd) not in ['0018', '0004']) else ''"
-              },
-              {
-                "as": "khong_mui_ten",
-                "expr": "'1' if (cell_text(ma_mau) != 'HDTV' and cell_text(ma_mau) != '' and cell_text(ma_loai_hd) != '' and loai_hd_ngoai_danh_muc == '' and cell_text(ma_hd_ky) == '') else ''"
+                "expr": "'1' if (cell_text(so_ky_hieu_theo_ma) not in ['', '0', '1']) else ''"
               },
               {
                 "as": "mau_sai",
-                "expr": "'1' if (cell_text(ma_mau) != 'HDTV' and cell_text(ma_mau) != '' and cell_text(ma_loai_hd) != '' and loai_hd_ngoai_danh_muc == '' and cell_text(ma_hd_ky) != '' and cell_text(mau_dung_duoc) == '' and trung_ma_moi == '') else ''"
-              },
-              {
-                "as": "ma_hien_tai_lech",
-                "expr": "'1' if (col['_join_status'] == 'both' and cell_text(ma_mau) != 'HDTV' and cell_text(ma_mau) != '' and cell_text(ma_loai_hd) != '' and loai_hd_ngoai_danh_muc == '' and regex_extract(cell_text(currentContract), '^[ ]*(.*[^ ])[ ]*$', 1) != '' and regex_extract(cell_text(currentContract), '^[ ]*(.*[^ ])[ ]*$', 1) != cell_text(ma_loai_hd)) else ''"
-              },
-              {
-                "as": "ma_hien_tai_trong",
-                "expr": "'1' if (col['_join_status'] == 'both' and cell_text(ma_mau) != 'HDTV' and cell_text(ma_mau) != '' and cell_text(ma_loai_hd) != '' and regex_extract(cell_text(currentContract), '^[ ]*(.*[^ ])[ ]*$', 1) == '') else ''"
+                "expr": "'1' if (cell_text(ma_mau) != '' and cell_text(ma_loai_hd) != '' and loai_hd_ngoai_danh_muc == '' and cell_text(mau_dung_duoc) == '') else ''"
               },
               {
                 "as": "chua_co_nhanh",
@@ -1027,18 +982,6 @@
                 "severity": "error"
               },
               {
-                "id": "e_file_ma_hien_tai",
-                "conditions": [
-                  {
-                    "column": "ma_hien_tai_lech",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Dòng file sai: Mã loại HĐ hiện tại HR ghi §ma_loai_hd§ khác Inside §currentContract§",
-                "severity": "error"
-              },
-              {
                 "id": "e_file_trung_ky_hieu",
                 "conditions": [
                   {
@@ -1047,67 +990,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Sheet HĐ ghi nhiều Ký hiệu Hợp đồng hiện tại khác nhau cho loại HĐ §ma_loai_hd§",
-                "severity": "error"
-              },
-              {
-                "id": "e_file_trung_ma_moi",
-                "conditions": [
-                  {
-                    "column": "trung_ma_moi",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Sheet HĐ ghi nhiều Mã loại Hợp đồng mới khác nhau cho loại HĐ §ma_loai_hd§",
-                "severity": "error"
-              },
-              {
-                "id": "e_file_trung_ky_hieu_moi",
-                "conditions": [
-                  {
-                    "column": "trung_ky_hieu_moi",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Sheet HĐ ghi nhiều Ký hiệu Hợp đồng mới khác nhau cho loại HĐ §ma_loai_hd§",
-                "severity": "error"
-              },
-              {
-                "id": "e_file_trung_ten_moi",
-                "conditions": [
-                  {
-                    "column": "trung_ten_moi",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Sheet HĐ ghi nhiều Tên Hợp đồng mới (Econtract) khác nhau cho loại HĐ §ma_loai_hd§",
-                "severity": "error"
-              },
-              {
-                "id": "e_template_hdtv_ma",
-                "conditions": [
-                  {
-                    "column": "hdtv_sai_ma",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Mẫu HDTV chỉ dùng cho HĐ thử việc 0018 / 0004, không dùng được cho loại HĐ §ma_loai_hd§",
-                "severity": "error"
-              },
-              {
-                "id": "e_template_khong_mui_ten",
-                "conditions": [
-                  {
-                    "column": "khong_mui_ten",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Loại HĐ hiện tại §ma_loai_hd§ không có HĐ chuyển tiếp trong sheet HĐ",
+                "reason": "Sheet HĐ ghi nhiều Ký hiệu Hợp đồng khác nhau cho loại HĐ §ma_loai_hd§",
                 "severity": "error"
               },
               {
@@ -1119,7 +1002,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Mẫu '§ma_mau§' không dùng được cho HĐ §ma_hd_ky§ (quy đổi từ §ma_loai_hd§)",
+                "reason": "Mẫu '§ma_mau§' không dùng được cho HĐ §ma_hd_ky§ (sheet HĐ không có cặp này)",
                 "severity": "error"
               },
               {
@@ -1173,7 +1056,41 @@
                     "value": ""
                   }
                 ],
-                "reason": "Thiếu Tên Hợp đồng mới (Econtract) của HĐ §ma_hd_ky§ ở sheet HĐ",
+                "reason": "Chưa có tên loại HĐ ghi trên hợp đồng (Loai_HD) của HĐ §ma_hd_ky§ trong quy trình",
+                "severity": "error"
+              },
+              {
+                "id": "e_template_thoi_han",
+                "conditions": [
+                  {
+                    "column": "cap_hop_le",
+                    "op": "!=",
+                    "value": ""
+                  },
+                  {
+                    "column": "thoi_han",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Chưa có thời hạn của HĐ §ma_hd_ky§ trong quy trình",
+                "severity": "error"
+              },
+              {
+                "id": "e_template_ky_hieu_ten_tl",
+                "conditions": [
+                  {
+                    "column": "cap_hop_le",
+                    "op": "!=",
+                    "value": ""
+                  },
+                  {
+                    "column": "ky_hieu_ten_tl",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Chưa có ký hiệu tên tài liệu của HĐ §ma_hd_ky§ trong quy trình",
                 "severity": "error"
               },
               {
@@ -2289,7 +2206,7 @@
         },
         {
           "id": "s07w_warnings",
-          "title": "Kiểm cảnh báo (tên lệch Inside, thiếu dữ liệu PPX, Inside không có mã loại HĐ hiện tại)",
+          "title": "Kiểm cảnh báo (tên lệch Inside, thiếu dữ liệu PPX)",
           "type": "ai_generated",
           "depends_on": [
             "s07_errors"
@@ -2349,18 +2266,6 @@
                 ],
                 "reason": "Thiếu số hồ sơ nhân sự (employeeRecordNumber), không vào file PPX",
                 "severity": "warn"
-              },
-              {
-                "id": "w_ma_hien_tai",
-                "conditions": [
-                  {
-                    "column": "ma_hien_tai_trong",
-                    "op": "!=",
-                    "value": ""
-                  }
-                ],
-                "reason": "Inside không có mã loại HĐ hiện tại, chưa đối chiếu được",
-                "severity": "warn"
               }
             ]
           }
@@ -2384,11 +2289,11 @@
             "derivations": [
               {
                 "as": "ly_do_loi",
-                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§currentContract§', cell_text(currentContract))"
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(ly_do_loi, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky))"
               },
               {
                 "as": "canh_bao",
-                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky)), '§currentContract§', cell_text(currentContract))"
+                "expr": "text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(canh_bao, '§currentContractEndDate§', cell_text(currentContractEndDate)), '§dateOfBirth§', cell_text(dateOfBirth)), '§employeeName§', cell_text(employeeName)), '§fptLevel§', cell_text(fptLevel)), '§idCardIssueDate§', cell_text(idCardIssueDate)), '§jobCode§', cell_text(jobCode)), '§ma_loai_hd§', cell_text(ma_loai_hd)), '§longChauStartDate§', cell_text(longChauStartDate)), '§ma_mau§', cell_text(ma_mau)), '§muc_luong§', cell_text(muc_luong)), '§muc_luong_pl§', cell_text(muc_luong_pl)), '§ngay_ket_thuc_bn§', cell_text(ngay_ket_thuc_bn)), '§ngay_quyet_dinh§', cell_text(ngay_quyet_dinh)), '§ten_nv§', cell_text(ten_nv)), '§thoi_han§', cell_text(thoi_han)), '§ma_nv_goc§', cell_text(ma_nv_goc)), '§ma_hd_ky§', cell_text(ma_hd_ky))"
               }
             ]
           }

@@ -12,7 +12,7 @@ API door ``/api``, Temporal, MinIO, the ``lc-hr-profile`` MCP mock):
 3. form turn with ``{"contract_list": key}`` ⇒ a ``confirm`` card (``turn_id``, ``plan_hash``);
 4. confirm (``Idempotency-Key``) ⇒ ``run_status`` cards ⇒ ``run_id``;
 5. ``GET /runs/{id}`` until terminal (≤ 10 min) ⇒ ``succeeded``;
-6. ``GET /runs/{id}/summary``: result tables "Bị loại" (13) and "Cảnh báo" (3) with the
+6. ``GET /runs/{id}/summary``: result tables "Bị loại" (14) and "Cảnh báo" (2) with the
    ``result_steps`` columns, 5 artifacts named as the 5 output files (AD-6: the confirm stream
    relays only ``run_status`` cards, the desktop builds its result card from this summary);
 7. each artifact downloaded (``/artifacts/{id}/download-url`` → presigned GET) and read with
@@ -58,8 +58,8 @@ ASK = "chuẩn bị hợp đồng ký eContract cho đợt 01/12"
 UPLOAD_INPUT = "contract_list"
 #: result table title → (``result_steps`` columns in display order, data rows expected).
 RESULTS: dict[str, tuple[list[str], int]] = {
-    "Bị loại": (["ma_nv", "ten_nv", "ma_mau", "ly_do_loi"], 13),
-    "Cảnh báo": (["ma_nv", "ten_nv", "canh_bao"], 3),
+    "Bị loại": (["ma_nv", "ten_nv", "ma_mau", "ly_do_loi"], 14),
+    "Cảnh báo": (["ma_nv", "ten_nv", "canh_bao"], 2),
 }
 #: output file → (step whose ``rows_templated`` fills it, marked template fixture, marker row).
 OUTPUTS: dict[str, tuple[str, str, int]] = {

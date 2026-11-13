@@ -72,8 +72,8 @@ def test_the_finished_pack_is_this_stem_s_draft_plus_its_overlay():
 
 
 def test_the_pack_lints_clean():
-    """A signed the RAI record for 1.2.0 (2026-11-12, HR-07a: AD-27 lc-hr-profile + v11.2
-    sheet HĐ BU V2, 18 fields, 500 cap) — the pack lints clean, the [rai] check included."""
+    """A signed the RAI record for 1.3.0 (2026-11-13, HR-07a v12, AD-32: no conversion, pairs
+    from sheet HĐ) — the pack lints clean, the [rai] check included."""
     import pack_lint
     from _pack_lint_context import build_context
 

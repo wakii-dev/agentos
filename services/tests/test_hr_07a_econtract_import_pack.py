@@ -1,16 +1,16 @@
 """WF-HR-07a ``wf_hr_07a`` — chuẩn bị file import HĐLĐ lên eContract và PPX (H5 worker).
 
-Spec ``docs/specs/hr-07a-econtract-import-prep.html`` (B duyệt 2026-11-11, GitLab #1997). A
-fragment of ``hr-h5-labor-contract-review`` (1.2.0), Long Châu only; WF-HR-07 is held. The
-fake-engine golden run is HR-12a's ``_run`` (``test_hr_bhxh_decrease_pack``) with this
-workflow's three intake steps and five marked templates.
+Spec ``docs/specs/hr-07a-econtract-import-prep.html`` (B duyệt 2026-11-11, v12 2026-11-13,
+GitLab #1997). A fragment of ``hr-h5-labor-contract-review`` (1.3.0), Long Châu only; WF-HR-07
+is held. The fake-engine golden run is HR-12a's ``_run`` (``test_hr_bhxh_decrease_pack``) with
+this workflow's three intake steps and five marked templates.
 
 Pinned (red when the property breaks):
   * R-1 / R-12: the H5 worker, ``long_chau`` only, chat trigger, two-column form, one
     workflow deployed; the run form is one upload + six stored files;
-  * the 37 steps of the plan with their library skills (v11.2: sheet HĐ key trimmed by
-    s04j, grouped by ``table_group_summary`` s04k / s04m, joined s05c / s05d); no approval,
-    no model step;
+  * the 37 steps of the plan with their library skills (v12: sheet HĐ code + template trimmed
+    by s04j, grouped by ``table_group_summary`` s04k (symbol by code) / s04m (one row per
+    pair), joined s05c / s05d); no approval, no model step;
   * R-3: ONE read call of ``lc-hr-profile.getEmployeeProfilesByCodes`` with the non-blank
     codes; the server block (AD-27: aegis server of its own) is reached like hr-h6's
     ``lc-inside-hr`` (aegis, the requester's token, L0, the mock at /mcp/<server_key>);
@@ -61,13 +61,14 @@ BRANCHES = {"hdtv": ("tpl_hdtv", 55, "hr07a-econtract-hdtv.xlsx"),
             "ppx": ("tpl_ppx", 27, "hr07a-ppx-import.xlsx")}
 #: the Mã mẫu codes of the contract list (the first four templates, in order)
 BRANCH_CODES = ["HDTV", "HD12T", "HD24T", "HD24T_PLBN"]
-#: the columns of sheet HĐ the workflow reads (A, B, F, G, H of the BU V2 file)
-SHEET_HD_COLUMNS = ["Mã loại Hợp đồng hiện tại", "Ký hiệu Hợp đồng hiện tại",
-                    "Tên Hợp đồng mới (Econtract)", "Ký hiệu Hợp đồng mới",
-                    "Mã loại Hợp đồng mới"]
-#: the two sheet HĐ columns the workflow does not read (C, D)
-SHEET_HD_UNREAD = ["Tên Hợp đồng hiện tại", "Tên Hợp đồng Econtract"]
-STEPS = [  # (step id, skill_id, version) — the plan's table as built (v11.2: 37)
+#: the columns of sheet HĐ (BU's file 13/11, headers trimmed — v12, OQ-T25) the workflow
+#: reads: A code, B symbol, D template (the pair)
+SHEET_HD_COLUMNS = ["Mã loại Hợp đồng", "Ký hiệu Hợp đồng",
+                    "Template chuẩn sẽ tạo trên Agent (flow 0)"]
+#: the two sheet HĐ columns the workflow does not read (C internal name, E eContract template
+#: name — only help HR pick the file on eContract; B 2026-11-13, run-input-sample-file R-7)
+SHEET_HD_UNREAD = ["Tên Hợp đồng", "Template hợp đồng Econtract"]
+STEPS = [  # (step id, skill_id, version) — the plan's table as built (v12: 37)
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
     ("s02_rename", "template_columns_select", "1.0.1"),
     ("s02f_with_code", "rule_partition", "1.0.0"),
@@ -76,11 +77,11 @@ STEPS = [  # (step id, skill_id, version) — the plan's table as built (v11.2: 
     ("s04h_contract_type_table", "uploaded_table_intake", "1.2.0"),
     ("s04j_contract_key", "column_derive", "1.1.0"),
     ("s04k_contract_symbol", "table_group_summary", "1.0.1"),
-    ("s04m_contract_next", "table_group_summary", "1.0.1"),
+    ("s04m_contract_pair", "table_group_summary", "1.0.1"),
     ("s05a_join_inside", "table_lookup", "1.0.0"),
     ("s05b_join_job_title", "table_lookup", "1.0.0"),
     ("s05c_join_contract_type", "table_lookup", "1.0.0"),
-    ("s05d_join_contract_next", "table_lookup", "1.0.0"),
+    ("s05d_join_contract_pair", "table_lookup", "1.0.0"),
     ("s06a_dates", "column_derive", "1.1.0"),
     ("s06b_texts", "column_derive", "1.1.0"),
     ("s07_errors", "row_rule_check", "1.2.0"),
@@ -138,8 +139,8 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.2.2", "published", WF)
-    assert pack["pack_version"] == "1.2.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
+        "1.3.0", "published", WF)
+    assert pack["pack_version"] == "1.3.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
     assert wf["definition"]["form"] == {"columns": 2}
@@ -166,13 +167,29 @@ def test_the_run_form_is_one_upload_and_six_stored_files():
     assert all(f"({c})" in inputs[i]["label"] for i, c in zip(TEMPLATES, BRANCH_CODES))
 
 
-def test_sheet_hd_requires_only_the_five_columns_the_workflow_reads():
-    """B 2026-11-13 (run-input-sample-file R-7): C "Tên Hợp đồng hiện tại" and D "Tên Hợp
-    đồng Econtract" only help HR pick a template on eContract; the workflow never reads them,
-    so a sheet without them must not stop the run."""
+def test_sheet_hd_requires_only_the_three_columns_the_workflow_reads():
+    """v12 (AD-32, OQ-T25): sheet HĐ is BU's file 13/11 — of its 5 columns the workflow reads
+    A, B, D, declared with the headers trimmed (BU's file has a trailing space on the first
+    three); the code is read as text. C and E are never read (B 2026-11-13), so a sheet
+    without them must not stop the run."""
     params = _steps()["s04h_contract_type_table"]["params"]
     assert params["required_columns"] == SHEET_HD_COLUMNS
-    assert set(params["text_columns"]) <= set(SHEET_HD_COLUMNS)
+    assert params["text_columns"] == ["Mã loại Hợp đồng"]
+    assert all(c == c.strip() for c in SHEET_HD_COLUMNS)
+
+
+def test_column_c_of_the_contract_list_is_the_contract_to_sign():
+    """v12 (OQ-B24): the header of column C is "Mã loại HĐ mới" in the step and in every
+    contract-list fixture; the run form note names the pairs, not a conversion."""
+    from openpyxl import load_workbook
+
+    params = _steps()["s01_contract_list"]["params"]
+    assert params["required_columns"][2] == "Mã loại HĐ mới" in params["text_columns"]
+    for path in sorted(FILES.glob("hr07a-contract-list-*.xlsx")):
+        assert load_workbook(path, read_only=True).active.cell(1, 3).value == "Mã loại HĐ mới"
+    note = {i["name"]: i for i in _wf()["definition"]["inputs"]}["contract_list"]["note"]
+    assert "mũi tên" not in note and "quy đổi theo" not in note
+    assert "mã HĐ sẽ ký" in note and "sheet HĐ" in note
 
 
 def test_the_steps_are_the_37_of_the_plan_with_their_skills():
@@ -354,7 +371,7 @@ def test_the_golden_passes_every_gate_in_long_chau(batch):
     metrics = scores["metrics"]
     assert metrics["decision_strict"] == 1.0 and metrics["evidence_rate"] == 1.0
     assert metrics["unapproved_writes"] == 0 and metrics["pii_hits"] == 0
-    assert len(scores["cases"]) == 9
+    assert len(scores["cases"]) == 10
 
 
 def test_the_deliberately_broken_case_exits_non_zero(tmp_path):
@@ -440,13 +457,13 @@ def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path
     assert not {s["step_id"] for s in run["steps"]} & {f"s11_{b}" for b in BRANCHES}
 
 
-def test_a_sheet_hd_without_columns_c_and_d_runs_the_golden_batch(tmp_path, batch):
-    """B 2026-11-13: the BU mapping with C and D deleted gives the batch case exactly: its
-    own expectations pass (strict) and the same five files with the same rows are filled.
-    Red when s04h requires C or D again (the run stops at s04h)."""
+def test_a_sheet_hd_without_columns_c_and_e_runs_the_golden_batch(tmp_path, batch):
+    """B 2026-11-13: the BU mapping with C and E deleted gives the batch case exactly: its
+    own expectations pass (strict) and the same files with the same rows are filled.
+    Red when s04h requires C or E again (the run stops at s04h)."""
     code, scores, run = _edited_mapping_run(
         tmp_path, [("HĐ", column) for column in SHEET_HD_UNREAD],
-        "h07a_batch_rules_and_rejections", "h07a_batch_without_c_d")
+        "h07a_batch_rules_and_rejections", "h07a_batch_without_c_e")
     assert (code, run["status"], run["error"]) == (0, "succeeded", None), (
         run["error"], [c for c in scores["cases"] if not c["strict"]])
     full = batch[2]["h07a_batch_rules_and_rejections"]["run"]
@@ -457,7 +474,7 @@ def test_a_sheet_hd_without_columns_c_and_d_runs_the_golden_batch(tmp_path, batc
 
 # ── R-8 / AD-18: a template with no employee gets no file ────────────────────
 
-ONE_ROW = "NV-MOCK-0702"  # r02: a valid HD12T row with ppxCode + HSNS ⇒ HD12T + PPX
+ONE_ROW = "NV-MOCK-0702"  # r02: a valid 0005 + HD12T row with ppxCode + HSNS ⇒ HD12T + PPX
 
 
 def _without_fill_guards() -> dict:
