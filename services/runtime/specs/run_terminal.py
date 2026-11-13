@@ -172,7 +172,14 @@ def degrade_causes(
 
     The ONE rule behind :func:`terminal_run_status` (the engine) and the chat that words
     the result (``ai/chat_run_followup``): ``recheck`` is the sentence's
-    :data:`RECHECK_KEY` flag. Empty ⇒ the run is not degraded."""
+    :data:`RECHECK_KEY` flag. Empty ⇒ the run is not degraded.
+
+    A step's result is read from ``outputs`` first; when ``outputs`` has none for it
+    (missing key or ``None``), from ``vars_[step_id]`` if that is a mapping. GitLab #2049:
+    the frontier branch runs each step with an outputs dict of its OWN (empty until the
+    wave merges), so ``${_skip_reasons}`` saw no skipped sibling and the comment read
+    "lý do: ." — yet the engine always stores a step's result in ``vars_[step_id]``.
+    Still pure: only the two arguments are read."""
     results = outputs if isinstance(outputs, Mapping) else {}
     causes: list[tuple[str, bool]] = []
     for step in steps or ():
@@ -180,6 +187,10 @@ def degrade_causes(
             continue
         step_id = str(step.get("id") or "")
         result = results.get(step_id)
+        if result is None and vars_ is not None:
+            from_vars = vars_.get(step_id)
+            if isinstance(from_vars, Mapping):
+                result = from_vars
         broken = _guard_error_cause(step_id, result)
         if broken:  # R-1: a guard that broke is a reason on its own, declared or not
             causes.append((broken, False))

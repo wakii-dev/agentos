@@ -52,6 +52,19 @@ def test_skip_reasons_so_far_words_the_run_error():
     assert SKIP_REASONS_VAR in RUN_VARS  # the data-flow check knows the engine provides it
 
 
+def test_skip_reasons_so_far_reads_the_blackboard_when_outputs_is_empty():
+    # #2049: a frontier branch passes its OWN (empty) outputs; the skip is only in vars_
+    steps = [{"id": "w", "degrade_when_skipped": {"cases": [
+        {"when": "not group", "reason": "chưa chọn group cho space ${space_key}"}]}}]
+    vars_ = {"w": {"skipped": True}, "space_key": "AIN"}
+    expected = "chưa chọn group cho space AIN"
+    assert skip_reasons_so_far(steps, {"w": {"skipped": True}}, vars_) == expected
+    assert skip_reasons_so_far(steps, {}, vars_) == expected
+    assert skip_reasons_so_far(steps, None, vars_) == expected
+    # outputs still wins when it has the step's result
+    assert skip_reasons_so_far(steps, {"w": {"status": "ok"}}, vars_) == ""
+
+
 def _sr10() -> dict:
     pack = json.loads((ROOT / "services/runtime/workforce_seed/packs/"
                        "ams-w6-access-config-admin.json").read_text("utf-8"))
