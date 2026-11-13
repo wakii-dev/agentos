@@ -5,7 +5,8 @@
     "SR-10.1 1.21.0 (spec mcp-aegis-jira-confluence R-25, #1994): an account synced from LDAP exists on Confluence before its first login (s02f found) but Confluence user search does not find it, so AMS cannot grant it. s02h_confluence_find_user (aegis confluence_find_user, CQL type=user, read on the owner's connection like s02f/s02g) runs when space_key is set; every Confluence account test is now (s02f found AND s02h size). size 0 ⇒ the Confluence part is left out with its own reason + recheck; Jira is untouched. The Tailieu read moves from s02h to s02i (generator order: SR-10.1#2 tools). Pack hand-edited to match the generator (template workbook not available).",
     "SR-10.1 1.21.1 (#2019): confluence_find_user 1.0.1 binds its MCP argument straight to the input cql (contract trial); the step builds the CQL.",
     "SR-10.1 1.21.2 (#2020): the CQL find-user skill is a NEW skill_id mcp_confluence_confluence_find_user_by_cql (R-20: 1.0.0 of the old id was installed with input username; changing the contract needs a new id).",
-    "SR-10.1 1.23.0 (#2048): s05b_notify gửi người bấm chạy (chat) hoặc Monitor của ticket (input:monitor), không còn rơi về chủ workflow."
+    "SR-10.1 1.23.0 (#2048): s05b_notify gửi người bấm chạy (chat) hoặc Monitor của ticket (input:monitor), không còn rơi về chủ workflow.",
+    "SR-10.1 1.24.0 (#2052): the Confluence group (group) and Jira group (jira_group) pickers declare `exclude` (regex list, data on the x-agentos-options-from source) — administrator and AD system groups (admin, Domain/Enterprise/Schema/Key/Protected …, DNS*, Hyper-V, Storage Replica, Cert Publishers, Group Policy, RODC) are not offered and the card refuses them when typed; 'administrators' cannot be granted through this flow."
   ],
   "pack": {
     "_comment": [
@@ -835,7 +836,17 @@
                 "items": "/groups",
                 "value": ".",
                 "label": ".",
-                "search": "query"
+                "search": "query",
+                "exclude": [
+                  "admin",
+                  "^(domain|enterprise|schema|key|cloneable domain|read-only domain|protected) ",
+                  "^dns",
+                  "^hyper-v ",
+                  "^storage replica ",
+                  "^cert publishers$",
+                  "^group policy ",
+                  "^(allowed|denied) rodc "
+                ]
               },
               "suggested": "${s02e_role_groups.groups}",
               "suggested_from": {
@@ -910,7 +921,17 @@
                 "tool": "confluence_list_groups",
                 "items": "/groups",
                 "value": ".",
-                "label": "."
+                "label": ".",
+                "exclude": [
+                  "admin",
+                  "^(domain|enterprise|schema|key|cloneable domain|read-only domain|protected) ",
+                  "^dns",
+                  "^hyper-v ",
+                  "^storage replica ",
+                  "^cert publishers$",
+                  "^group policy ",
+                  "^(allowed|denied) rodc "
+                ]
               }
             },
             "doc_group"
@@ -1078,7 +1099,7 @@
           }
         }
       },
-      "version": "1.23.0"
+      "version": "1.24.0"
     },
     "wf_ams_sr_12_1": {
       "status": "published",

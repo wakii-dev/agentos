@@ -3480,6 +3480,16 @@
                   "value": "value"
                 },
                 "x-agentos-options-from": {
+                  "exclude": [
+                    "admin",
+                    "^(domain|enterprise|schema|key|cloneable domain|read-only domain|protected) ",
+                    "^dns",
+                    "^hyper-v ",
+                    "^storage replica ",
+                    "^cert publishers$",
+                    "^group policy ",
+                    "^(allowed|denied) rodc "
+                  ],
                   "items": "/groups",
                   "label": ".",
                   "search": "query",
@@ -3517,6 +3527,16 @@
               {
                 "name": "group",
                 "x-agentos-options-from": {
+                  "exclude": [
+                    "admin",
+                    "^(domain|enterprise|schema|key|cloneable domain|read-only domain|protected) ",
+                    "^dns",
+                    "^hyper-v ",
+                    "^storage replica ",
+                    "^cert publishers$",
+                    "^group policy ",
+                    "^(allowed|denied) rodc "
+                  ],
                   "items": "/groups",
                   "label": ".",
                   "server": "confluence",
@@ -3973,7 +3993,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.23.0"
+      "version": "1.24.0"
     },
     {
       "data_classes": [
