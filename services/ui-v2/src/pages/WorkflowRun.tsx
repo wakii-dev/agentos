@@ -13,7 +13,8 @@ import { formatApiError } from "@/lib/teachErrors";
 import { codedFieldErrors } from "@/lib/recordingStepsApi";
 import type { WorkflowInput } from "@/lib/types";
 import {
-  formColumns, isFileInput, isMultiFileInput, missingRequired, runFieldSpanClass, runFormGridClass,
+  deriveHint, formColumns, isFileInput, isMultiFileInput, missingRequired, runFieldSpanClass, runFormGridClass,
+  runFormSections,
 } from "@/pages/workflowRunInputs";
 import { TypedRunField } from "@/components/runs/TypedRunField";
 import { RunFileField } from "@/components/runs/RunFileField";
@@ -40,14 +41,22 @@ const MSG = defineMessages({
   starting: { id: "work.workflows.run.starting", defaultMessage: "Đang khởi chạy…", description: "Nút đang khởi chạy" },
   blocked: { id: "work.workflows.run.blocked-by-options", defaultMessage: "Chưa chạy được: có ô bắt buộc chưa lấy được danh sách để chọn (xem thông báo ngay dưới ô đó).", description: "Lý do nút Chạy bị khoá khi ô bắt buộc có nguồn chưa có danh sách" },
   run: { id: "work.workflows.run.submit", defaultMessage: "Chạy", description: "Nút bắt đầu chạy quy trình" },
+  advanced: { id: "work.workflows.run.advanced", defaultMessage: "Tuỳ chọn nâng cao", description: "Tiêu đề mục thu gọn chứa các ô không bắt buộc ít dùng của form chạy" },
+  deriveFailed: { id: "work.workflows.run.derive-failed", defaultMessage: "Không tự lấy được giá trị cho ô này — nhập tay rồi chạy lại.", description: "Lỗi dưới ô khi server không tự suy được giá trị (thiếu câu chi tiết của server)" },
 });
+
+/** Mã lỗi của server khi không tự suy được ô `x-agentos-derive` lúc khởi chạy (R-3). */
+const DERIVE_FAILED = "derive_failed";
 
 /** Lỗi `422` có tên của server → `{ô: câu}`; ô không khớp khoá nào ⇒ bỏ (hiện ở lỗi chung). */
 function serverFieldErrors(error: unknown, inputs: WorkflowInput[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const item of codedFieldErrors(error)) {
     const key = item.key ?? (typeof item.loc[item.loc.length - 1] === "string" ? String(item.loc[item.loc.length - 1]) : "");
-    if (inputs.some((input) => input.name === key)) out[key] = PARAM_REASON_LABELS[item.reason ?? ""] ?? item.msg;
+    if (!inputs.some((input) => input.name === key)) continue;
+    // Không suy được: câu của server nêu nguồn + lý do (vd "Không tự lấy được Loại ticket từ Jira: …").
+    out[key] = item.reason === DERIVE_FAILED ? (item.msg || t(MSG.deriveFailed))
+      : PARAM_REASON_LABELS[item.reason ?? ""] ?? item.msg;
   }
   return out;
 }
@@ -65,7 +74,10 @@ export function WorkflowRunPage() {
   const { data, isLoading, error } = useQuery({ queryKey: ["workflow", id], queryFn: () => api.getWorkflow(id) });
   // Lựa chọn nạp từ hệ thống nguồn (R-1/R-3): chỉ gọi khi có ô khai `x-agentos-options-from`;
   // không retry ngầm — lỗi hiện ở ô kèm nút Thử lại (= refetch), ô bắt buộc chặn Chạy.
-  const needsOptions = !!data && data.inputs.some(hasOptionsSource);
+  // R-1/R-2/R-3: ô nào hiện, ở phần nào — một chỗ (`runFormSections`); ô ẩn không bao giờ gửi.
+  const sections = runFormSections(data?.inputs ?? []);
+  const visible = [...sections.main, ...sections.advanced];
+  const needsOptions = !!data && visible.some(hasOptionsSource);
   const optionsQuery = useQuery({
     queryKey: ["workflow-input-options", id], queryFn: () => api.workflowInputOptions(id), retry: false, enabled: needsOptions,
   });
@@ -80,11 +92,11 @@ export function WorkflowRunPage() {
   // Lỗi tải ⇒ coi như chưa có mẫu (fail-closed: ô bắt buộc vẫn đòi tệp).
   const storedQuery = useQuery({
     queryKey: storedTemplatesQueryKey(id), queryFn: () => workflowTemplatesApi.list(id), retry: false,
-    enabled: !!data && data.inputs.some(isStoredInput),
+    enabled: !!data && visible.some(isStoredInput),
   });
   const storedOf = (input: WorkflowInput) => (isStoredInput(input)
     ? storedQuery.data?.inputs.find((entry) => entry.input_name === input.name)?.latest ?? null : null);
-  const values = inputs ?? (data ? initialValues(data.inputs) : {});
+  const values = inputs ?? (data ? initialValues(visible) : {});
   const run = useMutation({
     mutationFn: (payload: Record<string, unknown>) => api.runWorkflow(id, payload),
     onSuccess: (result) => {
@@ -139,7 +151,7 @@ export function WorkflowRunPage() {
 
   if (isLoading) return <Spinner />;
   if (error || !data) return <ErrorNote message={t(MSG.loadError)} />;
-  const serverErrors = run.isError ? serverFieldErrors(run.error, data.inputs) : {};
+  const serverErrors = run.isError ? serverFieldErrors(run.error, visible) : {};
   const optionsFor = (input: WorkflowInput) => {
     if (!hasOptionsSource(input)) return undefined;
     const state = fieldChoices(input, optionsState);
@@ -147,13 +159,41 @@ export function WorkflowRunPage() {
     return { ...state, onRetry: state.retryable === false ? undefined : () => void optionsQuery.refetch() };
   };
   // Fail-closed (quyết định B OQ-6): còn ô bắt buộc có nguồn mà danh sách chưa sẵn ⇒ không cho Chạy.
-  const optionsBlocking = data.inputs.some((input) => hasOptionsSource(input) && !!input.required
+  const optionsBlocking = visible.some((input) => hasOptionsSource(input) && !!input.required
     && !choicesReady(fieldChoices(input, optionsState)));
   // R-9: lưới 2 cột chỉ khi định nghĩa khai `form.columns: 2` — mỗi ô nằm trong một ô lưới (ô rộng
   // chiếm cả dòng), thứ tự DOM/bàn phím = thứ tự khai báo; không khai ⇒ DOM như cũ.
   const columns = formColumns(data);
   const inCell = (input: WorkflowInput, field: ReactElement) => (columns === 2
     ? <div key={input.name} className={runFieldSpanClass(columns, input)}>{field}</div> : field);
+  const field = (input: WorkflowInput) => inCell(input, isFileInput(input) ? (
+    <RunFileField
+      key={input.name}
+      input={input}
+      stored={storedOf(input)}
+      uploaded={uploads[input.name]}
+      uploading={uploading === input.name}
+      disabled={uploading !== null || run.isPending}
+      onFiles={(files) => void uploadFiles(input, files)}
+    />
+  ) : (
+    <TypedRunField
+      key={input.name}
+      input={input}
+      value={values[input.name]}
+      disabled={run.isPending}
+      options={optionsFor(input)}
+      extraHint={deriveHint(input, data.inputs)}
+      error={serverErrors[input.name] ?? submitErrors[input.name]
+        ?? (touched[input.name] ? fieldError(input, values[input.name], optionsFor(input)) : null)}
+      onChange={(next) => {
+        setInputs({ ...values, [input.name]: next });
+        if (run.isError) run.reset();
+        setSubmitErrors(({ [input.name]: _drop, ...rest }) => { void _drop; return rest; });
+      }}
+      onBlur={() => setTouched((current) => ({ ...current, [input.name]: true }))}
+    />
+  ));
   // Dòng lý do chỉ render khi hết nạp; `aria-describedby` của nút Chạy dùng cùng điều kiện để không trỏ tới phần tử chưa có.
   const showBlockedReason = optionsBlocking && !optionsLoading;
 
@@ -167,38 +207,20 @@ export function WorkflowRunPage() {
       <Card>
         <h2 className="font-semibold text-ink">{t(MSG.dataTitle)}</h2>
         <p className="mt-1 text-sm text-muted">{t(MSG.dataDesc)}</p>
-        {data.inputs.length === 0 ? (
+        {visible.length === 0 ? (
           <p className="mt-4 rounded-xl bg-card-2 px-4 py-3 text-sm text-muted">{t(MSG.noInputs)}</p>
         ) : (
-          <div className={runFormGridClass(columns)}>
-            {data.inputs.map((input: WorkflowInput) => inCell(input, isFileInput(input) ? (
-              <RunFileField
-                key={input.name}
-                input={input}
-                stored={storedOf(input)}
-                uploaded={uploads[input.name]}
-                uploading={uploading === input.name}
-                disabled={uploading !== null || run.isPending}
-                onFiles={(files) => void uploadFiles(input, files)}
-              />
-            ) : (
-              <TypedRunField
-                key={input.name}
-                input={input}
-                value={values[input.name]}
-                disabled={run.isPending}
-                options={optionsFor(input)}
-                error={serverErrors[input.name] ?? submitErrors[input.name]
-                  ?? (touched[input.name] ? fieldError(input, values[input.name], optionsFor(input)) : null)}
-                onChange={(next) => {
-                  setInputs({ ...values, [input.name]: next });
-                  if (run.isError) run.reset();
-                  setSubmitErrors(({ [input.name]: _drop, ...rest }) => { void _drop; return rest; });
-                }}
-                onBlur={() => setTouched((current) => ({ ...current, [input.name]: true }))}
-              />
-            )))}
-          </div>
+          <>
+            {sections.main.length > 0 && <div className={runFormGridClass(columns)}>{sections.main.map(field)}</div>}
+            {sections.advanced.length > 0 && (
+              // Mặc định đóng; mở sẵn khi một ô trong đó đang có lỗi để người dùng thấy ngay.
+              <details className="mt-5 rounded-xl border border-line-soft bg-card-2 px-4 py-3"
+                open={sections.advanced.some((input) => !!(serverErrors[input.name] ?? submitErrors[input.name])) || undefined}>
+                <summary className="cursor-pointer text-sm font-medium text-muted">{t(MSG.advanced)}</summary>
+                <div className={runFormGridClass(columns)}>{sections.advanced.map(field)}</div>
+              </details>
+            )}
+          </>
         )}
         {uploadError && <div className="mt-4"><ErrorNote message={uploadError} /></div>}
         {run.isError && Object.keys(serverErrors).length === 0 && (
@@ -206,8 +228,8 @@ export function WorkflowRunPage() {
         )}
         <div className="mt-6 flex flex-col items-end gap-2">
           {showBlockedReason && <p id="run-blocked-reason" className="text-sm text-muted">{t(MSG.blocked)}</p>}
-          <Button aria-describedby={showBlockedReason ? "run-blocked-reason" : undefined} onClick={() => submit(data.inputs)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(data.inputs.filter((input) => isFileInput(input) && !storedOf(input)), {}, uploads)
-            || (data.inputs.some(isStoredInput) && storedQuery.isLoading)}>
+          <Button aria-describedby={showBlockedReason ? "run-blocked-reason" : undefined} onClick={() => submit(visible)} disabled={run.isPending || uploading !== null || !!uploadError || optionsBlocking || missingRequired(visible.filter((input) => isFileInput(input) && !storedOf(input)), {}, uploads)
+            || (visible.some(isStoredInput) && storedQuery.isLoading)}>
             {run.isPending ? t(MSG.starting) : t(MSG.run)}
           </Button>
         </div>

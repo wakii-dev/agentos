@@ -245,11 +245,12 @@ async def record_governed_approval_step(
     # T-13 A2: ``egress_bindings`` is written ONLY from ``bindings_for`` — an authored one
     # (the step's own payload) is dropped, even when this approval binds nothing.
     payload = strip_authored(payload)
-    base_payload = await approval_payload(store, run_id, payload, summary=summary)
-    if candidates:  # what approving will do, shown on the card (approval-preview)
-        from .tools.approval_preview import PLANNED_KEY, planned_actions
+    from .tools.approval_preview import PREVIEW_REFS_KEY, attach_plan
 
-        base_payload[PLANNED_KEY] = planned_actions(store, run_id, candidates)
+    payload.pop(PREVIEW_REFS_KEY, None)  # only the platform names files the card may serve
+    base_payload = await approval_payload(store, run_id, payload, summary=summary)
+    if candidates:  # what approving will do, shown on the card (approval-preview + R-6 files)
+        attach_plan(base_payload, store, run_id, candidates)
     if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
         from .tools.mcp_egress_bindings import bindings_for
         from .tools.mcp_egress_guard import BINDINGS_KEY

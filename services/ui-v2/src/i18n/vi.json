@@ -467,6 +467,10 @@
     "defaultMessage": "Đã quyết định duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.decided`"
   },
+  "admin.audit.event.approval-file-previewed": {
+    "defaultMessage": "Xem trước tệp sẽ đính kèm của phiếu duyệt",
+    "description": "Nhãn loại sự kiện nhật ký `approval.file_previewed` (spec run-form-inputs-image-preview R-6): người duyệt mở xem một tệp (vd ảnh bằng chứng) mà việc duyệt sẽ đính kèm"
+  },
   "admin.audit.event.approval-parent-approver-refused": {
     "defaultMessage": "Không tự duyệt theo người duyệt ca trước",
     "description": "Nhãn loại sự kiện nhật ký `approval.parent_approver.refused` (#1831): bước duyệt không được tự duyệt thay người đã duyệt ca trước, chờ người duyệt"
@@ -21087,6 +21091,10 @@
     "defaultMessage": "Người duyệt: {name}",
     "description": "Người đã quyết định phiếu (phiếu đã xong); {name} = tên tài khoản"
   },
+  "work.approvals.planned.files": {
+    "defaultMessage": "Tệp sẽ đính kèm",
+    "description": "Tiêu đề danh sách tệp (vd ảnh bằng chứng) mà việc này sẽ đính kèm khi duyệt"
+  },
   "work.approvals.planned.heading": {
     "defaultMessage": "Nếu duyệt, hệ thống sẽ",
     "description": "Tiêu đề khối hành động sau khi duyệt"
@@ -24343,6 +24351,10 @@
     "defaultMessage": "Danh sách chạy lặp",
     "description": "Tiêu đề thẻ danh sách chạy lặp"
   },
+  "work.workflows.run.advanced": {
+    "defaultMessage": "Tuỳ chọn nâng cao",
+    "description": "Tiêu đề mục thu gọn chứa các ô không bắt buộc ít dùng của form chạy"
+  },
   "work.workflows.run.back": {
     "defaultMessage": "← Về chi tiết",
     "description": "Nút về trang chi tiết quy trình"
@@ -24358,6 +24370,22 @@
   "work.workflows.run.data-title": {
     "defaultMessage": "Dữ liệu cho ca làm",
     "description": "Tiêu đề thẻ dữ liệu nhập cho ca làm"
+  },
+  "work.workflows.run.derive-failed": {
+    "defaultMessage": "Không tự lấy được giá trị cho ô này — nhập tay rồi chạy lại.",
+    "description": "Lỗi dưới ô khi server không tự suy được giá trị (thiếu câu chi tiết của server)"
+  },
+  "work.workflows.run.derive-from-slot": {
+    "defaultMessage": "Để trống để tự lấy từ {source}.",
+    "description": "Gợi ý dưới ô tự suy được từ một ô khác; {source} = nhãn ô nguồn (vd Mã ticket Jira)"
+  },
+  "work.workflows.run.derive-generic": {
+    "defaultMessage": "Để trống để hệ thống tự điền khi chạy.",
+    "description": "Gợi ý dưới ô hệ thống tự điền khi chạy (không nêu được ô nguồn)"
+  },
+  "work.workflows.run.derive-lookup": {
+    "defaultMessage": "Để trống để tự tra theo {source} trên hệ thống nguồn.",
+    "description": "Gợi ý dưới ô tự tra từ hệ thống nguồn theo giá trị một ô khác; {source} = nhãn ô đó"
   },
   "work.workflows.run.desc": {
     "defaultMessage": "Cung cấp dữ liệu cho ca làm này rồi xác nhận bắt đầu.",
