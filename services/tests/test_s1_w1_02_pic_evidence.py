@@ -439,7 +439,11 @@ def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_p
     assert set(context) == {"assignee", "description", "due", "issue_key", "labels", "pl", "scope",
                             "summary"}
     due = context["due"]["records"][0]
-    added = {k: v for k, v in due.items() if k not in DUE_COLUMNS_BEFORE}
+    # R-24/25 (several PL) restate the ONE PL 1.6.1 already showed — nothing new for the model
+    multi_pl = {"pl_all": due["pl"], "pl_list": [due["pl"]], "pl_options": [due["pl_option"]],
+                "pl_unmatched": []}
+    assert {k: due[k] for k in multi_pl} == multi_pl
+    added = {k: v for k, v in due.items() if k not in DUE_COLUMNS_BEFORE and k not in multi_pl}
     assert set(DUE_COLUMNS_BEFORE) <= set(due)
     assert added and all(not v for v in added.values()), added
     text = json.dumps(context, ensure_ascii=False, default=str)
@@ -451,7 +455,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.14.0"  # #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.14.1"  # #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)

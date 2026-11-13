@@ -15,7 +15,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.1.0"
+    assert wf["version"] == "2.1.1"
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"

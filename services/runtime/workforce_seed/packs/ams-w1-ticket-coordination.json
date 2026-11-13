@@ -5,7 +5,7 @@
     "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
     "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits).",
-    "#2054 (2026-11-13): ams_use_case_fields 1.2.0 gains monitor_only (TADS · INC-03.1 = true) — W1-01 1.29.0 hands W1-02 no PL/Assignee for such a row and W1-02 1.14.0 (input monitor_only) neither reads ams_assignee_by_pl nor writes PL/Assignee; the use case's own hand-off after its conclusion does. W1-04 1.7.0: the LLM draft (s02_narrative) is gone — s01b_reply_check gates the run inputs result + cause (empty, or an internal Jira status name like '1. Confirm' ⇒ no card, no comment, no transition, run degraded with the reason for AMS) and the reply is built from those fields only."
+    "#2054 (2026-11-13): ams_use_case_fields 1.2.0 gains monitor_only (TADS · INC-03.1 = true) — W1-01 1.29.0 hands W1-02 no PL/Assignee for such a row and W1-02 1.14.0 (input monitor_only) neither reads ams_assignee_by_pl nor writes PL/Assignee nor transitions the ticket (B 2026-11-13: due date, labels, Monitor still written); the use case's own hand-off after its conclusion does. W1-04 1.7.0: the LLM draft (s02_narrative) is gone — s01b_reply_check gates the run inputs result + cause (empty, or an internal Jira status name like '1. Confirm' ⇒ no card, no comment, no transition, run degraded with the reason for AMS) and the reply is built from those fields only."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3859,7 +3859,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.29.0"
+      "version": "1.30.0"
     },
     {
       "data_classes": [
@@ -4011,7 +4011,7 @@
             "name": "monitor_only",
             "required": false,
             "type": "boolean",
-            "note": "#2054: W1-01 đặt true khi dòng use case của ticket trong ams_use_case_fields bật monitor_only — lúc quét chỉ gắn Monitor: không tra ams_assignee_by_pl, không ghi PL, Assignee (kể cả PL chọn trên phiếu). PL + Assignee do quy trình use case chuyển sang sau kết luận. Trống ⇒ như cũ."
+            "note": "#2054: W1-01 đặt true khi dòng use case của ticket trong ams_use_case_fields bật monitor_only — lúc quét chỉ gắn Monitor: không tra ams_assignee_by_pl, không ghi PL, Assignee (kể cả PL chọn trên phiếu), không chuyển trạng thái ticket (giữ nguyên, không sang 1. Confirm); vẫn ghi hạn xử lý, label, Monitor. PL + Assignee do quy trình use case chuyển sang sau kết luận. Trống ⇒ như cũ."
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -4719,7 +4719,7 @@
             "depends_on": [
               "s06c_jira_update_issue"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -4736,7 +4736,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -4763,12 +4763,13 @@
                   "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s07b_transition.matched.0.id"
                 }
               ],
-              "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira."
+              "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s07b_transition.matched.0.id",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -4827,7 +4828,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.14.0"
+      "version": "1.14.1"
     },
     {
       "data_classes": [

@@ -14,7 +14,7 @@
     "ams-inc-15-1-aegis (2026-11-12, #2032, owner decisions OQ-2..OQ-5): INC-15.1 reads for real through aegis with the RUNNER's token (token_strategy user): the ticket (jira-requester-read, runner_pat), the order (lc-rsa-order-read.getOrderHistory: cancelled ⇔ orderStatus 2; a voucher line ⇔ totalVoucher > 0 or a serial; cancel time = the timeline step of the cancelled status, else modifiedDate named 'thời điểm sửa cuối'), each voucher serial (lc-voucher-read, for_each; an unknown serial = the declared 404 absent answer ⇒ row 'không tìm thấy', never counted as cancelled; no serial ⇒ one row saying RSA returned none), the customer's phone + name of the order only when the runner typed none (lc-rsa-order-customer-read) and the point ledger (lc-loyalty-point-read, 1000 newest rows: refunded ⇔ a row of the order with type 1 / sub 6 / points > 0; none of the order while every row read is newer than the order and more exist ⇒ 'chưa đọc đủ', never 'chưa hoàn'; no phone anywhere ⇒ the ledger steps skip, degraded with the reason). Two evidence images from the run's own data (voucher; ledger with phone + name, unmasked — OQ-4). Every conclusion hands over to WF-W1-02 with the images + one note (OQ-3; the generated WF-W1-04 hand-back is omitted); PL + assignee only when ams_w2_conclusions names a PL for the conclusion (INC-15.1 not_refunded ⇒ PL2.2 + its assignee — data, new column assignee, table 1.3.0). The mock servers rsa-by-project / promotion / outbound-fsell are no longer called by INC-15.1 (other use cases keep them). Workflow 1.1.5 → 1.2.0.",
     "ams-inc-15-1-aegis Draft 4.1 (2026-11-13, #2035, T-13): INC-15.1 1.3.0 — both evidence images on table_evidence_image@1.1.0 with an info block (voucher: order, order status, cancel time, source; ledger: order, phone, name — unmasked, OQ-4 — conclusion, source). The ledger image shows every row of the order highlighted (column 'Dòng chính' = x) plus up to 10 rows around it (5 newer + 5 older, the short side topped up), through table_sort@1.0.1 (transactionDate desc) + the generic table_row_window@1.0.0 (transform rule window, text match on transactionCode); no row of the order ⇒ the window around the row nearest the cancel time, nothing highlighted. The refund decision still reads the FULL ledger (s03e), never the window; the ledger image moved after the conclusion (s04c) because its header carries it. Hand-off to WF-W1-02 unchanged in shape (s04e).",
     "#2047 (2026-11-13): INC-15.1 1.3.1 — ledger times in the run's zone (dt_in_zone(…, run_zone), no ' UTC'); an empty 'Dòng chính' / 'Ghi chú' / 'Nhà thuốc' reads '–' (data, not 'chưa có' = not available); the voucher image prints its source ONCE (source_note = the order step's `source`, the duplicate info line 'Nguồn' dropped). Renderer: png margins 24 pt + body cells get room before header labels.",
-    "#2054 (2026-11-13): INC-03.1 2.1.0 — (2) the ticket and its images are read with the workflow owner's Jira credential (definition.mcp_server_strategies jira-requester-read / jira-files = skill_owner_secret, as SR-10.1's jira server) so an automatic run never depends on the runner's session; only the RSA reads keep item_actor_sso (the Monitor). INC-08.1 / INC-15.1 keep runner_pat (the pack default). (4) a failed attachment download (s02a report status failed: MCP / 5xx / transport) is its own fact (s02c fetch_failed), never 'ảnh không đọc được': an order with no matching image while a download failed is image_fetch_failed, the ticket is fetch_failed ⇒ no WF-W1-04 hand-off, run degraded with the reason for AMS. (6) the WF-W1-04 hand-off carries result / cause / requester_action built from the order-level conclusions (s06e/s06f), so W1-04 replies from real conclusion fields only. Pack 0.3.0.",
+    "#2054 (2026-11-13): INC-03.1 2.1.0 — (2) the ticket and its images are read with the workflow owner's Jira credential (definition.mcp_server_strategies jira-requester-read / jira-files = skill_owner_secret, as SR-10.1's jira server) so an automatic run never depends on the runner's session; only the RSA reads keep item_actor_sso (the Monitor). INC-08.1 / INC-15.1 keep runner_pat (the pack default). (4) a failed attachment download (s02a report status failed: MCP / 5xx / transport) is its own fact (s02c fetch_failed), never 'ảnh không đọc được': an order with no matching image while a download failed is image_fetch_failed, the ticket is fetch_failed ⇒ no WF-W1-04 hand-off, run degraded with the reason for AMS. (6) the WF-W1-04 hand-off carries result / cause / requester_action built from the order-level conclusions (s06e/s06f), so W1-04 replies from real conclusion fields only. Pack 0.3.0. (4b, B 2026-11-13) an OCR SERVICE failure on an image (s02b report status failed whose error carries no file code image_no_text / image_bad of operations/_ref_document — vision tier failed / timed out / not self-hosted, or any uncoded failure) counts as a failed download (s02c ocr_failed ⊂ fetch_failed ⇒ image_fetch_failed); an image the OCR read with no text stays image_unreadable.",
     "ams-inc-21-1-aegis (#2051, 2026-11-13): wf_ams_inc_21_1 1.0.0 (FPTShop, read-only) — ticket by the runner's PAT, then per SKU (≤ 10, for_each) the aegis reads ict-boom-read.getBoomStatus / getShopStock and ict-pim-category-read.getProductCategories with the runner's SSO token; one facts row per SKU (warehouse 010 / 060 by industry 04, stock = onHand > 0, boom groups present / missing, price, hotsale promo), the exclusive rule table, ams_w2_conclusions 1.5.0 (8 INC-21.1 rows, PL ICT1 on the hand-over branches, OQ-9) sorted by priority, ticket note + one evidence image, ONE hand-over to WF-W1-02 (writes only after AMS approval)."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -1341,7 +1341,8 @@
                 {
                   "fetch": "${s02a_jira_get_attachment.report?}",
                   "images": "${s00b_ticket_facts.rows_derived.0.image_items}",
-                  "ocr": "${s02b_image_ocr.items?}"
+                  "ocr": "${s02b_image_ocr.items?}",
+                  "ocr_report": "${s02b_image_ocr.report?}"
                 }
               ]
             },
@@ -1357,12 +1358,28 @@
                   "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
                 },
                 {
-                  "as": "fetch_failed",
+                  "as": "download_failed",
                   "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'tải ảnh từ Jira lỗi' + ((' (HTTP ' + st + ')') if st != '' else '') + ' — lỗi hệ thống, không phải lỗi ảnh của requester'} for k in col['failed_idx'] if k < len(col['images'] or []) for st in [regex_extract(cell_text(map_value('error', col['fetch'][k], '')), 'status:\\\\s*([0-9]{3})', 1) or '']]"
+                },
+                {
+                  "as": "ocr_failed_idx",
+                  "expr": "[k for k, r in enumerate(col['ocr_report'] or []) if r and cell_text(map_value('status', r, '')) == 'failed' and k not in col['failed_idx'] and not regex_match(cell_text(map_value('error', r, '')), '(image_no_text|image_bad)')]"
+                },
+                {
+                  "as": "ocr_failed",
+                  "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'đọc chữ ảnh lỗi (dịch vụ OCR' + ((': ' + rc) if rc != '' else '') + ') — lỗi hệ thống, không phải lỗi ảnh của requester'} for k in col['ocr_failed_idx'] if k < len(col['images'] or []) for rc in [regex_extract(cell_text(map_value('error', col['ocr_report'][k], '')), 'ocr_service_failed:([a-z_]+)', 1) or '']]"
+                },
+                {
+                  "as": "fetch_failed",
+                  "expr": "col['download_failed'] + col['ocr_failed']"
                 },
                 {
                   "as": "fetch_failed_count",
                   "expr": "len(col['fetch_failed'])"
+                },
+                {
+                  "as": "ocr_failed_count",
+                  "expr": "len(col['ocr_failed'])"
                 },
                 {
                   "as": "read_items",
@@ -1370,7 +1387,7 @@
                 },
                 {
                   "as": "ocr_unread",
-                  "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx']]"
+                  "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx'] and k not in col['ocr_failed_idx']]"
                 },
                 {
                   "as": "read_count",
@@ -1988,7 +2005,7 @@
                     }
                   ],
                   "id": "image_fetch_failed",
-                  "reason": "Chưa tải được ảnh — tải ảnh đính kèm của ticket từ Jira lỗi (lỗi hệ thống, không phải lỗi ảnh của requester) và chưa có ảnh nào khớp đơn; chưa kết luận đơn",
+                  "reason": "Chưa tải được ảnh — tải ảnh đính kèm của ticket từ Jira hoặc đọc chữ ảnh (dịch vụ OCR) lỗi (lỗi hệ thống, không phải lỗi ảnh của requester) và chưa có ảnh nào khớp đơn; chưa kết luận đơn",
                   "severity": "info"
                 },
                 {
@@ -2371,7 +2388,7 @@
                     }
                   ],
                   "id": "fetch_failed",
-                  "reason": "Chưa tải được ảnh — tải ảnh đính kèm của ticket từ Jira lỗi (lỗi hệ thống, không phải lỗi của requester); chưa kết luận ticket, không phản hồi requester — AMS kiểm tra rồi chạy lại",
+                  "reason": "Chưa tải được ảnh — tải ảnh đính kèm của ticket từ Jira hoặc đọc chữ ảnh (dịch vụ OCR) lỗi (lỗi hệ thống, không phải lỗi của requester); chưa kết luận ticket, không phản hồi requester — AMS kiểm tra rồi chạy lại",
                   "severity": "info"
                 },
                 {
@@ -2937,7 +2954,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [

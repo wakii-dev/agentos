@@ -145,6 +145,45 @@ def test_w1_02_monitor_only_fields_carry_the_monitor_only():
     assert col["skip_note"].startswith("chỉ gắn Monitor lúc quét")
 
 
+# ── 1b. monitor_only: W1-02 writes due date, labels, Monitor but never transitions ──
+
+TRANSITION_STEPS = ("s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition")
+
+
+def _transition_vars(monitor_only: bool, status: str = "0. OPEN") -> dict:
+    return {"s02a_jira_get_issue": {"status": status},
+            "s00_run_inputs": {"rows_derived": [_w1_02_inputs(monitor_only=monitor_only)]},
+            "s07b_transition": {"matched": [{"id": "161"}]},
+            "s02e_transform": {"rows_derived": [{"fields": {"duedate": "2026-11-20"}}]}}
+
+
+def test_w1_02_monitor_only_does_not_transition_the_ticket():
+    """B 2026-11-13 (#2054): at scan time the ticket keeps its status (no '1. Confirm');
+    the transition belongs to the hand-off after INC-03.1's conclusion."""
+    steps = _steps(W1, "wf_ams_w1_02")
+    for monitor_only, want in ((True, False), (False, True)):
+        vars_ = _transition_vars(monitor_only)
+        assert {sid: _guard(steps[sid]["guard"], vars_) for sid in TRANSITION_STEPS} == \
+            {sid: want for sid in TRANSITION_STEPS}, monitor_only
+    # a skipped transition under monitor_only is expected, not a degraded run
+    unless = steps["s07c_jira_transition"]["degrade_when_skipped"]["unless"]
+    assert _guard(unless, _transition_vars(True)) is True
+    assert _guard(unless, _transition_vars(False)) is False
+    # a non-open ticket still keeps its status and says why, as before
+    assert _guard(steps["s07c_jira_transition"]["guard"],
+                  _transition_vars(False, status="1. Confirm")) is False
+
+
+def test_w1_02_monitor_only_still_writes_due_date_labels_and_monitor():
+    steps = _steps(W1, "wf_ams_w1_02")
+    vars_ = _transition_vars(True)
+    assert _guard(steps["s06c_jira_update_issue"]["guard"], vars_) is True
+    assert "monitor_only" not in steps["s06c_jira_update_issue"]["guard"]
+    got = _w1_02_inputs(monitor_only=True, labels=["Data_Bravo"], duedate="2026-11-20")
+    assert got["labels_in"] == ["Data_Bravo"] and got["duedate_in"] == "2026-11-20"
+    assert got["monitor_in"] == "39668"
+
+
 def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
     from services.runtime.triggers.targets import check_declared_inputs
 
@@ -157,7 +196,7 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
         "assignee_from_monitor": False, "monitor_only": True})
     versions = {w["id"]: w["version"] for w in _load(W1)["workflows"]}
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
-        "1.29.0", "1.14.0", "1.7.0")
+        "1.30.0", "1.14.1", "1.7.0")
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
     assert table["version"] == "1.2.0"
     assert {"name": "monitor_only", "type": "boolean"} in table["columns"]
@@ -260,9 +299,9 @@ ERR_500 = ("McpCallError: jira-files.jira_get_attachment báo lỗi: call failed
            "response: {}")
 
 
-def _image_text(ocr, fetch) -> dict:
+def _image_text(ocr, fetch, ocr_report=None) -> dict:
     return _derive(_steps(W2, INC031)["s02c_image_text"],
-                   {"images": IMAGES, "ocr": ocr, "fetch": fetch})
+                   {"images": IMAGES, "ocr": ocr, "fetch": fetch, "ocr_report": ocr_report})
 
 
 def test_a_500_on_download_is_fetch_failed_not_unreadable():
@@ -290,6 +329,111 @@ def test_a_downloaded_but_blank_image_is_still_unreadable():
     got = _image_text([OCR_A, {"document": {"text": ""}}],
                       [{"index": 0, "status": "succeeded"}, {"index": 1, "status": "succeeded"}])
     assert got["fetch_failed"] == [] and [u["file"] for u in got["ocr_unread"]] == ["b.png"]
+
+
+# ── 4b. the OCR SERVICE failing is a system fault too (B 2026-11-13) ──────────
+
+def _ocr_error(code: str) -> str:
+    return f"OperationError: [read_text:read_ref] read_ref (document): [{code}] …"
+
+
+def test_an_ocr_service_failure_is_fetch_failed_not_unreadable():
+    from services.runtime.operations._ref_document import IMAGE_NO_TEXT, OCR_SERVICE_FAILED
+
+    got = _image_text([None, None], [{"index": 0, "status": "succeeded"},
+                                     {"index": 1, "status": "succeeded"}],
+                      [{"index": 0, "status": "failed",
+                        "error": _ocr_error(f"{OCR_SERVICE_FAILED}:model_failed")},
+                       {"index": 1, "status": "failed", "error": _ocr_error(IMAGE_NO_TEXT)}])
+    assert got["ocr_failed"] == [{"file": "a.png", "why": "đọc chữ ảnh lỗi (dịch vụ OCR: "
+                                  "model_failed) — lỗi hệ thống, không phải lỗi ảnh của requester"}]
+    assert got["fetch_failed"] == got["ocr_failed"] and got["fetch_failed_count"] == 1
+    assert [u["file"] for u in got["ocr_unread"]] == ["b.png"]       # read, no text: requester
+
+
+@pytest.mark.parametrize("error", [
+    "ActivityError: activity StartToClose timeout",       # the vision call never answered
+    "RuntimeError: worker lost",                          # anything without a file code
+])
+def test_an_uncoded_ocr_failure_is_a_system_fault(error):
+    got = _image_text([OCR_A, None], [{"index": 0, "status": "succeeded"},
+                                      {"index": 1, "status": "succeeded"}],
+                      [{"index": 0, "status": "succeeded"},
+                       {"index": 1, "status": "failed", "error": error}])
+    assert [f["file"] for f in got["fetch_failed"]] == ["b.png"]
+    assert got["fetch_failed"][0]["why"].startswith("đọc chữ ảnh lỗi (dịch vụ OCR) — ")
+    assert got["ocr_unread"] == []
+
+
+def test_a_bad_image_file_stays_unreadable():
+    from services.runtime.operations._ref_document import IMAGE_BAD
+
+    got = _image_text([OCR_A, None], [{"index": 0, "status": "succeeded"},
+                                      {"index": 1, "status": "succeeded"}],
+                      [{"index": 0, "status": "succeeded"},
+                       {"index": 1, "status": "failed", "error": _ocr_error(IMAGE_BAD)}])
+    assert got["fetch_failed"] == [] and [u["file"] for u in got["ocr_unread"]] == ["b.png"]
+
+
+def test_the_pack_reads_the_ops_own_codes():
+    from services.runtime.operations import _ref_document as rd
+
+    exprs = {d["as"]: d["expr"] for d in
+             _steps(W2, INC031)["s02c_image_text"]["params"]["derivations"]}
+    assert f"({rd.IMAGE_NO_TEXT}|{rd.IMAGE_BAD})" in exprs["ocr_failed_idx"]
+    assert f"{rd.OCR_SERVICE_FAILED}:" in exprs["ocr_failed"]
+    assert _steps(W2, INC031)["s02c_image_text"]["inputs"]["rows"][0]["ocr_report"] == \
+        "${s02b_image_ocr.report?}"
+
+
+@pytest.mark.parametrize(("reason", "code"), [
+    ("model_failed", "ocr_service_failed"), ("image_undelivered", "ocr_service_failed"),
+    ("store_failed", "ocr_service_failed"), ("pymupdf_missing", "ocr_service_failed"),
+    ("open_failed", "image_bad")])
+def test_the_ocr_op_codes_why_it_could_not_read(monkeypatch, reason, code):
+    """Generic tier (operations/_ref_document): every refusal names its cause by a stable
+    code, so a consumer never has to read the Vietnamese sentence. Red when reverted."""
+    from types import SimpleNamespace
+
+    from services.runtime.knowledge import pdf_ocr, pdf_pages
+    from services.runtime.operations import _ref_document as rd
+    from services.runtime.operations.base import OpContext, OperationError
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    def boom(*_a, **_k):
+        raise pdf_ocr.OcrUnavailable("mẫu", reason=reason)
+
+    monkeypatch.setattr(pdf_pages, "inspect_pdf_pages",
+                        lambda _b, _n: [SimpleNamespace(number=1, text="")])
+    monkeypatch.setattr(pdf_pages, "thin_text_pages", lambda _p: [1])
+    monkeypatch.setattr(rd, "_require_self_hosted_vision", lambda: None)
+    monkeypatch.setattr(pdf_ocr, "ocr_pdf_to_markdown", boom)
+    with pytest.raises(OperationError) as err:
+        rd._pdf_pages(b"%PDF", "a.pdf", OpContext(expr=ExprEngine(), extra={"run_id": "r"}),
+                      "long_chau")
+    assert f"[{code}:{reason}]" in str(err.value)
+
+
+def test_the_ocr_op_codes_a_non_self_hosted_vision_tier_and_an_empty_image(monkeypatch):
+    from services.api import config_llm
+    from services.runtime import object_refs
+    from services.runtime.operations import _ref_document as rd
+    from services.runtime.operations.base import OpContext, OperationError
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    monkeypatch.setattr(config_llm, "tier_is_self_hosted", lambda _t: False)
+    with pytest.raises(OperationError, match=f"\\[{rd.OCR_SERVICE_FAILED}:"
+                                             "vision_not_self_hosted\\]"):
+        rd._require_self_hosted_vision()
+    # the vision tier answered, the image has no text ⇒ the FILE code, never the service one
+    monkeypatch.setattr(object_refs, "read_ref_bytes", lambda *_a, **_k: b"\x89PNG-mau")
+    monkeypatch.setattr(rd, "_image_to_pdf", lambda _b, _f: b"%PDF")
+    monkeypatch.setattr(rd, "_pdf_pages", lambda *_a: [(1, "", "ocr")])
+    with pytest.raises(OperationError) as err:
+        rd.read_document([{"ref": "minio://b/k/anh.png", "mime": "image/png"}], {},
+                         OpContext(expr=ExprEngine(), extra={"run_id": "r"}))
+    assert f"[{rd.IMAGE_NO_TEXT}]" in str(err.value)
+    assert rd.OCR_SERVICE_FAILED not in str(err.value)
 
 
 def _order_state(**kw) -> str:
@@ -349,7 +493,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.1.0"
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.1.1"
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.3.0"
 
 
