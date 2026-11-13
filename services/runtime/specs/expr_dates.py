@@ -1,5 +1,6 @@
 """Date-shift primitives of the expression language: ``dt_add_days``, ``dt_add`` and
-``dt_add_months`` (spec hr-07a-econtract-import-prep R-14). Split out of ``expr_engine`` (size
+``dt_add_months`` (spec hr-07a-econtract-import-prep R-14), ``dt_in_zone`` (spec
+ams-inc-15-1-aegis, GitLab #2047). Split out of ``expr_engine`` (size
 budget); the engine still registers them so the audited surface is one list.
 
 Same contract as the other ``dt_*`` primitives (see ``expr_engine``): every name is prefixed
@@ -13,8 +14,9 @@ from __future__ import annotations
 import calendar
 import math
 import numbers
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from services.runtime.datetime_util import coerce_scalar
 
@@ -78,12 +80,34 @@ def _dt_add_months(value: Any, months: Any) -> Any:
     return moment.replace(year=year, month=month, day=day)
 
 
+def _dt_in_zone(value: Any, zone: Any) -> Any:
+    """*value* as the wall-clock time of the IANA *zone* (naive, like every parsed moment). A
+    naive moment is read as UTC: a column declared ``ISO8601`` holds UTC with its offset
+    dropped (``datetime_util.parse_series``). ``zone`` is usually the run-scoped ``run_zone``.
+    A missing moment → ``None``; a zone that is not an IANA name fails loud (checked before
+    the moment, so an all-empty column does not hide a mistyped zone)."""
+    try:
+        target = ZoneInfo(zone) if isinstance(zone, str) and zone.strip() else None
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a zone directory name
+        target = None
+    if target is None:
+        syntax_error, _limit = _expr_errors()
+        raise syntax_error(f"dt_in_zone needs an IANA zone name (e.g. run_zone), got {zone!r}")
+    moment = coerce_scalar(value)
+    if moment is None:
+        return None
+    aware = value if isinstance(value, datetime) and value.tzinfo is not None else None
+    aware = aware or moment.replace(tzinfo=timezone.utc)
+    return aware.astimezone(target).replace(tzinfo=None)
+
+
 DATE_FUNCTIONS = {"dt_add_days": _dt_add_days, "dt_add": _dt_add,
-                  "dt_add_months": _dt_add_months}
+                  "dt_add_months": _dt_add_months, "dt_in_zone": _dt_in_zone}
 DATE_CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "dt_add_days": (CallShape(2, 2),),
     "dt_add": (CallShape(1, 5, allowed_keywords=("days", "hours", "minutes", "seconds")),),
     "dt_add_months": (CallShape(2, 2),),
+    "dt_in_zone": (CallShape(2, 2),),
 }
 DATE_VOCAB = {
     "dt_add_days": VocabEntry("dt_add_days(value, days)", "datetime", "propagate",
@@ -101,4 +125,12 @@ DATE_VOCAB = {
         "Shift a moment by whole months (may be negative); a day past the target month's end "
         "becomes its last day; null → null.",
         "dt_add_months(col['Ngày'], 12)", DATE_CALL_SHAPES["dt_add_months"]),
+    "dt_in_zone": VocabEntry(
+        "dt_in_zone(value, zone)", "datetime", "propagate",
+        "Đổi một thời điểm UTC (cột khai ISO8601) sang giờ của múi giờ zone — thường là "
+        "run_zone, múi giờ của lượt chạy; null → null.",
+        "A UTC moment (an ISO8601-declared column) as the wall-clock time of zone — usually "
+        "run_zone, the run's zone; null → null.",
+        "dt_text(dt_in_zone(col['Thời gian'], run_zone), 'dd/MM/yyyy HH:mm')",
+        DATE_CALL_SHAPES["dt_in_zone"]),
 }

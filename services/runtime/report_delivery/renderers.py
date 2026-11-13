@@ -31,12 +31,16 @@ _FONTS_REGISTERED = False
 #: Largest image a png deliverable may produce: the ceiling of the file-attachment tools it
 #: is handed to (spec ams-inc-08-1-aegis R-13). Over it the render fails, never truncates.
 PNG_MAX_BYTES = 5 * 1024 * 1024
-#: Pages one image may stitch: a raster page is ~8 MB in memory at PNG_DPI, so this bounds
-#: the worker's memory before PNG_MAX_BYTES can be measured.
-PNG_MAX_PAGES = 20
+#: Pages one image may stitch: a raster page (A3, the png tile) is ~16 MB in memory at PNG_DPI,
+#: so this bounds the worker's memory before PNG_MAX_BYTES can be measured.
+PNG_MAX_PAGES = 10
 PNG_DPI = 150
 #: White space kept above and under the printed part of a page (PDF points).
 _PNG_PAGE_EDGE_PT = 12
+#: Page of a png's PDF (#2047): an image is never printed, so the 1-inch print margin only took
+#: room from the table, and the tile is A3 portrait — the width of landscape A4, twice its
+#: height — so a 16-row window is not cut under a repeated header.
+_PNG_MARGIN_PT = 24
 #: A table cell's left + right padding (reportlab's ``Table`` default, 6 pt each side), plus 1 pt
 #: so a word measured to the exact width of its column still fits.
 _CELL_PADDING_PT = 13
@@ -151,23 +155,29 @@ def _grant(widths: list[float], wanted: list[float], room: float) -> float:
     return room
 
 
-def _column_widths(lines: list[list[str]], measure: Callable[[str], float], total: float
-                   ) -> list[float]:
+def _column_widths(lines: list[list[str]], measure: Callable[[str], float], total: float,
+                   head: int = 0) -> list[float]:
     """Column widths by content, summing to ``total``. Each column first gets its longest
     unbreakable word, so a code stays whole whenever the page can hold it; the room left goes
     to the columns needing least first, so a short label stays on one line and only the longest
     text wraps. Words that together exceed the page: the shortest stay whole, the longest wrap
-    (see :func:`_soft_broken`)."""
+    (see :func:`_soft_broken`). The first ``head`` texts of a column are its header: with more
+    body rows than header rows, room goes to the body cells first (#2047) — a wrapped header
+    costs one line, a wrapped body column one line on every row."""
     if len(lines) * _MIN_COLUMN_PT > total:
         raise ValueError(f"report image has {len(lines)} columns, the page holds "
                          f"{int(total // _MIN_COLUMN_PT)}; reduce the columns")
     words = [max(_MIN_COLUMN_PT, _CELL_PADDING_PT + max(
         (measure(word) for text in col for word in text.split()), default=0)) for col in lines]
-    wanted = [max(word, _CELL_PADDING_PT + max((measure(text) for text in col), default=0))
-              for col, word in zip(lines, words)]
+    def full(texts: list[str], floor: list[float]) -> list[float]:
+        return [max(low, _CELL_PADDING_PT + max((measure(text) for text in col), default=0))
+                for col, low in zip(texts, floor)]
+
+    body = full([col[head:] if len(col) > 2 * head else col for col in lines], words)
     widths = [float(_MIN_COLUMN_PT)] * len(lines)
     room = _grant(widths, words, total - sum(widths))
-    room = _grant(widths, wanted, room)
+    room = _grant(widths, body, room)
+    room = _grant(widths, full(lines, body), room)
     share = room / len(lines)  # everything fits on one line: the spare room goes evenly
     return [width + share for width in widths]
 
@@ -237,7 +247,7 @@ def _fitted_table(report: CanonicalReport, language: str, styles: Any, width: fl
         return stringWidth(text, body.fontName, body.fontSize)
 
     widths = _column_widths([[name, *(row[i] for row in cells)] for i, name in enumerate(names)],
-                            lambda text: max(bold(text), plain(text)), width)
+                            lambda text: max(bold(text), plain(text)), width, head=1)
     room = [w - _CELL_PADDING_PT for w in widths]
     rows = [[Paragraph(_soft_broken(name, bold, room[i]), head) for i, name in enumerate(names)]]
     strong = bool(highlight and highlight.get("bold"))
@@ -269,10 +279,10 @@ def _pdf_bytes(
     report: CanonicalReport, language: str, *, image: DeliveryRequest | None = None,
     header: dict[str, Any] | None = None,
 ) -> bytes:
-    """``image`` is the png deliverable this PDF is rasterized for: landscape, its heading
+    """``image`` is the png deliverable this PDF is rasterized for: an A3 tile, its heading
     lines (title, info block, source line) and the moment it is drawn above a table fitted
     to the page. ``header`` is the record the info lines' ``from`` fields read."""
-    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.pagesizes import A3, A4
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
@@ -290,7 +300,9 @@ def _pdf_bytes(
             pdfmetrics.registerFont(TTFont("ReportNotoBold", str(bold)))
             _FONTS_REGISTERED = True
     output = BytesIO()
-    document = SimpleDocTemplate(output, pagesize=landscape(A4) if image else A4)
+    margins = {f"{side}Margin": _PNG_MARGIN_PT for side in ("left", "right", "top", "bottom")}
+    document = SimpleDocTemplate(output, pagesize=A3 if image else A4,
+                                 **(margins if image else {}))
     styles = getSampleStyleSheet()
     styles["BodyText"].fontName = "ReportNoto"
     styles["Heading1"].fontName = "ReportNotoBold"
