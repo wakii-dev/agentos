@@ -64,7 +64,7 @@ def test_the_only_lint_finding_is_the_rai_checklist(ctx):
 
 def test_a_left_author_marker_is_a_finding(ctx):
     pack = _pack()
-    _step(pack, "wf_ams_w1_04", "s02_narrative")["params"]["instruction"] = "TODO_AUTHOR"
+    _step(pack, "wf_ams_w1_02", "s04_narrative")["params"]["instruction"] = "TODO_AUTHOR"
     assert "todo" in {f.check for f in _findings(pack, ctx)}
 
 
@@ -443,14 +443,15 @@ def test_monitor_and_field_tables_are_data_usernames_only():
                and "@" not in r["label"] for r in rows)
     # #2000: INC-03.1 (TADS) has no default PL/Epic — a blank cell is "AMS picks on the card"
     # (W1-02 inputs are optional) — but it still takes the Monitor-first hand-off.
+    # #2054: INC-03.1 is monitor_only (PL + Assignee come from its own conclusion).
     assert _table(pack, "ams_use_case_fields") == [
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
-         "epic": "TADS-6634", "assignee": "monitor"},
+         "epic": "TADS-6634", "assignee": "monitor", "monitor_only": False},
         {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
-         "assignee": "monitor"},
+         "assignee": "", "monitor_only": True},
         # spec ams-inc-21-1-aegis R-15: the use case's Epic; PL blank = AMS picks on the card
         {"project": "FADS", "use_case": "INC-21.1", "pl": "", "epic": "FADS-2740",
-         "assignee": ""}]
+         "assignee": "", "monitor_only": False}]
 
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():

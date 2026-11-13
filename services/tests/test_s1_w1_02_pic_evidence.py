@@ -451,7 +451,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.12.4"  # recording-screenshot-evidence R-5: evidence_files
+    assert wf["version"] == "1.14.0"  # #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)

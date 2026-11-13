@@ -87,7 +87,7 @@ def test_w1_04_reply_card_auto_approves_by_its_own_rule():
                        "ams-w1-ticket-coordination.json").read_text("utf-8"))
     wf = next(w for w in pack["workflows"] if (w.get("id") or w.get("workflow_id"))
               == "wf_ams_w1_04")
-    assert wf["version"] == "1.6.2"  # mcp_jira_jira_get_issue 1.0.3 (#1966)
+    assert wf["version"] == "1.7.0"  # #2054 reply gate (1.6.2: mcp_jira_jira_get_issue 1.0.3)
     assert rules.step_refusal(wf["definition"], STEP) is None
     card = next(s for s in wf["definition"]["steps"] if s["id"] == STEP)
     assert rules.PARENT_FLAG not in card and card["auto_approve_allowed"] is True

@@ -1,4 +1,4 @@
-"""Offline doubles for the INC-03.1 golden (spec ams-inc-03-1-aegis, wf 2.0.0): the OCR and
+"""Offline doubles for the INC-03.1 golden (spec ams-inc-03-1-aegis, wf 2.1.0): the OCR and
 the grounded extractor have no stand-in in the fake engine. Used by test_s3_w2_golden."""
 from __future__ import annotations
 

@@ -14,6 +14,7 @@
     "ams-inc-15-1-aegis (2026-11-12, #2032, owner decisions OQ-2..OQ-5): INC-15.1 reads for real through aegis with the RUNNER's token (token_strategy user): the ticket (jira-requester-read, runner_pat), the order (lc-rsa-order-read.getOrderHistory: cancelled ⇔ orderStatus 2; a voucher line ⇔ totalVoucher > 0 or a serial; cancel time = the timeline step of the cancelled status, else modifiedDate named 'thời điểm sửa cuối'), each voucher serial (lc-voucher-read, for_each; an unknown serial = the declared 404 absent answer ⇒ row 'không tìm thấy', never counted as cancelled; no serial ⇒ one row saying RSA returned none), the customer's phone + name of the order only when the runner typed none (lc-rsa-order-customer-read) and the point ledger (lc-loyalty-point-read, 1000 newest rows: refunded ⇔ a row of the order with type 1 / sub 6 / points > 0; none of the order while every row read is newer than the order and more exist ⇒ 'chưa đọc đủ', never 'chưa hoàn'; no phone anywhere ⇒ the ledger steps skip, degraded with the reason). Two evidence images from the run's own data (voucher; ledger with phone + name, unmasked — OQ-4). Every conclusion hands over to WF-W1-02 with the images + one note (OQ-3; the generated WF-W1-04 hand-back is omitted); PL + assignee only when ams_w2_conclusions names a PL for the conclusion (INC-15.1 not_refunded ⇒ PL2.2 + its assignee — data, new column assignee, table 1.3.0). The mock servers rsa-by-project / promotion / outbound-fsell are no longer called by INC-15.1 (other use cases keep them). Workflow 1.1.5 → 1.2.0.",
     "ams-inc-15-1-aegis Draft 4.1 (2026-11-13, #2035, T-13): INC-15.1 1.3.0 — both evidence images on table_evidence_image@1.1.0 with an info block (voucher: order, order status, cancel time, source; ledger: order, phone, name — unmasked, OQ-4 — conclusion, source). The ledger image shows every row of the order highlighted (column 'Dòng chính' = x) plus up to 10 rows around it (5 newer + 5 older, the short side topped up), through table_sort@1.0.1 (transactionDate desc) + the generic table_row_window@1.0.0 (transform rule window, text match on transactionCode); no row of the order ⇒ the window around the row nearest the cancel time, nothing highlighted. The refund decision still reads the FULL ledger (s03e), never the window; the ledger image moved after the conclusion (s04c) because its header carries it. Hand-off to WF-W1-02 unchanged in shape (s04e).",
     "#2047 (2026-11-13): INC-15.1 1.3.1 — ledger times in the run's zone (dt_in_zone(…, run_zone), no ' UTC'); an empty 'Dòng chính' / 'Ghi chú' / 'Nhà thuốc' reads '–' (data, not 'chưa có' = not available); the voucher image prints its source ONCE (source_note = the order step's `source`, the duplicate info line 'Nguồn' dropped). Renderer: png margins 24 pt + body cells get room before header labels.",
+    "#2054 (2026-11-13): INC-03.1 2.1.0 — (2) the ticket and its images are read with the workflow owner's Jira credential (definition.mcp_server_strategies jira-requester-read / jira-files = skill_owner_secret, as SR-10.1's jira server) so an automatic run never depends on the runner's session; only the RSA reads keep item_actor_sso (the Monitor). INC-08.1 / INC-15.1 keep runner_pat (the pack default). (4) a failed attachment download (s02a report status failed: MCP / 5xx / transport) is its own fact (s02c fetch_failed), never 'ảnh không đọc được': an order with no matching image while a download failed is image_fetch_failed, the ticket is fetch_failed ⇒ no WF-W1-04 hand-off, run degraded with the reason for AMS. (6) the WF-W1-04 hand-off carries result / cause / requester_action built from the order-level conclusions (s06e/s06f), so W1-04 replies from real conclusion fields only. Pack 0.3.0.",
     "ams-inc-21-1-aegis (#2051, 2026-11-13): wf_ams_inc_21_1 1.0.0 (FPTShop, read-only) — ticket by the runner's PAT, then per SKU (≤ 10, for_each) the aegis reads ict-boom-read.getBoomStatus / getShopStock and ict-pim-category-read.getProductCategories with the runner's SSO token; one facts row per SKU (warehouse 010 / 060 by industry 04, stock = onHand > 0, boom groups present / missing, price, hotsale promo), the exclusive rule table, ams_w2_conclusions 1.5.0 (8 INC-21.1 rows, PL ICT1 on the hand-over branches, OQ-9) sorted by priority, ticket note + one evidence image, ONE hand-over to WF-W1-02 (writes only after AMS approval)."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -289,7 +290,7 @@
     }
   ],
   "pack_id": "ams-w2-order-payment-investigation",
-  "pack_version": "0.2.0",
+  "pack_version": "0.3.0",
   "requested_by": "KhoiPD@fpt.com",
   "schema": 2,
   "tables": [
@@ -556,7 +557,7 @@
         "ticket_attachment",
         "customer_reference"
       ],
-      "data_purpose": "Đối chiếu đơn web/app Long Châu khách đã thanh toán online với ảnh thanh toán khách gửi trên ticket để kết luận hướng xử lý: đọc ticket Jira bằng PAT của người chạy (mã đơn trong mô tả và comment của requester, tên/loại các tệp ảnh, Monitor của ticket), đọc chữ ảnh trên tier vision tự host và chỉ giữ 4 trường mã đơn, số tiền, thời gian, mã giao dịch; đọc đơn và lịch sử thanh toán (isPayment, các mã giao dịch QR / ví / chuyển khoản / Payoo và số tiền) trên RSA Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket, chỉ đọc. Không có thông tin khách hàng, người nhận, số / tên tài khoản hay nội dung chuyển khoản trong dữ liệu RSA; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (Monitor duyệt rồi ghi) hoặc WF-W1-04.",
+      "data_purpose": "Đối chiếu đơn web/app Long Châu khách đã thanh toán online với ảnh thanh toán khách gửi trên ticket để kết luận hướng xử lý: đọc ticket Jira bằng thông tin xác thực Jira của chủ quy trình, không cần phiên của người chạy (mã đơn trong mô tả và comment của requester, tên/loại các tệp ảnh, Monitor của ticket), đọc chữ ảnh trên tier vision tự host và chỉ giữ 4 trường mã đơn, số tiền, thời gian, mã giao dịch; đọc đơn và lịch sử thanh toán (isPayment, các mã giao dịch QR / ví / chuyển khoản / Payoo và số tiền) trên RSA Long Châu qua aegis bằng phiên đăng nhập của Monitor ticket, chỉ đọc. Không có thông tin khách hàng, người nhận, số / tên tài khoản hay nội dung chuyển khoản trong dữ liệu RSA; quy trình không tự ghi Jira — kết quả, ảnh bằng chứng tạo từ dữ liệu lượt và ghi chú đi sang WF-W1-02 (Monitor duyệt rồi ghi) hoặc WF-W1-04.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -1014,6 +1015,8 @@
           }
         ],
         "mcp_server_strategies": {
+          "jira-files": "skill_owner_secret",
+          "jira-requester-read": "skill_owner_secret",
           "lc-payment-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
@@ -1064,6 +1067,7 @@
             "step": "s06h_result",
             "value_labels": {
               "check_id": {
+                "image_fetch_failed": "Chưa tải được ảnh",
                 "image_mismatch": "Lệch ảnh",
                 "image_unreadable": "Ảnh không đọc được",
                 "not_paid": "Khớp ảnh, chưa ghi nhận thanh toán",
@@ -1096,6 +1100,7 @@
             "step": "s06c_ticket_decision",
             "value_labels": {
               "check_id": {
+                "fetch_failed": "Chưa tải được ảnh",
                 "lookup_error": "Chưa tra được",
                 "mixed": "Trộn",
                 "needs_requester": "Cần Requester kiểm tra lại",
@@ -1334,6 +1339,7 @@
             "inputs": {
               "rows": [
                 {
+                  "fetch": "${s02a_jira_get_attachment.report?}",
                   "images": "${s00b_ticket_facts.rows_derived.0.image_items}",
                   "ocr": "${s02b_image_ocr.items?}"
                 }
@@ -1347,12 +1353,24 @@
                   "expr": "[{'file': cell_text(i['filename']), 'text': cell_text(text_replace(text_replace(text_replace(cell_text(o['document']['text']), '<!-- attachment: 1 -->', ''), '<!-- page: 1 -->', ''), '\\n', ' ') if o and 'document' in o and o['document'] and 'text' in o['document'] else '')} for i, o in zip(col['images'] or [], (col['ocr'] or []) + [None] * len(col['images'] or []))]"
                 },
                 {
+                  "as": "failed_idx",
+                  "expr": "[k for k, r in enumerate(col['fetch'] or []) if r and cell_text(map_value('status', r, '')) == 'failed']"
+                },
+                {
+                  "as": "fetch_failed",
+                  "expr": "[{'file': cell_text(col['images'][k]['filename']), 'why': 'tải ảnh từ Jira lỗi' + ((' (HTTP ' + st + ')') if st != '' else '') + ' — lỗi hệ thống, không phải lỗi ảnh của requester'} for k in col['failed_idx'] if k < len(col['images'] or []) for st in [regex_extract(cell_text(map_value('error', col['fetch'][k], '')), 'status:\\\\s*([0-9]{3})', 1) or '']]"
+                },
+                {
+                  "as": "fetch_failed_count",
+                  "expr": "len(col['fetch_failed'])"
+                },
+                {
                   "as": "read_items",
                   "expr": "[t for t in col['image_texts'] if t['text'] != '']"
                 },
                 {
                   "as": "ocr_unread",
-                  "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc tải không được)'} for t in col['image_texts'] if t['text'] == '']"
+                  "expr": "[{'file': t['file'], 'why': 'không đọc được chữ trên ảnh (ảnh mờ hoặc không có chữ)'} for k, t in enumerate(col['image_texts']) if t['text'] == '' and k not in col['failed_idx']]"
                 },
                 {
                   "as": "read_count",
@@ -1425,6 +1443,7 @@
               "rows": [
                 {
                   "ex": "${s02d_image_fields.items?}",
+                  "fetch_failed": "${s02c_image_text.rows_derived.0.fetch_failed?}",
                   "not_read": "${s00b_ticket_facts.rows_derived.0.image_not_read}",
                   "ocr_unread": "${s02c_image_text.rows_derived.0.ocr_unread?}",
                   "read": "${s02c_image_text.rows_derived.0.read_items?}"
@@ -1477,6 +1496,14 @@
                 {
                   "as": "unusable_text",
                   "expr": "join_text([u['file'] + ': ' + u['why'] for u in col['unusable']], '; ')"
+                },
+                {
+                  "as": "fetch_failed_count",
+                  "expr": "len(col['fetch_failed'] or [])"
+                },
+                {
+                  "as": "fetch_failed_text",
+                  "expr": "join_text([cell_text(u['file']) + ': ' + cell_text(u['why']) for u in (col['fetch_failed'] or [])], '; ')"
                 }
               ]
             },
@@ -1834,6 +1861,7 @@
               "rows": [
                 {
                   "amb_rows": "${s04h_image_ambiguity.summary?}",
+                  "fetch_failed_count": "${s02e_image_rows.rows_derived.0.fetch_failed_count?}",
                   "matched": "${s04e_image_match.reconciled?}",
                   "multi": "${s04b_match_sides.rows_derived.0.multi}",
                   "orders": "${s04b_match_sides.rows_derived.0.orders_full}",
@@ -1879,7 +1907,7 @@
                 },
                 {
                   "as": "facts",
-                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else None), 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x in col['orders_tx'] for imgs in [[i for i in (col['usable'] or []) if col['multi'] == 0 or len([p for p in col['pairs'] if p['file'] == i['file'] and p['orderCode'] == x['orderCode']]) > 0] if x['found'] == 1 else []] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['permission_denied' if x['permission_denied'] == 1 else 'not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else (('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'ok' if len([c for c in cks if c['ok']]) > 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
+                  "expr": "[{'orderCode': x['orderCode'], 'use_case': col['use_case'], 'project': col['project'], 'order_status': x['order_status'], 'total_bill': x['total_bill'], 'payment_code': x['payment_code'] if x['payment_code'] != '' else None, 'pay_flag': x['pay_flag'], 'is_payment': x['is_payment'], 'state': st, 'mismatch_field': ('số tiền' if st == 'amount_mismatch' else 'mã giao dịch' if st == 'txn_missing' else None), 'image_files': join_text([c['file'] for c in cks], ', ') if len(cks) > 0 else None, 'image_amounts': join_text([cell_text(c['amount']) for c in cks], ', ') if len(cks) > 0 else None, 'image_refs': join_text([c['ref'] for c in cks], ', ') if len(cks) > 0 else None, 'matched_ref': join_text([c['ref'] for c in cks if c['ok']], ', ') if len([c for c in cks if c['ok']]) > 0 else None, 'txn_codes': join_text([t['code'] for t in x['txns']], ', ') if len(x['txns']) > 0 else None, 'error_text': x['error_text'] if x['error_text'] != '' else None} for x in col['orders_tx'] for imgs in [[i for i in (col['usable'] or []) if col['multi'] == 0 or len([p for p in col['pairs'] if p['file'] == i['file'] and p['orderCode'] == x['orderCode']]) > 0] if x['found'] == 1 else []] for cks in [[{'file': i['file'], 'ref': i['txn_ref'], 'amount': i['amount'], 'found': len([t for t in x['txns'] if t['code'] == i['txn_ref']]) > 0, 'ok': len([t for t in x['txns'] if t['code'] == i['txn_ref'] and len([a for a in t['amounts'] if not_null(a) and abs(num(a) - num(i['amount'])) <= col['tolerance']]) > 0]) > 0} for i in imgs]] for st in ['permission_denied' if x['permission_denied'] == 1 else 'not_found' if x['not_found'] == 1 else 'lookup_error' if x['found'] == 0 else ('ok' if len([c for c in cks if c['ok']]) > 0 else 'fetch_failed' if (col['fetch_failed_count'] or 0) > 0 else ('unreadable' if (col['unusable_count'] or 0) > 0 else 'no_image') if len(cks) == 0 else 'amount_mismatch' if len([c for c in cks if c['found']]) > 0 else 'txn_missing')]]"
                 },
                 {
                   "as": "n_facts",
@@ -1949,6 +1977,18 @@
                   ],
                   "id": "order_lookup_error",
                   "reason": "Chưa tra được đơn trên RSA Long Châu — aegis/RSA chưa trả được đơn này (xem lý do của đơn); chưa kết luận",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "state",
+                      "op": "==",
+                      "value": "fetch_failed"
+                    }
+                  ],
+                  "id": "image_fetch_failed",
+                  "reason": "Chưa tải được ảnh — tải ảnh đính kèm của ticket từ Jira lỗi (lỗi hệ thống, không phải lỗi ảnh của requester) và chưa có ảnh nào khớp đơn; chưa kết luận đơn",
                   "severity": "info"
                 },
                 {
@@ -2105,6 +2145,10 @@
                 {
                   "as": "n_lookup",
                   "expr": "len([i for i in col['ids'] if i in ['order_lookup_error', 'payment_unknown']])"
+                },
+                {
+                  "as": "n_fetch",
+                  "expr": "len([i for i in col['ids'] if i == 'image_fetch_failed'])"
                 },
                 {
                   "as": "n_problem",
@@ -2321,8 +2365,40 @@
                       "value": 0
                     },
                     {
+                      "column": "n_fetch",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "fetch_failed",
+                  "reason": "Chưa tải được ảnh — tải ảnh đính kèm của ticket từ Jira lỗi (lỗi hệ thống, không phải lỗi của requester); chưa kết luận ticket, không phản hồi requester — AMS kiểm tra rồi chạy lại",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "ready",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "n_permission",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_lookup",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
                       "column": "n_problem",
                       "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_fetch",
+                      "op": "==",
                       "value": 0
                     }
                   ],
@@ -2359,6 +2435,11 @@
                     },
                     {
                       "column": "n_not_paid",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_fetch",
                       "op": "==",
                       "value": 0
                     }
@@ -2398,6 +2479,11 @@
                       "column": "n_not_paid",
                       "op": ">",
                       "value": 0
+                    },
+                    {
+                      "column": "n_fetch",
+                      "op": "==",
+                      "value": 0
                     }
                   ],
                   "id": "not_paid",
@@ -2434,6 +2520,11 @@
                     {
                       "column": "n_not_paid",
                       "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "n_fetch",
+                      "op": "==",
                       "value": 0
                     }
                   ],
@@ -2512,7 +2603,7 @@
               "derivations": [
                 {
                   "as": "conclusion_text",
-                  "expr": "map_value(cell_text(col['check_id']), {'paid': 'Khớp ảnh, đã ghi nhận thanh toán', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'permission_denied': 'Monitor không có quyền xem đơn', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
+                  "expr": "map_value(cell_text(col['check_id']), {'paid': 'Khớp ảnh, đã ghi nhận thanh toán', 'not_paid': 'Khớp ảnh, chưa ghi nhận thanh toán', 'image_mismatch': 'Lệch ảnh', 'order_not_found': 'Không tìm thấy đơn', 'order_no_image': 'Không có ảnh ghép được', 'image_unreadable': 'Ảnh không đọc được', 'image_fetch_failed': 'Chưa tải được ảnh', 'permission_denied': 'Monitor không có quyền xem đơn', 'order_lookup_error': 'Chưa tra được đơn', 'payment_unknown': 'Chưa đọc được isPayment'}, cell_text(col['check_id']))"
                 },
                 {
                   "as": "note_line",
@@ -2525,6 +2616,18 @@
                 {
                   "as": "requester_field",
                   "expr": "('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') if col['check_id'] == 'image_mismatch' else 'mã đơn' if col['check_id'] in ['order_not_found', 'order_no_image'] else 'ảnh thanh toán' if col['check_id'] == 'image_unreadable' else ''"
+                },
+                {
+                  "as": "requester_reason",
+                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': ('số tiền' if cell_text(col['mismatch_field']) == 'số tiền' else 'mã giao dịch') + ' trên ảnh không khớp với giao dịch của đơn trên hệ thống', 'order_not_found': 'không tìm thấy đơn trên hệ thống', 'order_no_image': 'chưa có ảnh thanh toán nào khớp số tiền và thời gian đặt của đơn', 'image_unreadable': 'ảnh thanh toán không đọc được số tiền hoặc mã giao dịch'}, '')"
+                },
+                {
+                  "as": "requester_ask",
+                  "expr": "map_value(cell_text(col['check_id']), {'image_mismatch': 'kiểm tra lại mã đơn và ảnh thanh toán', 'order_not_found': 'kiểm tra lại mã đơn', 'order_no_image': 'gửi ảnh thanh toán của đơn', 'image_unreadable': 'gửi lại ảnh thanh toán rõ nét (PNG/JPEG)'}, '')"
+                },
+                {
+                  "as": "requester_line",
+                  "expr": "('Đơn ' + cell_text(col['orderCode']) + ': ' + col['requester_reason']) if col['requester_reason'] != '' else ''"
                 }
               ]
             },
@@ -2544,13 +2647,17 @@
             "inputs": {
               "rows": [
                 {
+                  "asks": "${s06e_order_lines.rows_derived.*.requester_ask?}",
+                  "codes_phrase": "${s00b_ticket_facts.rows_derived.0.codes_phrase?}",
                   "decision": "${s06c_ticket_decision.decisions.0.check_id?}",
                   "decision_reason": "${s06c_ticket_decision.decisions.0.reason?}",
+                  "fetch_failed_text": "${s02e_image_rows.rows_derived.0.fetch_failed_text?}",
                   "fields": "${s06e_order_lines.rows_derived.*.requester_field?}",
                   "image_lines": "${s06e_order_lines.rows_derived.*.image_line?}",
                   "note_lines": "${s06e_order_lines.rows_derived.*.note_line?}",
                   "reporter": "${s00a_jira_get_issue.reporter?}",
                   "reporter_name": "${s00a_jira_get_issue.reporter_name?}",
+                  "requester_lines": "${s06e_order_lines.rows_derived.*.requester_line?}",
                   "unusable_text": "${s02e_image_rows.rows_derived.0.unusable_text?}"
                 }
               ]
@@ -2564,7 +2671,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh chưa dùng được: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '')"
+                  "expr": "'Kết quả kiểm tra của nhân viên số AgentOS (RSA Long Châu qua aegis): ' + cell_text(col['decision_reason']) + (('\\n' + join_text(col['lines'], '\\n')) if len(col['lines']) > 0 else '') + (('\\nẢnh chưa dùng được: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + (('\\nẢnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '')"
                 },
                 {
                   "as": "image_note",
@@ -2572,7 +2679,7 @@
                 },
                 {
                   "as": "detail_text",
-                  "expr": "join_text(col['lines'], ' · ') + ((' · Ảnh chưa dùng được: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '')"
+                  "expr": "join_text(col['lines'], ' · ') + ((' · Ảnh chưa dùng được: ' + cell_text(col['unusable_text'])) if cell_text(col['unusable_text']) != '' else '') + ((' · Ảnh chưa tải được: ' + cell_text(col['fetch_failed_text'])) if cell_text(col['fetch_failed_text']) != '' else '')"
                 },
                 {
                   "as": "who",
@@ -2585,6 +2692,26 @@
                 {
                   "as": "requester_text",
                   "expr": "('Nhờ ' + col['who'] + ' kiểm tra lại thông tin, vì hiện tại ' + join_text(col['wrong'], ', ') + ' trên ảnh không trùng khớp với mô tả của ticket.') if cell_text(col['decision']) == 'needs_requester' and len(col['wrong']) > 0 else ''"
+                },
+                {
+                  "as": "reply_lines",
+                  "expr": "[cell_text(x) for x in (col['requester_lines'] or []) if cell_text(x) != '']"
+                },
+                {
+                  "as": "reply_asks",
+                  "expr": "sorted(set([cell_text(x) for x in (col['asks'] or []) if cell_text(x) != '']))"
+                },
+                {
+                  "as": "reply_result",
+                  "expr": "('Chưa xác nhận được thanh toán của ' + cell_text(col['codes_phrase']) + '.') if cell_text(col['decision']) == 'needs_requester' else ('Chưa kiểm tra được thanh toán vì ticket chưa có mã đơn hàng.' if cell_text(col['decision']) == 'no_order_code' else '')"
+                },
+                {
+                  "as": "reply_cause",
+                  "expr": "((join_text(col['reply_lines'], '; ') + '.') if len(col['reply_lines']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else ('Mô tả và comment của requester trên ticket chưa có mã đơn hàng (23 chữ số).' if cell_text(col['decision']) == 'no_order_code' else '')"
+                },
+                {
+                  "as": "reply_action",
+                  "expr": "(('Nhờ ' + col['who'] + ' ' + join_text(col['reply_asks'], ', ') + '.') if len(col['reply_asks']) > 0 else '') if cell_text(col['decision']) == 'needs_requester' else (('Nhờ ' + col['who'] + ' bổ sung mã đơn hàng vào ticket.') if cell_text(col['decision']) == 'no_order_code' else '')"
                 }
               ]
             },
@@ -2745,7 +2872,7 @@
               "cases": [
                 {
                   "reason": "${s06c_ticket_decision.decisions.0.reason}. ${s06f_ticket_text.rows_derived.0.detail_text}",
-                  "when": "s06c_ticket_decision.decisions.0.check_id in ['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'no_monitor', 'permission_denied', 'lookup_error', 'no_result']"
+                  "when": "s06c_ticket_decision.decisions.0.check_id in ['text_too_long', 'too_many_codes', 'no_image', 'too_many_images', 'no_monitor', 'permission_denied', 'lookup_error', 'fetch_failed', 'no_result']"
                 }
               ],
               "reason": "Chưa có kết luận cấp ticket — AMS kiểm tra ticket rồi chạy lại.",
@@ -2761,7 +2888,10 @@
                 "wf_ams_w1_04"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "cause": "${s06f_ticket_text.rows_derived.0.reply_cause}",
+                "issue_key": "${issue_key}",
+                "requester_action": "${s06f_ticket_text.rows_derived.0.reply_action}",
+                "result": "${s06f_ticket_text.rows_derived.0.reply_result}"
               },
               "target_workflow": "wf_ams_w1_04"
             },
@@ -2807,7 +2937,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.1.0"
     },
     {
       "data_classes": [

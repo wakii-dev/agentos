@@ -70,6 +70,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-13</td><td>#2054 (B, test TADS-66903 / TADS-66931), mục 1, 2, 4, 6 (mục 3, 5 chưa làm): cột <code>monitor_only</code> trong <code>ams_use_case_fields</code> (TADS · INC-03.1 bật) ⇒ lúc quét W1-02 chỉ gắn Monitor; INC-03.1 đọc ticket/ảnh bằng thông tin xác thực của chủ quy trình (<code>skill_owner_secret</code>, như SR-10.1), chỉ RSA giữ <code>item_actor_sso</code>; lỗi tải ảnh là kết luận riêng <code>fetch_failed</code>, không đi nhánh requester; W1-04 có cổng kiểm đầu vào và chỉ dựng câu trả lời từ trường kết luận. Xem T-8.</td></tr>
       <tr><td>2026-11-13</td><td>B (cách A, #2000): ticket INC-03.1 không có ảnh do W1-01 phát hiện (check <code>missing_payment_image</code> của <code>s03_evaluator</code>, <code>wf_ams_w1_01</code> 1.26.4) và hỏi lại xin ảnh bằng PAT Monitor qua đường "thiếu thông tin" có sẵn của W1-01; không chuyển INC-03.1. Làm ở W1-01 để W2 giữ chỉ đọc (L2), không cần RAI mới. R-5 viết lại.</td></tr>
       <tr><td>2026-11-12</td><td>OQ-4 (tra đơn bằng API <code>oms/order/history</code> của RSA web, T-0b), OQ-5 (mã giao dịch theo phương thức: QR, ví, chuyển khoản, Payoo), OQ-12 (B: ghép ảnh ↔ đơn theo số tiền + thời gian, thay OQ-1). Phạm vi mở rộng: thanh toán QR/ví/Payoo, không chỉ chuyển khoản.</td></tr>
       <tr><td>2026-11-11</td><td>B chốt OQ-6 (chờ đăng nhập 24h), OQ-7 (W1-04 cả ticket; so số tiền với giao dịch cùng mã), OQ-8 (chỉ mã đơn của requester) theo đề xuất.</td></tr>
@@ -175,6 +176,7 @@
       <tr><td><code>order_not_found</code></td><td>RSA không có đơn (<code>count = 0</code>)</td></tr>
       <tr><td><code>order_no_image</code></td><td>Ticket có ảnh nhưng không ảnh nào đọc ra mã đơn này</td></tr>
       <tr><td><code>image_unreadable</code></td><td>Có ảnh ứng viên nhưng OCR không đọc được (mờ, HEIC) — lý do ghi theo ảnh</td></tr>
+      <tr><td><code>image_fetch_failed</code></td><td>#2054: tải ảnh từ Jira lỗi (MCP lỗi / 5xx / transport — <code>s02a</code> <code>report[].status = failed</code>) và đơn chưa có ảnh nào khớp. Lỗi hệ thống, không bao giờ tính là <code>image_unreadable</code></td></tr>
       <tr><td><code>image_mismatch</code></td><td>Số tiền lệch &gt; 5.000đ so với giao dịch cùng mã, hoặc mã GD không có trong <code>transfers[]</code> (nêu trường lệch)</td></tr>
       <tr><td><code>paid</code></td><td>Khớp, <code>isPayment = true</code></td></tr>
       <tr><td><code>not_paid</code></td><td>Khớp, <code>isPayment = false</code></td></tr>
@@ -184,6 +186,7 @@
       <tr><th>#</th><th>Kết luận ticket</th><th>Điều kiện</th><th>Đi tiếp</th></tr>
       <tr><td>1</td><td><code>no_order_code</code></td><td>Không trích được mã đơn nào (R-8)</td><td>W1-04: xin mã đơn</td></tr>
       <tr><td>2</td><td><code>no_image</code></td><td>Ticket không có tệp ảnh nào</td><td>Lưới an toàn: W1-01 đã hỏi lại xin ảnh và không chuyển ca này (R-5); INC-03.1 giữ cách xử lý hiện có, chỉ đọc</td></tr>
+      <tr><td>2b</td><td><code>fetch_failed</code></td><td>#2054: ≥ 1 đơn là <code>image_fetch_failed</code> (sau thiếu quyền / chưa tra được)</td><td>Dừng, lượt <code>degraded</code> nêu lý do cho AMS (cùng đường "cần người xử lý" với <code>lookup_error</code>); không W1-04, không W1-02</td></tr>
       <tr><td>3</td><td><code>needs_requester</code></td><td>≥ 1 đơn là <code>order_not_found</code> / <code>order_no_image</code> / <code>image_unreadable</code> / <code>image_mismatch</code></td><td>W1-04: nêu từng đơn + lý do; không W1-02</td></tr>
       <tr><td>4</td><td><code>paid</code></td><td>Mọi đơn <code>paid</code></td><td>W1-02: PL1.2, TrungTM7</td></tr>
       <tr><td>5</td><td><code>not_paid</code></td><td>Mọi đơn <code>not_paid</code></td><td>W1-02: PL1.1, KhiemHT</td></tr>
@@ -205,6 +208,10 @@
       <tr><td>AD-2</td><td>Thêm <code>item_actor_sso</code> thay vì mở rộng <code>item_actor_pat</code></td><td><code>item_actor_pat</code> gửi token dịch vụ làm bearer; aegis <code>lc-sso-user</code> cần phiên SSO thật của nhân viên.</td></tr>
       <tr><td>AD-3</td><td>INC-03.1 tự đọc ticket thay vì nhận ảnh/mã đơn từ W1-01</td><td>Sửa đúng gốc silent-wrong ở biên (W1-01 không truyền input tùy chọn); cùng cách INC-08.1 (R-14).</td></tr>
       <tr><td>AD-4</td><td>Kết luận lấy từ ảnh không bao giờ dựa vào OCR một mình: mọi trường OCR đều qua so khớp với RSA</td><td>G0 inv. 2: độ tin cậy từ kiểm tất định, không từ mô hình.</td></tr>
+      <tr><td>AD-5</td><td>#2054 mục 1: "chỉ gắn Monitor" là cột dữ liệu <code>monitor_only</code> của <code>ams_use_case_fields</code> (1.2.0), W1-02 nhận input <code>monitor_only</code> (handoff_only). Khi bật, W1-02 bỏ PL (kể cả PL chọn trên phiếu) và Assignee; vẫn ghi Monitor, hạn xử lý, label và chuyển trạng thái như cũ.</td><td>Luật theo dữ liệu, không <code>if</code> theo mã use case (G0 inv. 3). Phạm vi đúng mục 1 (PL + Assignee); bỏ thêm chuyển trạng thái / hạn xử lý lúc quét là quyết định của B (chưa làm).</td></tr>
+      <tr><td>AD-6</td><td>#2054 mục 2: <code>definition.mcp_server_strategies</code> của INC-03.1 đặt <code>jira-requester-read</code> và <code>jira-files</code> = <code>skill_owner_secret</code>; server-level giữ <code>runner_pat</code> (INC-08.1, INC-15.1 và phần điền phong bì ticket trong chat không đổi).</td><td>Override theo workflow (<code>writers._seed_usage_strategies</code>) chỉ chạm usage của INC-03.1. <code>jira-requester-read</code> đã trỏ aegis <code>jira</code> (cùng server SR-10.1 đọc).</td></tr>
+      <tr><td>AD-7</td><td>#2054 mục 4: sửa ở tầng pack, không đổi runtime. <code>step_for_each</code> không nuốt lỗi (item lỗi ⇒ <code>items[i] = None</code> + <code>report[i].status = failed</code>, <code>error</code>); chỗ gộp lỗi là biểu thức <code>s02c_image_text</code> của INC-03.1 coi "không có chữ" và "không tải được" là một. Nay <code>s02c</code> đọc <code>s02a.report</code>.</td><td>Đã đọc <code>step_for_each.collect</code>, <code>mcp_aegis_result.tool_error_hook</code> (5xx ⇒ <code>McpCallError</code>, không phải câu trả lời rỗng). Lỗi dịch vụ OCR (vision tier) vẫn rơi vào <code>image_unreadable</code> — xem T-8.</td></tr>
+      <tr><td>AD-8</td><td>#2054 mục 6: bỏ bước LLM <code>s02_narrative</code> của W1-04; <code>s01b_reply_check</code> (column_derive) kiểm input <code>result</code>, <code>cause</code> (không rỗng, không có tên trạng thái Jira nội bộ dạng <code>N. Tên</code>) rồi dựng câu trả lời chỉ từ <code>result</code> / <code>cause</code> / <code>requester_action</code>. Không đạt ⇒ phiếu duyệt, comment và mọi bước chuyển trạng thái bị bỏ, lượt <code>degraded</code> nêu lý do.</td><td>Sửa ở bước kiểm, không thêm prompt. Comment lên Jira do W1-04 tự ghi sau phiếu duyệt <code>s03_approval</code> (jira-write = approver_pat), không qua W1-02.</td></tr>
     </table>
 
     <h3>Technology verification</h3>
@@ -230,6 +237,13 @@
       <tr><td>T-5</td><td>Golden INC-03.1 (mọi kết luận cấp đơn + mọi dòng bảng cấp ticket, tổ hợp R-14, nhiều đơn, HEIC, OCR có số tài khoản, hạn chờ đăng nhập, thiếu quyền, không phiên, dung sai biên) + <code>_broken</code>; lane <code>pack_goldens</code>. ✅ 2026-11-13: golden <code>wf_ams_inc_03_1(.jsonl|_broken.jsonl)</code> viết lại (paid, not_paid, mixed, needs_requester, no_order_code, no_image, ảnh mơ hồ); pytest EKS: không đỏ mới so với <code>ci</code>.</td><td>M</td><td>T-4</td><td>✅</td></tr>
       <tr><td>T-6</td><td>E2E thật trên dev EKS + aegis CI (R-13), AMS so kết quả.</td><td>M + AMS</td><td>T-0, T-5</td><td>⬜</td></tr>
       <tr><td>T-7</td><td>Cập nhật hướng dẫn (<code>docs/guide/user-guide.html</code>, <code>agentops-user-guide.html</code>) phần INC-03.1 và việc Monitor cần đăng nhập SSO.</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td><b>#2054 mục 1, 2, 4, 6</b> (mục 3, 5 ngoài phạm vi lượt này). 🔄 2026-11-13 code + test xong, chưa chạy (pack_from_template, check_pack_versions, pack_lint, ruff, test-eks do người chạy):
+        (1) <code>ams_use_case_fields</code> 1.2.0 cột <code>monitor_only</code>; <code>wf_ams_w1_01</code> 1.29.0 (<code>s07d_fields</code>, <code>s07e_fields_handoff</code>); <code>wf_ams_w1_02</code> 1.14.0 (input <code>monitor_only</code>, <code>s00_run_inputs</code>, guard <code>s01_mapping</code>, <code>s02e_transform</code>).
+        (2) <code>wf_ams_inc_03_1</code> 2.1.0 <code>mcp_server_strategies</code> (AD-6). Cần chủ quy trình gắn thông tin xác thực Jira cho usage <code>s00a_jira_get_issue</code>, <code>s02a_jira_get_attachment</code> trên EKS trước khi phát hành.
+        (4) <code>s02c</code>/<code>s02e</code>/<code>s04i</code>/<code>s06a</code>/<code>s06b</code>/<code>s06c</code>/<code>s06j</code>: <code>image_fetch_failed</code> → <code>fetch_failed</code> (AD-7); golden <code>attachment_download_500_stops_for_ams</code> (mock <code>jira-files</code> mode <code>__server_error__</code>).
+        (6) <code>wf_ams_w1_04</code> 1.7.0 (AD-8); INC-03.1 <code>s06e</code>/<code>s06f</code> dựng <code>reply_result</code> / <code>reply_cause</code> / <code>reply_action</code>, <code>s06j</code> chuyển sang W1-04.
+        Test: <code>test_ams_2054_inc031_followups.py</code>, golden <code>wf_ams_inc_03_1.jsonl</code>, <code>wf_ams_w1_04(.jsonl|_broken.jsonl)</code>. Pack W2 0.3.0; pack W1 giữ 0.1.0 (RAI ký cho 0.1.0, lên version cần A ký lại).
+        <b>Còn mở:</b> các workflow khác chuyển W1-04 chỉ với <code>issue_key</code> (SR-01.1, INC-03.2, …) nay dừng ở cổng W1-04 cho tới khi truyền <code>result</code>/<code>cause</code>; lỗi dịch vụ OCR chưa tách khỏi <code>image_unreadable</code>.</td><td>M (Kiro)</td><td>T-4</td><td>🔄</td></tr>
     </table>
     <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
   </section>
