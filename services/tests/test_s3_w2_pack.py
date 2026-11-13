@@ -243,7 +243,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in pack["workflows"]:
+    for wf in [w for w in pack["workflows"] if w["id"] != "wf_ams_inc_03_1"]:  # test_s3_w2_inc031
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -268,13 +268,13 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    # T-28 (AD-56): + priority; 1.3.0 (spec ams-inc-15-1-aegis R-8): + assignee
-    assert table["version"] == "1.3.0"
+    assert table["version"] == "1.4.0"  # T-28 priority; 1.3.0 assignee; 1.4.0 INC-03.1 rows
     assert {r["conclusion"]: r["priority"] for r in table["rows"]
             if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] != "INC-08.1")
-    assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]} == {
+    assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]
+            if r["use_case"] != "INC-03.1"} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
         ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", "")}
     assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"]

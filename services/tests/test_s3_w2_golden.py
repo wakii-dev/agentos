@@ -18,6 +18,7 @@ import pytest
 from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import pack_v2
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
+from services.tests._w2_inc031_doubles import INC031, doubles as _doubles
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_FILE = "ams-w2-order-payment-investigation.json"
@@ -34,9 +35,9 @@ RUNS = [(wf["id"], t) for wf in _pack()["workflows"]
 WORKFLOWS = [wf["id"] for wf in _pack()["workflows"]]
 
 
-def _run(tmp_path: Path, golden: Path, tenant: str) -> tuple[int, dict]:
+def _run(tmp_path: Path, golden: Path, tenant: str, **engine_kw) -> tuple[int, dict]:
     code, scores, _ = run_golden(golden, tmp_path, compile_workflows(_pack(), tenant),
-                                 tenant=tenant)
+                                 tenant=tenant, **engine_kw)
     return code, scores
 
 
@@ -53,8 +54,9 @@ def test_every_workflow_names_its_golden_and_the_files_load():
 
 
 @pytest.mark.parametrize(("workflow", "tenant"), RUNS)
-def test_the_golden_passes_every_r8_gate(tmp_path, workflow, tenant):
-    code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant)
+def test_the_golden_passes_every_r8_gate(tmp_path, monkeypatch, workflow, tenant):
+    code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant,
+                        **_doubles(monkeypatch, workflow))
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["evidence_rate"] == 1.0
@@ -63,9 +65,10 @@ def test_the_golden_passes_every_r8_gate(tmp_path, workflow, tenant):
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_the_deliberately_broken_case_exits_non_zero(tmp_path, workflow):
+def test_the_deliberately_broken_case_exits_non_zero(tmp_path, monkeypatch, workflow):
     tenant = pack_v2.workflow_scope(_pack(), workflow)[0]
-    code, scores = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl", tenant)
+    code, scores = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl", tenant,
+                        **_doubles(monkeypatch, workflow))
     assert code == 1
     assert scores["metrics"]["decision_strict"] == 0.0
 
@@ -76,12 +79,15 @@ def _cases(workflow: str) -> dict[str, dict]:
 
 
 def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
-    """Bước 4.1 No → Bước 8 (reply the requester): no hand-off to WF-W1-02 although AMS
-    gave a PL — the guard reads the conclusion, not only the PL."""
-    case = _cases("wf_ams_inc_03_1")["order_mismatch_reply_requester"]
+    """ams-inc-03-1-aegis R-10/R-14: unknown code ⇒ needs_requester ⇒ W1-04, never W1-02."""
+    case = _cases(INC031)["txn_mismatch_needs_requester"]
     assert case["trigger"]["inputs"]["pl"]
-    assert case["expect"]["decisions"]["steps.s06b_handoff.status"] == "skipped"
-    assert case["expect"]["decisions"]["run.status"] == "degraded"
+    decisions = case["expect"]["decisions"]
+    assert decisions["outputs.s06a_detect.decisions.0.check_id"] == "image_mismatch"
+    assert decisions["outputs.s06c_ticket_decision.decisions.0.check_id"] == "needs_requester"
+    assert (decisions["steps.s06i_handoff.status"], decisions["steps.s06j_handoff.status"]) == (
+        "skipped", "succeeded")
+    assert decisions["outputs.s06j_handoff.target_workflow"] == "wf_ams_w1_04"
 
 
 def test_inc14_rejected_approval_runs_no_payment_check():
