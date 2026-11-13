@@ -3,7 +3,8 @@
 Spec v10 (AD-21 … AD-23) + AD-27 (aegis MR !165 review: the tool lives on its own aegis
 server ``lc-hr-profile``, not ``lc-inside-hr``; a ``response.select`` allowlist of the
 fields WF-HR-07a reads) + v11 (OQ-T23: ``currentContract`` is back, 18 fields; AD-30: 500
-codes a call), checked against the real Inside API on CI 2026-11-12 (``verified_against``):
+codes a call), checked against the real Inside API on CI 2026-11-12, dates re-measured on CI
+2026-11-13 (``verified_against``, AD-31):
   * ONE argument ``employeeCodes``, a STRING "a,b,c" (aegis query ``EmployeeCode``); the
     workflow binds a list and ``x-agentos-list-separator`` makes the hub join it (AD-21);
     the pattern keeps 1 … 500 non-empty codes on the tool, for every caller (AD-30: Inside
@@ -13,7 +14,9 @@ codes a call), checked against the real Inside API on CI 2026-11-12 (``verified_
     string | null) is in it, ``placeOfBirth`` is not (AD-27, OQ-T23);
   * no code found ⇒ 404 EMPLOYEE_NOT_FOUND, NOT declared absent: a tool error carrying
     Inside's sentence "Không tìm thấy nhân viên." (B 12/11, AD-22) — the run stops at s03;
-  * currentContractEndDate carries the time (``dd/MM/yyyy HH:mm:ss``), other dates do not.
+  * currentContractEndDate and idCardIssueDate are ``MM/dd/yyyy HH:mm:ss`` (month first, the
+    time always sent — AD-31, 58 real profiles on CI 2026-11-13); the other dates are
+    ``dd/MM/yyyy`` without time.
 The mock answers ``fixtures.default`` only (AD-3); a code missing from it finds no row.
 """
 
@@ -36,7 +39,9 @@ UC03_FIELDS = (
 DROPPED = ("placeOfBirth",)
 #: The batch bound on the tool (AD-30).
 MAX_CODES = 500
-DATE_FIELDS = ("longChauStartDate", "dateOfBirth", "idCardIssueDate")
+DATE_FIELDS = ("longChauStartDate", "dateOfBirth")
+#: Inside sends these two as MM/dd/yyyy HH:mm:ss (AD-31, CI 2026-11-13).
+DATE_TIME_FIELDS = ("currentContractEndDate", "idCardIssueDate")
 DATE = "^([0-9]{2}/[0-9]{2}/[0-9]{4})?$"
 DATE_TIME = "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$"
 NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",'
@@ -50,31 +55,31 @@ NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",
 CHANGES = {
     1: {"longChauStartDate": "03/11/2026", "currentContractEndDate": None,
         "employeeRecordNumber": "0", "currentContract": None},
-    2: {"currentContractEndDate": "13/11/2026 00:00:00"},
-    3: {"currentContractEndDate": "14/11/2026 00:00:00", "fptLevel": "21N",  # short form (AD-25)
+    2: {"currentContractEndDate": "11/13/2026 00:00:00"},
+    3: {"currentContractEndDate": "11/14/2026 00:00:00", "fptLevel": "21N",  # short form (AD-25)
         "currentContract": "0005"},
-    4: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0006"},
-    5: {"currentContractEndDate": "30/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
+    4: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0006"},
+    5: {"currentContractEndDate": "11/30/2026 00:00:00", "jobCode": "JD-MOCK-02",
         "fptLevel": "3.2M", "currentContract": "0007"},
-    6: {"currentContractEndDate": "28/02/2027 00:00:00"},
+    6: {"currentContractEndDate": "02/28/2027 00:00:00"},
     7: {"hasTwoConsecutiveFixedTermContracts": True},
     8: {"idCardNumber": ""},
     9: {"jobCode": "JD-MOCK-99"},
     10: {"fptLevel": "ABC"},
     11: {"employeeName": "Nhân Viên Mock Khác Tên"},
     12: {"ppxCode": None},
-    13: {"currentContractEndDate": "14/11/2026 00:00:00"},
+    13: {"currentContractEndDate": "11/14/2026 00:00:00"},
     14: {"longChauStartDate": "", "currentContractEndDate": "", "idCardNumber": "",
          "fptLevel": "x", "currentContract": "0006"},
-    15: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0005"},
-    16: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0005"},
-    17: {"currentContractEndDate": "14/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
+    15: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0005"},
+    16: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0005"},
+    17: {"currentContractEndDate": "11/14/2026 00:00:00", "jobCode": "JD-MOCK-02",
          "fptLevel": "32M", "currentContract": "0005"},
-    18: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0008"},
-    19: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0005"},
-    20: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": "0006"},
-    21: {"currentContractEndDate": "14/11/2026 00:00:00", "currentContract": None},
-    22: {"currentContractEndDate": "14/11/2026 00:00:00", "jobCode": "JD-MOCK-02",
+    18: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0008"},
+    19: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0005"},
+    20: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": "0006"},
+    21: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": None},
+    22: {"currentContractEndDate": "11/14/2026 00:00:00", "jobCode": "JD-MOCK-02",
          "fptLevel": "3.2M", "currentContract": "0006"},
 }
 
@@ -88,10 +93,10 @@ def _expected_row(n: int) -> dict:
     row = {
         "employeeCode": f"NV-MOCK-07{nn}", "employeeName": f"Nhân Viên Mock {nn}",
         "longChauStartDate": "01/06/2026", "currentContract": "0018",
-        "currentContractEndDate": "31/07/2026 00:00:00", "dateOfBirth": "15/03/1998",
+        "currentContractEndDate": "07/31/2026 00:00:00", "dateOfBirth": "15/03/1998",
         "gender": "Nữ",
         "idCardAddress": f"Số {nn} Đường Mock, Phường Mock, Tỉnh Mock",
-        "idCardNumber": f"CCCD-MOCK-07{nn}", "idCardIssueDate": "01/01/2021",
+        "idCardNumber": f"CCCD-MOCK-07{nn}", "idCardIssueDate": "01/01/2021 00:00:00",
         "idCardIssuePlace": "Cục CS QLHC về TTXH", "phoneNumber1": f"090****7{nn}",
         "fptEmail": f"nv.mock07{nn}@example.com", "jobCode": "JD-MOCK-01", "fptLevel": "2.1N",
         "hasTwoConsecutiveFixedTermContracts": False, "ppxCode": f"PPX-MOCK-07{nn}",
@@ -128,7 +133,7 @@ def test_the_tool_is_read_l0_and_takes_one_comma_joined_string(tool):
 
     assert (tool["effects"], tool["delegation_level"], tool["idempotency"]) == (
         "read", "L0", "none")
-    assert tool["verified_against"] == "2026-11-12"
+    assert tool["verified_against"] == "2026-11-13"
     codes = tool["input_schema"]["properties"]["employeeCodes"]
     assert tool["input_schema"] == {
         "type": "object", "required": ["employeeCodes"], "additionalProperties": False,
@@ -161,22 +166,35 @@ def test_the_answer_is_items_of_the_18_fields_and_declares_no_absent_status(tool
     assert row["properties"]["employeeName"] == {"type": "string"}
     for name in DATE_FIELDS:
         assert row["properties"][name] == {"type": ["string", "null"], "pattern": DATE}, name
-    assert row["properties"]["currentContractEndDate"] == {
-        "type": ["string", "null"], "pattern": DATE_TIME}
+    for name in DATE_TIME_FIELDS:
+        assert row["properties"][name] == {"type": ["string", "null"], "pattern": DATE_TIME}, name
     assert row["properties"]["hasTwoConsecutiveFixedTermContracts"] == {
         "type": ["boolean", "null"]}
-    others = set(UC03_FIELDS) - set(DATE_FIELDS) - {
-        "currentContractEndDate", "employeeCode", "employeeName",
+    others = set(UC03_FIELDS) - set(DATE_FIELDS) - set(DATE_TIME_FIELDS) - {
+        "employeeCode", "employeeName",
         "hasTwoConsecutiveFixedTermContracts"}
     assert all(row["properties"][n] == {"type": ["string", "null"]} for n in others)
 
 
 @pytest.mark.parametrize(("value", "ok"), [
-    ("14/11/2026 00:00:00", True), ("14/11/2026", True), ("", True),
-    ("2026-11-14", False), ("14/11/2026 00:00", False), ("14/11/2026T00:00:00", False),
+    ("11/14/2026 00:00:00", True), ("11/14/2026", True), ("", True),
+    ("2026-11-14", False), ("11/14/2026 00:00", False), ("11/14/2026T00:00:00", False),
 ])
 def test_the_end_date_takes_the_time_the_real_api_sends(value, ok):
     assert bool(re.fullmatch(DATE_TIME, value)) is ok
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("idCardIssueDate", "10/21/2024 00:00:00"), ("currentContractEndDate", "09/30/2026 00:00:00"),
+    ("idCardIssueDate", None), ("currentContractEndDate", None),
+])
+def test_the_hub_gate_takes_the_datetimes_inside_ci_sends(mock, tool, field, value):
+    """AD-31 (CI 2026-11-13, 58 real profiles): both fields come as MM/dd/yyyy HH:mm:ss or
+    null. A real run failed at s03 when idCardIssueDate allowed no time ('10/21/2024
+    00:00:00' does not match …) — red when its pattern loses the time again."""
+    first = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0702"})["items"][1]
+    view = _hub_view(tool, {"items": [{**first, field: value}]})
+    assert view["items"][0][field] == value
 
 
 def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
@@ -320,7 +338,7 @@ def test_the_fixture_passes_the_mock_contract(mock):
     data = mock.load_fixture(SERVER)
     validate_fixture(data, expected_key=SERVER)
     entry = next(t for t in data["tools"] if t["name"] == TOOL)
-    assert tool_verified_against(entry) == "2026-11-12"
+    assert tool_verified_against(entry) == "2026-11-13"
 
 
 def test_the_library_skill_wraps_exactly_this_tool(mock):

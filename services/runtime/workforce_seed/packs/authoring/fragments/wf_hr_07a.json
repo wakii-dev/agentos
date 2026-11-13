@@ -1,16 +1,17 @@
 {
   "_comment": [
     "FRAGMENT of the factory pack hr-h5-labor-contract-review (authoring/hr-h5-labor-contract-review.json include_workflows): workflow wf_hr_07a 'HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX' (spec docs/specs/hr-07a-econtract-import-prep.html, B duyệt 2026-11-11; GitLab #1997, Jira AIN-1513). Long Châu only.",
-    "Nguồn: aegis lc-hr-profile.getEmployeeProfilesByCodes (AD-27: server aegis riêng cho hồ sơ định danh nhân viên, select allowlist 18 trường (v11 OQ-T23: thêm lại currentContract — mã loại HĐ hiện tại, đối chiếu với mã HR ghi khi tái ký), bỏ placeOfBirth mà không bước nào đọc; v10 AD-21…AD-23: API Inside thật get-employee-profile-by-code, các mã nối thành một chuỗi \"a,b,c\" bởi x-agentos-list-separator; aegis trả {items}, s05a nối ${s03_inside.items}; không mã nào có ⇒ Inside trả lỗi 404 EMPLOYEE_NOT_FOUND ⇒ lượt dừng ở s03 với đúng câu của Inside \"Không tìm thấy nhân viên.\" (AD-22); mã sai lẫn trong đợt ⇒ chỉ dòng đó E-INSIDE; currentContractEndDate có giờ, s06a đọc dd/MM/yyyy HH:mm:ss; L0, chỉ đọc, token của người chạy), gọi MỘT lần cho cả đợt với các Mã NV khác rỗng (s02f_with_code). Không bước LLM, không bước duyệt (OQ-T12): HR kiểm file rồi tự import. Dòng lỗi không bao giờ bị bỏ im lặng: vào bảng Bị loại kèm lý do (s08e), cảnh báo vào bảng Cảnh báo (s08w2).",
+    "Nguồn: aegis lc-hr-profile.getEmployeeProfilesByCodes (AD-27: server aegis riêng cho hồ sơ định danh nhân viên, select allowlist 18 trường (v11 OQ-T23: thêm lại currentContract — mã loại HĐ hiện tại, đối chiếu với mã HR ghi khi tái ký), bỏ placeOfBirth mà không bước nào đọc; v10 AD-21…AD-23: API Inside thật get-employee-profile-by-code, các mã nối thành một chuỗi \"a,b,c\" bởi x-agentos-list-separator; aegis trả {items}, s05a nối ${s03_inside.items}; không mã nào có ⇒ Inside trả lỗi 404 EMPLOYEE_NOT_FOUND ⇒ lượt dừng ở s03 với đúng câu của Inside \"Không tìm thấy nhân viên.\" (AD-22); mã sai lẫn trong đợt ⇒ chỉ dòng đó E-INSIDE; currentContractEndDate và idCardIssueDate Inside gửi dạng MM/dd/yyyy HH:mm:ss (tháng trước ngày, có giờ — AD-31, đo trên CI 13/11: 58 hồ sơ thật, currentContractEndDate 52 dòng phần thứ hai > 12, 0 dòng phần đầu > 12; 29 idCardIssueDate khác null đều có giờ), s06a đọc đúng dạng đó; ngày khác dd/MM/yyyy; L0, chỉ đọc, token của người chạy), gọi MỘT lần cho cả đợt với các Mã NV khác rỗng (s02f_with_code). Không bước LLM, không bước duyệt (OQ-T12): HR kiểm file rồi tự import. Dòng lỗi không bao giờ bị bỏ im lặng: vào bảng Bị loại kèm lý do (s08e), cảnh báo vào bảng Cảnh báo (s08w2).",
     "Tên cột của file HR, sheet Chức danh, sheet HĐ chép từ file fixture bằng code, không gõ lại. Danh sách field của s10_<mẫu> theo đúng thứ tự dòng đánh dấu của file mẫu (test so 3 phía). Marker 'giay_uy_uyen' của HD24T_PLBN giữ đúng lỗi chính tả của file BU.",
     "v11.2 (AD-28, B duyệt 2026-11-12): sheet HĐ đọc đúng file BU V2 (7 cột, không khoá: một mã có thể nhiều dòng), gom theo Mã loại Hợp đồng hiện tại bằng table_group_summary (s04j trước đó bỏ khoảng trắng đầu / cuối của mã, như phép nối s05c / s05d cắt khoảng trắng khoá: '0018 ' và '0018' là MỘT nhóm, nếu không sẽ thành hai dòng tóm tắt cùng khớp và nhân dòng HR; s04k: ký hiệu hiện tại; s04m: mã / ký hiệu / tên HĐ mới của cột mũi tên — first và nunique bỏ ô trống, nên dòng không có mũi tên không tạo đích giả) rồi nối trái theo mã HR ghi (s05c, s05d: mỗi mã một dòng, không nhân dòng HR). Mã HR ghi (cột 'Mã loại HĐ', OQ-B21): Mã mẫu HDTV ⇒ mã HĐ thử việc sẽ ký, giữ nguyên; mẫu khác ⇒ mã HĐ HIỆN TẠI, quy đổi theo cột mũi tên thành ma_hd_ky (s06a). Mẫu dùng được, thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu là bảng cố định theo ma_hd_ky (OQ-B20 = A). Một mã có hai giá trị khác nhau trong sheet (nunique > 1) ⇒ dòng E-FILE, không lấy bừa. Tái ký: mã HR ghi khác currentContract của Inside ⇒ E-FILE; Inside trống ⇒ cảnh báo (OQ-T23). Mã loại HĐ được nối bằng bản sao khoa_loai_hd (phép nối cắt khoảng trắng); ma_loai_hd, ma_mau giữ nguyên chữ HR gõ, nên ' 0005', 'HD12T ' hay 5 (số) bị loại và lý do nêu đúng giá trị (s07r_reason_values thay các chỗ §cột§ trong lý do bằng giá trị của dòng).",
     "Ngày quyết định / Ngày kết thúc của phụ lục là ô ngày Excel hoặc chữ dd/mm/yyyy: s06a đưa cả hai về chữ dd/mm/yyyy (qd_txt, kt_bn_txt), s06b đọc bằng column_formats; ô có chữ mà không đọc được ⇒ E-FILE. Lương: AD-10 (chữ số thuần hoặc nhóm 3 chữ số ngăn bằng . , hay khoảng trắng; số thập phân ⇒ E-FILE).",
     "OQ-B5 (chưa có trả lời BU, theo đề xuất của spec): HDTV 'Tên / Email người đóng dấu 1' lấy Người đóng dấu 1 / Email người đóng dấu 1; HD24T_PLBN giữ như file (người đóng dấu 1 và 2 đều lấy Người đóng dấu 1). OQ-B6: không có Số ủy quyền thì để trống (không loại). OQ-B12: thiếu Chức danh chạy HĐ chính thức ⇒ V4. OQ-B13: Level_PL dạng 2.1N. OQ-B14: Bao gồm thử việc luôn N. OQ-B15 (v11.2): Loai_HD = 'Tên Hợp đồng mới (Econtract)' của dòng có mũi tên.",
-    "Khối mcp_servers lc-hr-profile (AD-27): cùng dạng khối lc-inside-hr của hr-h6 (transport aegis, token_strategy user, L0, timeout_s 30, base_url của mock /mcp/<server_key>); display_name và allow_tools riêng. Không pack nào khác khai server này."
+    "Khối mcp_servers lc-hr-profile (AD-27): cùng dạng khối lc-inside-hr của hr-h6 (transport aegis, token_strategy user, L0, timeout_s 30, base_url của mock /mcp/<server_key>); display_name và allow_tools riêng. Không pack nào khác khai server này.",
+    "AD-31 (2026-11-13): s06a column_formats đọc currentContractEndDate và idCardIssueDate bằng MM/dd/yyyy HH:mm:ss, đúng dạng đo trên Inside CI qua aegis (58 hồ sơ thật). Bộ đọc không phát hiện được thứ tự ngày/tháng bị đảo: ngày mơ hồ (cả hai phần ≤ 12, vd 05/06/2027) đọc theo dạng khai báo; nếu Inside đổi sang dd/MM, ngày quá 12 ⇒ E-INSIDE ngày sai, ngày mơ hồ đảo âm thầm (đã xin Inside xác nhận / thống nhất)."
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
@@ -576,9 +577,9 @@
           "params": {
             "column_formats": {
               "longChauStartDate": "dd/MM/yyyy",
-              "currentContractEndDate": "dd/MM/yyyy HH:mm:ss",
+              "currentContractEndDate": "MM/dd/yyyy HH:mm:ss",
               "dateOfBirth": "dd/MM/yyyy",
-              "idCardIssueDate": "dd/MM/yyyy"
+              "idCardIssueDate": "MM/dd/yyyy HH:mm:ss"
             },
             "derivations": [
               {
@@ -1658,7 +1659,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Ngày cấp CCCD (idCardIssueDate) trên Inside '§idCardIssueDate§' không đọc được (cần ngày dd/MM/yyyy)",
+                "reason": "Ngày cấp CCCD (idCardIssueDate) trên Inside '§idCardIssueDate§' không đọc được (cần ngày giờ MM/dd/yyyy HH:mm:ss)",
                 "severity": "error"
               },
               {
@@ -1708,7 +1709,7 @@
                     "value": ""
                   }
                 ],
-                "reason": "Ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside '§currentContractEndDate§' không đọc được (cần ngày giờ dd/MM/yyyy HH:mm:ss)",
+                "reason": "Ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside '§currentContractEndDate§' không đọc được (cần ngày giờ MM/dd/yyyy HH:mm:ss)",
                 "severity": "error"
               },
               {
