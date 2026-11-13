@@ -38,6 +38,8 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 
 import device_e2e_lib as L  # noqa: E402
@@ -77,6 +79,35 @@ DATE_TEXT_FORMATS = ("%d/%m/%Y", "%d/%m/%Y %H:%M:%S", "%Y-%m-%d", "%Y-%m-%d %H:%
 MARKER = re.compile(r"^\{\{\s*([A-Za-z0-9_]+)\s*\}\}$")
 #: The HR operator who runs 07a on Long Châu (OQ-T15: the account is pending — ONE place).
 USER = L.user(os.environ.get("E2E_HR07A_USER", "hr.operator"))  # guardrail-ignore: standalone E2E CLI against the dev EKS ingress, runs outside the app (no Settings import) — TD-0366
+#: Real-data mode (dev EKS dials the REAL aegis: synthetic codes get 404, and aegis only takes a
+#: token signed in through the company SSO, as the Cowork desktop has):
+#:   E2E_HR07A_BEARER_FILE  0600 file with an access token minted for client agentos-cowork via SSO;
+#:   E2E_HR07A_API          the public API door, e.g. https://ci-agentos.frt.vn/api;
+#:   E2E_HR07A_CONTRACT_LIST a 9-column list of REAL codes (outside the repo);
+#:   E2E_HR07A_EXPECT       {"Bị loại": n, "Cảnh báo": n, "files": [...]}.
+#: The per-cell golden compare is synthetic-only; real mode checks rows + no marker left.
+_REAL_ENV = os.environ  # guardrail-ignore: standalone E2E CLI (see USER above) — TD-0366
+BEARER_FILE = _REAL_ENV.get("E2E_HR07A_BEARER_FILE", "").strip()
+REAL_API = _REAL_ENV.get("E2E_HR07A_API", "").strip()
+REAL = bool(BEARER_FILE)
+if _REAL_ENV.get("E2E_HR07A_CONTRACT_LIST", "").strip():
+    CONTRACT_LIST = Path(_REAL_ENV["E2E_HR07A_CONTRACT_LIST"].strip()).expanduser()
+_EXPECT = json.loads(_REAL_ENV.get("E2E_HR07A_EXPECT") or "null")
+if _EXPECT:
+    RESULTS = {k: (cols, int(_EXPECT[k])) for k, (cols, _n) in RESULTS.items()}
+    OUTPUTS = {k: v for k, v in OUTPUTS.items() if k in set(_EXPECT["files"])}
+
+
+class BearerSession:
+    """A token minted outside (SSO, client agentos-cowork) — the Cowork desktop's identity."""
+
+    def __init__(self, path: str) -> None:
+        self.username = "sso"
+        self._path = path
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return {"Authorization": f"Bearer {Path(self._path).read_text(encoding='utf-8').strip()}"}
 
 
 # ── golden + templates (local fixtures, read-only) ───────────────────────────
@@ -188,6 +219,24 @@ def diff_rows(got: list[dict], want: list[dict], markers: dict[int, str]) -> lis
 
 # ── the Cowork door ──────────────────────────────────────────────────────────
 
+def _download_public(ctx: dict, artifact_id: Any) -> bytes:
+    """Real mode: the presigned GET on its own public host (no loopback dial)."""
+    answer = ctx["http"].get(f"/artifacts/{artifact_id}/download-url", headers=ctx["s"].headers)
+    answer.raise_for_status()
+    with httpx.Client(timeout=60.0) as raw:
+        got = raw.get(answer.json()["url"])
+    got.raise_for_status()
+    return got.content
+
+
+def _markers_left(data: bytes) -> int:
+    from openpyxl import load_workbook
+
+    ws = load_workbook(io.BytesIO(data))[SHEET]
+    return sum(1 for row in ws.iter_rows(values_only=True) for v in row
+               if isinstance(v, str) and "{{" in v)
+
+
 def upload_key(ctx: dict) -> str:
     """``POST /uploads`` without a conversation ⇒ the run-input object key (what the desktop
     puts in a file field, ``apps/cowork/src/ui/views.test.tsx``)."""
@@ -238,7 +287,7 @@ def summary_of(ctx: dict, run_id: str) -> dict:
 # ── the lane ─────────────────────────────────────────────────────────────────
 
 def run_lane(ctx: dict, report: L.Report) -> None:
-    expected = golden_records()
+    expected = {} if REAL else golden_records()
     markers = {name: template_markers(tpl, row) for name, (_s, tpl, row) in OUTPUTS.items()}
     for name, (step, _tpl, _row) in OUTPUTS.items():
         columns = expected.get(f"{step}.columns")
@@ -307,8 +356,14 @@ def run_lane(ctx: dict, report: L.Report) -> None:
         if artifacts.get(name) is None:
             report.record(f"file {name}", False, "không có trong tóm tắt ca làm")
             continue
-        data = S.download_artifact(ctx["http"], ctx["s"], artifacts[name])
+        data = (_download_public(ctx, artifacts[name]) if REAL
+                else S.download_artifact(ctx["http"], ctx["s"], artifacts[name]))
         got = sheet_rows(data, markers[name], marker_row)
+        if REAL:
+            left = _markers_left(data)
+            report.record(f"file {name}", bool(got) and not left,
+                          f"{len(data)} byte; {len(got)} dòng từ dòng {marker_row}; marker sót {left}")
+            continue
         problems = diff_rows(got, expected[step], markers[name])
         report.record(f"file {name}", not problems,
                       f"{len(data)} byte; {len(got)} dòng từ dòng {marker_row}"
@@ -316,10 +371,21 @@ def run_lane(ctx: dict, report: L.Report) -> None:
 
 
 def main() -> int:
+    if REAL:
+        if not REAL_API:
+            raise SystemExit("E2E_HR07A_API is required with E2E_HR07A_BEARER_FILE")
+        ctx: dict[str, Any] = {"http": httpx.Client(base_url=REAL_API, timeout=60.0),
+                               "s": BearerSession(BEARER_FILE),
+                               "conversation": f"e2e-hr07a-{uuid.uuid4().hex[:10]}"}
+        return _main(ctx)
     L._assert_sandbox()
-    ctx: dict[str, Any] = {"http": L._client(), "s": L.Session(USER),
+    ctx = {"http": L._client(), "s": L.Session(USER),
                            "conversation": f"e2e-hr07a-{uuid.uuid4().hex[:10]}"}
-    print(f"{L.DIM}ingress {L.BASE} · user {USER} · {WORKFLOW} · golden "
+    return _main(ctx)
+
+
+def _main(ctx: dict) -> int:
+    print(f"{L.DIM}ingress {REAL_API or L.BASE} · user {ctx['s'].username} · {WORKFLOW} · golden "
           f"{GOLDEN.name}#{GOLDEN_CASE_ID}{L.RESET}")
     report = L.Report()
     started = time.monotonic()
