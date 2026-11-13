@@ -471,7 +471,7 @@ def test_team_table_and_write_server_are_declared():
     pack = _pack()
     assert table_problems(pack) == []
     table = next(t for t in pack["tables"] if t["name"] == "ams_team_pic")
-    assert table["version"] == "1.0.0"
+    assert table["version"] == "1.1.0"  # + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11)
     assert {c["name"] for c in table["columns"]} == {"project", "team", "assignee", "assignee_role"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-files-write")
     assert (server["token_strategy"], server["transport"], server["credential_system"],
