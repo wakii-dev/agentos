@@ -15,6 +15,7 @@ import { fmtBytes } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import type { PreviewSource } from "@/lib/artifactPreview/source";
 import { DocxPreview } from "./DocxPreview";
+import { ImagePreview } from "./ImagePreview";
 import { PREVIEW_MSG } from "./messages";
 import { PdfPreview } from "./PdfPreview";
 import { SheetsPreview } from "./SheetsPreview";
@@ -40,7 +41,8 @@ export function PreviewDialog({
 }: { open: boolean; onClose: () => void; source: PreviewSource; kind: PreviewKind }) {
   const name = source.name;
   const download = useFileDownload();
-  const [pdfError, setPdfError] = useState<unknown>(null);
+  // Lỗi do bộ vẽ phát hiện SAU khi tải (PDF/ảnh hỏng) — cùng đường báo lỗi của hộp thoại.
+  const [renderError, setRenderError] = useState<unknown>(null);
   const query = useQuery({
     queryKey: ["file-preview", source.key, kind],
     queryFn: ({ signal }) => loadPreview(source, kind, signal),
@@ -50,9 +52,9 @@ export function PreviewDialog({
     gcTime: 0,
     staleTime: 0,
   });
-  const error = pdfError ?? (query.isError ? query.error : null);
+  const error = renderError ?? (query.isError ? query.error : null);
   const retry = () => {
-    setPdfError(null);
+    setRenderError(null);
     void query.refetch();
   };
 
@@ -74,11 +76,13 @@ export function PreviewDialog({
       ) : query.isPending || query.isFetching ? (
         <Spinner label={t(PREVIEW_MSG.loading)} />
       ) : query.data?.kind === "pdf" ? (
-        <PdfPreview bytes={query.data.bytes} onInvalid={setPdfError} />
+        <PdfPreview bytes={query.data.bytes} onInvalid={setRenderError} />
       ) : query.data?.kind === "docx" ? (
         <DocxPreview html={query.data.html} />
       ) : query.data?.kind === "sheets" ? (
         <SheetsPreview model={query.data} />
+      ) : query.data?.kind === "image" ? (
+        <ImagePreview bytes={query.data.bytes} mime={query.data.mime} name={name} onInvalid={setRenderError} />
       ) : null}
     </Modal>
   );

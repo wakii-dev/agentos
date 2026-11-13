@@ -340,6 +340,15 @@ export const approvalsApi = {
   decide(approvalId: string, body: ApprovalDecisionBody): Promise<ApprovalDecisionResult> {
     return call(`/approvals/${encodeURIComponent(approvalId)}/decide`, { method: "POST", body });
   },
+
+  /**
+   * `GET /approvals/{id}/files/{file_id}` — nội dung một tệp sẽ đính kèm khi duyệt
+   * (`PlannedAction.preview_files`, spec run-form-inputs-image-preview R-6). Server chỉ trả tệp
+   * thuộc phiếu đó cho người được xem/duyệt phiếu.
+   */
+  approvalFileBlob(approvalId: string, fileId: string, signal?: AbortSignal): Promise<Blob> {
+    return call<Blob>(`/approvals/${encodeURIComponent(approvalId)}/files/${encodeURIComponent(fileId)}`, { signal });
+  },
 };
 
 // ── Việc chờ tôi (human task) ──────────────────────────────────────────────

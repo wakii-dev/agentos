@@ -143,18 +143,27 @@ async def v2_run_workflow(
     ``POST /v2/runs/{id}/answers`` (ER-3 R-1 requires BOTH flags on the run snapshot,
     enforced by ``routes_runs_questions._authoritative_tenant``; without it every v2 run
     would answer ``not_available/not_requested`` and the surface would be dead).
-    Engine defaults stay false, so v1 callers keep the zero-impact path."""
+    Engine defaults stay false, so v1 callers keep the zero-impact path.
+
+    Inputs declared ``x-agentos-derive`` and left blank are derived first
+    (``_run_form_derive``, spec run-form-inputs-image-preview R-3)."""
     from .routes_runs import RunExecutionOptions, RunRequest, start_run
     from .routes_workflows import get_workflow
     from ._v2_upload_access import require_owned_uploads
 
+    from ._run_form_derive import derive_run_inputs
+
     workflow = await get_workflow(wf_id, p)
     require_owned_uploads(body.inputs or {}, workflow.get("inputs") or [], p)
+    # R-3 (spec run-form-inputs-image-preview): blank `x-agentos-derive` inputs are read
+    # as the caller by the chat path's deriver; a required one still blank ⇒ 422 on it.
+    inputs = await derive_run_inputs(_get_store, workflow, body.inputs or {}, wf_id=wf_id,
+                                     principal=p, token=getattr(creds, "credentials", None))
 
     return await start_run(
         RunRequest(
             workflow_id=wf_id,
-            inputs=body.inputs or {},
+            inputs=inputs,
             execution_options=RunExecutionOptions(
                 reconciliation_projection=True,
                 unverified_resolution=True,

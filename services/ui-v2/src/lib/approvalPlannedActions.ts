@@ -1,4 +1,12 @@
-import type { Approval } from "@/lib/approvalsApi";
+import { approvalsApi, type Approval } from "@/lib/approvalsApi";
+import { blobSource, type PreviewSource } from "@/lib/artifactPreview/source";
+
+/** Một tệp sẽ đính kèm khi duyệt — xem trước qua `approvalsApi.approvalFileBlob` (R-6). */
+export interface PlannedPreviewFile {
+  file_id: string;
+  filename: string;
+  content_type: string | null;
+}
 
 /** Một việc sẽ chạy sau khi duyệt (`payload.planned_actions`, approval_preview.py). */
 export interface PlannedAction {
@@ -12,9 +20,25 @@ export interface PlannedAction {
   actor_name: string;
   ticket: string;
   ticket_url: string;
+  /** Tệp sẽ đính kèm (vd ảnh bằng chứng gửi lên Jira); vắng ⇒ việc không đính tệp. */
+  preview_files?: PlannedPreviewFile[];
 }
 
 export function plannedActionsOf(approval: Approval): PlannedAction[] {
   const raw = (approval.payload as { planned_actions?: unknown } | null | undefined)?.planned_actions;
   return Array.isArray(raw) ? (raw as PlannedAction[]) : [];
+}
+
+/** Tệp xem trước hợp lệ của một việc (bỏ phần tử sai shape — dữ liệu từ payload phiếu). */
+export function previewFilesOf(action: PlannedAction): PlannedPreviewFile[] {
+  const raw = action.preview_files;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((f): f is PlannedPreviewFile => !!f && typeof f === "object"
+    && typeof f.file_id === "string" && f.file_id !== "" && typeof f.filename === "string");
+}
+
+/** Tệp của phiếu duyệt → nguồn xem trước / tải về chung (`FilePreviewButton`). */
+export function approvalFileSource(approvalId: string, file: PlannedPreviewFile): PreviewSource {
+  return blobSource(`approval-file:${approvalId}:${file.file_id}`, file.filename || file.file_id, file.content_type,
+    (signal) => approvalsApi.approvalFileBlob(approvalId, file.file_id, signal));
 }

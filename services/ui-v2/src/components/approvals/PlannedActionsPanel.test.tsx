@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel";
-import type { Approval } from "@/lib/approvalsApi";
+import { approvalsApi, type Approval } from "@/lib/approvalsApi";
 
 function approvalWith(actions: unknown): Approval {
   return {
@@ -60,5 +62,33 @@ describe("PlannedActionsPanel — người duyệt ≠ tài khoản thực hiệ
   it("không có planned_actions ⇒ không render", () => {
     const { container } = render(<PlannedActionsPanel approval={approvalWith(undefined)} />);
     expect(container.textContent).toBe("");
+  });
+});
+
+describe("PlannedActionsPanel — xem trước tệp sẽ đính kèm (run-form-inputs-image-preview R-6)", () => {
+  it("mỗi tệp trong preview_files có nút Xem trước; bấm ⇒ lấy byte qua approvalsApi.approvalFileBlob(phiếu, tệp)", async () => {
+    const blob = vi.spyOn(approvalsApi, "approvalFileBlob")
+      .mockResolvedValue(new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }));
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() });
+    const files = [
+      { file_id: "f1", filename: "bang-chung-1.png", content_type: "image/png" },
+      { file_id: "f2", filename: "bang-chung-2.jpg", content_type: "image/jpeg" },
+    ];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}>
+      <PlannedActionsPanel approval={approvalWith([{ ...ACTION, actor: "runner", actor_name: "a", preview_files: files }])} />
+    </QueryClientProvider>);
+    expect(screen.getByText("Tệp sẽ đính kèm")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Xem trước bang-chung-1.png" })).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Xem trước bang-chung-2.jpg" }));
+    expect(await screen.findByRole("img", { name: "bang-chung-2.jpg" })).toBeTruthy();
+    expect(blob).toHaveBeenCalledWith("ap_x", "f2", expect.anything());
+    blob.mockRestore();
+  });
+
+  it("preview_files sai shape bị bỏ, không có nút", () => {
+    render(<PlannedActionsPanel approval={approvalWith([{ ...ACTION, actor: "runner", actor_name: "a",
+      preview_files: [{ filename: "x.png" }, null] }])} />);
+    expect(screen.queryByTestId("planned-files")).toBeNull();
   });
 });

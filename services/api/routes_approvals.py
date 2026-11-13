@@ -25,6 +25,10 @@ router = APIRouter(tags=["approvals"])
 from .routes_approval_auto import router as _auto_approve_router  # noqa: E402
 
 router.include_router(_auto_approve_router)
+# The files a card says approving will attach (spec run-form-inputs-image-preview R-6).
+from .routes_approval_files import router as _approval_files_router  # noqa: E402
+
+router.include_router(_approval_files_router)
 
 
 def _get_store():

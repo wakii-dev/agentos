@@ -192,6 +192,38 @@ def describe_file_inputs(conn: Any, *, tenant_id: str, server_key: str, tool_nam
     """``{argument: "<file name> (<size>)"}`` of the declared file fields, for the approval
     card: the file name and size, never the ref or the content. A file that cannot be read is
     named as such (the call itself will refuse it, loud); a tool the policy denies has none."""
+    return card_file_inputs(conn, tenant_id=tenant_id, server_key=server_key,
+                            tool_name=tool_name, arguments=arguments, run_id=run_id)[0]
+
+
+#: Magic bytes of the types the approver's preview shows (spec run-form-inputs-image-preview
+#: R-6): the type is read off the STORED bytes, never only from what a step declared.
+_MAGIC = ((b"\x89PNG\r\n\x1a\n", "image/png"), (b"\xff\xd8\xff", "image/jpeg"),
+          (b"%PDF-", "application/pdf"))
+
+
+def sniff_content_type(body: bytes) -> str:
+    """``image/png|jpeg|webp`` / ``application/pdf`` from the first bytes, else ``""``."""
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "image/webp"
+    return next((ctype for magic, ctype in _MAGIC if body.startswith(magic)), "")
+
+
+def file_id_of(ref: str) -> str:
+    """The opaque id a card names a file by: a digest of its ref (the key never shows)."""
+    return hashlib.sha256(ref.encode("utf-8")).hexdigest()[:32]
+
+
+def card_file_inputs(conn: Any, *, tenant_id: str, server_key: str, tool_name: str,
+                     arguments: dict[str, Any], run_id: str | None = None,
+                     ) -> tuple[dict[str, str], list[dict[str, Any]]]:
+    """``(shown, previews)`` of the top-level declared file fields of one card row.
+
+    ``shown`` = :func:`describe_file_inputs`. ``previews`` = one entry per file the card
+    could read (a run of this chain wrote it, within the declared cap): ``file_id``,
+    ``filename``, ``content_type`` (read off the bytes, else the declared one) plus the
+    SERVER-SIDE ``ref`` / ``max_bytes`` the approval file endpoint reads it back with —
+    the caller keeps those two off the card (``approval_preview``)."""
     from ..object_refs import RefError
     from .mcp_client_hub import McpCallError
 
@@ -199,21 +231,31 @@ def describe_file_inputs(conn: Any, *, tenant_id: str, server_key: str, tool_nam
         policy = resolve_tool_policy(conn, tenant_id=tenant_id, server_key=server_key,
                                      tool_name=tool_name)
     except McpPolicyDenied:
-        return {}
+        return {}, []
     found: list = []
     _ref_schemas(policy.input_schema, arguments, found, CONTENT_FORMAT)
     shown: dict[str, str] = {}
+    previews: list[dict[str, Any]] = []
     for container, key, schema in found:
         if container is not arguments:
             continue  # a nested file stays masked on the card, without a size
         name = str(arguments.get(str(schema.get(FILENAME_FIELD_KEY) or "")) or "tệp")
         try:
-            size = f"{len(_read(conn, container[key], schema, policy, run_id)) / 1024:.1f} KB"
+            body = _read(conn, container[key], schema, policy, run_id)
         except (RefError, McpCallError):
-            size = "không đọc được tệp"
-        shown[str(key)] = f"{name} ({size})"
-    return shown
+            shown[str(key)] = f"{name} (không đọc được tệp)"
+            continue
+        shown[str(key)] = f"{name} ({len(body) / 1024:.1f} KB)"
+        declared = str(arguments.get(str(schema.get(CONTENT_TYPE_FIELD_KEY) or "")) or "")
+        declared = declared.split(";")[0].strip().lower()
+        ctype = sniff_content_type(body) or (
+            declared if declared in ALLOWED_CONTENT_TYPES else "application/octet-stream")
+        ref = str(container[key]).strip()
+        previews.append({"file_id": file_id_of(ref), "filename": name, "content_type": ctype,
+                         "ref": ref, "max_bytes": _max_bytes(schema, policy)})
+    return shown, previews
 
 
 __all__ = ["CONTENT_MASK", "MAX_BYTES_KEY", "MCP_FILE_INPUT", "MCP_FILE_INPUT_BYTES",
-           "describe_file_inputs", "mask_content_echo", "resolve_file_inputs"]
+           "card_file_inputs", "describe_file_inputs", "file_id_of", "mask_content_echo",
+           "resolve_file_inputs", "sniff_content_type"]

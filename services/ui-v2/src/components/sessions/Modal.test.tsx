@@ -8,8 +8,8 @@
  * đỏ khi đưa `onClose` trở lại deps của effect.
  */
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Modal } from "@/components/sessions/Modal";
 
@@ -55,5 +55,23 @@ describe("Modal", () => {
     await user.keyboard("{Escape}");
     expect(screen.getByTestId("state").textContent).toBe("closed");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Modal lồng nhau (xem trước mở từ phiếu duyệt — run-form-inputs-image-preview R-6)", () => {
+  it("Esc chỉ đóng modal mở SAU CÙNG; đóng xong thì modal dưới nhận Esc lại", () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    const tree = (innerOpen: boolean) => (
+      <Modal open onClose={outer} title="Phiếu"><Modal open={innerOpen} onClose={inner} title="Xem trước">x</Modal></Modal>
+    );
+    const { rerender } = render(tree(false));
+    rerender(tree(true));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+    rerender(tree(false));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(outer).toHaveBeenCalledTimes(1);
   });
 });
