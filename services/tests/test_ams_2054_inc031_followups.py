@@ -198,7 +198,7 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
         "1.31.0", "1.15.0", "1.7.0")
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
-    assert table["version"] == "1.2.0"
+    assert table["version"] == "1.3.0"  # #2063: rows changed in #2054 under 1.2.0
     assert {"name": "monitor_only", "type": "boolean"} in table["columns"]
 
 
