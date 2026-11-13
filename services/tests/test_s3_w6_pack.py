@@ -658,7 +658,7 @@ def test_sr10_the_approver_edits_the_oq8_inputs_with_choices_from_the_system():
     the account). Each choices source picks on the mock as the hub answers it (lists of
     TEXTS use value/label "." — mcp_options.ITSELF)."""
     from services.runtime.approval_amendments import editable_entries, suggested_values
-    from services.runtime.tools.mcp_options import (OPTIONS_FROM_KEY, bound_arguments,
+    from services.runtime.tools.mcp_options import (OPTIONS_FROM_KEY, bound_arguments, excluded,
                                                     parse_source, pick)
     from services.tests._golden_fake_engine import GoldenMocks
 
@@ -686,6 +686,11 @@ def test_sr10_the_approver_edits_the_oq8_inputs_with_choices_from_the_system():
     assert suggested_values(entries["jira_group"], board) == ["bo-fptshop", "bo-longchau"]
     assert suggested_values(entries["jira_group"], {"s02e_role_groups": {"skipped": True}}) == []
     assert suggested_values(entries["group"], board) is None  # declares none
+    for n in ("jira_group", "group"):  # #2052: the admin / AD-system group rule is pack DATA
+        src = parse_source(entries[n][OPTIONS_FROM_KEY], default_server=None)
+        assert "admin" in src.exclude and not excluded(src, "dx all team")
+        assert all(excluded(src, g) for g in (
+            "administrators", "confluence-administrators", "domain admins"))
 
 
 def test_sr10_the_confluence_group_still_rides_the_w1_hand_off():

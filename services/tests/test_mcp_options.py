@@ -276,3 +276,46 @@ def test_the_same_rule_decides_seed_and_call_time():
     assert mcp_options.source_tool_problem("read", "L3")
     assert mcp_options.source_tool_problem("write", "L0")
     assert isinstance(OptionsSource("s", "t", "/x", "v", "l"), OptionsSource)
+
+
+# ── exclude: values a source never offers (GitLab #2052) ─────────────────────
+
+GROUPS = {"types": ["administrators", "Domain Admins", "confluence-administrators",
+                    "DNSAdmins", "Cert Publishers", "dx all team", "bo-fptshop"]}
+TEXTS = {"value": mcp_options.ITSELF, "label": mcp_options.ITSELF}
+
+
+def test_pick_drops_the_excluded_values_and_keeps_the_rest():
+    src = _src(**TEXTS, exclude=["admin", "^cert publishers$"])
+    assert [c.value for c in pick(GROUPS, src)] == ["dx all team", "bo-fptshop"]
+    # without ``exclude`` nothing changes
+    assert len(pick(GROUPS, _src(**TEXTS))) == len(GROUPS["types"])
+    assert _src().exclude == ()
+
+
+def test_excluded_is_a_case_insensitive_search_on_the_value():
+    src = _src(**TEXTS, exclude=["admin", "^domain "])
+    assert mcp_options.excluded(src, "administrators")
+    assert mcp_options.excluded(src, "Confluence-ADMINISTRATORS")  # search, not fullmatch
+    assert mcp_options.excluded(src, "Domain Users")               # anchored prefix, any case
+    assert not mcp_options.excluded(src, "dx all team")
+    assert not mcp_options.excluded(src, "my domain")              # ^ anchors the start
+    assert not mcp_options.excluded(_src(**TEXTS), "administrators")  # none declared
+
+
+def test_a_list_left_empty_by_exclude_is_the_empty_error():
+    with pytest.raises(OptionsSourceError, match="không trả về"):
+        pick({"types": ["administrators"]}, _src(**TEXTS, exclude=["admin"]))
+
+
+@pytest.mark.parametrize("bad,expected", [
+    ("admin", "exclude"),               # not a list
+    (["admin", 3], "exclude"),          # not a list of texts
+    ([""], "exclude"),                  # an empty pattern would ban everything
+    ({"admin": 1}, "exclude"),
+    (["admin", "(unclosed"], "sai cú pháp"),
+])
+def test_a_malformed_exclude_is_refused_naming_the_key(bad, expected):
+    with pytest.raises(OptionsSourceError, match=expected) as err:
+        _src(**TEXTS, exclude=bad)
+    assert "exclude" in str(err.value)
