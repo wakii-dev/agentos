@@ -258,6 +258,8 @@ MODEL: dict[str, dict] = {
                   "order_code": "DH-MAU-0108"},
     # a use case the keyword table does not cover ⇒ AMS picks the workflow by hand
     "QADS-9109": {"use_case_keyword": "nghiệp vụ mới"},
+    # spec ams-inc-21-1-aegis R-15: no use-case code ⇒ the INC-21.1 keyword rules route it
+    "FADS-9141": {},
 }
 #: Tickets whose extracted values must be quoted from the document s02_detect receives —
 #: here they exist only in the attachment, so this proves the file text reaches detection.
@@ -445,7 +447,10 @@ def test_monitor_and_field_tables_are_data_usernames_only():
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
          "epic": "TADS-6634", "assignee": "monitor"},
         {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
-         "assignee": "monitor"}]
+         "assignee": "monitor"},
+        # spec ams-inc-21-1-aegis R-15: the use case's Epic; PL blank = AMS picks on the card
+        {"project": "FADS", "use_case": "INC-21.1", "pl": "", "epic": "FADS-2740",
+         "assignee": ""}]
 
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
@@ -604,3 +609,55 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
                                            for k, v in handed.items()})
                 users += [wf["id"]] if "fields_only" in handed else []
     assert users == ["wf_ams_w1_01"]
+
+
+# ── spec ams-inc-21-1-aegis R-15: W1-01 routes "không in được boom" tickets to INC-21.1 ──────
+INC21_TITLES = [  # owner keyword set (OQ-14): a failure phrase + boom / bom
+    "[RSA] Shop 99901 không in được boom giá", "Không hiển thị boom hotsale SKU 99000101",
+    "Chưa in được bom cấu hình máy cũ", "In Bom không hiện sản phẩm, boom giá trắng thông tin",
+    "Không tìm thấy sản phẩm để in boom", "Boom cấu hình không có thông tin",
+    "Lỗi in boom hotsale tại shop"]  # R-15: "in boom" / "boom hotsale" / "boom cấu hình"
+NOT_INC21_TITLES = [  # owner exclusions: noti, thông báo, sai giá, lệch, tràn, xoay
+    "Boom giá sai giá so với hệ thống, không in được", "Không hiện noti boom giá về shop",
+    "Thông báo boom giá không hiển thị", "Giá trên boom lệch giá bán, không in lại được",
+    "In boom bị tràn chữ", "Boom in ra bị xoay ngang, không in đúng khổ"]
+
+
+def _w1_01_route(text: str, rules: list) -> str:
+    """``s07a_project_key`` (keyword scoring, the pack's own derivations) → its use case."""
+    import asyncio
+
+    import pandas as pd
+
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
+    step = next(st for st in wf["steps"] if st["id"] == "s07a_project_key")
+    row = {"key": "FADS-1", "text": text, "use_case_code": "", "target_user": "",
+           "comments": None, "attachments": None, "kw_rules": rules}
+    out = asyncio.run(derive_column.execute(step["params"], pd.DataFrame([row]),
+                                            OpContext(expr=ExprEngine())))
+    return out.iloc[0]["use_case"]
+
+
+def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
+    pack = _pack()
+    rules = _table(pack, "ams_use_case_keywords")
+    routes = {r["use_case"]: r["workflow_id"] for r in _table(pack, "ams_use_case_routes")}
+    assert routes["INC-21.1"] == "wf_ams_inc_21_1"
+    assert {t["name"]: t["version"] for t in pack["tables"]
+            if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
+                             "ams_use_case_fields")} == {
+        "ams_use_case_routes": "1.1.0", "ams_use_case_keywords": "1.2.0",
+        "ams_use_case_fields": "1.2.0"}
+    dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
+                    for st in w["definition"]["steps"] if st["id"] == "s07c_action")
+    assert "wf_ams_inc_21_1" in dispatch["params"]["allowed_targets"]
+    for title in INC21_TITLES:
+        assert _w1_01_route(title, rules) == "INC-21.1", title
+    others = [r for r in rules if r["use_case"] != "INC-21.1"]
+    for title in NOT_INC21_TITLES:
+        # an excluded ticket scores exactly as if INC-21.1 had no rule at all
+        assert _w1_01_route(title, rules) == _w1_01_route(title, others) != "INC-21.1", title

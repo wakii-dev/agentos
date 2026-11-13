@@ -173,6 +173,10 @@
           "workflow_id": "wf_ams_inc_20_1"
         },
         {
+          "use_case": "INC-21.1",
+          "workflow_id": "wf_ams_inc_21_1"
+        },
+        {
           "use_case": "SR-02.1",
           "workflow_id": "wf_ams_sr_02_1"
         },
@@ -325,7 +329,7 @@
           "workflow_id": "wf_ams_sr_08_1"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -1172,6 +1176,23 @@
           "use_case": "INC-20.1",
           "all_of": [
             "(?i)RSA\\ Ecom"
+          ],
+          "weight": 1
+        },
+        {
+          "use_case": "INC-21.1",
+          "all_of": [
+            "(?i)(^|[^a-zà-ỹ])bo{1,2}m([^a-zà-ỹ]|$)",
+            "(?i)(không|chưa)\\s+in|không\\s+hi(ển\\s+thị|ện)|không\\s+tìm\\s+thấy|không\\s+có\\s+thông\\s+tin|trắng\\s+thông\\s+tin",
+            "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
+          ],
+          "weight": 2
+        },
+        {
+          "use_case": "INC-21.1",
+          "all_of": [
+            "(?i)(^|[^a-zà-ỹ])in\\s+bo{1,2}m([^a-zà-ỹ]|$)|bo{1,2}m\\s+(giá\\s+)?(hot\\s*-?\\s*sale|cấu\\s+hình)",
+            "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
           "weight": 1
         },
@@ -2060,7 +2081,7 @@
           "weight": 3
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "columns": [
@@ -2158,9 +2179,16 @@
           "pl": "",
           "epic": "",
           "assignee": "monitor"
+        },
+        {
+          "project": "FADS",
+          "use_case": "INC-21.1",
+          "pl": "",
+          "epic": "FADS-2740",
+          "assignee": ""
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     }
   ],
   "worker": {
@@ -3680,6 +3708,7 @@
                 "wf_ams_inc_15_1",
                 "wf_ams_inc_15_2",
                 "wf_ams_inc_20_1",
+                "wf_ams_inc_21_1",
                 "wf_ams_sr_02_1",
                 "wf_ams_sr_03_1",
                 "wf_ams_sr_13_1",
@@ -3805,7 +3834,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.28.0"
+      "version": "1.29.0"
     },
     {
       "data_classes": [
