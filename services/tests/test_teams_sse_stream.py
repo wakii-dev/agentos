@@ -1,4 +1,4 @@
-"""Tests for GET /v1/teams/{session_id}/stream — EventSourceResponse upgrade.
+"""Tests for GET /teach/{session_id}/stream — EventSourceResponse upgrade.
 
 Verifies:
 1. The endpoint returns 200 with Content-Type text/event-stream.
@@ -10,7 +10,7 @@ Verifies:
 
 Why a real uvicorn server (not TestClient.get/stream)
 -----------------------------------------------------
-``/v1/teams/{sid}/stream`` returns an *infinite* ``EventSourceResponse`` (it
+``/teach/{sid}/stream`` returns an *infinite* ``EventSourceResponse`` (it
 tails the sse_bus topic + heartbeats forever until the client disconnects).
 Starlette's ``TestClient`` runs the ASGI app to completion and buffers the
 ENTIRE body before returning — so BOTH ``client.get(url)`` AND
@@ -78,11 +78,11 @@ class _UvicornThread(threading.Thread):
 @pytest.fixture(autouse=True)
 def _env(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
-    monkeypatch.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
 
 
 def _reset_all():
@@ -199,7 +199,7 @@ class TestTeamsSSEStream:
     def test_stream_returns_event_stream_content_type(self, live_server, auth_headers, session_id):
         """GET /stream with a valid session → 200 + text/event-stream."""
         resp = asyncio.run(
-            _open_stream_headers(live_server, f"/v1/teams/{session_id}/stream", auth_headers)
+            _open_stream_headers(live_server, f"/teach/{session_id}/stream", auth_headers)
         )
         assert resp.status_code == 200
         assert "text/event-stream" in resp.headers.get("content-type", "")
@@ -209,7 +209,7 @@ class TestTeamsSSEStream:
         resp = asyncio.run(
             _open_stream_headers(
                 live_server,
-                f"/v1/teams/{session_id}/stream",
+                f"/teach/{session_id}/stream",
                 {**auth_headers, "Last-Event-ID": "42"},
             )
         )
@@ -221,7 +221,7 @@ class TestTeamsSSEStream:
         resp = asyncio.run(
             _open_stream_headers(
                 live_server,
-                f"/v1/teams/{session_id}/stream",
+                f"/teach/{session_id}/stream",
                 {**auth_headers, "Last-Event-ID": "not-a-number"},
             )
         )
@@ -234,7 +234,7 @@ class TestTeamsSSEStream:
         404 is a finite response, so the buffering TestClient returns promptly.
         """
         resp = client.get(
-            "/v1/teams/nonexistent-session/stream",
+            "/teach/nonexistent-session/stream",
             headers=auth_headers,
             timeout=2,
         )
@@ -252,7 +252,7 @@ class TestTeamsSSEStream:
         from services.api._teams_session import SSE_TOPIC_PREFIX
 
         topic = f"{SSE_TOPIC_PREFIX}{session_id}"
-        path = f"/v1/teams/{session_id}/stream"
+        path = f"/teach/{session_id}/stream"
         expected = {"fields": ["analysis"], "version": 7}
 
         async def _drive() -> dict:
@@ -297,7 +297,7 @@ class TestTeamsSSEStream:
         for i in (1, 2, 3):
             sse_bus.publish_sync(topic, "draft_updated", {"fields": ["analysis"], "version": i})
 
-        path = f"/v1/teams/{session_id}/stream"
+        path = f"/teach/{session_id}/stream"
 
         async def _drive() -> list[dict]:
             got: list[dict] = []

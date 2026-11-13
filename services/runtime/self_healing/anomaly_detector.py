@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum
 
-logger = logging.getLogger("agentops.self_healing.anomaly_detector")
+logger = logging.getLogger("agentos.self_healing.anomaly_detector")
 
 
 class AnomalyType(str, Enum):

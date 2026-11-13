@@ -29,7 +29,7 @@ import pytest
 from services.runtime.ai import kb_answer
 from services.runtime.ai import kb_answer_prompt as kbcopy
 from services.runtime.ai import kb_answer_store as kbstore
-from services.runtime.ai import kb_clarify, kb_rewrite
+from services.runtime.ai import kb_clarify, kb_persona, kb_rewrite
 from services.runtime.ai.kb_answer import run_kb_turn
 from services.runtime.ai.llm_service import LLMService
 from services.runtime.knowledge.ingest import KnowledgeIngestor
@@ -505,11 +505,29 @@ def test_named_unit_beats_the_account_unit(pg_conn, monkeypatch):
 # ── R-31 / T-24: section ask-back + budget ───────────────────────────────────
 
 
+#: R-14 — the tenant's DECLARED general contact, held on the ``other`` ("Khác")
+#: category. An ask-back cites nothing, so the owner of a document that merely sat in
+#: the retrieved pool is no longer a basis for the contact hint (that was the
+#: un-cited-pool defect, spec ``kb-harness-wave-3`` §Context 5). What an ask-back may
+#: still hand over is this, said explicitly as the general contact.
+GENERAL_CONTACT = "aix@longchau.example.vn"
+
+
+def _declare_general_contact(conn, contact: str = GENERAL_CONTACT) -> None:
+    """Give this tenant a general contact, through the ADMIN door the screen uses."""
+    from services.api import _kb_categories_db as catdb
+    from services.runtime.ai.kb_contact import TENANT_DEFAULT_SLUG
+
+    catdb.create_category(conn, TENANT, slug=TENANT_DEFAULT_SLUG, label="Khác",
+                          owner_contact=contact, owner_department_slug="hr")  # R-25
+
+
 def _two_case_kb(conn) -> tuple[int, dict]:
     scope_id = _scope(conn, label="Long Châu")
     doc = _ingest(conn, TWO_CASE_DOC, title="Nội quy trực cuối tuần",
                   scope_ids=[scope_id], doc_code="QĐ-2026-900",
                   owner_contact="nhansu@example.com")
+    _declare_general_contact(conn)
     return scope_id, doc
 
 
@@ -528,7 +546,9 @@ def test_two_cases_in_one_scope_ask_which_case(pg_conn, monkeypatch):
     assert set(data["clarify_options"][0]) == {"section_id", "label", "document_title"}
     assert any("chính thức" in o["label"] for o in data["clarify_options"])
     assert any("cộng tác viên" in o["label"].lower() for o in data["clarify_options"])
-    assert data["contact"] == "nhansu@example.com"
+    # R-14: NOT "nhansu@example.com" — that document was retrieved, never cited, and
+    # a contact resolved from the pool is the silent-wrong this wave removes.
+    assert data["contact"] == GENERAL_CONTACT
     assert kbstore.list_unanswered(pg_conn, TENANT) == []
     # Persisted, so reopening the conversation offers the same buttons.
     row = _assistant_rows(pg_conn, cid)[0]
@@ -588,7 +608,11 @@ def test_the_sixth_ask_back_stops_with_a_contact_hint(pg_conn, monkeypatch):
     assert data["verdict"] == kb_answer.VERDICT_ABSTAINED
     assert data["tier"] == kb_answer.TIER_ASK_LIMIT
     assert kbcopy.ASK_BACK_LIMIT_REPLY.split(".")[0] in data["reply"]
-    assert data["contact"] == "nhansu@example.com"
+    # R-14: the hand-over hint comes from the tenant's DECLARED general contact (the
+    # turn cited nothing), and the reply SAYS it is the general one — otherwise a
+    # fallback address reads as "the team that owns your question".
+    assert data["contact"] == GENERAL_CONTACT
+    assert kb_persona.GENERIC_CONTACT_NOTE.strip() in data["reply"]
     # A question asked about six times and never answered IS a documentation gap.
     assert kbstore.list_unanswered(pg_conn, TENANT)[0]["reason"] == \
         kb_answer.REASON_ASK_BACK_LIMIT

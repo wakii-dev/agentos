@@ -95,7 +95,7 @@ class FakeVault:
 
 
 def test_write_back_failures_do_not_log_exception_messages(caplog):
-    caplog.set_level(logging.WARNING, logger="agentops.runtime.session_outcome")
+    caplog.set_level(logging.WARNING, logger="agentos.runtime.session_outcome")
     sensitive_url = (
         "https://userinfo-secret@portal.example.test/report?query-secret=1#fragment-secret"
     )
@@ -424,6 +424,30 @@ def test_single_key_producer_types_pool_failure_as_unknown(monkeypatch):
     assert (outcome.status, outcome.reason, outcome.evidence_kind) == (
         ProbeStatus.UNKNOWN, ProbeReason.PROBE_UNAVAILABLE, EvidenceKind.INFRA,
     )
+    assert vault.expired == []
+
+
+def test_batch_pool_failure_keeps_each_keys_persisted_target_source(monkeypatch):
+    """TD-0166: the batch acquire-failure path must carry the key's persisted
+    target_source exactly like the single-key path — not collapse it to NONE."""
+    async def _boom(*a, **k):
+        raise RuntimeError("browser pool unavailable")
+
+    monkeypatch.setattr(
+        "services.runtime.browser_pool_client.acquire_browser", _boom, raising=False
+    )
+    vault = FakeVault({
+        "sess_cat": _ctx(session_key="sess_cat", target_source="catalog"),
+        "sess_legacy": _ctx(session_key="sess_legacy", target_source=None),
+    })
+    outcomes = asyncio.run(
+        probe_session_outcomes(vault, ["sess_cat", "sess_legacy"], tenant_id="t1")
+    )
+    single = asyncio.run(probe_session_outcome_for_key(vault, "sess_cat", tenant_id="t1"))
+    assert outcomes["sess_cat"].reason is ProbeReason.PROBE_UNAVAILABLE
+    assert outcomes["sess_cat"].target_source is TargetSource.CATALOG
+    assert outcomes["sess_cat"].target_source is single.target_source
+    assert outcomes["sess_legacy"].target_source is TargetSource.NONE
     assert vault.expired == []
 
 

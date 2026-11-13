@@ -21,18 +21,18 @@ try:
     from prometheus_client import Counter, Histogram
 
     PRICE_CRAWL_LATENCY = Histogram(
-        "agentops_price_crawl_seconds",
+        "agentos_price_crawl_seconds",
         "Latency of one competitor price fetch (per host, per adapter)",
         ["adapter", "host"],
         buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
     )
     PRICE_CRAWL_ERRORS = Counter(
-        "agentops_price_crawl_errors_total",
+        "agentos_price_crawl_errors_total",
         "Errors raised while fetching a competitor price (per host, per reason)",
         ["adapter", "host", "reason"],
     )
     PRICE_CRAWL_REJECTED = Counter(
-        "agentops_price_crawl_rejected_total",
+        "agentos_price_crawl_rejected_total",
         "Targets rejected before any request (allowlist / robots disallow)",
         ["host", "reason"],
     )

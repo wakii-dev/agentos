@@ -1,14 +1,14 @@
-"""Tool-binding gate — deny-by-default enforcement for agent tool use.
+"""Tool-binding gate — deny-by-default enforcement for worker tool use.
 
 The :class:`~services.runtime.tools.registry.ToolRegistry` *describes* tools
 (MCP-like descriptors) but does NOT itself gate who may call them. This module
 is the single chokepoint (authoring-loop R-A3):
 
-  - an agent spec declares ``allowed_tools`` (explicit) **or** inherits its
-    archetype's ``default_tools``;
+  - a worker spec declares ``allowed_tools`` (explicit) **or** inherits its
+    skill_type's ``default_tools``;
   - :func:`permit_tool` denies any tool not on the resolved allow-list;
   - :func:`check_tool_delegation` rejects a binding whose tool requires a higher
-    CASAN delegation level than the archetype carries.
+    CASAN delegation level than the skill_type carries.
 
 All three are fail-closed: an unknown tool, an over-delegated tool, or an empty
 allow-list yields denial — never silent permit.
@@ -17,19 +17,19 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..agent_types import DelegationLevel, get_delegation_level, get_default_tools
+from ..skill_types import DelegationLevel, get_delegation_level, get_default_tools
 from .builtin_tools import register_builtin_tools
 from .registry import ToolRegistry
 
 
 class ToolNotPermitted(Exception):
-    """Raised when an agent attempts a tool outside its resolved allow-list."""
+    """Raised when a worker attempts a tool outside its resolved allow-list."""
 
 
-# Archetype+tool pairs allowed to bypass the strict delegation-level gate.
-# ``fetch`` is an L0 archetype, but its entire purpose is to drive ``http_fetch``
+# SkillType+tool pairs allowed to bypass the strict delegation-level gate.
+# ``fetch`` is an L0 skill_type, but its entire purpose is to drive ``http_fetch``
 # (an L1 tool). Rather than weaken the global gate, we whitelist this single
-# pairing — every other archetype must still carry delegation >= the tool's.
+# pairing — every other skill_type must still carry delegation >= the tool's.
 DELEGATION_OVERRIDES: frozenset[tuple[str, str]] = frozenset({
     ("fetch", "http_fetch"),
 })
@@ -57,35 +57,35 @@ def known_tool_names() -> set[str]:
 
 
 def resolve_allowed_tools(spec: dict) -> list[str]:
-    """Resolve the effective tool allow-list for an agent spec.
+    """Resolve the effective tool allow-list for a worker spec.
 
     Explicit ``allowed_tools`` wins (even an explicit empty list = deny-all);
-    otherwise inherit the archetype's ``default_tools``. Returns ``[]`` when
-    neither is set or the archetype is unknown (deny-all)."""
+    otherwise inherit the skill_type's ``default_tools``. Returns ``[]`` when
+    neither is set or the skill_type is unknown (deny-all)."""
     explicit = spec.get("allowed_tools")
     if explicit is not None:
         return list(explicit)
-    archetype = spec.get("archetype")
+    skill_type = spec.get("skill_type")
     try:
-        return get_default_tools(archetype)
+        return get_default_tools(skill_type)
     except KeyError:
         return []
 
 
-def check_tool_delegation(archetype: str, tool_name: str) -> str | None:
+def check_tool_delegation(skill_type: str, tool_name: str) -> str | None:
     """Return an error message if ``tool_name``'s delegation level exceeds
-    ``archetype``'s, else ``None``.
+    ``skill_type``'s, else ``None``.
 
     Skips the gate for override pairs (:data:`DELEGATION_OVERRIDES`), for
-    archetypes unknown to the registry (e.g. legacy ``orchestrate`` — cannot be
+    skill_types unknown to the registry (e.g. legacy ``orchestrate`` — cannot be
     gated, governed elsewhere), and for unregistered tools (existence is checked
     separately by the caller)."""
-    if (archetype, tool_name) in DELEGATION_OVERRIDES:
+    if (skill_type, tool_name) in DELEGATION_OVERRIDES:
         return None
     try:
-        agent_level = get_delegation_level(archetype)
+        worker_level = get_delegation_level(skill_type)
     except KeyError:
-        return None  # unknown archetype — cannot gate here
+        return None  # unknown skill_type — cannot gate here
     desc = _registry().lookup(tool_name)
     if desc is None:
         return None  # existence handled by caller
@@ -93,11 +93,57 @@ def check_tool_delegation(archetype: str, tool_name: str) -> str | None:
         tool_level = DelegationLevel[desc.delegation_level]
     except KeyError:
         return None
-    if tool_level > agent_level:
+    if tool_level > worker_level:
         return (
             f"tool {tool_name!r} requires delegation {desc.delegation_level} "
-            f"but archetype {archetype!r} is only {agent_level.name}"
+            f"but skill_type {skill_type!r} is only {worker_level.name}"
         )
+    return None
+
+
+#: OQ-6 (B 2026-10-21): an MCP READ binds at L0 — the level of the ``fetch`` skill
+#: that owns it. Who may actually read what is held by the gateway and the tenant's
+#: ``allowed_tools`` / ``mcp_servers.allow_tools``, not by a delegation level, so a
+#: read tool declared L1 in the catalog still binds to an L0 ``fetch`` skill.
+MCP_READ_BIND_LEVEL = DelegationLevel.L0
+
+
+def check_mcp_tool_delegation(skill_type: str, *, effects: str, tool_level: str,
+                              destructive: bool = True) -> str | None:
+    """Return an error message if an MCP tool may not be bound to ``skill_type``, else
+    ``None`` (spec mcp-enablement R-1, ADR-0073).
+
+    * ``effects='read'`` binds at :data:`MCP_READ_BIND_LEVEL` (OQ-6), and ONLY to a
+      skill_type whose op-family holds ``fetch`` — a read is a fetch.
+    * anything else is a write: it binds at the EFFECTIVE level ``max(tool, L3)``
+      (``mcp_policy.effective_level`` — THE level function) and ONLY to a skill_type whose op-family holds
+      ``tool_call``. A write whose effective level exceeds that skill_type's level is
+      refused — there is no higher write-owning skill_type to move it to.
+
+    Fail-closed: an unknown skill_type is a refusal (unlike
+    :func:`check_tool_delegation`, which cannot gate legacy skill_types), because an MCP
+    tool reaches a company system and has no "governed elsewhere" fallback.
+    """
+    from ..skill_types import op_family
+    from .mcp_policy import effective_level
+
+    try:
+        worker_level = get_delegation_level(skill_type)
+    except KeyError:
+        return f"skill_type {skill_type!r} is not registered — cannot bind an MCP tool"
+    if effects == "read":
+        if "fetch" not in op_family(skill_type):
+            return f"an MCP read tool binds to a fetch skill, not {skill_type!r}"
+        need = MCP_READ_BIND_LEVEL
+    else:
+        if "tool_call" not in op_family(skill_type):
+            return (f"an MCP write tool binds to an action skill (op tool_call), "
+                    f"not {skill_type!r}")
+        need = DelegationLevel[effective_level(tool_level, effects="write",
+                                               destructive=destructive)]
+    if need > worker_level:
+        return (f"MCP {effects} tool at {need.name} exceeds skill_type {skill_type!r} "
+                f"({worker_level.name})")
     return None
 
 
@@ -106,7 +152,7 @@ def permit_tool(allowed: list[str], name: str) -> None:
     ``name`` is on the ``allowed`` list."""
     if name not in set(allowed):
         raise ToolNotPermitted(
-            f"tool {name!r} is not in the agent's allowed_tools "
+            f"tool {name!r} is not in the worker's allowed_tools "
             f"{sorted(set(allowed))}"
         )
 
@@ -115,7 +161,7 @@ def invoke_tool(spec: dict, tool_name: str, **kwargs: Any) -> Any:
     """The single gated door for RUNTIME tool execution (spec persona-inherits R-7 /
     OQ-2 "wire permit_tool at runtime").
 
-    Resolves the agent's allow-list, applies the fail-closed :func:`permit_tool` gate,
+    Resolves the worker's allow-list, applies the fail-closed :func:`permit_tool` gate,
     then dispatches to the tool descriptor's handler. Any code that ever executes an
     MCP tool MUST go through here, so I-tool is enforced at run time, not only at
     authoring.
@@ -147,6 +193,8 @@ __all__ = [
     "known_tool_names",
     "resolve_allowed_tools",
     "check_tool_delegation",
+    "check_mcp_tool_delegation",
+    "MCP_READ_BIND_LEVEL",
     "permit_tool",
     "invoke_tool",
 ]

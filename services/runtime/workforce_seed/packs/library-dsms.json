@@ -1,0 +1,963 @@
+{
+  "pack_id": "library-dsms",
+  "pack_version": "1.1.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, configuration/access systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_config_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_dsms_get_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "get_shop"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop (một trong hai: mã shop hoặc pháp nhân)",
+          "required": false
+        },
+        {
+          "name": "legal_entity",
+          "description": "Pháp nhân (một trong hai: mã shop hoặc pháp nhân)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_get_shop",
+        "name": "Đọc thông tin shop trên DSMS",
+        "skill_type": "fetch",
+        "mission": "Đọc thông tin shop (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, loại shop) trên DSMS qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã shop (một trong hai: mã shop hoặc pháp nhân)"
+          },
+          {
+            "name": "legal_entity",
+            "type": "string",
+            "required": false,
+            "description": "Pháp nhân (một trong hai: mã shop hoặc pháp nhân)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "legal_entity",
+            "type": "string"
+          },
+          {
+            "name": "region",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "address",
+            "type": "string"
+          },
+          {
+            "name": "main_warehouse",
+            "type": "string"
+          },
+          {
+            "name": "sales_zone",
+            "type": "string"
+          },
+          {
+            "name": "tm_account",
+            "type": "string"
+          },
+          {
+            "name": "business_type",
+            "type": "string"
+          },
+          {
+            "name": "shop_type",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_shop",
+            "kind": "fetch",
+            "description": "Đọc thông tin shop (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, loại shop) trên DSMS qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "dsms",
+              "tool": "get_shop",
+              "idempotency": "none",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "legal_entity": "${legal_entity}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.get_shop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_get_region",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "get_region"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop (một trong hai: mã shop hoặc khu vực)",
+          "required": false
+        },
+        {
+          "name": "region",
+          "description": "Khu vực (một trong hai: mã shop hoặc khu vực)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_get_region",
+        "name": "Đọc khu vực và tỉnh thành trên DSMS",
+        "skill_type": "fetch",
+        "mission": "Đọc khu vực, tỉnh thành của shop và danh sách tỉnh thuộc khu vực trên DSMS qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã shop (một trong hai: mã shop hoặc khu vực)"
+          },
+          {
+            "name": "region",
+            "type": "string",
+            "required": false,
+            "description": "Khu vực (một trong hai: mã shop hoặc khu vực)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "region",
+            "type": "string"
+          },
+          {
+            "name": "province",
+            "type": "string"
+          },
+          {
+            "name": "region_provinces",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_region",
+            "kind": "fetch",
+            "description": "Đọc khu vực, tỉnh thành của shop và danh sách tỉnh thuộc khu vực trên DSMS qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "dsms",
+              "tool": "get_region",
+              "idempotency": "none",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "region": "${region}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.get_region"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_create_warehouses",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "create_warehouses"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop",
+          "required": true
+        },
+        {
+          "name": "connector_code",
+          "description": "Mã kết nối của kho",
+          "required": true
+        },
+        {
+          "name": "sub_warehouses",
+          "description": "Danh sách mã kho con",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_create_warehouses",
+        "name": "Tạo kho hàng của shop trên DSMS",
+        "skill_type": "action",
+        "mission": "Tạo kho hàng và các kho con của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop"
+          },
+          {
+            "name": "connector_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã kết nối của kho"
+          },
+          {
+            "name": "sub_warehouses",
+            "type": "array",
+            "required": true,
+            "description": "Danh sách mã kho con"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "warehouse_ids",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_create_warehouses",
+            "kind": "tool_call",
+            "description": "Tạo kho hàng và các kho con của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "dsms",
+              "tool": "create_warehouses",
+              "idempotency": "run_step",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "connector_code": "${connector_code}",
+                "sub_warehouses": "${sub_warehouses}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.create_warehouses"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_upsert_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms",
+      "tools": [
+        "upsert_shop"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop",
+          "required": true
+        },
+        {
+          "name": "fields",
+          "description": "Các trường cần ghi (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, đặc điểm kinh doanh)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_upsert_shop",
+        "name": "Tạo mới hoặc cập nhật shop trên DSMS",
+        "skill_type": "action",
+        "mission": "Tạo mới hoặc cập nhật các trường thông tin của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop"
+          },
+          {
+            "name": "fields",
+            "type": "object",
+            "required": true,
+            "description": "Các trường cần ghi (pháp nhân, khu vực, tên, địa chỉ, kho tổng, TK TM, vùng bán hàng, đặc điểm kinh doanh)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "shop_id",
+            "type": "string"
+          },
+          {
+            "name": "updated_fields",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_upsert_shop",
+            "kind": "tool_call",
+            "description": "Tạo mới hoặc cập nhật các trường thông tin của một shop trên DSMS qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "dsms",
+              "tool": "upsert_shop",
+              "idempotency": "run_step",
+              "arguments": {
+                "shop_code": "${shop_code}",
+                "fields": "${fields}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms.upsert_shop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_master_data_get_dsms_master_data",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-master-data",
+      "tools": [
+        "getDsmsMasterData"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "tenant_name",
+          "description": "Mã chuỗi, ví dụ flc (Long Châu)",
+          "required": true
+        },
+        {
+          "name": "template_code",
+          "description": "Mã template: Region, Area, WarehouseSubType, WarehouseType, ShopType hoặc CountryRegion",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_master_data_get_dsms_master_data",
+        "name": "Đọc danh mục dùng chung của DSMS (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một danh mục của DSMS theo mã template (Region, Area, WarehouseSubType, WarehouseType, ShopType, CountryRegion): danh sách mã và tên kèm các trường tham chiếu. Chuỗi Long Châu: tenant_name là flc. Chỉ đọc. Qua aegis (dsms-master-data).",
+        "inputs": [
+          {
+            "name": "tenant_name",
+            "type": "string",
+            "required": true,
+            "description": "Mã chuỗi, ví dụ flc (Long Châu)"
+          },
+          {
+            "name": "template_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã template: Region, Area, WarehouseSubType, WarehouseType, ShopType hoặc CountryRegion"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_dsms_master_data",
+            "kind": "fetch",
+            "description": "Đọc một danh mục của DSMS theo mã template (Region, Area, WarehouseSubType, WarehouseType, ShopType, CountryRegion): danh sách mã và tên kèm các trường tham chiếu. Chuỗi Long Châu: tenant_name là flc. Chỉ đọc. Qua aegis (dsms-master-data).",
+            "params": {
+              "source": "mcp",
+              "server": "dsms-master-data",
+              "tool": "getDsmsMasterData",
+              "idempotency": "none",
+              "arguments": {
+                "TenantName": "${tenant_name}",
+                "TemplateCode": "${template_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-master-data.getDsmsMasterData"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-read",
+      "tools": [
+        "findDsmsShop"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "search_text",
+          "description": "Mã shop cần tra, ví dụ 82934",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_read_find_dsms_shop",
+        "name": "Tra shop trên DSMS theo mã shop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra shop trên DSMS Long Châu theo mã shop: total và items {id, code, name, status}. Tìm khớp một phần (mã hoặc tên), nên chỉ coi là đúng dòng có code bằng đúng mã cần tra; items rỗng nghĩa là chưa có shop. Chỉ đọc. Qua aegis (dsms-shop-read).",
+        "inputs": [
+          {
+            "name": "search_text",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop cần tra, ví dụ 82934"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_find_dsms_shop",
+            "kind": "fetch",
+            "description": "Tra shop trên DSMS Long Châu theo mã shop: total và items {id, code, name, status}. Tìm khớp một phần (mã hoặc tên), nên chỉ coi là đúng dòng có code bằng đúng mã cần tra; items rỗng nghĩa là chưa có shop. Chỉ đọc. Qua aegis (dsms-shop-read).",
+            "params": {
+              "source": "mcp",
+              "server": "dsms-shop-read",
+              "tool": "findDsmsShop",
+              "idempotency": "none",
+              "arguments": {
+                "SearchText": "${search_text}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-read.findDsmsShop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_read_find_dsms_warehouse",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-read",
+      "tools": [
+        "findDsmsWarehouse"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "search_text",
+          "description": "Mã shop cần tra kho, ví dụ 82433",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_read_find_dsms_warehouse",
+        "name": "Tra bản ghi kho của shop trên DSMS theo mã shop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra bản ghi kho của một shop trên DSMS Long Châu theo mã shop: total và items {id, code, name = mã kết nối, status}. Tìm khớp một phần; items rỗng nghĩa là shop chưa có kho. Chỉ đọc. Qua aegis (dsms-shop-read).",
+        "inputs": [
+          {
+            "name": "search_text",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop cần tra kho, ví dụ 82433"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_find_dsms_warehouse",
+            "kind": "fetch",
+            "description": "Tra bản ghi kho của một shop trên DSMS Long Châu theo mã shop: total và items {id, code, name = mã kết nối, status}. Tìm khớp một phần; items rỗng nghĩa là shop chưa có kho. Chỉ đọc. Qua aegis (dsms-shop-read).",
+            "params": {
+              "source": "mcp",
+              "server": "dsms-shop-read",
+              "tool": "findDsmsWarehouse",
+              "idempotency": "none",
+              "arguments": {
+                "SearchText": "${search_text}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-read.findDsmsWarehouse"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-read",
+      "tools": [
+        "getDsmsShop"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_id",
+          "description": "id shop lấy từ findDsmsShop",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_read_get_dsms_shop",
+        "name": "Xem thông tin shop trên DSMS (aegis)",
+        "skill_type": "fetch",
+        "mission": "Xem thông tin một shop trên DSMS theo id (từ findDsmsShop): mã, tên, trạng thái, loại cửa hàng, pháp nhân, vùng, khu vực, tỉnh, quận, phường, địa chỉ, kho tổng, ngày mở và đóng cửa. Trường tham chiếu trả mã của bản ghi được tham chiếu. Không có mật khẩu, tài khoản hay thông tin liên lạc. Chỉ đọc. Qua aegis (dsms-shop-read).",
+        "inputs": [
+          {
+            "name": "shop_id",
+            "type": "string",
+            "required": true,
+            "description": "id shop lấy từ findDsmsShop"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "boolean"
+          },
+          {
+            "name": "shopType",
+            "type": "array"
+          },
+          {
+            "name": "legalEntity",
+            "type": "string"
+          },
+          {
+            "name": "region",
+            "type": "string"
+          },
+          {
+            "name": "area",
+            "type": "string"
+          },
+          {
+            "name": "province",
+            "type": "string"
+          },
+          {
+            "name": "district",
+            "type": "string"
+          },
+          {
+            "name": "ward",
+            "type": "string"
+          },
+          {
+            "name": "address",
+            "type": "string"
+          },
+          {
+            "name": "shortAddress",
+            "type": "string"
+          },
+          {
+            "name": "nameOnBill",
+            "type": "string"
+          },
+          {
+            "name": "shortName",
+            "type": "string"
+          },
+          {
+            "name": "shopScope",
+            "type": "string"
+          },
+          {
+            "name": "wareHouseHO",
+            "type": "string"
+          },
+          {
+            "name": "wareHouseHOMRP",
+            "type": "string"
+          },
+          {
+            "name": "regionInsurance",
+            "type": "string"
+          },
+          {
+            "name": "provinceInside",
+            "type": "string"
+          },
+          {
+            "name": "regionInside",
+            "type": "string"
+          },
+          {
+            "name": "regulatedProvince",
+            "type": "string"
+          },
+          {
+            "name": "regulatedWard",
+            "type": "string"
+          },
+          {
+            "name": "regulatedAddress",
+            "type": "string"
+          },
+          {
+            "name": "regulatedShortAddress",
+            "type": "string"
+          },
+          {
+            "name": "openingDate",
+            "type": "string"
+          },
+          {
+            "name": "grandOpeningDate",
+            "type": "string"
+          },
+          {
+            "name": "closingDate",
+            "type": "string"
+          },
+          {
+            "name": "shopFeatures",
+            "type": "array"
+          },
+          {
+            "name": "isGDP",
+            "type": "boolean"
+          },
+          {
+            "name": "isSameHubAddress",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_dsms_shop",
+            "kind": "fetch",
+            "description": "Xem thông tin một shop trên DSMS theo id (từ findDsmsShop): mã, tên, trạng thái, loại cửa hàng, pháp nhân, vùng, khu vực, tỉnh, quận, phường, địa chỉ, kho tổng, ngày mở và đóng cửa. Trường tham chiếu trả mã của bản ghi được tham chiếu. Không có mật khẩu, tài khoản hay thông tin liên lạc. Chỉ đọc. Qua aegis (dsms-shop-read).",
+            "params": {
+              "source": "mcp",
+              "server": "dsms-shop-read",
+              "tool": "getDsmsShop",
+              "idempotency": "none",
+              "arguments": {
+                "shopId": "${shop_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-read.getDsmsShop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_write_create_dsms_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-write",
+      "tools": [
+        "createDsmsShop"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "value",
+          "description": "Các trường của shop (khoá = tên trường template Shop, trường tham chiếu nhận MÃ)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_write_create_dsms_shop",
+        "name": "Tạo shop mới trên DSMS (aegis)",
+        "skill_type": "action",
+        "mission": "Tạo một shop mới trên DSMS Long Châu (template Shop) — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsShop cho thấy chưa có shop. value là các trường của shop, trường tham chiếu nhận mã. Qua aegis (dsms-shop-write).",
+        "inputs": [
+          {
+            "name": "value",
+            "type": "object",
+            "required": true,
+            "description": "Các trường của shop (khoá = tên trường template Shop, trường tham chiếu nhận MÃ)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "templateCode",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_create_dsms_shop",
+            "kind": "tool_call",
+            "description": "Tạo một shop mới trên DSMS Long Châu (template Shop) — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsShop cho thấy chưa có shop. value là các trường của shop, trường tham chiếu nhận mã. Qua aegis (dsms-shop-write).",
+            "params": {
+              "server": "dsms-shop-write",
+              "tool": "createDsmsShop",
+              "idempotency": "run_step",
+              "arguments": {
+                "value": "${value}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-write.createDsmsShop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_write_update_dsms_shop",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-write",
+      "tools": [
+        "updateDsmsShop"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "shop_id",
+          "description": "id shop lấy từ findDsmsShop",
+          "required": true
+        },
+        {
+          "name": "modify_description",
+          "description": "Lý do cập nhật, ghi mã ticket Jira",
+          "required": true
+        },
+        {
+          "name": "value",
+          "description": "Bộ trường đầy đủ của shop sau khi sửa",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_write_update_dsms_shop",
+        "name": "Cập nhật shop trên DSMS (aegis)",
+        "skill_type": "action",
+        "mission": "Cập nhật một shop đã có trên DSMS Long Châu — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt. id lấy từ findDsmsShop, modify_description ghi mã ticket, value là bộ trường đầy đủ sau khi sửa. Qua aegis (dsms-shop-write).",
+        "inputs": [
+          {
+            "name": "shop_id",
+            "type": "string",
+            "required": true,
+            "description": "id shop lấy từ findDsmsShop"
+          },
+          {
+            "name": "modify_description",
+            "type": "string",
+            "required": true,
+            "description": "Lý do cập nhật, ghi mã ticket Jira"
+          },
+          {
+            "name": "value",
+            "type": "object",
+            "required": true,
+            "description": "Bộ trường đầy đủ của shop sau khi sửa"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "templateCode",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_update_dsms_shop",
+            "kind": "tool_call",
+            "description": "Cập nhật một shop đã có trên DSMS Long Châu — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt. id lấy từ findDsmsShop, modify_description ghi mã ticket, value là bộ trường đầy đủ sau khi sửa. Qua aegis (dsms-shop-write).",
+            "params": {
+              "server": "dsms-shop-write",
+              "tool": "updateDsmsShop",
+              "idempotency": "run_step",
+              "arguments": {
+                "id": "${shop_id}",
+                "modifyDescription": "${modify_description}",
+                "value": "${value}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-write.updateDsmsShop"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "dsms-shop-write",
+      "tools": [
+        "createDsmsWarehouse"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "value",
+          "description": "Đối tượng {code, name, status, warehouseSubtype}",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_dsms_shop_write_create_dsms_warehouse",
+        "name": "Tạo bản ghi kho của shop trên DSMS (aegis)",
+        "skill_type": "action",
+        "mission": "Tạo bản ghi kho của một shop trên DSMS Long Châu (template Warehouse) kèm danh sách kho con — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsWarehouse cho thấy chưa có kho. value gồm code (mã shop), name (mã kết nối), status, warehouseSubtype (mã kho con). Qua aegis (dsms-shop-write).",
+        "inputs": [
+          {
+            "name": "value",
+            "type": "object",
+            "required": true,
+            "description": "Đối tượng {code, name, status, warehouseSubtype}"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "id",
+            "type": "string"
+          },
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "templateCode",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_create_dsms_warehouse",
+            "kind": "tool_call",
+            "description": "Tạo bản ghi kho của một shop trên DSMS Long Châu (template Warehouse) kèm danh sách kho con — ghi dữ liệu dùng chung, chỉ sau khi AMS duyệt và khi findDsmsWarehouse cho thấy chưa có kho. value gồm code (mã shop), name (mã kết nối), status, warehouseSubtype (mã kho con). Qua aegis (dsms-shop-write).",
+            "params": {
+              "server": "dsms-shop-write",
+              "tool": "createDsmsWarehouse",
+              "idempotency": "run_step",
+              "arguments": {
+                "value": "${value}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:dsms-shop-write.createDsmsWarehouse"
+        }
+      }
+    }
+  ]
+}

@@ -36,14 +36,14 @@ class _Client:
 def test_dispatch_uses_stable_workflow_id_and_acknowledges_only_success():
     outbox, client = _Outbox(), _Client()
     count = asyncio.run(dispatch_claimed(
-        outbox, client, limit=2, task_queue="agentops-default"
+        outbox, client, limit=2, task_queue="agentos-default"
     ))
     assert count == 1
     assert outbox.completed == [("good", 1)]
     assert outbox.released == [("bad", 2, "ConnectionError")]
     assert client.starts[0] == (
         "ResolutionWorkflow", "good",
-        {"id": "resolution:good", "task_queue": "agentops-default"},
+        {"id": "resolution:good", "task_queue": "agentos-default"},
     )
 
 
@@ -56,7 +56,7 @@ def test_already_started_is_acknowledged_after_crash_window():
             raise WorkflowAlreadyStartedError("resolution:existing", "ResolutionWorkflow")
 
     count = asyncio.run(dispatch_claimed(
-        outbox, Client(), limit=2, task_queue="agentops-default"
+        outbox, Client(), limit=2, task_queue="agentos-default"
     ))
     assert count == 1
     assert outbox.completed == [("existing", 3)]

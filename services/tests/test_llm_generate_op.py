@@ -20,6 +20,7 @@ The real LLM is NEVER called in these tests — every "real-path" test monkeypat
 """
 
 import asyncio
+import json
 
 import pandas as pd
 import pytest
@@ -33,7 +34,7 @@ from services.runtime.operations import llm_generate
 from services.runtime.operations.base import OpContext
 from services.runtime.specs.expr_engine import ExprEngine
 from services.runtime.specs.interpreter import Interpreter
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -91,9 +92,9 @@ def test_llm_generate_in_builder_palette():
 
 def _spec(op_params):
     return {
-        "agent_id": "an_tom_luoc",
+        "skill_id": "an_tom_luoc",
         "name": "An Tóm Lược",
-        "archetype": "narrative",
+        "skill_type": "narrative",
         "version": 1,
         "inputs": [{"name": "doc", "type": "text"}],
         "outputs": [{"name": "summary", "type": "text"}],
@@ -105,26 +106,26 @@ def _spec(op_params):
 
 def test_schema_validates_llm_generate_step():
     spec = _spec({"prompt": "Tóm tắt: ${doc}", "max_tokens": 256, "model_tier": "light"})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert result.ok, [str(e) for e in result.errors]
 
 
 def test_schema_rejects_missing_prompt():
     # `prompt` is required by params_llm_generate.
     spec = _spec({"max_tokens": 256})
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
 
 
 def test_schema_rejects_unknown_param():
     spec = _spec({"prompt": "hi", "temperature": 0.9})  # additionalProperties:false
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
 
 
 def test_schema_rejects_bad_model_tier():
     spec = _spec({"prompt": "hi", "model_tier": "ultra"})  # not in enum
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert not result.ok
 
 
@@ -203,8 +204,12 @@ def test_trial_mock_is_deterministic():
     assert a == b
 
 
-def test_no_api_key_falls_back_to_mock(monkeypatch):
+def test_no_api_key_in_a_real_run_fails_loud_not_mock(monkeypatch):
+    """F-5: a REAL run (no trial flag) with no LLM available must FAIL, never emit a
+    labelled placeholder downstream — that placeholder was being written to a Jira
+    comment to the requester. A trial still mocks (test_trial_mock_is_deterministic)."""
     from services.runtime.ai import llm_service as svc_mod
+    from services.runtime.operations.base import OperationError
 
     def _boom(self, **kwargs):
         raise AssertionError("real LLM called with no api key")
@@ -214,8 +219,8 @@ def test_no_api_key_falls_back_to_mock(monkeypatch):
     monkeypatch.setattr(cfg.settings, "anthropic_api_key", "", raising=False)
     monkeypatch.setattr(cfg, "llm_mock_enabled", lambda override=None: False)
 
-    out = _run({"prompt": "x"}, None, _ctx())  # no trial flag, but no key
-    assert isinstance(out, str) and "MÔ PHỎNG" in out
+    with pytest.raises(OperationError, match="no-api-key"):
+        _run({"prompt": "x"}, None, _ctx())  # no trial flag, no key → fail-loud
 
 
 # ── cost-budget guard ────────────────────────────────────────────────────────
@@ -284,7 +289,7 @@ def test_interpreter_runs_llm_generate_op(monkeypatch):
     calls = _patch_complete(monkeypatch, text="bản tóm tắt cuối")
     spec = _spec({"prompt": "Tóm tắt: ${doc}"})
     interp = Interpreter()
-    result = asyncio.run(interp.run_agent_spec(spec, {"doc": "nội dung dài"}))
+    result = asyncio.run(interp.run_skill_spec(spec, {"doc": "nội dung dài"}))
     assert result.outputs["summary"] == "bản tóm tắt cuối"
     assert calls[0]["user_prompt"] == "Tóm tắt: nội dung dài"
 
@@ -306,3 +311,58 @@ def test_interpreter_trial_uses_mock(monkeypatch):
     assert out["status"] == "simulated"
     assert out["mode"] == "simulated"
     assert "Mô phỏng" in out["output_summary"]
+
+
+# ── TD-1341: the op goes through the redacting gateway, fail-closed ─────────
+
+_PII_NAME = "Nguyễn Văn An"
+_PII_EMAIL = "an.nguyen@example.com"
+
+
+def test_pii_never_reaches_the_llm_and_is_restored_in_the_output(monkeypatch):
+    """The model sees sentinels only; the op's output carries the real values back."""
+    calls = _patch_complete(monkeypatch)
+    from services.runtime.ai import llm_service as svc_mod
+
+    def _echo(self, **kwargs):
+        calls.append(kwargs)
+        return _FakeResp("Tóm tắt: " + kwargs["user_prompt"])
+
+    monkeypatch.setattr(svc_mod.LLMService, "complete", _echo)
+    out = _run({"prompt": "khách ${input.name}, email ${input.email}",
+                "system_prompt": f"gửi cho {_PII_NAME}"},
+               {"name": _PII_NAME, "email": _PII_EMAIL}, _ctx(tenant_id="fptshop"))
+    sent = json.dumps(calls, ensure_ascii=False)
+    assert _PII_NAME not in sent and _PII_EMAIL not in sent
+    assert "«NAME_1»" in calls[0]["user_prompt"] and "«NAME_1»" in calls[0]["system_prompt"]
+    assert calls[0]["metadata"]["redaction_applied"] is True
+    assert _PII_NAME in out and _PII_EMAIL in out and "«" not in out
+
+
+def test_redaction_error_fails_closed_before_any_llm_call(monkeypatch):
+    calls = _patch_complete(monkeypatch)
+    from services.runtime.ai import redactor as red_mod
+
+    def _broken(self, *a, **k):
+        raise red_mod.NerUnavailableError("NER layer down")
+
+    monkeypatch.setattr(red_mod.Redactor, "redact", _broken)
+    with pytest.raises(llm_generate.OperationError, match="NER layer down"):
+        _run({"prompt": f"Khách {_PII_NAME}"}, None, _ctx())
+    assert calls == []
+
+
+def test_unknown_feature_is_rejected_before_any_llm_call(monkeypatch):
+    calls = _patch_complete(monkeypatch)
+    with pytest.raises(llm_generate.OperationError, match="unknown LLM feature"):
+        _run({"prompt": "hi", "feature": "kb_derive_but_typo"}, None, _ctx())
+    assert calls == []
+    # Also refused in a trial, so the misconfiguration shows before activation.
+    with pytest.raises(llm_generate.OperationError, match="unknown LLM feature"):
+        _run({"prompt": "hi", "feature": "nope"}, None, _ctx(trial=True))
+
+
+def test_unrestorable_sentinel_in_the_reply_fails_closed(monkeypatch):
+    _patch_complete(monkeypatch, text="Kết quả cho «NAME_9»")
+    with pytest.raises(llm_generate.OperationError, match="NAME_9"):
+        _run({"prompt": "hi"}, None, _ctx())

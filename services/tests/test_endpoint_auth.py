@@ -5,7 +5,7 @@ ADR-0006 §Identified Gaps that previously lacked an auth dependency.
 For each endpoint we assert:
 
 * 401 when no Bearer token is supplied
-* 403 when the wrong role is supplied (for ``require_role``-gated ones)
+* 403 when the wrong role is supplied (for ``require_permission``-gated ones)
 * 200 (or ≠ 401/403) when the correct role/principal is supplied
 
 The 2 internal callbacks (``verify_internal_token``) instead use the
@@ -50,7 +50,7 @@ def _assert_authed(status: int) -> None:
     )
 
 
-# ── §2.1 — 4 require_role-gated endpoints ──────────────────────────────────
+# ── §2.1 — 4 role-gated endpoints ──────────────────────────────────
 
 
 class TestRunContributions:
@@ -72,8 +72,8 @@ class TestRunContributions:
         _assert_authed(client.get(self.PATH, headers=_bearer("admin.platform")).status_code)
 
 
-class TestRunAgentWork:
-    PATH = f"/runs/run_{uuid4().hex[:8]}/agent-work"
+class TestRunWorkerWork:
+    PATH = f"/runs/run_{uuid4().hex[:8]}/skill-work"
 
     def test_401_without_token(self, client: TestClient):
         assert client.get(self.PATH).status_code == 401
@@ -134,8 +134,8 @@ class TestRunAudit:
 # ── §2.2 — 3 current_principal-gated catalog endpoints ─────────────────────
 
 
-class TestAgentsCatalog:
-    PATH = "/agents"
+class TestWorkersCatalog:
+    PATH = "/workers"
 
     def test_401_without_token(self, client: TestClient):
         assert client.get(self.PATH).status_code == 401
@@ -146,8 +146,8 @@ class TestAgentsCatalog:
             assert r.status_code == 200, f"{user} → {r.status_code}: {r.text[:200]}"
 
 
-class TestSingleAgentCatalog:
-    PATH = f"/agents/agent_{uuid4().hex[:8]}"
+class TestSingleWorkerCatalog:
+    PATH = f"/workers/worker_{uuid4().hex[:8]}"
 
     def test_401_without_token(self, client: TestClient):
         assert client.get(self.PATH).status_code == 401
@@ -155,7 +155,7 @@ class TestSingleAgentCatalog:
     def test_200_or_404_for_any_authenticated(self, client: TestClient):
         for user in ("finance.lead", "finance.approver", "finance.auditor", "admin.platform"):
             r = client.get(self.PATH, headers=_bearer(user))
-            # Missing agent → 404 is acceptable; what matters: not 401/403.
+            # Missing worker → 404 is acceptable; what matters: not 401/403.
             assert r.status_code in (200, 404), f"{user} → {r.status_code}"
 
 
@@ -185,7 +185,7 @@ def internal_token() -> str:
 class TestInvocationProgress:
     @property
     def path(self) -> str:
-        return f"/internal/agent-invocations/inv_{uuid4().hex[:8]}/progress"
+        return f"/internal/worker-invocations/inv_{uuid4().hex[:8]}/progress"
 
     BODY = {"progress_pct": 50, "message": "halfway", "correlation_id": "c1"}
 
@@ -214,7 +214,7 @@ class TestInvocationProgress:
 class TestInvocationFinish:
     @property
     def path(self) -> str:
-        return f"/internal/agent-invocations/inv_{uuid4().hex[:8]}/finish"
+        return f"/internal/worker-invocations/inv_{uuid4().hex[:8]}/finish"
 
     BODY = {"output": {}, "evidence_refs": [], "correlation_id": "c1"}
 
@@ -306,20 +306,6 @@ class TestWave3RoleExpansion:
                 f"{role!r} missing from SEED_USERS — every closed-set role "
                 f"MUST have at least one dev seed for local + UAT testing."
             )
-
-    def test_require_role_rejects_unknown_role(self):
-        from services.api.auth import require_role
-
-        with pytest.raises(ValueError, match=r"unknown role"):
-            require_role("not.a.real.role")
-
-    def test_require_role_accepts_new_roles(self):
-        # Must not raise — proves the closed-set validation accepts the
-        # 3 new role strings exactly as written.
-        from services.api.auth import require_role
-
-        dep = require_role(*self.NEW_ROLES)
-        assert callable(dep)
 
     def test_new_roles_login_yields_correct_claims(self):
         from services.api.auth import login

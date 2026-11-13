@@ -1,13 +1,16 @@
+# OpenTelemetry Collector for AgentOS v3 (ns `agentos-infra`).
+# Dev sink only: exports to the debug (stdout) exporter so traces/metrics/logs
+# can be inspected with `kubectl logs` without running a full backend.
 mode: deployment
 # Chart >=0.88 requires an explicit image.repository (no default distro).
 image:
   repository: otel/opentelemetry-collector-contrib
 resources:
   requests:
-    cpu: 50m
-    memory: 64Mi
+    cpu: 25m
+    memory: 48Mi
   limits:
-    memory: 256Mi
+    memory: 192Mi
 presets:
   logsCollection:
     enabled: false

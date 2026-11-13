@@ -1,6 +1,6 @@
-"""Golden test — Usecase 3: FX rate reconciliation (a >=10-agent team).
+"""Golden test — Usecase 3: FX rate reconciliation (a >=10-worker team).
 
-Runs the WHOLE 13-agent team end-to-end through the in-process Executor on the
+Runs the WHOLE 13-worker team end-to-end through the in-process Executor on the
 two slightly-dirty FX-rate sources (treasury sheet + market feed) and asserts the
 FINAL reconciliation report values are correct (per-pair basis-point deltas,
 reconcile match status, per-base aggregate, tolerance breaches, exposure-weighted
@@ -10,34 +10,34 @@ Anthropic key.
 
 from __future__ import annotations
 
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 from services.tests.fixtures.usecases._harness import assert_golden, build_team
 from services.tests.fixtures.usecases.usecase3_fx_reconciliation import (
-    AGENT_SPECS,
+    SKILL_SPECS,
     GOLDEN,
     GRAPH,
 )
 
 
-def test_team_has_at_least_ten_agents() -> None:
-    assert len(AGENT_SPECS) >= 10, f"team has {len(AGENT_SPECS)} agents, need >= 10"
-    # Every agent has at least one operation (real work, not an empty node).
-    for spec in AGENT_SPECS:
-        assert spec["operations"], f"{spec['agent_id']} has no operations"
+def test_team_has_at_least_ten_workers() -> None:
+    assert len(SKILL_SPECS) >= 10, f"team has {len(SKILL_SPECS)} workers, need >= 10"
+    # Every worker has at least one operation (real work, not an empty node).
+    for spec in SKILL_SPECS:
+        assert spec["operations"], f"{spec['skill_id']} has no operations"
 
 
-def test_every_agent_spec_is_valid() -> None:
-    for spec in AGENT_SPECS:
-        result = validate_agent_spec(spec)
+def test_every_skill_spec_is_valid() -> None:
+    for spec in SKILL_SPECS:
+        result = validate_skill_spec(spec)
         assert result.ok, (
-            f"{spec['agent_id']} invalid: {[str(e) for e in result.errors]}"
+            f"{spec['skill_id']} invalid: {[str(e) for e in result.errors]}"
         )
 
 
 def test_team_uses_at_least_four_distinct_op_kinds() -> None:
     """The team must exercise >= 4 distinct deterministic op kinds, including the
     required transform + merge/reconcile + detect/aggregate + report families."""
-    kinds = {op["kind"] for spec in AGENT_SPECS for op in spec["operations"]}
+    kinds = {op["kind"] for spec in SKILL_SPECS for op in spec["operations"]}
     assert len(kinds) >= 4, f"team uses only {len(kinds)} op kinds: {kinds}"
     # The required families are all present.
     assert "transform" in kinds, kinds
@@ -53,11 +53,11 @@ def test_team_uses_at_least_four_distinct_op_kinds() -> None:
 
 def test_team_compiles_with_every_spec_bound() -> None:
     definition = build_team(
-        GRAPH["nodes"], GRAPH["edges"], AGENT_SPECS,
+        GRAPH["nodes"], GRAPH["edges"], SKILL_SPECS,
         workflow_id="wf_usecase3", name="usecase3", domain="finance",
     )
     ai_steps = [s for s in definition["steps"] if s.get("type") == "ai_generated"]
-    assert len(ai_steps) == len(AGENT_SPECS), (
+    assert len(ai_steps) == len(SKILL_SPECS), (
         "a spec did not bind to its graph node (would silently no-op)"
     )
 

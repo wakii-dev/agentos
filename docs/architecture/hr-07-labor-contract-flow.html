@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HR-07 — Luồng ký HĐLĐ trên eContract và PPX</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4; --lane-a: #fafafc; --lane-b: #f3f3f6;
+    --tag-ok: #146c3c; --tag-later: #55555a; --tag-wait: #8f4000;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e; --lane-a: #111113; --lane-b: #18181a;
+      --tag-ok: #30d158; --tag-later: #aeaeb2; --tag-wait: #ff9f0a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.55; padding: 40px 20px; }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 28px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin-bottom: 28px; }
+  h2 { font-size: 20px; margin: 36px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; margin-bottom: 18px; }
+  code { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  ul { padding-left: 20px; } li { margin: 4px 0; }
+
+  /* overview cards */
+  .flows { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+  .fl { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--code-bg); font-size: 13px; display: flex; flex-direction: column; }
+  .fl .tag { margin-top: auto; align-self: flex-start; }
+  .fl .k { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+  .fl .t { font-weight: 650; margin: 2px 0 6px; }
+  .fl .s { font-size: 12px; color: var(--muted); }
+  .fl.now { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-top: 8px; }
+  .fl .s { margin-bottom: 8px; }
+  .tag.now { background: rgba(29,138,78,.14); color: var(--tag-ok); }
+  .tag.later { background: rgba(110,110,115,.14); color: var(--tag-later); }
+  .tag.wait { background: rgba(178,80,0,.14); color: var(--tag-wait); }
+  @media (max-width: 820px) { .flows { grid-template-columns: 1fr 1fr; } }
+
+  /* swimlane svg */
+  .svgwrap { overflow-x: auto; }
+  svg { display: block; width: 100%; min-width: 760px; height: auto; font-family: inherit; }
+  .lane-bg-a { fill: var(--lane-a); } .lane-bg-b { fill: var(--lane-b); }
+  .lane-sep { stroke: var(--line); stroke-width: 1; }
+  .lane-head rect { fill: var(--card); stroke: var(--line); }
+  .lane-head text { fill: var(--ink); font-size: 13px; font-weight: 650; }
+  .node rect { fill: var(--card); stroke-width: 1.6; }
+  .node .ti { fill: var(--ink); font-size: 12.5px; font-weight: 650; }
+  .node .li { fill: var(--muted); font-size: 11px; }
+  .n-hr rect { stroke: var(--warn); }
+  .n-chat rect { stroke: var(--accent); }
+  .n-dw rect { stroke: var(--ok); }
+  .n-sys rect { stroke: var(--muted); stroke-dasharray: 5 3; }
+  .n-data rect { stroke: var(--warn); stroke-dasharray: 5 3; }
+  .edge { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+  .edge.dash { stroke-dasharray: 5 4; }
+  .arrowhead { fill: var(--muted); }
+  .elabel { fill: var(--muted); font-size: 10.5px; }
+
+  /* small flows */
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 10px 0; }
+  .fnode { flex: 1 1 0; min-width: 130px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .fnode .t { font-weight: 650; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.hr { border-color: var(--warn); } .fnode.dw { border-color: var(--ok); } .fnode.sys { border-color: var(--muted); border-style: dashed; }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; border: 2px solid; }
+  .lg-hr::before { border-color: var(--warn) !important; } .lg-chat::before { border-color: var(--accent) !important; }
+  .lg-dw::before { border-color: var(--ok) !important; } .lg-sys::before { border-color: var(--muted) !important; border-style: dashed !important; }
+  .lg-data::before { border-color: var(--warn) !important; border-style: dashed !important; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HR-07 — Luồng ký HĐLĐ trên eContract và PPX</h1>
+  <div class="sub">Bản vẽ theo hiểu biết ngày 2026-11-11 (tài liệu BU 10/11, file mapping, trao đổi với B, góp ý BU 11/11: chạy trên Portal, xem kết quả trên trang Ca làm). Chỗ gắn nhãn <b>chờ</b> là chưa chốt. <br />Spec: <code style="white-space:nowrap">docs/specs/hr-07a-econtract-import-prep.html</code></div>
+
+  <!-- ═══ 1. TOÀN CẢNH ═══ -->
+  <h2>1. Toàn cảnh 5 flow</h2>
+  <section class="card">
+    <div class="flows">
+      <div class="fl">
+        <div class="k">Flow 0 · khi đổi</div>
+        <div class="t">Khai báo mẫu và dữ liệu</div>
+        <div class="s">HR cập nhật sheet Chức danh, HĐ, mẫu PPX và 4 mẫu eContract, rồi lưu bản mới trên trang cấu hình.</div>
+        <span class="tag now">07a</span>
+      </div>
+      <div class="fl now">
+        <div class="k">Flow 1 · ngày 01, 10, 20</div>
+        <div class="t">Đẩy danh sách ký</div>
+        <div class="s">HR gửi danh sách, nhân viên số kiểm và trả file import eContract + PPX; HR kiểm rồi tự import.</div>
+        <span class="tag now">07a · giai đoạn 1</span>
+      </div>
+      <div class="fl">
+        <div class="k">Flow 2 · hằng ngày</div>
+        <div class="t">Nhắc nhân viên ký</div>
+        <div class="s">Theo dõi ngày đóng dấu D, nhắc qua FChat ở D+2 và D+3, báo cáo cho HR.</div>
+        <span class="tag later">07b · sau</span>
+      </div>
+      <div class="fl">
+        <div class="k">Flow 3 · hằng ngày</div>
+        <div class="t">Lưu hồ sơ lên Inside</div>
+        <div class="s">Lấy PDF đã ký trên eContract, upload vào hồ sơ nhân viên trên Inside (qua giao diện).</div>
+        <span class="tag later">sau</span>
+      </div>
+      <div class="fl">
+        <div class="k">Flow 4</div>
+        <div class="t">Báo cáo tổng hợp</div>
+        <div class="s">Kết quả ký, kết quả nhắc, kết quả upload hồ sơ.</div>
+        <span class="tag later">sau</span>
+      </div>
+    </div>
+    <p class="muted" style="margin-top:14px">Phạm vi: giai đoạn đầu <b>Long Châu</b> (BU, 11/11), tenant <code>long_chau</code>, nhân viên số <code>wk_hr_h5</code> "An QHLĐ Hợp Đồng Đánh Giá" (giữ cách xếp nhóm H5). Về sau mở ra toàn FRT, mọi phòng ban (nhân sự HO quản lý chung).</p>
+  </section>
+
+  <!-- ═══ 2. FLOW 1 ═══ -->
+  <h2>2. Flow 1 — HR-07a, giai đoạn 1 (chi tiết)</h2>
+  <section class="card">
+    <div class="svgwrap">
+    <svg viewBox="0 0 960 960" role="img" aria-label="Sơ đồ làn: HR, Portal AgentOS, nhân viên số, hệ thống ngoài">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="arrowhead" d="M0,0 L10,5 L0,10 z" />
+        </marker>
+      </defs>
+
+      <!-- lanes -->
+      <rect class="lane-bg-a" x="0" y="0" width="240" height="960" />
+      <rect class="lane-bg-b" x="240" y="0" width="240" height="960" />
+      <rect class="lane-bg-a" x="480" y="0" width="240" height="960" />
+      <rect class="lane-bg-b" x="720" y="0" width="240" height="960" />
+      <line class="lane-sep" x1="240" y1="0" x2="240" y2="960" />
+      <line class="lane-sep" x1="480" y1="0" x2="480" y2="960" />
+      <line class="lane-sep" x1="720" y1="0" x2="720" y2="960" />
+      <g class="lane-head">
+        <rect x="20" y="10" width="200" height="34" rx="10" /><text x="120" y="32" text-anchor="middle">HR (QHLĐ)</text>
+        <rect x="260" y="10" width="200" height="34" rx="10" /><text x="360" y="32" text-anchor="middle">Portal AgentOS</text>
+        <rect x="500" y="10" width="200" height="34" rx="10" /><text x="600" y="32" text-anchor="middle">Nhân viên số (AgentOS)</text>
+        <rect x="740" y="10" width="200" height="34" rx="10" /><text x="840" y="32" text-anchor="middle">Hệ thống ngoài</text>
+      </g>
+
+      <!-- r0 -->
+      <g class="node n-hr"><rect x="20" y="64" width="200" height="80" rx="12" />
+        <text class="ti" x="32" y="86">① Chốt danh sách ký</text>
+        <text class="li" x="32" y="106">báo cáo dự báo hết hạn HĐ</text>
+        <text class="li" x="32" y="121">chốt với ASM, trưởng bộ phận</text>
+        <text class="li" x="32" y="136">(ngoài hệ thống)</text></g>
+
+      <!-- r1 -->
+      <g class="node n-hr"><rect x="20" y="164" width="200" height="80" rx="12" />
+        <text class="ti" x="32" y="186">② Gửi danh sách ký</text>
+        <text class="li" x="32" y="206">file 9 cột: mã NV, tên NV,</text>
+        <text class="li" x="32" y="221">loại HĐ mới, mã mẫu, lương</text>
+        <text class="li" x="32" y="236">(+ 4 cột phụ lục bổ nhiệm)</text></g>
+      <g class="node n-chat"><rect x="260" y="164" width="200" height="80" rx="12" />
+        <text class="ti" x="272" y="186">Trang chạy quy trình</text>
+        <text class="li" x="272" y="206">HR tải file danh sách ký</text>
+        <text class="li" x="272" y="221">6 file lưu sẵn tự dùng</text>
+        <text class="li" x="272" y="236">bấm "Chạy" ⇒ bắt đầu lượt</text></g>
+
+      <!-- r2 -->
+      <g class="node n-dw"><rect x="500" y="264" width="200" height="80" rx="12" />
+        <text class="ti" x="512" y="286">③ Đọc và kiểm file</text>
+        <text class="li" x="512" y="306">thiếu cột / trùng mã ⇒ dừng</text>
+        <text class="li" x="512" y="321">dòng sai: E-FILE, E-TEMPLATE,</text>
+        <text class="li" x="512" y="336">E-PLBN ⇒ bị loại</text></g>
+
+      <!-- r3 -->
+      <g class="node n-dw"><rect x="500" y="364" width="200" height="80" rx="12" />
+        <text class="ti" x="512" y="386">④ Tra Inside một lần</text>
+        <text class="li" x="512" y="406">cả đợt, tối đa 200 mã</text>
+        <text class="li" x="512" y="421">19 field (CCCD, HĐ hiện tại…)</text>
+        <text class="li" x="512" y="436">mã không có ⇒ E-INSIDE</text></g>
+      <g class="node n-sys"><rect x="740" y="364" width="200" height="80" rx="12" />
+        <text class="ti" x="752" y="386">Inside (qua aegis)</text>
+        <text class="li" x="752" y="406">lc-inside-hr · chỉ đọc · L0</text>
+        <text class="li" x="752" y="421">dùng token của chính HR</text>
+        <text class="li" x="752" y="436">lỗi API ⇒ dừng, HR chạy lại</text></g>
+
+      <!-- r4 -->
+      <g class="node n-data"><rect x="20" y="464" width="200" height="80" rx="12" />
+        <text class="ti" x="32" y="486">Dữ liệu HR tự cập nhật</text>
+        <text class="li" x="32" y="506">Chức danh · HĐ · mẫu PPX</text>
+        <text class="li" x="32" y="521">+ 4 mẫu eContract (Flow 0)</text>
+        <text class="li" x="32" y="536">lưu bản mới khi có thay đổi</text></g>
+      <g class="node n-dw"><rect x="500" y="464" width="200" height="80" rx="12" />
+        <text class="ti" x="512" y="486">⑤ Tra quy đổi, tính toán</text>
+        <text class="li" x="512" y="506">người ký, xem xét, đóng dấu</text>
+        <text class="li" x="512" y="521">ký hiệu, số HĐ, level HĐ</text>
+        <text class="li" x="512" y="536">ngày bắt đầu / kết thúc</text></g>
+
+      <!-- r5 -->
+      <g class="node n-dw"><rect x="500" y="564" width="200" height="80" rx="12" />
+        <text class="ti" x="512" y="586">⑥ Kiểm từng nhân viên</text>
+        <text class="li" x="512" y="606">loại: V1 thiếu field, V2 quá</text>
+        <text class="li" x="512" y="621">2 HĐ liên tiếp, V4, V5</text>
+        <text class="li" x="512" y="636">cảnh báo: W-NAME, thiếu PPX</text></g>
+
+      <!-- r6 -->
+      <g class="node n-dw"><rect x="500" y="664" width="200" height="80" rx="12" />
+        <text class="ti" x="512" y="686">⑦ Tạo file kết quả</text>
+        <text class="li" x="512" y="706">1 file / mẫu: HDTV, HD12T,</text>
+        <text class="li" x="512" y="721">HD24T, HD24T_PLBN</text>
+        <text class="li" x="512" y="736">+ 1 file PPX</text></g>
+
+      <!-- r7 -->
+      <g class="node n-chat"><rect x="260" y="764" width="200" height="80" rx="12" />
+        <text class="ti" x="272" y="786">Trang Ca làm (lượt xong)</text>
+        <text class="li" x="272" y="806">bảng Bị loại, bảng Cảnh báo</text>
+        <text class="li" x="272" y="821">(kèm lý do)</text>
+        <text class="li" x="272" y="836">Báo cáo: xem, tải 5 file</text></g>
+      <g class="node n-hr"><rect x="20" y="764" width="200" height="80" rx="12" />
+        <text class="ti" x="32" y="786">⑧ HR xem kết quả</text>
+        <text class="li" x="32" y="806">tải và kiểm file; người bị loại:</text>
+        <text class="li" x="32" y="821">sửa trên Inside, đưa vào đợt sau</text>
+        <text class="li" x="32" y="836">(GĐ1 không có bước duyệt)</text></g>
+
+      <!-- r8 -->
+      <g class="node n-hr"><rect x="20" y="864" width="200" height="80" rx="12" />
+        <text class="ti" x="32" y="886">⑨ HR tự import (GĐ1)</text>
+        <text class="li" x="32" y="906">file eContract theo từng mẫu</text>
+        <text class="li" x="32" y="921">file PPX</text></g>
+      <g class="node n-sys"><rect x="740" y="864" width="200" height="80" rx="12" />
+        <text class="ti" x="752" y="886">eContract · PPX</text>
+        <text class="li" x="752" y="906">GĐ2 (sau): nhân viên số</text>
+        <text class="li" x="752" y="921">đăng nhập và import thay HR</text>
+        <text class="li" x="752" y="936">→ Flow 2 theo dõi ký</text></g>
+
+      <!-- edges -->
+      <path class="edge" d="M120,144 V164" marker-end="url(#arr)" />
+      <path class="edge" d="M220,204 H260" marker-end="url(#arr)" />
+      <path class="edge" d="M360,244 V304 H500" marker-end="url(#arr)" />
+      <path class="edge" d="M600,344 V364" marker-end="url(#arr)" />
+      <path class="edge" d="M700,394 H740" marker-end="url(#arr)" />
+      <path class="edge" d="M740,414 H700" marker-end="url(#arr)" />
+      <text class="elabel" x="720" y="386" text-anchor="middle">mã NV</text>
+      <path class="edge" d="M600,444 V464" marker-end="url(#arr)" />
+      <path class="edge dash" d="M220,504 H500" marker-end="url(#arr)" />
+      <text class="elabel" x="300" y="497">bản mới nhất đã lưu</text>
+      <path class="edge" d="M600,544 V564" marker-end="url(#arr)" />
+      <path class="edge" d="M600,644 V664" marker-end="url(#arr)" />
+      <path class="edge" d="M600,744 V804 H460" marker-end="url(#arr)" />
+      <path class="edge" d="M260,804 H220" marker-end="url(#arr)" />
+      <path class="edge" d="M120,844 V864" marker-end="url(#arr)" />
+      <path class="edge" d="M220,904 H740" marker-end="url(#arr)" />
+      <text class="elabel" x="600" y="897" text-anchor="middle">HR import thủ công</text>
+    </svg>
+    </div>
+    <div class="legend">
+      <span class="lg-hr">HR làm</span>
+      <span class="lg-chat">Portal (trang chạy, Ca làm)</span>
+      <span class="lg-dw">Nhân viên số làm</span>
+      <span class="lg-sys">Hệ thống ngoài</span>
+      <span class="lg-data">Dữ liệu HR lưu sẵn</span>
+    </div>
+    <ul class="muted" style="margin-top:12px">
+      <li>HR chạy thẳng trên Portal và xem kết quả trên trang Ca làm, như HR-12, HR-16 (BU, 11/11). Chat chưa đính file được nên không dùng chat cho bước này.</li>
+      <li>Nhân viên lỗi không làm dừng cả đợt. Mỗi người bị loại có đủ mọi lý do; người hợp lệ vẫn vào file.</li>
+      <li>Nhân viên số chỉ đọc: không ghi vào Inside, eContract hay PPX ở giai đoạn 1. Không bước nào dùng mô hình AI.</li>
+      <li>Người thiếu mã PPX vẫn vào file eContract, chỉ không có trong file PPX.</li>
+    </ul>
+  </section>
+
+  <!-- ═══ 3. FLOW 0 ═══ -->
+  <h2>3. Flow 0 — dữ liệu và mẫu do HR cập nhật</h2>
+  <section class="card">
+    <div class="flow">
+      <div class="fnode hr"><span class="t">HR sửa file</span><span class="d">Chức danh (người ký, ủy quyền, xem xét, đóng dấu, chức danh HĐ) · HĐ (loại HĐ ↔ mẫu) · mẫu PPX · 4 mẫu eContract</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode hr"><span class="t">Lưu bản mới</span><span class="d">trên trang cấu hình của HR-07a, có phiên bản, ghi người và thời điểm lưu</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode dw"><span class="t">Lượt chạy sau dùng bản mới</span><span class="d">thiếu sheet / cột, trùng khoá ⇒ dừng và nêu rõ chỗ sai</span></div>
+    </div>
+    <p class="muted">Đã chốt (B, 11/11): HR sửa dữ liệu và thay file của 4 mẫu có sẵn mà không cần dev; mẫu có bố cục mới (bộ field khác) do dev thêm.</p>
+  </section>
+
+  <!-- ═══ 4. FLOW 2 ═══ -->
+  <h2>4. Flow 2 — HR-07b nhắc ký (spec sau)</h2>
+  <section class="card">
+    <div class="flow">
+      <div class="fnode dw"><span class="t">Hằng ngày</span><span class="d">đọc danh sách HĐ đang chờ trên eContract</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode sys"><span class="t">Ngày đóng dấu D</span><span class="d">HĐ đã đóng dấu, nhân viên chưa ký</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode dw"><span class="t">D+2: nhắc lần 1</span><span class="d">FChat, hạn ký 18h00 ngày D+3</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode dw"><span class="t">D+3: nhắc lần 2</span><span class="d">hạn ký 18h00 ngày D+4</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode dw"><span class="t">Báo cáo cho HR</span><span class="d">đã nhắc, đã ký, quá hạn, lỗi gửi</span></div>
+    </div>
+    <p class="muted"><span class="tag wait">chờ</span> Cần quyền đọc trạng thái ký và ngày đóng dấu trên eContract, và bot FChat nhận diện người nhận bằng email FPT.</p>
+  </section>
+
+  <!-- ═══ 5. CHỜ CHỐT ═══ -->
+  <h2>5. Điểm đang chờ chốt</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Câu hỏi</th><th>Ảnh hưởng tới luồng</th></tr>
+      <tr><td>1</td><td>Dữ liệu quy đổi riêng từng công ty hay chung cho cả FRT?</td><td>Giai đoạn Long Châu chỉ có một bộ dữ liệu. Câu hỏi để tới khi mở rộng sang công ty khác.</td></tr>
+      <tr><td>2</td><td>HR tự thêm mẫu bố cục mới không cần dev?</td><td><b>Đã chốt: không</b> (B, 11/11). Mẫu có sẵn trong quy trình; mẫu bố cục mới do dev thêm.</td></tr>
+      <tr><td>3</td><td>File PPX tạo cùng lượt hay làm workflow riêng?</td><td><b>Đã chốt: cùng lượt</b> (B, 11/11). ⑦ tạo cả file eContract và PPX.</td></tr>
+      <tr><td>6</td><td>HR chạy và nhận kết quả ở đâu?</td><td><b>Đã chốt: trên Portal</b> (BU, 11/11). HR mở quy trình, tải file, xem kết quả và tải file trên trang Ca làm.</td></tr>
+      <tr><td>4</td><td>Inside nhận danh sách mã và trả đủ 19 field?</td><td>Bước ④; nếu không, phải tra từng mã.</td></tr>
+      <tr><td>5</td><td>Tắt <code>wf_hr_07</code> cũ (bản mock)?</td><td><b>Đã chốt: tắt</b> (B, 11/11). Workflow cũ chuyển archived, chat không còn định tuyến nhầm.</td></tr>
+    </table>
+  </section>
+</div>
+</body>
+</html>

@@ -1,4 +1,4 @@
-"""MA-0 contract tests — AgentRuntime lifecycle, idempotency, policy gate.
+"""MA-0 contract tests — WorkerRuntime lifecycle, idempotency, policy gate.
 
 PG-only (Stage 3): the former ``_make_store`` SQLite helper is replaced by the
 real ``pg_store`` fixture. The two seed helpers below create the FK parent rows
@@ -12,10 +12,10 @@ import hashlib
 import pytest
 
 
-def _seed_run_and_agent(store, *, run_id="run_001", agent_id="test_agent"):
+def _seed_run_and_worker(store, *, run_id="run_001", worker_id="test_worker"):
     """Seed the FK parents real PostgreSQL enforces (the SQLite TestStore did not):
-    a ``workflows`` + ``runs`` row for ``run_id`` and an ``agents`` row for
-    ``agent_id`` — so ``agent_invocations`` (agent_id→agents RESTRICT, run_id→runs)
+    a ``workflows`` + ``runs`` row for ``run_id`` and an ``workers`` row for
+    ``worker_id`` — so ``worker_invocations`` (worker_id→workers RESTRICT, run_id→runs)
     and the runtime's ``_record_invocation_start`` INSERT are FK-valid."""
     with store._conn() as c:
         store._exec(c, "INSERT INTO workflows (id, name) VALUES (%s, %s) "
@@ -25,46 +25,45 @@ def _seed_run_and_agent(store, *, run_id="run_001", agent_id="test_agent"):
                        "ON CONFLICT (run_id) DO NOTHING",
                     (run_id, "wf_ma0", "1.0.0", "running", store._now(),
                      store._json({}), "/tmp/test"))
-        store._exec(c, "INSERT INTO agents (agent_id, archetype) VALUES (%s, %s) "
-                       "ON CONFLICT (agent_id) DO NOTHING", (agent_id, "transform"))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", (worker_id,))
 
 
-def _seed_invocation(store, inv_id, *, run_id="run_001", agent_id="test_agent",
+def _seed_invocation(store, inv_id, *, run_id="run_001", worker_id="test_worker",
                      task_id="task_001", attempt=1):
-    """Seed the ``agent_invocations`` parent row for ``inv_id`` (and its runs+agent
+    """Seed the ``worker_invocations`` parent row for ``inv_id`` (and its runs+worker
     parents) so a test that directly INSERTs a ``policy_decisions`` row — or whose
     ``invoke()`` persists an evaluated decision before ``_record_invocation_start``
-    — satisfies ``policy_decisions.invocation_id → agent_invocations`` (a real-PG FK
+    — satisfies ``policy_decisions.invocation_id → worker_invocations`` (a real-PG FK
     the SQLite shim ignored). status='running' so ``invoke()`` does not treat the
     pre-seeded row as a succeeded cache hit."""
-    _seed_run_and_agent(store, run_id=run_id, agent_id=agent_id)
+    _seed_run_and_worker(store, run_id=run_id, worker_id=worker_id)
     with store._conn() as c:
-        store._exec(c, "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, "
+        store._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, "
                        "task_id, attempt, status) VALUES (%s,%s,%s,%s,%s,'running') "
                        "ON CONFLICT (invocation_id) DO NOTHING",
-                    (inv_id, agent_id, run_id, task_id, attempt))
+                    (inv_id, worker_id, run_id, task_id, attempt))
 
 
 def _make_runtime(store):
-    from services.runtime.agents.runtime import AgentRuntime
-    return AgentRuntime(store=store)
+    from services.runtime.workers.runtime import WorkerRuntime
+    return WorkerRuntime(store=store)
 
 
 def _make_spec(**overrides):
-    from services.runtime.agents.registry import AgentSpec, Capability
+    from services.runtime.workers.registry import Worker, Capability
     defaults = {
-        "agent_id": "test_agent",
+        "worker_id": "test_worker",
         "kind": "transform",
         "capabilities": [Capability(name="transform", description="test")],
         "owner_role": "platform.test",
         "risk_level": "normal",
     }
     defaults.update(overrides)
-    return AgentSpec(**defaults)
+    return Worker(**defaults)
 
 
 def _make_ctx(**overrides):
-    from services.runtime.agents.runtime import AgentContext
+    from services.runtime.workers.runtime import WorkerContext
     defaults = {
         "run_id": "run_001",
         "task_id": "task_001",
@@ -72,14 +71,14 @@ def _make_ctx(**overrides):
         "workspace": "/tmp/test",
     }
     defaults.update(overrides)
-    return AgentContext(**defaults)
+    return WorkerContext(**defaults)
 
 
-# ── Test 1: AgentRuntime invoke happy path ──────────────────────────────────
+# ── Test 1: WorkerRuntime invoke happy path ──────────────────────────────────
 
 def test_invoke_happy_path(pg_store):
-    """AgentRuntime.invoke succeeds with activity adapter."""
-    from services.runtime.agents.runtime import AgentRuntime, AgentContext
+    """WorkerRuntime.invoke succeeds with activity adapter."""
+    from services.runtime.workers.runtime import WorkerRuntime, WorkerContext
     from services.runtime.activities import REGISTRY
 
     # Register a simple test activity
@@ -89,7 +88,7 @@ def test_invoke_happy_path(pg_store):
     REGISTRY["_test_happy"] = _test_activity
     try:
         store = pg_store
-        _seed_run_and_agent(store)
+        _seed_run_and_worker(store)
         runtime = _make_runtime(store)
         spec = _make_spec()
         ctx = _make_ctx()
@@ -113,10 +112,10 @@ def test_idempotent_cached_succeed(pg_store):
     still returning real data.
     """
     import json
-    from services.runtime.agents.runtime import AgentRuntime, _compute_invocation_id
+    from services.runtime.workers.runtime import WorkerRuntime, _compute_invocation_id
 
     store = pg_store
-    _seed_run_and_agent(store)
+    _seed_run_and_worker(store)
     runtime = _make_runtime(store)
     spec = _make_spec()
     ctx = _make_ctx()
@@ -127,10 +126,10 @@ def test_idempotent_cached_succeed(pg_store):
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, task_id, "
+            "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, task_id, "
             "attempt, status, output_hash, output_json) "
             "VALUES (?, ?, ?, ?, ?, 'succeeded', 'abc', ?)",
-            (inv_id, spec.agent_id, ctx.run_id, ctx.task_id, ctx.attempt,
+            (inv_id, spec.worker_id, ctx.run_id, ctx.task_id, ctx.attempt,
              json.dumps(persisted)),
         )
 
@@ -145,7 +144,7 @@ def test_idempotent_cached_succeed(pg_store):
 
 def test_idempotent_running_resumes(pg_store):
     """Running invocation with same attempt does NOT return cached (resumes)."""
-    from services.runtime.agents.runtime import AgentRuntime, _compute_invocation_id
+    from services.runtime.workers.runtime import WorkerRuntime, _compute_invocation_id
     from services.runtime.activities import REGISTRY
 
     async def _resume_activity(ctx, **kwargs):
@@ -154,7 +153,7 @@ def test_idempotent_running_resumes(pg_store):
     REGISTRY["_test_resume"] = _resume_activity
     try:
         store = pg_store
-        _seed_run_and_agent(store)
+        _seed_run_and_worker(store)
         runtime = _make_runtime(store)
         spec = _make_spec()
         ctx = _make_ctx()
@@ -164,9 +163,9 @@ def test_idempotent_running_resumes(pg_store):
         with store._conn() as c:
             store._exec(
                 c,
-                "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, task_id, "
+                "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, task_id, "
                 "attempt, status) VALUES (?, ?, ?, ?, ?, 'running')",
-                (inv_id, spec.agent_id, ctx.run_id, ctx.task_id, ctx.attempt),
+                (inv_id, spec.worker_id, ctx.run_id, ctx.task_id, ctx.attempt),
             )
 
         inputs = {"_adapter_type": "activity", "_activity_name": "_test_resume"}
@@ -182,7 +181,7 @@ def test_idempotent_running_resumes(pg_store):
 
 def test_idempotent_failed_retry_new_attempt():
     """Failed invocation with new attempt gets a new invocation_id."""
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     inv1 = _compute_invocation_id("run_1", "task_1", 1)
     inv2 = _compute_invocation_id("run_1", "task_1", 2)
@@ -193,7 +192,7 @@ def test_idempotent_failed_retry_new_attempt():
 
 def test_schema_validation_pass(pg_store):
     """Input schema validation passes with correct data."""
-    from services.runtime.agents.runtime import AgentRuntime
+    from services.runtime.workers.runtime import WorkerRuntime
     from services.runtime.activities import REGISTRY
 
     async def _schema_ok(ctx, **kwargs):
@@ -202,7 +201,7 @@ def test_schema_validation_pass(pg_store):
     REGISTRY["_test_schema_ok"] = _schema_ok
     try:
         store = pg_store
-        _seed_run_and_agent(store)
+        _seed_run_and_worker(store)
         runtime = _make_runtime(store)
         spec = _make_spec()
         ctx = _make_ctx()
@@ -225,7 +224,7 @@ def test_schema_validation_pass(pg_store):
 def test_schema_validation_fail(pg_store):
     """Input schema validation fails with missing required field."""
     store = pg_store
-    _seed_run_and_agent(store)
+    _seed_run_and_worker(store)
     runtime = _make_runtime(store)
     spec = _make_spec()
     ctx = _make_ctx()
@@ -256,7 +255,7 @@ def test_output_schema_validation_pass(pg_store):
     REGISTRY["_test_out_ok"] = _out_ok
     try:
         store = pg_store
-        _seed_run_and_agent(store)
+        _seed_run_and_worker(store)
         runtime = _make_runtime(store)
         spec = _make_spec()
         ctx = _make_ctx()
@@ -283,7 +282,7 @@ def test_output_schema_validation_fail(pg_store):
     REGISTRY["_test_out_bad"] = _out_bad
     try:
         store = pg_store
-        _seed_run_and_agent(store)
+        _seed_run_and_worker(store)
         runtime = _make_runtime(store)
         spec = _make_spec()
         ctx = _make_ctx()
@@ -304,11 +303,11 @@ def test_output_schema_validation_fail(pg_store):
 def test_policy_gate_evaluates_sensitive_no_blind_allow(pg_store):
     """MR-E P1-10: a SENSITIVE action with NO prior policy decision is now
     EVALUATED by the DSL policy engine (not blindly self-allowed). With no policy
-    matching this agent, the evaluated effect is ``allow`` — but a policy_decisions
+    matching this worker, the evaluated effect is ``allow`` — but a policy_decisions
     row is recorded with the EVALUATED reason (NOT the old ``auto-allow`` blind
     grant), proving the gate ran real evaluation."""
     from services.runtime.activities import REGISTRY
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     call_order = []
 
@@ -323,12 +322,12 @@ def test_policy_gate_evaluates_sensitive_no_blind_allow(pg_store):
         spec = _make_spec(risk_level="sensitive")
         ctx = _make_ctx()
         # The gate persists the evaluated decision BEFORE _record_invocation_start,
-        # so seed the agent_invocations parent for policy_decisions' FK on real PG.
+        # so seed the worker_invocations parent for policy_decisions' FK on real PG.
         _seed_invocation(store, _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt))
         inputs = {"_adapter_type": "activity", "_activity_name": "_test_policy"}
         result = asyncio.run(runtime.invoke(spec, ctx, inputs))
 
-        # No policy targets this benign sensitive agent → evaluated allow → runs.
+        # No policy targets this benign sensitive worker → evaluated allow → runs.
         assert result.status == "succeeded"
         assert call_order == ["adapter"]
 
@@ -350,7 +349,7 @@ def test_policy_gate_blocks_high_value_sensitive(pg_store):
     (``high_value_approval_v1``: amount > 100,000,000) is BLOCKED — proving the
     gate enforces a matching policy instead of blind-allowing."""
     from services.runtime.activities import REGISTRY
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     call_order = []
 
@@ -365,7 +364,7 @@ def test_policy_gate_blocks_high_value_sensitive(pg_store):
         spec = _make_spec(risk_level="sensitive")
         ctx = _make_ctx()
         # The gate persists the evaluated deny BEFORE _record_invocation_start →
-        # seed the agent_invocations parent for policy_decisions' FK on real PG.
+        # seed the worker_invocations parent for policy_decisions' FK on real PG.
         _seed_invocation(store, _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt))
         inputs = {
             "_adapter_type": "activity",
@@ -392,7 +391,7 @@ def test_policy_gate_allows_sensitive_with_prior_allow(pg_store):
     """A SENSITIVE action proceeds ONLY when an explicit ``allow`` decision exists
     for its invocation (the governance path having cleared it)."""
     from services.runtime.activities import REGISTRY
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     call_order = []
 
@@ -407,7 +406,7 @@ def test_policy_gate_allows_sensitive_with_prior_allow(pg_store):
         spec = _make_spec(risk_level="sensitive")
         ctx = _make_ctx()
         inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
-        # Seed the agent_invocations parent so the prior-allow policy_decisions
+        # Seed the worker_invocations parent so the prior-allow policy_decisions
         # INSERT below is valid against its FK on real PG.
         _seed_invocation(store, inv_id)
         with store._conn() as c:
@@ -429,7 +428,7 @@ def test_policy_gate_allows_sensitive_with_prior_allow(pg_store):
 
 def test_policy_gate_denies_blocked(pg_store):
     """Policy gate deny effect → status=blocked, adapter never invoked."""
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     store = pg_store
     runtime = _make_runtime(store)
@@ -437,7 +436,7 @@ def test_policy_gate_denies_blocked(pg_store):
     ctx = _make_ctx()
 
     inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
-    # Seed the agent_invocations parent so the deny policy_decisions INSERT is
+    # Seed the worker_invocations parent so the deny policy_decisions INSERT is
     # valid against its FK on real PG.
     _seed_invocation(store, inv_id)
     with store._conn() as c:
@@ -458,7 +457,7 @@ def test_policy_gate_denies_blocked(pg_store):
 
 def test_risky_missing_pre_action_audit(pg_store):
     """Risky action blocked when pre-action audit is missing."""
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     store = pg_store
     runtime = _make_runtime(store)
@@ -466,7 +465,7 @@ def test_risky_missing_pre_action_audit(pg_store):
     ctx = _make_ctx()
 
     inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
-    # Seed the agent_invocations parent so the (allow) policy_decisions INSERT is
+    # Seed the worker_invocations parent so the (allow) policy_decisions INSERT is
     # valid against its FK on real PG.
     _seed_invocation(store, inv_id)
     # Insert policy decision (allow) but NO audit event
@@ -498,14 +497,14 @@ def test_risky_missing_policy_decision(pg_store):
     spec = _make_spec(risk_level="risky_action")
     ctx = _make_ctx()
 
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
     with store._conn() as c:
         store._exec(
             c,
-            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, 'agent.pre_action', '{}', ?)",
+            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at, tenant_id) "
+            "VALUES (?, 'worker.pre_action', '{}', ?, 'frt')",
             (ctx.run_id, store._now()),
         )
 
@@ -519,7 +518,7 @@ def test_risky_missing_policy_decision(pg_store):
 
 def test_risky_missing_idempotency_key(pg_store):
     """Risky action blocked when idempotency key per entity is missing."""
-    from services.runtime.agents.runtime import _compute_invocation_id
+    from services.runtime.workers.runtime import _compute_invocation_id
 
     store = pg_store
     runtime = _make_runtime(store)
@@ -527,7 +526,7 @@ def test_risky_missing_idempotency_key(pg_store):
     ctx = _make_ctx()
 
     inv_id = _compute_invocation_id(ctx.run_id, ctx.task_id, ctx.attempt)
-    # Seed the agent_invocations parent so the (allow) policy_decisions INSERT is
+    # Seed the worker_invocations parent so the (allow) policy_decisions INSERT is
     # valid against its FK on real PG.
     _seed_invocation(store, inv_id)
     # Insert policy decision + audit event
@@ -540,8 +539,8 @@ def test_risky_missing_idempotency_key(pg_store):
         )
         store._exec(
             c,
-            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at) "
-            "VALUES (?, 'agent.pre_action', '{}', ?)",
+            "INSERT INTO audit_events (run_id, event_type, payload_json, created_at, tenant_id) "
+            "VALUES (?, 'worker.pre_action', '{}', ?, 'frt')",
             (ctx.run_id, store._now()),
         )
 

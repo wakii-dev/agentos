@@ -6,13 +6,13 @@
   "id": null,
   "links": [],
   "schemaVersion": 39,
-  "tags": ["agentops", "kb", "slo", "enterprise-scale-25k"],
+  "tags": ["agentos", "kb", "slo", "enterprise-scale-25k"],
   "templating": {"list": []},
   "time": {"from": "now-6h", "to": "now"},
   "timepicker": {},
   "timezone": "browser",
-  "title": "AgentOps KB — SLO & Scale (25k)",
-  "uid": "agentops-kb-slo",
+  "title": "AgentOS KB — SLO & Scale (25k)",
+  "uid": "agentos-kb-slo",
   "version": 1,
   "panels": [
     {
@@ -33,7 +33,7 @@
       "gridPos": {"h": 6, "w": 6, "x": 6, "y": 0},
       "fieldConfig": {"defaults": {"unit": "percentunit", "min": 0, "max": 1, "thresholds": {"mode": "absolute", "steps": [{"color": "blue", "value": null}]}}, "overrides": []},
       "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "colorMode": "value", "graphMode": "area"},
-      "targets": [{"expr": "sum(rate(agentops_kb_answer_tier_total{tier=\"T2_cache\"}[5m])) / clamp_min(sum(rate(agentops_kb_answer_tier_total[5m])), 1e-9)", "legendFormat": "cache hit", "refId": "A"}]
+      "targets": [{"expr": "sum(rate(agentos_kb_answer_tier_total{tier=\"T2_cache\"}[5m])) / clamp_min(sum(rate(agentos_kb_answer_tier_total[5m])), 1e-9)", "legendFormat": "cache hit", "refId": "A"}]
     },
     {
       "id": 3,
@@ -44,8 +44,8 @@
       "fieldConfig": {"defaults": {"unit": "short", "custom": {"drawStyle": "line", "fillOpacity": 10}}, "overrides": []},
       "options": {"legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
       "targets": [
-        {"expr": "agentops_llm_inflight_calls", "legendFormat": "in-flight {{pod}}", "refId": "A"},
-        {"expr": "agentops_llm_concurrency_limit", "legendFormat": "limit {{pod}}", "refId": "B"}
+        {"expr": "agentos_llm_inflight_calls", "legendFormat": "in-flight {{pod}}", "refId": "A"},
+        {"expr": "agentos_llm_concurrency_limit", "legendFormat": "limit {{pod}}", "refId": "B"}
       ]
     },
     {
@@ -86,7 +86,7 @@
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 14},
       "fieldConfig": {"defaults": {"unit": "reqps", "custom": {"drawStyle": "line", "fillOpacity": 20, "stacking": {"mode": "normal"}}}, "overrides": []},
       "options": {"legend": {"calcs": ["last"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
-      "targets": [{"expr": "sum by (tier) (rate(agentops_kb_answer_tier_total[5m]))", "legendFormat": "{{tier}}", "refId": "A"}]
+      "targets": [{"expr": "sum by (tier) (rate(agentos_kb_answer_tier_total[5m]))", "legendFormat": "{{tier}}", "refId": "A"}]
     },
     {
       "id": 8,
@@ -96,7 +96,7 @@
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 22},
       "fieldConfig": {"defaults": {"unit": "reqps", "custom": {"drawStyle": "line", "fillOpacity": 20}}, "overrides": []},
       "options": {"legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
-      "targets": [{"expr": "sum by (code) (rate(agentops_kb_turn_errors_total[5m]))", "legendFormat": "{{code}}", "refId": "A"}]
+      "targets": [{"expr": "sum by (code) (rate(agentos_kb_turn_errors_total[5m]))", "legendFormat": "{{code}}", "refId": "A"}]
     },
     {
       "id": 9,
@@ -106,7 +106,7 @@
       "gridPos": {"h": 8, "w": 12, "x": 12, "y": 22},
       "fieldConfig": {"defaults": {"unit": "reqps", "custom": {"drawStyle": "line", "fillOpacity": 20}}, "overrides": []},
       "options": {"legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
-      "targets": [{"expr": "sum by (feature) (rate(agentops_llm_concurrency_rejected_total[5m]))", "legendFormat": "{{feature}}", "refId": "A"}]
+      "targets": [{"expr": "sum by (feature) (rate(agentos_llm_concurrency_rejected_total[5m]))", "legendFormat": "{{feature}}", "refId": "A"}]
     },
     {
       "id": 10,
@@ -117,10 +117,10 @@
       "fieldConfig": {"defaults": {"unit": "short", "custom": {"drawStyle": "line", "fillOpacity": 10}}, "overrides": []},
       "options": {"legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
       "targets": [
-        {"expr": "sum(agentops_db_pool_in_use)", "legendFormat": "in use", "refId": "A"},
-        {"expr": "sum(agentops_db_pool_available)", "legendFormat": "available", "refId": "B"},
-        {"expr": "sum(agentops_db_pool_requests_waiting)", "legendFormat": "waiting", "refId": "C"},
-        {"expr": "sum(rate(agentops_db_pool_acquire_timeout_total[5m]))", "legendFormat": "acquire timeouts/s", "refId": "D"}
+        {"expr": "sum(agentos_db_pool_in_use)", "legendFormat": "in use", "refId": "A"},
+        {"expr": "sum(agentos_db_pool_available)", "legendFormat": "available", "refId": "B"},
+        {"expr": "sum(agentos_db_pool_requests_waiting)", "legendFormat": "waiting", "refId": "C"},
+        {"expr": "sum(rate(agentos_db_pool_acquire_timeout_total[5m]))", "legendFormat": "acquire timeouts/s", "refId": "D"}
       ]
     },
     {
@@ -133,8 +133,8 @@
       "fieldConfig": {"defaults": {"unit": "short", "custom": {"drawStyle": "line", "fillOpacity": 10}}, "overrides": [{"matcher": {"id": "byName", "options": "wait p95"}, "properties": [{"id": "unit", "value": "s"}]}]},
       "options": {"legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
       "targets": [
-        {"expr": "sum(agentops_admission_queue_depth)", "legendFormat": "queue depth", "refId": "A"},
-        {"expr": "histogram_quantile(0.95, sum by (le) (rate(agentops_admission_wait_seconds_bucket[5m])))", "legendFormat": "wait p95", "refId": "B"}
+        {"expr": "sum(agentos_admission_queue_depth)", "legendFormat": "queue depth", "refId": "A"},
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(agentos_admission_wait_seconds_bucket[5m])))", "legendFormat": "wait p95", "refId": "B"}
       ]
     },
     {
@@ -146,7 +146,7 @@
       "gridPos": {"h": 8, "w": 12, "x": 0, "y": 38},
       "fieldConfig": {"defaults": {"unit": "reqps", "custom": {"drawStyle": "line", "fillOpacity": 20}}, "overrides": []},
       "options": {"legend": {"calcs": ["last", "max"], "displayMode": "table", "placement": "bottom"}, "tooltip": {"mode": "multi"}},
-      "targets": [{"expr": "sum by (op) (rate(agentops_redis_errors_total[5m]))", "legendFormat": "{{op}}", "refId": "A"}]
+      "targets": [{"expr": "sum by (op) (rate(agentos_redis_errors_total[5m]))", "legendFormat": "{{op}}", "refId": "A"}]
     }
   ]
 }

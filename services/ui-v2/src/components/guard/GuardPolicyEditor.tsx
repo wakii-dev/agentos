@@ -9,11 +9,33 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ACTION_LABELS, categoryLabel, guardApi, guardErrorMessage, parseGuardFieldErrors,
+  actionLabel, categoryLabel, guardApi, guardErrorMessage, parseGuardFieldErrors,
 } from "@/lib/guardApi";
+import { defineMessages, t, tNode } from "@/lib/i18n";
 import type { GuardAction, GuardCategoryRule, GuardPolicy } from "@/lib/guardTypes";
 import type { GuardFieldErrors } from "@/lib/guardApi";
 import { Badge, Button, Card, ErrorNote, Field, Spinner, TextInput } from "@/components/ui";
+
+const MSG = defineMessages({
+  saved: { id: "admin.guard.policy.saved", defaultMessage: "Đã lưu — phiên bản {version} (áp dụng cho tenant này).", description: "Thông báo đã lưu chính sách; {version} = số phiên bản" },
+  loading: { id: "admin.guard.policy.loading", defaultMessage: "Đang tải chính sách…", description: "Spinner tải chính sách" },
+  loadError: { id: "admin.guard.policy.load-error", defaultMessage: "Không tải được chính sách — có thể bạn thiếu quyền guard.admin.", description: "Lỗi tải chính sách" },
+  heading: { id: "admin.guard.policy.heading", defaultMessage: "Chính sách nội dung", description: "Tiêu đề khối chính sách" },
+  sourceTenant: { id: "admin.guard.policy.source-tenant", defaultMessage: "Riêng tenant · phiên bản {version}", description: "Huy hiệu: chính sách riêng của pháp nhân; {version} = số phiên bản" },
+  sourceDefault: { id: "admin.guard.policy.source-default", defaultMessage: "Mặc định nền tảng", description: "Huy hiệu: chính sách mặc định của nền tảng" },
+  intro: { id: "admin.guard.policy.intro", defaultMessage: "Mỗi nhóm chọn hành động và mô tả. Lưu sẽ tạo bản riêng cho tenant này, áp dụng ngay trên mọi máy chủ (không cần triển khai lại). Nhóm <b>Tự hại</b> nên để “Chuyển hỗ trợ”.", description: "Giải thích cách sửa chính sách; <b> = in đậm tên nhóm" },
+  action: { id: "admin.guard.policy.action", defaultMessage: "Hành động", description: "Nhãn ô chọn hành động" },
+  actionFor: { id: "admin.guard.policy.action-for", defaultMessage: "Hành động cho {category}", description: "aria-label ô chọn hành động; {category} = tên nhóm" },
+  describe: { id: "admin.guard.policy.describe", defaultMessage: "Mô tả (dùng để nhận diện nhóm)", description: "Nhãn ô mô tả nhóm" },
+  describeFor: { id: "admin.guard.policy.describe-for", defaultMessage: "Mô tả cho {category}", description: "aria-label ô mô tả; {category} = tên nhóm" },
+  examples: { id: "admin.guard.policy.examples", defaultMessage: "Câu hỏi hợp lệ chạm chủ đề (mỗi dòng một ví dụ)", description: "Nhãn ô ví dụ câu hợp lệ" },
+  examplesHint: { id: "admin.guard.policy.examples-hint", defaultMessage: "Ví dụ giúp model không chặn nhầm câu HR hợp lệ, ví dụ “chế độ thai sản”.", description: "Gợi ý ô ví dụ câu hợp lệ" },
+  contact: { id: "admin.guard.policy.contact", defaultMessage: "Đầu mối hỗ trợ (nhóm Tự hại)", description: "Nhãn ô đầu mối hỗ trợ" },
+  failClosed: { id: "admin.guard.policy.fail-closed", defaultMessage: "Chặn an toàn khi guard lỗi (fail-closed)", description: "Ô chọn fail-closed" },
+  saving: { id: "admin.guard.policy.saving", defaultMessage: "Đang lưu…", description: "Nút lưu đang chạy" },
+  save: { id: "admin.guard.policy.save", defaultMessage: "Lưu chính sách", description: "Nút lưu chính sách" },
+  reset: { id: "admin.guard.policy.reset", defaultMessage: "Hoàn tác thay đổi", description: "Nút hoàn tác bản nháp" },
+});
 
 const ACTIONS: GuardAction[] = ["block", "allow", "escalate"];
 const SURFACE = "*";
@@ -69,7 +91,7 @@ export function GuardPolicyEditor() {
     },
     onMutate: () => { setFieldErrors({}); setActionError(""); setSaved(""); },
     onSuccess: (updated) => {
-      setSaved(`Đã lưu — phiên bản ${updated.version} (áp dụng cho tenant này).`);
+      setSaved(t(MSG.saved, { version: updated.version }));
       qc.setQueryData(["guard", "policy", SURFACE], updated);
     },
     onError: (error) => {
@@ -79,9 +101,9 @@ export function GuardPolicyEditor() {
     },
   });
 
-  if (policyQ.isLoading) return <Spinner label="Đang tải chính sách…" />;
+  if (policyQ.isLoading) return <Spinner label={t(MSG.loading)} />;
   if (policyQ.isError || !policy) {
-    return <ErrorNote message="Không tải được chính sách — có thể bạn thiếu quyền guard.admin." />;
+    return <ErrorNote message={t(MSG.loadError)} />;
   }
 
   const setAction = (cat: string, action: GuardAction) =>
@@ -96,14 +118,13 @@ export function GuardPolicyEditor() {
   return (
     <section className="flex flex-col gap-4" aria-labelledby="guard-policy-heading">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="guard-policy-heading" className="text-base font-semibold text-ink">Chính sách nội dung</h2>
+        <h2 id="guard-policy-heading" className="text-base font-semibold text-ink">{t(MSG.heading)}</h2>
         <Badge className={policy.source === "tenant" ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}>
-          {policy.source === "tenant" ? `Riêng tenant · phiên bản ${policy.version}` : "Mặc định nền tảng"}
+          {policy.source === "tenant" ? t(MSG.sourceTenant, { version: policy.version }) : t(MSG.sourceDefault)}
         </Badge>
       </div>
       <p className="text-sm text-muted">
-        Mỗi nhóm chọn hành động và mô tả. Lưu sẽ tạo bản riêng cho tenant này, áp dụng ngay trên mọi
-        máy chủ (không cần triển khai lại). Nhóm <strong>Tự hại</strong> nên để “Chuyển hỗ trợ”.
+        {tNode(MSG.intro, { b: (chunks) => <strong>{chunks}</strong> })}
       </p>
 
       {saved && <div className="rounded-xl bg-status-ok-bg px-4 py-3 text-sm text-status-ok" role="status">{saved}</div>}
@@ -121,22 +142,22 @@ export function GuardPolicyEditor() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="font-medium text-ink">{categoryLabel(cat)}</span>
                 <div className="flex items-center gap-2">
-                  <label htmlFor={selId} className="text-sm text-muted">Hành động</label>
+                  <label htmlFor={selId} className="text-sm text-muted">{t(MSG.action)}</label>
                   <select
                     id={selId}
-                    aria-label={`Hành động cho ${categoryLabel(cat)}`}
+                    aria-label={t(MSG.actionFor, { category: categoryLabel(cat) })}
                     value={rule.action}
                     onChange={(e) => setAction(cat, e.target.value as GuardAction)}
                     className="rounded-lg border border-line bg-card-2 px-2 py-1 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
-                    {ACTIONS.map((a) => <option key={a} value={a}>{ACTION_LABELS[a]}</option>)}
+                    {ACTIONS.map((a) => <option key={a} value={a}>{actionLabel(a)}</option>)}
                   </select>
                 </div>
               </div>
-              <Field label="Mô tả (dùng để nhận diện nhóm)" id={descId}>
+              <Field label={t(MSG.describe)} id={descId}>
                 <textarea
                   id={descId}
-                  aria-label={`Mô tả cho ${categoryLabel(cat)}`}
+                  aria-label={t(MSG.describeFor, { category: categoryLabel(cat) })}
                   value={rule.describe}
                   onChange={(e) => setDescribe(cat, e.target.value)}
                   rows={2}
@@ -150,8 +171,8 @@ export function GuardPolicyEditor() {
       </div>
 
       <Card className="flex flex-col gap-3">
-        <Field label="Câu hỏi hợp lệ chạm chủ đề (mỗi dòng một ví dụ)" id="guard-allow-examples"
-               hint="Ví dụ giúp model không chặn nhầm câu HR hợp lệ, ví dụ “chế độ thai sản”.">
+        <Field label={t(MSG.examples)} id="guard-allow-examples"
+               hint={t(MSG.examplesHint)}>
           <textarea
             id="guard-allow-examples"
             value={examples}
@@ -161,7 +182,7 @@ export function GuardPolicyEditor() {
           />
         </Field>
         {fieldErrors.allow_examples && <p className="text-sm text-status-err" role="alert">{fieldErrors.allow_examples}</p>}
-        <Field label="Đầu mối hỗ trợ (nhóm Tự hại)" id="guard-contact">
+        <Field label={t(MSG.contact)} id="guard-contact">
           <TextInput id="guard-contact" value={contact} onChange={(e) => setContact(e.target.value)} />
         </Field>
         <label className="flex items-center gap-2 text-sm text-ink">
@@ -171,20 +192,20 @@ export function GuardPolicyEditor() {
             onChange={(e) => setFailClosed(e.target.checked)}
             className="h-4 w-4 rounded border-line text-accent focus:ring-accent"
           />
-          Chặn an toàn khi guard lỗi (fail-closed)
+          {t(MSG.failClosed)}
         </label>
       </Card>
 
       <div className="flex items-center gap-3">
         <Button type="button" onClick={() => save.mutate()} disabled={save.isPending}>
-          {save.isPending ? "Đang lưu…" : "Lưu chính sách"}
+          {save.isPending ? t(MSG.saving) : t(MSG.save)}
         </Button>
         <button
           type="button"
           onClick={() => { setDraft(draftFromPolicy(policy)); setExamples((policy.allow_examples ?? []).join("\n")); setFailClosed(policy.fail_closed); setContact(policy.support_contact || "AIX"); setFieldErrors({}); setActionError(""); setSaved(""); }}
           className="text-sm font-semibold text-muted transition hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
-          Hoàn tác thay đổi
+          {t(MSG.reset)}
         </button>
       </div>
     </section>

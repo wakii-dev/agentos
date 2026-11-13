@@ -28,8 +28,8 @@ _DB_ERRORS = (psycopg.Error,)
 
 def _decision_invocation_id(run_id: str | None, task_id: str | None, attempt: int = 1) -> str:
     """Deterministic invocation id for a governance decision — identical formula
-    to ``AgentRuntime._compute_invocation_id`` (``sha256(run_id:task_id:attempt)``)
-    so the row this writes is the SAME one ``AgentRuntime._evaluate_policy`` reads
+    to ``WorkerRuntime._compute_invocation_id`` (``sha256(run_id:task_id:attempt)``)
+    so the row this writes is the SAME one ``WorkerRuntime._evaluate_policy`` reads
     by ``invocation_id`` on the gate's next step."""
     raw = f"{run_id or ''}:{task_id or ''}:{attempt}"
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
@@ -78,14 +78,14 @@ def _persist_decision(
         effect = "require_human"
     try:
         with store._conn() as c:  # noqa: SLF001
-            # Q2: a STANDALONE governance gate has no preceding AgentRuntime invocation,
-            # but policy_decisions.invocation_id FK-references agent_invocations. Seed the
-            # gate's invocation under the sentinel '__governance__' agent (created by the
+            # Q2: a STANDALONE governance gate has no preceding WorkerRuntime invocation,
+            # but policy_decisions.invocation_id FK-references worker_invocations. Seed the
+            # gate's invocation under the sentinel '__governance__' worker (created by the
             # phase4c migration) so the decision row is FK-valid + auditable. ON CONFLICT
             # DO NOTHING leaves a real invocation (the non-standalone case) intact.
             store._exec(
                 c,
-                "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, status) "
+                "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, status) "
                 "VALUES (?, '__governance__', ?, 'succeeded') "
                 "ON CONFLICT (invocation_id) DO NOTHING",
                 (invocation_id, run_id),
@@ -140,7 +140,7 @@ async def policy_evaluate(
       ``{effect, reason, policy_name, policy_version, accountable_role,
          policy_decision_id}``
     """
-    from services.runtime.agents.policy_engine import PolicyEngine
+    from services.runtime.workers.policy_engine import PolicyEngine
     from services.api.config import get_policies_dir
 
     engine = PolicyEngine(policies_dir=get_policies_dir())

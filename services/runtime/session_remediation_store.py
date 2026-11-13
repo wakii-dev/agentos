@@ -31,7 +31,7 @@ from .session_remediation import (
     target_payload,
 )
 
-logger = logging.getLogger("agentops.runtime.session_remediation_store")
+logger = logging.getLogger("agentos.runtime.session_remediation_store")
 
 _COLUMNS = (
     "remediation_id, tenant_id, owner_subject, action, state, source_session_key, "

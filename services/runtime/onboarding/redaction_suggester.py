@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any
 
-logger = logging.getLogger("agentops.onboarding.redaction_suggester")
+logger = logging.getLogger("agentos.onboarding.redaction_suggester")
 
 # PII type → redaction strategy mapping
 PII_STRATEGIES: dict[str, dict[str, Any]] = {

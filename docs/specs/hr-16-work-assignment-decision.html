@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WF-HR-16 — Quyết định phân công công việc TTTC</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.ext { border-style: dashed; border-color: var(--warn); }
+  .fnode.new { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-new::before { background: var(--err); }
+  .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 16px 0; }
+  .stage { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .stage .t { font-weight: 700; display: block; margin-bottom: 6px; }
+  .stage .lane { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+  .stage.ext { border-style: dashed; border-color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WF-HR-16 — Quyết định phân công công việc TTTC</h1>
+  <div class="sub">Spec slug <code>hr-16-work-assignment-decision</code> · B: HR (Ban Nhân sự Long Châu) · M: AgentOS · Born 2026-11-07 · Issue <code>#1930</code> · Nguồn: aegis <code>lc-inside-hr.getCoreEmployeesByShopChange</code> (Inside BO-2558, nhánh aegis <code>feat/lc-inside-hr-shop-change</code>, chưa commit) · Tài liệu HR: <code>Mapping HR 16 - QĐPC TTTC.xlsx</code>, <code>Mẫu_QDPC Công việc TTTC_06112026.docx</code>, <code>mockup_qdpc_tttc.html</code></div>
+
+  <!-- ═════════════════════════ CHANGELOG ═════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-07</td><td><b>v1: bản đầu, B duyệt trước ("approve spec luôn", 2026-11-07).</b> Ghi đủ 10 quy tắc của mockup và câu trả lời HR cho Q-01…Q-07 cùng 3 quyết định thêm: số dòng theo API (không người ⇒ không dòng), loại hình địa điểm theo tên pháp lý (gồm "Cơ sở" và "Phòng khám"), mã shop trùng trong GPKD ⇒ lấy dòng khớp đầu tiên. Thiết kế 4 khả năng dùng chung còn thiếu (điền mẫu Word theo ô, một file cho mỗi nhóm, sắp xếp ổn định, lưu mẫu Word) và pack mới <code>hr-h9-work-assignment-decision</code>.</td></tr>
+      <tr><td>2026-11-07</td><td><b>v1.1: sửa lỗi deploy CI (GitLab #1930, R-20).</b> <code>template_report_fill@1.3.0</code> đổi input <code>sheet</code> từ bắt buộc sang tuỳ chọn nên <code>infer_bump</code> ra <i>major</i> và <code>seed_library_entries</code> từ chối cả pack <code>library-report</code> (HR-12 và HR-16 kẹt <code>waiting_library</code>). Nay 1.3.0 = đúng hợp đồng 1.2.0 + <code>split_by</code> tuỳ chọn (xlsx, <i>minor</i>); điền Word là skill riêng <code>template_docx_fill@1.0.0</code> (skill_id mới). Bước <code>s14_fill</code> dùng skill mới. Xem AD-10.</td></tr>
+      <tr><td>2026-11-07</td><td><b>v1.2: việc còn lại sau test E2E (GitLab #1931, phần code).</b> Nhãn ý định chat cho <code>wf_hr_16</code>; tên file <code>split_by</code> đi qua cùng chuẩn hoá tên tải về và so trùng không phân biệt hoa thường; <code>library-inside</code> nâng 1.2.0; tải mẫu lưu sẵn kiểm đuôi theo <code>accept</code> của ô. <b>Ngày 0 dòng chưa làm</b>: cần quyết định kiến trúc, xem AD-12 và Q-10.</td></tr>
+      <tr><td>2026-11-07</td><td><b>v1.3: ngày 0 dòng kết thúc sạch (GitLab #1931, B duyệt phương án 1 của Q-10).</b> Luật chung ở interpreter: bảng đầu vào rỗng không cột thì op bảng không chạy, đầu ra là bảng rỗng không cột kèm ghi chú; mọi workflow dùng chung, lượt có từ 1 dòng không đổi. <code>split_by</code> trên bảng rỗng không cột = không file + cảnh báo. Xem AD-13, T-12.</td></tr>
+      <tr><td>2026-11-07</td><td><b>v1.4: ngày 0 dòng — hai chỗ hở thấy khi chạy thật trên CI (GitLab #1931).</b> (1) Bước <code>report</code> không ra file (<code>split_by</code> trên bảng rỗng) không còn bị bộ ghi artifact tự tạo <code>report.csv</code>. (2) Ghi chú của bước (<code>_warnings</code>: “Không có dữ liệu đầu vào nên bước này được bỏ qua.”, “bảng không có dòng nào nên không tạo file”) hiện trên màn kết quả qua trường <code>notes</code> của <code>GET /runs/{id}/summary</code>. Xem AD-13 (bổ sung), T-13.</td></tr>
+      <tr><td>2026-11-07</td><td><b>v1.5: dựng lại mẫu Word đánh dấu từ bản gốc của HR (GitLab #1933, B quyết định).</b> <code>qdpc-tttc-marked-template.docx</code> nay tạo bằng sửa chuỗi thô trên <code>word/document.xml</code> của bản gốc (mọi phần zip khác giữ nguyên từng byte): chỉ thay chữ của các đoạn tô vàng bằng ô <code>{{…}}</code> (bỏ toàn bộ <code>w:highlight</code> — màu vàng chỉ là gợi ý “điền ở đây” của HR — và gỡ 5 trường mail-merge <code>MERGEFIELD</code>: xoá các run <code>fldChar</code>/<code>instrText</code>, giữ run kết quả, để Word cập nhật trường không ghi đè giá trị đã điền), giữ nguyên bảng đầu trang, dòng “Số:”, độ rộng cột bảng; bảng nhân sự giữ hàng tiêu đề + đúng một hàng dữ liệu. <b>Quyết định của B (phương án b):</b> đoạn “QUYẾT ĐỊNH:” trước Điều 1 đổi <code>w:ind</code> từ <code>left=3600 right=4256</code> sang <code>left=0 right=0</code> (vẫn canh giữa) để không xuống dòng ở mọi trình xem; đoạn tiêu đề “QUYẾT ĐỊNH” không đổi.</td></tr>
+      <tr><td>2026-11-09</td><td><b>v1.6: schema nguồn thêm <code>hasChange</code>, <code>regionName</code> (GitLab #1949).</b> Đã gọi thật API CI và đọc swagger InsideLCAPI 6.0.1. Cập nhật hợp đồng tool ở aegis + AgentOS (catalog, mock, tài liệu MCP); hành vi <code>wf_hr_16</code> không đổi. Thiết kế file báo cáo GPP chưa làm.</td></tr>
+      <tr><td>2026-11-09</td><td><b>v1.7: báo cáo tổng hợp cho đội GPP (GitLab #1949, B duyệt 2026-11-09).</b> Mỗi lượt có thêm một file <code>Report_QDPC.xlsx</code> theo mẫu HR, cùng tập dòng với QĐPC. R-21, AD-14, T-14. <code>wf_hr_16</code> và pack lên 1.1.0.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ CONTEXT ═════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Bài toán</h3>
+    <p>Mỗi Trung tâm tiêm chủng (TTTC) Long Châu phải có <b>Quyết định phân công công việc</b> (QĐPC) cho nhân sự chủ chốt: bác sĩ khám sàng lọc, điều dưỡng thực hành tiêm chủng, dược sĩ phụ trách kho vaccine. Khi nhân sự chủ chốt của một shop thay đổi, HR phải ra QĐPC mới cho shop đó. Hiện HR soạn tay từ mẫu Word. HR-16 sinh sẵn một file Word QĐPC cho mỗi shop có thay đổi trong ngày; HR kiểm tra file, điền số quyết định rồi trình ký. Không có bước duyệt trong luồng; nhân viên số không ban hành, không gửi đi đâu.</p>
+
+    <h3>Hiện trạng (đã kiểm 2026-11-07 trên <code>origin/ci</code> @ <code>4073e606</code>)</h3>
+    <ul>
+      <li><b>Chưa có HR-16</b> ở bất kỳ đâu trong repo (không <code>wf_hr_16</code>, pack, spec, handoff). Các workflow HR có: <code>wf_hr_02</code>…<code>wf_hr_15</code>, <code>wf_hr_12a..d</code>.</li>
+      <li><b>Nguồn:</b> aegis server <code>lc-inside-hr</code> trên <code>origin/main</code> chưa có tool này. Tool <code>getCoreEmployeesByShopChange(date)</code> nằm ở nhánh aegis <code>feat/lc-inside-hr-shop-change</code> (sửa <code>tools.yaml</code>, <code>openapi.yaml</code>, <b>chưa commit</b>, chủ = B). Agentos chưa có catalog, skill thư viện, mock cho tool này.</li>
+      <li><b>Điền mẫu chỉ có cho Excel.</b> <code>report_delivery/template_marker.py</code> và <code>template_writer.py</code> chỉ nhận <code>.xlsx</code>; <code>capabilities._template</code> từ chối mọi template không phải xlsx ("report template requires an xlsx download deliverable"); <code>template_store.ALLOWED_SUFFIXES = (".xlsx",)</code>. Bộ xuất Word <code>renderers._docx_bytes</code> chỉ dựng một bảng trên file trắng.</li>
+      <li><b>Một bước report ra đúng số file đã khai</b> (<code>normalize_deliverables</code> → mỗi deliverable một file). Không có cách sinh một file cho mỗi nhóm dòng.</li>
+      <li><b>Không có phép sắp xếp bảng</b> ở tầng thao tác: <code>transformRule.type</code> chỉ có <code>drop_rows, keep_rows, rename, cast, derive, fill, dedupe, normalize, select</code> (<code>specs/schemas/operation_kinds.schema.json</code>); <code>sort_rows</code> của <code>expr_rows</code> là hàm biểu thức trên danh sách, không phải bước bảng.</li>
+      <li><b>Đã có và dùng lại được:</b> <code>uploaded_table_intake@1.1.0</code> (đọc sheet của file mapping lưu sẵn), <code>table_lookup@1.0.0</code> (nối trái, cột <code>_join_status</code>), <code>column_derive@1.1.0</code>, <code>aggregate</code> với hàm <code>first</code>, <code>row_rule_check@1.2.0</code> (mức <code>warn</code> không chặn dòng, bảng <code>exceptions</code>), <code>template_columns_select@1.0.1</code>, <code>result_steps</code> (bảng kết quả trên màn Kết quả), trigger <code>schedule</code> với <code>inputs.relative: "D"</code> (tiền lệ <code>ams-w3-finance-reconciliation</code>), input file <code>stored: true</code> (tiền lệ HR-12a). Màn Kết quả (<code>pages/RunResult.tsx</code>) đã liệt kê mọi artifact của lượt chạy, nên nhiều file không cần đổi giao diện.</li>
+      <li><b>Chia sẻ server <code>lc-inside-hr</code> giữa pack an toàn:</b> <code>workforce_seed/writers.py::_seed_servers</code> (dòng 294–303) gộp <code>allow_tools</code> của các pack (union), không ghi đè. Câu "ghi đè <code>allow_tools</code> của nhau" ở spec <code>hr-12b-bhxh-decrease-maternity</code> §Design đã cũ (sửa trong T-9).</li>
+    </ul>
+
+    <h3>Dữ liệu nguồn — <code>CoreEmployeeShopChangeDto</code></h3>
+    <p class="muted">Nguồn đã đọc: diff aegis <code>kong-routes/apis/lc-inside-hr/{tools.yaml,openapi.yaml}</code> trên nhánh <code>feat/lc-inside-hr-shop-change</code> (2026-11-07) và schema + ví dụ B dán (tên, mã NV đã che). Ghi chú aegis: qua Kong CI có token HR ⇒ 200; ngày 2026-10-19 trả <code>{"totalEmployee":0,"data":[]}</code>, ngày 2026-06-01 trả 11 dòng; thiếu <code>Date</code> ⇒ 200 danh sách rỗng (nên tool bắt buộc <code>date</code>). Lỗi 403 <code>{"error":"FORBIDDEN","message":"User không có quyền xem dữ liệu này."}</code>.</p>
+    <table>
+      <tr><th>Trường</th><th>Kiểu</th><th>Dùng cho</th></tr>
+      <tr><td><code>shopCode</code></td><td>string, nullable</td><td>Gom nhóm (một QĐPC mỗi shop), tra sheet "Cửa hàng"</td></tr>
+      <tr><td><code>shopName</code></td><td>string, nullable</td><td>Chỉ hiển thị trong cảnh báo</td></tr>
+      <tr><td><code>shopAddress</code></td><td>string, nullable</td><td>Địa chỉ ở Điều 1 (Q-04: theo API)</td></tr>
+      <tr><td><code>provinceCode</code></td><td>string, nullable</td><td><code>"56"</code> ⇒ phạm vi <code>56</code>, còn lại <code>toan_quoc</code></td></tr>
+      <tr><td><code>employeeCode</code>, <code>employeeName</code></td><td>string, nullable</td><td>Họ tên trong bảng; mã dùng cho quy tắc gán thay</td></tr>
+      <tr><td><code>jobTitleCode</code>, <code>jobTitleName</code></td><td>string, nullable</td><td>Tra sheet "Chức danh" (chức vụ, công việc, thứ tự, là bác sĩ)</td></tr>
+      <tr><td><code>hasPracticeCertificate</code></td><td>boolean</td><td>Gán thay BS trưởng (ưu tiên bác sĩ có CCHN)</td></tr>
+      <tr><td><code>hasChange</code></td><td>boolean</td><td>Inside thêm 2026-11-09 (#1949): <code>true</code> ở nhân viên có thay đổi tại ngày chạy. Chưa dùng trong QĐPC; dành cho file báo cáo GPP.</td></tr>
+      <tr><td><code>regionName</code></td><td>string, nullable</td><td>Inside thêm 2026-11-09 (#1949): vùng của cửa hàng. Chưa dùng trong QĐPC; dành cho file báo cáo GPP.</td></tr>
+    </table>
+
+    <h3>Phạm vi</h3>
+    <table>
+      <tr><th>Trong phạm vi</th><th>Ngoài phạm vi</th></tr>
+      <tr><td>Pack mới <code>hr-h9-work-assignment-decision</code> (worker riêng, chỉ <code>long_chau</code>), workflow <code>wf_hr_16</code>. Tool nguồn vào agentos (catalog, skill thư viện, mock). Bốn khả năng dùng chung: điền mẫu <code>.docx</code> theo ô <code>{{tên}}</code>, một file cho mỗi nhóm dòng, bước sắp xếp ổn định, lưu mẫu <code>.docx</code> như mẫu <code>.xlsx</code>. File mapping chuẩn hoá (do M dựng từ file gốc, 2026-11-07) và mẫu Word đã đánh dấu. Golden, test, RAI, tài liệu MCP.</td>
+          <td>Cấp số quyết định (Q-06: HR điền). Trình ký, ban hành, gửi QĐPC. Sửa dữ liệu Inside (địa chỉ cũ, Q-04). Thêm mã 01025 vào BO-2558 (Q-01, việc của Inside). Commit/deliver tool phía aegis (B). Màn hình mới.</td></tr>
+    </table>
+    <p class="muted">Harness component: Tool (2) nguồn Inside qua aegis · Validation (3) kiểm dòng, cảnh báo, golden · Orchestration (7) workflow + lịch chạy · Governance (5) chỉ đọc, file tải về cho HR tự kiểm. Không có bước LLM.</p>
+  </section>
+
+  <!-- ═════════════════════════ REQUIREMENTS ═════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nguồn.</b> s01 gọi tool aegis chỉ đọc <code>lc-inside-hr.getCoreEmployeesByShopChange(date)</code> (L0, <code>token_strategy: user</code> như HR-12) với <code>date</code> = ngày chạy (<code>YYYY-MM-DD</code>). Thêm tool vào agentos: <code>dwf_catalog.py</code>, skill thư viện <code>mcp_lc_inside_hr_get_core_employees_by_shop_change@1.0.0</code>, mock fixture, <code>allow_tools</code> của server <code>lc-inside-hr</code> trong pack mới.</td>
+          <td>Mock cùng hợp đồng 9 trường (có <code>null</code>, <code>""</code>, <code>totalEmployee: 0</code>), tên giả; test catalog aegis và test tài liệu MCP xanh. 403 ⇒ lượt dừng, câu lỗi nguyên văn (không thành danh sách rỗng).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Một QĐPC mỗi shop</b> (mockup quy tắc 2): gom theo <code>shopCode</code>, mỗi nhóm một file <code>.docx</code> tên <code>QDPC_&lt;shopCode&gt;_&lt;ddMMyyyy&gt;.docx</code>. Thứ tự file = thứ tự shop xuất hiện lần đầu trong API.</td>
+          <td>Golden: 3 shop trong nguồn ⇒ đúng 3 file, đúng tên; mọi file có trên màn Kết quả (danh sách tải về sẵn có).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Bảng tra theo phạm vi tỉnh</b> (quy tắc 3, 7): <code>provinceCode = "56"</code> ⇒ phạm vi <code>56</code>, còn lại <code>toan_quoc</code>; tra sheet "Chức danh" theo khoá <code>&lt;phạm vi&gt;|&lt;jobTitleCode&gt;</code> lấy "Chức vụ" (= "Chức danh mapping" gốc) và "Công việc được phân công".</td>
+          <td>Golden: shop tỉnh 56 có BS trưởng ⇒ công việc có thêm "phụ trách chuyên môn tại Trung tâm tiêm chủng"; tỉnh khác ⇒ không.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Mã số và loại hình địa điểm</b> (quy tắc 4, Q-03): tra sheet "Cửa hàng" theo <code>shopCode</code> lấy "Tên địa điểm" (= loại hình theo tên pháp lý cột D gốc + "Long Châu" + Mã số TTTC, vd "Cơ sở tiêm chủng Long Châu 09", "Phòng khám chuyên khoa Nội Long Châu 02"). Mã shop trùng trong file gốc ⇒ dòng khớp đầu tiên (HR 2026-11-07; file chuẩn đã giữ một dòng mỗi mã, phần bỏ ở sheet "Mã shop trùng").</td>
+          <td>Golden có một shop "Cơ sở" và một shop "Phòng khám"; Điều 1 ghi đúng loại hình.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Shop không có trong sheet "Cửa hàng"</b> (Q-05): báo lỗi "Shop &lt;mã&gt; không có trong file mapping (Mã số TTTC)", <b>không</b> sinh file cho shop đó; các shop khác vẫn chạy.</td>
+          <td>Golden: một shop thiếu ⇒ không có file của nó, bảng cảnh báo có dòng lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Gán thay BS trưởng</b> (quy tắc 5, 6): shop không có <code>01016</code> ⇒ chọn người đầu danh sách API trong số bác sĩ ("Là bác sĩ" = Có) có <code>hasPracticeCertificate = true</code>; không có ⇒ bác sĩ bất kỳ đầu danh sách; không có ⇒ không có dòng BS trưởng. Người gán thay nhận chức vụ + công việc của BS trưởng <b>theo phạm vi tỉnh</b> và không xuất hiện ở dòng BS chuyên môn.</td>
+          <td>Golden 3 ca của mockup: KB1 (có BS trưởng), KB2 (tỉnh 56, gán thay người có CCHN đầu tiên), KB3 (không bác sĩ).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Số dòng theo API</b> (B 2026-11-07): mỗi nhân sự một dòng; chức danh không có người ⇒ không có dòng (thay Q-02 "để trống"). Thứ tự dòng: "Thứ tự dòng" của sheet "Chức danh" (BS trưởng → BS chuyên môn → TN điều dưỡng → Điều dưỡng → Dược sĩ kho vaccine), cùng thứ tự thì giữ thứ tự API (Q-07).</td>
+          <td>Golden kiểm thứ tự dòng trong bảng của từng file; sắp xếp ổn định (chạy lại ⇒ file byte giống nhau).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Cảnh báo trên màn Kết quả</b> (B 2026-11-07): một bảng "Cảnh báo theo shop" — mỗi shop thiếu nhóm chức danh nào thì một dòng mức cảnh báo ("Thiếu Dược sĩ phụ trách kho vaccine", "Thiếu bác sĩ khám sàng lọc"…), gán thay BS trưởng ⇒ dòng thông tin nêu mã NV được gán; cùng bảng có lỗi R-5 và lỗi dòng R-11.</td>
+          <td><code>result_steps</code> khai bảng này đầu tiên; golden kiểm số dòng theo mức.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Điền đúng các ô tô vàng</b> của mẫu HR: năm ở dòng "Số", ngày–tháng–năm ở dòng "Tp. HCM, ngày…", ngày hiệu lực ở Điều 3 (= ngày chạy, quy tắc 9); "Tên địa điểm" và địa chỉ (<code>shopAddress</code>, Q-04) ở Điều 1; bảng Họ tên · Chức vụ · Công việc. Số quyết định để trống (Q-06). Ô đã điền bỏ tô vàng. Phần không tô vàng giữ nguyên byte-for-byte.</td>
+          <td>Test so XML: chỉ các đoạn có ô và hàng bảng lặp đổi; mọi phần khác của gói <code>.docx</code> giữ nguyên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Không có bước duyệt</b> (quy tắc 10): workflow kết thúc ở bước điền file; HR kiểm tra file Word. Không ghi hệ thống ngoài.</td>
+          <td>Pack không có bước <code>approval</code>; mọi tool L0 chỉ đọc.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Dòng dữ liệu lỗi</b> (fail-loud, không âm thầm): thiếu <code>shopCode</code> ⇒ lỗi, bỏ dòng; <code>jobTitleCode</code> không có trong sheet "Chức danh" ⇒ cảnh báo, bỏ dòng; thiếu <code>employeeName</code> ⇒ cảnh báo, giữ dòng với họ tên trống.</td>
+          <td>Golden broken: mỗi ca hiện đúng một dòng trong bảng cảnh báo.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Khả năng dùng chung, không viết riêng cho HR-16</b> (G0 inv. 3): điền mẫu <code>.docx</code> theo ô, một file mỗi nhóm, bước sắp xếp ổn định, lưu mẫu <code>.docx</code>. Không tên use case trong code production.</td>
+          <td>Test riêng cho từng khả năng với dữ liệu không phải HR; <code>lint-guardrails.sh</code> xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Đầu vào lượt chạy:</b> ngày chạy (mặc định hôm nay), mẫu QĐPC đã đánh dấu (<code>.docx</code>, lưu sẵn), file mapping chuẩn (<code>.xlsx</code>, lưu sẵn) — cùng cách HR-12 khai <code>stored: true</code>.</td>
+      <tr><td>R-21</td><td><b>Báo cáo tổng hợp cho đội GPP.</b> Mỗi lượt có dữ liệu xuất thêm đúng một file Excel, gộp mọi shop, cùng các dòng và thứ tự với QĐPC (số file mỗi lượt = số shop + 1). Cột theo mẫu HR: Vùng miền (<code>regionName</code>), Mã shop, Tên shop (<code>shopName</code>), Mã nhân viên, Họ tên, Vị trí (chức vụ trong QĐPC), Ngày thay đổi (ngày chạy <code>dd/MM/yyyy</code> nếu <code>hasChange = true</code>, còn lại trống). Không có dòng nào đủ điều kiện ⇒ không tạo file, lượt vẫn hoàn thành.</td><td>Golden + <code>test_hr_work_assignment_pack.py</code>: cột, dòng, ngày, ngày 0 dòng, ngày chỉ có shop ngoài mapping.</td><td><span class="pill p1">Must</span></td></tr>
+          <td>Form chạy có 3 ô; chạy lần hai không phải tải lại file.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ DESIGN ═════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="flow">
+      <div class="fnode ext"><span class="t">s01 Inside</span><span class="d">getCoreEmployeesByShopChange(date)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode act"><span class="t">s02 mapping</span><span class="d">sheet Cửa hàng, Chức danh (file lưu sẵn)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode act"><span class="t">s03–s05 tra</span><span class="d">phạm vi tỉnh, chức danh, cửa hàng</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode new"><span class="t">s06–s08 gán thay</span><span class="d">ứng viên BS trưởng mỗi shop (sắp xếp ổn định)</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">s09–s11 kiểm</span><span class="d">cảnh báo theo shop + lỗi dòng</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode new"><span class="t">s12–s14 điền</span><span class="d">sắp thứ tự, một .docx mỗi shop</span></div>
+    </div>
+    <div class="legend"><span class="l-warn">nguồn ngoài (aegis)</span><span class="l-accent">skill có sẵn</span><span class="l-new">cần khả năng dùng chung mới</span><span class="l-ok">kiểm tra / kết quả</span></div>
+
+    <h3>Các bước (<code>wf_hr_16</code>)</h3>
+    <table>
+      <tr><th>Bước</th><th>Skill</th><th>Làm gì</th></tr>
+      <tr><td><code>s01_list</code></td><td><code>mcp_lc_inside_hr_get_core_employees_by_shop_change@1.0.0</code> <b>mới (data)</b></td><td><code>date = ${run_date}</code>. Bảng <code>data</code>, giữ thứ tự API.</td></tr>
+      <tr><td><code>s02s_shop_table</code></td><td><code>uploaded_table_intake@1.1.0</code></td><td>Sheet "Cửa hàng", cột bắt buộc <code>Mã shop, Tên địa điểm</code>, <code>text_columns</code> Mã shop, Mã số TTTC, <code>unique_key</code> Mã shop.</td></tr>
+      <tr><td><code>s02j_job_table</code></td><td><code>uploaded_table_intake@1.1.0</code></td><td>Sheet "Chức danh", bắt buộc <code>Khoá, Chức vụ, Công việc được phân công, Thứ tự dòng, Là bác sĩ</code>, <code>unique_key</code> Khoá.</td></tr>
+      <tr><td><code>s03_scope</code></td><td><code>column_derive@1.1.0</code></td><td><code>pham_vi</code> = <code>'56'</code> nếu <code>provinceCode == '56'</code>, còn lại <code>'toan_quoc'</code>; <code>khoa</code> = pham_vi|jobTitleCode; <code>khoa_bs_truong</code> = pham_vi|01016; các cột ngày từ <code>${run_date}</code>: <code>nam</code> (yyyy), <code>ngay</code> (dd), <code>thang</code> (MM), <code>hieu_luc</code> (dd/MM/yyyy), <code>ngay_file</code> (ddMMyyyy).</td></tr>
+      <tr><td><code>s04_job</code></td><td><code>table_lookup@1.0.0</code></td><td><code>khoa</code> → <code>Khoá</code>: chức vụ, công việc, thứ tự, là bác sĩ. Cột <code>_join_status</code>.</td></tr>
+      <tr><td><code>s05_shop</code></td><td><code>table_lookup@1.0.0</code></td><td><code>shopCode</code> → <code>Mã shop</code>: Tên địa điểm. Cột <code>_join_status_2</code> (tên tự đánh số khi nối lần hai, <code>merge._free_indicator_name</code>).</td></tr>
+      <tr><td><code>s06_candidate</code></td><td><code>column_derive@1.1.0</code></td><td><code>hang_ung_vien</code> = 0 nếu jobTitleCode = 01016; 1 nếu là bác sĩ và có CCHN; 2 nếu là bác sĩ; còn lại null. <code>ma_ung_vien</code> = employeeCode khi hạng khác null.</td></tr>
+      <tr><td><code>s07a_rank</code> → <code>s07b_pick</code></td><td><code>table_sort@1.0.0</code> <b>mới</b> → <code>aggregate</code> (skill nhóm có sẵn, xem dưới)</td><td>Nhánh riêng: sắp ổn định theo <code>hang_ung_vien</code> trong từng <code>shopCode</code> (null cuối), rồi mỗi shop lấy <code>first</code> của <code>ma_ung_vien</code> và <code>hang_ung_vien</code> (pandas <code>first</code> bỏ null — đã thử). Bảng chính không bị sắp lại.</td></tr>
+      <tr><td><code>s08_assign</code></td><td><code>table_lookup@1.0.0</code> ×2 + <code>column_derive@1.1.0</code></td><td>Nối ứng viên theo shopCode; nối sheet "Chức danh" theo <code>khoa_bs_truong</code> (chức vụ/công việc BS trưởng của đúng phạm vi). <code>la_bs_truong</code> = jobTitleCode = 01016 hoặc (employeeCode = ứng viên và hạng &gt; 0). Cột ra: <code>ho_ten</code>, <code>chuc_vu</code>, <code>cong_viec</code>, <code>thu_tu</code> (=1 cho BS trưởng), <code>nhom</code>.</td></tr>
+      <tr><td><code>s09_row_check</code></td><td><code>row_rule_check@1.2.0</code></td><td>Lỗi dòng (R-11): thiếu shopCode (error), chức danh không có trong mapping (warn), thiếu họ tên (warn).</td></tr>
+      <tr><td><code>s10_shop_check</code></td><td>skill nhóm có sẵn + <code>row_rule_check@1.2.0</code></td><td>Mỗi shop: đếm theo <code>nhom</code> sau gán thay, trạng thái tra cửa hàng. Shop không có trong mapping ⇒ error (R-5); mỗi nhóm thiếu ⇒ warn; có gán thay ⇒ info nêu mã NV.</td></tr>
+      <tr><td><code>s11_warnings</code></td><td><code>table_union@1.0.0</code> + <code>template_columns_select@1.0.1</code></td><td>Bảng "Cảnh báo theo shop": shopCode, shopName, employeeCode, severity, reason. Khai đầu tiên trong <code>result_steps</code>.</td></tr>
+      <tr><td><code>s12_keep</code></td><td>lọc dòng (xem AD-6)</td><td>Giữ dòng có shopCode, tra được chức danh và cửa hàng.</td></tr>
+      <tr><td><code>s13_order</code></td><td><code>table_sort@1.0.0</code> <b>mới</b></td><td>Sắp ổn định theo <code>thu_tu</code> trong từng shopCode; shop giữ thứ tự xuất hiện đầu tiên, cùng thứ tự giữ thứ tự API (R-7).</td></tr>
+      <tr><td><code>s14_fill</code></td><td><code>template_columns_select@1.0.1</code> + <code>template_docx_fill@1.0.0</code> <b>mới</b></td><td>Chọn đúng các cột trùng tên ô của mẫu (+ shopCode, ngay_file), điền mẫu <code>.docx</code>, <code>split_by: shopCode</code>, tên file <code>QDPC_{shopCode}_{ngay_file}.docx</code>.</td></tr>
+      <tr><td><code>s15_report</code></td><td><code>column_derive@1.1.0</code> + <code>template_columns_select@1.0.1</code> + <code>table_report_file@1.0.1</code></td><td>Từ <code>s13_order</code>. Bảy cột theo mẫu HR (Tên shop lấy <code>shopName</code> của API, Vị trí lấy <code>chuc_vu</code>), rồi một file <code>Report_QDPC.xlsx</code>. <code>guard</code>: không có dòng thì bỏ qua. Xem R-21, AD-14.</td></tr>
+    </table>
+    <p class="muted">Tên skill nhóm cho s07b/s10 (đếm, <code>first</code> theo shop): T-7 chọn định nghĩa thư viện có sẵn nếu khớp tham số (<code>grouped_summary_report@1.0.0</code> có thêm bước report nên không khớp) hoặc thêm <code>table_group_summary@1.0.0</code> (một op <code>aggregate</code>, <code>group_by</code> + <code>aggregations</code> làm tham số) — dữ liệu thư viện, không code.</p>
+
+    <h3>Khả năng dùng chung mới (R-12)</h3>
+    <table>
+      <tr><th>#</th><th>Khả năng</th><th>Thiết kế</th><th>Vị trí</th></tr>
+      <tr><td>G-1</td><td><b>Điền mẫu Word theo ô</b></td><td><code>template.mode = "marker"</code> nhận thêm deliverable <code>format: "docx"</code>. Module mới <code>report_delivery/template_docx_marker.py::fill_docx_marker</code> (bytes → bytes, thuần): (a) <b>ô đơn</b> <code>{{tên}}</code> trong đoạn văn / ô bảng ngoài hàng lặp lấy giá trị dòng đầu của nhóm (mọi dòng của nhóm phải cùng giá trị, khác ⇒ lỗi nêu tên ô); (b) <b>hàng lặp</b>: đúng một hàng bảng chứa ô của các cột còn lại, chép hàng đó cho từng dòng (giữ định dạng hàng), không dòng ⇒ bỏ hàng. Ô bị Word tách qua nhiều <code>&lt;w:r&gt;</code> được gộp trong cùng đoạn trước khi thay. Ô đã điền bỏ <code>&lt;w:highlight&gt;</code>. Fail-loud như <code>template_marker.py</code>: tên ô ≠ tập cột (nêu từng tên lệch), 0 hoặc ≥2 hàng lặp, ô nằm ở header/footer (chưa hỗ trợ), macro (<code>.docm</code>), gói vượt <code>TEMPLATE_MAX_BYTES</code>, giải nén vượt ngưỡng (zip-bomb). Đọc XML bằng <code>defusedxml</code> (XXE). Chỉ <code>word/document.xml</code> đổi; mọi part khác chép nguyên byte, kiểm lại trên kết quả. Giá trị là text (escape XML), chặn công thức (<code>cell_safety</code>) không áp cho Word.</td><td><code>template_docx_marker.py</code> (mới, ≤ 500 dòng), <code>renderers._template_bytes</code> (nhánh docx), <code>capabilities._template</code> (cho docx + marker)</td></tr>
+      <tr><td>G-2</td><td><b>Một file mỗi nhóm</b></td><td>Deliverable khai <code>split_by: "&lt;cột&gt;"</code> (chỉ với <code>channel: download</code>). <code>operations/report.py</code> chia frame theo cột, theo thứ tự xuất hiện đầu tiên, mỗi nhóm một <code>RenderedDelivery</code>; <code>filename</code> có ô <code>{cột}</code> thay bằng giá trị của nhóm (giá trị qua <code>Path(...).name</code>, bỏ ký tự không an toàn; trùng tên ⇒ lỗi). Cột chia không bị bỏ khỏi frame trước khi điền (mẫu không có ô của nó ⇒ <code>split_by</code> được trừ khỏi tập so ô). Không nhóm nào ⇒ không file (cảnh báo ở <code>warnings</code>). Trần số file <code>REPORT_SPLIT_MAX_FILES</code> = 500 (hằng của module, vượt ⇒ lỗi). Mỗi file thành một artifact qua <code>materialize_rendered_deliveries</code> sẵn có; màn Kết quả đã liệt kê mọi artifact.</td><td><code>operations/report.py</code>, <code>report_delivery/capabilities.py</code> (chuẩn hoá <code>split_by</code>), <code>operation_kinds.schema.json</code> (<code>params_report.deliverables.items.split_by</code>)</td></tr>
+      <tr><td>G-3</td><td><b>Sắp xếp bảng ổn định</b></td><td><code>transformRule.type = "sort"</code>: <code>{type: "sort", by: [{field, order: asc|desc}], group_first_seen?: "&lt;cột&gt;", nulls: "last"}</code>. Sắp <b>ổn định</b> (pandas <code>kind="mergesort"</code>); <code>group_first_seen</code> giữ nhóm theo thứ tự xuất hiện đầu rồi sắp trong nhóm. Cột không có ⇒ lỗi. Số và chữ so theo kiểu của cột (không đoán). Skill thư viện <code>table_sort@1.0.0</code> (một op <code>transform</code>).</td><td><code>operations/transform.py</code> (424 dòng: thêm hàm nhỏ hoặc tách <code>_sort_rows.py</code> nếu vượt 500), schema, <code>library-table.json</code></td></tr>
+      <tr><td>G-4</td><td><b>Lưu mẫu Word</b></td><td>Input <code>{"type": "file", "stored": true, "accept": ".docx"}</code>: <code>template_store.ALLOWED_SUFFIXES</code> thêm <code>.docx</code>; tên đối tượng theo đuôi (<code>template.docx</code>); kiểm macro/zip-bomb chung; dấu vân tay mẫu Word = tập tên ô <code>{{…}}</code> (thay cho tiêu đề sheet của xlsx), <code>check_header</code> so tập này khi dùng lại. <code>template_docx_fill@1.0.0</code> (skill riêng, xem AD-10) nhận <code>filename</code> <code>.docx</code> + <code>split_by</code>; <code>template_report_fill@1.3.0</code> chỉ thêm <code>split_by</code> (xlsx); 1.0.0–1.2.0 giữ nguyên byte.</td><td><code>report_delivery/template_store.py</code> (497 dòng — tách phần docx sang <code>template_docx_marker.py</code> hoặc module nhỏ mới để không vượt 500), <code>library-report.json</code>, <code>packs/trials/library-report.json</code></td></tr>
+    </table>
+
+    <h3>Mẫu QĐPC đã đánh dấu</h3>
+    <p>M tạo bản sao của mẫu HR, thay mỗi ô tô vàng bằng ô <code>{{tên}}</code> (giữ tô vàng của ô để HR nhận ra), lưu <code>services/tests/fixtures/workflow_golden/files/qdpc-tttc-marked-template.docx</code> (tiền lệ <code>d02lt-decrease-marked-template.xlsx</code>). Ô đơn: <code>{{nam}}</code>, <code>{{ngay}}</code>, <code>{{thang}}</code>, <code>{{hieu_luc}}</code>, <code>{{ten_dia_diem}}</code>, <code>{{dia_chi}}</code>. Hàng lặp: <code>{{ho_ten}}</code> · <code>{{chuc_vu}}</code> · <code>{{cong_viec}}</code> (5 hàng mẫu gộp thành một hàng lặp). Chữ cố định "Địa điểm kinh doanh" giữ; "Trung tâm tiêm chủng Long Châu 06" thay bằng <code>{{ten_dia_diem}}</code>. Mẫu chỉ có tên chức danh, không có dữ liệu cá nhân (tên TGĐ ký là nội dung công khai của mẫu).</p>
+
+    <h3>File mapping</h3>
+    <p>File chuẩn M dựng ngày 2026-11-07 từ <code>Mapping HR 16 - QĐPC TTTC.xlsx</code>: 4 sheet "Hướng dẫn", "Cửa hàng" (262 mã shop, một dòng mỗi mã; loại hình 248 Trung tâm, 11 Cơ sở, 3 Phòng khám), "Chức danh" (12 dòng = 6 mã × 2 phạm vi, thêm Thứ tự dòng, Nhóm, Là bác sĩ), "Mã shop trùng" (58018 dòng 202, 58063 dòng 227). Đã đối chiếu số trong tên pháp lý = Mã số TTTC ở 264 dòng gốc. Không có dữ liệu cá nhân. Đưa vào repo làm file tham chiếu <code>services/tests/fixtures/workflow_golden/files/hr16-qdpc-mapping.xlsx</code> (golden dùng bản này), HR tải lên khi chạy như HR-12.</p>
+
+    <h3>Pack, worker, lịch chạy</h3>
+    <ul>
+      <li><b>Pack mới</b> <code>packs/hr-h9-work-assignment-decision.json</code>, pack viết tay (tiền lệ <code>ams-log-trace.json</code>, <code>hr-leave-request.json</code>: không có <code>built_by</code>, không qua <code>pack_from_template.py</code> vì không có dòng template HR-16). <code>schema: 2</code>, <code>deployment.tenants = ["long_chau"]</code>, <code>pack_version</code> 1.0.0, thêm vào <code>sync/manifest.json</code> nhóm <code>workers</code>.</li>
+      <li><b>Worker</b> <code>wk_hr_h9</code> "An Phân Công TTTC", <code>org_unit: hr-operations</code>, owner theo các pack HR khác, <code>delegation_level</code> 0 (mọi bước chỉ đọc, file tải về cho người). Lý do worker riêng: QĐPC là mảng hành chính nhân sự, không thuộc BHXH (h6) hay hỗ trợ CBNV (h7); một pack chỉ một worker.</li>
+      <li><b>Server</b> <code>lc-inside-hr</code> khai với <code>allow_tools: ["getCoreEmployeesByShopChange"]</code>; nhờ union ở <code>writers._seed_servers</code>, tool của 12a–12e không mất.</li>
+      <li><b>Trigger:</b> <code>chat</code> + <code>schedule</code> hằng ngày <code>0 7 * * *</code> Asia/Ho_Chi_Minh, <code>inputs.run_date = {relative: "D", format: "yyyy-MM-dd"}</code> (cùng dạng <code>ams-w3</code>). Lưu ý định danh: <code>token_strategy: user</code> cần token của một người; lượt theo lịch không có người chạy ⇒ T-10 kiểm cách lượt lịch của pack khác lấy định danh (<code>mcp_person_pat</code> / <code>awaiting_login</code>). Không giải được trên CI ⇒ chỉ giữ trigger <code>chat</code> và ghi issue (AD-4).</li>
+    </ul>
+
+    <h3>Vị trí và file sẽ sửa (G4.1)</h3>
+    <table>
+      <tr><th>Component</th><th>File</th><th>Mẫu theo</th></tr>
+      <tr><td>Tool (2)</td><td><code>docs/specs/_tools/dwf_catalog.py</code>, <code>packs/library-inside.json</code>, <code>tools/mcp_mock/fixtures/lc-inside-hr.json</code>, <code>services/tests/test_mcp_catalog_aegis.py</code>, <code>docs/integrations/mcp-tool-contracts.html</code>, <code>docs/integrations/mcp-requirements.{html,xlsx}</code></td><td>tool <code>getMaternityEndEmployees</code> (spec 12d T-1)</td></tr>
+      <tr><td>Output (G-1, G-2, G-4)</td><td><code>report_delivery/template_docx_marker.py</code> (mới), <code>renderers.py</code>, <code>capabilities.py</code>, <code>template_store.py</code>, <code>template_source.py</code>, <code>operations/report.py</code>, <code>specs/schemas/operation_kinds.schema.json</code>, <code>packs/library-report.json</code>, <code>packs/trials/library-report.json</code>; test mới <code>services/tests/test_template_docx_marker.py</code>, <code>test_report_split_by.py</code></td><td><code>template_marker.py</code> + <code>test_template_marker.py</code></td></tr>
+      <tr><td>Data (G-3)</td><td><code>operations/transform.py</code> (hoặc <code>operations/_sort_rows.py</code> mới), schema, <code>packs/library-table.json</code>, <code>packs/trials/library-table.json</code>; test mới <code>services/tests/test_transform_sort.py</code></td><td>rule <code>select</code> của <code>transform.py</code></td></tr>
+      <tr><td>Orchestration (7)</td><td><code>packs/hr-h9-work-assignment-decision.json</code> (mới), <code>packs/sync/manifest.json</code>, fixture <code>qdpc-tttc-marked-template.docx</code>, <code>hr16-qdpc-mapping.xlsx</code>, golden <code>wf_hr_16.jsonl</code> + <code>wf_hr_16_broken.jsonl</code>, test <code>services/tests/test_hr_work_assignment_pack.py</code>, <code>services/tests/fixtures/intent_golden/factory.jsonl</code> (nếu bộ ý định đòi)</td><td><code>hr-h8-hr-analytics.json</code>, <code>test_hr_bhxh_increase_maternity_pack.py</code></td></tr>
+      <tr><td>Governance (5)</td><td><code>docs/_handoff/hr-16-work-assignment-decision-rai-draft.json</code> (mới, draft; nằm ngoài kho <code>docs/governance/rai/</code> cho tới khi A ký, vì <code>test_gov_rai_records</code> đòi mọi bản trong kho đã ký)</td><td><code>rai/hr-h6-social-insurance.json</code></td></tr>
+      <tr><td>Docs</td><td><code>docs/specs/hr-12b-bhxh-decrease-maternity.html</code> (sửa câu "ghi đè allow_tools"), spec này</td><td>—</td></tr>
+    </table>
+
+    <h3>Boundary contracts</h3>
+    <table>
+      <tr><th>Ranh giới</th><th>Hai phía</th><th>Kiểm</th></tr>
+      <tr><td>aegis tool ↔ skill fetch</td><td><code>tools.yaml</code> (args <code>date</code> → query <code>Date</code>) ↔ <code>library-inside.json</code> (<code>arguments.date</code>), mock <code>inputSchema</code></td><td>test catalog aegis pin <code>tools/list</code></td></tr>
+      <tr><td>deliverable ↔ renderer</td><td><code>capabilities._template</code> / <code>normalize_deliverables</code> (docx + marker + <code>split_by</code>) ↔ <code>renderers._template_bytes</code> ↔ schema <code>params_report</code></td><td>test hợp đồng <code>test_report_delivery.py</code> + test mới</td></tr>
+      <tr><td>cột bảng ↔ ô mẫu</td><td>s14 <code>template_columns_select</code> ↔ tập <code>{{…}}</code> của mẫu</td><td>fail-loud khi lệch (G-1), golden</td></tr>
+      <tr><td>input lưu sẵn ↔ store</td><td>khai <code>accept: ".docx"</code> ↔ <code>template_store</code> (đuôi, vân tay)</td><td>test store docx</td></tr>
+      <tr><td><code>result_steps</code> ↔ UI</td><td>s11 bảng cảnh báo ↔ <code>RunResultTables</code> (không đổi UI)</td><td><code>pack_checks.check_result_steps</code></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1</b> Pack riêng <code>hr-h9</code> + worker riêng (B: "Pack tuỳ bạn quyết định").</li>
+      <li><b>AD-2</b> File mapping là input lưu sẵn do HR tải lên (như HR-12), không nhúng vào pack dạng <code>tables</code>: HR sửa file mà không cần phiên bản pack mới. Bản chuẩn có trong repo làm fixture golden và bản gốc để HR dùng.</li>
+      <li><b>AD-3</b> Mẫu Word dùng ô <code>{{tên}}</code> (bản đánh dấu), không tìm theo màu tô vàng: màu là định dạng, dễ mất khi HR sửa; ô là hợp đồng kiểm được (fail-loud).</li>
+      <li><b>AD-4</b> Lịch chạy hằng ngày đặt sẵn; nếu <code>token_strategy: user</code> không chạy được không người (T-10 kiểm) thì bỏ trigger <code>schedule</code>, giữ <code>chat</code>, ghi issue <code>kind::tech-debt</code>. Không đổi sang danh tính dịch vụ khi B chưa duyệt.</li>
+      <li><b>AD-5</b> Q-05 "báo lỗi, thiếu" hiểu là không sinh file cho shop đó (như M đã báo B 2026-11-07, B không phản đối).</li>
+      <li><b>AD-6</b> Lọc dòng ở s12: dùng <code>rule_partition@1.0.0</code> (<code>unmatched</code> = dòng không dính check nào) nếu khớp; không thì <code>row_rule_check</code> + skill lọc thư viện có sẵn. Không thêm op mới cho việc lọc.</li>
+      <li><b>AD-7</b> Ngày chạy là input <code>run_date</code> (date, mặc định hôm nay cho chat) chứ không đọc đồng hồ trong bước: tái lập được, golden ổn định.</li>
+      <li><b>AD-8</b> Quyết định chủ (B) 2026-11-07: worker <code>wk_hr_h9</code> và workflow <code>wf_hr_16</code> chạy ở delegation <b>L0</b> (mọi bước chỉ đọc, file tải về cho người). Ghi trong pack (<code>worker.delegation_level = 0</code>) và trong bản nháp RAI <code>docs/_handoff/hr-16-work-assignment-decision-rai-draft.json</code> (chưa ký, chờ A).</li>
+      <li><b>AD-9</b> (F, 2026-11-07) Pack viết tay, không qua <code>pack_from_template.py</code>: workbook template HR-16 không có trên máy và <code>generate()</code> xoá draft của pack khác. Khoảng trống stage 2: <code>template_report_fill@1.3.0</code> ghi cứng <code>format: xlsx</code>; F thêm tham số tuỳ chọn <code>format</code> (xlsx mặc định | docx) vào đúng bản 1.3.0 chưa phát hành (coordinator duyệt). <b>Thay thế bởi AD-10</b>: tham số <code>format</code> trên 1.3.0 gây lỗi deploy R-20, đã bỏ.</li>
+      <li><b>AD-10</b> (G-1/G-2, sửa lỗi 2026-11-07) Điền Word là skill riêng <code>template_docx_fill@1.0.0</code> (<code>library-report</code> 1.4.0, khoá thư viện <code>report:điền mẫu word theo ô</code>; đầu vào <code>rows</code>, <code>template_input</code>, <code>filename</code>, <code>split_by</code>, <code>column_map</code>; không có <code>sheet</code>/<code>mode</code>/<code>format</code>: marker + docx cố định). <b>Lỗi thấy:</b> log api CI sau deploy 2026-11-07: <code>pack sync library-report: failed — PackValidationError: library template_report_fill@1.3.0 (tenant fptshop): changes the input/output contract of 1.2.0 — a breaking change is a NEW skill_id (R-20)</code>; pack bị từ chối nên <code>hr-h6-social-insurance</code> (HR-12) và <code>hr-h9-work-assignment-decision</code> nằm ở <code>waiting_library</code>. <b>Gốc:</b> 1.3.0 đổi cờ <code>required</code> của input có sẵn <code>sheet</code> (true → false) để dùng cho docx; <code>versioning.infer_bump</code> coi mọi thay đổi (name, type, required) của input cũ là <i>major</i>, còn <code>skill_library.seed_library_entries</code> từ chối bản major (R-20). <b>Vì sao không bắt sớm:</b> kiểm R-20 chỉ chạy lúc cài vào DB, test cục bộ không có Postgres nên bị bỏ qua. <b>Sửa ở tầng chung:</b> (1) 1.3.0 giữ nguyên hợp đồng 1.2.0, chỉ thêm <code>split_by</code> tuỳ chọn, <code>infer_bump(1.2.0, 1.3.0)</code> = minor; (2) điền Word là skill_id mới nên không dính R-20; (3) test chặn lớp lỗi này <code>services/tests/test_library_versions_no_major_bump.py</code> (không cần Postgres) chạy <code>infer_bump</code> trên mọi cặp phiên bản liền kề của mọi <code>packs/library-*.json</code>, đỏ trên code lỗi. Mã dùng chung ở <code>report_delivery</code>/<code>operations</code> giữ nguyên. Kiểm tươi G3: không thêm thư viện ngoài (<code>unverified</code> không áp dụng).</li>
+      <li><b>AD-11</b> (#1931, 2026-11-07) Bốn việc nhỏ, đều ở tầng chung. (a) <code>factory_scenario.json</code> thêm <code>wf_hr_16</code> (chữ lấy lại từ pack bằng <code>refresh_factory_scenario</code>) và <code>factory.jsonl</code> thêm 6 câu chạy + 1 câu hỏi trạng thái theo cách gán nhãn của HR-12; các câu do M viết, <b>không</b> do tác nhân độc lập viết mù (giới hạn so với G7, ghi ở handoff). (b) <code>operations/report.py</code>: tên file <code>split_by</code> chạy qua <code>normalize_output_filename</code> rồi mới so trùng, so trùng bằng <code>casefold</code> (cả giữa các deliverable); giá trị kết thúc bằng dấu chấm bị bỏ dấu chấm (tránh <code>x..docx</code>); <code>capabilities._safe_filename</code> thêm trần <code>MAX_FILENAME_CHARS = 200</code> dùng chung cho mọi tên tải về. (c) <code>library-inside</code> 1.1.0 → 1.2.0 (thêm skill mới, minor). (d) module mới <code>report_delivery/template_accept.py</code> (<code>template_store.py</code> đã đúng ngân sách 500 dòng) và route lưu mẫu: sau <code>safe_filename</code>, tệp phải thuộc loại ô khai báo ở <code>accept</code>, sai thì từ chối ngay lúc tải lên bằng tiếng Việt; không khai <code>accept</code> thì giữ như cũ.</li>
+      <li><b>AD-12</b> (#1931, 2026-11-07) Ngày 0 dòng: <b>chưa làm</b>, chờ B. Gốc đã tìm ra: <code>derive_column._apply_plan</code> coi bảng rỗng không cột là "chưa có kiểu" lại sau mỗi phép dẫn xuất nên cột đầu tiên làm nó hết rỗng (sửa được, nhưng chỉ dời lỗi sang <code>s05_shop</code>: bộ khớp cột ở <code>specs/interpreter.py</code> đoán mờ theo header của bảng khác). Để cả chuỗi 38 bước kết thúc sạch cần đổi ở interpreter hoặc ở 8 loại op; phương án và bằng chứng ở <code>docs/_handoff/hr-16-work-assignment-decision-followups-done.md</code>. Hiện giữ: dừng có báo lỗi ở <code>s03_scope</code>, không sinh file (test <code>test_a_day_with_no_change_does_not_produce_files</code>). <b>Thay thế bởi AD-13</b> (B chọn phương án 1, 2026-11-07).</li>
+      <li><b>AD-13</b> (#1931, B duyệt 2026-11-07, Q-10 phương án 1) Luật chung "bảng rỗng không cột vào thì bảng rỗng không cột ra". <b>Lỗi thấy:</b> Inside trả <code>totalEmployee 0</code>, <code>data []</code>: lượt dừng ở <code>s03_scope</code> (<code>column_derive</code>); sửa riêng op đó thì lỗi dời sang <code>s05_shop</code>, rồi từng loại op khác (~30/38 bước phụ thuộc <code>s01_list</code>). <b>Gốc:</b> (1) bảng 0 dòng 0 cột không mang kiểu nên mọi op gọi tên cột đều hỏng; (2) <code>derive_column._apply_plan</code> tính lại "chưa có kiểu" sau mỗi phép dẫn xuất nên cột đầu tiên làm bảng hết rỗng; (3) <code>interpreter._ground_operations</code> khớp mờ tên cột với header của bảng KHÁC trong cùng skill (<code>shopCode</code> với <code>Mã shop</code>) rồi báo "khớp nhiều cột"; (4) <code>report</code> split_by báo thiếu cột thay vì "không có dòng". <b>Vì sao không bắt sớm:</b> không pack/golden nào có ca nguồn trả rỗng; test HR-16 chỉ khoá lỗi hiện tại. <b>Sửa một chỗ:</b> <code>services/runtime/specs/empty_passthrough.py</code> (mới) lập kế hoạch trước khi khớp cột: op thuộc <code>merge | transform | detect | aggregate | derive_column | pivot | unpivot</code> mà đầu vào chính là bảng rỗng không cột (chỉ input khai <code>table</code>, không phải <code>file</code>) thì <b>không chạy, không khớp cột</b>; đầu ra là bảng rỗng không cột mới, ghi <code>note</code> "không có dữ liệu đầu vào — bỏ qua" vào trace của bước và cảnh báo vào <code>_warnings</code> của bước; op kế tiếp nối theo. Đầu vào chính: <code>input_ref</code> (merge <code>mode: join</code> chỉ lấy ref đầu và chỉ khi <code>join_how</code> là left/inner; merge <code>concat</code> cần mọi ref cùng rỗng). Nối một chỗ trong <code>Interpreter._run_once</code> (live = trial). <code>report</code> không thuộc luật (giữ hành vi riêng): <code>operations/report.py</code> coi bảng 0x0 là "không có dòng" (không file + cảnh báo như bảng có cột 0 dòng); bảng có cột mà thiếu cột split vẫn báo lỗi. <b>Không đổi:</b> bảng có cột + 0 dòng; lượt có dữ liệu; fetch lỗi (403) vẫn dừng lớn tiếng vì chưa có bảng nào; file tải lên rỗng vẫn lỗi. <b>Kết quả:</b> lượt kết thúc <code>succeeded</code>/<code>completed</code>, không file; các bảng kết quả rỗng, màn kết quả hiện "Bảng không có dòng nào." (có sẵn), bước ghi cảnh báo ở tab Output. Kiểm tươi G3: không thêm thư viện (<code>unverified</code> không áp dụng). Vị trí/ví dụ mẫu: <code>specs/interpreter.py</code> (một vòng lặp op), mẫu cảnh báo <code>report.py</code> split_by.<br><b>Bổ sung sau E2E CI (run_d0af5a43aab949f7, ngày 19/10/2026, #1931) — hai chỗ hở:</b> (a) <b>Báo cáo liệt kê <code>report.csv</code>.</b> Gốc: <code>specs/report_artifact_output.py::materialize_report_artifacts</code> coi “<code>deliveries</code> rỗng” là artifact cũ chỉ có bảng và tự đặt tên <code>&lt;tên&gt;.csv</code>; bước <code>report</code> theo đường <code>deliverables</code> (<code>format: bundle</code>) mà không ra file (split_by trên bảng rỗng) rơi vào nhánh đó. Sửa ở đúng lớp ghi artifact: artifact <code>bundle</code> không có <code>deliveries</code> thì không ghi gì (nhánh bảng→csv/xlsx chỉ dành cho artifact cũ). Vì sao không bắt sớm: test chỉ kiểm bước <code>report</code>, không kiểm bước ghi artifact sau nó. (b) <b>Ghi chú “không có dữ liệu” không thấy trên màn kết quả.</b> Gốc: ghi chú nằm trong <code>outputs_json._warnings</code> của bước, nhưng không API nào đọc lại (chỉ tab Output của từng bước); thẻ Tóm tắt/Kết quả không có kênh cho nó. Sửa dùng kênh có sẵn của màn kết quả: <code>GET /runs/{id}/summary</code> thêm <code>notes</code> (chữ nguyên văn của bước, không trùng, theo thứ tự bước, tối đa 20 mục × 300 ký tự, đọc lúc yêu cầu như <code>results</code>); <code>RunSummaryNumbers</code> (một renderer cho trang ca làm + thẻ chat) hiện danh sách “Lưu ý của các bước”; thẻ Tóm tắt hiện cả khi bảng số rỗng nếu có ghi chú. Hợp đồng đổi một trường tuỳ chọn ở cả hai phía (OpenAPI → TS/Py sinh lại; test route + vitest). IA: không thêm trang/tab/mục nav — chỉ thêm một danh sách trong thẻ “Tóm tắt kết quả” có sẵn.</li>
+      <li><b>AD-14</b> (#1949, B duyệt 2026-11-09) Báo cáo GPP là ba bước cuối dùng skill có sẵn, không thêm module hay thư viện: <code>s15a_report_cols</code> (<code>column_derive@1.1.0</code>), <code>s15b_report_select</code> (<code>template_columns_select@1.0.1</code>), <code>s15_report</code> (<code>table_report_file@1.0.1</code>). Lấy từ <code>s13_order</code> nên khớp QĐPC; dòng thiếu mapping chỉ ở bảng cảnh báo. Hai nhánh QĐPC và báo cáo tách nhau trong DAG, nhưng một bước lỗi vẫn dừng cả lượt (<code>workflow_frontier</code>). <b>Điều kiện triển khai:</b> <code>s15a_report_cols</code> báo lỗi lớn tiếng nếu nguồn thiếu <code>hasChange</code> hoặc <code>regionName</code>, và lỗi đó dừng cả QĐPC; vì vậy Inside của môi trường đích phải có hai trường này trước khi nạp pack 1.1.0, và trên dev EKS phải chạy lại <code>install-all.sh</code> để mock có hai trường này. <b>Giả định B duyệt:</b> không liệt kê người đã rời shop (API chỉ trả người đang làm); HR tải file rồi tự gửi đội GPP, không tự động gửi; ngày không có dòng thì không tạo file (<code>guard: s13_order.rows_sorted.0.shopCode</code>, vì <code>table_report_file</code> không có <code>split_by</code> nên không tự bỏ file như <code>s14_fill</code>). <b>M tự quyết:</b> (a) tên file cố định <code>Report_QDPC.xlsx</code>, vì <code>apply_params</code> và <code>interpreter</code> chỉ thay biến khai trong input của skill, <code>${run_date}</code> sẽ giữ nguyên trong tên file (đã chạy thử); mỗi lượt có kho file riêng nên không đè nhau; thêm ngày vào tên file cần mở rộng skill thư viện, chưa làm. (b) Ngày thay đổi là chữ <code>dd/MM/yyyy</code>, cùng giá trị <code>hieu_luc</code> của QĐPC; mẫu HR định dạng ô kiểu ngày. (c) File không dựng lại định dạng của mẫu (cột A ghi chú, độ rộng cột); mẫu chỉ có hàng tiêu đề nên không cần input lưu sẵn thứ ba. Kiểm tươi G3: không thêm thư viện.</li>
+    </ul>
+
+    <h3>Technology verification (G3)</h3>
+    <table>
+      <tr><th>Thư viện</th><th>Đã pin</th><th>Mới nhất (PyPI 2026-11-07)</th><th>Ghi chú</th></tr>
+      <tr><td>python-docx</td><td><code>python-docx&gt;=1.2,&lt;2</code> (<code>services/requirements.txt:127</code>), cài <code>1.2.0</code></td><td><code>1.2.0</code></td><td>G-1 sửa XML <code>word/document.xml</code> trực tiếp qua <code>defusedxml</code> + <code>zipfile</code> (cùng cách <code>template_marker.py</code> với xlsx) để giữ mọi part khác nguyên byte; python-docx chỉ dùng trong test để đọc kết quả. Context7 không dùng (không cần API mới).</td></tr>
+      <tr><td>defusedxml, openpyxl, pandas</td><td>đã có</td><td>—</td><td>Không đổi. Sắp ổn định: <code>DataFrame.sort_values(kind="mergesort")</code>; <code>groupby().agg(first)</code> bỏ null (đã chạy thử).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ TASKS ═════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <div class="stages">
+      <div class="stage ext"><span class="t">Stage 0 (ngoài)</span><div class="lane">B commit + deliver tool aegis <code>getCoreEmployeesByShopChange</code></div></div>
+      <div class="stage"><span class="t">Stage 1 (song song)</span><div class="lane">A · T-1 nguồn</div><div class="lane">B · T-2 Word theo ô + lưu mẫu</div><div class="lane">C · T-3 sắp xếp</div><div class="lane">E · T-5 mẫu đánh dấu + mapping</div></div>
+      <div class="stage"><span class="t">Stage 2</span><div class="lane">D · T-4 một file mỗi nhóm + <code>template_report_fill@1.3.0</code></div></div>
+      <div class="stage"><span class="t">Stage 3</span><div class="lane">F · T-6 pack, golden, test, RAI · T-7 skill nhóm · T-9 sửa spec 12b</div></div>
+      <div class="stage ext"><span class="t">Stage 4</span><div class="lane">T-8 review G8 · scan G9 · T-10 deploy + chạy thật trên EKS/CI</div></div>
+    </div>
+    <table>
+      <tr><th>ID</th><th>Việc</th><th>Agent · FILES TO WRITE</th><th>Exit gate</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td>Tool nguồn vào agentos: catalog, skill <code>mcp_lc_inside_hr_get_core_employees_by_shop_change@1.0.0</code>, mock (tên giả, đủ 9 trường, ca 0 dòng, ca 403), tài liệu MCP.</td><td>A · <code>docs/specs/_tools/dwf_catalog.py</code>, <code>packs/library-inside.json</code>, <code>tools/mcp_mock/fixtures/lc-inside-hr.json</code>, <code>services/tests/test_mcp_catalog_aegis.py</code>, <code>docs/integrations/mcp-tool-contracts.html</code>, <code>docs/integrations/mcp-requirements.{html,xlsx}</code></td><td><code>test_mcp_catalog_aegis.py</code>, <code>test_mcp_mock_catalog*</code>, <code>test_mcp_tool_contracts_doc*</code>, <code>test_s2a_library_defs.py</code> xanh</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>G-1 điền <code>.docx</code> theo ô + G-4 lưu mẫu <code>.docx</code>.</td><td>B · <code>report_delivery/template_docx_marker.py</code> (mới), <code>renderers.py</code>, <code>capabilities.py</code>, <code>template_store.py</code>, <code>template_source.py</code>, <code>services/tests/test_template_docx_marker.py</code> (mới), <code>services/tests/test_template_store.py</code> (thêm ca docx, nếu có file đó)</td><td>test mới + <code>test_template_marker.py</code>, <code>test_report_delivery.py</code>, <code>test_template_store*.py</code> xanh; ruff; <code>lint-guardrails.sh</code></td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>G-3 rule <code>sort</code> + skill <code>table_sort@1.0.0</code>; chủ duy nhất của <code>operation_kinds.schema.json</code> ở stage 1.</td><td>C · <code>operations/transform.py</code> (hoặc <code>operations/_sort_rows.py</code> mới), <code>specs/schemas/operation_kinds.schema.json</code>, <code>packs/library-table.json</code>, <code>packs/trials/library-table.json</code>, <code>services/tests/test_transform_sort.py</code> (mới)</td><td>test mới + test transform/schema/library có sẵn xanh</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>G-2 <code>split_by</code> + <code>template_report_fill@1.3.0</code> (chỉ thêm <code>split_by</code>, xlsx; 1.0.0–1.2.0 nguyên byte) + <code>template_docx_fill@1.0.0</code> (Word, skill_id mới, sửa lỗi R-20 #1930, AD-10). Đọc handoff stage 1.</td><td>D · <code>operations/report.py</code>, <code>report_delivery/capabilities.py</code>, <code>specs/schemas/operation_kinds.schema.json</code>, <code>packs/library-report.json</code>, <code>packs/trials/library-report.json</code>, <code>services/tests/test_report_split_by.py</code> (mới)</td><td>test mới + <code>test_report_delivery.py</code>, <code>test_s2a_library_defs.py</code> xanh</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Mẫu QĐPC đánh dấu + file mapping chuẩn vào repo.</td><td>E · <code>services/tests/fixtures/workflow_golden/files/qdpc-tttc-marked-template.docx</code>, <code>…/files/hr16-qdpc-mapping.xlsx</code> (chép từ <code>reports/HR-16/hr16-qdpc-mapping.xlsx</code>)</td><td>script kiểm: mẫu có đúng 6 ô đơn + 1 hàng lặp 3 ô; các part khác của mẫu = bản HR; mapping 4 sheet, 262 + 12 dòng</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Pack <code>hr-h9-work-assignment-decision</code>, workflow <code>wf_hr_16</code> (§Design), manifest, golden 3 ca mockup + ca thiếu mapping + broken, test pack, RAI draft, ý định chat.</td><td>F · <code>packs/hr-h9-work-assignment-decision.json</code>, <code>packs/sync/manifest.json</code>, <code>…/workflow_golden/wf_hr_16{,_broken}.jsonl</code>, <code>services/tests/test_hr_work_assignment_pack.py</code>, <code>docs/_handoff/hr-16-work-assignment-decision-rai-draft.json</code>, <code>services/tests/fixtures/intent_golden/factory.jsonl</code> (nếu cần)</td><td>golden strict 1.0, broken exit 1; test pack + <code>test_workforce_seed*</code> / manifest test xanh; <code>pack_checks</code> sạch</td><td>🟡 Code + golden + test chạy local: <code>test_hr_work_assignment_pack.py</code> 13 passed (golden strict 1.0, broken exit 1). Chưa chạy: test cần PG (<code>test_workforce_seed_pack.py</code> 18 error thiếu <code>pg_store</code>, trial 2 error); chưa thêm nhãn ý định vào <code>factory.jsonl</code>; ngày không có thay đổi hiện dừng ở <code>s03_scope</code> (khoảng trống chung, ghi ở handoff stage 3).</td></tr>
+      <tr><td>T-7</td><td>Skill nhóm cho s07b/s10 (chọn có sẵn hoặc thêm <code>table_group_summary@1.0.0</code> dạng dữ liệu).</td><td>F · <code>packs/library-table.json</code> (sau stage 1)</td><td><code>test_s2a_library_defs.py</code> xanh</td><td>✅ <code>table_group_summary@1.0.0</code> trong <code>library-table.json</code> 1.17.0 + ca trial; <code>test_s2a/s2b_library_defs.py</code> chạy local chỉ còn lỗi thiếu <code>pg_store</code> (2 error, chưa chạy).</td></tr>
+      <tr><td>T-8</td><td>Senior review (G8) đến 0 P0–P3; scan G9.</td><td>reviewer · sửa trong file đã liệt kê</td><td>toàn bộ test liên quan qua <code>scripts/test-eks.sh</code></td><td>⬜</td></tr>
+      <tr><td>T-9</td><td>Sửa câu "ghi đè <code>allow_tools</code>" ở spec 12b §Design (thực tế union, <code>writers.py:294-303</code>).</td><td>F · <code>docs/specs/hr-12b-bhxh-decrease-maternity.html</code></td><td>grep không còn câu cũ</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Deploy dev EKS, seed pack, chạy thật qua ingress với tài khoản HR có quyền Inside (sau stage 0): ngày 2026-06-01 (11 dòng); kiểm lượt theo lịch (AD-4); HR mở file kiểm.</td><td>orchestrator · không file mới</td><td>lượt <code>succeeded</code>, số file = số shop có trong mapping, bảng cảnh báo khớp</td><td>⬜</td></tr>
+      <tr><td>T-11</td><td>Việc code sau test E2E (#1931): nhãn ý định, tên file <code>split_by</code>, <code>library-inside</code> 1.2.0, kiểm đuôi mẫu lưu sẵn (AD-11); ngày 0 dòng (AD-12).</td><td>M · <code>intent_golden/factory*.{jsonl,json}</code>, <code>operations/report.py</code>, <code>report_delivery/capabilities.py</code>, <code>report_delivery/template_accept.py</code> (mới), <code>api/routes_workflow_templates.py</code>, <code>packs/library-inside.json</code>, test tương ứng</td><td><code>test_report_split_by.py</code>, <code>test_template_store_accept.py</code>, <code>test_intent_router_golden.py</code>, <code>test_wl_hr_library_defs.py</code> xanh</td><td>✅ 4 việc đầu · ngày 0 dòng xem T-12</td></tr>
+      <tr><td>T-12</td><td>Ngày 0 dòng kết thúc sạch (AD-13, Q-10 phương án 1): luật bảng rỗng không cột ở interpreter + <code>split_by</code> trên bảng 0x0.</td><td>M · <code>specs/empty_passthrough.py</code> (mới), <code>specs/interpreter.py</code>, <code>operations/report.py</code>, <code>services/tests/test_interpreter_empty_passthrough.py</code> (mới), <code>test_hr_work_assignment_pack.py</code>, <code>test_report_split_by.py</code></td><td>test mới đỏ khi bỏ luật; pack test: lượt hoàn tất, không file; 403 vẫn dừng</td><td>✅ 327 passed (bộ done-when); 52 đỏ ở bộ rộng (cần Postgres/app) trùng danh sách với baseline sạch</td></tr>
+      <tr><td>T-13</td><td>Hai chỗ hở của ngày 0 dòng thấy ở E2E CI (AD-13 bổ sung): bỏ file <code>report.csv</code> tự tạo; hiện ghi chú bước trên màn kết quả.</td><td>M · <code>specs/report_artifact_output.py</code>, <code>runtime/run_step_notes.py</code> (mới), <code>api/routes_run_summary.py</code>, <code>contracts/openapi/agentos-core.yaml</code> + <code>contracts/generated/{ts,python}</code>, <code>ui-v2</code> <code>RunSummaryNumbers.tsx</code>, <code>teachRunResultApi.ts</code>, <code>i18n/{en/work,vi}.json</code>, <code>RunSummaryCard.test.tsx</code>, hướng dẫn VN + EN, test <code>test_report_empty_split_artifact.py</code>, <code>test_run_step_notes.py</code> (mới)</td><td>test đỏ khi bỏ sửa (2 đỏ → 3 xanh ở bộ ghi artifact); <code>check:fe</code> xanh; vitest <code>RunSummaryCard</code> xanh; chạy lại ngày 19/10/2026 trên CI sau deploy: Báo cáo không còn <code>report.csv</code>, thẻ Tóm tắt có ghi chú</td><td>✅ code + test · ⬜ chạy lại trên CI sau deploy</td></tr>
+      <tr><td>T-14</td><td>Báo cáo GPP (R-21, AD-14): schema tool thêm <code>hasChange</code>, <code>regionName</code> (aegis, catalog, mock, tài liệu MCP); ba bước <code>s15*</code>; pack 1.1.0; golden và test.</td><td>M · <code>packs/hr-h9-work-assignment-decision.json</code>, <code>tools/mcp_mock/fixtures/lc-inside-hr.json</code>, <code>docs/specs/_tools/dwf_catalog.py</code>, <code>docs/integrations/mcp-*</code>, <code>workflow_golden/wf_hr_16*.jsonl</code>, <code>intent_golden/factory_scenario.json</code>, test tương ứng; aegis <code>kong-routes/apis/lc-inside-hr/{openapi,tools}.yaml</code></td><td><code>test_hr_work_assignment_pack.py</code>, <code>test_mcp_lc_inside_hr_shop_change.py</code> xanh; E2E CI chờ deploy; pytest PG trên EKS chờ kubeconfig (#1933)</td><td>Code ✅ · E2E CI chưa chạy</td></tr>
+    </table>
+    <p class="muted">Không xung đột file trong cùng stage: <code>capabilities.py</code> và <code>operation_kinds.schema.json</code> do B/C sửa ở stage 1 và D sửa ở stage 2; <code>library-table.json</code> do C (stage 1) và F (stage 3).</p>
+  </section>
+
+  <!-- ═════════════════════════ VERIFICATION ═════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <pre>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh \
+  services/tests/test_template_docx_marker.py services/tests/test_report_split_by.py \
+  services/tests/test_transform_sort.py services/tests/test_hr_work_assignment_pack.py \
+  services/tests/test_template_marker.py services/tests/test_report_delivery.py \
+  services/tests/test_mcp_catalog_aegis.py services/tests/test_s2a_library_defs.py -n 4
+bash scripts/lint-guardrails.sh --staged && .venv/bin/ruff check services</pre>
+    <table>
+      <tr><th>Kiểm</th><th>Đạt khi</th></tr>
+      <tr><td>Golden <code>wf_hr_16</code> (KB1 58008 có BS trưởng · KB2 tỉnh 56 gán thay người CCHN đầu tiên · KB3 không bác sĩ · shop không có mapping · shop "Phòng khám")</td><td>strict 1.0; số file, tên file, thứ tự dòng, ô Điều 1, bảng cảnh báo đúng; broken exit 1</td></tr>
+      <tr><td>So với mockup HR (P6 "port phải đo được")</td><td>Văn bản Điều 1 + bảng của 3 file golden trùng nội dung mockup KB1–KB3, trừ điểm lệch đã chốt: không có dòng trống (R-7), "Cơ sở tiêm chủng" cho 58008 (Q-03)</td></tr>
+      <tr><td>Giữ bố cục mẫu</td><td>Mọi part ≠ <code>word/document.xml</code> nguyên byte; mở bằng python-docx được; không còn <code>{{</code></td></tr>
+      <tr><td>Tái lập</td><td>Chạy golden 2 lần ⇒ file byte giống nhau</td></tr>
+      <tr><td>Chạy thật (T-10)</td><td>Lượt qua ingress EKS, token HR thật, ngày 2026-06-01; HR mở file xác nhận</td></tr>
+      <tr><td>Báo cáo GPP (R-21), dữ liệu giả</td><td>Golden + <code>test_hr_work_assignment_pack.py</code>: 7 cột đúng thứ tự, cùng dòng và thứ tự với QĐPC, ngày chỉ ở dòng <code>hasChange</code>, ngày 0 dòng và ngày chỉ có shop ngoài mapping không có file</td></tr>
+      <tr><td>Báo cáo GPP (R-21), chạy thật trên CI</td><td>Sau deploy: lượt có dữ liệu (ngày 2026-06-01) hiện đủ file <code>.docx</code> và <code>Report_QDPC.xlsx</code> trên màn kết quả, tải về được, đi qua route aegis; HR mở file xác nhận. <b>Chưa chạy.</b></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ OPEN QUESTIONS ═════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Trạng thái</th></tr>
+      <tr><td>Q-01</td><td>API BO-2558 không trả mã 01025 "Bác sĩ chuyên môn".</td><td>Đóng: sheet 2 và 3 đã có quy tắc cho 01025; thiếu dữ liệu là việc của Inside. Mapping vẫn xử lý 01025 nếu API trả.</td></tr>
+      <tr><td>Q-02</td><td>Dòng không có người.</td><td>Đóng (B 2026-11-07): không có dòng, số dòng theo API; cảnh báo trên màn Kết quả.</td></tr>
+      <tr><td>Q-03</td><td>"Trung tâm" hay "Cơ sở".</td><td>Đóng: theo tên pháp lý trong file mapping (gồm Phòng khám, B "điền theo file mapping").</td></tr>
+      <tr><td>Q-04</td><td>Địa chỉ theo địa giới cũ.</td><td>Đóng: dùng địa chỉ API.</td></tr>
+      <tr><td>Q-05</td><td>Shop không có trong GPKD.</td><td>Đóng: báo lỗi, không sinh file (AD-5).</td></tr>
+      <tr><td>Q-06</td><td>Số quyết định.</td><td>Đóng: để trống, HR bổ sung.</td></tr>
+      <tr><td>Q-07</td><td>Thứ tự nhiều người cùng chức danh.</td><td>Đóng: theo thứ tự response API.</td></tr>
+      <tr><td>Q-08</td><td>Mã shop trùng trong GPKD (58018, 58063).</td><td>Đóng tạm (B 2026-11-07): dòng khớp đầu tiên; HR rà lại sheet "Mã shop trùng".</td></tr>
+      <tr><td>Q-09</td><td>Lượt theo lịch với <code>token_strategy: user</code>.</td><td>Mở, M tự kiểm ở T-10 theo AD-4 (không cần B trừ khi phải đổi danh tính).</td></tr>
+      <tr><td>Q-10</td><td>Ngày 0 dòng phải kết thúc sạch (không file, có ghi chú) cho mọi pack, không riêng HR-16.</td><td>Đóng (B 2026-11-07): phương án 1 — luật chung ở interpreter, bảng rỗng không cột vào thì bảng rỗng không cột ra. Làm ở AD-13 / T-12.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ REFERENCES ═════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Tài liệu HR (không vào repo, có tên thật): <code>reports/HR-16/Mapping HR 16 - QĐPC TTTC (1).xlsx</code>, <code>Mẫu_QDPC Công việc TTTC_06112026.docx</code>, <code>mockup_qdpc_tttc.zip</code>; file chuẩn <code>reports/HR-16/hr16-qdpc-mapping.xlsx</code>.</li>
+      <li>aegis nhánh <code>feat/lc-inside-hr-shop-change</code>: <code>kong-routes/apis/lc-inside-hr/{tools.yaml,openapi.yaml}</code>.</li>
+      <li>Spec tiền lệ: <code>hr-12-bhxh-decrease-resigned</code> (marker xlsx, input lưu sẵn), <code>hr-12d-bhxh-increase-maternity-return</code> (thêm tool lc-inside-hr), <code>ams-inc-08-1-aegis</code> (<code>result_steps</code>).</li>
+      <li>Code: <code>report_delivery/template_marker.py</code>, <code>renderers.py</code>, <code>capabilities.py</code>, <code>template_store.py</code>, <code>operations/report.py</code>, <code>operations/transform.py</code>, <code>workforce_seed/writers.py:294-303</code>, <code>run_result_tables.py</code>.</li>
+      <li>GitLab <code>#1930</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ REVIEWER LOG ═════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-07</h3>
+    <p>M tự rà khi viết: đã đọc <code>template_marker.py</code>, <code>capabilities._template</code>, <code>renderers.render_delivery</code>/<code>_template_bytes</code>/<code>_docx_bytes</code>, <code>operations/report.py</code>, <code>template_store</code> (xlsx-only), <code>transform.py</code> + schema (không có sort), <code>aggregate</code> (<code>first</code> bỏ null, đã chạy thử), <code>merge._free_indicator_name</code>, <code>row_rule_check@1.2.0</code>, <code>rule_partition@1.0.0</code>, <code>table_union@1.0.0</code>, <code>run_result_tables</code>, <code>mcp_client_hub</code> (token user). Không tìm thấy cơ chế một file mỗi nhóm hay điền Word sẵn có ⇒ G-1…G-4. Chưa có senior review.</p>
+  <h3>Pass 2 — 2026-11-09</h3>
+    <p>Review độc lập phần R-21 (#1949), đọc code và chạy thử, không có Temporal, PG, MinIO. 0 P0–P1, 1 P2, 5 P3. P2: nguồn thiếu trường mới dừng cả QĐPC, xử lý bằng điều kiện triển khai ở AD-14. P3 đã vá: comment sai trong test, khoá thứ tự dòng và nguồn cột, bảng bước, Verification, tên host trong handoff. Còn lại: file hiện trên màn kết quả chỉ E2E mới chứng minh được.</p>
+  </section>
+</div>
+</body>
+</html>

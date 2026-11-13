@@ -44,6 +44,7 @@
 <h2>Design</h2>
 <h3>Role/Group quyết định</h3>
 <p><strong>Role là bắt buộc</strong> (app authz chỉ đọc <code>realm_access.roles</code>); group là mirror 1:1 theo convention hiện có (phương tiện gán). Bộ 4 role theo pattern hr/legal. Group claim không tham gia authz — giữ nguyên hành vi.</p>
+<p><em>Superseded (2026-10-20, TD-0255):</em> "chỉ đọc <code>realm_access.roles</code>" không còn đúng — authz nay đọc hợp (union, khử trùng) của <code>roles</code> + <code>realm_access.roles</code> + <code>resource_access[&lt;API audience&gt;].roles</code> qua <code>services/api/auth.py::_extract_roles</code>. Mô tả chuẩn: <code>docs/conventions/api-contract.md</code> §Bearer token. Quyết định role/group của pack này không đổi.</p>
 <h3>Pack design (builtin/ecommerce.json)</h3>
 <table>
 <tr><th>Trường</th><th>Giá trị</th><th>Căn cứ</th></tr>

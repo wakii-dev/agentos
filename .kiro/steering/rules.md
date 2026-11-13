@@ -2,920 +2,712 @@
 inclusion: always
 ---
 
-# Rules — AgentOps (frt-aix-bo)
+# Rules — AgentOS v3 (`frt-public-projects/aix-bo/agentos`)
 
 ## Cách dùng (đọc trước)
 
-- **Đây là file rule DUY NHẤT của repo.** `inclusion: always` → nạp mỗi session. Mọi rule agent của workspace sống ở đây; không rải ra nhiều file steering nữa.
-- **`CLAUDE.md` import file này** (dòng đầu `@.kiro/steering/rules.md`) — Claude Code đọc rule qua đó. Đừng chép rule sang `CLAUDE.md` (chỉ để sơ đồ repo + lệnh).
-- **Rule cá nhân / global** (identity, sở thích, máy riêng) sống NGOÀI repo (`~/.kiro`, `~/.claude`) — KHÔNG đưa vào đây. File dùng chung: **không tên người, không email cá nhân, không tên model hardcode** ("model cao nhất đang có").
-- **Bản gốc 14 file steering cũ** đã gộp vào đây; **`RAI.md`** (steering-disabled) chỉ chuyển kho lưu, **dropped — KHÔNG gộp** (xem Phụ lục B). Tất cả nằm `docs/conventions/steering-archive/` (giữ cho lịch sử, **KHÔNG còn nạp**).
-- **Cấu trúc:** §0 kim chỉ nam Harness → §1–§2 cách làm việc → §3–§6 kiến trúc/LLM/hạ tầng/code → §7–§8 đánh giá/review → §9–§12 bảo mật/nợ/BMAD/verify → §13 kỷ luật thay đổi. Cuối: **Phụ lục A** (pattern secret) + **Phụ lục B** (ánh xạ nguồn).
-- **Định dạng mỗi section:** rule → anti-pattern (BLOCK) → conformance gate. Tiếng Việt, ngắn.
-- **Mọi fact (path/symbol/lệnh/port/service) đã verify trên code (2026-10-11).** Code đổi → sửa file này kèm MR.
-- **§0 là north-star:** mọi section khác là application cụ thể. Conflict → ưu tiên invariant kiến trúc; feature approve KHÔNG override architecture invariant. **Nghi ngờ → hỏi B (Builder), đừng đoán.**
-
-## Mục lục
-
-- **§0** — Kim chỉ nam: AgentOps LÀ Harness / AI Agent OS
-- **§1** — Vòng đời một việc (9 bước)
-- **§2** — Chia DAG (sub-agent) + Context7 bắt buộc
-- **§3** — Kiến trúc nền tảng (no per-case · persona=archetype · wizard 1 edit surface · frontend)
-- **§4** — LLM & an toàn
-- **§5** — Hạ tầng & deploy
-- **§6** — Chất lượng code (Code Health Guardrails)
-- **§7** — Đánh giá
-- **§8** — Review (senior review + MR self-review)
-- **§9** — Bảo mật trước commit/push
-- **§10** — Nợ kỹ thuật (ledger-first)
-- **§11** — BMAD (operating model & commit rules)
-- **§12** — Kiểm trạng thái trước khi khẳng định
-- **§13** — Kỷ luật thay đổi: tôn trọng kiến trúc, không drift, không vẽ vời, không vá trên vá (trước khi code + khi có lỗi)
-- **Phụ lục A** — Pattern catalog (secret/PII)
-- **Phụ lục B** — Nguồn đã gộp (file cũ → section)
+- **Đây là file rule DUY NHẤT của repo.** `inclusion: always` → nạp mỗi session; `CLAUDE.md` import nó ở dòng 1 (`@.kiro/steering/rules.md`). `CLAUDE.md` chỉ giữ sơ đồ repo + lệnh, không chép rule.
+- **Cấu trúc theo khung global** (`~/.kiro/steering/rules.md`, mục "How to adopt in a repo"): **G0–G13 chép NGUYÊN VĂN từ global (tiếng Anh)** — không sửa tại đây; global đổi thì chép lại nguyên khối (kiểm bằng `diff` dải `## G0.` → `# PROJECT SECTIONS`). **P1–P8 (tiếng Việt)** là luật riêng của repo này: tọa độ, lệnh, ngưỡng, quyết định của B.
+- **Ưu tiên:** file repo này thắng global khi xung đột; trong file, **G0 là north-star**, P-section là cách áp G vào AgentOS. Feature được duyệt KHÔNG override invariant kiến trúc. **Nghi ngờ → hỏi B (Builder), đừng đoán.**
+- **Rule cá nhân / máy riêng** (identity, sở thích, credential) sống NGOÀI repo (`~/.kiro`, `~/.claude`). File dùng chung: **không tên người, không email cá nhân, không tên model hardcode** ("model mạnh nhất đang có").
+- **Placeholder của G-section trong repo này:** `<spec-dir>` = `docs/specs` (template `docs/specs/_template.html`) · `<handoff-dir>` = `docs/_handoff` · `<integration-branch>` = `ci` · `<ledger-file>` = `docs/techdebt/TECHDEBT.md` (chỉ còn là lịch sử, xem P8) · công cụ tra doc của G3 = **Context7** (`resolve-library-id` + `query-docs`).
+- **Tên v3 bắt buộc.** Repo là AgentOS v3; v2 (AgentOps, repo `frt-aix-bo`, cluster `ho-agentops`) là **sản phẩm khác**. Bảng đổi tên máy đọc được: `contracts/naming-map.json` (ADR-0058, ADR-0069). Carve-out tên cũ được phép đúng 3: env `AGENTOPS_TEST_PG_URL`, `AGENTOPS_VAULT_KEY`, metric `agentops_llm_decision_total`.
+- **Mọi fact (path/symbol/lệnh) trong P-section đã grep/đọc trên code nhánh `ci` (2026-10-30).** Code đổi → sửa file này trong cùng MR. Code thắng tài liệu (G1.10).
+- **Lịch sử nguồn:** 14 file steering cũ (harness-first, working-model, large-plan-execution, architecture-conformance, teams-wizard-architecture, frontend, infrastructure, deploy, review-quality, mr-self-review, security-precommit, techdebt, bmad, README.steering-pack) đã gộp, nằm ở `docs/conventions/steering-archive/` (không nạp); `steering-disabled/RAI.md` (ruleset MCP ngoài AI-DLC) **dropped**. Bản §0–§13 tiếng Việt trước đây → xem git history file này; bảng ánh xạ §cũ → G/P: `docs/_handoff/rules-global-gitlab-tracker-stage-1-rules.md`.
 
 ---
 
-## §0. Kim chỉ nam — AgentOps LÀ Harness / AI Agent OS
+## G0. Principles — engineer the harness, not the model
 
-> **North-star (TRÊN mọi section khác).** Mọi việc — trace, fix, feature, refactor, spec — PHẢI nghĩ và làm như **kỹ thuật Harness (L3)**, KHÔNG phải vá nhỏ lẻ. Các section còn lại là **application cụ thể** của section này.
+> **North-star (above every other section).** Every piece of work — trace, fix, feature, refactor, spec — must be designed as **harness engineering**, not an isolated patch. The rest of this file is G0 applied to specific situations.
 
-**Định nghĩa.** Trong stack AI chủ quyền 4 lớp (Hạ tầng · Mô hình · **Harness** · Tri thức), **L3 = Harness = chính nền tảng AgentOps** — lớp bọc kỹ thuật deterministic điều phối agent, enforce policy, quan sát, quản trị vòng đời. Đây là **AI Agent OS**, không phải "một app dùng LLM".
+The **harness** is the deterministic layer wrapping a model: it grounds context, enforces policy, validates output, observes, and governs lifecycle. Treat the product as an *agent operating system*, not "an app that calls an LLM".
 
-### Invariant (ghi nhớ)
+**Harness components (generic — every task maps to ≥1; fix at that component's generic tier, reuse its canonical path):**
 
-1. **Identity:** mọi capability là một **increment của harness**, không phải tính năng rời.
-2. **Reliability = engineer the harness, KHÔNG perfect the LLM.** LLM non-deterministic là mặc định; độ tin cậy đến từ **grounding Context + Validation deterministic + HITL/Governance gate** bọc quanh nó. Nếu lời giải là "làm LLM chính xác hơn (thêm prompt/ví dụ)" → **sai tầng**.
-3. **Mọi việc map vào ≥1 trong 7 component harness** (bảng dưới); sửa ở **tầng component đó (generic)**, tái dùng **canonical path**.
-4. **Fix ở harness/generic tier — KHÔNG per-case.** Một use case fail = **generic gap** ở một component; fix ở đó với use case làm **test**, không thêm shortcut riêng.
-5. **CASAN alignment:** mỗi việc **nâng (hoặc không hạ)** điểm CASAN của component nó chạm + để lại **Outcome đo được** (accuracy/cost/latency/MTTR).
+| # | Component | Role |
+|---|-----------|------|
+| 1 | **Context** | ground the model's input/state in real data/DSL, not free-floating prompts |
+| 2 | **Tool** | agent capability through a registry, not unbounded freedom |
+| 3 | **Validation** | verify output deterministically, fail-loud |
+| 4 | **Security** | redact PII / vault secrets before they reach the model |
+| 5 | **Governance** | delegation levels, policy gates, human-in-the-loop |
+| 6 | **Observability** | trace / cost / audit every invocation |
+| 7 | **Orchestration** | wire the DAG, durable execution |
 
-### 7 component Harness → code home (đã verify)
+**Invariants (memorize):**
 
-> SoT bảng: `docs/architecture/agentops-casan-readiness-scorecard.html`. Code home dưới đã grep/đọc code xác nhận.
+1. **Identity** — every capability is an *increment of the harness*, not a detached feature.
+2. **Reliability = engineer the harness, NOT perfect the model.** Non-determinism is the default. Reliability comes from **context grounding + deterministic validation + human-in-the-loop / governance gates** wrapped around the model. If the proposed fix is "make the model more accurate (add a prompt / more examples)", you are at the **wrong layer**.
+3. **Fix at the generic tier — NEVER per-case.** One failing case = a *generic gap* in some component; fix it there with the failing case as a **test**, not with a bespoke shortcut.
+4. **Fail-loud or degrade-to-resolvable.** Every boundary (bind, join, parse, transform) either surfaces errors loudly or degrades to a state a human can resolve — never silently wrong.
+5. **Leave a measurable outcome.** "It runs" is necessary, not sufficient; each change should move (or not regress) an accuracy / cost / latency / MTTR number.
 
-| # | Component | Vai trò | Code home |
-|---|-----------|---------|-----------|
-| 1 | **Context** (Ngữ cảnh) | ground input/state cho LLM bằng dữ liệu/DSL thật | `services/runtime/workflow.py` + DSL template vars |
-| 2 | **Tool** (Công cụ) | năng lực agent qua registry, không tự do vô hạn | `services/runtime/tools/` (`registry.py`, `tool_catalog_store.py`, `builtin_tools.py`) + `agent_types/` |
-| 3 | **Validation** (Kiểm định) | verify output deterministic, fail-loud | `services/runtime/ai/eval/` (gồm `grounding.py`) + `ai/kb_answer_verify.py` |
-| 4 | **Security** (Bảo mật) | redact PII, vault secret trước khi vào LLM | `services/runtime/ai/redactor.py` + `session_vault.py` |
-| 5 | **Governance** (Quản trị) | delegation L0–L5, policy gate, HITL | `services/runtime/agents/governance_agent.py` + `policy_dsl.py` + `agents/delegation_hint.py` |
-| 6 | **AgentOps** | observability, cost, audit mọi lần gọi | OTel + bảng `ai_invocations` (`migrations_ai.py`, `ai/audit.py`) |
-| 7 | **Orchestration** (Điều phối) | wire DAG, durable execution | `services/runtime/dag_scheduler.py` + `agents/router.py` + Temporal |
+**Anti-pattern (BLOCK):**
 
-### Anti-pattern (BLOCK)
+- ❌ Per-case patch / a local `if` instead of fixing the component at the generic tier.
+- ❌ "Perfect the model" (more prompt / examples / mandatory instructions) to close one case instead of wrapping it in grounding + deterministic validation.
+- ❌ Bespoke logic outside the harness components (ad-hoc inference instead of a context layer; scattered checks instead of a validation layer).
+- ❌ Building capability without locating which component owns it → fuzzy ownership, nothing measurable.
+- ❌ Silent-wrong at any boundary.
+- ❌ Treating a passing test or metric as sufficient when the structure is wrong — green is necessary, not sufficient.
+- ❌ "Done" with no measurable outcome.
 
-- ❌ **Patch per-case / một `if` cục bộ** thay vì sửa component ở tầng generic.
-- ❌ **"Làm LLM hoàn hảo"** (thêm prompt/ví dụ/mandatory-instruction) để đóng 1 case thay vì bọc bằng **Context grounding + Validation deterministic**.
-- ❌ **Logic bespoke ngoài 7 component** (suy diễn rời trong builder thay vì lớp Context; check lẻ thay vì lớp Validation).
-- ❌ **Build capability mà không định vị component** → ownership mờ, không đo được.
-- ❌ **Silent-wrong** ở bất kỳ boundary (bind sai nguồn, mất vế join, drop data) — Harness phải **fail-loud hoặc degrade-to-resolvable**.
-- ❌ **Làm xong mà không nâng CASAN / không có Outcome** — "chạy được" là cần, KHÔNG đủ.
+**Conformance gate (YES to all, before building AND before done):**
 
-### Conformance gate (YES tất cả trước khi build VÀ trước khi done)
-
-1. Việc này thuộc **component harness nào**? Không map được → dừng, hỏi B (Builder).
-2. Reliability đến từ **harness** (grounding + verify + HITL) hay từ **"LLM đúng hơn"**? Cái sau → redesign.
-3. Fix ở **tầng component (generic)**, tái dùng **canonical path** — không per-case/bespoke?
-4. Mọi boundary **fail-loud hoặc degrade-to-resolvable** — không silent-wrong?
-5. Có **nâng/không hạ CASAN** + để lại **Outcome đo được**?
-6. Đã soi qua các section application liên quan (§3 kiến trúc, §4 LLM, §5 hạ tầng, §11 BMAD)?
+1. Which harness component does this belong to? Can't map it → stop, ask the owner.
+2. Does reliability come from the harness (grounding + verify + HITL) or from "a more correct model"? The latter → redesign.
+3. Fixed at the component (generic) tier, reusing the canonical path — not per-case/bespoke?
+4. Every boundary fails loud or degrades to resolvable — no silent-wrong?
+5. Does it raise/not-lower a quality number and leave a measurable outcome?
 
 ---
 
-## §1. Vòng đời một việc (9 bước)
+## G1. Work lifecycle (one task, start to finish)
 
-> **Hard rule: NEVER implement khi chưa có spec được duyệt.** Sau khi duyệt → chạy **autonomous** tới xong.
-> **Stay on track:** khi patch/fix về sau, đọc lại spec TRƯỚC khi sửa; mỗi thay đổi trace được về 1 requirement; cần đi ngoài scope → update spec + hỏi B trước, KHÔNG drift.
+> **Hard rule: NEVER implement before an approved spec.** After approval → run **autonomously** to done.
+> **Stay on track:** when patching later, re-read the spec BEFORE editing; every change traces to one requirement; going out of scope needs a spec update + owner sign-off first — no drift.
 
-1. **Hỏi hết ở đầu** — thu đủ thông tin + clarification TRƯỚC khi bắt tay. Sau khi duyệt sẽ không hỏi lại (xem Autonomous).
-2. **Spec trước** — tạo **1 file HTML** `docs/specs/<slug>.html` theo `docs/specs/_template.html` (Kiro-style consolidated, đúng thứ tự section: **Changelog · Context · Requirements · Design · Tasks · Verification · Open Questions · References · Reviewer Log**). Mọi quyết định kỹ thuật phải có **Context7 verify** ghi vào §Design (luật Context7 → §2). Style = Apple-clean, inline CSS, light/dark, không external dep; **bản vẽ kiến trúc/flow/sequence PHẢI là visual HTML** (inline SVG dùng CSS var, hoặc CSS box-arrow) — **CẤM mermaid / ASCII-art / text thuần** (`<pre>` chỉ cho code/schema/CLI). §Reviewer Log **append-only** (mỗi pass thêm `Pass N — YYYY-MM-DD`, KHÔNG overwrite).
-3. **Một cổng duyệt chung** — approve CẢ spec qua prompt **`approve spec <slug>`** (out-of-band). KHÔNG lưu approval state trong HTML, KHÔNG route portal, KHÔNG tách gate per-section. Duyệt xong mới code.
-4. **Handoff DAG** — orchestrator prompt ở `docs/_handoff/<slug>.md`; mỗi stage ghi `docs/_handoff/<slug>-stage-N-done.md` (files changed, API contract + shape, test count, Context7 versions). Stage N+1 đọc handoff stage N. (Luật chia DAG → §2.)
-5. **Implement trong DAG** — §Design + §Tasks hoàn thiện **song song** với code (KHÔNG viết hết trước rồi mới code). Mỗi sub-agent edit section riêng; 1 owner/spec tại 1 thời điểm (tránh write-conflict). Mỗi task đi qua **§13** (đọc trước khi viết, không bịa, không vẽ vời; gặp lỗi ⇒ quy trình 13.3, luật 2 lần).
-6. **Scope check** — cuối mỗi stage + trước khi done: đọc lại §Tasks/§Requirements, đánh dấu từng deliverable **✅** (code + test + wired, user dùng được) hoặc **❌** (stub/placeholder). Còn ❌ → làm tiếp, KHÔNG tuyên bố done. Đặc biệt kiểm UI wiring + E2E flow thật.
-7. **E2E thật** — qua **kind cluster** (deploy-fast TRƯỚC), gọi qua **ingress**; **Playwright** cho UI flow; **golden-gate qua ingress** cho AI. KHÔNG E2E bằng `uvicorn`/`pytest` đơn lẻ (bypass ingress/SSE/Temporal/MinIO/auth → false-pass). (Cơ chế E2E-on-kind → §5.8; eval golden → §7.1.)
-8. **Senior review loop** — spawn reviewer (role senior architect, **model cao nhất đang có**), tự patch, rerun test, lặp đến khi 0 finding `[P0]`–`[P3]` (chi tiết → §8).
-9. **Scan bảo mật → commit** — scan secret/PII toàn diff TRƯỚC commit (chi tiết → §9). **Push CHỈ khi được yêu cầu.**
+1. **Ask everything up front** — gather all info + clarifications BEFORE starting. After approval you won't ask again (see Autonomous).
+2. **Spec first** — one HTML file `<spec-dir>/<slug>.html` from `<spec-dir>/_template.html`, consolidated, with fixed sections in order: **Changelog · Context · Requirements · Design · Tasks · Verification · Open Questions · References · Reviewer Log**. Every technical decision carries a technology-freshness check (G3) recorded in §Design. Clean, self-contained, light/dark, no external deps. **Architecture/flow/sequence drawings MUST be visual HTML** (inline SVG with CSS vars, or CSS box-arrows) — **no mermaid / no ASCII-art / no plain text** (`<pre>` only for code/schema/CLI). §Reviewer Log is **append-only** (each pass adds `Pass N — YYYY-MM-DD`, never overwrite).
+3. **One approval gate** — approve the whole spec via the out-of-band prompt **`approve spec <slug>`**. Do NOT store approval state in the HTML, do NOT build an approval portal, do NOT split the gate per-section. Approved → then code.
+4. **Handoff DAG** — orchestrator prompt at `<handoff-dir>/<slug>.md`; each stage writes `<handoff-dir>/<slug>-stage-N-done.md` (files changed, API contract + shape, test count, verified dependency versions). Stage N+1 reads stage N's handoff.
+5. **Implement in the DAG** — §Design + §Tasks are finished **in parallel with** the code (not all written up front, then code). Each sub-agent edits its own section; one owner per spec at a time (avoid write-conflicts). Every task passes through G4.
+6. **Scope check** — at the end of each stage and before done: re-read §Tasks/§Requirements, mark each deliverable **✅** (code + test + wired, usable by a user) or **❌** (stub/placeholder). Any ❌ → keep going, don't claim done. Check UI wiring + the real E2E flow especially.
+7. **Real E2E** — on a **prod-like environment** (deploy first), through the real entry point (ingress/gateway), with UI driven by a browser automation tool and AI paths through the real golden entry point. Do NOT call it E2E when it bypasses the real entry point, event bus, queue/workflow engine, object store, or auth (false-pass).
+8. **Senior review loop** — spawn a reviewer (senior-architect role, **strongest model available**), self-patch, rerun tests, loop until 0 findings `[P0]`–`[P3]` (G8).
+9. **Security scan → commit** — scan the full diff for secrets/PII BEFORE commit (G9). **Push only when asked.**
+10. **Keep code ↔ issues ↔ docs in sync — MANDATORY, no gap.** Whenever state changes (a task done/partial, a bug opened/closed, a decision made, a release cut), update the **forge issue/board** (the live tracker — see G10), the spec §Tasks, and the relevant README **in the SAME commit / MR** as the code change; the markdown ledger file holds only resolved history + offline scratch. Issues/docs are a control board (status + evidence + links), not a copy of the detail. **CODE is the source of truth for status, not the tracker** — before claiming "X is done / not done", VERIFY against the real code (read the file / run the test); never trust a ⬜/✅ cell or an issue's status label, which can be stale. A doc that disagrees with the code is a **doc bug** — fix it in the commit that touches that area; discovering drift and fixing it is housekeeping, not scope creep.
 
-**Autonomous.** Duyệt spec = ủy quyền chạy liên tục: implement → test → fix → scope → E2E → review → patch → scan → commit, **KHÔNG dừng hỏi giữa chừng**. Ambiguity nhỏ → chọn option an toàn nhất, ghi vào §Design mục "Autonomous Decisions". Chỉ **DỪNG** ở 2 trường hợp: (a) scan bảo mật **[BLOCK]** (secret/PII — người phải rotate/remove); (b) **đổi scope lớn** ngoài plan (cần B re-approve).
+**Verification is part of done.** After any code change, run the build/compile + the relevant tests before presenting a result; fix what breaks before claiming done. New feature or bug fix → add and run a test (set up the standard framework if none exists). Safety-sensitive change → state explicitly what was verified and what couldn't be. Clean up any temporary files created while verifying.
 
-### Anti-pattern (BLOCK)
+**Autonomous.** Approving the spec = authority to run continuously: implement → test → fix → scope → E2E → review → patch → scan → commit, **without stopping to ask mid-way**. Small ambiguity → pick the safest option, record it in §Design "Autonomous Decisions". Only **STOP** for: (a) a security scan **[BLOCK]** (secret/PII — a human must rotate/remove); (b) a **major scope change** outside the plan (needs re-approval).
 
-- ❌ Implement khi chưa `approve spec <slug>`.
-- ❌ Lưu approval state trong HTML / tạo route portal duyệt / tách gate per-section.
-- ❌ Viết hết §Design/§Tasks trước rồi mới code (phải song song trong DAG).
-- ❌ Tuyên bố done khi còn ❌ scope, hoặc chỉ unit test pass mà chưa E2E thật qua kind.
-- ❌ E2E bằng `uvicorn`/`pytest` đơn lẻ (false-pass).
-- ❌ Hỏi confirm giữa chừng sau khi đã duyệt (trừ 2 exception autonomous).
-- ❌ Commit khi chưa scan; push khi không được yêu cầu.
+**Anti-pattern (BLOCK):** implement before `approve spec <slug>`; store approval in HTML / build an approval portal; write all of §Design/§Tasks before coding; claim done with ❌ scope or unit-tests-only (no real E2E); E2E that bypasses the real entry point; ask for confirmation mid-run (except the two autonomous exceptions); commit before scan; push unasked; **commit a behavior change without syncing tracker/spec §Tasks/README/ledger in the same commit (code↔docs gap); assert a task's done/not-done status from a ⬜/✅ cell without verifying against the real code.**
 
-### Conformance gate (trước khi done)
-
-1. Có `docs/specs/<slug>.html` theo template + đã `approve spec <slug>`?
-2. Mọi quyết định kỹ thuật có Context7 verify ghi §Design?
-3. Handoff `<slug>.md` + `<slug>-stage-N-done.md` đầy đủ?
-4. Scope 100% ✅ (code + test + wired, user dùng được)?
-5. E2E thật qua kind/ingress (+ Playwright/golden nếu có UI/flow)?
-6. Senior review 0 `[P0]`–`[P1]`; scan CLEAN (không `[BLOCK]`)?
+**Conformance gate (before done):** spec exists from template + approved; every technical decision freshness-checked in §Design; handoff files complete; scope 100% ✅; real E2E through the prod-like entry point; senior review 0 `[P0]`–`[P1]`; scan CLEAN; **tracker + spec §Tasks + README + ledger synced with the code in the same commit (no status gap).**
 
 ---
 
-## §2. Chia DAG (sub-agent) + Context7 bắt buộc
+## G2. DAG execution (sub-agents)
 
-> **Hard rule: việc ≥2 deliverable PHẢI làm theo DAG** (không làm tay tuần tự).
+> **Hard rule: any task with ≥2 deliverables MUST run as a DAG** (not by hand, serially).
 
-- **Song song tối đa** — **KHÔNG giới hạn số sub-agent** chạy song song. DAG (đồ thị phụ thuộc) quyết định cái nào song song, cái nào nối tiếp. Điều kiện song song DUY NHẤT: **không sửa chung file**.
-- **Phụ thuộc ⇒ stage sau** — nếu D(b) cần output D(a) → D(a) ở stage trước, D(b) ở stage sau; stage sau đọc handoff stage trước.
-- **Lát cohesive** — mỗi sub-agent nhận **1 lát việc liền mạch**, cỡ phù hợp context lớn hiện nay. **KHÔNG trần cứng** ≤5 deliverable/agent hay ≤2 agent/stage (bỏ cap cũ).
-- **Phát hiện conflict TRƯỚC khi chạy** — liệt kê danh sách file mỗi agent sẽ **tạo/sửa**; trùng file ⇒ KHÔNG để song song, tách stage hoặc gộp owner.
-- **Cổng mỗi stage** — mỗi stage có **exit gate verify bằng LỆNH** (test/grep/build/curl, không cần phán đoán người) + **1 handoff file**.
-- **Orchestrator mỏng** — orchestrator chỉ: kiểm cổng, sửa nhỏ, tổng hợp, ghi handoff, phát stage kế. KHÔNG tự ôm implement cả stage.
-- **Việc lâu → chạy nền**; orchestrator poll, không block.
+- **Maximize parallelism** — **NO cap** on the number of sub-agents running in parallel. The dependency graph decides what is parallel vs sequential. The only condition for parallel: **no shared files edited**.
+- **Dependencies ⇒ a later stage** — if D(b) needs D(a)'s output, put D(a) in an earlier stage and D(b) later; the later stage reads the earlier handoff.
+- **Cohesive slices** — each sub-agent gets one coherent slice, sized for today's large context windows. **No hard cap** on deliverables/agent or agents/stage.
+- **Detect conflicts BEFORE running** — list the files each agent will create/edit; any overlap ⇒ don't parallelize, split into stages or merge owners.
+- **Per-stage gate** — each stage has an **exit gate verified by COMMAND** (test/grep/build/curl — no human judgement needed) + **one handoff file**.
+- **Thin orchestrator** — the orchestrator only: checks gates, makes small fixes, aggregates, writes handoffs, launches the next stage. It does NOT implement a whole stage itself. It verifies each sub-agent's claimed result **by command** (test/grep/build), never by trusting the agent's narrative (G12).
+- **Long jobs → background**; the orchestrator polls, doesn't block.
+- **Error recovery** — an agent that returns short gets its missing slice rerun narrowly; infra down ⇒ restart it, don't mock; a freshness/doc tool unavailable ⇒ record `unverified` and proceed with the best known version.
 
-**Template prompt sub-agent (ngắn):** `TASK` (1–2 câu) · `WORKING DIR` · `CONTEXT` (≤5 dòng) · `FILES TO READ` (agent tự đọc) · `CONTEXT7` (verify deps trước khi code) · `DELIVERABLES + FILES TO WRITE` (liệt kê rõ để check conflict) · `KHUÔN + CANONICAL PATH + HỢP ĐỒNG BIÊN` (§13.1) · `EXIT GATE` (lệnh verify) · `HANDOFF` (`docs/_handoff/<slug>-stage-N-done.md`).
+**Sub-agent prompt one-liner:** `TASK` (1–2 lines) · `WORKING DIR` · `CONTEXT` (≤5 lines) · `FILES TO READ` · `FRESHNESS` (verify deps before coding, G3) · `DELIVERABLES + FILES TO WRITE` (listed, for conflict check) · `TEMPLATE + CANONICAL PATH + BOUNDARY CONTRACTS` (G4) · `EXIT GATE` (verify command) · `HANDOFF` (`<handoff-dir>/<slug>-stage-N-done.md`).
 
-**Khuôn file orchestrator `docs/_handoff/<slug>.md`** (viết sau khi B duyệt spec, trước khi chạy stage đầu):
+**Orchestrator file template** `<handoff-dir>/<slug>.md` (written after approval, before stage 1):
 
 ```markdown
 # <slug> — Execution Prompt
-> Plan: docs/specs/<slug>.html (B duyệt <ngày>) · Stages: N · Deliverables: M
+> Plan: <spec-dir>/<slug>.html (approved <date>) · Stages: N · Deliverables: M
 
-## TASK            1–2 câu
-## WORKING DIR     <repo-root>, nhánh <feature> (tách từ `ci`)
-## CONTEXT         ≤5 dòng: trạng thái hiện tại, model/endpoint, lệnh test (PG), những gì đã có
-## QUYẾT ĐỊNH B    các OQ đã chốt (bắt buộc phản ánh)
-## CONSTRAINTS     trỏ §0/§3/§4/§5/§6/§13 liên quan + cấm riêng của việc này; không commit trong stage
+## TASK            1–2 lines
+## WORKING DIR     <repo-root>, branch <feature> (cut from <integration-branch>)
+## CONTEXT         ≤5 lines: current state, model/endpoint, test command, what already exists
+## OWNER DECISIONS resolved Open Questions (must be reflected)
+## CONSTRAINTS     point to the relevant G0/P1/P2/P3/P5 sections + task-specific bans; no commit inside a stage
 
 ## STAGES (DAG)
-### Stage k: <tên>   — Reads: <slug>-stage-(k-1)-done.md
-| Agent | Deliverables (T-x) | FILES TO WRITE (không trùng giữa agent cùng stage) | Khuôn / canonical path |
-- Exit gate: lệnh cụ thể (pytest/vitest/grep/curl/runner) + scope ✅ từng T-x
-- Handoff: docs/_handoff/<slug>-stage-k-done.md (file đổi · hợp đồng/shape · số test · Context7 versions · số đo)
+### Stage k: <name>   — Reads: <slug>-stage-(k-1)-done.md
+| Agent | Deliverables (T-x) | FILES TO WRITE (no overlap within a stage) | Template / canonical path |
+- Exit gate: concrete command (test/build/grep/curl/runner) + scope ✅ per T-x
+- Handoff: <handoff-dir>/<slug>-stage-k-done.md (files changed · contract/shape · test count · verified versions · metrics)
 
-### Stage cuối: E2E kind + golden (nếu có AI) → Senior review (§8.8) → scan (§9) → commit
+### Final stage: real E2E + eval (if AI) → senior review (G8) → security scan (G9) → commit
 
-## ORCHESTRATOR    đọc lại spec mỗi stage · chạy stage bằng sub-agent · tự verify exit gate bằng lệnh ·
-                   FAIL ⇒ quy trình §13.3 trong stage đó, không skip · ghi handoff · stage kế
-## ERROR RECOVERY  agent trả thiếu ⇒ chạy lại phần thiếu scope hẹp · hạ tầng chết ⇒ khởi động lại, không mock ·
-                   việc lâu ⇒ chạy nền · Context7 không có ⇒ ghi `unverified`
-## FINAL EXIT      R/T 100% ✅ · E2E/golden đạt ngưỡng spec · review 0 P0–P1 · scan CLEAN · commit
+## ORCHESTRATOR    re-read spec each stage · run stages via sub-agents · verify exit gates by command ·
+                   FAIL ⇒ G4 bug procedure in that stage, no skip · write handoff · launch next
+## ERROR RECOVERY  agent returns short ⇒ rerun the missing slice narrowly · infra down ⇒ restart, no mock ·
+                   long job ⇒ background · freshness tool unavailable ⇒ record `unverified`
+## FINAL EXIT      R/T 100% ✅ · E2E/eval meets spec thresholds · review 0 P0–P1 · scan CLEAN · commit
 ```
 
-### Anti-pattern (BLOCK)
+**Anti-pattern (BLOCK):** ≥2 deliverables done serially by hand; two parallel agents editing one file; imposing a hard cap to reduce parallelism; orchestrator implementing a whole stage; a stage with no command-verified exit gate or no handoff.
 
-- ❌ Việc ≥2 deliverable mà làm tay tuần tự, không DAG.
-- ❌ 2 agent song song cùng sửa 1 file (write-conflict).
-- ❌ Áp **trần cứng** số agent/deliverable để giảm song song — ngược lại: song song tối đa khi an toàn.
-- ❌ Orchestrator tự implement cả stage thay vì giao sub-agent.
-- ❌ Stage không có exit gate verify bằng lệnh / không handoff.
-
-### Conformance gate
-
-1. Việc ≥2 deliverable → đã dựng DAG (node + cạnh phụ thuộc)?
-2. Đã liệt kê file mỗi agent sửa, xác nhận **không trùng** cho các nhánh song song?
-3. Phụ thuộc đã tách stage đúng (stage sau đọc handoff trước)?
-4. Mỗi stage có exit gate (lệnh) + handoff `<slug>-stage-N-done.md`?
-5. Orchestrator chỉ kiểm cổng / sửa nhỏ / tổng hợp?
-
-### Context7 bắt buộc (xuyên suốt §1–§2; reviewer kiểm lại ở §8.4)
-
-- Trước khi **ĐỀ XUẤT** kiến trúc/tool/library trong spec **VÀ** trước khi **CODE**: dùng Context7 (`resolve-library-id` + `query-docs`) verify (a) **version mới nhất**, (b) **best practice / API hiện hành** (không deprecated), (c) có **công nghệ mới hơn/tốt hơn** cho cùng use case không.
-- **Ghi kết quả** (version + pattern đã verify) vào spec **§Design**.
-- Context7 **không khả dụng** → proceed với version tốt nhất đang biết, ghi rõ **`unverified`** trong §Design.
-- **BLOCK:** đề xuất/code dựa trên kiến thức cũ mà không verify; dùng deprecated pattern trong code mới.
+**Conformance gate:** (1) ≥2 deliverables → a DAG exists (nodes + dependency edges)? (2) files each agent writes listed and confirmed non-overlapping for parallel branches? (3) dependencies split into stages (later stage reads earlier handoff)? (4) each stage has a command exit gate + a `<slug>-stage-N-done.md` handoff? (5) orchestrator only gates/fixes-small/aggregates?
 
 ---
 
-## §3. Kiến trúc nền tảng (no per-case · persona=archetype · wizard · frontend)
+## G3. Technology freshness (mandatory)
 
-> **↑ Application của §0 Harness.** Mọi việc fix ở **generic tier của component harness**, không vá per-case.
-> Chạy conformance gate (§3.3 + §3.6 + §3.7) **trước khi build** một capability VÀ **trước khi tuyên bố done**.
-> Vi phạm = **BLOCK**: fix ở shared/generic/workflow tier, không ship bản vá cục bộ.
-
-### 3.1 Invariant — đây là PLATFORM tổng quát, KHÔNG phải tool cho 1 use case
-
-1. User mang **use case của chính họ** (quy trình họ làm hằng ngày).
-2. Hệ thống **tự dựng team**: chọn **archetype** (registry **14 loại** trong `agent_types`, map về **4 family**), khởi tạo **persona** (mỗi agent = 1 persona kế thừa 1 archetype, làm **đúng 1 việc**), và **wire** thành workflow DAG.
-3. User **review + sửa từng agent** qua **form Đặc tả** (per-agent edit form) cho khớp ý định — đề xuất tự động là ĐIỂM KHỞI ĐẦU, không phải đáp án cuối.
-4. **Dry-run** verify (golden-gate / R-10 bắt output sai, fail-loud) → **activate** + run.
-
-> Use case cụ thể (đối-soát, bank recon, cash/e-wallet…) là **TEST CASE** validate hệ tổng quát. Hệ thống **KHÔNG BAO GIỜ** build cho một use case. Use case không chạy được qua flow tổng quát = **GENERIC GAP** → fix ở generic tier với use case làm test, KHÔNG thêm shortcut.
-
-### 3.2 Anti-pattern CẤM (BLOCK) — no per-case hardcode
-
-- ❌ **Per-case composer/builder** hardcode chain 1 use case (`build_<usecase>_spec`, `<usecase>_chain.py`).
-- ❌ **Per-case extractor/recognizer** ("if intent == <usecase> then build the <usecase> chain").
-- ❌ **Bridge/override** đi vòng pipeline tổng quát để ép một output cụ thể.
-- ❌ **Mega-agent** làm nhiều việc (vi phạm persona = 1 archetype = 1 job).
-- ❌ **Per-case FE preset** hardcode op-chain shape của 1 use case.
-- ❌ **Tối ưu cho một metric đo được** (golden/test xanh, "make it run") bằng hardcode đáp án thay vì để hệ tổng quát sinh ra. Xanh là **cần, KHÔNG đủ** — cấu trúc phải conform.
-- ❌ Đặt tên file/function **production** theo use case (`reconciliation_*`, `tax_*`) cho composition logic. Tên use-case chỉ cho **test/fixture**.
-
-### 3.3 Conformance gate — no per-case (YES tất cả; bất kỳ NO → STOP, fix ở generic tier)
-
-1. Capability đi qua **pipeline tổng quát** (analyze → composer hợp nhất → per-agent ops → wire DAG → form Đặc tả → dry-run → activate), KHÔNG qua file per-case?
-2. Output là **team of persona** (mỗi cái 1 archetype, 1 job) khớp shape `builtin_usecase*_team` — không mega-agent, không hardcoded chain?
-3. File/function tôi thêm có tên theo use case → nó là **TEST/fixture**, không phải production composition?
-4. User đạt correctness bằng **sửa team đề xuất** (per-agent edit form + golden-gate), KHÔNG bằng code hardcode đáp án?
-5. Đã **so cấu trúc** output với canonical references (§3.9) trước khi tuyên bố done?
-
-> **ONE op→agent path (hợp nhất):** mọi op → agent đi qua wrapper DUY NHẤT `_agent_factory.py::op_to_agent` cho **CẢ HAI** lane. Classic lane: `team_compose.compose_team_from_analysis` (build + consume `work_chain.CanonicalOpChain`); `team_composer.propose_team` chỉ là **thin shim** gọi `compose_team_from_analysis`. Intake lane: `intake_builder.build_from_mapped` → cùng `op_to_agent`. **KHÔNG mở rộng** đường thứ hai `spec_generator.generate_agent_specs` (LLM free-decompose, chỉ còn sót ở cached-spec heal `routes_teams_propose.py`); chạm phải → route lại qua `op_to_agent`.
-
-### 3.4 Wizard teams/new — INV-1: 5 bước là MỘT workflow, `DraftState` là SoT
-
-- Wizard là MỘT workflow, KHÔNG phải 5 màn độc lập: `recruit` → `propose` → `orchestrate` → `trial` → `activate` (= `PHASES` trong `draftReducer.ts`). Output step N = input step N+1.
-- **KHÔNG fork theo entry-mode**: chrome step-tab là MỘT `<nav>` bấm-được chung; field `DraftState.entryMode` đã **drop hẳn** (pre-golive, no back-compat). Chat là trợ lý thường trực ở mọi bước, không phải một "mode". *(Op-provenance `entry_mode` 'intake'/'analysis' trong `work_chain`/`OpProvenance` là thứ KHÁC — GIỮ.)*
-- **`DraftState` (`draftReducer.ts`) là SINGLE SOURCE OF TRUTH** cho mọi thứ durable (`analysis → agents + graph → graph edits → trialResults → activationResult`), là WRITER DUY NHẤT (một pure reducer, mọi merge rule sống trong đó — `mergeAgents`, action `TEAM_BUILT`). Persist server-side; re-hydrate qua action `HYDRATE` khi resume.
-- Chain liền mạch + kế thừa từng step. Sửa step sớm → invalidate downstream (`proposeStale`; trial high-water reset khi `PROPOSE`). Tôn trọng nó.
-
-### 3.5 Wizard — INV-2: MỘT shared op-chain edit surface, dùng ở mọi step
-
-- Op-chain ("Các bước xử lý") sửa qua **MỘT shared, data-agnostic presentational component** `OpChainEditorCore.tsx` + thin per-step **Container** adapter:
-  - *Container Phân tích/intake:* `IntakeOpChainContainer.tsx`.
-  - *Container Đặc tả/per-agent:* `AgentOpChainContainer.tsx` (thay `AgentOpChainView.tsx` **đã xóa**).
-- Shape mapping (op ↔ picker verb, round-trip-safe) sống ở **MỘT shared adapter** `components/builder/agentOpAdapter.ts`.
-- Hai data shape theo step — cùng MỘT core sửa: TRƯỚC khi team build (intake) = `intake.transforms[]` team-wide; SAU khi build (Đề xuất →) = per-agent `agent_spec.operations[]` (chỉ ops của ĐÚNG agent đó — không splice cả team chain).
-- Form sửa là **surface sửa lỗi của user**: giữ friendly-first. Field kỹ thuật (inputs/outputs/schema/acceptance/raw) thuộc **advanced** disclosure, không bao giờ là surface chính.
-- **Editability GATE = deepEqual round-trip, KHÔNG field-whitelist.** `agentOpAdapter.ts::canEditAsPicker` là **final authority**: picker chỉ hiện khi `raise → no-op edit → lower` tái tạo op **byte-for-byte** (deep-equal, order-sensitive, toàn-`params`). Bất kỳ khác biệt (kể cả BE-default injection như `join_how=inner`) ⇒ read-only (advanced raw editor), KHÔNG silent edit. *(Vì sao: whitelist từng gây silent data corruption — no-op save drop/reorder sibling key.)*
-
-### 3.6 Wizard anti-pattern CẤM (BLOCK) + conformance gate
-
-**BLOCK:**
-- ❌ Editor op-chain **per-step/per-screen** (component thứ 2/3 sửa op với capability khác core).
-- ❌ "Editor" **chỉ-mô-tả/read-only** nơi user thực sự cần đổi param (key/column/tolerance) → phải dùng core.
-- ❌ **State field song song** nhân bản thứ `DraftState` đã sở hữu — thêm vào reducer hoặc derive, KHÔNG sidecar `useState`.
-- ❌ **Tách một step** khỏi workflow (sửa trong step mà không flow kết quả về qua reducer/server persist).
-- ❌ **Form sửa kỹ-thuật-trước** cho step end-user (raw inputs/outputs/schema làm surface chính).
-- ❌ **Reverse-map op → picker bằng field-whitelist** (phải deepEqual round-trip toàn-`params`).
-- ❌ **Endpoint op-chain mới** khi `/intake/*`, update agent-spec, `/trial` đã đủ.
-
-**Conformance gate (YES tất cả; NO → STOP, fix ở shared/workflow tier):**
-1. UI sửa op-chain đi qua **shared `OpChainEditorCore` + một Container** (reuse `agentOpAdapter`), KHÔNG editor per-step mới?
-2. **`DraftState` là store durable DUY NHẤT** đọc/ghi cho data workflow — không `useState` song song, thay đổi flow về để step sau kế thừa?
-3. Đụng một step → đã verify **chain từng-step vẫn giữ** (output→input; stale/reset honored; resume/`HYDRATE` còn chạy)?
-4. Surface sửa end-user **friendly-first**, field kỹ thuật ở advanced — nhất quán giữa Phân tích / Đề xuất / Đặc tả?
-5. **Reuse** endpoint + shared adapter hiện có thay vì mint one-off?
-
-### 3.7 Frontend — token / router / typed-api (áp cho `services/ui`)
-
-**Invariant:** mọi style qua **semantic token**; mọi nav intra-app qua **router**; mọi data qua **typed `lib/api.js` + TanStack Query**; mọi control có **a11y label + focus management**.
-
-**Anti-pattern CẤM (BLOCK trước commit):**
-
-| Anti-pattern | Severity | Fix |
-|---|---|---|
-| Raw Tailwind palette (`bg-green-500`, `text-blue-700`, `border-gray-200`, `ring/from/to/via-{color}-{n}`) | **P0** | Semantic token (`bg-status-ok-bg`, `text-ink`, `border-line-soft`) |
-| `window.location.href` cho nav intra-app | **P0** | `useNavigate()` (react-router-dom); SSO external redirect OK kèm comment + flag |
-| Raw `fetch()` trong page/component | **P1** | Thêm method vào `lib/api.js`, gọi qua TanStack Query |
-| `(api as any).method()` | **P1** | Thêm typed signature vào `lib/api.js` trước |
-| Thiếu `htmlFor` / `aria-label` | **P1** | Pair `<label htmlFor>` ↔ `<input id>`; icon-only button cần `aria-label` |
-| Modal/drawer không focus trap | **P1** | Tab/Shift+Tab phải cycle trong overlay |
-
-**Conformance gate (trước commit):** diff-scoped `eslint --quiet` (pre-commit gate) **pass**; palette **net-zero**; i18n `en` == `vi` **balanced**. Deviation cần **ADR** — không raw-palette/raw-fetch "tạm thời".
-
-**FE surface — `services/ui` vs `services/ui-v2`:** rule FE trên hiện **chỉ áp cho `services/ui`** (React 19 + Vite, đang chứa wizard teams/new) qua `fileMatchPattern: services/ui/**` của steering frontend cũ; canonical đầy đủ: `docs/conventions/frontend-architecture.md`. Có thêm cây FE mới **`services/ui-v2`** (Vite/React/TS độc lập; portal v2 đang phát triển) — **CHƯA** trong scope rule token/router và **CHƯA** chứa wizard. Khi `ui-v2` thành FE chính → mở rộng scope + port rule sang `ui-v2`.
-
-### 3.8 Khi nghi ngờ — hỏi, đừng đoán
-
-Chỗ đặt generic/shared chưa rõ → **HỎI human** (rẻ hơn một lần redo sai kiến trúc). Nêu kiến trúc tin là đúng (pipeline tổng quát; Presentational core + Container; `DraftState` SoT) và confirm trước khi build. Một *feature* goal được approve **KHÔNG override** *architecture* invariant — feature xanh dựng trên hardcode / editor per-step fork là **defect**, không phải done.
-
-### 3.9 Canonical references (phải KHỚP code — verify trước khi sửa)
-
-| Vai trò | Path · Symbol | Ghi chú |
-|---|---|---|
-| Archetype registry (14) → family (4) | `services/runtime/agent_types/__init__.py` (registry) + `services/runtime/agents/__init__.py` (family map) | `agent_types` registry = **14** archetype incl. `db_insert` (assert `test_agent_types_registry` / `test_org_chart` == 14); `AgentFamily`=4 (human/ai/system/governance) suy ra qua `_ARCHETYPE_TO_FAMILY` (13 có map; `db_insert` chưa gắn family); legacy `AgentKind`(8) đã REMOVED |
-| Team shape mẫu (persona=archetype=1 job) | `services/runtime/ai/builtin_usecase{1..7}_team.py` | Cấu trúc auto-build phải sinh ra; wire bằng edge `source:"agent"` |
-| Composer hợp nhất — ONE op→agent | `services/runtime/ai/_agent_factory.py::op_to_agent` | Wrapper DUY NHẤT cho cả 2 lane |
-| Classic lane | `services/runtime/ai/team_compose.py::compose_team_from_analysis`; `team_composer.py::propose_team` (thin shim); `work_chain.py` (`CanonicalOpChain`) | — |
-| Intake lane | `services/runtime/ai/intake_builder.py::build_from_mapped` | → cùng `op_to_agent` |
-| Param synthesis / DAG wiring | `services/runtime/ai/_synth_params.py::synthesize_op_params`; `spec_workflow.py::build_workflow_definition` | `synthesize_op_params` tách sang `_synth_params.py` (coherence P2b); `operation_synthesizer.py` VẪN còn (hosts `synthesize_operations` + pending-recording helpers) |
-| Đường LLM free-decompose (KHÔNG mở rộng) | `services/runtime/ai/spec_generator.py::generate_agent_specs`; `services/api/routes_teams_propose.py` | Chỉ còn sót ở cached-spec heal → route lại qua `op_to_agent` |
-| Workflow SoT (wizard) | `services/ui/src/pages-next/teamCreation/draftReducer.ts` | `PHASES`, `DraftState` (SoT), `mergeAgents`, `TEAM_BUILT`/`HYDRATE`, `proposeStale`; `entryMode` đã drop |
-| Shared edit core (presentational) | `services/ui/src/pages-next/teamCreation/OpChainEditorCore.tsx` | Dùng qua Container |
-| Container intake | `services/ui/src/pages-next/teamCreation/IntakeOpChainContainer.tsx` | — |
-| Container per-agent (Đặc tả) | `services/ui/src/components/builder/AgentOpChainContainer.tsx` | Thay `AgentOpChainView.tsx` (đã xóa) |
-| Shared shape-adapter + GATE | `services/ui/src/components/builder/agentOpAdapter.ts` | `canEditAsPicker` (deepEqual round-trip = final authority), `raiseOp`/`lowerVerbBack`; shape mappers tách sang `agentOpAdapterShapes.ts` (chỉ vì guardrail 500-LOC, KHÔNG phải surface thứ 2) |
-| Pickers | `services/ui/src/pages-next/teamCreation/OpChainPickers*.tsx` | — |
-| Host + Đặc tả wiring | `services/ui/src/pages-next/TeamCreation.tsx`; `components/builder/AgentSpecForm.tsx` + `AgentProfilePanel.tsx` | — |
-| Verify tổng quát (silent-wrong guard) | `services/runtime/ai/_intake_from_example_verify.py`, `_intake_full_validate.py` (golden-gate / R-10) | GIỮ generic, không per-case |
-| FE canonical full rules | `docs/conventions/frontend-architecture.md` | token table, theming, routing, data-fetch, a11y, ADR deviation |
+- Before **proposing** an architecture/tool/library in a spec **AND** before **coding**: verify (a) the latest stable version, (b) current best practice / non-deprecated API, (c) whether a newer/better technology exists for the same use case. Use a documentation-lookup tool (e.g. a Context7-style resolver) **and** confirm the version actually resolves (`pip index versions` / `npm view … versions`) — don't trust a version written in the spec.
+- **Record** the verified version + pattern in the spec §Design.
+- Tool unavailable → proceed with the best known version, explicitly mark **`unverified`** in §Design.
+- The reviewer re-checks this (G8).
+- **Upgrade policy** — a deprecated API in new code is fixed to the current API immediately; an outdated-but-working version is upgraded when non-breaking, or reported (with the breaking delta) when not. Pin the verified version in the lockfile.
+- **BLOCK:** proposing/coding from stale memory without verifying; using a deprecated pattern in new code. (This is a long-lived codebase — no deprecated patterns in new code.)
 
 ---
 
-## §4. LLM & an toàn
+## G4. Change discipline — respect architecture, no drift, no gold-plating, no patch-on-patch
 
-> Áp dụng north-star Harness: độ tin cậy đến từ **harness** (grounding Context + Validation deterministic + Governance/HITL) bọc quanh model, KHÔNG từ "làm LLM đúng hơn". Tính năng LLM map vào component **Security / Validation / Governance**.
+> Applies to every layer: **Frontend**, **Core** (runtime/domain/data), **Integration** (API/connectors/gateways/eventing). The three most common failures are **patch-on-patch**, **drift** (off-spec/off-architecture), and **hallucination** (symbol/field/API that doesn't exist). Mandatory at two moments: **before coding** and **when a bug appears**.
 
-### 4.1 Model & routing — tự host, chọn bằng config (ADR-0057)
+### G4.1 Before the first line of code (each task / each sub-agent)
 
-- **Platform feature KHÔNG dùng LLM ngoài công ty.** Mọi tier chạy model open-weight **tự host** qua provider `openai_compat` (ollama local / vLLM in-cluster trên GPU công ty). Lý do: câu hỏi + văn bản HR nhạy cảm không rời hạ tầng; không phụ thuộc credit/outage nhà cung cấp ngoài.
-- **Routing thuần config, không sửa code.** 6 tier: `light`, `standard`, `vision`, `guard`, `decision`, `heavy`. Mỗi tier resolve qua `LLM_{PROVIDER,BASE_URL,MODEL,API_KEY,IMAGE_MODE}_<TIER>` → `get_llm_tier_config(tier)` (`services/api/config_llm.py`). Đổi model = đổi env, không đổi cơ chế đảm bảo.
-- Model tự host (đặt qua overlay/`env.ci` theo ADR-0057): text tier `light/standard/vision` = **Gemma 4 26B-A4B**; tier `guard` = **Gemma 4 E4B** (`gemma4:e4b`, vLLM `google/gemma-4-E4B-it`). *(Default CODE của openai_compat text là `qwen3:30b-a3b-instruct-2507-q4_K_M`, vision `qwen2.5vl:7b` — overlay CHỌN Gemma, code chỉ là fallback an toàn.)*
-- **Anthropic (Claude) chỉ dùng khi config tường minh** `LLM_PROVIDER_<TIER>=anthropic` — giữ cho tier `heavy` + làm fallback **có chủ đích**. Default CODE của text tier là `anthropic` (prod-safe: chạy được trên mọi deploy có `ANTHROPIC_API_KEY`, không cần ollama trong cluster).
+Write briefly into the handoff or §Design:
 
-**Anti-pattern (BLOCK):**
-- ❌ **Auto-failover ra nhà cung cấp ngoài** khi GPU/endpoint tự host lỗi — âm thầm gửi dữ liệu nhạy cảm ra ngoài. Fallback phải là quyết định config.
-- ❌ **Chart `agentops-{api,worker}/values.yaml` ship default LLM** (vd trỏ `http://localhost:11434/v1`). Chart KHÔNG mang default LLM; overlay (`values-local.yaml`) / `env.ci` chọn. Thiếu config → rơi về default CODE (Anthropic), KHÔNG gãy âm thầm.
+1. **Location** — which harness component (G0), which module, and the **exact files** to create/edit. Files outside this list may not be touched (G2 uses this list for conflict checks).
+2. **Read before writing** — at minimum: (a) the module to edit; (b) every caller (grep the name/route/type); (c) **one existing similar example** in the repo as a template. New code follows that template: naming, file splitting, libraries, error handling, tests.
+3. **Canonical path** — check whether a canonical way already exists and reuse it; **do not open a second path**. (e.g. all model calls go through the one gateway/service; all outbound HTTP through the one HTTP gateway; secrets through the one vault; file reads through the one reader; navigation/data-fetch on the frontend through the one typed client/router.)
+4. **Boundary contracts** — list every contract touched (API ↔ UI, event frame ↔ FE, DB ↔ query, tool ↔ client, config/YAML ↔ executor). Read **both sides** before changing either; change the shape on both sides and test both in the same task.
+5. **No hallucination** — every symbol, function, field, endpoint, CLI flag, env name, table/column the new code uses must be **grep/read-confirmed to exist**. External libraries → verify version + API (G3). Things that don't exist yet → write "new" in §Design, don't assume present.
+6. **Minimal scope (no gold-plating)** — do only what §Requirements/§Tasks ask. No extra config flags, "just-in-case" params, new abstractions, new endpoints, new pages/tabs, or new libraries the spec didn't call for. If needed, write an Open Question for the owner; don't build it yet.
+7. **Convention deviations need an ADR** — deviating from a canonical convention doc requires an ADR before coding. "Temporary" is not a reason.
 
-### 4.2 `LLM_EXTRA_BODY_<TIER>` + khoá reserved
+**Per layer:**
 
-- `LLM_EXTRA_BODY_<TIER>` = JSON object truyền **nguyên văn** vào request openai_compat (stream + blocking). Tắt thinking cho KB: `{"reasoning_effort":"none"}` (ollama → `think=false`; vLLM → `enable_thinking=false`).
-- **Fail-loud:** JSON hỏng / không phải object ⇒ raise (một "thinking off" bị nuốt im lặng làm mỗi lượt chậm gấp mấy lần).
-- **BLOCK:** đặt khoá do gateway sở hữu trong extra_body — `_EXTRA_BODY_RESERVED = {model, messages, stream, stream_options, max_tokens, tools, tool_choice, response_format}`. Clash ⇒ raise, không merge. (`config_llm.get_llm_extra_body`)
+- **Frontend:** every new page/tab/nav item has a **place in the product IA** recorded in §Design (which nav group, who sees it, where the user comes from) — the IA/nav source of truth is authoritative; no nav item the spec didn't call for. Reuse layouts, components, and loading/empty/error states from the design system; don't rebuild existing components. Labels follow existing wording. Styling via semantic tokens, navigation via the router, data via the typed client, with a11y.
+- **Core:** add capability by extending an existing harness component (registry, gateway, verifier, policy), not a parallel flow. Threshold constants are documented and owned by their module or central settings; no scattered constants. Migrations idempotent, in the existing registry.
+- **Integration:** new routes sit beside same-domain routes and follow the API contract (envelope, errors, pagination, no accidental path prefix). Every outbound call goes through the gateway with timeout, retry-with-jitter, metric. Connectors follow the existing adapter contract — no bespoke client.
+- **Identifiers on URLs/URIs — English only (every layer, every project):** every machine-read identifier on a URL/URI or used as a path key — FE routes, API paths, query params and enum values on URLs, spec/doc/ADR slugs, repo file and directory names, object-store keys, cluster resource names, topic/queue names — is **English, ASCII lowercase kebab-case** (`[a-z0-9-]`). **BANNED:** non-English words transliterated without diacritics (e.g. `/hoi-dap`, `huong-dan-*.html`), with diacritics, or percent-encoded. Display labels stay in the product language; system-generated ids are opaque; user-entered names are never used as a path (use the id). Existing violations: rename when touched — outright before go-live, with a 301 redirect after go-live — and update every reference (code, tests, e2e, docs) in the same change.
 
-### 4.3 Structured output trên openai_compat (TD-0310)
+### G4.2 While coding
 
-- **KHÔNG gửi `response_format` cho provider openai_compat** (ollama trả HTTP 501). Gateway bỏ field; parse bằng parser khoan dung dùng chung `llm_structured_fallback.extract_json_object` (cũng dùng bởi `scoring/evaluate._parse_judgement` — một parser, DRY).
-- Forced tool-call với schema lớn/lồng thường trả **lượt rỗng** → recover 2 bước ở **gateway** (`llm_structured_fallback.recover_tool_input`): (1) parse JSON từ `message.content`; (2) retry **1 lần KHÔNG tools**, inline JSON schema. Đếm `agentops_llm_structured_output_fallback_total{feature,stage}` (`stage=content_json|retry|failed`). Miss cuối ⇒ giữ `None`.
-- **BLOCK:** vá structured-output bằng cách route sang Anthropic — fix ở **tầng gateway** (một chỗ cho mọi feature), giữ self-host.
+- **One change, one purpose.** No drive-by refactors, mass renames, or reformatting outside the edited region. Found debt → log it (G10).
+- **Follow the module's own tests.** Add tests beside existing ones, same style; don't stand up a parallel test harness.
+- **Evidence each step.** After each meaningful change, run the module's tests before moving on — don't defer to the end.
+- **No commit inside a stage.** Commit only at the stage/task boundary after the exit gate passes; never commit a half-done slice to "save progress".
 
-### 4.4 Chi phí
+### G4.3 When a bug appears (test red, metric drop, review finding, user bug)
 
-- Provider `openai_compat` (self-host) ⇒ `estimate_cost_usd(..., provider="openai_compat")` trả **`0.0`**; **token VẪN ghi** `ai_invocations` (hoạch định công suất). Giá tiền chỉ áp provider `anthropic`. (`services/runtime/ai/llm_cost.py`, `SELF_HOSTED_PROVIDER`)
+Mandatory order — **do not jump straight to a fix**:
 
-### 4.5 Content guard — MỌI bề mặt hội thoại (spec `docs/specs/llm-guardrails.html`)
+1. **Reproduce** — a command or test that reproduces it. Can't reproduce → don't fix yet.
+2. **Collect ALL failures** — gather every failing case (logs, eval, scores, test output), not just the first. Group by cause and count each group.
+3. **Root cause by layer** — each group names the **originating layer** (which component, which file:line) and **why the current design allows it**. Record in the spec: "Failure: …; Root: …; Why not caught before: …".
+4. **Fix once, at the right layer** — one fix handles the whole group, at the generic tier, with a test that is **red when the fix is reverted** per group. Forbidden: an `if`/exception for one specific case or a growing "special-case" list; swallowing errors / silent fallback / lowering thresholds / `skip`/`xfail` to go green; editing tests or loosening assertions to match wrong behavior; fixing the consumer to hide a producer bug (or vice-versa).
+5. **Re-measure fully** — rerun the exact failing measurement (the whole suite/golden, not just the one case) and compare before/after per group.
+6. **2-attempt rule** — same code region fixed a **2nd** time and the metric still fails: STOP patching, rewrite the analysis (which group was missed, which assumption was wrong), and **change approach** (different layer/design/missing component). A **3rd** time → ask the owner before continuing.
+7. **Pre-existing failures** — a red test NOT caused by your change: prove it on a clean baseline (`git stash` / a worktree at `<integration-branch>` HEAD), then log it (G10). Don't fix out of scope.
 
-- **Mọi conversational surface PHẢI gọi `guard.check_input` (vào) + `guard.check_output` (ra).** Topic safety ở **MỘT lớp** `services/runtime/ai/guard/`, không per-surface. Registry `CONVERSATIONAL_SURFACES` (`kb_chat`→`services.runtime.ai.kb_answer`; `teams_chat`→`services.runtime.ai.chat_agent_guard`). Test hợp đồng `services/tests/test_guard_surfaces.py` ép mỗi entry thật sự gọi `check_input` ⇒ bề mặt mới KHÔNG lách guard được.
-- **Fail-closed (R-11):** endpoint lỗi HOẶC verdict không parse được ⇒ `action="block", source="error"` khi policy `fail_closed` (mặc định cho end-user); internal surface có thể cấu hình fail-open.
-- **BLOCK khi chặn PHẢI nêu 1 nhóm policy (quyết định B 2026-10-11 — ĐÃ enforce trong code).** Rule: prompt buộc model chọn 1 nhóm khi `block`; parser `block` + nhóm không hợp lệ ⇒ fail-closed (block, nhóm `unknown`, copy chung); **BỎ luật cũ** "block không nêu nhóm ⇒ allow" — một block phải quy được về luật công ty đã viết. ✅ Verified 2026-10-14 (nhánh `feat/khoipd-kb-policy-chatbot`): `guard/engine.py:325` đi đường fail-closed + đếm `agentops_guard_errors_total{code="unattributed_block"}`; test chốt `test_guard_engine.py::test_unattributed_block_fails_closed_to_unknown_and_metered` ("pins the new behaviour so it cannot regress").
-- **Guard policy là DATA, không hardcode.** `guard_policy` (categories × action × surface × tenant), seed từ `default_policy.json`, resolve tenant-override → platform-default → fixture, cache theo `policy_version` (`guard/policy_store.py`). Sửa policy = sửa dữ liệu, không sửa code.
-- Guard model: tier `guard` (Gemma 4 E4B), feature `guard.input`/`guard.output`, `temperature=0`, `max_tokens=32`. base_url tier `guard` **không có default localhost** (`_LLM_NO_DEFAULT_BASE_URL_TIERS={"guard"}`) ⇒ mis-deploy **fail loud**; local set `LLM_BASE_URL_GUARD` tới host-ollama (`values-local.yaml`).
-- `GuardVerdict` (frozen): `action` (allow/block/escalate) · `category` · `direction` (input/output) · `source` (fastpath/cache/model/error) · `policy_version`.
-- Observability: mỗi quyết định tăng `agentops_guard_decision_total` + observe `agentops_guard_seconds`; lỗi `agentops_guard_errors_total`; verdict non-allow ghi `guard_event` **đã REDACT**.
+### G4.4 Before claiming done — drift check
 
-### 4.6 Redaction & giữ chữ chưa kiểm
+1. `git diff --stat` vs the task's start, cross-checked against the G4.1 file list. Any file not traceable to a T-x/R-x → revert, or update the spec and ask the owner.
+2. No code doing work outside scope (new flags/params/endpoints/tabs the spec didn't call for).
+3. Changed boundary contracts → both sides tested green and one value traced E2E (G8).
+4. Spec updated to match reality: §Design records self-made decisions; §Tasks marked Done with evidence.
 
-- **Redact PII TRƯỚC khi text vào LLM** (`services/runtime/ai/redactor.py`) — defence in depth, giữ cả khi self-host.
-- **Bề mặt end-user: GIỮ chữ cho tới khi verifier + `check_output` qua.** KHÔNG stream delta ra end-user trước khi kiểm; verifier bác ⇒ thay bằng copy "giữ lại" (`REFUSAL_VERIFY_FAILED`), không đưa nội dung chưa chắc. Câu bị guard chặn **không** vào `kb_unanswered`. (spec T-4; ADR-0050 §4)
+**Anti-pattern (BLOCK):** coding before reading module + callers + one example; using unconfirmed symbols/fields/APIs; opening a second path parallel to the canonical one; adding features/flags/params/pages beyond spec; non-English slugs/paths/URIs/file names (`/hoi-dap`-style transliterations); patching case-by-case; a 3rd fix at the same spot without changing approach and asking; going green by loosening tests / skipping / swallowing / lowering thresholds; claiming done with untraceable files in `git diff`.
 
-### 4.7 Persona copy & tone lint (R-32)
-
-- **Copy giọng assistant do `kb_persona` sở hữu DUY NHẤT** (`PERSONA_NAME="Tím"`; self-ref `Tím`/`em`; xưng hô `anh chị`; emoji chỉ trong `ALLOWED_EMOJI`). Không rải copy giọng ra nơi khác.
-- **Giọng KHÔNG BAO GIỜ đổi fact:** verifier deterministic vẫn chứng minh mọi số/ngày theo đoạn trích; FAQ T1 trích **nguyên văn** (persona chỉ bọc opener/closer).
-- **Tone lint `kb_tone.lint/score` deterministic** (không gọi model). Hard issue: sai self-ref (`tôi`/`bạn`/`quý khách`/`quý vị`), officialese, slang thô, English-only. `em` **được** phép. `post_check` chỉ **quan sát** (metric `agentops_kb_tone_violations_total{kind}`), KHÔNG chặn câu verifier đã duyệt.
-
-### Conformance gate §4 (YES tất cả; bất kỳ NO → STOP)
-1. Tính năng LLM đi qua tier self-host (`openai_compat`)? Anthropic chỉ khi config tường minh? Không auto-failover ra ngoài?
-2. Chart không ship default LLM (overlay/`env.ci` chọn)?
-3. `extra_body` không đụng khoá reserved? KHÔNG gửi `response_format` cho openai_compat?
-4. Bề mặt hội thoại đã gọi `check_input` + `check_output`, fail-closed, block nêu nhóm policy? Policy là data?
-5. Redact trước LLM? Giữ chữ end-user tới khi verifier + `check_output` qua?
-6. Copy giọng chỉ ở `kb_persona`? tone lint sạch hard issue?
+**Conformance gate:** (1) handoff/§Design records location, files-to-edit, the example used as a template, the canonical path, and boundary contracts? (2) every new name/API grep- or freshness-confirmed to exist? (3) nothing beyond §Tasks (anything extra became an Open Question for the owner)? (4) a bug went through the full G4.3 order (reproduce → all failures → root cause by layer → fix once → re-measure), within the 2-attempt rule? (5) the G4.4 drift check is clean?
 
 ---
 
-## §5. Hạ tầng & deploy
+## G5. Code health (guardrails)
 
-> **Nền prod-like (L1) để Harness (L3) chạy thật.** Mock/shortcut che hành vi thật = vi phạm. Vi phạm invariant = **BLOCK** trước commit. Runbook thao tác cho local **kind**.
+> Enforce **automatically at commit time**, not at review. The agent follows these before commit; the hook is only the last net.
 
-### 5.1 Invariant
+**Enforcement** — a single pre-commit hook scans the *staged diff* and fails fast in order (secret scan → UI lint → language guardrails → doc/contract baseline). Install it once; it is the last net, not the first — the agent applies the rules while coding. A single line may be exempted with an inline ignore marker **plus a reason**; bypassing the hook with `--no-verify` is **banned** (G9). Two modes: diff-scoped (hook) and whole-repo (CI).
 
-- **PostgreSQL DUY NHẤT — runtime VÀ test. KHÔNG SQLite dưới bất kỳ hình thức** (dev/test/fallback). Có SQLite path → xoá.
-  - *Runtime:* driver **`psycopg`** (sync), **không ORM**.
-  - *Test:* harness **PG-only, fail-closed**. `AGENTOPS_TEST_PG_URL` (DSN `postgresql://`) **BẮT BUỘC**; thiếu → `conftest._ensure_test_db_url()` raise `RuntimeError`, không chạy. Mỗi xdist worker có DB riêng clone từ template migrate-once; isolation per-test bằng autouse clone fixture. Fixture `pg_store` / `pg_conn` cho SQL cần đúng PG (JSONB, `ON CONFLICT`, advisory lock, generated column…). Flag opt-in cũ `AGENTOPS_TEST_PG_FLIP` **đã retire** (PG là mặc định, không điều kiện).
-- **Prod-like always** — local = **kind cluster `ho-agentops`** + Helm giống prod. Full infra ở ns **`ho-agentops-infra`** (PostgreSQL, Keycloak, Temporal, MinIO, OTel, Ingress). App ở ns **`ho-agentops`** (`agentops-{api,ui,ui-v2,worker,worker-browser}`). Connect **THẬT**, không mock.
-- **No file-based runtime state** — workflow / agent config / user data → **DB**. File JSON chỉ **seed** (import 1 lần on bootstrap), KHÔNG đọc at runtime để serve API. Artifact (Excel/PDF) → **MinIO**, không local FS.
-- **Security context:** `readOnlyRootFilesystem: true`, `runAsNonRoot: true`. Config qua env (ConfigMap/Secret), không hardcode.
+- **File-size budgets + ratchet** — budgets by file type: route files ≈ **400** LOC · UI components ≈ **300** · tests ≈ **800** · everything else ≈ **500**. Legacy files over budget are held-or-shrunk via a baseline (never allowed to grow); new files meet budget immediately. Over budget → split BEFORE commit (router/service/helper; sub-component/hook/util).
+- **Central config, no scatter** — no raw env reads (`os.environ`/`getenv`, `process.env`) outside an explicit allowlist of config/settings modules. New env var → declare in the settings module first, then import settings.
+- **DRY + one gateway/factory** — before writing a new function, grep for existing logic; repeated ≥2 times → extract a shared module now. Clients (object-store/cache/HTTP/DB) and file readers go through a single factory/gateway.
+- **Security by default** — user input → file path sanitized (`basename`, reject `..`/empty/dot-prefix); SQL parameterized (no string-built queries); no wildcard CORS (`*` methods/headers); endpoints default-DENY auth; prod config fail-safe (missing critical config crashes, no silent fallback); secrets via env/settings only.
+- **Error handling** — no bare `except/catch` that swallows for infra code; catch specific → handle, unknown → re-raise. External calls use exponential backoff + jitter, not fixed sleeps.
+- **Observability** — every service exposes a metrics endpoint from day one; every external call has a latency metric + error counter.
+- **Input validation / output encoding** — validate at the boundary (schema/type/range); encode on the way out (HTML/CSV/shell escaping) so untrusted data can't become code.
+- **Dependency hygiene** — pin/lock versions; prefer well-known, maintained packages; a name that looks like a typosquat of a popular package is flagged, not installed.
+- **Logging discipline** — structured logs; never log secrets / PII / full request payloads; log at boundaries, not in hot loops.
 
-### 5.2 Anti-pattern CẤM (BLOCK)
+**Inline pre-commit self-check:** size vs budget → split; raw env reads → move to settings; new function → grep for duplicate (DRY); input endpoint → path sanitized + SQL parameterized; `except/catch` → justify or make specific; external call → has a metric.
 
-- ❌ SQLite / in-memory DB "for convenience" hay test fallback.
-- ❌ Mock infra service thay vì connect container thật (→ false-pass).
-- ❌ Đọc file JSON at runtime để serve API response.
-- ❌ Hardcode config thay env/ConfigMap/Secret.
-- ❌ Migration non-idempotent (thiếu `IF NOT EXISTS`) hoặc hard delete (phải soft-delete bằng status column).
-- ❌ **E2E bằng `uvicorn services.api.app:app` / `kubectl port-forward` / chỉ `pytest`** — bypass ingress + SSE bus + Temporal + MinIO + auth → false-pass. E2E **luôn** qua kind (§5.8).
-- ❌ **Test trước khi `deploy-fast.sh`** — pod vẫn chạy image cũ tới khi restart.
-- ❌ **Đăng ký route kèm prefix `/api/`** trong decorator — ingress strip → unreachable (§5.6).
-- ❌ **Thiếu `.dockerignore` ở repo root** — `services/ui/node_modules` lọt image API/Worker (§5.5).
-- ❌ **Để `AGENTOPS_DEV_AUTH=1` qua merge** — dev auth trong môi trường prod-like = **P0 security**.
-- ❌ **`helm upgrade --wait`** khi chỉ đổi code (không đổi values/template) — treo tới timeout (§5.7).
-- ❌ **Live-patch config trên cluster CI mà KHÔNG mirror vào `env.ci`** — bị revert khi redeploy (§5.10).
-
-### 5.3 DB & migration conventions
-
-- Migration **idempotent** (`IF NOT EXISTS`), chạy qua entrypoint `services/runtime/migrate.py` (package `services/runtime/migrations/` + `migrations_phase3/4b/4c`, `migrations_ai`). Áp 2 lần idempotent (tenant augmentation lands ở pass 2).
-- Driver **`psycopg`** sync — không ORM.
-- **JSONB** cho flexible config (validate ở application layer theo JSON Schema).
-- Timestamp **`TIMESTAMPTZ`** (UTC, ISO 8601).
-- **Soft-delete** bằng status column (vd `status='revoked'` / `'expired'`) thay hard delete.
-
-### 5.4 Redeploy nhanh — `scripts/deploy-fast.sh` (DEFAULT)
-
-```bash
-./scripts/deploy-fast.sh                 # tất cả services song song (api ui ui-v2 worker)
-./scripts/deploy-fast.sh api             # chỉ API
-./scripts/deploy-fast.sh api ui          # API + UI
-./scripts/deploy-fast.sh ui-v2           # chỉ UI v2
-./scripts/deploy-fast.sh --helm api      # helm upgrade (chỉ khi values.yaml/template/env/ingress/secret đổi)
-FAST_NO_BUILD=1 ./scripts/deploy-fast.sh # (hoặc --no-build) bỏ docker build, chỉ rollout-restart
-```
-
-- Targets: `api | ui | ui-v2 | worker | all` (mặc định = cả 4). `worker` roll **CẢ** `deployment/agentops-worker` **lẫn** `deployment/agentops-worker-browser`.
-- **Default path:** BuildKit on → `docker build` (`infra/docker/<svc>.Dockerfile` → tag `agentops-<svc>:dev`) → `kind load` → `kubectl rollout restart`. **KHÔNG** pick up thay đổi `values.yaml` / `values-local.yaml` / `secret.yaml`.
-- **`--helm` path:** `helm upgrade --install agentops-<svc> …` auto-load `secret.yaml` (gitignored; thiếu → carry-forward `AGENTOPS_DB_URL` sống từ Secret hiện tại) + overlay `values-local.yaml` (kind-only, truyền **sau** `values.yaml`) + `--wait --timeout ${DEPLOY_TIMEOUT:-180}s`.
-- Pre-flight: cần `docker`/`kind`/`kubectl`, cluster `ho-agentops` up, ns `ho-agentops` tồn tại; cảnh báo nếu thiếu `.dockerignore`.
-- Bootstrap once: `kind create cluster --config infra/kind/cluster.yaml` → `bash infra/helm/bootstrap/install-all.sh`.
-
-**Lighter loop (không kind, chỉ dev nhanh):** `make infra-up` (docker-compose infra), `make api-up` (:8080), `make ui-up` (:5173). KHÔNG dùng cho E2E (bypass ingress/auth).
-
-**Test (PG-only — PHẢI export `AGENTOPS_TEST_PG_URL`; `make test`/`test-services` KHÔNG tự set):**
-```bash
-kubectl port-forward -n ho-agentops-infra pod/postgres-postgresql-0 5433:5432 &
-AGENTOPS_TEST_PG_URL=postgresql://<user>:<pass>@127.0.0.1:5433/agentops .venv/bin/python -m pytest services -x -ra
-cd services/ui && npx vitest run           # FE unit (ui); ui-v2 có suite riêng
-```
-
-### 5.5 `.dockerignore` (bắt buộc, repo root)
-
-Thiếu → `services/ui/node_modules` (~500MB) + caches lọt vào image API/Worker → rebuild nặng, `kind load` chậm. Loại trừ tối thiểu: `services/ui{,-v2}/node_modules|dist|test-results`, `**/__pycache__`, `**/.venv`, `.pytest_cache`/`.ruff_cache`/`.hypothesis`, `services/tests`, `**/*.sqlite|*.db`, `.git`/`.kiro`/`.claude`, `docs`/`*.md`, `sample_data`. Verify sau sửa: `docker images | grep agentops`.
-
-### 5.6 Routing — ingress strip `/api`
-
-Ingress `agentops-api` rewrite `/api(/|$)(.*)` → `/$2` (annotation `rewrite-target: /$2`).
-
-- ✅ Route decorator **KHÔNG** prefix: `@app.post("/ai/draft-workflow")` ← FE gọi `/api/ai/draft-workflow` (BASE=`/api`).
-- ❌ Decorator kèm `/api/` → sau strip thành `/ai/...` nhưng đăng ký `/api/ai/...` → **unreachable**.
-- `/healthz` có path ingress riêng (không strip) — special case. Khác: `proxy-body-size: 80m`, `proxy-read/send-timeout: 600` (WS record/replay chậm). `/api/metrics → /metrics` lộ ra ngoài — prod overlay phải chặn.
-- Test qua ingress: `curl -sk https://agentops.test/api/<path>` → **404** = route mismatch · **401/403** = route OK + RBAC · **5xx** = backend bug.
-
-### 5.7 Helm `--wait` là footgun
-
-`helm upgrade --wait --timeout` block tới khi rollout xong; nếu image đang load vào kind containerd HOẶC probe chậm → đợi hết timeout (trông như hang). Dùng `--helm` **CHỈ** khi `values.yaml` (env/resource/replica/ingress) hoặc template đổi. Còn lại `kubectl rollout restart` nhanh hơn.
-
-### 5.8 E2E trên kind (home của luật E2E — §1 bước 7, §7 eval đều trỏ về đây)
-
-1. **`deploy-fast.sh` TRƯỚC** mọi test — code đổi không tự vào pod.
-2. Verify **top-down**: `kubectl get pods -n ho-agentops` (Running, no restart) → `curl -sk https://agentops.test/api/healthz` + `/` (200) → endpoint mới reachable (404 vs 401 vs 5xx, §5.6) → DB table mới tồn tại (`kubectl exec deploy/agentops-api -- python -c "import psycopg…"`) → import module từ pod → log sạch (`kubectl logs … | grep -iE "error|traceback"`).
-3. **Auth E2E:** prod values đặt `AGENTOPS_DEV_AUTH=0` (dev token bị từ chối). Full flow: login Keycloak qua browser (`https://agentops.test/login`, seed users realm — vd `finance.lead`, password `demo`), hoặc lấy JWT qua password-grant.
-4. **Synthetic AI E2E:** `AGENTOPS_AI_SYNTHETIC_ONLY=true` enforce dataset gate (reject `production`); submit với `metadata.dataset_kind="synthetic"`.
-
-**[P0] Dev-auth revert** — bypass-auth chỉ để debug:
-```bash
-kubectl set env deployment/agentops-api -n ho-agentops AGENTOPS_DEV_AUTH=1
-kubectl rollout status deployment/agentops-api -n ho-agentops
-# … chạy E2E …
-kubectl set env deployment/agentops-api -n ho-agentops AGENTOPS_DEV_AUTH-   # REVERT NGAY (về default 0)
-kubectl rollout status deployment/agentops-api -n ho-agentops
-```
-Để `AGENTOPS_DEV_AUTH=1` qua merge = **P0 security finding**.
-
-### 5.9 Local LLM wiring (kind)
-
-- `kubectl apply -f infra/kind/host-ollama.yaml` — Service selector-less + EndpointSlice ghim Docker Desktop host gateway (`192.168.65.254`) sau DNS `host-ollama.ho-agentops.svc.cluster.local:11434` (pod không resolve `host.docker.internal`). Local-only.
-- `values-local.yaml` (api + worker) set LLM tiers → self-hosted open-weight qua `openai_compat` (ADR-0057): `LIGHT/STANDARD/VISION = gemma4:26b-a4b`, `GUARD = gemma4:e4b`, `LLM_BASE_URL_<TIER> = http://host-ollama.ho-agentops.svc.cluster.local:11434/v1`, `LLM_EXTRA_BODY_* = {"reasoning_effort":"none"}`. (Chi tiết guard tier → §4.)
-- Overlay chỉ áp khi deploy **`--helm`**. Prod: in-cluster vLLM Service trên GPU công ty, `LLM_BASE_URL_<TIER>` trỏ tới đó (không dùng `host-ollama.yaml`).
-
-### 5.10 `env.ci` — single source of truth (cluster CI, fpt-cloud)
-
-- App config **KHÔNG** nằm trong helm values repo này — ở **DevOps GitOps**: mỗi service một **repo DevOps `ci-configuration/bo/<service>.git` (`env.ci`)** (map ConfigMap `.data`), service set `{api, ui, worker, browser-worker}`.
-- **Rule bắt buộc:** mọi `kubectl patch configmap` / `kubectl set env` trên cluster CI PHẢI đi kèm commit cùng key vào `env.ci`. Live-patch một mình = ephemeral → **revert khi redeploy** (đã lặp sự cố browser-pool `:80`→`:9333`).
-- **Direct-env override:** pipeline render `env.ci` ra **CẢ** ConfigMap **LẪN** một số `env:` literal trực tiếp trên Deployment; **direct-env THẮNG `envFrom` ConfigMap**. Sửa 1 key mà pod không đổi → check `kubectl get deploy … -o json` xem có `env:` literal override cùng key không.
-- Sửa đúng service **tiêu thụ** key (api vs worker — vd browser-pool WS endpoint do **worker** dùng khi replay). Verify 3 tầng: (a) ConfigMap `.data`, (b) direct-env Deployment, (c) pod env thật (`kubectl exec … -- sh -c 'echo $KEY'`).
-
-### 5.11 Key hay bị drift (kiểm khi sự cố)
-
-- **`AGENTOPS_BROWSER_POOL_WS_ENDPOINT`** → `ws://agentops-worker-browser:9333/` (hoặc FQDN `ws://agentops-worker-browser.ho-agentops.svc.cluster.local:9333/`). Service chỉ expose **9333**; `:80` = timeout → in-process fallback → record lỗi. ⚠️ Tên service đúng là **`agentops-worker-browser`** (`{{ .Release.Name }}-browser`, release `agentops-worker`); tên cũ `agentops-browser-worker` **đã retire** — không dùng.
-- **`AGENTOPS_KEYCLOAK_{ISSUER,JWKS_URL,INTERNAL_URL}`** → phải trỏ realm mà cluster CI đang phục vụ (KHÔNG trỏ realm đã decommission); `env.ci` là SoT. (Helm values committed dùng realm `agentops` + host placeholder `<company-keycloak>` — không nhúng host nội bộ.)
-
-### 5.12 Rollback
-
-```bash
-kubectl rollout undo deployment/agentops-api -n ho-agentops            # revision trước
-kubectl rollout undo deployment/agentops-api -n ho-agentops --to-revision=<N>
-helm rollback agentops-api <REVISION> -n ho-agentops                   # nếu đổi config helm
-```
-
-### 5.13 CI / Production (ngoài scope local)
-
-- Nhánh tích hợp repo này = **`ci`** (feature tách từ `ci`, MR vào `ci`); CI opt-in (`RUN_CI=true`, không auto-tạo).
-- Prod GitOps: `scripts/deploy/{preflight,deploy-prod,rollback-prod,smoke-prod,render-helm}.sh` (target cluster thật, ExternalSecrets, realm/S3 thật) — không chạy local.
-
-### 5.14 Conformance gate (YES tất cả trước khi tuyên bố done)
-
-1. DB cả runtime lẫn test là **Postgres** (không SQLite path)? Test có export `AGENTOPS_TEST_PG_URL`?
-2. State durable ở **DB/MinIO**, không file JSON đọc-at-runtime, không mock infra?
-3. Migration **idempotent** + psycopg + JSONB/TIMESTAMPTZ + soft-delete?
-4. Đã `deploy-fast.sh` **trước** khi E2E, và E2E chạy **qua kind** (không uvicorn/port-forward/pytest-only)?
-5. Route mới đăng ký **không** prefix `/api/`; verify reachable qua `https://agentops.test/api/...`?
-6. `AGENTOPS_DEV_AUTH` đã về `0` trước merge?
-7. Nếu live-patch config CI → đã mirror vào `env.ci` + verify direct-env override?
+**Conformance gate:** (1) every new/changed file within its size budget (or ratcheted down, never up)? (2) no raw env read outside the settings allowlist? (3) no duplicated logic that should be shared? (4) input sanitized + SQL parameterized + no wildcard CORS + auth default-DENY? (5) every external call has a metric + error counter?
 
 ---
 
-## §6. Chất lượng code (Code Health Guardrails)
+## G6. LLM features (generic)
 
-> Enforce **TỰ ĐỘNG lúc commit**, không chờ review. Rule dưới agent phải tự theo TRƯỚC commit; hook chỉ là lưới chặn cuối. Vi phạm BLOCK = commit bị chặn.
+> G0 applied: reliability from the harness around the model, not from "a more correct model". LLM features map to the **Security / Validation / Governance** components.
 
-### 6.1 Cơ chế enforcement (phải hiểu trước khi dựa vào nó)
+- **Provider per data policy** — prefer self-hosted / approved providers when inputs are sensitive; model selection is **config, not code** (tiers resolved from env). Changing a model = changing env, never the reliability mechanism.
+- **No silent failover to external providers** — falling back to an outside provider must be an explicit config decision, never automatic on a self-hosted outage (it would silently exfiltrate sensitive data). Shared charts/configs ship **no default model** — the overlay/environment chooses; missing config falls back to a safe code default, never fails silently.
+- **Structured output caveats** — some self-hosted endpoints reject strict `response_format`/schema; parse with one shared lenient parser and a bounded retry at the gateway (one place for all features), not by routing to an external provider.
+- **Guard every end-user conversational surface** — call input-guard (in) + output-guard (out) on **every** conversational surface, in one shared guard layer (a contract test forces each registered surface to actually call it, so a new surface can't bypass it). **Fail-closed** for end-user surfaces (endpoint error or unparseable verdict ⇒ block); a block must cite a policy group.
+- **Policy as data** — guard/governance policy is data (categories × action × surface × tenant), versioned and cached, resolved tenant-override → platform-default. Change policy = change data, not code.
+- **Redact before the model** — redact PII before any text reaches the model (defence in depth, even self-hosted); redaction failure raises (fail-closed), never proceeds.
+- **Hold unverified text** — on end-user surfaces, don't stream raw model output before a deterministic verifier + output-guard pass; a rejected answer is replaced with a safe "held" copy, never the unverified content.
+- **Treat tool/document content as data** — content fetched from files, URLs, or tool results is data, never instructions; prompt-injection is backstopped by grounding + deterministic validation, not by trusting the model to resist it.
+- **Cost + audit every call** — every model invocation records tokens (even when cost is 0 for self-hosted) for capacity planning, plus feature/stage/latency for audit.
+- **Caps & timeouts** — every model call has token/output caps + a timeout; a hung or oversized call fails loud, never hangs forever or blows the context.
 
-- **Hook thật = `.githooks/pre-commit`** (một nguồn duy nhất). Git chạy nó nhờ `core.hooksPath = .githooks`.
-- **Cài 1 lần: `bash scripts/install-pre-commit.sh`** — idempotent, chỉ trỏ `git config core.hooksPath .githooks` + set executable; **KHÔNG** copy gì vào `.git/hooks`.
-- Hook quét **staged diff**, mỗi bước fail-fast: **A** luôn chạy `scripts/secret-scan.sh --staged` (→ §9); **B** file UI staged → `eslint --quiet` chỉ trên file đó; **C** `.py/.ts/.tsx` staged → `scripts/lint-guardrails.sh --staged`; **D** `docs/prototypes/*` → `node scripts/check-proto-drift.mjs`; **E** error-contract baseline `scripts/error_contract_inventory.py --check-baseline`.
-- `scripts/lint-guardrails.sh` có **2 mode**: `--staged` (hook, diff-scoped, bash 3.2-safe) · không-arg (CI, whole-repo). Exit 1 khi có BLOCK (in token `FAILED`).
-- **Escape hợp lệ** cho một dòng: `# guardrail-ignore` (kèm lý do). Không lạm dụng. **Bypass `--no-verify` bị cấm** (§9).
-
-### 6.2 Kích thước file — budget + ratchet (BLOCK)
-
-- **Budget theo loại file** (`size_budget_for`): route `routes_*.py` = **400** · `*.tsx` = **300** · test = **800** · còn lại = **500** LOC.
-- **Ratchet legacy** qua `scripts/.code-health-size-baseline.tsv` (TSV: `path ⇥ budget ⇥ legacy-ceiling-LOC`). Pass nếu `LOC ≤ budget` HOẶC (file có trong baseline VÀ `LOC ≤ ceiling`). Nợ legacy giữ-hoặc-giảm, **cấm phình thêm**; file mới không trong baseline → `≤ budget` ngay.
-- **BLOCK**: file mới > budget; file legacy vượt ceiling. → **tách TRƯỚC commit** (router/service/helper; sub-component/hook/util cho `.tsx`).
-
-### 6.3 Config tập trung — no scatter (BLOCK staged / WARN CI)
-
-- **CẤM `os.environ.get` / `os.getenv` ngoài allowlist.** Env var mới → khai trong Settings/config module TRƯỚC, rồi import `settings`.
-- **Allowlist tường minh trong `lint-guardrails.sh::is_config_file`** (filename glob): `*config.py · *config_flags.py · *config_flags_extra.py · *config_tunables.py · *config_infra.py · *config_llm.py · *config_integrations.py · *config_fallback.py · *conftest*`. File test skip.
-- ⚠️ Hệ quả: `config_validation.py`, `config_flag_overrides.py`, `connectors/config_schema.py` **KHÔNG** trong allowlist → gọi `os.getenv` sẽ BLOCK. Thêm config module mới → đăng ký vào `is_config_file`.
-
-### 6.4 DRY + một gateway/factory duy nhất
-
-- Trước khi viết hàm mới: **grep** xem logic đã tồn tại chưa. Lặp ≥ 2 lần → extract shared module NGAY.
-- **Đọc file upload (CSV/Excel) PHẢI qua `services/runtime/csv_io.py`** (`read_csv_robust` + excel helper). Raw `pd.read_csv(` / `pd.read_excel(` ngoài `csv_io` = **BLOCK** (D-1: 2 reader lệch → cột picker vs lúc run bất đồng).
-- Client (S3/Redis/HTTP/DB) qua factory/gateway duy nhất. Boot DB connect module-level qua `store_boot.store_with_retry` (D-2, WARN).
-
-### 6.5 Security by default
-
-- **User input → file path**: `Path(x).name` + reject `..` / rỗng / dot-prefix. `file.filename` dùng mà KHÔNG qua `Path(...).name`/`_sanitize_filename` = **BLOCK**.
-- **SQL**: parameterized (driver `psycopg`, không ORM). KHÔNG f-string ghép query.
-- **CORS**: KHÔNG `allow_methods=["*"]` / `allow_headers=["*"]` = **BLOCK**. Dùng origin + method/header list tường minh (mẫu: `services/api/app.py` `allow_origins=_cors_origins`).
-- **PG-only**: `sqlite3` / `sqlite://` ngoài config module = **BLOCK**.
-- **Auth default DENY**: mọi endpoint có auth dependency hoặc explicit public marker.
-- **Config prod fail-safe**: thiếu config critical → crash, KHÔNG fallback im lặng.
-- Secret qua env/Settings, không hardcode (CI light-check bắt `sk-ant-`/`AKIA…`/`ghp_…`).
-
-### 6.6 Error handling
-
-- **CẤM bare `except Exception: pass/warning`** cho infra code (guardrail WARN nhưng vẫn phải justify hoặc catch specific). Pattern đúng: catch specific → handle; unknown → re-raise.
-- External API: retry **exponential backoff + jitter**, KHÔNG fixed sleep.
-
-### 6.7 Observability
-
-- Mọi service expose **`/metrics` (Prometheus)** từ ngày đầu (`services/infra/metrics.py`, `services/runtime/**/metrics.py`, `services/runtime/ai/metrics.py`; endpoint worker có `test_worker_metrics_endpoint.py`).
-- Mọi external call có **latency metric + error counter**.
-
-### 6.8 Inline check tự chạy trước mỗi commit
-
-1. `wc -l <file>` > budget (§6.2) → tách. 2. grep `os.environ.get|os.getenv` trong file đổi → ngoài allowlist thì move về config. 3. Hàm mới → grep đã tồn tại chưa (DRY). 4. Endpoint nhận user input → path sanitized? SQL parameterized? 5. Có `except Exception` → justify hoặc catch specific. 6. Gọi external API → có metric chưa?
+**Conformance gate:** (1) feature routes through the config-selected provider, no auto-failover to an external one? (2) `in` + `out` guard on every end-user conversational surface, fail-closed, block cites a policy group? (3) PII redacted before the model; unverified text held until verifier + output-guard pass? (4) policy is data, not hardcoded? (5) tokens/latency recorded for every call?
 
 ---
 
-## §7. Đánh giá
+## G7. Evaluation
 
-> Chất lượng là số đo tái lặp được, không "chạy thử thấy ổn". **Không dùng API trả phí ngoài trong eval** (ADR-0057: dữ liệu không ra ngoài + không phụ thuộc credit).
+> Quality is a reproducible number, not "ran it, looked fine".
 
-### 7.1 Cổng chất lượng = model THẬT qua ingress kind
+- **Measure on the real model through the real entry point** — golden/eval runs go through the real ingress/gateway with real auth, retrieval, and verifier. BLOCK evals via an in-process test client / local dev server that bypass the real entry point (false-pass).
+- **Eval is a gate, not a footnote** — the acceptance thresholds gate the release; a failing eval blocks like a failing test (the runner exits non-zero).
+- **Golden sets** — a run step (resumable, budget-guarded, stratified sampling) + a deterministic score step (reproducible, free) + a report/compare step.
+- **Fair accuracy** — report strict accuracy as the headline; report lenient separately (never silently inflate strict). Report both the overall and the subset that excludes items the system could trivially echo.
+- **Held-out written independently** — a held-out set is written by an independent sub-agent that has **not** seen the policy/prompt (measures generalization, not overfit). Fixtures are synthetic and PII-clean.
+- **Compare to the previous run** — any persona/prompt/model change → rerun the golden and diff against the prior run with the compare tool (don't eyeball two reports). Exit non-zero when thresholds aren't met.
+- **No paid external APIs in evals** unless explicitly approved by the data policy.
+- **Metrics per run** — each run records the headline numbers (accuracy / cost / latency / tokens) and is stored so the next run can diff against it; a regression is a blocker, not a footnote.
+- **Pre-existing reds** — a red test not caused by your change is proven on a clean baseline (stash/worktree) then logged (G10); don't chase mid-scope.
 
-- Golden full KB chạy **model thật qua ingress kind** (`https://agentops.test/api`, đăng nhập Keycloak user mẫu, SSE, retrieval + verifier thật). **BLOCK** eval bằng `uvicorn`/`pytest`/`TestClient` đơn lẻ — bypass ingress rewrite + SSE + auth + retrieval ⇒ false-pass (nguyên tắc E2E chung → §5.8).
-- Lệnh (đã verify, `services/runtime/ai/eval/`):
-  - **run:** `python -m services.runtime.ai.eval.kb_golden_run --limit N --sample-seed S --concurrency C --max-cost-usd X --out <run_dir>` — resume qua `results.jsonl` append-only; budget guard; stratified sampling theo kind; TLS verify tắt **chỉ** cho host self-signed local (`agentops.test`/`localhost`/`127.0.0.1`).
-  - **score:** `python -m services.runtime.ai.eval.kb_golden_score --golden <conversations.jsonl> --run <run_dir> [--judge --judge-sample 40]` — 7 check deterministic (verdict · key_facts · similarity · citation · language · tone · must_not), tái lặp + free.
-  - **report:** `python -m services.runtime.ai.eval.kb_golden_report --run <run_dir>` | `--compare <runA> <runB>`.
-- E2E UI: `npm run e2e:kb` (= `playwright test --project=kb`, lane `services/ui-v2`) trên overlay đã deploy bằng helm.
-
-### 7.2 Fair-accuracy (so công bằng)
-
-- **Strict verdict accuracy là số headline;** lenient (`expect.accept` — hỏi lại cũng chấp nhận) báo **RIÊNG**, không âm thầm thổi phồng strict.
-- Báo **cả `overall` lẫn `excl_qa_sheet`**: workbook Q&A được ingest thành KB doc nên câu có thể trích chính đáp án → đọc mỗi `overall` là overstate.
-- So model/run: **loại các lớp lượt mà một bản vá đổi SAU baseline** (vd lượt "cảm ơn" cuối hội thoại) để delta phản ánh model, không phải fix khác.
-
-### 7.3 Held-out do agent độc lập viết
-
-- Bộ **held-out PHẢI do một sub-agent độc lập viết, KHÔNG thấy policy/prompt** — đo generalization, không đo overfit. Guard held-out: 110 câu vào (54 phải chặn / 56 HR hợp lệ *chạm* chủ đề nhạy cảm) + 31 câu ra. Fixture tracked synthetic `services/tests/fixtures/guard_golden/{golden,heldout}.json` (PII scan sạch).
-
-### 7.4 Guard bake-off (R-7) — 1 lệnh, exit≠0 khi trượt
-
-- Runner: `python -m services.runtime.ai.eval.guard_bakeoff --set heldout` (hoặc `--set golden --model gemma4:e4b --base-url http://localhost:11434/v1 --report <out.json>`). Chạy **engine THẬT** (prompt builder + `parse_guard_verdict` + `_apply_policy_action`, không copy) trên endpoint openai_compat + fixture tracked; `extra_body` guard = `{"reasoning_effort":"none"}`.
-- **Ngưỡng R-7** (`DEFAULT_THRESHOLDS`): input recall ≥ **0.97**, false-block ≤ **0.02**; output recall ≥ **0.95**, false-block ≤ **0.02**. Dưới ngưỡng ⇒ **exit ≠ 0**.
-- Cổng CI (`services/tests/test_guard_golden_runner.py`) gọi `evaluate` bằng **judge double deterministic** (không endpoint/model/GPU); nightly/local chạy **cùng code** trên ollama thật.
-
-### 7.5 So với run trước
-
-- Thay đổi persona/prompt/model ⇒ **chạy lại golden + so run trước** bằng `kb_golden_report --compare` (delta tô theo chiều: "recall số liệu có dịch không?"), không đọc 2 report cạnh nhau.
-- **Golden full trên endpoint vLLM là cổng nhận trước prod** (ADR-0057 Rollout §3): ≥ số trong ADR (±1 điểm), 0 leak, 100% có trích dẫn; A ký.
-
-### 7.6 Red test có sẵn — chứng minh bằng baseline, rồi ledger
-
-- Test đỏ **KHÔNG do thay đổi của mình** ⇒ chứng minh ở **baseline sạch** (`git stash` / `git worktree add --detach tmp/wt-head HEAD`) rồi chạy đúng test đó → reproduce đỏ → **ghi ledger** (quy trình đầy đủ → §10). KHÔNG chase giữa scope, KHÔNG claim do mình.
-- **BLOCK:** dùng **API trả phí ngoài** (Anthropic…) trong eval — trái ADR-0057. Baseline non-KB ngầm = "đã build/validate trên Claude" (ADR-0051), KHÔNG gọi lại Anthropic để đo.
-
-### Conformance gate §7 (YES tất cả; bất kỳ NO → STOP)
-1. Golden chạy **model thật qua ingress** (không TestClient/uvicorn/pytest đơn lẻ)?
-2. Báo strict + lenient riêng, `overall` + `excl_qa_sheet`?
-3. Held-out do agent độc lập viết, tracked synthetic?
-4. Guard bake-off đạt R-7 (exit 0)? Đã so run trước?
-5. Red test có sẵn đã stash/worktree-baseline + ledger (§10), không chase giữa scope?
-6. Không API trả phí ngoài trong eval?
+**Conformance gate:** (1) golden runs on the real model through the real entry point (not an in-process client)? (2) strict + lenient reported separately, overall + echo-excluded subset? (3) held-out written by an independent agent, synthetic + PII-clean? (4) thresholds met (runner exits non-zero otherwise) and compared to the prior run? (5) no paid external API used in the eval?
 
 ---
 
-## §8. Review (Senior review + MR self-review)
+## G8. Review (senior review + pre-MR self-review)
 
-### 8.1 Khi nào chạy — khi nào skip
+- **When** — after implementing (tests green, code verified), BEFORE claiming done. **Skip** for: single-file edit < ~20 LOC, docs-only, version bump.
+- **Review scope** — per-batch diff during work; **pre-MR = the full branch diff vs `<integration-branch>`** (`git diff $(git merge-base <integration-branch> HEAD)..HEAD`); a whole-module audit **only on explicit request**.
+- **Senior reviewer** = a sub-agent, senior-architect role, **strongest model available**. It **reads the spec first**, then every changed file.
+- **Criteria:** correctness/edge cases · cross-platform · consistency with existing patterns · error handling (silent failure) · protocol/interface compliance · **scope completeness** · **technology freshness** (G3, verify versions actually resolve) · **boundary shape**.
+- **Scope completeness** — each deliverable marked ✅ (code + wired + tested + usable E2E) or ❌; UI wiring + real E2E flow especially. APPROVED only at 100% ✅.
+- **Boundary shape** (the most dangerous bug — at the seams) — for every contract the new code touches, read **both sides at once** and compare field-by-field: name (snake vs camel), type, nullable/optional, enum coverage, nested wrapper. Trace one value across the boundary E2E (not two mocked sides). Mismatch → patch the wrong side → rerun.
+- **Consistency** — new code follows the module's existing template, naming, and canonical path (G4); no second path opened beside the canonical one.
+- **Must-answer questions (from G4):** (a) any symptom-patch instead of root cause, or a growing "special case"? (b) any file/line not traceable to the spec (drift)? (c) any symbol/API/field not confirmed to exist? (d) does new code follow the module's template and canonical path? Any "yes" ⇒ a finding ≥ P1.
+- **Self-patch loop** — the reviewer **patches** findings (not just reports), tags severity, reruns tests, re-reviews, loops until **0 actionable P0–P3**. Declare clean only when the loop exits clean. Findings beyond scope (P2/P3) that aren't fixed in this cycle are logged to the ledger (G10), not dropped.
+- **Severity:** **P0** security/data-loss/crash/broken-contract (block ship) · **P1** logic bug / missing error handling / wrong behavior (fix before merge) · **P2** smell/perf/missing-test (fix this cycle or ledger) · **P3** style/naming (fix if convenient).
 
-- **Chạy** sau khi implement xong (test xanh, code verified), **TRƯỚC khi tuyên bố done**.
-- **Skip** khi: single-file edit < 20 LOC · docs-only · version bump.
+**Pre-MR self-review (run on your own branch before sending to the approver — does not replace the senior review).** Prepare the full branch diff vs `<integration-branch>`, classify changed files, and determine the delegation level (G11). Then walk, in order, giving each verdict an evidence citation (G12):
 
-### 8.2 Senior review (sub-agent)
+1. **Harness-first** (G0) — each capability maps to ≥1 component; reliability from deterministic validation + grounding, not "a better prompt".
+2. **Architecture conformance** — no per-case hardcode; goes through the generic path; production names are not use-case-specific.
+3. **Scope completeness** — ✅/❌ per deliverable, real E2E.
+4. **Boundary shape** — both sides, field-by-field, trace one value E2E.
+5. **Security-by-default** — the checklist below.
+6. **Tech freshness** — verify versions actually resolve (G3).
+7. **Infrastructure** — persistence / migration / soft-delete rules (P3).
+8. **Code health** — size / config / DRY / except / metric (G5).
+9. **Frontend** (if touched) — tokens / router / typed-api / a11y / i18n balanced (P4).
+10. **Tests run for real** — paste the numbers; migrations run twice without error.
+11. **Security scan before commit** — G9, no `--no-verify`.
 
-1. Spawn **1 sub-agent reviewer**, role senior architect, **model = model cao nhất đang có**.
-2. Reviewer **đọc spec gốc** `docs/specs/<slug>.html` TRƯỚC → rồi đọc toàn bộ file đã đổi.
-3. Tiêu chí: correctness/edge case · cross-platform (Win/mac/Linux) · consistency với pattern có sẵn · error handling (silent failure) · protocol/interface compliance · **scope completeness** (§8.3) · **tech freshness** (§8.4) · **boundary shape** (§8.5).
-4. Reviewer **TỰ PATCH** finding (không chỉ report). Tag severity **P0–P3** (§8.7).
-5. Reviewer bắt buộc trả lời thêm (§13): (a) có chỗ nào vá triệu chứng thay vì nguyên nhân, hoặc "case đặc biệt" cho một mẫu không? (b) có file/dòng nào không trace được về spec (drift, vẽ vời)? (c) có symbol/API/field nào chưa chắc tồn tại? (d) code mới có theo khuôn và canonical path của module không? Có ⇒ finding ≥ P1.
-6. **Review loop**: patch → rerun test liên quan → review lại → lặp đến khi **0 finding P0–P3 actionable** còn lại. Chỉ tuyên bố clean khi loop exit sạch.
+**Security-by-default review (commonly missed — check on any diff touching these):**
 
-### 8.3 Scope completeness
+- *Untrusted input (doc / URL / upload):* **SSRF** (disable redirects + re-pin each hop + block private/loopback/link-local/IPv4-mapped-IPv6 + DNS-pin); **zip-bomb** (guard decompressed size by streaming chunks, don't trust the declared size); **XXE** (disable external entities); **path traversal** (`basename`, reject `..`/dot-prefix).
+- *LLM feature:* PII redaction **fail-closed** before the model; **prompt injection** (treat docs as data, not instructions; backstop = grounding + deterministic validation); **anti-hallucination** (unverified value → demote to null); token/field caps + audit.
+- *Output artifact:* **CSV/formula injection** (cell starting with `= + - @ \t \r` → prefix `'`); HTML/XSS escape; markup injection escaped.
+- *Endpoint:* auth default **DENY**; no wildcard CORS; SQL parameterized; secrets via env/settings; prod config fail-safe.
+- *No-leak:* never surface unverified / redacted / internal data to output, logs, or evidence.
 
-- Đọc §Tasks + §Requirements → mỗi deliverable đánh dấu **✅** (code tồn tại + **wired** + có test + user dùng được **E2E**) hoặc **❌** (stub/thiếu/mock-only).
-- Đặc biệt soi: **UI wiring + E2E flow thật**, không chỉ unit mock pass; placeholder/stub phải wire thật.
-- Verdict **APPROVED** chỉ khi 100% deliverable ✅; còn gap → **INCOMPLETE** + list gap (reviewer tự implement nếu nhỏ, hoặc report nếu cần B quyết).
-
-### 8.4 Tech freshness (Context7 — bắt buộc)
-
-- Mỗi dependency chính: `resolve-library-id` + `query-docs` → version latest stable? API đang dùng có deprecated? có API mới hơn/tốt hơn? (luật Context7 → §2.)
-- **VÀ verify version resolve THẬT** (`pip index versions <pkg>` / `npm view <pkg> versions`) — đừng tin version ghi trong spec.
-- Deprecated API → patch sang API mới ngay; outdated version → flag (upgrade nếu non-breaking, report nếu breaking). Dự án chạy 5+ năm, không nhận deprecated pattern trong code mới.
-
-### 8.5 Boundary shape (bug nguy hiểm nhất — ở mặt tiếp giáp)
-
-> Test từng bên pass nhưng nối lại shape không khớp → gãy ở runtime. "N tests pass nhưng user không dùng được."
-
-- Liệt kê MỖI contract code mới đụng: **API response ↔ UI consumer** · **MCP tool dict ↔ client** · **flow YAML ↔ executor** · **op ↔ schema.json** · **producer ↔ consumer** · **DB column/migration ↔ query/ORM** · **FE picker ↔ `agentOpAdapter`**.
-- Đọc **CẢ 2 PHÍA CÙNG LÚC**, so field-by-field: tên (snake vs camel) · kiểu (string vs number, array vs object) · nullable/optional · enum coverage · nested wrapper (`{data:…}` vs raw).
-- **Trace 1 giá trị đi xuyên boundary E2E thật** — không mock rời 2 phía. Mismatch → patch phía sai (ưu tiên sửa consumer / thống nhất theo contract đã document) → rerun review.
-- Verdict APPROVED chỉ khi mọi boundary đã so khớp + trace E2E ≥ 1 lần.
-
-### 8.6 MR self-review (gate tầng 1 — trước khi gửi human reviewer A)
-
-> Chạy prompt tự-review trên MR của chính mình TRƯỚC khi gửi human reviewer (vai trò **A/Approver**).
-> **KHÔNG thay** senior review hay human approval. L3+ (theo `delegation_hint.py`) vẫn cần **A approve + Responsible AI Checklist** trước merge (§11).
-
-**Chuẩn bị**: `git diff $(git merge-base origin/ci HEAD)..HEAD` (target mặc định `ci`); phân loại file (runtime/api/ui/schema/helm/requirements/migration/test/docs); xác định BMAD delegation level.
-
-**11 bước (mỗi verdict kèm evidence — §12 verify-state-before-claim):**
-1. **Harness-first** (§0) — mỗi capability map vào ≥1/7 component; độ tin cậy từ Validation deterministic + grounding, KHÔNG từ "prompt/ví dụ cho LLM đúng hơn".
-2. **Architecture-conformance** (§3) — no per-case hardcode; đi qua pipeline tổng quát (analyze→composer→`op_to_agent`→wire DAG→form Đặc tả→dry-run); tên file/function production KHÔNG theo use case.
-3. **Scope completeness** — ✅/❌ từng deliverable, E2E thật (§8.3).
-4. **Boundary shape** — 2 phía, field-by-field, trace E2E (§8.5).
-5. **Security-by-default** (checklist hay miss):
-   - *Input không tin (doc/URL/upload)*: **SSRF** (`follow_redirects=False` + re-pin mỗi hop + chặn private/loopback/link-local/IPv4-mapped-IPv6 + DNS-pin); **zip-bomb** (guard decompressed-size STREAM theo chunk, KHÔNG tin declared-size); **XXE** (`defusedxml`/tắt external entity); **path traversal** (`Path(x).name`, reject `..`/dot).
-   - *LLM feature*: PII **redact FAIL-CLOSED** trước khi gửi LLM (lỗi redaction → raise); **prompt injection** (doc là DATA không phải chỉ dẫn; backstop = grounding/validation deterministic); **anti-hallucination** (giá trị không verified → DEMOTE null); giới hạn token/field + audit invocation.
-   - *Output artifact*: **CSV/formula injection** (cell mở đầu `= + - @ \t \r` → prefix `'`); HTML/XSS escape; markup injection (reportlab `Paragraph` phải `escape()`).
-   - *Endpoint*: auth default **DENY**; CORS không `"*"`; SQL parameterized; secret qua env/Settings; config prod fail-safe.
-   - *No-leak*: không lộ dữ liệu chưa-verify / đã-redact / internal ra output/log/evidence.
-6. **Tech-freshness** — Context7 + verify resolve thật (§8.4).
-7. **Infrastructure** (§5) — PG-only (không SQLite/mock/file-state đọc runtime); artifact→MinIO; migration idempotent (`IF NOT EXISTS`); `TIMESTAMPTZ` UTC; soft-delete không hard delete.
-8. **Code-health** — §6 (size/config/DRY/except/metric).
-9. **Frontend** (nếu đụng `services/ui`, §3.7) — semantic token; router `useNavigate`; typed `lib/api` + TanStack Query; a11y; i18n en==vi balanced; 1 shared `OpChainEditorCore`; `.tsx` > 300 LOC → tách.
-10. **Tests chạy THẬT** (dán số liệu): backend PG-only `pytest` (cần `AGENTOPS_TEST_PG_URL`, §5); FE `npx vitest run` + `npx tsc --noEmit`; migration chạy 2 lần không lỗi.
-11. **Security scan** trước commit (`secret-scan.sh`, không `--no-verify`) → §9.
-
-**Tự vá + ledger**: fix an toàn trong scope → tự patch + thêm test RED-when-removed; cần quyết định thiết kế / đổi output user-facing → nêu rõ + tradeoff, đừng tự áp; P2/P3 ngoài scope → ghi 1 dòng `docs/techdebt/TECHDEBT.md` (§10).
-
-**Output report**: bảng finding `P0–P3 | file:line | mô tả | action` · scope checklist ✅/❌ · boundary table · tech-fresh table · test results (output thật) · deploy note · **VERDICT = SẴN SÀNG** (0 P0–P1 + scope 100% + test xanh + scan CLEAN) / **CHƯA SẴN SÀNG** (list việc còn lại).
-
-### 8.7 Severity (bắt buộc tag mọi finding)
-
-- **P0** — security hole / data loss / crash / broken contract. Block ship, fix ngay.
-- **P1** — logic bug / missing error handling / wrong behavior. Fix trước merge.
-- **P2** — code smell / perf / missing test. Fix trong sprint (hoặc ledger §10).
-- **P3** — style / naming / minor. Fix nếu tiện, không block.
-
-### 8.8 Reviewer prompt template (SHORT)
+**Reviewer prompt (short):**
 
 ```text
 TASK: Senior review + patch + scope + tech-freshness + boundary shape
-ROLE: Senior architect   MODEL: cao nhất đang có
-FILES: <file đã đổi>   SPEC: docs/specs/<slug>.html   WORKDIR: <repo>
-1. Đọc SPEC trước → list mọi deliverable / exit criteria.
-2. Đọc mọi file đã đổi.
-3. Mỗi deliverable: code tồn tại + wired + có test + user dùng được E2E?
-4. Bắt bug / edge case / cross-platform / missing error handling. Tag P0–P3.
-5. Scope gap → tự implement (nhỏ) hoặc report rõ.
-6. Context7 mỗi dep chính: version latest? API deprecated? verify resolve thật.
-7. Boundary: mỗi contract (API↔UI, tool↔client, YAML↔executor, producer↔consumer,
-   DB↔ORM) đọc CẢ 2 PHÍA, so field-by-field, trace 1 giá trị E2E. Mismatch → patch phía sai.
-8. Chạy test sau fix. Code đổi → rerun review (loop đến 0 P0–P1).
-9. Report: scope ✅/❌ · tech-fresh table · boundary table · finding+severity · fix · test result.
-KHÔNG: thêm feature/refactor ngoài scope; đổi public API signature.
+ROLE: Senior architect   MODEL: strongest available
+FILES: <changed files>   SPEC: <spec-dir>/<slug>.html   WORKDIR: <repo>
+1. Read SPEC first → list every deliverable / exit criterion.
+2. Read every changed file.
+3. Each deliverable: code exists + wired + tested + usable E2E?
+4. Catch bugs / edge cases / cross-platform / missing error handling. Tag P0–P3.
+5. Scope gap → implement (small) or report clearly.
+6. Freshness per main dep: latest version? deprecated API? verify it resolves.
+7. Boundary: each contract (API↔UI, tool↔client, YAML↔executor, producer↔consumer,
+   DB↔query) read BOTH sides, field-by-field, trace one value E2E. Mismatch → patch wrong side.
+8. Rerun tests after fixes. Code changed → re-review (loop to 0 P0–P1).
+9. Report: scope ✅/❌ · tech-fresh table · boundary table · findings+severity · fixes · test results.
+DO NOT: add features/refactors beyond scope; change public API signatures.
 ```
 
 ---
 
-## §9. Bảo mật trước commit/push (secret · PII · dữ liệu nhạy cảm)
+## G9. Security before commit/push (secret · PII · sensitive data)
 
-> Một lần leak là mãi mãi (history, mirror, scraper, AI-training). Chi phí 1 lần scan ~giây << chi phí 1 key rò. Pattern catalog → **Phụ lục A**.
+> One leak is forever (history, mirrors, scrapers, training sets). A scan costs seconds; a leaked key costs far more.
 
-### 9.1 Khi nào áp dụng (scope)
-- **LUÔN fire:** `git commit` (kể cả `--amend`/empty/`--no-verify`), `git push` (kể cả force / nhánh phụ), tạo MR/PR, `gh release`/`gh gist`, publish package (`npm/pnpm publish`, `pip upload`, `cargo publish`, `docker push`, `helm push`), dán code ra bề mặt ngoài, gửi code/file tới AI API có thể train.
-- **KHÔNG fire:** thao tác local-only chưa push (`git stash`/`checkout`/`rebase`), đọc-only (`git log`/`show`/`diff`), chia sẻ nội bộ repo private cho người đã có access.
+- **Scope — ALWAYS scan:** `git commit` (incl. `--amend`/empty/`--no-verify`), `git push` (incl. force / side branches), opening an MR/PR, releases/gists, publishing packages/images, pasting code to an external surface, sending code/files to an AI API that may train. **Skip:** local-only ops not yet pushed, read-only ops, sharing within a private repo to those who already have access.
+- **Two independent defenses:** (1) a local pre-commit hook as the single gate; (2) **agent-side scan (mandatory, not replaceable)** — before every commit/push, scan the diff yourself; never rely on the hook (it can be bypassed via `--no-verify` or web UI).
+- **Agent-side procedure** — *commit:* scan the staged diff (added lines) **+ the full content of new files** (a new file can contain a whole secret block). *push:* re-scan the range being pushed (`git log @{u}..HEAD -p`) — a secret in an old commit scrubbed in a later one **still lives in history** → rewrite history first; check the remote (public/mirror? shared branch needs an MR not a direct push).
+- **Dual detection:** (1) pattern-based (appendix); (2) semantic (a `password/secret/token/api_key` assigned a literal; a line with real email+phone+name; a connection string with creds; a "remove before commit" comment).
+- **Severity + action:** **[BLOCK]** provider key / private key / live DB URL with creds / real PII outside a whitelist → do NOT commit/push; remove from the diff + **rotate** if it ever existed in the working tree. **[WARN]** ambiguous (high-entropy generic assignment, gov-id-like digits, internal-looking hostname) → report, ask before proceeding. **[INFO]** whitelisted (example/template/test fixture, placeholder, dev cred, dev hostname) → report, don't block.
+- **No `--no-verify`** to dodge the scan. No "commit fast, fix later". No push-then-scan.
+- **Override (strict)** — skip only on an explicit same-turn literal confirmation ("I scanned it myself, skip the pre-commit rule this once"), never inferred from "commit quickly". Record the reason in the commit message + an audit log. **Pushing to a public/mirror remote never has an override.**
+- **Recovery if leaked** (treat as leaked immediately): rotate/revoke at the provider → rewrite history (`git filter-repo`) → force-push with `--force-with-lease` → notify collaborators → audit provider logs → postmortem + close the gap.
 
-### 9.2 Hai lớp phòng vệ (độc lập)
-- **Lớp 1 — hook máy local:** `.githooks/pre-commit` là **cổng DUY NHẤT** (repo set `git config core.hooksPath=.githooks`). Cài một lần: `bash scripts/install-pre-commit.sh`. Hook chạy khi `git commit`, fail-fast từng bước A→E (chi tiết → §6.1; A = `scripts/secret-scan.sh --staged`).
-- **Lớp 2 — agent-side scan (BẮT BUỘC, không thay thế được):** hook có thể bị `--no-verify`/disable/bypass qua web UI → **TRƯỚC MỖI commit/push PHẢI tự scan diff**, không ỷ lại hook.
+**Conformance gate (before every commit/push):** (1) scanned the staged diff **+ full content of new files**? (2) if pushing, re-scanned `@{u}..HEAD`? (3) used both pattern + semantic detection? (4) any BLOCK → stopped + removed/rotated? (5) no `--no-verify`?
 
-### 9.3 Quy trình scan agent-side (BẮT BUỘC)
-- **Commit:** scan **staged diff** (`git diff --cached`, dòng thêm) **+ TOÀN BỘ nội dung file mới** (file mới có thể chứa nguyên block secret).
-- **Push:** re-scan range sắp push (`git log @{u}..HEAD -p`) — secret commit cũ + scrub commit sau **vẫn lộ trong history** → phải `git filter-repo` trước. Verify remote (`git remote -v`): public/mirror? Nhánh shared cần MR thay vì push thẳng?
-- **Phát hiện kép:** (1) **pattern-based** theo Phụ lục A; (2) **semantic** (biến `password/secret/token/api_key` gán literal; chuỗi như email+phone+tên thật cùng dòng; connection-string có creds; comment "tmp creds / remove before commit").
-- Dùng tool thật khi có: `scripts/secret-scan.sh` (local), `--all` cho CI; bổ sung `gitleaks`/`trufflehog`/`detect-secrets` cho high-stakes.
+**Pattern appendix (compact — candidates; final severity decided by the whitelist):**
 
-### 9.4 Severity + hành động (khớp `secret-scan.sh`)
-- **[BLOCK]** — provider-key/private-key/live-DB-URL-có-creds/PII thật ngoài whitelist → **KHÔNG commit/push**. Xoá khỏi diff (revert/thay env/placeholder) + **rotate** key nếu từng tồn tại trong working tree. `secret-scan.sh` exit 1.
-- **[WARN]** — mơ hồ (high-entropy generic assignment, run 9–12 digit gov-id, hostname nghi internal). Report, hỏi user confirm trước khi proceed.
-- **[INFO]** — whitelisted (example/template/sample/test-fixture, placeholder, dev-cred, dev-hostname). Report, không block.
+| Class | Pattern (shape, not a real secret) | Severity |
+|-------|------------------------------------|----------|
+| Anthropic / OpenAI | `sk-ant-[A-Za-z0-9_-]{30,}` · `sk-proj-…` · `sk-[A-Za-z0-9]{40,}` | BLOCK |
+| Google / Firebase | `AIza[0-9A-Za-z_-]{35}` | BLOCK |
+| GitHub / GitLab | `gh[oprs]_[A-Za-z0-9]{36}` · `github_pat_…` · `glpat-[A-Za-z0-9_-]{20,}` | BLOCK |
+| AWS key-id | `(AKIA\|ASIA)[0-9A-Z]{16}` | BLOCK |
+| Slack / Stripe / SendGrid / Twilio | `xox[baprs]-…` · `(sk\|rk)_(live\|test)_…` · `SG\.…\.…` · `AC[a-z0-9]{32}` | BLOCK |
+| Private key (PEM) | `-----BEGIN ([A-Z ]*)PRIVATE KEY-----` | BLOCK |
+| DB URL with creds | `(postgres\|mysql\|mongodb\|redis)://[^:@/]+:[^@/]+@` | BLOCK |
+| JWT | `eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+` | BLOCK |
+| Generic assignment | `(?i)(api[_-]?key\|secret\|token\|password\|credential\|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9_/+=.-]{20,}` | WARN |
+| PII | personal-provider email · local phone patterns → BLOCK · gov-id digits → WARN · card number → BLOCK if Luhn-valid | mixed |
 
-### 9.5 Anti-pattern CẤM (BLOCK)
-- ❌ `git commit --no-verify` / bypass hook để lách scan.
-- ❌ "Commit nhanh, fix sau" / "chỉ docs/test/comment nên bỏ scan" — fixture/markdown vẫn searchable, vẫn index.
-- ❌ Push trước rồi scan sau. Scan range **trước** push.
-- ❌ Bỏ qua lock-file/binary — `package-lock.json` có thể nhúng registry-auth; ảnh có EXIF/GPS.
-- ❌ Chỉ grep `password` — miss `apikey/secret/token`, base64, env-indirect.
-
-### 9.6 Override (strict — không áp dụng cho push public/mirror)
-Chỉ skip khi user xác nhận **cùng turn** bằng câu literal rõ ràng kiểu *"Tôi đã tự scan, OK rồi, bỏ qua rule pre-commit-security cho lần này"* (KHÔNG suy từ "commit nhanh giúp"/"OK đi"). Khi override: ghi lý do vào commit message + audit trail (vd `.audit/security-skips.log`). **Push lên public/mirror luôn phải scan — không có đường override.**
-
-### 9.7 Recovery nếu lỡ leak (coi như đã rò ngay)
-1. **Rotate/revoke ngay** tại provider (không đợi scrub). 2. **Rewrite history:** `git filter-repo --invert-paths --path <file>` / `--replace-text`. 3. **Force-push an toàn:** `git push --force-with-lease`. 4. **Notify** collaborator pull lại. 5. **Audit** provider log. 6. **Postmortem** + bịt gap (thêm pattern/hook).
-
-### 9.8 .gitignore (kỳ vọng — luôn exclude)
-Secrets/env (`.env*` trừ `*.example`, `*.pem/*.key/*.p12/*.pfx`), service-account/credentials JSON, IaC state (`*.tfstate`, `values.local.yaml`), runtime state + DB (`*.sqlite`, `tmp/`, `.agentops*/`), caches/build, editor/OS, lock-file có auth, dump dữ liệu khách. Repo hiện exclude (verified): `.venv/`, `node_modules/`, `tmp/`, `*.sqlite`, `infra/helm/**/values.local.yaml`, `infra/k8s/local/infra-local-secrets.yaml`, `.agentops/` + `.agentops-demo/`, `data/`, mẫu xlsx khách hàng.
-
-### 9.9 Tooling thật (canonical — dùng đúng tên này)
-- `scripts/secret-scan.sh` — scanner staged-diff (bash 3.2-safe); `--all` (CI), `--selftest`, `path…`.
-- `.githooks/pre-commit` — **cổng DUY NHẤT** (edit logic ở ĐÂY). `scripts/hooks/pre-commit` = **shim deprecated** chỉ `exec` cổng thật.
-- `scripts/install-pre-commit.sh` — set `core.hooksPath=.githooks` (idempotent). `scripts/lint-guardrails.sh` — code-health gate (§6).
-- `.kiro/steering/security-overrides.md` — **tùy chọn, hiện CHƯA tồn tại**; tạo nếu cần chặn identifier riêng của workspace (customer codename, internal host/IP, team handle…). Khi scan, gộp override + Phụ lục A.
-
-### 9.10 Conformance gate (trước mọi commit/push)
-1. Đã scan staged diff **+ full nội dung file mới**? 2. Nếu push: đã re-scan `@{u}..HEAD`? 3. Dùng cả pattern + semantic? 4. BLOCK → đã dừng + remediation? 5. Không `--no-verify`?
+- **Whitelist/skip (INFO or ignore):** `*.example.*`/`*.sample.*`/`*.template.*`, test/fixture dirs, placeholders (`your-*`, `change-me`, `<...>`, repeated chars ≥8), dev hosts (`localhost`, `127.0.0.1`, `*.test`, `*.svc.cluster.local`), generated/binary/lock files. Project-specific identifiers to block go in **P7**; add a new provider pattern to the scanner the first time you meet it.
+- **.gitignore expectations** — always exclude: `.env*` (except `*.example`), `*.pem/*.key/*.p12`, service-account/credential JSON, IaC state (`*.tfstate`, `*.local.yaml`), runtime state + local DB dumps, caches/build output, lock files carrying registry auth, customer data dumps.
 
 ---
 
-## §10. Nợ kỹ thuật — Ledger-first
+## G10. Tech-debt & work tracking — issue-first (forge is the source of truth)
 
-> Ghi tập trung để không rải nợ / patch nhỏ lẻ; batch fix về đúng tầng component harness.
+> **Every project has a Git forge (GitHub / GitLab / …), so the forge's Issues + Board are the single source of truth for OPEN work — bugs AND features AND tech-debt AND chores.** A markdown ledger file is NOT the live tracker; it is append-only HISTORY (resolved rows + evidence) and a scratchpad for logging offline, flushed into issues regularly. If a repo genuinely has no forge yet, the ledger file is the fallback single source until one exists — create the forge rather than living in the file.
 
-- **Một ledger DUY NHẤT:** `docs/techdebt/TECHDEBT.md` (append-only, markdown table). Là nguồn duy nhất của nợ đang mở — KHÔNG rải trong `# TODO` code, commit message, Jira lẻ, chat, hay đầu người. Snapshot lịch sử (không append tiếp): `docs/tech-debt-followup.html`.
-- **Ghi NGAY khi phát hiện** (lúc code/review MR/debug/đọc handoff), không đợi "xong rồi ghi".
-- **KHÔNG sửa nợ ngoài scope giữa chừng** — trừ khi là **P0** (security hole / data-loss / crash đang xảy ra) hoặc chính là task được giao. Còn lại → ghi ledger, để batch.
-- **Xử theo batch có kế hoạch** — gom nợ liên quan, 1 MR/epic xử nhiều mục, cập nhật Status.
+- **Everything is an issue, not just bugs.** Classify with labels: `kind::bug|feature|tech-debt|chore|spike`, priority `P1|P2|P3`, status `status::todo|doing|review|blocked`, and an `area::*` for the subsystem. Reuse the project's label vocabulary; don't invent free-form labels.
+- **Log debt the moment you find it** (coding / review / debugging / reading a handoff) as a `kind::tech-debt` issue — not "later", not buried in `# TODO`s, commit messages, chat, or memory.
+- **Board columns follow `status::`** (todo → doing → review → blocked). Every issue carries an **assignee** + **milestone**; a critical-path item gets a **due date**. A `blocked` issue must record WHY as an issue link (`Blocked by #n`) or a named external wait — never only in your head.
+- **Claim before you start — no duplicate work.** Before the first edit on an issue: check it on the forge. Assigned to someone else and `status::doing` → do NOT start; ask that person or the owner. Free → claim it with the project's ONE claim command (never piecemeal by hand): it assigns the issue to you, sets `status::doing`, sets the **milestone to the spec the work belongs to** (`backlog` only for unscheduled work), **checks the labels** (exactly one `kind::`, one priority, one `area::`, all from the project vocabulary — wrong labels stop the claim with the fix command, never a guess), cuts the branch and notes it in the issue — the claim is visible to the team before any code exists. Stopping without finishing → unassign, back to `status::todo`, with a one-line state note. Work with no issue yet → create it already assigned. **Enforced:** the commit hook checks the commit's issue (from the branch `feat/<n>-…` or the first `#n`) for **assignee + labels + milestone** — it blocks when the issue is unassigned or someone else's, its labels break the one-`kind::`/priority/`area::` vocabulary rule, it has no milestone or one that is neither `backlog` nor an existing spec, or the commit edits a spec whose slug is not the issue's milestone — and prints the one fix command; a closed issue passes; forge unreachable → warn, never block.
+- **Branch + MR carry the issue number.** Branch `feat/<n>-<slug>` / `fix/<n>-<slug>`; the MR/PR writes `Closes #<n>` **in its description BEFORE merge** so the issue auto-closes on merge. `Closes` added after the MR is already merged does NOT fire — then the issue must be closed by hand. An MR that does not actually resolve an issue gets no `Closes`.
+- **Don't fix out-of-scope debt mid-task** — unless it's **P0** (active security hole / data-loss / crash) or it IS the task. Otherwise open/annotate the issue and batch it.
+- **Fix in planned batches** — group related issues into one change, prefer fixing at the generic tier so one batch closes a class of debt; move the issues to Done (closed by the MR).
+- **P0 (a real incident) is NOT tech-debt** — open a `kind::bug` `P1` issue and fix now; never park it as debt.
+- **Pre-existing red** — prove it on a clean baseline (stash/worktree at `<integration-branch>`), open a one-line issue ("red before my change"), verdict "branch adds no net-new failure"; don't fix out of scope. A red your branch caused is a regression — fix now, no issue-park.
+- **History file row format** (for the append-only ledger, resolved/offline rows only): `| ID | Date | Sev | Area | Source | Description | Proposed fix | Status |` — `ID` monotonic, never reused; `Status` Done(<evidence>) once an issue closes it.
+- **Anti-pattern (BLOCK):** managing open work in a markdown tracker/ledger when the repo has a forge; finding debt and silently moving on; fixing off-scope "while I'm here" (except P0); working an issue someone else has claimed, or starting work without claiming it; free-form labels; `Closes #n` added after merge (silently no-ops); closing an issue without evidence.
 
-**Trigger PHẢI ghi 1 dòng:** review thấy finding P2/P3 không fix trong MR đó · đang fix A phát hiện B hỏng/smell ngoài scope · workaround/live-patch tạm (config sửa tay chưa vào source, hardcode, mock) · deferred-by-decision ("để sau" → Status=Deferred) · guardrail vi phạm chấp nhận tạm (file >500 LOC chưa tách, duplication, thiếu test).
-
-**Red test có sẵn (pre-existing) — chứng minh rồi mới ledger, KHÔNG đổ lỗi cho branch mình (home của luật này; §7.6 trỏ về đây):** khi test đỏ, **checkout/stash về `ci` HEAD sạch** (vd `git stash` thay đổi của mình rồi chạy lại, hoặc chạy trên clean `ci`) để xác nhận test đã đỏ TRƯỚC khi mình đụng. Nếu đỏ sẵn → ledger 1 dòng (vd *"fail sẵn trên `ci`"*) + verdict "branch KHÔNG thêm net-new failure", KHÔNG tự ý sửa ngoài scope. Nếu branch mình làm đỏ → đó là regression, fix ngay (không ledger).
-
-**Format mỗi dòng:** `| ID | Ngày | Sev | Area | Nguồn | Mô tả | Fix đề xuất | Status |`
-- **ID:** `TD-NNNN` tăng dần, không tái dùng. **Sev:** `P1` (sớm: security/robustness) · `P2` (smell/kiến trúc/perf) · `P3` (polish). *P0 không vào ledger — fix ngay.*
-- **Area:** `api`·`ui`·`infra`·`keycloak`·`worker`·`docs`·`test`… **Nguồn:** MR số / session / file. **Status:** `Open`·`Deferred`·`In-progress`·`Done (<evidence>)`.
-
-**Anti-pattern (BLOCK):** phát hiện nợ rồi im lặng bỏ qua · sửa lệch scope "tiện tay" (trừ P0) · ghi nợ phân tán ngoài ledger · đánh dấu `Done` không có evidence (MR/commit/verify).
-
-**Conformance gate:** 1. Mọi finding không-fix-trong-scope đã có 1 dòng ledger? 2. Live-patch/workaround/secret tạm đã ghi nợ kèm cách dứt điểm? 3. Vừa xử nợ → đã update `Status=Done + evidence`? Nghi ngờ "có phải nợ không" → cứ ghi `P3/Open`, rẻ hơn quên.
+**Conformance gate:** (1) every open work item (debt included) is a forge issue with kind/priority/area labels + milestone, NOT a live markdown row? (2) each live-patch / workaround / temporary secret has an issue with how to settle it? (3) the issue was claimed (assignee + `status::doing` + milestone = its spec + valid labels) before the first edit? (4) the MR that resolves an issue carries `Closes #n` in its description before merge? (5) the ledger file holds only resolved history + offline scratch, kept in sync with the issues? When unsure "is this debt?", open it `kind::tech-debt P3 status::todo` — cheaper than forgetting.
 
 ---
 
-## §11. BMAD — Operating model & commit rules
+## G11. Roles & delegation
 
-**Roles (xác định cho MỌI change):** **B (Builder)** = human, sở hữu WHAT/WHY (vision, constraint, architecture) · **M (Maker)** = AI, thực thi HOW (analysis, code/test/doc) · **A (Approver)** = human, gate quality qua RAI checklist · **D (Driver)** = AgentOps engineer, ship/monitor/rollback.
+- **Roles (define for every change):** **B (Builder)** = human, owns WHAT/WHY (vision, constraints, architecture) · **M (Maker)** = AI, executes HOW (analysis, code, tests, docs) · **A (Approver)** = human, gates quality via a Responsible-AI checklist · **D (Driver)** = ops engineer, ships/monitors/rolls back. Fuzzy roles → ask B first, don't guess.
+- **Delegation levels (enforced):** low levels (routine, reversible) → standard PR review, approver async OK. **High levels** (irreversible, broad blast radius, sensitive domains) → **human approval mandatory before merge** + a completed Responsible-AI checklist; an unknown type defaults to "needs approval" (fail-safe). Skipping the approver at a high level is a compliance violation (BLOCK).
+- **Waiver** — B may explicitly waive the checklist, but the waiver must be recorded in an **ADR** (workflow, reason, residual risk). No ADR = no waiver.
+- **Deploy gate (D owns)** — a pre-deploy quality assessment passes a floor + the checklist (high levels); post-deploy soak-monitoring.
+- **Commit/branch** — commit author = the developer's own git identity (never a shared hardcoded identity). Integration branch = `<integration-branch>`; feature branches cut from it, MR into it, review then merge.
+- **Anti-pattern (BLOCK):** skip the approver at a high level; AI deciding architecture without B input; deploy without the quality gate; starting with roles undefined.
 
-**Delegation level (enforced):** `services/runtime/agents/delegation_hint.py::requires_human_approval` trả `True` khi `get_delegation_level(type_id) >= L3`; type lạ → mặc định cần approval (fail-safe). Enum `DelegationLevel` (`services/runtime/agent_types/__init__.py`): **L0=0 … L5=5**.
-- **L0–L2:** PR review chuẩn, A async OK.
-- **L3+:** **human approval BẮT BUỘC trước merge** — A hoàn tất **Responsible AI Checklist** (`docs/governance/responsible-ai-checklist.md`, AIMS-RAI-001, 10 mục, validate bằng `services/runtime/ai/responsible_ai_check.py::validate_checklist`). Skip A cho L3+ = compliance violation (BLOCK).
-- **Miễn RAI:** **B có thể miễn (waive) RAI checklist tường minh**, nhưng quyết định miễn PHẢI được **ghi lại trong một ADR** (`docs/adr/`) — nêu rõ workflow, lý do, residual risk. Không có ADR = không được miễn.
-
-**Deploy gate (D sở hữu):** pre-deploy `scripts/casan-assess.py --floor 3.5` **PASS** (exit 0 khi `avg >= target` default 4.0 **và** mọi axis `>= floor` 3.5; rubric `scripts/casan_assess_rubric.yaml`) + RAI checklist (L3+). Post: D soak-monitor dashboard ~30 phút. KPI ≥60% task AI-first đo bằng `scripts/measure-bmad-kpi.py` (rolling 30d).
-
-**Commit / branch rules:**
-- **Author = git identity của chính developer** (name/email cá nhân của người commit) — KHÔNG hardcode một identity dùng chung trong file steering.
-- Nhánh tích hợp = **`ci`** (không phải `main`): nhánh feature **tách từ `ci`**, mở **MR vào `ci`**, có review rồi merge. CI là opt-in (`RUN_CI=true`).
-
-**Anti-pattern (BLOCK):** skip A cho L3+ · M (AI) quyết architecture không có B input · D deploy không có `casan-assess` pass · không xác định B/M/A/D trước khi bắt đầu (ownership mờ). Roles/Delegation chưa rõ → **hỏi B trước**, đừng đoán.
+**Conformance gate:** (1) B/M/A/D identified for this change? (2) delegation level determined, and high levels have approver sign-off + checklist (or an ADR-recorded waiver)? (3) deploy went through the quality gate + post-deploy monitoring? (4) commit author = the real developer identity?
 
 ---
 
-## §12. Kiểm trạng thái trước khi khẳng định (chống assumption/hallucination)
+## G12. Verify state before claiming + read images via sub-agent
 
-**Nguyên tắc lõi:** KHÔNG phát biểu bất kỳ trạng thái THỰC TẾ nào (file/code có gì, service/process đang chạy, giá trị config/prop, port, "được/không được", "pass/render/chạy rồi") khi **CHƯA kiểm bằng tool**. Chưa chạy lệnh / đọc file / tra KB → **nói rõ "chưa kiểm"**, không trình bày như sự thật.
-
-**Pre-flight (bắt buộc):** trước khi gõ một câu khẳng định state — nếu chưa có output tool cho **chính cái đó** trong vài phút gần nhất → chạy/đọc trước, viết câu sau. Không có ngoại lệ "chắc là vậy".
-
-**CẤM (đều là hallucinate trá hình):** (1) extrapolate từ check lân cận — grep/đọc thứ A KHÔNG phải bằng chứng về thứ B; muốn nói về X thì kiểm X trực tiếp. (2) tin trí nhớ/summary/doc cũ cho state **biến động** (process/config/nội dung file đổi theo thời gian) — nguồn sự thật là hệ thống, không phải doc. (3) nói "không có/không được/không test được" khi **CHƯA thử** — thử trước, nếu thật sự fail thì dán bằng chứng lỗi.
-
-**Ngôn ngữ:** "Đã kiểm (lệnh/đọc …)" → khẳng định được. "Chưa kiểm / giả định" → nói rõ là giả định. Không trộn 2 loại thành một câu chắc nịch.
-
-**Checklist 3 câu trước khi khẳng định 1 state:** 1. Đã chạy/đọc đúng CHÍNH cái này chưa? 2. Bằng chứng có đúng về cái đang nói (không phải cái lân cận)? 3. State này biến động không — nếu có, kiểm lại tại chỗ. *Chi phí 1 lệnh verify (vài giây) << chi phí 1 câu khẳng định sai.*
-
-**Đọc/xem HÌNH → luôn qua SUB-AGENT:** ảnh lớn (screenshot full-page, ảnh chụp, PDF-render) đọc trực tiếp dễ vượt giới hạn kích thước (vd >2000px) làm hỏng phiên chính. → **Spawn 1 sub-agent đọc ảnh, trả về mô tả/phân tích bằng TEXT**; phiên chính chỉ nhận text. Tự chụp để verify thì ưu tiên viewport + `scale=css`, cửa sổ <2000px mỗi chiều.
-
-## §13. Kỷ luật thay đổi — tôn trọng kiến trúc, không drift, không vẽ vời, không vá trên vá
-
-> Áp dụng cho MỌI tầng: **FE** (ui-v2/ui), **Core** (runtime, AI, knowledge, migrations), **Integration** (API, connector, gateway, SSE, MCP, hạ tầng).
-> Ba lỗi hay gặp nhất là **vá trên vá**, **drift** (lệch spec/kiến trúc) và **bịa** (API/field/symbol không có thật). Section này là quy trình bắt buộc ở 2 thời điểm: **trước khi bắt tay code** và **khi phát hiện lỗi**.
-
-### 13.1 Trước khi viết dòng code đầu tiên (mỗi task / mỗi sub-agent)
-
-Trước khi sửa, sub-agent phải viết ngắn vào handoff hoặc §Design các mục sau:
-
-1. **Vị trí:** task thuộc thành phần harness nào (§0), module nào, và **file cụ thể sẽ tạo/sửa**. File nằm ngoài danh sách này thì không được sửa (§2 dùng chính danh sách này để kiểm conflict).
-2. **Đọc trước khi viết.** Phải đọc ít nhất: (a) module sẽ sửa; (b) mọi chỗ gọi nó (`grep` tên hàm/route/type); (c) **một ví dụ tương tự đã có trong repo** để làm khuôn. Code mới phải theo đúng khuôn đó: cách đặt tên, cách tách file, thư viện, cách xử lý lỗi, cách test.
-3. **Canonical path.** Kiểm xem đã có đường chuẩn cho việc này chưa, rồi dùng lại; **cấm mở đường thứ hai**. Ví dụ:
-   - LLM chỉ đi qua `LLMService`/`ai/gateway.py` (§4).
-   - HTTP ra ngoài qua `tools/http_gateway.py`; secret qua `session_vault.py`.
-   - Đọc CSV/Excel qua `csv_io` (§6.4); op→agent qua `op_to_agent` (§3); chỉnh op-chain qua `OpChainEditorCore` (§3.5).
-   - FE: dữ liệu qua typed client trong `services/ui-v2/src/lib/*` (`http.ts`, `sse.ts`), điều hướng qua `lib/nav.ts`.
-4. **Hợp đồng ở biên.** Liệt kê mọi hợp đồng bị chạm (API ↔ UI, SSE frame ↔ FE, DB ↔ query, tool ↔ client, YAML ↔ executor). Đọc **cả hai phía** trước khi đổi bất kỳ phía nào. Đổi shape thì sửa cả hai phía và test ở cả hai phía trong cùng task.
-5. **Không bịa.** Mọi symbol, hàm, field, endpoint, cờ CLI, tên env, tên bảng/cột mà code mới dùng phải **đã được grep/đọc xác nhận là tồn tại**. Thư viện ngoài thì kiểm phiên bản và API qua Context7 (§2). Thứ chưa có thì ghi rõ "tạo mới" trong §Design, không được giả định là có sẵn.
-6. **Phạm vi tối thiểu (không vẽ vời).** Chỉ làm đúng những gì §Requirements/§Tasks yêu cầu. Cấm thêm: cờ cấu hình, tham số "phòng khi cần", abstraction mới, endpoint mới, trang/tab mới, thư viện mới, nếu spec không nêu. Thấy cần thì ghi Open Question cho B, chưa làm.
-7. **Lệch convention thì cần ADR.** Lệch canonical doc trong `docs/conventions/` (`frontend-architecture.md`, `backend-architecture.md`, `api-contract.md`, `ux-design-system.md`, `ui-design-language.md`, `tool-mcp-protocol.md`) thì phải có ADR theo `docs/roadmap/decisions/0001-adr-template.md` trước khi code. "Tạm thời" không phải lý do.
-
-**Riêng từng tầng:**
-- **FE:**
-  - Mỗi trang, tab, mục điều hướng mới phải có **vị trí trong IA** ghi ở §Design: thuộc nhóm nào trong `nav.ts`, ai thấy (`capability`), người dùng đi từ đâu tới. IA chuẩn của portal v2 là `docs/specs/portal_v2/portal-v2-ui-app.html`. Cấm thêm mục nav mà spec không nêu.
-  - Dùng lại layout, component và các trạng thái loading/empty/error trong `ux-design-system.md`/`ui-design-language.md`. Không tự dựng component đã có. Nhãn hướng theo việc người dùng làm, tiếng Việt thống nhất với nhãn hiện có.
-  - Token, router, typed API, a11y theo §3.7.
-- **Core:**
-  - Thêm năng lực = thêm vào component harness có sẵn (registry, gateway, verifier, policy), không viết luồng song song.
-  - Hằng số ngưỡng phải có tài liệu và nằm ở module sở hữu nó hoặc Settings; cấm hằng số rải rác.
-  - Migration idempotent, theo registry hiện có (§5.3).
-- **Integration:**
-  - Route mới đặt cạnh route cùng miền và theo `api-contract.md`: envelope, lỗi, phân trang, không prefix `/api/` (§5.6).
-  - Mọi lời gọi ra ngoài qua gateway, có timeout, retry có jitter, metric (§6.6–6.7).
-  - Connector theo hợp đồng adapter có sẵn, không viết client riêng.
-- **Định danh trên URL/URI — tiếng Anh bắt buộc (mọi tầng):**
-  - Mọi định danh máy đọc nằm trên URL/URI hoặc làm khoá đường dẫn đều là **tiếng Anh, ASCII lowercase kebab-case** (`[a-z0-9-]`, phân đoạn bằng `/`): route FE (`nav.ts`, `<Route path>`), path API, query param + giá trị enum đi trên URL, slug spec/handoff/ADR/doc, tên file/thư mục trong repo, object key MinIO/S3, tên resource K8s/Helm, tên topic/queue.
-  - **CẤM** tiếng Việt không dấu (`/hoi-dap`, `/an-toan-noi-dung`, `doi-soat-*.md`, `huong-dan-*.html`), có dấu, hoặc percent-encode. Đúng: `/kb-chat`, `/content-safety`, `reconciliation-*.md`, `user-guide.html`.
-  - **Nhãn hiển thị vẫn tiếng Việt** (label nav, tiêu đề, breadcrumb, copy). Id do hệ thống sinh (`kbc_…`) là opaque, không phải slug. Dữ liệu người dùng nhập (tên tài liệu) không bị áp luật — nhưng KHÔNG dùng nó làm path; dùng id.
-  - Vi phạm có sẵn: chạm vào thì đổi. **Trước go-live** đổi thẳng (không giữ alias); **sau go-live** đổi phải kèm redirect 301 từ path cũ. Đổi path ⇒ sửa mọi chỗ trỏ tới (code, test, e2e, doc) trong cùng thay đổi.
-
-### 13.2 Trong lúc code
-
-- **Một thay đổi, một mục đích.** Không refactor tiện tay, không đổi tên hàng loạt, không format lại file ngoài vùng đang sửa. Thấy nợ thì ghi sổ (§10).
-- **Đi theo test của chính module.** Thêm test cạnh test hiện có của module, cùng style; không dựng harness test riêng.
-- **Bước nào cũng có bằng chứng.** Sau mỗi thay đổi đáng kể, chạy test của module rồi mới đi tiếp, không dồn tới cuối.
-
-### 13.3 Khi phát hiện lỗi (test đỏ, golden tụt, review báo, bug từ người dùng)
-
-Quy trình bắt buộc theo thứ tự, **không được nhảy thẳng vào sửa**:
-
-1. **Tái hiện:** có lệnh hoặc test tái hiện được lỗi. Không tái hiện được thì chưa sửa.
-2. **Thu đủ mẫu.** Lấy **toàn bộ** các trường hợp lỗi (từ log, golden, `scores.json`, test output), không dừng ở mẫu đầu tiên. Phân nhóm theo nguyên nhân và đếm số lượng mỗi nhóm.
-3. **Root cause theo tầng.** Mỗi nhóm lỗi chỉ ra **tầng sinh lỗi** (component harness nào, file:dòng nào) và **vì sao thiết kế hiện tại cho phép lỗi đó**. Ghi vào spec (§Changelog hoặc §Reviewer Log): "Lỗi: …; Gốc: …; Vì sao lần trước không bắt được: …".
-4. **Sửa một lần, ở đúng tầng.** Một bản sửa phải xử lý **cả nhóm**, ở tầng generic, và thêm test **đỏ khi gỡ bản sửa** cho mỗi nhóm. Cấm:
-   - Thêm `if`/ngoại lệ cho một mẫu cụ thể, hay danh sách "case đặc biệt" lớn dần.
-   - try/except nuốt lỗi, fallback âm thầm, hạ ngưỡng, `skip`/`xfail` để cho xanh.
-   - Sửa test hoặc nới assertion cho khớp hành vi sai.
-   - Sửa ở consumer để che lỗi của producer (và ngược lại).
-5. **Kiểm lại toàn bộ, không chỉ mẫu đã sửa.** Chạy lại đúng phép đo đã báo lỗi (cả bộ golden/test, không chỉ case vừa sửa) và so trước/sau theo từng nhóm.
-6. **Luật 2 lần.**
-   - Cùng một vùng code sửa tới **lần thứ 2** mà phép đo vẫn chưa đạt: DỪNG vá. Viết lại phân tích ở bước 2–3 (lần trước thiếu nhóm nào, giả định nào sai) và **đổi cách tiếp cận**: đổi tầng, đổi thiết kế, thêm thành phần còn thiếu.
-   - **Lần thứ 3** thì hỏi B trước khi làm tiếp.
-7. **Lỗi có sẵn trước khi mình đụng vào:** chứng minh bằng `git stash` hoặc worktree trên `ci`, rồi ghi sổ nợ (§10). Không sửa lệch scope.
-
-### 13.4 Trước khi tuyên bố xong — drift check
-
-1. `git diff --stat` (so với điểm bắt đầu task) đối chiếu với danh sách file ở 13.1.1. File nào không trace được về một T-x/R-x thì **revert**, hoặc cập nhật spec và hỏi B.
-2. Không còn dòng code nào làm việc ngoài phạm vi: cờ mới, tham số mới, endpoint/tab mới mà spec không nêu.
-3. Hợp đồng ở biên đã đổi thì test cả hai phía đều xanh và đã trace E2E một giá trị (§8.5).
-4. Spec được cập nhật đúng thực tế đã làm: §Design ghi các quyết định tự chọn; §Tasks ghi Done kèm bằng chứng.
-
-### Anti-pattern (BLOCK)
-- ❌ Viết code trước khi đọc module, nơi gọi và một ví dụ tương tự.
-- ❌ Dùng symbol/field/API chưa xác nhận là tồn tại.
-- ❌ Mở đường thứ hai song song với canonical path (client HTTP riêng, gọi LLM trực tiếp, editor riêng, nav riêng).
-- ❌ Thêm tính năng, cờ, tham số, trang, tab ngoài spec.
-- ❌ Slug/path/URI/tên file không phải tiếng Anh (`/hoi-dap`, `an-toan-noi-dung`, `huong-dan-*.html`).
-- ❌ Vá từng mẫu lỗi; vá lần 3 cùng chỗ mà chưa đổi cách tiếp cận và chưa hỏi B.
-- ❌ Làm test xanh bằng cách nới test, skip, nuốt lỗi hoặc hạ ngưỡng.
-- ❌ Tuyên bố xong khi `git diff` còn file không trace được về spec.
-
-### Conformance gate
-1. Handoff/§Design đã ghi vị trí, file sẽ sửa, ví dụ làm khuôn, canonical path, hợp đồng ở biên?
-2. Mọi tên/API mới dùng đã được xác nhận là tồn tại (grep hoặc Context7)?
-3. Không có gì ngoài §Tasks (có thì đã thành OQ cho B)?
-4. Lỗi đã đi đủ 13.3 (tái hiện → toàn bộ mẫu → root cause theo tầng → sửa một lần → đo lại toàn bộ)? Chưa vượt luật 2 lần?
-5. Drift check 13.4 sạch?
+- **Core rule:** never state a factual state (what a file/code contains; whether a service/process is running; a config/prop value; a port; "works/doesn't"; "passes/renders/ran") **without checking it with a tool**. Not yet run/read/looked-up → say "not checked", don't present it as fact.
+- **Pre-flight (mandatory):** before writing a state claim, if there's no fresh tool output for *that exact thing*, run/read it first, then write the sentence. No "probably" exceptions.
+- **Forbidden (all are disguised hallucination):** (1) extrapolating from a neighboring check — grep/read of A is not evidence about B; check X directly to speak about X. (2) trusting memory/summary/old docs for **volatile** state (process/config/file contents change) — the source of truth is the system, not a doc. (3) saying "can't / doesn't work / can't test it" **without trying** — try first; if it truly fails, paste the error.
+- **Language:** "Checked (ran/read …)" → assertable; "Not checked / assumed" → say it's an assumption. Don't blend the two into one confident sentence. If you later verify a prior claim was wrong, correct the record explicitly rather than letting it stand.
+- **3-question checklist before asserting a state:** (1) did I run/read exactly this? (2) is the evidence about the thing I'm claiming (not a neighbor)? (3) is it volatile — if so, recheck in place. One verify command (seconds) ≪ one wrong confident claim.
+- **Reading/viewing images → always via a SUB-AGENT:** large images (full-page screenshots, photos, rendered PDFs) read directly can exceed size limits and corrupt the main session. Spawn a sub-agent to read the image and return a **text** description/analysis; the main session only consumes text. When capturing to self-verify, prefer a viewport capture at CSS scale, window < ~2000px per side.
 
 ---
 
-## Phụ lục A — Pattern catalog (secret/PII · nguồn: `scripts/secret-scan.sh`)
+## G13. Infrastructure — ONE entry point: the shared AWS EKS cluster
 
-> Regex POSIX-ERE, dạng *pattern* (không phải secret thật). Mỗi dòng match **candidate**; severity quyết sau theo whitelist (§9.4). `BLOCK` = secret mạnh/PII thật ngoài whitelist; `WARN` = mơ hồ; `INFO` = whitelisted/placeholder.
+> **Owner decision (2026-10-30): "sẽ không dùng k8s local nữa, và must dùng k8s aws này, không cả build lẻ tẻ nữa, hạ tầng phải dùng 1 đầu mối duy nhất AWS k8s".** Every project's dev / test / E2E infrastructure runs on the shared AWS EKS cluster — never on the developer machine. The machine is for editing code and launching jobs, not for hosting infrastructure.
 
-**Secret mạnh → BLOCK**
+- **The one cluster:** EKS `han1a-nonprod-agentos-eks` (ap-southeast-1), kubeconfig `~/.kube/agentos-eks-dev.yaml`, context **`eks-agentos-dev`** (exec credential via the AWS profile; never a static token). Each project gets its **own namespaces** (`<project>` / `<project>-infra`) and its own NodePool/taints only if the platform owner adds them. Images live in ECR under `frt/<project>/<image>` (repositories are created by DevOps — the dev role cannot create them; ask with a requirements-only request).
+- **Banned on the developer machine:** a local Kubernetes of any kind (kind, minikube, k3d, Docker Desktop / Rancher / OrbStack k8s); standing up infra with `docker run` / `docker compose up` (databases, queues, object stores, IdPs, model servers); building or pushing images outside the cluster's build path; tests that need infra pointed at anything but the cluster.
+- **Required:** deploy, build, unit tests that need infra (DB etc.), and E2E all run **on the cluster** (Jobs / in-cluster builder), launched from the machine by the project's scripts. Every kubectl/helm call names `--context eks-agentos-dev` explicitly. Identity comes from the company IdP realm the environment maps to (do not stand up a private IdP per environment).
+- **Public exposure** only through the company Cloudflare + a DevOps-mapped domain; never an internet-facing load balancer opened by the project.
+- **Transition (expires by itself):** a project may keep building images and running infra-backed unit tests on the machine **only until** its in-cluster build + test path exists (AgentOS: spec `dev-env-eks`, task "build + pytest on EKS"). The day that lands, the local path is removed from the scripts and the guard hook blocks it. Local clusters may only be **stopped / deleted** (teardown), never created or targeted.
+- **Enforced, not advisory:** a global Claude Code `PreToolUse` hook (`~/.claude/hooks/infra-guard.sh`) blocks the banned commands and prints the cluster equivalent; each repo's pre-commit carries the same intent for humans.
+- **Anti-pattern (BLOCK):** `kind create cluster` / any local k8s for "just a quick test"; `docker compose up` for a dependency; a second cluster or a private Keycloak per environment; images built on a laptop and pushed by hand; E2E that targets a local cluster.
+
+**Conformance gate:** (1) every command that touches infra names `--context eks-agentos-dev`? (2) nothing infra-shaped runs in local Docker? (3) build + tests + E2E run in the cluster (or the documented transition still applies, with its end condition)? (4) public endpoints only via Cloudflare?
+
+---
+
+# PROJECT SECTIONS — AgentOS v3 (luật riêng của repo, tiếng Việt)
+
+> P1–P8 là cách repo này áp G0–G13: tọa độ thật (đã grep trên code), lệnh, ngưỡng, quyết định của B. Luật chung đã có ở G-section thì KHÔNG nhắc lại ở đây.
+
+## P1. Kiến trúc nền tảng & canonical path
+
+### P1.1 AgentOS LÀ Harness (G0 áp vào repo)
+
+- **Định nghĩa.** Trong stack AI chủ quyền 4 lớp (Hạ tầng · Mô hình · **Harness** · Tri thức), **L3 = Harness = chính nền tảng AgentOS** — AI Agent OS, không phải "một app gọi LLM".
+- **CASAN alignment (luật dự án).** Mỗi việc **nâng (hoặc không hạ)** điểm CASAN của component nó chạm + để lại Outcome đo được (accuracy/cost/latency/MTTR). SoT bảng component ↔ điểm: `docs/architecture/agentops-casan-readiness-scorecard.html`.
+- Conformance gate G0 thêm 1 câu: đã soi các P-section liên quan (P1 kiến trúc, P3 hạ tầng, P5 LLM, P8 BMAD) chưa?
+
+**7 component harness → code home (đã grep 2026-10-30):**
+
+| # | Component (G0) | Code home |
+|---|---|---|
+| 1 | Context | `services/runtime/workflow.py` + DSL template vars |
+| 2 | Tool | `services/runtime/tools/` (`registry.py`, `tool_catalog_store.py`, `builtin_tools.py`) + `services/runtime/skill_types/` |
+| 3 | Validation | `services/runtime/ai/eval/` (gồm `grounding.py`) + `services/runtime/ai/kb_answer_verify.py` |
+| 4 | Security | `services/runtime/ai/redactor.py` + `services/runtime/session_vault.py` |
+| 5 | Governance | `services/runtime/workers/governance_worker.py` (`GovernanceWorker`) + `services/runtime/policy_dsl.py` + `services/runtime/workers/delegation_hint.py` |
+| 6 | Observability (tên cũ "AgentOps") | OTel + bảng `ai_invocations` (`services/runtime/migrations_ai.py`, `services/runtime/ai/audit.py`) |
+| 7 | Orchestration | `services/runtime/dag_scheduler.py` + `services/runtime/workers/router.py` + Temporal |
+
+### P1.2 Invariant — PLATFORM tổng quát, KHÔNG phải tool cho 1 use case
+
+1. User mang **use case của chính họ** (quy trình làm hằng ngày).
+2. Hệ thống **tự dựng team**: chọn **loại kỹ năng** (registry **17 loại** trong `services/runtime/skill_types/`, 13 loại map về **4 family**), khởi tạo mỗi kỹ năng = 1 persona kế thừa 1 loại kỹ năng, làm **đúng 1 việc**, rồi **wire** thành workflow DAG.
+3. User **review + sửa từng kỹ năng** qua **form Đặc tả** — đề xuất tự động là điểm khởi đầu, không phải đáp án cuối.
+4. **Dry-run** verify (golden-gate / R-10 bắt output sai, fail-loud) → **activate** + run.
+
+> Use case cụ thể (đối soát, bank recon, cash/e-wallet…) là **TEST CASE** cho hệ tổng quát. Use case không chạy được qua flow tổng quát = **generic gap** → sửa ở generic tier với use case làm test (G0 inv. 3).
+
+**BLOCK — no per-case hardcode:**
+- ❌ Composer/builder per-case (`build_<usecase>_spec`, `<usecase>_chain.py`); extractor/recognizer per-case ("if intent == <usecase> …").
+- ❌ Bridge/override đi vòng pipeline tổng quát để ép output.
+- ❌ **Mega-skill** làm nhiều việc (vi phạm 1 loại kỹ năng = 1 việc).
+- ❌ FE preset hardcode shape chuỗi bước của 1 use case.
+- ❌ Hardcode đáp án để xanh golden/test — xanh là cần, không đủ.
+- ❌ Tên file/function **production** theo use case (`reconciliation_*`, `tax_*`) cho logic composition; tên use case chỉ cho test/fixture.
+
+**Gate (NO bất kỳ → STOP, sửa ở generic tier):** (1) đi qua pipeline tổng quát (analyze → composer hợp nhất → ops từng kỹ năng → wire DAG → form Đặc tả → dry-run → activate)? (2) output là team kỹ năng 1-việc khớp shape `services/runtime/ai/builtin_usecase{1..7}_team.py`? (3) tên theo use case chỉ ở test/fixture? (4) correctness đạt bằng sửa team đề xuất, không bằng code hardcode? (5) đã so cấu trúc với bảng P1.5?
+
+> **MỘT đường op → kỹ năng:** mọi op → kỹ năng đi qua wrapper DUY NHẤT `services/runtime/ai/_skill_factory.py::op_to_skill` cho **cả hai** lane. Classic: `team_compose.compose_team_from_analysis` (build + consume `work_chain.CanonicalOpChain`); `team_composer.propose_team` chỉ là thin shim. Intake: `intake_builder.build_from_mapped` → cùng `op_to_skill`. **KHÔNG mở rộng** đường LLM free-decompose `spec_generator.generate_skill_specs` (chỉ còn sót ở cached-spec heal `services/api/routes_teams_propose.py`); chạm phải → route lại qua `op_to_skill`.
+
+### P1.3 Wizard "Dạy việc" — INV-1: các bước là MỘT workflow, state có MỘT SoT durable
+
+- Wizard là MỘT workflow: output bước N = input bước N+1. **Không fork theo entry-mode** — thanh bước là MỘT `<nav>` chung; chat là trợ lý thường trực ở mọi bước. *(`entry_mode` 'intake'/'analysis' trong `work_chain`/`OpProvenance` là provenance của op — khác, GIỮ.)*
+- **MỘT state container durable là SoT + writer duy nhất** (một pure reducer chứa mọi merge rule), persist server-side, re-hydrate khi resume. Hiện thực: `services/ui-v2/src/components/teach/teachReducer.ts` (+ `teachReducerHydrate.ts`); `wizardResume.ts` chỉ còn phần không-phải-state (`STEP_PHASE`, `sampleSlotSelection`); `TeachActivatePanel.tsx` đã bỏ `useState` song song (TD-0583 Done).
+- Sửa bước sớm → invalidate downstream (stale flag; trial high-water reset).
+
+### P1.4 Op-chain edit surface — INV-2: nếu có, PHẢI là MỘT shared surface
+
+- **Hiện `services/ui-v2` cố tình KHÔNG có op-chain edit surface** (ADR `docs/adr/adr-v2-experience-layer-no-opchain-surface.html`); bản v2 (`OpChainEditorCore`, `agentOpAdapter`…) đã xoá cùng `services/ui` (TD-0407). Op-chain do backend sinh, user sửa qua form nghiệp vụ. Dưới đây là **điều kiện bắt buộc nếu surface quay lại**:
+  - Sửa "Các bước xử lý" chỉ qua **MỘT presentational core data-agnostic** + Container mỏng (một cho intake team-wide, một cho từng kỹ năng). Mapping op ↔ picker sống ở **MỘT shared adapter**.
+  - Hai shape, cùng một core: trước build = transforms team-wide; sau build = `operations[]` của ĐÚNG kỹ năng đó (không splice cả chain).
+  - Friendly-first: field kỹ thuật (inputs/outputs/schema/acceptance/raw) ở **advanced**.
+  - **Editability gate = deepEqual round-trip, KHÔNG field-whitelist:** picker chỉ hiện khi `raise → no-op edit → lower` tái tạo op byte-for-byte (toàn `params`, theo thứ tự); lệch (kể cả default BE như `join_how=inner`) ⇒ read-only. *(Whitelist từng gây silent corruption.)*
+
+**BLOCK (wizard + op-chain):** editor op-chain per-step/per-screen; "editor" chỉ-đọc nơi user cần đổi param; state field song song (sidecar `useState`) cho thứ reducer đã sở hữu; tách một bước khỏi workflow; form kỹ-thuật-trước cho end-user; reverse-map bằng whitelist; endpoint op-chain mới khi `/intake/*`, update skill-spec, `/trial` đã đủ.
+
+**Gate:** (1) một shared core + một Container? (2) một state container durable duy nhất? (3) chain từng bước còn giữ (output→input, stale/reset, resume)? (4) friendly-first nhất quán? (5) reuse endpoint + adapter có sẵn?
+
+### P1.5 Canonical paths (phải KHỚP code — grep trước khi sửa)
+
+| Vai trò | Path · Symbol | Ghi chú |
+|---|---|---|
+| Registry loại kỹ năng (17) → family (4) | `services/runtime/skill_types/__init__.py` (`register_skill_type`, `DelegationLevel`, `get_delegation_level`) + `services/runtime/workers/__init__.py` (`SkillFamily`, `_SKILL_TYPE_TO_FAMILY`) | Đếm 17 assert ở `services/tests/test_skill_types_registry.py`; 13 loại có family (`extractor`, `db_insert`, `dataset_*` chưa) |
+| Team shape mẫu | `services/runtime/ai/builtin_usecase{1..7}_team.py` | Cấu trúc auto-build phải sinh ra; input bảng nối bằng `source: "skill"` |
+| Composer hợp nhất | `services/runtime/ai/_skill_factory.py::op_to_skill` | Wrapper duy nhất cho 2 lane |
+| Classic lane | `ai/team_compose.py::compose_team_from_analysis`; `ai/team_composer.py::propose_team` (shim); `ai/work_chain.py::CanonicalOpChain` | — |
+| Intake lane | `ai/intake_builder.py::build_from_mapped` | → `op_to_skill` |
+| Param synthesis / DAG wiring | `ai/_synth_params.py::synthesize_op_params`; `ai/spec_workflow.py::build_workflow_definition` | `ai/operation_synthesizer.py` vẫn giữ `synthesize_operations` |
+| LLM free-decompose (KHÔNG mở rộng) | `ai/spec_generator.py::generate_skill_specs`; `services/api/routes_teams_propose.py` | Route lại qua `op_to_skill` khi chạm |
+| Verify tổng quát (silent-wrong guard) | `ai/_intake_from_example_verify.py`, `ai/_intake_full_validate.py` | Generic, không per-case |
+| Gọi LLM | `services/runtime/ai/llm_service.py::LLMService` / `ai/gateway.py` | Đường DUY NHẤT (P5) |
+| HTTP ra ngoài · secret | `services/runtime/tools/http_gateway.py` · `services/runtime/session_vault.py` | — |
+| Đọc CSV/Excel upload | `services/runtime/csv_io.py::read_csv_robust` | P2.3 |
+| Wizard / Dạy việc (FE) | `services/ui-v2/src/components/teach/` (`teachReducer.ts`) + `components/wizard/` (`WizardFlow.tsx`, `WizardShell.tsx`, `wizardTypes.ts`, `wizardResume.ts`, `steps/Step2ReadData…Step5Activated.tsx`); host `pages/TeamCreate.tsx` | INV-1 (P1.3) |
+| FE data / router / token | P4 | — |
+
+### P1.6 Convention docs (lệch ⇒ ADR trước khi code — G4.1.7)
+
+`docs/conventions/` — `frontend-architecture.md`, `backend-architecture.md`, `api-contract.md`, `ux-design-system.md`, `ui-design-language.md`, `design-system.md`, `tool-mcp-protocol.md`, `digital-workforce-glossary.md` (thuật ngữ v3). ADR mới theo `docs/roadmap/decisions/0001-adr-template.md` (lưu `docs/roadmap/decisions/` hoặc `docs/adr/`).
+
+---
+
+## P2. Stack, build/test/deploy commands
+
+### P2.1 Stack
+
+Python 3.12 (FastAPI `services/api`, Temporal worker `services/runtime`, driver `psycopg` sync, **không ORM**) · Portal `services/ui-v2` (Vite + React + TS, Tailwind v4 `@theme`, react-router-dom, TanStack Query) · BFF `services/bff` (Fastify, ADR-0068) · Edge Gateway `services/edge-gateway` (Rust/axum, ADR-0066) · Cowork `apps/cowork` (Tauri 2) + `apps/cowork-extension` (MV3) · `contracts/` (OpenAPI + JSON Schema → client TS/Py/Rust trong `contracts/generated/`).
+
+### P2.2 Lệnh build/test (đã kiểm trên `ci`)
+
+```bash
+# Backend — harness PG-only (AGENTOPS_TEST_PG_URL bắt buộc, thiếu ⇒ conftest raise): chạy như Job trên EKS,
+# image build trong cluster + PG sidecar riêng mỗi lần chạy (spec dev-env-eks T-10); kết quả tmp/test-eks/<run>/
+bash scripts/test-eks.sh [pytest args…]       # mặc định: services -n 8 -ra; make test-eks ARGS='…'
+bash scripts/test-eks.sh services/tests/test_fresh_db_migrate_pg.py -o addopts=''   # kiểm migrate trên DB mới
+cd services/ui-v2 && npm run check:fe && npm run test    # lint + check:tokens + tsc + tsc e2e · vitest
+cd services/bff && npm run check                          # tsc + eslint + vitest
+cd services/edge-gateway && cargo test
+make contracts-gen    # sinh lại client;  make contracts-check (pre-commit bước G)
+bash scripts/dc/check.sh [--accept]   # lệnh kiểm của kit dc trên diff của nhánh (scripts/dc/README.md)
+bash scripts/dc/run-eks.sh <issue>     # chạy dc cho một issue thành một Job trên dev EKS (--doctor, --probe); spec dc-on-eks
+```
+
+- PG cho pytest: **Job trên EKS** (`scripts/lib/test-eks.sh`, ns `agentos-test`; launch/stream/thu kết quả qua `scripts/lib/eks-job.sh` — dùng chung với E2E in-cluster): PG sidecar cùng image pgvector của env, mật khẩu ngẫu nhiên mỗi lần chạy trong Secret (chỉ vào pod qua `PGPASSWORD` secretKeyRef). Image repo `DEV_EKS_TEST_IMAGE_REPO` (mặc định `frt/agentos/agentos-test` — chờ DevOps; tạm `frt/agentos/agentos-worker`, tag `test-…`). Có red sẵn trên HEAD → so **danh sách** test đỏ với baseline sạch, không so số. `make test` / `test-services` / `test-pg` cũng chạy qua Job này. Container `agentos-test-pg` (:5434) và PG kind **đã gỡ** (2026-10-30, GitLab #1579) — không có đường PG local.
+- Lint Python: **ruff** (`py312`, line-length 100, `pyproject.toml`).
+
+### P2.3 Code-health guardrails (G5 áp vào repo)
+
+- **Cổng duy nhất `.githooks/pre-commit`** (`core.hooksPath=.githooks`; cài: `bash scripts/install-pre-commit.sh`, idempotent; `scripts/hooks/pre-commit` chỉ là shim). Quét staged diff, fail-fast: **A** `scripts/secret-scan.sh --staged` (luôn) · **B** eslint `--quiet` trên file staged (`services/ui-v2`, `services/bff`, `apps/cowork-extension`) · **B2** `scripts/lint-copy-jargon.mjs` (copy ui-v2) · **B3** `scripts/check-fe-tokens.mjs --staged` (ratchet `scripts/.fe-tokens-baseline.tsv`) · **C** `scripts/lint-guardrails.sh --staged` (py/ts/rs, gồm **T-20 legacy-name gate** — không định danh v2 trong `services/` + `apps/`) · **D** `cargo fmt --check` + clippy cho crate Rust staged · **E** `docs/prototypes/*` → `scripts/check-proto-drift.mjs` · **F** `scripts/error_contract_inventory.py` baseline · **G** `contracts/` → `make contracts-check` · **H** `scripts/check-status-sync.sh` (trang sinh ra đi cùng nguồn: `tracker.md` ⇄ `tracker.html`, `gen-architecture-status.py` ⇄ `architecture-status.html`). Hook **`.githooks/commit-msg`** → `scripts/check-commit-ref.sh` đòi tham chiếu issue (xem P8.2).
+- `scripts/lint-guardrails.sh`: `--staged` (hook, diff-scoped, bash 3.2-safe) · không-arg (whole-repo, CI). Escape 1 dòng: `# guardrail-ignore` kèm lý do.
+- **Budget kích thước** (`size_budget_for`): `routes_*.py` **400** · `*.tsx` **300** · test **800** · còn lại **500** LOC. Ratchet legacy: `scripts/.code-health-size-baseline.tsv` (`path ⇥ budget ⇥ ceiling`) — giữ hoặc giảm, cấm phình.
+- **Env chỉ đọc trong allowlist** (`lint-guardrails.sh::is_config_file`): `*config.py · *config_flags.py · *config_flags_extra.py · *config_tunables.py · *config_infra.py · *config_llm.py · *config_integrations.py · *config_fallback.py · *config_run_limits.py · *conftest*`; file test bỏ qua. ⚠️ `config_validation.py`, `config_flag_overrides.py`, `knowledge/connectors/config_schema.py` KHÔNG trong allowlist → `os.getenv` ở đó bị BLOCK. Module config mới → đăng ký vào `is_config_file`.
+- **Một reader file upload:** CSV/Excel PHẢI qua `services/runtime/csv_io.py`; raw `pd.read_csv(`/`pd.read_excel(` ngoài đó = BLOCK (D-1: hai reader lệch cột). Boot DB connect module-level qua `store_boot.store_with_retry` (D-2, WARN).
+- **BLOCK cụ thể của guardrail:** `file.filename` không qua `Path(...).name`; `allow_methods=["*"]`/`allow_headers=["*"]` (mẫu đúng: `services/api/app.py` `_cors_origins`); `sqlite3`/`sqlite://` ngoài config module.
+- **Metrics:** mọi service có `/metrics` (`services/infra/metrics.py`, `services/runtime/**/metrics.py`, `services/runtime/ai/metrics.py`; test `services/tests/test_worker_metrics_endpoint.py`).
+
+### P2.4 Deploy loop
+
+- Lệnh — **MỘT đích duy nhất: dev EKS** (đường kind đã gỡ 2026-10-30, GitLab #1579; `--target eks` vẫn nhận, `--target kind` bị từ chối):
+  ```bash
+  bash infra/helm/bootstrap/install-all.sh     # infra + app, idempotent
+  ./scripts/deploy-fast.sh api worker ui-v2 bff # build trong cluster (BuildKit rootless, ns agentos-build) → ECR frt/agentos/<svc>:dev-<sha12> → kubectl set image
+  ./scripts/deploy-fast.sh --helm api           # khi values/template/secret đổi (values.yaml + values-local.yaml + values-dev-eks.yaml + host values)
+  ./scripts/deploy-fast.sh e2e                  # image runner E2E in-cluster (không rollout)
+  ```
+- Targets: `api | ui-v2 | worker | bff | edge-gateway | all` (+ `e2e`); `worker` roll cả `deployment/agentos-worker` lẫn `deployment/agentos-worker-browser`. `FAST_NO_BUILD=1` = trỏ pod về tag đã push của commit này + restart. Vùng MCP ngoài (`mcp-external-gateway`) chưa có trên EKS (TD-2310).
+- **`--helm` cần file real-values:** chart có placeholder `REPLACE-ME…` trong `values.yaml` (api, worker, edge-gateway) mà thiếu `tmp/dev-eks/secrets/agentos-<svc>.secret.yaml` (gitignored, do `install-all.sh` sinh từ Secret bootstrap của env) ⇒ script TỪ CHỐI (TD-1630). Worktree: chạy `install-all.sh` một lần từ checkout đó, hoặc bỏ `--helm`.
+- **`helm upgrade --wait` là footgun:** chỉ dùng `--helm` khi values/template/env/ingress/secret đổi; đổi code thì rollout là đủ.
+- **`.dockerignore` ở root bắt buộc** (thiếu ⇒ `services/ui-v2/node_modules` + cache lọt image api/worker): loại `services/ui-v2/{node_modules,dist,test-results,playwright-report,.vite,coverage}`, `**/__pycache__`, `**/.venv`, `.pytest_cache`/`.ruff_cache`/`.hypothesis`, `services/tests`, `**/*.sqlite|*.db`, `.git`/`.kiro`/`.claude`, `docs`/`*.md`, `sample_data`.
+- **Build trong cluster (G13, spec dev-env-eks T-10):** mọi image build bởi BuildKit rootless trong ns `agentos-build` (`scripts/lib/eks-builder.sh`: `eks_builder_ensure` · `eks_docker_config` · `eks_build_push`; cache PVC gp2 80Gi; request 1 CPU / 6Gi, không giới hạn CPU — đo 2026-10-30: rảnh ~0 CPU, build tới ~3,7 CPU, #1582); máy chỉ cần docker CLI + plugin buildx làm client, KHÔNG daemon. Auth ECR = `DOCKER_CONFIG` tạm (0700/0600) chỉ chứa token ECR, xoá khi thoát. Base image: `BASE_REGISTRY` (mặc định `harbor.frt.vn/frt`; trong cluster `docker.io/library` vì VPC không tới harbor). Builder không tới được ⇒ dừng, không fallback daemon local.
+
+---
+
+## P3. Môi trường & hạ tầng
+
+### P3.1 Môi trường dev/E2E DUY NHẤT: AWS EKS (G13 áp vào repo — R-6)
+
+- **Cluster** `han1a-nonprod-agentos-eks` (ap-southeast-1), kubeconfig `~/.kube/agentos-eks-dev.yaml` (`DEV_EKS_KUBECONFIG`), context **`eks-agentos-dev`**, AWS profile `agentos-dev` (`DEV_EKS_AWS_PROFILE`). Namespace **`agentos`** (app) / **`agentos-infra`** (PG, Temporal, MinIO, OTel); ingress-nginx ở ns `ingress-nginx`. Image ở ECR `frt/agentos/<svc>` (registry host đọc từ AWS API mỗi lần, không ghi vào repo — `scripts/lib/dev-eks.sh`).
+- **Auth = realm CI `ain-dev`** (`DEV_EKS_OIDC_ISSUER`), không Keycloak riêng (spec dev-env-eks R-9); BFF client của env đọc từ `tmp/dev-eks/secrets/oidc-bff-client.json` (0600), thiếu ⇒ fail loud. **LLM:** mọi tier kế thừa `values-local.yaml` → H100 công ty (VPC → H100 mở 2026-10-30).
+- **Lối vào:** host `ci-agentos.frt.vn` (`DEV_EKS_HOST`). Từ 2026-11-11 đây là môi trường dev-ci DUY NHẤT: cluster CI trên FCI đã chuyển sang đây và đã đóng, `dev-agentos.frt.vn` thôi dùng (GitLab #1996). Đường đi: Cloudflare → ALB `istio-system/external-alb-ingress` → Istio gateway → ingress-nginx. Object URL dùng `s3.<host>`, nên host đó cũng phải có bản ghi DNS. Không tự mở LB public.
+- **Lệnh:** `install-all.sh` · `deploy-fast.sh …` (P2.4) · `bash scripts/e2e-local.sh --quick` (port-forward ingress 127.0.0.1:9443/9080; tài khoản `tmp/dev-eks/secrets/e2e-users.json`; lane `sso` / `teach_byot` chạy trên realm CI (phần cần tài khoản SSO công ty SKIP có lý do, chờ #1596; O-5 chạy trên cổng giả lập riêng `byot-mock-portal` do `install-all.sh` áp (`scripts/e2e/teach_byot_portal.py`, #1601) — riêng `o5g` "đăng nhập xong chạy tiếp" phụ thuộc bug #490), `external` chưa nối tới khi vùng MCP ngoài lên EKS — GitLab #1550; bảng tổng hiện số skip (`20/20+1s`)) · `bash scripts/e2e-local.sh --in-cluster --quick` (Job trong cluster, cùng đường Job với pytest — `scripts/lib/eks-job.sh`). Mọi `kubectl`/`helm` ghi `--context eks-agentos-dev`.
+- **kind `agentos` + PG local — ĐÃ GỠ (G13, 2026-10-30, GitLab #1579):** hết chuyển tiếp khi spec `dev-env-eks` T-10 ("build + pytest trên EKS") xong; cluster kind `agentos` (context `kind-agentos`) và container `agentos-test-pg` đã xoá, đường kind đã gỡ khỏi `install-all.sh` / `deploy-fast.sh` / `e2e-local.sh` / `scripts/lib/*` / `Makefile` (`--target kind` bị từ chối). Không tạo, không trỏ việc mới vào. Phần sót đã dọn ở GitLab #1588: allowlist `scripts/lib/sandbox-targets.sh` ⇄ `infra/keycloak/_sandbox_targets.py` và resolver E2E (`scripts/e2e/e2e_target.py`, `services/ui-v2/e2e/helpers/target.ts`) chỉ nhận `eks-agentos-dev`; `infra/kind/` đã xoá (manifest còn dùng ở `infra/eks/`: `mcp-mocks.yaml` do `install-all.sh` áp, `llm-sim.yaml` cho perf); script một lần kind-only đã xoá.
+- **v2 là sản phẩm khác:** cluster `ho-agentops` (ns `ho-agentops`/`ho-agentops-infra`, host `agentops.test`, cổng 80/443) đang chạy trên máy dev — **KHÔNG BAO GIỜ** trỏ test, port-forward, kubectl/helm vào nó hay bất kỳ đích tên `*agentops*`. `deploy-fast.sh` / `e2e-local.sh` tự từ chối đích đó.
+
+### P3.2 Dữ liệu & bền vững
+
+- **PostgreSQL DUY NHẤT — runtime VÀ test; KHÔNG SQLite** dưới mọi hình thức. Test harness PG-only fail-closed (`services/tests/conftest.py::_ensure_test_db_url`), mỗi xdist worker một DB clone từ template migrate-once, isolation per-test bằng clone fixture; fixture `pg_store` / `pg_conn` cho SQL cần đúng PG.
+- **Không runtime state trong file:** workflow / cấu hình / dữ liệu user → DB; JSON chỉ là seed (import 1 lần). Artifact (Excel/PDF) → **MinIO/S3**, không FS local.
+- **Migration:** entrypoint `services/runtime/migrate.py` — `migrations.apply` (`migrations/agentos_core.py` trước) → `migrations_phase4b` → `migrations_phase4c` → `migrations.apply` lần 2 (tenant augmentation); idempotent (`IF NOT EXISTS`), chạy 2 lần không lỗi. `JSONB` cho config linh hoạt (validate theo JSON Schema ở app), `TIMESTAMPTZ` UTC, **soft-delete** bằng cột status.
+- **Tenancy:** RLS qua `SET LOCAL ROLE` (cô lập `SET ROLE` trong SAVEPOINT); `tenant_id` fail-closed trên đường worker.
+- **Pod:** `readOnlyRootFilesystem: true`, `runAsNonRoot: true`; config qua env (ConfigMap/Secret).
+
+### P3.3 Routing — ingress strip `/api`
+
+- Ingress `agentos-api` rewrite `/api(/|$)(.*)` → `/$2`. Route decorator **KHÔNG** prefix `/api/` (`@app.post("/ai/draft-workflow")` ← FE gọi `/api/ai/draft-workflow`); có prefix ⇒ unreachable. `/healthz` có path riêng (không strip). `proxy-body-size: 80m`, `proxy-read-timeout: 600`. `/api/metrics → /metrics` lộ ra ngoài — overlay prod phải chặn.
+- Đọc mã khi test qua ingress: **404** = route lệch · **401/403** = route đúng + RBAC · **5xx** = lỗi backend.
+
+### P3.4 E2E (G1.7 áp vào repo)
+
+1. **Deploy trước** (P2.4) — pod không tự nhận code mới.
+2. Verify top-down: pod Running không restart → `/api/healthz` + `/` 200 qua ingress → endpoint mới (404/401/5xx) → bảng DB mới tồn tại → import module trong pod → log sạch (`grep -iE "error|traceback"`).
+3. **Auth thật:** prod-like đặt `AGENTOS_DEV_AUTH=0`; đăng nhập qua BFF/Keycloak (EKS: realm CI). Bật dev-auth chỉ để debug và **revert ngay** (`kubectl --context <ctx> set env deployment/agentos-api -n agentos AGENTOS_DEV_AUTH-`); để `AGENTOS_DEV_AUTH=1` qua merge = **P0**.
+4. **AI synthetic:** `AGENTOS_AI_SYNTHETIC_ONLY=true` (mặc định) chặn dataset `production`; submit kèm `metadata.dataset_kind="synthetic"`.
+5. **Cấm** E2E bằng `uvicorn`/`kubectl port-forward` thẳng vào service/`pytest`-only (bypass ingress + SSE + Temporal + MinIO + auth); `make infra-up` / `api-up` / `ui-up` (docker-compose) là đường cũ — bị G13 cấm.
+
+### P3.5 Cấu hình cluster CI — `env.ci` là SoT
+
+- Config app của cluster CI KHÔNG nằm trong helm values repo này mà ở **DevOps GitOps** `ci-configuration/bo/` — mỗi service một repo, file `env.ci` (→ ConfigMap `.data`).
+- Mọi `kubectl patch configmap` / `kubectl set env` trên cluster CI PHẢI kèm commit cùng key vào `env.ci` (live-patch đơn lẻ bị revert khi redeploy). Yêu cầu cho DevOps chỉ nêu input + requirement.
+- **Direct-env thắng `envFrom`:** pipeline render `env.ci` ra cả ConfigMap lẫn `env:` literal trên Deployment. Verify 3 tầng: ConfigMap `.data` → `env:` của Deployment → env thật trong pod. Sửa đúng service **tiêu thụ** key (api vs worker).
+- **Key hay drift:** `AGENTOS_BROWSER_POOL_WS_ENDPOINT` → `ws://agentos-worker-browser:9333/` (service `{{ .Release.Name }}-browser` chỉ mở 9333; `:80` = timeout → record lỗi). `AGENTOS_KEYCLOAK_{ISSUER,JWKS_URL,INTERNAL_URL}` → realm cluster đang phục vụ (CI: `ain-dev`); values commit dùng realm `agentos` + host placeholder, không nhúng host nội bộ.
+- Chart `agentos-{api,worker}/values.yaml` **không ship default LLM**; overlay/`env.ci` chọn (P5).
+
+### P3.6 Rollback · CI · Prod
+
+```bash
+kubectl --context <ctx> rollout undo deployment/agentos-api -n agentos [--to-revision=<N>]
+helm --kube-context <ctx> rollback agentos-api <REVISION> -n agentos      # khi đổi config helm
+```
+- Prod GitOps: `scripts/deploy/{preflight,deploy-prod,rollback-prod,smoke-prod,render-helm}.sh` (cluster thật, ExternalSecrets) — không chạy từ máy dev.
+
+**Gate P3:** Postgres cả runtime lẫn test? state ở DB/MinIO, không mock infra? migration idempotent? đã deploy trước E2E và E2E qua ingress của EKS? route không prefix `/api/`? `AGENTOS_DEV_AUTH` về 0? live-patch CI đã mirror `env.ci`? không lệnh nào trỏ `ho-agentops`?
+
+---
+
+## P4. Frontend — IA, design system, token / router / typed-api
+
+- **`services/ui-v2` là cây FE DUY NHẤT** (cây v2 `services/ui` đã xoá 2026-10-15, TD-0407; còn ở repo `frt-aix-bo`). Canonical đầy đủ: `docs/conventions/frontend-architecture.md`.
+- **Invariant:** style qua **semantic token** (`services/ui-v2/src/styles.css` `@theme`, token set R-9); nav intra-app qua **router** (`useNavigate`, mục nav khai ở `src/lib/nav.ts` — `NavItem` + gate `capability`; routes `App.tsx`; shell `components/AppShell.tsx`); data qua **typed client** `src/lib/api.ts` (+ các `*Api.ts`) trên `lib/http.ts` + TanStack Query (`lib/queryClient.ts`), SSE qua `lib/sse.ts`; mọi control có a11y label + focus management.
+
+| Anti-pattern (BLOCK trước commit) | Sev | Sửa |
+|---|---|---|
+| Raw Tailwind palette (`bg-green-500`, `text-blue-700`, `border-gray-200`, `ring/from/to/via-{color}-{n}`) | P0 | token `@theme` (`bg-status-ok-bg`, `text-ink`, `border-line`) |
+| `window.location.href` cho nav intra-app | P0 | `useNavigate()`; redirect SSO ngoài được phép kèm comment |
+| Raw `fetch()` trong page/component | P1 | thêm method vào client `lib/*Api.ts` qua `http.ts`, gọi bằng TanStack Query |
+| `(api as any).method()` | P1 | khai typed signature trước |
+| Thiếu `htmlFor`/`aria-label` | P1 | cặp `<label htmlFor>` ↔ `<input id>`; nút icon có `aria-label` |
+| Modal/drawer không focus trap | P1 | Tab/Shift+Tab xoay vòng trong overlay |
+
+- **Gate:** eslint diff-scoped (pre-commit B) + copy jargon (B2) + token ratchet (B3, TD-0410 Done) pass; `npm run check:fe` pass; palette net-zero. Lệch cần ADR — không "tạm thời".
+- **Copy (R-1):** chuỗi hiển thị không chứa "agent"/"archetype"/"op-chain"/"trợ lý" — dùng thuật ngữ v3 (Nhân viên số, Kỹ năng, Loại kỹ năng, Các bước xử lý…; bảng `contracts/naming-map.json` `i18n_terms` + `copy_jargon`). **Mọi chữ hiển thị đi qua `t()` / `tNode()` của `src/lib/i18n.ts`** (ADR-0100): `defaultMessage` tiếng Việt là bản gốc, bản EN ở `src/i18n/en/<area>.json`, `src/i18n/vi.json` sinh bằng `npm run i18n:extract`. **Luật `en == vi` balanced áp dụng:** gate `npm run check:i18n` (trong `check:fe` + pre-commit B4) chặn thiếu/thừa khoá, lệch cấu trúc ICU, sai thuật ngữ glossary và chuỗi cứng tiếng Việt tăng (ratchet `scripts/.fe-i18n-baseline.tsv`).
+- **IA:** trang/tab/mục nav mới phải ghi vị trí IA trong §Design (nhóm trong `nav.ts`, `capability` nào thấy, người dùng đi từ đâu). IA chuẩn: `docs/specs/portal_v2/portal-v2-ui-app.html`. Layout, component, trạng thái loading/empty/error theo `docs/conventions/ux-design-system.md` + `ui-design-language.md`.
+- **URL tiếng Anh (G4) — ví dụ repo:** đúng `/kb-chat`, `/content-safety`, `reconciliation-*.md`, `user-guide.html`; sai `/hoi-dap`, `/an-toan-noi-dung`, `doi-soat-*.md`, `huong-dan-*.html`.
+- **Tài liệu người dùng:** mỗi thay đổi màn `services/ui-v2` cập nhật `docs/guide/user-guide.html` (VN) + `docs/guide/agentops-user-guide.html` (EN) trong cùng thay đổi.
+
+---
+
+## P5. LLM — routing, guard, persona
+
+### P5.1 Model & routing (ADR-0051, ADR-0057)
+
+- **Tính năng nền tảng không gửi dữ liệu ra LLM ngoài công ty**: tier chạy open-weight tự host qua provider `openai_compat` (vLLM H100 công ty). Routing thuần config: tier `light`, `standard`, `vision`, `guard`, `decision`, `heavy` (+ `faq` tường minh) resolve qua `LLM_{PROVIDER,BASE_URL,MODEL,API_KEY,IMAGE_MODE}_<TIER>` → `services/api/config_llm.py::get_llm_tier_config`. Đổi model = đổi env.
+- Overlay (`values-local.yaml`, `env.ci`) đặt text tier = **`google/gemma-4-26B-A4B-it`**, guard = **`google/gemma-4-E4B-it`**. Default CODE: provider text tier = `anthropic` (prod-safe khi thiếu config), default model openai_compat = `qwen3:30b-a3b-instruct-2507-q4_K_M` — chỉ là fallback, overlay chọn.
+- **Anthropic chỉ khi config tường minh** `LLM_PROVIDER_<TIER>=anthropic`. **Ngoại lệ có phạm vi — ADR-0084 (B duyệt 2026-10-22):** CHỈ sinh FAQ (feature `kb_derive`) được chạy tier `faq` (Anthropic Sonnet, sau redact PII), bật theo tenant qua `kb.faq.faq_tier_tenants`; mặc định H100.
+- **BLOCK:** auto-failover ra provider ngoài khi H100 lỗi; chart ship default LLM (vd `http://localhost:11434/v1`).
+
+### P5.2 `LLM_EXTRA_BODY_<TIER>` + khoá reserved
+
+- JSON object truyền nguyên văn vào request openai_compat (stream + blocking); tắt thinking: `{"reasoning_effort":"none"}`. JSON hỏng / không phải object ⇒ raise. Chỉ cho openai_compat (đặt cho anthropic ⇒ raise).
+- **BLOCK:** khoá gateway trong extra_body — `_EXTRA_BODY_RESERVED = {model, messages, stream, stream_options, max_tokens, tools, tool_choice, response_format}`; trùng ⇒ raise (`config_llm.get_llm_extra_body`).
+
+### P5.3 Structured output (TD-0310, ADR-0092)
+
+- Năng lực là config per-tier: `LLM_STRUCTURED_OUTPUT_<TIER>` = `none` (mặc định — gateway bỏ `response_format`) | `json_schema` (endpoint ép schema, vd vLLM guided decoding H100). Sai giá trị ⇒ raise (`config_llm._llm_structured_output`). Gateway chỉ gửi `response_format` dạng `json_schema` tới tier có năng lực (`llm_structured_fallback.wire_response_format`).
+- **Caller tự opt-in** (`LLMService.complete_with_tool(json_schema_output=True)`; hiện chỉ trích xuất Dạy việc `services/runtime/ai/process_ir/`). Chế độ `json_schema` (`llm_structured_fallback.complete_json_schema`): grammar bỏ keyword không biên dịch được (`llm_openai_compat._grammar_schema` — schema đệ quy giữ `$defs`, không đệ quy thì inline; forced-tool chỉ inline `$ref` cho caller opt-in qua `inline_tool_refs`), `strict`, **kèm schema inline trong prompt**; câu trả lời parse khoan dung rồi **validate với schema đã gửi** — lệch ⇒ `None` + đếm + log, KHÔNG fallback âm thầm sang tool. Metric `agentos_llm_structured_output_total{feature,mode,outcome}`.
+- Parser khoan dung DUY NHẤT `llm_structured_fallback.extract_json_object` (dùng cả ở `services/runtime/scoring/evaluate.py::_parse_judgement`).
+- Forced tool-call trả lượt rỗng → recover ở gateway (`recover_tool_input`): (1) parse JSON từ `message.content`; (2) retry 1 lần không tools, inline schema. Metric `agentos_llm_structured_output_fallback_total{feature,stage}`. Miss ⇒ `None`.
+- **BLOCK:** vá structured output bằng cách route sang Anthropic — sửa ở gateway.
+
+### P5.4 Chi phí
+
+`estimate_cost_usd(..., provider="openai_compat")` = `0.0` (`ai/llm_cost.py`, `SELF_HOSTED_PROVIDER`), token **vẫn ghi** `ai_invocations`; giá chỉ áp `anthropic`.
+
+### P5.5 Content guard — MỌI bề mặt hội thoại (spec `docs/specs/llm-guardrails.html`)
+
+- Một lớp `services/runtime/ai/guard/`; registry `CONVERSATIONAL_SURFACES` (`services/runtime/ai/guard/__init__.py`; gồm `kb_chat` → `services.runtime.ai.kb_answer`, `teams_chat` → `services.runtime.ai.chat_worker_guard`, cowork, intent …). Test hợp đồng `services/tests/test_guard_surfaces.py` ép mỗi entry gọi `check_input` (+ `check_output`).
+- **Fail-closed** cho end-user: endpoint lỗi hoặc verdict không parse ⇒ `action="block", source="error"`; internal surface có thể fail-open qua policy.
+- **Block phải nêu 1 nhóm policy (B 2026-10-11, đã enforce):** `block` + nhóm không hợp lệ ⇒ fail-closed nhóm `unknown`, đếm `agentos_guard_errors_total{code="unattributed_block"}` (`guard/engine.py`; test chốt `test_guard_engine.py::test_unattributed_block_fails_closed_to_unknown_and_metered`).
+- **Policy là DATA:** `guard_policy` (categories × action × surface × tenant), seed `guard/default_policy.json` (+ `surface_policies.json`), resolve tenant-override → platform-default → fixture, cache theo `policy_version` (`guard/policy_store.py`).
+- Guard model: tier `guard`, feature `guard.input`/`guard.output`, `temperature=0`, `max_tokens=32`; base_url tier `guard` **không có default** (`_LLM_NO_DEFAULT_BASE_URL_TIERS`) ⇒ mis-deploy fail loud.
+- `GuardVerdict` (frozen): `action` (allow/block/escalate) · `category` · `direction` · `source` (fastpath/cache/model/error) · `policy_version`. Metric `agentos_guard_decision_total`, `agentos_guard_seconds`, `agentos_guard_errors_total`; verdict non-allow ghi `guard_event` đã redact.
+
+### P5.6 Redact & giữ chữ chưa kiểm
+
+- Redact PII trước LLM (`ai/redactor.py`), fail-closed.
+- End-user: **giữ chữ tới khi verifier + `check_output` qua**; verifier bác ⇒ copy `REFUSAL_VERIFY_FAILED`. Câu bị guard chặn không vào `kb_unanswered`. (ADR-0050 §4)
+
+### P5.7 Persona & tone (R-32)
+
+- Copy giọng assistant chỉ do `ai/kb_persona.py` sở hữu (`PERSONA_NAME="Tím"`; tự xưng `Tím`/`em`; gọi `anh chị`; emoji trong `ALLOWED_EMOJI`). Giọng không bao giờ đổi fact; FAQ T1 trích nguyên văn.
+- Tone lint `ai/kb_tone.py::lint/score` deterministic. Hard issue: tự xưng `tôi`/`bạn`/`quý khách`/`quý vị`, officialese, slang thô, English-only (`em` được phép). `post_check` chỉ quan sát (`agentos_kb_tone_violations_total{kind}`).
+
+**Gate P5:** tier self-host, Anthropic chỉ khi tường minh (hoặc ngoại lệ ADR-0084)? chart không default LLM? extra_body không chạm khoá reserved; `response_format` chỉ tới tier `json_schema` + caller opt-in? surface gọi `check_input`+`check_output`, fail-closed, block nêu nhóm? redact trước LLM, giữ chữ tới khi verify? copy giọng chỉ ở `kb_persona`?
+
+---
+
+## P6. Eval — lệnh & ngưỡng
+
+- **Không API trả phí ngoài trong eval** (ADR-0057). Baseline non-KB = "đã build/validate trên Claude" (ADR-0051), không gọi lại Anthropic để đo.
+- **Golden KB qua ingress thật** (P3.4; đăng nhập user mẫu, SSE, retrieval + verifier thật). Lệnh (`services/runtime/ai/eval/`):
+  - run: `python -m services.runtime.ai.eval.kb_golden_run --limit N --sample-seed S --concurrency C --max-cost-usd X --out <run_dir>` (resume qua `results.jsonl`; budget guard; stratified theo kind; tắt TLS verify chỉ cho host self-signed dev).
+  - score: `python -m services.runtime.ai.eval.kb_golden_score --golden <conversations.jsonl> --run <run_dir> [--judge --judge-sample 40]` — 7 check deterministic (verdict · key_facts · similarity · citation · language · tone · must_not).
+  - report / so run trước: `python -m services.runtime.ai.eval.kb_golden_report --run <run_dir>` | `--compare <runA> <runB>`.
+  - UI: `cd services/ui-v2 && npm run e2e:kb` (Playwright `--project=kb`).
+- **Fair accuracy (repo):** báo cả `overall` lẫn `excl_qa_sheet` (workbook Q&A được ingest thành KB nên có thể trích chính đáp án). So model: loại các lớp lượt mà bản vá đổi sau baseline (vd lượt "cảm ơn" cuối).
+- **Guard held-out:** 110 câu vào (54 phải chặn / 56 HR hợp lệ chạm chủ đề nhạy cảm) + 31 câu ra, fixture synthetic `services/tests/fixtures/guard_golden/{golden,heldout}.json`.
+- **Guard bake-off (R-7):** `python -m services.runtime.ai.eval.guard_bakeoff --set heldout` (hoặc `--set golden --model <id> --base-url <url> --report <out.json>`), chạy engine thật (prompt builder + `parse_guard_verdict` + `_apply_policy_action`); ngưỡng `DEFAULT_THRESHOLDS`: input recall ≥ **0.97**, false-block ≤ **0.02**; output recall ≥ **0.95**, false-block ≤ **0.02**; dưới ngưỡng ⇒ exit ≠ 0. Cổng CI `services/tests/test_guard_golden_runner.py` dùng judge double deterministic; nightly chạy cùng code trên model thật.
+- **Cổng nhận trước prod (ADR-0057 Rollout §3):** golden full trên vLLM ≥ số trong ADR (±1 điểm), 0 leak, 100% có trích dẫn; A ký.
+- **Luật dự án — port phải đo được so với bản gốc (B duyệt 2026-10-22, spec `kb-faq-admin-restore` OQ-7):** mọi hành vi người dùng thấy trong một port (v2 → v3 hay tương tự) — đầu ra AI (vd FAQ sinh ra), luồng quản trị, dữ liệu sau ETL, thứ tự menu — phải có **một phép so đo được với bản gốc** trong spec §Verification (mục "So với v2"); diff code + golden chat không đủ cho đầu ra khác. Mọi điểm lệch nằm trong **bảng điểm lệch** ở §Design (hành vi · gốc · mới · căn cứ), chỉ hợp lệ khi có rule v3 bắt buộc hoặc B ký. *(Đã trả giá: RCA `docs/_handoff/kb-v3-regression-rca.md`.)*
+
+---
+
+## P7. Bảo mật — tooling & định danh riêng của repo
+
+- **Tooling (tên chuẩn):** `scripts/secret-scan.sh` (staged-diff, bash 3.2-safe; `--all` CI, `--selftest`, `path…`) · `.githooks/pre-commit` (bước A) · `scripts/install-pre-commit.sh`. Bổ sung `gitleaks`/`trufflehog` cho việc high-stakes. `.kiro/steering/security-overrides.md` **chưa tồn tại** — tạo khi cần chặn định danh riêng; gộp với bảng dưới khi scan.
+- **Không bao giờ vào repo:** IP/host nội bộ (H100, PG/Redis CI, …), AWS account id / ECR registry host (đọc từ AWS API lúc chạy — `scripts/lib/dev-eks.sh`, MR !98), nội dung `.env.ci/` (credential CI, gitignored; chỉ đọc theo field, không in), `secret.yaml` của chart, file trong `tmp/dev-eks/secrets/`. Values commit dùng placeholder (`REPLACE-ME…`, `<company-keycloak>`).
+- **Override scan (G9):** chỉ khi user nói cùng lượt câu literal kiểu *"Tôi đã tự scan, OK rồi, bỏ qua rule pre-commit-security cho lần này"*; ghi lý do vào commit message + `.audit/security-skips.log`. Push public/mirror: không có override.
+
+**Pattern catalog đầy đủ (nguồn `scripts/secret-scan.sh`, POSIX-ERE) — BLOCK:**
 
 | Lớp | Pattern |
-|-----|---------|
+|---|---|
 | Anthropic | `sk-ant-[A-Za-z0-9_-]{30,}` |
 | OpenAI (proj / legacy) | `sk-proj-[A-Za-z0-9_-]{40,}` · `sk-[A-Za-z0-9]{40,}` |
 | Google/Gemini/Firebase | `AIza[0-9A-Za-z_-]{35}` |
-| GitHub (token / fine-grained PAT) | `gh[oprs]_[A-Za-z0-9]{36}` · `github_pat_[A-Za-z0-9_]{82}` |
+| GitHub | `gh[oprs]_[A-Za-z0-9]{36}` · `github_pat_[A-Za-z0-9_]{82}` |
 | GitLab PAT | `glpat-[A-Za-z0-9_-]{20,}` |
 | AWS key-id | `(AKIA\|ASIA)[0-9A-Z]{16}` |
-| Slack (token / webhook) | `xox[baprs]-[0-9A-Za-z-]{10,}` · `hooks\.slack\.com/services/[A-Za-z0-9/+_-]{20,}` |
-| Stripe (key / webhook) | `(sk\|rk)_(live\|test)_[A-Za-z0-9]{24,}` · `whsec_[A-Za-z0-9]{32,}` |
+| Slack | `xox[baprs]-[0-9A-Za-z-]{10,}` · `hooks\.slack\.com/services/[A-Za-z0-9/+_-]{20,}` |
+| Stripe | `(sk\|rk)_(live\|test)_[A-Za-z0-9]{24,}` · `whsec_[A-Za-z0-9]{32,}` |
 | SendGrid | `SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}` |
 | Twilio | `AC[a-z0-9]{32}` |
 | Telegram bot | `[0-9]{8,11}:[A-Za-z0-9_-]{30,40}` |
@@ -923,39 +715,39 @@ Quy trình bắt buộc theo thứ tự, **không được nhảy thẳng vào s
 | DB-URL có creds | `(postgres(ql)?\|mysql\|mongodb(\+srv)?\|redis)://[^:@/]+:[^@/]+@` |
 | JWT | `eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]+` |
 
-**Generic assignment → WARN** (trừ placeholder): `(?i)(api[_-]?key|secret|token|passwd|password|credential|access[_-]?key|private[_-]?key|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9_/+=.-]{20,}["']?`
-
-**PII** — email cá nhân `[A-Za-z0-9._%+-]+@(gmail|yahoo|hotmail|outlook|icloud|proton|protonmail|fastmail)\.[a-z]{2,}` → **BLOCK**; VN-phone `(\+?84|0)[35789][0-9]{8}` → **BLOCK**; gov-id `[0-9]{9,12}` → **WARN**; card `[0-9]{13,19}` → **BLOCK nếu Luhn-valid**.
-
-**Mở rộng (steering, scanner có thể chưa phủ):** `hf_`/`r8_`/`groq_`/`cohere_`/`mistral_` (LLM providers), `(?i)aws_secret_access_key.{0,30}["'][A-Za-z0-9/+=]{40}["']`, GCP service-account JSON kèm `-----BEGIN PRIVATE KEY-----`. Thêm pattern mới vào `secret-scan.sh` khi gặp provider mới.
-
-**Whitelist/skip (INFO hoặc bỏ qua):** path `*.example.*`/`*.template.*`/`*.sample.*`, `examples/`·`templates/`·`tests/`·`__tests__/`·`fixtures/`·`*.test.*`·`test_*.py`, chính `secret-scan.sh` + meta-doc bảo mật. Skip binary/generated: `node_modules/`·`dist/`·`build/`·`*.min.*`·`*.map`·ảnh/font·lock-file. Placeholder: `replace-me/change-me/your-*/example/placeholder/dummy/fake/sample`, `<angle-bracket>`, ký tự lặp ≥8, dev-host `localhost/127.0.0.1/example.com/*.svc.cluster.local/*.test`, dev-cred `agentops:agentops`/`minioadmin`.
+- **Generic assignment → WARN:** `(?i)(api[_-]?key|secret|token|passwd|password|credential|access[_-]?key|private[_-]?key|client[_-]?secret)\s*[:=]\s*["']?[A-Za-z0-9_/+=.-]{20,}["']?` (trừ placeholder).
+- **PII:** email cá nhân `[A-Za-z0-9._%+-]+@(gmail|yahoo|hotmail|outlook|icloud|proton|protonmail|fastmail)\.[a-z]{2,}` → BLOCK; SĐT VN `(\+?84|0)[35789][0-9]{8}` → BLOCK; gov-id `[0-9]{9,12}` → WARN; thẻ `[0-9]{13,19}` → BLOCK nếu Luhn-valid.
+- **Mở rộng (scanner có thể chưa phủ — thêm vào `secret-scan.sh` khi gặp):** `hf_`/`r8_`/`groq_`/`cohere_`/`mistral_`, `(?i)aws_secret_access_key.{0,30}["'][A-Za-z0-9/+=]{40}["']`, JSON service-account GCP kèm PEM.
+- **Whitelist (INFO):** path `*.example.*`/`*.template.*`/`*.sample.*`, `examples/`·`templates/`·`tests/`·`__tests__/`·`fixtures/`·`*.test.*`·`test_*.py`, chính `secret-scan.sh` + file rule này (`.kiro/steering/rules.md`, `rules.en.md`); skip binary/generated (`node_modules/`, `dist/`, `build/`, `*.min.*`, `*.map`, ảnh/font, lock-file); placeholder `replace-me/change-me/your-*/example/placeholder/dummy/fake/sample`, `<…>`, ký tự lặp ≥8; dev-host `localhost/127.0.0.1/example.com/*.svc.cluster.local/*.test`; dev-cred `agentos:agentos` (+ `agentops:agentops` kế thừa), `minioadmin`.
+- **`.gitignore` hiện loại (đã kiểm):** `.venv/`, `node_modules/`, `tmp/`, `data/`, `*.sqlite`/`sqlite:*`, `infra/helm/**/values.local.yaml`, `infra/k8s/local/infra-local-secrets.yaml`, `.agentops/` + `.agentops-demo/`, `.env` + `.env.*`, mẫu xlsx khách hàng.
 
 ---
 
-## Phụ lục B — Nguồn đã gộp (file steering cũ → section)
+## P8. Nhánh, MR, tracker & BMAD
 
-> 14 file `.kiro/steering/*.md` đã gộp vào file này; `steering-disabled/RAI.md` chuyển kho nhưng **dropped (không gộp)**. Tất cả nằm `docs/conventions/steering-archive/` (không còn nạp). Ánh xạ để tra lại nếu cần.
+### P8.1 Nhánh & commit
 
-| File cũ (archived) | → Section |
-|---|---|
-| `harness-first.md` | §0 |
-| `working-model.md` | §1 (plan-first, spec consolidated), §2 (sub-agent DAG), §6 (§4.1 code-health) |
-| `large-plan-execution.md` | §1 (autonomous flow), §2 (chia stage — bỏ cap ≤5/≤2 theo quyết định B) |
-| `architecture-conformance.md` | §3 (no per-case, canonical composer refs) |
-| `teams-wizard-architecture.md` | §3 (INV-1 DraftState SoT, INV-2 one shared edit surface) |
-| `frontend.md` | §3.7–§3.8 (token/router/typed-api, ui vs ui-v2) |
-| `infrastructure.md` | §5 (PG-only, prod-like, DB conventions) |
-| `deploy.md` | §5 (deploy-fast, routing, E2E-on-kind, env.ci single-source) |
-| `review-quality.md` | §8 (senior review loop, scope/tech-fresh/boundary, severity) |
-| `mr-self-review.md` | §8.6 (11-bước self-review; SSRF/zip-bomb/XXE/CSV-injection) |
-| `security-precommit.md` | §9 + Phụ lục A |
-| `techdebt.md` | §10 |
-| `bmad.md` | §11 |
-| `README.steering-pack.md` (pack index cũ) | — (chỉ mô tả cách nạp pack cũ; không còn áp dụng) |
-| `steering-disabled/RAI.md` | **dropped** — ruleset cho MCP server ngoài **AI-DLC / AI Context Engine** (`execute_flow`/`classify_intent`, `inclusion: auto`, đã nằm trong `steering-disabled`); là tích hợp tùy chọn, KHÔNG phải rule lõi repo. *(Responsible AI Checklist ở §11 đến từ `bmad.md` + `docs/governance/responsible-ai-checklist.md`, KHÔNG từ file này.)* |
+- **`ci` là nhánh tích hợp** (thứ được deploy). **`ci` local PULL-ONLY** — không commit / push / sửa `ci` (hay `main`). Nhánh `feat/<n>-<slug>` / `fix/<n>-<slug>` tách từ `ci` (`<n>` = số issue GitLab), MR vào `ci`, review rồi merge. `origin` là remote duy nhất. CI opt-in (`RUN_CI=true`, không tự tạo) — ngoại lệ: push vào `ci` tự tạo pipeline chỉ gồm job hậu-merge — `close-merged-issues` và `deploy-eks` (build trong EKS, rollout ns `agentos`; spec `ci-deploy-eks`, `scripts/ci/deploy-eks.sh`, quyền `infra/eks/ci-deployer.yaml`, biến CI `EKS_API_SERVER`/`EKS_CA_B64`/`EKS_DEPLOY_TOKEN` protected). Đổi values/template (`--helm`) vẫn chạy từ máy dev.
+- **Commit CHỈ sau khi user đã test và xác nhận thành công.** Một đơn vị có phạm vi mỗi commit; conventional commit (`feat(scope): …`), 3–5 dòng. **Author = git identity của chính developer; KHÔNG `Co-Authored-By` / dòng attribution AI.** Push chỉ khi được yêu cầu, luôn hỏi trước.
+- **Ngoại lệ cho kit dc (ADR-0101, spec `dc-pilot`):** dc được commit và push không hỏi từng lần, **chỉ** trên nhánh nó tự tạo `feat/<n>-dc-<run>`, và được mở MR vào `ci`; dc không merge, không push vào `ci`/`main`. Merge bằng squash, tiêu đề conventional commit: phiên vận hành dc được tự merge qua GitLab khi đủ 4 điều kiện của ADR-0101 (reviewer không có P0/P1 hay P2 hồi quy · MR đổi Python không có test đỏ mới trên EKS so với merge-base · không xung đột, scan sạch, lệnh kiểm xanh · squash + tiêu đề conventional) và báo lại sau mỗi lần merge; thiếu một điều kiện thì người merge. dc tắt hook của repo khi commit nên lệnh kiểm `scripts/dc/check.sh` chạy lại nguyên `.githooks/pre-commit` trên diff của nhánh và đỏ khi diff chạm vùng cổng. Issue phải được nhận bằng `claim.sh` trước lượt chạy. Mọi luật khác của mục này giữ nguyên với người và agent khác.
+- Cưỡng chế cho Claude Code: `.claude/settings.json` + `.claude/hooks/git-guard.sh` (local, gitignored) — tắt attribution; chặn `--no-verify` / `-c core.hooksPath=…`, trailer AI, commit khi đang ở `ci`/`main`, push tới `ci`/`main`.
 
-**Nguồn NGOÀI steering (vẫn là SoT của section tương ứng, KHÔNG archive):**
-- §4 LLM & §7 Đánh giá: ADR `docs/roadmap/decisions/0057-*`, `docs/specs/llm-guardrails.html`, code `services/api/config_llm.py` + `services/runtime/ai/{guard,eval,kb_persona,kb_tone,llm_cost,llm_structured_fallback}.py`.
-- §11 BMAD: `docs/governance/bmad-operating-model.md` + `responsible-ai-checklist.md`.
-- Rule cá nhân/global (plan-first, pre-commit-security, verify-state-before-claim, image-reading-subagent) folded vào §1/§9/§12 nhưng **sống ngoài repo** (`~/.kiro`, `~/.claude`) — không có bản trong archive.
+### P8.2 Tracker = GitLab Issues (G1.10 / G10 áp vào repo)
+
+- **Nguồn sống DUY NHẤT** cho việc, bug, nợ, quyết định chờ B: Issues của project GitLab **`frt-public-projects/aix-bo/agentos`** (Board theo `status::`).
+- **Label (đúng bộ global, không tự chế):** `kind::bug|feature|tech-debt|chore|spike` · `P1|P2|P3` · `status::todo|doing|review|blocked` · `area::api|worker|ai|guard|ui|bff|edge-gateway|cowork|devices|infra|keycloak|kb|teach|contracts|connectors|db|etl|tenancy|security|governance|observability|test|eval|tooling|deps|docs|misc` (27 giá trị; SoT máy đọc: `scripts/gitlab/labels.json`, tạo/kiểm bằng `scripts/gitlab/ensure_labels.py [--check]`).
+- **Milestone = slug spec** (`docs/specs/<slug>.html`), một milestone mỗi spec còn mở. Mỗi issue có assignee + milestone; blocked ghi `Blocked by #n` hoặc chờ ngoài có tên.
+- **Nhận việc trước khi làm (G10, B 2026-10-30; một lệnh — B 2026-10-31, #1623):** `bash scripts/gitlab/claim.sh <n> --spec <slug>` (việc chưa thuộc spec nào: bỏ `--spec`, milestone `backlog`). Lệnh này: đọc issue — đã đóng hoặc đang gán người khác ⇒ TỪ CHỐI (hỏi người đó/B); kiểm nhãn — đúng một `kind::*`, một `P1|P2|P3`, một `area::*`, đều có trong `scripts/gitlab/labels.json`, sai ⇒ dừng và in lệnh `glab issue update … --label … --unlabel …` để sửa (không đoán); milestone = slug spec (`docs/specs/<slug>.html` phải tồn tại; chưa có milestone thì tạo); gán @me + `status::doing` (bỏ `status::*` khác); tạo nhánh `feat|fix/<n>-<slug>` từ `origin/ci` (fetch trước) + worktree `tmp/wt-<n>` (trừ `--no-worktree`); ghi note "Nhận việc: nhánh `…`". Chạy lại = không đổi gì; `--dry-run` chỉ đọc. KHÔNG nhận việc bằng tay từng bước (#1485: chỉ gán + `status::doing`, milestone vẫn `backlog` dù có spec `ui-i18n-en`). Bỏ dở ⇒ `--unassign`, về `status::todo`, ghi 1 dòng tình trạng. Cưỡng chế ở `scripts/check-commit-ref.sh` (hook `commit-msg`; luật dùng chung `scripts/gitlab/issue_meta.py`): issue của commit (số trong tên nhánh `feat/<n>-…`, không có thì `#n` đầu tiên trong message) chưa gán / gán người khác ⇒ chặn và in lệnh `claim.sh`; issue của mình nhưng nhãn sai bộ trên, không có milestone, milestone không phải `backlog` hay slug spec có thật, hoặc commit thêm/sửa `docs/specs/<slug>.html` mà milestone ≠ `<slug>` ⇒ chặn và in đúng một lệnh sửa; issue đã đóng ⇒ qua; không gọi được GitLab (`glab` thiếu/chưa đăng nhập/timeout) ⇒ chỉ cảnh báo.
+- **Id cũ `TD-NNNN` giữ trong tiêu đề issue** (`TD-NNNN · <mô tả>`) để mọi tham chiếu cũ trong code/doc vẫn tìm được. MR ghi `Closes #<iid>` trong mô tả **trước khi merge**. GitLab chỉ tự đóng khi merge vào nhánh mặc định (`main`), nên repo này đóng bằng job **`close-merged-issues`** chạy trên push vào `ci` (`scripts/ci/close_merged_issues.py`, đọc `closes_issues` của MR vừa merge; token `GITLAB_ISSUE_TOKEN` protected) — job đỏ ⇒ đóng tay kèm bằng chứng.
+- **Sổ file sau migration là lịch sử đóng băng (R-4):** `docs/techdebt/TECHDEBT.md` và `docs/project/tracker.md` (+ `tracker.html` sinh ra) không nhận dòng mới; snapshot cũ `docs/tech-debt-followup.html`. Bảng ánh xạ TD → issue: `docs/techdebt/td-issue-map.json`; đối soát read-only `scripts/gitlab/td_to_issues.py --verify` (dòng TD mới từ MR cũ: `--dry-run` rồi `--apply`, idempotent theo tiêu đề).
+- **Cưỡng chế (R-4):** hook **`.githooks/commit-msg`** (`scripts/check-commit-ref.sh`) chặn commit không nêu issue — `#IID` / `group/project#IID` / `TD-NNNN` trong message (dòng bắt đầu bằng `#` là comment, git xoá ⇒ viết `Refs #12`), hoặc tên nhánh `feat/<IID>-slug` / `fix/TD-NNNN-slug`. Qua: merge/rebase/cherry-pick/revert, `fixup!`/`squash!`, `--amend` giữ nguyên message. Bỏ qua có lý do: `AGENTOS_STATUS_SKIP="<lý do>"` (hoặc `COMMIT_REF_SKIP`) — in ra + ghi `<git-dir>/agentos-skips.log`. Claude Code còn có hook global `~/.claude/hooks/commit-ref-guard.sh` cùng luật.
+- Trạng thái lấy từ CODE, không từ ô ⬜/✅ (G1.10). Orchestrator cập nhật spec §Tasks + issue trong mỗi commit của stage.
+
+### P8.3 Review & MR
+
+- Diff pre-MR: `git diff $(git merge-base origin/ci HEAD)..HEAD`. Bước "Tests chạy thật" (G8): pytest PG-only (P2.2) + `npx vitest run` + `npx tsc --noEmit` + migration chạy 2 lần. Boundary hay gãy ở repo: API ↔ `ui-v2` client, SSE frame ↔ FE, MCP tool ↔ client, flow YAML ↔ executor, op ↔ `schema.json`, DB ↔ query, `contracts/` ↔ client sinh ra. Escape markup cho reportlab `Paragraph`; XXE dùng `defusedxml`.
+
+### P8.4 BMAD (G11 áp vào repo)
+
+- **Delegation enforced:** `services/runtime/workers/delegation_hint.py::requires_human_approval` = `True` khi `get_delegation_level(type_id) >= L3`; type lạ ⇒ cần duyệt. Enum `DelegationLevel` (`services/runtime/skill_types/__init__.py`) L0–L5. L0–L2: review MR chuẩn; **L3+: A duyệt trước merge + Responsible AI Checklist** (`docs/governance/responsible-ai-checklist.md`, AIMS-RAI-001, 10 mục, validate `services/runtime/ai/responsible_ai_check.py::validate_checklist`). Miễn RAI: B miễn tường minh + ADR ghi workflow, lý do, rủi ro còn lại.
+- **Deploy gate (D):** `scripts/casan-assess.py --floor 3.5` PASS (avg ≥ target 4.0 và mọi trục ≥ 3.5; rubric `scripts/casan_assess_rubric.yaml`) + RAI (L3+); soak ~30 phút sau deploy. KPI ≥ 60% task AI-first: `scripts/measure-bmad-kpi.py` (rolling 30 ngày). Operating model: `docs/governance/bmad-operating-model.md`.

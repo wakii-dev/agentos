@@ -15,13 +15,18 @@ call. Pure compute (no request/store/IO). Deterministic.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+from . import intake_sheet_metrics as _sheet_metrics
 
 # TD-0191: the slot-shape unions live in ONE module because BOTH the sheet pick
 # (``_intake_sheet_choice``) and ``_intake_sampling`` (upload) rebuild them.
 from ._intake_slot_shape import slot_columns
 from ._intake_slot_shape import slot_source_name as _slot_source_name
 from ._intake_sheet_choice import apply_sheet_choice  # noqa: F401 (re-export)
+
+logger = logging.getLogger("agentos.api.intake_column_gate")
 
 #: Leading cross-mark the IntakePanel reads as a BLOCKING (severity=error) readiness issue
 #: (mirrors ``IntakePanel.issueIsBlocking`` MARK_ERR). Unicode escape — no raw glyph in src.
@@ -162,19 +167,63 @@ def sample_sheets_by_source(spec: dict | None) -> "dict[str, list[dict]]":
     """PER-SOURCE sampled workbook sheet inventory → ``{source-display-name: [{name, index,
     visible}]}`` for the builder's sheet binding (spec excel-multi-sheet-selection R-1/R-2).
     Same ``intake:<sourceName>`` slot → source-name recovery as
-    :func:`sample_columns_by_source`; slots without a workbook are skipped. Never raises."""
-    if not isinstance(spec, dict) or not isinstance(spec.get("sample_columns"), dict):
+    :func:`sample_columns_by_source`. Never raises.
+
+    TD-0184: "no workbook" and "malformed spec" are NOT the same answer. No ``sample_columns``
+    / a CSV-only slot is legitimately absent (``{}`` for it, silently). A malformed spec is
+    logged + counted (``intake_sheet_metrics``), and a slot whose slot-level inventory is
+    missing/malformed is RECOVERED from its file entries (the same latest-workbook-wins rule
+    ``merge_sample_columns`` writes it with) — dropping it would make the builder skip the
+    ``sheet_choice`` question and the run silently read the FIRST sheet."""
+    if not isinstance(spec, dict) or spec.get("sample_columns") is None:
+        return {}
+    sample_map = spec["sample_columns"]
+    if not isinstance(sample_map, dict):
+        _sheet_degrade(_sheet_metrics.MALFORMED_SAMPLE_COLUMNS,
+                       "sample_columns is %s, not an object", type(sample_map).__name__)
         return {}
     out: dict[str, list[dict]] = {}
-    for slot_key, slot_data in spec["sample_columns"].items():
-        sheets = slot_data.get("sheets") if isinstance(slot_data, dict) else None
-        if not isinstance(sheets, list) or not sheets:
+    for slot_key, slot_data in sample_map.items():
+        if not isinstance(slot_data, dict):
+            _sheet_degrade(_sheet_metrics.MALFORMED_SLOT, "slot %r is %s, not an object",
+                           slot_key, type(slot_data).__name__)
             continue
-        name = str(slot_key)
-        if name.startswith("intake:"):
-            name = name[len("intake:"):]
-        out[name] = [dict(sheet) for sheet in sheets if isinstance(sheet, dict)]
+        sheets = _slot_sheet_inventory(slot_key, slot_data)
+        if sheets:
+            out[_slot_source_name(slot_key)] = sheets
     return out
+
+
+def _slot_sheet_inventory(slot_key: Any, slot_data: dict) -> list[dict]:
+    """The slot's sheet inventory: slot-level ``sheets`` when well-formed, else recovered
+    from the latest file entry that carries one. ``[]`` = no workbook in this slot."""
+    raw = slot_data.get("sheets")
+    if isinstance(raw, list) and raw:
+        sheets = [dict(sheet) for sheet in raw if isinstance(sheet, dict)]
+        if len(sheets) == len(raw):
+            return sheets
+        _sheet_degrade(_sheet_metrics.MALFORMED_SLOT, "slot %r: %d of %d sheet entries are "
+                       "not objects", slot_key, len(raw) - len(sheets), len(raw))
+        if sheets:
+            return sheets
+    elif raw is not None and not isinstance(raw, list):
+        _sheet_degrade(_sheet_metrics.MALFORMED_SLOT, "slot %r: sheets is %s, not a list",
+                       slot_key, type(raw).__name__)
+    files = slot_data.get("files") if isinstance(slot_data.get("files"), list) else []
+    for entry in reversed(files):
+        listed = entry.get("sheets") if isinstance(entry, dict) else None
+        recovered = [dict(s) for s in listed or [] if isinstance(s, dict)] if isinstance(
+            listed, list) else []
+        if recovered:
+            _sheet_degrade(_sheet_metrics.RECOVERED_FROM_FILE, "slot %r: sheet inventory "
+                           "recovered from its file entry", slot_key)
+            return recovered
+    return []
+
+
+def _sheet_degrade(reason: str, message: str, *args: Any) -> None:
+    logger.warning("intake sheet inventory: " + message, *args)
+    _sheet_metrics.record_sheet_inventory_degraded(reason)
 
 
 def known_sample_columns(spec: dict | None) -> list[str]:
@@ -240,7 +289,7 @@ def _definition_ops(definition: Any) -> list[dict]:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
         for op in spec.get("operations") or []:

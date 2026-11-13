@@ -119,6 +119,44 @@ def test_pronoun_compounds_are_not_self_references(text: str) -> None:
     ), kb_tone.lint(text)
 
 
+# ── quoted spans are quotations, not voice (OQ-22, B 2026-10-20) ────────────
+
+
+@pytest.mark.parametrize("text", [
+    "Anh chị có thể vào mục “Yêu cầu của tôi” để xem lại nhé.",
+    'Anh chị vào mục "Yêu cầu của tôi" để xem lại nhé.',
+    "Văn bản ghi: “Bạn cần nộp đơn trước ngày 10” nên anh chị lưu ý ạ.",
+    'Trên hệ thống nút tên là "Yêu cầu của bạn" ạ.',
+])
+def test_a_pronoun_inside_quotation_marks_is_not_an_address(text: str) -> None:
+    """A UI label or a quoted line of policy text is something the reply POINTS
+    AT, not the voice it speaks in. One generic rule in the mask, which also
+    settles the production metric ``agentos_kb_tone_violations_total``."""
+    assert not any(
+        kb_tone.issue_kind(i) == kb_tone.KIND_WRONG_PRONOUN for i in kb_tone.lint(text)
+    ), kb_tone.lint(text)
+
+
+@pytest.mark.parametrize("text", [
+    "Tôi sẽ kiểm tra lại giúp anh chị nhé.",
+    "Anh chị bấm “Gửi” rồi tôi sẽ xử lý nhé.",
+    'Anh chị gõ " rồi tôi sẽ xem nhé.',
+    "Bạn cần nộp đơn trước ngày 10 nhé.",
+])
+def test_an_unquoted_self_reference_is_still_flagged(text: str) -> None:
+    """RED if the mask swallows more than the quoted span: an unpaired mark masks
+    nothing, and a sentence after the closing mark is still linted."""
+    assert any(
+        kb_tone.issue_kind(i) == kb_tone.KIND_WRONG_PRONOUN for i in kb_tone.lint(text)
+    ), kb_tone.lint(text)
+
+
+def test_post_check_does_not_count_a_quoted_label_on_the_body() -> None:
+    """The production observer reads the same rule — one definition, not two."""
+    reply = "Anh chị vào mục “Yêu cầu của tôi” để xem lại ticket nhé."
+    assert kb_tone.post_check(reply, turn_id="t1") == []
+
+
 # ── diacritic collisions (the false-positive guard) ─────────────────────────
 
 
@@ -232,7 +270,7 @@ def test_a_soft_issue_only_dents_the_score() -> None:
 
 def _violation_count(kind: str) -> float:
     value = REGISTRY.get_sample_value(
-        "agentops_kb_tone_violations_total", {"kind": kind})
+        "agentos_kb_tone_violations_total", {"kind": kind})
     return float(value or 0.0)
 
 
@@ -261,7 +299,7 @@ def test_post_check_never_raises_on_odd_input() -> None:
 
 def _frame_violation_count(kind: str) -> float:
     value = REGISTRY.get_sample_value(
-        "agentops_kb_tone_frame_violations_total", {"kind": kind})
+        "agentos_kb_tone_frame_violations_total", {"kind": kind})
     return float(value or 0.0)
 
 

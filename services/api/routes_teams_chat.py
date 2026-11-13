@@ -6,16 +6,15 @@ ride THIS HTTP response, never sse_bus; AC-8.3 rate limit + cost cap).
 
 Endpoints (pinned FE↔BE contract):
 
-* ``POST /v1/teams/{session_id}/chat`` ``{"message": str}`` →
+* ``POST /teach/{session_id}/chat`` ``{"message": str}`` →
   ``StreamingResponse text/event-stream`` with the event vocabulary
   ``delta / tool_call / draft_updated / done / error``. Tokens stream directly
   on this response; ``draft_updated`` is ADDITIONALLY fanned out over sse_bus
   (topic ``teams:{sid}``) so other open tabs reconcile (AC-8.1).
-* ``POST /v1/teams/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores the
-  analysis snapshot recorded on that turn, returns ``{ok, analysis}``.
+* ``POST /teach/{session_id}/chat/undo`` ``{"turn_id": str}`` → restores every
+  draft field that turn changed, returns ``{ok, analysis, changed_fields, version}``.
 
-Kept separate from ``routes_teams.py`` (921 LOC — at the file-size guardrail);
-included in ``app.py`` exactly like ``routes_teams_directives``.
+Kept separate from ``routes_teams.py`` (921 LOC); included in ``app.py`` like ``routes_teams_directives``.
 """
 from __future__ import annotations
 
@@ -30,8 +29,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from ._teach_lesson_quota import check_chat_quota, metered
 from ._teams_helpers import (
-    check_tenant_limit,
     _emit_sse,
     _get_store,
     _get_tenant_id,
@@ -40,14 +39,15 @@ from ._teams_helpers import (
 )
 from .auth import Principal, current_principal
 from .config import llm_mock_enabled, settings
+from .routes_teach_events import bind_teach_door  # D-13: door of the chat_turn events
 from .teams_chat_store import get_teams_chat_store
 
-logger = logging.getLogger("agentops.api.routes_teams_chat")
+logger = logging.getLogger("agentos.api.routes_teams_chat")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams-chat"])
+router = APIRouter(prefix="/teach", tags=["teach-chat"], dependencies=[Depends(bind_teach_door)])
 
-# Contract: GET /v1/teams/{id} returns the 50 most recent transcript rows; the
-# same window is what the agent loop receives (it trims further to last-12).
+# Contract: GET /teach/{id} returns the 50 most recent transcript rows; the
+# same window is what the skill loop receives (it trims further to last-12).
 CHAT_HISTORY_LIMIT = 50
 
 # D-2.1: the deterministic mock stream emits chunks with no engine-side sleep —
@@ -264,24 +264,20 @@ async def chat(
     if not message:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"message": "required"}})
 
-    # AC-8.3: per-session AND per-user budgets (rolling hour). The keys are
-    # tenant-scoped through the shared limiter (Redis-backed when REDIS_URL is
-    # set; in-memory per-process fallback — acceptable at replicas=1, W7).
-    session_limit = int(getattr(settings, "teams_chat_session_limit_per_hour", 30))
-    user_limit = int(getattr(settings, "teams_chat_user_limit_per_hour", 120))
-    if not check_tenant_limit(tenant_id, f"chat:{session_id}", session_limit, 3600):
-        raise HTTPException(429, {"error": "RATE_LIMITED",
-                                  "detail": f"chat limit exceeded ({session_limit}/session/hr)"})
-    if not check_tenant_limit(tenant_id, f"chat_user:{p.username}", user_limit, 3600):
-        raise HTTPException(429, {"error": "RATE_LIMITED",
-                                  "detail": f"chat limit exceeded ({user_limit}/user/hr)"})
+    # AC-8.3 per-session + per-user turn budgets for plain chat; a v3 lesson has its own
+    # token budget per sitting instead (OQ-RF1-1, ``_teach_lesson_quota``). Both 429 here,
+    # before the user row is stored.
+    lesson = check_chat_quota(
+        sess, tenant_id=tenant_id, session_id=session_id, username=p.username,
+        session_limit=int(getattr(settings, "teams_chat_session_limit_per_hour", 30)),
+        user_limit=int(getattr(settings, "teams_chat_user_limit_per_hour", 120)))
 
     phase = sess.get("phase") or "recruit"
     locale = (request.headers.get("accept-language", "") if request else "")[:2] or "vi"
     turn_id = f"trn_{uuid.uuid4().hex[:12]}"
     mock = llm_mock_enabled()
 
-    # History snapshot BEFORE this turn's user row (the agent receives prior
+    # History snapshot BEFORE this turn's user row (the skill receives prior
     # turns; the new message rides in the per-turn envelope).
     history = chat_history_projection(session_id, tenant_id)
 
@@ -294,14 +290,16 @@ async def chat(
     # teams-unified-flow (R-11): chat is a persistent assistant at every step — it
     # can interview-then-build OR answer/refine, driven by what the user asks, not by
     # a session mode. No entry_mode fork.
-    from services.runtime.ai.chat_agent import run_chat_turn
+    from services.runtime.ai.chat_worker import run_chat_turn
     events = run_chat_turn(
         session_id, tenant_id, message,
         history=history,
         current_analysis=analysis if isinstance(analysis, dict) else None,
         phase=phase, locale=locale,
-        actor=p.username, turn_id=turn_id, mock=mock,
+        actor=p.username, actor_email=p.email or "", turn_id=turn_id, mock=mock,
     )
+    if lesson:
+        events = metered(events, tenant_id=tenant_id, session_id=session_id)
     return StreamingResponse(
         _chat_event_stream(
             events, request,
@@ -321,33 +319,33 @@ async def chat_undo(
     session_id: str, body: ChatUndoBody,
     p: Principal = Depends(current_principal),
 ) -> dict:
-    """Per-turn undo (D-2.5): restore the analysis snapshot recorded on
-    ``turn_id`` (the state BEFORE that turn's refine) — ``{ok, analysis}``."""
+    """Per-turn undo (D-2.5, TD-0169): restore every draft field the turn changed."""
+    from services.runtime.ai.chat_worker_undo import restore_undo_snapshot
+    from .teams_draft_mutations import DraftMutationError, DraftNoChangeError
     tenant_id = _get_tenant_id(p)
     store = _get_store()
     sess = _require_session(session_id, tenant_id, store, actor=p.username)
-
     turn_id = body.turn_id.strip()
     if not turn_id:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "fields": {"turn_id": "required"}})
-
     snapshot = get_teams_chat_store().get_snapshot(session_id, tenant_id, turn_id)
     if snapshot is None:
-        raise HTTPException(404, {"error": "SNAPSHOT_NOT_FOUND",
-                                  "detail": f"no analysis snapshot for turn {turn_id}"})
-
-    # Same monotonic version contract as the chat mutations (draft_updated
-    # consumers reconcile by version) — chat_agent_tools._bump_draft_version
-    # semantics, inlined to keep the API layer free of runtime-private imports.
-    version = int(sess.get("draft_version") or 0) + 1
-    store.update(session_id, analysis=snapshot, draft_version=version)
-    _record_audit(
-        tenant_id, session_id, p, "chat_undo", sess.get("phase") or "recruit",
-        before_state={"turn_id": turn_id},
-        after_state={"summary": snapshot.get("summary"), "version": version},
-    )
-    _emit_sse(session_id, "draft_updated", {"fields": ["analysis"], "version": version})
-    return {"ok": True, "analysis": snapshot}
+        raise HTTPException(404, {"error": "SNAPSHOT_NOT_FOUND", "detail": f"turn {turn_id}"})
+    try:
+        receipt, restored = restore_undo_snapshot(store, session_id, tenant_id, snapshot)
+    except DraftNoChangeError:  # already undone — idempotent, nothing written
+        return {"ok": True, "analysis": sess.get("analysis"), "changed_fields": [],
+                "version": int(sess.get("draft_version") or 0)}
+    except (DraftMutationError, ValueError) as exc:
+        raise HTTPException(409, {"error": getattr(exc, "code", "UNDO_SNAPSHOT_INVALID"),
+                                  "detail": str(exc)}) from exc
+    changed = {"fields": list(receipt.changed_fields), "version": receipt.after_version,
+               "action_id": receipt.action_id}
+    _record_audit(tenant_id, session_id, p, "chat_undo", sess.get("phase") or "recruit",
+                  before_state={"turn_id": turn_id}, after_state=changed)
+    _emit_sse(session_id, "draft_updated", changed)
+    return {"ok": True, "analysis": restored.get("analysis", sess.get("analysis")),
+            "changed_fields": changed["fields"], "version": receipt.after_version}
 
 
 # ── POST /{session_id}/telemetry ─────────────────────────────────────────────

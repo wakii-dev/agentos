@@ -1,0 +1,31 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/hr-h5-labor-contract-review.json (factory Stage 3, H5): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h5-labor-contract-review.json; never edit the finished pack.",
+    "2026-11-11 (spec hr-07a-econtract-import-prep, B duyệt 2026-11-11; GitLab #1997, Jira AIN-1513): HR-07a wf_hr_07a (chuẩn bị file import HĐLĐ lên eContract và PPX cho cả đợt ký, nguồn aegis lc-inside-hr.getEmployeeProfilesByCodes) joins as a fragment (include_workflows → authoring/fragments/wf_hr_07a.json), long_chau only; WF-HR-07 is held (deploy:false, B 2026-11-11, R-12), so the pack narrows to long_chau; pack_version 1.1.0 (a new workflow and a new server lc-inside-hr: A signs again).",
+    "2026-11-12 (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review): getEmployeeProfilesByCodes moved to its own aegis server lc-hr-profile (17 fields, currentContract and placeOfBirth dropped); wf_hr_07a 1.1.0 reads it through mcp_lc_hr_profile_get_employee_profiles_by_codes@1.0.0 and the pack's only server is lc-hr-profile; pack_version 1.2.0 (the RAI record is signed for 1.1.0: A signs again)."
+  ],
+  "include_workflows": [
+    "wf_hr_07a"
+  ],
+  "pack": {
+    "_comment": [
+      "H5 'QHLĐ – Hợp đồng & đánh giá' — FINISHED pack = drafts/hr-h5-labor-contract-review.json + authoring/hr-h5-labor-contract-review.json + authoring/fragments/wf_hr_07a.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "Long Châu only (B 2026-11-11, OQ-T5: Long Châu first, then all FRT). Only WF-HR-07a (fragment wf_hr_07a: chuẩn bị file import HĐLĐ lên eContract và PPX cho cả đợt ký) is deployed. It only reads (aegis lc-hr-profile.getEmployeeProfilesByCodes, L0, token of the person running it) and ends on 5 filled import files plus the Bị loại / Cảnh báo tables; no approval step (OQ-T12): HR checks the files and imports them on eContract / PeopleX itself. No LLM step.",
+      "WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract, mock servers, one CBNV per run: run input employee_id, L3 writes after HR / QHLĐ approvals) is held (deploy:false, B 2026-11-11, spec hr-07a R-12); its draft stays (the workbook generates it); its authored values (overlay 1.0.0) are in git history for when eContract writes come back (giai đoạn 2).",
+      "WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'."
+    ],
+    "pack_version": "1.2.0",
+    "requested_by": "khoipd",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_hr_06": {
+      "deploy": false
+    },
+    "wf_hr_07": {
+      "deploy": false
+    }
+  }
+}

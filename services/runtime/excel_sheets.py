@@ -21,7 +21,7 @@ from typing import Iterable
 
 from services.runtime.text_utils import alnum_key_vi
 
-logger = logging.getLogger("agentops.runtime.excel_sheets")
+logger = logging.getLogger("agentos.runtime.excel_sheets")
 
 #: Suffixes whose container can hold several sheets (CSV/TSV never do).
 WORKBOOK_SUFFIXES = frozenset({".xlsx", ".xlsm", ".xls", ".xlsb", ".ods"})
@@ -194,7 +194,49 @@ def resolve_workbook_sheet(
     return 0
 
 
+def read_sheet_table(
+    source: "str | Path | io.BytesIO | bytes", *, sheet_name: "int | str", dtype=None,
+    max_rows: int | None = None, header_names: "Iterable[str] | None" = None,
+):
+    """Read one sheet into a table — ``csv_io.read_excel_robust`` with one addition: when
+    the reading op declares the columns it requires (``header_names``), the header is the
+    FIRST row that carries every one of them, not the heuristic guess. A one-row header
+    whose next row is text-heavy (an HR mapping sheet: row 2 is all words) is otherwise
+    read as a two-row header and every name gets the first data cell appended
+    ("Mã kho 80303"), so no required column matches. No row has them all ⇒ the heuristic
+    read, unchanged; the op's required-column check then names what is missing."""
+    from services.runtime.csv_io import read_excel_robust
+
+    header = _row_with_columns(source, sheet_name, header_names) if header_names else None
+    if header is None:
+        return read_excel_robust(source, max_rows=max_rows, sheet_name=sheet_name, dtype=dtype)
+    return read_excel_robust(source, max_rows=max_rows, sheet_name=sheet_name, dtype=dtype,
+                             header=header)
+
+
 # ── internals ────────────────────────────────────────────────────────────────────
+
+
+#: Rows scanned for a declared header (an HR sheet with a title block stays well inside).
+_HEADER_SCAN_ROWS = 30
+
+
+def _row_with_columns(source, sheet_name: "int | str", names: Iterable[str]) -> int | None:
+    from services.runtime.csv_io import read_excel_robust
+
+    wanted = {str(n).strip() for n in names if str(n).strip()}
+    if not wanted:
+        return None
+    _rewind(source)
+    grid = read_excel_robust(source, header=None, max_rows=_HEADER_SCAN_ROWS, dtype=str,
+                             sheet_name=sheet_name)
+    _rewind(source)
+    for idx in range(len(grid)):
+        cells = {str(v).strip() for v in grid.iloc[idx].tolist()
+                 if isinstance(v, str) and v.strip()}
+        if wanted <= cells:
+            return idx
+    return None
 
 
 def _enum_member(value: object) -> str:
@@ -218,15 +260,20 @@ def _rewind(source: object) -> None:
 
 
 def _list_sheets_from_xml(source: "str | Path | io.BytesIO | bytes") -> list[SheetInfo]:
+    """``xl/workbook.xml`` sheet list — read through the ONE bounded metadata reader
+    (``csv_io._parse_meta_xml``: at most ``_XLSX_META_MAX_BYTES`` inflated, TD-0200), so an
+    untrusted upload's oversized workbook part is refused (``ValueError``), never inflated."""
     import xml.etree.ElementTree as ET
     import zipfile
+
+    from services.runtime.csv_io import _parse_meta_xml
 
     opener = str(source) if isinstance(source, (str, Path)) else _filelike(source)
     ns = {"a": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
     try:
-        with zipfile.ZipFile(opener) as zf, zf.open("xl/workbook.xml") as fh:
-            root = ET.parse(fh).getroot()
-    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as exc:
+        with zipfile.ZipFile(opener) as zf:
+            root = _parse_meta_xml(zf, "xl/workbook.xml")
+    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError, ValueError) as exc:
         raise ValueError(f"không đọc được danh sách sheet: {exc}") from exc
     finally:
         _rewind(source)

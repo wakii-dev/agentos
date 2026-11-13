@@ -77,7 +77,7 @@ def test_derive_required_sessions_node_graph_none():
     so the run-new page does NOT gate it on portal sessions."""
     defn = {
         "nodes": [
-            {"id": "n1", "type": "agent", "config": {"capability_id": "summarize"}},
+            {"id": "n1", "type": "worker", "config": {"capability_id": "summarize"}},
             {"id": "n2", "type": "tool", "config": {"url": "https://x", "count": 3}},
         ],
         "edges": [{"from": "n1", "to": "n2"}],
@@ -132,7 +132,7 @@ def test_derive_required_sessions_by_capability_with_generic_key():
 def test_derive_required_sessions_by_capability_id_field():
     """Team node-graphs use ``capability_id`` (not ``capability``) — both resolve."""
     defn = {"nodes": [
-        {"id": "n1", "type": "agent", "config": {"capability_id": "fetch.bi"},
+        {"id": "n1", "type": "worker", "config": {"capability_id": "fetch.bi"},
          "inputs": {"session_ref": "${session_ref}"}},
     ]}
     assert derive_required_sessions(defn) == [{"source_system": "bi_report"}]
@@ -164,7 +164,7 @@ def test_derive_required_sessions_generic_capability_no_session_gate():
     over-gating; those generic fields belong to recording replay)."""
     defn = {
         "nodes": [
-            {"id": "n1", "type": "agent", "config": {"capability_id": "summarize"},
+            {"id": "n1", "type": "worker", "config": {"capability_id": "summarize"},
              "inputs": {"session_ref": "rec-key", "auth_key": "rec-key-2"}},
             {"id": "n2", "type": "tool", "config": {"url": "https://x"}},
         ],
@@ -188,7 +188,7 @@ def test_derive_required_sessions_real_templates_full_set():
 
     # Generic node-graph (no fetch capability, no typed session field) → [].
     generic = {
-        "nodes": [{"id": "n1", "type": "agent",
+        "nodes": [{"id": "n1", "type": "worker",
                    "config": {"capability_id": "summarize"}}],
         "edges": [],
     }
@@ -245,7 +245,7 @@ def test_required_sessions_for_inputs_real_templates_upload_vs_live():
 
 def test_required_sessions_for_inputs_generic_graph_empty():
     """No over-gating: a generic node-graph stays [] in any mode."""
-    generic = {"nodes": [{"id": "n1", "type": "agent",
+    generic = {"nodes": [{"id": "n1", "type": "worker",
                           "config": {"capability_id": "summarize"}}], "edges": []}
     assert required_sessions_for_inputs(generic, {"live_mode": True}) == []
     assert required_sessions_for_inputs(generic, {"live_mode": False}) == []

@@ -21,9 +21,11 @@ Three deterministic classes for a free-text ``kb_fact.attribute``
 :func:`rescan_conflicts` re-runs value-conflict detection under the NEW key —
 ``(subject_entity_id or source document, attribute_key, scope)`` — in DRY-RUN and
 classifies the current ``kb_conflict`` backlog as **fake** (vanishes: a junk/unmapped
-attribute, or two facts of DIFFERENT documents that only collided under the old
-``(attribute, scope)`` key) vs **real** (same subject + key + scope, different value).
-It writes NOTHING (B: "do NOT auto-resolve kb_conflict rows").
+attribute, two facts of UNRELATED documents, or values equal once normalised) vs **real**.
+"Unrelated" and "equal" are :mod:`fact_conflict_rules` — the SAME predicate the live
+publish gate uses (spec kb-role-clarify-conflict-precision R-5), so the re-scan reports
+exactly what the gate would file today. It writes NOTHING (B: "do NOT auto-resolve
+kb_conflict rows").
 
 The ``python -m services.runtime.knowledge.fact_normalize`` CLI exposes
 ``--dry-run`` (report only) and ``--apply`` (write attribute_key + reject junk).
@@ -37,7 +39,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any
 
-from services.runtime.ai.kb_scope import fold
+from services.runtime.knowledge import fact_conflict_rules as fcr
 from services.runtime.knowledge.attribute_registry import map_attribute
 
 logger = logging.getLogger(__name__)
@@ -158,7 +160,11 @@ def normalize_facts(conn: Any, tenant_id: str, *, apply: bool = False,
 
 FAKE_REASON_JUNK = "junk_attribute"
 FAKE_REASON_UNMAPPED = "unmapped_attribute"
+#: The two sides' documents are not comparable (``fact_conflict_rules.comparable``) or a
+#: side could not be resolved to a document.
 FAKE_REASON_DIFF_SUBJECT = "different_subject"
+#: Comparable documents, but every value is equal after ``normalise_value``.
+FAKE_REASON_SAME_VALUE = "same_value_normalised"
 
 
 @dataclass
@@ -209,27 +215,74 @@ def _subject_document(subject: str, fact_docs: dict[int, int]) -> int | None:
 
 def _detect_real_conflicts(conn: Any, tenant_id: str) -> int:
     """Fresh detection under the NEW key: among PUBLISHED facts whose attribute maps
-    to a registry key, count ``(document, attribute_key, scope)`` groups holding ≥2
-    distinct values. ``document`` stands in for ``subject_entity_id`` (not yet
-    populated — this is a dry run over current data)."""
+    to a registry key, count ``(attribute_key, scope)`` groups holding at least one pair
+    that :func:`fact_conflict_rules.is_value_conflict` calls a conflict (comparable
+    documents, values different once normalised)."""
     with conn.cursor() as cur:
         cur.execute(
             "SELECT f.id, f.attribute, f.value, s.document_id, "
             "  (SELECT array_agg(ap.scope_id) FROM kb_applicability ap "
-            "     WHERE ap.subject_kind = 'fact' AND ap.subject_id = f.id) AS scope_ids "
+            "     WHERE ap.status = 'active' AND ap.subject_kind = 'fact' AND ap.subject_id = f.id) AS scope_ids "
             "FROM kb_fact f JOIN kb_section s ON s.id = f.section_id "
             "WHERE f.tenant_id = %s AND f.status = 'published'",
             (tenant_id,))
         rows = [dict(r) for r in cur.fetchall()]
-    groups: dict[tuple[int, str, int], set[str]] = {}
+    lineage = fcr.load_lineage(conn, tenant_id, (r["document_id"] for r in rows))
+    groups: dict[tuple[str, int], list[tuple[Any, fcr.DocLineage | None]]] = {}
     for row in rows:
         cls, key, _ = classify_attribute(row["attribute"])
         if cls != CLASS_MAPPED or row["document_id"] is None:
             continue
+        member = (row.get("value"), lineage.get(int(row["document_id"])))
         for scope_id in (row.get("scope_ids") or [None]):
-            gk = (int(row["document_id"]), key, int(scope_id) if scope_id is not None else -1)  # type: ignore[arg-type]
-            groups.setdefault(gk, set()).add((row.get("value") or "").strip())
-    return sum(1 for values in groups.values() if len(values) >= 2)
+            gk = (key, int(scope_id) if scope_id is not None else -1)  # type: ignore[arg-type]
+            groups.setdefault(gk, []).append(member)
+    return sum(1 for members in groups.values() if _has_conflict(members))
+
+
+def _has_conflict(members: list[tuple[Any, fcr.DocLineage | None]]) -> bool:
+    return any(fcr.is_value_conflict(va, vb, new_doc=da, rival_doc=db)
+               for i, (va, da) in enumerate(members) for vb, db in members[i + 1:])
+
+
+def _side_values(conn: Any, tenant_id: str, subject: str, raw_attr: str) -> list[Any]:
+    """Values a ``kb_conflict`` side stands for: the fact itself (``fact:<id>``), or the
+    document's facts under the same raw attribute (``document:<id>`` — the gate files the
+    NEW side as its document, its fact row is kept as ``rejected``). Empty ⇒ unknown."""
+    kind, _, raw = str(subject or "").partition(":")
+    if kind not in ("fact", "document") or not raw.isdigit():
+        return []
+    with conn.cursor() as cur:
+        if kind == "fact":
+            cur.execute("SELECT f.value FROM kb_fact f WHERE f.tenant_id = %s AND f.id = %s",
+                        (tenant_id, int(raw)))
+        else:
+            cur.execute(
+                "SELECT f.value FROM kb_fact f JOIN kb_section s ON s.id = f.section_id "
+                "WHERE f.tenant_id = %s AND f.attribute = %s AND s.document_id = %s",
+                (tenant_id, raw_attr, int(raw)))
+        return [r["value"] for r in cur.fetchall()]
+
+
+def _fake_reason(conn: Any, tenant_id: str, row: dict[str, Any], raw_attr: str,
+                 fact_docs: dict[int, int], lineage: dict[int, fcr.DocLineage]) -> str | None:
+    """Why a mapped-attribute fact conflict is fake under ``fact_conflict_rules`` — or
+    ``None`` when it is real. A side that resolves to no document stays fake (as before)."""
+    doc_a = _subject_document(row["subject_a"], fact_docs)
+    doc_b = _subject_document(row["subject_b"], fact_docs)
+    if doc_a is None or doc_b is None:
+        return FAKE_REASON_DIFF_SUBJECT
+    lin_a = lineage.get(doc_a) or fcr.DocLineage(document_id=doc_a)
+    lin_b = lineage.get(doc_b) or fcr.DocLineage(document_id=doc_b)
+    if not fcr.comparable(lin_a, lin_b):
+        return FAKE_REASON_DIFF_SUBJECT
+    vals_a = _side_values(conn, tenant_id, row["subject_a"], raw_attr)
+    vals_b = _side_values(conn, tenant_id, row["subject_b"], raw_attr)
+    if vals_a and vals_b and not any(
+            fcr.is_value_conflict(va, vb, new_doc=lin_a, rival_doc=lin_b)
+            for va in vals_a for vb in vals_b):
+        return FAKE_REASON_SAME_VALUE
+    return None
 
 
 def rescan_conflicts(conn: Any, tenant_id: str) -> ConflictScanReport:
@@ -243,6 +296,7 @@ def rescan_conflicts(conn: Any, tenant_id: str) -> ConflictScanReport:
         conflicts = [dict(r) for r in cur.fetchall()]
     report.before_open = len(conflicts)
     fact_docs = _fact_document_map(conn, tenant_id)
+    lineage = fcr.load_lineage(conn, tenant_id, fact_docs.values())
     for row in conflicts:
         attribute = str(row["attribute"] or "")
         if not attribute.startswith("fact:"):
@@ -259,13 +313,12 @@ def rescan_conflicts(conn: Any, tenant_id: str) -> ConflictScanReport:
             report.fake += 1
             report.by_fake_reason[FAKE_REASON_UNMAPPED] = report.by_fake_reason.get(FAKE_REASON_UNMAPPED, 0) + 1
             continue
-        doc_a = _subject_document(row["subject_a"], fact_docs)
-        doc_b = _subject_document(row["subject_b"], fact_docs)
-        if doc_a is not None and doc_b is not None and doc_a == doc_b:
+        reason = _fake_reason(conn, tenant_id, row, raw_attr, fact_docs, lineage)
+        if reason is None:
             report.real += 1
         else:
             report.fake += 1
-            report.by_fake_reason[FAKE_REASON_DIFF_SUBJECT] = report.by_fake_reason.get(FAKE_REASON_DIFF_SUBJECT, 0) + 1
+            report.by_fake_reason[reason] = report.by_fake_reason.get(reason, 0) + 1
     report.after_detected = _detect_real_conflicts(conn, tenant_id)
     return report
 
@@ -287,7 +340,7 @@ def _resolve_dsn(cli_dsn: str | None) -> str:
 
     dsn = get_db_url()
     if not dsn:
-        raise SystemExit("fact_normalize: no DSN (pass --dsn or set AGENTOPS_DB_URL)")
+        raise SystemExit("fact_normalize: no DSN (pass --dsn or set AGENTOS_DB_URL)")
     return dsn
 
 
@@ -301,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--tenant", help="limit to one tenant (default: every tenant in kb_fact)")
     parser.add_argument("--conflicts", action="store_true",
                         help="also run the T-4 conflict re-scan (always dry-run)")
-    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOPS_DB_URL / AGENTOPS_TEST_PG_URL)")
+    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOS_DB_URL / AGENTOPS_TEST_PG_URL)")
     args = parser.parse_args(argv)
     apply = bool(args.apply)
 
@@ -328,7 +381,8 @@ def main(argv: list[str] | None = None) -> int:
 
 __all__ = [
     "CLASS_JUNK", "CLASS_MAPPED", "CLASS_UNMAPPED",
-    "FAKE_REASON_DIFF_SUBJECT", "FAKE_REASON_JUNK", "FAKE_REASON_UNMAPPED",
+    "FAKE_REASON_DIFF_SUBJECT", "FAKE_REASON_JUNK", "FAKE_REASON_SAME_VALUE",
+    "FAKE_REASON_UNMAPPED",
     "JUNK_REASON_COLUMN", "JUNK_REASON_LONG", "JUNK_REASON_SENTENCE",
     "ConflictScanReport", "NormalizeReport", "classify_attribute",
     "main", "normalize_facts", "rescan_conflicts",

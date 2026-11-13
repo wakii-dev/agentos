@@ -5,20 +5,20 @@ Two routers expose it:
 
   * ``GET /admin/capabilities`` (routes_registry_admin) — gated ``capabilities.admin``
     (platform-admin) for the admin catalog screen.
-  * ``GET /capabilities`` (routes_agents) — any authenticated caller, so a non-admin
-    proposing a new agent type can SEE the existing capability vocabulary.
+  * ``GET /capabilities`` (routes_workers) — any authenticated caller, so a non-admin
+    proposing a new worker type can SEE the existing capability vocabulary.
 
 Both call :func:`list_capabilities` here so the read logic is NOT duplicated.
 
 The read tries the DB ``capabilities`` table first (parameterless SELECT) and
-degrades to deriving the distinct set from the live agent registry on any DB
+degrades to deriving the distinct set from the live worker registry on any DB
 error — fail-safe so the catalog is never empty.
 """
 from __future__ import annotations
 
 import logging
 
-logger = logging.getLogger("agentops.api.capabilities_catalog")
+logger = logging.getLogger("agentos.api.capabilities_catalog")
 
 
 def _get_store():
@@ -42,10 +42,10 @@ def list_capabilities() -> list[dict]:
             return out
     except Exception as exc:  # noqa: BLE001 - fail-safe: derive from registry
         logger.warning("capabilities table read failed (%s) — deriving from registry", exc)
-    # Fallback: derive the distinct capability set from the live agent roster.
-    from ..runtime.agents.registry import agent_registry
+    # Fallback: derive the distinct capability set from the live worker roster.
+    from ..runtime.workers.registry import worker_registry
     seen: dict[str, dict] = {}
-    for spec in agent_registry.list_all():
+    for spec in worker_registry.list_all():
         for cap in getattr(spec, "capabilities", []) or []:
             if cap.name not in seen:
                 seen[cap.name] = {

@@ -1,0 +1,574 @@
+{
+  "version": 1,
+  "task": "T-0",
+  "date": "2026-10-15",
+  "owner": "KhoiPD@fpt.com",
+  "title": "AgentOS v3 — bản đồ tên máy-đọc (v2 → v3). Nguồn DUY NHẤT cho mọi codemod/schema/contract của chặng 0.",
+  "sources": [
+    "docs/specs/v3-digital-workforce.html — R-1, R-2b, D-4, D-4b, T-0, T-20, T-33",
+    "docs/design/v3-digital-workforce-sdd.html — ch.2 (2.2 nguồn ETL, 2.3 schema, 2.4 danh pháp code, 2.5 ETL, 2.6 API)",
+    "docs/roadmap/decisions/0058-agent-is-digital-worker-skill-is-node.md — Decision §1–§7",
+    "docs/roadmap/decisions/0069-agentos-new-deployment-etl-from-v2.md — §1 brand, §2 schema sạch, §3 API, §6 env/metric",
+    "docs/_handoff/v3-digital-workforce-decisions-2026-10-14.md — §2, §8 (SoT quyết định của B)"
+  ],
+  "consumers": [
+    "T-33 — migrations/agentos_core.py (schema mới, KHÔNG RENAME)",
+    "T-20 — allowlist + gate grep tên cũ trong scripts/lint-guardrails.sh",
+    "T-34 — OpenAPI + JSON Schema (contracts/**) + codegen 3 ngôn ngữ",
+    "T-35 — scaffolding + chart/image/namespace agentos-*",
+    "T-41 — ETL v2→v3 (bảng/cột nguồn ở cột trái = nguồn đọc, KHÔNG phải đối tượng bị rename)",
+    "mọi sub-agent codemod chặng 0b"
+  ],
+  "notes": [
+    "v3 là HỆ THỐNG MỚI: cột 'v2' chỉ là NGUỒN ĐỌC của ETL. Tuyệt đối KHÔNG sinh câu SQL RENAME / compat-view / alias (R-2b, ADR-0069 §2).",
+    "Hai nghĩa của 'agent' trong v2 phải tách: (a) hàng sổ danh tính (bảng agents, FK tới agents) ⇒ worker; (b) node trong DAG quy trình / spec / draft wizard ⇒ skill. Xem 'disambiguation'.",
+    "Bảng 'columns' là THẨM QUYỀN CAO NHẤT cho DB/DDL/ETL (đã khoá theo từng bảng). 'identifiers' chỉ áp cho mã nguồn.",
+    "'ai_invocations' GIỮ TÊN (D-4b) — đừng lẫn với 'agent_invocations' (→ worker_invocations).",
+    "Thứ tự áp dụng là bắt buộc: xem 'apply_order'. Áp sai thứ tự sẽ sinh tên sai (vd AgentOps → WorkerOps).",
+    "Trước mỗi phép thay: tại vị trí match, nếu khớp một token trong 'keep' (so khớp DÀI NHẤT tại vị trí đó) thì BỎ QUA vị trí đó.",
+    "So khớp 'keep' theo ĐÚNG match mode của chính token đó, phân biệt hoa/thường: 'agent_card' (snake) chừa 'agent_card' nhưng KHÔNG chừa 'agent_cards' (số nhiều = card UI của node, không phải Agent Card của A2A).",
+    "Tên mới chưa có trong map (resource /devices, /skills, bảng issues, upgrade_proposals…) KHÔNG phải rename — lấy từ SDD ch.2.3 và OpenAPI của T-34."
+  ],
+  "apply_order": [
+    "1. keep — dựng bộ bảo vệ trước khi thay bất cứ gì",
+    "2. exclude_paths — loại file ra khỏi phạm vi codemod",
+    "3. brand_tokens, env_prefix, metric_prefix (trừ carve-out) — PHẢI trước identifiers",
+    "4. identifiers — áp TUẦN TỰ theo đúng thứ tự mảng (dài/cụ thể trước)",
+    "5. otel_attributes, api_paths, permissions, jwt_claims, enum_values",
+    "GIẢI XUNG ĐỘT — thứ tự trên là thứ tự ALTERNATION của MỘT lượt quét duy nhất (scripts/codemod/apply_naming_map.py), KHÔNG phải nhiều pass nối tiếp: match TRÁI NHẤT thắng, cùng vị trí thì nhóm/rule đứng TRƯỚC thắng. Vì vậy (a) bảng bước 5 vẫn thắng identifiers ở bước 4 khi nó bắt đầu sớm hơn ('/admin/archetypes' khớp api_paths từ ký tự '/' ⇒ ra '/admin/skill-types' kebab, không bị 'archetypes' kéo thành '/admin/skill_types'); (b) đầu ra KHÔNG bị quét lại nên không có thay-dây-chuyền.",
+    "CẤM engine 2 pha: nếu áp brand_tokens rồi quét lại, 'AgentOps' → 'AgentOS' → (rule camel Agent) 'WorkerOS'. Một lượt quét + keep (đã có 'AgentOS'/'agentos') là bất biến giữ điều đó không xảy ra; engine thứ hai phải tái lập ĐÚNG ngữ nghĩa này (lỗi đã xảy ra thật ở chặng 0b, tests-a §3.1).",
+    "6. python_modules, file_renames — git mv rồi sửa import",
+    "7. tables, columns, columns_dropped — chỉ T-33 (DDL mới) và T-41 (ETL) dùng"
+  ],
+  "match_modes": {
+    "snake": "Token snake/lower. Khớp khi hai biên KHÔNG phải [A-Za-z0-9]: (?<![A-Za-z0-9])TOKEN(?![A-Za-z0-9]). Dấu '_' '-' '.' '/' nháy và đầu/cuối chuỗi đều là biên hợp lệ ⇒ 'validate_agent_spec' khớp 'agent_spec'; 'agentic' KHÔNG khớp 'agent'; 'agentops' KHÔNG khớp 'agent'.",
+    "camel": "Đoạn CamelCase. Thay literal chuỗi đã cho (chữ 'A' hoa luôn là biên đoạn): khớp cả 'AgentSpec', 'FetchAgent', 'NeonAgentWorkDAG'. Bắt buộc dựa vào 'keep' để chừa AgentOps/AgentOS/UserAgent/Agentic/AgentKind.",
+    "literal": "Thay literal đúng chuỗi, không lookaround (dùng cho path, claim, chuỗi permission, attribute OTel)."
+  },
+  "disambiguation": {
+    "rule": "agent_id trong v2 mang HAI nghĩa. Quy tắc quyết định, theo thứ tự: (1) nếu bảng/cột có trong 'columns' ⇒ dùng đúng giá trị đó, không suy diễn; (2) trong mã nguồn, nếu giá trị là id node của DAG/spec/draft (đi kèm step_id, op_id, recording_id, source_key, node_id, hoặc đến từ agent_spec) ⇒ skill_id; (3) nếu là id hàng sổ danh tính (đến từ AgentSpec/registry, FK agents) ⇒ worker_id; (4) không quyết được ⇒ DỪNG, hỏi B — KHÔNG đoán.",
+    "node_scope_paths": [
+      "services/runtime/specs/**",
+      "services/runtime/ai/**",
+      "services/api/routes_teams*.py",
+      "services/api/routes_builder*.py",
+      "services/api/_teams_*.py",
+      "services/api/_intake_*.py",
+      "services/api/routes_intake.py",
+      "services/api/_runs_dag_builders.py",
+      "services/api/_runs_helpers.py",
+      "services/api/_source_sample_resolver.py",
+      "services/api/_dataset_read_access.py",
+      "services/api/_provisional_recording_binding.py",
+      "services/api/_v2_shapes.py",
+      "services/api/routes_recording*.py",
+      "services/api/routes_v2_recording.py",
+      "services/api/routes_v2_setup.py",
+      "services/api/teams_draft_*.py",
+      "services/api/teams_session_store.py",
+      "services/runtime/scoring/pipeline.py",
+      "services/ui-v2/src/**"
+    ],
+    "node_scope_notes": [
+      "Mở rộng ở chặng 0c: 31 file services/api ngoài routes_teams*/routes_builder* mang token node-semantic (agent_spec(s), op_to_agent, add_agent, per_agent) — để chúng ở roster scope sinh ra cặp tự mâu thuẫn 'skill_spec' + 'worker_id' và lệch khoá với services/runtime/ai (runtime-ai OQ-6, tests-a §4, api D1). Glob thay cho danh sách 31 tên để không vỡ khi thêm file cùng họ.",
+      "Trường định danh của một dict skill_spec là 'skill_id' ở MỌI path (kể cả ngoài node scope): schema services/runtime/specs/schemas/skill_spec.schema.json + contracts/schemas/skill-spec.schema.json khai required ['skill_id'] + additionalProperties:false, nên cặp 'skill_spec' + 'worker_id' TRƯỢT validate (runtime-core §5.3, tests-b1 lớp #2).",
+      "services/tests/** KHÔNG có entry riêng: scope của một test = scope của module production mà nó gọi; token dùng chung thì lấy ĐÚNG tên production đang có (tests-a §4). Cùng một file test có thể trộn 2 scope theo dòng.",
+      "services/iso42001/** thuộc roster scope; nó chỉ chứa đường dẫn-file dạng chuỗi (tự đánh giá tồn-tại), nên phải sửa theo python_modules/file_renames, không theo identifiers (chặng 0c)."
+    ],
+    "roster_scope_default": "Mọi path còn lại (services/api/auth.py, services/runtime/workers/**, services/api/routes_workers*.py, …) ⇒ agent_id → worker_id.",
+    "known_exceptions_in_node_scope": [
+      "services/runtime/ai/audit.py — ghi ai_invocations: xem columns['ai_invocations.agent_id']",
+      "bindSessionAgent (ui-v2) → bindSessionWorker: theo api_paths /sessions/{session_id}/bind-agent → /bind-worker",
+      "services/runtime/specs/worker_invocation_writes.py — NẰM TRONG node_scope_paths nhưng là HÀNG SỔ: nó ghi worker_invocations với FK → workers(worker_id). Chạy codemod với --exclude-node-scope cho đúng file này (runtime-core §5.1).",
+      "services/runtime/recording_live_store.py — bảng recording_sessions_live dùng cột skill_id (DDL agentos_core) dù file ở roster scope: cột là thẩm quyền cao nhất (chặng 0c, OQ-0b-4 chốt phía 'skill').",
+      "SessionNotBoundError.worker_id (services/runtime/operations/base.py) là id HÀNG SỔ bound với session, KHÔNG phải skill_id của node — consumer phải đọc worker_id, đừng đổi tên thuộc tính theo scope của file đọc (chặng 0c, tests-b2 B7).",
+      "_session_worker_map (runtime/workflow.py ↔ activities/live_fetch.py ↔ ai/trial_runner.py) mang {session_key: worker_id} hàng sổ ở MỌI lane, kể cả lane trial trong ai/** (chặng 0c, tests-a B2)."
+    ]
+  },
+
+  "tables": {
+    "agents": "workers",
+    "agent_capabilities": "worker_capabilities",
+    "agent_invocations": "worker_invocations",
+    "agent_memory": "worker_memory",
+    "agent_episodic": "worker_episodic",
+    "agent_semantic": "worker_semantic",
+    "agent_procedural": "worker_procedural",
+    "agent_token_budget": "worker_token_budget",
+    "agent_recordings": "skill_recordings",
+    "agent_archetypes": "skill_types",
+    "agent_type_proposals": "skill_type_proposals",
+    "session_agent_binding": "session_worker_binding",
+    "departments": "org_units"
+  },
+  "tables_unchanged": [
+    "ai_invocations",
+    "workflows",
+    "workflow_versions",
+    "runs",
+    "run_steps",
+    "human_tasks",
+    "contributions",
+    "handoff_events",
+    "tasks",
+    "business_outcomes",
+    "recording_sessions_live",
+    "workflow_session_bindings"
+  ],
+  "columns": {
+    "agents.agent_id": "worker_id",
+    "agent_capabilities.agent_id": "worker_id",
+    "agent_capabilities.capability_name": "capability",
+    "agent_invocations.agent_id": "worker_id",
+    "agent_memory.agent_id": "worker_id",
+    "agent_episodic.agent_id": "worker_id",
+    "agent_semantic.agent_id": "worker_id",
+    "agent_procedural.agent_id": "worker_id",
+    "agent_recordings.agent_id": "skill_id",
+    "session_agent_binding.agent_id": "worker_id",
+    "workflow_session_bindings.agent_id": "worker_id",
+    "recording_sessions_live.agent_id": "skill_id",
+    "ai_invocations.agent_id": "skill_id",
+    "contributions.agent_id": "worker_id",
+    "human_tasks.agent_id": "skill_id",
+    "handoff_events.from_agent_id": "from_worker_id",
+    "handoff_events.to_agent_id": "to_worker_id",
+    "tasks.assigned_agent_id": "assigned_worker_id",
+    "business_outcomes.captured_by_agent_id": "captured_by_worker_id",
+    "user_domain_assignments.archetype": "skill_type"
+  },
+  "columns_add_in_t33": {
+    "ai_invocations.worker_id": "Cặp worker+skill cho audit/chi phí (ADR-0058 §7d) — v2 chỉ có 1 cột mang id node.",
+    "human_tasks.worker_id": "Duyệt L3+ thuộc nhân viên số; v2 chỉ mang id node của recording.",
+    "worker_invocations.skill_id": "SDD 2.3 — audit theo cặp worker + skill.",
+    "worker_invocations.tenant_id": "SDD 2.3 fact-fix #6 — có tenant_id ngay từ đầu."
+  },
+  "columns_dropped": [
+    {
+      "column": "agents.archetype",
+      "why": "Bỏ hẳn cột archetype trên workers (OQ-22, ADR-0058 §6, SDD 2.3). Loại kỹ năng cho phép suy từ job_roles.default_skill_types. ETL dùng cột này để suy job_role_id rồi KHÔNG ghi sang."
+    }
+  ],
+  "enum_values": {
+    "worker_token_budget.level": { "agent": "worker" },
+    "contributions.role": {},
+    "workflows.status": { "active": "published" },
+    "workers.worker_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
+    "skills.id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
+    "skill_recordings.skill_id": { "ai_mapping_agent": "ai_mapping_worker", "heuristic_mapping_agent": "heuristic_mapping_worker" },
+    "workflows.created_by": { "seed": "v2:seed" },
+    "workflow_versions.published_by": { "seed": "v2:seed" }
+  },
+
+  "python_modules": {
+    "services/runtime/agents": "services/runtime/workers",
+    "services/runtime/agent_types": "services/runtime/skill_types",
+    "services/runtime/agents/agent_seed.py": "services/runtime/workers/worker_seed.py",
+    "services/runtime/agents/fetch_agent.py": "services/runtime/workers/fetch_worker.py",
+    "services/runtime/agents/governance_agent.py": "services/runtime/workers/governance_worker.py",
+    "services/runtime/agents/mapping_agent.py": "services/runtime/workers/mapping_worker.py",
+    "services/runtime/agent_types/archetype_seed.py": "services/runtime/skill_types/skill_type_seed.py",
+    "services/runtime/agent_types/archetype_store.py": "services/runtime/skill_types/skill_type_store.py",
+    "services/runtime/agent_types/dataset_sink_archetype.py": "services/runtime/skill_types/dataset_sink_skill_type.py",
+    "services/runtime/agent_types/dataset_source_archetype.py": "services/runtime/skill_types/dataset_source_skill_type.py",
+    "services/runtime/agent_types/extractor_archetype.py": "services/runtime/skill_types/extractor_skill_type.py",
+    "services/runtime/agent_observability.py": "services/runtime/worker_observability.py",
+    "services/runtime/ai/_agent_factory.py": "services/runtime/ai/_skill_factory.py",
+    "services/runtime/ai/_intake_agent_type.py": "services/runtime/ai/_intake_skill_type.py",
+    "services/runtime/ai/agent_identity.py": "services/runtime/ai/skill_identity.py",
+    "services/runtime/ai/agent_reuse.py": "services/runtime/ai/skill_reuse.py",
+    "services/runtime/ai/persona_registry.py": "services/runtime/ai/skill_labels.py",
+    "services/runtime/ai/chat_agent.py": "services/runtime/ai/chat_worker.py",
+    "services/runtime/ai/chat_agent_contract.py": "services/runtime/ai/chat_worker_contract.py",
+    "services/runtime/ai/chat_agent_guard.py": "services/runtime/ai/chat_worker_guard.py",
+    "services/runtime/ai/chat_agent_tools.py": "services/runtime/ai/chat_worker_tools.py",
+    "services/runtime/specs/agent_invocation_writes.py": "services/runtime/specs/worker_invocation_writes.py",
+    "services/runtime/specs/run_agent_spec_exec.py": "services/runtime/specs/run_skill_spec_exec.py",
+    "services/api/routes_agents.py": "services/api/routes_workers.py",
+    "services/api/routes_agents_admin.py": "services/api/routes_workers_admin.py",
+    "services/api/routes_agent_type_proposals.py": "services/api/routes_skill_type_proposals.py",
+    "services/api/role_archetypes.py": "services/api/role_skill_types.py"
+  },
+  "file_renames": {
+    "services/runtime/specs/schemas/agent_spec.schema.json": "services/runtime/specs/schemas/skill_spec.schema.json",
+    "infra/grafana/dashboards/agent-observability.json": "infra/grafana/dashboards/workforce-observability.json",
+    "infra/keycloak/agentops-realm.template.json": "infra/keycloak/agentos-realm.template.json",
+    "infra/observability/servicemonitors/agentops-api.yaml": "infra/observability/servicemonitors/agentos-api.yaml",
+    "infra/observability/servicemonitors/agentops-worker.yaml": "infra/observability/servicemonitors/agentos-worker.yaml",
+    "infra/helm/agentops-api": "infra/helm/agentos-api",
+    "infra/helm/agentops-ui": "infra/helm/agentos-ui",
+    "infra/helm/agentops-ui-v2": "infra/helm/agentos-ui-v2",
+    "infra/helm/agentops-worker": "infra/helm/agentos-worker",
+    "infra/helm/agentops-codegen-sandbox": "infra/helm/agentos-codegen-sandbox",
+    "scripts/check-marketplace-agent.mjs": "scripts/check-marketplace-worker.mjs"
+  },
+
+  "identifiers": [
+    { "old": "agent_type_proposals", "new": "skill_type_proposals", "scope": "all", "match": "snake" },
+    { "old": "agent_type_proposal", "new": "skill_type_proposal", "scope": "all", "match": "snake" },
+    { "old": "agent_types", "new": "skill_types", "scope": "all", "match": "snake" },
+    { "old": "agent_type", "new": "skill_type", "scope": "all", "match": "snake" },
+    { "old": "known_agent_types", "new": "known_skill_types", "scope": "py", "match": "snake" },
+    { "old": "AgentTypeProposals", "new": "SkillTypeProposals", "scope": "all", "match": "camel" },
+    { "old": "AgentTypeProposal", "new": "SkillTypeProposal", "scope": "all", "match": "camel" },
+    { "old": "AgentType", "new": "SkillType", "scope": "all", "match": "camel" },
+    { "old": "agent_archetypes", "new": "skill_types", "scope": "all", "match": "snake" },
+    { "old": "archetypes", "new": "skill_types", "scope": "all", "match": "snake" },
+    { "old": "archetype", "new": "skill_type", "scope": "all", "match": "snake" },
+    { "old": "ARCHETYPES", "new": "SKILL_TYPES", "scope": "all", "match": "snake" },
+    { "old": "ARCHETYPE", "new": "SKILL_TYPE", "scope": "all", "match": "snake" },
+    { "old": "Archetypes", "new": "SkillTypes", "scope": "all", "match": "camel" },
+    { "old": "Archetype", "new": "SkillType", "scope": "all", "match": "camel" },
+
+    { "old": "agent_specs", "new": "skill_specs", "scope": "all", "match": "snake" },
+    { "old": "agent_spec", "new": "skill_spec", "scope": "all", "match": "snake" },
+    { "old": "AgentSpecForm", "new": "SkillSpecForm", "scope": "ts", "match": "camel" },
+    { "old": "AgentSpec", "new": "SkillSpec", "scope": "ts", "match": "camel" },
+    {
+      "old": "AgentSpec",
+      "new": "Worker",
+      "scope": "py",
+      "match": "camel",
+      "why": "D-4b + SDD 2.4: AgentSpec (model hàng sổ trong agents/registry.py) → Worker. Chạy SAU các rule agent_spec snake ở trên."
+    },
+    { "old": "AgentRegistry", "new": "WorkerRegistry", "scope": "py", "match": "camel" },
+    { "old": "AgentRuntime", "new": "WorkerRuntime", "scope": "py", "match": "camel" },
+    {
+      "old": "AgentFamily",
+      "new": "SkillFamily",
+      "scope": "py",
+      "match": "camel",
+      "why": "4 family (human/ai/system/governance) phân loại ARCHETYPE = loại kỹ năng, không phân loại nhân viên số."
+    },
+    { "old": "archetype_to_family", "new": "skill_type_to_family", "scope": "py", "match": "snake" },
+
+    { "old": "agent_recordings", "new": "skill_recordings", "scope": "all", "match": "snake" },
+    { "old": "session_agent_binding", "new": "session_worker_binding", "scope": "all", "match": "snake" },
+    { "old": "bindSessionAgent", "new": "bindSessionWorker", "scope": "ts", "match": "camel" },
+    { "old": "agent_invocations", "new": "worker_invocations", "scope": "all", "match": "snake" },
+    { "old": "agent_invocation", "new": "worker_invocation", "scope": "all", "match": "snake" },
+
+    { "old": "_agent_factory", "new": "_skill_factory", "scope": "py", "match": "snake" },
+    { "old": "op_to_agent", "new": "op_to_skill", "scope": "py", "match": "snake" },
+    { "old": "agent_identity", "new": "skill_identity", "scope": "py", "match": "snake" },
+    { "old": "agent_reuse", "new": "skill_reuse", "scope": "py", "match": "snake" },
+    { "old": "AGENTOS_WORKER_REUSE_SCOPE", "new": "AGENTOS_SKILL_REUSE_SCOPE", "scope": "all", "match": "snake", "why": "TD-0393: một hợp đồng, một tên. Trường Settings là skill_reuse_scope (phạm vi tái dùng KỸ NĂNG đã dựng — ai/skill_reuse.py) nhưng env vẫn mang chữ WORKER. Tên chuẩn = AGENTOS_SKILL_REUSE_SCOPE; tên cũ chỉ còn là alias đọc (AliasChoices) trong lúc env.ci đổi tên." },
+    { "old": "persona_registry", "new": "skill_labels", "scope": "py", "match": "snake" },
+    { "old": "agent_observability", "new": "worker_observability", "scope": "py", "match": "snake" },
+    { "old": "chat_agent_contract", "new": "chat_worker_contract", "scope": "py", "match": "snake" },
+    { "old": "chat_agent_guard", "new": "chat_worker_guard", "scope": "py", "match": "snake" },
+    { "old": "chat_agent_tools", "new": "chat_worker_tools", "scope": "py", "match": "snake" },
+    {
+      "old": "chat_agent",
+      "new": "chat_worker",
+      "scope": "py",
+      "match": "snake",
+      "why": "Bề mặt hội thoại do một nhân viên số phục vụ. PHẢI đứng trước rule node-scope, nếu không thành chat_skill (lệch python_modules + registry CONVERSATIONAL_SURFACES)."
+    },
+
+    {
+      "old": "agentSpecColumns",
+      "new": "skillSpecColumns",
+      "scope": "all",
+      "match": "camel",
+      "why": "Khoá payload FE mô tả cột của spec node."
+    },
+    { "old": "agentSpec", "new": "skillSpec", "scope": "all", "match": "camel" },
+    { "old": "agentName", "new": "skillName", "scope": "all", "match": "camel" },
+    {
+      "old": "agentId",
+      "new": "skillId",
+      "scope": "all",
+      "match": "camel",
+      "why": "lowerCamel agentId chỉ xuất hiện ở payload/graph-node hướng FE (ui-v2 wizard, routes_builder_v3 node.data, comment recording) ⇒ luôn là node = kỹ năng. Trừ bindSessionAgent (rule riêng ở trên)."
+    },
+
+    {
+      "old": "agent_id",
+      "new": "skill_id",
+      "scope": "all",
+      "match": "snake",
+      "paths": [
+        "services/runtime/specs/**",
+        "services/runtime/ai/**",
+        "services/api/routes_teams*.py",
+        "services/api/routes_builder*.py"
+      ],
+      "why": "Ngữ cảnh node của DAG/spec/draft ⇒ kỹ năng (D-4b: /teams/{id}/skills/…, /runs/{id}/skills/{sid}/rerun). Kiểm từng occurrence theo 'disambiguation'."
+    },
+    {
+      "old": "agents",
+      "new": "skills",
+      "scope": "all",
+      "match": "snake",
+      "paths": ["services/runtime/ai/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py"],
+      "why": "Trong team draft/proposal, 'agents' là danh sách node ⇒ skills (bound_agents, candidate_agents, team_proposal.agents…)."
+    },
+    {
+      "old": "agent",
+      "new": "skill",
+      "scope": "all",
+      "match": "snake",
+      "paths": ["services/runtime/ai/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py", "services/runtime/specs/**"],
+      "why": "Tầng soạn team/spec nói về node (agent_cards, per_agent, agent_label…) ⇒ kỹ năng. Rule rộng: codemod PHẢI soi diff từng file (§13.3), token nào thật là danh tính thì đã có rule riêng ở trên."
+    },
+    { "old": "agent_id", "new": "worker_id", "scope": "all", "match": "snake" },
+    { "old": "agents", "new": "workers", "scope": "all", "match": "snake" },
+    { "old": "agent", "new": "worker", "scope": "all", "match": "snake" },
+    { "old": "AGENT_TYPE_PROPOSALS", "new": "SKILL_TYPE_PROPOSALS", "scope": "all", "match": "snake" },
+    { "old": "AGENT_TYPE_PROPOSAL", "new": "SKILL_TYPE_PROPOSAL", "scope": "all", "match": "snake" },
+    { "old": "AGENT_TYPES", "new": "SKILL_TYPES", "scope": "all", "match": "snake" },
+    { "old": "AGENT_TYPE", "new": "SKILL_TYPE", "scope": "all", "match": "snake" },
+    { "old": "AGENT_SPECS", "new": "SKILL_SPECS", "scope": "all", "match": "snake" },
+    { "old": "AGENT_SPEC", "new": "SKILL_SPEC", "scope": "all", "match": "snake" },
+    { "old": "AGENT_SCHEMA", "new": "SKILL_SCHEMA", "scope": "all", "match": "snake" },
+    { "old": "AGENT_RECORDINGS", "new": "SKILL_RECORDINGS", "scope": "all", "match": "snake" },
+    { "old": "AGENT_INVOCATIONS", "new": "WORKER_INVOCATIONS", "scope": "all", "match": "snake" },
+    { "old": "AGENT_INVOCATION", "new": "WORKER_INVOCATION", "scope": "all", "match": "snake" },
+    {
+      "old": "AGENT_IDS",
+      "new": "SKILL_IDS",
+      "scope": "all",
+      "match": "snake",
+      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py"],
+      "why": "Hằng số HOA trong ngữ cảnh node (vd USECASE6_FETCH_SKILL_ID) — cùng nghĩa với rule chữ thường agent_id→skill_id ngay trên."
+    },
+    {
+      "old": "AGENT_ID",
+      "new": "SKILL_ID",
+      "scope": "all",
+      "match": "snake",
+      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py"]
+    },
+    { "old": "AGENT_IDS", "new": "WORKER_IDS", "scope": "all", "match": "snake" },
+    { "old": "AGENT_ID", "new": "WORKER_ID", "scope": "all", "match": "snake" },
+    { "old": "AGENTS", "new": "WORKERS", "scope": "all", "match": "snake" },
+    { "old": "AGENT", "new": "WORKER", "scope": "all", "match": "snake" },
+    {
+      "old": "Agents",
+      "new": "Skills",
+      "scope": "all",
+      "match": "camel",
+      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py", "services/ui-v2/src/**"]
+    },
+    {
+      "old": "Agent",
+      "new": "Skill",
+      "scope": "all",
+      "match": "camel",
+      "paths": ["services/runtime/ai/**", "services/runtime/specs/**", "services/api/routes_teams*.py", "services/api/routes_builder*.py", "services/ui-v2/src/**"],
+      "why": "Biến thể camel của rule node 'agent→skill'. Thiếu nó, một tiêu đề/nhãn camel trong node scope (vd \"title\": \"Agent spec\" trong specs/schemas/*.json, mà rule AgentSpec→SkillSpec chỉ có scope 'ts') rơi xuống 'Agent→Worker' và sinh \"Worker spec\" — sai khái niệm. File .json/.yaml chỉ nhận rule scope 'all', nên rule này PHẢI là 'all' + paths."
+    },
+    { "old": "Agents", "new": "Workers", "scope": "all", "match": "camel" },
+    { "old": "Agent", "new": "Worker", "scope": "all", "match": "camel" }
+  ],
+
+  "otel_attributes": {
+    "agent.id": "worker.id",
+    "agent.kind": "worker.skill_type",
+    "agent.family": "worker.skill_family",
+    "agent.version": "worker.version",
+    "agent.owner_role": "worker.owner_role",
+    "agent.risk_level": "worker.risk_level",
+    "agent.action": "worker.action",
+    "agent.operation": "worker.operation",
+    "agent.fetch": "worker.fetch",
+    "agent.pre_action": "worker.pre_action",
+    "agent.reran": "worker.reran",
+    "agent.transitioned": "worker.transitioned",
+    "agent.x": "worker.x"
+  },
+  "api_paths": {
+    "/v2/setup/agents/": "/v2/setup/skills/",
+    "/v2/sessions/{session_id}/bind-agent": "/v2/sessions/{session_id}/bind-worker",
+    "/v1/agents/": "/skills/",
+    "/teams/{session_id}/agents/": "/teams/{session_id}/skills/",
+    "/teams/{session_id}/activities/{agent_id}/": "/teams/{session_id}/activities/{skill_id}/",
+    "/reuse/agents": "/reuse/skills",
+    "/agent-work": "/skill-work",
+    "/bind-agent": "/bind-worker",
+    "/internal/agent-invocations": "/internal/worker-invocations",
+    "/agent-type-proposals": "/skill-type-proposals",
+    "/v1/": "/",
+    "/v3/": "/",
+    "/v1/agents/{agent_id}": "/skills/{skill_id}",
+    "/agents": "/workers",
+    "/agents/{agent_id}": "/workers/{worker_id}",
+    "/agents/{agent_id}/config": "/workers/{worker_id}/config",
+    "/agents/{agent_id}/recordings": "/skills/{skill_id}/recordings",
+    "/agents/{agent_id}/recordings/start": "/skills/{skill_id}/recordings/start",
+    "/agents/{agent_id}/recordings/{recording_id}": "/skills/{skill_id}/recordings/{recording_id}",
+    "/admin/agents": "/admin/workers",
+    "/admin/agents/{agent_id}": "/admin/workers/{worker_id}",
+    "/admin/archetypes": "/admin/skill-types",
+    "/admin/archetypes/{type_id}": "/admin/skill-types/{type_id}",
+    "/archetypes": "/skill-types",
+    "/archetypes/{type_id}/config-schema": "/skill-types/{type_id}/config-schema",
+    "/agent-type-proposals": "/skill-type-proposals",
+    "/org-chart": "/workforce/org-chart",
+    "/reuse/agents": "/reuse/skills",
+    "/runs/{run_id}/agents/{agent_id}/rerun": "/runs/{run_id}/skills/{skill_id}/rerun",
+    "/runs/{run_id}/agent-work": "/runs/{run_id}/skill-work",
+    "/internal/agent-invocations/{invocation_id}/finish": "/internal/worker-invocations/{invocation_id}/finish",
+    "/internal/agent-invocations/{invocation_id}/progress": "/internal/worker-invocations/{invocation_id}/progress",
+    "/sessions/{session_id}/bind-agent": "/sessions/{session_id}/bind-worker",
+    "/v1/teams": "/teams",
+    "/v1/teams/{session_id}/agents/{agent_id}/spec": "/teams/{session_id}/skills/{skill_id}/spec",
+    "/v1/teams/{session_id}/agents/{agent_id}/operations/{op_id}/fetch-source": "/teams/{session_id}/skills/{skill_id}/operations/{op_id}/fetch-source",
+    "/v1/teams/{session_id}/agents/{agent_id}/operations/{op_id}/fetch-secret": "/teams/{session_id}/skills/{skill_id}/operations/{op_id}/fetch-secret",
+    "/v1/teams/{session_id}/activities/{agent_id}/config": "/teams/{session_id}/activities/{skill_id}/config"
+  },
+  "api_path_rules": [
+    "Mỗi entry là PREFIX, khớp DÀI NHẤT trước; mọi sub-path kế thừa — vd '/v1/agents/{agent_id}/recordings/{recording_id}/test-run/status' → '/skills/{skill_id}/recordings/{recording_id}/test-run/status'.",
+    "Router recording của v2 mang prefix '/v1/agents' (routes_recording.py:27, routes_recording_library.py:36) ⇒ v3 là '/skills/{skill_id}/recordings/…' vì recording thuộc KỸ NĂNG (D-4b, SDD 2.3 skill_recordings).",
+    "Decorator KHÔNG prefix /api/ (ingress strip) — rules §5.6.",
+    "KHÔNG tiền tố version, KHÔNG alias (ADR-0069 §3).",
+    "Định danh trên URL: tiếng Anh, ASCII lowercase kebab-case (rules §13.1).",
+    "FRAGMENT entries ('/agent-work', '/bind-agent', '/v1/agents/', '/teams/{session_id}/agents/'…) tồn tại vì path trong mã nguồn thường là f-string: tham số đã bị rule identifiers đổi ('{agent_id}' → '{skill_id}') nên entry dạng TEMPLATE đầy đủ không còn khớp. Fragment không mang tham số ⇒ khớp mọi biến thể. Engine sắp DÀI NHẤT trước, nên fragment ngắn không bao giờ thắng entry cụ thể hơn.",
+    "Sau mỗi pass sửa chuỗi path, PHẢI grep lại theo segment ('\"/<segment>') — bảng literal của pass trước không đủ: pass node-scope chạy trước đã đổi {agent_id}→{skill_id} nên literal cũ không khớp (bài học chặng 0b, lặp ở 3 agent)."
+  ],
+  "jwt_claims": {
+    "agent_id": "worker_id"
+  },
+  "jwt_claim_rules": [
+    "worker_id là claim MỚI: realm v2 có 0 mapper agent_id (SDD 2.2, board §8 #8) ⇒ phải khai protocol mapper 'worker-id' trong realm AgentOS.",
+    "Principal.worker_id trong services/api/auth.py; Principal.sub (thiếu ở v2) thêm trước tiên."
+  ],
+
+  "env_prefix": { "AGENTOPS_": "AGENTOS_" },
+  "env_carve_out": ["AGENTOPS_TEST_PG_URL", "AGENTOPS_VAULT_KEY"],
+  "env_new": {
+    "AGENTOS_ETL_SOURCE_DB_URL": "DSN chỉ-đọc của v2 cho ETL (ADR-0069 §4.4)",
+    "AGENTOS_ETL_SOURCE_S3_": "prefix cấu hình object store v2 cho ETL (ADR-0069 §4.4)"
+  },
+  "metric_prefix": { "agentops_": "agentos_" },
+  "metric_carve_out": ["agentops_llm_decision_total"],
+  "brand_tokens": {
+    "agentops-": "agentos-",
+    "AgentOps": "AgentOS",
+    "agentops": "agentos"
+  },
+  "brand_rules": [
+    "ADR-0069 §1 + §6: deployment mới đặt chart/image/namespace/host/DB/bucket/topic theo agentos-*.",
+    "Chạy brand_tokens TRƯỚC identifiers, nếu không 'AgentOps' sẽ thành 'WorkerOps'.",
+    "Carve-out đúng 3 định danh kế thừa (env_carve_out + metric_carve_out) — KHÔNG mở rộng.",
+    "Host local: agentops.test (v2) giữ nguyên; AgentOS dùng agentos.test. Namespace agentos + agentos-infra."
+  ],
+  "permissions": {
+    "agent_type.propose": "skill_type.propose",
+    "agent_type.review": "skill_type.review",
+    "agent_type.list": "skill_type.list",
+    "agents.admin": "workers.admin",
+    "archetypes.admin": "skill_types.admin"
+  },
+  "permissions_rules": [
+    "Chuỗi permission dùng tên mới NGAY trong seed RBAC + realm AgentOS (OQ-38) — không rename dữ liệu.",
+    "recording.manage · teams.list giữ nguyên (không mang token cũ).",
+    "Permission mới của R-22 (skill.* · workflow.* · issue.* · catalog.read) KHÔNG phải rename — T-33 khai mới."
+  ],
+
+  "i18n_terms": {
+    "worker": { "vi": "Nhân viên số", "en": "Digital worker", "v2": "agent" },
+    "skill": { "vi": "Kỹ năng", "en": "Skill", "v2": "agent/node" },
+    "skill_type": { "vi": "Loại kỹ năng", "en": "Skill type", "v2": "archetype" },
+    "workflow": { "vi": "Quy trình", "en": "Workflow", "v2": "workflow" },
+    "run": { "vi": "Ca làm", "en": "Shift", "v2": "run / lần chạy" },
+    "step": { "vi": "Bước", "en": "Step", "v2": "step" },
+    "workstation": { "vi": "Bàn làm việc", "en": "Workstation", "v2": "—" },
+    "notebook": { "vi": "Sổ tay", "en": "Notebook", "v2": "—" },
+    "job_role": { "vi": "Chức danh", "en": "Job role", "v2": "—" },
+    "org_unit": { "vi": "Khối / Phòng ban / Bộ phận", "en": "Division / Department / Unit", "v2": "department" },
+    "tenant": { "vi": "Pháp nhân", "en": "Legal entity", "v2": "tenant" },
+    "catalog": { "vi": "Thư viện kỹ năng", "en": "Skill catalog", "v2": "—" },
+    "issue": { "vi": "Báo sai", "en": "Issue", "v2": "—" },
+    "delegation_level": { "vi": "Cấp uỷ quyền", "en": "Delegation level", "v2": "delegation level" }
+  },
+  "copy_jargon": {
+    "why": "R-1: 0 chuỗi hiển thị (vi + en) chứa jargon kỹ thuật. Gate: scripts/lint-copy-jargon.mjs.",
+    "scan_roots": ["services/ui-v2/src"],
+    "ignore_marker": "lint-copy-jargon-ignore",
+    "banned": [
+      {
+        "term": "agent",
+        "pattern": "\\bagents?\\b",
+        "replacement": "Nhân viên số / Digital worker",
+        "why": "R-1 · D-4"
+      },
+      {
+        "term": "archetype",
+        "pattern": "\\barchetypes?\\b",
+        "replacement": "Loại kỹ năng / Skill type",
+        "why": "R-1 · D-4b"
+      },
+      {
+        "term": "op-chain",
+        "pattern": "\\bop[\\s-]?chains?\\b",
+        "replacement": "Các bước xử lý / Processing steps",
+        "why": "R-1"
+      },
+      {
+        "term": "trợ lý",
+        "pattern": "tr\\u1ee3\\s+l\\u00fd",
+        "replacement": "Nhân viên số",
+        "why": "R-1 — v2 giấu 'agent' bằng 'trợ lý'; v3 gọi đúng tên sản phẩm."
+      }
+    ]
+  },
+
+  "keep": [
+    { "token": "user_agent", "match": "snake", "why": "HTTP User-Agent — chuẩn ngoài" },
+    { "token": "USER_AGENT", "match": "snake", "why": "HTTP User-Agent — chuẩn ngoài" },
+    { "token": "user-agent", "match": "literal", "why": "HTTP header" },
+    { "token": "User-Agent", "match": "literal", "why": "HTTP header" },
+    { "token": "userAgent", "match": "camel", "why": "navigator.userAgent — DOM API" },
+    { "token": "UserAgent", "match": "camel", "why": "DOM/parser type" },
+    { "token": "ParsedUserAgent", "match": "camel", "why": "kiểu parse User-Agent" },
+    { "token": "agentgateway", "match": "snake", "why": "sản phẩm MCP gateway OSS (ADR-0061)" },
+    { "token": "Agent Card", "match": "literal", "why": "thuật ngữ chuẩn A2A (ADR-0062)" },
+    { "token": "AgentCard", "match": "camel", "why": "kiểu của chuẩn A2A" },
+    { "token": "agent_card", "match": "snake", "why": "chuẩn A2A" },
+    { "token": "agent-card.json", "match": "literal", "why": "/.well-known/agent-card.json — chuẩn A2A" },
+    { "token": "agentic", "match": "snake", "why": "op kind agentic_enrich (dữ liệu trong definition_json) + OWASP Agentic Top 10" },
+    { "token": "Agentic", "match": "camel", "why": "OWASP Agentic Top 10 — tên chuẩn ngoài" },
+    { "token": "AgentKind", "match": "camel", "why": "chỉ còn trong comment lịch sử v2 (enum đã REMOVED) — T-33 viết lại/xoá comment, KHÔNG rename" },
+    { "token": "AgentOS", "match": "camel", "why": "brand mới — giữ để brand_tokens idempotent" },
+    { "token": "agentos", "match": "snake", "why": "brand mới — giữ để brand_tokens idempotent" },
+    { "token": "AGENTOPS_TEST_PG_URL", "match": "literal", "why": "carve-out ADR-0069 §6" },
+    { "token": "AGENTOPS_VAULT_KEY", "match": "literal", "why": "carve-out ADR-0069 §6" },
+    { "token": "agentops_llm_decision_total", "match": "literal", "why": "carve-out ADR-0069 §6 (series đã tồn tại, không phải series mới)" },
+    { "token": "agentops.test", "match": "literal", "why": "host của v2 — ETL/doc hiện trạng trỏ tới" },
+    { "token": "temporalio", "match": "snake", "why": "SDK bên thứ ba" },
+    { "token": "mcp", "match": "snake", "why": "chuẩn Model Context Protocol" },
+    { "token": "MCP", "match": "literal", "why": "chuẩn Model Context Protocol" }
+  ],
+  "exclude_paths": [
+    {
+      "glob": "services/runtime/migrations/**",
+      "why": "T-33 THAY THẾ bằng migrations/agentos_core.py (SDD 2.3) — tuyệt đối không codemod DDL v2 (sẽ sinh bảng tên mới nhưng shape v2 ⇒ xung đột lúc boot)."
+    },
+    {
+      "glob": "services/runtime/migrations_*.py",
+      "why": "Cùng lý do: DDL v2 (migrations_ai/phase3/phase4b/phase4c/run) do T-33 thay thế, không rename."
+    },
+    {
+      "glob": "services/runtime/etl_v2/**",
+      "why": "ETL đọc schema v2 ⇒ tên cũ là ĐÚNG ở phía nguồn (ADR-0069 §4). Allowlist trong gate T-20."
+    },
+    {
+      "glob": "services/runtime/workforce_seed/v2_import/**",
+      "why": "Bộ dịch big-bang v2 → pack v3 (spec v3-v2-parity): đọc định nghĩa v2 nên tên cũ ở phía NGUỒN là đúng, cùng lớp với etl_v2."
+    },
+    {
+      "glob": "services/tests/test_v2_import.py",
+      "why": "Test của bộ dịch v2 → v3: fixture PHẢI có hình dạng v2 (tên cũ) để chứng minh nó bị dịch hết."
+    },
+    {
+      "glob": "services/runtime/workforce_seed/v2_mapping.json",
+      "why": "Bảng dịch v2 → v3 (DATA của bộ dịch trên): phải nêu giá trị v2 để dịch."
+    },
+    { "glob": "docs/**", "why": "Tài liệu: lịch sử + bản đồ nguồn ETL phải giữ tên v2 để tra lại." },
+    { "glob": "**/node_modules/**", "why": "phụ thuộc bên thứ ba" },
+    { "glob": "scripts/contracts/.venv/**", "why": "virtualenv của T-34" },
+    { "glob": "contracts/naming-map.json", "why": "chính file này — chứa cả tên cũ lẫn tên mới" }
+  ]
+}

@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3 SSO login</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>v3 SSO login</h1>
+  <h1>v3 SSO login — đăng nhập bằng SSO công ty (port từ v2)</h1>
+  <div class="sub">Spec slug <code>v3-sso-login</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-21 · Nhánh dự kiến <code>feat/v3-sso-login</code> (tách từ <code>ci</code>)</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-11-06</td><td><b>R-9 (GitLab #1902): domain cookie <code>tenantId</code> cố định <code>.frt.vn</code>.</b> B chốt: bỏ biến <code>AGENTOS_BFF_SSO_TENANT_COOKIE_DOMAIN</code> (env.ci của agentos-bff không sửa được, và FRT ID chỉ sống dưới <code>.frt.vn</code>). Hằng số <code>SSO_TENANT_COOKIE_DOMAIN</code> trong <code>services/bff/src/ssoTenantCookie.ts</code>; bỏ nhánh 503 <code>sso_tenant_cookie_unconfigured</code> và outcome metric <code>unconfigured</code>; IdP không mã ⇒ luôn xoá cookie cũ.</td></tr>
+    <tr><td>2026-11-06</td><td><b>R-9 / T-10 (GitLab #1885): cookie <code>tenantId</code> theo IdP khi bấm nút SSO.</b> Trang đăng nhập SSO công ty (vd <code>frt-identity-lc</code>) cần biết đơn vị qua cookie <code>tenantId</code> trên <code>.frt.vn</code>, server IdP đọc. B chốt: BFF đặt cookie <b>HttpOnly</b> (không phải JS trên trang), giá trị là <b>dữ liệu theo từng IdP</b> (<code>tenant_hint</code>) sửa ở panel "Đăng nhập SSO".</td></tr>
+    <tr><td>2026-10-22</td><td><b>TD-0801 (B duyệt 2026-10-21): core vẫn quyết throttle + audit đường mật khẩu.</b> BFF gọi cổng nội bộ core <code>POST /internal/bff/login/check</code> TRƯỚC grant (cùng bucket theo username với core <code>/auth/login</code>; 429 + <code>Retry-After</code>) và <code>/internal/bff/login/audit</code> SAU grant (<code>login</code> / <code>login_failed</code> + ip, user agent, lớp lỗi enum đóng). Bearer <code>AGENTOS_BFF_INTERNAL_TOKEN</code> (<code>verify_bff_token</code>, mẫu TD-0521); 403 ở ingress (<code>ingress-internal-deny.yaml</code>), cấm proxy (<code>DENIED_CORE_PATHS</code>). Core không trả lời / thiếu token / audit không ghi được ⇒ 503 <code>login_guard_unavailable</code>, không grant/không phát phiên. UI: 429 ⇒ "Đăng nhập sai quá nhiều lần…".</td></tr>
+    <tr><td>2026-10-21</td><td><b>Bug CI (T-9):</b> đăng nhập mật khẩu trên <code>ain-dev</code> báo "sai mật khẩu". Lỗi: core ROPC dùng client cứng <code>agentos-web</code> (<code>auth_keycloak.py:35</code>), realm CI không có ⇒ Keycloak <code>invalid_client</code>; gốc: mọi non-200 của token endpoint bị ép thành 401 (silent-wrong), và refresh của phiên SSO cũng đi core/<code>agentos-web</code> (client lệch ⇒ <code>invalid_grant</code> ở lượt gia hạn đầu); vì sao không bắt được: kind có <code>agentos-web</code>, test chỉ mock 401. B chốt: <b>một client <code>agentos-bff</code> cho cả SSO và mật khẩu</b>; BFF tự làm password grant + refresh bằng client OIDC của nó; chỉ <code>invalid_grant</code> = sai mật khẩu, mọi mã OAuth khác ⇒ 503 <code>login_misconfigured</code>. IT chỉ cần bật Direct access grants trên <code>agentos-bff</code>.</td></tr>
+    <tr><td>2026-10-21</td><td>S3 xong trên kind: deploy api/bff/ui-v2, IdP giả lập <code>idp-sim</code> trên Keycloak local, <code>make e2e-sso</code> 10/10 ×3, 10 lane hồi quy xanh. Review Pass 1: 0 P0/P1, vá <code>next</code> open-redirect (P2) + ô thứ tự (P3). Nợ ghi TD-0629…0638. §Tasks cập nhật theo code.</td></tr>
+    <tr><td>2026-10-21</td><td>B báo: trên CI không đăng nhập được vì phần gắn SSO nằm ở v2 (<code>frt-aix-bo</code>), chưa chuyển sang v3. Rà cả 2 repo (chỉ đọc). <span class="lock">B duyệt 2026-10-21</span></td></tr>
+    <tr><td>2026-10-21</td><td>B duyệt qua chat (OQ-3 OK, OQ-4 OK) kèm yêu cầu mới: <b>cái nào cấu hình được thì phải có UI cho admin hệ thống trên Portal</b> ⇒ thêm R-8, T-8.</td></tr>
+    <tr><td>2026-10-21</td><td>B chốt OQ-1 (dùng chung mapper và luồng broker trên <code>ain-dev</code>) và OQ-2 (CI giữ form mật khẩu). Đưa đề xuất của Pass 0 vào R-1 (realm local + seed đổi cùng lúc) và R-5 (contract <code>/auth/*</code>).</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Realm dùng chung <code>ain-dev</code> (<code>ci-keycloak.frt.vn</code>) đi qua SSO công ty bằng 2 identity provider <code>frt-identity</code> (FPTShop) và <code>frt-identity-lc</code> (Long Châu). Trên CI, v3 đã có client <code>agentos-bff</code>, cấu hình OIDC cho BFF, Ingress và WSS (kiểm 2026-10-21). Nhưng trang đăng nhập v3 chỉ có form mật khẩu.</p>
+    <h3>v2 làm thế nào</h3>
+    <ul>
+      <li><b>Trang đăng nhập:</b> gọi <code>GET /auth/providers</code>, vẽ mỗi IdP một nút "Đăng nhập …" (<code>frt-aix-bo/services/ui-v2/src/pages/Login.tsx:46,132-141</code>).</li>
+      <li><b>Luồng:</b> code + PKCE trên trình duyệt, gửi kèm <code>kc_idp_hint=&lt;alias&gt;</code> (<code>lib/oidc.ts:33-64</code>). Callback kiểm token qua <code>/auth/me</code>; lỗi 403 hiện "chưa được gán đơn vị" (<code>AuthCallback.tsx:23-36</code>). Đăng xuất bằng <code>signoutRedirect</code>.</li>
+      <li><b>API:</b> <code>GET /auth/providers</code> (public) đọc env <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code>, JSON sai thì dừng lúc boot (<code>routes_auth.py:27-67</code>, <code>config_integrations.py:206-232</code>).</li>
+      <li><b>Tenant:</b> với token người dùng, tenant lấy <b>chỉ</b> từ đúng một group <code>/chains/&lt;x&gt;</code>, bỏ qua claim <code>chain</code> (<code>auth.py:317-322</code>). <code>/auth/me</code> trả <code>tenant_id</code>.</li>
+      <li><b>Phía realm (IT làm tay):</b> IdP lưu token; mapper <code>tenantid</code> → <code>/chains/*</code> (FORCE); luồng first-broker-login tự liên kết theo email; mapper session note <code>identity_provider</code>.</li>
+    </ul>
+    <h3>v3 đang thiếu</h3>
+    <table>
+      <tr><th>Mảnh</th><th>v3</th><th>Chỗ đặt</th></tr>
+      <tr><td>Nút IdP trên /login</td><td>❌</td><td><code>services/ui-v2/src/pages/Login.tsx</code></td></tr>
+      <tr><td><code>kc_idp_hint</code> (alias trong allow-list) khi chuyển sang Keycloak</td><td>❌</td><td>BFF <code>authRoutes.ts:224</code>, <code>oidc.ts:119</code></td></tr>
+      <tr><td>Luồng code + PKCE</td><td>🟡 có ở BFF, chưa ai gọi</td><td><code>bff/src/authRoutes.ts:224-314</code></td></tr>
+      <tr><td><code>/auth/providers</code> + env alias</td><td>❌</td><td><code>api/routes_auth.py</code>, <code>api/config_infra.py</code> (nhà của env <code>AGENTOS_KEYCLOAK_*</code>), <code>env.ci</code> (GitOps <code>ci-configuration/bo/api</code>)</td></tr>
+      <tr><td>Lỗi callback (403 ⇒ "chưa gán đơn vị") và đăng xuất SSO</td><td>🟡 hiện báo 502 chung chung; UI bỏ qua <code>end_session_url</code></td><td>BFF <code>authRoutes.ts:296</code> (502 <code>profile_unavailable</code>), <code>ui-v2/src/lib/api.ts:79-98</code> (logout bỏ qua body)</td></tr>
+      <tr><td>Tenant chỉ lấy từ group với token người dùng · <code>tenant_id</code> trong /auth/me</td><td>🟡 <b>đang tin claim <code>chain</code></b></td><td><code>api/auth_claims.py:45-60</code>, <code>routes_auth.py:133</code></td></tr>
+      <tr><td>Resolver alias broker (<code>identity_provider</code>)</td><td>❌</td><td><code>api/keycloak_broker.py</code> (mới)</td></tr>
+      <tr><td>Client/mapper của v3 trên <code>ain-dev</code> (provision có tham số realm)</td><td>🟡 DevOps đã tạo <code>agentos-bff</code>; mapper audience/roles chưa kiểm</td><td><code>infra/keycloak/provision_ain_realm.py</code></td></tr>
+    </table>
+    <p><b>Rủi ro bảo mật cần sửa trước (P1):</b> <code>_derive_chain</code> cho claim <code>chain</code> thắng group. Đợt qua đêm lại đặt <code>unmanagedAttributePolicy=ENABLED</code> (TD-0425; <code>realm-export.json:13</code>, <code>agentos-realm.template.json:18</code>, <code>provision-keycloak.sh:283-323</code>, <code>seed-local-users.py</code>). Với Keycloak 26, ENABLED cho phép chính người dùng sửa thuộc tính chưa khai báo qua account console. Nếu có mapper đưa thuộc tính <code>chain</code> vào token, người dùng có thể <b>tự đổi tenant</b>. v2 đã bỏ claim này với token người dùng vì đúng lý do đó.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><b>Với token người dùng, tenant chỉ lấy từ group <code>/chains/*</code></b>; claim <code>chain</code> chỉ chấp nhận với token dịch vụ hoặc dev. <code>unmanagedAttributePolicy</code> đổi sang <code>ADMIN_EDIT</code>: mapper <code>chain</code>/<code>departments</code> vẫn đọc được thuộc tính đã lưu, nhưng người dùng không tự sửa được. <b>Cùng thay đổi:</b> realm local (<code>agentos-realm.template.json</code>) và <code>seed-local-users.py</code> thêm group <code>/chains/*</code> cho user mẫu, để các lane kind không 403; test, seed và README đổi theo ADMIN_EDIT</td><td>Token người dùng có <code>chain</code> khác group ⇒ dùng group; không có group ⇒ 403. Mọi lane kind vẫn xanh. Test đỏ khi gỡ bản sửa</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>Trang đăng nhập có nút SSO</b> cho mỗi IdP cấu hình qua <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> (vd FPTShop → <code>frt-identity</code>, Long Châu → <code>frt-identity-lc</code>). Form mật khẩu vẫn còn cho môi trường dev</td><td>/login hiện 2 nút trên CI; bấm ⇒ sang trang SSO công ty, không qua form Keycloak</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>BFF nhận <code>idp</code></b>, kiểm nằm trong allow-list, gửi <code>kc_idp_hint</code>; callback đặt cookie phiên như luồng hiện có</td><td>Alias lạ ⇒ 400; alias hợp lệ ⇒ 302 kèm <code>kc_idp_hint</code>; tham số <code>next</code> chỉ nhận đường dẫn nội bộ (chống open redirect)</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>Lỗi và đăng xuất rõ ràng:</b> người dùng chưa gán đơn vị ⇒ trang báo "Tài khoản chưa được gán đơn vị — liên hệ quản trị". Đăng xuất đi theo <code>end_session_url</code></td><td>Callback 403 ⇒ thông báo đúng, không còn 502. Đăng xuất xong vào lại thì phải đăng nhập SSO lại</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><b><code>/auth/me</code> trả <code>tenant_id</code></b> và IdP đã dùng (session note <code>identity_provider</code>). Đưa <code>/auth/me</code> và <code>/auth/providers</code> vào <code>contracts/openapi/agentos-core.yaml</code> (hiện chưa có), rồi chạy <code>make contracts-gen</code></td><td>Trường mới có trong contract và client sinh ra; BFF và UI đọc được; <code>make contracts-check</code> xanh</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-6</td><td><b>Realm <code>ain-dev</code> cho v3:</b> <code>provision_ain_realm.py</code> đã có <code>--realm</code>/<code>--dry-run</code>/<code>--apply</code> (dòng 409-414) nhưng chỉ quản <code>agentos-web</code> ⇒ thêm kiểm client <code>agentos-bff</code> (redirect <code>/bff/auth/callback</code>, post-logout), audience <code>agentos-api</code>, roles. Chạy ở chế độ dry-run, giao IT/DevOps thực hiện</td><td>Báo cáo dry-run cho <code>ain-dev</code>; danh sách việc giao IT</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-8</td><td><b>Cấu hình được thì phải có UI quản trị trên Portal</b> (B, 2026-10-21). Danh sách IdP (alias, nhãn hiển thị, bật/tắt, thứ tự) lưu trong DB ở cấp nền tảng và ghi audit. Sửa ở <code>/admin/settings</code> ("Cấu hình nền tảng"), thêm một panel "Đăng nhập SSO" cạnh <code>TenantFlagsPanel</code>, quyền <code>admin_flags.manage</code>. Env <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> chỉ dùng để seed lần đầu</td><td>Admin thêm hoặc tắt một IdP trên Portal ⇒ nút ở <code>/login</code> đổi theo, không cần redeploy. Alias phải có trên realm (kiểm qua broker endpoint) mới lưu được. Có bản ghi audit</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><b>Cowork</b> đăng nhập PKCE cũng có <code>kc_idp_hint</code> (cùng allow-list)</td><td>Cowork mở thẳng trang SSO công ty</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-9</td><td><b>Cookie đơn vị cho trang SSO công ty</b> (B, 2026-11-06, #1885). Mỗi IdP có thêm trường tuỳ chọn <code>tenant_hint</code> (mã đơn vị bên IdP, vd GUID tenant Long Châu), admin sửa ở panel "Đăng nhập SSO" (R-8, có audit). Bấm nút SSO ⇒ <code>/bff/auth/oidc/start?idp=&lt;alias&gt;</code> trả kèm <code>Set-Cookie: tenantId=&lt;tenant_hint&gt;; Domain=.frt.vn; Path=/; Max-Age=86400; HttpOnly; Secure; SameSite=Lax</code> rồi mới 302 sang Keycloak. IdP không có <code>tenant_hint</code> ⇒ BFF <b>xoá</b> cookie cũ (không mang đơn vị của IdP trước sang IdP khác). Không hardcode mã đơn vị trong FE/BFF</td><td>Bấm "Đăng nhập Long Châu" ⇒ response 302 có <code>Set-Cookie</code> đúng thuộc tính; bấm IdP không có mã ⇒ cookie bị xoá (<code>Max-Age=0</code>). <code>tenant_hint</code> sai dạng ⇒ 422 ở admin. Cookie phiên <code>__Host-</code> của BFF không đổi</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">/login</span><span class="d">nút "Đăng nhập FPTShop / Long Châu" từ BFF <code>/bff/auth/providers</code> (mới, public — proxy <code>/bff/api/*</code> đòi phiên)</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">BFF /bff/auth/oidc/start?idp=…</span><span class="d">allow-list ⇒ <code>kc_idp_hint</code>, PKCE</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">Keycloak ain-dev ⇒ SSO công ty</span><span class="d">broker, map <code>tenantid</code> → group</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">BFF /bff/auth/callback</span><span class="d">đổi code, <code>/auth/me</code> (403 ⇒ chưa gán đơn vị), cookie phiên</span></div>
+    </div></div>
+    <p><b>Canonical path:</b> dùng luồng code + PKCE ở BFF đã có (ADR-0068). Token không xuống trình duyệt, khác v2. Không thêm <code>oidc-client-ts</code> vào FE.</p>
+    <p><b>Hợp đồng ở biên:</b>
+    <ul>
+      <li><code>GET /auth/providers</code> trả <code>{providers:[{alias,label}]}</code>, alias nằm trong allow-list;</li>
+      <li><code>/bff/auth/oidc/start</code> thêm <code>idp</code>;</li>
+      <li><code>/auth/me</code> thêm <code>tenant_id</code>, <code>identity_provider</code>.</li>
+    </ul>
+    Cả hai phía cùng test, cập nhật contract và client sinh ra.</p>
+    <p><b>Đăng nhập mật khẩu (T-9, 2026-10-21):</b> khi BFF có cấu hình OIDC, <code>POST /bff/auth/login</code> chạy Resource Owner Password grant bằng <b>chính client OIDC của BFF</b> (<code>openid-client</code> 6.8.8 <code>genericGrantRequest(config,'password',…)</code>, refresh bằng <code>refreshTokenGrant</code> — verified Context7 + <code>npm view</code> 2026-10-21), rồi lấy hồ sơ từ core <code>/auth/me</code> như callback SSO (chưa gán đơn vị ⇒ 403 <code>no_tenant</code>). Phân loại lỗi một chỗ (<code>oidc.ts::classifyGrantError</code>): <code>invalid_grant</code> ⇒ 401 <code>invalid_credentials</code>; mọi mã OAuth khác ⇒ 503 <code>login_misconfigured</code> + log ERROR; mạng/discovery/5xx và mã phía server (<code>server_error</code>, <code>temporarily_unavailable</code>) ⇒ 503 <code>idp_unavailable</code> (review Pass 2). Refresh lỗi cấu hình ⇒ giữ phiên (503), không đăng xuất oan.</p>
+    <p><b>Autonomous Decisions (T-9):</b></p>
+    <ul>
+      <li><b>AD-T9-1 — giữ core <code>/auth/login</code> + <code>/auth/refresh</code>, client thành config.</b> Còn nhiều caller không qua BFF (seed <code>seed_v3_demo.py</code>, <code>scripts/e2e/*</code>, k6, <code>kb_golden_run</code>, <code>smoke-prod.sh</code>, Cowork dev login, ~60 test pytest dùng dev auth) ⇒ không xoá. Client đọc từ <code>AGENTOS_KEYCLOAK_ROPC_CLIENT_ID</code> (<code>config_infra.get_keycloak_ropc_client_id</code>, mặc định <code>agentos-web</code> = realm local). Core áp cùng luật lỗi: chỉ <code>invalid_grant</code> ⇒ 401; mã khác ⇒ 503 <code>{"error":"login_misconfigured"}</code>; 5xx không mã ⇒ 503 "keycloak unreachable". <code>/auth/login</code> không có trong OpenAPI nên contract không đổi (<code>make contracts-check</code> OK).</li>
+      <li><b>AD-T9-2 — BFF chưa cấu hình OIDC ⇒ vẫn đi core.</b> Dev auth / cụm không Keycloak không có client OIDC nào để dùng; login và refresh chọn cùng một nguồn theo config nên refresh token luôn về đúng client phát nó. BFF chuyển 503 <code>login_misconfigured</code> của core thành 503 cùng mã.</li>
+      <li><b>AD-T9-3 — kind dùng <code>agentos-bff</code> confidential như CI (TD-0800 Done).</b> Client nằm trong <code>agentos-realm.template.json</code> (không có secret); <code>infra/keycloak/provision-bff-client.py</code> (local-only, install-all bước 10d + lane <code>sso</code>) upsert client từ template, sinh secret vào Secret <code>agentos-bff-secret</code> (stdin, không in), đặt TTL access token local 90 s và kiểm một password grant thật. <code>templates/secret.yaml</code> của chart BFF giờ được track và giữ key sống qua <code>helm upgrade</code>. <code>agentos-web</code> vẫn giữ ở local cho core ROPC của script.</li>
+      <li><b>AD-T9-4 — cổng throttle/audit nội bộ cho BFF (TD-0801).</b> Code throttle/audit chỉ ở core: <code>routes_auth.throttle_login</code> + <code>record_login</code> dùng chung cho <code>/auth/login</code> và <code>routes_auth_internal.py</code> (mount qua <code>routes_internal.router</code> để <code>app.py</code> không vượt 500 LOC). Không có token BFF→core sẵn (<code>/auth/me</code> dùng token người dùng) ⇒ thêm một cửa shared-secret riêng theo đúng mẫu TD-0521 (<code>_check_shared_secret</code>, so sánh hằng thời gian, không crypto mới); chart BFF sinh + giữ key như cookie secret, chart api đọc cùng key bằng <code>secretKeyRef</code>. Thiếu token KHÔNG chặn boot BFF (SSO không cần cổng này) mà log ERROR và từ chối đăng nhập mật khẩu (503). Audit thành công là điều kiện phát phiên; audit thất bại (sai mật khẩu…) không ghi được thì chỉ log ERROR (đã từ chối rồi). Username &gt; 256 ⇒ 400 trước khi hỏi core.</li>
+    </ul>
+    <h3>R-9 — cookie <code>tenantId</code> theo IdP (#1885, 2026-11-06)</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">Admin · /admin/settings</span><span class="d">panel "Đăng nhập SSO": ô <b>Mã đơn vị bên IdP</b> (<code>tenant_hint</code>) theo từng IdP, audit</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">core · tenant_config</span><span class="d"><code>auth.sso_providers</code> thêm khoá tuỳ chọn <code>tenant_hint</code>; <code>GET /auth/providers</code> thêm <code>tenant_hints {alias: mã}</code></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">BFF /bff/auth/oidc/start?idp=</span><span class="d">allow-list như cũ, rồi <code>Set-Cookie tenantId</code> (HttpOnly, <code>Domain</code> từ env) hoặc xoá cookie</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Keycloak ⇒ SSO công ty (*.frt.vn)</span><span class="d">server IdP đọc cookie <code>tenantId</code></span></div>
+    </div></div>
+    <ul>
+      <li><b>Harness component:</b> Context (IdP nhận đúng đơn vị) + Governance (cấu hình là dữ liệu, admin sửa, có audit). Đo được: metric <code>agentos_bff_sso_tenant_cookie_total{outcome="set|cleared"}</code>.</li>
+      <li><b>Canonical path:</b> dữ liệu nằm cùng chỗ với danh sách IdP (<code>services/runtime/sso_provider_store.py</code>, R-8); BFF đọc qua <code>ProvidersSource</code> có sẵn (<code>authProviders.ts</code>, cache 30 s); cookie đặt trong route <code>/auth/oidc/start</code> (<code>oidcRoutes.ts</code>) bằng <code>reply.setCookie</code> của <code>@fastify/cookie</code> như cookie tx (<code>ssoProbe.ts</code>). Không thêm endpoint, không đụng FE <code>Login.tsx</code>.</li>
+      <li><b>Hợp đồng ở biên:</b>
+        <ul>
+          <li><code>SsoProvider</code> / <code>SsoProviderCreate</code> / <code>SsoProviderPatch</code> (admin) thêm <code>tenant_hint: string|null</code>; PATCH gửi <code>null</code> tường minh = xoá mã, bỏ trống = giữ.</li>
+          <li><code>AuthProviders</code> (public) thêm <code>tenant_hints: {alias: mã}</code> ở cấp gốc, chỉ IdP đang bật có mã. <b>Không</b> thêm vào từng phần tử <code>AuthProvider</code>: Cowork parse phần tử bằng <code>deny_unknown_fields</code> (<code>apps/cowork/src-tauri/src/ipc_auth.rs:58-63</code>), bản Cowork đã phát hành sẽ gãy; struct gốc <code>ProvidersPayload</code> không chặn trường lạ nên vẫn chạy. BFF <code>/bff/auth/providers</code> vẫn chỉ trả <code>{alias,label}</code>.</li>
+          <li>Mã đơn vị không phải bí mật (ai bấm nút cũng nhận cookie), nên để ở route public không làm lộ thêm gì.</li>
+        </ul>
+      </li>
+      <li><b>Kiểm dữ liệu:</b> <code>tenant_hint</code> khớp <code>^[A-Za-z0-9-]{1,64}$</code> (GUID và mã chữ số; không có <code>;</code>, <code>=</code>, khoảng trắng ⇒ không chèn được thuộc tính cookie). Kiểm ở core (pydantic + store) và kiểm lại ở BFF trước khi đặt cookie (sai ⇒ coi như dữ liệu hỏng, 503 <code>providers_unavailable</code>). Hàng <code>auth.sso_providers</code> cũ không có khoá <code>tenant_hint</code> ⇒ đọc là <code>null</code> (tương thích ngược, không migration).</li>
+      <li><b>Hằng số BFF (#1902):</b> domain <code>.frt.vn</code>, tên cookie <code>tenantId</code> và <code>Max-Age=86400</code> là hằng số trong <code>ssoTenantCookie.ts</code> (theo hợp đồng của IdP; không có biến env — B 2026-11-06). Cờ <code>Secure</code> luôn bật (IdP nằm sau HTTPS).</li>
+      <li><b>Không còn trạng thái "chưa cấu hình":</b> domain cố định nên mọi lượt <code>?idp=</code> hoặc đặt (có mã) hoặc xoá (không mã) cookie; mã sai dạng từ core vẫn ⇒ 503 <code>providers_unavailable</code>.</li>
+      <li><b>Freshness (G3, <code>npm view</code> 2026-11-06):</b> <code>@fastify/cookie</code> mới nhất 11.1.5 (repo 11.1.3), <code>fastify</code> 5.12.8 (repo 5.12.7). API <code>reply.setCookie(name, value, {domain, path, maxAge, httpOnly, secure, sameSite})</code> và <code>reply.clearCookie</code> không đổi giữa các bản này ⇒ giữ bản đang khoá, không nâng trong thay đổi này.</li>
+      <li><b>Tệp sẽ sửa:</b> <code>services/runtime/sso_provider_store.py</code>, <code>services/api/routes_admin_sso.py</code>, <code>services/api/routes_auth.py</code>, <code>services/tests/test_sso_providers.py</code>, <code>contracts/openapi/agentos-core.yaml</code> + <code>contracts/generated/*</code>, <code>services/bff/src/{authProviders,oidcRoutes,config,metrics}.ts</code> + test BFF, <code>infra/helm/agentos-bff/values*.yaml</code> (khoá env, comment), <code>services/ui-v2/src/lib/ssoApi.ts</code>, <code>components/admin/{SsoProvidersPanel,SsoProviderCreateForm}.tsx</code> + messages/i18n + <code>AdminSso.test.tsx</code>, <code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code>.</li>
+    </ul>
+    <p><b>Size:</b> R-1…R-5 khoảng 1 ngày; R-6 phần code M, phần chạy trên realm do IT/DevOps; R-7 S.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>R-1 tenant chỉ từ group + policy ADMIN_EDIT (sửa trước, bảo mật)</td><td>M</td><td>—</td><td>✅ <code>test_auth_chain_roles</code>, <code>test_admin_users_chain_groups</code>; TD-0628 Done</td></tr>
+    <tr><td>T-2</td><td>R-2 + R-5 API: <code>/auth/providers</code>, env alias, <code>/auth/me</code></td><td>M</td><td>—</td><td>✅ <code>test_sso_providers</code>; contracts-check</td></tr>
+    <tr><td>T-3</td><td>R-3 + R-4 BFF: <code>idp</code>/<code>kc_idp_hint</code>, lỗi callback, đăng xuất</td><td>M</td><td>T-2 (hợp đồng)</td><td>✅ BFF 203 test; <code>next</code> guard vá ở review Pass 1</td></tr>
+    <tr><td>T-4</td><td>R-2 + R-4 ui-v2: nút SSO, trang lỗi, đăng xuất; guide VN/EN</td><td>M</td><td>T-2, T-3</td><td>✅ vitest 652; lane <code>sso</code> 10/10</td></tr>
+    <tr><td>T-5</td><td>R-6 provision <code>--realm</code> dry-run + danh sách việc cho IT; env.ci <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> (MR)</td><td>M + DevOps</td><td>—</td><td>🟡 dry-run + checklist IT xong (s2-e); script provision v3 = TD-0634; env.ci = DevOps sau merge</td></tr>
+    <tr><td>T-6</td><td>R-7 Cowork <code>kc_idp_hint</code></td><td>M</td><td>T-2</td><td>✅ vitest 108 + cargo 306 (chưa có E2E Cowork trên kind)</td></tr>
+    <tr><td>T-8</td><td>R-8: bảng cấu hình IdP + API admin (có audit) + panel "Đăng nhập SSO" ở <code>/admin/settings</code> + guide VN/EN</td><td>M</td><td>T-2</td><td>✅ <code>test_sso_providers</code> 35 + <code>AdminSso.test</code> 10 + E2E bật/tắt IdP</td></tr>
+    <tr><td>T-9</td><td>Bug CI: một client <code>agentos-bff</code> cho mật khẩu + SSO; BFF password grant + refresh qua client OIDC; lỗi cấu hình ⇒ 503 <code>login_misconfigured</code> (BFF, core, UI); core ROPC client thành config; IT bật Direct access grants (<code>ci-v3-bringup-fixes.md</code> S-1b)</td><td>M + IT</td><td>T-3</td><td>🟡 kind ✅: BFF 218, ui-v2 654, pytest auth 31, contracts-check OK; <code>make e2e-sso</code> 13/13 (mật khẩu qua <code>agentos-bff</code>, "Cấu hình đăng nhập chưa đúng", phiên sống qua TTL 90 s); parity/device2/device_recon/teach_byot/teach/kb/intent_chat xanh; review Pass 2. TD-0801 ✅ 2026-10-22 (AD-T9-4): bff 229, pytest guard 10, <code>make e2e-sso</code> 13/13, kind: 10×401 rồi 429, audit <code>login</code>/<code>login_failed</code>, ingress 403. Còn: CI chờ IT bật DAG trên <code>agentos-bff</code> (S-1b) + S-1c + cấp <code>AGENTOS_BFF_INTERNAL_TOKEN</code> cho bff + api</td></tr>
+    <tr><td>T-10</td><td>R-9: <code>tenant_hint</code> (store + admin API + public <code>tenant_hints</code> + contract) · BFF đặt/xoá cookie <code>tenantId</code> (Domain <code>.frt.vn</code> cố định, #1902) + metric · ô nhập ở panel "Đăng nhập SSO" · guide VN/EN</td><td>M</td><td>T-3, T-8</td><td>🟡 code ✅: BFF 296 test (sau #1902 bỏ test env domain), ui-v2 <code>AdminSso.test</code> 16, <code>check:fe</code> OK, ruff sạch, contract + client sinh lại; review Pass 3 vá 4 lỗi. Còn: pytest Job EKS, E2E dev EKS, admin nhập GUID Long Châu / FPTShop cho 2 IdP, B bấm thử trên CI (#1885)</td></tr>
+    <tr><td>T-7</td><td>E2E: kind (Keycloak local, IdP giả lập) + CI (B đăng nhập SSO thật), review, quét bảo mật, MR</td><td>M + B</td><td>T-1…T-6</td><td>🟡 kind: <code>make e2e-sso</code> 10/10 ×3 + 10 lane hồi quy xanh + review Pass 1; còn CI (B đăng nhập SSO thật)</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li><b>Unit:</b> claim <code>chain</code> giả không đổi được tenant của token người dùng; alias ngoài allow-list ⇒ 400; <code>next</code> trỏ ra ngoài ⇒ bị bỏ.</li>
+    <li><b>Kind:</b> realm local thêm một IdP giả lập (Keycloak thứ hai hoặc realm con) ⇒ bấm nút ⇒ đăng nhập ⇒ vào Portal đúng tenant; người không có group ⇒ trang "chưa gán đơn vị".</li>
+    <li><b>CI:</b> B đăng nhập SSO FPTShop trên <code>ci-agentos.frt.vn</code> ⇒ vào Portal; đăng xuất ⇒ phải đăng nhập lại.</li>
+    <li><b>R-9:</b> pytest <code>test_sso_providers</code> (lưu/xoá <code>tenant_hint</code>, 422 khi sai dạng, hàng cũ không có khoá vẫn đọc được, public chỉ có IdP bật); BFF test: 302 có <code>Set-Cookie</code> đúng 6 thuộc tính, IdP không mã ⇒ <code>Max-Age=0</code>, thiếu domain ⇒ 503, mã sai dạng từ core ⇒ 503; vitest panel admin. E2E trên dev EKS qua ingress: <code>curl -sI /bff/auth/oidc/start?idp=frt-identity-lc</code> ⇒ thấy <code>Set-Cookie: tenantId=…; Domain=.frt.vn; …HttpOnly; Secure; SameSite=Lax</code>; rồi B bấm "Đăng nhập Long Châu" trên CI để xác nhận trang IdP nhận đúng đơn vị.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Mapper <code>tenantid</code> → <code>/chains/*</code> và luồng first-broker-login trên <code>ain-dev</code> dùng chung cho client v3?</td><td><b>B chốt: đúng</b> — dùng chung, chỉ cần client/mapper phía v3 (R-6)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-2</td><td>CI giữ form mật khẩu (ROPC)?</td><td><b>B chốt: có</b> — giữ cả form mật khẩu lẫn nút SSO trên CI</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-3</td><td>Allow-list IdP chỉ để ở MỘT nơi cho BFF, API và Cowork cùng đọc</td><td><b>B chốt: OK</b>, nhưng nơi lưu là <b>DB cấp nền tảng, có UI admin</b> (R-8). API là chủ dữ liệu; BFF và Cowork đọc qua <code>/bff/auth/providers</code></td><td>2026-10-21</td></tr>
+    <tr><td>OQ-4</td><td>Xong spec này thì đóng phần SSO của v3-digital-workforce T-5 / OQ-41?</td><td><b>B chốt: OK</b> (đóng khi E2E SSO trên CI đạt)</td><td>2026-10-21</td></tr>
+    <tr><td>OQ-5</td><td>Hợp đồng cookie phía IdP công ty: tên <code>tenantId</code>, giá trị là mã gì (GUID tenant bên IdP), hạn 1 ngày, server đọc. Có cần mã cho FPTShop (<code>frt-identity</code>) không?</td><td><b>B 2026-11-06:</b> server IdP đọc ⇒ HttpOnly. Tên/hạn theo đoạn code B đưa. Mã cụ thể của từng IdP là dữ liệu admin nhập trên Portal, không nằm trong repo</td><td>2026-11-06</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li>v2: <code>frt-aix-bo/services/ui-v2/src/pages/Login.tsx</code>, <code>lib/oidc.ts</code>, <code>AuthCallback.tsx</code>, <code>services/api/routes_auth.py</code>, <code>auth.py:307-368</code>, <code>infra/keycloak/README.md:105-200</code>, <code>provision_ain_realm.py</code></li>
+    <li>v3: <code>services/bff/src/authRoutes.ts</code>, <code>oidc.ts</code>, <code>services/api/auth_claims.py</code>, <code>docs/devops-deployment/ci-v3-bringup-fixes.md</code> (R2-3), ADR-0068, TD-0425</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-21 (architecture conformance)</h3>
+    <p>Reviewer: senior architect (read-only, so với code <code>origin/ci e396bc6</code>). Verdict: <b>conforms-with-fixes</b>.</p>
+    <p><b>Đã sửa trong spec (chỉ path/symbol):</b></p>
+    <ul>
+      <li>Tiêu đề <code>&lt;h1&gt;</code> sót từ spec Cowork ⇒ "v3 SSO login".</li>
+      <li>Env alias: <code>config_integrations.py</code> ⇒ <code>services/api/config_infra.py</code>; ở v3, nhóm env <code>AGENTOS_KEYCLOAK_*</code> nằm ở đây (dòng 100-124). <code>config_integrations.py</code> v3 chỉ chứa BI. <code>helm/env.ci</code> ⇒ <code>env.ci</code> trong repo GitOps (rules §5.10).</li>
+      <li>Callback 502 nằm ở <code>authRoutes.ts:296</code>, không phải :285. Logout FE: <code>api.ts:79-98</code>.</li>
+      <li>Danh sách file của rủi ro TD-0425 thiếu <code>agentos-realm.template.json:18</code> (artifact PROD) và <code>seed-local-users.py</code>.</li>
+      <li>R-6: <code>provision_ain_realm.py</code> <b>đã có</b> <code>--realm/--dry-run/--apply</code>. Phần còn thiếu thật là script mới quản <code>agentos-web</code>, chưa quản <code>agentos-bff</code>.</li>
+      <li>Thiết kế: FE không gọi được <code>/api/auth/providers</code> (sai ADR-0068, FE chỉ đi <code>/bff/*</code>). <code>/bff/api/*</code> cũng không được, vì proxy trả 401 khi chưa có phiên (<code>proxy.ts:191-198</code>). Đã đổi thành BFF public <code>/bff/auth/providers</code> (mới).</li>
+    </ul>
+    <p><b>Đề xuất (chưa sửa, cần làm khi implement):</b></p>
+    <ul>
+      <li>[P1] R-1 sẽ làm hỏng kind: realm local (<code>agentos-realm.template.json</code>) đưa tenant qua mapper <code>chain-claim</code>, và không có group <code>/chains/*</code> hay mapper Group Membership. Phải thêm group, mapper và phép gán group trong <code>seed-local-users.py</code> cùng lúc. Nếu không, mọi lane E2E bị 403 <code>NO_TENANT</code>.</li>
+      <li>[P1] Allow-list IdP phải có MỘT nguồn sự thật, vì BFF (R-3), core (R-2) và Cowork (R-7) đều cần. Khuyến nghị: core <code>config_infra.py</code> là nguồn sự thật; BFF đọc từ core (có cache), không thêm env thứ hai trong <code>services/bff/src/config.ts</code>.</li>
+      <li>[P2] Đổi sang <code>ADMIN_EDIT</code> phải sửa cả <code>test_provision_keycloak_user_profile.py:75,81,104</code>, hằng <code>UNMANAGED_POLICY</code> của seed và <code>infra/keycloak/README.md:74,142</code>. Theo Context7 <code>/keycloak/keycloak</code> 26.3.2, <code>UserAttributeMapper</code> đọc <code>UserModel</code> bất kể policy ⇒ mapper <code>chain</code>/<code>departments</code> không gãy.</li>
+      <li>[P2] Hợp đồng ở biên: <code>/auth/*</code> chưa có trong <code>contracts/openapi/agentos-core.yaml</code>. Biên thật là <code>routes_auth.auth_me</code> ↔ <code>sessionUserFrom</code> của BFF ↔ <code>SessionUser</code> của FE. Spec cần nêu rõ thêm vào OpenAPI rồi chạy <code>make contracts-gen</code>, hay test biên ba phía.</li>
+      <li>[P2] Thiếu phần map thành phần harness (§0). Đề xuất: Security (biên tenant, token ở BFF) + Governance (allow-list IdP).</li>
+      <li>[P3] Chồng lấn với <code>v3-digital-workforce</code> T-5 / OQ-41 (broker SSO công ty). Nên tham chiếu chéo và đóng phần SSO ở T-5 khi spec này xong.</li>
+    </ul>
+  </section>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-21 (senior review: patch + scope + freshness + boundary)</h3>
+    <p>Reviewer: senior architect, so với <code>origin/ci e396bc6</code> (chưa commit). Verdict: <b>SẴN SÀNG</b> sau 2 bản vá: 0 P0/P1 còn mở. Chi tiết: <code>docs/_handoff/v3-sso-login-review.md</code>.</p>
+    <p><b>Đã vá (test đỏ khi gỡ):</b></p>
+    <ul>
+      <li>[P2] <code>safeNextPath</code> (<code>services/bff/src/oidc.ts</code>): chuẩn hoá dot-segment tạo ra <code>//</code> (<code>/.//evil.example</code> ⇒ <code>//evil.example</code>, open redirect). Route không khai thác được vì <code>oidc.start</code> gọi <code>safeNextPath</code> lần hai, nhưng hàm export tự nó sai. Sửa: kết quả chuẩn hoá phải qua cùng phép kiểm; decode không ổn định sau 4 vòng ⇒ fail-closed. +5 ca trong <code>test/sso.test.ts</code> (gỡ ⇒ 5 đỏ).</li>
+      <li>[P3] Panel "Đăng nhập SSO": thứ tự không nguyên (<code>1.5</code>) bật nút Lưu rồi core trả 422. Sửa: <code>Number.isInteger</code>. +1 ca <code>AdminSso.test.tsx</code> (gỡ ⇒ 1 đỏ).</li>
+    </ul>
+    <p><b>Không vá (cần B quyết hoặc ngoài scope, ghi nợ):</b> logout gửi <code>id_token_hint</code> qua URL trình duyệt (P2, đánh đổi với trang xác nhận đăng xuất của Keycloak); người chưa gán đơn vị vẫn giữ phiên Keycloak (P3); script <code>provision_ain_realm.py</code> chưa quản <code>agentos-bff</code>/<code>rai-cowork</code> (R-6 phần code, P2); <code>npm run build</code> không nằm trong <code>npm run check</code> của BFF (P2).</p>
+    <p><b>Scope:</b> R-1…R-5, R-7, R-8 ✅; R-6 ✅ ở mức kế hoạch dry-run (đúng thiết kế). §Tasks trong spec vẫn ghi ⬜: cần đồng bộ trong commit.</p>
+    <p><b>Kiểm lại:</b> pytest PG 5434 <code>-n 0</code>: 101 + 252 passed · BFF check 203 passed + build OK · ui-v2 check:fe OK, vitest 652 passed · contracts-check OK trên index tạm · deploy-fast bff ui-v2 rồi <code>make e2e-sso</code> 10/10.</p>
+    <h3>Pass 2 — 2026-10-21 (senior review T-9: fix/v3-login-single-client)</h3>
+    <p>Reviewer: senior architect, diff chưa commit so với <code>origin/ci aa9f6bb</code>, trọng tâm biên BFF ↔ core ↔ UI.</p>
+    <ul>
+      <li>[P2] <code>oidc.ts::classifyGrantError</code> + <code>auth_keycloak.py</code>: Keycloak <code>server_error</code>/<code>temporarily_unavailable</code> (và 5xx có mã) bị xếp <code>login_misconfigured</code> ⇒ nay <code>idp_unavailable</code> / "keycloak unreachable". Test đỏ khi gỡ: BFF 1, pytest 3.</li>
+      <li>[P3] <code>refresh.ts</code>: id_token mới sau refresh bị bỏ ⇒ logout gửi <code>id_token_hint</code> cũ; nay giữ <code>tokens.idToken ?? session.idToken</code> (test đỏ khi gỡ).</li>
+      <li>[P1 có sẵn] <code>.gitignore</code> <code>infra/helm/**/secret.yaml</code> nuốt cả template chart BFF ⇒ thêm <code>!infra/helm/*/templates/secret.yaml</code>, track template (giữ key sống). Template edge-gateway còn ngoài git: TD-0802.</li>
+      <li>[P3] <code>provision-bff-client.py</code>: body lỗi không phải JSON ⇒ báo <code>?</code> thay vì traceback.</li>
+      <li><b>Không vá, cần B quyết:</b> [P1] đường mật khẩu qua OIDC bỏ qua throttle theo username + audit đăng nhập của core ⇒ TD-0801; CI S-1c yêu cầu IT xác nhận Brute Force Detection + login events trên <code>ain-dev</code>.</li>
+    </ul>
+    <p><b>Kiểm lại:</b> BFF 218 passed + build OK · ui-v2 check:fe OK, vitest 654 · pytest auth (PG 5434) 31 · ruff sạch · contracts-check OK · kind: <code>make e2e-sso</code> 13/13 (3 test mới), parity 20/20, device2 60/60, device_recon 25/25, teach_byot 25/25. <code>device1</code> đỏ cả trên baseline <code>origin/ci</code> (TD-0803); <code>golden2</code> 48/50 do dòng MCP <code>e2e-probe</code> của nhánh khác còn trong DB kind (không liên quan đăng nhập).</p>
+    <h3>Pass 3 — 2026-11-06 (senior review R-9 / T-10, #1885)</h3>
+    <ul>
+      <li>[P1] Client Python sinh ra (<code>AuthProviders.tenant_hints</code>) lỗi <code>unhashable type: 'IdpAlias'</code> khi có mã: <code>propertyNames: $ref IdpAlias</code> sinh khoá là RootModel. Sửa: chép pattern alias vào <code>propertyNames</code>, sinh lại TS + Python; test chốt pattern này bằng <code>IdpAlias</code>.</li>
+      <li>[P3] <code>clearCookie</code> không dùng cùng bộ thuộc tính với <code>setCookie</code> ⇒ hàm chung <code>tenantCookieScope(domain)</code> (<code>ssoTenantCookie.ts</code>); test xoá kiểm cả Secure/SameSite (đỏ khi gỡ).</li>
+      <li>[P3] Store dùng <code>re.match</code> + <code>$</code> nên nhận <code>"LC01\n"</code> ⇒ <code>fullmatch</code> (API và BFF vốn đã chặn).</li>
+      <li>[P2] Pattern mã đơn vị có ở 4 nơi (store, OpenAPI, BFF, UI) ⇒ test pytest ghim 4 bản bằng nhau.</li>
+      <li>Kiểm, không lỗi: cookie đặt ở <code>/auth/oidc/start</code> sống qua 2 lượt callback (dò + SSO); 503 không kèm Set-Cookie nào; nhãn metric đóng; env chỉ đọc qua <code>configParse.read</code>; Cowork <code>ProvidersPayload</code> không chặn khoá gốc lạ; BFF cũ bỏ qua khoá mới.</li>
+    </ul>
+    <p><b>Kiểm lại:</b> BFF <code>npm run check</code> 311 passed · ui-v2 <code>AdminSso.test</code> 16 passed, <code>check:fe</code> OK (2 test đỏ toàn bộ suite có sẵn trên <code>ci</code>, #1839) · ruff sạch · smoke Python model sinh ra + store. <b>Chưa chạy:</b> pytest (Job EKS — máy thiếu kubeconfig), <code>cargo test</code> Cowork, <code>make contracts-check</code> (thiếu cargo/rustfmt; nửa Rust chỉ sinh từ JSON Schema, không đổi), E2E dev EKS.</p>
+  </section>
+</div>
+</body>
+</html>

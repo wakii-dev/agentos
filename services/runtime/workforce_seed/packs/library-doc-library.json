@@ -1,0 +1,156 @@
+{
+  "pack_id": "library-doc-library",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, configuration/access systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_config_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_doc_library_get_user_access",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "doc-library",
+      "tools": [
+        "get_user_access"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_doc_library_get_user_access",
+        "name": "Đọc quyền người dùng trên thư viện tài liệu",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái tài khoản và các nhóm quyền của người dùng trên thư viện tài liệu qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Tên đăng nhập"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "account_status",
+            "type": "string"
+          },
+          {
+            "name": "groups",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_user_access",
+            "kind": "fetch",
+            "description": "Đọc trạng thái tài khoản và các nhóm quyền của người dùng trên thư viện tài liệu qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "doc-library",
+              "tool": "get_user_access",
+              "idempotency": "none",
+              "arguments": {
+                "username": "${username}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:doc-library.get_user_access"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_doc_library_grant_user_access",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "doc-library",
+      "tools": [
+        "grant_user_access"
+      ],
+      "credential": "required",
+      "delegation_level": "L3",
+      "parameters": [
+        {
+          "name": "username",
+          "description": "Tên đăng nhập",
+          "required": true
+        },
+        {
+          "name": "group",
+          "description": "Tên nhóm quyền",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_doc_library_grant_user_access",
+        "name": "Thêm người dùng vào nhóm quyền thư viện tài liệu",
+        "skill_type": "action",
+        "mission": "Thêm người dùng vào một nhóm quyền trên thư viện tài liệu qua MCP — ghi, cần duyệt.",
+        "inputs": [
+          {
+            "name": "username",
+            "type": "string",
+            "required": true,
+            "description": "Tên đăng nhập"
+          },
+          {
+            "name": "group",
+            "type": "string",
+            "required": true,
+            "description": "Tên nhóm quyền"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "granted",
+            "type": "boolean"
+          },
+          {
+            "name": "audit_ref",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_grant_user_access",
+            "kind": "tool_call",
+            "description": "Thêm người dùng vào một nhóm quyền trên thư viện tài liệu qua MCP — ghi, cần duyệt.",
+            "params": {
+              "server": "doc-library",
+              "tool": "grant_user_access",
+              "idempotency": "run_step",
+              "arguments": {
+                "username": "${username}",
+                "group": "${group}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:doc-library.grant_user_access"
+        }
+      }
+    }
+  ]
+}

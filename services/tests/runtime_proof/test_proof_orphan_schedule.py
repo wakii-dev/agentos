@@ -37,6 +37,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from temporalio.exceptions import ApplicationError
 
+from services.tests._workflow_owner_support import give_workflow_an_owner
+
 pytestmark = pytest.mark.integration
 
 _TENANT = "fptshop"
@@ -87,6 +89,12 @@ async def test_proof_delete_workflow_leaves_zero_live_schedules(monkeypatch, pro
             definition={"steps": [{"id": "n1", "type": "noop", "depends_on": []}]}),
         p)
     wf_id = created["id"]
+    # O-7 (spec v3-teach-byot, handoff v3-teach-byot-byot-done.md IR-3): publish now
+    # refuses a process with no owning digital employee, and the product assigns that
+    # owner at activation (POST /teach/{sid}/activate — required worker_id). This
+    # probe is about delete→unschedule, so it stands in for that writer rather than
+    # re-proving the gate (pinned in test_workflow_lifecycle_api.py).
+    give_workflow_an_owner(proof_store, wf_id)
     await publish_workflow(wf_id, p)
 
     sched = await create_schedule(
@@ -136,7 +144,7 @@ async def test_proof_orphan_fire_self_heals_via_reaper(monkeypatch, proof_store)
     # The REAL reaper connects its OWN client via temporalio.client.Client.connect.
     # Set a host (read live by get_temporal_host) + mock the connect so the reaper
     # actually runs and we can capture the deleted schedule id.
-    monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "localhost:7233")
+    monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "localhost:7233")
     handle = MagicMock()
     handle.delete = AsyncMock()
     client = MagicMock()
@@ -144,7 +152,7 @@ async def test_proof_orphan_fire_self_heals_via_reaper(monkeypatch, proof_store)
     monkeypatch.setattr(
         "temporalio.client.Client.connect", AsyncMock(return_value=client))
 
-    # The REAL activity body (reads AGENTOPS_DB_URL → this clone) finds no workflow.
+    # The REAL activity body (reads AGENTOS_DB_URL → this clone) finds no workflow.
     with pytest.raises(ApplicationError) as ei:
         await wf.create_scheduled_run(missing_id, {"department_scope": ["finance"]})
     exc = ei.value

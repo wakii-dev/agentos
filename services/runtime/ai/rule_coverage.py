@@ -22,13 +22,13 @@ def _attributed_rule_ids(analysis: dict[str, Any]) -> set[str]:
     return attributed
 
 
-def _covered_rule_ids(agent_specs: list[dict[str, Any]]) -> set[str]:
+def _covered_rule_ids(skill_specs: list[dict[str, Any]]) -> set[str]:
     """Rules the BUILT team actually traces — the union of every authoritative
     provenance carrier (spec-level ``provenance.source_br``, op-level ``source_br``,
     and ``acceptance_criteria[].source_br``). Different composer lanes populate
     different carriers, so reading only one would falsely mark a rule uncovered."""
     covered: set[str] = set()
-    for spec in agent_specs:
+    for spec in skill_specs:
         if not isinstance(spec, dict):
             continue
         covered.update(str(v) for v in (spec.get("provenance") or {}).get("source_br", []) if v)
@@ -42,7 +42,7 @@ def _covered_rule_ids(agent_specs: list[dict[str, Any]]) -> set[str]:
 
 
 def _definition_rule_ids(definition: dict[str, Any] | None) -> set[str]:
-    """Rules traced by non-agent executable steps in the built workflow."""
+    """Rules traced by non-skill executable steps in the built workflow."""
     covered: set[str] = set()
     if not isinstance(definition, dict):
         return covered
@@ -56,7 +56,7 @@ def _definition_rule_ids(definition: dict[str, Any] | None) -> set[str]:
 
 
 def evaluate_rule_coverage(
-    analysis: dict[str, Any] | None, agent_specs: list[dict[str, Any]] | None,
+    analysis: dict[str, Any] | None, skill_specs: list[dict[str, Any]] | None,
     definition: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Deterministic DRIFT gate: does the built team still implement every business
@@ -64,7 +64,7 @@ def evaluate_rule_coverage(
 
     ``required`` = analyzer op-attribution ∩ well-formed rule ids. A rule the analyzer
     never tied to an op is out of scope here (it is governance/decision work). When
-    there is no team yet (no ``agent_specs``) the check is N/A — activate's own
+    there is no team yet (no ``skill_specs``) the check is N/A — activate's own
     NO_GRAPH / NEEDS_SPEC gates own that state — so it stays green.
 
     ``ambiguous`` flags a malformed rule (no stable id) ONLY when the analyzer tried to
@@ -72,7 +72,7 @@ def evaluate_rule_coverage(
     is not op-attributed is governance noise and does not block.
     """
     analysis = analysis or {}
-    specs = agent_specs or []
+    specs = skill_specs or []
 
     attributed = _attributed_rule_ids(analysis)
     rule_ids: set[str] = set()
@@ -85,7 +85,7 @@ def evaluate_rule_coverage(
             ambiguous.append(f"business_rules[{index}]")
 
     # No executable team yet → nothing to drift-check. Activity-only workflows may
-    # legitimately have no agent specs, so the built definition also establishes that
+    # legitimately have no skill specs, so the built definition also establishes that
     # there is a team whose provenance must be checked.
     has_executable_team = bool(specs) or bool(
         isinstance(definition, dict) and (definition.get("steps") or [])

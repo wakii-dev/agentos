@@ -1,7 +1,7 @@
 """KB answer cascade R → S → T0 → T1 → T2 (ADR-0048/0050/0054; spec T-5, R-06..R-08).
 
 A SYNC generator (the SSE route drives it with ``asyncio.to_thread``, exactly like
-``chat_agent``) yielding the SAME pinned event vocabulary::
+``chat_worker``) yielding the SAME pinned event vocabulary::
 
     {"event": "rewrite",   "data": {"standalone_question": str}}
     {"event": "delta",     "data": {"text": str}}
@@ -12,7 +12,7 @@ A SYNC generator (the SSE route drives it with ``asyncio.to_thread``, exactly li
                                     standalone_question, clarify_options}}
     {"event": "error",     "data": {"error": str, "message_vi": str}}
 
-Deliberately NOT a fork of the wizard's chat agent (D-7): the two share the
+Deliberately NOT a fork of the wizard's chat skill (D-7): the two share the
 cross-cutting tiers (``gateway.stream_unredact``, ``injection_defense``,
 ``TurnRedaction``, ``LLMService``) and nothing else — redaction and
 injection-defence are never re-implemented here.
@@ -36,13 +36,17 @@ latency observation, because ADR-0048 requires the cost saving to be a measured
 fact rather than an estimate. Refusals additionally land in ``kb_unanswered``
 with the REDACTED question (ADR-0050 §5).
 
-Streaming + verification (ADR-0050 §4, OQ-8): deltas go out immediately, and the
-``done`` frame carries the verdict. When the verdict is not ``answered`` the FE
-MUST replace the streamed text with ``done.data.reply``.
+Streaming + verification (ADR-0050 §4, OQ-8): deltas go out immediately, the ``done``
+frame carries the verdict; not ``answered`` ⇒ the FE MUST show ``done.data.reply``.
 
-Frame assembly + persistence live in :mod:`kb_answer_frames`; prompts/copy in
-:mod:`kb_answer_prompt`; the verifier in :mod:`kb_answer_verify`; the R-31
-ask-back rule in :mod:`kb_clarify`.
+T-1 (``kb-learning-loop``): every stage runs inside ``trace.stage(NAME)`` and every
+exit records ``trace.stop`` BEFORE its frame door, so the turn's ONE
+:class:`kb_turn_trace.TurnTrace` (``turn.trace``) says where and why it ended; the
+post-retrieval stages live in :mod:`kb_answer_evidence`.
+
+Frames/persistence: :mod:`kb_answer_frames`; copy: :mod:`kb_answer_prompt`; verifier:
+:mod:`kb_answer_verify`; R-31 ask-back: :mod:`kb_clarify` (cases: :mod:`kb_branch`,
+families: :mod:`kb_branch_family`); R-31 table detector + planner: :mod:`kb_table_detect`.
 """
 from __future__ import annotations
 
@@ -51,17 +55,21 @@ import time
 from collections.abc import Iterator
 from typing import Any
 
-from services.runtime.knowledge import conflict_gate
+# ``kb_answer.conflict_gate`` is a test seam (the gate now runs in kb_answer_evidence).
+from services.runtime.knowledge import conflict_gate  # noqa: F401
 
+from . import kb_answer_evidence as evidence
 from . import kb_answer_prompt as copy
 from . import kb_answer_router as router
 from . import kb_answer_cache as cache_mod
 from . import kb_answer_stages as stages
 from . import kb_answer_store as store
-from . import kb_clarify as clarify
-from . import kb_evidence_gate as evidence_gate
+from . import kb_evidence_admit as admit
+from . import kb_followup_topic as followup
 from . import kb_persona
 from . import kb_scope as scope_mod
+from . import kb_turn_outcome as outcome
+from . import kb_turn_trace as trace_mod
 from .chat_turn_redaction import TurnRedaction
 from .gateway import capture_spec_policy
 from .guard import SURFACE_KB_CHAT, check_input
@@ -87,65 +95,47 @@ from .kb_answer_frames import (
     VERDICT_VERIFY_FAILED,
     KbTurn,
     emit_done,
-    needs_clarify_frame,
     needs_scope_frame,
-    refuse,
     rewrite_unclear_frame,
 )
-from .llm_service import LLMUnavailableError
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 #: What hybrid retrieval returns after RRF; ``top_k`` is the per-leg candidate pool.
 RETRIEVAL_TOP_N = 5
 
-#: Candidate pool when the user picked a section (R-31): the turn then keeps only
-#: that section's hits, so the pool has to be wide enough for them to survive the
-#: cut. Narrowing afterwards is what keeps the ACL in the retrieval SQL (D-6).
+#: Candidate pool when the user picked a section (R-31): wide enough that that
+#: section's hits survive the cut; narrowing afterwards keeps the ACL in SQL (D-6).
 SECTION_TOP_N = 20
 
-#: Evidence gate (R-15) — the DEGRADE implementation, used whenever no decision
-#: model is deployed (``LLM_DECISION_ENABLED`` unset — the default; spec T-13,
-#: OQ-12/OQ-13). An RRF score of ``1/(k+rank)`` means "best rank seen in any
-#: leg", so requiring ``>= 1/(RRF_K + MAX_EVIDENCE_RANK)`` accepts a chunk that
-#: ranked top-10 in at least one leg and refuses the tail of the candidate pool.
-#: Intentionally a WEAK gate: weak here is safe because the verifier still has to
-#: prove every claim, whereas a strong heuristic would refuse answerable
-#: questions. :mod:`kb_evidence_gate` picks between this and the decision model.
-MAX_EVIDENCE_RANK = 10
+#: Evidence ADMISSION (R-2 + the R-15 threshold) lives in :mod:`kb_evidence_admit`;
+#: re-exported because ``kb_evidence_gate`` and three tests name it HERE.
+MAX_EVIDENCE_RANK = admit.MAX_EVIDENCE_RANK
+min_rrf_score = admit.min_rrf_score
 
-REASON_NO_HITS = "no_retrieval_hits"
-REASON_WEAK_EVIDENCE = "evidence_below_threshold"
+REASON_NO_HITS = evidence.REASON_NO_HITS
+REASON_WEAK_EVIDENCE = evidence.REASON_WEAK_EVIDENCE
 REASON_OUT_OF_SCOPE = "router_out_of_scope"
 REASON_COMPOSER_NO_ANSWER = stages.REASON_COMPOSER_NO_ANSWER
-REASON_NO_LEXICAL_SUPPORT = "no_lexical_support"
-#: R-25 — the retrieved evidence is covered by an OPEN ``kb_conflict``: two
-#: sources in force disagree, so the turn refuses instead of electing one.
-REASON_OPEN_CONFLICT = conflict_gate.REASON_OPEN_CONFLICT
-#: The user picked a section whose passages are not in the candidate pool (or an
-#: id they cannot see) — refuse, never fall back to the whole scope.
-REASON_SECTION_NO_EVIDENCE = "section_no_evidence"
-
-
-def min_rrf_score() -> float:
-    """Evidence-gate threshold, derived from the retrieval module's RRF constant
-    so the two can never drift apart."""
-    from services.runtime.knowledge.hybrid import RRF_K
-
-    return 1.0 / (RRF_K + MAX_EVIDENCE_RANK)
+REASON_NO_LEXICAL_SUPPORT = admit.REASON_NO_LEXICAL_SUPPORT
+#: R-4 — a topic-less follow-up whose thread's subject is not in the pool.
+REASON_OFF_TOPIC_FOLLOWUP = admit.REASON_OFF_TOPIC_FOLLOWUP
+#: R-25 (open ``kb_conflict`` ⇒ refuse) and the R-31 picked-section miss — both
+#: owned by :mod:`kb_answer_evidence`, re-exported under their historical names.
+REASON_OPEN_CONFLICT = evidence.REASON_OPEN_CONFLICT
+REASON_SECTION_NO_EVIDENCE = evidence.REASON_SECTION_NO_EVIDENCE
 
 
 def _guard_context(turn: KbTurn) -> str | None:
     """The preceding (question, answer) as REDACTED context for the input guard (T-15).
 
     A follow-up ("thế còn ngành kia thì sao") is meaningless alone. The preceding turn
-    is redacted like ``model_history`` (current question dropped — it is the last row)
-    and formatted by ``guard.prompt.format_guard_context``; the guard still judges ONLY
-    the new message. Best-effort: any failure ⇒ ``None`` (judge standalone).
+    is redacted like ``model_history`` (current question dropped) and formatted by
+    ``guard.prompt.format_guard_context``; the guard still judges ONLY the new message.
+    Best-effort: any failure ⇒ ``None`` (judge standalone).
     """
     try:
-        rows = store.history_for_model(
-            turn.conn, turn.tenant_id, turn.conversation_id)[:-1]
+        rows = store.trim_history_window(stages.history_rows(turn))[:-1]  # TD-0332
     except Exception:  # noqa: BLE001 — context is best-effort; fall back to standalone
         logger.debug("kb turn %s: guard context unavailable", turn.turn_id, exc_info=True)
         return None
@@ -174,16 +164,11 @@ def _guard_input(turn: KbTurn) -> dict[str, Any] | None:
     ERROR shows the neutral "Tím đang bận" line (R-11). Either way verdict is
     ``abstained`` at tier ``G_input``, and the turn is COMMITTED so the
     ``guard_event`` the engine wrote under its savepoint persists (R-10). ``contact``
-    stays "" on the frame because the refusal copy already embeds its own contact —
-    a second FE contact bubble would duplicate it.
+    stays "" because the refusal copy already embeds its own (no duplicate bubble).
     """
-    # TD-0315 × T-15: ``_guard_context`` reads the prior turns on ``turn.conn`` (it
-    # leases a pooled connection). PARK that connection (commit) BEFORE the guard
-    # model call, exactly as ``rewrite_phase``/``_compose_once`` do, so the input
-    # guard holds NO pool slot while waiting on the model. The user message is
-    # already committed (``run_kb_turn``), so this commits only the context read's
-    # empty transaction; ``check_input`` re-leases lazily and only to write a
-    # non-allow ``guard_event`` (an allowed verdict touches no DB — cached policy).
+    # TD-0315 × T-15: PARK ``turn.conn`` (commit) BEFORE the guard model call, as
+    # ``rewrite_phase``/``_compose_once`` do, so no pool slot is held while waiting;
+    # ``check_input`` re-leases lazily only to write a non-allow ``guard_event``.
     context = _guard_context(turn)
     turn.conn.commit()
     verdict = check_input(
@@ -206,37 +191,45 @@ def _turn_body(
     turn: KbTurn, *, chosen_scope_id: int | None, kept_scope_id: int | None,
     section_id: int | None, mock: bool,
 ) -> Iterator[dict[str, Any]]:
+    trace = trace_mod.trace_of(turn)  # T-1: ONE TurnTrace, filled stage by stage
     # ── Platform content guard (R-1/R-3): the user message is judged FIRST —
-    # before the closing-turn smalltalk check, the rewrite, retrieval and any
-    # LLM call — so a disallowed topic never pays for (or reaches) the cascade.
-    # Skipped in mock mode: keyless dev has no guard-tier endpoint, and mock is a
-    # deterministic developer path, not a user-facing one.
+    # before the closing-turn smalltalk check, the rewrite, retrieval and any LLM
+    # call — so a disallowed topic never pays for (or reaches) the cascade. Skipped
+    # in mock mode: keyless dev has no guard-tier endpoint (a deterministic dev path).
     if not mock:
-        guard_frame = _guard_input(turn)
+        with trace.stage(trace_mod.STAGE_GUARD):
+            guard_frame = _guard_input(turn)
         if guard_frame is not None:
+            trace.stop(trace_mod.STAGE_GUARD, "guard_blocked")
             yield guard_frame
             return
 
-    visible = scope_mod.list_visible_scopes(turn.conn, turn.tenant_id)
-
     # ── T0 (closing turn) BEFORE R: a "cảm ơn nha" late in a thread is a complete
-    # message, not a follow-up. Sent to the rewriter it comes back "unsure" and the
-    # user is asked to restate their thanks (golden 2026-10-10: 360/5075 turns). The
-    # check is the SAME deterministic kNN T0 runs below, on the raw question, and it
-    # can only END the turn with the canned smalltalk reply — every other intent
-    # still goes through the rewrite first, so R-29 is unchanged for real questions.
-    raw_vector = router.embed_question(turn.search_question)
-    if router.route_intent(turn.conn, turn.tenant_id, raw_vector,
-                           question=turn.search_question).intent == \
-            router.INTENT_SMALLTALK:
+    # message, not a follow-up (rewriter said "unsure": golden 2026-10-10 360/5075).
+    # SAME deterministic kNN as T0 below, raw question; it can only END the turn with
+    # the canned smalltalk reply — real questions still go through the rewrite (R-29).
+    with trace.stage(trace_mod.STAGE_CLOSING):
+        visible = scope_mod.list_visible_scopes(turn.conn, turn.tenant_id)
+        raw_vector = router.embed_question(turn.search_question)
+        closing = router.route_intent(turn.conn, turn.tenant_id, raw_vector,
+                                      question=turn.search_question)
+    if closing.intent == router.INTENT_SMALLTALK:
         turn.intent = router.INTENT_SMALLTALK
+        trace.note_intent(closing)
+        trace.stop(trace_mod.STAGE_CLOSING, router.INTENT_SMALLTALK)
         yield emit_done(turn, reply=kb_persona.smalltalk_reply(turn.search_question),
                         verdict=VERDICT_ABSTAINED, tier=TIER_SMALLTALK)
         return
 
     # ── R: follow-up → standalone question (R-29), BEFORE retrieval/scope ──
-    rewritten = stages.rewrite_phase(turn, visible=visible, mock=mock)
+    # R-9: replay this thread's own resolution of this question instead of asking
+    # the model again — the growing history is what made a repeat drift (E-16).
+    with trace.stage(trace_mod.STAGE_REWRITE):
+        pinned = followup.pinned(turn)
+        rewritten = pinned or stages.rewrite_phase(turn, visible=visible, mock=mock)
+        trace.note_query(turn, rewritten, pinned=pinned is not None)
     if rewritten.needs_clarify:
+        trace.stop(trace_mod.STAGE_REWRITE, f"rewrite_{rewritten.outcome}")
         yield rewrite_unclear_frame(turn)
         return
     if turn.standalone_question:
@@ -244,152 +237,87 @@ def _turn_body(
                "data": {"standalone_question": turn.standalone_question}}
 
     # ── S: applicability ──
-    requested = stages.scope_phase(
-        turn, visible=visible, chosen_scope_id=chosen_scope_id,
-        kept_scope_id=kept_scope_id)
+    with trace.stage(trace_mod.STAGE_SCOPE):
+        requested = stages.scope_phase(
+            turn, visible=visible, chosen_scope_id=chosen_scope_id,
+            kept_scope_id=kept_scope_id)
+        trace.note_scope(requested)
     if requested.ambiguous:
+        trace.stop(trace_mod.STAGE_SCOPE, "needs_scope")
         yield needs_scope_frame(turn, scope_mod.ScopeResolution(
             scope_mod.STATUS_NEEDS_SCOPE, options=requested.ambiguous))
         return
 
-    # ── T0: intent ──
-    # Reuse the raw embedding when the rewrite left the question as it was.
-    query_vector = (raw_vector if not turn.standalone_question
-                    else router.embed_question(turn.search_question))
-    decision = router.route_intent(turn.conn, turn.tenant_id, query_vector,
-                                   question=turn.search_question)
-    turn.intent = decision.intent
+    # ── T0: intent ── (reuse the raw embedding when the rewrite left the question as it was)
+    with trace.stage(trace_mod.STAGE_INTENT):
+        query_vector = (raw_vector if not turn.standalone_question
+                        else router.embed_question(turn.search_question))
+        decision = router.route_intent(turn.conn, turn.tenant_id, query_vector,
+                                       question=turn.search_question)
+        turn.intent = decision.intent
+        trace.note_intent(decision)
     logger.info("kb turn %s: intent=%s score=%.3f path=%s",
                 turn.turn_id, decision.intent, decision.score, decision.path)
 
     if decision.intent == router.INTENT_SMALLTALK:
+        trace.stop(trace_mod.STAGE_INTENT, decision.intent)
         yield emit_done(turn, reply=kb_persona.smalltalk_reply(turn.search_question),
                         verdict=VERDICT_ABSTAINED, tier=TIER_SMALLTALK)
         return
     if decision.intent.startswith("action:"):
         # Phase 2 (R-21 / ADR-0053) — no write tool exists yet; never imply one ran.
+        trace.stop(trace_mod.STAGE_INTENT, "action_not_supported")
         yield emit_done(turn, reply=copy.ACTION_NOT_SUPPORTED_REPLY,
                         verdict=VERDICT_ABSTAINED, tier=TIER_ACTION)
         return
     if decision.intent == router.INTENT_OUT_OF_SCOPE:
-        yield refuse(turn, tier=TIER_OUT_OF_SCOPE, verdict=VERDICT_ABSTAINED,
-                     body=copy.OUT_OF_SCOPE_REPLY, reason=REASON_OUT_OF_SCOPE)
+        yield evidence.stop_refuse(
+            turn, trace_mod.STAGE_INTENT, tier=TIER_OUT_OF_SCOPE, verdict=VERDICT_ABSTAINED,
+            body=copy.OUT_OF_SCOPE_REPLY, reason=REASON_OUT_OF_SCOPE)
         return
 
     # ── T1: published FAQ (a picked section means the user wants THAT section's
     # text, so the FAQ shortcut is skipped — it answers from a different source) ──
     if section_id is None:
-        faq_frame = stages.t1_faq(
-            turn, query_vector, requested=requested, visible=visible)
+        with trace.stage(trace_mod.STAGE_FAQ):
+            faq_frame = stages.t1_faq(
+                turn, query_vector, requested=requested, visible=visible)
         if faq_frame is not None:
+            trace.stop(trace_mod.STAGE_FAQ, "faq_verbatim"
+                       if (trace.faq or {}).get("served") else "needs_scope")
             yield faq_frame
             return
 
     # ── Verified-answer cache (R-1): read AFTER the LLM-free tiers (guard, rewrite,
-    # scope, T0, T1 FAQ) and BEFORE retrieval/T2 — T1 FAQ is already LLM-free, so the
-    # cache only has to catch the T2 (composer) share. Eligible = not section-pinned
-    # and not mock: a picked section is a clarify answer from ONE section, and mock
-    # is a dev path — neither touches the cache. The per-asker ACL re-check (R-2) +
-    # source-version revalidation (R-3) run INSIDE ``cache_read``; a hit emits the
-    # SAME frames a T2 answer emits (one delta + done, tier T2_cache, answered) at 0
-    # GPU tokens — with THIS thread's frame (the entry stores the frame-less body,
-    # G1). The miss path carries ``cache_*`` into T2 for singleflight + write-back.
-    cache_eligible = section_id is None and not mock
-    cache_scope = cache_mod.cache_scope_id(requested) if cache_eligible else None
-    if cache_eligible:
-        cached = cache_mod.cache_read(turn, scope_id=cache_scope)
-        if cached is not None:
-            yield from cache_mod.emit_hit(
-                turn, cached, scope_id=cache_scope,
-                prior_replies=stages.prior_assistant_replies(turn))  # G1: own frame
-            return
+    # scope, T0, T1 FAQ) and BEFORE retrieval/T2 — it only has to catch the T2
+    # (composer) share. ONE function decides eligibility (``cache_mod.cache_eligible``:
+    # not section-pinned, not mock, not a follow-up on an established topic — R-2).
+    # The per-asker ACL re-check (R-2) + source-version revalidation (R-3) run INSIDE
+    # ``cache_read``; a hit emits the SAME frames a T2 answer emits (one delta + done,
+    # tier T2_cache, answered) at 0 GPU tokens — with THIS thread's frame (G1). The
+    # miss path carries ``cache_*`` into T2 for singleflight + write-back.
+    with trace.stage(trace_mod.STAGE_CACHE):
+        cache_eligible = cache_mod.cache_eligible(turn, section_id=section_id, mock=mock)
+        cache_scope = cache_mod.cache_scope_id(requested) if cache_eligible else None
+        cached = cache_mod.cache_read(turn, scope_id=cache_scope) if cache_eligible else None
+        trace.cache = {"eligible": cache_eligible, "hit": cached is not None}
+    if cached is not None:
+        trace.stop(trace_mod.STAGE_CACHE, "cache_hit")
+        yield from cache_mod.emit_hit(
+            turn, cached, scope_id=cache_scope,
+            prior_replies=stages.prior_assistant_replies(turn))  # G1: own frame
+        return
 
     yield {"event": "tool_call", "data": {
         "name": "knowledge.search", "summary_vi": "Tìm trong kho văn bản"}}
-    hits = stages.retrieve(
-        turn, requested, top_n=SECTION_TOP_N if section_id else RETRIEVAL_TOP_N)
-    # Evidence before scope (ADR-0050 gate ordering): only passages with lexical
-    # support (FTS leg, min-should-match) count as candidates. The vector leg always
-    # returns its top-k, so without this an unanswerable question would see weak
-    # neighbours from several scopes and get a "choose a scope" prompt instead of a
-    # refusal. No lexically supported passage at all ⇒ refuse, no LLM call.
-    supported = [h for h in hits if h.get("fts_rank") is not None]
-    if hits and not supported:
-        yield refuse(turn, tier=TIER_GATE, verdict=VERDICT_ABSTAINED,
-                     body=copy.REFUSAL_NO_EVIDENCE, reason=REASON_NO_LEXICAL_SUPPORT,
-                     top_score=float(hits[0]["score"]))
-        return
-    hits = stages.annotate_sections(turn, supported)
-
-    if section_id is not None:
-        # The user answered an R-31 ask-back: keep ONLY that section's evidence.
-        hits = clarify.restrict(hits, section_id)
-        if not hits:
-            yield refuse(turn, tier=TIER_GATE, verdict=VERDICT_ABSTAINED,
-                         body=copy.REFUSAL_NO_EVIDENCE,
-                         reason=REASON_SECTION_NO_EVIDENCE)
-            return
-
-    resolution = scope_mod.resolve_from_candidates(
-        hits, requested=requested, visible=visible)
-    if resolution.status == scope_mod.STATUS_NEEDS_SCOPE:
-        yield needs_scope_frame(turn, resolution)
-        return
-    if resolution.status == scope_mod.STATUS_NO_EVIDENCE:
-        yield refuse(turn, tier=TIER_GATE, verdict=VERDICT_ABSTAINED,
-                     body=copy.REFUSAL_NO_EVIDENCE, reason=REASON_NO_HITS)
-        return
-
-    top_score = float(hits[0]["score"])
-    # R-15: the decision tier estimates P(these passages can answer) and the turn
-    # refuses below τ. With the tier DISABLED (the default — spec T-13, OQ-12/13)
-    # ``decide`` hands back the deterministic RRF-rank verdict computed right
-    # here, so the branch below is bit-for-bit the pre-decision-tier behaviour.
-    gate = evidence_gate.decide(
-        turn.search_question, hits,
-        heuristic_weak=top_score < min_rrf_score(), red=turn.red)
-    if gate.p is not None:
-        logger.info("kb turn %s: evidence gate p=%.3f tau=%.3f path=%s",
-                    turn.turn_id, gate.p, gate.threshold, gate.path)
-    if gate.weak:
-        contact = store.owner_contact_for(
-            turn.conn, turn.tenant_id, [h.get("document_id") for h in hits])
-        yield refuse(turn, tier=TIER_GATE, verdict=VERDICT_ABSTAINED,
-                     body=copy.REFUSAL_NO_EVIDENCE, reason=REASON_WEAK_EVIDENCE,
-                     resolution=resolution, contact=contact, top_score=top_score)
-        return
-
-    # ── R-25: the evidence is flagged as self-contradictory — refuse, never pick
-    # a side. The conflict rows were filed deterministically at ingest/publish
-    # time (``supersede`` / ``faq_publish``); this is the half that ENFORCES them,
-    # and it runs after the evidence gate so an unanswerable question does not pay
-    # for the query. ──
-    conflicts = conflict_gate.blocking_conflicts(
-        turn.conn, turn.tenant_id,
-        document_ids=[h.get("document_id") for h in hits])
-    if conflicts:
-        contact = store.owner_contact_for(
-            turn.conn, turn.tenant_id, [h.get("document_id") for h in hits])
-        logger.warning("kb turn %s: blocked by open conflict(s) %s",
-                       turn.turn_id, [c["conflict_id"] for c in conflicts])
-        yield refuse(turn, tier=TIER_GATE, verdict=VERDICT_ABSTAINED,
-                     body=copy.REFUSAL_CONFLICT, reason=REASON_OPEN_CONFLICT,
-                     resolution=resolution, contact=contact, top_score=top_score)
-        return
-
-    # ── T1: several CASES inside one scope (R-31) — ask before composing, so no
-    # LLM call is spent on a question we are not sure we understand ──
-    if section_id is None:
-        options = clarify.detect(hits, question=turn.search_question)
-        if options:
-            contact = store.owner_contact_for(
-                turn.conn, turn.tenant_id, [h.get("document_id") for h in hits])
-            yield needs_clarify_frame(turn, resolution, options, contact=contact)
-            return
-
-    yield from stages.compose(
-        turn, hits, resolution=resolution, mock=mock,
-        cache_scope_id=cache_scope, cache_eligible=cache_eligible)
+    top_n = SECTION_TOP_N if section_id else RETRIEVAL_TOP_N
+    with trace.stage(trace_mod.STAGE_RETRIEVAL):
+        hits = stages.retrieve(turn, requested, top_n=top_n)
+        trace.note_retrieval(hits, top_n=top_n)
+    yield from evidence.evidence_stages(
+        turn, hits, requested=requested, visible=visible, section_id=section_id,
+        mock=mock, cache_scope=cache_scope, cache_eligible=cache_eligible,
+        min_rrf=min_rrf_score)  # looked up HERE: ``kb_answer.min_rrf_score`` is a seam
 
 
 # ── public door ──────────────────────────────────────────────────────────────
@@ -411,6 +339,7 @@ def run_kb_turn(
     turn_id: str | None = None,
     locale: str = "vi",
     mock: bool | None = None,
+    surface: str = "portal",
 ) -> Iterator[dict[str, Any]]:
     """One KB question → generator of contract events (see module docstring).
 
@@ -424,9 +353,12 @@ def run_kb_turn(
     ``clear_scope`` is how the user drops it again.
 
     The user message is persisted BEFORE any model call, so the transcript
-    survives a mid-stream failure (same posture as the wizard chat route). Known
-    terminal failures are yielded as ``event: error``; anything else propagates
-    to the route, which turns it into the contract error frame.
+    survives a mid-stream failure (same posture as the wizard chat route). A failed
+    HARNESS LEG ends the turn as a complete ``done`` frame carrying the surface's
+    "đang bận" copy (R-1, ``kb_turn_outcome.shielding``); a stale scope choice is
+    still yielded as ``event: error``, and anything else propagates to the route,
+    which turns it into the contract error frame. R-40: the kill switch is the FIRST
+    step (``stages.kill_switch_gate``); ``surface`` only labels its paused metric.
     """
     from services.api.config import llm_mock_enabled
     from services.runtime.knowledge import metrics as kb_metrics
@@ -444,6 +376,7 @@ def run_kb_turn(
         department_codes=tuple(department_codes or ()),
         security_events=list(events),
     )
+    trace_mod.trace_of(turn).note_query(turn)  # re-noted after the rewrite stage
     if not turn.clean_question:
         raise ValueError("kb_answer requires a non-empty question")
 
@@ -454,29 +387,30 @@ def run_kb_turn(
         # does not inherit it either (ADR-0054 §2 "đổi được bất kỳ lúc nào").
         store.set_conversation_scope(conn, tenant_id, conversation_id, None)
         kept_scope_id = None
-    store.insert_message(conn, tenant_id, conversation_id, role="user",
-                         content=turn.question)
+    user_message_id = store.insert_message(
+        conn, tenant_id, conversation_id, role="user", content=turn.question)
     store.touch_conversation(conn, tenant_id, conversation_id, title=turn.question)
     conn.commit()  # transcript durable before any model call; no long-lived txn
 
     try:
-        yield from _turn_body(
-            turn, chosen_scope_id=chosen_scope_id,
-            kept_scope_id=int(kept_scope_id) if kept_scope_id else None,
-            section_id=section_id, mock=llm_mock_enabled(mock))
+        # R-6: the wrapper records the outcome on THIS user row, even on abort.
+        # R-1: ``shielding`` sits INSIDE it, so a failed harness leg (retrieval,
+        # embedding, DB, the LLM out of retries) ends the turn with the surface's
+        # "đang bận" frame, verdict ``infra_error`` and NO ``kb_unanswered`` row — a
+        # complete ``done`` frame instead of the former ``LLM_UNAVAILABLE`` torn stream.
+        # T-1: ``tracing`` copies the terminal tier/verdict onto ``turn.trace``.
+        yield from outcome.recording(turn, trace_mod.tracing(turn, outcome.shielding(
+            turn, stages.kill_switch_gate(
+                turn, _turn_body(turn, chosen_scope_id=chosen_scope_id,
+                                 kept_scope_id=int(kept_scope_id) if kept_scope_id else None,
+                                 section_id=section_id, mock=llm_mock_enabled(mock)),
+                surface=surface))), message_id=user_message_id)
     except scope_mod.UnknownScopeError as exc:
         kb_metrics.record_answer_error("KB_SCOPE_UNKNOWN")
         logger.warning("kb turn %s: %s", tid, exc)
         yield {"event": "error", "data": {
             "error": "KB_SCOPE_UNKNOWN",
             "message_vi": "Phạm vi bạn chọn không còn hợp lệ — vui lòng chọn lại.",
-        }}
-    except LLMUnavailableError as exc:
-        kb_metrics.record_answer_error("LLM_UNAVAILABLE")
-        logger.warning("kb turn %s: LLM unavailable: %s", tid, exc)
-        yield {"event": "error", "data": {
-            "error": "LLM_UNAVAILABLE",
-            "message_vi": "Trợ lý hiện không phản hồi được — vui lòng thử lại sau.",
         }}
     finally:
         # R-08 observability: injection-defence / sanitiser detections on the
@@ -488,9 +422,9 @@ def run_kb_turn(
 
 
 __all__ = [
-    "MAX_EVIDENCE_RANK", "RETRIEVAL_TOP_N", "SECTION_TOP_N",
-    "REASON_ASK_BACK_LIMIT", "REASON_COMPOSER_NO_ANSWER", "REASON_NO_HITS",
-    "REASON_NO_LEXICAL_SUPPORT", "REASON_OPEN_CONFLICT", "REASON_OUT_OF_SCOPE",
+    "MAX_EVIDENCE_RANK", "RETRIEVAL_TOP_N", "SECTION_TOP_N", "REASON_ASK_BACK_LIMIT",
+    "REASON_COMPOSER_NO_ANSWER", "REASON_NO_HITS", "REASON_NO_LEXICAL_SUPPORT",
+    "REASON_OFF_TOPIC_FOLLOWUP", "REASON_OPEN_CONFLICT", "REASON_OUT_OF_SCOPE",
     "REASON_SECTION_NO_EVIDENCE", "REASON_WEAK_EVIDENCE",
     "TIER_ACTION", "TIER_ASK_LIMIT", "TIER_CACHE", "TIER_CLARIFY", "TIER_COMPOSER",
     "TIER_FAQ", "TIER_GATE", "TIER_OUT_OF_SCOPE", "TIER_SCOPE", "TIER_SMALLTALK",

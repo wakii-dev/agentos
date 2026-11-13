@@ -1,0 +1,38 @@
+# agentos-bff overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks R-1/R-2).
+# Passed AFTER values.yaml AND values-local.yaml (spec dev-env-eks Autonomous Decisions).
+#
+# Image: pushed by `scripts/deploy-fast.sh --target eks` to
+#   <registry>/frt/agentos/agentos-bff:dev-<gitsha>  (prefix DEV_EKS_ECR_PREFIX)
+# which sets image.repository/tag on the command line (the registry host carries the AWS
+# account id, so it is never written into the repo). The placeholders below make a helm
+# run WITHOUT deploy-fast fail loud (ErrImagePull) instead of starting a stale image.
+image:
+  repository: REPLACE-ME-REGISTRY/frt/agentos/agentos-bff
+  tag: REPLACE-ME-TAG
+  pullPolicy: IfNotPresent   # tags are immutable per commit (dev-<gitsha>)
+
+# Every node is tainted; AgentOS owns the Karpenter NodePool eks-agentos.
+nodeSelector:
+  karpenter.sh/nodepool: eks-agentos
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: agentos
+    effect: NoSchedule
+
+# Host/realm-derived values (ingress host, OIDC issuer = the CI realm, client id, redirect/
+# logout URIs) are generated per run (scripts/lib/dev-eks.sh::dev_eks_host_values); the client
+# secret goes to tmp/dev-eks/secrets/agentos-bff.secret.yaml (spec dev-env-eks R-9).
+
+# The realm is OFF-cluster (CI Keycloak behind Cloudflare: rotating public IPs), so the BFF
+# needs HTTPS egress to public addresses; private ranges stay closed. (Not enforced on this
+# cluster today — aws-node --enable-network-policy=false, TD ledger — declared all the same.)
+networkPolicy:
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - protocol: TCP
+          port: 443

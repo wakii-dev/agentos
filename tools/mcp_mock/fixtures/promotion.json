@@ -1,0 +1,227 @@
+{
+  "server_key": "promotion",
+  "display_name": "Promotion / Web Promotion (mock)",
+  "_comment": "SYNTHETIC. Contract of the promotion MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/promotion/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "get_promotion",
+      "description": "Cấu hình chương trình khuyến mãi: kênh, điều kiện đầu vào/đầu ra, hiệu lực.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "promotion_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "sku": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "promotion_code"
+            ]
+          },
+          {
+            "required": [
+              "sku"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "channels",
+          "input_conditions",
+          "output_conditions",
+          "valid_from",
+          "valid_to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "channels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "input_conditions": {
+            "type": "string"
+          },
+          "output_conditions": {
+            "type": "string"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "channels": [
+            "shop",
+            "web",
+            "app"
+          ],
+          "input_conditions": "Mua SKU-MOCK-1001 từ 1 sản phẩm",
+          "output_conditions": "Giảm 100.000đ bằng voucher",
+          "valid_from": "2026-10-01",
+          "valid_to": "2026-10-31"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "get_voucher_status",
+      "description": "Trạng thái voucher theo mã voucher hoặc SĐT (lọc theo chương trình, khoảng ngày).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "voucher_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 6,
+            "maxLength": 20
+          },
+          "promotion_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "voucher_code"
+            ]
+          },
+          {
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "vouchers"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "vouchers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "promotion_code",
+                "state",
+                "issued_at"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "promotion_code": {
+                  "type": "string"
+                },
+                "state": {
+                  "enum": [
+                    "issued",
+                    "used",
+                    "expired",
+                    "cancelled"
+                  ]
+                },
+                "issued_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "used_order": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "vouchers": [
+            {
+              "code": "VC-MOCK-0001",
+              "promotion_code": "KM-MOCK-01",
+              "state": "issued",
+              "issued_at": "2026-10-05T10:00:00+07:00",
+              "used_order": null
+            }
+          ]
+        },
+        "__used__": {
+          "vouchers": [
+            {
+              "code": "VC-MOCK-0001",
+              "promotion_code": "KM-MOCK-01",
+              "state": "used",
+              "issued_at": "2026-10-05T10:00:00+07:00",
+              "used_order": "ORD-MOCK-0001"
+            }
+          ]
+        },
+        "__none__": {
+          "vouchers": []
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

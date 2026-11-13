@@ -11,7 +11,7 @@ so peak memory is ~the frame, not 2-3× it.
 Two writers share that path — :func:`stream_frame_to_csv` (utf-8-sig BOM so Excel
 auto-detects UTF-8) and :func:`stream_frame_to_xlsx` (a REAL openpyxl workbook) —
 each with the matching ``content_type``. Picking the writer by the output's
-filename extension is the caller's job (``specs/run_agent_spec_exec.py``).
+filename extension is the caller's job (``specs/run_skill_spec_exec.py``).
 
 Heavy imports (pandas, boto3) are function-local — safe to import anywhere.
 """
@@ -22,7 +22,7 @@ import os
 import tempfile
 from dataclasses import dataclass
 
-logger = logging.getLogger("agentops.perf.artifact_streamer")
+logger = logging.getLogger("agentos.perf.artifact_streamer")
 
 
 @dataclass(frozen=True)
@@ -85,9 +85,15 @@ def stream_frame_to_csv(
     file handle row-block by row-block — it does NOT build the whole CSV string in
     memory the way ``to_csv()`` (no path) does.
     """
+    from services.runtime.report_delivery.cell_safety import neutralize_formula_cells
+
+    # OWASP CSV injection: string data cells that start with a formula trigger are
+    # written as literal text (the same neutralizer as the delivery renderers).
     return _stream_frame_to_object(
         frame, key=key, suffix=".csv", content_type=content_type,
-        write=lambda f, tmp: f.to_csv(tmp, index=False, encoding="utf-8-sig"),
+        write=lambda f, tmp: neutralize_formula_cells(f).to_csv(
+            tmp, index=False, encoding="utf-8-sig"
+        ),
     )
 
 
@@ -122,6 +128,7 @@ def stream_frame_to_xlsx_result(
     """
     from services.api.config import settings
     from services.runtime.perf.formula_export import apply_formula_plan, plan_formula_export
+    from services.runtime.report_delivery.cell_safety import neutralize_formula_cells
 
     plan = plan_formula_export(
         frame, column_lineage,
@@ -129,9 +136,11 @@ def stream_frame_to_xlsx_result(
     )
 
     def _write(f, tmp) -> None:
-        # Start from the exact pandas/openpyxl legacy workbook, then mutate only cells
-        # explicitly authorized by the immutable plan.
-        f.to_excel(tmp, index=False, engine="openpyxl")
+        # Start from the pandas/openpyxl workbook of the NEUTRALIZED data cells (OWASP
+        # CSV injection — openpyxl stores a ``=``-leading str as a live formula), then
+        # mutate only cells explicitly authorized by the immutable plan. The plan reads
+        # the ORIGINAL frame, so lineage formulas and numeric coercion are untouched.
+        neutralize_formula_cells(f).to_excel(tmp, index=False, engine="openpyxl")
         if not plan.enabled:
             return
         from openpyxl import load_workbook

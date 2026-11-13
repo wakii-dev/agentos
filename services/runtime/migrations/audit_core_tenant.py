@@ -1,6 +1,6 @@
 """Tenant denormalization onto the audit core (Phase-2a).
 
-The high-read audit/log tables ``agent_invocations``, ``contributions`` and
+The high-read audit/log tables ``worker_invocations``, ``contributions`` and
 ``handoff_events`` carry no direct tenant column — they are only reachable to a
 tenant via a fragile join to ``runs`` (and, for ``policy_decisions``, a two-hop
 join). This migration denormalizes ``tenant_id`` onto each so the tables become
@@ -12,10 +12,10 @@ What it does (idempotent, never breaks boot on a dirty/legacy DB):
   1. ADD COLUMN IF NOT EXISTS ``tenant_id TEXT`` on the three tables.
   2. CREATE INDEX IF NOT EXISTS on each ``tenant_id``.
   3. BACKFILL the column from the owning run's tenant:
-       * ``agent_invocations``  → via ``run_id``
+       * ``worker_invocations``  → via ``run_id``
        * ``contributions``      → via ``run_id``
        * ``handoff_events``     → via ``run_id`` (direct, cross-domain rows carry
-         it) OR via ``invocation_id`` → ``agent_invocations.run_id`` → run.
+         it) OR via ``invocation_id`` → ``worker_invocations.run_id`` → run.
      Only NULL rows are touched (idempotent). Rows that cannot be resolved to a
      tenant are LEFT NULL (legacy audit records — never guessed, never deleted).
 
@@ -31,7 +31,7 @@ POSTGRES_AUDIT_CORE_TENANT = [
     # ── 1. Columns (additive, idempotent) ───────────────────────────────────
     """
     DO $$ BEGIN
-        ALTER TABLE agent_invocations ADD COLUMN IF NOT EXISTS tenant_id TEXT;
+        ALTER TABLE worker_invocations ADD COLUMN IF NOT EXISTS tenant_id TEXT;
     EXCEPTION WHEN duplicate_column OR undefined_table THEN NULL;
     END $$
     """,
@@ -48,13 +48,13 @@ POSTGRES_AUDIT_CORE_TENANT = [
     END $$
     """,
     # ── 2. Indexes (one per new tenant column) ───────────────────────────────
-    "CREATE INDEX IF NOT EXISTS idx_agent_invocations_tenant ON agent_invocations(tenant_id)",
+    "CREATE INDEX IF NOT EXISTS idx_worker_invocations_tenant ON worker_invocations(tenant_id)",
     "CREATE INDEX IF NOT EXISTS idx_contributions_tenant ON contributions(tenant_id)",
     "CREATE INDEX IF NOT EXISTS idx_handoff_events_tenant ON handoff_events(tenant_id)",
     # ── 3. Backfill from the owning run's tenant ─────────────────────────────
-    # agent_invocations via run_id. Only NULL rows; unresolvable rows stay NULL.
+    # worker_invocations via run_id. Only NULL rows; unresolvable rows stay NULL.
     """
-    UPDATE agent_invocations ai
+    UPDATE worker_invocations ai
        SET tenant_id = r.tenant_id
       FROM runs r
      WHERE r.run_id = ai.run_id
@@ -82,12 +82,12 @@ POSTGRES_AUDIT_CORE_TENANT = [
        AND h.run_id IS NOT NULL
        AND COALESCE(r.tenant_id, '') <> ''
     """,
-    # handoff_events via invocation_id → agent_invocations.run_id → run (covers
+    # handoff_events via invocation_id → worker_invocations.run_id → run (covers
     # the agent-runtime handoffs that have no own run_id but link an invocation).
     """
     UPDATE handoff_events h
        SET tenant_id = r.tenant_id
-      FROM agent_invocations ai
+      FROM worker_invocations ai
       JOIN runs r ON r.run_id = ai.run_id
      WHERE ai.invocation_id = h.invocation_id
        AND h.tenant_id IS NULL

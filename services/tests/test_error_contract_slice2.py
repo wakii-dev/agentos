@@ -139,7 +139,7 @@ def _app() -> FastAPI:
     async def spec_not_found() -> None:
         raise spec_validation_problem(
             {"status": "not_found"},
-            session_id="session-1", agent_id="agent-01",
+            session_id="session-1", skill_id="skill-01",
         )
 
     @app.get("/spec/invalid")
@@ -149,7 +149,7 @@ def _app() -> FastAPI:
                 {"path": "/name", "message": "Tên tác nhân là bắt buộc.", "code": "REQUIRED"},
                 {"path": "/operations/0/kind", "message": "Loại thao tác không hợp lệ.", "code": "INVALID_VALUE"},
             ]},
-            session_id="session-1", agent_id="agent-01",
+            session_id="session-1", skill_id="skill-01",
         )
 
     @app.get("/spec/fetch-source-invalid")
@@ -160,11 +160,11 @@ def _app() -> FastAPI:
             detail_en="Source 'unknown' is not valid.",
             resolution="Chọn nguồn dữ liệu hợp lệ từ danh sách.",
             resolution_en="Select a valid data source from the list.",
-            scope="agent_spec", phase="spec",
-            phase_label="Đặc tả tác nhân", phase_label_en="Agent specification",
+            scope="skill_spec", phase="spec",
+            phase_label="Đặc tả tác nhân", phase_label_en="Skill specification",
             step_name="Bước 3", step_name_en="Step 3",
             step_task="Cấu hình nguồn dữ liệu.", step_task_en="Configure the data source.",
-            resource_id="session-1", agent_id="agent-01", operation_id="op-01", field="source",
+            resource_id="session-1", skill_id="skill-01", operation_id="op-01", field="source",
         )
 
     # ── Trial ────────────────────────────────────────────────────────────────
@@ -203,7 +203,7 @@ def _app() -> FastAPI:
             phase_label="Điều phối", phase_label_en="Orchestrate",
             step_name="Bước 3", step_name_en="Step 3",
             step_task="Sắp xếp các tác nhân và luồng xử lý.",
-            step_task_en="Arrange agents and workflow steps.",
+            step_task_en="Arrange skills and workflow steps.",
             resource_id="session-1", field="graph", errors=issues,
         )
 
@@ -344,7 +344,7 @@ def test_propose_no_analysis_is_canonical_workflow_contract() -> None:
 def test_spec_not_found_uses_shared_adapter() -> None:
     r = _client.get("/spec/not-found")
     body = _assert_canonical(r, code="SPEC_NOT_FOUND", status=404)
-    assert body["location"]["agent_id"] == "agent-01"
+    assert body["location"]["skill_id"] == "skill-01"
     assert body["location"]["phase"] == "spec"
     _assert_no_internals(body)
 
@@ -352,7 +352,7 @@ def test_spec_not_found_uses_shared_adapter() -> None:
 def test_spec_invalid_includes_pointer_round_trip() -> None:
     r = _client.get("/spec/invalid")
     body = _assert_canonical(r, code="VALIDATION_ERROR", status=422)
-    assert body["location"]["agent_id"] == "agent-01"
+    assert body["location"]["skill_id"] == "skill-01"
     errors = body["errors"]
     assert len(errors) == 2
     pointers = {e["pointer"] for e in errors}
@@ -427,14 +427,14 @@ def test_slice2_registry_codes_all_registered() -> None:
 def test_spec_validation_problem_shared_adapter_smoke() -> None:
     """spec_validation_problem factory produces AppException without error."""
     exc = spec_validation_problem(
-        {"status": "not_found"}, session_id="s1", agent_id="a1",
+        {"status": "not_found"}, session_id="s1", skill_id="a1",
     )
     assert exc.definition.code == "SPEC_NOT_FOUND"
-    assert exc.location.agent_id == "a1"
+    assert exc.location.skill_id == "a1"
 
     exc2 = spec_validation_problem(
         {"status": "invalid", "errors": [{"path": "/name", "message": "Required."}]},
-        session_id="s1", agent_id="a1",
+        session_id="s1", skill_id="a1",
     )
     assert exc2.definition.code == "VALIDATION_ERROR"
     assert exc2.errors and exc2.errors[0].pointer == "/name"

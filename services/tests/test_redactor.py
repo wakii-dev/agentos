@@ -444,3 +444,100 @@ class TestPlaceReligionAllowlist:
         text = "Trần Hoàng Sa là nhân viên mới."
         result, _ = redactor.redact(text, policy)
         assert "Trần Hoàng Sa" not in result
+
+
+# ---------------------------------------------------------------------------
+# Unaccented Vietnamese follows the Vietnamese NER rule (intent golden 2026-10-20)
+# ---------------------------------------------------------------------------
+class _StubPersonAnalyzer:
+    """English NER double: tags every lowercase word pair it is given as PERSON —
+    what ``en_core_web_sm`` did to "xong chua" / "quy trinh" on the cluster."""
+
+    def __init__(self, spans):
+        self._spans = spans
+
+    def analyze(self, *, text, language, entities):
+        class _R:
+            def __init__(self, start, end):
+                self.start, self.end, self.entity_type = start, end, "PERSON"
+        return [_R(text.index(s), text.index(s) + len(s)) for s in self._spans if s in text]
+
+
+def test_unaccented_vietnamese_is_not_masked_by_the_english_ner(monkeypatch):
+    """RED when ``_looks_vietnamese`` counts diacritics only: an unaccented turn then
+    takes the English path and "xong chua" becomes «NAME_1», so the intent router
+    sees "doi soat thue «NAME_1»" and runs the workflow instead of showing status."""
+    from services.runtime.ai import redactor_ner as mod  # kb-v2-port T-11: NER split
+
+    monkeypatch.setattr(mod, "_disabled", False)
+    monkeypatch.setattr(mod, "_analyzer",
+                        _StubPersonAnalyzer(["xong chua", "Nguyen Van An"]))
+    out = mod.run_ner("doi soat thue xong chua", TokenMap())
+    assert out == "doi soat thue xong chua"
+    # A real (Title Case, Vietnamese surname) name is still masked.
+    named = mod.run_ner("nho Nguyen Van An chay doi soat giup", TokenMap())
+    assert "Nguyen Van An" not in named and "«NAME_" in named
+    # English text keeps the English path.
+    assert not mod._looks_vietnamese("please call the vendor tomorrow")
+
+
+def test_short_vietnamese_greeting_is_not_masked_by_the_english_ner(monkeypatch):
+    """TD-0439 — RED when the language gate is an absolute ``>= 2 Vietnamese-only
+    diacritics``: "Xin chào" has one shared accent, took the English path and the NER
+    masked "Xin" as «NAME_1». Real Vietnamese names are still masked."""
+    from services.runtime.ai import redactor_ner as mod  # kb-v2-port T-11: NER split
+
+    monkeypatch.setattr(mod, "_disabled", False)
+    monkeypatch.setattr(mod, "_analyzer",
+                        _StubPersonAnalyzer(["Xin", "Nguyen Van An"]))
+    assert mod.run_ner("Xin chào", TokenMap()) == "Xin chào"
+    assert mod.run_ner("Xin chào em", TokenMap()) == "Xin chào em"
+    named = mod.run_ner("Xin chào, mình là Nguyen Van An", TokenMap())
+    assert "Nguyen Van An" not in named and "«NAME_" in named
+    # An English sentence with one accented loanword stays English.
+    assert not mod._looks_vietnamese("Please book the café for the vendor meeting tomorrow")
+
+
+def test_rare_vietnamese_surnames_keep_a_person_hit():
+    """TD-0284 — the surname set was the 43 most common names, so a rare surname's
+    PERSON hit on Vietnamese text was dropped as a policy term (name leaked)."""
+    from services.runtime.ai.redactor import _starts_with_vn_surname
+
+    for name in ("Phùng Văn Lộc", "Nghiêm Thị Hoa", "Khúc Thừa Dụ", "Thạch Minh Tuấn"):
+        assert _starts_with_vn_surname(name), name
+    # Policy phrases that fold onto a surname-like word stay excluded.
+    for phrase in ("Bảo Hiểm", "Hóa Đơn", "Tổng Hợp", "Phí Dịch Vụ"):
+        assert not _starts_with_vn_surname(phrase), phrase
+    # A one-word span is never treated as a full name.
+    assert not _starts_with_vn_surname("Phùng")
+
+
+def test_a_name_never_swallows_the_next_lines_label():
+    """E2E-4b (kind, HR-10): on a form the VN-name pattern crossed the paragraph break, so
+    "Con Mẫu Một\\n\\nNgày sinh" became «NAME_1» sinh and the extracted name restored to
+    "Con Mẫu Một\\n\\nNgày". The pattern applies per line: the name restores to exactly its
+    line, and a lone capitalised word on the next line ("Ngày", a system name) stays."""
+    from services.runtime.ai.redactor import TokenMap
+
+    text = "Họ và tên người được khai sinh: Con Mẫu Một\n\nNgày sinh: 01/05/2020"
+    tm = TokenMap()
+    masked = Redactor()._mask_identities(text, tm)
+    assert "Con Mẫu Một" not in masked and "\n\n" in masked
+    tokens = {tok: original for tok, original in tm.items()}
+    assert "Con Mẫu Một" in tokens.values()
+    assert not any("\n" in original for original in tokens.values())
+    assert Redactor().unredact(masked, tm) == text
+    assert "Ngày sinh" in masked  # a lone capitalised word is not a name (E2E-4b W1-01)
+
+
+def test_strict_leak_check_passes_when_a_lone_word_follows_a_name_on_the_next_line():
+    """E2E-4b (kind, W1-01): with the first per-line split a lone next-line word ("Bravo",
+    a system name) became its own NAME, and the strict leak check then found the same word
+    elsewhere in the ticket ⇒ every W1-01 run refused. Per line, the name pattern decides."""
+    policy = RedactionPolicy(domain="platform", feature="t", mask_identity=True,
+                             use_presidio_ner=False)
+    text = "Người báo: Trần Thị Mai\nBravo không đồng bộ đơn, lỗi trên màn hình Bravo"
+    redactor = Redactor()
+    redacted, tm = redactor.redact(text, policy)
+    redactor.assert_no_leak(redacted, text, policy)
+    assert "Trần Thị Mai" not in redacted and redacted.count("Bravo") == 2

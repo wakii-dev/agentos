@@ -1,9 +1,9 @@
-"""Agent-spec validator (agent-fidelity spec, R-02).
+"""Worker-spec validator (skill-fidelity spec, R-02).
 
 Two layers, both fail-closed:
 
-1. **Structural** — JSON-Schema (Draft 2020-12) validation of an ``agent_spec``
-   dict against ``agent_spec.schema.json`` (which ``$ref``s
+1. **Structural** — JSON-Schema (Draft 2020-12) validation of an ``skill_spec``
+   dict against ``skill_spec.schema.json`` (which ``$ref``s
    ``operation_kinds.schema.json`` for the operation vocabulary).
 2. **Semantic** — checks JSON Schema can't express:
    - every ``operation.input_ref`` resolves to a declared input, an operation id,
@@ -13,7 +13,7 @@ Two layers, both fail-closed:
      expression engine (``check_expr`` — parse + static-safety, no names yet);
    - **BR coverage** — every business rule the spec claims to implement
      (``provenance.source_br``) is covered by at least one acceptance criterion's
-     ``source_br`` (so "the agent references BR-03" can never ship without an
+     ``source_br`` (so "the skill references BR-03" can never ship without an
      assertable acceptance criterion for BR-03).
 
 The result is a list of structured :class:`SpecError` (code + JSON path +
@@ -35,18 +35,18 @@ from referencing import Registry, Resource
 from .expr_engine import ExprError, check_bool_expr, check_expr
 
 _SCHEMA_DIR = Path(__file__).parent / "schemas"
-_AGENT_SCHEMA_FILE = _SCHEMA_DIR / "agent_spec.schema.json"
+_SKILL_SCHEMA_FILE = _SCHEMA_DIR / "skill_spec.schema.json"
 _OPERATION_SCHEMA_FILE = _SCHEMA_DIR / "operation_kinds.schema.json"
 
 _EXPR_PREFIX = "expr:"
 
-# Archetypes accepted in addition to the live agent-type registry. ``orchestrate``
-# is a legacy/governance archetype emitted by the spec generator but not present
-# in services/runtime/agent_types; it is governed elsewhere and must not be
-# rejected here. R-C1 validates `archetype` against {registry type_ids} ∪ this set
+# SkillTypes accepted in addition to the live skill-type registry. ``orchestrate``
+# is a legacy/governance skill_type emitted by the spec generator but not present
+# in services/runtime/skill_types; it is governed elsewhere and must not be
+# rejected here. R-C1 validates `skill_type` against {registry type_ids} ∪ this set
 # DYNAMICALLY (not a static schema enum) so a newly-approved type passes without a
 # schema bump.
-_LEGACY_ARCHETYPES: frozenset[str] = frozenset({"orchestrate"})
+_LEGACY_SKILL_TYPES: frozenset[str] = frozenset({"orchestrate"})
 
 
 @dataclass(frozen=True)
@@ -73,22 +73,22 @@ class ValidationResult:
 
 @lru_cache(maxsize=1)
 def _load_schemas() -> tuple[dict[str, Any], Registry]:
-    agent_schema = json.loads(_AGENT_SCHEMA_FILE.read_text(encoding="utf-8"))
+    skill_schema = json.loads(_SKILL_SCHEMA_FILE.read_text(encoding="utf-8"))
     op_schema = json.loads(_OPERATION_SCHEMA_FILE.read_text(encoding="utf-8"))
     # Register both by $id so the relative `$ref:"operation_kinds.schema.json#..."`
-    # in the agent schema resolves against the agent schema's base URI.
+    # in the skill schema resolves against the skill schema's base URI.
     registry: Registry = Registry().with_resources(
         [
-            (agent_schema["$id"], Resource.from_contents(agent_schema)),
+            (skill_schema["$id"], Resource.from_contents(skill_schema)),
             (op_schema["$id"], Resource.from_contents(op_schema)),
         ]
     )
-    return agent_schema, registry
+    return skill_schema, registry
 
 
 def _structural_errors(spec: dict[str, Any]) -> list[SpecError]:
-    agent_schema, registry = _load_schemas()
-    validator = Draft202012Validator(agent_schema, registry=registry)
+    skill_schema, registry = _load_schemas()
+    validator = Draft202012Validator(skill_schema, registry=registry)
     out: list[SpecError] = []
     for err in sorted(validator.iter_errors(spec), key=lambda e: list(e.absolute_path)):
         path = "/".join(str(p) for p in err.absolute_path)
@@ -154,7 +154,7 @@ def _expr_errors(spec: dict[str, Any]) -> list[SpecError]:
 def validate_expression_fields(spec: dict[str, Any]) -> list[SpecError]:
     """Public activate-time gate for every expression-bearing field."""
     return _expr_errors(spec) if isinstance(spec, dict) else [
-        SpecError("expr", "", "agent_spec must be an object")
+        SpecError("expr", "", "skill_spec must be an object")
     ]
 
 
@@ -206,7 +206,7 @@ def _ref_errors(spec: dict[str, Any]) -> list[SpecError]:
                         )
                     )
             # A reconcile whose two sides point at the SAME ref compares a source to
-            # itself — every row trivially "matches" and the agent silently reports a
+            # itself — every row trivially "matches" and the skill silently reports a
             # clean reconciliation (the core multi-source bug). A reconcile MUST compare
             # two distinct streams; reject the degenerate self-compare at capture time.
             left, right = params.get("left_ref"), params.get("right_ref")
@@ -225,23 +225,23 @@ def _ref_errors(spec: dict[str, Any]) -> list[SpecError]:
     return out
 
 
-def _archetype_errors(spec: dict[str, Any]) -> list[SpecError]:
-    """R-C1: validate ``archetype`` against the LIVE agent-type registry
-    (∪ legacy archetypes), not a frozen schema enum — so an agent type approved
-    through the proposal queue is immediately a valid archetype."""
-    from ..agent_types import list_archetypes
+def _skill_type_errors(spec: dict[str, Any]) -> list[SpecError]:
+    """R-C1: validate ``skill_type`` against the LIVE skill-type registry
+    (∪ legacy skill_types), not a frozen schema enum — so a skill type approved
+    through the proposal queue is immediately a valid skill_type."""
+    from ..skill_types import list_skill_types
 
-    archetype = spec.get("archetype")
-    if not archetype:
+    skill_type = spec.get("skill_type")
+    if not skill_type:
         return []  # structurally required; missing is caught by the schema layer
-    valid = {t["type_id"] for t in list_archetypes()} | _LEGACY_ARCHETYPES
-    if archetype not in valid:
+    valid = {t["type_id"] for t in list_skill_types()} | _LEGACY_SKILL_TYPES
+    if skill_type not in valid:
         return [
             SpecError(
-                code="bad_archetype",
-                path="archetype",
+                code="bad_skill_type",
+                path="skill_type",
                 message=(
-                    f"archetype {archetype!r} is not a registered agent type; "
+                    f"skill_type {skill_type!r} is not a registered skill type; "
                     f"known: {sorted(valid)}"
                 ),
             )
@@ -251,15 +251,15 @@ def _archetype_errors(spec: dict[str, Any]) -> list[SpecError]:
 
 def _persona_errors(spec: dict[str, Any]) -> list[SpecError]:
     """I-persona (spec intake-opchain-ux R-6): a persona display_name maps to exactly
-    ONE identity + archetype — names are unique in the canonical registry.
+    ONE identity + skill_type — names are unique in the canonical registry.
 
     Fail-closed: surfaces any conflict in the canonical persona maps
     (:func:`canonical_persona_conflicts`) as a spec error, so a spec can never be
     validated against a registry where one name denotes two unrelated roles. (A SAME
     persona reused across teams is fine; this only fires on a name owned by two
-    DIFFERENT roles.) Cheap, registry-wide, always-on — like I-archetype/I-tool/I-op.
+    DIFFERENT roles.) Cheap, registry-wide, always-on — like I-skill_type/I-tool/I-op.
     """
-    from ..ai.persona_registry import canonical_persona_conflicts
+    from ..ai.skill_labels import canonical_persona_conflicts
 
     conflicts = canonical_persona_conflicts()
     if not conflicts:
@@ -271,7 +271,7 @@ def _persona_errors(spec: dict[str, Any]) -> list[SpecError]:
             message=(
                 f"persona display_name {name!r} is claimed by multiple unrelated "
                 f"roles {roles!r} in the canonical registry — a persona must map to "
-                "exactly one identity + archetype (R-6)"
+                "exactly one identity + skill_type (R-6)"
             ),
         )
         for name, roles in sorted(conflicts.items())
@@ -280,17 +280,17 @@ def _persona_errors(spec: dict[str, Any]) -> list[SpecError]:
 
 def _tool_errors(spec: dict[str, Any]) -> list[SpecError]:
     """R-A2/R-A3: the resolved tool allow-list (explicit ``allowed_tools`` or the
-    archetype's inherited ``default_tools``) must reference only registered tools,
-    and each tool's delegation level must not exceed the archetype's."""
+    skill_type's inherited ``default_tools``) must reference only registered tools,
+    and each tool's delegation level must not exceed the skill_type's."""
     from ..tools.binding import (check_tool_delegation, known_tool_names,
                                  resolve_allowed_tools)
 
     out: list[SpecError] = []
     explicit = spec.get("allowed_tools") is not None
-    path = "allowed_tools" if explicit else "archetype"
+    path = "allowed_tools" if explicit else "skill_type"
     allowed = resolve_allowed_tools(spec)
     known = known_tool_names()
-    archetype = spec.get("archetype") or ""
+    skill_type = spec.get("skill_type") or ""
     for name in allowed:
         if name not in known:
             out.append(
@@ -301,36 +301,36 @@ def _tool_errors(spec: dict[str, Any]) -> list[SpecError]:
                 )
             )
             continue
-        msg = check_tool_delegation(archetype, name)
+        msg = check_tool_delegation(skill_type, name)
         if msg:
             out.append(SpecError(code="tool_delegation", path=path, message=msg))
     return out
 
 
 def _op_family_errors(spec: dict[str, Any]) -> list[SpecError]:
-    """I-op (spec persona-inherits-archetype R-6/T-5): no ORPHAN ops.
+    """I-op (spec persona-inherits-skill_type R-6/T-5): no ORPHAN ops.
 
-    Every op in ``operations[]`` must belong to SOME registered archetype's op-family
-    (``archetype_for_op(kind) is not None``). Agents are multi-role by design (a
-    ``fetch`` agent commonly also cleans/merges — the capture-execute-verify model), so
-    I-op does NOT require an op to match THIS agent's archetype; it requires every op to
-    be a recognized op with a faithful archetype somewhere. An op in NO family is an
+    Every op in ``operations[]`` must belong to SOME registered skill_type's op-family
+    (``skill_type_for_op(kind) is not None``). Workers are multi-role by design (a
+    ``fetch`` skill commonly also cleans/merges — the capture-execute-verify model), so
+    I-op does NOT require an op to match THIS skill's skill_type; it requires every op to
+    be a recognized op with a faithful skill_type somewhere. An op in NO family is an
     orphan — exactly the ``agentic_enrich`` debt (task #19): ``agentic_enrich`` belongs
-    to no archetype's op-family, so an agent carrying it is rejected here.
+    to no skill_type's op-family, so a skill carrying it is rejected here.
     """
-    from ..agent_types import archetype_for_op
+    from ..skill_types import skill_type_for_op
 
     out: list[SpecError] = []
     for i, op in enumerate(spec.get("operations", []) or []):
         kind = op.get("kind")
-        if kind and archetype_for_op(kind) is None:
+        if kind and skill_type_for_op(kind) is None:
             out.append(
                 SpecError(
                     code="op_family",
                     path=f"operations/{i}/kind",
                     message=(
-                        f"op {kind!r} belongs to no registered archetype's op-family "
-                        f"(orphan op — no faithful archetype; see spec R-6 / task #19)"
+                        f"op {kind!r} belongs to no registered skill_type's op-family "
+                        f"(orphan op — no faithful skill_type; see spec R-6 / task #19)"
                     ),
                 )
             )
@@ -356,40 +356,83 @@ def _br_coverage_errors(spec: dict[str, Any]) -> list[SpecError]:
 
 
 def _terminal_output_errors(spec: dict[str, Any]) -> list[SpecError]:
-    """Extraction ends its agent; downstream report delivery is a separate agent."""
+    """Extraction ends its skill; downstream report delivery is a separate skill."""
     operations = spec.get("operations", []) or []
     return [
         SpecError(
             code="terminal_op",
             path=f"operations/{i}/kind",
-            message="extract must be the final operation; connect its structured output to a report agent",
+            message="extract must be the final operation; connect its structured output to a report skill",
         )
         for i, op in enumerate(operations[:-1])
         if op.get("kind") == "extract"
     ]
 
 
-def validate_agent_spec(spec: dict[str, Any]) -> ValidationResult:
-    """Validate an agent spec. Returns a :class:`ValidationResult` (never raises
+def _recording_fetch_errors(spec: dict[str, Any]) -> list[SpecError]:
+    """A recording fetch names WHERE its browser runs with a known mode, and a skill
+    runs at most ONE machine job.
+
+    The op schema keeps ``access_method`` a free string (``live`` capabilities use it
+    too), so an invented recording mode ("device", "laptop") would pass the schema and
+    then silently fall back to a server-side replay — or, for a device op, compile to
+    nothing. Fail-loud here instead: the generated draft is rejected at the same gate
+    every spec edit goes through (``prepare_spec_edit``), and the model's tool loop sees
+    the error. Two device ops in one skill are refused for the reason
+    ``ai.device_step.compile_device_step`` gives (one skill = one machine job).
+    """
+    from .fetch_sources import DEVICE_ACCESS_METHOD, RECORDING_ACCESS_METHODS
+
+    out: list[SpecError] = []
+    device_ops = 0
+    for i, op in enumerate(spec.get("operations", []) or []):
+        if not isinstance(op, dict) or op.get("kind") != "fetch":
+            continue
+        params = op.get("params") or {}
+        if params.get("source") != "recording":
+            continue
+        method = params.get("access_method")
+        if method is not None and method not in RECORDING_ACCESS_METHODS:
+            out.append(SpecError(
+                code="recording_access_method",
+                path=f"operations/{i}/params/access_method",
+                message=(f"recording fetch access_method {method!r} is not one of "
+                         f"{list(RECORDING_ACCESS_METHODS)}"),
+            ))
+        if method == DEVICE_ACCESS_METHOD:
+            device_ops += 1
+            if device_ops > 1:
+                out.append(SpecError(
+                    code="device_fetch_count",
+                    path=f"operations/{i}",
+                    message=("a skill runs at most one device_recording fetch — "
+                             "split each machine download into its own skill"),
+                ))
+    return out
+
+
+def validate_skill_spec(spec: dict[str, Any]) -> ValidationResult:
+    """Validate a skill spec. Returns a :class:`ValidationResult` (never raises
     for an invalid spec). Structural errors short-circuit the semantic layer,
     because semantic checks assume a structurally-sound shape."""
     if not isinstance(spec, dict):
-        return ValidationResult(ok=False, errors=[SpecError("type", "", "agent_spec must be an object")])
+        return ValidationResult(ok=False, errors=[SpecError("type", "", "skill_spec must be an object")])
 
     structural = _structural_errors(spec)
     if structural:
         return ValidationResult(ok=False, errors=structural)
 
     semantic: list[SpecError] = []
-    semantic += _archetype_errors(spec)   # I-archetype (R-C1): archetype ∈ registry
+    semantic += _skill_type_errors(spec)   # I-skill_type (R-C1): skill_type ∈ registry
     semantic += _persona_errors(spec)     # I-persona (R-6): persona names unique in registry
     semantic += _ref_errors(spec)
     semantic += _expr_errors(spec)
     semantic += _tool_errors(spec)        # I-tool (R-A2/A3): tools ⊆ default_tools + delegation
-    semantic += _op_family_errors(spec)   # I-op (R-6/T-5): ops ⊆ archetype op-family
+    semantic += _op_family_errors(spec)   # I-op (R-6/T-5): ops ⊆ skill_type op-family
     semantic += _terminal_output_errors(spec)
+    semantic += _recording_fetch_errors(spec)  # recording mode ∈ known modes; ≤1 device op
     semantic += _br_coverage_errors(spec)
     return ValidationResult(ok=not semantic, errors=semantic)
 
 
-__all__ = ["SpecError", "ValidationResult", "validate_agent_spec", "validate_expression_fields"]
+__all__ = ["SpecError", "ValidationResult", "validate_skill_spec", "validate_expression_fields"]

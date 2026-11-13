@@ -1,6 +1,6 @@
 """Real-mode Playwright browser worker smoke test.
 
-Skipped unless AGENTOPS_BROWSER_MODE=real and Playwright is importable.
+Skipped unless AGENTOS_BROWSER_MODE=real and Playwright is importable.
 Designed to be invoked once via ``kubectl exec`` against the in-cluster
 browser-worker pod (or a developer with Playwright installed locally).
 """
@@ -20,8 +20,8 @@ pytestmark = pytest.mark.real
 
 @pytest.mark.asyncio
 async def test_real_browser_fetch_returns_evidence(tmp_path, monkeypatch):
-    if os.environ.get("AGENTOPS_BROWSER_MODE", "mock").lower() != "real":
-        pytest.skip("AGENTOPS_BROWSER_MODE != real")
+    if os.environ.get("AGENTOS_BROWSER_MODE", "mock").lower() != "real":
+        pytest.skip("AGENTOS_BROWSER_MODE != real")
     pytest.importorskip("playwright.async_api")
 
     vault = SessionVault(tmp_path / "vault")

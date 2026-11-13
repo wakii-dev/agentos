@@ -1,4 +1,4 @@
-"""Tests for editing a generated agent_spec via chat directive (G5).
+"""Tests for editing a generated skill_spec via chat directive (G5).
 
 Covers:
 - spec-path edits: params, list-item predicate, acceptance expect, input constraint
@@ -25,9 +25,9 @@ from services.runtime.ai.directive_spec_edit import (
     compute_spec_preview,
 )
 from services.runtime.ai.directive_parser import parse_directive
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
 @pytest.fixture
@@ -289,14 +289,14 @@ class TestRedactionBeforeLLM:
     def test_context_token_not_cross_contaminated_by_directive(self, spec):
         """Regression: directive + context must share ONE token namespace.
 
-        The agent name "An Khoa" lives in the spec context and the directive
+        The skill name "An Khoa" lives in the spec context and the directive
         carries a different real name. If the two were redacted with separate
         maps both would mint «NAME_1» with disjoint meanings, so a context token
         echoed back by the model would be wrongly restored to the directive's
         identity. The single shared map must restore each token to its own value.
         """
-        directive = "Nguyễn Văn Bình đổi mission của agent"
-        # Model echoes BOTH the context name token (agent name) and a directive
+        directive = "Nguyễn Văn Bình đổi mission của skill"
+        # Model echoes BOTH the context name token (skill name) and a directive
         # token; each must be restored to the correct distinct identity.
         llm = _CapturingLLM({
             "operations": [

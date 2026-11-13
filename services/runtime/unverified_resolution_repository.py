@@ -394,7 +394,7 @@ class UnverifiedResolutionRepository(PgConnMixin):
         self, resolution_id: str, step_id: str, attempt: int,
         outputs: Mapping[str, Any],
     ) -> None:
-        from .specs.run_agent_spec_exec import jsonsafe_outputs
+        from .specs.run_skill_spec_exec import jsonsafe_outputs
         from .unverified_payload_vault import protect_payload
         if self._vault is None:
             from .session_vault import SessionVault

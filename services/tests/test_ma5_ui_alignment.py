@@ -1,11 +1,11 @@
-"""MA-5 alignment tests — verify stale names removed and UI panels wired.
+"""MA-5 alignment tests — verify stale worker display names stay removed.
 
-The multi-agent conversion plan was archived under ``docs/plans/_archive/ma/``
+The multi-worker conversion plan was archived under ``docs/plans/_archive/ma/``
 at commit ``b301921`` (W3.1 — roadmap reset). The plan is no longer the
 canonical source-of-truth, but we still assert the archived copy has the
 post-rename names so anyone restoring it from history does not reintroduce
 the banned ``An Tam`` / ``An Phuc`` identifiers (those are now enforced via
-``BANNED_DISPLAY_NAMES`` in ``services/runtime/agents/registry.py``).
+``BANNED_DISPLAY_NAMES`` in ``services/runtime/workers/registry.py``).
 """
 import os
 
@@ -14,13 +14,18 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__
 # docs/plans/_archive/ma/ → docs/_archive/plans-old/ma/
 _PLAN = os.path.join(
     _ROOT, "docs", "_archive", "plans-old", "ma",
-    "multi-agent-conversion-finance-tax-fptshop-plan.html",
+    # docs/** is in the map's exclude_paths: the archived plan keeps its v2 filename
+    # on disk, so this literal must NOT be renamed.
+    "multi-agent-conversion-finance-tax-fptshop-plan.html",  # naming-ignore: real filename
 )
-_PLAYBOOK = os.path.join(_ROOT, "docs", "agents", "onboarding-playbook.html")
-# RunDetail.tsx is the canonical V2 implementation (formerly RunDetail.v2.tsx,
-# merged in UI/UX Refactor v2). The 5 RunDetail/* panels + useAgentWork hook
-# are imported directly by RunDetail.tsx.
-_RUN_DETAIL = os.path.join(_ROOT, "services", "ui", "src", "pages-next", "RunDetail.tsx")
+# Same reason: the docs directory keeps its v2 name on disk.
+_PLAYBOOK = os.path.join(_ROOT, "docs", "agents", "onboarding-playbook.html")  # naming-ignore
+# NOTE (TD-0407, 2026-10-15): this module used to also assert that the legacy FE's
+# RunDetail screen imported the multi-worker panels + the work hook. That tree
+# (the v2 `ui` app) was deleted from this repo — v3 ships only the Portal
+# (`services/ui-v2`), which has no RunDetail screen and no equivalent contract to
+# re-point the assertion at. The check was REMOVED rather than weakened; the Portal
+# needs its own wiring test when the run-detail experience lands there (TD-0411).
 
 
 def test_no_stale_an_tam_in_plan():
@@ -36,32 +41,8 @@ def test_no_stale_an_phuc_in_plan():
 def test_no_stale_names_in_playbook():
     text = open(_PLAYBOOK, encoding="utf-8").read()
     # The note explaining the rename is allowed to mention old names in context
-    # but the actual agent references (outside the explanatory pill) must be gone
+    # but the actual worker references (outside the explanatory pill) must be gone
     # We check that the functional references are replaced:
     # Line 52 example and line 55 example should now say An Trung / An Long
     assert "An Tam policy/governance" not in text
     assert "An Phuc e-invoice resubmit" not in text
-
-
-def test_ui_run_detail_imports_all_panels():
-    """Verify RunDetail.tsx wires the multi-agent UX components.
-
-    Updated in UI Parity Pass-1 Phase A4 — the legacy "Tổng quan / Multi-agent"
-    tab split was retired (decision D11 in
-    ``docs/plans/run-detail-multi-agent-ux-plan.html`` §4). The new single
-    canonical view composes the RunDetail/* components below + the
-    ``useAgentWork`` hook for SSE-driven live updates.
-
-    Updated again in UI/UX Refactor v2 — `RunHeaderCard` deprecated by
-    `HeroGradient` header (foundation), so it's no longer required to be
-    imported by `RunDetail.v2.tsx`. The other 4 panels + hook remain.
-    """
-    text = open(_RUN_DETAIL, encoding="utf-8").read()
-    for component in (
-        "AgentWorkDAG",
-        "AgentDetailPanel",
-        "TrustSignalsBanner",
-        "RerunAgentModal",
-        "useAgentWork",
-    ):
-        assert "import" in text and component in text, f"Missing import for {component}"

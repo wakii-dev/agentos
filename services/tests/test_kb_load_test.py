@@ -78,24 +78,24 @@ def test_percentile_nearest_rank_and_edges():
 # Shaped exactly like the real /metrics exposition (verified by generating it
 # from ai.llm_concurrency: the counter keeps the `_total` suffix and emits a
 # sibling `_created` gauge that must NOT be summed into the total).
-_METRICS = """# HELP agentops_llm_inflight_calls Blocking LLM calls in flight
-# TYPE agentops_llm_inflight_calls gauge
-agentops_llm_inflight_calls 3.0
-# TYPE agentops_llm_concurrency_rejected_total counter
-agentops_llm_concurrency_rejected_total{feature="kb_answer"} 5.0
-agentops_llm_concurrency_rejected_total{feature="guard.input"} 2.0
-agentops_llm_concurrency_rejected_created{feature="kb_answer"} 1.79e+09
-# TYPE agentops_llm_concurrency_limit gauge
-agentops_llm_concurrency_limit 8.0
+_METRICS = """# HELP agentos_llm_inflight_calls Blocking LLM calls in flight
+# TYPE agentos_llm_inflight_calls gauge
+agentos_llm_inflight_calls 3.0
+# TYPE agentos_llm_concurrency_rejected_total counter
+agentos_llm_concurrency_rejected_total{feature="kb_answer"} 5.0
+agentos_llm_concurrency_rejected_total{feature="guard.input"} 2.0
+agentos_llm_concurrency_rejected_created{feature="kb_answer"} 1.79e+09
+# TYPE agentos_llm_concurrency_limit gauge
+agentos_llm_concurrency_limit 8.0
 http_requests_total{code="200"} 42
 """
 
 
 def test_parse_prometheus_sums_label_sets_and_skips_comments():
     totals = lt.parse_prometheus(_METRICS)
-    assert totals["agentops_llm_inflight_calls"] == 3.0
-    assert totals["agentops_llm_concurrency_rejected_total"] == 7.0  # 5 + 2
-    assert totals["agentops_llm_concurrency_limit"] == 8.0
+    assert totals["agentos_llm_inflight_calls"] == 3.0
+    assert totals["agentos_llm_concurrency_rejected_total"] == 7.0  # 5 + 2
+    assert totals["agentos_llm_concurrency_limit"] == 8.0
     assert totals["http_requests_total"] == 42.0
 
 

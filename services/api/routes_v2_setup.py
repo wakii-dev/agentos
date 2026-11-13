@@ -41,33 +41,41 @@ class V2SetupPatchBody(BaseModel):
 
 # ── Drafts: list / detail / meta / delete (resume the wizard) ────────────────
 
-@router.get("/teams")
+@router.get("/teach")
 async def v2_list_drafts(
     page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=200),
     p: Principal = Depends(require_permission("teams.list")),
 ) -> dict:
-    """Composes ``GET /v1/teams`` — the caller's wizard drafts (resume list)."""
+    """Composes ``GET /teach`` — the caller's wizard drafts (resume list)."""
     from .routes_teams_drafts import list_drafts
 
     return await list_drafts(page=page, page_size=page_size, p=p)
 
 
-@router.get("/teams/{session_id}")
+@router.get("/teach/{session_id}")
 async def v2_get_draft(session_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Composes ``GET /v1/teams/{sid}`` — full wizard state to rehydrate on resume."""
+    """Composes ``GET /teach/{sid}`` — full wizard state to rehydrate on resume."""
     from .routes_teams_drafts import get_draft
     from ._teams_helpers import _get_store, _get_tenant_id, _require_session
 
     response = await get_draft(session_id, p)
     # v2-only durable wizard state.  It is projected only by the v2 facade, so
     # the established v1 response contract and UI remain byte-for-byte unchanged.
-    sess = _require_session(session_id, _get_tenant_id(p), _get_store(), actor=p.username)
+    # Same read policy as the ``get_draft`` it composes (admin may VIEW any draft, #1716).
+    sess = _require_session(session_id, _get_tenant_id(p), _get_store(), actor=p.username,
+                            is_admin=p.is_admin)
     data = response.get("data") if isinstance(response, dict) else None
     if isinstance(data, dict):
         setup = sess.get("v2_setup") or {}
         data["v2_setup"] = setup
         from services.runtime.ai.workflow_presentation import from_setup
         data["presentation"] = from_setup(setup)
+        # Show-me door (spec portal-v2-setup-from-data R-8): the form mounts the expected-
+        # result upload only when the SAME resolver the engine gates on is ON (fail-safe OFF).
+        from .config_flags import intake_from_example_enabled
+        # The draft's own tenant (== caller's for a non-admin), as in !173 for workflows.
+        data["intake_from_example_enabled"] = intake_from_example_enabled(
+            tenant_id=sess.get("tenant_id") or _get_tenant_id(p))
         if isinstance(setup, dict):
             schedule_fields = {k: setup[k] for k in ("scheduleFreq", "scheduleTime") if k in setup}
             if schedule_fields:
@@ -75,11 +83,11 @@ async def v2_get_draft(session_id: str, p: Principal = Depends(current_principal
     return response
 
 
-@router.patch("/teams/{session_id}")
+@router.patch("/teach/{session_id}")
 async def v2_patch_draft(
     session_id: str, body: DraftMetaBody, p: Principal = Depends(current_principal)
 ) -> dict:
-    """Composes ``PATCH /v1/teams/{sid}`` — update name / current phase."""
+    """Composes ``PATCH /teach/{sid}`` — update name / current phase."""
     from .routes_teams_drafts import patch_draft_meta
 
     schedule_fields = {k: body.form_draft[k] for k in ("scheduleFreq", "scheduleTime")
@@ -94,11 +102,13 @@ async def v2_patch_draft(
         store = _get_store()
         sess = _require_session(session_id, _get_tenant_id(p), store, actor=p.username)
         setup = {**(sess.get("v2_setup") or {}), **schedule_fields}
-        store.update(session_id, v2_setup=setup)
+        # D-13: this second write bumps draft_version again — hand back the CURRENT one,
+        # or the client's next PATCH carries a stale version and is refused 409.
+        response["data"]["draft_version"] = store.update(session_id, v2_setup=setup)
     return response
 
 
-@router.patch("/teams/{session_id}/setup-state")
+@router.patch("/teach/{session_id}/setup-state")
 async def v2_patch_setup_state(
     session_id: str, body: V2SetupPatchBody,
     p: Principal = Depends(current_principal),
@@ -124,10 +134,10 @@ async def v2_patch_setup_state(
     return {"ok": True, "data": {"session_id": session_id, "v2_setup": state}}
 
 
-@router.delete("/teams/{session_id}")
+@router.delete("/teach/{session_id}")
 async def v2_delete_draft(session_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Composes ``DELETE /v1/teams/{sid}`` — discard a wizard draft."""
-    from .routes_teams_drafts import delete_draft
+    """Composes ``DELETE /teach/{sid}`` — discard a wizard draft."""
+    from .routes_teams_draft_delete import delete_draft
 
     return await delete_draft(session_id, p)
 
@@ -147,7 +157,7 @@ async def v2_upload(
 
     result = await upload(
         file=file, session_id=session_id, input_name=input_name,
-        content_kind=content_kind, p=p,
+        content_kind=content_kind, conversation_id=None, p=p,
     )
     if session_id:
         from ._teams_helpers import _get_store, _get_tenant_id
@@ -174,92 +184,92 @@ async def v2_upload_preview(
 
 # ── B1: dạy portal (browser recording lifecycle) ─────────────────────────────
 
-@router.post("/agents/{agent_id}/recordings/start")
+@router.post("/skills/{skill_id}/recordings/start")
 async def v2_recording_start(
-    agent_id: str,
+    skill_id: str,
     body: RecordingStartBody,
     p: Principal = Depends(require_permission("recording.manage")),
 ) -> dict:
-    """Composes ``POST /v1/agents/{aid}/recordings/start``. Reshapes the returned live-view
+    """Composes ``POST /skills/{aid}/recordings/start``. Reshapes the returned live-view
     ``ws_url`` to its ``/v2`` facade path (spec R-4: the v2 UI never sees ``/v1``; §(f))."""
     from .routes_recording import recording_start
 
-    resp = await recording_start(agent_id, body, p, allow_provisional=True)
+    resp = await recording_start(skill_id, body, p, allow_provisional=True)
     shaped = shapes.recording_start(resp)
     return {"ok": True, "data": {
         "recording_id": shaped.get("recording_id"),
-        "source_key": shaped.get("source_key") or agent_id,
+        "source_key": shaped.get("source_key") or skill_id,
         "ws_url": shaped.get("ws_url"),
     }}
 
 
-@router.post("/agents/{agent_id}/recordings/{recording_id}/stop")
+@router.post("/skills/{skill_id}/recordings/{recording_id}/stop")
 async def v2_recording_stop(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     request: Request,
     p: Principal = Depends(require_permission("recording.manage")),
 ) -> dict:
-    """Composes ``POST /v1/agents/{aid}/recordings/{rid}/stop`` (Request forwarded for
+    """Composes ``POST /skills/{aid}/recordings/{rid}/stop`` (Request forwarded for
     owner-pod control routing)."""
     from .routes_recording import recording_stop
 
     result = await recording_stop(
-        agent_id, recording_id, request, p, allow_provisional=True
+        skill_id, recording_id, request, p, allow_provisional=True
     )
     return {"ok": True, "data": result}
 
 
-@router.post("/agents/{agent_id}/recordings/{recording_id}/discard")
+@router.post("/skills/{skill_id}/recordings/{recording_id}/discard")
 async def v2_recording_discard(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     request: Request,
     p: Principal = Depends(require_permission("recording.manage")),
 ) -> dict:
-    """Composes ``POST /v1/agents/{aid}/recordings/{rid}/discard`` (Request forwarded)."""
+    """Composes ``POST /skills/{aid}/recordings/{rid}/discard`` (Request forwarded)."""
     from .routes_recording import recording_discard
 
     result = await recording_discard(
-        agent_id, recording_id, request, p, allow_provisional=True
+        skill_id, recording_id, request, p, allow_provisional=True
     )
     return {"ok": True, "data": result}
 
 
 # ── B1: dạy portal — "hỏi ngày động sau khi ghi" (detect + save templatized) ──
-# {key} = provisional source_key (agent_id NULL trước khi propose). allow_provisional=True
-# widens the engine owner clause to (agent_id OR source_key); tenant scope + auth unchanged.
+# {key} = provisional source_key (skill_id NULL trước khi propose). allow_provisional=True
+# widens the engine owner clause to (skill_id OR source_key); tenant scope + auth unchanged.
 
-@router.post("/agents/{agent_id}/recordings/{recording_id}/detect")
+@router.post("/skills/{skill_id}/recordings/{recording_id}/detect")
 async def v2_recording_detect(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     p: Principal = Depends(require_permission("recording.manage")),
 ) -> dict:
-    """Composes ``POST /v1/agents/{aid}/recordings/{rid}/detect`` — smart-detection over a
+    """Composes ``POST /skills/{aid}/recordings/{rid}/detect`` — smart-detection over a
     provisional recording's steps: tags date fields and returns ``suggestions`` binding each
     to a ``{{runtime.X}}`` param (persists the tagged steps)."""
     from .routes_recording_versions import recording_detect
 
-    result = await recording_detect(agent_id, recording_id, p, allow_provisional=True)
+    result = await recording_detect(skill_id, recording_id, p, allow_provisional=True)
     return {"ok": True, "data": {
         "steps": result.get("steps", []),
         "suggestions": result.get("suggestions", []),
     }}
 
 
-@router.put("/agents/{agent_id}/recordings/{recording_id}")
+@router.put("/skills/{skill_id}/recordings/{recording_id}")
 async def v2_recording_update(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     body: RecordingUpdateBody,
     p: Principal = Depends(require_permission("recording.manage")),
 ) -> dict:
-    """Composes ``PUT /v1/agents/{aid}/recordings/{rid}`` — save the templatized steps
+    """Composes ``PUT /skills/{aid}/recordings/{rid}`` — save the templatized steps
     (``recorded_steps`` / ``session_phase_end``) of a provisional recording."""
     from .routes_recording_versions import recording_update
 
-    result = await recording_update(agent_id, recording_id, body, p, allow_provisional=True)
+    result = await recording_update(skill_id, recording_id, body, p, allow_provisional=True)
     return {"ok": True, "data": result}
 
 
@@ -300,3 +310,17 @@ async def v2_preview_schedule_dates(
     from .routes_workflows_schedule import preview_schedule_dates
 
     return await preview_schedule_dates(wf_id, body, p)
+
+
+@router.post("/schedule/preview-dates")
+async def v2_preview_schedule_dates_draft(
+    body: SchedulePreviewBody,
+    p: Principal = Depends(current_principal),
+) -> dict:
+    """Workflow-less preview for the teach activation panel (no workflow exists yet):
+    the next ``count`` firings of the chosen schedule and what each resolves the
+    relative-date inputs to. Same body, same response, same ONE computation as the
+    per-workflow preview (``_schedule_preview.preview_schedule``)."""
+    from ._schedule_preview import preview_schedule
+
+    return preview_schedule(body)

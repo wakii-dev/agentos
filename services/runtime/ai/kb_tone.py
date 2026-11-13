@@ -41,12 +41,13 @@ from prometheus_client import Counter
 from . import kb_persona as persona
 from .kb_scope import fold
 
-logger = logging.getLogger("agentops.runtime.ai.kb_tone")
+logger = logging.getLogger("agentos.runtime.ai.kb_tone")
 
-#: Tone violations seen on COMPOSED (T2) answers, by issue kind. Bounded labels:
-#: the kind is one of a fixed vocabulary, never the offending text.
+#: Tone violations seen on COMPOSED (T2) answers and, since kb-golden-90 R-2, on FAQ
+#: answers at publish time (``faq_clean.observe_tone``) — observe-only, by issue kind.
+#: Bounded labels: the kind is one of a fixed vocabulary, never the offending text.
 TONE_VIOLATIONS = Counter(
-    "agentops_kb_tone_violations_total",
+    "agentos_kb_tone_violations_total",
     "Persona tone-lint violations found on a composed KB answer, by issue kind",
     ["kind"],
 )
@@ -57,7 +58,7 @@ TONE_VIOLATIONS = Counter(
 #: non-zero value here is a CODE defect (copy shipped unlinted), not model drift.
 #: Expected to stay flat at zero — it is a canary, not a workload metric.
 TONE_FRAME_VIOLATIONS = Counter(
-    "agentops_kb_tone_frame_violations_total",
+    "agentos_kb_tone_frame_violations_total",
     "Persona tone-lint violations found in curated FRAME copy (should stay 0)",
     ["kind"],
 )
@@ -90,6 +91,37 @@ BANNED_PRONOUNS = ("tôi", "bạn", "quý khách", "quý vị")
 PRONOUN_EXCEPTIONS = (
     "bạn bè", "bạn đời", "bạn đọc", "bạn hàng", "bạn thân", "người bạn",
     "bạn đồng hành",
+)
+
+#: "bạn" here is a NOUN or a THIRD person, not the reader: a demonstrative
+#: ("bạn ấy đã nộp"), an attributive ("bạn nữ đang mang thai"), an apposition with
+#: a role noun ("một bạn nhân viên", "các bạn sinh viên") or a counting
+#: classifier. Rewriting the address word in those shapes changes WHO the sentence
+#: is about — the one thing R-9 may never do — so :mod:`kb_address` leaves them
+#: in place and counts them (``ban_not_address``) instead of guessing.
+#:
+#: Bounded on purpose: the register HR writes in, not a dictionary. A shape that
+#: is not listed is simply handled by the rules around it; an entry whose OTHER
+#: reading is second person ("bạn học liên thông" = you study) is listed anyway,
+#: because a missed rewrite is a tone miss while a wrong one changes meaning.
+#: Separate from :data:`PRONOUN_EXCEPTIONS` (a closed lexical compound, which the
+#: lint masks) because this list is a CONTEXT read: the lint keeps flagging
+#: ``wrong_pronoun:bạn`` on these, which is how a sentence that needs a human
+#: reword stays visible instead of being papered over.
+PRONOUN_NOT_ADDRESS = (
+    "bạn ấy", "bạn đó", "bạn này", "bạn kia", "bạn nọ",
+    "bạn nam", "bạn nữ", "bạn trẻ", "bạn gái", "bạn trai",
+    "bạn học", "bạn cùng", "bạn đồng nghiệp",
+    "bạn nhân viên", "bạn sinh viên", "bạn thực tập",
+    "một bạn", "hai bạn", "ba bạn", "mấy bạn", "vài bạn",
+)
+
+#: A kinship qualifier right after "anh/chị" makes the slash an ALTERNATION in a
+#: family-relationship checklist ("Anh/Chị ruột: giấy khai sinh") rather than the
+#: way the reader is addressed — the same trap as the "Anh/Chị/Em ruột" chain, one
+#: word shorter, so :mod:`kb_address` leaves it exactly as written.
+KINSHIP_QUALIFIERS = (
+    "ruột", "họ", "cả", "kế", "nuôi", "dâu", "rể", "chồng", "vợ",
 )
 
 #: Rude register — never acceptable, however friendly the rest of the reply is.
@@ -139,7 +171,22 @@ _SENTENCE_SPLIT = re.compile(
     "[.!?…;\n]|[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]"
 )
 
+#: A span between double quotation marks — straight ``"…"`` or curly ``“…”``. Text
+#: in there is a QUOTATION the reply is pointing at (a UI label "Yêu cầu của tôi",
+#: a line of policy text), not the voice the assistant speaks in, so the pronoun
+#: rules must not read an address out of it (OQ-22, B 2026-10-20). DOUBLE marks
+#: only: an apostrophe is ordinary punctuation in this register, and treating it as
+#: an opening quote would blank half a sentence. An unpaired mark matches nothing,
+#: so a reply that merely opens a quote is still linted in full.
+_QUOTED = re.compile("\"[^\"]*\"|\u201c[^\u201d]*\u201d")
+
 _WORD = re.compile(r"[0-9A-Za-z\u00C0-\u1EF9]")
+
+#: Word characters for Vietnamese-aware WHOLE-WORD matching, as a regex class
+#: BODY (no brackets) so it composes into a lookaround. Shared with
+#: :mod:`kb_address`, which needs the same boundaries positionally — one class,
+#: so the lint and the rewriter can never disagree about where a word ends.
+WORD_CHARS = "0-9A-Za-z\u00C0-\u1EF9"
 
 # ── issue kinds ──────────────────────────────────────────────────────────────
 
@@ -198,15 +245,20 @@ def _words(fragment: str) -> list[str]:
     return [token for token in (fragment or "").split() if _WORD.search(token)]
 
 
-def _standalone(needle: str, haystack: str) -> bool:
-    """``needle`` present in ``haystack`` as a whole word.
+def _spans(needle: str, haystack: str) -> list[tuple[int, int]]:
+    """Every whole-word span of ``needle`` in ``haystack``.
 
     The boundary class covers Vietnamese letters too, so a short needle only
     matches as a whole word — "éo" does not match inside "kéo", and "bạn" is
     caught on its own but not inside a single longer token.
     """
-    pattern = rf"(?<![0-9A-Za-z\u00C0-\u1EF9]){re.escape(needle)}(?![0-9A-Za-z\u00C0-\u1EF9])"
-    return re.search(pattern, haystack) is not None
+    pattern = rf"(?<![{WORD_CHARS}]){re.escape(needle)}(?![{WORD_CHARS}])"
+    return [match.span() for match in re.finditer(pattern, haystack)]
+
+
+def _standalone(needle: str, haystack: str) -> bool:
+    """``needle`` present in ``haystack`` as a whole word."""
+    return bool(_spans(needle, haystack))
 
 
 def emoji_in(text: str) -> list[str]:
@@ -224,16 +276,77 @@ def sentences(text: str) -> list[str]:
     return out
 
 
+def _masked(plain: str) -> str:
+    """``plain`` with the closed lexical compounds and quoted spans blanked out.
+
+    :data:`PRONOUN_EXCEPTIONS` are not addresses at all ("bạn đời" = spouse), so
+    the lint must not see them. A :data:`_QUOTED` span is not the assistant's own
+    voice either (OQ-22) — it is blanked length-for-length so a span taken from the
+    result still lines up with this same string. Offsets inside the returned string
+    are only ever compared with other offsets taken from the SAME string.
+
+    One rule for every banned word, not an exception for one label: whatever is
+    quoted is quoted. The cost is stated, not hidden — a genuine self-reference
+    written inside quotation marks escapes the lint (B accepted that trade, the
+    publish-time FAQ lint is what catches wrong voice in source content).
+    """
+    for phrase in PRONOUN_EXCEPTIONS:
+        plain = plain.replace(phrase, " ")
+    return _QUOTED.sub(lambda match: " " * len(match.group()), plain)
+
+
 def _pronoun_issues(plain: str) -> list[str]:
     """Banned self-references in ``plain`` (lower-cased, diacritics kept)."""
-    masked = plain
-    for phrase in PRONOUN_EXCEPTIONS:
-        masked = masked.replace(phrase, " ")
+    masked = _masked(plain)
     return [
         f"{KIND_WRONG_PRONOUN}:{pronoun}"
         for pronoun in BANNED_PRONOUNS
         if _standalone(pronoun, masked)
     ]
+
+
+def pronoun_of(issue: str) -> str:
+    """The banned word a ``wrong_pronoun:…`` code names (``""`` for any other kind)."""
+    kind, _, detail = (issue or "").partition(":")
+    return detail if kind == KIND_WRONG_PRONOUN else ""
+
+
+def is_third_person(issue: str, text: str) -> bool:
+    """Is EVERY occurrence of ``issue``'s pronoun in ``text`` a third-person read?
+
+    A ``wrong_pronoun`` finding is only a *voice* defect when the word addresses
+    the reader. :data:`PRONOUN_NOT_ADDRESS` already enumerates the shapes where it
+    does not ("bạn ấy đã nộp", "các bạn sinh viên") — this reads that ONE
+    vocabulary rather than listing cases, so a shape added there is classified
+    here with no further edit, and a pronoun with no such shape (``tôi``,
+    ``quý khách``) can never be excused.
+
+    "Every", not "any", on purpose: a reply that says both "bạn ấy đã nộp" AND
+    "bạn cần nộp" is still addressing the reader wrongly, so it stays hard.
+    ``False`` when the pronoun is not actually in ``text`` — an unverifiable claim
+    is never an excuse (``.kiro/steering/rules.md`` §0 invariant 4).
+    """
+    pronoun = pronoun_of(issue)
+    if not pronoun:
+        return False
+    masked = _masked(_plain(text))
+    hits = _spans(pronoun, masked)
+    if not hits:
+        return False
+    covered = [span for shape in PRONOUN_NOT_ADDRESS
+               if pronoun in shape for span in _spans(shape, masked)]
+    return all(any(start >= low and end <= high for low, high in covered)
+               for start, end in hits)
+
+
+def third_person_issues(text: str) -> list[str]:
+    """The subset of :func:`lint` findings that are third-person reads, not voice.
+
+    What the golden dialog gate reports separately from the hard count (OQ-7):
+    gating on these would block a release over a sentence ABOUT somebody, which
+    :mod:`kb_address` deliberately refuses to rewrite (TD-0507).
+    """
+    return [issue for issue in lint(text) if is_third_person(issue, text)]
 
 
 def _language_issues(text: str, folded: str) -> list[str]:
@@ -338,14 +451,14 @@ def post_check(text: str, *, turn_id: str = "") -> list[str]:
     Called after the deterministic verifier has already accepted the answer, so
     the content is proven; withholding it over wording would cost the employee a
     correct answer. Hard issues are counted so a prompt regression shows up in
-    ``agentops_kb_tone_violations_total`` instead of in a support ticket.
+    ``agentos_kb_tone_violations_total`` instead of in a support ticket.
 
     The reply is judged in its two halves (:func:`split_frame`):
 
     * **frame** — persona-owned curated copy. A hard issue here is impossible by
       construction (the whole pool is linted by ``test_kb_persona``), so it is
       counted on its own canary series
-      (``agentops_kb_tone_frame_violations_total``) and logged at ERROR: it means
+      (``agentos_kb_tone_frame_violations_total``) and logged at ERROR: it means
       copy reached production without passing the lint.
     * **body** — the grounded answer. Observe-only, as before: the count is
       exposed, the answer still ships. Cleaning a stiff FAQ body is a
@@ -376,8 +489,12 @@ __all__ = [
     "BANNED_PHRASES", "BANNED_PRONOUNS", "HARD_KINDS", "KIND_BANNED_PHRASE",
     "KIND_EMOJI_NOT_ALLOWED", "KIND_ENGLISH_ONLY", "KIND_LONG_SENTENCE",
     "KIND_RUDE_SLANG", "KIND_TOO_MANY_EMOJI", "KIND_WRONG_PRONOUN",
+    "KINSHIP_QUALIFIERS",
     "MAX_EMOJI", "MAX_SENTENCE_WORDS", "PENALTIES", "PRONOUN_EXCEPTIONS",
-    "RUDE_SLANG", "TONE_FRAME_VIOLATIONS", "TONE_VIOLATIONS", "emoji_in",
-    "frame_issues", "is_hard", "issue_kind",
-    "lint", "post_check", "score", "sentences", "split_frame",
+    "PRONOUN_NOT_ADDRESS",
+    "RUDE_SLANG", "TONE_FRAME_VIOLATIONS", "TONE_VIOLATIONS", "WORD_CHARS",
+    "emoji_in",
+    "frame_issues", "is_hard", "is_third_person", "issue_kind",
+    "lint", "post_check", "pronoun_of", "score", "sentences", "split_frame",
+    "third_person_issues",
 ]

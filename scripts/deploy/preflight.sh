@@ -6,31 +6,33 @@ usage() {
 Usage: scripts/deploy/preflight.sh [--strict]
 
 Validates operator access, production configuration, middleware reachability,
-and obvious unsafe defaults before rendering or deploying HO AgentOps.
+and obvious unsafe defaults before rendering or deploying HO AgentOS.
 
 Required env:
   KUBE_CONTEXT                 Target Kubernetes context.
-  APP_NAMESPACE                Application namespace. Default: ho-agentops
-  INFRA_NAMESPACE              Middleware namespace. Default: ho-agentops-infra
-  PROD_HOST                    Public production host, for example agentops.example.com.
-  API_IMAGE, UI_IMAGE, WORKER_IMAGE, BROWSER_WORKER_IMAGE
-  AGENTOPS_DB_URL
-  AGENTOPS_TEMPORAL_HOST
-  AGENTOPS_KEYCLOAK_ISSUER
-  AGENTOPS_KEYCLOAK_JWKS_URL
-  AGENTOPS_S3_ENDPOINT
-  AGENTOPS_S3_BUCKET
+  APP_NAMESPACE                Application namespace. Default: ho-agentos
+  INFRA_NAMESPACE              Middleware namespace. Default: ho-agentos-infra
+  PROD_HOST                    Public production host, for example agentos.example.com.
+  API_IMAGE, UI_IMAGE, WORKER_IMAGE, BROWSER_WORKER_IMAGE,
+  BFF_IMAGE, EDGE_GATEWAY_IMAGE
+  AGENTOS_DB_URL
+  AGENTOS_TEMPORAL_HOST
+  AGENTOS_KEYCLOAK_ISSUER
+  AGENTOS_KEYCLOAK_JWKS_URL
+  AGENTOS_S3_ENDPOINT
+  AGENTOS_S3_EXTERNAL_URL      Browser-reachable object-store URL (presigned downloads).
+  AGENTOS_S3_BUCKET
 
 Optional env:
-  AGENTOPS_DEV_AUTH            Must be 0 when set. Default: 0
+  AGENTOS_DEV_AUTH            Must be 0 when set. Default: 0
   STRICT=1                     Same as --strict; also fails on missing optional tools.
   DRY_RUN=1                    Print gates without remote network probes that need secrets.
 USAGE
 }
 
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentops}"
-INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentops-infra}"
-AGENTOPS_DEV_AUTH="${AGENTOPS_DEV_AUTH:-0}"
+APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
+INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentos-infra}"
+AGENTOS_DEV_AUTH="${AGENTOS_DEV_AUTH:-0}"
 STRICT="${STRICT:-0}"
 DRY_RUN="${DRY_RUN:-0}"
 
@@ -63,29 +65,31 @@ pass "Kubernetes context and RBAC are usable"
 
 say "G1 - required production values"
 for var in PROD_HOST API_IMAGE UI_IMAGE WORKER_IMAGE BROWSER_WORKER_IMAGE \
-  AGENTOPS_DB_URL AGENTOPS_TEMPORAL_HOST AGENTOPS_KEYCLOAK_ISSUER \
-  AGENTOPS_KEYCLOAK_JWKS_URL AGENTOPS_S3_ENDPOINT AGENTOPS_S3_BUCKET; do
+  BFF_IMAGE EDGE_GATEWAY_IMAGE \
+  AGENTOS_DB_URL AGENTOS_TEMPORAL_HOST AGENTOS_KEYCLOAK_ISSUER \
+  AGENTOS_KEYCLOAK_JWKS_URL AGENTOS_S3_ENDPOINT AGENTOS_S3_EXTERNAL_URL \
+  AGENTOS_S3_BUCKET; do
   need_env "$var"
 done
-need_env AGENTOPS_ENVIRONMENT
-if [ "$AGENTOPS_ENVIRONMENT" != "production" ]; then
-  fail "AGENTOPS_ENVIRONMENT must be 'production', got '$AGENTOPS_ENVIRONMENT'"
+need_env AGENTOS_ENVIRONMENT
+if [ "$AGENTOS_ENVIRONMENT" != "production" ]; then
+  fail "AGENTOS_ENVIRONMENT must be 'production', got '$AGENTOS_ENVIRONMENT'"
 fi
-[ "$AGENTOPS_DEV_AUTH" = "0" ] || fail "AGENTOPS_DEV_AUTH must be 0 in production"
+[ "$AGENTOS_DEV_AUTH" = "0" ] || fail "AGENTOS_DEV_AUTH must be 0 in production"
 # The accepted schemes must match ``services/api/_teams_session_backend.is_postgres_url``
 # exactly. 2026-07-27 audit: this gate used to PASS ``postgresql+psycopg://``, which the
 # team-session store refuses at construction (no in-memory fallback any more) and which
 # psycopg itself cannot parse — so the gate blessed a DSN that makes every /teams/* request
 # fail. A deploy gate must never accept configuration the application rejects.
-case "$AGENTOPS_DB_URL" in
-  postgresql://*|postgres://*) pass "AGENTOPS_DB_URL is PostgreSQL" ;;
-  postgresql+*://*) fail "AGENTOPS_DB_URL must be a libpq DSN (postgresql:// or postgres://), not a SQLAlchemy driver URL — psycopg cannot parse it and the team-session store refuses it" ;;
-  *) fail "AGENTOPS_DB_URL must point to PostgreSQL, not SQLite or a local file" ;;
+case "$AGENTOS_DB_URL" in
+  postgresql://*|postgres://*) pass "AGENTOS_DB_URL is PostgreSQL" ;;
+  postgresql+*://*) fail "AGENTOS_DB_URL must be a libpq DSN (postgresql:// or postgres://), not a SQLAlchemy driver URL — psycopg cannot parse it and the team-session store refuses it" ;;
+  *) fail "AGENTOS_DB_URL must point to PostgreSQL, not SQLite or a local file" ;;
 esac
 for image_var in API_IMAGE UI_IMAGE WORKER_IMAGE BROWSER_WORKER_IMAGE; do
   image="${!image_var}"
   case "$image" in
-    *:dev|*:latest|agentops-*|*:main) fail "$image_var must be an immutable production tag or digest, got $image" ;;
+    *:dev|*:latest|agentos-*|*:main) fail "$image_var must be an immutable production tag or digest, got $image" ;;
     *@sha256:*|*:*[0-9A-Za-z._-]) pass "$image_var is set: $image" ;;
     *) fail "$image_var must include an immutable tag or digest" ;;
   esac
@@ -101,9 +105,9 @@ say "G3 - middleware probes"
 if [ "$DRY_RUN" = "1" ]; then
   pass "DRY_RUN=1: skipped network probes"
 else
-  kubectl run agentops-preflight-curl-$$ --rm -i --restart=Never -n "$APP_NAMESPACE" \
+  kubectl run agentos-preflight-curl-$$ --rm -i --restart=Never -n "$APP_NAMESPACE" \
     --image=curlimages/curl:8.8.0 --quiet -- \
-    curl -fsS "$AGENTOPS_KEYCLOAK_JWKS_URL" >/dev/null || fail "JWKS URL is not reachable from cluster"
+    curl -fsS "$AGENTOS_KEYCLOAK_JWKS_URL" >/dev/null || fail "JWKS URL is not reachable from cluster"
   pass "Keycloak JWKS reachable from cluster"
 fi
 

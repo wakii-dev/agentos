@@ -1,0 +1,255 @@
+{
+  "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
+  "checklist": "AIMS-RAI-001 v1.0",
+  "pack_id": "hr-h6-social-insurance",
+  "pack_version": "1.4.0",
+  "worker_id": "wk_hr_h6",
+  "effective_level": "L3",
+  "decision": "approved_with_conditions",
+  "signed_by": {
+    "sub": "hungnt49",
+    "capacity": [
+      "A (Approver)"
+    ]
+  },
+  "signed_at": "2026-11-05",
+  "authority": "A, chat 2026-11-05 (nguyên văn): \"Duyệt\" — ký pack_version 1.4.0 (HR-12e #1843). Bản 1.3.0 do A (hungnt49) ký 2026-11-03 (\"Duyệt\", HR-12c #1784 + HR-12d #1785, MR !305); bản 1.1.0 do A (hungnt49) ký 2026-11-03 (\"Tôi là A, ký ngay\"); bản 1.0.0 do khoipd ký 2026-10-25 theo uỷ quyền của B (\"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu\").",
+  "data_classes": {
+    "wf_hr_08": [
+      "employee_personal_data",
+      "health_data",
+      "social_insurance",
+      "ticket_attachment"
+    ],
+    "wf_hr_12a": [
+      "employee_personal_data",
+      "social_insurance"
+    ],
+    "wf_hr_12b": [
+      "employee_personal_data",
+      "health_data",
+      "social_insurance"
+    ],
+    "wf_hr_12c": [
+      "employee_personal_data",
+      "social_insurance"
+    ],
+    "wf_hr_12d": [
+      "employee_personal_data",
+      "health_data",
+      "social_insurance"
+    ],
+    "wf_hr_12e": [
+      "employee_personal_data",
+      "social_insurance"
+    ]
+  },
+  "items": {
+    "data_privacy_verified": true,
+    "security_threats_assessed": true,
+    "human_oversight_defined": true,
+    "bias_fairness_evaluated": true,
+    "transparency_documented": true,
+    "error_handling_tested": true,
+    "performance_baselined": true,
+    "data_quality_validated": true,
+    "rollback_plan_ready": true,
+    "stakeholder_approval_obtained": true
+  },
+  "evidence": {
+    "data_privacy_verified": {
+      "status": "conditional",
+      "evidence": [
+        "Chỉ đọc, tối thiểu trường OCR: ho_ten, loai_nghi, tu_ngay, den_ngay (NĐ 13, dữ liệu sức khoẻ).",
+        "Op extract: redact fail-closed, grounding trích dẫn, confidence deterministic (verified ⇒ 1.0).",
+        "Ảnh trang OCR dưới tenants/<t>/workflow-ocr/<run>/…, xoá sau 30 ngày mặc định (workflow.ocr.retention_days, job hằng ngày, test_s2b_ocr_retention 12 test).",
+        "DPIA HR pilot ký 2026-10-25.",
+        "HR-12a/12b (wf_hr_12a, wf_hr_12b, chỉ Long Châu): không có bước LLM; đọc Inside qua aegis lc-inside-hr (getResignedEmployees / getMaternityLeaveEmployees, L0, chỉ đọc, token của người chạy); file quy đổi + mẫu D02-LT của HR là mẫu cố định lưu theo quy trình, không vào repo; 12b khai health_data (ngày nghỉ thai sản)."
+      ],
+      "conditions": [
+        "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. (bắt buộc: tier vision đọc chứng từ sức khoẻ.) [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]"
+      ]
+    },
+    "security_threats_assessed": {
+      "status": "conditional",
+      "evidence": [
+        "Mọi tool MCP là READ (ssc, inside L0); chứng từ là DỮ LIỆU — không thực thi chỉ dẫn trong chứng từ.",
+        "Ref tenant-scoped (RefError khác tenant), header X-AgentOS-Tenant không giả được qua credential header.",
+        "HR-12a/12b: tool duy nhất là lc-inside-hr L0 READ; file Excel tải lên qua uploaded_table_intake (đúng sheet/cột, khoá không trùng, dừng trước khi tra) và writer mẫu (chặn zip-bomb/macro); xem/tải mẫu đã lưu qua link ký sẵn có kiểm workflow.read + khoá trong phạm vi tenant, audit workflow_template.downloaded."
+      ],
+      "conditions": [
+        "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed)."
+      ]
+    },
+    "human_oversight_defined": {
+      "status": "conditional",
+      "evidence": [
+        "OCR trường bắt buộc < 0.95 ⇒ route human, không đọc Inside (ngưỡng trong definition, usage không hạ được).",
+        "File nộp BHXH chỉ khi route auto ∧ liên tục ∧ match, rồi HR duyệt s08; HR tự nộp trên phần mềm BHXH (R-11).",
+        "s05/s08 (wf_hr_08) = approval hr.approver (wf_hr_12 không còn được cài từ 2026-11-04).",
+        "HR-12a/12b: s09_approval hr.approver trước khi giao file D02-LT; HR tự nộp, worker không ghi phần mềm BHXH; dòng lỗi / không tra được ghi lý do ở cột AJ, không bị bỏ."
+      ],
+      "conditions": [
+        "Role stand-in hr.approver cho HR QHLĐ."
+      ]
+    },
+    "bias_fairness_evaluated": {
+      "status": "conditional",
+      "evidence": [
+        "Không quyết định hưởng chế độ: so khớp ngày nghỉ deterministic, HR quyết.",
+        "Golden 7 + 3 case pass ở cả fptshop và long_chau."
+      ],
+      "conditions": [
+        "Golden trên dữ liệu thật đã ẩn danh (chưa có — mọi golden hiện là synthetic). Đo trên mẫu chứng từ thật đã ẩn danh sau DPIA; loại chế độ chưa được so (OQ-H6-1)."
+      ]
+    },
+    "transparency_documented": {
+      "status": "conditional",
+      "evidence": [
+        "Audit workflow.ocr {action: ocr, pages} + {action: expire}."
+      ],
+      "conditions": [
+        "Thông báo cho người dùng cuối rằng có AI tham gia (dòng ghi chú trong comment/chat do worker viết) chưa được kiểm trong golden — bổ sung trước khi bật cho người ngoài nhóm pilot."
+      ]
+    },
+    "error_handling_tested": {
+      "status": "pass",
+      "evidence": [
+        "Thiếu den_ngay ⇒ below [den_ngay], route human (golden); nghỉ đứt quãng ⇒ degraded, không file; _broken exit 1; red-on-revert guard s07/s08 ⇒ 5 test đỏ; 22 test.",
+        "HR-12a/12b: golden services/tests/fixtures/workflow_golden/wf_hr_12[ab]*.jsonl + test pack (12a/12b không được lệch nhau ngoài các điểm khai)."
+      ]
+    },
+    "performance_baselined": {
+      "status": "conditional",
+      "evidence": [
+        "Metric factory + ai_invocations (feature label vision còn kb.ocr — P3)."
+      ],
+      "conditions": [
+        "Đo baseline latency p95, token/lượt, chi phí từ lane E2E kind + soak CI; đặt ngưỡng cảnh báo trên agentos_factory_runs_total và ai_invocations. Chưa đo."
+      ]
+    },
+    "data_quality_validated": {
+      "status": "conditional",
+      "evidence": [
+        "Field bắt buộc template D02-LT được kiểm (row_rule_check của HR-12a/12b/12c/12d)."
+      ],
+      "conditions": [
+        "6 chuẩn dữ liệu (Đúng/Đủ/Sạch/Sống/Thống nhất/Dùng chung) mới kiểm trên mock/synthetic; kiểm lại trên nguồn thật khi có thông tin hệ thống thật (OQ-4 / mcp-enabler OQ-1).",
+        "Trường mã NV thật trên SSC + sheet/header mẫu BHXH thật (OQ-H6-3)."
+      ]
+    },
+    "rollback_plan_ready": {
+      "status": "conditional",
+      "evidence": [
+        "workflow_versions bất biến; không ghi hệ thống nào nên không có dữ liệu cần hoàn tác.",
+        "Gộp 2026-11-03 (id workflow đã đổi ngày 2026-11-04, xem revision 2.3): id workflow giữ nguyên, nên lịch sử chạy, phiên bản, mẫu đã lưu giữ nguyên; worker cũ wk_hr_bhxh_decrease và instance FPTShop (wf_hr_12.fptshop, wf_hr_bhxh_decrease.fptshop) chuyển archived, không xoá (soft-delete)."
+      ],
+      "conditions": [
+        "Runbook D: đường tắt workflow trên CI (đưa về tested/archived hoặc gỡ binding credential để readiness gate chặn run) phải được chạy thử 1 lần và ghi lại."
+      ]
+    },
+    "stakeholder_approval_obtained": {
+      "status": "pass",
+      "evidence": [
+        "khoipd ký (authority)."
+      ]
+    }
+  },
+  "conditions_before_real_data": [
+    "Trước dữ liệu thật: D xác nhận trên CI rằng mọi tier LLM workflow dùng (standard, vision) trỏ endpoint tự host của công ty (ADR-0057); TD-0306/TD-0307 còn mở — CI có thể rơi về default code (nhà cung cấp ngoài) nếu env.ci không đặt tier. Không đạt ⇒ không bật dữ liệu thật. [Sửa đổi 1.1, 2026-10-25, GOV2: phần RÒ RỈ đã chặn bằng code — workflow khai báo dữ liệu cá nhân chỉ publish/gọi LLM trên tier tự host (llm_data_class_guard, fail-closed, metric + audit); điều kiện còn lại = tier trên CI phải tự host để workflow publish được. Một phần đạt.]",
+    "Xác nhận trên kind/CI agentgateway chuyển tiếp header X-AgentOS-Tenant (S2b P2; thiếu ⇒ server từ chối dựng ref — fail-closed).",
+    "DPIA HR pilot: điều kiện trước dữ liệu thật (docs/governance/dpia/hr-pilot-2026-10.md §9)."
+  ],
+  "residual_risks_accepted": [
+    "Lộ dữ liệu sức khoẻ qua ảnh OCR — giảm thiểu: key theo tenant + run, hạn 30 ngày, audit xoá.",
+    "Ticket trigger SSC chưa bật (chỉ chat/run theo ticket_id) — tránh chạy trùng giữa tenant (OQ-H6-2)."
+  ],
+  "sources": [
+    "docs/specs/digital-worker-factory.html",
+    "docs/governance/responsible-ai-checklist.md",
+    "docs/roadmap/decisions/0009-maestro-threat-model.md",
+    "docs/roadmap/decisions/0093-handoff-step-type-and-workflow-call-op.md",
+    "docs/governance/dpia/hr-pilot-2026-10.md",
+    "docs/_handoff/digital-worker-factory-stage-2a-library.md",
+    "docs/_handoff/digital-worker-factory-stage-2b-platform.md",
+    "docs/_handoff/digital-worker-factory-stage-2-h6.md (branch feat/digital-worker-factory-s2)",
+    "docs/specs/hr-bhxh-worker-consolidation.html",
+    "docs/specs/hr-12-bhxh-decrease-resigned.html"
+  ],
+  "notes": [
+    "Bản 1.0.0 (finished ở nhánh S2) do khoipd ký 2026-10-25 (A, B, CTO, đại diện BOD, domain owner, skill-library maintainer).",
+    "Bản 1.1.0 (ký 2026-11-03 bởi hungnt49, vai A — spec hr-bhxh-worker-consolidation): một nhân viên số BHXH wk_hr_h6 'An Xử Lý BHXH', phòng Hành chính nhân sự (hr-operations). Long Châu: wf_hr_08, wf_hr_12, HR-12a wf_hr_bhxh_decrease, HR-12b wf_hr_bhxh_decrease_maternity; FPTShop: chỉ wf_hr_08. HR-12a/12b chuyển từ pack viết tay hr-bhxh-decrease (đã gỡ, retired trong manifest sync) — pack đó chưa từng có hồ sơ RAI riêng trong docs/governance/rai/; hồ sơ này là hồ sơ đầu tiên phủ 12a/12b."
+  ],
+  "revisions": [
+    {
+      "revision": "1.1",
+      "date": "2026-10-25",
+      "source": "factory GOV2 — docs/_handoff/digital-worker-factory-gov2.md",
+      "signature": "không đổi — chữ ký signed_by/signed_at của bản 1.0 giữ nguyên; sửa đổi chỉ thêm kiểm soát, không đổi quyết định",
+      "changes": [
+        "Guard data-class cho LLM (C-1 phần rò rỉ): đạt trong code, xem điều kiện đã chú thích.",
+        "Hạn lưu tệp tải lên + kết quả chạy theo nhóm dữ liệu, job xoá hằng ngày, giữ khi còn phiếu duyệt pending: wf_hr_08 = sensitive, wf_hr_12 = sensitive (mặc định nhạy cảm 30 / cá nhân 90 / không cá nhân 365 ngày, theo tenant trên Portal).",
+        "DPIA HR pilot lên 1.1: C-3 đạt trong code (xác nhận trên CI sau deploy)."
+      ]
+    },
+    {
+      "revision": "2.0",
+      "date": "2026-11-03",
+      "source": "spec hr-bhxh-worker-consolidation T-7 (R-12)",
+      "signature": "ký 2026-11-03 — signed_by.sub = hungnt49 (A), pack_version = 1.1.0. Chữ ký bản 1.0.0 (khoipd, 2026-10-25) giữ trong lịch sử git của hồ sơ này.",
+      "changes": [
+        "Phạm vi: thêm HR-12a wf_hr_bhxh_decrease và HR-12b wf_hr_bhxh_decrease_maternity (chỉ Long Châu); wf_hr_12 thu về chỉ Long Châu; FPTShop chỉ còn wf_hr_08. Mức hiệu lực vẫn L3 (worker delegation_level 3; tool mới lc-inside-hr L0 chỉ đọc).",
+        "Worker đổi tên 'An Xử Lý BHXH', gán phòng hr-operations; worker cũ wk_hr_bhxh_decrease archived, thành viên chép sang wk_hr_h6 cùng tenant.",
+        "Hạn lưu theo nhóm dữ liệu: wf_hr_bhxh_decrease = sensitive (cùng nhóm với wf_hr_12), wf_hr_bhxh_decrease_maternity = sensitive (health_data).",
+        "Không thêm bước LLM, không thêm tool ghi; các điều kiện trước dữ liệu thật giữ nguyên."
+      ]
+    },
+    {
+      "revision": "2.1",
+      "date": "2026-11-03",
+      "source": "spec hr-12c-bhxh-increase-new-contract T-4 (R-10), GitLab #1784",
+      "signature": "gộp vào bản 2.2, ký cùng pack_version 1.3.0 (không có pack 1.2.0 nào được phát hành).",
+      "changes": [
+        "Phạm vi: thêm HR-12c wf_hr_bhxh_increase_new_contract (tăng BHXH do ký HĐLĐ lần đầu, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getFirstContractEmployees L0 chỉ đọc, token của người chạy.",
+        "Dữ liệu cá nhân thêm so với 12a: địa chỉ thường trú, mã phường thường trú, số điện thoại, cờ đóng BHXH 2 nơi. Không có health_data. Hạn lưu: sensitive (cùng nhóm với wf_hr_bhxh_decrease).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; HR duyệt file (hr.approver) và tự nộp BHXH.",
+        "wf_hr_12 chỉ đổi intent (bỏ câu ví dụ chiều tăng), definition không đổi."
+      ]
+    },
+    {
+      "revision": "2.2",
+      "date": "2026-11-03",
+      "source": "spec hr-12d-bhxh-increase-maternity-return T-5 (R-9), GitLab #1785",
+      "signature": "ký 2026-11-03 — signed_by.sub = hungnt49 (A), pack_version = 1.3.0, gồm HR-12c (2.1) và HR-12d. Chữ ký các bản trước giữ trong lịch sử git của hồ sơ này.",
+      "changes": [
+        "Phạm vi: thêm HR-12d wf_hr_bhxh_increase_maternity_return (tăng BHXH do nghỉ thai sản đi làm lại, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getMaternityEndEmployees L0 chỉ đọc, token của người chạy; lỗi 403 FORBIDDEN dừng lượt chạy ở bước nguồn, không thành danh sách rỗng.",
+        "Dữ liệu: như HR-12c (địa chỉ thường trú, mã phường thường trú, số điện thoại, cờ đóng BHXH 2 nơi) và thêm health_data (ngày hết nghỉ thai sản là dữ liệu sức khoẻ, NĐ 13/2023). Hạn lưu: sensitive (cùng nhóm với wf_hr_bhxh_decrease_maternity).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; HR duyệt file (hr.approver) và tự nộp BHXH. Không đối chiếu với lần báo giảm thai sản (12b).",
+        "wf_hr_12 chỉ đổi intent (thêm một câu ví dụ phủ định chiều tăng do đi làm lại), definition không đổi."
+      ]
+    },
+    {
+      "revision": "2.3",
+      "date": "2026-11-04",
+      "source": "spec hr-bhxh-worker-consolidation R-13, GitLab #1814",
+      "signature": "không đổi — chữ ký signed_by/signed_at của pack_version 1.3.0 (hungnt49, A, 2026-11-03) giữ nguyên; pack_version giữ 1.3.0 vì thay đổi chỉ bớt một quy trình và đổi id, không thêm tool, mức hiệu lực hay nhóm dữ liệu. A muốn ký lại bản mới thì ký một pack_version mới.",
+      "changes": [
+        "Phạm vi: bỏ wf_hr_12 (Nghiệp vụ tăng/ giảm BHXH, sinh từ workbook) khỏi pack; không còn được cài, instance wf_hr_12.long_chau chuyển archived. Bốn quy trình HR-12 đổi id: wf_hr_bhxh_decrease → wf_hr_12a, wf_hr_bhxh_decrease_maternity → wf_hr_12b, wf_hr_bhxh_increase_new_contract → wf_hr_12c, wf_hr_bhxh_increase_maternity_return → wf_hr_12d (tên, định nghĩa, phiên bản, tenant long_chau giữ nguyên). Các mục ghi theo id cũ ở trên là lịch sử đúng thời điểm.",
+        "Nhóm dữ liệu (data_classes) đổi khoá theo id mới; wf_hr_12 bỏ. Hạn lưu: mỗi quy trình mới giữ nhóm của quy trình cùng nội dung (sensitive). Tool, mức L3, bước duyệt hr.approver không đổi.",
+        "Mẫu đã lưu (bhxh_template, bhxh_mapping) khoá theo id instance nên HR lưu lại một lần cho mỗi id mới; lịch sử chạy của id cũ nằm ở dòng đã lưu trữ."
+      ]
+    },
+    {
+      "revision": "2.4",
+      "date": "2026-11-05",
+      "source": "spec hr-12e-bhxh-salary-adjustment T-5, GitLab #1843",
+      "signature": "ký 2026-11-05 — signed_by.sub = hungnt49 (A), pack_version = 1.4.0, gồm HR-12e. Chữ ký các bản trước giữ trong lịch sử git của hồ sơ này.",
+      "changes": [
+        "Phạm vi: thêm HR-12e wf_hr_12e (điều chỉnh lương BHXH, mẫu D02-LT phương án DC, chỉ Long Châu). Mức hiệu lực vẫn L3; tool mới lc-inside-hr.getSalaryChangeEmployees L0 chỉ đọc, token của người chạy, tham số currentDate = ngày chạy của form; lỗi 403 FORBIDDEN dừng lượt chạy ở bước nguồn, không thành danh sách rỗng.",
+        "Dữ liệu cá nhân thêm so với 12a: lương vị trí tháng N và N-1 (positionSalaryN1/N2), địa chỉ và phường thường trú. Không có health_data. Hạn lưu: sensitive (cùng nhóm với wf_hr_12a).",
+        "Không thêm bước LLM, không thêm tool ghi; dữ liệu không vào mô hình; mọi dòng Inside trả về đều có trong file, dòng lỗi ghi lý do ở cột BO; HR duyệt file (hr.approver) và tự nộp BHXH.",
+        "wf_hr_12a..12d không đổi definition hay intent."
+      ]
+    }
+  ]
+}

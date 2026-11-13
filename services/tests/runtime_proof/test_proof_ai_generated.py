@@ -1,5 +1,5 @@
 """MR-Q / G-1 — RUNTIME proof: a 4-step ``ai_generated`` team runs to SUCCESS on
-the REAL Temporal engine and writes REAL ``agent_invocations`` + run-output rows
+the REAL Temporal engine and writes REAL ``worker_invocations`` + run-output rows
 (P0-1).
 
 Fix under proof
@@ -8,36 +8,38 @@ An AI-authored (``ai_generated``) team node used to fall through the Temporal
 workflow body's GENERIC branch and dispatch an activity named after the bare node
 id (unregistered) → "Activity task failed". So an LLM-composed team — the whole
 point of the product — could not run on prod. The fix routes every
-``ai_generated`` step through the dedicated ``run_agent_spec`` activity, which
-calls the SAME shared executor (``execute_agent_spec_step``) the dev engine uses
-→ parity, and persists the real ``agent_invocations`` row the run-page Agent Work
+``ai_generated`` step through the dedicated ``run_skill_spec`` activity, which
+calls the SAME shared executor (``execute_skill_spec_step``) the dev engine uses
+→ parity, and persists the real ``worker_invocations`` row the run-page Worker Work
 diagram reads.
 
 The live usecase6 k8s success is the canonical datapoint; this replicates the
 engine assertion IN-ENV: drive the REAL ``RunWorkflow`` body + the REAL
-``run_agent_spec`` activity over a 4-node ai_generated chain on a time-skipping
+``run_skill_spec`` activity over a 4-node ai_generated chain on a time-skipping
 ``WorkflowEnvironment`` and assert (a) the run reaches SUCCESS with the terminal
-output, and (b) FOUR ``agent_invocations`` rows — one per node, keyed on the REAL
+output, and (b) FOUR ``worker_invocations`` rows — one per node, keyed on the REAL
 node id, status ``succeeded`` with a non-NULL ``output_json``.
 """
 from __future__ import annotations
 
 import pytest
 
-from .conftest import run_proof_worker, seed_agents, seed_workflow
+from services.tests._inline_rows import inline_rows
+
+from .conftest import run_proof_worker, seed_workers, seed_workflow
 
 pytestmark = pytest.mark.integration
 
 
-def _agent_spec(agent_id: str) -> dict:
-    """A minimal VALID ``ai_generated`` agent spec: a transform that derives a
+def _skill_spec(skill_id: str) -> dict:
+    """A minimal VALID ``ai_generated`` worker spec: a transform that derives a
     boolean ``flag`` column from the input table (pure, deterministic, no LLM /
     network) — so the interpreter produces a real, re-readable output."""
     return {
-        "agent_id": agent_id,
-        "name": f"Agent {agent_id}",
+        "skill_id": skill_id,
+        "name": f"Worker {skill_id}",
         "version": 1,
-        "archetype": "transform",
+        "skill_type": "transform",
         "inputs": [{"name": "rows", "type": "table", "source": "const"}],
         "outputs": [{"name": "clean", "type": "table"}],
         "operations": [{
@@ -65,7 +67,7 @@ def _four_step_ai_team() -> list[dict]:
         steps.append({
             "id": nid, "type": "ai_generated", "depends_on": depends,
             "inputs": inputs,
-            "config": {"agent_spec": _agent_spec(f"agent_{nid}")},
+            "config": {"skill_spec": _skill_spec(f"worker_{nid}")},
         })
     return steps
 
@@ -74,13 +76,13 @@ def _four_step_ai_team() -> list[dict]:
 async def test_proof_four_step_ai_generated_team_succeeds_on_real_engine(
         temporal_env, proof_store):
     """A 4-step ai_generated team runs to SUCCESS on the REAL engine via the REAL
-    ``run_agent_spec`` activity and leaves 4 real ``agent_invocations`` rows + a
+    ``run_skill_spec`` activity and leaves 4 real ``worker_invocations`` rows + a
     real run output (P0-1)."""
     from temporalio import activity
-    from services.runtime.workflow import RunWorkflow, run_agent_spec
+    from services.runtime.workflow import RunWorkflow, run_skill_spec
 
     seed_workflow(proof_store, "wf-ai")  # runs.workflow_id FK parent (PG-enforced)
-    seed_agents(proof_store, [f"agent_n{i}" for i in range(1, 5)])  # agent_invocations FK
+    seed_workers(proof_store, [f"worker_n{i}" for i in range(1, 5)])  # worker_invocations FK
     run_id = proof_store.create_run(
         workflow_id="wf-ai", workflow_version="1.0.0",
         inputs={"chain": "fptshop"}, workspace="/tmp/proof-ai", initiator="tester")
@@ -102,9 +104,9 @@ async def test_proof_four_step_ai_generated_team_succeeds_on_real_engine(
     async with run_proof_worker(
         temporal_env, task_queue="tq-ai",
         workflows=[RunWorkflow],
-        # run_agent_spec is the REAL activity (interpreter + agent_invocations
-        # persistence → proof_store via AGENTOPS_DB_URL).
-        activities=[_load, run_agent_spec, _srs],
+        # run_skill_spec is the REAL activity (interpreter + worker_invocations
+        # persistence → proof_store via AGENTOS_DB_URL).
+        activities=[_load, run_skill_spec, _srs],
     ):
         result = await temporal_env.client.execute_workflow(
             RunWorkflow.run,
@@ -117,18 +119,20 @@ async def test_proof_four_step_ai_generated_team_succeeds_on_real_engine(
     assert row is not None and row["status"] == "succeeded", row
     # The terminal node's output flowed through the whole chain.
     assert "n4" in result, result
-    assert result["n4"]["clean"], "terminal ai node produced no output rows"
+    # Read rows via the product consumer door (records or frame-envelope).
+    n4_rows = inline_rows(result["n4"]["clean"])
+    assert n4_rows, "terminal ai node produced no output rows"
     # The derive ran end-to-end: amount>100 → flag True.
-    flags = {r["amount"]: r["flag"] for r in result["n4"]["clean"]}
+    flags = {r["amount"]: r["flag"] for r in n4_rows}
     assert flags == {50: False, 150: True, 250: True}, flags
 
-    # (b) FOUR real agent_invocations rows — one per node, keyed on the REAL node
+    # (b) FOUR real worker_invocations rows — one per node, keyed on the REAL node
     # id, succeeded, with a non-NULL re-readable output_json.
     with proof_store._conn() as c:
         inv = proof_store._fetchall(
             c,
             "SELECT task_id, status, output_json, tenant_id "
-            "FROM agent_invocations WHERE run_id=? ORDER BY task_id",
+            "FROM worker_invocations WHERE run_id=? ORDER BY task_id",
             (run_id,))
     rows = [dict(r) for r in inv]
     node_ids = sorted(r["task_id"] for r in rows)

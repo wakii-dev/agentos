@@ -1,0 +1,294 @@
+{
+  "server_key": "ssc",
+  "display_name": "SSC Ticket (mock)",
+  "_comment": "SYNTHETIC. Stands in for the Shared Service Centre ticket system. ticket_create is the WRITE tool of Golden 2: it is L3, it must be gated by a human approval ancestor, and it honours Idempotency-Key so a Temporal retry or a double approval files exactly ONE ticket (asserted via GET /__stats).",
+  "_comment_bhxh": "get_ticket overrides SSC-MOCK-0101..0106 serve the H6 WF-HR-08 golden (factory S2): synthetic BHXH tickets; the chứng từ bytes behind the refs are generated in-test (services/tests/test_s2_h6_*), never a real document.",
+  "_comment_tenant_scope": "search_tickets company_code (S2c, OQ-H6-2): SSC is ONE system for every HO-shared tenant; the code of the company whose tickets to list is the tool's tenant-scope filter (x-agentos-tenant-scope). An HO-shared pack must bind it per tenant (${tenant.<name>}, deployment.tenant_params) — pack lint/loader refuse otherwise. Codes FPTSHOP/LONGCHAU are synthetic stand-ins for the real SSC company codes. Unscoped calls answer the legacy default.",
+  "tools": [
+    {
+      "name": "ticket_create",
+      "description": "Tạo phiếu yêu cầu (đơn nghỉ phép) trong hệ thống SSC.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": ["type", "start_date", "days", "requester"],
+        "additionalProperties": false,
+        "properties": {
+          "type": { "enum": ["annual", "sick", "unpaid"] },
+          "start_date": { "type": "string", "format": "date" },
+          "days": { "type": "integer", "minimum": 1, "maximum": 30 },
+          "requester": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" },
+          "reason": { "type": "string", "maxLength": 500 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["ticket_id", "status", "url"],
+        "additionalProperties": false,
+        "properties": {
+          "ticket_id": { "type": "string" },
+          "status": { "enum": ["pending_approval", "approved", "rejected"] },
+          "url": { "type": "string", "format": "uri" }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "ticket_id": "SSC-123",
+          "status": "pending_approval",
+          "url": "http://mcp-mock-ssc.agentos.svc.cluster.local/tickets/SSC-123"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "search_tickets",
+      "description": "Tìm ticket HR trên SSC theo loại (BHXH, nghỉ việc, tuyển dụng), trạng thái, cập nhật từ.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "category",
+          "updated_since"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "enum": [
+              "bhxh",
+              "resignation",
+              "recruitment"
+            ]
+          },
+          "company_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32,
+            "description": "Mã công ty sở hữu ticket — bộ lọc phạm vi tenant",
+            "x-agentos-tenant-scope": true
+          },
+          "status": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "updated_since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "tickets"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "tickets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "category",
+                "status",
+                "requester",
+                "created_at",
+                "sla_due"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "category": {
+                  "enum": [
+                    "bhxh",
+                    "resignation",
+                    "recruitment"
+                  ]
+                },
+                "company_code": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "requester": {
+                  "type": "string"
+                },
+                "employee_id": {
+                  "type": "string"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "sla_due": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "tickets": [
+            {
+              "id": "SSC-MOCK-0001",
+              "category": "resignation",
+              "status": "open",
+              "requester": "nv.mau01",
+              "employee_id": "NV-MOCK-0001",
+              "created_at": "2026-10-20T08:00:00+07:00",
+              "sla_due": "2026-10-23T17:00:00+07:00"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "company_code",
+      "fixture_overrides": {
+        "FPTSHOP": {"tickets": [{"id": "SSC-MOCK-0101", "category": "bhxh", "company_code": "FPTSHOP", "status": "open", "requester": "nv.mau0101", "employee_id": "NV-MOCK-0101", "created_at": "2026-10-20T08:00:00+07:00", "sla_due": "2026-10-23T17:00:00+07:00"}]},
+        "LONGCHAU": {"tickets": [{"id": "SSC-MOCK-0104", "category": "bhxh", "company_code": "LONGCHAU", "status": "open", "requester": "nv.mau0104", "employee_id": "NV-MOCK-0104", "created_at": "2026-10-20T09:00:00+07:00", "sla_due": "2026-10-23T17:00:00+07:00"}, {"id": "SSC-MOCK-0106", "category": "bhxh", "company_code": "LONGCHAU", "status": "open", "requester": "nv.mau0106", "employee_id": "NV-MOCK-0106", "created_at": "2026-10-20T10:00:00+07:00", "sla_due": "2026-10-23T17:00:00+07:00"}]}
+      }
+    },
+    {
+      "name": "get_ticket",
+      "description": "Chi tiết một ticket SSC: các trường và file đính kèm.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "ticket_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "fields",
+          "attachments"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "ref",
+                "mime"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "format": "agentos-object-ref", "x-agentos-download-tool": "download_file", "type": "string"
+                },
+                "mime": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "fields": {
+            "loai": "Nghỉ việc",
+            "ngay_nghi": "2026-11-15",
+            "ly_do": "Cá nhân"
+          },
+          "attachments": [
+            {
+              "ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0001/don.pdf",
+              "mime": "application/pdf"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "ticket_id",
+      "fixture_overrides": {
+        "SSC-MOCK-0101": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0101"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0101/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0102": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0102"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0102/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0103": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0103"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0103/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0104": {"fields": {"loai": "BHXH thai sản", "employee_id": "NV-MOCK-0104"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0104/giay-thai-san.png", "mime": "image/png"}]},
+        "SSC-MOCK-0105": {"fields": {"loai": "BHXH ốm đau", "employee_id": "NV-MOCK-0105"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0105/giay-nghi-om.pdf", "mime": "application/pdf"}]},
+        "SSC-MOCK-0106": {"fields": {"loai": "BHXH dưỡng sức", "employee_id": "NV-MOCK-0106"}, "attachments": [{"ref": "minio://mock/tenants/{tenant}/mcp/ssc/SSC-MOCK-0106/giay-nghi-duong-suc.pdf", "mime": "application/pdf"}]}
+      }
+    },
+    {
+      "name": "add_ticket_comment",
+      "description": "Thêm bình luận vào một ticket SSC (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "body"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ticket_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "comment_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "comment_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "comment_id": "SSC-CMT-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {"name": "download_file", "description": "Tải tệp mà một công cụ của hệ thống này trả về dưới dạng tham chiếu (ref): nội dung base64, kiểu tệp, kích thước. Chỉ đọc.", "effects": "read", "delegation_level": "L0", "idempotency": "none", "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}, "serves_files": true, "input_schema": {"type": "object", "required": ["ref"], "additionalProperties": false, "properties": {"ref": {"type": "string", "minLength": 1, "maxLength": 1024}}}, "output_schema": {"type": "object", "required": ["content_base64", "content_type", "size_bytes"], "additionalProperties": false, "properties": {"content_base64": {"type": "string"}, "content_type": {"type": "string", "minLength": 1}, "size_bytes": {"type": "integer", "minimum": 0}}}, "fixtures": {"default": {"content_base64": "", "content_type": "text/plain", "size_bytes": 0}}, "fixture_by_argument": null, "fixture_overrides": {}}
+  ]
+}

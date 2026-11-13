@@ -1,7 +1,7 @@
 """Transient-fault classification for the ONE guard model call (TD-0326).
 
 (Ledger row is **TD-0326**. The stage brief called this "TD-0333", but that id
-belongs to an unrelated transcript-memo debt owned by another agent — see
+belongs to an unrelated transcript-memo debt owned by another skill — see
 ``docs/_handoff/kb-alpha-release-stage-1-G-done.md``.)
 
 The guard gets a single chance at a verdict: one failed model call becomes a
@@ -55,7 +55,7 @@ _MAX_CAUSE_DEPTH = 6
 #: one that covers the connection class the gateway classifies as non-retryable.
 RETRY_STATUSES = frozenset({502, 503})
 
-#: ``agentops_guard_errors_total`` codes for the retry (bounded label values).
+#: ``agentos_guard_errors_total`` codes for the retry (bounded label values).
 #: ``ATTEMPT`` = a connection-class fault was retried; ``RECOVERED`` = that retry
 #: produced a usable response, i.e. a turn that today would have been refused.
 CODE_RETRY_ATTEMPT = "retry_connection"

@@ -16,7 +16,7 @@ Contract preserved exactly:
     an instance method so tests can monkeypatch it on an instance (the marketplace
     persistence test does exactly this).
   * ``select_backend(pg_factory, mem_factory)`` — reads ``config.get_db_url()``
-    LAZILY on every call (so monkeypatching ``AGENTOPS_DB_URL`` between tests is
+    LAZILY on every call (so monkeypatching ``AGENTOS_DB_URL`` between tests is
     honoured) and returns ``pg_factory(dsn)`` for a Postgres URL, else
     ``mem_factory()``. Each store keeps its own module-level ``_store`` global and
     a thin ``_get_store()`` that calls this — so ``_get_store`` and ``_store``
@@ -24,6 +24,7 @@ Contract preserved exactly:
 """
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 from typing import Any, Callable, Iterator, TypeVar
 
@@ -64,18 +65,30 @@ class PgConnMixin:
             yield con
 
 
+def _with_tiebreak(order_by: str, tiebreak: str) -> str:
+    """Append the unique-key ``tiebreak`` to ``order_by`` (fail-loud when it is empty)."""
+    key = " ".join(tiebreak.split())
+    if not key:
+        raise ValueError("paginate_query: tiebreak must name a unique key, e.g. 'id DESC'")
+    terms = re.split(r",|\bORDER\s+BY\b", order_by, flags=re.IGNORECASE)
+    if " ".join(terms[-1].split()).lower() == key.lower():
+        return order_by
+    return f"{order_by}, {key}"
+
+
 def paginate_query(
     store: Any,
     *,
     select_cols: str,
     from_where: str,
     order_by: str,
+    tiebreak: str,
     page: int,
     page_size: int,
     params: "list[Any] | tuple[Any, ...]" = (),
 ) -> tuple[list[Any], int]:
     """Run the shared COUNT(*)-then-SELECT…LIMIT/OFFSET pagination for the list
-    pages (Phase 1: /runs, /workflows, /v1/teams, /audit).
+    pages (Phase 1: /runs, /workflows, /workflows/drafts, /audit).
 
     This is the single DRY home for the COUNT-then-LIMIT block that
     ``repos/tasks.py`` and ``repos/policy_decisions.py`` hand-rolled; all four
@@ -97,7 +110,11 @@ def paginate_query(
                     explicit column list). NOT used by the COUNT.
       from_where:   ``"FROM <table> [JOIN…] [WHERE …]"`` — shared verbatim by both
                     queries so the predicate is applied identically.
-      order_by:     the ``ORDER BY …`` clause for the page (deterministic order).
+      order_by:     the ``ORDER BY …`` clause for the page (the user-facing sort).
+      tiebreak:     REQUIRED unique-key sort term (e.g. ``"id DESC"``), appended after
+                    ``order_by`` so LIMIT/OFFSET slices are deterministic when the sort
+                    keys tie (#1647: same ``updated_at`` ⇒ rows duplicated/skipped
+                    across pages). Skipped when ``order_by`` already ends with it.
       page:         1-based page number (caller clamps to ``>= 1``).
       page_size:    rows per page (caller clamps to ``1..200``).
       params:       bound params for the WHERE in ``from_where`` (same order for
@@ -108,10 +125,11 @@ def paginate_query(
       ``total`` is the exact post-filter COUNT(*) as an ``int``.
 
     Phase 2 (NOT done here — deliberately deferred): the secondary list endpoints
-    (/inbox approvals, /sessions, /agents, agent-type proposals, recordings) are
+    (/inbox approvals, /sessions, /workers, worker-type proposals, recordings) are
     still unpaginated. When they migrate they should call THIS helper too (same
     envelope, same tenant-in-both-COUNT-and-page rule) — do not re-invent it.
     """
+    order_by = _with_tiebreak(order_by, tiebreak)
     page = max(1, int(page))
     page_size = max(1, min(int(page_size), 200))
     offset = (page - 1) * page_size
@@ -139,7 +157,7 @@ def select_backend(
     pg_factory: Callable[[str], _S],
     mem_factory: Callable[[], _S],
 ) -> _S:
-    """Pick the store backend from the live ``AGENTOPS_DB_URL`` — FAIL-CLOSED.
+    """Pick the store backend from the live ``AGENTOS_DB_URL`` — FAIL-CLOSED.
 
     Reads ``config.get_db_url()`` on every call (lazy / dynamic — monkeypatch-safe
     between tests). Returns ``pg_factory(dsn)`` for a Postgres URL. Otherwise:
@@ -161,7 +179,7 @@ def select_backend(
     if is_test_mode():
         return mem_factory()
     raise RuntimeError(
-        "AGENTOPS_DB_URL must be a postgresql:// URL for the registry stores "
+        "AGENTOS_DB_URL must be a postgresql:// URL for the registry stores "
         "(refusing to fall back to the in-memory backend outside test mode — it "
         "would silently serve ephemeral seed data). "
         f"Got: {db_url!r}. Format: postgresql://<user>:<pass>@<host>:5432/<db>"

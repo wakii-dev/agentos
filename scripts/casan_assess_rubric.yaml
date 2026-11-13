@@ -7,10 +7,10 @@ axes:
     name: "Architecture"
     description: "5-tier architecture, sovereign stack, modular domain packs"
     indicators:
-      - path: "services/runtime/agents/registry.py"
+      - path: "services/runtime/workers/registry.py"
         weight: 1
-        description: "Agent registry exists"
-      - path: "services/runtime/agents/policy_engine.py"
+        description: "Worker registry exists"
+      - path: "services/runtime/workers/policy_engine.py"
         weight: 1
         description: "Policy engine exists"
       - path: "templates/_schema/policy-dsl.v1.json"
@@ -43,33 +43,33 @@ axes:
       - path: "services/runtime/migrations/phase4/casan_business_outcomes.sql"
         weight: 1
         description: "Business outcomes table migration"
-      - env: "AGENTOPS_LINEAGE_ENABLED"
+      - env: "AGENTOS_LINEAGE_ENABLED"
         weight: 1
         description: "Lineage feature flag defined"
         check: "env_referenced"
 
-  agent_tool:
-    name: "Agent & Tool"
-    description: "Agent types, delegation levels, 12 types registered"
+  worker_tool:
+    name: "Worker & Tool"
+    description: "Worker types, delegation levels, 12 types registered"
     indicators:
-      - path: "services/runtime/agent_types/__init__.py"
+      - path: "services/runtime/skill_types/__init__.py"
         weight: 1
         grep: "class DelegationLevel"
         description: "DelegationLevel enum exists"
-      - path: "services/runtime/agent_types/__init__.py"
+      - path: "services/runtime/skill_types/__init__.py"
         weight: 1
         grep: "register_type"
         min_occurrences: 12
-        description: "12 agent types registered"
-      - path: "services/runtime/agents/delegation_hint.py"
+        description: "12 worker types registered"
+      - path: "services/runtime/workers/delegation_hint.py"
         weight: 1
         description: "Delegation hint module"
-      - path: "services/runtime/agents/registry.py"
+      - path: "services/runtime/workers/registry.py"
         weight: 1
-        description: "Agent registry"
-      - path: "services/runtime/agent_observability.py"
+        description: "Worker registry"
+      - path: "services/runtime/worker_observability.py"
         weight: 1
-        description: "Agent observability"
+        description: "Worker observability"
 
   orchestration:
     name: "Orchestration & Harness"
@@ -105,7 +105,7 @@ axes:
         weight: 1
         min_matches: 5
         description: "At least 5 ADRs"
-      - path: "services/runtime/agents/policy_engine.py"
+      - path: "services/runtime/workers/policy_engine.py"
         weight: 1
         description: "Policy engine"
       - path: "services/runtime/ai/audit.py"
@@ -123,10 +123,10 @@ axes:
         weight: 1
         min_matches: 1
         description: "Recruitment docs exist"
-      - glob: "docs/agents/*.md"
+      - glob: "docs/workers/*.md"
         weight: 1
         min_matches: 1
-        description: "Agent playbooks exist"
+        description: "Worker playbooks exist"
       - path: "docs/governance/bmad-operating-model.md"
         weight: 1
         description: "BMAD operating model"
@@ -173,9 +173,9 @@ axes:
       - path: "services/runtime/migrations/phase4/casan_business_outcomes.sql"
         weight: 1
         description: "Business outcomes table"
-      - path: "infra/grafana/dashboards/agent-observability.json"
+      - path: "infra/grafana/dashboards/worker-observability.json"
         weight: 1
-        description: "Agent observability dashboard"
+        description: "Worker observability dashboard"
       - glob: "docs/_review/customer-zero*"
         weight: 1
         min_matches: 1

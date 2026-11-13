@@ -80,15 +80,15 @@ def test_revoke_with_owners_returns_a_descriptor_id(api, pg_store):
     assert data["remediation_id"], "an owned session must carry a repair descriptor"
 
 
-def test_descriptor_creation_is_audited_even_with_zero_agent_bindings(api, pg_store):
-    """TD-0075: a session whose only owner is a RECORDING (no agent binding) mints a
+def test_descriptor_creation_is_audited_even_with_zero_worker_bindings(api, pg_store):
+    """TD-0075: a session whose only owner is a RECORDING (no worker binding) mints a
     30-minute remediation grant but unbinds NOTHING. The create must be audited on its own
     (``session.remediation.created``) — before the fix only ``session.unbound`` was written,
     so this grant was created without any audit row."""
     client, vault = api
     seed_session(vault, "sess_rec_only")
-    # A recording owner only — deliberately NO vault.bind_agent, so unbind_all finds nothing.
-    seed_recording(pg_store, "rec_only", agent_id="an_rec_only", session_key="sess_rec_only")
+    # A recording owner only — deliberately NO vault.bind_worker, so unbind_all finds nothing.
+    seed_recording(pg_store, "rec_only", worker_id="an_rec_only", session_key="sess_rec_only")
 
     resp = _revoke(client, "sess_rec_only")
     assert resp.status_code == 200, resp.text
@@ -104,7 +104,7 @@ def test_descriptor_creation_is_audited_even_with_zero_agent_bindings(api, pg_st
     )
     types = [e["event_type"] for e in events]
     assert "session.remediation.created" in types, types
-    # No agent binding existed → the unbound audit must NOT fire (it would have been the
+    # No worker binding existed → the unbound audit must NOT fire (it would have been the
     # ONLY audit before the fix, and it is absent here).
     assert "session.unbound" not in types, types
 
@@ -114,7 +114,7 @@ def test_descriptor_creation_is_audited_even_with_zero_agent_bindings(api, pg_st
     assert payload["source_session_key"] == "sess_rec_only"
     assert payload["target_set_hash"], "the audit must carry the integrity hash"
     # Counts describe the captured set with NO per-target detail leaked.
-    assert payload["counts"] == {"recordings": 1, "workflow_bindings": 0, "agent_bindings": 0}
+    assert payload["counts"] == {"recordings": 1, "workflow_bindings": 0, "worker_bindings": 0}
 
 
 def test_descriptor_reuse_on_second_revoke_is_not_re_audited_as_created(api, pg_store):
@@ -122,7 +122,7 @@ def test_descriptor_reuse_on_second_revoke_is_not_re_audited_as_created(api, pg_
     that REUSES the first (still-pending) descriptor must NOT emit a duplicate create-audit."""
     client, vault = api
     seed_session(vault, "sess_rec_twice")
-    seed_recording(pg_store, "rec_twice", agent_id="an_rec_twice", session_key="sess_rec_twice")
+    seed_recording(pg_store, "rec_twice", worker_id="an_rec_twice", session_key="sess_rec_twice")
 
     first = _revoke(client, "sess_rec_twice")
     assert first.status_code == 200, first.text
@@ -174,7 +174,7 @@ def test_the_snapshot_hash_and_counts_describe_the_captured_set(api, pg_store):
     targets = normalize_targets(row["binding_targets"])
     assert row["target_set_hash"] == target_set_hash(targets)
     assert target_counts(targets) == {
-        "recordings": 1, "workflow_bindings": 2, "agent_bindings": 1
+        "recordings": 1, "workflow_bindings": 2, "worker_bindings": 1
     }
     assert ids["recording_id"] in str(row["binding_targets"])
 
@@ -187,16 +187,16 @@ def test_the_snapshot_preserves_delegation_the_unbind_destroys(api, pg_store):
     seed_session(vault, "sess_deleg")
     ids = seed_all_four_owners(pg_store, vault, "sess_deleg")
     rid = _revoke(client, "sess_deleg").json()["data"]["remediation_id"]
-    agent_target = next(
+    worker_target = next(
         t for t in descriptor_row(pg_store, rid)["binding_targets"]
-        if t["owner_kind"] == "agent"
+        if t["owner_kind"] == "worker"
     )
-    assert agent_target == {
-        "owner_kind": "agent", "agent_id": ids["direct_agent"], "service_eligible": True,
+    assert worker_target == {
+        "owner_kind": "worker", "worker_id": ids["direct_worker"], "service_eligible": True,
         "authorized_by": ADMIN, "bound_by": OWNER,
     }
     # …and the row itself is gone, which is exactly why the snapshot had to be taken first.
-    assert sql(pg_store, "SELECT count(*) AS n FROM session_agent_binding "
+    assert sql(pg_store, "SELECT count(*) AS n FROM session_worker_binding "
                          "WHERE session_key=%s", ("sess_deleg",))[0]["n"] == 0
 
 
@@ -209,7 +209,7 @@ def test_the_snapshot_is_written_before_the_unbind_and_the_surviving_rows_stay(a
     assert row["created_at"] is not None
     # Recording + workflow bindings SURVIVE a revoke (they still point at the dead
     # session); the apply is what re-points them.
-    assert sql(pg_store, "SELECT count(*) AS n FROM agent_recordings WHERE session_ref=%s",
+    assert sql(pg_store, "SELECT count(*) AS n FROM skill_recordings WHERE session_ref=%s",
                ("sess_order",))[0]["n"] == 1
     assert sql(pg_store, "SELECT count(*) AS n FROM workflow_session_bindings "
                          "WHERE session_key=%s", ("sess_order",))[0]["n"] == 2
@@ -230,8 +230,8 @@ def test_only_this_tenants_owner_rows_are_captured(api, pg_store):
     """A same-key binding in another tenant is NOT part of this descriptor."""
     client, vault = api
     seed_session(vault, "sess_scope")
-    seed_recording(pg_store, "rec_mine", agent_id="an_mine", session_key="sess_scope")
-    seed_recording(pg_store, "rec_theirs", agent_id="an_theirs", session_key="sess_scope",
+    seed_recording(pg_store, "rec_mine", worker_id="an_mine", session_key="sess_scope")
+    seed_recording(pg_store, "rec_theirs", worker_id="an_theirs", session_key="sess_scope",
                    tenant_id="longchau")
     rid = _revoke(client, "sess_scope").json()["data"]["remediation_id"]
     captured = {t.get("recording_id") for t in descriptor_row(pg_store, rid)["binding_targets"]}
@@ -311,7 +311,7 @@ def test_a_blank_actor_with_owners_is_409_before_any_mutation(api, pg_store):
     assert resp.json()["code"] == "REMEDIATION_CONTEXT_MISSING"
     # Nothing was mutated: not revoked, bindings intact, no descriptor.
     assert _session_row(pg_store, "sess_blank_actor")["revoked"] is False
-    assert sql(pg_store, "SELECT count(*) AS n FROM session_agent_binding "
+    assert sql(pg_store, "SELECT count(*) AS n FROM session_worker_binding "
                          "WHERE session_key=%s", ("sess_blank_actor",))[0]["n"] == 1
     assert sql(pg_store, "SELECT count(*) AS n FROM session_remediations")[0]["n"] == 0
 
@@ -356,12 +356,35 @@ def test_a_blank_actor_zero_owner_session_needs_an_admin(api, pg_store):
     assert allowed.json()["data"]["remediation_id"] is None
 
 
+def _write_legacy_binding_row(pg_store, statement, params) -> None:
+    """Reproduce a row written BEFORE ``wsb_scope_identity_check`` existed.
+
+    The migration adds that CHECK ``NOT VALID`` on purpose: rows already in a database
+    are never re-checked, so an untypeable legacy row stays reachable in production.
+    New writes are refused, so the test recreates the real history — drop the CHECK,
+    write the row, then re-run the REAL migration (``apply_postgres``), which re-adds
+    the constraint ``NOT VALID`` over the legacy row exactly as a deploy would."""
+    import psycopg
+
+    from services.runtime.migrations.workflow_session_bindings import apply_postgres
+
+    sql(pg_store, "ALTER TABLE workflow_session_bindings "
+                  "DROP CONSTRAINT IF EXISTS wsb_scope_identity_check")
+    sql(pg_store, statement, params)
+    with psycopg.connect(pg_store.dsn) as conn:
+        apply_postgres(conn)
+    assert sql(pg_store, "SELECT convalidated FROM pg_constraint "
+                         "WHERE conname='wsb_scope_identity_check'") == [
+        {"convalidated": False}], "the migration must keep the CHECK NOT VALID"
+
+
 def test_a_legacy_row_with_an_unknown_workflow_scope_fails_closed(api, pg_store):
     """An owner row the closed union cannot type is a refusal, never a guess."""
     client, vault = api
     seed_session(vault, "sess_bad_scope")
     seed_all_four_owners(pg_store, vault, "sess_bad_scope")
-    sql(pg_store,
+    _write_legacy_binding_row(
+        pg_store,
         "UPDATE workflow_session_bindings SET team_session_id=NULL "
         "WHERE session_key=%s AND scope='draft'", ("sess_bad_scope",))
     resp = _revoke(client, "sess_bad_scope")
@@ -390,7 +413,7 @@ def test_a_snapshot_failure_rolls_the_whole_transaction_back(api, pg_store, monk
     row = _session_row(pg_store, "sess_rollback")
     assert (row["revoked"], row["status"]) == (False, "captured")
     assert bytes(row["encrypted"]) != b"", "the secret must survive a rolled-back revoke"
-    assert sql(pg_store, "SELECT count(*) AS n FROM session_agent_binding "
+    assert sql(pg_store, "SELECT count(*) AS n FROM session_worker_binding "
                          "WHERE session_key=%s", ("sess_rollback",))[0]["n"] == 1
     assert sql(pg_store, "SELECT count(*) AS n FROM session_remediations")[0]["n"] == 0
 
@@ -426,9 +449,9 @@ def test_revoking_twice_reuses_the_first_complete_descriptor(api, pg_store):
     live = sql(pg_store, "SELECT count(*) AS n FROM session_remediations "
                          "WHERE source_session_key=%s AND state='pending'", ("sess_twice",))
     assert live[0]["n"] == 1
-    # The reused descriptor still carries the agent binding the first revoke deleted.
+    # The reused descriptor still carries the worker binding the first revoke deleted.
     kinds = [t["owner_kind"] for t in descriptor_row(pg_store, first)["binding_targets"]]
-    assert kinds.count("agent") == 1
+    assert kinds.count("worker") == 1
 
 
 def test_an_already_revoked_legacy_session_without_context_never_guesses(api, pg_store):
@@ -446,7 +469,7 @@ def test_an_already_revoked_legacy_session_without_context_never_guesses(api, pg
     assert resp.json()["code"] == "REMEDIATION_CONTEXT_MISSING"
     assert sql(pg_store, "SELECT count(*) AS n FROM session_remediations")[0]["n"] == 0
     # The surviving owner rows are untouched — nothing was guessed or re-pointed.
-    assert sql(pg_store, "SELECT count(*) AS n FROM agent_recordings WHERE session_ref=%s",
+    assert sql(pg_store, "SELECT count(*) AS n FROM skill_recordings WHERE session_ref=%s",
                ("sess_legacy_revoked",))[0]["n"] == 1
 
 

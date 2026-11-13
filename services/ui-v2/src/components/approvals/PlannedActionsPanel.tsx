@@ -1,0 +1,79 @@
+/**
+ * Khối "Nếu duyệt, hệ thống sẽ" trong hộp quyết định (`payload.planned_actions`).
+ *
+ * Thuần trình bày: mọi giá trị render dưới dạng chữ, link đi qua `Linkify` (chỉ http/https).
+ */
+import { Linkify } from "@/components/kb/Linkify";
+import { defineMessages, t } from "@/lib/i18n";
+import { approvalFileSource, plannedActionsOf, previewFilesOf } from "@/lib/approvalPlannedActions";
+import { FilePreviewButton } from "@/components/runs/preview/FilePreviewButton";
+import { deciderLabel } from "@/lib/approvalDecider";
+import type { Approval } from "@/lib/approvalsApi";
+
+const MSG = defineMessages({
+  heading: { id: "work.approvals.planned.heading", defaultMessage: "Nếu duyệt, hệ thống sẽ", description: "Tiêu đề khối hành động sau khi duyệt" },
+  rejected: { id: "work.approvals.planned.rejected", defaultMessage: "Nếu từ chối: không thực hiện các việc này.", description: "Hệ quả khi từ chối phiếu" },
+  conditional: { id: "work.approvals.planned.conditional", defaultMessage: "Chỉ chạy khi thoả điều kiện của bước", description: "Hành động có điều kiện" },
+  approvedBy: { id: "work.approvals.planned.approved-by", defaultMessage: "Người duyệt: bạn", description: "Vai người duyệt (người đang xem phiếu), tách khỏi tài khoản thực hiện" },
+  decidedBy: { id: "work.approvals.planned.decided-by", defaultMessage: "Người duyệt: {name}", description: "Người đã quyết định phiếu (phiếu đã xong); {name} = tên tài khoản" },
+  owner: { id: "work.approvals.planned.owner", defaultMessage: "Thực hiện bằng tài khoản: {name}", description: "Tài khoản thực hiện lệnh ghi bằng kết nối đã gắn cho bước (chủ nhân viên số, hoặc quản trị đã gắn kết nối của mình)" },
+  approver: { id: "work.approvals.planned.approver", defaultMessage: "Thực hiện bằng tài khoản của bạn (người bấm duyệt)", description: "Tài khoản thực hiện lệnh ghi" },
+  runner: { id: "work.approvals.planned.runner", defaultMessage: "Thực hiện bằng tài khoản: {name} (người chạy)", description: "Tài khoản thực hiện lệnh ghi" },
+  item: { id: "work.approvals.planned.item", defaultMessage: "Thực hiện bằng tài khoản của người phụ trách ticket: {name}", description: "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản" },
+  service: { id: "work.approvals.planned.service", defaultMessage: "Thực hiện bằng tài khoản dịch vụ", description: "Quyền dùng để ghi" },
+  files: { id: "work.approvals.planned.files", defaultMessage: "Tệp sẽ đính kèm", description: "Tiêu đề danh sách tệp (vd ảnh bằng chứng) mà việc này sẽ đính kèm khi duyệt" },
+  unknown: { id: "work.approvals.planned.unknown", defaultMessage: "Chưa xác định được tài khoản thực hiện", description: "Quyền dùng để ghi" },
+});
+
+const ACTOR = { owner: MSG.owner, approver: MSG.approver, runner: MSG.runner, item: MSG.item, service: MSG.service, unknown: MSG.unknown };
+const NAMED = new Set(["owner", "runner", "item"]);
+
+/** Tài khoản thực hiện (spec approver-executor-split R-5): vai cần tên mà thiếu tên ⇒ "chưa xác định". */
+function executorLine(actor: string, name: string): string {
+  const msg = ACTOR[actor as keyof typeof ACTOR] ?? MSG.unknown;
+  return NAMED.has(actor) && !name ? t(MSG.unknown) : t(msg, { name });
+}
+
+export function PlannedActionsPanel({ approval }: { approval: Approval }) {
+  const actions = plannedActionsOf(approval);
+  if (actions.length === 0) return null;
+  // Phiếu đã xong: "Người duyệt" là người đã quyết định, không phải người đang xem.
+  const settled = approval.status === "approved" || approval.status === "rejected";
+  const decider = settled ? deciderLabel(approval.decided_by) : null;
+  return (
+    <section className="rounded-xl border border-line bg-card-2 px-4 py-3">
+      <h3 className="mb-2 text-sm font-semibold text-ink">{t(MSG.heading)}</h3>
+      <ul className="flex flex-col gap-3">
+        {actions.map((a) => (
+          <li key={a.step_id} className="text-sm leading-6 text-ink">
+            <code className="text-xs">{a.server}.{a.tool}</code>
+            {a.ticket && <p data-i18n="user-content">{a.ticket_url ? <Linkify text={a.ticket_url} /> : a.ticket}</p>}
+            {a.conditional && <p className="text-muted">{t(MSG.conditional)}</p>}
+            <dl className="text-muted">
+              {Object.entries(a.arguments).map(([k, v]) => (
+                <div key={k} className="break-words"><dt className="inline font-medium">{k}: </dt><dd className="inline" data-i18n="user-content">{v}</dd></div>
+              ))}
+            </dl>
+            {previewFilesOf(a).length > 0 && (
+              <div className="mt-1">
+                <p className="font-medium text-muted">{t(MSG.files)}</p>
+                <ul className="flex flex-col gap-1" data-testid="planned-files">
+                  {previewFilesOf(a).map((f) => (
+                    <li key={f.file_id} className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 break-all" data-i18n="user-content">{f.filename || f.file_id}</span>
+                      <FilePreviewButton source={approvalFileSource(approval.approval_id, f)} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="text-muted" data-testid="planned-roles">
+              {decider ? t(MSG.decidedBy, { name: decider }) : t(MSG.approvedBy)} · {executorLine(a.actor, a.actor_name)}
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-sm text-muted">{t(MSG.rejected)}</p>
+    </section>
+  );
+}

@@ -1,9 +1,9 @@
 {{- if .Values.networkPolicy.enabled }}
 # vLLM endpoint access control (R-13 isolation). The OpenAI endpoint is UNAUTHENTICATED
-# unless apiKey.enabled, so this ingress policy IS the access control: ONLY agentops-api
-# and agentops-worker pods (in allowFromNamespace) may reach it. Combined
+# unless apiKey.enabled, so this ingress policy IS the access control: ONLY agentos-api
+# and agentos-worker pods (in allowFromNamespace) may reach it. Combined
 # namespaceSelector + podSelector peer (AND) = "app=<app> pods in namespace <ns>" — the
-# portable Calico/Cilium form (mirrors infra/helm/agentops-worker browser-networkpolicy).
+# portable Calico/Cilium form (mirrors infra/helm/agentos-worker browser-networkpolicy).
 #
 # Ingress-only on purpose: egress stays default-allow so vLLM can pull the model from
 # Hugging Face on first boot (after that it serves from the model-cache PVC).

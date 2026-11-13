@@ -7,49 +7,13 @@
   "links": [],
   "panels": [
     {
-      "title": "Routing Tier Distribution",
-      "type": "piechart",
-      "datasource": "Prometheus",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 0 },
-      "targets": [
-        {
-          "expr": "sum(agentops_routing_decisions_total) by (tier)",
-          "legendFormat": "{{tier}}"
-        }
-      ]
-    },
-    {
-      "title": "Prompt Cache Hit Rate",
-      "type": "timeseries",
-      "datasource": "Prometheus",
-      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 0 },
-      "targets": [
-        {
-          "expr": "rate(agentops_prompt_cache_hits_total[5m]) / (rate(agentops_prompt_cache_hits_total[5m]) + rate(agentops_prompt_cache_misses_total[5m]))",
-          "legendFormat": "hit_rate"
-        }
-      ]
-    },
-    {
-      "title": "Batch Flush Latency (p95)",
-      "type": "timeseries",
-      "datasource": "Prometheus",
-      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 0 },
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, rate(agentops_batch_flush_duration_seconds_bucket[5m]))",
-          "legendFormat": "p95"
-        }
-      ]
-    },
-    {
       "title": "Token Budget Usage per Tenant",
       "type": "barchart",
       "datasource": "PostgreSQL",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
       "targets": [
         {
-          "rawSql": "SELECT entity_id, tokens_used, hard_limit FROM agent_token_budget WHERE level='tenant' AND period='daily' ORDER BY tokens_used DESC LIMIT 20",
+          "rawSql": "SELECT entity_id, tokens_used, hard_limit FROM worker_token_budget WHERE level='tenant' AND period='daily' ORDER BY tokens_used DESC LIMIT 20",
           "format": "table"
         }
       ]
@@ -58,55 +22,19 @@
       "title": "$/Successful Run Trend",
       "type": "timeseries",
       "datasource": "PostgreSQL",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "targets": [
         {
           "rawSql": "SELECT (period || '-01')::timestamp as time, SUM(amount_usd) / NULLIF(COUNT(*), 0) as cost_per_run FROM tenant_cost_ledger WHERE category='compute' GROUP BY period ORDER BY period",
           "format": "time_series"
         }
       ]
-    },
-    {
-      "title": "Context Compression Ratio",
-      "type": "gauge",
-      "datasource": "Prometheus",
-      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 },
-      "targets": [
-        {
-          "expr": "avg(agentops_context_compression_ratio)",
-          "legendFormat": "avg_ratio"
-        }
-      ]
-    },
-    {
-      "title": "Budget Limit Rejections",
-      "type": "stat",
-      "datasource": "Prometheus",
-      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 16 },
-      "targets": [
-        {
-          "expr": "sum(rate(agentops_token_budget_rejected_total[1h])) by (level)",
-          "legendFormat": "{{level}}"
-        }
-      ]
-    },
-    {
-      "title": "Batch Queue Depth",
-      "type": "timeseries",
-      "datasource": "Prometheus",
-      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 16 },
-      "targets": [
-        {
-          "expr": "agentops_batch_queue_size",
-          "legendFormat": "queue_depth"
-        }
-      ]
     }
   ],
   "schemaVersion": 39,
-  "tags": ["agentops", "cost-optimization", "ws-3.5"],
+  "tags": ["agentos", "cost-optimization", "ws-3.5"],
   "templating": { "list": [] },
   "time": { "from": "now-7d", "to": "now" },
-  "title": "AgentOps — Cost Optimization",
-  "uid": "agentops-cost-optimization"
+  "title": "AgentOS — Cost Optimization",
+  "uid": "agentos-cost-optimization"
 }

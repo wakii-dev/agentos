@@ -11,7 +11,7 @@ as records — parity-preserving and no S3 round-trip on tiny steps.
 Invariants (architecture-conformance + the perf review):
   * GENERIC: one door for every lane (ai_generated, tax, intake), no per-usecase.
   * DETERMINISM: the spill WRITE and the resolve READ both run INSIDE the
-    ``run_agent_spec`` activity (never the deterministic workflow body); the
+    ``run_skill_spec`` activity (never the deterministic workflow body); the
     ``TableRef`` is opaque JSON the body passes through unchanged. The object key
     is CONTENT-ADDRESSED so an at-least-once retry re-spills to the SAME key
     (replay-stable).
@@ -33,9 +33,9 @@ import os
 import tempfile
 from typing import Any
 
-logger = logging.getLogger("agentops.perf.table_transport")
+logger = logging.getLogger("agentos.perf.table_transport")
 
-TABLE_REF_KIND = "agentops.table_ref/v1"
+TABLE_REF_KIND = "agentos.table_ref/v1"
 
 # Inline frame-envelope: carries a 0-ROW frame's column SCHEMA alongside its
 # (empty) records across the inline-records activity boundary. A frame WITH rows
@@ -45,7 +45,7 @@ TABLE_REF_KIND = "agentops.table_ref/v1"
 # raises "column X not found". The envelope is the inline-path analogue of the
 # TableRef's ``columns`` list (which already preserves schema for SPILLED frames),
 # so BOTH transports — inline and pass-by-reference — keep columns on empty frames.
-FRAME_ENVELOPE_KIND = "agentops.frame_envelope/v1"
+FRAME_ENVELOPE_KIND = "agentos.frame_envelope/v1"
 
 
 def is_table_ref(v: Any) -> bool:
@@ -74,7 +74,7 @@ def frame_to_inline(df) -> Any:
       counts as NO sidecar (``lineage_payload``), so a workflow that carries no
       formula provenance keeps byte-identical output to before the feature.
     * A frame carrying NON-EMPTY column-lineage → a frame-envelope even when
-      non-empty, so the generic one-op-per-agent DAG does not lose provenance at the
+      non-empty, so the generic one-op-per-worker DAG does not lose provenance at the
       activity boundary.
     * A 0-ROW frame that still declares columns → a compact ``frame-envelope``
       ``{__kind__, columns, records: []}`` so the schema survives a bare ``[]`` that
@@ -359,6 +359,84 @@ def maybe_resolve(value, *, columns: "list[str] | None" = None):
     if is_frame_envelope(value):
         return frame_from_envelope(value)
     return value
+
+
+#: Largest total (JSON bytes) of the spilled tables held by the cells of one input table
+#: (#1887). A cell cannot be streamed like a table input (``table_chunk_threshold_bytes``): all
+#: of it stays in memory and every per-row expression walks it, so a table this size is the
+#: wrong shape for a cell. 16 × the default spill threshold, far below the worker's memory limit.
+MAX_TABLES_IN_CELLS_BYTES = 8_000_000
+
+
+def table_cells_too_large(message: str) -> Exception:
+    """The ONE error for "too much of a spilled table for this use". Non-retryable: the next
+    attempt reads the same table, so the run stops on the real cause."""
+    from temporalio.exceptions import ApplicationError
+    return ApplicationError(message, type="TableCellsTooLarge", non_retryable=True)
+
+
+def _holds_table_ref(value: Any) -> bool:
+    if isinstance(value, dict):
+        return is_table_ref(value) or any(_holds_table_ref(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_holds_table_ref(v) for v in value)
+    return False
+
+
+def _table_as_cell(ref: dict, spent: int) -> tuple[list, int]:
+    """``ref``'s rows as the ``list[dict]`` they are inline, and the bytes they add. The size
+    is checked twice: the stored size spares reading a table that cannot fit, the JSON size is
+    what the cap means (a Parquet file is smaller than its rows)."""
+    import json
+
+    from services.runtime.specs.jsonsafe_outputs import jsonsafe_outputs
+
+    def _check(size: int) -> None:
+        if spent + size > MAX_TABLES_IN_CELLS_BYTES:
+            raise table_cells_too_large(
+                f"spilled table {ref.get('uri')} ({ref.get('rows')} rows, {size} bytes) does not "
+                f"fit in a row cell: the tables in this input's cells would total {spent + size} "
+                f"bytes, over the cap of {MAX_TABLES_IN_CELLS_BYTES}; filter it or keep only the "
+                f"columns needed in an earlier step, or give the step the table as its own input")
+
+    _check(int(ref.get("bytes") or 0))
+    rows = jsonsafe_outputs({"t": resolve_ref(ref)})["t"]
+    if is_frame_envelope(rows):  # a table with lineage: a cell holds its rows, not the sidecar
+        rows = rows["records"]
+    size = len(json.dumps(rows, default=str))
+    _check(size)
+    return rows, size
+
+
+def inline_cell_tables(records: list[dict]) -> list[dict]:
+    """``records`` with every ``TableRef`` in a row's cells replaced by that table's rows (#1887).
+
+    ``rows: [{actions: ${s.rows}}]`` puts a whole table into one cell. Small, the cell is the
+    list of rows; spilled, it is the handle, which an expression reading the cell cannot use,
+    so whether a step worked depended on the data size. Rows go through ``jsonsafe_outputs``,
+    the conversion an inline table gets, so a Parquet list cell is a list (nested shape:
+    #1891). A table named twice is read once. No handle ⇒ ``records`` itself, unchanged. A
+    missing object raises (``resolve_ref``); too much data: :func:`table_cells_too_large`."""
+    if not any(_holds_table_ref(cell) for row in records for cell in row.values()):
+        return records
+    read: dict[Any, list] = {}
+    spent = 0
+
+    def _inline(value: Any) -> Any:
+        nonlocal spent
+        if is_table_ref(value):
+            uri = value.get("uri")
+            if uri not in read:
+                read[uri], size = _table_as_cell(value, spent)
+                spent += size
+            return read[uri]
+        if isinstance(value, dict):
+            return {k: _inline(v) for k, v in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [_inline(v) for v in value]
+        return value
+
+    return [{k: _inline(v) for k, v in row.items()} for row in records]
 
 
 def spill_if_large(value, *, run_id: str, step_id: str, name: str = "out"):

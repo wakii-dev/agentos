@@ -1,0 +1,102 @@
+{{- /*
+In-zone vendor mock — kind/ci only (guard: vendorMock.enabled ⇒ environment=ci). Serves the
+adapter tests' FakeVendor data (profiles + fixtures' vendor_http) over HTTP, so ci base URLs
+of vendors without a usable sandbox (zalo-oa, tiktok-ads) and the kind lane hit a real
+network hop. The adapter reaches it directly (in-cluster http, no proxy); nothing else may.
+fake_vendor.py must sit 5+ levels deep: it computes repo paths from its own location.
+*/ -}}
+{{- if .Values.vendorMock.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ext.mock" . }}-code
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    {{- include "ext.labels" . | nindent 4 }}
+data:
+  vendor_mock.py: |
+    {{- .Files.Get "files/vendor_mock.py" | nindent 4 }}
+  fake_vendor.py: |
+    {{- required "data/fake_vendor.py is missing (run scripts/sync_external_gateway_chart_data.py)" (.Files.Get "data/fake_vendor.py") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ext.mock" . }}
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    app: {{ include "ext.mock" . }}
+    {{- include "ext.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: {{ include "ext.mock" . }} }
+  template:
+    metadata:
+      labels:
+        app: {{ include "ext.mock" . }}
+        agentos.io/ext-role: vendor-mock
+      annotations:
+        checksum/data: {{ include "ext.dataChecksum" . }}
+        checksum/code: {{ printf "%s|%s" (.Files.Get "files/vendor_mock.py") (.Files.Get "data/fake_vendor.py") | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "ext.mock" . }}
+      automountServiceAccountToken: false
+      {{- include "ext.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- include "ext.podSecurity" .Values.podSecurity.runAsUserPython | nindent 8 }}
+      containers:
+        - name: vendor-mock
+          image: "{{ .Values.adapter.image.repository }}:{{ .Values.adapter.image.tag }}"
+          imagePullPolicy: {{ .Values.adapter.image.pullPolicy }}
+          command: ["python", "/srv/vendor-mock/bin/vendor_mock.py"]
+          args:
+            - --profiles-dir=/etc/vendor-rest/profiles
+            - --catalog-dir=/etc/vendor-rest/catalogs
+            - --fake-vendor-dir=/srv/vendor-mock/lib/servers/vendor-rest/tests
+            - --port={{ include "ext.mockPort" . }}
+          ports:
+            - { name: http, containerPort: {{ include "ext.mockPort" . }} }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          securityContext:
+            {{- include "ext.containerSecurity" . | nindent 12 }}
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { cpu: 300m, memory: 192Mi }
+          volumeMounts:
+            - { name: profiles, mountPath: /etc/vendor-rest/profiles, readOnly: true }
+            - { name: catalogs, mountPath: /etc/vendor-rest/catalogs, readOnly: true }
+            - { name: script, mountPath: /srv/vendor-mock/bin, readOnly: true }
+            - { name: fake, mountPath: /srv/vendor-mock/lib/servers/vendor-rest/tests, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: profiles
+          configMap: { name: {{ include "ext.adapter" . }}-profiles }
+        - name: catalogs
+          configMap: { name: {{ include "ext.adapter" . }}-catalogs }
+        - name: script
+          configMap:
+            name: {{ include "ext.mock" . }}-code
+            items: [{ key: vendor_mock.py, path: vendor_mock.py }]
+        - name: fake
+          configMap:
+            name: {{ include "ext.mock" . }}-code
+            items: [{ key: fake_vendor.py, path: fake_vendor.py }]
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ext.mock" . }}
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    {{- include "ext.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: { app: {{ include "ext.mock" . }} }
+  ports:
+    - { name: http, port: {{ include "ext.mockPort" . }}, targetPort: http }
+{{- end }}

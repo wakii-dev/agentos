@@ -19,7 +19,7 @@ from unittest.mock import patch, AsyncMock, MagicMock
 
 import pytest
 
-from services.runtime.agents.runtime import _compute_invocation_id
+from services.runtime.workers.runtime import _compute_invocation_id
 
 # Apply auto_approve_governance to every test in this module: the v2 template
 # now contains the real `governance_gate_resubmit` step (MA-4). These DAG tests
@@ -30,7 +30,7 @@ from services.runtime.agents.runtime import _compute_invocation_id
 pytestmark = pytest.mark.usefixtures("auto_approve_governance")
 
 # PG-only harness: DB tests take the per-test-isolated ``pg_store`` fixture (plus
-# ``tmp_path`` for the executor workspace). No module-level AGENTOPS_DB_URL pop —
+# ``tmp_path`` for the executor workspace). No module-level AGENTOS_DB_URL pop —
 # that would unset the per-test PG clone at COLLECTION and break sibling imports.
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent.parent / "templates"
@@ -47,13 +47,13 @@ def _seed_workflow(store, wf_id):
 def _seed_and_run(executor, store, wf, inputs, **kw):
     """Run the workflow with the FK parents real PostgreSQL enforces pre-seeded.
 
-    The per-step risk gate (services/runtime/agents/risk_gate) persists a
+    The per-step risk gate (services/runtime/workers/risk_gate) persists a
     ``policy_decisions`` row keyed on the step's invocation_id BEFORE any
-    ``agent_invocations`` parent exists — a write that violates
+    ``worker_invocations`` parent exists — a write that violates
     ``policy_decisions_invocation_id_fkey`` on a clean FK-enforced PG (the SQLite
     shim ignored the FK). ``run_sync`` hides the generated run_id, so we replicate
     its tiny body (create_run → workspace → _run) and, between create_run and the
-    run, seed one ``agent_invocations`` parent per step (the row the full invoke
+    run, seed one ``worker_invocations`` parent per step (the row the full invoke
     flow would create). The DAG execution itself (executor._run) is unchanged, so
     timing / parallel-dispatch / contributions behaviour is identical."""
     _seed_workflow(store, wf.id)
@@ -62,11 +62,10 @@ def _seed_and_run(executor, store, wf, inputs, **kw):
     run_id = store.create_run(workflow_id=wf.id, workflow_version=wf.version,
                               inputs=inputs, workspace=str(workspace), initiator=initiator)
     with store._conn() as c:
-        store._exec(c, "INSERT INTO agents (agent_id, archetype) VALUES (%s, %s) "
-                       "ON CONFLICT (agent_id) DO NOTHING",
-                    ("workflow_runtime_default", "action"))
+        store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING",
+                    ("workflow_runtime_default",))
         for step in wf.steps:
-            store._exec(c, "INSERT INTO agent_invocations (invocation_id, agent_id, "
+            store._exec(c, "INSERT INTO worker_invocations (invocation_id, worker_id, "
                            "run_id, task_id, attempt, status) VALUES (%s,%s,%s,%s,1,'running') "
                            "ON CONFLICT (invocation_id) DO NOTHING",
                         (_compute_invocation_id(run_id, step.id, 1),
@@ -169,7 +168,7 @@ def test_v1_template_runs_linear_unchanged(tmp_path, pg_store):
 
 # PG-latency-sensitive timing assertion: on real PostgreSQL each sensitive fetch
 # step's risk gate performs synchronous policy I/O (SELECT/INSERT policy_decisions +
-# the GovernanceAgent evaluation) over the network BEFORE the activity records its
+# the GovernanceWorker evaluation) over the network BEFORE the activity records its
 # start timestamp. psycopg's sync I/O blocks the event loop, serializing the 3
 # parallel fetch dispatches by ~35ms each → the start-spread lands right at/above the
 # 100ms threshold (observed 0.10–0.11s), which was calibrated for SQLite's near-zero
@@ -461,8 +460,8 @@ def test_dag_succeeded_run_writes_contributions_for_every_executed_step(tmp_path
     guard. On a CLEAN run (the mock activities emit no ``logic_result``, so
     ``total_flagged`` is absent → guard FALSE) BOTH the gate and the approval are
     correctly SKIPPED — they write no contribution (a skipped step does no work).
-    The remaining 10 executed steps each write a contribution, so a clean v2 run
-    yields ≥10. (Pre-MR-H the un-guarded gate ALWAYS ran and wrote an 11th
+    The remaining 9 executed steps each write a contribution, so a clean v2 run
+    yields ≥9. (Pre-MR-H the un-guarded gate ALWAYS ran and wrote an 11th
     contribution even on a clean run; the gate firing WITH its accountable
     governance contribution is covered by ``test_ma4_governance``.)"""
     store = pg_store
@@ -485,12 +484,13 @@ def test_dag_succeeded_run_writes_contributions_for_every_executed_step(tmp_path
 
     # The guarded gate + approval correctly skip on a clean run; assert (a) they
     # are recorded as skipped (the guard is HONORED, not silently ignored) and
-    # (b) each of the 10 executed steps wrote a contribution.
+    # (b) each of the 9 executed steps wrote a contribution.
     steps = {s["step_id"]: s for s in store.list_steps(run_id)}
     # The gate now HONORS its guard (MR-H P2): a clean run records it 'skipped'.
     assert steps["governance_gate_resubmit"]["status"] == "skipped", steps["governance_gate_resubmit"]
-    # The approval step keeps its own guard handling (auto-skipped approval record);
-    # its run-step status is 'succeeded' but the outputs flag the guard-false skip.
+    # The approval step keeps its own guard handling; since mcp-aegis-jira-confluence R-5
+    # a guard-false approval is recorded 'skipped' (no decision) like the gate.
+    assert steps["resubmit_approval"]["status"] == "skipped", steps["resubmit_approval"]
     appr_out = steps["resubmit_approval"].get("outputs") or {}
     assert appr_out.get("skipped") is True or appr_out.get("status") == "auto_skipped", steps["resubmit_approval"]
 
@@ -498,4 +498,5 @@ def test_dag_succeeded_run_writes_contributions_for_every_executed_step(tmp_path
         rows = store._fetchall(
             c, "SELECT * FROM contributions WHERE run_id=?", (run_id,)
         )
-    assert len(rows) >= 10, f"Expected ≥10 contributions (gate+approval guard-skipped), got {len(rows)}"
+    # a skipped step (gate, approval) contributes nothing: the 9 executed steps do
+    assert len(rows) >= 9, f"Expected ≥9 contributions (gate+approval guard-skipped), got {len(rows)}"

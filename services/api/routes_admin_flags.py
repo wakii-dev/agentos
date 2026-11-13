@@ -28,6 +28,43 @@ from ..runtime.tenant_config_store import get_value, set_value
 
 router = APIRouter(tags=["admin-flags"])
 
+# Platform-level SSO provider list (spec v3-sso-login R-8) — same admin-platform-config
+# family and permission, own module (routes_admin_sso) to keep this one focused.
+from .routes_admin_sso import router as _sso_router  # noqa: E402
+
+router.include_router(_sso_router)
+
+# Per-tenant notify recipient policy (teach-recorded-workflow-e2e R-15, round 6 F) — same
+# admin-platform-config family and permission, own module (list-valued, not a boolean flag).
+from .routes_admin_notify_policy import router as _notify_policy_router  # noqa: E402
+
+router.include_router(_notify_policy_router)
+
+# KB settings ("Kho văn bản" panel, spec kb-v2-port T-16) — same family + permission.
+from .routes_admin_kb_settings import router as _kb_settings_router  # noqa: E402
+
+router.include_router(_kb_settings_router)
+
+# Per-tenant lesson budget (teach-compose-v2 OQ-RF1-1) — same family + permission.
+from .routes_admin_teach_lesson_settings import router as _teach_lesson_router  # noqa: E402
+
+router.include_router(_teach_lesson_router)
+
+# Per-tenant intent routing (TD-1964 / capability-registry R2b) — same family + permission.
+from .routes_admin_intent_settings import router as _intent_settings_router  # noqa: E402
+
+router.include_router(_intent_settings_router)
+
+# Workflow OCR page-image retention (factory S2b) — same family + permission.
+from .routes_admin_workflow_ocr_settings import router as _workflow_ocr_router  # noqa: E402
+
+router.include_router(_workflow_ocr_router)
+
+# Pack tables / reference masterdata (factory S1e TD-1976) — same family + permission.
+from .routes_admin_pack_tables import router as _pack_tables_router  # noqa: E402
+
+router.include_router(_pack_tables_router)
+
 # config-sot P4 (§3D): the admin gate moved into the DB-overridable RBAC matrix as
 # the admin-class permission ``admin_flags.manage`` (default = platform.admin, with
 # platform.admin as an un-removable floor — an admin can never orphan admin access).

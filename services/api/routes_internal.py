@@ -1,4 +1,4 @@
-"""Internal agent-invocation callbacks — /internal/agent-invocations/{id}/* routes.
+"""Internal worker-invocation callbacks — /internal/worker-invocations/{id}/* routes.
 
 Extracted from app.py (P7a, mechanical behavior-preserving move). These are
 worker→api callbacks gated by the internal service token.
@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from .auth import verify_internal_token
 
-logger = logging.getLogger("agentops.api")
+logger = logging.getLogger("agentos.api")
 
 router = APIRouter(tags=["internal"])
 
@@ -37,14 +37,14 @@ class InvocationFinishBody(BaseModel):
     correlation_id: str | None = None
 
 
-@router.post("/internal/agent-invocations/{invocation_id}/progress")
+@router.post("/internal/worker-invocations/{invocation_id}/progress")
 async def invocation_progress(invocation_id: str, body: InvocationProgressBody,
                                _worker: dict = Depends(verify_internal_token)) -> dict:
     logger.info("invocation progress: %s — %s", invocation_id, body.message or f"{body.progress_pct}%")
     return {"status": "ok"}
 
 
-@router.post("/internal/agent-invocations/{invocation_id}/finish")
+@router.post("/internal/worker-invocations/{invocation_id}/finish")
 async def invocation_finish(invocation_id: str, body: InvocationFinishBody,
                              _worker: dict = Depends(verify_internal_token)) -> dict:
     store = _get_store()
@@ -64,11 +64,11 @@ async def invocation_finish(invocation_id: str, body: InvocationFinishBody,
             output_json = None
     try:
         with store._conn() as c:
-            store._exec(c, "UPDATE agent_invocations SET status='succeeded', output_json=%s, finished_at=%s WHERE invocation_id=%s",
+            store._exec(c, "UPDATE worker_invocations SET status='succeeded', output_json=%s, finished_at=%s WHERE invocation_id=%s",
                          (output_json, finished_at, invocation_id))
             row = store._fetchone(c,
-                "SELECT run_id, task_id, agent_id, display_name_at_decision, started_at, finished_at "
-                "FROM agent_invocations WHERE invocation_id=%s", (invocation_id,))
+                "SELECT run_id, task_id, worker_id, display_name_at_decision, started_at, finished_at "
+                "FROM worker_invocations WHERE invocation_id=%s", (invocation_id,))
             if row:
                 rd = dict(row)
                 run_id_for_sse = rd.get("run_id")
@@ -80,14 +80,21 @@ async def invocation_finish(invocation_id: str, body: InvocationFinishBody,
                     except Exception:
                         pass
                 sse_payload = {"run_id": rd.get("run_id"), "task_id": rd.get("task_id"),
-                    "agent_id": rd.get("agent_id"), "display_name": rd.get("display_name_at_decision"),
+                    "worker_id": rd.get("worker_id"), "display_name": rd.get("display_name_at_decision"),
                     "from_status": "running", "to_status": "succeeded", "at": f, "duration_ms": dur}
     except Exception as exc:
         logger.warning("invocation finish reconcile failed: %s", exc)
     if run_id_for_sse and sse_payload:
         try:
             from .sse_bus import sse_bus, topic_run_events
-            sse_bus.publish_sync(topic_run_events(run_id_for_sse), "agent.transitioned", sse_payload, run_id=run_id_for_sse)
+            sse_bus.publish_sync(topic_run_events(run_id_for_sse), "worker.transitioned", sse_payload, run_id=run_id_for_sse)
         except Exception as exc:
-            logger.warning("sse publish agent.transitioned failed: %s", exc)
+            logger.warning("sse publish worker.transitioned failed: %s", exc)
     return {"status": "ok", "invocation_id": invocation_id}
+
+
+# BFF login guard (TD-0801) — another internal, shared-secret door; mounted through this
+# router so ``app.py`` (at its LOC budget) gains no line.
+from . import routes_auth_internal as _bff_login_guard  # noqa: E402
+
+router.include_router(_bff_login_guard.router)

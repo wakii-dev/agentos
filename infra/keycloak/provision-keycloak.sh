@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# provision-keycloak.sh — idempotent AgentOps realm/roles/clients/mappers
+# provision-keycloak.sh — idempotent AgentOS realm/roles/clients/mappers
 # provisioner for the company's EXISTING Keycloak.
 #
 # Pure curl + jq + envsubst (portable). Reads ONLY env vars (CI secrets);
@@ -22,9 +22,9 @@
 #   KC_FRONTEND_URL RUNTIME_SECRET RUNTIME_FPTSHOP_SECRET RUNTIME_LONGCHAU_SECRET
 #
 # Optional env (never printed):
-#   KC_AGENTOPS_ADMIN_SECRET — secret for the confidential 'agentops-admin'
+#   KC_AGENTOS_ADMIN_SECRET — secret for the confidential 'agentos-admin'
 #     client (the API's Keycloak Admin REST service account, /admin/users
-#     feature). MUST equal the API env AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET.
+#     feature). MUST equal the API env AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET.
 #     If unset, the client's existing secret is left untouched (re-run safe).
 #     The service-account realm-management role grant (view/manage/query-users)
 #     runs regardless and is idempotent.
@@ -32,8 +32,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEMPLATE="${SCRIPT_DIR}/agentops-realm.template.json"
-RENDERED="$(mktemp /tmp/agentops-realm.XXXXXX)"
+TEMPLATE="${SCRIPT_DIR}/agentos-realm.template.json"
+RENDERED="$(mktemp /tmp/agentos-realm.XXXXXX)"
 trap 'rm -f "${RENDERED}"' EXIT
 
 # Shared curl/jq helpers (log, fail, kc_api, kc_status, get_admin_token,
@@ -46,9 +46,9 @@ source "${SCRIPT_DIR}/kc-lib.sh"
 # EXPECTED_ROLES is derived from the rendered template at verify time (single
 # source of truth). A hand-maintained list here silently drifted once already
 # (13 listed vs 17 in the template — the legal.* roles were never verified).
-RUNTIME_CLIENTS=(agentops-runtime agentops-runtime-fptshop agentops-runtime-long_chau)
+RUNTIME_CLIENTS=(agentos-runtime agentos-runtime-fptshop agentos-runtime-long_chau)
 
-# realm-management client roles the agentops-admin service account must hold so
+# realm-management client roles the agentos-admin service account must hold so
 # the API /admin/users feature can list users + manage realm role-mappings +
 # create/enable users via the Keycloak Admin REST API.
 # view-realm is REQUIRED alongside the *-users roles: reading a realm-role
@@ -56,6 +56,17 @@ RUNTIME_CLIENTS=(agentops-runtime agentops-runtime-fptshop agentops-runtime-long
 # RoleRep when assigning a role to a user — is gated by view-realm, NOT by
 # manage-users. Without it, PUT /admin/users/{id}/roles 403s on the role lookup.
 ADMIN_REALM_MGMT_ROLES=(view-users manage-users query-users view-realm)
+
+# Declarative user-profile policy that lets the unmanaged user attributes the
+# token mappers read (`chain`, `departments`) persist. ADMIN_EDIT (TD-0628): the
+# admin REST API writes them, end users cannot (ENABLED let a user edit their own
+# attributes in the account console); protocol mappers read the stored UserModel
+# attribute regardless of policy. Same value as seed-local-users.py. TD-0425.
+USER_PROFILE_UNMANAGED_POLICY="ADMIN_EDIT"
+
+# Human tenant = exactly ONE `/chains/<x>` group (services/api/auth_claims.py,
+# TD-0628) ⇒ the human-facing client must emit the FULL-PATH `groups` claim.
+CHAIN_GROUPS_MAPPER="chain-groups"
 
 # ── 1. Validate required env (fail fast; NEVER print values) ─────────────────
 require_env() {
@@ -155,9 +166,27 @@ upsert_groups() {
       kc_api POST "/admin/realms/${KC_REALM}/groups/${gid}/role-mappings/realm" "${mf}" >/dev/null
       rm -f "${mf}"
     done < <(printf '%s' "${grep_}" | jq -r '.realmRoles[]? // empty')
+    upsert_subgroups "${gid}" "${grep_}"
   done < "${groups_file}"
   rm -f "${groups_file}"
   log "groups + role-mappings upserted"
+}
+
+# Child groups (e.g. /chains/<tenant>, TD-0628): create-if-missing under the parent.
+upsert_subgroups() {
+  local parent_id="$1" rep="$2" child have cf
+  while IFS= read -r child; do
+    [ -n "${child}" ] || continue
+    have="$(kc_api GET "/admin/realms/${KC_REALM}/groups/${parent_id}/children?max=500" \
+      | jq -r --arg n "${child}" 'any(.[]; .name == $n)')"
+    if [ "${have}" != "true" ]; then
+      cf="$(mktemp /tmp/kc-subgroup.XXXXXX)"
+      jq -n --arg n "${child}" '{name: $n}' > "${cf}"
+      kc_api POST "/admin/realms/${KC_REALM}/groups/${parent_id}/children" "${cf}" >/dev/null
+      rm -f "${cf}"
+      log "subgroup '${child}' created"
+    fi
+  done < <(printf '%s' "${rep}" | jq -r '.subGroups[]?.name // empty')
 }
 
 # ── 4d. Upsert clients (create with mappers; update settings, keep mappers) ──
@@ -179,11 +208,30 @@ upsert_clients() {
       # would 409 on duplicate mapper names). Mapper defs here are stable.
       printf '%s' "${crep}" | jq --arg id "${uuid}" 'del(.protocolMappers) + {id:$id}' > "${cf}"
       kc_api PUT "/admin/realms/${KC_REALM}/clients/${uuid}" "${cf}" >/dev/null
+      add_missing_mappers "${uuid}" "${crep}"
     fi
     rm -f "${cf}"
   done < "${clients_file}"
   rm -f "${clients_file}"
   log "clients upserted"
+}
+
+# A mapper added to the template AFTER a client was created (e.g. chain-groups,
+# TD-0628) never reached it: add every template mapper whose NAME is absent.
+# Additive only — existing mappers are left as they are.
+add_missing_mappers() {
+  local uuid="$1" crep="$2" have m mf
+  have="$(kc_api GET "/admin/realms/${KC_REALM}/clients/${uuid}/protocol-mappers/models")"
+  while IFS= read -r m; do
+    [ -n "${m}" ] || continue
+    if [ "$(printf '%s' "${have}" | jq -r --argjson m "${m}" 'any(.[]; .name == $m.name)')" != "true" ]; then
+      mf="$(mktemp /tmp/kc-mapper.XXXXXX)"
+      printf '%s' "${m}" > "${mf}"
+      kc_api POST "/admin/realms/${KC_REALM}/clients/${uuid}/protocol-mappers/models" "${mf}" >/dev/null
+      rm -f "${mf}"
+      log "mapper '$(printf '%s' "${m}" | jq -r .name)' added to existing client"
+    fi
+  done < <(printf '%s' "${crep}" | jq -c '.protocolMappers[]?')
 }
 
 # ── 5. Set confidential client secrets explicitly (from env, never in JSON) ──
@@ -200,40 +248,40 @@ set_client_secret() {
 }
 
 set_runtime_secrets() {
-  set_client_secret agentops-runtime          "${RUNTIME_SECRET}"
-  set_client_secret agentops-runtime-fptshop  "${RUNTIME_FPTSHOP_SECRET}"
-  set_client_secret agentops-runtime-long_chau "${RUNTIME_LONGCHAU_SECRET}"
+  set_client_secret agentos-runtime          "${RUNTIME_SECRET}"
+  set_client_secret agentos-runtime-fptshop  "${RUNTIME_FPTSHOP_SECRET}"
+  set_client_secret agentos-runtime-long_chau "${RUNTIME_LONGCHAU_SECRET}"
 }
 
-# ── 5b. agentops-admin secret (optional env; never printed) ──────────────────
-# The API reads this same value from env AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET.
-# Set it here via KC_AGENTOPS_ADMIN_SECRET so the confidential secret lives in
+# ── 5b. agentos-admin secret (optional env; never printed) ──────────────────
+# The API reads this same value from env AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET.
+# Set it here via KC_AGENTOS_ADMIN_SECRET so the confidential secret lives in
 # the secret manager (not in the realm JSON), mirroring the runtime secrets.
 # Optional: if unset we leave the client's existing secret untouched (so a
 # previously-set value, or the realm-export dev placeholder, survives a re-run).
 set_admin_secret() {
-  if [ -z "${KC_AGENTOPS_ADMIN_SECRET:-}" ]; then
-    log "KC_AGENTOPS_ADMIN_SECRET unset -> leaving 'agentops-admin' secret unchanged (set it in prod = same value as API env AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET)"
+  if [ -z "${KC_AGENTOS_ADMIN_SECRET:-}" ]; then
+    log "KC_AGENTOS_ADMIN_SECRET unset -> leaving 'agentos-admin' secret unchanged (set it in prod = same value as API env AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET)"
     return 0
   fi
-  set_client_secret agentops-admin "${KC_AGENTOPS_ADMIN_SECRET}"
+  set_client_secret agentos-admin "${KC_AGENTOS_ADMIN_SECRET}"
 }
 
-# ── 5c. Grant agentops-admin's service account the realm-management roles ─────
+# ── 5c. Grant agentos-admin's service account the realm-management roles ─────
 # Idempotent: POST /users/{sa}/role-mappings/clients/{rm} with role reps already
 # present is a no-op (HTTP 204). We diff against the SA's current client-role
 # mappings first so we only POST roles that are missing. Required so the service
 # account can call the Admin REST API (view-users / manage-users / query-users).
 grant_admin_realm_management_roles() {
   local admin_uuid sa_uuid rm_uuid sa_user
-  admin_uuid="$(client_uuid agentops-admin)"
-  [ -n "${admin_uuid}" ] || fail "client 'agentops-admin' not found after import"
+  admin_uuid="$(client_uuid agentos-admin)"
+  [ -n "${admin_uuid}" ] || fail "client 'agentos-admin' not found after import"
 
   # Service-account user for the client (auto-created when serviceAccountsEnabled).
   sa_user="$(kc_api GET "/admin/realms/${KC_REALM}/clients/${admin_uuid}/service-account-user")"
   sa_uuid="$(printf '%s' "${sa_user}" | jq -r '.id // empty')"
   [ -n "${sa_uuid}" ] \
-    || fail "service-account user for 'agentops-admin' not found (serviceAccountsEnabled?)"
+    || fail "service-account user for 'agentos-admin' not found (serviceAccountsEnabled?)"
 
   # realm-management is a built-in client; resolve its uuid.
   rm_uuid="$(client_uuid realm-management)"
@@ -268,11 +316,70 @@ grant_admin_realm_management_roles() {
     kc_api POST \
       "/admin/realms/${KC_REALM}/users/${sa_uuid}/role-mappings/clients/${rm_uuid}" \
       "${to_add}" >/dev/null
-    log "granted realm-management roles to 'agentops-admin' service account: $(jq -r 'map(.name) | join(",")' "${to_add}")"
+    log "granted realm-management roles to 'agentos-admin' service account: $(jq -r 'map(.name) | join(",")' "${to_add}")"
   else
-    log "'agentops-admin' service account already has realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]}) — no-op"
+    log "'agentos-admin' service account already has realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]}) — no-op"
   fi
   rm -f "${to_add}"
+}
+
+# ── 5d. User-profile unmanagedAttributePolicy (TD-0425) ─────────────────────
+# Both realm files declare the policy as a realm ATTRIBUTE
+# (`kc.user.profile.config`), but Keycloak 26 reads the user profile from the
+# `declarative-user-profile` COMPONENT, so on a freshly provisioned realm the
+# effective policy is still the default (field absent = DISABLED) and Keycloak
+# SILENTLY DROPS `chain`/`departments` on every user write -> tokens without
+# `chain` -> every request 403 NO_TENANT. Reconcile it through the canonical
+# Admin REST surface (GET/PUT /admin/realms/{realm}/users/profile, UPConfig),
+# keeping the managed attribute/group definitions. Idempotent; fail-closed.
+# Note: `DISABLED` is not a writable value (PUT -> 400); the default is absence.
+user_profile_policy() {
+  kc_api GET "/admin/realms/${KC_REALM}/users/profile" \
+    | jq -r '.unmanagedAttributePolicy // empty'
+}
+
+ensure_user_profile_policy() {
+  local current body after
+  current="$(user_profile_policy)"
+  if [ "${current}" = "${USER_PROFILE_UNMANAGED_POLICY}" ]; then
+    log "user-profile unmanagedAttributePolicy already ${USER_PROFILE_UNMANAGED_POLICY}"
+    return 0
+  fi
+  body="$(mktemp /tmp/kc-userprofile.XXXXXX)"
+  kc_api GET "/admin/realms/${KC_REALM}/users/profile" \
+    | jq --arg p "${USER_PROFILE_UNMANAGED_POLICY}" '. + {unmanagedAttributePolicy: $p}' \
+    > "${body}"
+  kc_api PUT "/admin/realms/${KC_REALM}/users/profile" "${body}" >/dev/null
+  rm -f "${body}"
+  after="$(user_profile_policy)"
+  [ "${after}" = "${USER_PROFILE_UNMANAGED_POLICY}" ] \
+    || fail "unmanagedAttributePolicy is '${after:-<absent>}' after PUT, expected ${USER_PROFILE_UNMANAGED_POLICY} (chain/departments would be dropped)"
+  log "user-profile unmanagedAttributePolicy '${current:-<absent>}' -> ${USER_PROFILE_UNMANAGED_POLICY}"
+}
+
+# Assertion used by verify(): the EFFECTIVE policy (the users/profile component,
+# not the realm attribute) must be the one chain/departments need.
+verify_user_profile_policy() {
+  local effective
+  effective="$(user_profile_policy)"
+  [ "${effective}" = "${USER_PROFILE_UNMANAGED_POLICY}" ] \
+    || fail "verify: user-profile unmanagedAttributePolicy is '${effective:-<absent>}', expected ${USER_PROFILE_UNMANAGED_POLICY} (chain/departments would be dropped -> 403 NO_TENANT)"
+}
+
+# TD-0628: the human tenant source must exist — a full-path `groups` mapper on
+# agentos-web AND at least one /chains/<tenant> group — else every human 403s.
+verify_chain_groups() {
+  local web_mappers="$1" mapper_ok chains_id kids
+  mapper_ok="$(printf '%s' "${web_mappers}" | jq -r --arg n "${CHAIN_GROUPS_MAPPER}" \
+    'any(.[]; .name == $n and .protocolMapper == "oidc-group-membership-mapper"
+         and .config["claim.name"] == "groups" and .config["full.path"] == "true")')"
+  [ "${mapper_ok}" = "true" ] \
+    || fail "verify: agentos-web missing full-path '${CHAIN_GROUPS_MAPPER}' groups mapper (human tenant -> 403 NO_TENANT)"
+  chains_id="$(kc_api GET "/admin/realms/${KC_REALM}/groups?search=chains" \
+    | jq -r 'map(select(.path == "/chains")) | .[0].id // empty')"
+  [ -n "${chains_id}" ] || fail "verify: group /chains missing"
+  kids="$(kc_api GET "/admin/realms/${KC_REALM}/groups/${chains_id}/children?max=500" | jq 'length')"
+  [ "${kids}" -gt 0 ] || fail "verify: no /chains/<tenant> group"
 }
 
 # ── 6. Verify (fail-closed) ─────────────────────────────────────────────────
@@ -301,31 +408,49 @@ verify() {
   local role_count="${#EXPECTED_ROLES[@]}"
 
   local web_uuid api_uuid chain_present aud_present
-  web_uuid="$(client_uuid agentops-web)"
-  api_uuid="$(client_uuid agentops-api)"
-  [ -n "${web_uuid}" ] || fail "verify: client 'agentops-web' missing"
-  [ -n "${api_uuid}" ] || fail "verify: client 'agentops-api' missing"
+  web_uuid="$(client_uuid agentos-web)"
+  api_uuid="$(client_uuid agentos-api)"
+  [ -n "${web_uuid}" ] || fail "verify: client 'agentos-web' missing"
+  [ -n "${api_uuid}" ] || fail "verify: client 'agentos-api' missing"
 
-  # agentops-web must carry the chain attribute mapper + the api audience mapper.
+  # agentos-web must carry the chain attribute mapper + the api audience mapper.
   local web_mappers
   web_mappers="$(kc_api GET "/admin/realms/${KC_REALM}/clients/${web_uuid}/protocol-mappers/models")"
   chain_present="$(printf '%s' "${web_mappers}" \
     | jq -r 'any(.[]; .config["user.attribute"] == "chain")')"
   aud_present="$(printf '%s' "${web_mappers}" \
-    | jq -r 'any(.[]; .config["included.client.audience"] == "agentops-api")')"
+    | jq -r 'any(.[]; .config["included.client.audience"] == "agentos-api")')"
   [ "${chain_present}" = "true" ] \
-    || fail "verify: agentops-web missing 'chain' attribute mapper"
+    || fail "verify: agentos-web missing 'chain' attribute mapper"
   [ "${aud_present}" = "true" ] \
-    || fail "verify: agentops-web missing 'agentops-api' audience mapper"
+    || fail "verify: agentos-web missing 'agentos-api' audience mapper"
+  verify_chain_groups "${web_mappers}"
 
-  # agentops-admin: client exists + its service account holds the
+  # worker_id is a NEW claim in AgentOS (v2 had no agent_id mapper at all — SDD
+  # ch.2.4 / B-P1-05). Assert it on every runtime service-account client so a
+  # missing mapper fails LOUDLY here instead of silently yielding service tokens
+  # with no worker identity. NOTE: upsert_clients only sends protocolMappers on
+  # CREATE, so on a realm that predates this mapper the fix is to add it by hand
+  # (or recreate the client) — this check is what surfaces that.
+  local rt_client rt_uuid rt_mappers worker_present
+  for rt_client in "${RUNTIME_CLIENTS[@]}"; do
+    rt_uuid="$(client_uuid "${rt_client}")"
+    [ -n "${rt_uuid}" ] || fail "verify: runtime client '${rt_client}' missing"
+    rt_mappers="$(kc_api GET "/admin/realms/${KC_REALM}/clients/${rt_uuid}/protocol-mappers/models")"
+    worker_present="$(printf '%s' "${rt_mappers}" \
+      | jq -r 'any(.[]; .config["claim.name"] == "worker_id")')"
+    [ "${worker_present}" = "true" ] \
+      || fail "verify: runtime client '${rt_client}' missing 'worker_id' claim mapper"
+  done
+
+  # agentos-admin: client exists + its service account holds the
   # realm-management roles required by the /admin/users feature.
   local admin_uuid admin_sa admin_rm admin_roles_json present_role role
-  admin_uuid="$(client_uuid agentops-admin)"
-  [ -n "${admin_uuid}" ] || fail "verify: client 'agentops-admin' missing"
+  admin_uuid="$(client_uuid agentos-admin)"
+  [ -n "${admin_uuid}" ] || fail "verify: client 'agentos-admin' missing"
   admin_sa="$(kc_api GET "/admin/realms/${KC_REALM}/clients/${admin_uuid}/service-account-user" \
     | jq -r '.id // empty')"
-  [ -n "${admin_sa}" ] || fail "verify: 'agentops-admin' service-account user missing"
+  [ -n "${admin_sa}" ] || fail "verify: 'agentos-admin' service-account user missing"
   admin_rm="$(client_uuid realm-management)"
   [ -n "${admin_rm}" ] || fail "verify: built-in client 'realm-management' missing"
   admin_roles_json="$(kc_api GET \
@@ -334,10 +459,12 @@ verify() {
     present_role="$(printf '%s' "${admin_roles_json}" \
       | jq -r --arg r "${role}" 'any(.[]; .name == $r)')"
     [ "${present_role}" = "true" ] \
-      || fail "verify: 'agentops-admin' service account missing realm-management role '${role}'"
+      || fail "verify: 'agentos-admin' service account missing realm-management role '${role}'"
   done
 
-  log "SUCCESS — realm='${KC_REALM}' roles=${role_count}/${role_count} present; clients agentops-web + agentops-api present; chain + audience mappers present; ${#RUNTIME_CLIENTS[@]} runtime client secrets set; agentops-admin service account holds realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]})."
+  verify_user_profile_policy
+
+  log "SUCCESS — realm='${KC_REALM}' roles=${role_count}/${role_count} present; clients agentos-web + agentos-api present; chain + audience + chain-groups mappers present; /chains groups present; worker_id claim mapper present on ${#RUNTIME_CLIENTS[@]} runtime clients; ${#RUNTIME_CLIENTS[@]} runtime client secrets set; agentos-admin service account holds realm-management roles (${ADMIN_REALM_MGMT_ROLES[*]}); user-profile unmanagedAttributePolicy=${USER_PROFILE_UNMANAGED_POLICY}."
 }
 
 main() {
@@ -354,7 +481,12 @@ main() {
   set_runtime_secrets
   set_admin_secret
   grant_admin_realm_management_roles
+  ensure_user_profile_policy
   verify
 }
 
-main "$@"
+# Run only when executed; sourcing (services/tests/test_provision_keycloak_user_profile.py)
+# loads the functions without touching any Keycloak.
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  main "$@"
+fi

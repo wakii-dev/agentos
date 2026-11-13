@@ -1,15 +1,15 @@
 """Hand-authored golden requirement cases for the end-to-end fidelity suite.
 
 Each :class:`GoldenCase` is a realistic, human-authored requirement that exercises
-the capture->execute->verify->activate loop on the agent-fidelity architecture
-(spec ``docs/specs/agent-fidelity-capture-execute-verify.html``). Cases come in two
+the capture->execute->verify->activate loop on the skill-fidelity architecture
+(spec ``docs/specs/worker-fidelity-capture-execute-verify.html``). Cases come in two
 flavours, both run through the SAME interpreter + acceptance machinery:
 
 - ``analysis`` cases — a requirement ``analysis`` dict (as ``job_analyzer`` would
   emit, carrying ``detailed_operations[]``) fed through
-  ``generate_agent_specs(analysis, mock=True)``. These prove CAPTURE: the
+  ``generate_skill_specs(analysis, mock=True)``. These prove CAPTURE: the
   deterministic assembler turns a requirement into a validated, executable spec.
-- ``spec`` cases — a hand-authored ``agent_spec`` dict for shapes the single-input
+- ``spec`` cases — a hand-authored ``skill_spec`` dict for shapes the single-input
   mock assembler cannot express yet (true two-source reconcile, detect with a
   threshold, rename+cast+derive pipeline, a declared output schema). These prove
   EXECUTE+VERIFY across the full 6-kind vocabulary.
@@ -88,7 +88,7 @@ class GoldenCase:
     # Asserts the produced primary output table is correct (value-level).
     assert_output: Callable[[Any], None] = lambda out: None
     # Graph node id used when building the activate-path workflow. Defaults to the
-    # eventual agent_id (set lazily by the suite once the spec is known).
+    # eventual skill_id (set lazily by the suite once the spec is known).
     node_id: str | None = None
     # A dirty input that MUST NOT silently pass.
     dirty_guard: DirtyGuard | None = None

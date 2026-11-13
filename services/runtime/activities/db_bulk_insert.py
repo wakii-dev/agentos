@@ -8,6 +8,11 @@ Protections:
   - Platform table isolation: only domain.* schema writable; public.* unreachable
   - TOCTOU race: schema check + INSERT share one DB connection
   - Idempotency: ON CONFLICT DO NOTHING for Temporal retries
+  - Fail-loud, all-or-nothing (TD-0235): any row the database rejects aborts the
+    whole batch (the transaction rolls back) with BulkInsertError naming the row
+    INDEX, error class and SQLSTATE/constraint/column — never the row VALUES, which
+    can carry PII. ``count`` is the number of rows actually written; rows skipped by
+    ON CONFLICT DO NOTHING are reported as ``duplicates_skipped``, not as written.
 """
 from __future__ import annotations
 
@@ -31,6 +36,28 @@ from ._db_write import (  # noqa: E402
 )
 
 
+class BulkInsertError(RuntimeError):
+    """A row was rejected; the whole batch was rolled back (nothing written)."""
+
+
+def _rejection_message(exc: Exception, index: int, total: int, table: str) -> str:
+    """Describe a rejected row by position + schema metadata only (no row values).
+
+    psycopg error text can echo the failing row (e.g. NOT NULL's "Failing row
+    contains (...)"), so only the SQLSTATE and the constraint/column NAMES are kept."""
+    diag = getattr(exc, "diag", None)
+    parts = [type(exc).__name__]
+    for label, attr in (("sqlstate", "sqlstate"), ("constraint", "constraint_name"),
+                        ("column", "column_name")):
+        val = getattr(diag, attr, None) if diag is not None else None
+        if val:
+            parts.append(f"{label}={val}")
+    return (
+        f"db_bulk_insert: row {index} of {total} rejected by {_DOMAIN_SCHEMA}.{table} "
+        f"({', '.join(parts)}); no rows were written (batch rolled back)"
+    )
+
+
 @register("db_bulk_insert")
 async def db_bulk_insert(ctx: dict, *, _step_config: dict | None = None, rows=None, **_) -> dict:
     """Persist multiple rows to a database table with automatic schema-based column filtering.
@@ -45,7 +72,9 @@ async def db_bulk_insert(ctx: dict, *, _step_config: dict | None = None, rows=No
     Args (from step.inputs, auto-resolved):
       - rows: required, list of dicts — one element per row to insert
 
-    Returns: {table, count, skipped_columns} — rows inserted and any ignored columns
+    Returns: {table, count, rows_attempted, duplicates_skipped, skipped_columns} —
+    rows written, rows submitted, rows skipped by ON CONFLICT, ignored columns.
+    Raises BulkInsertError (batch rolled back) when any row is rejected.
     """
     store = ctx["store"]
 
@@ -70,11 +99,14 @@ async def db_bulk_insert(ctx: dict, *, _step_config: dict | None = None, rows=No
 
     # Collect all column names from all rows
     all_columns = set()
-    for row in rows:
+    for i, row in enumerate(rows):
         if isinstance(row, dict):
             all_columns.update(row.keys())
         else:
-            raise ValueError(f"db_bulk_insert: row {row!r} is not a dict")
+            # Index + type only: the row itself may carry PII (TD-0235).
+            raise ValueError(
+                f"db_bulk_insert: row {i} is not a dict (got {type(row).__name__})"
+            )
 
     # Auto-inject reserved fields (these are added to every row, not columns in the user input)
     reserved_injects = {"tenant_id", "run_id"}
@@ -149,22 +181,33 @@ async def db_bulk_insert(ctx: dict, *, _step_config: dict | None = None, rows=No
             # DB-level isolation (defence-in-depth), fail-closed — see db_insert.
             use_domain_writer_role(c, store)
             inserted = 0
-            for prepared in prepared_rows:
+            total = len(prepared_rows)
+            for index, prepared in enumerate(prepared_rows):
                 values = tuple(prepared[col] for col in cols)
                 try:
-                    store._exec(c, sql, values)
-                    inserted += 1
+                    cur = store._exec(c, sql, values)
                 except Exception as e:
+                    # Fail loud, all-or-nothing (TD-0235). Raising lets _conn() roll the
+                    # transaction back; `from None` keeps the driver message (which can
+                    # echo row values) out of the chained traceback and Temporal failure.
                     logger.warning(
-                        "db_bulk_insert: INSERT failed for row %s (%s) — continuing with remaining rows. "
+                        "db_bulk_insert: row %d of %d rejected (%s) — batch rolled back. "
                         "table=%s run_id=%s",
-                        prepared, type(e).__name__, table, ctx.get("run_id"),
+                        index, total, type(e).__name__, table, ctx.get("run_id"),
                     )
+                    raise BulkInsertError(_rejection_message(e, index, total, table)) from None
+                inserted += max(getattr(cur, "rowcount", 1) or 0, 0)
 
+            duplicates = total - inserted
             logger.info(
-                "db_bulk_insert: schema=%s table=%s rows_attempted=%d rows_inserted=%d run_id=%s",
-                _DOMAIN_SCHEMA, table, len(prepared_rows), inserted, ctx.get("run_id"),
+                "db_bulk_insert: schema=%s table=%s rows_attempted=%d rows_inserted=%d "
+                "duplicates_skipped=%d run_id=%s",
+                _DOMAIN_SCHEMA, table, total, inserted, duplicates, ctx.get("run_id"),
             )
-            return {"table": table, "count": inserted, "skipped_columns": sorted(skipped_columns)}
+            return {
+                "table": table, "count": inserted, "rows_attempted": total,
+                "duplicates_skipped": duplicates, "skipped_columns": sorted(skipped_columns),
+            }
 
-    return {"table": table, "count": 0, "skipped_columns": sorted(skipped_columns)}
+    return {"table": table, "count": 0, "rows_attempted": 0, "duplicates_skipped": 0,
+            "skipped_columns": sorted(skipped_columns)}

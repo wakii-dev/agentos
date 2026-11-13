@@ -24,7 +24,7 @@ class _Store:
 
 
 def _activity_team_and_graph():
-    team = {"agents": [
+    team = {"skills": [
         {"id": "register", "name": "Register", "config_draft": {"portal": "p"}},
         {"id": "read", "name": "Read", "config_draft": {}},
         {"id": "consume", "name": "Consume", "config_draft": {}},
@@ -116,7 +116,7 @@ def test_mode_b_activity_failure_is_red_and_still_rolls_back(monkeypatch):
 
 def test_dataset_read_frame_has_local_temporal_consumer_parity():
     from services.runtime.specs.interpreter import _records_to_frame
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     local = pd.DataFrame({"id": ["A", "B"], "amount": [10, 20]})
     receipt = {"frame": local, "dataset_id": "runtime-id", "rows_read": 2}
@@ -130,7 +130,7 @@ def test_dataset_read_frame_has_local_temporal_consumer_parity():
 
 def test_empty_dataset_read_frame_keeps_columns_across_temporal_boundary():
     from services.runtime.specs.interpreter import _records_to_frame
-    from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+    from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
     local = pd.DataFrame(columns=["business_date", "amount"])
     temporal = _records_to_frame(jsonsafe_outputs({"frame": local})["frame"])
@@ -139,12 +139,12 @@ def test_empty_dataset_read_frame_keeps_columns_across_temporal_boundary():
 
 def test_mode_a_dataset_source_publishes_downstream_fixture_without_db():
     from services.runtime.ai.trial_activity import (
-        TrialActivityStep, execute_sample_activity_agent,
+        TrialActivityStep, execute_sample_activity_skill,
     )
 
     expected = pd.DataFrame({"merchant": ["A"], "amount": [10]})
     blackboard = {}
-    outcome = execute_sample_activity_agent(
+    outcome = execute_sample_activity_skill(
         {"name": "Reader"}, "read",
         TrialActivityStep("dataset_read", {}, {"dataset_ref": {"mode": "catalog", "dataset_id": "d"}, "period": "mtd"}),
         candidate_fixtures=[{"inputs": {"frame": expected}}], blackboard=blackboard,
@@ -161,11 +161,11 @@ def test_mode_a_dataset_source_publishes_downstream_fixture_without_db():
 
 def test_mode_a_dataset_store_coverage_drives_read_completeness():
     from services.runtime.ai.trial_activity import (
-        TrialActivityStep, execute_sample_activity_agent,
+        TrialActivityStep, execute_sample_activity_skill,
     )
 
     blackboard = {"date_range": {"from": "2026-09-07", "to": "2026-09-09"}}
-    stored = execute_sample_activity_agent(
+    stored = execute_sample_activity_skill(
         {"name": "Store"}, "store",
         TrialActivityStep(
             "dataset_store", {},
@@ -177,7 +177,7 @@ def test_mode_a_dataset_store_coverage_drives_read_completeness():
     assert stored and stored[1] is True
     assert blackboard["covered_dates_count"] == 3
 
-    read = execute_sample_activity_agent(
+    read = execute_sample_activity_skill(
         {"name": "Read"}, "read",
         TrialActivityStep(
             "dataset_read", {},
@@ -192,10 +192,10 @@ def test_mode_a_dataset_store_coverage_drives_read_completeness():
 
 def test_mode_a_dataset_read_is_red_when_synthetic_coverage_has_a_gap():
     from services.runtime.ai.trial_activity import (
-        TrialActivityStep, execute_sample_activity_agent,
+        TrialActivityStep, execute_sample_activity_skill,
     )
 
-    outcome = execute_sample_activity_agent(
+    outcome = execute_sample_activity_skill(
         {"name": "Read"}, "read",
         TrialActivityStep(
             "dataset_read", {},
@@ -210,3 +210,24 @@ def test_mode_a_dataset_read_is_red_when_synthetic_coverage_has_a_gap():
     )
     assert outcome and outcome[1] is False
     assert "2026-09-08" in outcome[0]["output_summary"]
+
+
+def test_mode_a_dataset_read_bad_period_is_a_step_error_not_a_crash():
+    # TD-0501: an invalid ``period`` used to raise ValueError out of the trial (only the
+    # dataset_store branch caught it). Every sample branch now yields one error envelope.
+    from services.runtime.ai.trial_activity import (
+        TrialActivityStep, execute_sample_activity_skill,
+    )
+
+    outcome = execute_sample_activity_skill(
+        {"name": "Read"}, "read",
+        TrialActivityStep("dataset_read", {}, {"dataset_ref": {"mode": "catalog"},
+                                               "period": "quarter_bogus"}),
+        candidate_fixtures=[], blackboard={}, run_id="trial", tenant_id="tenant",
+        activity_now=pd.Timestamp("2026-09-09", tz="UTC"),
+    )
+    assert outcome is not None
+    envelope, ok = outcome
+    assert ok is False
+    assert envelope["status"] == "error" and envelope["error"] == "ValueError"
+    assert "invalid period" in envelope["output_summary"]

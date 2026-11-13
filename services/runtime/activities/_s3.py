@@ -32,7 +32,7 @@ def _client():
 
 
 def upload_to_s3(key: str, data: bytes | str) -> None:
-    """Upload data (bytes) or file (str path) to the agentops bucket.
+    """Upload data (bytes) or file (str path) to the agentos bucket.
 
     Best-effort by design (it is called on the WRITE path after a source is
     already in hand): a transient S3 hiccup logs a warning rather than failing
@@ -74,12 +74,26 @@ def download_from_s3(key: str, dest_path: str) -> str:
     s3 = _client()
     # boto3 current API: download_file(Bucket, Key, Filename) — positional.
     s3.download_file(bucket, key, str(dest))
-    logger.info("Downloaded s3://%s/%s -> %s", bucket, key, dest)
+    logger.info("Downloaded object %s from the platform store", _key_digest(key))
     return str(dest)
 
 
-def download_bytes_from_s3(key: str) -> bytes:
-    """Read an S3 object fully into memory. READ PATH = FAIL LOUD.
+#: Ceiling for :func:`download_bytes_from_s3`, which holds the WHOLE object in memory
+#: (TD-0271). Its callers read bounded originals — a KB upload is capped at 25 MiB
+#: (``_kb_upload.FALLBACK_MAX_BYTES``) and a connector document at
+#: ``kb_connector_doc_max_bytes`` (25 MiB default) — so 64 MiB only ever stops an object
+#: that should never have been stored, before it can OOM the worker.
+DOWNLOAD_BYTES_MAX = 64 * 1024 * 1024
+
+
+class ObjectTooLargeError(ValueError):
+    """An object exceeds the in-memory read ceiling. ``code`` is the job error code."""
+
+    code = "object_too_large"
+
+
+def download_bytes_from_s3(key: str, *, max_bytes: int = DOWNLOAD_BYTES_MAX) -> bytes:
+    """Read an S3 object fully into memory, at most ``max_bytes``. READ PATH = FAIL LOUD.
 
     Same gateway as :func:`download_from_s3` (lazy boto3 via ``_client`` →
     ``get_s3_client``, bucket from config) but returns the body instead of writing a
@@ -87,17 +101,50 @@ def download_bytes_from_s3(key: str) -> bytes:
     scratch file (the worker runs with ``readOnlyRootFilesystem``). Errors propagate:
     a missing/unreadable original must fail the ingest, never yield empty content.
     The metered client already emits latency + ok/error metrics for ``get_object``.
+
+    Size bound (TD-0271): the object's declared ``ContentLength`` (returned by the same
+    ``get_object`` call — no extra round trip) refuses an oversized object before a byte
+    is read; the body is then read as ``max_bytes + 1`` so a missing or lying header can
+    never pull more than the ceiling into memory. Over the ceiling ⇒
+    :class:`ObjectTooLargeError`, never a truncated body.
     """
     from services.api.config import get_s3_bucket
     bucket = get_s3_bucket()
     obj = _client().get_object(Bucket=bucket, Key=key)
-    body = obj["Body"].read() if hasattr(obj["Body"], "read") else obj["Body"]
+    declared = obj.get("ContentLength") if isinstance(obj, dict) else None
+    if isinstance(declared, int) and declared > max_bytes:
+        _close_body(obj.get("Body"))
+        raise ObjectTooLargeError(
+            f"s3://{bucket}/{key} is {declared} bytes, over the {max_bytes}-byte read limit"
+        )
+    raw = obj["Body"]
+    body = raw.read(max_bytes + 1) if hasattr(raw, "read") else raw
+    _close_body(raw)
     if isinstance(body, str):
         body = body.encode("utf-8")
+    if len(body) > max_bytes:
+        raise ObjectTooLargeError(
+            f"s3://{bucket}/{key} is over the {max_bytes}-byte read limit"
+        )
     if not body:
         raise FileNotFoundError(f"s3://{bucket}/{key} is empty")
-    logger.info("Read s3://%s/%s (%d bytes)", bucket, key, len(body))
+    logger.info("Read object %s (%d bytes)", _key_digest(key), len(body))
     return bytes(body)
+
+
+def _key_digest(key: str) -> str:
+    """A short, stable digest of an object key for the read-path log (S2b P3): a key can
+    carry a person's id (``…/NV-0001/…``), so the reader never logs it in clear."""
+    import hashlib
+
+    return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+
+
+def _close_body(body) -> None:
+    """Release the HTTP stream of a body we stop reading early (botocore StreamingBody)."""
+    close = getattr(body, "close", None)
+    if callable(close):
+        close()
 
 
 def materialize_run_source(run_id: str, workspace: str, path: str) -> str:

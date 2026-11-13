@@ -1,6 +1,15 @@
 import { Plus, Play } from "lucide-react";
 import type { WorkflowDetail } from "@/lib/types";
 import { activatedScheduleSummary } from "@/components/wizard/schedule";
+import { defineMessages, t } from "@/lib/i18n";
+
+const MSG = defineMessages({
+  title: { id: "teach.step5-activated.title", defaultMessage: "Đã kích hoạt!", description: "Tiêu đề màn kích hoạt quy trình thành công" },
+  teachMore: { id: "teach.step5-activated.teach-more", defaultMessage: "Dạy nhân viên số việc mới", description: "Thẻ việc tiếp theo: dạy một việc mới" },
+  teachMoreHint: { id: "teach.step5-activated.teach-more-hint", defaultMessage: "Tạo một quy trình khác từ đầu.", description: "Mô tả thẻ dạy việc mới" },
+  view: { id: "teach.step5-activated.view", defaultMessage: "Xem quy trình vừa tạo", description: "Thẻ việc tiếp theo: mở quy trình vừa tạo" },
+  viewHint: { id: "teach.step5-activated.view-hint", defaultMessage: "Mở trang chi tiết để tự chọn khi nào chạy.", description: "Mô tả thẻ xem quy trình vừa tạo" },
+});
 
 /**
  * Bước 5 — Kích hoạt xong (presentational). activate đã chạy ở WizardFlow; đây là màn xác
@@ -21,8 +30,8 @@ export function Step5Activated({
     <div>
       <div className="py-8 text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-status-ok-bg text-3xl text-status-ok">✓</div>
-        <h2 className="text-xl font-semibold text-ink">Đã kích hoạt!</h2>
-        <p className="mt-1 font-medium text-ink">{workflow.name}</p>
+        <h2 className="text-xl font-semibold text-ink">{t(MSG.title)}</h2>
+        <p className="mt-1 font-medium text-ink" data-i18n="user-content">{workflow.name}</p>
         <p className="mt-0.5 text-sm text-muted">{activatedScheduleSummary(workflow.schedule, activation.schedule_mode)}</p>
       </div>
 
@@ -36,8 +45,8 @@ export function Step5Activated({
             <Plus className="h-5 w-5" aria-hidden="true" />
           </span>
           <span>
-            <span className="block text-sm font-semibold text-ink">Dạy trợ lý việc mới</span>
-            <span className="block text-xs text-muted">Tạo một quy trình khác từ đầu.</span>
+            <span className="block text-sm font-semibold text-ink">{t(MSG.teachMore)}</span>
+            <span className="block text-xs text-muted">{t(MSG.teachMoreHint)}</span>
           </span>
         </button>
         <button
@@ -49,8 +58,8 @@ export function Step5Activated({
             <Play className="h-5 w-5" aria-hidden="true" />
           </span>
           <span>
-            <span className="block text-sm font-semibold text-ink">Xem quy trình vừa tạo</span>
-            <span className="block text-xs text-muted">Mở trang chi tiết để tự chọn khi nào chạy.</span>
+            <span className="block text-sm font-semibold text-ink">{t(MSG.view)}</span>
+            <span className="block text-xs text-muted">{t(MSG.viewHint)}</span>
           </span>
         </button>
       </div>

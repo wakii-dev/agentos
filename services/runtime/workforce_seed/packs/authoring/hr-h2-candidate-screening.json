@@ -1,0 +1,221 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/hr-h2-candidate-screening.json (factory Stage 3, H2): ONLY authored values — owner, params, bindings, guards, approver role, intent, golden, triggers, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/hr-h2-candidate-screening.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "H2 'Sàng lọc ứng viên' — FINISHED pack = drafts/hr-h2-candidate-screening.json + authoring/hr-h2-candidate-screening.json, merged by scripts/pack_from_template.py --finish (never hand-edited). HR is an HO shared service ⇒ fptshop + long_chau.",
+      "HIGH RISK (EU AI Act Annex III §4(a) — AI to screen / evaluate job applicants). Decision SUPPORT only: the scorer (criteria_evidence_score@1.0.1) returns EVERY candidate with the criteria met + one reason per criterion, no reject / cut-off / decision column; HR approves every shortlist (s05, hr.approver). The worker never rejects, never contacts a candidate, writes nothing outside AgentOS.",
+      "Bias: the library DECLARES a disparity check after every usage of the scorer (spec.provenance.follow_up, inserted by the generator, refused by pack_lint when missing): s03b marks the candidates meeting every criterion, s03c adds the DECLARED monitoring group column nhom_do_luong (never an evidence column — the scorer does not see it), s03d group_pass_rate with the four-fifths threshold 0.8 fixed in the definition. A group below 0.8 ⇒ the shortlist file s04 is NOT produced and the run ends degraded with the reason; HR still decides at s05.",
+      "Minimal fields (Nghị định 13/2023, data class candidate_cv = sensitive, 30-day retention): candidate code + years of experience + degree + skills (evidence) and the monitoring group (measurement only); no name, contact, photo, birth date or address. Sensitive attributes are refused by lint in the scorer's evidence / criteria (_pack_lint_sensitive.json).",
+      "SYNTHETIC STAND-INS until HR provides them (OQ-H2-1..4): the criteria (from the library contract case: ≥ 2 years experience, a pharmacy degree, sales skills), the candidate pool dataset id hr_candidate_pool (H1 wf_hr_01, held), the monitoring group column and its values, the candidate notice text. Requested status `tested`, NOT published, until the pool exists, the DPIA covers CV data and HR gives the notice text (RAI record docs/governance/rai/hr-h2-candidate-screening.json).",
+      "S3i-gen: the generated column select (s03a, list → table) projects the pool to the key + evidence columns BEFORE the scorer — the scorer never receives the monitoring group or any other pool column (minimisation); the disparity check is group_pass_rate@1.1.0: a group under 5 candidates is 'không đủ mẫu', flagged like an adverse impact (never counted as passing). Senior review 2026-10-25: group_pass_rate@1.2.0 also flags fewer than 2 groups of enough sample (khong_du_nhom) and a candidate with no monitoring group (chua_gan_nhom) — a single or missing group never reads as no disparity."
+    ],
+    "pack_version": "1.0.0",
+    "requested_by": "KhoiPD@fpt.com",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_hr_04": {
+      "data_classes": [
+        "candidate_cv"
+      ],
+      "data_purpose": "Hỗ trợ HR sàng lọc hồ sơ ứng viên của một vị trí: chấm từng hồ sơ theo bộ tiêu chí của JD trên các cột bằng chứng (số năm kinh nghiệm, bằng cấp, kỹ năng), mỗi tiêu chí kèm lý do, đo chênh lệch tỷ lệ đạt giữa các nhóm khai báo (quy tắc 4/5) và đưa HR duyệt shortlist. Chỉ gợi ý — HR quyết định, AI không tự loại ứng viên (EU AI Act Phụ lục III). Tối thiểu trường, không dùng thuộc tính nhạy cảm (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_hr_04.jsonl",
+      "inputs": [
+        {
+          "advanced": true,
+          "label": "CV dạng ảnh cần đọc thêm (tuỳ chọn)",
+          "name": "cv_document",
+          "note": "Một CV dạng ảnh chưa có trong pool ứng viên: AI đọc các trường bằng chứng (dưới ngưỡng tin cậy ⇒ HR đọc). Kết quả hiện cho HR ở bước đọc, CHƯA vào bảng chấm (nợ: chưa có bước gom danh sách đọc được thành bảng).",
+          "required": false,
+          "type": "object"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "sàng lọc CV ứng viên cho vị trí đang tuyển",
+          "chấm hồ sơ ứng viên theo tiêu chí của JD",
+          "đề xuất shortlist ứng viên kèm lý do từng tiêu chí",
+          "lọc hồ sơ ứng viên mới nhận trong tháng theo JD",
+          "đánh giá CV ứng viên với bộ tiêu chí tuyển dụng",
+          "ứng viên nào đạt tiêu chí kinh nghiệm và bằng cấp của JD",
+          "lập danh sách ứng viên đề xuất phỏng vấn để HR duyệt",
+          "kiểm tra hồ sơ ứng viên có đáp ứng yêu cầu vị trí không"
+        ],
+        "negative_examples": [
+          "gom dữ liệu ứng viên từ SharePoint và Bapp",
+          "báo cáo headcount bộ phận theo ticket nghỉ việc và tuyển dụng",
+          "kiểm chứng từ BHXH ticket SSC-0101",
+          "tính lương tháng 10 cho nhân viên"
+        ]
+      },
+      "status": "tested",
+      "steps": {
+        "s01_dataset_source": {
+          "config": {
+            "dataset_ref": {
+              "dataset_id": "hr_candidate_pool",
+              "mode": "catalog"
+            },
+            "period": "mtd"
+          }
+        },
+        "s02_extractor": {
+          "guard": "cv_document",
+          "inputs": {
+            "document": "${cv_document}"
+          },
+          "params": {
+            "fields": [
+              {
+                "instruction": "Số năm kinh nghiệm làm việc ghi trên CV (số)",
+                "name": "so_nam_kinh_nghiem",
+                "type": "number"
+              },
+              {
+                "instruction": "Bằng cấp / trình độ chuyên môn cao nhất ghi trên CV",
+                "name": "bang_cap",
+                "type": "string"
+              },
+              {
+                "instruction": "Các kỹ năng nghề nghiệp ghi trên CV",
+                "name": "ky_nang",
+                "type": "string"
+              }
+            ],
+            "required_fields": [
+              "so_nam_kinh_nghiem",
+              "bang_cap",
+              "ky_nang"
+            ]
+          }
+        },
+        "s03a_select": {
+          "inputs": {
+            "rows": "${s01_dataset_source.frame}"
+          },
+          "params": {
+            "columns": [
+              {
+                "field": "ma_ho_so",
+                "as": "ma_ho_so"
+              },
+              {
+                "field": "so_nam_kinh_nghiem",
+                "as": "so_nam_kinh_nghiem"
+              },
+              {
+                "field": "bang_cap",
+                "as": "bang_cap"
+              },
+              {
+                "field": "ky_nang",
+                "as": "ky_nang"
+              }
+            ]
+          }
+        },
+        "s03b_evaluator": {
+          "params": {
+            "candidate_key": "ma_ho_so",
+            "criteria": [
+              {
+                "conditions": [
+                  {
+                    "column": "so_nam_kinh_nghiem",
+                    "op": ">=",
+                    "value": 2
+                  }
+                ],
+                "id": "kinh_nghiem_2_nam",
+                "reason": "Từ 2 năm kinh nghiệm theo JD"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "bang_cap",
+                    "op": "contains",
+                    "value": "dược"
+                  }
+                ],
+                "id": "bang_duoc",
+                "reason": "Có bằng Dược theo JD"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "ky_nang",
+                    "op": "contains",
+                    "value": "bán hàng"
+                  }
+                ],
+                "id": "ky_nang_ban_hang",
+                "reason": "Có kỹ năng bán hàng theo JD"
+              }
+            ],
+            "evidence_columns": [
+              "ma_ho_so",
+              "so_nam_kinh_nghiem",
+              "bang_cap",
+              "ky_nang"
+            ]
+          }
+        },
+        "s03c_outcome": {
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "dat_moi_tieu_chi",
+                "expr": "num(col['criteria_met_count']) >= 3"
+              }
+            ]
+          }
+        },
+        "s03d_group": {
+          "inputs": {
+            "reference": "${s01_dataset_source.frame}"
+          },
+          "params": {
+            "left_on": [
+              "ma_ho_so"
+            ],
+            "right_on": [
+              "ma_ho_so"
+            ]
+          }
+        },
+        "s03e_disparity": {
+          "params": {
+            "group_column": "nhom_do_luong",
+            "outcome_column": "dat_moi_tieu_chi"
+          }
+        },
+        "s04_report": {
+          "degrade_when_skipped": {
+            "reason": "Một nhóm có tỷ lệ đạt mọi tiêu chí dưới 4/5 nhóm cao nhất (quy tắc 4/5), hoặc có nhóm dưới 5 hồ sơ (không đủ mẫu để kết luận), hoặc chưa có 2 nhóm đủ mẫu để so sánh, hoặc có hồ sơ chưa gắn nhóm đo — chưa lập file shortlist. HR rà soát bộ tiêu chí và kết quả đo chênh lệch rồi quyết định."
+          },
+          "guard": "not s03e_disparity.adverse_impact.0.check_id",
+          "inputs": {
+            "rows": "${s03b_evaluator.scores}"
+          },
+          "params": {
+            "filename": "candidate-shortlist-proposal.xlsx"
+          }
+        },
+        "s05_approval": {
+          "approver_role": "hr.approver"
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.1.0"
+    }
+  }
+}

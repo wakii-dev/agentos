@@ -1,9 +1,9 @@
-"""Platform catalog context + chat toolbox — teams/new conversational agent (T-1.2a).
+"""Platform catalog context + chat toolbox — teams/new conversational skill (T-1.2a).
 
 Spec: docs/specs/teams-new-ai-native-redesign.html — R-03 (grounding), D-2.3.
 
 * :func:`build_platform_context` — compact Vietnamese snapshot of the REAL
-  platform catalog (archetypes, capabilities, persona roster, MCP tools,
+  platform catalog (skill_types, capabilities, persona roster, MCP tools,
   portals) for the chat system prompt. Sources read DB-first with registry
   fallback (pattern of ``services.api.capabilities_catalog``) and degrade PER
   SOURCE: a failing source renders ``(không tải được)``, never kills the rest.
@@ -12,7 +12,7 @@ Spec: docs/specs/teams-new-ai-native-redesign.html — R-03 (grounding), D-2.3.
   ``team_composer.TEAM_TOOL_SCHEMA``) + executor registry for the server-side
   tool-use loop. Read-only executors are implemented here; the mutating /
   turn-ending tools (``apply_draft_operations``, ``ask_user``) are stubs the
-  chat_agent stage (T-1.2b) wires through ``directive_engine.apply_operations``
+  chat_worker stage (T-1.2b) wires through ``directive_engine.apply_operations``
   + ``validate_graph`` fail-closed.
 
 ``cache_control: {"type": "ephemeral"}`` (AC-3.3) is applied by the CALLER on
@@ -23,13 +23,13 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable
 
-from .chat_agent_contract import APPLY_REQUIREMENT_CHANGE_TOOL
+from .chat_worker_contract import APPLY_REQUIREMENT_CHANGE_TOOL
 from .platform_draft_tools import (
-    exec_apply_draft_operations, exec_ask_user, exec_edit_agent_operations,
+    exec_apply_draft_operations, exec_ask_user, exec_edit_skill_operations,
     exec_get_current_draft,
 )
 
-logger = logging.getLogger("agentops.runtime.ai.platform_context")
+logger = logging.getLogger("agentos.runtime.ai.platform_context")
 
 # Rendered in place of a catalog section whose source failed (per-source
 # degradation — the chat must keep working with a partial catalog).
@@ -62,11 +62,11 @@ _SOURCE_ERRORS: tuple[type[BaseException], ...] = (
 # ── Catalog loaders (shared by the context renderer AND the tool executors) ──
 
 
-def _load_agent_types() -> list[dict[str, Any]]:
-    """The 13 platform archetypes from the in-code registry (the same source
+def _load_skill_types() -> list[dict[str, Any]]:
+    """The 13 platform skill_types from the in-code registry (the same source
     team_composer/directive_parser already ground on). Compact projection —
     full config_schema is omitted (token cost), only its field names are kept."""
-    from ..agent_types import list_archetypes
+    from ..skill_types import list_skill_types
     return [{
         "type_id": t["type_id"],
         "display_name": t["display_name"],
@@ -74,7 +74,7 @@ def _load_agent_types() -> list[dict[str, Any]]:
         "delegation_level": int(t["delegation_level"]),
         "default_tools": list(t.get("default_tools") or []),
         "config_fields": sorted((t.get("config_schema") or {}).get("properties", {})),
-    } for t in list_archetypes()]
+    } for t in list_skill_types()]
 
 
 def _load_capabilities() -> list[dict[str, Any]]:
@@ -83,9 +83,9 @@ def _load_capabilities() -> list[dict[str, Any]]:
     return list_capabilities()
 
 
-def _load_agents() -> list[dict[str, Any]]:
-    """Persona roster ("An …") — DB ``agents`` table first (joined with
-    ``agent_capabilities``), live agent registry as fallback, mirroring how
+def _load_workers() -> list[dict[str, Any]]:
+    """Persona roster ("An …") — DB ``workers`` table first (joined with
+    ``worker_capabilities``), live worker registry as fallback, mirroring how
     ``capabilities_catalog.list_capabilities`` reads its catalog."""
     try:
         from services.api.app import get_store
@@ -93,56 +93,68 @@ def _load_agents() -> list[dict[str, Any]]:
         with store._conn() as c:  # noqa: SLF001 - read-only catalog query
             rows = store._fetchall(  # noqa: SLF001
                 c,
-                "SELECT a.agent_id, a.display_name, a.archetype, a.description, "
-                "a.risk_level, ac.capability_name "
-                "FROM agents a "
-                "LEFT JOIN agent_capabilities ac ON ac.agent_id = a.agent_id "
+                # ``workers`` carries NO skill-type column (OQ-22 / ADR-0058 §6 /
+                # SDD 2.3: it comes from ``job_roles.default_skill_types``). The
+                # LLM-facing ``kind`` below is therefore DERIVED from the capability
+                # list this query already joins, through the one canonical derivation
+                # (``workers.registry.skill_type_for_worker``) — the same value the
+                # registry fallback would emit, so both paths stay shape-identical.
+                "SELECT a.worker_id, a.display_name, a.description, "
+                "a.risk_level, ac.capability "
+                "FROM workers a "
+                "LEFT JOIN worker_capabilities ac ON ac.worker_id = a.worker_id "
                 "WHERE a.status != 'archived' "
                 "ORDER BY a.display_name, ac.priority")
         grouped: dict[str, dict[str, Any]] = {}
         for r in rows:
             d = store._row(r) or {}  # noqa: SLF001
-            aid = d.get("agent_id")
+            aid = d.get("worker_id")
             if not aid:
                 continue
             entry = grouped.setdefault(aid, {
-                "agent_id": aid,
+                "worker_id": aid,
                 "display_name": d.get("display_name") or "",
-                # The agents column was renamed kind→archetype (taxonomy
-                # standardization); keep the LLM-facing output key `kind` so this
-                # DB-first path and the registry fallback (spec.archetype) emit an
-                # identical shape.
-                "kind": d.get("archetype") or "",
+                # Keep the LLM-facing output key `kind` so this DB-first path and the
+                # registry fallback (spec.skill_type) emit an identical shape. Filled
+                # after the capability rows are grouped (derived, see above).
+                "kind": "",
                 "description": d.get("description") or "",
                 "risk_level": d.get("risk_level") or "normal",
                 "capabilities": [],
             })
-            cap = d.get("capability_name")
+            cap = d.get("capability")
             if cap and cap not in entry["capabilities"]:
                 entry["capabilities"].append(cap)
         if grouped:
+            # Derive ``kind`` once the capability rows are grouped — same helper the
+            # registry fallback below resolves ``spec.skill_type`` with, so the two
+            # paths cannot drift.
+            from ..workers.registry import skill_type_for_worker
+
+            for entry in grouped.values():
+                entry["kind"] = skill_type_for_worker(entry["capabilities"])
             return list(grouped.values())
     except _SOURCE_ERRORS as exc:
-        logger.warning("agents table read failed (%s) — deriving from registry", exc)
+        logger.warning("workers table read failed (%s) — deriving from registry", exc)
     # Fallback: the live in-process registry (bootstrap + finance/enterprise
     # rosters — includes the "An …" personas like An Quang/fetch.cqt).
-    from ..agents.registry import agent_registry
+    from ..workers.registry import worker_registry
     return [{
-        "agent_id": spec.agent_id,
+        "worker_id": spec.worker_id,
         "display_name": spec.display_name or "",
-        "kind": spec.archetype,  # `kind` field removed; archetype is the taxonomy
+        "kind": spec.skill_type,  # `kind` field removed; skill_type is the taxonomy
         "description": "",
         "risk_level": getattr(spec, "risk_level", "normal"),
         "capabilities": [c.name for c in getattr(spec, "capabilities", []) or []],
-    } for spec in agent_registry.list_all()
+    } for spec in worker_registry.list_all()
         if getattr(spec, "status", "active") == "active"]
 
 
-def _load_tools() -> list[dict[str, Any]]:
-    """Built-in MCP tool descriptors (http_fetch, db_query, redact_text) from
-    the single catalog accessor (lazily seeded)."""
-    from ..tools.binding import tool_catalog
-    return tool_catalog()
+def _load_tools(tenant_id: str) -> list[dict[str, Any]]:
+    """The ONE catalog as this tenant sees it: built-ins + the MCP tools it may use, with
+    side and arguments (mcp-enablement R-4 grounding — ``ai/mcp_tool_choice``)."""
+    from .mcp_tool_choice import tool_catalog_for_tenant
+    return tool_catalog_for_tenant(tenant_id)
 
 
 def _load_portals(tenant_id: str) -> list[dict[str, Any]]:
@@ -156,11 +168,11 @@ def _load_portals(tenant_id: str) -> list[dict[str, Any]]:
 # ── Context rendering (compact Vietnamese) ───────────────────────────────────
 
 
-def _agent_type_lines() -> list[str]:
+def _skill_type_lines() -> list[str]:
     return [
         f"- {t['type_id']} · {t['display_name']} — {t['description']}"
         f" (uỷ quyền L{t['delegation_level']})"
-        for t in _load_agent_types()
+        for t in _load_skill_types()
     ]
 
 
@@ -171,19 +183,19 @@ def _capability_lines() -> list[str]:
     ]
 
 
-def _agent_lines() -> list[str]:
+def _worker_lines() -> list[str]:
     return [
-        f"- {a['display_name'] or a['agent_id']} ({a['agent_id']})"
+        f"- {a['display_name'] or a['worker_id']} ({a['worker_id']})"
         f" — năng lực: {', '.join(a['capabilities']) or '—'}"
-        for a in sorted(_load_agents(), key=lambda x: (x["display_name"] or x["agent_id"]))
+        for a in sorted(_load_workers(), key=lambda x: (x["display_name"] or x["worker_id"]))
     ]
 
 
-def _tool_lines() -> list[str]:
+def _tool_lines(tenant_id: str) -> list[str]:
     return [
         f"- {t['name']} · {t.get('display_name') or t['name']} — {t.get('description', '')}"
         f" (rủi ro: {t.get('risk_level', '?')}, uỷ quyền {t.get('delegation_level', '?')})"
-        for t in _load_tools()
+        for t in _load_tools(tenant_id)
     ]
 
 
@@ -203,10 +215,10 @@ def _portal_lines(tenant_id: str) -> list[str]:
 # All loaders accept ``tenant_id: str`` for uniform dispatch; tenant-agnostic
 # loaders ignore the argument (global catalog today, per-tenant override later).
 _SECTIONS: list[tuple[str, Callable[[str], list[str]]]] = [
-    ("Khuôn mẫu agent (archetype)", lambda _tid: _agent_type_lines()),
+    ("Loại kỹ năng (skill_type)", lambda _tid: _skill_type_lines()),
     ("Năng lực đã đăng ký (capability)", lambda _tid: _capability_lines()),
-    ("Đội ngũ agent có sẵn (persona)", lambda _tid: _agent_lines()),
-    ("Công cụ MCP", lambda _tid: _tool_lines()),
+    ("Đội ngũ nhân viên số có sẵn (persona)", lambda _tid: _worker_lines()),
+    ("Công cụ MCP", _tool_lines),
     ("Cổng dữ liệu (portal) và thực thể", _portal_lines),
 ]
 
@@ -219,9 +231,9 @@ def build_platform_context(tenant_id: str) -> str:
     so per-tenant catalog overrides work uniformly."""
     logger.debug("building platform context (tenant=%s)", tenant_id)
     parts = [
-        "## Danh mục nền tảng AgentOps",
+        "## Danh mục nền tảng AgentOS",
         "Chỉ dùng dữ liệu dưới đây khi trả lời về năng lực hệ thống — không suy đoán. "
-        "Nhu cầu ngoài danh mục: gợi ý đề xuất loại agent mới (cơ chế duyệt có sẵn).",
+        "Nhu cầu ngoài danh mục: gợi ý đề xuất loại kỹ năng mới (cơ chế duyệt có sẵn).",
     ]
     for title, loader in _SECTIONS:
         try:
@@ -240,7 +252,7 @@ def build_platform_context(tenant_id: str) -> str:
 # ── Chat toolbox — Anthropic tool definitions (D-2.3) ────────────────────────
 
 # Operation vocabulary mirrors directive_parser._SUBMIT_CHANGES_TOOL — the
-# SAME shape directive_engine.apply_operations consumes, so the chat agent and
+# SAME shape directive_engine.apply_operations consumes, so the chat skill and
 # the DirectivePanel speak one operation language.
 _DRAFT_OPERATION_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -248,18 +260,18 @@ _DRAFT_OPERATION_SCHEMA: dict[str, Any] = {
     "properties": {
         "type": {
             "type": "string",
-            "enum": ["reorder", "add_agent", "remove_agent", "update_config",
+            "enum": ["reorder", "add_skill", "remove_skill", "update_config",
                      "add_branch", "update_schedule"],
         },
-        "agent_id": {"type": "string"},
+        "skill_id": {"type": "string"},
         "new_position_after": {"type": "string"},
-        "agent": {
+        "skill": {
             "type": "object",
-            "required": ["name", "archetype"],
+            "required": ["name", "skill_type"],
             "properties": {
                 "name": {"type": "string",
                          "description": "Tên persona tiếng Việt, bắt đầu bằng 'An ' (vd An Kiểm)"},
-                "archetype": {"type": "string"},
+                "skill_type": {"type": "string"},
                 "mission": {"type": "string"},
                 "config": {"type": "object"},
                 "operation": {
@@ -281,7 +293,7 @@ _DRAFT_OPERATION_SCHEMA: dict[str, Any] = {
         "reconnect": {"type": "boolean"},
         "path": {"type": "string"},
         "value": {},
-        "from_agent_id": {"type": "string"},
+        "from_skill_id": {"type": "string"},
         "condition": {"type": "string"},
         "true_target": {"type": "string"},
         "false_target": {"type": "string"},
@@ -291,11 +303,11 @@ _DRAFT_OPERATION_SCHEMA: dict[str, Any] = {
 
 CHAT_TOOLS: list[dict[str, Any]] = [
     {
-        "name": "list_agent_types",
+        "name": "list_skill_types",
         "description": (
-            "Liệt kê các khuôn mẫu agent (archetype) của nền tảng: type_id, tên hiển thị "
+            "Liệt kê các loại kỹ năng (skill_type) của nền tảng: type_id, tên hiển thị "
             "tiếng Việt, mô tả, mức uỷ quyền CASAN (L0–L5) và công cụ mặc định. "
-            "Dùng khi cần biết hệ thống tạo được những loại agent nào."
+            "Dùng khi cần biết hệ thống tạo được những loại kỹ năng nào."
         ),
         "input_schema": {"type": "object", "properties": {}},
     },
@@ -309,10 +321,10 @@ CHAT_TOOLS: list[dict[str, Any]] = [
         "input_schema": {"type": "object", "properties": {}},
     },
     {
-        "name": "list_agents",
+        "name": "list_workers",
         "description": (
-            "Liệt kê các agent persona 'An …' đang hoạt động (vd An Quang — fetch.cqt) "
-            "kèm năng lực của từng agent. Có thể lọc theo một capability cụ thể."
+            "Liệt kê các nhân viên số persona 'An …' đang hoạt động (vd An Quang — fetch.cqt) "
+            "kèm năng lực của từng nhân viên số. Có thể lọc theo một capability cụ thể."
         ),
         "input_schema": {
             "type": "object",
@@ -345,7 +357,7 @@ CHAT_TOOLS: list[dict[str, Any]] = [
         "name": "get_current_draft",
         "description": (
             "Đọc bản nháp đội hiện tại của phiên: phân tích nghiệp vụ, structured intake "
-            "(công thức thực thi trước build), agent operations và đồ thị phối hợp. LUÔN gọi "
+            "(công thức thực thi trước build), operations của kỹ năng và đồ thị phối hợp. LUÔN gọi "
             "trước khi nhận xét hoặc đề xuất thay đổi về đội."
         ),
         "input_schema": {"type": "object", "properties": {}},
@@ -353,7 +365,7 @@ CHAT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "apply_draft_operations",
         "description": (
-            "Áp thay đổi lên bản nháp đội bằng các operation có cấu trúc (thêm/xoá agent, "
+            "Áp thay đổi lên bản nháp đội bằng các operation có cấu trúc (thêm/xoá kỹ năng, "
             "đổi thứ tự, sửa cấu hình, thêm nhánh điều kiện, đổi lịch chạy). Mọi thay đổi "
             "đi qua directive engine và được kiểm tra đồ thị fail-closed trước khi lưu."
         ),
@@ -370,17 +382,17 @@ CHAT_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "edit_agent_operations",
+        "name": "edit_skill_operations",
         "description": (
-            "Sửa operations/op-chain của MỘT agent đã có. Phải gọi get_current_draft trước, "
+            "Sửa operations/op-chain của MỘT kỹ năng đã có. Phải gọi get_current_draft trước, "
             "giữ nguyên mọi operation/param không được user yêu cầu đổi, rồi gửi TOÀN BỘ "
             "mảng operations mới. Công cụ validate cùng canonical path với form Đặc tả."
         ),
         "input_schema": {
             "type": "object",
-            "required": ["agent_id", "operations"],
+            "required": ["skill_id", "operations"],
             "properties": {
-                "agent_id": {"type": "string"},
+                "skill_id": {"type": "string"},
                 "operations": {"type": "array", "items": {"type": "object"}},
                 "summary_vi": {"type": "string"},
             },
@@ -420,13 +432,13 @@ def _unavailable(key: str, message_vi: str, exc: BaseException) -> dict[str, Any
     return {key: [], "unavailable": True, "message_vi": message_vi}
 
 
-def exec_list_agent_types(tool_input: dict[str, Any], *, session_id: str,
+def exec_list_skill_types(tool_input: dict[str, Any], *, session_id: str,
                           tenant_id: str) -> dict[str, Any]:
     try:
-        types = _load_agent_types()
+        types = _load_skill_types()
     except _SOURCE_ERRORS as exc:
-        return _unavailable("agent_types", "Danh mục khuôn mẫu agent hiện không tải được.", exc)
-    return {"agent_types": types, "count": len(types)}
+        return _unavailable("skill_types", "Danh mục loại kỹ năng hiện không tải được.", exc)
+    return {"skill_types": types, "count": len(types)}
 
 
 def exec_list_capabilities(tool_input: dict[str, Any], *, session_id: str,
@@ -438,22 +450,22 @@ def exec_list_capabilities(tool_input: dict[str, Any], *, session_id: str,
     return {"capabilities": caps, "count": len(caps)}
 
 
-def exec_list_agents(tool_input: dict[str, Any], *, session_id: str,
-                     tenant_id: str) -> dict[str, Any]:
+def exec_list_workers(tool_input: dict[str, Any], *, session_id: str,
+                      tenant_id: str) -> dict[str, Any]:
     try:
-        agents = _load_agents()
+        workers = _load_workers()
     except _SOURCE_ERRORS as exc:
-        return _unavailable("agents", "Danh sách agent hiện không tải được.", exc)
+        return _unavailable("workers", "Danh sách nhân viên số hiện không tải được.", exc)
     capability = (tool_input or {}).get("capability")
     if capability:
-        agents = [a for a in agents if capability in a.get("capabilities", [])]
-    return {"agents": agents, "count": len(agents)}
+        workers = [a for a in workers if capability in a.get("capabilities", [])]
+    return {"workers": workers, "count": len(workers)}
 
 
 def exec_list_tools(tool_input: dict[str, Any], *, session_id: str,
                     tenant_id: str) -> dict[str, Any]:
     try:
-        tools = _load_tools()
+        tools = _load_tools(tenant_id)
     except _SOURCE_ERRORS as exc:
         return _unavailable("tools", "Danh mục công cụ hiện không tải được.", exc)
     return {"tools": tools, "count": len(tools)}
@@ -469,14 +481,14 @@ def exec_list_portals(tool_input: dict[str, Any], *, session_id: str,
 
 
 TOOL_EXECUTORS: dict[str, Callable[..., dict[str, Any]]] = {
-    "list_agent_types": exec_list_agent_types,
+    "list_skill_types": exec_list_skill_types,
     "list_capabilities": exec_list_capabilities,
-    "list_agents": exec_list_agents,
+    "list_workers": exec_list_workers,
     "list_tools": exec_list_tools,
     "list_portals": exec_list_portals,
     "get_current_draft": exec_get_current_draft,
     "apply_draft_operations": exec_apply_draft_operations,
-    "edit_agent_operations": exec_edit_agent_operations,
+    "edit_skill_operations": exec_edit_skill_operations,
     "ask_user": exec_ask_user,
 }
 

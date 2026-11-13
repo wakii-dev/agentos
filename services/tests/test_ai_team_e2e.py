@@ -7,13 +7,15 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from services.tests._workflow_owner_support import activate_owner as _activate_owner
+
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
 
 
 @pytest.fixture
@@ -51,22 +53,22 @@ class TestFullChainE2E:
     def test_full_chain(self, client, headers):
         # 1. Upload
         with open(DOCX_PATH, "rb") as f:
-            r = client.post("/v1/teams/from-requirement", files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}, data={"description": "E2E test", "name": "E2E team"}, headers=headers)
+            r = client.post("/teach/from-requirement", files={"file": ("test.docx", f, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}, data={"description": "E2E test", "name": "E2E team"}, headers=headers)
         assert r.status_code == 200, r.text
         sid = r.json()["data"]["session_id"]
 
         # 2. Propose
-        r = client.post(f"/v1/teams/{sid}/propose", headers=headers)
+        r = client.post(f"/teach/{sid}/propose", headers=headers)
         assert r.status_code == 200, r.text
-        assert r.json()["data"]["agents"]
+        assert r.json()["data"]["skills"]
 
         # 3. Directive
-        r = client.post(f"/v1/teams/{sid}/directive", json={"directive": "add validation step after fetch", "scope": "team"}, headers=headers)
+        r = client.post(f"/teach/{sid}/directive", json={"directive": "add validation step after fetch", "scope": "team"}, headers=headers)
         assert r.status_code == 200, r.text
         did = r.json()["data"]["directive_id"]
 
         # 4. Approve
-        r = client.post(f"/v1/teams/{sid}/directive/approve", json={"directive_id": did}, headers=headers)
+        r = client.post(f"/teach/{sid}/directive/approve", json={"directive_id": did}, headers=headers)
         assert r.status_code == 200, r.text
 
         # 5. Trial
@@ -76,7 +78,7 @@ class TestFullChainE2E:
         # it exists for.
         from services.tests._teams_flow_helpers import _seed_upload_samples
         _seed_upload_samples(sid)
-        r = client.post(f"/v1/teams/{sid}/trial", json={"mode": "sample"}, headers=headers)
+        r = client.post(f"/teach/{sid}/trial", json={"mode": "sample"}, headers=headers)
         assert r.status_code == 200, r.text
         trial = r.json()["data"]
         # R-11 honest lane: THIS fixture is a recording-fetch team, and a Mode-A sample
@@ -90,12 +92,12 @@ class TestFullChainE2E:
 
         # R-05: the "add validation step" directive adds a needs_detail detect scaffold
         # (predicate expr:False) that the activate gate INTENTIONALLY blocks until refined.
-        # Simulate the per-agent edit-form refinement (shared helper, DRY) before activate.
+        # Simulate the per-skill edit-form refinement (shared helper, DRY) before activate.
         from services.tests._teams_flow_helpers import _refine_scaffolds
         _refine_scaffolds(sid)
 
         # 6. Activate
-        r = client.post(f"/v1/teams/{sid}/activate", json={"schedule": "every weekday at 7am", "department_scope": ["accounting"], "notify_on": ["error"], "supervisor": "lead1", "workflow_name": "E2E workflow"}, headers=headers)
+        r = client.post(f"/teach/{sid}/activate", json={"schedule": "every weekday at 7am", "department_scope": ["accounting"], "notify_on": ["error"], "supervisor": "lead1", "workflow_name": "E2E workflow", "worker_id": _activate_owner()}, headers=headers)
         assert r.status_code == 200, r.text
         act = r.json()["data"]
         assert act["status"] == "active"

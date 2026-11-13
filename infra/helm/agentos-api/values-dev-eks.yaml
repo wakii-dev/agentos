@@ -1,0 +1,93 @@
+# agentos-api overlay for the AgentOS DEV cluster on AWS EKS (spec dev-env-eks R-1/R-2).
+# Passed AFTER values.yaml AND values-local.yaml (spec dev-env-eks Autonomous Decisions).
+#
+# Image: pushed by `scripts/deploy-fast.sh --target eks` to
+#   <registry>/frt/agentos/agentos-api:dev-<gitsha>  (prefix DEV_EKS_ECR_PREFIX)
+# which sets image.repository/tag on the command line (the registry host carries the AWS
+# account id, so it is never written into the repo). The placeholders below make a helm
+# run WITHOUT deploy-fast fail loud (ErrImagePull) instead of starting a stale image.
+image:
+  repository: REPLACE-ME-REGISTRY/frt/agentos/agentos-api
+  tag: REPLACE-ME-TAG
+  pullPolicy: IfNotPresent   # tags are immutable per commit (dev-<gitsha>)
+
+# Every node is tainted; AgentOS owns the Karpenter NodePool eks-agentos.
+nodeSelector:
+  karpenter.sh/nodepool: eks-agentos
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: agentos
+    effect: NoSchedule
+
+# ── Layering on EKS: values.yaml → values-local.yaml (shared sandbox wiring: in-cluster
+# service names are identical) → THIS file. Only what differs from kind is below.
+env:
+  # Host- and realm-derived values (portal, CORS, S3, edge; CI-realm issuer/JWKS/token URL)
+  # are NOT here: generated per run
+  # from DEV_EKS_HOST (scripts/lib/dev-eks.sh::dev_eks_host_values).
+  # LLM tiers: inherited from values-local.yaml (the company H100, same as kind) — DevOps
+  # opened VPC -> H100 on 2026-10-30 (spec dev-env-eks OQ-2; probed from an EKS pod:
+  # /v1/models lists gemma-4-26b, gemma-4-e4b, bge-m3, bge-reranker-v2-m3).
+  # ── Since 2026-11-11 this env IS dev-ci: the FCI CI cluster was migrated here and closed
+  # (GitLab #1996). The integrations FCI ran are wired here, each probed from an EKS pod.
+  # Rerank: the H100 bge-reranker-v2-m3 via the TEI adapter (sends `model`; the vllm adapter
+  # gets 422). Base URL = server root, the adapter appends /rerank (TD-2313).
+  AGENTOS_RERANK_BACKEND: "tei"
+  AGENTOS_RERANK_BASE_URL: "http://10.206.137.95:8090"
+  AGENTOS_RERANK_MODEL: "BAAI/bge-reranker-v2-m3"
+  AGENTOS_RERANK_TIMEOUT_S: "2.0"
+  # Real FPT Chat (values-local.yaml points at the kind stub). Bot token: chart Secret.
+  AGENTOS_FPTCHAT_ENABLED: "true"
+  AGENTOS_FPTCHAT_BASE_URL: "https://api-chat.fpt.com/bot-external-api/ext-bot"
+  # Company Log Center (same index family FCI wrote). AGENTOS_LOG_CENTER_AUTH: chart Secret.
+  AGENTOS_LOG_CENTER_ENABLED: "true"
+  AGENTOS_LOG_CENTER_URL: "https://log-ingest.ict.frt.vn"
+  AGENTOS_LOG_CENTER_INDEX: "logs-ci-agentos-api-{yyyy.MM.dd}"
+  # It polls the REAL Jira, so only test tickets are picked up — same filter FCI carried.
+  AGENTOS_TICKET_POLL_SUMMARY_PREFIXES: "AI TEST,TEST AI"
+  # Remind cadence for those test tickets (#2028): prod = the declared cron/stale_hours (24h,
+  # default); fast = test_cron/test_stale_hours (5 min) while testing. --helm + worker restart.
+  AGENTOS_TICKET_TEST_CADENCE: "prod"
+  # Parity with the FCI CI env.ci (audit 2026-11-12, #1999): limits/tunables FCI ran with.
+  AGENTOS_DOC_LIMIT_DOCX_BYTES: "26214400"
+  AGENTOS_DOC_LIMIT_HTML_BYTES: "26214400"
+  AGENTOS_DOC_LIMIT_MD_BYTES: "26214400"
+  AGENTOS_DOC_LIMIT_PDF_BYTES: "26214400"
+  AGENTOS_EMBEDDING_DIM: "768"
+  AGENTOS_MAX_CONCURRENT_TEST_RUNS: "2"
+  AGENTOS_QUOTA_ENABLED: "true"
+  AGENTOS_TABLE_READ_MAX_ROWS: "0"
+  AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES: "4"
+  AGENTOS_DB_POOL_MAX_SIZE: "30"
+  AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
+networkPolicy:
+  # values-local.yaml's list minus the Docker Desktop host blocks (kind-only); H100 kept.
+  extraEgress:
+    - to:
+        - ipBlock:
+            cidr: 10.206.137.95/32
+      ports:
+        - protocol: TCP
+          port: 8090
+    - to:
+        - podSelector:
+            matchLabels:
+              app: fptchat-stub
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - podSelector:
+            matchLabels:
+              mcp-transport: aegis
+      ports:
+        - protocol: TCP
+          port: 8000
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10]
+      ports:
+        - protocol: TCP
+          port: 443

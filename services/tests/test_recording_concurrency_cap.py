@@ -19,8 +19,8 @@ def client(pg_store):
     # PG lane: boot the API against a real cloned-cluster PostgreSQL DB and rebind
     # the app store singleton to the fixture's PgStore (same isolated clone DB).
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": "",
         "LLM_MOCK": "1",
     }
@@ -59,10 +59,10 @@ def test_recording_start_over_cap_returns_429(client, monkeypatch):
     # browser launch, so no real Chromium is needed for this assertion.
     routes._active_recordings["rec_inflight"] = {
         "session": object(), "recorder": object(),
-        "agent_id": "an_a", "tenant_id": "fptshop", "session_ref": None,
+        "worker_id": "an_a", "tenant_id": "fptshop", "session_ref": None,
     }
     resp = client["client"].post(
-        "/v1/agents/an_b/recordings/start",
+        "/skills/an_b/recordings/start",
         headers=client["headers"],
         json={"target_url": "https://portal.example.com"},
     )

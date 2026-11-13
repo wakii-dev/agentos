@@ -13,13 +13,15 @@ string cannot be added without being voice-checked. What stays in
 :mod:`kb_persona`: the identity (name, self-refs, address, emoji set), the
 sensitivity detector, the T2 voice guide and the FAQ frame policy.
 
-Imports only :func:`services.runtime.ai.kb_scope.fold` and ``DEFAULT_CONTACT``
-from :mod:`kb_persona_guard` — nothing from :mod:`kb_persona` ⇒ no cycle.
+Imports only :func:`services.runtime.ai.kb_scope.fold`, ``DEFAULT_CONTACT``
+from :mod:`kb_persona_guard` and ``RECHECK_LABEL`` from :mod:`chat_run_followup` (which
+imports no persona module) — nothing from :mod:`kb_persona` ⇒ no cycle.
 """
 from __future__ import annotations
 
 import re
 
+from .chat_run_followup import RECHECK_LABEL
 from .kb_persona_guard import DEFAULT_CONTACT
 from .kb_scope import fold
 
@@ -29,11 +31,15 @@ from .kb_scope import fold
 # kb_tone.lint.
 
 #: R-07 standard refusal — no evidence retrieved / evidence gate stopped the turn.
-REFUSAL_NO_EVIDENCE = (
-    "Tím tìm trong kho văn bản mà chưa thấy chỗ nào nói rõ việc này 🥲 Tím không "
+#: Rendered from :data:`_NO_EVIDENCE_TMPL` so the R-5 variant that NAMES the topic
+#: is the same sentence with one slot filled, never a second string that could
+#: drift from this one.
+_NO_EVIDENCE_TMPL = (
+    "Tím tìm trong kho văn bản mà chưa thấy chỗ nào nói rõ {about} 🥲 Tím không "
     "trả lời đoán, sợ anh chị làm theo rồi sai. Tím ghi lại câu hỏi để bên mình "
     "bổ sung tài liệu nha."
 )
+REFUSAL_NO_EVIDENCE = _NO_EVIDENCE_TMPL.format(about="việc này")
 
 #: ADR-0050 §4 — shown INSTEAD of the streamed text when the verifier rejects it.
 REFUSAL_VERIFY_FAILED = (
@@ -60,10 +66,122 @@ NEEDS_SCOPE_REPLY = (
 )
 
 #: R-31 — cùng phạm vi nhưng căn cứ nằm ở nhiều mục (nhiều trường hợp khác nhau).
-NEEDS_CLARIFY_REPLY = (
-    "Trong phạm vi này Tím thấy mấy mục cho các trường hợp khác nhau. Tím không "
+#: Same slot mechanism as :data:`_NO_EVIDENCE_TMPL`: R-3 wants the ask-back to
+#: NAME the subject ("Về nghỉ phép năm thì …"), so the employee can tell at a
+#: glance whether the assistant understood the question at all.
+_NEEDS_CLARIFY_TMPL = (
+    "{about}Tím thấy mấy mục cho các trường hợp khác nhau. Tím không "
     "đoán bừa đâu nha 😊 Anh chị đang hỏi về trường hợp nào thế?"
 )
+NEEDS_CLARIFY_REPLY = _NEEDS_CLARIFY_TMPL.format(about="Trong phạm vi này ")
+
+#: R-4 (spec ``kb-clarify-intent-first``) — the LAST button of every ``needs_clarify``
+#: ask-back. Not in :data:`FIXED_COPY`: that registry is the set of terminal
+#: REPLIES the tone suite walks (each must carry a self-reference and address the
+#: reader as "anh chị"), and this is a BUTTON label, which must stay short enough
+#: to read on one line. It is still persona copy and still linted — by
+#: ``test_kb_clarify_intent.py::test_the_escape_label_is_in_tim_voice``.
+#:
+#: Says what happens next, so the way out is never a surprise: the turn answers
+#: from the best passage of the whole scope instead of one chosen case
+#: (``kb_clarify.restrict`` + :data:`kb_clarify.ESCAPE_SECTION_ID`). The earlier
+#: bubble keeps its buttons, so the specific cases remain one click away.
+CLARIFY_ESCAPE_LABEL = "Không phải mấy trường hợp trên — Tím trả lời theo mục sát nhất nha"
+
+#: Fixed replies that carry a ``{about}`` slot → how that slot is filled once the
+#: question's topic is known. A CLOSED registry, because the cascade hands the
+#: frame layer a fixed CONSTANT (it cannot pass a template), so this is the only
+#: place that can tell "nothing on this topic" apart from any other refusal.
+_TOPIC_AWARE: dict[str, tuple[str, str]] = {
+    REFUSAL_NO_EVIDENCE: (_NO_EVIDENCE_TMPL, "về {topic}"),
+    NEEDS_CLARIFY_REPLY: (_NEEDS_CLARIFY_TMPL, "Về {topic} thì "),
+}
+
+
+#: Words a quoted topic phrase may not END on (R-3 secondary, BUG-1).
+#:
+#: The refusal and the ask-back quote the employee's own words back
+#: (:func:`with_topic`). The phrase itself is built upstream as the longest run of
+#: topic words in the question (``kb_clarify.topic_phrase``), and a run breaks on
+#: a question word and on any token carrying a digit — so a question ending
+#: "… đi công tác ở tỉnh khác **khoảng 3 ngày**" breaks at "3" and leaves the run
+#: hanging on "khoảng". The CI check of 2026-10-16 caught exactly that: *"Tím …
+#: chưa thấy chỗ nào nói rõ về công tác ở tỉnh khác khoảng 🥲"*.
+#:
+#: The diagnosis in that report ("cắt theo độ dài" — cut by length) is NOT what
+#: the code does: nothing truncates mid-word, the phrase is dropped whole when it
+#: exceeds ``TOPIC_PHRASE_CHARS``. The real defect is a PHRASE-BOUNDARY one, which
+#: is why the fix trims whole words here instead of touching a character budget.
+#:
+#: Why this module and not the phrase builder: these words are perfectly good
+#: TOPIC words for retrieval and for the ask-back's topicality test, so removing
+#: them from ``kb_clarify_terms.TOPIC_STOP`` would change which candidates count
+#: as on-topic on every surface. What is wrong is only quoting a phrase that ENDS
+#: on one, and :func:`with_topic` is the single door every quoted topic passes
+#: through (refusal + ask-back, both in ``kb_answer_frames``), so the rule belongs
+#: here.
+#:
+#: A CLOSED, hand-curated class — Vietnamese approximators and bound openers,
+#: which need a complement to mean anything — in the same spirit as
+#: :data:`LOW_MOOD_TERMS` and :data:`THANKS_TERMS`. Compared on the word AS TYPED
+#: (lower-cased), deliberately NOT accent-folded: folding collapses distinct
+#: words, and "hơn" folds onto "hôn" ("nghỉ kết hôn"), so a folded rule would cut
+#: "nghỉ kết hôn" down to "nghỉ kết". "khoang" is the one unaccented form
+#: included, because it is the measured case and has no HR reading; a question
+#: typed without diacritics otherwise keeps today's behaviour rather than risking
+#: a wrong cut — the safe direction.
+_DANGLING_TAIL_WORDS = (
+    "khoảng", "khoang", "tầm", "chừng", "hơn", "kém", "gần", "tới", "đến", "từ",
+    "quá", "ít",
+)
+
+#: Trailing punctuation ignored when matching a word against the class above.
+_TAIL_TRIM = ".,;:!?…-–—"
+
+
+def _trim_to_phrase_boundary(topic: str) -> str:
+    """``topic`` with any :data:`_DANGLING_TAIL_WORDS` tail removed, or ``""``.
+
+    Trims WHOLE words off the end, so what is left is still a contiguous quote of
+    the employee's own sentence. Returns ``""`` when nothing survives (a "topic"
+    made only of approximators), which :func:`with_topic` reads as "no topic" and
+    answers with the generic copy — the same fail-safe
+    ``kb_clarify.topic_phrase`` takes when it cannot vouch for a phrase.
+    """
+    words = (topic or "").split()
+    while words and words[-1].lower().strip(_TAIL_TRIM) in _DANGLING_TAIL_WORDS:
+        words.pop()
+    return " ".join(words).strip()
+
+
+def with_topic(body: str, topic: str) -> str:
+    """``body`` re-rendered to NAME the topic the employee asked about (R-3/R-5).
+
+    A body outside :data:`_TOPIC_AWARE`, or an empty ``topic``, is returned
+    untouched — byte-identical to the pre-R-5 reply, which is also what happens
+    when :func:`services.runtime.ai.kb_clarify.topic_phrase` cannot extract a
+    phrase it can vouch for.
+
+    The topic is trimmed to a PHRASE BOUNDARY first
+    (:func:`_trim_to_phrase_boundary`, R-3 of ``kb-quality-wave-2``): a quote that
+    ends on an approximator ("… ở tỉnh khác khoảng") reads as a broken sentence
+    and makes the assistant look like it misread the question — worse than not
+    naming the topic at all.
+
+    Deliberately NOT naming the tenant/warehouse ("kho Long Châu chưa có…"): a
+    user reads a UNION of warehouses (their own + the FRT parent, spec
+    ``kb-frt-parent-tenant``), so naming one subsidiary would be wrong as soon as
+    that lands. The topic is the useful half anyway — it tells the employee which
+    document is missing.
+    """
+    found = _TOPIC_AWARE.get(body)
+    if found is None:
+        return body
+    trimmed = _trim_to_phrase_boundary(topic)
+    if not trimmed:
+        return body
+    template, filler = found
+    return template.format(about=filler.format(topic=trimmed))
 
 #: R-31 — hết lượt hỏi lại (MAX_CLARIFY). Không hỏi thêm, chuyển đầu mối.
 ASK_BACK_LIMIT_REPLY = (
@@ -185,9 +303,52 @@ ACTION_NOT_SUPPORTED_REPLY = (
 #: both sides together.
 CONTACT_PREFIX = "Đầu mối giúp anh chị: "
 
+#: R-14 — appended to a reply whose contact was resolved from the tenant's GENERAL
+#: ("Khác") category rather than from the subject's own owner, i.e. basis
+#: ``tenant_default`` (:func:`services.runtime.ai.kb_contact.note_for` is the only
+#: caller, and it is the BASIS that decides — the words belong here because the voice
+#: has one owner).
+#:
+#: **Why a caveat at all.** The contact line used to be silent about where the address
+#: came from, so a general contact and a department's own contact looked identical on
+#: screen. That is the half of the old defect the resolver alone cannot fix: resolving
+#: honestly to "chung" is only honest if the reply SAYS it is "chung" — otherwise the
+#: employee reads the fallback as "this is the team that owns your question" and calls
+#: it expecting an answer. Says what it does not know, states no fact, and keeps the
+#: contact line that follows meaningful.
+#:
+#: Not in :data:`FIXED_COPY`: that registry is the set of terminal REPLIES the tone
+#: suite walks (each must be a complete reply in Tím's voice). This is a clause joined
+#: to the end of one — hence the leading space — and it is tone-checked by
+#: ``test_kb_contact_routing.py`` instead.
+GENERIC_CONTACT_NOTE = (
+    " Phần này Tím chưa thấy gắn đầu mối riêng theo bộ phận, nên Tím đưa anh chị "
+    "đầu mối chung của nhà mình nha."
+)
+
 #: R-29 — prefix of the line that shows how the follow-up was understood. Lives
 #: here so the FE label (``ChatBubble``) and this module say the same thing.
 UNDERSTOOD_AS_PREFIX = "Tím hiểu câu hỏi là:"
+
+
+#: spec kb-chat-run-recap R-3 — the next-action line under a run recap. CODE-owned: the
+#: model only picks the action (a closed set, ``run_recap_facts.allowed_actions``). The
+#: three linked lines end with ":" and the run page link is appended after them.
+#: Not in :data:`FIXED_COPY`: that registry is the set of terminal KB REPLIES, each also
+#: re-exported by ``kb_answer_prompt`` (``test_kb_persona``); these are lines appended under
+#: a recap, tone-checked by ``test_run_recap.py`` instead (like :data:`GENERIC_CONTACT_NOTE`).
+RECAP_ACTION_OPEN_RUN = "Anh chị xem chi tiết ở trang lượt chạy:"
+RECAP_ACTION_RETRY_LATER = "Anh chị thử chạy lại sau ít phút giúp em nha, chi tiết ở:"
+RECAP_ACTION_CONTACT_OWNER = "Anh chị báo người phụ trách quy trình xem giúp, chi tiết ở:"
+#: Names the recheck chip of the run_result message by its own label (one spelling).
+RECAP_ACTION_RECHECK = f"Anh chị đăng nhập xong thì bấm «{RECHECK_LABEL}» giúp em nha."
+#: action id → its line (``none`` has no line).
+RECAP_ACTION_COPY = {
+    "open_run": RECAP_ACTION_OPEN_RUN,
+    "retry_later": RECAP_ACTION_RETRY_LATER,
+    "contact_owner": RECAP_ACTION_CONTACT_OWNER,
+    "recheck": RECAP_ACTION_RECHECK,
+}
 
 
 #: Every fixed reply the employee can see — the lint suite walks this so a new
@@ -208,12 +369,16 @@ FIXED_COPY = {
 }
 
 __all__ = [
-    "ACTION_NOT_SUPPORTED_REPLY", "ASK_BACK_LIMIT_REPLY", "CONTACT_PREFIX",
-    "FIXED_COPY", "LOW_MOOD_TERMS", "NEEDS_CLARIFY_REPLY", "NEEDS_SCOPE_REPLY",
-    "OUT_OF_SCOPE_REPLY", "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
+    "ACTION_NOT_SUPPORTED_REPLY", "ASK_BACK_LIMIT_REPLY", "CLARIFY_ESCAPE_LABEL",
+    "CONTACT_PREFIX",
+    "FIXED_COPY", "GENERIC_CONTACT_NOTE", "LOW_MOOD_TERMS", "NEEDS_CLARIFY_REPLY",
+    "NEEDS_SCOPE_REPLY",
+    "OUT_OF_SCOPE_REPLY", "RECAP_ACTION_CONTACT_OWNER", "RECAP_ACTION_COPY",
+    "RECAP_ACTION_OPEN_RUN", "RECAP_ACTION_RECHECK", "RECAP_ACTION_RETRY_LATER",
+    "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
     "REFUSAL_VERIFY_FAILED", "REWRITE_UNCLEAR_REPLY", "SMALLTALK_REPLY",
     "SMALLTALK_THANKS_REPLY", "SMALLTALK_VENTING_REPLY", "THANKS_TERMS",
-    "UNDERSTOOD_AS_PREFIX", "smalltalk_reply",
+    "UNDERSTOOD_AS_PREFIX", "smalltalk_reply", "with_topic",
 ]
 
 

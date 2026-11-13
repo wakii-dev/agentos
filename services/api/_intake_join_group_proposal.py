@@ -33,7 +33,7 @@ _REF_FIELDS = ("from_ref", "left_ref", "right_ref")
 _T_REF = re.compile(r"^T(\d+)$")
 #: ``mapped.mapped[*].element_ref`` is positional too (``transforms[i]``), so an insert must
 #: shift it as well AND register the new step — a mapped entry is what makes the builder emit
-#: an agent for a transform at all, so a missing one silently drops the repair from the graph.
+#: a skill for a transform at all, so a missing one silently drops the repair from the graph.
 _ELEMENT_REF = re.compile(r"^transforms\[(\d+)\]$")
 
 

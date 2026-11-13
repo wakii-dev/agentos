@@ -1,7 +1,7 @@
 """Marketplace store — WS 4.2 + SoT-migration B3.
 
 Dual backend, mirroring ``services/runtime/domain_pack_review_store.py``:
-  - PostgreSQL-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL
+  - PostgreSQL-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL
     (listings / installs / reviews survive pod restart; backs the tables created
     by ``services/runtime/migrations/marketplace.py``).
   - In-memory fallback for tests / dev (no DB required). The in-memory class
@@ -38,6 +38,18 @@ _LISTING_COLS = (
     "ratings_avg", "ratings_count", "install_count", "fpt_verified",
     "created_at", "updated_at",
 )
+
+
+def _listing_uuid(listing_id: str) -> str | None:
+    """``marketplace_listing.id`` is a UUID column: an id that is not a UUID names no row.
+    Binding it anyway raised ``InvalidTextRepresentation`` ⇒ a 500 for what is a plain
+    "not found" (GitLab #1703). ``None`` = cannot exist."""
+    import uuid
+
+    try:
+        return str(uuid.UUID(str(listing_id)))
+    except (ValueError, AttributeError, TypeError):
+        return None
 
 
 class MarketplaceStore:
@@ -144,10 +156,13 @@ class _PgMarketplaceStore(PgConnMixin):
             conn.commit()
 
     def get_listing(self, listing_id: str) -> dict[str, Any] | None:
+        key = _listing_uuid(listing_id)
+        if key is None:
+            return None  # not a UUID ⇒ no such row (never a type error → 500)
         with self._conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT * FROM marketplace_listing WHERE id = %s", (listing_id,)
+                    "SELECT * FROM marketplace_listing WHERE id = %s", (key,)
                 )
                 row = cur.fetchone()
         return _serialize(row) if row else None
@@ -342,6 +357,6 @@ def get_store() -> MarketplaceStore | _PgMarketplaceStore:
 
 def reset_store() -> None:
     """Reset the store singleton (for tests). Drops the singleton so the next call
-    re-selects the backend from ``AGENTOPS_DB_URL``."""
+    re-selects the backend from ``AGENTOS_DB_URL``."""
     global _store
     _store = None

@@ -27,7 +27,6 @@ column names / null·0 values here are TEST fixtures only.
 """
 from __future__ import annotations
 
-import json
 
 import pytest
 
@@ -95,7 +94,7 @@ class TestNegOpInvolution:
 class TestCanonValue:
     @pytest.mark.parametrize("raw,expected", [
         (0, "0"), (0.0, "0"), ("0", "0"), ("0.0", "0"), (-3, "-3"),
-        (None, "null"), ("null", "null"), ("NULL", "null"), ("None", "null"),
+        (None, "null"), ("null", "null"), ("NULL", "null"), ("None", "None"), ("nan", "nan"),
         (True, "true"), (False, "false"), ("true", "true"),
         ("Hủy", "Hủy"), ("2.5", "2.5"),
     ])
@@ -150,9 +149,9 @@ def _filter_step(step_id, conditions, match, *, input_name="raw", title=None,
     rule = {"type": rule_type, "conditions": conditions, "match": match}
     rules = [rule] + list(extra_rules or [])
     spec = {
-        "agent_id": step_id, "name": title or step_id, "archetype": "transform",
+        "skill_id": step_id, "name": title or step_id, "skill_type": "transform",
         "mission": f"Bước lọc {step_id}.",
-        "inputs": [{"name": input_name, "type": "table", "source": "agent"}],
+        "inputs": [{"name": input_name, "type": "table", "source": "skill"}],
         "outputs": [{"name": f"{step_id}_out", "type": "table"}],
         "operations": [{
             "id": f"op_{step_id}", "kind": "transform", "input_ref": input_name,
@@ -164,14 +163,14 @@ def _filter_step(step_id, conditions, match, *, input_name="raw", title=None,
         "id": step_id, "type": "ai_generated", "title": title or step_id,
         "inputs": {input_name: f"${{{input_name}}}"},
         "depends_on": list(depends_on),
-        "config": {"agent_spec": spec},
+        "config": {"skill_spec": spec},
     }
 
 
 def _src_step(step_id="src", output="raw", label="An Nguồn"):
     """A source/producer step emitting ``output`` (so the filters' refs resolve cleanly)."""
     spec = {
-        "agent_id": step_id, "name": label, "archetype": "transform",
+        "skill_id": step_id, "name": label, "skill_type": "transform",
         "mission": "Nạp dữ liệu nguồn.",
         "inputs": [{"name": "upload", "type": "file", "source": "user"}],
         "outputs": [{"name": output, "type": "table"}],
@@ -182,7 +181,7 @@ def _src_step(step_id="src", output="raw", label="An Nguồn"):
     return {
         "id": step_id, "type": "ai_generated", "title": label,
         "inputs": {"upload": "${upload}"},
-        "config": {"agent_spec": spec},
+        "config": {"skill_spec": spec},
     }
 
 
@@ -281,7 +280,7 @@ class TestFindComplementOverlaps:
     def test_predicate_only_filter_skipped(self):
         # a predicate-string keep_rows (no structured conditions) cannot be compared → skip.
         s1 = _filter_step("qc", ERROR_CONDS, "any")
-        s1["config"]["agent_spec"]["operations"][0]["params"] = {
+        s1["config"]["skill_spec"]["operations"][0]["params"] = {
             "rules": [{"type": "keep_rows", "predicate": "expr: col['x'] == 0"}]
         }
         steps = _def(_filter_step("valid", VALID_CONDS, "any"))["steps"] + [s1]
@@ -295,12 +294,12 @@ class TestFindComplementOverlaps:
         )["steps"]
         assert find_complement_overlaps(steps) == []
 
-    def test_intra_agent_same_input_two_filters_fire(self):
-        # two negated keep_rows ops in ONE agent reading the same declared input also overlap.
+    def test_intra_skill_same_input_two_filters_fire(self):
+        # two negated keep_rows ops in ONE skill reading the same declared input also overlap.
         spec = {
-            "agent_id": "twin", "name": "An Đôi", "archetype": "transform",
+            "skill_id": "twin", "name": "An Đôi", "skill_type": "transform",
             "mission": "x",
-            "inputs": [{"name": "raw", "type": "table", "source": "agent"}],
+            "inputs": [{"name": "raw", "type": "table", "source": "skill"}],
             "outputs": [{"name": "twin_out", "type": "table"}],
             "operations": [
                 {"id": "op_err", "kind": "transform", "input_ref": "raw",
@@ -312,7 +311,7 @@ class TestFindComplementOverlaps:
         }
         step = {"id": "twin", "type": "ai_generated", "title": "An Đôi",
                 "inputs": {"raw": "${raw}"}, "depends_on": ["src"],
-                "config": {"agent_spec": spec}}
+                "config": {"skill_spec": spec}}
         steps = [_src_step(), step]
         assert len(find_complement_overlaps(steps)) == 1
 
@@ -385,7 +384,7 @@ def _team_graph_specs(match_valid):
     """A buildable 3-node team: src → (qc filter, valid filter), both reading src's output.
     ``match_valid`` is the valid/compute filter's match mode (any → overlap; all → ok)."""
     src = {
-        "agent_id": "src", "name": "An Nguồn", "archetype": "transform",
+        "skill_id": "src", "name": "An Nguồn", "skill_type": "transform",
         "mission": "Nạp dữ liệu nguồn.",
         "inputs": [{"name": "upload", "type": "file", "source": "user"}],
         "outputs": [{"name": "raw", "type": "table"}],
@@ -394,13 +393,13 @@ def _team_graph_specs(match_valid):
         "version": 1,
     }
 
-    def _filter(agent_id, conds, match, label):
+    def _filter(skill_id, conds, match, label):
         return {
-            "agent_id": agent_id, "name": label, "archetype": "transform",
+            "skill_id": skill_id, "name": label, "skill_type": "transform",
             "mission": f"Bước lọc {label}.",
-            "inputs": [{"name": "raw", "type": "table", "source": "agent"}],
-            "outputs": [{"name": f"{agent_id}_out", "type": "table"}],
-            "operations": [{"id": f"op_{agent_id}", "kind": "transform", "input_ref": "raw",
+            "inputs": [{"name": "raw", "type": "table", "source": "skill"}],
+            "outputs": [{"name": f"{skill_id}_out", "type": "table"}],
+            "operations": [{"id": f"op_{skill_id}", "kind": "transform", "input_ref": "raw",
                             "params": {"rules": [{"type": "keep_rows", "conditions": conds,
                                                   "match": match}]}}],
             "version": 1,
@@ -437,34 +436,11 @@ class TestBuildHardBlocks:
 # ── activate end-to-end (propose/analysis lane funnels through build_workflow_definition) ──
 
 
-class _FakeConn:
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *a):
-        return False
-
-
-class _RecordingStore:
-    def __init__(self):
-        self.calls: list[tuple[str, tuple]] = []
-
-    def _conn(self):
-        return _FakeConn()
-
-    def _exec(self, conn, sql, params=()):
-        self.calls.append((sql, params))
-        return None
-
-    def _json(self, val):
-        return json.dumps(val if val is not None else {})
-
-    def _now(self):
-        return "2026-01-01T00:00:00+00:00"
-
-
 def _activate(monkeypatch, session, graph):
+    # THE shared store double: it models the publish door's ``conn.cursor()`` (a private
+    # copy here drifted when the door landed — GitLab #1599).
     from services.runtime.ai import activate_flow
+    from services.tests.test_activate_flow import _RecordingStore
 
     class _SessStore:
         def get(self, sid):
@@ -485,7 +461,7 @@ def _activate(monkeypatch, session, graph):
 class TestActivateBlocks:
     def test_activate_fails_loud_on_overlap(self, monkeypatch):
         graph, specs = _team_graph_specs("any")
-        session = {"analysis": {}, "agent_specs": specs}
+        session = {"analysis": {}, "skill_specs": specs}
         result, store = _activate(monkeypatch, session, graph)
         assert result["ok"] is False, result
         assert "GRAPH_INVALID" in result["error"]
@@ -495,7 +471,7 @@ class TestActivateBlocks:
 
     def test_activate_succeeds_on_correct_complement(self, monkeypatch):
         graph, specs = _team_graph_specs("all")
-        session = {"analysis": {}, "agent_specs": specs}
+        session = {"analysis": {}, "skill_specs": specs}
         result, store = _activate(monkeypatch, session, graph)
         assert result["ok"] is True, result
         assert any("INTO workflows" in c[0] for c in store.calls)

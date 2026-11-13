@@ -1,0 +1,306 @@
+# RAI Cowork update feed — read-only front door to the releases bucket.
+#
+# WHAT: serves the Tauri v2 updater static-JSON feed at
+#   https://agentos.test:8443/cowork/updates/latest.json
+# plus the artifact it points at (`*.app.tar.gz`), both read out of MinIO
+# (bucket `cowork-releases`, prefix `updates/`). Artifacts live in the object
+# store, never on a node filesystem (rules §5.1 "artifact → MinIO").
+#
+# WHY A TINY NGINX INSTEAD OF AN INGRESS REWRITE STRAIGHT TO MINIO:
+# the exit gate requires that PUT/DELETE through this path be refused. nginx
+# snippet annotations are disabled cluster-wide (CVE-2021-25742 — see the header
+# of infra/helm/agentos-api/templates/ingress-metrics-deny.yaml), and
+# ingress-nginx has no annotation that expresses "GET yes, PUT no" on one path.
+# The repo's other edge-deny (`denylist-source-range: 0.0.0.0/0`) denies by
+# SOURCE, not by METHOD, so it cannot express this. That leaves two choices:
+# lean only on the MinIO anonymous policy, or own the method gate in config we
+# control. This manifest does the latter and keeps the policy as a second,
+# independent layer — so a mis-set bucket policy alone cannot make the feed
+# writable, and a bug here alone cannot either.
+#
+# SHAPE OF THE GUARANTEE (both layers are verified by the exit gate):
+#   layer 1 (here)   `limit_except GET HEAD { deny all; }`  → 403 on PUT/DELETE
+#   layer 2 (bucket) anonymous policy grants s3:GetObject on `updates/*` ONLY
+#                    → see scripts/cowork-release.sh::ensure_bucket
+# The MinIO console is disabled chart-wide (bootstrap/values/minio.values.yaml)
+# and the S3 write API is never addressable through this host: the bucket and
+# prefix are baked into proxy_pass, so no request can steer to another bucket.
+#
+# APPLY: infra/helm/bootstrap/install-all.sh (step 10b) on dev EKS — it swaps the host for
+# $DEV_EKS_HOST and patches the node placement in; re-run install-all rather than applying
+# this file by hand. The node pulls the image from Docker Hub on first apply.
+# Changing the ConfigMap does NOT restart nginx by itself:
+#   kubectl --context eks-agentos-dev rollout restart -n agentos deploy/cowork-updates
+#
+# VERIFY through the ingress port-forward (install-all prints it; host = $DEV_EKS_HOST):
+#   kubectl --context eks-agentos-dev port-forward -n ingress-nginx svc/ingress-nginx-controller 18443:443 &
+#   curl -sk --connect-to $DEV_EKS_HOST:443:127.0.0.1:18443 \
+#     https://$DEV_EKS_HOST/cowork/updates/latest.json              # 200 once a release exists
+#   curl -sk -X PUT --connect-to $DEV_EKS_HOST:443:127.0.0.1:18443 -o /dev/null -w '%{http_code}\n' \
+#     https://$DEV_EKS_HOST/cowork/updates/latest.json              # 403
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cowork-updates-nginx
+  labels:
+    app: cowork-updates
+data:
+  nginx.conf: |
+    # Replaces the image's whole nginx.conf (mounted at /etc/nginx/nginx.conf).
+    # The container also bypasses /docker-entrypoint.sh (see the Deployment's
+    # `command`), because those hook scripts rewrite files under /etc/nginx and
+    # this pod's root filesystem is read-only on purpose.
+    worker_processes 1;
+    error_log /dev/stderr warn;
+    pid /tmp/nginx.pid;
+
+    events {
+      worker_connections 256;
+    }
+
+    http {
+      access_log /dev/stdout combined;
+      server_tokens off;
+
+      # Every writable path lives under /tmp (an emptyDir), which is what lets
+      # readOnlyRootFilesystem stay true.
+      client_body_temp_path /tmp/nginx-client-body;
+      proxy_temp_path       /tmp/nginx-proxy;
+      fastcgi_temp_path     /tmp/nginx-fastcgi;
+      uwsgi_temp_path       /tmp/nginx-uwsgi;
+      scgi_temp_path        /tmp/nginx-scgi;
+
+      # No allowed verb here carries a body, so cap it at the edge — a hostile
+      # body is refused before MinIO ever sees a byte.
+      client_max_body_size 1k;
+      keepalive_timeout 30s;
+
+      server {
+        listen 8080;
+
+        # Probe target, answered locally. Deliberately NOT proxied: a MinIO
+        # outage must surface as a 502 on the feed, not as a pod k8s restarts
+        # forever.
+        location = /healthz {
+          access_log off;
+          add_header Content-Type text/plain always;
+          return 200 "ok\n";
+        }
+
+        # Canonical form, so a client that drops the trailing slash is not 404'd.
+        location = /cowork/updates {
+          return 301 /cowork/updates/;
+        }
+
+        # ── THE ONLY PROXIED SURFACE ──────────────────────────────────────────
+        location /cowork/updates/ {
+          # Read-only, layer 1. Anything that is not GET/HEAD gets 403 here and
+          # never reaches the object store.
+          limit_except GET HEAD {
+            deny all;
+          }
+
+          # This door is anonymous by construction. Stripping Authorization
+          # means a stolen or stray credential cannot be replayed through the
+          # public path to reach a privileged S3 operation.
+          proxy_set_header Authorization "";
+          proxy_set_header Host "minio.agentos-infra.svc.cluster.local:9000";
+          proxy_http_version 1.1;
+
+          # Do not leak object-store internals to the client.
+          proxy_hide_header x-amz-id-2;
+          proxy_hide_header x-amz-request-id;
+          proxy_hide_header x-amz-version-id;
+          proxy_hide_header Server;
+
+          # latest.json must never be served stale — the point of the feed is
+          # that the app sees a new version seconds after a release. MinIO's own
+          # Cache-Control is hidden so the client sees exactly one value.
+          proxy_hide_header Cache-Control;
+          add_header Cache-Control "no-cache" always;
+
+          proxy_connect_timeout 5s;
+          proxy_read_timeout 120s;
+
+          # Prefix swap: /cowork/updates/<key> → /cowork-releases/updates/<key>.
+          # Bucket and prefix are baked in, so no request through this ingress
+          # can address another bucket or escape the prefix.
+          proxy_pass http://minio.agentos-infra.svc.cluster.local:9000/cowork-releases/updates/;
+        }
+
+        # Nothing else on this pod belongs to the feed.
+        location / {
+          return 404;
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cowork-updates
+  labels:
+    app: cowork-updates
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cowork-updates
+  template:
+    metadata:
+      labels:
+        app: cowork-updates
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        # 101 = the `nginx` user baked into nginxinc/nginx-unprivileged.
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          # Pinned by digest as well as tag: a mutable `1.29-alpine` tag is a
+          # supply-chain hole, and this pod sits on the public edge. Digest read
+          # off the running pod after the first pull (`kubectl describe pod`).
+          image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+          imagePullPolicy: IfNotPresent
+          # Bypass /docker-entrypoint.sh: its hook scripts mutate files under
+          # /etc/nginx, which is read-only here.
+          command: ["nginx", "-g", "daemon off;"]
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: cache
+              mountPath: /var/cache/nginx
+      volumes:
+        - name: config
+          configMap:
+            name: cowork-updates-nginx
+        - name: tmp
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cowork-updates
+  labels:
+    app: cowork-updates
+spec:
+  type: ClusterIP
+  selector:
+    app: cowork-updates
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cowork-updates
+  labels:
+    app: cowork-updates
+  annotations:
+    # The artifact is a whole .app bundle (tens of MB) and the updater streams
+    # it in one GET; the default 1m proxy limit would truncate the download.
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  ingressClassName: nginx
+  rules:
+    # Same host as the portal/api — B's decision for local: one host, no new
+    # hostname. `/cowork/updates` is a longer prefix than the portal's `/`, and
+    # ingress-nginx orders prefix locations by descending length, so it wins
+    # without needing to touch the agentos-ui-v2 chart.
+    - host: agentos.test
+      http:
+        paths:
+          - path: /cowork/updates
+            pathType: Prefix
+            backend:
+              service:
+                name: cowork-updates
+                port:
+                  number: 80
+---
+# Default-DENY for this pod with an explicit allowlist — same shape as the other
+# workloads in this namespace (see infra/helm/agentos-bff/templates/networkpolicy.yaml).
+# A front door whose only job is to read one prefix of one bucket has no reason
+# to be able to open anything else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cowork-updates
+  labels:
+    app: cowork-updates
+spec:
+  podSelector:
+    matchLabels:
+      app: cowork-updates
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # Cluster DNS — nginx resolves the MinIO service name at startup.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # MinIO S3 API, and nothing else.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: agentos-infra
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: minio
+      ports:
+        - protocol: TCP
+          port: 9000

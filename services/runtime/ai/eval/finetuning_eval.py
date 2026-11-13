@@ -12,7 +12,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
-logger = logging.getLogger("agentops.finetuning.eval")
+logger = logging.getLogger("agentos.finetuning.eval")
 
 
 @dataclass

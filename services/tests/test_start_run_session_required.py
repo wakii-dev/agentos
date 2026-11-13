@@ -25,9 +25,9 @@ def app_mod(pg_store):
     The dispatch (200) cases go through the in-process fallback, which inserts a
     run row — so they exercise the runs.workflow_id FK that PostgreSQL enforces."""
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
-        mp.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
+        mp.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -66,7 +66,7 @@ def test_fetch_capability_no_session_returns_409_session_required(app_mod, monke
     # Force Temporal None so that — were the gate NOT to fire — the request would
     # otherwise reach the dev fallback (200). A 409 therefore proves the gate fired
     # BEFORE any dispatch path.
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _create_workflow(client, {
@@ -88,7 +88,7 @@ def test_generic_workflow_no_sessions_still_dispatchable(app_mod, monkeypatch):
     """Regression / no over-gating: a generic node-graph (no fetch capability, no
     session field) declares no required sessions → the gate does NOT fire and the
     run dispatches (dev fallback → 200)."""
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _create_workflow(client, {
@@ -124,7 +124,7 @@ def test_guarded_fetch_upload_mode_false_dispatchable(app_mod, monkeypatch):
     upload (file) mode (``live_mode: false``) auto-skips at runtime, reads NO
     portal session, and so MUST dispatch (200) — not 409. This is the DEFAULT and
     primary documented path for tax-reconciliation."""
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _guarded_fetch_workflow(client)
@@ -139,7 +139,7 @@ def test_guarded_fetch_no_live_mode_key_dispatchable(app_mod, monkeypatch):
     """P0 regression lock (variant): the same guarded fetch step with NO
     ``live_mode`` key at all (guard ``live_mode == true`` is falsy) auto-skips →
     dispatchable (200)."""
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _guarded_fetch_workflow(client)
@@ -154,7 +154,7 @@ def test_guarded_fetch_live_mode_true_no_session_returns_409(app_mod, monkeypatc
     with no bound session still gates → 409 SESSION_REQUIRED. Proves the
     guard-aware gate only suppresses the auto-skip (upload) case, not real
     live-fetch session needs."""
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _guarded_fetch_workflow(client)
@@ -164,3 +164,33 @@ def test_guarded_fetch_live_mode_true_no_session_returns_409(app_mod, monkeypatc
     assert resp.status_code == 409, resp.text
     body = resp.json()
     assert body["code"] == "SESSION_REQUIRED"
+
+
+def test_owner_credential_not_ready_refuses_the_manual_run_before_any_row(app_mod, monkeypatch):
+    """Senior review 2026-10-25 (factory R-13): ``POST /runs`` is a run door like chat /
+    schedule / ticket / handoff — the owner-credential readiness gate refuses with 409
+    BEFORE the run row (it was the one door without it)."""
+    from services.runtime.tools import mcp_credential_gate as gate
+
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
+    _force_temporal_client_none(monkeypatch, app_mod)
+    client = _client_for(app_mod, "finance.lead")
+    wf_id = _create_workflow(client, {
+        "id": "owner-cred-wf", "name": "Owner credential",
+        "steps": [{"id": "s1", "type": "noop", "activity": "noop", "inputs": {}}]})
+    seen: list[str] = []
+
+    def _not_ready(target, *, tenant_id, workflow_id, definition=None, **_):
+        seen.append(workflow_id)
+        raise gate.CredentialNotReady([{"usage_id": "s1", "server_key": "tracker",
+                                        "skill_id": "x", "reason": "missing",
+                                        "message": "Kỹ năng 'x' chưa có kết nối Tracker."}])
+
+    monkeypatch.setattr(gate, "assert_run_ready", _not_ready)
+    resp = client.post("/runs", json={"workflow_id": wf_id, "inputs": {}})
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["code"] == "RESOURCE_CONFLICT" and seen == [wf_id]
+    with app_mod._store._conn() as c:
+        rows = app_mod._store._fetchone(
+            c, "SELECT count(*) AS n FROM runs WHERE workflow_id = %s", (wf_id,))
+    assert int(rows["n"]) == 0

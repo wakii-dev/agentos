@@ -10,7 +10,7 @@ import pytest
 from services.runtime.ai.extraction_contract import build_tool, validate_field_config, validate_result
 from services.runtime.operations.base import OpContext, OperationError, known_kinds
 from services.runtime.specs.expr_engine import ExprEngine
-from services.runtime.specs.validator import validate_agent_spec
+from services.runtime.specs.validator import validate_skill_spec
 
 
 def test_document_format_import_does_not_cycle_through_extract_operation():
@@ -112,6 +112,32 @@ def test_raw_model_contract_rejects_offsets():
         validate_result(result, _fields())
 
 
+@pytest.mark.parametrize("value,iso", [("05/10/2026", "2026-10-05"), ("5-10-2026", "2026-10-05"),
+                                       ("ngày 5 tháng 10 năm 2026", "2026-10-05"),
+                                       ("2026-10-05", "2026-10-05")])
+def test_a_document_written_date_is_normalised_and_still_grounded(value, iso):
+    """E2E-4b (kind, gemma-4): the model copies the document's ``05/10/2026`` into a
+    ``date`` field, which failed every HR-08 run. The same date becomes ISO, and Phase C
+    still grounds it against the verbatim quote."""
+    from services.runtime.ai.eval.extraction_validation import validate_extraction_result
+
+    source = "Nghi tu ngay 05/10/2026 den ngay 09/10/2026"
+    fields = [{"name": "tu_ngay", "type": "date", "instruction": ""}]
+    result = {"data": {"tu_ngay": value},
+              "evidence": {"tu_ngay": {"source_span": {"quote": "Nghi tu ngay 05/10/2026"}}}}
+    out = validate_extraction_result(source, result, fields)
+    assert out["data"] == {"tu_ngay": iso}
+    assert out["evidence"]["tu_ngay"]["status"] == "verified"
+
+
+@pytest.mark.parametrize("value", ["05/10/2026 den 09/10/2026", "31/02/2026", "tuần sau"])
+def test_a_date_that_is_not_one_calendar_date_still_fails_loud(value):
+    fields = [{"name": "tu_ngay", "type": "date", "instruction": ""}]
+    result = {"data": {"tu_ngay": value}, "evidence": {"tu_ngay": {"source_span": {"quote": "x"}}}}
+    with pytest.raises(OperationError, match="sai kiểu"):
+        validate_result(result, fields)
+
+
 @pytest.mark.parametrize("value", [True, float("nan"), float("inf")])
 def test_number_rejects_boolean_and_non_finite(value):
     source = "42"
@@ -124,30 +150,30 @@ def test_number_rejects_boolean_and_non_finite(value):
         validate_result(result, fields)
 
 
-def test_extract_registered_with_faithful_archetype_and_persona():
-    from services.runtime.agent_types import archetype_for_op
-    from services.runtime.ai.persona_registry import resolve_persona
+def test_extract_registered_with_faithful_skill_type_and_persona():
+    from services.runtime.skill_types import skill_type_for_op
+    from services.runtime.ai.skill_labels import resolve_persona
 
     assert "extract" in known_kinds()
-    assert archetype_for_op("extract") == "extractor"
+    assert skill_type_for_op("extract") == "extractor"
     assert resolve_persona("extractor", op_kind="extract") == "An Trích Xuất"
 
 
-def test_extract_must_be_terminal_in_agent_spec():
+def test_extract_must_be_terminal_in_skill_spec():
     import json
     from pathlib import Path
 
     spec = json.loads(
-        (Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json").read_text(encoding="utf-8")
+        (Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json").read_text(encoding="utf-8")
     )
-    spec["agent_id"] = "extract_agent"
+    spec["skill_id"] = "extract_worker"
     spec["name"] = "An Trích Xuất"
-    spec["archetype"] = "extractor"
+    spec["skill_type"] = "extractor"
     spec["operations"] = [
         {"id": "extract_fields", "kind": "extract", "input_ref": "cqt_files", "params": {"fields": _fields()}},
         {"id": "after", "kind": "report", "input_ref": "extract_fields", "params": {"format": "txt"}},
     ]
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     assert any(error.code == "terminal_op" for error in result.errors)
 
 
@@ -191,7 +217,7 @@ def test_intake_builder_accepts_and_canonicalizes_valid_extract_fields():
     }
 
 
-def test_intake_extract_wires_structured_json_into_requested_report_agent():
+def test_intake_extract_wires_structured_json_into_requested_report_worker():
     from services.runtime.ai.intake_builder import build_from_mapped
     from services.runtime.ai.intake_mapper import map_intake
     from services.runtime.ai.intake_schema import make_empty
@@ -230,7 +256,7 @@ def test_intake_extract_wires_structured_json_into_requested_report_agent():
     steps = {step["id"]: step for step in result["definition"]["steps"]}
     assert "transform_0_extract" in steps
     assert "report_output" in steps
-    spec = steps["transform_0_extract"]["config"]["agent_spec"]
+    spec = steps["transform_0_extract"]["config"]["skill_spec"]
     assert spec["outputs"] == [{
         "name": "transform_0_extract_out",
         "type": "structured_data",
@@ -241,9 +267,9 @@ def test_intake_extract_wires_structured_json_into_requested_report_agent():
         "type": "date",
         "instruction": "Ngày bắt đầu áp dụng",
     }]
-    report_spec = steps["report_output"]["config"]["agent_spec"]
+    report_spec = steps["report_output"]["config"]["skill_spec"]
     assert report_spec["inputs"] == [{
-        "name": "transform_0_extract_out", "type": "structured_data", "source": "agent",
+        "name": "transform_0_extract_out", "type": "structured_data", "source": "skill",
     }]
     assert report_spec["operations"][0]["params"]["deliverables"] == [{
         "channel": "download", "format": "xlsx", "filename": "ket_qua_trich_xuat.xlsx",
@@ -256,7 +282,7 @@ async def test_trial_handles_inline_document_without_calling_provider(monkeypatc
 
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True, "reason": "test"}, None),
+        lambda text, tenant, **_: (text, {"skipped": True, "reason": "test"}, None),
     )
     ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "tenant_id": "tenant-test"})
     output = await execute(
@@ -301,7 +327,7 @@ async def test_trial_resolves_spilled_document_envelope(monkeypatch):
     )
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True, "reason": "test"}, None),
+        lambda text, tenant, **_: (text, {"skipped": True, "reason": "test"}, None),
     )
     ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "document_store": store})
     output = await execute({"fields": _fields()}, envelope, ctx)
@@ -314,10 +340,34 @@ async def test_preflight_rejects_before_provider(monkeypatch):
 
     monkeypatch.setattr(
         "services.runtime.ai.job_analyzer.apply_redaction",
-        lambda text, tenant: (text, {"skipped": True}, None),
+        lambda text, tenant, **_: (text, {"skipped": True}, None),
     )
     monkeypatch.setattr(extract.settings, "extract_max_input_tokens", 1)
     ctx = OpContext(expr=ExprEngine(), extra={})
     with pytest.raises(OperationError, match="Dữ liệu quá lớn"):
         await extract.execute({"fields": _fields()}, "nội dung", ctx)
     assert ctx.extra["_extract_preflight_rejections"][0]["actual"] > 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("classes,strict", [(["candidate_cv"], True), ([], False)])
+async def test_a_run_declaring_personal_data_is_always_redacted_strictly(
+        monkeypatch, classes, strict):
+    """Senior review 2026-10-25 (factory R-15): the default policy SKIPPED redaction of an
+    uploaded document ("UI disclaimer"), so a CV or a birth certificate reached the model
+    raw. A run that declares personal data forces the strict branch."""
+    from services.runtime.ai.llm_data_class_guard import scope
+    from services.runtime.operations.extract import execute
+
+    seen: list[bool] = []
+
+    def _redact(text, tenant, *, force_strict=False):
+        seen.append(force_strict)
+        return text, {"skipped": not force_strict, "reason": "test"}, None
+
+    monkeypatch.setattr("services.runtime.ai.job_analyzer.apply_redaction", _redact)
+    ctx = OpContext(expr=ExprEngine(), extra={"trial": True, "tenant_id": "tenant-test"})
+    with scope("run_x", "tenant-test", "wf_x", classes):
+        await execute({"fields": _fields()},
+                      {"content_kind": "document", "metadata": {}, "text": "Số 123/QĐ"}, ctx)
+    assert seen == [strict]

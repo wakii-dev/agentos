@@ -1,8 +1,8 @@
-# Region EU self-hosted Postgres + pgvector. Namespace: agentops · release: postgres-eu
-fullnameOverride: postgres-eu   # → postgres-eu.agentops.svc.cluster.local
+# Region EU self-hosted Postgres + pgvector. Namespace: agentos · release: postgres-eu
+fullnameOverride: postgres-eu   # → postgres-eu.agentos.svc.cluster.local
 image:
   registry: eu.gcr.io
-  repository: agentops-prod/postgresql-pgvector
+  repository: agentos-prod/postgresql-pgvector
 primary:
   persistence:
     size: 50Gi

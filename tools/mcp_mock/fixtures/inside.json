@@ -1,0 +1,809 @@
+{
+  "server_key": "inside",
+  "display_name": "Inside (mock)",
+  "_comment": "SYNTHETIC. Stands in for the company Inside HR system until the real SSO/MCP metadata lands (OQ-41/B-b). This file is the SINGLE source of the tool contract: the mock serves list_tools from it AND the seed writes the same schemas into mcp_server_tools, so test_mcp_mock_contract.py can deep-equal the two and a drift is impossible to ship.",
+  "_comment_bhxh": "list_employee_changes override 2026-09 and list_leave_records overrides NV-MOCK-0101..0104 serve the H6 BHXH goldens (factory S2) — synthetic: tăng / giảm / thai sản with two incomplete lines; continuous, broken, absent and maternity leave.",
+  "_comment_onboarding": "new_hires + onboarding_update serve the mcp_onboarding E2E lane (spec mcp-enablement T-8). They are NOT in the leave pack: the tenant catalog gets them from the gateway refresh (R-2), so test_mcp_mock_contract.py checks pack ⊆ mock. All names are obviously synthetic.",
+  "tools": [
+    {
+      "name": "leave_balance",
+      "description": "Số ngày phép còn lại của một nhân viên.",
+      "effects": "read",
+      "delegation_level": "L1",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": ["employee_id"],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["balance_days"],
+        "additionalProperties": false,
+        "properties": {
+          "balance_days": { "type": "integer", "minimum": 0 },
+          "as_of": { "type": "string", "format": "date" }
+        }
+      },
+      "fixtures": {
+        "default": { "balance_days": 7, "as_of": "2026-10-16" },
+        "__negative__": { "balance_days": 0, "as_of": "2026-10-16" }
+      },
+      "fixture_by_argument": "employee_id",
+      "fixture_overrides": {
+        "finance.lead": { "balance_days": 7, "as_of": "2026-10-16" }
+      }
+    },
+    {
+      "name": "manager_of",
+      "description": "Người quản lý trực tiếp của một nhân viên.",
+      "effects": "read",
+      "delegation_level": "L1",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": ["employee_id"],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": { "type": "string", "minLength": 1, "maxLength": 128, "x-agentos-bind": "initiator" }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["manager_username"],
+        "additionalProperties": false,
+        "properties": {
+          "manager_username": { "type": "string" },
+          "manager_email": { "type": "string" },
+          "manager_display_name": { "type": "string" }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "manager_username": "finance.approver",
+          "manager_email": "finance.approver@example.com",
+          "manager_display_name": "Trưởng phòng Tài chính"
+        },
+        "__unknown__": {}
+      },
+      "off_contract_modes": ["__unknown__"],
+      "fixture_by_argument": "employee_id",
+      "fixture_overrides": {}
+    },
+    {
+      "name": "new_hires",
+      "description": "Danh sách nhân sự mới nhận việc trong một khoảng ngày (from–to), kèm người kế tiếp cần làm onboarding.",
+      "effects": "read",
+      "delegation_level": "L1",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": ["from", "to"],
+        "additionalProperties": false,
+        "properties": {
+          "from": { "type": "string", "format": "date" },
+          "to": { "type": "string", "format": "date" }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["count", "hires", "next"],
+        "additionalProperties": false,
+        "properties": {
+          "count": { "type": "integer", "minimum": 0 },
+          "hires": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["employee_id", "full_name", "department", "start_date"],
+              "additionalProperties": false,
+              "properties": {
+                "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "full_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "department": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "start_date": { "type": "string", "format": "date" }
+              }
+            }
+          },
+          "next": {
+            "type": "object",
+            "required": ["employee_id", "full_name", "department", "start_date"],
+            "additionalProperties": false,
+            "properties": {
+              "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "full_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "department": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "start_date": { "type": "string", "format": "date" }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "count": 2,
+          "hires": [
+            { "employee_id": "NV-E2E-0001", "full_name": "Nhân Viên Thử Một", "department": "Phòng Thử Nghiệm", "start_date": "2026-10-20" },
+            { "employee_id": "NV-E2E-0002", "full_name": "Nhân Viên Thử Hai", "department": "Phòng Mẫu", "start_date": "2026-10-27" }
+          ],
+          "next": { "employee_id": "NV-E2E-0001", "full_name": "Nhân Viên Thử Một", "department": "Phòng Thử Nghiệm", "start_date": "2026-10-20" }
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "onboarding_update",
+      "description": "Cập nhật trạng thái onboarding của một nhân sự mới trong Inside.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": ["employee_id", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "status": { "enum": ["account_created", "done"] },
+          "ppx_account": { "type": "string", "maxLength": 64 }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": ["updated", "employee_id", "status"],
+        "additionalProperties": false,
+        "properties": {
+          "updated": { "type": "boolean" },
+          "employee_id": { "type": "string" },
+          "status": { "enum": ["account_created", "done"] }
+        }
+      },
+      "fixtures": {
+        "default": { "updated": false, "employee_id": "unknown", "status": "done" }
+      },
+      "fixture_by_argument": "employee_id",
+      "fixture_overrides": {
+        "NV-E2E-0001": { "updated": true, "employee_id": "NV-E2E-0001", "status": "account_created" }
+      }
+    },
+    {
+      "name": "get_employee_relations",
+      "description": "Quan hệ tổ chức của một nhân viên: quản lý, đồng nghiệp, cấp dưới.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employee_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "manager",
+          "peers",
+          "reports"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "manager": {
+            "type": "string"
+          },
+          "peers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "manager": "ql.mau01",
+          "peers": [
+            "nv.mau02",
+            "nv.mau03"
+          ],
+          "reports": []
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "list_employee_changes",
+      "description": "Biến động nhân sự trong kỳ (vào mới, nghỉ việc, chuyển, gia hạn HĐ…), kèm dữ liệu BHXH.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "period"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          },
+          "change_type": {
+            "enum": [
+              "new_hire",
+              "resignation",
+              "transfer",
+              "contract_renewal",
+              "maternity"
+            ]
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "employee_id",
+                "full_name",
+                "position",
+                "department",
+                "change_type",
+                "effective_date"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "employee_id": {
+                  "type": "string"
+                },
+                "full_name": {
+                  "type": "string"
+                },
+                "position": {
+                  "type": "string"
+                },
+                "department": {
+                  "type": "string"
+                },
+                "change_type": {
+                  "enum": [
+                    "new_hire",
+                    "resignation",
+                    "transfer",
+                    "contract_renewal",
+                    "maternity"
+                  ]
+                },
+                "effective_date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "contract_end_date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "bhxh": {
+                  "type": "object",
+                  "required": [
+                    "insurance_no",
+                    "salary_basis",
+                    "reason"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "insurance_no": {
+                      "type": "string"
+                    },
+                    "salary_basis": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "items": [
+            {
+              "employee_id": "NV-MOCK-0001",
+              "full_name": "Nhân Viên Mẫu Một",
+              "position": "Chuyên viên",
+              "department": "Phòng Mẫu",
+              "change_type": "new_hire",
+              "effective_date": "2026-10-01",
+              "contract_end_date": "2027-09-30",
+              "bhxh": {
+                "insurance_no": "BHXH-MOCK-0001",
+                "salary_basis": 8000000,
+                "reason": "Tăng mới"
+              }
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "period",
+      "fixture_overrides": {
+        "2026-09": {"items": [{"employee_id": "NV-MOCK-0201", "full_name": "Nhân Viên Mẫu Hai Lẻ Một", "position": "Chuyên viên", "department": "Phòng Mẫu", "change_type": "new_hire", "effective_date": "2026-09-01", "contract_end_date": "2027-08-31", "bhxh": {"insurance_no": "BHXH-MOCK-0201", "salary_basis": 8000000, "reason": "Tăng mới"}}, {"employee_id": "NV-MOCK-0202", "full_name": "Nhân Viên Mẫu Hai Lẻ Hai", "position": "Nhân viên", "department": "Phòng Mẫu", "change_type": "new_hire", "effective_date": "2026-09-15", "bhxh": {"insurance_no": "BHXH-MOCK-0202", "salary_basis": 7000000, "reason": "Tăng mới"}}, {"employee_id": "NV-MOCK-0203", "full_name": "Nhân Viên Mẫu Hai Lẻ Ba", "position": "Chuyên viên", "department": "Phòng Mẫu", "change_type": "resignation", "effective_date": "2026-09-30", "bhxh": {"insurance_no": "BHXH-MOCK-0203", "salary_basis": 9000000, "reason": "Nghỉ việc"}}, {"employee_id": "NV-MOCK-0204", "full_name": "", "position": "Nhân viên", "department": "Phòng Mẫu", "change_type": "maternity", "effective_date": "2026-09-10", "bhxh": {"insurance_no": "BHXH-MOCK-0204", "salary_basis": 7500000, "reason": "Thai sản"}}]}
+      }
+    },
+    {
+      "name": "list_leave_records",
+      "description": "Các kỳ nghỉ của một nhân viên trong khoảng ngày.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employee_id",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "from": {
+            "type": "string",
+            "format": "date"
+          },
+          "to": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "leaves"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "leaves": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "enum": [
+                    "annual",
+                    "sick",
+                    "unpaid",
+                    "maternity"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "to": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "leaves": [
+            {
+              "type": "annual",
+              "from": "2026-10-05",
+              "to": "2026-10-06"
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": "employee_id",
+      "fixture_overrides": {
+        "NV-MOCK-0101": {"leaves": [{"type": "sick", "from": "2026-10-05", "to": "2026-10-09"}]},
+        "NV-MOCK-0102": {"leaves": [{"type": "sick", "from": "2026-10-05", "to": "2026-10-06"}, {"type": "sick", "from": "2026-10-08", "to": "2026-10-09"}]},
+        "NV-MOCK-0103": {"leaves": []},
+        "NV-MOCK-0104": {"leaves": [{"type": "maternity", "from": "2026-09-01", "to": "2027-02-28"}]},
+        "NV-MOCK-0106": {"leaves": [{"type": "sick", "from": "2026-10-14", "to": "2026-10-16"}]}
+      }
+    },
+    {
+      "name": "get_dependents",
+      "description": "Con của nhân viên để đối chiếu hồ sơ người phụ thuộc (không log dữ liệu này).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employee_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "children"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "children": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "full_name",
+                "birth_date",
+                "parent_names"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "full_name": {
+                  "type": "string"
+                },
+                "birth_date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "parent_names": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "children": [
+            {
+              "full_name": "Con Mẫu Một",
+              "birth_date": "2020-05-01",
+              "parent_names": [
+                "Nhân Viên Mẫu Một"
+              ]
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "fetch_report",
+      "description": "Xuất một báo cáo Inside theo mã báo cáo và kỳ, trả file trên MinIO.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "report_id",
+          "period"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "report_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "period": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "dataset_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "dataset_ref": {
+            "format": "agentos-object-ref", "x-agentos-download-tool": "download_file", "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "dataset_ref": "minio://mock/tenants/{tenant}/mcp/inside/report-mock-2026-10.csv"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "attach_contract",
+      "description": "Đính kèm hợp đồng đã ký vào hồ sơ nhân viên trên Inside (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employee_id",
+          "contract_ref"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "contract_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "document_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "document_id": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "document_id": "DOC-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "import_dependents",
+      "description": "Nhập danh sách người phụ thuộc cho nhân viên (ghi, cần HR duyệt); trả lỗi theo dòng.",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "employee_id",
+          "records"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "employee_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "full_name",
+                "birth_date"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "full_name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "birth_date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "relation": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              }
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "imported",
+          "errors"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "imported": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "row",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "row": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "imported": 1,
+          "errors": []
+        },
+        "__row_error__": {
+          "imported": 0,
+          "errors": [
+            {
+              "row": 1,
+              "reason": "Ngày sinh không khớp giấy khai sinh (giả lập)."
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "get_headcount",
+      "description": "Định biên / số nhân sự của một đơn vị tại một ngày, theo vị trí.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "org_unit",
+          "as_of"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "org_unit": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "as_of": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "org_unit",
+          "headcount",
+          "by_position"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "org_unit": {
+            "type": "string"
+          },
+          "headcount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "by_position": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "position",
+                "count"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "position": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "org_unit": "Phòng Mẫu",
+          "headcount": 12,
+          "by_position": [
+            {
+              "position": "Chuyên viên",
+              "count": 10
+            },
+            {
+              "position": "Trưởng nhóm",
+              "count": 2
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {"name": "download_file", "description": "Tải tệp mà một công cụ của hệ thống này trả về dưới dạng tham chiếu (ref): nội dung base64, kiểu tệp, kích thước. Chỉ đọc.", "effects": "read", "delegation_level": "L0", "idempotency": "none", "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}, "serves_files": true, "input_schema": {"type": "object", "required": ["ref"], "additionalProperties": false, "properties": {"ref": {"type": "string", "minLength": 1, "maxLength": 1024}}}, "output_schema": {"type": "object", "required": ["content_base64", "content_type", "size_bytes"], "additionalProperties": false, "properties": {"content_base64": {"type": "string"}, "content_type": {"type": "string", "minLength": 1}, "size_bytes": {"type": "integer", "minimum": 0}}}, "fixtures": {"default": {"content_base64": "", "content_type": "text/plain", "size_bytes": 0}}, "fixture_by_argument": null, "fixture_overrides": {}}
+  ]
+}

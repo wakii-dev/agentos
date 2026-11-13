@@ -1,0 +1,162 @@
+{
+  "pack_id": "library-long-chill",
+  "pack_version": "1.1.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory T-0c; S2c adds the employee message).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_dwf_library_defs.py.",
+    "Catalog tenant hint of long-chill is long_chau (app CBNV Long Châu): a usage in another tenant's instance needs B's decision (S2c OQ-S2c-2).",
+    "Factory Wave L (HR H1/H5/H7/H8): + mcp_long_chill_list_uploads — contract test services/tests/test_wl_hr_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_long_chill_send_employee_message",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "long-chill",
+      "tools": [
+        "send_employee_message"
+      ],
+      "credential": "required",
+      "delegation_level": "L2",
+      "parameters": [
+        {
+          "name": "employee_id",
+          "description": "Mã nhân viên nhận tin",
+          "required": true
+        },
+        {
+          "name": "text",
+          "description": "Nội dung tin theo mẫu (không chứa dữ liệu sức khoẻ)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_long_chill_send_employee_message",
+        "name": "Nhắn tin cho nhân viên",
+        "skill_type": "action",
+        "mission": "Nhắn một tin theo mẫu tới chính nhân viên (app CBNV Long Chill) qua MCP — ghi, L2 (chỉ thêm tin mới).",
+        "inputs": [
+          {
+            "name": "employee_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã nhân viên nhận tin"
+          },
+          {
+            "name": "text",
+            "type": "string",
+            "required": true,
+            "description": "Nội dung tin theo mẫu"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "message_id",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_send_employee_message",
+            "kind": "tool_call",
+            "description": "Nhắn một tin theo mẫu tới chính nhân viên (app CBNV Long Chill) qua MCP — ghi, L2 (chỉ thêm tin mới).",
+            "params": {
+              "server": "long-chill",
+              "tool": "send_employee_message",
+              "idempotency": "run_step",
+              "arguments": {
+                "employee_id": "${employee_id}",
+                "text": "${text}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:long-chill.send_employee_message"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_long_chill_list_uploads",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "long-chill",
+      "tools": [
+        "list_uploads"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "campaign",
+          "description": "Mã đợt thu thập",
+          "required": true
+        },
+        {
+          "name": "since",
+          "description": "Từ thời điểm (ISO 8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_long_chill_list_uploads",
+        "name": "Đọc tệp nhân viên tải lên theo đợt",
+        "skill_type": "fetch",
+        "mission": "Đọc các tệp nhân viên đã tải lên app Long Chill cho một đợt từ một thời điểm qua MCP (mã nhân viên + ref tệp) — chỉ đọc; tệp có thể chứa dữ liệu trẻ em (nhạy cảm), chỉ đọc qua bước đọc tệp của nền tảng.",
+        "inputs": [
+          {
+            "name": "campaign",
+            "type": "string",
+            "required": true,
+            "description": "Mã đợt thu thập"
+          },
+          {
+            "name": "since",
+            "type": "string",
+            "required": true,
+            "description": "Từ thời điểm (ISO 8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "uploads",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_uploads",
+            "kind": "fetch",
+            "description": "Đọc các tệp nhân viên đã tải lên app Long Chill cho một đợt từ một thời điểm qua MCP (mã nhân viên + ref tệp) — chỉ đọc; tệp có thể chứa dữ liệu trẻ em (nhạy cảm), chỉ đọc qua bước đọc tệp của nền tảng.",
+            "params": {
+              "source": "mcp",
+              "server": "long-chill",
+              "tool": "list_uploads",
+              "idempotency": "none",
+              "arguments": {
+                "campaign": "${campaign}",
+                "since": "${since}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:long-chill.list_uploads"
+        }
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 (MR-P / D2 — REAL cross-domain execution behind the flag).
 
 The board finding (P1-5) was that cross-domain orchestration was *theater*: the
-legacy ``enterprise_service._execute_and_persist`` INSERTed ``agent_invocations``
+legacy ``enterprise_service._execute_and_persist`` INSERTed ``worker_invocations``
 rows tagged ``'succeeded'`` without ever running anything. MR-P removes that and
 delegates execution to the EXISTING single-domain engine instead of building a
 second one:
@@ -18,12 +18,12 @@ second one:
 Compile mapping (node → step):
 
 * a **functional node** (a domain-tagged step carrying a ``capability``) →
-  an ``ai_generated`` step whose ``config.agent_spec`` is a REAL, validatable
-  agent-fidelity spec carrying the resolved persona's identity (``agent_id`` /
+  an ``ai_generated`` step whose ``config.skill_spec`` is a REAL, validatable
+  skill-fidelity spec carrying the resolved persona's identity (``skill_id`` /
   ``display_name`` / ``owner_role``) plus a single deterministic ``transform``
   operation. The run executes it through the SHARED interpreter
-  (``run_agent_spec`` → ``execute_agent_spec_step``) — the same path single-domain
-  uses — so the ``agent_invocations`` row is written by the worker from the ACTUAL
+  (``run_skill_spec`` → ``execute_skill_spec_step``) — the same path single-domain
+  uses — so the ``worker_invocations`` row is written by the worker from the ACTUAL
   interpreter result, not fabricated. A capability that resolves NO persona →
   :class:`CrossDomainCompileError` (compile refuses; never a fabricated success).
 * a **cross_domain_aggregate node** → a ``noop`` step (runnable on Temporal per
@@ -45,16 +45,16 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from services.runtime.agents.registry import AgentRegistry, AgentSpec
+from services.runtime.workers.registry import WorkerRegistry, Worker
 
-logger = logging.getLogger("agentops.cross_domain.compile")
+logger = logging.getLogger("agentos.cross_domain.compile")
 
 
 class CrossDomainCompileError(Exception):
     """A cross-domain workflow could not be compiled into a runnable definition.
 
     Raised (never a fabricated success) when a functional node's ``capability``
-    resolves to NO registered agent persona — the compile REFUSES rather than emit
+    resolves to NO registered worker persona — the compile REFUSES rather than emit
     a step that would later run as a no-op while still recording a 'succeeded'
     accountability chain. The route maps this to a 422."""
 
@@ -63,9 +63,10 @@ class CrossDomainCompileError(Exception):
 # strict platform admin (fail-safe: never widen access on a missing role).
 _FALLBACK_APPROVER_ROLE = "platform.admin"
 
-# An always-true guard for the injected boundary approval. ``RunWorkflow``'s approval
-# branch auto-SKIPS a guardless approval (``auto_skip = True``) and never evaluates the
-# governance policy. A truthy guard forces ``auto_skip=False`` so the hop goes through
+# An always-true guard for the injected boundary approval. Before TD-1216 ``RunWorkflow``'s
+# approval branch auto-SKIPPED a guardless approval and never evaluated the governance
+# policy; it now fails closed (``specs.guard.barrier_skip``), and this guard stays as defence
+# in depth for pre-patch replays. A truthy guard forces ``auto_skip=False`` so the hop goes through
 # ``record_governed_approval_step`` → ``governance_policy_store.evaluate`` — i.e. the
 # cross-domain boundary is GENUINELY governed (quorum / escalation), never bypassed.
 # ``eval_guard`` keeps the boolean keyword ``True`` intact and evaluates it truthy.
@@ -89,7 +90,7 @@ def _is_aggregate(node: dict[str, Any]) -> bool:
     return _step_type_of(node) == "cross_domain_aggregate"
 
 
-def _resolve_agent(registry: AgentRegistry, capability: str) -> AgentSpec | None:
+def _resolve_worker(registry: WorkerRegistry, capability: str) -> Worker | None:
     """Resolve the first persona that declares ``capability`` (or ``None``).
 
     ``find_by_capability`` returns ``[]`` for an unknown capability (never raises),
@@ -101,34 +102,34 @@ def _resolve_agent(registry: AgentRegistry, capability: str) -> AgentSpec | None
     return matches[0] if matches else None
 
 
-def _kind_value(spec: AgentSpec) -> str:
-    return spec.archetype  # `kind` field removed; archetype is the taxonomy
+def _kind_value(spec: Worker) -> str:
+    return spec.skill_type  # `kind` field removed; skill_type is the taxonomy
 
 
-def _synth_agent_spec(
-    spec: AgentSpec, *, node_id: str, domain: str, capability: str
+def _synth_skill_spec(
+    spec: Worker, *, node_id: str, domain: str, capability: str
 ) -> dict[str, Any]:
-    """Build a REAL, validatable agent-fidelity spec for a cross-domain functional
+    """Build a REAL, validatable skill-fidelity spec for a cross-domain functional
     node from its resolved persona.
 
-    The persona (``AgentSpec`` in the registry) is a capability binding — it has no
+    The persona (``Worker`` in the registry) is a capability binding — it has no
     executable ``operations``. We synthesize a minimal but GENUINE executable spec:
     a single ``transform`` ``derive`` over a one-row constant attestation table
     seeded as a ``const`` input. The run executes this through the interpreter
-    (``execute_agent_spec_step``), so the ``agent_invocations`` row the run page
+    (``execute_skill_spec_step``), so the ``worker_invocations`` row the run page
     reads is written from the ACTUAL interpreter output — there is no fabricated
     'succeeded' row.
 
-    The synthesized ``agent_id`` is the persona's id (so the diagram binds the
+    The synthesized ``skill_id`` is the persona's id (so the diagram binds the
     invocation to the REAL persona, and the slug matches the node) and the
     ``name``/persona identity flows into the recorded ``display_name``.
 
-    Identifiers are English; the ``agent_id`` is lowercased to satisfy the spec
+    Identifiers are English; the ``skill_id`` is lowercased to satisfy the spec
     schema's ``^[a-z][a-z0-9_]*$`` pattern.
     """
     # The compiled invocation must bind to the persona id (the diagram matches by
     # slug(node id)). Lowercase + sanitize to satisfy the schema id pattern.
-    raw_id = (spec.agent_id or node_id or "cross_domain_step").strip().lower()
+    raw_id = (spec.worker_id or node_id or "cross_domain_step").strip().lower()
     safe_id = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in raw_id)
     if not safe_id or not safe_id[0].isalpha():
         safe_id = "x_" + safe_id
@@ -138,12 +139,12 @@ def _synth_agent_spec(
     # shared input name would collide across the functional steps.
     input_name = _context_input_name(safe_id)
     return {
-        "agent_id": safe_id,
-        "name": spec.display_name or spec.agent_id or node_id,
-        "archetype": "transform",
+        "skill_id": safe_id,
+        "name": spec.display_name or spec.worker_id or node_id,
+        "skill_type": "transform",
         "mission": (
             f"Cross-domain functional step for capability {capability!r} in "
-            f"domain {domain!r}, executed by persona {spec.display_name or spec.agent_id!r}."
+            f"domain {domain!r}, executed by persona {spec.display_name or spec.worker_id!r}."
         ),
         "inputs": [
             {
@@ -181,7 +182,7 @@ def _synth_agent_spec(
     }
 
 
-def _seed_const_input(domain: str, capability: str, agent_id: str) -> list[dict[str, Any]]:
+def _seed_const_input(domain: str, capability: str, worker_id: str) -> list[dict[str, Any]]:
     """The one-row constant attestation table fed to a functional node's spec.
 
     A literal records list flows through the workflow body's ``_resolve`` unchanged
@@ -193,7 +194,7 @@ def _seed_const_input(domain: str, capability: str, agent_id: str) -> list[dict[
         {
             "domain": domain,
             "capability": capability,
-            "agent_id": agent_id,
+            "worker_id": worker_id,
             "kind": "cross_domain_functional",
         }
     ]
@@ -212,7 +213,7 @@ def _boundary_gate_id(source_id: str, target_id: str) -> str:
 def compile_cross_domain_to_workflow(
     v2_workflow: dict[str, Any],
     *,
-    registry: AgentRegistry,
+    registry: WorkerRegistry,
     workflow_id: str | None = None,
     name: str | None = None,
 ) -> dict[str, Any]:
@@ -236,17 +237,17 @@ def compile_cross_domain_to_workflow(
 
     node_by_id = {n.get("id"): n for n in nodes if n.get("id")}
 
-    # 1) Build the compiled graph nodes + the agent_specs that back the functional
+    # 1) Build the compiled graph nodes + the skill_specs that back the functional
     #    nodes. A functional node becomes an ``ai_generated`` node (carrying a
-    #    synthesized, executable agent_spec); an aggregate node becomes a ``noop``.
+    #    synthesized, executable skill_spec); an aggregate node becomes a ``noop``.
     compiled_nodes: list[dict[str, Any]] = []
-    agent_specs: list[dict[str, Any]] = []
+    skill_specs: list[dict[str, Any]] = []
     # Seed constants keyed by compiled node id — merged onto the run inputs by the
     # caller so the ai_generated step's wired ``const`` input resolves to a real
     # records table.
     seed_inputs: dict[str, Any] = {}
     # Original node id → compiled step id (functional nodes are renamed to their
-    # spec agent_id so build_workflow_definition binds the spec; aggregate nodes
+    # spec skill_id so build_workflow_definition binds the spec; aggregate nodes
     # keep their id). Computed ONCE here and reused for the edge rewrite.
     compiled_id: dict[str, str] = {}
 
@@ -268,30 +269,30 @@ def compile_cross_domain_to_workflow(
         domain = _node_domain(node)
         # A functional node MUST resolve a persona for its capability. No persona →
         # the compile REFUSES (never a fabricated success).
-        persona = _resolve_agent(registry, capability)
+        persona = _resolve_worker(registry, capability)
         if persona is None:
             raise CrossDomainCompileError(
                 f"cross-domain node {nid!r} (domain {domain!r}) declares capability "
-                f"{capability!r} which resolves to NO registered agent — refusing to "
+                f"{capability!r} which resolves to NO registered worker — refusing to "
                 "compile a step that would run as a no-op while recording success"
             )
-        spec = _synth_agent_spec(
+        spec = _synth_skill_spec(
             persona, node_id=nid, domain=domain, capability=capability
         )
-        step_id = spec["agent_id"]
+        step_id = spec["skill_id"]
         # Two functional nodes that resolve the SAME persona would collide on the
-        # spec agent_id (build_workflow_definition rejects duplicate ids with a raw
+        # spec skill_id (build_workflow_definition rejects duplicate ids with a raw
         # ValueError → 500). Surface it as a TYPED compile refusal (→ 422) so the
         # operator gives the colliding nodes distinct capabilities.
-        if step_id in {s["agent_id"] for s in agent_specs}:
+        if step_id in {s["skill_id"] for s in skill_specs}:
             raise CrossDomainCompileError(
                 f"cross-domain node {nid!r} (capability {capability!r}) resolves to "
                 f"persona {step_id!r} which is ALREADY bound to another node — two "
                 "functional nodes cannot share one persona; give them distinct "
-                "capabilities so each maps to its own agent"
+                "capabilities so each maps to its own worker"
             )
-        agent_specs.append(spec)
-        # The compiled ai_generated node id MUST equal the spec's agent_id so
+        skill_specs.append(spec)
+        # The compiled ai_generated node id MUST equal the spec's skill_id so
         # build_workflow_definition binds the spec to the node (it matches by exact
         # id then slug). Carry the domain so the run page swimlane is preserved.
         compiled_nodes.append(
@@ -349,8 +350,8 @@ def compile_cross_domain_to_workflow(
                         # A boundary hop must ALWAYS be governed — never an auto-skip.
                         # The ``approval`` branch of ``RunWorkflow`` only routes through
                         # ``record_governed_approval_step`` → ``governance_policy_store.evaluate``
-                        # when the step does NOT auto-skip; auto-skip happens when there
-                        # is NO guard (``auto_skip = True`` for a guardless approval). An
+                        # when the step does NOT auto-skip; a pre-TD-1216 engine also
+                        # auto-skipped a guardless approval. An
                         # always-true guard (``_BOUNDARY_GUARD``) forces ``auto_skip=False``
                         # so the platform approval policy is genuinely evaluated for the
                         # cross-domain hop (quorum / escalation), not silently bypassed.
@@ -368,11 +369,11 @@ def compile_cross_domain_to_workflow(
     #    duplicate ids, parallel-group coherence) and emits the runnable steps. The
     #    approval gate nodes carry ``type: 'approval'`` (a designer kind mapped to the
     #    executable ``approval`` step by step_vocab), so the boundary inherits the
-    #    governed-approval gate. The synthesized agent_specs bind to the ai_generated
+    #    governed-approval gate. The synthesized skill_specs bind to the ai_generated
     #    nodes by id.
     definition = build_workflow_definition(
         compiled_graph,
-        agent_specs,
+        skill_specs,
         workflow_id=wf_id,
         name=wf_name,
         domain="",
@@ -382,7 +383,7 @@ def compile_cross_domain_to_workflow(
     # under a private key the route reads; never user-facing.
     definition["_cross_domain_seed_inputs"] = seed_inputs
     # Surface the ORIGINAL node id → COMPILED step id map so the caller can record the
-    # cross-domain handoff_events against the COMPILED step ids — the agent-work view
+    # cross-domain handoff_events against the COMPILED step ids — the worker-work view
     # matches a cross_domain_handoff edge by step id (must equal a definition node id).
     definition["_cross_domain_id_map"] = compiled_id
     return definition

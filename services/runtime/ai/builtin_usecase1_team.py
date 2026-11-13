@@ -1,4 +1,4 @@
-"""Builtin usecase-1 team — the canonical (AGENT_SPECS, GRAPH) data (AC-4).
+"""Builtin usecase-1 team — the canonical (SKILL_SPECS, GRAPH) data (AC-4).
 
 The SINGLE SOURCE OF TRUTH for the seedable retail price-intelligence team: pure
 JSON-serializable dicts of the 7 deterministic operation kinds (NO pandas, no test
@@ -9,13 +9,13 @@ layers DataFrame fixtures + assertions on top — so the live team and the golde
 team are byte-identical (no duplication, no drift).
 
 Split from ``builtin_usecase_teams`` purely to keep each file under the 500-LOC
-guardrail: this module is the verbose hand-authored agent-spec DATA; the sibling
+guardrail: this module is the verbose hand-authored skill-spec DATA; the sibling
 module is the build/seed BEHAVIOUR.
 
 Reserved-name foot-gun (see the detect node): the Executor hard-codes three
 activity names (``detect_anomalies``, ``reconcile_bi_cqt``, ``write_reports``) as
 tax-pipeline LLM-narrative triggers. A compiled step's ``activity`` is ``None`` so
-its ``activity_name`` falls through to the NODE ID — naming an agent one of those
+its ``activity_name`` falls through to the NODE ID — naming a skill one of those
 three would silently re-arm the LLM narrative path and break the NO-LLM contract.
 This team deliberately uses ``detect_price_spike``.
 """
@@ -34,9 +34,9 @@ _NO_CODE_GEN = {"escape_hatch": False, "custom_python": None}
 
 
 def _spec(
-    agent_id: str,
+    skill_id: str,
     name: str,
-    archetype: str,
+    skill_type: str,
     mission: str,
     inputs: list[dict],
     output: str,
@@ -45,14 +45,14 @@ def _spec(
     output_schema: dict | None = None,
     acceptance: list[dict] | None = None,
 ) -> dict:
-    """Assemble one agent_spec with the common boilerplate filled in."""
+    """Assemble one skill_spec with the common boilerplate filled in."""
     out: dict = {"name": output, "type": "table"}
     if output_schema:
         out["schema"] = output_schema
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": name,
-        "archetype": archetype,
+        "skill_type": skill_type,
         "mission": mission,
         "inputs": inputs,
         "outputs": [out],
@@ -69,7 +69,7 @@ def _spec(
 
 
 # ── 1. ingest_a / ingest_b: fetch the recorded feed, drop blanks, cast price ──
-# Source agents are TRUE sources (no upstream frame): each leads with a real
+# Source skills are TRUE sources (no upstream frame): each leads with a real
 # ``fetch`` op (source="recording") whose bytes are supplied deterministically from
 # an embedded snapshot (``USECASE1_FETCH_SNAPSHOTS`` below) — so a one-click live
 # run needs NO upload and the golden injects the SAME records. The cleaning (drop
@@ -113,8 +113,8 @@ _clean = _spec(
     "clean", "An Gộp Nguồn", "transform",
     "Gộp hai feed A+B thành một luồng (concat), kỳ vọng đúng 2 phần.",
     [
-        {"name": "feed_a", "type": "table", "source": "agent"},
-        {"name": "feed_b", "type": "table", "source": "agent"},
+        {"name": "feed_a", "type": "table", "source": "skill"},
+        {"name": "feed_b", "type": "table", "source": "skill"},
     ],
     "merged_feed",
     [{
@@ -129,7 +129,7 @@ _clean = _spec(
 _normalize = _spec(
     "normalize_currency", "An Quy Đổi", "transform",
     "Quy đổi giá USD sang VND (tỷ giá cố định), tạo cột price_vnd chuẩn hoá.",
-    [{"name": "merged_feed", "type": "table", "source": "agent"}],
+    [{"name": "merged_feed", "type": "table", "source": "skill"}],
     "normalized",
     [{
         "id": "normalized", "kind": "transform", "input_ref": "merged_feed",
@@ -147,7 +147,7 @@ _normalize = _spec(
 _dedupe = _spec(
     "dedupe", "An Khử Trùng", "transform",
     "Khử trùng theo SKU (giữ bản ghi đầu tiên) sau khi gộp nguồn.",
-    [{"name": "normalized", "type": "table", "source": "agent"}],
+    [{"name": "normalized", "type": "table", "source": "skill"}],
     "deduped",
     [{
         "id": "deduped", "kind": "transform", "input_ref": "normalized",
@@ -162,7 +162,7 @@ _dedupe = _spec(
 _categorize = _spec(
     "categorize", "An Phân Loại", "transform",
     "Gắn nhãn dải giá (cao/thấp) dựa trên ngưỡng 5 triệu VND.",
-    [{"name": "deduped", "type": "table", "source": "agent"}],
+    [{"name": "deduped", "type": "table", "source": "skill"}],
     "catalog",
     [{
         "id": "catalog", "kind": "transform", "input_ref": "deduped",
@@ -185,7 +185,7 @@ _categorize = _spec(
 _aggregate = _spec(
     "aggregate_by_category", "An Tổng Hợp", "transform",
     "Tổng hợp theo nhóm hàng: giá trung bình, số SKU, min/max.",
-    [{"name": "catalog", "type": "table", "source": "agent"}],
+    [{"name": "catalog", "type": "table", "source": "skill"}],
     "cat_agg",
     [{
         "id": "cat_agg", "kind": "aggregate", "input_ref": "catalog",
@@ -212,7 +212,7 @@ _aggregate = _spec(
 _reconcile = _spec(
     "reconcile_vs_baseline", "An Đối Chiếu", "reconcile",
     "Đối chiếu giá hiện tại với bảng giá nền (baseline) theo SKU.",
-    [{"name": "catalog", "type": "table", "source": "agent"}],
+    [{"name": "catalog", "type": "table", "source": "skill"}],
     "recon",
     [
         {
@@ -245,7 +245,7 @@ _reconcile = _spec(
 # (baseline). A spike is a current price more than +20 % over the baseline.
 
 _detect = _spec(
-    # RESERVED-NAME FOOT-GUN: the agent_id must NOT be "detect_anomalies" — the
+    # RESERVED-NAME FOOT-GUN: the skill_id must NOT be "detect_anomalies" — the
     # Executor hard-codes that exact activity name (alongside "reconcile_bi_cqt" /
     # "write_reports") as a tax-pipeline LLM-narrative trigger
     # (executor.py → maybe_attach_narrative → generate_narrative → LLMService). A
@@ -257,7 +257,7 @@ _detect = _spec(
     # LLM-free and deterministic. The output name stays "anomalies".
     "detect_price_spike", "An Cảnh Báo", "detect",
     "Phát hiện giá bất thường: giá hiện tại vượt baseline quá 20%.",
-    [{"name": "recon", "type": "table", "source": "agent"}],
+    [{"name": "recon", "type": "table", "source": "skill"}],
     "anomalies",
     [{
         "id": "anomalies", "kind": "detect", "input_ref": "recon",
@@ -279,7 +279,7 @@ _detect = _spec(
 _compare = _spec(
     "compare_period", "An So Kỳ", "transform",
     "So sánh giá trung bình theo nhóm với kỳ trước, tính chênh lệch.",
-    [{"name": "cat_agg", "type": "table", "source": "agent"}],
+    [{"name": "cat_agg", "type": "table", "source": "skill"}],
     "period_cmp",
     [
         {
@@ -309,7 +309,7 @@ _compare = _spec(
 _score = _spec(
     "score", "An Chấm Điểm", "evaluator",
     "Chấm điểm mức biến động giá mỗi nhóm theo % chênh lệch kỳ trước.",
-    [{"name": "period_cmp", "type": "table", "source": "agent"}],
+    [{"name": "period_cmp", "type": "table", "source": "skill"}],
     "scored",
     [{
         "id": "scored", "kind": "transform", "input_ref": "period_cmp",
@@ -327,7 +327,7 @@ _score = _spec(
 _report = _spec(
     "report", "An Báo Cáo", "report",
     "Lập báo cáo giá: nhóm, giá TB, chênh lệch kỳ, % biến động.",
-    [{"name": "scored", "type": "table", "source": "agent"}],
+    [{"name": "scored", "type": "table", "source": "skill"}],
     "price_report",
     [{
         "id": "price_report", "kind": "report", "input_ref": "scored",
@@ -340,21 +340,21 @@ _report = _spec(
 )
 
 
-#: The canonical >=12-agent usecase-1 team (single source of truth). The golden
+#: The canonical >=12-skill usecase-1 team (single source of truth). The golden
 #: fixture re-exports this exact list; the live seed compiles it.
-USECASE1_AGENT_SPECS: list[dict] = [
+USECASE1_SKILL_SPECS: list[dict] = [
     _ingest_a, _ingest_b, _clean, _normalize, _dedupe, _categorize,
     _aggregate, _reconcile, _detect, _compare, _score, _report,
 ]
 
 
-def _node(agent_id: str, label: str) -> dict:
-    return {"id": agent_id, "data": {"label": label}}
+def _node(skill_id: str, label: str) -> dict:
+    return {"id": skill_id, "data": {"label": label}}
 
 
 #: The team graph (producer → consumer). See module docstring for the diagram.
 USECASE1_GRAPH: dict = {
-    "nodes": [_node(s["agent_id"], s["name"]) for s in USECASE1_AGENT_SPECS],
+    "nodes": [_node(s["skill_id"], s["name"]) for s in USECASE1_SKILL_SPECS],
     "edges": [
         {"source": "ingest_a", "target": "clean"},
         {"source": "ingest_b", "target": "clean"},
@@ -440,7 +440,7 @@ USECASE1_OWNER_ROLE = "finance.analyst"
 __all__ = [
     "USD_TO_VND",
     "ANOMALY_RATIO",
-    "USECASE1_AGENT_SPECS",
+    "USECASE1_SKILL_SPECS",
     "USECASE1_GRAPH",
     "USECASE1_SOURCE_A_RECORDS",
     "USECASE1_SOURCE_B_RECORDS",

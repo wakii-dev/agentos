@@ -72,6 +72,7 @@ _REPLACEMENTS = {
     "isnull": "is_null(x)", "notnull": "not_null(x)",
     "isna": "is_null(x)", "notna": "not_null(x)",
     "replace": "text_replace(value, old, new)",
+    "get": "map_value(x, {...}, default)",
 }
 
 

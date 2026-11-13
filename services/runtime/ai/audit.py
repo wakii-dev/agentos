@@ -92,7 +92,7 @@ def _do_record(
     response_hash = meta.get("response_hash")
     provider = meta.get("provider")
     step_id = meta.get("step_id")
-    agent_id = meta.get("agent_id")
+    skill_id = meta.get("skill_id")
     preflight_input_tokens = meta.get("preflight_input_tokens")
     max_input_tokens = meta.get("max_input_tokens")
     usage_unavailable = not bool(input_tokens or output_tokens)
@@ -125,7 +125,7 @@ def _do_record(
             "input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, "
             "latency_ms, status, error_code, fallback, redaction_policy_key, "
             "redaction_applied, idempotency_key, run_id, template_id, "
-            "request_hash, response_hash, provider, cost_usd, step_id, agent_id, "
+            "request_hash, response_hash, provider, cost_usd, step_id, skill_id, "
             "preflight_input_tokens, max_input_tokens, usage_unavailable, created_at) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -133,7 +133,7 @@ def _do_record(
                 input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens,
                 latency_ms, status, error_code, fallback, redaction_policy_key,
                 redaction_applied, idempotency_key, run_id, template_id,
-                request_hash, response_hash, provider, cost_usd, step_id, agent_id,
+                request_hash, response_hash, provider, cost_usd, step_id, skill_id,
                 preflight_input_tokens, max_input_tokens, usage_unavailable, now,
             ),
         )

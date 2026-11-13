@@ -1,0 +1,24 @@
+{
+  "name": "cowork-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "RAI Cowork browser extension (MV3) — skeleton: native-messaging envelope + service worker bridge. CDP replay/record is T-9.",
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "node scripts/package.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "eslint . --max-warnings=0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/chrome": "0.3.5",
+    "@types/node": "26.6.5",
+    "esbuild": "0.28.2",
+    "eslint": "10.12.0",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.71.2",
+    "vitest": "5.0.4"
+  }
+}

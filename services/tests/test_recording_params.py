@@ -58,11 +58,14 @@ def test_empty_config_preserves_legacy_values():
     }
 
 
-def test_agent_recordings_migration_is_idempotent_jsonb_column():
-    from services.runtime.migrations.agent_recordings import POSTGRES_AGENT_RECORDINGS
+def test_skill_recordings_declares_jsonb_param_column():
+    # v2 added ``dynamic_param_config`` with an idempotent ``ADD COLUMN IF NOT EXISTS``
+    # in ``migrations/agent_recordings``; v3 declares it INLINE in the single-owner  naming-ignore: names the deleted v2 module
+    # CREATE TABLE (``migrations/agentos_core`` → ``_core_ddl_workforce.RECORDINGS``)
+    # and that v2 module was deleted with the rest of the history steps. Same
+    # guarantee, asserted against the owner that exists.
+    from services.runtime.migrations._core_ddl_workforce import RECORDINGS
 
-    ddl = "\n".join(POSTGRES_AGENT_RECORDINGS)
-    assert (
-        "ADD COLUMN IF NOT EXISTS dynamic_param_config JSONB NOT NULL DEFAULT '[]'::jsonb"
-        in ddl
-    )
+    ddl = " ".join(" ".join(s.split()) for s in RECORDINGS)
+    assert "CREATE TABLE IF NOT EXISTS skill_recordings" in ddl
+    assert "dynamic_param_config JSONB NOT NULL DEFAULT '[]'::jsonb" in ddl

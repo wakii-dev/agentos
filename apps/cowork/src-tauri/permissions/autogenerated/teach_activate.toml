@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-teach-activate"
+description = "Enables the teach_activate command without any pre-configured scope."
+commands.allow = ["teach_activate"]
+
+[[permission]]
+identifier = "deny-teach-activate"
+description = "Denies the teach_activate command without any pre-configured scope."
+commands.deny = ["teach_activate"]

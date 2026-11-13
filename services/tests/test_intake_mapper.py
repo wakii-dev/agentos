@@ -3,15 +3,15 @@
 Covers, per the task brief:
   * SOURCE KINDS — each kind maps to the right source primitive (portal→portal-fetch,
     file/folder→upload, api→api-fetch); email→unknown+needs_capability (not built);
-    an output-role source → report agent_type (not an input connector).
+    an output-role source → report skill_type (not an input connector).
   * TRANSFORMS — an EXISTING op verb maps to its real op kind (join→merge,
     group→aggregate, filter→transform, reconcile→reconcile); a non-existent /
     deferred verb (derive, pivot) → unknown + an unmapped[] seed with
     needs_capability; NEVER silently emitted as a runnable op.
   * ASSESSMENT — every mapped entry carries a confidence (0..1) + a non-empty vi
     rationale; unknowns get confidence == 0.
-  * AGENT-TYPE per cluster — a reconcile chain picks the reconcile archetype; a
-    pure merge/aggregate chain picks the transform archetype; both registered.
+  * SKILL-TYPE per cluster — a reconcile chain picks the reconcile skill_type; a
+    pure merge/aggregate chain picks the transform skill_type; both registered.
   * READINESS — clean intake ⇒ ok True; any unmapped ⇒ ok False (map-or-refuse).
   * THE 7 REAL ĐỐI-SOÁT SHAPES — join+group+derive partially map, with derive
     flagged unknown (the canonical reconciliation shape), and the proposal is
@@ -29,7 +29,7 @@ from services.runtime.ai.intake_mapper import (
     overall_confidence,
 )
 from services.runtime.ai.intake_schema import (
-    KNOWN_AGENT_TYPES,
+    KNOWN_SKILL_TYPES,
     KNOWN_OP_KINDS,
     example,
     make_empty,
@@ -132,7 +132,7 @@ def test_output_role_source_maps_to_report_not_input():
     # An output deliverable must NOT be mapped to a fetch/upload INPUT connector.
     p = map_intake(_intake(sources=[_src("Báo cáo chênh lệch", "file", role="output")]), tenant_id=TENANT)
     e = _entry_for(p, "sources[0]")
-    assert e["primitive_kind"] == "agent_type"
+    assert e["primitive_kind"] == "skill_type"
     assert e["primitive"] == "report"
     assert e["unknown"] is False
 
@@ -216,25 +216,25 @@ def test_unknown_entries_have_zero_confidence():
             assert e["confidence"] == 0
 
 
-# ── AGENT-TYPE per transform cluster ───────────────────────────────────────────
+# ── SKILL-TYPE per transform cluster ───────────────────────────────────────────
 
 
-def test_reconcile_chain_picks_reconcile_agent_type():
+def test_reconcile_chain_picks_reconcile_skill_type():
     p = map_intake(_intake(transforms=[_tr("join"), _tr("reconcile")]), tenant_id=TENANT)
     cluster = _entry_for(p, "transforms[*]")
-    assert cluster["primitive_kind"] == "agent_type"
+    assert cluster["primitive_kind"] == "skill_type"
     assert cluster["primitive"] == "reconcile"
-    assert cluster["primitive"] in KNOWN_AGENT_TYPES
+    assert cluster["primitive"] in KNOWN_SKILL_TYPES
 
 
-def test_pure_merge_aggregate_chain_picks_transform_agent_type():
+def test_pure_merge_aggregate_chain_picks_transform_skill_type():
     p = map_intake(_intake(transforms=[_tr("join"), _tr("group")]), tenant_id=TENANT)
     cluster = _entry_for(p, "transforms[*]")
     assert cluster["primitive"] == "transform"
-    assert cluster["primitive"] in KNOWN_AGENT_TYPES
+    assert cluster["primitive"] in KNOWN_SKILL_TYPES
 
 
-def test_no_cluster_agent_type_when_all_transforms_refused():
+def test_no_cluster_skill_type_when_all_transforms_refused():
     # Use genuinely-unbuilt verbs (derive/pivot are buildable now).
     p = map_intake(_intake(transforms=[_tr("teleport"), _tr("warp")]), tenant_id=TENANT)
     refs = [m["element_ref"] for m in p.mapped]

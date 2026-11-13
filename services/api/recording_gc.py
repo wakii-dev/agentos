@@ -16,7 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 
-logger = logging.getLogger("agentops.api.recording_gc")
+logger = logging.getLogger("agentos.api.recording_gc")
 
 DEFAULT_INTERVAL_SECONDS = 60
 

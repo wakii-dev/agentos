@@ -1,4 +1,4 @@
-"""Multi-tenant isolation for the agent Work Inbox /inbox/tasks endpoints
+"""Multi-tenant isolation for the worker Work Inbox /inbox/tasks endpoints
 (fix/phase0-tenant-leaks-runviews-inbox).
 
 P0 leak closed: the ``tasks`` table had no tenant column, so any user holding
@@ -25,8 +25,8 @@ from services.api.repos import tasks as tasks_repo
 def app_mod(pg_store):
     """Reload the API app against a real cloned-cluster PostgreSQL DB (PG lane)."""
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -88,15 +88,14 @@ class TestInboxTenantIsolation:
         b = _client_for(app_mod, "admin.platform")
         a_id = _create_task(a, "Owned task")
 
-        # Seed an agent so a *same-tenant* claim/complete would otherwise succeed.
+        # Seed a worker so a *same-tenant* claim/complete would otherwise succeed.
         store = app_mod._store
         with store._conn() as c:
-            store._exec(c, "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-                        "ON CONFLICT (agent_id) DO NOTHING", ("agent_b", "tax_calc"))
+            store._exec(c, "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING", ("worker_b",))
 
         # Every mutation 404s cross-tenant BEFORE any write lands.
         assert b.patch(f"/inbox/tasks/{a_id}", json={"priority": 9}).status_code == 404
-        assert b.post(f"/inbox/tasks/{a_id}/claim", json={"agent_id": "agent_b"}).status_code == 404
+        assert b.post(f"/inbox/tasks/{a_id}/claim", json={"worker_id": "worker_b"}).status_code == 404
         assert b.post(f"/inbox/tasks/{a_id}/complete",
                       json={"contribution": {"role": "contributor", "action": "x"}}).status_code == 404
         assert b.delete(f"/inbox/tasks/{a_id}").status_code == 404

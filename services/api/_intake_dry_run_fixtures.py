@@ -15,7 +15,7 @@ from ._intake_archive import ZIP_MAX_EXTRACTED, expand_zip_uploads
 from ._intake_dry_run_read import _read_capped_frame
 from ._intake_sampling import sanitize_sample_filename
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 
 # ── 1. Read uploaded samples → DataFrames keyed by a sanitized stem ───────────
@@ -83,7 +83,7 @@ def read_sample_frames(files: list[tuple[str | None, bytes]], row_cap: int | Non
     return frames
 
 
-# ── 2. Map uploaded samples → per-agent fixture inputs ────────────────────────
+# ── 2. Map uploaded samples → per-skill fixture inputs ────────────────────────
 
 
 def build_sample_fixtures(
@@ -91,17 +91,17 @@ def build_sample_fixtures(
     raw_files: list[tuple[str | None, bytes]] | None = None,
     row_cap: int | None = None,
 ) -> tuple[dict[str, dict], list[str]]:
-    """Build ``{agent_id: {"inputs": {input_name: DataFrame}}}`` from the uploaded
+    """Build ``{skill_id: {"inputs": {input_name: DataFrame}}}`` from the uploaded
     sample ``frames`` (keyed by filename stem) + a list of run-input names matched.
 
-    Resolution per agent: for each of the agent's ``agent_spec`` inputs, bind a
+    Resolution per skill: for each of the skill's ``skill_spec`` inputs, bind a
     sample frame when the input name is a RUN-LEVEL input (a top-level
     ``definition.inputs`` entry the user supplies) AND a sample stem matches it.
     Matching is name-aware + forgiving: an input ``file_cqt_upload`` is matched by
     a stem that is a substring of (or contained in) the input name (``cqt`` /
     ``file_cqt`` / ``file_cqt_upload``) so the user need not name the upload exactly.
 
-    Inputs that are produced by an UPSTREAM agent (the join/group/filter chain) are
+    Inputs that are produced by an UPSTREAM skill (the join/group/filter chain) are
     NOT bound here — they flow from the real upstream output in the chained preview
     (``run_dry_run``). Returns the fixture map + the matched run-input names.
     """
@@ -111,7 +111,7 @@ def build_sample_fixtures(
     # All upstream output names (an input bound to one of these is an internal edge).
     produced: set[str] = set()
     for step in definition.get("steps") or []:
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for out in spec.get("outputs") or []:
             if out.get("name"):
                 produced.add(out["name"])
@@ -120,11 +120,11 @@ def build_sample_fixtures(
     matched: list[str] = []
     sheet_cache: dict[tuple, Any] = {}
     for step in definition.get("steps") or []:
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         sid = step.get("id")
         if not isinstance(spec, dict) or not sid:
             continue
-        agent_inputs: dict[str, Any] = {}
+        skill_inputs: dict[str, Any] = {}
         for inp in spec.get("inputs") or []:
             name = inp.get("name")
             if not name or name in produced:
@@ -135,10 +135,10 @@ def build_sample_fixtures(
             if frame is None:
                 frame = _match_frame(name, name in run_input_names, frames)
             if frame is not None:
-                agent_inputs[name] = frame
+                skill_inputs[name] = frame
                 matched.append(name)
-        if agent_inputs:
-            fixtures[sid] = {"inputs": agent_inputs}
+        if skill_inputs:
+            fixtures[sid] = {"inputs": skill_inputs}
     return fixtures, matched
 
 
@@ -150,7 +150,7 @@ def template_files_for_samples(
     forgiving stem match as the fixtures), so the dry-run previews the real template write."""
     wanted: list[str] = []
     for step in definition.get("steps") or []:
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for op in spec.get("operations") or []:
             if not isinstance(op, dict) or op.get("kind") != "report":
                 continue
@@ -215,7 +215,7 @@ def _sheet_frame(
 
 
 def _match_frame(input_name: str, is_run_input: bool, frames: dict[str, "Any"]) -> "Any":
-    """Pick the sample frame for an agent input ``input_name`` from ``frames`` (keyed
+    """Pick the sample frame for a skill input ``input_name`` from ``frames`` (keyed
     by stem). Exact stem match first; else a forgiving substring match (the stem is
     contained in the input name, e.g. ``cqt`` ⊂ ``file_cqt_upload``). With a SINGLE sample
     and a SINGLE unbound run-input, bind it directly (the common one-file dry-run).

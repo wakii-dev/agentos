@@ -1,4 +1,4 @@
-"""Dev/seed user catalog for ``AGENTOPS_DEV_AUTH=1`` logins.
+"""Dev/seed user catalog for ``AGENTOS_DEV_AUTH=1`` logins.
 
 Extracted from ``auth.py`` (code-health: that file sits at its legacy LOC
 ceiling) — pure DATA, no behaviour. ``auth.SEED_USERS`` re-exports it, so every

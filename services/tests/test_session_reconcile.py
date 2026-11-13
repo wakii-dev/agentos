@@ -191,6 +191,23 @@ def test_typed_producer_exposes_unknown_that_the_legacy_list_hides(monkeypatch):
 def test_reconcile_all_summarises_dead_and_unknown(monkeypatch):
     _mock_probe(monkeypatch, ProbeReason.AUTH_REQUIRED)
 
+    # reconcile_all takes no ``browser`` → the producer ACQUIRES one under the 3 s
+    # POOL_ACQUIRE_TIMEOUT_MS. Unstubbed, that launched a REAL Chromium: under a loaded
+    # ``-n 8`` run the launch overran 3 s, ``s_dead`` became unknown/PROBE_UNAVAILABLE and
+    # the summary flipped (#1578). Acquisition outcomes have their own tests (above and
+    # test_session_probe_outcome); here the pool hands back a browser deterministically.
+    class _PooledBrowser:
+        closed = False
+
+        async def close(self):
+            _PooledBrowser.closed = True
+
+    async def _acquire(pw, **kw):
+        return _PooledBrowser(), True
+
+    monkeypatch.setattr("services.runtime.browser_pool_client.acquire_browser", _acquire,
+                        raising=False)
+
     class ListingVault(FakeVault):
         def list_sessions(self, *, tenant_id=None, is_admin=False):
             return [
@@ -207,6 +224,7 @@ def test_reconcile_all_summarises_dead_and_unknown(monkeypatch):
     assert summary["dead"] == [{"session_key": "s_dead", "reason": "expired",
                                 "owner": "user1"}]
     assert summary["unknown"] == ["s_none"]
+    assert _PooledBrowser.closed, "the batch-owned browser must be released"
 
 
 # ── recording-bound session resolution (unchanged, still part of this surface) ─
@@ -222,13 +240,13 @@ def test_collect_recording_session_keys_resolves_from_recordings():
             return contextlib.nullcontext()
 
         def _fetchall(self, c, sql, params):
-            assert "agent_recordings" in sql and "tenant_id" in sql and params == (["rec_x"], "t1")
+            assert "skill_recordings" in sql and "tenant_id" in sql and params == (["rec_x"], "t1")
             return [{"session_ref": "sess_A"}, {"session_ref": None}]
 
         def _row(self, r):
             return r
 
-    defn = {"steps": [{"id": "report", "config": {"agent_spec": {"operations": [
+    defn = {"steps": [{"id": "report", "config": {"skill_spec": {"operations": [
         {"kind": "fetch", "params": {"recording_id": "rec_x", "access_method": "browser_recording"}}]}}}]}
     assert collect_recording_session_keys(defn, FakeStore(), "t1") == {"sess_A"}
 

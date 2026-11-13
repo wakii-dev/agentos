@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentOS v3 — Chuẩn bị toàn bộ môi trường (CI · staging · prod FPT Cloud)</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --ink:#15181d; --ink2:#5b6472; --ink3:#89919e;
+    --line:#dfe3e8; --line2:#c8cfd8;
+    --client:#64748b; --app:#2563eb; --infra:#0f8a7e; --gpu:#7c3aed; --ext:#b45309;
+    --ok:#15803d; --warn:#b45309; --bad:#b91c1c;
+    --chip:#eef2f7; --shadow:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e1116; --card:#151a21; --ink:#e8ecf1; --ink2:#a4aebc; --ink3:#78828f;
+      --line:#242b35; --line2:#323b47;
+      --client:#94a3b8; --app:#60a5fa; --infra:#2dd4bf; --gpu:#a78bfa; --ext:#fbbf24;
+      --ok:#4ade80; --warn:#fbbf24; --bad:#f87171;
+      --chip:#1c232c; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",Arial,sans-serif;
+    letter-spacing:-.003em;
+  }
+  .wrap{max-width:1360px;margin:0 auto;padding:40px 24px 96px}
+  header.hd{margin:8px 0 28px}
+  h1{font-size:30px;line-height:1.22;margin:0 0 10px;letter-spacing:-.02em;font-weight:650}
+  .sub{color:var(--ink2);font-size:15px;margin:0 0 4px}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .tag{background:var(--chip);border:1px solid var(--line);border-radius:999px;
+       padding:4px 11px;font-size:12.5px;color:var(--ink2)}
+  h2{font-size:21px;margin:44px 0 12px;letter-spacing:-.015em;font-weight:620;
+     padding-bottom:8px;border-bottom:1px solid var(--line)}
+  h3{font-size:16.5px;margin:26px 0 8px;font-weight:620;letter-spacing:-.01em}
+  h4{font-size:14.5px;margin:18px 0 6px;font-weight:620;color:var(--ink2)}
+  p{margin:10px 0}
+  ul,ol{margin:10px 0;padding-left:22px}
+  li{margin:4px 0}
+  code{font-family:var(--mono);font-size:.875em;background:var(--chip);
+       border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+  pre{background:var(--card);border:1px solid var(--line);border-radius:10px;
+      padding:14px 16px;overflow-x:auto;font-family:var(--mono);font-size:13px;
+      line-height:1.55;box-shadow:var(--shadow)}
+  pre code{background:none;border:0;padding:0;font-size:13px}
+  a{color:var(--app);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--app) 35%,transparent)}
+  a:hover{border-bottom-color:var(--app)}
+  .tw{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:12px;
+      background:var(--card);box-shadow:var(--shadow)}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--chip);font-weight:620;font-size:12.5px;color:var(--ink2);
+     text-transform:uppercase;letter-spacing:.03em;white-space:nowrap}
+  tbody tr:last-child td{border-bottom:0}
+  td code{font-size:12.5px}
+  .note,.alert,.okbox{border-radius:12px;padding:14px 16px;margin:16px 0;font-size:14.5px;
+        border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
+  .note{border-left:4px solid var(--app)}
+  .alert{border-left:4px solid var(--bad)}
+  .okbox{border-left:4px solid var(--ok)}
+  .note b,.alert b,.okbox b{font-weight:650}
+  .fig{background:var(--card);border:1px solid var(--line);border-radius:14px;
+       padding:16px 14px 10px;margin:18px 0;box-shadow:var(--shadow)}
+  .fig figcaption{color:var(--ink2);font-size:13px;margin-top:8px;padding:0 4px}
+  .fig svg{display:block;width:100%;height:auto}
+  .lg{display:flex;flex-wrap:wrap;gap:14px;margin:4px 4px 0;font-size:12.5px;color:var(--ink2)}
+  .lg span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+  .toc{columns:2;column-gap:28px;background:var(--card);border:1px solid var(--line);
+       border-radius:12px;padding:14px 20px;box-shadow:var(--shadow);font-size:14px}
+  .toc ol{margin:0;padding-left:20px}
+  .toc li{break-inside:avoid}
+  .ck{list-style:none;padding-left:0}
+  .ck li{padding-left:26px;position:relative;margin:6px 0;font-size:14.5px}
+  .ck li::before{content:"☐";position:absolute;left:0;top:-1px;color:var(--ink3);font-size:16px}
+  .small{font-size:13px;color:var(--ink2)}
+  .pill{display:inline-block;border-radius:6px;padding:1px 7px;font-size:11.5px;
+        font-weight:600;letter-spacing:.01em;border:1px solid}
+  .p-est{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,transparent);
+         background:color-mix(in srgb,var(--warn) 12%,transparent)}
+  .p-bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent);
+         background:color-mix(in srgb,var(--bad) 12%,transparent)}
+  .p-new{color:var(--gpu);border-color:color-mix(in srgb,var(--gpu) 45%,transparent);
+         background:color-mix(in srgb,var(--gpu) 12%,transparent)}
+  .p-ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent);
+        background:color-mix(in srgb,var(--ok) 12%,transparent)}
+  /* ── diagram primitives ───────────────────────────────────────────── */
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Arial,sans-serif}
+  .z{fill:none;stroke:var(--line2);stroke-width:1.2;stroke-dasharray:5 4}
+  .zl{font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
+  .b{fill:var(--card);stroke-width:2}
+  .bt{font-size:13.5px;font-weight:650;fill:var(--ink)}
+  .bs{font-size:11.5px;fill:var(--ink2)}
+  .bm{font-size:11px;fill:var(--ink2);font-family:var(--mono)}
+  .ar{fill:none;stroke:var(--ink3);stroke-width:1.6}
+  .ar2{fill:none;stroke:var(--app);stroke-width:2}
+  .al{font-size:10.5px;fill:var(--ink2);font-family:var(--mono)}
+  .chip{fill:var(--chip);stroke:var(--line);stroke-width:1}
+  .ct{font-size:10.5px;fill:var(--ink2);font-family:var(--mono)}
+  .cbad{fill:color-mix(in srgb,var(--bad) 14%,transparent);stroke:var(--bad);stroke-width:1}
+  .ctbad{font-size:10.5px;fill:var(--bad);font-family:var(--mono);font-weight:600}
+  @media (max-width:760px){
+    .wrap{padding:24px 14px 64px} h1{font-size:24px} .toc{columns:1}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hd">
+  <h1>AgentOS v3 — Chuẩn bị toàn bộ môi trường</h1>
+  <p class="sub">CI · staging · production trên FPT Cloud, gồm <b>2 card H100 80GB độc lập</b>. Viết cho kỹ sư DevOps dựng môi trường từ đầu — không cần đọc code.</p>
+  <div class="meta">
+    <span class="tag">Owner: KhoiPD@fpt.com</span>
+    <span class="tag">2026-10-21 — §8 GPU: card #2 nhiều tiến trình vLLM (ADR-0082)</span>
+    <span class="tag">Bản Markdown: agentos-v3-environment.md</span>
+    <span class="tag">Namespace: agentos · agentos-infra</span>
+    <span class="tag">Mọi số lấy từ chart/values/Dockerfile thật</span>
+  </div>
+</header>
+
+<div class="note">
+  <b>Quy ước đọc.</b> Mọi con số trong tài liệu này lấy từ file thật trong repo (chart, values, Dockerfile, <code>.gitlab-ci.yml</code>) — nguồn liệt kê ở §12.
+  Chỗ nào là phỏng đoán đều gắn nhãn <span class="pill p-est">ước tính, đo lại khi deploy</span>.
+  <code>agentos</code> = v3 (hệ mới); <code>agentops</code> = v2 (hệ cũ đang chạy). Hai hệ <b>không dùng chung</b> DB / bucket / realm / namespace.
+</div>
+
+<div class="toc">
+  <ol>
+    <li><a href="#s1">Ba môi trường — phạm vi và khác biệt</a></li>
+    <li><a href="#s2">Sơ đồ thành phần &amp; luồng</a></li>
+    <li><a href="#s3">Sơ đồ luồng CI</a></li>
+    <li><a href="#s4">Sơ đồ bố trí 2 card H100</a></li>
+    <li><a href="#s5">Thành phần deployable trong cụm</a></li>
+    <li><a href="#s6">App phía máy người dùng + yêu cầu build</a></li>
+    <li><a href="#s7">Middleware + cảnh báo <code>bitnamilegacy</code></a></li>
+    <li><a href="#s8">GPU: 2×H100 chi tiết</a></li>
+    <li><a href="#s9">CI — toolchain · service · job</a></li>
+    <li><a href="#s10">Cấu hình &amp; secret theo service</a></li>
+    <li><a href="#s11">Ingress · mạng · bảo mật</a></li>
+    <li><a href="#s12">Checklist DevOps theo thứ tự</a></li>
+    <li><a href="#s13">Việc cần quyết / thiếu thông tin</a></li>
+    <li><a href="#s14">Nguồn đã kiểm + điểm ước tính</a></li>
+  </ol>
+</div>
+
+<h2 id="s1">1. Ba môi trường — phạm vi và khác biệt</h2>
+
+<div class="tw"><table>
+<thead><tr><th></th><th>CI</th><th>Staging</th><th>Production (FPT Cloud)</th></tr></thead>
+<tbody>
+<tr><td><b>Mục đích</b></td><td>chạy pipeline test/gate</td><td>E2E thật, nghiệm thu, diễn tập cutover</td><td>phục vụ người dùng</td></tr>
+<tr><td><b>Hạ tầng</b></td><td>GitLab runner (docker) + service container</td><td>cụm k8s hoặc namespace riêng, <b>đủ middleware</b></td><td>cụm k8s FPT Cloud + node pool GPU</td></tr>
+<tr><td><b>DB</b></td><td>service container <code>pgvector/pgvector:pg16</code> (ephemeral)</td><td>PostgreSQL 16 + pgvector, PVC riêng</td><td>PostgreSQL 16 + pgvector <b>HA</b> + backup/PITR</td></tr>
+<tr><td><b>LLM</b></td><td>không gọi model thật ở unit test</td><td>vLLM thật (dùng chung GPU với prod hay card riêng — <b>cần quyết</b>)</td><td>vLLM trên <b>2×H100</b> (card #1 composer; card #2 guard + reranker + embedding, §8)</td></tr>
+<tr><td><b>Auth</b></td><td>test dùng double</td><td>Keycloak realm <code>agentos</code></td><td>Keycloak công ty, realm <code>agentos</code></td></tr>
+<tr><td><b>Ingress</b></td><td>không</td><td>có (host staging)</td><td>có (host prod + TLS thật)</td></tr>
+<tr><td><code>AGENTOS_DEV_AUTH</code></td><td>—</td><td><b>0</b></td><td><b>0</b></td></tr>
+<tr><td><b>Secret</b></td><td>biến CI/CD GitLab (masked + protected)</td><td>ESO → Vault, hoặc Secret thủ công</td><td><b>ESO → Vault</b> (<code>externalSecrets.useExternalSecrets=true</code>)</td></tr>
+<tr><td><b>CNI</b></td><td>—</td><td><b>phải thực thi NetworkPolicy</b> (Calico/Cilium)</td><td><b>phải thực thi NetworkPolicy</b></td></tr>
+</tbody></table></div>
+
+<h3>Năm nguyên tắc không được phá</h3>
+<ol>
+  <li><b>Chỉ PostgreSQL</b> — không có đường SQLite nào, cả runtime lẫn test.</li>
+  <li><b>Không state trên file</b> — trạng thái vào DB, artifact vào MinIO/S3.</li>
+  <li><b><code>env.ci</code> của DevOps GitOps là nguồn duy nhất của cấu hình app</b> cho CI/prod. Một <code>kubectl patch configmap</code> hay <code>kubectl set env</code> đứng một mình là <b>tạm</b> — lần redeploy sau revert sạch.</li>
+  <li><b>Direct-env trên Deployment thắng <code>envFrom</code> ConfigMap.</b> Sửa một key mà pod không đổi ⇒ kiểm 3 tầng: ConfigMap <code>.data</code> → <code>env:</code> literal trên Deployment → env thật trong pod.</li>
+  <li><b>Migration idempotent</b>, chạy 2 lần không lỗi, qua <code>python -m services.runtime.migrate</code>.</li>
+</ol>
+
+<h2 id="s2">2. Sơ đồ thành phần &amp; luồng</h2>
+
+<figure class="fig">
+<div class="lg">
+  <span><i class="sw" style="background:var(--client)"></i>Client / người dùng</span>
+  <span><i class="sw" style="background:var(--app)"></i>ns <code>agentos</code> — ứng dụng</span>
+  <span><i class="sw" style="background:var(--infra)"></i>ns <code>agentos-infra</code> — middleware</span>
+  <span><i class="sw" style="background:var(--gpu)"></i>GPU pool 2×H100</span>
+  <span><i class="sw" style="background:var(--ext)"></i>Ngoài cụm</span>
+</div>
+<svg viewBox="0 0 1280 1020" role="img" aria-label="Sơ đồ thành phần AgentOS v3: client, ingress, ứng dụng, middleware, GPU và dịch vụ ngoài cụm">
+<defs>
+  <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="var(--ink3)"/>
+  </marker>
+  <marker id="a1b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="var(--app)"/>
+  </marker>
+</defs>
+
+<!-- ZONE A: clients -->
+<rect class="z" x="24" y="14" width="1232" height="96" rx="12"/>
+<text class="zl" x="40" y="34" fill="var(--client)">1 · Người dùng &amp; client</text>
+<g>
+  <rect class="b" x="44" y="44" width="272" height="54" rx="9" stroke="var(--client)"/>
+  <text class="bt" x="58" y="66">Trình duyệt — Portal web</text>
+  <text class="bs" x="58" y="84">phiên = cookie <tspan class="bm">__Host-</tspan>, không giữ token</text>
+
+  <rect class="b" x="332" y="44" width="272" height="54" rx="9" stroke="var(--client)"/>
+  <text class="bt" x="346" y="66">RAI Cowork (Tauri) — máy nhân viên</text>
+  <text class="bs" x="346" y="84">PKCE + keychain OS · WSS ra ngoài</text>
+
+  <rect class="b" x="620" y="44" width="248" height="54" rx="9" stroke="var(--client)"/>
+  <text class="bt" x="634" y="66">Extension Chrome MV3</text>
+  <text class="bs" x="634" y="84">native messaging từ Cowork host</text>
+
+  <rect class="b" x="884" y="44" width="352" height="54" rx="9" stroke="var(--client)"/>
+  <text class="bt" x="898" y="66">Hệ thống FRT / app ngoài (tầng Serving)</text>
+  <text class="bs" x="898" y="84">T-47…T-52 — chưa làm · Kong = OQ-44</text>
+</g>
+
+<!-- arrows clients -> ingress -->
+<path class="ar" d="M180,98 L180,146" marker-end="url(#a1)"/>
+<text class="al" x="188" y="126">HTTPS 443</text>
+<path class="ar" d="M468,98 L468,146" marker-end="url(#a1)"/>
+<text class="al" x="476" y="126">HTTPS + WSS</text>
+<path class="ar" d="M744,98 L744,146" marker-end="url(#a1)"/>
+<text class="al" x="752" y="126">qua Cowork</text>
+<path class="ar" d="M1060,98 L1060,146" marker-end="url(#a1)"/>
+<text class="al" x="1068" y="126">HTTPS (API khoá)</text>
+
+<!-- ZONE B: ingress -->
+<rect class="z" x="24" y="140" width="1232" height="112" rx="12"/>
+<rect class="b" x="44" y="152" width="1192" height="88" rx="10" stroke="var(--app)"/>
+<text class="bt" x="60" y="176">ingress-nginx — terminate TLS · <tspan class="bm">ingressClassName: nginx</tspan> · <tspan class="bm">allowSnippetAnnotations: false</tspan></text>
+<g>
+  <rect class="chip" x="60" y="190" width="54" height="22" rx="6"/><text class="ct" x="76" y="205">/</text>
+  <rect class="chip" x="122" y="190" width="150" height="22" rx="6"/><text class="ct" x="132" y="205">/api → strip /$2</text>
+  <rect class="chip" x="280" y="190" width="150" height="22" rx="6"/><text class="ct" x="290" y="205">/bff → strip /$2</text>
+  <rect class="chip" x="438" y="190" width="214" height="22" rx="6"/><text class="ct" x="448" y="205">/edge → KHÔNG rewrite (WSS)</text>
+  <rect class="chip" x="660" y="190" width="92" height="22" rx="6"/><text class="ct" x="670" y="205">/healthz</text>
+  <rect class="chip" x="760" y="190" width="150" height="22" rx="6"/><text class="ct" x="770" y="205">/cowork/updates</text>
+  <rect class="chip" x="918" y="190" width="74" height="22" rx="6"/><text class="ct" x="928" y="205">/auth</text>
+  <rect class="cbad" x="1000" y="190" width="222" height="22" rx="6"/>
+  <text class="ctbad" x="1010" y="205">/api/metrics · /bff/metrics → 403</text>
+</g>
+<text class="bs" x="60" y="230">timeout: /api · /bff = 600s · /edge = 3600s · body-size 80m · proxy-buffering off cho SSE/WSS</text>
+
+<!-- arrows ingress -> apps -->
+<path class="ar2" d="M150,240 L150,296" marker-end="url(#a1b)"/><text class="al" x="158" y="272">/</text>
+<path class="ar2" d="M386,240 L386,296" marker-end="url(#a1b)"/><text class="al" x="394" y="272">/bff</text>
+<path class="ar2" d="M630,240 L630,296" marker-end="url(#a1b)"/><text class="al" x="638" y="272">/api · /healthz</text>
+<path class="ar2" d="M880,240 L880,296" marker-end="url(#a1b)"/><text class="al" x="888" y="272">/edge/connect</text>
+<path class="ar2" d="M1118,240 L1118,296" marker-end="url(#a1b)"/><text class="al" x="1038" y="272">/cowork/updates</text>
+
+<!-- ZONE C: app namespace -->
+<rect class="z" x="24" y="282" width="1232" height="258" rx="12"/>
+<text class="zl" x="40" y="302" fill="var(--app)">2 · namespace agentos — ứng dụng</text>
+<g>
+  <rect class="b" x="44" y="310" width="212" height="76" rx="9" stroke="var(--app)"/>
+  <text class="bt" x="58" y="332">agentos-ui-v2</text>
+  <text class="bm" x="58" y="350">:80 · nginx 1.28 · 1 replica</text>
+  <text class="bs" x="58" y="368">proxy /api → agentos-api</text>
+
+  <rect class="b" x="272" y="310" width="212" height="76" rx="9" stroke="var(--app)"/>
+  <text class="bt" x="286" y="332">agentos-bff</text>
+  <text class="bm" x="286" y="350">:8081 · Fastify · 2 replica</text>
+  <text class="bs" x="286" y="368">cookie+CSRF · session Redis</text>
+
+  <rect class="b" x="500" y="310" width="258" height="76" rx="9" stroke="var(--app)" stroke-width="2.8"/>
+  <text class="bt" x="514" y="332">agentos-api  (core)</text>
+  <text class="bm" x="514" y="350">:8000 · Granian · HPA 2→10</text>
+  <text class="bs" x="514" y="368">RBAC · tenant · audit · SSE</text>
+
+  <rect class="b" x="774" y="310" width="212" height="76" rx="9" stroke="var(--app)"/>
+  <text class="bt" x="788" y="332">agentos-edge-gateway</text>
+  <text class="bm" x="788" y="350">:8080 · Rust/axum · 2 replica</text>
+  <text class="bs" x="788" y="368">WSS fan-out · outbox/thiết bị</text>
+
+  <rect class="b" x="1002" y="310" width="234" height="76" rx="9" stroke="var(--app)"/>
+  <text class="bt" x="1016" y="332">cowork-updates</text>
+  <text class="bm" x="1016" y="350">:8080 · nginx · GET/HEAD</text>
+  <text class="bs" x="1016" y="368">feed cập nhật Cowork</text>
+
+  <rect class="b" x="272" y="434" width="212" height="76" rx="9" stroke="var(--app)"/>
+  <text class="bt" x="286" y="456">agentos-worker</text>
+  <text class="bm" x="286" y="474">:9100 metrics · :9101 health</text>
+  <text class="bs" x="286" y="492">Temporal worker · HPA 2→5</text>
+
+  <rect class="b" x="500" y="434" width="258" height="76" rx="9" stroke="var(--app)"/>
+  <text class="bt" x="514" y="456">agentos-worker-browser</text>
+  <text class="bm" x="514" y="474">:9333 ws · Playwright 1.59</text>
+  <text class="bs" x="514" y="492">pool Chromium · /dev/shm 256Mi</text>
+
+  <rect class="b" x="774" y="434" width="212" height="76" rx="9" stroke="var(--app)" stroke-dasharray="5 3"/>
+  <text class="bt" x="788" y="456">codegen-sandbox (Job)</text>
+  <text class="bm" x="788" y="474">gVisor runsc · uid 65534</text>
+  <text class="bs" x="788" y="492">NetworkPolicy deny-all</text>
+</g>
+<!-- internal calls -->
+<path class="ar" d="M150,386 L150,410 L616,410 L616,392" marker-end="url(#a1)"/>
+<text class="al" x="190" y="405">HTTP :8000 (nginx proxy)</text>
+<path class="ar" d="M386,386 L386,410" marker-end="url(#a1)"/>
+<text class="al" x="394" y="404">:8000</text>
+<path class="ar" d="M880,392 L880,410 L648,410" marker-end="url(#a1)"/>
+<text class="al" x="700" y="405">:8000 (upstream duy nhất)</text>
+<path class="ar" d="M600,386 L600,434" marker-end="url(#a1)"/>
+<text class="al" x="608" y="414">ws :9333</text>
+<path class="ar" d="M700,386 L700,420 L852,420 L852,434" marker-end="url(#a1)"/>
+<text class="al" x="712" y="432">tạo Job</text>
+
+<!-- ZONE D: infra -->
+<rect class="z" x="24" y="556" width="1232" height="150" rx="12"/>
+<text class="zl" x="40" y="576" fill="var(--infra)">3 · namespace agentos-infra — middleware</text>
+<g>
+  <rect class="b" x="44" y="586" width="190" height="102" rx="9" stroke="var(--infra)"/>
+  <text class="bt" x="56" y="608">PostgreSQL 16</text>
+  <text class="bs" x="56" y="626">+ pgvector 0.8.2</text>
+  <text class="bm" x="56" y="646">:5432</text>
+  <text class="bs" x="56" y="666">3 DB: agentos ·</text>
+  <text class="bs" x="56" y="681">temporal(+_visibility)</text>
+
+  <rect class="b" x="244" y="586" width="190" height="102" rx="9" stroke="var(--infra)"/>
+  <text class="bt" x="256" y="608">Keycloak</text>
+  <text class="bs" x="256" y="626">realm <tspan class="bm">agentos</tspan></text>
+  <text class="bm" x="256" y="646">:80 → 8080</text>
+  <text class="bs" x="256" y="666">DB riêng · JWKS</text>
+  <text class="bs" x="256" y="681">proxyHeaders xforwarded</text>
+
+  <rect class="b" x="444" y="586" width="190" height="102" rx="9" stroke="var(--infra)"/>
+  <text class="bt" x="456" y="608">Temporal</text>
+  <text class="bs" x="456" y="626">frontend · history</text>
+  <text class="bm" x="456" y="646">:7233</text>
+  <text class="bs" x="456" y="666">PG-only · shards 4</text>
+  <text class="bs" x="456" y="681">(bất biến sau install)</text>
+
+  <rect class="b" x="644" y="586" width="190" height="102" rx="9" stroke="var(--infra)"/>
+  <text class="bt" x="656" y="608">MinIO / S3</text>
+  <text class="bs" x="656" y="626">agentos-artifacts</text>
+  <text class="bm" x="656" y="646">:9000</text>
+  <text class="bs" x="656" y="666">cowork-releases</text>
+  <text class="bs" x="656" y="681">presigned URL</text>
+
+  <rect class="b" x="844" y="586" width="190" height="102" rx="9" stroke="var(--infra)"/>
+  <text class="bt" x="856" y="608">Redis</text>
+  <text class="bs" x="856" y="626">cache L2 · SSE pub/sub</text>
+  <text class="bm" x="856" y="646">:6379</text>
+  <text class="bs" x="856" y="666">session BFF</text>
+  <text class="bs" x="856" y="681">chưa Sentinel-aware</text>
+
+  <rect class="b" x="1044" y="586" width="192" height="102" rx="9" stroke="var(--infra)"/>
+  <text class="bt" x="1056" y="608">OTel Collector</text>
+  <text class="bs" x="1056" y="626">trace · metric · log</text>
+  <text class="bm" x="1056" y="646">:4317 / :4318</text>
+  <text class="bs" x="1056" y="666">exporter hiện = debug</text>
+  <text class="bs" x="1056" y="681">→ phải đổi ở prod</text>
+</g>
+<!-- app -> infra -->
+<path class="ar" d="M560,510 L560,586" marker-end="url(#a1)"/>
+<text class="al" x="568" y="534">api/worker → PG 5432 · Redis 6379 · Temporal 7233 · MinIO 9000 · Keycloak JWKS</text>
+<path class="ar" d="M340,510 L340,586" marker-end="url(#a1)"/>
+<path class="ar" d="M1118,386 L1118,560 L760,560 L760,586" marker-end="url(#a1)"/>
+<text class="al" x="790" y="554">GET :9000 (bucket cowork-releases)</text>
+
+<!-- ZONE E: GPU -->
+<rect class="z" x="24" y="722" width="1232" height="152" rx="12"/>
+<text class="zl" x="40" y="742" fill="var(--gpu)">4 · GPU pool — 2 × H100 80GB (node pool riêng, ns agentos-infra)</text>
+<g>
+  <rect class="b" x="44" y="752" width="386" height="104" rx="9" stroke="var(--gpu)"/>
+  <text class="bt" x="58" y="774">agentos-vllm-composer — H100 #1</text>
+  <text class="bs" x="58" y="792">gemma-4-26B-A4B-it · FP8 · ctx 32768</text>
+  <text class="bm" x="58" y="812">:8000/v1 · nvidia.com/gpu: 1 · PVC 120Gi</text>
+  <text class="bs" x="58" y="832">tier: light · standard · vision · decision · heavy</text>
+  <text class="bs" x="58" y="848">1 model trên card này (không đổi)</text>
+
+  <rect class="b" x="442" y="752" width="386" height="104" rx="9" stroke="var(--gpu)"/>
+  <text class="bt" x="456" y="774">agentos-vllm-guard — H100 #2</text>
+  <text class="bs" x="456" y="792">gemma-4-E4B-it · bf16 · ctx 8192</text>
+  <text class="bm" x="456" y="812">:8000/v1 · gpu-memory-utilization 0.45 · PVC 40Gi</text>
+  <text class="bs" x="456" y="832">tier: guard (an toàn nội dung in/out)</text>
+  <text class="bs" x="456" y="848">chung card với reranker + embedding →</text>
+
+  <rect class="b" x="840" y="752" width="396" height="104" rx="9" stroke="var(--gpu)" stroke-dasharray="5 3"/>
+  <text class="bt" x="854" y="774">Reranker + embedding — cũng trên H100 #2</text>
+  <text class="bm" x="854" y="792">agentos-vllm-reranker · /v1/rerank · 0.08</text>
+  <text class="bs" x="854" y="808">bge-reranker-v2-m3 — pha 1 (cài ngay)</text>
+  <text class="bm" x="854" y="828">agentos-vllm-embedding-* · /v1/embeddings · 0.08</text>
+  <text class="bs" x="854" y="848">bge-m3 / Qwen3-Emb-0.6B — pha 2 bake-off (§8.3)</text>
+</g>
+<path class="ar" d="M620,510 L620,540 L300,540 L300,700 L237,700 L237,752" marker-end="url(#a1)"/>
+<text class="al" x="60" y="716">api + worker → HTTP /v1 (openai_compat) · NetworkPolicy chỉ cho 2 pod này</text>
+
+<!-- ZONE F: external -->
+<rect class="z" x="24" y="890" width="1232" height="116" rx="12"/>
+<text class="zl" x="40" y="910" fill="var(--ext)">5 · Ngoài cụm</text>
+<g>
+  <rect class="b" x="44" y="920" width="270" height="70" rx="9" stroke="var(--ext)"/>
+  <text class="bt" x="58" y="942">Endpoint H100 — CI hiện tại</text>
+  <text class="bm" x="58" y="960">10.206.137.95:8090/v1 · không key</text>
+  <text class="bs" x="58" y="977">cả 6 tier · kind local dùng chung</text>
+
+  <rect class="b" x="326" y="920" width="310" height="70" rx="9" stroke="var(--ext)"/>
+  <text class="bt" x="340" y="942">Nhà cung cấp LLM ngoài — KHÔNG dùng</text>
+  <text class="bs" x="340" y="960">B loại (2026-10-21) · heavy đã lên H100</text>
+  <text class="bs" x="340" y="977">không auto-failover ra ngoài</text>
+
+  <rect class="b" x="648" y="920" width="286" height="70" rx="9" stroke="var(--ext)"/>
+  <text class="bt" x="662" y="942">MCP / cổng doanh nghiệp</text>
+  <text class="bs" x="662" y="960">Inside · SSC — hiện là mock có hợp đồng</text>
+  <text class="bs" x="662" y="977">chờ metadata SSO (OQ-41)</text>
+
+  <rect class="b" x="946" y="920" width="290" height="70" rx="9" stroke="var(--ext)"/>
+  <text class="bt" x="960" y="942">FPTChat API</text>
+  <text class="bs" x="960" y="960">thông báo · escalation</text>
+  <text class="bs" x="960" y="977">lỗi không chặn luồng duyệt</text>
+</g>
+<path class="ar" d="M690,510 L690,528 L1160,528 L1160,920" marker-end="url(#a1)"/>
+<text class="al" x="1166" y="700">egress ra ngoài</text>
+</svg>
+<figcaption><b>Sơ đồ 1 — Thành phần &amp; luồng.</b> Cổng và giao thức ghi trên hộp/mũi tên. Đường nét đứt = thành phần chưa chạy hoặc chỉ tạo khi cần (codegen Job, reranker/embedding trên card #2 — chưa cài). <code>/api</code> và <code>/bff</code> bị ingress <b>strip prefix</b>; <code>/edge</code> <b>không</b> strip (để giữ <code>/edge/connect</code>), nên <code>/healthz</code> và <code>/metrics</code> của edge-gateway không reachable từ ngoài — có chủ đích.</figcaption>
+</figure>
+
+<h2 id="s3">3. Sơ đồ luồng CI</h2>
+
+<figure class="fig">
+<svg viewBox="0 0 1280 560" role="img" aria-label="Sơ đồ luồng CI: commit, cổng RUN_CI, các stage test, build image, harbor, GitOps env.ci, deploy">
+<defs>
+  <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="var(--ink3)"/>
+  </marker>
+  <marker id="a2b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="var(--app)"/>
+  </marker>
+</defs>
+
+<!-- lane 1: trigger -->
+<rect class="b" x="24" y="24" width="206" height="78" rx="9" stroke="var(--client)"/>
+<text class="bt" x="38" y="48">Commit / MR vào <tspan class="bm">ci</tspan></text>
+<text class="bs" x="38" y="66">nhánh feature tách từ <tspan class="bm">ci</tspan></text>
+<text class="bs" x="38" y="84">merge KHÔNG bị pipeline chặn</text>
+
+<path class="ar" d="M230,63 L288,63" marker-end="url(#a2)"/>
+
+<rect class="b" x="290" y="18" width="226" height="90" rx="9" stroke="var(--bad)"/>
+<text class="bt" x="304" y="42">Cổng tạo pipeline</text>
+<text class="bm" x="304" y="60">workflow: RUN_CI == "true"</text>
+<text class="bs" x="304" y="78">không opt-in ⇒ KHÔNG có pipeline</text>
+<text class="bs" x="304" y="96">công ty không có shared runner</text>
+
+<path class="ar" d="M516,63 L574,63" marker-end="url(#a2)"/>
+
+<rect class="b" x="576" y="24" width="206" height="78" rx="9" stroke="var(--client)"/>
+<text class="bt" x="590" y="48">Runner docker nội bộ</text>
+<text class="bs" x="590" y="66">đăng ký riêng cho project</text>
+<text class="bs" x="590" y="84">bật tay khi cần</text>
+
+<path class="ar" d="M782,63 L840,63" marker-end="url(#a2)"/>
+
+<rect class="b" x="842" y="24" width="414" height="78" rx="9" stroke="var(--infra)"/>
+<text class="bt" x="856" y="48">Service container dùng chung cho mọi job pytest</text>
+<text class="bm" x="856" y="66">pgvector/pgvector:pg16 (alias postgres) · AGENTOPS_TEST_PG_URL</text>
+<text class="bs" x="856" y="84">+ temporalio/auto-setup:1.25.0 cho job cần Temporal thật</text>
+
+<!-- stage band -->
+<rect class="z" x="24" y="126" width="1232" height="196" rx="12"/>
+<text class="zl" x="40" y="146" fill="var(--app)">Stage trong .gitlab-ci.yml</text>
+
+<rect class="b" x="40" y="156" width="188" height="150" rx="9" stroke="var(--app)"/>
+<text class="bt" x="52" y="178">1 · assurance-bootstrap</text>
+<text class="bs" x="52" y="198">python 3.12-bookworm</text>
+<text class="bs" x="52" y="216">fail-closed trước mọi</text>
+<text class="bs" x="52" y="232">job assurance khác</text>
+<text class="bm" x="52" y="254">GIT_DEPTH: 0</text>
+<text class="bs" x="52" y="276">artifact: bằng chứng</text>
+<text class="bs" x="52" y="292">phạm vi diff</text>
+
+<path class="ar2" d="M228,231 L250,231" marker-end="url(#a2b)"/>
+
+<rect class="b" x="252" y="156" width="430" height="150" rx="9" stroke="var(--app)"/>
+<text class="bt" x="264" y="178">2 · test  (song song)</text>
+<text class="bs" x="264" y="198">PG: be-checks · conformance-gate · phase4-postgres-contract ·</text>
+<text class="bs" x="264" y="214">fresh-db-migrate-pg · runtime-proof · temporal-cancel-e2e</text>
+<text class="bs" x="264" y="234">Node 20: fe-checks (ui-v2) · bff-checks (tsc+eslint+vitest+audit)</text>
+<text class="bs" x="264" y="250">Rust: rust-checks (fmt · clippy -D warnings · test)</text>
+<text class="bs" x="264" y="270">contracts-check (codegen drift) · error-contract-check</text>
+<text class="bs" x="264" y="286">assurance-selftest · proto-drift · domain-pack</text>
+
+<path class="ar2" d="M682,231 L704,231" marker-end="url(#a2b)"/>
+
+<rect class="b" x="706" y="156" width="192" height="150" rx="9" stroke="var(--app)"/>
+<text class="bt" x="718" y="178">3 · security-test</text>
+<text class="bs" x="718" y="198">pytest -m security</text>
+<text class="bs" x="718" y="216">prompt injection ·</text>
+<text class="bs" x="718" y="232">jailbreak · auth bypass</text>
+<text class="bs" x="718" y="254">redteam-24x7:</text>
+<text class="bs" x="718" y="270">chỉ pipeline scheduled</text>
+<text class="bs" x="718" y="292">(mỗi 6 giờ)</text>
+
+<path class="ar2" d="M898,231 L920,231" marker-end="url(#a2b)"/>
+
+<rect class="b" x="922" y="156" width="166" height="150" rx="9" stroke="var(--app)"/>
+<text class="bt" x="934" y="178">4 · e2e</text>
+<text class="bs" x="934" y="198">perf-gate (k6):</text>
+<text class="bs" x="934" y="214">p95 &lt; 500ms ·</text>
+<text class="bs" x="934" y="230">lỗi &lt; 1%</text>
+<text class="bs" x="934" y="250">chỉ tag RC/release</text>
+<text class="bs" x="934" y="266">hoặc scheduled</text>
+<text class="bm" x="934" y="292" fill="var(--bad)">chưa có Playwright</text>
+
+<path class="ar2" d="M1088,231 L1110,231" marker-end="url(#a2b)"/>
+
+<rect class="b" x="1112" y="156" width="144" height="150" rx="9" stroke="var(--app)"/>
+<text class="bt" x="1124" y="178">5 · deploy</text>
+<text class="bs" x="1124" y="198">pages (docs)</text>
+<text class="bs" x="1124" y="220">keycloak-provision</text>
+<text class="bs" x="1124" y="236">(manual, nhánh</text>
+<text class="bs" x="1124" y="252">default)</text>
+<text class="bm" x="1124" y="278" fill="var(--bad)">chưa có job</text>
+<text class="bm" x="1124" y="294" fill="var(--bad)">deploy app</text>
+
+<!-- image + gitops lane -->
+<rect class="z" x="24" y="342" width="1232" height="196" rx="12"/>
+<text class="zl" x="40" y="362" fill="var(--infra)">Đường image &amp; cấu hình (hiện làm thủ công / ngoài pipeline này)</text>
+
+<rect class="b" x="44" y="376" width="208" height="90" rx="9" stroke="var(--infra)"/>
+<text class="bt" x="56" y="400">docker build (BuildKit)</text>
+<text class="bm" x="56" y="420">infra/docker/&lt;svc&gt;.Dockerfile</text>
+<text class="bs" x="56" y="440">5 image app +</text>
+<text class="bs" x="56" y="456">image pgvector</text>
+
+<path class="ar" d="M252,421 L306,421" marker-end="url(#a2)"/>
+<text class="al" x="256" y="412">push</text>
+
+<rect class="b" x="308" y="376" width="222" height="90" rx="9" stroke="var(--infra)"/>
+<text class="bt" x="320" y="400">Registry</text>
+<text class="bm" x="320" y="420">harbor.frt.vn</text>
+<text class="bm" x="320" y="438">registry.fptcloud.com</text>
+<text class="bs" x="320" y="456">pin @sha256 cho prod</text>
+
+<path class="ar" d="M530,421 L584,421" marker-end="url(#a2)"/>
+
+<rect class="b" x="586" y="376" width="252" height="90" rx="9" stroke="var(--warn)"/>
+<text class="bt" x="598" y="400">GitOps DevOps — nguồn SoT</text>
+<text class="bm" x="598" y="420">ci-configuration/&lt;service&gt; : env.ci</text>
+<text class="bs" x="598" y="440">1 repo / service · map ra ConfigMap</text>
+<text class="bs" x="598" y="458">kubectl patch một mình = bị revert</text>
+
+<path class="ar" d="M838,421 L892,421" marker-end="url(#a2)"/>
+
+<rect class="b" x="894" y="376" width="196" height="90" rx="9" stroke="var(--app)"/>
+<text class="bt" x="906" y="400">helm upgrade</text>
+<text class="bs" x="906" y="420">hook pre-upgrade:</text>
+<text class="bm" x="906" y="438">migrate (chờ xong)</text>
+<text class="bs" x="906" y="456">rồi mới roll Deployment</text>
+
+<path class="ar" d="M1090,421 L1134,421" marker-end="url(#a2)"/>
+
+<rect class="b" x="1136" y="376" width="120" height="90" rx="9" stroke="var(--app)"/>
+<text class="bt" x="1148" y="400">Cụm đích</text>
+<text class="bs" x="1148" y="420">CI / staging</text>
+<text class="bs" x="1148" y="438">/ prod</text>
+<text class="bs" x="1148" y="458">ESO → Vault</text>
+
+<rect class="cbad" x="44" y="486" width="1212" height="34" rx="8"/>
+<text class="ctbad" x="58" y="508">Nhớ: pipeline chỉ tồn tại khi RUN_CI=true, và merge không bị chặn ⇒ "không có job" KHÔNG đồng nghĩa "job xanh". Chỉ tính job đã chạy ở đúng commit được review.</text>
+</svg>
+<figcaption><b>Sơ đồ 2 — Luồng CI.</b> Năm stage theo đúng thứ tự trong <code>.gitlab-ci.yml</code>. Hai khoảng trống cần biết: <b>chưa có job Playwright E2E</b> cho <code>ui-v2</code> (nợ TD-0411) và <b>chưa có job deploy app</b> — việc build/push image và cập nhật <code>env.ci</code> hiện làm ngoài pipeline này.</figcaption>
+</figure>
+
+<h2 id="s4">4. Sơ đồ bố trí 2 card H100</h2>
+
+<figure class="fig">
+<svg viewBox="0 0 1280 744" role="img" aria-label="Sơ đồ bố trí 2 card H100: card 1 chạy một model gemma-4-26B-A4B-it; card 2 chạy nhiều tiến trình vLLM — guard gemma-4-E4B-it 0.45, reranker bge-reranker-v2-m3 0.08, hai ứng viên embedding 0.08 mỗi cái cho bake-off; tổng 0.69">
+<defs>
+  <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+    <path d="M0,0 L10,5 L0,10 z" fill="var(--ink3)"/>
+  </marker>
+</defs>
+
+<!-- consumers -->
+<rect class="b" x="440" y="16" width="400" height="64" rx="9" stroke="var(--app)"/>
+<text class="bt" x="456" y="40">agentos-api  +  agentos-worker  (ns agentos)</text>
+<text class="bs" x="456" y="60">chọn endpoint bằng config (LLM_BASE_URL_*, AGENTOS_*)</text>
+<text class="bs" x="856" y="40" fill="var(--warn)">CI hiện tại: endpoint H100 ngoài cụm</text>
+<text class="bm" x="856" y="58">10.206.137.95:8090/v1 (2 model chat)</text>
+<text class="bs" x="856" y="74">reranker/embedding: DevOps thêm ở pha 1/2</text>
+
+<path class="ar" d="M560,80 L560,118 L310,118 L310,168" marker-end="url(#a3)"/>
+<text class="al" x="552" y="112" text-anchor="end">tier light · standard · vision · decision · heavy</text>
+<path class="ar" d="M720,80 L720,118 L930,118 L930,168" marker-end="url(#a3)"/>
+<text class="al" x="740" y="112">tier guard · /v1/rerank · /v1/embeddings</text>
+
+<!-- node pool frame -->
+<rect class="z" x="24" y="140" width="1232" height="460" rx="12"/>
+<text class="zl" x="340" y="160" fill="var(--gpu)">Node pool GPU · chia sẻ GPU chỉ trên node card #2</text>
+
+<!-- CARD 1 -->
+<rect class="b" x="44" y="170" width="560" height="340" rx="11" stroke="var(--gpu)" stroke-width="2.6"/>
+<text class="bt" x="60" y="196">CARD #1 — NVIDIA H100 80GB  ·  1 model (không đổi)</text>
+<text class="bs" x="60" y="216">Helm release: agentos-vllm-composer  ·  values-composer.yaml  ·  1 replica</text>
+
+<rect class="b" x="60" y="230" width="528" height="118" rx="9" stroke="var(--gpu)" stroke-dasharray="4 3"/>
+<text class="bt" x="74" y="252">vLLM — google/gemma-4-26B-A4B-it (FP8)</text>
+<text class="bm" x="74" y="272">--quantization fp8 · --max-model-len 32768 · --max-num-seqs 64</text>
+<text class="bm" x="74" y="290">--gpu-memory-utilization 0.90 · --tensor-parallel-size 1</text>
+<text class="bm" x="74" y="308">--enable-prefix-caching · --speculative-config: TẮT</text>
+<text class="bs" x="74" y="330">host: req 4 CPU / 32Gi · limit 8 CPU / 64Gi · /dev/shm 8Gi · PVC 120Gi</text>
+
+<text class="bs" x="60" y="372" fill="var(--warn)">Ước tính VRAM (đo lại khi deploy):</text>
+<rect class="chip" x="60" y="382" width="166" height="26" rx="6"/><text class="ct" x="70" y="399">usable @0.90 ≈ 72 GB</text>
+<rect class="chip" x="234" y="382" width="170" height="26" rx="6"/><text class="ct" x="244" y="399">trọng số FP8 ≈ 26 GB</text>
+<rect class="chip" x="412" y="382" width="150" height="26" rx="6"/><text class="ct" x="422" y="399">KV còn ≈ 40 GB</text>
+<text class="bs" x="60" y="430">≈ 130 chuỗi đồng thời với lượt KB ngắn (~1,6k token) · ≈ 6–7 ở context 32k</text>
+<text class="bs" x="60" y="448">Số THẬT = log vLLM lúc boot: "GPU KV cache size" · "Maximum concurrency"</text>
+<text class="bs" x="60" y="472">OCR scan PDF dùng tier vision trên card này — không thêm model</text>
+<text class="bs" x="60" y="490">cấp nguyên card (không chia sẻ GPU trên node card #1)</text>
+
+<!-- CARD 2 -->
+<rect class="b" x="624" y="170" width="612" height="340" rx="11" stroke="var(--gpu)" stroke-width="2.6"/>
+<text class="bt" x="640" y="196">CARD #2 — NVIDIA H100 80GB  ·  nhiều tiến trình vLLM (ADR-0082)</text>
+<text class="bs" x="640" y="214">mỗi model 1 Helm release / Service · chia card bằng --gpu-memory-utilization · không MIG</text>
+
+<!-- memory bar: 580px = 80 GB -->
+<rect x="640" y="226" width="261" height="26" rx="4" fill="color-mix(in srgb,var(--gpu) 30%,transparent)" stroke="var(--gpu)"/>
+<text class="ct" x="650" y="243">guard 0.45 ≈ 36 GB</text>
+<rect x="901" y="226" width="46" height="26" fill="color-mix(in srgb,var(--infra) 30%,transparent)" stroke="var(--infra)"/>
+<text class="ct" x="918" y="243">R</text>
+<rect x="947" y="226" width="46" height="26" fill="color-mix(in srgb,var(--app) 22%,transparent)" stroke="var(--app)" stroke-dasharray="3 2"/>
+<text class="ct" x="962" y="243">E₁</text>
+<rect x="993" y="226" width="46" height="26" fill="color-mix(in srgb,var(--app) 22%,transparent)" stroke="var(--app)" stroke-dasharray="3 2"/>
+<text class="ct" x="1008" y="243">E₂</text>
+<rect x="1039" y="226" width="181" height="26" rx="4" fill="none" stroke="var(--line2)" stroke-dasharray="4 3"/>
+<text class="ct" x="1050" y="243">headroom 0.31</text>
+<text class="bs" x="640" y="270">R = reranker · E₁/E₂ = embedding · 0.08 ≈ 6,4 GB mỗi cái · tổng 0.69 ≈ 55 GB (ước tính)</text>
+
+<rect class="b" x="640" y="282" width="580" height="72" rx="9" stroke="var(--gpu)"/>
+<text class="bt" x="654" y="302">vLLM #1 — google/gemma-4-E4B-it (bf16) — tier guard</text>
+<text class="bm" x="654" y="321">--gpu-memory-utilization 0.45 (từ 0.90) · ctx 8192 · --max-num-seqs 128</text>
+<text class="bs" x="654" y="340">≈ 16 GB trọng số · latency-critical · agentos-vllm-guard · PVC 40Gi</text>
+
+<rect class="b" x="640" y="362" width="580" height="64" rx="9" stroke="var(--infra)"/>
+<text class="bt" x="654" y="382">vLLM #2 — BAAI/bge-reranker-v2-m3 — /v1/rerank</text>
+<text class="bt" x="1040" y="382" fill="var(--ok)">PHA 1</text>
+<text class="bm" x="654" y="401">--runner pooling · 0.08 · ctx 2048 · --max-num-seqs 64 · rev 953dc6f6</text>
+<text class="bs" x="654" y="418">≈ 1,1–1,2 GB · timeout ⇒ degrade về thứ tự RRF · agentos-vllm-reranker</text>
+
+<rect class="b" x="640" y="434" width="286" height="64" rx="9" stroke="var(--app)" stroke-dasharray="5 3"/>
+<text class="bt" x="654" y="454">vLLM #3 — BAAI/bge-m3</text>
+<text class="bm" x="654" y="472">/v1/embeddings · 0.08 · pooling</text>
+<text class="bs" x="654" y="489" fill="var(--gpu)">PHA 2 — bake-off</text>
+<rect class="b" x="934" y="434" width="286" height="64" rx="9" stroke="var(--app)" stroke-dasharray="5 3"/>
+<text class="bt" x="948" y="454">vLLM #4 — Qwen3-Embedding-0.6B</text>
+<text class="bm" x="948" y="472">/v1/embeddings · 0.08 · pooling</text>
+<text class="bs" x="948" y="489" fill="var(--gpu)">PHA 2 — sau đó giữ 1 hoặc 0</text>
+
+<!-- ops strip -->
+<text class="bs" x="44" y="532" fill="var(--warn)">Vận hành card #2:</text>
+<rect class="chip" x="44" y="542" width="96" height="26" rx="6"/><text class="ct" x="56" y="559">1 · guard</text>
+<path class="ar" d="M140,555 L166,555" marker-end="url(#a3)"/>
+<rect class="chip" x="168" y="542" width="112" height="26" rx="6"/><text class="ct" x="180" y="559">2 · reranker</text>
+<path class="ar" d="M280,555 L306,555" marker-end="url(#a3)"/>
+<rect class="chip" x="308" y="542" width="118" height="26" rx="6"/><text class="ct" x="320" y="559">3 · embedding</text>
+<text class="bs" x="436" y="559">khởi động TUẦN TỰ, chờ Ready từng bước (helm install --wait) — vLLM đo bộ nhớ trống lúc boot</text>
+<text class="bs" x="44" y="588">chia compute: p95 guard có tải rerank + embed ≤ 1,1 × p95 chạy một mình (R-31) · re-embed hàng loạt chạy ngoài giờ cao điểm · --max-num-seqs là núm hạ tải</text>
+
+<!-- bottom requirements -->
+<rect class="z" x="24" y="616" width="1232" height="112" rx="12"/>
+<text class="zl" x="40" y="636" fill="var(--infra)">Nền tảng phải có trước khi helm install</text>
+<rect class="chip" x="44" y="648" width="228" height="28" rx="7"/><text class="ct" x="54" y="666">NVIDIA device plugin</text>
+<rect class="chip" x="280" y="648" width="248" height="28" rx="7"/><text class="ct" x="290" y="666">node label + taint + toleration</text>
+<rect class="chip" x="536" y="648" width="300" height="28" rx="7"/><text class="ct" x="546" y="666">PVC 120Gi + 40Gi + 10Gi/release RWO</text>
+<rect class="chip" x="844" y="648" width="190" height="28" rx="7"/><text class="ct" x="854" y="666">Secret vllm-hf-token</text>
+<rect class="chip" x="1042" y="648" width="200" height="28" rx="7"/><text class="ct" x="1052" y="666">RuntimeClass nvidia (nếu cần)</text>
+<rect class="chip" x="44" y="684" width="300" height="28" rx="7"/><text class="ct" x="54" y="702">NetworkPolicy: chỉ api + worker vào</text>
+<rect class="chip" x="352" y="684" width="300" height="28" rx="7"/><text class="ct" x="362" y="702">time-slicing/MPS trên node card #2</text>
+<rect class="chip" x="660" y="684" width="286" height="28" rx="7"/><text class="ct" x="670" y="702">egress tới HF, hoặc pre-seed PVC</text>
+<rect class="cbad" x="954" y="684" width="288" height="28" rx="7"/><text class="ctbad" x="964" y="702">KHÔNG expose vLLM qua ingress</text>
+</svg>
+<figcaption><b>Sơ đồ 3 — Bố trí 2 card H100.</b> Card #1 giữ <b>một model</b> <code>google/gemma-4-26B-A4B-it</code> cho <code>light</code> · <code>standard</code> · <code>vision</code> · <code>decision</code> · <code>heavy</code>. Card #2 chạy <b>nhiều tiến trình vLLM</b> (quyết định B 2026-10-21, ADR-0082, spec <code>kb-v2-port</code> R-31): guard <code>google/gemma-4-E4B-it</code> 0.45 + reranker <code>BAAI/bge-reranker-v2-m3</code> 0.08 (pha 1) + hai ứng viên embedding 0.08 mỗi cái (pha 2, bake-off; sau đó giữ 1 hoặc 0) = 0.69. Composer và guard vẫn là hai release tách nhau (ADR-0057 / R-13). Embedding baseline <code>multilingual-e5-base</code> vẫn chạy CPU trong image. Mọi số là <b>ước tính</b>, đo lại khi deploy.</figcaption>
+</figure>
+
+<h2 id="s5">5. Thành phần deployable trong cụm</h2>
+
+<p>Chart nằm ở <code>infra/helm/agentos-*</code>. Giá trị dưới đây là <b>mặc định trong chart</b> (<code>values.yaml</code>); overlay môi trường ghi đè.</p>
+
+<div class="alert">
+  <b>Phải ghi đè trước khi dùng cho staging/prod.</b> Cả 5 chart app đang mặc định <code>image.tag: dev</code> + <code>image.pullPolicy: Never</code> (dành cho kind + <code>kind load</code>).
+  Prod phải đặt <code>image.repository</code> (registry thật), <code>image.tag</code> (tag/digest phát hành) và <code>pullPolicy: IfNotPresent</code>.
+  Overlay mẫu <code>infra/helm/values-fpt-cloud.yaml</code> dùng <code>registry.fptcloud.com/agentos/agentos-api</code>.
+</div>
+
+<div class="tw"><table>
+<thead><tr>
+<th>#</th><th>Thành phần</th><th>Ngôn ngữ · runtime</th><th>Image gốc (Dockerfile)</th><th>Cổng</th>
+<th>Replica (chart)</th><th>Request<br>CPU / RAM</th><th>Limit<br>CPU / RAM</th><th>Probe</th><th>PVC</th><th>Phụ thuộc</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>1</td><td><b>agentos-api</b></td><td>Python 3.12 · Granian 2.8.4 (ASGI)</td>
+<td><code>harbor.frt.vn/frt/python:3.12-slim</code></td><td><b>8000</b> HTTP<br>(cả <code>/metrics</code>)</td>
+<td>2 — <b>HPA bật</b>: min 2 / max 10<br>CPU 70% · Mem 80%</td><td>500m / 384Mi</td><td>1500m / 3Gi</td>
+<td>readiness <code>GET /health</code> 5s/5s/to 3s/f3<br>liveness <code>GET /health</code> 15s/10s/to 5s/f6</td>
+<td>không<br>(<code>AGENTOS_DATA_DIR=/tmp/agentos</code>)</td>
+<td>PostgreSQL · Redis · Temporal · Keycloak · MinIO · endpoint LLM · browser pool</td>
+</tr>
+<tr>
+<td>2</td><td><b>agentos-worker</b><br>(Temporal)</td><td>Python 3.12 · temporalio 1.30 · <code>tini</code> PID1 · uid 1000</td>
+<td><code>harbor.frt.vn/frt/python:3.12-slim</code></td><td><b>9100</b> metrics<br><b>9101</b> health</td>
+<td>1 — <b>HPA bật</b>: min 2 / max 5<br>scale-down 600s, 1 pod / 300s</td><td>250m / 2Gi</td><td>2 CPU / 8Gi</td>
+<td>readiness <code>/health:9101</code> 10s/5s/to 3s/f3<br><b>startup</b> 5s×40 = <b>200s</b><br>liveness 20s/10s/to 5s/f10</td>
+<td>không</td><td>PostgreSQL · Temporal · Redis · MinIO · Keycloak · LLM</td>
+</tr>
+<tr>
+<td>3</td><td><b>agentos-worker-browser</b><br>(browser pool)</td><td>Playwright 1.59.0 <code>run-server</code> + Chromium headless</td>
+<td><b>dùng chung image <code>agentos-worker</code></b></td><td><b>9333</b> ws</td>
+<td>1 (cùng chart worker)</td><td>100m / 512Mi</td><td>1000m / 2Gi</td>
+<td><code>tcpSocket 9333</code><br>readiness 10s/10s/f3 · liveness 30s/15s/f3</td>
+<td>không; <code>emptyDir</code> memory <code>/dev/shm</code> <b>256Mi</b></td>
+<td>gọi từ <code>agentos-api</code> + <code>agentos-worker</code></td>
+</tr>
+<tr>
+<td>4</td><td><b>agentos-ui-v2</b><br>(Portal)</td><td>build Node 20 → nginx</td>
+<td>build <code>harbor.frt.vn/frt/node:20-alpine</code><br>runtime <code>harbor.frt.vn/frt/nginx:1.28-alpine</code></td><td><b>80</b></td>
+<td>1</td><td>25m / 32Mi</td><td>— / 128Mi</td>
+<td><span class="pill p-bad">chưa có probe trong chart</span> → phải thêm trước prod</td>
+<td>không</td><td>proxy <code>/api</code> → <code>agentos-api</code>; <code>/config.js</code> sinh từ env lúc start</td>
+</tr>
+<tr>
+<td>5</td><td><b>agentos-bff</b></td><td>Node 20 · Fastify 5.12.7 · openid-client 6.8.8 · ioredis 6</td>
+<td><code>harbor.frt.vn/frt/node:20-alpine</code></td><td><b>8081</b></td>
+<td><b>2</b> — yêu cầu, không phải ước lượng (BFF chết = web chết)</td><td>50m / 96Mi</td><td>500m / 384Mi</td>
+<td>readiness <code>/healthz</code> 3s/10s/to 2s/f3<br>liveness 10s/20s/to 2s/f3</td>
+<td>không (rootfs read-only)</td><td><code>agentos-api:8000</code> · Redis:6379 · Keycloak</td>
+</tr>
+<tr>
+<td>6</td><td><b>agentos-edge-gateway</b></td><td>Rust · axum 0.8.9 + tokio 1.53 (binary tĩnh musl)</td>
+<td>build <code>rust:1-alpine</code> → runtime <code>alpine:3.22</code></td><td><b>8080</b><br>WSS <code>/edge/connect</code></td>
+<td><b>2</b> — yêu cầu: lease phải chuyển được pod khi 1 pod chết</td><td>25m / 32Mi</td><td>500m / 192Mi</td>
+<td>readiness <code>/healthz</code> 2s/10s/to 2s/f3<br>liveness 5s/20s/to 2s/f3</td>
+<td>không (rootfs read-only, <b>không cả <code>/tmp</code></b>)</td><td><code>agentos-api:8000</code> là upstream duy nhất (T-7 thêm Redis)</td>
+</tr>
+<tr>
+<td>7</td><td><b>agentos-codegen-sandbox</b></td><td>Job một lần · Python 3.12-slim + pandas/numpy · uid <b>65534</b></td>
+<td>runner <code>agentos-codegen-runner</code> từ <code>python:3.12-slim</code></td><td>—</td>
+<td>1 Job / lần chạy</td><td>—</td><td>—</td><td>—</td><td>không</td>
+<td><b>gVisor</b>: <code>RuntimeClass gvisor</code> handler <code>runsc</code> + <code>nodeSelector sandbox.gke.io/runtime=gvisor</code>; NetworkPolicy <b>deny-all</b> cả in và out</td>
+</tr>
+<tr>
+<td>8</td><td><b>cowork-updates</b><br>(feed cập nhật app)</td><td>nginx</td>
+<td><code>nginxinc/nginx-unprivileged:1.29-alpine</code> (pin tag <b>+ digest</b>) · uid 101</td><td><b>8080</b> container<br>(Service 80)</td>
+<td>1</td><td>10m / 16Mi</td><td>— / 64Mi</td>
+<td>readiness <code>/healthz</code> 2s/10s · liveness 5s/20s</td>
+<td>không (<code>emptyDir</code> <code>/tmp</code>, <code>/var/cache/nginx</code>)</td>
+<td>MinIO:9000 bucket <code>cowork-releases</code> prefix <code>updates/</code></td>
+</tr>
+</tbody></table></div>
+
+<h3>5.1 Ghi chú vận hành theo thành phần</h3>
+
+<h4>agentos-api</h4>
+<ul>
+  <li><code>PodDisruptionBudget minAvailable: 1</code>; <code>strategy: RollingUpdate</code> (maxUnavailable 0 / maxSurge 1) ⇒ rollout không downtime.</li>
+  <li><code>hostNetwork: false</code> — <b>đừng bật lại</b>: pod lấy IP node làm vỡ NetworkPolicy theo label và chặn multi-replica.</li>
+  <li><code>GRANIAN_WORKERS</code> mặc định <b>1</b> — đây là <b>fail-safe, không phải số hiệu năng</b>: đường ghi/replay recording còn giữ state theo process. Nâng chỉ ở môi trường không dùng recording.</li>
+  <li><b>Migration khi deploy:</b> chart có Job hook <code>helm.sh/hook: pre-install,pre-upgrade</code> (weight −5, <code>activeDeadlineSeconds 600</code>, <code>backoffLimit 1</code>) chạy <code>python -m services.runtime.migrate</code>. Helm <b>chờ</b> job xong mới roll Deployment; job fail ⇒ <code>helm upgrade</code> fail. Pod còn có initContainer <code>migrate-db</code> + <code>seed-db</code>.</li>
+  <li><b>Lần install đầu tiên:</b> hook chạy trước khi Secret (non-hook) tồn tại ⇒ dùng <code>--no-hooks</code> cho lần đầu (bootstrap kind làm đúng vậy), hoặc chạy lại Job sau khi ESO đã tạo Secret.</li>
+</ul>
+
+<h4>agentos-worker</h4>
+<ul>
+  <li><code>terminationGracePeriodSeconds: 330</code> = graceful shutdown của worker (300s) + 30s dự phòng. <b>Hạ dưới 300s sẽ SIGKILL giữa activity.</b></li>
+  <li><code>AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES: 4</code> — một activity ghi trình duyệt khởi động Chromium (~1,3 GB).</li>
+  <li>Chart roll <b>cả</b> <code>agentos-worker</code> lẫn <code>agentos-worker-browser</code> (cùng chart, cùng image).</li>
+</ul>
+
+<h4>agentos-worker-browser</h4>
+<ul>
+  <li><code>readOnlyRootFilesystem: false</code> <b>có chủ đích</b> (Chromium cần ghi profile/cache/sandbox).</li>
+  <li><code>tcpSocket</code> chỉ chứng minh cổng mở, <b>không</b> phát hiện pool bị treo; việc đó do phía app làm.</li>
+  <li>NetworkPolicy của pool chỉ cho <code>agentos-api</code> + <code>agentos-worker</code>. Trên <b>kindnet</b> policy này chặn sai nên dev tắt — <b>giữ bật ở CI/staging/prod có CNI thật</b>.</li>
+  <li><b>Pool là opt-in, mặc định TẮT.</b> api/worker chỉ dùng pool khi đặt cả hai biến trong <code>env.ci</code> của <b>api và worker</b>: <code>AGENTOS_RECORDING_ISOLATION_ENABLED: 'true'</code> và <code>AGENTOS_BROWSER_POOL_WS_ENDPOINT: 'ws://&lt;tên Service pool&gt;:9333/'</code>. Bật cờ mà thiếu endpoint ⇒ api từ chối ghi thao tác (fail-loud, cố ý).</li>
+  <li>⚠️ <b>Tên Service pool khác nhau theo môi trường:</b> chart repo đặt <code>agentos-worker-browser</code>, CI đặt <b><code>agentos-browser-worker</code></b>. Lấy đúng tên bằng <code>kubectl -n &lt;ns&gt; get svc | grep -i browser</code>.</li>
+</ul>
+
+<h4>agentos-codegen-sandbox</h4>
+<ul>
+  <li>Node phải cài <code>runsc</code> + <code>containerd-shim-runsc-v1</code>. Nếu không: pod <b>không schedule được</b> — đó là fail-closed mong muốn, không phải lỗi.</li>
+  <li>NetworkPolicy deny-all <b>cần CNI thực thi</b>; harness còn tự kiểm mạng lúc chạy và từ chối chạy nếu mạng thông.</li>
+</ul>
+
+<h4>cowork-updates</h4>
+<ul>
+  <li>Đây là <b>manifest thuần</b> (<code>infra/k8s/local/cowork-updates.yaml</code>), <b>chưa có Helm chart</b> — muốn dùng cho staging/prod phải đóng chart hoặc đưa vào GitOps.</li>
+  <li>Hai lớp chặn ghi độc lập: <code>limit_except GET HEAD { deny all; }</code> ở nginx <b>và</b> bucket policy chỉ cấp <code>s3:GetObject</code> trên <code>updates/*</code>.</li>
+</ul>
+
+<h2 id="s6">6. App phía máy người dùng + yêu cầu build</h2>
+
+<div class="tw"><table>
+<thead><tr><th></th><th>RAI Cowork (desktop)</th><th>Extension trình duyệt</th></tr></thead>
+<tbody>
+<tr><td><b>Nguồn</b></td><td><code>apps/cowork</code> — Tauri 2, Rust edition 2024, bản <b>0.1.8</b></td><td><code>apps/cowork-extension</code></td></tr>
+<tr><td><b>Dạng</b></td><td>app macOS / Windows (bundle <code>.app</code> / installer)</td><td><b>Chrome MV3</b> (<code>manifest_version: 3</code>), <code>minimum_chrome_version: 136</code></td></tr>
+<tr><td><b>Quyền</b></td><td>keychain OS giữ refresh/offline token; đăng nhập <b>PKCE</b></td><td><code>debugger</code>, <code>downloads</code>, <code>nativeMessaging</code>; <code>optional_host_permissions: https://*/*</code></td></tr>
+<tr><td><b>Kết nối</b></td><td>WSS outbound tới <code>/edge/connect</code> + gọi <code>/api</code>, <code>/bff</code></td><td>điều khiển qua native messaging từ Cowork host</td></tr>
+<tr><td><b>Runner build</b></td><td><b>macOS runner</b> cho bản mac · <b>Windows runner</b> cho bản Windows — cross-build không làm được</td><td>Node (bundler <code>build.mjs</code>) — chạy được trên runner Linux</td></tr>
+<tr><td><b>Rust</b></td><td><code>Cargo.toml</code> khai <code>rust-version = "1.85"</code> nhưng <b>tauri 2.12.4 cần 1.90</b> và <b>keyring 4.2.0 cần 1.88</b> ⇒ dùng <b>Rust stable ≥ 1.90</b>. Nợ <b>TD-0520</b>: MSRV khai không đạt được</td><td>—</td></tr>
+<tr><td><b>Ký số</b></td><td>hiện <b>ad-hoc</b> (<code>APPLE_SIGNING_IDENTITY=-</code>) ⇒ Gatekeeper vẫn cảnh báo khi copy sang máy khác. Cần <b>Apple Developer ID + notarization</b> và <b>Windows Authenticode</b> ⇒ <span class="pill p-bad">OQ-39</span> đang <b>chặn T-21</b></td><td>kênh phân phối chưa chốt (Web Store nội bộ / enterprise policy)</td></tr>
+<tr><td><b>CI hiện có</b></td><td><b>không</b> — <code>rust-checks</code> chỉ build <code>services/edge-gateway</code>; <code>apps/cowork/src-tauri</code> không build trong CI vì cần GTK/WebKit trên Linux (nợ <b>TD-0423</b>)</td><td>không có job</td></tr>
+<tr><td><b>Phân phối bản mới</b></td><td>feed Tauri v2 static JSON: <code>latest.json</code> + <code>&lt;app&gt;.app.tar.gz</code> + <code>.sig</code>, publish bằng <code>scripts/cowork-release.sh</code> vào MinIO bucket <code>cowork-releases/updates/</code>, phục vụ qua <code>cowork-updates</code> tại <code>/cowork/updates/</code></td><td>—</td></tr>
+</tbody></table></div>
+
+<div class="note"><b>Thứ tự publish là bắt buộc:</b> upload artifact <b>trước</b>, <code>latest.json</code> <b>sau</b> — để feed không bao giờ quảng cáo một bản chưa tải được. Client polling giữa lúc release sẽ thấy bản cũ, không bao giờ thấy bản mới bị hỏng.</div>
+
+<h2 id="s7">7. Middleware</h2>
+
+<h3>7.1 Bản đang dùng và yêu cầu prod</h3>
+<p class="small">Nguồn: <code>infra/helm/bootstrap/install-all.sh</code> + <code>infra/helm/bootstrap/values/*.yaml</code>.</p>
+
+<div class="tw"><table>
+<thead><tr><th>Thành phần</th><th>Chart · bản</th><th>Image</th><th>Cấu hình local (kind)</th><th>Yêu cầu prod</th></tr></thead>
+<tbody>
+<tr>
+<td><b>PostgreSQL 16<br>+ pgvector</b></td><td><code>bitnami/postgresql</code> <b>18.6.6</b></td>
+<td><b>tự build</b> <code>agentos/postgresql-pgvector:16.4-pgvector0.8.2</code><br>base <code>bitnamilegacy/postgresql:16.4.0-debian-12-r0</code><br>pgvector <b>v0.8.2</b></td>
+<td>PVC <b>2Gi</b> · req 100m/256Mi · limit RAM 1Gi · 1 pod<br><b>3 database cùng instance</b>: <code>agentos</code>, <code>temporal</code>, <code>temporal_visibility</code><br>2 bước <b>cần superuser</b>: <code>CREATE EXTENSION vector</code> + <code>ALTER ROLE agentos CREATEROLE</code></td>
+<td><b>HA</b> (replica/pooler) + backup/PITR + pin <code>@sha256</code>; bật <code>metrics.enabled</code>.<br>Dung lượng overlay: FPT Cloud <b>50Gi</b> · AI Factory <b>100Gi</b> · base pgvector 20Gi <span class="pill p-est">ước tính, đo lại khi deploy</span><br>Keycloak có <b>database riêng</b>.<br>Thiếu 2 bước superuser ⇒ <b>vector search tắt âm thầm</b> + cô lập domain tắt âm thầm</td>
+</tr>
+<tr>
+<td><b>Keycloak</b></td><td><code>bitnami/keycloak</code> (<b>25.2.0</b>)</td>
+<td><code>bitnamilegacy/keycloak</code><br><code>bitnamilegacy/keycloak-config-cli</code><br>sub-chart PG <code>bitnamilegacy/postgresql</code></td>
+<td>realm <code>agentos</code> import từ ConfigMap <code>keycloak-realm</code> · <code>tls.enabled=false</code> (TLS ở ingress) · <code>proxyHeaders: xforwarded</code> · <code>production: false</code> · PVC PG 1Gi</td>
+<td>realm <code>agentos</code> trên <b>Keycloak công ty</b> · <code>production: true</code>.<br><b><code>proxyHeaders</code> là load-bearing</b> — thiếu thì cookie login mất <code>Secure</code>, browser âm thầm bỏ cookie, <b>login không bao giờ xong và log không báo gì</b>.<br>Realm prod <b>chưa có user</b> (danh tính đến từ ETL v2→v3) ⇒ <span class="pill p-bad">OQ-41</span></td>
+</tr>
+<tr>
+<td><b>Temporal</b></td><td><code>temporal/temporal</code> <b>1.7.0</b></td><td>ảnh của chart</td>
+<td><b>PG-only</b> (không Cassandra) · <code>numHistoryShards: 4</code> (<b>bất biến sau install đầu</b>) · role <code>temporal</code> (CREATEDB) · <code>maxConns 8</code>/datastore · retention <b>3d</b> · mỗi role 1 replica · <code>web</code> + <code>admintools</code> bật</td>
+<td>mỗi role ≥ 2 replica; retention theo chính sách thật (3d là giá trị dev).<br><b>Không</b> thêm khoá <code>cassandra:</code>/<code>postgresql:</code>/<code>prometheus:</code> vào values — chart ≥1.0.0-rc.2 fail chỉ vì khoá <i>tồn tại</i></td>
+</tr>
+<tr>
+<td><b>MinIO / S3</b></td><td><code>bitnami/minio</code> standalone</td>
+<td><code>bitnamilegacy/minio</code><br><code>bitnamilegacy/minio-client</code><br><code>bitnamilegacy/minio-object-browser</code></td>
+<td>bucket <code>agentos-artifacts</code> · console <b>tắt</b> · PVC 2Gi</td>
+<td>S3 thật (overlay FPT Cloud: <code>https://s3.fptcloud.com</code>) hoặc MinIO HA.<br><b><code>AGENTOS_S3_EXTERNAL_URL</code> phải là host mà máy ngoài cụm dial được</b> (presigned URL dùng host này).<br>Thêm bucket <code>cowork-releases</code> nếu dùng feed Cowork</td>
+</tr>
+<tr>
+<td><b>Redis</b></td><td>manifest <code>infra/k8s/local/redis.yaml</code></td><td><code>redis:7-alpine</code></td>
+<td><code>maxmemory 256mb</code> · <code>allkeys-lru</code> · <b>không persistence</b> · 1 pod</td>
+<td>cần HA. <b>Nhưng</b> client SSE pub/sub <b>chưa Sentinel-aware</b> (<b>TD-0344</b>) ⇒ cổng an toàn để nâng replica api vẫn mở (§13)</td>
+</tr>
+<tr>
+<td><b>OTel Collector</b></td><td><code>open-telemetry/opentelemetry-collector</code></td><td><code>otel/opentelemetry-collector-contrib</code></td>
+<td>mode <code>deployment</code> · receiver OTLP <b>4317/4318</b> · exporter <b><code>debug</code></b> (in ra stdout)</td>
+<td><b>phải đổi exporter</b> sang backend thật; preset hostMetrics/kubeletMetrics đang tắt</td>
+</tr>
+<tr>
+<td><b>ingress-nginx</b></td><td><code>ingress-nginx/ingress-nginx</code></td><td>ảnh của chart</td>
+<td>NodePort 30080/30443 + <code>hostPort</code> 80/443 · <code>admissionWebhooks</code> tắt · <code>allowSnippetAnnotations: false</code></td>
+<td>LoadBalancer thật. <b>Giữ <code>allowSnippetAnnotations: false</code></b> (CVE-2021-25742) — mọi luật chặn đã viết bằng annotation thường</td>
+</tr>
+<tr>
+<td><b>kube-prometheus-stack</b><br><span class="small">(tuỳ chọn)</span></td><td><code>prometheus-community/kube-prometheus-stack</code> <b>92.3.0</b></td><td>ảnh của chart</td>
+<td>ns <code>agentos-obs</code>, chạy bằng <code>infra/observability/install-kube-prometheus-stack.sh</code> (<b>không tự chạy</b>)</td>
+<td>cài trước nếu muốn bật <code>serviceMonitor</code> của vLLM; kèm PodMonitor/ServiceMonitor + SLO rules trong <code>infra/observability/</code></td>
+</tr>
+</tbody></table></div>
+
+<h3>7.2 ⚠️ Cảnh báo: image <code>bitnamilegacy/*</code> không còn được vá bảo mật</h3>
+
+<div class="alert">
+<b>Hiện trạng đã kiểm.</b> Repo đang trỏ <code>bitnamilegacy/*</code> ở <b>4 chỗ</b>:
+<div class="tw" style="margin-top:10px"><table>
+<thead><tr><th>Chỗ</th><th>File</th></tr></thead>
+<tbody>
+<tr><td>Keycloak + keycloak-config-cli + PG của Keycloak</td><td><code>infra/helm/bootstrap/values/keycloak.values.yaml</code></td></tr>
+<tr><td>MinIO + minio-client + minio-object-browser</td><td><code>infra/helm/bootstrap/values/minio.values.yaml</code></td></tr>
+<tr><td><b>Base của image pgvector tự build</b></td><td><code>infra/postgres/pgvector.Dockerfile</code> — <code>ARG BITNAMI_BASE=bitnamilegacy/postgresql:16.4.0-debian-12-r0</code></td></tr>
+<tr><td>(kéo theo) chart phải bật <code>global.security.allowInsecureImages: true</code> để chấp nhận repo non-Bitnami</td><td><code>bootstrap/values/{postgres,keycloak,minio}.values.yaml</code></td></tr>
+</tbody></table></div>
+<p style="margin-bottom:0"><b>Vấn đề:</b> Bitnami bỏ tag-có-version khỏi <code>docker.io/bitnami</code> (thay đổi catalog 8/2025) và chuyển ảnh cũ sang <code>docker.io/bitnamilegacy</code>. <b><code>bitnamilegacy</code> là kho đóng băng — không nhận bản vá CVE mới.</b> Dùng nguyên trạng cho prod nghĩa là chạy Keycloak / MinIO / PostgreSQL trên base image không còn được vá.</p>
+</div>
+
+<p><b>Đề nghị (chọn 1 — cần quyết, xem §13 mục 6):</b></p>
+<ol>
+  <li><b>Mirror + pin + quét</b> (nhanh nhất): mirror 4 ảnh vào <b><code>harbor.frt.vn</code></b>, pin <code>@sha256</code>, bật quét Trivy/Grype định kỳ, chấp nhận rủi ro có văn bản và đặt hạn thay thế. <code>allowInsecureImages</code> vẫn cần vì repo khác Bitnami.</li>
+  <li><b>Chuyển sang upstream chính chủ</b> (bền hơn, nhiều việc hơn): Keycloak → chart/image <code>keycloak/keycloak</code>; MinIO → <code>minio/minio</code> hoặc dùng thẳng S3 FPT Cloud (bỏ MinIO khỏi prod); PostgreSQL → <b>CloudNativePG</b> hoặc PG managed của FPT Cloud + <code>CREATE EXTENSION vector</code> (xem <code>infra/helm/postgres/README.md</code> "Track B").</li>
+  <li><b>Bitnami Secure Images</b> (có phí) — giữ nguyên chart/values, chỉ đổi registry.</li>
+</ol>
+<p>Trong mọi phương án: image pgvector <b>tự build</b> phải được <b>push lên registry của môi trường</b> và pin digest (<code>pgvector.base.values.yaml</code> đã ghi "prod: pin by @sha256 digest"); hiện nó chỉ <code>kind load</code> vào cụm local, <b>chưa publish</b>.</p>
+
+<h2 id="s8">8. GPU: 2 card H100 80GB độc lập trên FPT Cloud</h2>
+
+<p>Chart dùng chung <code>infra/helm/vllm</code> — <b>một chart, cài nhiều lần, mỗi vai trò một Helm release</b>. <b>Tên release = tên Service</b> mà api/worker trỏ tới. Runbook: <code>docs/runbook/vllm-selfhost.md</code>.</p>
+
+<div class="okbox"><b>Card #1 = <code>google/gemma-4-26B-A4B-it</code></b> (tier <code>light</code> · <code>standard</code> · <code>vision</code> · <code>decision</code> · <code>heavy</code>), một model, không đổi. <b>Card #2 = nhiều tiến trình vLLM:</b> guard <code>google/gemma-4-E4B-it</code> + reranker <code>BAAI/bge-reranker-v2-m3</code> (pha 1) + embedding cho bake-off (pha 2), mỗi model một Helm release, chia card bằng <code>--gpu-memory-utilization</code>.
+<br><span class="small">Quyết định B 2026-10-21 (spec <code>docs/specs/kb-v2-port.html</code> OQ-1 / R-31, ADR-0082) — <b>thay</b> luật cũ "1 model mỗi card" cho card #2. Không MIG.</span></div>
+
+<div class="alert">
+<b>Trạng thái.</b> Chart đã <b>chuẩn bị + verify bằng <code>helm lint</code> / <code>helm template</code></b>, <b>chưa từng chạy trên GPU thật trong cụm</b> (repo không có GPU). Mọi số VRAM / cold-start / concurrency dưới đây là <span class="pill p-est">ước tính, đo lại khi deploy</span>. Nợ đang mở: <b>TD-0306</b> — prod chưa có endpoint LLM self-host.
+<br><span class="small">Runbook viết theo tên <b>v2</b> (<code>ho-agentops*</code>, <code>agentops-vllm-*</code>) ⇒ với v3 đổi thành <code>agentos</code> / <code>agentos-infra</code> / <code>agentos-vllm-*</code>.</span>
+</div>
+
+<div class="note"><b>Hiện trạng CI (đã kiểm 2026-10-21).</b> CI đang dùng <b>endpoint H100 bên ngoài cụm</b> <code>http://10.206.137.95:8090/v1</code> (không cần API key). <code>/v1/models</code> trả <code>google/gemma-4-E4B-it</code>, <code>gemma-4-e4b</code>, <code>google/gemma-4-26B-A4B-it</code>, <code>gemma-4-26b</code>. api <b>và</b> worker trỏ cả 6 tier (<code>light</code> · <code>standard</code> · <code>vision</code> · <code>decision</code> · <code>heavy</code> · <code>guard</code>) vào đó, model <code>google/gemma-4-26B-A4B-it</code> (riêng <code>guard</code> = <code>google/gemma-4-E4B-it</code>), <code>LLM_EXTRA_BODY_*={"reasoning_effort":"none"}</code>. Kind local (nhánh <code>fix/v3-local-llm-h100</code>) dùng <b>cùng endpoint</b> ⇒ FPT AI Marketplace <b>không còn dùng ở đâu nữa</b>.
+<br><span class="small">Đường chart in-cluster dưới đây (<code>agentos-vllm-composer</code> / <code>agentos-vllm-guard</code> / <code>agentos-vllm-reranker</code> / <code>agentos-vllm-embedding-*</code>) <b>vẫn là cách cài các model vào cụm</b>. Endpoint H100 ngoài cụm hiện <b>chưa</b> phục vụ reranker/embedding — DevOps thêm khi làm pha 1/2; kind trỏ cùng endpoint với CI (R-31). <code>LLM_BASE_URL_*</code> phải trỏ vào <b>cái nào đang chạy thật</b> (endpoint H100 ngoài cụm <b>hoặc</b> Service in-cluster).</span></div>
+
+<h3>8.1 Phân bổ 2 card</h3>
+<div class="tw"><table>
+<thead><tr><th></th><th>Card #1 — Composer</th><th>Card #2 — Guard (+ reranker + embedding, xem 8.3)</th></tr></thead>
+<tbody>
+<tr><td>Helm release</td><td><code>agentos-vllm-composer</code></td><td><code>agentos-vllm-guard</code> + <code>agentos-vllm-reranker</code> (pha 1) + <code>agentos-vllm-embedding-*</code> (pha 2)</td></tr>
+<tr><td>Values</td><td><code>infra/helm/vllm/values-composer.yaml</code></td><td><code>values-guard.yaml</code> · <code>values-reranker.yaml</code> · <code>values-embedding-bge-m3.yaml</code> · <code>values-embedding-qwen3-0-6b.yaml</code></td></tr>
+<tr><td>Model</td><td><code>google/gemma-4-26B-A4B-it</code> (<code>--served-model-name</code> giống hệt) — <b>duy nhất</b> trên card</td><td>guard <code>google/gemma-4-E4B-it</code> (+ các model ở 8.3)</td></tr>
+<tr><td>Lượng tử hoá</td><td><code>--quantization fp8</code> (FP8 động từ checkpoint bf16)</td><td><b>không</b> (bf16, model nhỏ)</td></tr>
+<tr><td>Tier phục vụ</td><td><code>light</code> · <code>standard</code> · <code>vision</code> · <code>decision</code> · <code>heavy</code><br><span class="small"><code>values-composer.yaml</code> chỉ ghi chú 3 tier đầu; <code>decision</code> + <code>heavy</code> dùng <b>cùng model, cùng endpoint</b> — xem 8.4</span></td><td><code>guard</code> (an toàn nội dung in/out)</td></tr>
+<tr><td><code>--max-model-len</code></td><td>32768</td><td>8192</td></tr>
+<tr><td><code>--max-num-seqs</code></td><td>64 — cap của scheduler, <b>không</b> phải cap bộ nhớ</td><td>128 (prompt ngắn, <code>max_tokens=32</code>)</td></tr>
+<tr><td><code>--gpu-memory-utilization</code></td><td>0.90</td><td><b>0.45</b> (trước là 0.90 khi guard chạy một mình)</td></tr>
+<tr><td><code>--tensor-parallel-size</code></td><td>1 (1×H100 80GB đủ cho FP8)</td><td>1</td></tr>
+<tr><td><code>--enable-prefix-caching</code></td><td>bật</td><td>bật (prefix prompt guard lặp nhiều)</td></tr>
+<tr><td><code>--speculative-config</code></td><td><b>tắt</b> — chưa xác nhận Gemma 4 có MTP weights</td><td>tắt</td></tr>
+<tr><td>PVC model-cache</td><td><b>120Gi</b></td><td><b>40Gi</b> (guard) + 10Gi mỗi release reranker/embedding</td></tr>
+<tr><td>Host CPU / RAM</td><td>req 4 CPU / 32Gi · limit 8 CPU / 64Gi</td><td>guard req 2 CPU / 12Gi · limit 4 CPU / 24Gi; reranker/embedding req 1 CPU / 4Gi · limit 2 CPU / 8Gi</td></tr>
+<tr><td><code>/dev/shm</code></td><td>8Gi (memory-backed)</td><td>tắt</td></tr>
+<tr><td>GPU</td><td><code>nvidia.com/gpu: 1</code> (đặt cả ở requests <b>và</b> limits)</td><td><code>nvidia.com/gpu: 1</code> <b>mỗi pod</b> ⇒ node card #2 phải bật <b>chia sẻ GPU</b> của device plugin (8.5)</td></tr>
+<tr><td>Probe</td><td><code>/health</code> — <b>startup 120×10s = 20 phút</b>, readiness 10s/to5s/f3, liveness 15s/to5s/f6</td><td>giống</td></tr>
+<tr><td>PDB</td><td><code>minAvailable: 1</code></td><td><code>minAvailable: 1</code></td></tr>
+</tbody></table></div>
+
+<h3>8.2 Ước tính VRAM card #1 <span class="pill p-est">ước tính, đo lại khi deploy</span></h3>
+<div class="tw"><table>
+<thead><tr><th>Hạng mục</th><th>Số</th></tr></thead>
+<tbody>
+<tr><td>VRAM card</td><td>80 GB</td></tr>
+<tr><td>Usable @ <code>gpu-memory-utilization 0.90</code></td><td>~72 GB</td></tr>
+<tr><td>Trọng số composer FP8</td><td>~26 GB (bf16 sẽ ~52 GB)</td></tr>
+<tr><td>Ngân sách KV còn lại</td><td><b>~40 GB</b> (sau overhead CUDA graph + activation ~4–8 GB)</td></tr>
+<tr><td>Lượt KB ngắn (~1,6k token)</td><td><b>~130 chuỗi đồng thời</b></td></tr>
+<tr><td>Context đầy 32k</td><td>~6–7 chuỗi đồng thời</td></tr>
+</tbody></table></div>
+
+<p><b>Số thật lấy ở đâu:</b> vLLM in ra lúc boot. <b>Dùng log đó, không dùng bảng trên.</b> Rồi mới đặt <code>maxNumSeqs</code> + <code>gpuMemoryUtilization</code> theo load test.</p>
+<pre><code>kubectl -n agentos-infra logs deploy/agentos-vllm-composer \
+  | grep -iE "GPU KV cache size|Maximum concurrency|# GPU blocks|Started server"</code></pre>
+
+<h3>8.3 Card #2 — nhiều tiến trình vLLM (guard + reranker + embedding)</h3>
+<p>Mỗi model một tiến trình vLLM, một Helm release, một Service. <code>--gpu-memory-utilization</code> là <b>phần của cả card 80 GB</b> mà tiến trình được dùng; tổng các phần phải <b>≤ 0,80</b>.</p>
+<p><b>Ngân sách bộ nhớ</b> <span class="pill p-est">ước tính, đo lại khi deploy</span></p>
+<div class="tw"><table>
+<thead><tr><th>Release</th><th>Model</th><th>Trọng số (bf16)</th><th><code>--gpu-memory-utilization</code></th><th>≈ GB</th><th>Endpoint</th><th>Pha</th></tr></thead>
+<tbody>
+<tr><td><code>agentos-vllm-guard</code></td><td><code>google/gemma-4-E4B-it</code></td><td>≈ 16 GB</td><td><b>0.45</b></td><td>≈ 36</td><td><code>/v1/chat/completions</code></td><td>có sẵn</td></tr>
+<tr><td><code>agentos-vllm-reranker</code></td><td><code>BAAI/bge-reranker-v2-m3</code> (568M, rev <code>953dc6f6…</code>)</td><td>≈ 1,1–1,2 GB</td><td><b>0.08</b></td><td>≈ 6,4</td><td><code>/v1/rerank</code></td><td><span class="pill p-ok">1 — cài ngay</span></td></tr>
+<tr><td><code>agentos-vllm-embedding-bge-m3</code></td><td><code>BAAI/bge-m3</code> (rev <code>5617a9f6…</code>)</td><td>≈ 1,1–1,2 GB</td><td><b>0.08</b></td><td>≈ 6,4</td><td><code>/v1/embeddings</code></td><td><span class="pill p-new">2 — bake-off</span></td></tr>
+<tr><td><code>agentos-vllm-embedding-qwen3-0-6b</code></td><td><code>Qwen/Qwen3-Embedding-0.6B</code> (rev <code>97b0c614…</code>)</td><td>≈ 1,2 GB</td><td><b>0.08</b></td><td>≈ 6,4</td><td><code>/v1/embeddings</code></td><td><span class="pill p-new">2 — bake-off</span></td></tr>
+<tr><td><b>Tổng</b></td><td></td><td></td><td><b>0.69</b></td><td>≈ 55</td><td colspan="2">headroom ≈ 0,31 (CUDA context mỗi tiến trình + phân mảnh)</td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>Pha 1:</b> guard + reranker = <b>0.53</b>. <b>Pha 2:</b> thêm 2 ứng viên embedding cho bake-off = <b>0.69</b>; sau bake-off <b>giữ 1 hoặc 0</b> release embedding (<code>helm uninstall</code> bên thua) ⇒ 0.61 hoặc 0.53. Baseline <code>intfloat/multilingual-e5-base</code> (768 chiều) <b>vẫn chạy CPU trong image</b> api/worker, không cài lên card.</li>
+  <li>Reranker/embedding chạy <b>pooling runner</b> (<code>--runner pooling</code>, Context7 <code>/vllm-project/vllm</code> 2026-10-21) và ghim commit HF bằng <code>--revision</code>. Không gated ⇒ không cần secret <code>vllm-hf-token</code>.</li>
+  <li><b>Khởi động tuần tự, không song song.</b> vLLM đo bộ nhớ trống lúc boot để dựng KV cache; boot cùng lúc thì các tiến trình đo sai lẫn nhau. Thứ tự: guard → chờ Ready → reranker → chờ Ready → embedding; dùng <code>helm install --wait</code> từng release. Restart một release lẻ khi các release khác đang chạy là bình thường.</li>
+  <li><b>Chia compute khi tải.</b> Ba tiến trình dùng chung SM của một card; rerank/embedding chạy lô tranh với guard (đường latency-critical). Cổng nghiệm thu: <b>p95 guard khi có tải rerank + embedding đồng thời ≤ 1,1 × p95 chạy một mình</b>. Re-embed hàng loạt (<code>services/runtime/knowledge/reembed.py</code>, backfill ingest) chạy <b>ngoài giờ cao điểm</b>; <code>--max-num-seqs</code> của reranker (64) / embedding (32) là núm hạ tải. Trượt cổng ⇒ hạ batch cap trước, sau đó mới hỏi B về card #3.</li>
+  <li><b>Không có cô lập bộ nhớ bằng phần cứng</b> (không MIG): một release đặt <code>gpuMemoryUtilization</code> quá tay làm release khác <b>không boot được</b> (fail loud lúc boot). Sửa số trong values, không sửa tay trên pod.</li>
+</ul>
+
+<div class="alert"><b>Đổi model embedding là việc có dây dưa, không phải đổi biến.</b> <code>AGENTOS_EMBEDDING_MODEL</code> / <code>_REVISION</code> / <code>_DIM</code> phải khớp nhau <b>và</b> khớp chiều cột vector trong pgvector, rồi phải <b>re-embed toàn bộ KB</b> (<code>services/runtime/knowledge/reembed.py</code>). Luật chọn: giữ e5-base trừ khi ứng viên thắng strict golden <b>và</b> recall vượt nhiễu (±1 điểm) — ADR-0082 §5, spec <code>kb-v2-port</code> §Design-3. Chiều mới (1024) ⇒ migration cột mới + re-embed + swap.</div>
+
+<p class="small">Bake-off <b>composer</b> (ứng viên Qwen3.8-27B, Gemma 4 31B) vẫn <b>không</b> deploy trên 2 card này — tương lai, cần spec riêng + GPU thêm, quyết theo golden gate ADR-0057.</p>
+
+<h3>8.4 Tier <code>decision</code> và <code>heavy</code> (cùng card #1)</h3>
+<ul>
+  <li><code>decision</code> cần <b>logprobs</b> ⇒ chỉ chạy qua provider <code>openai_compat</code>. <b>Đã kiểm 2026-10-21 trên endpoint H100:</b> <code>logprobs=true</code>, <code>top_logprobs=20</code> trả token <code>C</code>, bytes <code>[67]</code>, đủ 20 ứng viên.</li>
+  <li>Mặc định <b>TẮT</b>; công tắc riêng <code>LLM_DECISION_ENABLED</code> tách khỏi cấu hình routing, để stage endpoint trước rồi bật sau trong một bước review được.</li>
+  <li><code>heavy</code> <b>đã rời Anthropic, chạy trên H100</b> (B loại nhà cung cấp ngoài, 2026-10-21). <code>env.ci</code> của CI đã đặt <code>LLM_*_HEAVY</code> trỏ H100.</li>
+  <li><span class="pill p-ok">OQ-40 đã đóng</span> (2026-10-21): tier <code>decision</code> chạy trên H100, logprobs đã verify.</li>
+</ul>
+
+<h3>8.5 Yêu cầu nền tảng (phải có trước <code>helm install vllm</code>)</h3>
+<ul class="ck">
+  <li><b>Driver NVIDIA + container toolkit</b> trên node GPU</li>
+  <li><b>NVIDIA device plugin</b> → <code>nvidia.com/gpu</code> hiện ra là extended resource schedulable</li>
+  <li><b>Node label</b> để nodeSelector bám — mẫu trong values: <code>nvidia.com/gpu.product: NVIDIA-H100-80GB-HBM3</code> + một label phân biệt <b>card #2</b> (ví dụ <code>agentos.fpt/gpu-card: "2"</code> — tên do DevOps chọn) để guard/reranker/embedding cùng rơi vào card #2. <b>Không chia MIG</b></li>
+  <li><b>Chia sẻ GPU trên node card #2</b> (NVIDIA device plugin <b>time-slicing</b> hoặc <b>MPS</b>, số bản sao ≥ số release card #2, tối đa 4): mỗi pod xin <code>nvidia.com/gpu: 1</code>, mặc định device plugin chỉ cấp card cho <b>1</b> pod. Card #1 giữ cấp nguyên card</li>
+  <li><b>Taint</b> node GPU (mẫu <code>nvidia.com/gpu=…:NoSchedule</code>) + <b>toleration</b> truyền vào chart</li>
+  <li><code>RuntimeClass nvidia</code> nếu cụm yêu cầu → <code>--set runtimeClassName=nvidia</code></li>
+  <li><b>StorageClass</b> cho PVC model-cache (<b>120Gi</b> composer + <b>40Gi</b> guard + <b>10Gi</b> mỗi release reranker/embedding), <code>accessMode: ReadWriteOnce</code> → <code>--set persistence.storageClass=&lt;sc&gt;</code></li>
+  <li><b>Secret <code>vllm-hf-token</code></b> (Gemma là model gated) — <b>chart không template Secret</b>, tạo tay một lần: <code>kubectl -n agentos-infra create secret generic vllm-hf-token --from-literal=token=&lt;HF_TOKEN&gt;</code></li>
+  <li><b>Mirror model</b> nếu cụm chặn egress: NetworkPolicy của chart chỉ quản <b>ingress</b> (egress default-allow để kéo weights). Cụm khoá chặt ⇒ mở egress tới mirror HF <b>hoặc</b> pre-seed sẵn PVC</li>
+  <li><b>Mạng từ ns app tới vLLM:</b> chart cho ingress <b>chỉ</b> từ ns <code>agentos</code>, pod <code>agentos-api</code> + <code>agentos-worker</code>. Endpoint <b>không có auth</b> khi <code>apiKey.enabled=false</code> ⇒ <b>NetworkPolicy chính là access control</b>. <b>Không</b> expose vLLM qua ingress</li>
+  <li>Phía api/worker: <code>networkPolicy.extraEgress</code> phải cho phép ns/port của vLLM (NetworkPolicy xét trên IP endpoint sau DNAT)</li>
+  <li>Bật <code>serviceMonitor.enabled=true</code> thì <b>phải bật cùng lúc</b> <code>networkPolicy.monitoring.enabled=true</code> — vLLM phục vụ <code>/metrics</code> <b>trên cùng cổng inference</b></li>
+</ul>
+
+<h3>8.6 Biến phải set trong <code>env.ci</code> (api <b>và</b> worker, cùng một lần)</h3>
+<p>Chart <b>cố tình không ship default</b> cho <code>light</code>/<code>standard</code>/<code>vision</code>/<code>decision</code>/<code>heavy</code> ⇒ unset sẽ rơi về <b>default trong code = Anthropic</b> — <b>trái quyết định B</b> (không dùng nhà cung cấp ngoài) ⇒ phải set đủ cả 6 tier. Tier <code>guard</code> <b>không có default base_url</b> ⇒ thiếu là <b>fail loud</b> — đúng ý muốn.</p>
+
+<div class="tw"><table>
+<thead><tr><th>Biến</th><th>Giá trị cần đặt (dạng)</th></tr></thead>
+<tbody>
+<tr><td><code>LLM_PROVIDER_{LIGHT,STANDARD,VISION,DECISION,HEAVY}</code></td><td><code>openai_compat</code></td></tr>
+<tr><td><code>LLM_BASE_URL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}</code></td><td>in-cluster <code>http://agentos-vllm-composer.agentos-infra.svc.cluster.local:8000/v1</code> <b>hoặc</b> (CI hiện tại) <code>http://10.206.137.95:8090/v1</code> — trỏ cái đang chạy thật</td></tr>
+<tr><td><code>LLM_MODEL_{LIGHT,STANDARD,VISION,DECISION,HEAVY}</code></td><td><code>google/gemma-4-26B-A4B-it</code> (= <code>model.servedName</code>)</td></tr>
+<tr><td><code>LLM_EXTRA_BODY_{LIGHT,STANDARD,VISION,DECISION,HEAVY}</code></td><td>JSON object tắt thinking: <code>{"reasoning_effort":"none"}</code></td></tr>
+<tr><td><code>LLM_STRUCTURED_OUTPUT_{LIGHT,STANDARD,VISION,HEAVY}</code></td><td><code>json_schema</code> (endpoint H100 vLLM ép JSON schema qua <code>response_format</code>, ADR-0092) · mặc định <code>none</code>; giá trị khác ⇒ <b>raise</b></td></tr>
+<tr><td><code>LLM_DECISION_ENABLED</code></td><td>bật khi đã stage endpoint (mặc định tắt, 8.4)</td></tr>
+<tr><td><code>LLM_IMAGE_MODE_VISION</code></td><td><code>url</code> (vLLM tự fetch được URL công khai)</td></tr>
+<tr><td><code>LLM_PROVIDER_GUARD</code> · <code>LLM_BASE_URL_GUARD</code> · <code>LLM_MODEL_GUARD</code> · <code>LLM_EXTRA_BODY_GUARD</code></td><td><code>openai_compat</code> · <code>…agentos-vllm-guard…:8000/v1</code> (hoặc CI hiện tại <code>http://10.206.137.95:8090/v1</code>) · <code>google/gemma-4-E4B-it</code> · <code>{"reasoning_effort":"none"}</code></td></tr>
+<tr><td><code>AGENTOS_RERANK_BACKEND</code> · <code>AGENTOS_RERANK_BASE_URL</code> · <code>AGENTOS_RERANK_MODEL</code></td><td><code>vllm</code> · <code>http://agentos-vllm-reranker.agentos-infra.svc.cluster.local:8000</code> (hoặc endpoint H100 ngoài cụm khi DevOps mở) · <code>BAAI/bge-reranker-v2-m3</code> — <b>pha 1</b>; khoá do T-3 của spec <code>kb-v2-port</code> khai báo, tham số không bí mật chỉnh trong admin UI (env chỉ seed)</td></tr>
+<tr><td><code>AGENTOS_EMBEDDING_BACKEND</code> · <code>AGENTOS_EMBEDDING_BASE_URL</code></td><td>giữ <code>local</code> (e5-base CPU) cho tới khi B chọn người thắng bake-off; khi đổi: <code>openai_compat</code> + <code>…agentos-vllm-embedding-&lt;ứng viên&gt;…:8000/v1</code> (tên <code>_BASE_URL</code> chờ T-3/T-8 chốt)</td></tr>
+<tr><td><code>LLM_API_KEY_&lt;TIER&gt;</code></td><td><b>chỉ khi endpoint có auth</b> (endpoint H100 hiện tại <b>không cần</b>) — đây là <b>credential</b>, đi qua Vault/ESO, <b>không bao giờ</b> vào <code>env.ci</code>/ConfigMap</td></tr>
+</tbody></table></div>
+
+<p><b>Ba luật khi flip:</b></p>
+<ol>
+  <li>Sửa <b>api và worker cùng lúc</b> — worker dùng chung code LLM (scoring, agent, guard).</li>
+  <li><code>kubectl set env</code> / <code>patch</code> một mình là <b>tạm</b>; phải commit vào <code>env.ci</code>, không thì redeploy revert.</li>
+  <li>Verify <b>3 tầng</b>: ConfigMap <code>.data</code> → <code>env:</code> literal trên Deployment → env thật trong pod.</li>
+</ol>
+<p><code>LLM_EXTRA_BODY_&lt;TIER&gt;</code> phải là <b>JSON object hợp lệ</b>; sai cú pháp ⇒ <b>raise</b> (một "tắt thinking" bị nuốt im lặng làm mỗi lượt chậm gấp nhiều lần). Khoá do gateway sở hữu (<code>model</code>, <code>messages</code>, <code>stream</code>, <code>stream_options</code>, <code>max_tokens</code>, <code>tools</code>, <code>tool_choice</code>, <code>response_format</code>) bị <b>từ chối</b>, không merge.</p>
+<p><code>LLM_STRUCTURED_OUTPUT_&lt;TIER&gt;</code> (ADR-0092) khai <b>năng lực</b> của endpoint: <code>json_schema</code> = endpoint ép schema gửi qua <code>response_format: {"type":"json_schema",…}</code> (vLLM guided decoding); <code>none</code> (mặc định, vd ollama trả 501) = gateway bỏ <code>response_format</code>, dùng forced tool + phục hồi TD-0310. Chỉ caller tự opt-in mới dùng (hiện: trích xuất Dạy việc v2); KB và tính năng khác không đổi. <code>response_format</code> vẫn là khoá gateway, không đặt qua <code>LLM_EXTRA_BODY_*</code>.</p>
+
+<h3>8.7 Cổng nghiệm thu trước khi cắt traffic sang vLLM</h3>
+<p class="small">Nguồn: runbook §6 / ADR-0057 Rollout §3.</p>
+<ul class="ck">
+  <li>Golden full chạy <b>model thật qua ingress thật</b> — không <code>uvicorn</code>/<code>pytest</code>/TestClient (bỏ qua ingress/SSE/auth ⇒ false-pass)</li>
+  <li><b>Verdict accuracy ≥ số trong ADR-0057</b> (fair-compare ≈ <b>91,4%</b>, ±1 điểm)</li>
+  <li><b>0 leak</b> · <b>100% câu trả lời có trích dẫn</b></li>
+  <li><b>Guard bake-off đạt R-7</b>: input recall ≥ 0,97 · false-block ≤ 0,02 · output recall ≥ 0,95 · false-block ≤ 0,02 (runner exit ≠ 0 nếu trượt)</li>
+  <li>Load test: p95 trong mục tiêu <b>và</b> p95 của composer giữ ổn định khi QPS guard tăng (chứng minh 2 release cô lập nhau)</li>
+  <li><b>Card #2:</b> bộ nhớ thật từng tiến trình (log boot) ghi lại; <b>p95 guard khi có tải rerank + embedding đồng thời ≤ 1,1 × p95 chạy một mình</b> (R-31); guard held-out R-7 vẫn đạt khi card #2 có tải</li>
+  <li>So với run trước bằng <code>kb_golden_report --compare</code> — không đọc 2 report cạnh nhau</li>
+  <li><b>A (Approver) ký</b> trước khi cutover</li>
+</ul>
+
+<h3>8.8 Rollback</h3>
+<ul>
+  <li><b>Nhanh (không hạ vLLM):</b> bỏ/để trống các khoá <code>LLM_*_{LIGHT,STANDARD,VISION,DECISION,HEAVY,GUARD}</code> trong <code>env.ci</code> của <b>cả</b> api và worker → quay về default code (Anthropic) → redeploy. Hoặc <code>kubectl rollout undo</code>.
+  <br><span class="small">Lưu ý: quay về Anthropic nghĩa là văn bản nhạy cảm lại ra ngoài công ty — trái quyết định B 2026-10-21; chỉ dùng khi B cho phép tường minh, không phải trạng thái bình thường.</span></li>
+  <li><b>Hạ vLLM:</b> <code>kubectl scale deploy/agentos-vllm-composer --replicas=0</code> (giải phóng GPU) → <code>helm uninstall</code>. PVC model-cache <b>được giữ lại</b>; muốn thu hồi dung lượng thì xoá tay.</li>
+</ul>
+
+<h2 id="s9">9. CI — toolchain · service · job</h2>
+
+<h3>9.1 Cổng tạo pipeline — opt-in</h3>
+<div class="alert">
+<ul style="margin:0">
+  <li><code>workflow.rules</code> chỉ tạo pipeline khi biến <b><code>RUN_CI == "true"</code></b>. <b>MR hoặc push vào nhánh default KHÔNG tự tạo pipeline.</b></li>
+  <li>GitLab công ty <b>không có shared runner</b> → pipeline chạy trên <b>runner docker đăng ký riêng cho project</b>, bật thủ công khi cần.</li>
+  <li>Merge <b>không</b> bị chặn bởi pipeline (<code>only_allow_merge_if_pipeline_succeeds</code> tắt) ⇒ <b>job không tồn tại ≠ job xanh</b>. Chỉ tính job đã thực sự chạy ở đúng commit được review.</li>
+  <li>Nhánh tích hợp của repo là <b><code>ci</code></b> (tách nhánh từ <code>ci</code>, mở MR vào <code>ci</code>).</li>
+</ul>
+</div>
+
+<h3>9.2 Toolchain cần có trên runner</h3>
+<div class="tw"><table>
+<thead><tr><th>Thành phần</th><th>Bản</th><th>Dùng cho</th></tr></thead>
+<tbody>
+<tr><td><b>Docker + BuildKit</b></td><td>—</td><td>build image (<code>DOCKER_BUILDKIT=1</code>)</td></tr>
+<tr><td><b>Python</b></td><td><b>3.12</b></td><td>mọi job backend (<code>python:3.12-slim</code> / <code>-bookworm</code> / <code>-alpine</code>)</td></tr>
+<tr><td><b>Node</b></td><td><b>20</b></td><td><code>fe-checks</code> (<code>services/ui-v2</code>), <code>bff-checks</code> (<code>services/bff</code>, <code>engines.node &gt;= 20</code>)</td></tr>
+<tr><td><b>Node</b></td><td><b>≥ 22</b></td><td>⚠️ toolchain contracts khai <code>engines.node &gt;= 22</code> (<code>scripts/contracts/package.json</code>) nhưng job <code>contracts-check</code> cài <code>nodejs</code> từ apt của image <b>không pin version</b> ⇒ <b>nên pin Node 22 cho job này</b>. <span class="pill p-est">chưa kiểm chạy thật</span></td></tr>
+<tr><td><b>Rust</b></td><td>stable; <code>services/edge-gateway</code> khai <code>rust-version 1.85</code>, <b>Cowork cần ≥ 1.90</b> (TD-0520)</td><td><code>rust-checks</code> (image <code>rust:1-alpine</code> + <code>musl-dev</code>); build Cowork (ngoài CI hiện tại)</td></tr>
+<tr><td><b>k6</b></td><td>image <code>grafana/k6:latest</code></td><td><code>perf-gate</code></td></tr>
+<tr><td><b>helm + kubectl</b></td><td>—</td><td>stage <code>deploy</code> — hiện chỉ có <code>keycloak-provision</code>; <b>chưa có job deploy app</b></td></tr>
+<tr><td><b>macOS / Windows runner</b></td><td>—</td><td>build + ký Cowork (§6) — <b>chưa có</b></td></tr>
+</tbody></table></div>
+
+<h3>9.3 Service container bắt buộc</h3>
+<ul>
+  <li><b>Postgres phải có pgvector:</b> dùng <b><code>pgvector/pgvector:pg16</code></b> (alias <code>postgres</code>), <b>không</b> dùng <code>postgres:16</code>. Lý do: conftest là <b>PG-only fail-closed</b> (raise ngay lúc import nếu thiếu DSN) và migration chạy <code>CREATE EXTENSION vector</code> + <code>pgcrypto</code>.</li>
+  <li>Biến bắt buộc: <b><code>AGENTOPS_TEST_PG_URL</code></b> (DSN <code>postgresql://</code>) — <b>giữ nguyên tiền tố cũ</b> theo ADR-0069 §6 carve-out #2: nó là biến của <b>harness test</b>, không phải cấu hình app.</li>
+  <li>Job cần Temporal thật: thêm service <b><code>temporalio/auto-setup:1.25.0</code></b> + biến <code>DB=postgres12</code>, <code>POSTGRES_SEEDS</code>, <code>AGENTOS_TEMPORAL_HOST</code>.</li>
+  <li><code>pyproject</code> có <code>addopts</code> mặc định <code>-n auto</code> (xdist) + marker <code>not real</code> ⇒ nhiều job phải <code>-o addopts=''</code> để chạy đơn tiến trình.</li>
+</ul>
+
+<h3>9.4 Danh sách job hiện có trong <code>.gitlab-ci.yml</code></h3>
+<div class="tw"><table>
+<thead><tr><th>Job</th><th>Stage</th><th>Image</th><th>Service</th><th>Cần gì / lưu ý</th></tr></thead>
+<tbody>
+<tr><td><code>assurance-bootstrap</code></td><td>assurance-bootstrap</td><td><code>python:3.12-bookworm</code></td><td>—</td><td><code>GIT_DEPTH: 0</code>; chạy ở <b>mọi</b> pipeline đã opt-in</td></tr>
+<tr><td><code>phase4-postgres-contract</code></td><td>test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td><code>AGENTOS_TEST_DB_URL</code> + <code>AGENTOPS_TEST_PG_URL</code></td></tr>
+<tr><td><code>fresh-db-migrate-pg</code></td><td>test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td>chứng minh DB trắng migrate đủ schema trong 1 lượt</td></tr>
+<tr><td><code>temporal-cancel-e2e</code></td><td>test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16 + temporalio/auto-setup 1.25.0</b></td><td>cài <code>netcat</code> chờ cổng 7233</td></tr>
+<tr><td><code>runtime-proof</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>pgvector pg16</td><td><code>AGENTOS_PROOF_REQUIRE_TEMPORAL=1</code>; <b>cần egress</b> để tải binary test-server</td></tr>
+<tr><td><code>be-checks</code></td><td>test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td><code>ruff==0.16.0</code> + <code>lint-guardrails.sh</code> + pytest subset + <code>check-be-auth.mjs</code> + <code>check-be-pagination.mjs</code> (<b>cần nodejs</b>)</td></tr>
+<tr><td><code>fe-checks</code></td><td>test</td><td><code>node:20</code></td><td>—</td><td><code>services/ui-v2</code>: <code>npm ci</code> → <code>npm run check:fe</code> (lint + tsc + tsc e2e) → <code>npm run test</code> (vitest)</td></tr>
+<tr><td><code>bff-checks</code></td><td>test</td><td><code>node:20</code></td><td>—</td><td><code>services/bff</code>: <code>npm ci</code> → <code>npm run check</code> → <code>npm run build</code> → <code>npm audit --omit=dev</code></td></tr>
+<tr><td><code>rust-checks</code></td><td>test</td><td><code>rust:1-alpine</code> + <code>musl-dev</code></td><td>—</td><td><code>services/edge-gateway</code>: <code>cargo fmt --check</code> + <code>clippy --locked -D warnings</code> + <code>cargo test --locked</code>. <b>Không</b> build <code>apps/cowork</code> (TD-0423)</td></tr>
+<tr><td><code>contracts-check</code></td><td>test</td><td><code>python:3.12-slim</code> + git, make, curl, nodejs, npm</td><td>—</td><td><code>scripts/contracts/install.sh</code> rồi <code>make contracts-check</code>; xem cảnh báo Node 22 ở §9.2</td></tr>
+<tr><td><code>error-contract-check</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>—</td><td>so với baseline <code>docs/reports/error-contract-inventory.json</code></td></tr>
+<tr><td><code>conformance-gate</code></td><td>test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td>4 test: SoT guard · config SoT · RBAC reconciliation · RBAC matrix</td></tr>
+<tr><td><code>assurance-selftest</code></td><td>test</td><td><code>python:3.12-slim</code> + git</td><td>—</td><td><code>GIT_DEPTH: 0</code>; test của chính tầng gate</td></tr>
+<tr><td><code>mcps-template-tests</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>—</td><td><code>connectors/agentos-mcps-template/run-tests.sh</code>: mỗi hệ thống một venv + pytest riêng; <b>cần egress PyPI</b> (#1600)</td></tr>
+<tr><td><code>proto-drift-check</code></td><td>test</td><td><code>node:20-alpine</code></td><td>—</td><td>baseline SHA-256 của <code>docs/prototypes/*.html</code></td></tr>
+<tr><td><code>domain-pack-check</code></td><td>test</td><td><code>node:20-alpine</code></td><td>—</td><td>—</td></tr>
+<tr><td><code>security-test</code></td><td>security-test</td><td><code>python:3.12-slim</code></td><td><b>pgvector pg16</b></td><td><code>pytest -m security</code></td></tr>
+<tr><td><code>redteam-24x7</code></td><td>security-test</td><td><code>python:3.12-slim</code></td><td>pgvector pg16</td><td><b>chỉ pipeline scheduled</b></td></tr>
+<tr><td><code>chaos-weekly</code></td><td>test</td><td><code>python:3.12-slim</code></td><td>—</td><td><b>chỉ scheduled</b></td></tr>
+<tr><td><code>perf-gate</code></td><td>e2e</td><td><code>grafana/k6:latest</code></td><td>—</td><td><b>chỉ tag release/RC hoặc scheduled</b>; ngưỡng <code>http_req_duration p95 &lt; 500ms</code>, <code>http_req_failed &lt; 1%</code></td></tr>
+<tr><td><code>pages</code></td><td>deploy</td><td><code>python:3.12-alpine</code></td><td>—</td><td>nhánh default hoặc pipeline <code>web</code></td></tr>
+<tr><td><code>keycloak-provision</code></td><td>deploy</td><td><code>alpine:3.20</code></td><td>—</td><td><b>manual</b>, chỉ nhánh default; cần biến CI/CD (§10.4)</td></tr>
+<tr><td><code>close-merged-issues</code></td><td>deploy</td><td><code>python:3.12-alpine</code></td><td>—</td><td><b>mỗi push vào <code>ci</code></b> (không cần <code>RUN_CI</code>); runner tag <code>agentos</code>; đóng issue <code>Closes #n</code> của mọi MR merge từ lần chạy thành công trước; biến <code>GITLAB_ISSUE_TOKEN</code> (#1572, #1591)</td></tr>
+<tr><td><code>deploy-eks</code></td><td>deploy</td><td><code>python:3.12-bookworm</code> (shell executor bỏ qua)</td><td>—</td><td><b>mỗi push vào <code>ci</code></b>; runner tag <code>agentos</code>; build trong EKS → ECR → rollout ns <code>agentos</code>; biến <code>EKS_API_SERVER</code>/<code>EKS_CA_B64</code>/<code>EKS_DEPLOY_TOKEN</code>; <code>resource_group: eks-dev</code> (spec <code>ci-deploy-eks</code>, #1570, #1593)</td></tr>
+</tbody></table></div>
+
+<div class="alert"><b>Khoảng trống phải biết:</b> <b>không có job Playwright E2E</b> cho <code>services/ui-v2</code> — lane <code>npm run e2e:kb</code> tồn tại nhưng chưa có job (nợ <b>TD-0411</b>). Các job Playwright cũ đã bị xoá cùng cây FE legacy. <b>Đừng coi việc thiếu job này là gate E2E đã xanh.</b></div>
+
+<h3>9.5 Môi trường E2E</h3>
+<p>Hai lựa chọn, <b>không</b> dùng dev server:</p>
+<ol>
+  <li><b>kind</b> (giống local dev): <code>bash infra/helm/bootstrap/install-all.sh</code> → cụm <code>agentos</code>, cổng host 8080/8443, 19 pod. Phù hợp runner có Docker và ≥ ~16 GB RAM <span class="pill p-est">ước tính, đo lại khi deploy</span>.</li>
+  <li><b>namespace staging đủ middleware</b> — PG+pgvector, Keycloak, Temporal, MinIO, Redis, OTel, ingress. Gọi <b>qua ingress</b>, không <code>kubectl port-forward</code>.</li>
+</ol>
+
+<p>Lệnh test chuẩn (theo <code>README.md</code>):</p>
+<pre><code># Backend — PG-only (user/pass trong DSN lấy từ secret, không ghi vào tài liệu)
+kubectl --context kind-agentos port-forward -n agentos-infra pod/postgres-postgresql-0 5433:5432 &amp;
+AGENTOPS_TEST_PG_URL=postgresql://127.0.0.1:5433/agentos \
+  .venv/bin/python -m pytest services -x -ra
+
+cd services/ui-v2        &amp;&amp; npm run check:fe &amp;&amp; npm run test
+cd services/bff          &amp;&amp; npm run check
+cd services/edge-gateway &amp;&amp; cargo fmt --check &amp;&amp; cargo clippy --all-targets -- -D warnings &amp;&amp; cargo test
+cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwright)</code></pre>
+
+<h2 id="s10">10. Cấu hình &amp; secret theo service</h2>
+
+<div class="note"><b>Chỉ tên biến. Không có giá trị nào trong tài liệu này.</b> Ma trận đầy đủ của v2 (tên biến tiền tố cũ): <code>docs/devops-deployment/env-and-secrets-matrix.md</code>; cơ chế Vault→ESO: <code>secrets-architecture.md</code>.</div>
+
+<h3>10.1 Luật cấu hình</h3>
+<ol>
+  <li><b><code>env.ci</code> là SoT</b> — một repo DevOps GitOps cho mỗi service. Mọi <code>kubectl patch</code>/<code>set env</code> phải có commit tương ứng, nếu không bị revert.</li>
+  <li><b>Direct-env thắng ConfigMap</b> — pipeline render <code>env.ci</code> ra <b>cả</b> ConfigMap <b>lẫn</b> một số <code>env:</code> literal trên Deployment; literal thắng <code>envFrom</code>.</li>
+  <li><b>Credential không bao giờ nằm trong ConfigMap / <code>env.ci</code> / chart values.</b> Chart ship <b>toàn placeholder</b>; render <b>fail</b> nếu <code>AGENTOS_DB_URL</code> còn <code>REPLACE-ME…</code> — vì Secret đứng sau ConfigMap trong <code>envFrom</code>, placeholder sẽ thắng và pod báo Ready trong khi mọi request DB trả 500.</li>
+  <li><b>Prod:</b> <code>--set externalSecrets.useExternalSecrets=true</code> ⇒ chart <b>không</b> render Secret từ values; ESO sync Vault → Secret <code>{release}-secret</code> (đúng tên pod <code>envFrom</code>). Path Vault cần tạo trước: <code>kv/agentos/{db,vault,keycloak,browser-worker,s3,fptchat,llm}</code>.</li>
+  <li><b>Local:</b> <code>cp infra/helm/&lt;chart&gt;/secret.yaml.example secret.yaml</code> (gitignored); <code>scripts/deploy-fast.sh --helm</code> tự nạp <code>-f secret.yaml</code>.</li>
+</ol>
+
+<h3>10.2 Secret theo service (chỉ tên biến)</h3>
+<div class="tw"><table>
+<thead><tr><th>Biến</th><th>api</th><th>worker</th><th>bff</th><th>edge</th><th>Nguồn prod</th><th>Ghi chú</th></tr></thead>
+<tbody>
+<tr><td><code>AGENTOS_DB_URL</code></td><td>✔</td><td>✔</td><td></td><td></td><td>ESO ← <code>kv/agentos/db</code></td><td>DSN; chart fail nếu còn placeholder</td></tr>
+<tr><td><code>AGENTOPS_VAULT_KEY</code></td><td>✔</td><td>✔</td><td></td><td></td><td>ESO ← <code>kv/agentos/vault</code></td><td>Fernet; <b>mọi pod phải cùng một giá trị</b>. Tên giữ tiền tố cũ — carve-out ADR-0069 §6</td></tr>
+<tr><td><code>BROWSER_WORKER_INTERNAL_TOKEN</code></td><td>✔</td><td>✔</td><td></td><td></td><td>ESO ← <code>kv/agentos/browser-worker</code></td><td><b>api và worker phải giống nhau</b>; lệch ⇒ mọi callback 401</td></tr>
+<tr><td><code>AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET</code></td><td>✔</td><td></td><td></td><td></td><td>ESO ← <code>kv/agentos/keycloak</code></td><td>phải <b>khớp</b> secret của client <code>agentos-admin</code> trong Keycloak; sai ⇒ <code>/admin/users</code> <b>503</b></td></tr>
+<tr><td><code>AGENTOS_KEYCLOAK_CLIENT_SECRET</code> (+ <code>_FPTSHOP</code>, <code>_LONG_CHAU</code>)</td><td></td><td>✔</td><td></td><td></td><td>ESO ← <code>kv/agentos/keycloak</code></td><td>client runtime theo chain</td></tr>
+<tr><td><code>AGENTOS_S3_ACCESS_KEY</code> / <code>AGENTOS_S3_SECRET_KEY</code></td><td>(ExternalSecret riêng <code>agentos-api-minio</code>)</td><td>✔</td><td></td><td></td><td>ESO ← <code>kv/agentos/s3</code></td><td>api dùng CRD MinIO riêng, bind qua <code>secretKeyRef</code></td></tr>
+<tr><td><code>AGENTOS_FPTCHAT_BOT_TOKEN</code></td><td>✔</td><td></td><td></td><td></td><td>ESO ← <code>kv/agentos/fptchat</code></td><td><b>là bot ID trong path URL</b>, không phải bearer; sai ⇒ notify fail âm thầm</td></tr>
+<tr><td><code>ANTHROPIC_API_KEY</code></td><td>(qua Settings)</td><td>✔</td><td></td><td></td><td>ESO ← <code>kv/agentos/llm</code></td><td>default <b>rỗng</b> (fail-closed "LLM not configured"); tier <code>heavy</code> <b>không còn</b> cần khoá này (đã lên H100, 2026-10-21); chỉ đặt khi B cho phép tường minh một tier dùng Anthropic</td></tr>
+<tr><td><code>LLM_API_KEY_&lt;TIER&gt;</code></td><td>✔</td><td>✔</td><td></td><td></td><td>ESO ← <code>kv/agentos/llm</code> (<code>api_key_&lt;tier&gt;</code>)</td><td><b>một khoá cho mỗi tier</b>, không fallback chéo tier</td></tr>
+<tr><td><code>AGENTOS_BFF_COOKIE_SECRET</code></td><td></td><td></td><td>✔</td><td></td><td>Secret / ESO</td><td>ký cookie phiên; <b>phải ổn định</b> giữa pod và lần deploy. Bỏ trống ⇒ template giữ giá trị đang có trên cụm, hoặc sinh ở lần install đầu</td></tr>
+<tr><td><code>AGENTOS_BFF_OIDC_CLIENT_SECRET</code></td><td></td><td></td><td>✔</td><td></td><td>Secret / ESO</td><td>chỉ khi client Keycloak là confidential</td></tr>
+<tr><td><code>AGENTOS_EDGE_INTERNAL_TOKEN</code></td><td></td><td></td><td></td><td>✔</td><td>Secret / ESO</td><td>= <code>BROWSER_WORKER_INTERNAL_TOKEN</code> của api/worker (gateway → core)</td></tr>
+<tr><td><code>AGENTOS_EDGE_SIGNING_PUBKEY</code></td><td></td><td></td><td></td><td>✔</td><td>Secret / ESO</td><td><b>chỉ nửa công khai</b></td></tr>
+<tr><td><b><code>AGENTOS_EDGE_SIGNING_KEY</code></b></td><td>✔</td><td>✔</td><td></td><td><b>không bao giờ</b></td><td>Secret / ESO <b>riêng</b></td><td>Ed25519 <b>private seed</b> ký device credential. <b>Không có default ⇒ thiếu là fail loud</b> (API trả 503 khi enroll). <b>Cố tình không khai trong chart nào</b> — có test chốt điều đó: bên verify không được phép tự mint</td></tr>
+<tr><td><code>AGENTOS_ETL_SOURCE_DB_URL</code> · <code>AGENTOS_ETL_SOURCE_S3_ACCESS_KEY</code> · <code>AGENTOS_ETL_SOURCE_S3_SECRET_KEY</code></td><td>✔ (chỉ khi cutover)</td><td></td><td></td><td></td><td>Secret / ESO</td><td>credential của <b>hệ v2</b>; để <b>comment</b> ngoài cửa sổ di trú, xong thì bỏ ra</td></tr>
+<tr><td><code>vllm-hf-token</code> (Secret, key <code>token</code>)</td><td></td><td></td><td></td><td></td><td>tạo tay / ESO</td><td>HF token cho model gated; chart vLLM <b>không</b> template Secret</td></tr>
+<tr><td><code>VLLM_API_KEY</code></td><td></td><td></td><td></td><td></td><td>Secret</td><td>bearer của endpoint vLLM nếu bật <code>apiKey.enabled</code></td></tr>
+</tbody></table></div>
+
+<h3>10.3 Cấu hình không phải secret (ConfigMap / <code>env.ci</code>)</h3>
+<div class="tw"><table>
+<thead><tr><th>Nhóm</th><th>Biến</th></tr></thead>
+<tbody>
+<tr><td>Hạ tầng dữ liệu</td><td><code>AGENTOS_TEMPORAL_HOST</code> · <code>AGENTOS_REQUIRE_TEMPORAL</code> (<b>prod = true</b>) · <code>REDIS_URL</code> · <code>AGENTOS_REDIS_PUBSUB_URL</code> · <code>AGENTOS_SSE_BUS_MODE</code> (<code>auto</code>/<code>redis</code>/<code>memory</code>) · <code>AGENTOS_DB_POOL_ENABLED</code> · <code>AGENTOS_DB_POOL_MAX_SIZE</code> · <code>AGENTOS_DB_POOL_TIMEOUT_S</code></td></tr>
+<tr><td>Danh tính</td><td><code>AGENTOS_KEYCLOAK_ISSUER</code> · <code>_JWKS_URL</code> · <code>_INTERNAL_URL</code> · <code>_AUDIENCE</code> · <code>AGENTOS_DEV_AUTH</code> (<b>phải 0</b>)</td></tr>
+<tr><td>Object store</td><td><code>AGENTOS_S3_ENDPOINT</code> · <code>AGENTOS_S3_EXTERNAL_URL</code> · <code>AGENTOS_S3_BUCKET</code></td></tr>
+<tr><td>Web / CORS</td><td><code>AGENTOS_CORS_ALLOWED_ORIGINS</code> (tường minh, <b>không</b> <code>*</code>) · <code>AGENTOS_DATA_DIR</code></td></tr>
+<tr><td>LLM</td><td><code>LLM_PROVIDER_&lt;TIER&gt;</code> · <code>LLM_BASE_URL_&lt;TIER&gt;</code> · <code>LLM_MODEL_&lt;TIER&gt;</code> · <code>LLM_EXTRA_BODY_&lt;TIER&gt;</code> · <code>LLM_STRUCTURED_OUTPUT_&lt;TIER&gt;</code> · <code>LLM_IMAGE_MODE_&lt;TIER&gt;</code> · <code>LLM_DECISION_ENABLED</code> · <code>LLM_DECISION_TOP_LOGPROBS</code> · <code>LLM_MOCK</code></td></tr>
+<tr><td>Embedding / retrieval</td><td><code>AGENTOS_EMBEDDING_BACKEND</code> · <code>AGENTOS_EMBEDDING_MODEL</code> · <code>AGENTOS_EMBEDDING_MODEL_REVISION</code> · <code>AGENTOS_EMBEDDING_DIM</code> · <code>AGENTOS_RETRIEVAL_MIN_RECALL</code> · <code>AGENTOS_RETRIEVAL_EVAL_K</code></td></tr>
+<tr><td>Hiệu năng</td><td><code>GRANIAN_WORKERS</code> · <code>OMP_NUM_THREADS</code> · <code>MKL_NUM_THREADS</code> · <code>AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES</code> · <code>AGENTOS_WORKER_METRICS_PORT</code></td></tr>
+<tr><td>Trích xuất</td><td><code>AGENTOS_EXTRACT_MAX_INPUT_TOKENS</code> · <code>_MAX_OUTPUT_TOKENS</code> · <code>_MAX_FIELDS</code> · <code>_MAX_FIELD_NAME_CHARS</code> · <code>_MAX_INSTRUCTION_CHARS</code></td></tr>
+<tr><td>Thiết bị / Edge</td><td><code>AGENTOS_EDGE_GATEWAY_URL</code> · <code>AGENTOS_EDGE_SIGNING_KID</code> · <code>AGENTOS_EDGE_BIND_ADDR</code> · <code>_LOG_LEVEL</code> · <code>_SHUTDOWN_GRACE_SECS</code> · <code>_CORE_API_URL</code> · <code>_CREDENTIAL_ISSUER</code> · <code>_CREDENTIAL_AUDIENCE</code> · <code>_OUTBOX_POLL_MS</code> · <code>_PRESENCE_INTERVAL_SECS</code></td></tr>
+<tr><td>BFF</td><td><code>AGENTOS_BFF_ENV</code> (<b>production</b> ⇒ fail-loud khi thiếu core URL) · <code>_HOST</code> · <code>_PORT</code> · <code>_LOG_LEVEL</code> · <code>_CORE_BASE_URL</code> · <code>_SESSION_STORE</code> (<b>redis</b> bắt buộc ở production) · <code>_REDIS_URL</code> · <code>_SESSION_TTL_SECONDS</code> · <code>_SESSION_IDLE_TTL_SECONDS</code> · <code>_COOKIE_HOST_PREFIX</code> · <code>_COOKIE_SECURE</code> · <code>_TRUST_PROXY</code> (<b>true</b> sau ingress) · <code>_ALLOWED_ORIGINS</code> · <code>_PUBLIC_BASE_PATH</code> · <code>_OIDC_ISSUER</code> · <code>_OIDC_CLIENT_ID</code> · <code>_OIDC_REDIRECT_URI</code> · <code>_OIDC_POST_LOGOUT_URI</code></td></tr>
+<tr><td>Portal</td><td><code>AGENTOS_API_BASE</code> · <code>AGENTOS_WS_BASE</code> · <code>AGENTOS_API_UPSTREAM</code></td></tr>
+<tr><td>Nội bộ</td><td><code>AGENTOS_API_INTERNAL_URL</code> · <code>AGENTOS_BROWSER_WORKER_URL</code></td></tr>
+<tr><td>Browser pool (opt-in)</td><td><code>AGENTOS_RECORDING_ISOLATION_ENABLED</code> (mặc định <code>false</code>) · <code>AGENTOS_BROWSER_POOL_WS_ENDPOINT</code> (khớp tên Service pool của môi trường)</td></tr>
+<tr><td>MCP</td><td><code>AGENTOS_MCP_GATEWAY_URL</code> · <code>AGENTOS_MCP_TRANSPORT</code> (<code>legacy_http</code> | <code>gateway</code>)</td></tr>
+<tr><td>Rerank KB</td><td><code>AGENTOS_RERANK_BACKEND</code> · <code>_BASE_URL</code> · <code>_MODEL</code> · <code>_TIMEOUT_S</code> (key <code>AGENTOS_RERANK_API_KEY</code> là secret)</td></tr>
+<tr><td>FPTChat</td><td><code>AGENTOS_FPTCHAT_ENABLED</code> · <code>_BASE_URL</code> · <code>_ESCALATION_GROUP</code> · <code>_ESCALATION_EMAIL</code> · <code>_RATE_LIMIT_RPM</code> · <code>_TIMEOUT_S</code> · <code>_MAX_RETRIES</code></td></tr>
+<tr><td>Môi trường</td><td><code>AGENTOS_ENVIRONMENT</code> · <code>AGENTOS_DATA_RESIDENCY</code> · <code>AGENTOS_LINEAGE_ENABLED</code> · <code>AGENTOS_KMS_PROVIDER</code> · <code>AGENTOS_KMS_HSM_SLOT</code> (overlay AI Factory)</td></tr>
+<tr><td>ETL (nửa không secret)</td><td><code>AGENTOS_ETL_SOURCE_S3_ENDPOINT</code> · <code>_S3_BUCKET</code> · <code>_S3_REGION</code> · <code>AGENTOS_ETL_RUN_WINDOW_DAYS</code> · <code>AGENTOS_ETL_REPORT_DIR</code> (<b>phải ghi được</b> — rootfs read-only)</td></tr>
+</tbody></table></div>
+
+<h3>10.4 Biến CI/CD của GitLab (job <code>keycloak-provision</code>)</h3>
+<p>Đặt ở Settings → CI/CD → Variables, <b>masked + protected</b>. Chỉ tên: <code>KC_URL</code>, <code>KC_ADMIN_USER</code>, <code>KC_ADMIN_PASSWORD</code>, <code>KC_REALM</code>, <code>WEB_ORIGIN</code>, <code>KC_FRONTEND_URL</code>, <code>RUNTIME_SECRET</code>, <code>RUNTIME_FPTSHOP_SECRET</code>, <code>RUNTIME_LONGCHAU_SECRET</code>.</p>
+<p>Khi provision client <code>agentos-admin</code>, giá trị truyền qua env <code>KC_AGENTOS_ADMIN_SECRET</code> <b>phải bằng</b> <code>AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET</code> của chart api.</p>
+
+<h2 id="s11">11. Ingress · mạng · bảo mật</h2>
+
+<h3>11.1 Bảng đường dẫn (một host, nhiều prefix)</h3>
+<div class="tw"><table>
+<thead><tr><th>Path</th><th>Backend</th><th>Rewrite</th><th>Annotation đáng chú ý</th></tr></thead>
+<tbody>
+<tr><td><code>/</code></td><td><code>agentos-ui-v2:80</code></td><td>không</td><td><code>proxy-read/send-timeout: 600</code> · <code>proxy-body-size: 80m</code>. nginx trong pod proxy tiếp <code>/api</code> sang <code>agentos-api</code></td></tr>
+<tr><td><code>/api(/|$)(.*)</code></td><td><code>agentos-api:8000</code></td><td><b>strip</b> <code>rewrite-target: /$2</code></td><td><code>proxy-read/send-timeout: 600</code> (WS ghi/replay có thể idle lâu) · <code>proxy-body-size: 80m</code></td></tr>
+<tr><td><code>/healthz</code></td><td><code>agentos-api:8000</code></td><td><b>không</b> strip (pathType Prefix)</td><td>—</td></tr>
+<tr><td><code>/bff(/|$)(.*)</code></td><td><code>agentos-bff:8081</code></td><td><b>strip</b> <code>/$2</code></td><td><code>proxy-read/send-timeout: 600</code> · <b><code>proxy-buffering: off</code></b> (SSE)</td></tr>
+<tr><td><code>/edge</code></td><td><code>agentos-edge-gateway:8080</code></td><td><b>KHÔNG rewrite</b> (cố ý)</td><td><code>proxy-read/send-timeout: 3600</code> (WSS dài) · <code>proxy-buffering: off</code></td></tr>
+<tr><td><code>/cowork/updates</code></td><td><code>cowork-updates:80</code></td><td>không</td><td><code>proxy-body-size: "0"</code> · <code>proxy-read-timeout: 300</code> (bundle hàng chục MB)</td></tr>
+<tr><td><code>/auth</code> (local)</td><td>Keycloak</td><td>strip (ingress riêng <code>infra/k8s/local/keycloak-ingress.yaml</code>)</td><td><b>allowlist</b> đúng 3 nhóm path của luồng login; admin console + admin REST <b>không</b> lộ</td></tr>
+<tr><td><code>/api/metrics</code> · <code>/bff/metrics</code></td><td>—</td><td>—</td><td><b>403 tại edge</b></td></tr>
+</tbody></table></div>
+
+<div class="note">
+<b>Hệ quả bắt buộc nhớ.</b>
+<ul style="margin-bottom:0">
+  <li>Vì <code>/api</code> bị <b>strip</b>, route trong code <b>không</b> mang prefix <code>/api</code>. Khi test: <code>404</code> = sai route · <code>401/403</code> = route đúng + RBAC · <code>5xx</code> = lỗi backend.</li>
+  <li>Vì <code>/edge</code> <b>không</b> rewrite, <code>/healthz</code> và <code>/metrics</code> của edge-gateway <b>không reachable từ ngoài</b> — đó là thiết kế (an toàn hơn là mở rồi chặn). Health chứng minh bằng probe của kubelet; metrics bằng scraper trong cụm.</li>
+</ul>
+</div>
+
+<h3>11.2 Chặn <code>/metrics</code> ở edge</h3>
+<p>Mỗi chart api/bff render <b>một Ingress phụ</b> <code>{release}-metrics-deny</code>:</p>
+<ul>
+  <li>annotation <code>denylist-source-range: 0.0.0.0/0</code> — per-ingress, chỉ áp cho location của chính Ingress đó — + <code>use-regex: "true"</code>;</li>
+  <li><code>pathType: Exact</code> cho <code>/api/metrics</code> (nginx: <code>location = …</code> thắng mọi regex, không phụ thuộc thứ tự);</li>
+  <li>thêm regex <code>/api/metrics(/|$)(.*)</code> để bắt cả dạng có <code>/</code> ở cuối — nếu không, FastAPI 307-redirect và rò qua redirect.</li>
+</ul>
+<p><b>Không</b> mở lại bằng <code>server-snippet</code>: snippet annotation <b>tắt cluster-wide</b> (CVE-2021-25742). Scraper trong cụm vẫn đọc <code>http://{release}:{port}/metrics</code> bình thường — <code>PodMonitor</code> của api scrape theo <code>portNumber: 8000</code> (Service không có label để ServiceMonitor bám, Pod thì có <code>app: agentos-api</code>).</p>
+<pre><code>curl -sk -o /dev/null -w '%{http_code}\n' https://&lt;host&gt;/api/metrics          # → 403
+kubectl -n agentos exec deploy/agentos-api -- curl -sf localhost:8000/metrics | head -1   # → vẫn chạy</code></pre>
+
+<h3>11.3 NetworkPolicy (mặc định deny + allowlist)</h3>
+<div class="tw"><table>
+<thead><tr><th>Workload</th><th>Ingress được phép</th><th>Egress được phép</th></tr></thead>
+<tbody>
+<tr><td><code>agentos-api</code></td><td>pod cùng ns · ns <code>agentos-infra</code> · ns ingress controller</td><td>ns <code>agentos-infra</code> · pool <code>agentos-worker-browser:9333</code> · DNS 53 · <b><code>extraEgress</code></b> (đặt endpoint LLM theo môi trường)</td></tr>
+<tr><td><code>agentos-bff</code></td><td>ns ingress controller</td><td>DNS · api · Redis · Keycloak (default-deny + allowlist tường minh)</td></tr>
+<tr><td><code>agentos-edge-gateway</code></td><td><b>chỉ</b> ns ingress controller, <b>chỉ</b> cổng 8080</td><td>DNS (kube-system) · <code>agentos-api:8000</code>. T-7 sẽ thêm Redis</td></tr>
+<tr><td><code>agentos-worker-browser</code></td><td><b>chỉ</b> <code>agentos-api</code> + <code>agentos-worker</code> trong ns <code>agentos</code></td><td>theo chart worker</td></tr>
+<tr><td><code>agentos-codegen-sandbox</code> (Job)</td><td><b>deny all</b></td><td><b>deny all</b> — không DNS, không DB, không internet</td></tr>
+<tr><td><code>cowork-updates</code></td><td>ns ingress controller → 8080</td><td>DNS · <b>chỉ</b> MinIO:9000</td></tr>
+<tr><td>vLLM (composer/guard)</td><td><b>chỉ</b> pod <code>agentos-api</code> + <code>agentos-worker</code> của ns <code>agentos</code></td><td>default-allow (để kéo weights từ HF)</td></tr>
+</tbody></table></div>
+<div class="alert"><b>CNI phải thực thi NetworkPolicy</b> (Calico/Cilium). <code>kindnet</code> của kind <b>không</b> thực thi đúng — đó là lý do một vài policy bị tắt ở overlay local. <b>Ở CI/staging/prod phải bật lại hết.</b></div>
+
+<h3>11.4 TLS · Keycloak · CORS · auth</h3>
+<div class="tw"><table>
+<thead><tr><th>Hạng mục</th><th>Yêu cầu</th></tr></thead>
+<tbody>
+<tr><td>TLS</td><td>ingress-nginx terminate TLS. Local: self-signed (<code>agentos.test:8443</code>). Prod: cert thật + <code>ingress.tls.secretName</code> (overlay FPT Cloud: <code>agentos-tls</code>, host <code>agentos.customer.fptcloud.com</code> — <b>host thật do DevOps cấp</b>)</td></tr>
+<tr><td>Keycloak sau ingress</td><td><code>tls.enabled=false</code> <b>và</b> <code>proxyHeaders: xforwarded</code>. Thiếu <code>proxyHeaders</code> ⇒ Keycloak tưởng request là http ⇒ cookie login không có <code>Secure</code> ⇒ <b>browser âm thầm bỏ cookie, login không bao giờ xong, log không báo gì</b></td></tr>
+<tr><td>Issuer</td><td><code>AGENTOS_KEYCLOAK_ISSUER</code> phải <b>bằng đúng</b> chuỗi <code>iss</code> mà realm phát ra. Lệch ⇒ <b>mọi endpoint có auth trả 401 "Invalid issuer"</b> trong khi <code>/healthz</code> và <code>/</code> vẫn 200 — lỗi này từng sống tới lần login thật đầu tiên (TD-0426)</td></tr>
+<tr><td>Realm</td><td><code>agentos</code>. Clients: <code>agentos-{web,api,runtime,runtime-fptshop,runtime-long_chau,admin}</code> + <code>rai-cowork</code> (public, PKCE S256, redirect <code>http://127.0.0.1</code>, device grant). Realm prod <b>chưa có user</b> ⇒ <span class="pill p-bad">OQ-41</span></td></tr>
+<tr><td>CORS</td><td><code>AGENTOS_CORS_ALLOWED_ORIGINS</code> liệt kê origin tường minh. <b>Cấm</b> <code>allow_methods=["*"]</code> / <code>allow_headers=["*"]</code></td></tr>
+<tr><td>Token trong trình duyệt</td><td><b>không có.</b> Phiên web = cookie opaque <code>__Host-</code> do BFF phát (HttpOnly, Secure, SameSite, signed) + CSRF double-submit; access/refresh token nằm <b>server-side</b> trong Redis session (ADR-0068)</td></tr>
+<tr><td><code>AGENTOS_DEV_AUTH</code></td><td><b>phải <code>0</code></b> ở mọi cụm chia sẻ. Để <code>1</code> lọt qua merge = finding <b>P0</b></td></tr>
+<tr><td>Security context</td><td>api/worker/bff/edge: <code>runAsNonRoot</code>, uid 1000, drop ALL caps, <code>seccompProfile: RuntimeDefault</code>. <code>readOnlyRootFilesystem: true</code> cho bff/edge; <b>false</b> cho browser pool (Chromium cần ghi)</td></tr>
+<tr><td>vLLM</td><td>endpoint <b>không auth</b> khi <code>apiKey.enabled=false</code> ⇒ <b>không expose qua ingress</b>; NetworkPolicy là access control</td></tr>
+</tbody></table></div>
+
+<h2 id="s12">12. Checklist DevOps theo thứ tự</h2>
+
+<h3>A · Chuẩn bị (trước khi chạm cụm)</h3>
+<ul class="ck">
+  <li>Quyền: <code>kubectl</code> vào cụm đích · Vault (hoặc secret manager) · push được vào registry (<code>harbor.frt.vn</code> và/hoặc <code>registry.fptcloud.com</code>) · Keycloak admin công ty · client S3/MinIO</li>
+  <li>Chốt <b>host + DNS + cert</b> cho staging và prod (§13)</li>
+  <li>Chốt <b>registry</b> + quy ước tag/digest cho 6 image: <code>agentos-{api,worker,ui-v2,bff,edge-gateway}</code> + <code>agentos-postgresql-pgvector</code> (+ <code>agentos-codegen-runner</code> nếu dùng sandbox)</li>
+  <li>Quyết phương án thay <code>bitnamilegacy</code> (§7.2)</li>
+  <li>Tạo trước path Vault: <code>kv/agentos/{db,vault,keycloak,browser-worker,s3,fptchat,llm}</code></li>
+</ul>
+
+<h3>B · Cụm + nền tảng</h3>
+<ul class="ck">
+  <li>Cụm k8s với <b>CNI thực thi NetworkPolicy</b> (Calico/Cilium)</li>
+  <li>Namespace: <code>agentos</code>, <code>agentos-infra</code>, <code>ingress-nginx</code>, (tuỳ chọn) <code>agentos-obs</code>. Gắn label <code>kubernetes.io/metadata.name</code> đúng tên — <b>NetworkPolicy bám vào label này</b></li>
+  <li><code>ingress-nginx</code> (giữ <code>allowSnippetAnnotations: false</code>), LoadBalancer + DNS</li>
+  <li>StorageClass cho PVC: PostgreSQL · MinIO · Keycloak-PG · <b>model-cache GPU</b> (120Gi + 40Gi)</li>
+  <li>External Secrets Operator + SecretStore trỏ Vault</li>
+</ul>
+
+<h3>C · Node pool GPU (2×H100)</h3>
+<ul class="ck">
+  <li>Driver NVIDIA + container toolkit · <b>NVIDIA device plugin</b> (<code>nvidia.com/gpu</code> schedulable)</li>
+  <li>Label node (<code>nvidia.com/gpu.product</code>) + <b>taint</b> + chuẩn bị toleration cho chart</li>
+  <li><code>RuntimeClass nvidia</code> nếu cụm yêu cầu</li>
+  <li>Card #1 một model <code>gemma-4-26B-A4B-it</code>; card #2 nhiều release (§8.3): guard <code>gemma-4-E4B-it</code> 0.45 + reranker 0.08 (pha 1) + embedding 0.08 mỗi ứng viên (pha 2) — <b>không</b> MIG; bật <b>chia sẻ GPU</b> (time-slicing/MPS) <b>chỉ</b> trên node card #2; cài <b>tuần tự</b> guard → reranker → embedding</li>
+  <li>Tạo Secret <code>vllm-hf-token</code></li>
+  <li>Kiểm egress tới HF <b>hoặc</b> pre-seed PVC model-cache</li>
+</ul>
+
+<h3>D · Middleware (ns <code>agentos-infra</code>)</h3>
+<ul class="ck">
+  <li>Build + <b>push</b> image pgvector (<code>infra/postgres/pgvector.Dockerfile</code>), pin <code>@sha256</code></li>
+  <li>Cài PostgreSQL (<code>-f infra/helm/postgres/pgvector.base.values.yaml -f values-&lt;env&gt;.yaml</code>), bật <code>metrics</code></li>
+  <li>Bằng superuser: <code>CREATE EXTENSION IF NOT EXISTS vector;</code> trên DB <code>agentos</code> <b>và</b> <code>ALTER ROLE agentos CREATEROLE;</code></li>
+  <li>Tạo role <code>temporal</code> (LOGIN CREATEDB) <b>trước</b> khi cài Temporal</li>
+  <li>Cài Temporal (PG-only; <code>numHistoryShards</code> chốt ngay — <b>bất biến</b>); đặt retention prod</li>
+  <li>Cài MinIO (hoặc trỏ S3 thật); tạo bucket <code>agentos-artifacts</code> (+ <code>cowork-releases</code> nếu dùng feed)</li>
+  <li>Cài Redis; quyết HA (§13)</li>
+  <li>Cài OTel Collector với <b>exporter thật</b> (không để <code>debug</code>)</li>
+  <li>Keycloak: realm <code>agentos</code> + 17 role + clients + mapper <code>chain</code>/audience → <code>bash infra/keycloak/provision-keycloak.sh</code> (idempotent, chạy được lên Keycloak có sẵn). Verify realm serve đúng issuer</li>
+  <li>(tuỳ chọn) <code>bash infra/observability/install-kube-prometheus-stack.sh</code> → ns <code>agentos-obs</code> + PodMonitor/ServiceMonitor + SLO rules</li>
+</ul>
+
+<h3>E · Secret</h3>
+<ul class="ck">
+  <li>Nạp đủ key §10.2 vào Vault; ESO sync ra Secret <code>{release}-secret</code></li>
+  <li>Kiểm 3 cặp <b>phải giống nhau</b>: <code>AGENTOPS_VAULT_KEY</code> (mọi pod) · <code>BROWSER_WORKER_INTERNAL_TOKEN</code> (api = worker = <code>AGENTOS_EDGE_INTERNAL_TOKEN</code>) · <code>AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET</code> (chart = Keycloak)</li>
+  <li>Tạo <b><code>AGENTOS_EDGE_SIGNING_KEY</code></b> (Ed25519 seed) cho api/worker — <b>không</b> đặt vào chart edge-gateway; chỉ <code>AGENTOS_EDGE_SIGNING_PUBKEY</code> xuống gateway</li>
+  <li>Xác nhận <b>không còn placeholder <code>REPLACE-ME…</code></b> nào trong Secret đang chạy</li>
+</ul>
+
+<h3>F · Deploy app (ns <code>agentos</code>)</h3>
+<ul class="ck">
+  <li>Ghi đè <code>image.repository/tag/pullPolicy</code> cho <b>cả 5</b> chart (mặc định <code>dev</code> + <code>Never</code> là của kind)</li>
+  <li>Đặt <code>AGENTOS_REQUIRE_TEMPORAL=true</code>, <code>AGENTOS_DEV_AUTH=0</code> cho prod</li>
+  <li><code>helm upgrade --install agentos-api … --set externalSecrets.useExternalSecrets=true</code> (job migrate hook chạy trước; <b>lần install đầu tiên</b> cần <code>--no-hooks</code> rồi chạy lại khi Secret đã có)</li>
+  <li>Tương tự <code>agentos-worker</code> (roll cả browser pool), <code>agentos-ui-v2</code>, <code>agentos-bff</code>, <code>agentos-edge-gateway</code></li>
+  <li><b>Thêm probe cho <code>agentos-ui-v2</code></b> (chart hiện chưa có) trước khi mở cho người dùng</li>
+  <li>Nếu dùng codegen sandbox: cài <code>runsc</code> trên node + apply chart <code>agentos-codegen-sandbox</code></li>
+  <li>Nếu dùng feed Cowork: đóng chart/GitOps cho <code>cowork-updates</code> + bucket policy chỉ <code>s3:GetObject</code> trên <code>updates/*</code></li>
+</ul>
+
+<h3>G · vLLM + flip tier</h3>
+<ul class="ck">
+  <li><code>helm install agentos-vllm-composer infra/helm/vllm -f values-composer.yaml --set persistence.storageClass=&lt;sc&gt;</code> + nodeSelector/tolerations</li>
+  <li><code>helm install agentos-vllm-guard infra/helm/vllm -f values-guard.yaml --set persistence.storageClass=&lt;sc&gt;</code> + nodeSelector/tolerations</li>
+  <li>Chờ pod <code>1/1</code> — startup tới 20 phút ở lần đầu; pod ở <code>0/1</code> là <b>bình thường</b>, không restart</li>
+  <li>Đọc log lấy <b>KV cache size / max concurrency / # GPU blocks</b> thật → ghi lại, chỉnh <code>maxNumSeqs</code>/<code>gpuMemoryUtilization</code></li>
+  <li>Kiểm <code>/health</code> 200 · <code>/v1/models</code> trả đúng id · <code>/metrics</code> có series <code>vllm</code> · một lượt <code>/v1/chat/completions</code></li>
+  <li>Mở <code>networkPolicy.extraEgress</code> của api/worker tới vLLM</li>
+  <li>Commit các khoá <code>LLM_*</code> (§8.6) vào <b><code>env.ci</code> của cả api và worker</b>, redeploy, verify env trong pod</li>
+  <li>Chạy <b>cổng nghiệm thu §8.7</b> → A ký → mới cắt traffic</li>
+</ul>
+
+<h3>H · Nghiệm thu môi trường</h3>
+<ul class="ck">
+  <li><code>kubectl get pods -n agentos</code> và <code>-n agentos-infra</code>: tất cả Running, không restart</li>
+  <li><code>curl -sk https://&lt;host&gt;/api/healthz</code> → <code>{"status":"ok"}</code> · <code>/</code> → portal · <code>/bff/healthz</code> → 200</li>
+  <li><code>/api/metrics</code> và <code>/bff/metrics</code> → <b>403</b></li>
+  <li>Login thật qua Keycloak (mỗi role) → gọi một endpoint có auth → không có <code>401 Invalid issuer</code></li>
+  <li>Một run E2E thật qua ingress (không <code>port-forward</code>, không dev server)</li>
+  <li>Migration chạy <b>2 lần</b> không lỗi</li>
+  <li>Metrics: <code>curl -s &lt;api&gt;/metrics | grep -c '^agentos_'</code> ≥ 6 — series v3 phải mang tiền tố <code>agentos_</code>, không <code>agentops_</code></li>
+  <li>Log sạch: <code>kubectl logs … | grep -iE "error|traceback"</code></li>
+</ul>
+
+<h3>I · CI</h3>
+<ul class="ck">
+  <li>Đăng ký <b>GitLab runner</b> cho project — công ty hiện <b>không</b> có shared runner</li>
+  <li>Runner có: Docker+BuildKit · Python 3.12 · Node 20 <b>và</b> Node 22 (contracts) · Rust stable (≥1.90 nếu build Cowork) · k6 · helm/kubectl</li>
+  <li>Cho phép service container <code>pgvector/pgvector:pg16</code> và <code>temporalio/auto-setup:1.25.0</code></li>
+  <li>Đặt biến CI/CD của <code>keycloak-provision</code> (§10.4), masked + protected</li>
+  <li>Biết rằng pipeline <b>chỉ chạy khi <code>RUN_CI=true</code></b> và <b>vắng job ≠ job xanh</b></li>
+  <li>(nợ) thêm job Playwright cho <code>ui-v2</code> (<b>TD-0411</b>) + job build/ký Cowork (<b>TD-0423</b>, <b>OQ-39</b>)</li>
+</ul>
+
+<h3>J · Vận hành liên tục</h3>
+<ul class="ck">
+  <li>Backup/PITR cho PostgreSQL + backup bucket; <b>thử restore</b> ít nhất 1 lần</li>
+  <li>Alert: pod restart · <code>/healthz</code> · p95 · GPU utilization/VRAM · depth queue Temporal · lỗi guard</li>
+  <li>Diễn tập rollback: <code>kubectl rollout undo</code> + <code>helm rollback</code></li>
+  <li>Rà <code>bitnamilegacy</code> theo lịch (quét CVE) tới khi thay xong</li>
+</ul>
+
+<h3>Mang sang UAT / PROD — bài học từ CI vòng 4 (2026-10-22)</h3>
+<p>Mọi mục dưới đây đã gặp trên CI sau MR !10–!14. Runbook CI chi tiết: <a href="ci-v3-round-4-after-mr-11-14.md"><code>ci-v3-round-4-after-mr-11-14.md</code></a>. Khi dựng UAT/PROD, làm <b>ngay từ đầu</b>.</p>
+<ul>
+  <li>☐ <b>Keycloak, client <code>agentos-bff</code>:</b> bật Direct access grants; mapper <code>groups</code> (Full group path ON), <code>identity_provider</code> (User Session Note), audience <code>agentos-api</code>; bật brute force + login events. Không cần client <code>agentos-web</code>.</li>
+  <li>☐ <b>Realm + role v3 (thay việc gán role tay, 2026-10-22):</b> IT chạy <code>infra/keycloak/provision_ain_realm.py --plan</code> → <code>--apply</code> → <code>--plan</code> (toàn <code>= ok</code>), rồi <b>một lần</b> <code>migrate_client_roles_v2_to_v3.py</code> (role v2 → v3). User mới có đúng một group <code>/chains/*</code> tự nhận quyền nền <code>tenant.member</code> (<code>kb.read</code>, <code>intent.route</code>, <code>intent.confirm</code>). Các bước: <a href="identity-access-runbook.md"><code>identity-access-runbook.md</code></a>.</li>
+  <li>☐ <b>IdP SSO:</b> seed <code>AGENTOS_KEYCLOAK_IDP_ALIASES</code> cho api; sau đó admin sửa trên Portal.</li>
+  <li>☐ <b>Secret <code>AGENTOS_BFF_INTERNAL_TOKEN</code></b>: cùng một giá trị cho <b>bff và api</b>.</li>
+  <li>☐ <b>Ingress chặn <code>/api/internal/bff/*</code> → 403</b> (mẫu <code>ingress-internal-deny.yaml</code>), cùng <code>/api/metrics</code>, <code>/bff/metrics</code>.</li>
+  <li>☐ <b>MCP gateway</b> cài bằng chart repo <code>agentos-mcp-gateway</code> (JWT strict, audiences, rule CEL, rate limit), không dùng chart upstream trơn; rồi <code>AGENTOS_MCP_GATEWAY_URL</code> + <code>AGENTOS_MCP_TRANSPORT=gateway</code>.</li>
+  <li>☐ <b>Reranker KB:</b> <code>bge-reranker-v2-m3</code> trên card #2, hoặc key Marketplace có quyền rerank.</li>
+  <li>☐ <b>Browser pool (tuỳ chọn):</b> đặt cả cờ cách ly lẫn endpoint, đúng tên Service pool của môi trường.</li>
+  <li>☐ <b>Deploy đủ bộ</b> api, worker, browser-worker, bff, ui-v2, edge-gateway cùng một commit.</li>
+  <li>☐ <b>Cowork desktop + extension</b> build cùng commit, phát hành qua <code>cowork-updates</code>.</li>
+</ul>
+
+<h2 id="s13">13. Việc cần quyết / thiếu thông tin</h2>
+
+<div class="tw"><table>
+<thead><tr><th>#</th><th>Việc</th><th>Ai quyết</th><th>Đang chặn gì</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><span class="pill p-bad">OQ-39</span> chứng chỉ ký số: <b>Windows Authenticode</b> + <b>Apple Developer ID</b> (+ notarization)</td><td>B / IT</td><td><b>T-21 (ký số + phân phối)</b> đang ⛔. Hiện Cowork chỉ ad-hoc sign ⇒ không phát hành pilot được</td></tr>
+<tr><td>2</td><td><span class="pill p-bad">OQ-41</span> metadata SSO công ty (OIDC/SAML) + danh sách endpoint MCP/REST Inside·SSC</td><td>IT / Keycloak team</td><td>broker SSO (T-5), token người dùng passthrough (T-16, nợ TD-0461), <b>realm prod chưa có user thật</b></td></tr>
+<tr><td>3</td><td><span class="pill p-bad">OQ-44</span> ai sở hữu route Kong <code>/agentos/*</code>; có được bật plugin <code>rate-limiting</code> / <code>standard-webhooks</code> không</td><td>DevOps / Kong team</td><td><b>T-52</b> (tầng Serving). Thiết kế chịu được cả hai nhánh: không bật được thì core tự quota + NetworkPolicy/mTLS nội bộ</td></tr>
+<tr><td>4</td><td><span class="pill p-ok">OQ-40 đã đóng</span> <s>endpoint vLLM GPU cho tier <code>decision</code></s> — <b>đóng 2026-10-21</b>: tier <code>decision</code> chạy trên H100, logprobs đã verify (§8.4)</td><td>—</td><td>không chặn gì nữa</td></tr>
+<tr><td>5</td><td><b>Chia sẻ GPU trên card #2</b> — B quyết 2026-10-21 (ADR-0082): card #2 chạy guard + reranker + embedding (nhiều tiến trình vLLM, không MIG). <b>Còn mở:</b> chọn time-slicing hay MPS của device plugin, và tên label node card #2</td><td>DevOps</td><td>cài reranker (pha 1) + bake-off embedding (pha 2) của spec <code>kb-v2-port</code></td></tr>
+<tr><td>6</td><td><b>Thay <code>bitnamilegacy</code></b>: mirror+pin / đổi upstream / Bitnami Secure Images</td><td>DevOps + B</td><td>tư thế bảo mật của Keycloak · MinIO · PostgreSQL ở prod (§7.2)</td></tr>
+<tr><td>7</td><td><b>Host + DNS + CA</b> cho staging/prod — overlay hiện là placeholder (<code>agentos.customer.fptcloud.com</code>, <code>&lt;company-keycloak&gt;</code>)</td><td>DevOps</td><td>ingress, TLS, <code>AGENTOS_CORS_ALLOWED_ORIGINS</code>, <code>AGENTOS_S3_EXTERNAL_URL</code>, redirect URI Keycloak</td></tr>
+<tr><td>8</td><td><b>Redis HA + khi nào nâng replica api</b> — client SSE pub/sub <b>chưa Sentinel-aware</b> (<b>TD-0344</b>); cổng an toàn còn mở (<b>TD-0320</b> SIGSEGV parking conn)</td><td>DevOps + B</td><td>overlay FPT Cloud đang ghim <code>replicaCount: 1</code> + <code>hpa.enabled: false</code>. Flip phải làm <b>một lần đủ bộ</b>: <code>AGENTOS_SSE_BUS_MODE=redis</code> + endpoint HA + budget <code>maxReplicas × pool maxSize &lt; max_connections</code></td></tr>
+<tr><td>9</td><td><b>PgBouncer</b> (<b>TD-0318</b>: DSN chính chưa qua pooler) + ngân sách <code>max_connections</code></td><td>DevOps</td><td>điều kiện để nâng <code>maxReplicas</code> an toàn</td></tr>
+<tr><td>10</td><td><b>Probe cho <code>agentos-ui-v2</code></b> — chart chưa có liveness/readiness</td><td>DevOps (đổi chart)</td><td>rollout portal không an toàn</td></tr>
+<tr><td>11</td><td><b>Exporter OTel prod</b> (hiện <code>debug</code> → stdout) + nơi nhận trace/metric/log</td><td>DevOps</td><td>quan sát prod</td></tr>
+<tr><td>12</td><td><b>Retention Temporal prod</b> (local 3d) + <code>numHistoryShards</code> (bất biến sau install)</td><td>DevOps + B</td><td>phải chốt <b>trước</b> lần cài đầu</td></tr>
+<tr><td>13</td><td><b>Nguồn + cửa sổ ETL v2→v3</b> (<code>AGENTOS_ETL_SOURCE_*</code>) và thứ tự cutover theo bộ phận</td><td>B + DevOps</td><td>T-41, kế hoạch tắt v2 (+30 ngày sau bộ phận cuối)</td></tr>
+<tr><td>14</td><td><b><code>cowork-updates</code> cho staging/prod</b> — hiện là manifest local, chưa có chart/GitOps</td><td>DevOps</td><td>phân phối bản cập nhật Cowork ngoài máy dev</td></tr>
+<tr><td>15</td><td><b>Reranker + bake-off embedding lên card #2</b> — đã có spec <code>kb-v2-port</code> (R-5/R-7/R-31). Bake-off <b>composer</b> vẫn là tương lai (spec riêng + GPU thêm)</td><td>B + M</td><td>§8.3</td></tr>
+</tbody></table></div>
+
+<h2 id="s14">14. Lệnh vận hành + nguồn đã kiểm</h2>
+
+<h3>14.1 Lệnh hay dùng</h3>
+<pre><code># Dựng toàn bộ sandbox local (idempotent) — cụm kind `agentos`, cổng 8080/8443
+bash infra/helm/bootstrap/install-all.sh
+
+# Trạng thái
+kubectl --context kind-agentos get pods -n agentos
+kubectl --context kind-agentos get pods -n agentos-infra
+
+# Kiểm qua ingress mà không sửa /etc/hosts
+curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz
+curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/bff/healthz
+
+# Redeploy nhanh (build + kind load + rollout restart, song song)
+./scripts/deploy-fast.sh                 # cả 5 service
+./scripts/deploy-fast.sh api ui-v2
+./scripts/deploy-fast.sh --helm bff      # khi values/template/secret đổi
+FAST_NO_BUILD=1 ./scripts/deploy-fast.sh api
+
+# Rollback
+kubectl -n agentos rollout undo deployment/agentos-api
+helm -n agentos rollback agentos-api &lt;REVISION&gt;
+
+# Kiểm env thật trong pod (tầng 3 của luật env.ci)
+kubectl -n agentos exec deploy/agentos-api    -- sh -c 'echo $LLM_BASE_URL_STANDARD'
+kubectl -n agentos exec deploy/agentos-worker -- sh -c 'echo $LLM_BASE_URL_GUARD'</code></pre>
+
+<div class="note">
+<code>scripts/deploy-fast.sh</code> và <code>install-all.sh</code> đều <b>từ chối chạy</b> nếu tên cluster/namespace/context/image chứa chữ <code>agentops</code> — v2 không bao giờ là mục tiêu.<br>
+<code>scripts/deploy/{preflight,deploy-prod,rollback-prod,smoke-prod,render-helm}.sh</code> dành cho cụm prod thật (ESO, realm/S3 thật); <b>không chạy local</b>. Lưu ý các script này còn default namespace theo tên cũ (<code>ho-agentos</code>/<code>ho-agentos-infra</code>) ⇒ phải truyền <code>APP_NAMESPACE=agentos INFRA_NAMESPACE=agentos-infra</code>.
+</div>
+
+<h3>14.2 Nguồn (đọc/grep ngày 2026-10-18)</h3>
+<div class="tw"><table>
+<thead><tr><th>Nội dung</th><th>File</th></tr></thead>
+<tbody>
+<tr><td>Image gốc, cổng, user, entrypoint</td><td><code>infra/docker/{api,worker,bff,edge-gateway,ui-v2}.Dockerfile</code> · <code>infra/browser-worker/Dockerfile</code> · <code>infra/codegen-sandbox/runner/Dockerfile</code> · <code>infra/postgres/pgvector.Dockerfile</code></td></tr>
+<tr><td>Replica · resources · probe · ingress · NetworkPolicy · secret</td><td><code>infra/helm/agentos-{api,worker,ui-v2,bff,edge-gateway,codegen-sandbox}/values*.yaml</code> + <code>templates/**</code></td></tr>
+<tr><td>Bootstrap + bản chart middleware</td><td><code>infra/helm/bootstrap/install-all.sh</code> · <code>infra/helm/bootstrap/values/{postgres,keycloak,temporal,minio,otel,ingress}.values.yaml</code></td></tr>
+<tr><td>GPU / vLLM</td><td><code>infra/helm/vllm/{values,values-composer,values-guard}.yaml</code> + <code>templates/**</code> · <code>docs/runbook/vllm-selfhost.md</code></td></tr>
+<tr><td>Overlay môi trường</td><td><code>infra/helm/values-fpt-cloud.yaml</code> · <code>values-fpt-ai-factory.yaml</code> · <code>infra/helm/postgres/{pgvector.base,values-fpt-cloud,values-fpt-ai-factory}.yaml</code> · <code>infra/helm/regions/values-{vn,eu,us,jp}.yaml</code></td></tr>
+<tr><td>Cụm local + manifest phụ</td><td><code>infra/kind/cluster.yaml</code> · <code>infra/k8s/local/{redis,cowork-updates,keycloak-ingress}.yaml</code></td></tr>
+<tr><td>CI</td><td><code>.gitlab-ci.yml</code> · <code>scripts/contracts/{install.sh,package.json,requirements.txt}</code> · <code>services/{ui-v2,bff}/package.json</code> · <code>services/edge-gateway/Cargo.toml</code> · <code>apps/cowork/src-tauri/Cargo.toml</code> · <code>apps/cowork-extension/manifest.json</code></td></tr>
+<tr><td>LLM tier · embedding · reranker</td><td><code>services/api/config_llm.py</code> · <code>config_flags.py</code> · <code>config_fallback.py</code> · <code>services/runtime/knowledge/retrieve.py</code></td></tr>
+<tr><td>Khoá ký Edge</td><td><code>services/runtime/devices/config.py</code> · <code>services/tests/test_de_chart_values.py</code></td></tr>
+<tr><td>Quan sát</td><td><code>infra/observability/install-kube-prometheus-stack.sh</code> · <code>infra/observability/servicemonitors/*.yaml</code></td></tr>
+<tr><td>Quyết định kiến trúc</td><td>ADR-0057 (model self-host) · ADR-0066 (Edge Gateway) · ADR-0068 (BFF) · ADR-0069 (deployment mới · tên · ETL) · ADR-0070 (Serving/Kong)</td></tr>
+<tr><td>Trạng thái việc / OQ / nợ</td><td><code>docs/project/tracker.md</code> · <code>docs/techdebt/TECHDEBT.md</code></td></tr>
+<tr><td>Script deploy / release</td><td><code>scripts/deploy-fast.sh</code> · <code>scripts/deploy/*.sh</code> · <code>scripts/cowork-release.sh</code></td></tr>
+</tbody></table></div>
+
+<h3>14.3 Các điểm <span class="pill p-est">ước tính / chưa verify</span> — phải đo lại khi deploy</h3>
+<div class="tw"><table>
+<thead><tr><th>#</th><th>Điểm</th><th>Vì sao</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><b>Toàn bộ số VRAM / KV cache / số chuỗi đồng thời</b> ở §8.2 và <b>ngân sách card #2</b> ở §8.3 (trọng số, phần <code>gpu-memory-utilization</code>, p95 guard khi có tải)</td><td>repo <b>không có GPU</b>; chart chỉ verify bằng <code>helm lint</code>/<code>helm template</code>. Số thật nằm trong log vLLM lúc boot</td></tr>
+<tr><td>2</td><td>Thời gian cold-start vLLM</td><td>ngân sách startup probe là <b>20 phút</b> (giới hạn trên), không phải số đo</td></tr>
+<tr><td>3</td><td>Dung lượng PVC PostgreSQL/MinIO prod (50Gi / 100Gi theo overlay)</td><td>con số trong overlay, chưa dựa trên khối lượng KB/recording thật</td></tr>
+<tr><td>4</td><td>RAM runner để chạy kind cho E2E (~16 GB)</td><td>suy từ việc bootstrap chạy 19 pod; chưa đo</td></tr>
+<tr><td>5</td><td>Phiên bản Node mà <code>contracts-check</code> thực sự có (apt không pin) vs <code>engines &gt;= 22</code></td><td>chưa chạy job đó để xác nhận</td></tr>
+<tr><td>6</td><td><s>Composer có phục vụ tier <code>decision</code> được hay không</s></td><td><b>đã verify 2026-10-21</b> trên endpoint H100 (logprobs, <code>top_logprobs=20</code>) — không còn là ước tính</td></tr>
+<tr><td>7</td><td>Gemma 4 MTP / reasoning-parser</td><td>model-specific, <b>chưa verify</b> trên model card ⇒ <code>speculativeConfig</code> và <code>reasoningParser</code> để trống</td></tr>
+<tr><td>8</td><td><code>docs/devops-deployment/capacity-and-sizing.md</code></td><td>tài liệu <b>v2</b>, số resources trong đó <b>đã lệch</b> so với chart v3 ⇒ dùng <b>chart</b> làm nguồn, không dùng bảng đó</td></tr>
+<tr><td>9</td><td><code>docs/runbook/vllm-selfhost.md</code></td><td>viết theo tên <b>v2</b> (<code>ho-agentops*</code>, <code>agentops-vllm-*</code>) ⇒ đổi sang <code>agentos</code>/<code>agentos-infra</code>/<code>agentos-vllm-*</code> khi áp cho v3</td></tr>
+<tr><td>10</td><td><code>docs/devops-deployment/DEVOPS-HANDOFF.md</code></td><td>handoff của <b>v2</b>; vài luật đã lỗi thời cho v3 — ví dụ "API <code>replicaCount=1</code> vì SSE in-process", trong khi v3 đã có SSE qua Redis pub/sub</td></tr>
+</tbody></table></div>
+
+<p class="small" style="margin-top:36px;padding-top:14px;border-top:1px solid var(--line)">
+AgentOS v3 — tài liệu môi trường DevOps · Owner <b>KhoiPD@fpt.com</b> · 2026-10-18 ·
+bản Markdown cùng nội dung: <code>docs/devops-deployment/agentos-v3-environment.md</code>.
+Code đổi thì sửa tài liệu này trong cùng MR.
+</p>
+
+</div>
+</body>
+</html>

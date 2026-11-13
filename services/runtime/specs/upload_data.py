@@ -10,7 +10,7 @@ OBJECT KEY / path (a ``str``), which flowed untouched through
 unreachable from the worker pod (its ``/tmp`` is a separate emptyDir from the API
 pod), so the run could never see the file at all.
 
-This module is that missing bridge for the upload path: given an ``agent_spec`` and
+This module is that missing bridge for the upload path: given an ``skill_spec`` and
 the run inputs, it materializes every declared ``source:"upload"`` input from its
 MinIO object key (or a local path in the single-process dev/test engine) into the
 ``DataFrame`` shape the operations expect, keeping shape by declared type:
@@ -29,7 +29,7 @@ import os
 from pathlib import PurePosixPath
 from typing import Any
 
-logger = logging.getLogger("agentops.specs.upload_data")
+logger = logging.getLogger("agentos.specs.upload_data")
 
 
 def _attach_upload_provenance(value: Any, ref: str):
@@ -71,7 +71,14 @@ def _upload_input_names(spec: dict) -> dict[str, bool]:
 
 def _upload_input_sheets(spec: dict) -> dict[str, tuple[str | None, str | None]]:
     """``{input_name: (sheet, sheet_pattern)}`` for upload inputs that configure a workbook
-    sheet (spec excel-multi-sheet-selection R-6/R-7). Inputs without one are absent."""
+    sheet (spec excel-multi-sheet-selection R-6/R-7). Inputs without one are absent.
+
+    The sheet is fixed on the input declaration, else (spec hr-12-bhxh-decrease-resigned
+    R-20) named PER STEP by the ``sheet`` / ``sheet_pattern`` params of the op that reads the
+    input (``input_ref`` = the input) — a usage parameter, so one skill reads any sheet. Two
+    ops naming different sheets for one input fail loud (the sheet is read once)."""
+    from services.runtime.operations.base import OperationError
+
     out: dict[str, tuple[str | None, str | None]] = {}
     for decl in spec.get("inputs") or []:
         if not isinstance(decl, dict) or decl.get("source") != "upload" or not decl.get("name"):
@@ -79,16 +86,65 @@ def _upload_input_sheets(spec: dict) -> dict[str, tuple[str | None, str | None]]
         sheet, pattern = decl.get("sheet"), decl.get("sheet_pattern")
         if sheet or pattern:
             out[decl["name"]] = (sheet or None, pattern or None)
+    for name, params in _reading_ops(spec):
+        sheet, pattern = params.get("sheet"), params.get("sheet_pattern")
+        if not ((isinstance(sheet, str) and sheet) or (isinstance(pattern, str) and pattern)):
+            continue
+        facet = (sheet or None, pattern or None)
+        if out.setdefault(name, facet) != facet:
+            raise OperationError(
+                f"upload input {name!r}: hai cấu hình sheet khác nhau {out[name]} và {facet}",
+                kind="fetch")
+    return out
+
+
+def _reading_ops(spec: dict) -> list[tuple[str, dict]]:
+    """``(upload input, op params)`` of every op whose ``input_ref`` is an upload input."""
+    uploads = _upload_input_names(spec)
+    out = []
+    for op in spec.get("operations") or []:
+        params = op.get("params") if isinstance(op, dict) else None
+        name = op.get("input_ref") if isinstance(params, dict) else None
+        if isinstance(name, str) and name in uploads:
+            out.append((name, params))
+    return out
+
+
+def _upload_input_text_dtypes(spec: dict) -> dict[str, dict[str, type]]:
+    """``{input_name: {column: str}}`` — the ``text_columns`` the op reading an upload input
+    declares (R-19/R-20) are READ as text: a cell typed ``00791`` keeps its leading zero (a
+    native read would infer the number 791 before any op could see it) and an Excel number
+    ``57013`` reads ``"57013"``. Columns the file lacks are ignored by the reader; the op's
+    ``required`` check names them."""
+    out: dict[str, dict[str, type]] = {}
+    for name, params in _reading_ops(spec):
+        columns = params.get("text_columns")
+        if isinstance(columns, list):
+            out.setdefault(name, {}).update({str(c): str for c in columns if c})
+    return out
+
+
+def _upload_input_header_names(spec: dict) -> dict[str, list[str]]:
+    """``{input_name: required_columns}`` of the op reading an upload input: the sheet's
+    header is the first row carrying all of them (``excel_sheets.read_sheet_table``)."""
+    out: dict[str, list[str]] = {}
+    for name, params in _reading_ops(spec):
+        columns = params.get("required_columns")
+        if isinstance(columns, list):
+            out.setdefault(name, []).extend(str(c) for c in columns if c)
     return out
 
 
 def _read_local(
     path: str, *, run_id: str = "unscoped", step_id: str = "fetch",
-    sheet: str | None = None, sheet_pattern: str | None = None,
+    sheet: str | None = None, sheet_pattern: str | None = None, dtype: Any = None,
+    header_names: list[str] | None = None,
 ):
     """Read a LOCAL upload file (single-process dev/test engine) through the SAME
-    robust readers the rest of the runtime uses — never a bare ``pd.read_*``."""
-    from services.runtime.csv_io import read_csv_robust, read_excel_robust
+    robust readers the rest of the runtime uses — never a bare ``pd.read_*``. ``dtype=str``
+    is the readers' text mode (cells as written, e.g. a leading-zero code)."""
+    from services.runtime.csv_io import read_csv_robust
+    from services.runtime.excel_sheets import read_sheet_table
     from services.runtime.operations.base import OperationError
 
     from services.runtime.content_formats import classify_content
@@ -103,7 +159,7 @@ def _read_local(
                 run_id=run_id, step_id=step_id,
             )
     if suffix in (".csv", ".tsv", ".txt"):
-        return read_csv_robust(path)
+        return read_csv_robust(path, dtype=dtype)
     if suffix in (".xlsx", ".xls"):
         from services.runtime.excel_sheets import SheetNotFoundError, resolve_workbook_sheet
 
@@ -113,7 +169,8 @@ def _read_local(
             )
         except SheetNotFoundError as exc:
             raise OperationError(f"upload {PurePosixPath(path).name!r}: {exc}", kind="fetch") from exc
-        return read_excel_robust(path, sheet_name=sheet_name)
+        return read_sheet_table(path, sheet_name=sheet_name, dtype=dtype,
+                                header_names=header_names)
     raise OperationError(
         f"unsupported upload type {suffix!r} for {path!r} "
         "(supported: .csv .tsv .txt .xlsx .xls)",
@@ -144,9 +201,10 @@ def _is_safe_local_upload(path: str) -> bool:
 
 def _read_one_ref(
     ref: Any, *, store, input_name: str, run_id: str = "unscoped", step_id: str = "fetch",
-    sheet: str | None = None, sheet_pattern: str | None = None,
+    sheet: str | None = None, sheet_pattern: str | None = None, tenant_id: str | None = None,
+    dtype: Any = None, header_names: list[str] | None = None,
 ) -> Any:
-    """Read ONE upload ref into a ``DataFrame``.
+    """Read ONE upload ref into a ``DataFrame`` (``dtype=str``: the readers' text mode).
 
     Precedence: an already-materialized ``DataFrame`` (in-process engine / tests) passes
     through; a LOCAL existing path UNDER ``UPLOAD_DIR`` is read directly (LFI-bounded — see
@@ -179,6 +237,7 @@ def _read_one_ref(
         return _attach_upload_provenance(
             _read_local(
                 ref, run_id=run_id, step_id=step_id, sheet=sheet, sheet_pattern=sheet_pattern,
+                dtype=dtype, header_names=header_names,
             ),
             ref,
         )
@@ -194,6 +253,16 @@ def _read_one_ref(
         )
 
     # 3) MinIO object key — the production run path (worker pod reads object storage).
+    # The key came from the client (run form), so it must sit under the RUN's tenant
+    # before a single byte is read (TD-0198 IDOR; one shared helper, fail-closed).
+    from services.infra.object_key_scope import ObjectKeyScopeError, require_tenant_scoped_key
+    try:
+        require_tenant_scoped_key(ref, tenant_id)
+    except ObjectKeyScopeError as exc:
+        raise OperationError(
+            f"upload input {input_name!r}: tệp không thuộc tenant của lần chạy này ({exc})",
+            kind="fetch",
+        ) from exc
     logger.info("upload input %r: reading object-store key %s", input_name, ref)
     try:
         descriptor = classify_content(PurePosixPath(ref).name)
@@ -207,7 +276,7 @@ def _read_one_ref(
         return _attach_upload_provenance(
             load_download_frame(
                 store, minio_key=ref, filename=PurePosixPath(ref).name,
-                sheet=sheet, sheet_pattern=sheet_pattern,
+                sheet=sheet, sheet_pattern=sheet_pattern, dtype=dtype, header_names=header_names,
             ),
             ref,
         )
@@ -221,7 +290,7 @@ def _read_one_ref(
 
 def materialize_upload_inputs(
     spec: dict, inputs: dict[str, Any], *, store=None,
-    run_id: str = "unscoped", step_id: str = "fetch",
+    run_id: str = "unscoped", step_id: str = "fetch", tenant_id: str | None = None,
 ) -> dict[str, Any]:
     """Return a COPY of ``inputs`` with every declared ``source:"upload"`` input read
     from its object key / path into ``DataFrame`` shape.
@@ -234,7 +303,16 @@ def materialize_upload_inputs(
 
     Fail-LOUD (``OperationError``) when an upload input resolves to nothing readable
     — this is the guard that turns the opaque ``merge cannot interpret input of type
-    str`` into an actionable "uploaded file not found" at the correct layer."""
+    str`` into an actionable "uploaded file not found" at the correct layer.
+
+    ``tenant_id`` is the RUN's tenant: an object-key ref outside ``tenants/{tenant_id}/``
+    (or any key when the tenant is unknown) is refused before any read (TD-0198).
+
+    Stored inputs (spec hr-12-bhxh-decrease-resigned R-20): when the run's step binds the
+    input WHOLE to a workflow input declared ``{"type": "file", "stored": true}``
+    (``"${name}"`` / ``"${name?}"``) and the owner saved a version, a run without a file reads
+    the newest saved version; a run with a file uses that file. Both audited
+    (``workflow_template.used``); nothing saved ⇒ exactly the path above."""
     import pandas as pd
 
     from services.runtime.operations.base import OperationError
@@ -243,9 +321,25 @@ def materialize_upload_inputs(
     if not upload_names:
         return inputs
     sheet_facets = _upload_input_sheets(spec)
+    text_dtypes = _upload_input_text_dtypes(spec)
+    header_names = _upload_input_header_names(spec)
+    from services.runtime.report_delivery.template_store import SOURCE_STORED
 
     out = dict(inputs)
     for name, is_multi in upload_names.items():
+        sheet, sheet_pattern = sheet_facets.get(name, (None, None))
+        dtype = text_dtypes.get(name) or None
+        # R-20: a workflow input declared ``"stored": true`` that this step reads — no file
+        # this run ⇒ the owner's newest saved version; a file ⇒ that file (audited).
+        stored = _stored_choice(store, run_id=run_id, tenant_id=tenant_id, step_id=step_id,
+                                input_name=name, value=out.get(name))
+        if stored is not None and stored[1] == SOURCE_STORED:
+            frame = _read_stored_frame(store, stored[0], input_name=name, sheet=sheet,
+                                       sheet_pattern=sheet_pattern, dtype=dtype,
+                                       header_names=header_names.get(name))
+            out[name] = [frame] if is_multi else frame
+            _record_stored_use(store, run_id, tenant_id, stored)
+            continue
         if name not in out:
             continue
         val = out[name]
@@ -261,11 +355,11 @@ def materialize_upload_inputs(
             continue
 
         refs = list(val) if isinstance(val, (list, tuple)) else [val]
-        sheet, sheet_pattern = sheet_facets.get(name, (None, None))
         frames = [
             _read_one_ref(
                 r, store=store, input_name=name, run_id=run_id, step_id=step_id,
-                sheet=sheet, sheet_pattern=sheet_pattern,
+                sheet=sheet, sheet_pattern=sheet_pattern, tenant_id=tenant_id, dtype=dtype,
+                header_names=header_names.get(name),
             )
             for r in refs
         ]
@@ -300,7 +394,72 @@ def materialize_upload_inputs(
                     combined = pd.concat(materialized, ignore_index=True)
                     from services.runtime.reconciliation.provenance import concat_lineage
                     out[name] = concat_lineage(materialized, combined)
+        if stored is not None:  # a run file overriding a saved version: record which one
+            _record_stored_use(store, run_id, tenant_id, stored)
     return out
+
+
+# ── stored data inputs (spec hr-12-bhxh-decrease-resigned R-20, T-18) ─────────────
+
+
+def _no_file(value: Any) -> bool:
+    """The run sent nothing for this input (absent / ``None`` / blank / empty list)."""
+    if isinstance(value, (list, tuple)):
+        return all(_no_file(v) for v in value)
+    return value is None or (isinstance(value, str) and not value.strip())
+
+
+def _stored_choice(store, *, run_id: str, tenant_id: str | None, step_id: str,
+                   input_name: str, value: Any) -> tuple[dict, str, str] | None:
+    """``(row, source, workflow_input)`` when the run's step binds ``input_name`` to a
+    workflow input declared ``"stored": true`` that has a saved version, else ``None``
+    (today's path). The version rule is ``template_store.choose_for_run`` — the SAME one
+    report templates use. No database (unit fakes) / no tenant ⇒ ``None``."""
+    from services.runtime.report_delivery import template_store
+
+    if not (template_store.has_database(store) and tenant_id):
+        return None
+    # The definition the run executes, loaded once; unresolvable ⇒ ``None`` ⇒ no stored
+    # input (choose_for_run fails closed, GitLab #1629).
+    definition = template_store.run_definition(store, run_id=run_id, tenant_id=tenant_id)
+    workflow_input = template_store.stored_input_bound(definition, step_id, input_name)
+    if workflow_input is None:
+        return None
+    row, source = template_store.choose_for_run(
+        store, run_id=run_id, tenant_id=tenant_id, input_name=workflow_input,
+        client_supplied=not _no_file(value), definition=definition)
+    return None if row is None else (row, str(source), workflow_input)
+
+
+def _read_stored_frame(store, row: dict, *, input_name: str, sheet: str | None,
+                       sheet_pattern: str | None, dtype: Any = None,
+                       header_names: list[str] | None = None):
+    """The saved workbook (tenant-scoped key, sha256 checked) read into a table on the
+    configured sheet — through the canonical readers (``csv_io`` + ``excel_sheets``)."""
+    from services.runtime.excel_sheets import read_sheet_table, resolve_workbook_sheet
+    from services.runtime.operations.base import OperationError
+    from services.runtime.report_delivery.template_store import read_stored
+
+    label = f"tệp đã lưu '{row.get('filename')}' (phiên bản {row.get('version')})"
+    try:
+        body = read_stored(store, row)
+        sheet_name = resolve_workbook_sheet(body, sheet=sheet, pattern=sheet_pattern,
+                                            label=label)
+        frame = read_sheet_table(body, sheet_name=sheet_name, dtype=dtype,
+                                 header_names=header_names)
+    except ValueError as exc:  # sheet gone / tampered object / unreadable workbook
+        raise OperationError(f"upload input {input_name!r}: {label}: {exc}",
+                             kind="fetch") from exc
+    logger.info("upload input %r: reading stored version %s", input_name, row.get("version"))
+    return _attach_upload_provenance(frame, str(row["object_key"]))
+
+
+def _record_stored_use(store, run_id: str, tenant_id: str | None,
+                       stored: tuple[dict, str, str]) -> None:
+    from services.runtime.report_delivery.template_store import record_use
+
+    row, source, _workflow_input = stored
+    record_use(store, run_id=run_id, tenant_id=tenant_id, row=row, source=source)
 
 
 __all__ = ["materialize_upload_inputs"]

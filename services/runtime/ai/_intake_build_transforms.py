@@ -1,14 +1,14 @@
-"""Transform-op + transform-agent factories for the deterministic intake builder.
+"""Transform-op + transform-skill factories for the deterministic intake builder.
 
 Split out of ``_intake_build_parts.py`` to keep that companion under the 500-LOC code
 guardrail (the SOURCE/OUTPUT factories + the shared primitives stay there; this module
-is the TRANSFORM group — intake verb → run-time op → its own DAG-node agent). Pure +
-deterministic, no I/O. Import the public ``build_transform_agent`` from
+is the TRANSFORM group — intake verb → run-time op → its own DAG-node skill). Pure +
+deterministic, no I/O. Import the public ``build_transform_skill`` from
 ``intake_builder`` (which re-exports it via ``_intake_build_parts``), not from here.
 
-Import direction is one-way: the op→agent WRAPPING is delegated to the shared
-``_agent_factory.op_to_agent`` (a leaf importing only ``persona_registry``, also used by
-the classic ``analysis``-lane composer — the ONE op→agent path, teams-wizard-coherence
+Import direction is one-way: the op→skill WRAPPING is delegated to the shared
+``_skill_factory.op_to_skill`` (a leaf importing only ``skill_labels``, also used by
+the classic ``analysis``-lane composer — the ONE op→skill path, teams-wizard-coherence
 P2b). ``_intake_build_parts`` re-exports the transform names only at its MODULE END, so
 there is no import cycle.
 """
@@ -17,9 +17,9 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from ._agent_factory import op_to_agent
+from ._skill_factory import op_to_skill
 from ._intake_column_wildcard import is_wildcard_column
-from ._intake_filter_rules import filter_rules_or_issue, _col_ref
+from ._intake_filter_rules import filter_rules_or_issue, _operand_ref, numeric_literal
 from ._intake_normalize_rules import normalize_rules_or_issue
 from .intake_schema import (
     KNOWN_OP_KINDS,
@@ -27,15 +27,15 @@ from .intake_schema import (
     is_buildable_transform,
 )
 
-#: A transform verb's run-time agent archetype. A subset of the canonical
-#: ``intake_mapper._OP_KIND_TO_AGENT_TYPE`` (the build-relevant transform/reconcile
+#: A transform verb's run-time skill_type. A subset of the canonical
+#: ``intake_mapper._OP_KIND_TO_SKILL_TYPE`` (the build-relevant transform/reconcile
 #: rows), now genuinely consistent with it. ``agentic_enrich`` was REMOVED (spec
-#: persona-inherits-archetype T-7 / task #19): it dishonestly claimed archetype
+#: persona-inherits-skill_type T-7 / task #19): it dishonestly claimed skill_type
 #: ``fetch`` while doing raw httpx + an embedded LLM call — an op with no faithful
-#: archetype. I-op now rejects any agent carrying it; the proper decomposition is
+#: skill_type. I-op now rejects any skill carrying it; the proper decomposition is
 #: ``fetch`` (recording-replay) + ``llm_generate``, deferred to the creds-blocked
 #: real-portal cutover (OQ-4).
-_OP_KIND_TO_AGENT_TYPE: dict[str, str] = {
+_OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
     "merge": "transform",
     "aggregate": "transform",
     "transform": "transform",
@@ -334,7 +334,7 @@ def transform_param_issues(intake: dict[str, Any], mapped: dict[str, Any]) -> li
       1. :func:`_build_transform_op`'s own ``issue`` (filter/normalize — empty rules);
       2. the contract gate ``_op_required_param_issues`` (aggregate — missing
          group_by/aggregations), humanized via the build's ``humanize_issue``;
-      3. the schema gate ``validate_agent_spec`` (derive — empty ``derivations``; pivot —
+      3. the schema gate ``validate_skill_spec`` (derive — empty ``derivations``; pivot —
          empty index/values), surfaced via the build's ``_friendly_spec_issue``.
 
     So the issue TEXT the user sees at the map stage is byte-identical to the build's
@@ -399,8 +399,8 @@ def transform_param_op_issues(
 
     Same gates, same text (no drift) — but keyed to the OP that fails, returning
     ``[{op_index, message}]`` so the op-chain editor can locate + COLOR the exact step that
-    is incomplete (the readiness names the agent, e.g. "An Uyên", but the editor showed no
-    agent name → the user couldn't map error↔step; this restores that map). Deduped per
+    is incomplete (the readiness names the skill, e.g. "An Uyên", but the editor showed no
+    skill name → the user couldn't map error↔step; this restores that map). Deduped per
     (op_index, message); order-stable. NEVER raises.
     """
     if not isinstance(intake, dict):
@@ -484,10 +484,10 @@ def _probe_transform_param_refusals(
         return
 
     # Gate 3 — the schema gate (derive's empty derivations; pivot's empty index/values).
-    # Build the FULL agent_spec (the build validates each step's agent_spec) and surface a
+    # Build the FULL skill_spec (the build validates each step's skill_spec) and surface a
     # schema failure as the build's friendly _friendly_spec_issue line. Probe input types
     # are unknown → default ``table`` (the build's own upstream default).
-    spec, _node, build_issue = build_transform_agent(
+    spec, _node, build_issue = build_transform_skill(
         index, verb, params, "", input_refs=["__probe__"], upstream_input_types={},
     )
     if build_issue is not None:
@@ -495,9 +495,9 @@ def _probe_transform_param_refusals(
         return
     if not isinstance(spec, dict):
         return
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
-    result = validate_agent_spec(spec)
+    result = validate_skill_spec(spec)
     if not result.ok:
         from .intake_builder import _friendly_spec_issue
 
@@ -540,12 +540,12 @@ def _compose_derive_expr(kind: str, left: str, right: str, sep: str) -> str | No
     expr-engine expression. ``concat`` (Excel ``=A&B``) joins both columns as strings,
     NULL-safe (a blank cell → ``""`` like Excel, never the literal ``"None"`` — see
     :func:`_concat_term`), with an optional separator literal; arithmetic kinds emit
-    ``L <op> R``. Columns are referenced via :func:`_col_ref` so spaced/Vietnamese
+    ``L <op> R``. Operands go through :func:`_operand_ref` so spaced/Vietnamese
     headers work. Returns ``None`` when un-buildable (unknown kind / missing column)."""
     mode = _DERIVE_KINDS.get((kind or "").strip().lower())
     if not mode or not str(left).strip() or not str(right).strip():
         return None
-    lref, rref = _col_ref(left), _col_ref(right)
+    lref, rref = _operand_ref(left), _operand_ref(right)  # a bare number is a literal
     if mode == "concat":
         if sep:
             return f"{_concat_term(lref)} + {json.dumps(str(sep), ensure_ascii=False)} + {_concat_term(rref)}"
@@ -599,7 +599,7 @@ def _normalize_derivations(params: dict[str, Any]) -> list[dict[str, Any]]:
             # expr-only path. ``_vec`` is consumed by ``derive_column``; it is additive +
             # ignored by any other reader.
             mode = _DERIVE_KINDS.get(kind.strip().lower())
-            if mode in ("+", "-", "*") and left and right:
+            if mode in ("+", "-", "*") and all(c and numeric_literal(c) is None for c in (left, right)):
                 deriv["_vec"] = {"op": mode, "left": left, "right": right}
             return [deriv]
         return []
@@ -618,7 +618,7 @@ def _normalize_derivations(params: dict[str, Any]) -> list[dict[str, Any]]:
 from ._intake_agg_rules import normalize_aggregations as _normalize_aggregations  # noqa: F401,E402  (deliberate end-of-module re-export, aliased to historical private name)
 
 
-def build_transform_agent(
+def build_transform_skill(
     index: int,
     verb: str,
     params: dict[str, Any],
@@ -627,24 +627,24 @@ def build_transform_agent(
     input_refs: list[str],
     upstream_input_types: dict[str, str],
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None, str | None]:
-    """A buildable transform → (agent_spec, node, None) or (None, None, issue).
+    """A buildable transform → (skill_spec, node, None) or (None, None, issue).
 
     Each transform is its own DAG node consuming ``input_refs`` and declaring typed inputs."""
-    agent_id = f"transform_{index}_{verb}"
-    out_name = f"{agent_id}_out"
+    skill_id = f"transform_{index}_{verb}"
+    out_name = f"{skill_id}_out"
     op_id = f"op_{verb}_{index}"
 
     op, issue = _build_transform_op(op_id, verb, params or {}, input_refs)
     if issue is not None:
         return None, None, issue
 
-    # Keep the semantic verb for persona selection; shared op_to_agent owns wrapping.
-    archetype = _OP_KIND_TO_AGENT_TYPE.get(op["kind"], "transform")
+    # Keep the semantic verb for persona selection; shared op_to_skill owns wrapping.
+    skill_type = _OP_KIND_TO_SKILL_TYPE.get(op["kind"], "transform")
     task = (description.strip() or f"Bước {verb}")[:120]
-    spec, node = op_to_agent(
-        agent_id,
+    spec, node = op_to_skill(
+        skill_id,
         op,
-        archetype=archetype,
+        skill_type=skill_type,
         op_label=verb,
         mission=description.strip() or f"Thực hiện phép '{verb}'.",
         node_desc=task,
@@ -657,11 +657,11 @@ def build_transform_agent(
 
 
 __all__ = [
-    "build_transform_agent",
+    "build_transform_skill",
     "_build_transform_op",
     "transform_param_issues",
     "_as_list",
     "_normalize_derivations",
     "_normalize_aggregations",
-    "_OP_KIND_TO_AGENT_TYPE",
+    "_OP_KIND_TO_SKILL_TYPE",
 ]

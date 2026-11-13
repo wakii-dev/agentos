@@ -1,18 +1,41 @@
 # .dockerignore — keep image builds fast and slim.
 # Anything matched here is NOT sent to the Docker build context.
 # Adding to this file: prefer broad patterns over narrow ones; smaller context = faster build.
+#
+# Measured on 2026-10-15, before the Rust/Node app trees were listed here, every
+# `docker build` shipped ~3.2 GB of compiler output to the daemon:
+#   apps/cowork/src-tauri/target 2.0G · services/edge-gateway/target 880M ·
+#   node_modules 114M + 79M + 76M. Each image needs only its own sources, and the
+#   Dockerfiles re-install dependencies inside the build stage from the lockfile.
 
-# ── Frontend artifacts that don't belong in API/Worker images ──────────────
-services/ui/node_modules
-services/ui/dist
-services/ui/test-results
-services/ui/playwright-report
-services/ui/.vite
-services/ui/coverage
-services/ui-v2/node_modules
+# ── Node dependency + build output trees (every app, not just the FE) ──────
+**/node_modules
 services/ui-v2/dist
 services/ui-v2/test-results
+services/ui-v2/playwright-report
 services/ui-v2/.vite
+services/ui-v2/coverage
+services/bff/dist
+apps/cowork/dist
+apps/cowork-extension/dist
+# Living Enterprise (built into the ui-v2 image, spec living-enterprise R-33): local build output,
+# e2e results and screenshots only; src/, public/models/worker.glb and public/brand/** stay in.
+apps/living-enterprise/dist
+apps/living-enterprise/dist-demo
+apps/living-enterprise/tmp
+apps/living-enterprise/test-results
+apps/living-enterprise/playwright-report
+apps/living-enterprise/.vite
+
+# ── Rust build output (bff/edge-gateway/cowork) ────────────────────────────
+# `cargo build` inside infra/docker/edge-gateway.Dockerfile writes its own
+# target/ in the build stage; the host one is pure weight (and an arch mismatch).
+**/target
+**/*.rlib
+**/*.rmeta
+
+# ── Tauri generated artifacts ──────────────────────────────────────────────
+apps/cowork/src-tauri/gen
 
 # ── Python runtime caches & compiled bytecode ──────────────────────────────
 **/__pycache__
@@ -32,6 +55,11 @@ services/tmp
 **/*.sqlite
 **/*.db
 tmp
+qa-lab
+perf
+# E2E lanes run from the host against the ingress; their mock sites carry fixture
+# accounts + captcha codes that must never ship in a service image (review CW-3).
+scripts/e2e
 
 # ── Repo-level dev artifacts ───────────────────────────────────────────────
 .git
@@ -39,11 +67,14 @@ tmp
 .github
 .gitlab
 .gitlab-ci.yml
+.githooks
 .kiro
 .claude
-.agentops
-.agentops-demo
+.agentos
+.agentos-demo
 .agent-status.md
+.audit
+.vscode
 
 # ── Docs are not needed at runtime ────────────────────────────────────────
 docs
@@ -52,7 +83,6 @@ HO_AgentOps_Platform_Roadmap_Architecture.html
 
 # ── Editor / OS noise ──────────────────────────────────────────────────────
 .DS_Store
-.vscode
 .idea
 *.swp
 *.swo
@@ -65,4 +95,6 @@ pyproject.toml
 
 # ── Sample data (large fixtures used only for local dev) ───────────────────
 sample_data
-.agentops-demo
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+.ci-tools

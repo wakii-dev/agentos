@@ -1,7 +1,7 @@
 """Canonical metric_key registry (D3) — the stable contract.
 
 This module defines the AUTHORITATIVE catalog of value/ROI metric keys produced
-by AgentOps. Sibling specs IMPORT this registry rather than re-declaring keys:
+by AgentOS. Sibling specs IMPORT this registry rather than re-declaring keys:
 
 - ``flow-bottleneck-diagnosis-goals`` consumes these keys to set baseline→target
   goals and to rank constraints.

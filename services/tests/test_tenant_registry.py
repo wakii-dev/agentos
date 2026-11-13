@@ -4,7 +4,7 @@ Covers: seed present (in-memory backend pre-seeded with the canonical tenants);
 list active-only vs all; get; create (success + duplicate conflict); slug
 normalize + validate; update partial fields; set_status enable/disable; missing
 slug → not-found. Runs against the in-memory backend (tests use a sqlite
-``AGENTOPS_DB_URL`` so the store selects ``_InMemoryTenantStore``).
+``AGENTOS_DB_URL`` so the store selects ``_InMemoryTenantStore``).
 """
 from __future__ import annotations
 
@@ -40,9 +40,10 @@ class TestSeed:
         row = reg.list_tenants()[0]
         # config-sot P3 / B5 added the per-tenant reporting ``timezone`` (additive
         # metadata, defaults to Asia/Ho_Chi_Minh).
+        # kb-v2-port R-19 added the read-side ``parent_slug`` (additive, null = none).
         assert set(row.keys()) == {
             "slug", "display_name", "sub_label", "logo", "brand_color",
-            "timezone", "status"}
+            "timezone", "status", "parent_slug"}
         assert row["timezone"] == "Asia/Ho_Chi_Minh"
 
 
@@ -61,7 +62,7 @@ class TestList:
 
 class TestGet:
     def test_get_existing(self):
-        assert reg.get_tenant("frt")["display_name"] == "AgentOps"
+        assert reg.get_tenant("frt")["display_name"] == "AgentOS"
 
     def test_get_missing_returns_none(self):
         assert reg.get_tenant("nope-xyz") is None
@@ -76,7 +77,7 @@ class TestGet:
 
 class TestCreate:
     def test_create_success(self):
-        row = reg.create_tenant("nhathuoc", "AgentOps", sub_label="FRT · Nhà thuốc",
+        row = reg.create_tenant("nhathuoc", "AgentOS", sub_label="FRT · Nhà thuốc",
                                 logo="NT", brand_color="#0a7")
         assert row["slug"] == "nhathuoc"
         assert row["status"] == "active"
@@ -89,7 +90,7 @@ class TestCreate:
 
     def test_create_duplicate_raises_conflict(self):
         with pytest.raises(TenantConflictError):
-            reg.create_tenant("frt", "AgentOps")
+            reg.create_tenant("frt", "AgentOS")
 
     def test_create_invalid_slug_raises(self):
         for bad in ("a", "x" * 41, "Bad Slug!", "", "with space"):

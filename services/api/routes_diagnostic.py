@@ -1,8 +1,11 @@
 """REST API routes for CASAN Diagnostic Tool (WS 2.11).
 
 Endpoints:
-- GET  /api/diagnostic/questions — return 40-question bank
-- POST /api/diagnostic/score — compute per-axis scores + overall + recommendations
+- GET  /diagnostic/questions — return 40-question bank
+- POST /diagnostic/score — compute per-axis scores + overall + recommendations
+
+Registered WITHOUT ``/api`` (the ingress strips it — rules §5.6, TD-0561); callers
+reach them at ``/api/diagnostic/...`` from outside.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ logger = logging.getLogger(__name__)
 # Auth-default-deny (CLAUDE.md §4.1): the CASAN diagnostic is an internal self-assessment,
 # not a public endpoint — require an authenticated principal (was previously gate-free).
 router = APIRouter(
-    prefix="/api/diagnostic", tags=["diagnostic"],
+    prefix="/diagnostic", tags=["diagnostic"],
     dependencies=[Depends(current_principal)],
 )
 
@@ -81,12 +84,12 @@ AXIS_RECOMMENDATIONS = {
         4: "Thêm ML-based anomaly detection, auto-quarantine, và freshness SLA.",
         5: "Duy trì data excellence; contribute data standards cho industry.",
     },
-    "Agent & Tool": {
-        1: "Thiết lập agent registry và bắt đầu document agent capabilities.",
+    "Worker & Tool": {
+        1: "Thiết lập worker registry và bắt đầu document worker capabilities.",
         2: "Implement tool calling framework với basic permissions và audit logging.",
-        3: "Thêm agent memory system, multi-agent patterns, và eval framework.",
+        3: "Thêm worker memory system, multi-worker patterns, và eval framework.",
         4: "Implement sandbox isolation, dynamic capability negotiation, và cost optimization.",
-        5: "Self-evolving agents với continuous learning và marketplace.",
+        5: "Self-evolving workers với continuous learning và marketplace.",
     },
     "Orchestration": {
         1: "Chuyển từ cron jobs sang durable workflow engine (Temporal/tương đương).",
@@ -103,7 +106,7 @@ AXIS_RECOMMENDATIONS = {
         5: "Adaptive governance per industry vertical; contribute to standards bodies.",
     },
     "Roles": {
-        1: "Identify và recruit AI-specialized roles (AgentOps Engineer, Validator).",
+        1: "Identify và recruit AI-specialized roles (AgentOS Engineer, Validator).",
         2: "Define RBAC matrix và bắt đầu training program.",
         3: "Implement BMAD model, certification tracks, và internal audit capability.",
         4: "Full team với career paths, quarterly drills, và continuous learning.",

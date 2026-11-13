@@ -11,7 +11,7 @@ from pathlib import PurePosixPath
 
 from .config import get_s3_bucket, get_s3_endpoint, get_teams_upload_dir
 
-logger = logging.getLogger("agentops.api.teams_storage")
+logger = logging.getLogger("agentos.api.teams_storage")
 
 
 def teams_sanitize_filename(raw_filename: object) -> str:
@@ -27,7 +27,7 @@ def teams_sanitize_filename(raw_filename: object) -> str:
 class TeamsFileStorage:
     """Upload/download files for AI team creation sessions.
 
-    When AGENTOPS_S3_ENDPOINT is set, uses MinIO (S3-compatible).
+    When AGENTOS_S3_ENDPOINT is set, uses MinIO (S3-compatible).
     Otherwise falls back to local filesystem.
     """
 

@@ -70,7 +70,7 @@ def _sales_input_frame(n: int) -> dict[str, "pd.DataFrame"]:
         {"MaSP": chr(ord("A") + i), "SoLuong": i + 1, "DonGia": 10}
         for i in range(n)
     ]
-    # Frame key = the ingest agent id (== the source slug of "Bán hàng").
+    # Frame key = the ingest skill id (== the source slug of "Bán hàng").
     return {"ban_hang": pd.DataFrame(rows)}
 
 

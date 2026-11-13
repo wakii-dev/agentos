@@ -1,0 +1,610 @@
+{
+  "_comment": [
+    "Contract cases of library-rules (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+  ],
+  "cases": [
+    {
+      "skill_id": "rule_check_summary",
+      "version": "1.0.0",
+      "params": {
+        "checks": [
+          {
+            "id": "missing_order_code",
+            "reason": "thiếu mã đơn",
+            "severity": "error",
+            "predicate": "expr: col['order_code'] == ''"
+          },
+          {
+            "id": "large_amount",
+            "conditions": [
+              {
+                "column": "amount",
+                "op": ">",
+                "value": 1000000
+              }
+            ],
+            "reason": "số tiền lớn",
+            "severity": "warn"
+          }
+        ]
+      },
+      "inputs": {
+        "facts": [
+          {
+            "ref": "A",
+            "order_code": "",
+            "amount": 10
+          },
+          {
+            "ref": "B",
+            "order_code": "ORD-MOCK-1",
+            "amount": 2000000
+          },
+          {
+            "ref": "C",
+            "order_code": "ORD-MOCK-2",
+            "amount": 5
+          }
+        ]
+      },
+      "expect": {
+        "verdict": {
+          "total": 3,
+          "valid": 2,
+          "exceptions": 2,
+          "blocked": 1,
+          "by_check": {
+            "missing_order_code": 1,
+            "large_amount": 1
+          }
+        }
+      },
+      "refuse": [
+        {
+          "params": {},
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": []
+          },
+          "match": "operations/0/params/checks"
+        }
+      ]
+    },
+    {
+      "skill_id": "rule_check_summary",
+      "version": "1.1.0",
+      "params": {
+        "checks": [
+          {
+            "id": "missing_order_code",
+            "reason": "thiếu mã đơn",
+            "severity": "error",
+            "conditions": [
+              {
+                "column": "use_case",
+                "op": "in",
+                "value": [
+                  "INC-01.1"
+                ]
+              },
+              {
+                "column": "order_code",
+                "op": "==",
+                "value": ""
+              }
+            ],
+            "match": "all"
+          },
+          {
+            "id": "large_amount",
+            "reason": "số tiền lớn",
+            "severity": "warn",
+            "conditions": [
+              {
+                "column": "amount",
+                "op": ">",
+                "value": 1000000
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": {
+        "facts": [
+          {
+            "ref": "A",
+            "use_case": "INC-01.1",
+            "order_code": "",
+            "amount": 10
+          },
+          {
+            "ref": "B",
+            "use_case": "INC-01.1",
+            "order_code": null,
+            "amount": 10
+          },
+          {
+            "ref": "C",
+            "use_case": "INC-01.1",
+            "amount": 10
+          },
+          {
+            "ref": "D",
+            "use_case": "INC-01.1",
+            "order_code": "ORD-MOCK-1",
+            "amount": 2000000
+          },
+          {
+            "ref": "E",
+            "use_case": null,
+            "order_code": null,
+            "amount": 5
+          }
+        ]
+      },
+      "expect": {
+        "verdict": {
+          "total": 5,
+          "valid": 2,
+          "exceptions": 4,
+          "blocked": 3,
+          "by_check": {
+            "missing_order_code": 3,
+            "large_amount": 1
+          }
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": [
+              {
+                "id": "x",
+                "severity": "error",
+                "predicate": "expr: col['order_code'] == ''"
+              }
+            ]
+          },
+          "match": "operations/0/params"
+        },
+        {
+          "params": {},
+          "match": "operations/0/params/checks"
+        }
+      ]
+    },
+    {
+      "skill_id": "rule_table_decision",
+      "version": "1.1.0",
+      "params": {
+        "rules": [
+          {
+            "id": "missing_voucher",
+            "reason": "thiếu số phiếu",
+            "severity": "error",
+            "conditions": [
+              {
+                "column": "voucher_no",
+                "op": "==",
+                "value": ""
+              }
+            ]
+          },
+          {
+            "id": "amount_differs",
+            "reason": "lệch số tiền",
+            "severity": "info",
+            "conditions": [
+              {
+                "column": "_match",
+                "op": "==",
+                "value": "mismatch"
+              }
+            ]
+          }
+        ]
+      },
+      "inputs": {
+        "facts": [
+          {
+            "ref": "A",
+            "voucher_no": "",
+            "_match": "match"
+          },
+          {
+            "ref": "B",
+            "voucher_no": null,
+            "_match": "match"
+          },
+          {
+            "ref": "C",
+            "_match": "mismatch"
+          },
+          {
+            "ref": "D",
+            "voucher_no": "PT-MOCK-1",
+            "_match": "match"
+          }
+        ]
+      },
+      "expect": {
+        "decisions": [
+          {
+            "ref": "A",
+            "check_id": "missing_voucher"
+          },
+          {
+            "ref": "B",
+            "check_id": "missing_voucher"
+          },
+          {
+            "ref": "C",
+            "check_id": "missing_voucher; amount_differs"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "rules": [
+              {
+                "id": "x",
+                "severity": "error",
+                "predicate": "expr: col['voucher_no'] == ''"
+              }
+            ]
+          },
+          "match": "operations/0/params"
+        },
+        {
+          "params": {},
+          "match": "operations/0/params/checks"
+        }
+      ]
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.0.0",
+      "params": {
+        "checks": [
+          {
+            "id": "thieu_ma_nv",
+            "conditions": [
+              {
+                "column": "employee_id",
+                "op": "==",
+                "value": ""
+              }
+            ],
+            "reason": "Thiếu mã nhân viên",
+            "severity": "error"
+          },
+          {
+            "id": "so_tien_am",
+            "conditions": [
+              {
+                "column": "amount",
+                "op": "<",
+                "value": 0
+              }
+            ],
+            "reason": "Số tiền điều chỉnh âm",
+            "severity": "error"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-1",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null,
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 300000
+          },
+          {
+            "line": "D-3",
+            "employee_id": "NV-MOCK-0003",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": -100000
+          },
+          {
+            "line": "D-4",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-5",
+            "employee_id": "NV-MOCK-0005",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": 200000
+          }
+        ]
+      },
+      "expect": {
+        "exceptions": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "Thiếu mã nhân viên"
+          },
+          {
+            "line": "D-3",
+            "check_id": "so_tien_am",
+            "reason": "Số tiền điều chỉnh âm"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": "not-a-list"
+          },
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": [
+              {
+                "id": "x",
+                "predicate": "col['amount'] < 0"
+              }
+            ]
+          },
+          "match": "operations/0/params/checks/0"
+        }
+      ]
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.1.0",
+      "params": {
+        "checks": [
+          {
+            "id": "thieu_ma_nv",
+            "conditions": [
+              {
+                "column": "employee_id",
+                "op": "==",
+                "value": ""
+              }
+            ],
+            "reason": "Thiếu mã nhân viên",
+            "severity": "error"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-1",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null,
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 300000
+          },
+          {
+            "line": "D-3",
+            "employee_id": "NV-MOCK-0003",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": -100000
+          },
+          {
+            "line": "D-4",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-5",
+            "employee_id": "NV-MOCK-0005",
+            "period": "2026-10",
+            "item": "thuong",
+            "amount": 200000
+          },
+          {
+            "line": "D-6",
+            "employee_id": "NV-MOCK-0006",
+            "period": "2026-10",
+            "item": "khac",
+            "amount": 100000
+          }
+        ],
+        "rules": [
+          {
+            "check_id": "so_tien_am",
+            "column": "amount",
+            "op": "<",
+            "value": "0",
+            "ci": null,
+            "reason": "Số tiền điều chỉnh âm",
+            "severity": "error"
+          },
+          {
+            "check_id": "khoan_muc_sai",
+            "column": "item",
+            "op": "!=",
+            "value": "phu_cap",
+            "ci": false,
+            "reason": "Khoản mục không có trong danh mục",
+            "severity": "error"
+          },
+          {
+            "check_id": "khoan_muc_sai",
+            "column": "item",
+            "op": "!=",
+            "value": "thuong",
+            "ci": false,
+            "reason": "Khoản mục không có trong danh mục",
+            "severity": "error"
+          }
+        ]
+      },
+      "expect": {
+        "exceptions": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "Thiếu mã nhân viên"
+          },
+          {
+            "line": "D-3",
+            "check_id": "so_tien_am",
+            "reason": "Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-6",
+            "check_id": "khoan_muc_sai",
+            "reason": "Khoản mục không có trong danh mục"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": "not-a-list"
+          },
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": [
+              {
+                "id": "x",
+                "predicate": "col['amount'] < 0"
+              }
+            ]
+          },
+          "match": "operations/0/params/checks/0"
+        }
+      ]
+    },
+    {
+      "skill_id": "row_rule_check",
+      "version": "1.2.0",
+      "params": {
+        "checks": [
+          {
+            "id": "thieu_ma_nv",
+            "conditions": [
+              {
+                "column": "employee_id",
+                "op": "==",
+                "value": ""
+              }
+            ],
+            "reason": "Thiếu mã nhân viên",
+            "severity": "error"
+          },
+          {
+            "id": "so_tien_am",
+            "conditions": [
+              {
+                "column": "amount",
+                "op": "<",
+                "value": 0
+              }
+            ],
+            "reason": "Số tiền điều chỉnh âm",
+            "severity": "error"
+          }
+        ],
+        "reason_column": "ghi_chu"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-1",
+            "employee_id": "NV-MOCK-0001",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null,
+            "amount": -300000
+          },
+          {
+            "line": "D-3",
+            "employee_id": "NV-MOCK-0003",
+            "amount": -100000
+          },
+          {
+            "line": "D-4",
+            "employee_id": "NV-MOCK-0004",
+            "amount": 200000
+          }
+        ]
+      },
+      "expect": {
+        "checked": [
+          {
+            "line": "D-1",
+            "ghi_chu": ""
+          },
+          {
+            "line": "D-2",
+            "ghi_chu": "Thiếu mã nhân viên; Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-3",
+            "ghi_chu": "Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-4",
+            "ghi_chu": ""
+          }
+        ],
+        "exceptions": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv; so_tien_am",
+            "reason": "Thiếu mã nhân viên; Số tiền điều chỉnh âm"
+          },
+          {
+            "line": "D-3",
+            "check_id": "so_tien_am",
+            "reason": "Số tiền điều chỉnh âm"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "checks": "not-a-list"
+          },
+          "match": "operations/0/params/checks"
+        },
+        {
+          "params": {
+            "checks": [],
+            "reason_column": 1
+          },
+          "match": "reason_column"
+        }
+      ]
+    }
+  ]
+}

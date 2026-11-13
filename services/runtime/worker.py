@@ -1,4 +1,4 @@
-"""Temporal worker entrypoint for the AgentOps runtime."""
+"""Temporal worker entrypoint for the AgentOS runtime."""
 from __future__ import annotations
 
 import asyncio
@@ -8,9 +8,56 @@ import signal
 from datetime import timedelta
 from typing import Any
 
+from .activities.table_cells import read_table_cells
 from .worker_activities import all_activities
 
-logger = logging.getLogger("agentops.worker")
+logger = logging.getLogger("agentos.worker")
+
+#: In-flight end-of-run summaries (kept referenced so the executor futures are not
+#: garbage-collected before they finish).
+_SUMMARY_FUTURES: set[Any] = set()
+
+
+def _finalize_run_summary(run_id: str) -> None:
+    """Thread body of the end-of-run hook. Never raises: the run's status is already
+    written, and ``GET /runs/{id}/summary`` recomputes a summary the hook missed."""
+    try:
+        from .run_summary import finalize
+
+        finalize(run_id)
+    except Exception:  # noqa: BLE001 - best-effort hook; the GET route is the backstop
+        logger.warning("run summary hook failed (run=%s)", run_id, exc_info=True)
+
+
+def _with_run_summary(set_run_status: Any) -> Any:
+    """The ``set_run_status`` activity + the end-of-run summary hook (spec
+    teach-recorded-workflow-e2e D-12, R-14).
+
+    Registered under the SAME activity name, so the workflow body (``workflow.py``) and
+    its replay history are unchanged — the hook is activity-side code. When the status
+    written is one that has a result (``run_summary.SUMMARY_STATUSES``), the summary is
+    computed on a worker thread AFTER the status write returns: a slow object-store read
+    can never delay or fail the run's terminal write.
+    """
+    from temporalio import activity
+
+    from .ai import kb_run_message  # access-request-chat-self-service R-12
+    from .run_summary import SUMMARY_STATUSES
+
+    @activity.defn(name="set_run_status")
+    async def set_run_status_and_summarize(
+        run_id: str, status: str, outputs: dict | None = None, error: str | None = None,
+    ) -> dict:
+        result = await set_run_status(run_id, status, outputs, error)
+        hooks = ([_finalize_run_summary] if status in SUMMARY_STATUSES else []) + (
+            [kb_run_message.run_end_hook] if status in kb_run_message.RESULT_STATUSES else [])
+        for hook in hooks:  # + the run's result back into the chat it came from (R-12)
+            future = asyncio.get_running_loop().run_in_executor(None, hook, run_id)
+            _SUMMARY_FUTURES.add(future)
+            future.add_done_callback(_SUMMARY_FUTURES.discard)
+        return result
+
+    return set_run_status_and_summarize
 
 
 def _install_shutdown_signals() -> asyncio.Event:
@@ -173,7 +220,7 @@ def _start_metrics_endpoint() -> None:
 
     The worker owns most of the session-probe and TLS-policy counters, and until now none of
     them could be scraped: only the API serves ``/metrics``. Disabled unless
-    ``AGENTOPS_WORKER_METRICS_PORT`` is set — see ``get_worker_metrics_port`` for why the
+    ``AGENTOS_WORKER_METRICS_PORT`` is set — see ``get_worker_metrics_port`` for why the
     default is "expose nothing", and for the security properties of the endpoint when it IS
     enabled (unauthenticated by scrape convention, cluster-internal only, bounded labels).
 
@@ -183,12 +230,17 @@ def _start_metrics_endpoint() -> None:
 
     port = get_worker_metrics_port()
     if not port:
-        logger.info("worker metrics endpoint disabled (AGENTOPS_WORKER_METRICS_PORT unset)")
+        logger.info("worker metrics endpoint disabled (AGENTOS_WORKER_METRICS_PORT unset)")
         return
     try:
         from prometheus_client import start_http_server
 
         start_http_server(port)
+        # Register the KB derive series at boot so it scrapes as 0 before the first
+        # derivation (kb-faq-admin-restore R-7). Imported HERE, outside the Temporal
+        # workflow sandbox: a module-level import in an activity module is re-imported
+        # during workflow validation, where prometheus_client's urllib use is restricted.
+        from services.runtime.knowledge import metrics_extra  # noqa: F401
     except ImportError:
         logger.warning("prometheus_client is unavailable — worker metrics not exposed")
     except OSError as exc:
@@ -224,16 +276,38 @@ async def main() -> None:
         load_workflow_def,
         record_approval_step,
         record_governed_approval_step,
-        run_agent_spec,
+        run_skill_spec,
         set_run_status,
     )
     from .resolution_workflow import RESOLUTION_ACTIVITIES, RESOLUTION_WORKFLOWS
-    # KB document ingest (spec kb-policy-chatbot T-6): minimal durable envelope
-    # around the kb_ingest_document activity (which all_activities already wraps).
+    # KB document ingest (kb-policy-chatbot T-6): durable envelope around kb_ingest_document.
     from .kb_ingest_workflow import KB_INGEST_WORKFLOWS
-    # KB multisource sync (spec T-15/T-16): stages changes from a declarative
-    # connector, then starts KbIngestWorkflow as a child per changed record.
+    # KB multisource sync (spec T-15/T-16): stages changes, then a KbIngestWorkflow child each.
     from .kb_sync_workflow import KB_SYNC_WORKFLOWS
+    # KB derive-only (kb-harness-wave-3 R-18/T-21): re-runs ONLY derive for a document whose
+    # text an OCR approval released (ingest skipped it while in `ocr_review`).
+    from .kb_derive_workflow import KB_DERIVE_WORKFLOWS
+    # KB lifecycle daily job (spec kb-doc-faq-lifecycle D-8): schedule kb-lifecycle-daily.
+    from .kb_lifecycle_daily_workflow import KB_LIFECYCLE_WORKFLOWS
+    from .activities.kb_lifecycle import KB_LIFECYCLE_ACTIVITIES, arm_kb_lifecycle_job
+    from .vendor_oauth_workflow import VENDOR_OAUTH_WORKFLOWS  # AD-ORCH-1: ext-zone steps
+    from .tools.vendor_oauth_worker import VENDOR_OAUTH_ACTIVITIES
+    # Digital-worker factory T-5/T-6: ticket-trigger poll workflow + the activities that
+    # mint spawned runs (ticket, handoff) exactly once and mark them dispatched.
+    from .activities.handoff import start_handoff_run
+    from .activities.step_row import record_step_row_activity  # for_each parent row (P1-1)
+    from .triggers.spawn import mark_spawns_dispatched
+    from .triggers.ticket_poll import poll_ticket_trigger
+    from .triggers.workflows import TRIGGER_WORKFLOWS
+    # C-portal integration (mcp-enabler R-6): daily owner-credential expiry + reminder.
+    from .triggers.daily_jobs import DAILY_JOB_ACTIVITIES, arm_daily_jobs
+    # stage-0c-wire: declared pack triggers armed iff published (boot backstop).
+    from .triggers.arming import reconcile_all_triggers
+    # TD-1963: periodic refresh of agentos_intent_examples_missing (worker /metrics).
+    from .intent.coverage_job import COVERAGE_ACTIVITIES, arm_coverage_job
+    from .intent.coverage_workflow import COVERAGE_WORKFLOWS
+    from .intent.reeval_job import REEVAL_ACTIVITIES, arm_reeval_job  # T-22 bake-off clock
+    from .intent.reeval_workflow import REEVAL_WORKFLOWS
 
     from services.api.config import (
         get_price_crawler_max_concurrent_activities,
@@ -268,17 +342,14 @@ async def main() -> None:
     _start_health_server_thread(client_ref)
 
     # Hazard-4: explicit concurrency bounds. The SDK default is 100 concurrent
-    # activities — a burst could spawn ~100 agent invocations at once (memory /
+    # activities — a burst could spawn ~100 worker invocations at once (memory /
     # DB-connection pressure). Cap it via Settings (config-driven, env-tunable).
     max_acts = get_worker_max_concurrent_activities()
     max_wf_tasks = get_worker_max_concurrent_workflow_tasks()
 
-    # TD-0278: the SDK default is `timedelta()` — on shutdown, outstanding
-    # activities are cancelled IMMEDIATELY, which is what made an HPA scale-down
-    # kill a running KB ingest (parse + chunk + embed) and force a full retry.
-    # With a graceful window the worker first NOTIFIES activities, waits, and only
-    # then cancels. Config-driven so an operator can tune it per environment
-    # alongside the pod's terminationGracePeriodSeconds (chart default 330s).
+    # TD-0278: the SDK default `timedelta()` cancels outstanding activities IMMEDIATELY on
+    # shutdown (an HPA scale-down killed a running KB ingest). A graceful window NOTIFIES, waits,
+    # then cancels; config-driven, tuned with terminationGracePeriodSeconds (chart default 330s).
     grace = timedelta(seconds=get_worker_graceful_shutdown_timeout_s())
 
     # Task-queue split (Hazard-4): when enabled, a SECOND worker also serves the
@@ -287,7 +358,7 @@ async def main() -> None:
     # IMPORTANT — the default worker keeps registering ALL activities (fetch
     # included), even when the split is on. The split is only "consumer-side" so
     # far: the workflow body still dispatches every step (fetch steps included) to
-    # ``agentops-default`` because routing fetch steps to the fetch queue
+    # ``agentos-default`` because routing fetch steps to the fetch queue
     # (``execute_activity(..., task_queue=fetch_queue)``) is a determinism-sensitive
     # change deferred as a recorded follow-up (spec §MR-G Pass 7). If the default
     # worker EXCLUDED fetch activities while the body still routed them here, those
@@ -300,32 +371,65 @@ async def main() -> None:
 
     worker = Worker(
         client,
-        task_queue="agentops-default",
+        task_queue="agentos-default",
         workflows=[RunWorkflow, ScheduledRunWorkflow, *RESOLUTION_WORKFLOWS,
-                   *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS],
+                   *KB_INGEST_WORKFLOWS, *KB_SYNC_WORKFLOWS,
+                   *KB_DERIVE_WORKFLOWS, *TRIGGER_WORKFLOWS, *COVERAGE_WORKFLOWS,
+                   *REEVAL_WORKFLOWS, *KB_LIFECYCLE_WORKFLOWS, *VENDOR_OAUTH_WORKFLOWS],
         activities=all_activities(store=worker_store) + [
             load_workflow_def,
             record_approval_step,
             record_governed_approval_step,
             approval_is_terminal,
-            set_run_status,
+            _with_run_summary(set_run_status),
             finish_approval_step,
-            run_agent_spec,
+            run_skill_spec, read_table_cells,
             create_scheduled_run,
             governance_decide,
             emit_pre_action_audit,
-            *RESOLUTION_ACTIVITIES,
+            poll_ticket_trigger,
+            mark_spawns_dispatched,
+            start_handoff_run, record_step_row_activity,
+            *DAILY_JOB_ACTIVITIES,
+            *COVERAGE_ACTIVITIES,
+            *REEVAL_ACTIVITIES,
+            *RESOLUTION_ACTIVITIES, *KB_LIFECYCLE_ACTIVITIES, *VENDOR_OAUTH_ACTIVITIES,
         ],
         max_concurrent_activities=max_acts,
         max_concurrent_workflow_tasks=max_wf_tasks,
         graceful_shutdown_timeout=grace,
     )
     logger.info(
-        "Worker started on task_queue=agentops-default "
+        "Worker started on task_queue=agentos-default "
         "(max_concurrent_activities=%d, max_concurrent_workflow_tasks=%d, "
         "fetch_split=%s, graceful_shutdown=%ss)",
         max_acts, max_wf_tasks, fetch_split, int(grace.total_seconds()),
     )
+
+    # Arm the daily platform jobs (idempotent create-or-update of a deterministic id;
+    # the per-day claim in ``scheduled_job_days`` makes a double firing a no-op).
+    try:
+        logger.info("daily job schedules armed: %s", await arm_daily_jobs(client))
+    except Exception as exc:  # noqa: BLE001 - a Temporal blip must not stop the worker;
+        # logged at ERROR so the missing schedule is visible (re-armed on next boot).
+        logger.error("arming daily job schedules failed: %s", exc)
+    try:
+        logger.info("intent coverage schedule armed: %s", await arm_coverage_job(client))
+    except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
+        logger.error("arming the intent coverage schedule failed: %s", exc)
+    try:
+        logger.info("intent bake-off re-eval schedule armed: %s", await arm_reeval_job(client))
+    except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
+        logger.error("arming the intent bake-off re-eval schedule failed: %s", exc)
+    try:  # cron + time zone are DATA (kb_lifecycle_setting), re-read on every boot
+        logger.info("kb lifecycle schedule armed: %s", await arm_kb_lifecycle_job(client))
+    except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
+        logger.error("arming the kb lifecycle schedule failed: %s", exc)
+    try:  # a publish with Temporal unreachable is armed here (degrade-to-resolvable)
+        logger.info("pack triggers reconciled: %d workflow(s)",
+                    len(await reconcile_all_triggers(client, worker_store)))
+    except Exception as exc:  # noqa: BLE001 - same rule as the daily jobs above
+        logger.error("reconciling pack triggers failed: %s", exc)
 
     # The /health server runs in its own daemon thread (started above), so the
     # asyncio runners are just the Temporal worker(s) + the resolution dispatcher.
@@ -341,7 +445,7 @@ async def main() -> None:
         # ``fetch_queue`` (an ``execute_activity(..., task_queue=fetch_queue)`` in
         # the workflow body — a determinism-sensitive change) for the split to take
         # effect end-to-end. Until that lands, NO work is dispatched to this queue
-        # (the body routes everything to ``agentops-default``, which still serves
+        # (the body routes everything to ``agentos-default``, which still serves
         # fetch activities) — so this second worker idles harmlessly and fetch runs
         # are unaffected.
         fetch_max_acts = get_worker_fetch_max_concurrent_activities()
@@ -361,7 +465,7 @@ async def main() -> None:
 
     # W5 T-5.1 price-intelligence task-queue isolation: a dedicated worker that
     # serves ONLY ``fetch_competitor_prices`` on its own queue
-    # (``agentops-price-crawler``), so a slow / rate-limited competitor crawl can
+    # (``agentos-price-crawler``), so a slow / rate-limited competitor crawl can
     # never starve the finance fetch queue or the control-plane queue. The default
     # worker keeps registering the activity too (so a run routed to the default
     # queue is still served) — this stands up the isolated consumer. SAME no-op
@@ -386,13 +490,11 @@ async def main() -> None:
         )
         workers.append(price_worker)
 
-
     await _serve_until_shutdown(workers, background)
 
 
 if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s | %(name)s | %(levelname)s | %(message)s",
-    )
+    from services.infra.log_center import configure_logging
+
+    configure_logging("worker")  # stdout + Log Center when enabled (#1865)
     asyncio.run(main())

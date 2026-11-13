@@ -3,13 +3,13 @@
 Two responsibilities:
 
 1. ``generate_sample_data`` — heuristic JSON fixtures (input/expected_output) per
-   agent in a team proposal, used by the proposal-preview UI.
+   skill in a team proposal, used by the proposal-preview UI.
 2. ``generate_spec_fixtures`` — REAL pandas-DataFrame input fixtures derived from a
-   validated ``agent_spec`` so the live ``/trial`` endpoint runs an HONEST contract
+   validated ``skill_spec`` so the live ``/trial`` endpoint runs an HONEST contract
    trial through the interpreter (not a JSON mock). The synthesized frames carry the
    columns the spec's operations actually touch (dedupe keys, rename sources, cast
    targets, predicate columns, declared output schema) PLUS deliberately-dirty rows
-   (nulls, duplicates, CANCELLED status) so the agents have real work to do — and
+   (nulls, duplicates, CANCELLED status) so the skills have real work to do — and
    so the acceptance criteria (``nulls==0``, ``max_count==1``) are meaningfully
    asserted rather than trivially satisfied.
 
@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-logger = logging.getLogger("agentops.ai.sample_data_generator")
+logger = logging.getLogger("agentos.ai.sample_data_generator")
 
 # Injection defense patterns (reuse from directive_parser)
 from .injection_defense import INJECTION_PATTERNS as _INJECTION_PATTERNS  # noqa: E402  (late import after logger; single source)
@@ -37,7 +37,7 @@ def _is_mock_mode(mock: bool | None) -> bool:
     return llm_mock_enabled(mock)
 
 
-_ARCHETYPE_SAMPLES: dict[str, dict[str, Any]] = {
+_SKILL_TYPE_SAMPLES: dict[str, dict[str, Any]] = {
     "fetch": {
         "input": {"url": "https://api.example.com/data", "method": "GET", "params": {"date": "2026-05-24"}},
         "expected_output": {"rows": 150, "status": "success", "data_preview": [{"id": 1, "amount": 1000}]},
@@ -76,29 +76,29 @@ _DEFAULT_SAMPLE = {
 
 def _generate_mock_fixtures(team_proposal: dict, analysis: dict) -> dict[str, dict]:
     """Deterministic heuristic: build plausible fixtures from analysis.data_sources."""
-    agents = team_proposal.get("agents", [])
+    skills = team_proposal.get("skills", [])
     data_sources = analysis.get("data_sources", []) if analysis else []
     fixtures: dict[str, dict] = {}
 
-    for agent in agents:
-        agent_id = agent.get("id", agent.get("name", "unknown"))
-        archetype = agent.get("archetype", "transform")
-        base = _ARCHETYPE_SAMPLES.get(archetype, _DEFAULT_SAMPLE).copy()
+    for skill in skills:
+        skill_id = skill.get("id", skill.get("name", "unknown"))
+        skill_type = skill.get("skill_type", "transform")
+        base = _SKILL_TYPE_SAMPLES.get(skill_type, _DEFAULT_SAMPLE).copy()
 
         # Enrich input with data source info if available
         sample_input = dict(base["input"])
         sample_output = dict(base["expected_output"])
 
-        if archetype == "fetch" and data_sources:
+        if skill_type == "fetch" and data_sources:
             ds = data_sources[0]
             sample_input["url"] = ds.get("access_method", sample_input.get("url", ""))
             sample_input["source_name"] = ds.get("name", "")
 
-        config = agent.get("config_draft", {})
+        config = skill.get("config_draft", {})
         if config:
             sample_input["config"] = {k: v for k, v in list(config.items())[:3]}
 
-        fixtures[agent_id] = {"input": sample_input, "expected_output": sample_output}
+        fixtures[skill_id] = {"input": sample_input, "expected_output": sample_output}
 
     return fixtures
 
@@ -112,15 +112,15 @@ def generate_sample_data(
 ) -> dict:
     """Generate sample data fixtures for trial run.
 
-    Returns: {ok, data: {fixtures: {<agent_id>: {input, expected_output}}}, error?}
+    Returns: {ok, data: {fixtures: {<skill_id>: {input, expected_output}}}, error?}
     """
-    if not team_proposal or not team_proposal.get("agents"):
+    if not team_proposal or not team_proposal.get("skills"):
         return {"ok": False, "error": "EMPTY_TEAM", "data": None}
 
     # Sanitize any string fields in team_proposal
-    for agent in team_proposal.get("agents", []):
-        if "mission" in agent:
-            agent["mission"] = _sanitize(str(agent["mission"]))
+    for skill in team_proposal.get("skills", []):
+        if "mission" in skill:
+            skill["mission"] = _sanitize(str(skill["mission"]))
 
     if _is_mock_mode(mock):
         fixtures = _generate_mock_fixtures(team_proposal, analysis or {})
@@ -135,7 +135,7 @@ def generate_sample_data(
 # ── Real DataFrame fixtures for the contract trial ───────────────────────────
 #
 # The frame-synthesis internals live in ``_fixture_synth`` (file-size guardrail);
-# the public entry points below assemble them per agent / pipeline.
+# the public entry points below assemble them per skill / pipeline.
 from .trial_input_errors import FixtureSynthUnavailable  # noqa: E402
 from ._fixture_synth import (  # noqa: E402  (re-exported for tests/consumers)
     _collect_columns,
@@ -144,29 +144,29 @@ from ._fixture_synth import (  # noqa: E402  (re-exported for tests/consumers)
 )
 
 
-def generate_spec_fixtures(agent_spec: dict, *, rows: int = 6) -> dict[str, dict[str, Any]]:
-    """Synthesize real DataFrame INPUT fixtures for a single ``agent_spec``.
+def generate_spec_fixtures(skill_spec: dict, *, rows: int = 6) -> dict[str, dict[str, Any]]:
+    """Synthesize real DataFrame INPUT fixtures for a single ``skill_spec``.
 
     Output shape::
 
-        {<agent_id>: {"inputs": {<input_name>: DataFrame | list[DataFrame]}}}
+        {<skill_id>: {"inputs": {<input_name>: DataFrame | list[DataFrame]}}}
 
     consumable by ``contract_trial_runner`` (``inputs`` is passed straight to
-    ``Interpreter.run_agent_spec``). The frames carry the columns the spec's ops
+    ``Interpreter.run_skill_spec``). The frames carry the columns the spec's ops
     touch plus dirty/duplicate rows so cleaning + dedupe have work and the
     acceptance criteria are non-trivially asserted.
     """
-    if not isinstance(agent_spec, dict) or not agent_spec.get("agent_id"):
-        raise ValueError("generate_spec_fixtures requires an agent_spec with agent_id")
+    if not isinstance(skill_spec, dict) or not skill_spec.get("skill_id"):
+        raise ValueError("generate_spec_fixtures requires a skill_spec with skill_id")
 
-    agent_id = agent_spec["agent_id"]
+    skill_id = skill_spec["skill_id"]
     inputs: dict[str, Any] = {}
-    for inp in agent_spec.get("inputs", []) or []:
+    for inp in skill_spec.get("inputs", []) or []:
         iname = inp.get("name")
         if not iname or _is_upload_input(inp):
             continue
-        inputs[iname] = _synthesize_input(agent_spec, inp, rows=rows)
-    return {agent_id: {"inputs": inputs}}
+        inputs[iname] = _synthesize_input(skill_spec, inp, rows=rows)
+    return {skill_id: {"inputs": inputs}}
 
 
 def _is_upload_input(inp: dict) -> bool:
@@ -181,14 +181,14 @@ def _is_upload_input(inp: dict) -> bool:
     return isinstance(inp, dict) and str(inp.get("source") or "").lower() == "upload"
 
 
-def _downstream_required_columns(agent_specs: list[dict], spec: dict) -> list[str]:
-    """Columns that agents DOWNSTREAM of ``spec`` read off its output(s).
+def _downstream_required_columns(skill_specs: list[dict], spec: dict) -> list[str]:
+    """Columns that skills DOWNSTREAM of ``spec`` read off its output(s).
 
-    spec trial-sample-grounding OQ-3 = 3-A. Without this a source agent is un-groundable: the
-    deterministic intake builder gives an ingest agent a single identity ``merge/concat`` op and
+    spec trial-sample-grounding OQ-3 = 3-A. Without this a source skill is un-groundable: the
+    deterministic intake builder gives an ingest skill a single identity ``merge/concat`` op and
     an output with no declared schema, so ``_collect_columns`` finds nothing on it — every
     column that matters (a group key, an aggregation field) is declared on the CONSUMER. This
-    walks output→input edges transitively, so an ingest agent still gets grounded when a
+    walks output→input edges transitively, so an ingest skill still gets grounded when a
     pass-through step sits between it and the op that names the columns.
 
     Deliberate trade-off: a transitive walk can over-collect (a column produced by an
@@ -197,7 +197,7 @@ def _downstream_required_columns(agent_specs: list[dict], spec: dict) -> list[st
     exists to remove — so over-collecting is the safe direction.
     """
     by_input: dict[str, list[tuple[dict, str]]] = {}
-    for other in agent_specs:
+    for other in skill_specs:
         if not isinstance(other, dict):
             continue
         for inp in other.get("inputs") or []:
@@ -227,35 +227,35 @@ def _downstream_required_columns(agent_specs: list[dict], spec: dict) -> list[st
 
 
 def generate_pipeline_fixtures(
-    agent_specs: list[dict], *, rows: int = 6
+    skill_specs: list[dict], *, rows: int = 6
 ) -> dict[str, dict[str, Any]]:
-    """Fixtures for a multi-agent pipeline.
+    """Fixtures for a multi-skill pipeline.
 
-    Only SOURCE agents (those whose inputs are not produced by an upstream agent's
-    output) get synthesized frames; downstream agents receive their inputs at
+    Only SOURCE skills (those whose inputs are not produced by an upstream skill's
+    output) get synthesized frames; downstream skills receive their inputs at
     runtime via cross-step wiring (``build_workflow_definition``), so this returns
-    fixtures keyed by every agent but with synthesized ``inputs`` only where the
-    input names are not satisfied by another agent's declared output.
+    fixtures keyed by every skill but with synthesized ``inputs`` only where the
+    input names are not satisfied by another skill's declared output.
     """
     produced: set[str] = set()
-    for spec in agent_specs:
+    for spec in skill_specs:
         for out in spec.get("outputs", []) or []:
             if out.get("name"):
                 produced.add(out["name"])
 
     result: dict[str, dict[str, Any]] = {}
-    for spec in agent_specs:
-        aid = spec.get("agent_id")
+    for spec in skill_specs:
+        aid = spec.get("skill_id")
         if not aid:
             continue
-        # OQ-3 = 3-A: ground this agent's synthesized inputs with the columns its DOWNSTREAM
-        # consumers will read — computed once per agent, not per input.
-        required = _downstream_required_columns(agent_specs, spec)
+        # OQ-3 = 3-A: ground this skill's synthesized inputs with the columns its DOWNSTREAM
+        # consumers will read — computed once per skill, not per input.
+        required = _downstream_required_columns(skill_specs, spec)
         inputs: dict[str, Any] = {}
         for inp in spec.get("inputs", []) or []:
             iname = inp.get("name")
             if not iname or iname in produced:
-                continue  # supplied by an upstream agent at runtime
+                continue  # supplied by an upstream skill at runtime
             if _is_upload_input(inp):
                 continue  # OQ-1 = 1-B: the user's own file is never synthesized
             try:
@@ -264,11 +264,11 @@ def generate_pipeline_fixtures(
                 )
             except FixtureSynthUnavailable:
                 # Leave the input ABSENT and keep building the rest of the pipeline: the
-                # refusal must land on the ONE agent that cannot be grounded (as an honest
+                # refusal must land on the ONE skill that cannot be grounded (as an honest
                 # ``simulated`` row from ``trial_runner._fixture_inputs_for``), not abort
                 # fixture generation for the whole team.
                 logger.info(
-                    "no synthesizable columns for %s.%s — agent will report simulated",
+                    "no synthesizable columns for %s.%s — skill will report simulated",
                     aid, iname,
                 )
         result[aid] = {"inputs": inputs}

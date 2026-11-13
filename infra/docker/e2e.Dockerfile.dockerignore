@@ -1,0 +1,39 @@
+# e2e.Dockerfile.dockerignore — build context of the E2E runner image (BuildKit uses this
+# file instead of the root .dockerignore for infra/docker/e2e.Dockerfile).
+# ALLOWLIST: only what the lanes read; never secrets, run state or untracked data.
+*
+!scripts
+!services
+!apps/cowork-extension
+# device1 (O-8s) parses apps/cowork/src-tauri/src/edge.rs: Cowork SOURCE only, no build output
+!apps/cowork/src-tauri/src
+!apps/cowork/src
+!infra/kind
+!infra/keycloak
+!sample_data
+!docs/requirements
+!docs/guide
+!docs/guides
+!pyproject.toml
+
+# Re-excluded inside the allowlist.
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.venv
+**/.env*
+**/*secret*.yaml
+**/*.pem
+**/*.key
+services/tests
+!services/tests/fixtures
+services/edge-gateway/target
+services/ui-v2/dist
+services/ui-v2/test-results
+services/ui-v2/playwright-report
+services/ui-v2/e2e/.auth
+apps/cowork-extension/dist
+apps/cowork-extension/tests/e2e/dist-harness
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+.ci-tools

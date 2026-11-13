@@ -1,4 +1,4 @@
-"""Agent Browser Recordings — /v1/agents/*/recordings/* routes.
+"""Worker Browser Recordings — /skills/*/recordings/* routes.
 
 Extracted from app.py: recording studio (start, stop, list, get, test-run,
 update, detect, rerecord, versions, rollback, diff, stream WS).
@@ -14,17 +14,18 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket
 
 from .auth import Principal, require_permission
-from .config import DEV_AUTH, settings, self_pod_addr
-from ._recording_shared import RecordingStartBody, ensure_reused_session_alive, ws_authenticate
+from .config import settings, self_pod_addr
+from ._recording_shared import (RecordingStartBody, ensure_reused_session_alive,
+                                ensure_skill_row as _ensure_skill_row)
 from ._owner_proxy import is_proxied
 from ._recording_owner_control import (maybe_proxy_control_to_owner as _maybe_proxy_control_to_owner)
 from ._ws_ticket import resolve_ws_principal
 from ..runtime.session_identity import (
     SessionLane, persist_session_identity, resolve_session_identity)
 
-logger = logging.getLogger("agentops.api.routes_recording")
+logger = logging.getLogger("agentos.api.routes_recording")
 
-router = APIRouter(prefix="/v1/agents", tags=["recordings"])
+router = APIRouter(prefix="/skills", tags=["recordings"])
 
 # Shared in-process state. Kept HERE (not in _recording_shared) because tests +
 # the live-capture WS reference these module attributes directly, and the
@@ -112,16 +113,15 @@ def _success_pattern_for_url(target_url: str | None, *, tenant_id: str) -> str |
 # Library endpoints (list/get/test-run/update/detect/versioning) → routes_recording_library.py
 
 
-@router.post("/{agent_id}/recordings/start")
+@router.post("/{skill_id}/recordings/start")
 async def recording_start(
-    agent_id: str,
+    skill_id: str,
     body: RecordingStartBody,
     p: Principal = Depends(require_permission("recording.manage")),
     *,
     allow_provisional: bool = Depends(_legacy_recording_scope),
 ) -> dict:
-    """Start a browser recording session for an agent."""
-    from .auth import make_dev_token
+    """Start a browser recording session for a skill."""
     from ..runtime.browser_session import BrowserSession, BrowserNavigationError
     from ..runtime.recording_engine import BrowserRecorder
 
@@ -133,7 +133,7 @@ async def recording_start(
         raise HTTPException(400, "source_key requires the v2 provisional recording flow")
     if allow_provisional is True and (bool(source_key) != bool(body.team_session_id)):
         raise HTTPException(400, "source_key and team_session_id must be provided together")
-    if provisional and (source_key != agent_id or len(source_key) > 120):
+    if provisional and (source_key != skill_id or len(source_key) > 120):
         raise HTTPException(400, "provisional route key must equal a source_key of at most 120 characters")
     if provisional:
         from ._teams_helpers import _require_session
@@ -171,22 +171,32 @@ async def recording_start(
             },
         )
 
-    # Legacy v1 remains agent-owned.  The v2 provisional lane deliberately does
-    # not manufacture a placeholder agent: proposal is the sole agent factory.
+    # Legacy v1 remains skill-owned.  The v2 provisional lane deliberately does
+    # not manufacture a placeholder skill: proposal is the sole skill factory.
+    #
+    # v3 FK retarget: ``skill_recordings.skill_id`` references ``skills(id)`` (v2
+    # referenced ``agents(agent_id)``  naming-ignore: v2 FK target), so this lane must
+    # create the SKILL parent as
+    # well as the roster worker — the worker row is what
+    # ``session_worker_binding``/the vault bind against, the skill row is what the
+    # recording hangs off. Both are idempotent placeholders for the v1 lane only.
     if not provisional:
         with store._conn() as c:
-            row = store._fetchone(c, "SELECT agent_id FROM agents WHERE agent_id=%s", (agent_id,))
+            row = store._fetchone(c, "SELECT worker_id FROM workers WHERE worker_id=%s", (skill_id,))
             if not row:
                 store._exec(
                     c,
                     """
-                    INSERT INTO agents (agent_id, display_name, archetype, config_json, status)
-                    VALUES (%s, %s, 'fetch', '{}', 'active')
-                    ON CONFLICT (agent_id) DO NOTHING
+                    -- No skill-type column in v3 (OQ-22 / ADR-0058 §6); the v2 value
+                    -- 'fetch' is now derived from the worker's capability links.
+                    INSERT INTO workers (worker_id, display_name, config_json, status, tenant_id)
+                    VALUES (%s, %s, '{}', 'active', %s)
+                    ON CONFLICT (worker_id) DO NOTHING
                 """,
-                    (agent_id, agent_id.replace("_", " ").title()),
+                    (skill_id, skill_id.replace("_", " ").title(), tid),  # TD-1207: tenant
                 )
-                c.connection.commit()
+            _ensure_skill_row(store, c, skill_id=skill_id, tenant_id=tid)
+            c.connection.commit()
 
     recording_id = f"rec_{uuid4().hex[:12]}"
     session_id = f"sess_{uuid4().hex[:12]}"
@@ -203,7 +213,7 @@ async def recording_start(
             store,
             recording_id=recording_id,
             session_id=session_id,
-            agent_id=agent_id,
+            skill_id=skill_id,
             tenant_id=tid,
             owner=p.username,
             kind="record",
@@ -241,20 +251,23 @@ async def recording_start(
                 action="read",
                 tenant_id=tid,
                 caller_kind=p.kind,
-                caller_agent_id=p.agent_id,
+                caller_worker_id=p.worker_id,
                 is_admin=p.is_admin,
             )
         except PermissionError as exc:
             raise HTTPException(403, {"error": "SESSION_FORBIDDEN", "message": str(exc)})
-        # R-02/R-03 bind-on-capture: teaching this agent with this session means
-        # the agent runtime must be able to read it at replay time. Bind now so
+        # R-02/R-03 bind-on-capture: teaching this skill with this session means
+        # the skill runtime must be able to read it at replay time. Bind now so
         # the service-principal session read (3B) is authorized.
         if not provisional:
-            _vault.bind_agent(body.session_ref, agent_id, bound_by=p.username)
+            # Roster-side binding (``session_worker_binding.worker_id``): the path id
+            # is this recording's skill, which v2 and v3 both use as the bound
+            # identity for the teaching session (one value, two roles — OQ-1).
+            _vault.bind_worker(body.session_ref, skill_id, bound_by=p.username)
         store.audit(
             event_type="session.bound",
             actor=p.username,
-            payload={"session_ref": body.session_ref, "agent_id": agent_id},
+            payload={"session_ref": body.session_ref, "skill_id": skill_id},
         )
         if blob:
             try:
@@ -275,7 +288,7 @@ async def recording_start(
     # died at the first post-login selector → no green test_result → the Mode-B fetch was
     # forever "Mô phỏng". Mirrors the proven WS-capture pattern (routes_sessions._persist_capture):
     # when ``success_pattern`` matches, persist the captured state to the vault under THIS
-    # recording's session_id + bind it to the agent, and stamp it on the active recording so
+    # recording's session_id + bind it to the skill, and stamp it on the active recording so
     # ``recording_stop`` writes a real session_ref. Only for the live-login case — an explicit
     # body.session_ref is used as-is (no re-capture). Best-effort: a capture failure must not
     # crash the recording (it just stays session-less, which the test-run gate then surfaces).
@@ -293,7 +306,7 @@ async def recording_start(
                 tenant_id=tid,
             )
             if not provisional:
-                _vault.bind_agent(session_id, agent_id, bound_by=p.username)
+                _vault.bind_worker(session_id, skill_id, bound_by=p.username)
             rec = _active_recordings.get(recording_id)
             if rec is not None and not rec.get("session_ref"):
                 rec["session_ref"] = session_id
@@ -316,7 +329,7 @@ async def recording_start(
             except Exception:  # noqa: BLE001 - best-effort portal resolution
                 pass
 
-            # context_label: team draft name (if wizard) else agent display_name
+            # context_label: team draft name (if wizard) else skill display_name
             _context_label: str | None = None
             if body.team_session_id:
                 # TD-0085: read the draft NAME through the tenant-scoped OWNER accessor
@@ -334,7 +347,7 @@ async def recording_start(
                 try:
                     with store._conn() as _c:
                         _ag_row = store._fetchone(
-                            _c, "SELECT display_name FROM agents WHERE agent_id=%s", (agent_id,)
+                            _c, "SELECT display_name FROM workers WHERE worker_id=%s", (skill_id,)
                         )
                     if _ag_row:
                         _context_label = (store._row(_ag_row) or {}).get("display_name") or None
@@ -362,11 +375,11 @@ async def recording_start(
                 payload={
                     "session_ref": session_id,
                     "recording_id": recording_id,
-                    "agent_id": agent_id,
+                    "skill_id": skill_id,
                 },
             )
             logger.info(
-                "recording auto-captured login session (rec=%s agent=%s)", recording_id, agent_id
+                "recording auto-captured login session (rec=%s skill=%s)", recording_id, skill_id
             )
         except Exception:  # noqa: BLE001 - capture is best-effort; never crash the recording
             logger.warning("recording auto-capture failed (rec=%s)", recording_id, exc_info=True)
@@ -392,7 +405,7 @@ async def recording_start(
             body.target_url, success_pattern=effective_success_pattern, storage_state=storage_state
         )
         recorder = BrowserRecorder(
-            session._page, recording_id=recording_id, tenant_id=tid, agent_id=agent_id
+            session._page, recording_id=recording_id, tenant_id=tid, worker_id=skill_id
         )
         await recorder.start()
     except BrowserNavigationError as exc:
@@ -425,13 +438,13 @@ async def recording_start(
     _active_recordings[recording_id] = {
         "session": session,
         "recorder": recorder,
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "tenant_id": tid,
         "session_ref": body.session_ref,
         "team_session_id": body.team_session_id,
         "source_key": source_key,
         "target_url": body.target_url,
-        "route_key": agent_id,
+        "route_key": skill_id,
         "provisional": provisional,
     }
 
@@ -453,18 +466,16 @@ async def recording_start(
                 "recording_live set_routing failed (rec=%s)", recording_id, exc_info=True
             )
 
-    token = make_dev_token(p.username) if DEV_AUTH else None
     # Base-RELATIVE route (no "/api" prefix, no host): the FE derives the host/scheme
     # from its runtime-configured WS base (lib/runtimeConfig.buildWsUrl) so a multi-pod /
-    # split-domain deploy connects to the right service instead of location.host.
-    ws_url = f"/v1/agents/{agent_id}/recordings/{recording_id}/stream"
-    if token:
-        ws_url += f"?token={token}"
+    # split-domain deploy connects to the right service instead of location.host. No
+    # credential here: the FE mints a scoped ``stream-ticket`` (TD-0148).
+    ws_url = f"/skills/{skill_id}/recordings/{recording_id}/stream"
 
     store.audit(
         event_type="recording.started",
         actor=p.username,
-        payload={"recording_id": recording_id, "agent_id": agent_id},
+        payload={"recording_id": recording_id, "skill_id": skill_id},
     )
     response = {"recording_id": recording_id, "session_id": session_id, "ws_url": ws_url}
     if provisional:
@@ -472,9 +483,9 @@ async def recording_start(
     return response
 
 
-@router.post("/{agent_id}/recordings/{recording_id}/stop")
+@router.post("/{skill_id}/recordings/{recording_id}/stop")
 async def recording_stop(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     request: Request,
     p: Principal = Depends(require_permission("recording.manage")),
@@ -492,7 +503,7 @@ async def recording_stop(
         # forward the stop there (it holds the browser + recorder). Falls through
         # to 404 when no other pod owns it.
         proxied = await _maybe_proxy_control_to_owner(
-            request, agent_id=agent_id, recording_id=recording_id, tid=tid, action="stop",
+            request, skill_id=skill_id, recording_id=recording_id, tid=tid, action="stop",
             allow_provisional=allow_provisional is True,
         )
         if proxied is not None:
@@ -500,10 +511,10 @@ async def recording_stop(
         raise HTTPException(404, "active recording not found")
     if rec.get("provisional") and allow_provisional is not True:
         raise HTTPException(404, "active recording not found")
-    # Scope by BOTH tenant AND the path agent_id (mirror of /discard): the row is
-    # persisted under the path agent_id below, so a mismatched agent_id must 404
-    # rather than let a same-tenant caller stop+persist another agent's recording.
-    if rec["tenant_id"] != tid or rec.get("route_key", rec.get("agent_id")) != agent_id:
+    # Scope by BOTH tenant AND the path skill_id (mirror of /discard): the row is
+    # persisted under the path skill_id below, so a mismatched skill_id must 404
+    # rather than let a same-tenant caller stop+persist another skill's recording.
+    if rec["tenant_id"] != tid or rec.get("route_key", rec.get("skill_id")) != skill_id:
         raise HTTPException(404, "active recording not found")
 
     recorder = rec["recorder"]
@@ -513,23 +524,23 @@ async def recording_stop(
     with store._conn() as c:
         if rec.get("provisional"):
             vrow = store._fetchone(
-                c, "SELECT COALESCE(MAX(version),0) AS mv FROM agent_recordings "
+                c, "SELECT COALESCE(MAX(version),0) AS mv FROM skill_recordings "
                    "WHERE tenant_id=%s AND team_session_id=%s AND source_key=%s",
                 (tid, rec.get("team_session_id"), rec.get("source_key")),
             )
         else:
             vrow = store._fetchone(
-                c, "SELECT COALESCE(MAX(version),0) AS mv FROM agent_recordings WHERE agent_id=%s",
-                (agent_id,),
+                c, "SELECT COALESCE(MAX(version),0) AS mv FROM skill_recordings WHERE skill_id=%s",
+                (skill_id,),
             )
         version = (dict(vrow).get("mv", 0) if vrow else 0) + 1
         store._exec(
             c,
-            "INSERT INTO agent_recordings (id, agent_id, tenant_id, version, recorded_steps, recorded_at, recorded_by, status, session_ref, team_session_id, source_key, target_url) "
+            "INSERT INTO skill_recordings (id, skill_id, tenant_id, version, recorded_steps, recorded_at, recorded_by, status, session_ref, team_session_id, source_key, target_url) "
             "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (
                 recording_id,
-                None if rec.get("provisional") else agent_id,
+                None if rec.get("provisional") else skill_id,
                 tid,
                 version,
                 store._json(steps),
@@ -561,7 +572,7 @@ async def recording_stop(
                 store,
                 team_session_id=_team_sid,
                 tenant_id=tid,
-                agent_id=None if rec.get("provisional") else agent_id,
+                worker_id=None if rec.get("provisional") else skill_id,
                 recording_id=recording_id,
                 session_key=_sess_ref,
                 source_key=rec.get("source_key"),
@@ -571,9 +582,9 @@ async def recording_stop(
             )
         except Exception:
             logger.warning(
-                "D4 bind_draft_session failed for team_session=%s agent=%s",
+                "D4 bind_draft_session failed for team_session=%s skill=%s",
                 _team_sid,
-                agent_id,
+                skill_id,
                 exc_info=True,
             )
             if rec.get("provisional"):
@@ -582,7 +593,7 @@ async def recording_stop(
     store.audit(
         event_type="recording.stopped",
         actor=p.username,
-        payload={"recording_id": recording_id, "agent_id": agent_id, "step_count": len(steps)},
+        payload={"recording_id": recording_id, "skill_id": skill_id, "step_count": len(steps)},
     )
     return {
         "recording_id": recording_id,
@@ -600,12 +611,11 @@ from .routes_recording_discard import (  # noqa: E402
 
 router.include_router(_discard_router)
 
-@router.websocket("/{agent_id}/recordings/{recording_id}/stream")
+@router.websocket("/{skill_id}/recordings/{recording_id}/stream")
 async def recording_stream_ws(
-    agent_id: str,
+    skill_id: str,
     recording_id: str,
     ws: WebSocket,
-    token: str | None = Query(None),
     ticket: str | None = Query(None),
     proxied: str | None = Query(None, alias="_proxied"),
     allow_provisional: bool = Depends(_legacy_recording_scope),
@@ -615,10 +625,9 @@ async def recording_stream_ws(
     ``_proxied`` (owner-pod WS routing): set to ``1`` by a non-owning replica that
     has already reverse-proxied this connection to the owner (loop guard) — the owner
     pod must NOT proxy again on its own local miss."""
-    # TD-0148 (additive): prefer a scoped ``?ticket=`` (stateless, owner-proxy-safe) else the legacy ``?token=`` JWT — same authorize() gate + close codes after.
+    # TD-0148: the scoped ``?ticket=`` (stateless, owner-proxy-safe) is the ONLY credential; no JWT in a WS URL.
     try:
-        principal = resolve_ws_principal(ticket=ticket, token=token,
-            scope=f"rec:{agent_id}:{recording_id}", jwt_authenticate=ws_authenticate)
+        principal = resolve_ws_principal(ticket=ticket, scope=f"rec:{skill_id}:{recording_id}")
         from .authz_evaluator import authorize
         if not authorize(principal, "recording.manage").allow:
             raise PermissionError("forbidden")
@@ -683,10 +692,10 @@ async def recording_stream_ws(
                 if owner and owner != self_addr and not is_proxied(proxied):
                     from ._owner_proxy import proxy_ws_to_owner, OwnerUnreachable
 
-                    prefix = "/v2/setup/agents" if allow_provisional is True else "/v1/agents"
-                    path = f"{prefix}/{agent_id}/recordings/{recording_id}/stream"
+                    prefix = "/v2/setup/workers" if allow_provisional is True else "/skills"
+                    path = f"{prefix}/{skill_id}/recordings/{recording_id}/stream"
                     try:
-                        await proxy_ws_to_owner(ws, owner, path=path, token=token, ticket=ticket)
+                        await proxy_ws_to_owner(ws, owner, path=path, ticket=ticket)
                         return
                     except OwnerUnreachable:
                         # Owner gone/wedged → cannot resume (context bound to it). GC
@@ -744,7 +753,7 @@ async def recording_stream_ws(
         await ws.accept()
         await ws.close(code=4004, reason="recording not found")
         return
-    if rec.get("route_key", rec.get("agent_id")) != agent_id:
+    if rec.get("route_key", rec.get("skill_id")) != skill_id:
         await ws.accept()
         await ws.close(code=4004, reason="recording not found")
         return

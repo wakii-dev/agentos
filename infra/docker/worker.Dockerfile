@@ -1,4 +1,8 @@
-FROM harbor.frt.vn/frt/python:3.12-slim
+# Base registry: harbor (company mirror of the official images) by default; the in-cluster
+# EKS builder cannot reach harbor and passes BASE_REGISTRY=docker.io/library
+# (scripts/lib/eks-builder.sh, spec dev-env-eks T-10).
+ARG BASE_REGISTRY=harbor.frt.vn/frt
+FROM ${BASE_REGISTRY}/python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -7,8 +11,10 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# media-types = /etc/mime.types: stdlib mimetypes needs it to type .xlsx/.docx/.xlsm
+# (python slim ships none ⇒ octet-stream, #1575).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential libpq-dev curl tini \
+        build-essential libpq-dev curl tini media-types \
     && rm -rf /var/lib/apt/lists/*
 
 # Install from services/requirements.txt (single source of truth) so the worker
@@ -31,8 +37,17 @@ RUN python -c "import sys; from sentence_transformers import SentenceTransformer
         "$EMBEDDING_MODEL" "$EMBEDDING_MODEL_REVISION" \
     && chmod -R a+rX /opt/hf
 ENV HF_HUB_OFFLINE=1 \
-    AGENTOPS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
-    AGENTOPS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
+    AGENTOS_EMBEDDING_MODEL=$EMBEDDING_MODEL \
+    AGENTOS_EMBEDDING_MODEL_REVISION=$EMBEDDING_MODEL_REVISION
+
+# Presidio NER requires a spaCy language model, baked in (no runtime download — needs
+# egress, slow, not reproducible; TD-0280). PINNED by exact wheel URL, byte-identical in
+# infra/docker/api.Dockerfile and infra/docker/worker.Dockerfile (the worker runs the same
+# redaction during KB ingest) — scripts/ci/tests/test_docker_spacy_model_pin.py asserts it.
+# en_core_web_sm 3.8.0 = the model line for spaCy 3.8.x (spacy-models compatibility.json,
+# verified 2026-10-20); pip's resolver fails loud if the installed spaCy is incompatible.
+ARG SPACY_MODEL_URL=https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl
+RUN pip install "$SPACY_MODEL_URL"
 
 # Non-root browser pool image (spec browser-record-multiuser-isolation §D-3 / R-3).
 # Mirrors api.Dockerfile's proven pattern: OS deps (`--with-deps`) are installed
@@ -58,8 +73,13 @@ RUN PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers playwright install chromium --with
     && chown -R 1000:1000 /opt/pw-browsers
 
 COPY services /app/services
+# Process IR / Rule IR JSON Schemas are read at runtime (spec teach-compose-v2 T-4/T-5).
+COPY contracts/schemas /app/contracts/schemas
 COPY templates /app/templates
 COPY policies /app/policies
+# The MCP tool contracts (one JSON per server) — the pack loader validates a v2 pack's
+# allow_tools against them offline (workforce_seed/pack_tools.CONTRACT_DIR).
+COPY tools/mcp_mock/fixtures /app/tools/mcp_mock/fixtures
 
 # Ensure all app files are readable by the non-root runtime user (uid 1000).
 RUN chmod -R a+rX /app

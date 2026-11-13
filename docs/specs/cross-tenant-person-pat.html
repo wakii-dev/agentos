@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PAT cá nhân xuyên tenant</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PAT cá nhân xuyên tenant — đăng ký một lần, dùng ở các tenant người dùng chọn</h1>
+  <div class="sub">Spec slug <code>cross-tenant-person-pat</code> · Owner B · Born 2026-11-10</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-10</td><td><b>Đợt 2 (#1973, B chọn cách 1):</b> E2E TADS-66736 — SR-10.1 giao phiếu cho Monitor khaidd3 (đơn vị gốc fptshop) ở run long_chau ⇒ <code>ApproverMissing</code>. Thêm R-8..R-10: PAT nhiều đơn vị do chính người dùng tick là bằng chứng "làm việc ở đơn vị đó" — được giao, thấy, quyết định phiếu giao đích danh cho mình ở đơn vị đó.</td></tr>
+      <tr><td>2026-11-10</td><td>Bản nháp đầu, từ E2E AMS W1 trên CI (TADS-66710).</td></tr>
+      <tr><td>2026-11-10</td><td>B trả lời OQ-1..OQ-3: tenant tick = mọi tenant đang hoạt động; quản trị phía admin (xem/gỡ/thêm tenant cho người dùng) tách sang issue riêng — spec này chỉ phần người dùng tự cấu hình + chạy được; không mở rộng PAT cũ (người dùng tự thu hồi + đăng ký lại). R-4 thu hẹp còn audit + câu đồng ý; bỏ T-7.</td></tr>
+      <tr><td>2026-11-10</td><td>B duyệt (<code>approve spec</code>). Triển khai T-1..T-5; R-7 / T-6 tách sang #1955 (bảng <code>ams_monitors</code> không có email — phải tra Jira từng người). Test PG + E2E (T-8) chờ quyền vào EKS.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Sự cố (E2E 2026-11-10).</b> AMS duyệt phiếu W1-02 của TADS-66710 (tenant <code>long_chau</code>), chọn Monitor <code>106123 / ngannn10</code>. Bước ghi Jira <code>s06c_jira_update_issue</code> dùng <code>item_actor_pat</code> (PAT của Monitor) và báo "Anh/chị ngannn10 chưa đăng ký PAT Jira". DB cho thấy ngannn10 <b>có</b> PAT Jira active, đúng mức đồng ý <code>mcp-auto-comment-consent-v1</code> — nhưng ở tenant <code>fptshop</code>. Run kết thúc <code>failed</code>, không ghi gì lên Jira.</p>
+    <p><b>Gốc.</b> Credential gắn với tenant: <code>mcp_person_pat._PAT_SQL</code> lọc <code>c.tenant_id = &lt;tenant của run&gt;</code>; vault cũng theo tenant. Mỗi bản pack (<code>wf_ams_w1_0x.fptshop</code> / <code>.long_chau</code>) quét ticket riêng, run thuộc đúng một tenant. Nhưng <b>người</b> trong đội AMS phục vụ cả hai tenant trên cùng một Jira; hệ thống không có nơi quản lý "người làm việc xuyên tenant" — phòng ban tự hiểu.</p>
+    <p><b>Đã có sẵn (đã đọc code).</b> Đăng ký PAT nhận tham số <code>tenant</code> (<code>routes_mcp_credentials.register_my_credential</code> → <code>_acting_tenant.acting_tenant</code>), nhưng chỉ cho tenant mà người dùng sở hữu một bản worker HO-shared (<code>mcp_credentials_shared.manageable_tenants</code>). Người dùng thường (như Monitor AMS) chỉ có tenant nhà.</p>
+    <p><b>Lỗi đi kèm (cùng sự cố).</b> (1) thiếu PAT làm run <code>failed</code> thay vì chờ như spec <code>ams-w1-auto-access-monitor</code> R-15, dù câu báo hứa "quy trình sẽ tự chạy tiếp"; (2) câu báo không phân biệt "chưa đăng ký" với "có PAT nhưng ở tenant khác / thiếu mức đồng ý"; (3) danh sách Monitor (<code>ams_monitors</code>) cho chọn người không ghi được.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Chọn tenant khi đăng ký PAT.</b> Ở <i>Kết nối của tôi</i>, người dùng bật "Tôi làm việc ở nhiều tenant" và tick các tenant — tự do, mọi tenant đang hoạt động (D-2). Tenant nhà luôn được chọn.</td><td>Đăng ký với {fptshop, long_chau} ⇒ 2 dòng <code>mcp_credentials</code> (mỗi tenant 1, vault của tenant đó), cùng <code>owner_sub</code>, mức đồng ý, hạn. Không bật ⇒ hành vi như hôm nay.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Một nhóm, vòng đời chung.</b> Bản ghi của cùng một lần đăng ký là một nhóm: đổi PAT, thu hồi, hết hạn áp cho cả nhóm; bỏ tick một tenant ⇒ thu hồi riêng bản ghi đó.</td><td>Thu hồi ở A ⇒ bản ghi B cũng <code>revoked</code>; đổi PAT ⇒ cả 2 vault có giá trị mới; bỏ tick B ⇒ chỉ B revoked.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Lúc chạy không đổi ranh giới tenant.</b> Run chỉ đọc credential + vault của tenant chính nó.</td><td><code>person_credential</code> / <code>item_actor_identity</code> giữ nguyên lọc tenant; test hồi quy.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Lưới an toàn cho chọn tự do.</b> Audit mỗi tenant một sự kiện (kèm tenant nhà); câu đồng ý ghi "tôi xác nhận được phép làm việc ở các tenant đã chọn". Màn quản trị admin (xem / gỡ / thêm tenant cho người dùng) <b>ngoài phạm vi</b> — issue riêng (OQ-2).</td><td>Audit <code>mcp.credential.registered</code> ở mỗi tenant có <code>acting_tenant</code> = tenant nhà; câu đồng ý mới có ở vi + en.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Thiếu PAT ⇒ chờ, không failed</b> (khớp ams-w1 R-15) trên đường <code>item_actor_pat</code> trong <code>for_each</code>.</td><td>Monitor không có PAT dùng được ⇒ run chờ, việc "Cần đăng ký PAT" gửi đúng Monitor; đăng ký xong ⇒ run chạy tiếp từ bước đó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Câu báo nói đúng lý do:</b> chưa đăng ký / có PAT nhưng ở tenant khác (nêu tenant) / thiếu mức đồng ý comment tự động / hết hạn.</td><td>4 ca ⇒ 4 câu khác nhau; không lộ secret.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>"Làm việc ở đơn vị T" = có PAT tick T.</b> Người X làm việc ở T ⇔ X có kết nối PAT đang hiệu lực (active, chưa hết hạn) ở T thuộc một lần đăng ký nhiều đơn vị (<code>group_id</code> khác rỗng). Một nguồn duy nhất: <code>mcp_credentials_group.works_in_tenant</code>. Đơn vị gốc vẫn luôn đúng.</td><td>Test: có PAT nhóm ở T ⇒ đúng; PAT đơn lẻ / thu hồi / hết hạn ⇒ sai.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Giao phiếu xuyên đơn vị.</b> <code>approver_from</code> trỏ tới X mà đơn vị gốc của X ≠ đơn vị của run ⇒ chỉ được giao khi X làm việc ở đơn vị của run (R-8); ngược lại vẫn <code>ApproverMissing</code> như cũ.</td><td>Test <code>resolve_assignee</code>: khác đơn vị + làm việc ở đó ⇒ giao; không ⇒ lỗi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Thấy + quyết định đúng phiếu giao cho mình.</b> Danh sách phiếu của X thêm các phiếu ở đơn vị X làm việc (R-8) <b>được giao đích danh</b> cho X (<code>assigned_sub</code>); cổng quyết định bỏ qua chặn khác đơn vị chỉ cho phiếu đó. Phiếu theo vai trò / ca làm khác của đơn vị đó vẫn KHÔNG thấy.</td><td>Test: phiếu giao X ở T hiện + quyết định được; phiếu không giao X ở T ⇒ không hiện, 403.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>[Tách sang #1955]</b> <b>Danh sách người đứng tên báo trước.</b> Ô chọn người đứng tên (vd Monitor) trên phiếu gắn cờ người chưa có PAT dùng được trong tenant của run — tổng quát cho mọi nguồn danh sách, không riêng AMS.</td><td>Item có <code>hint</code> "Chưa có PAT Jira ở tenant này"; vẫn chọn được (chọn ⇒ R-5).</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Đăng ký (thay đổi)</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Kết nối của tôi</span><span class="d">PAT + đồng ý + tick tenant</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">POST /mcp/credentials</span><span class="d">body thêm <code>tenants[]</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">register_credential × N</span><span class="d">mỗi tenant: vault + dòng + audit, chung <code>group_id</code></span></div>
+      </div>
+      <div class="flabel">Lúc chạy (ranh giới giữ nguyên)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Run tenant X</span><span class="d">item_actor_pat</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">person_credential(X)</span><span class="d">chỉ đọc tenant X</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">Thiếu ⇒ PersonPatMissing</span><span class="d">chờ + báo đúng lý do (R-5/R-6)</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div>
+    </div>
+
+    <h3>Harness component</h3>
+    <p><b>Security</b> (credential + vault theo tenant — giữ nguyên) · <b>Governance</b> (ai được đứng tên ghi ở tenant nào, audit, admin thu hồi) · <b>Validation</b> (thiếu PAT ⇒ chờ resolvable, câu báo đúng lý do).</p>
+
+    <h3>Data model / API</h3>
+    <ul>
+      <li><code>mcp_credentials</code>: thêm cột <code>group_id TEXT NULL</code> (migration idempotent, <code>IF NOT EXISTS</code>) — nối các bản ghi của một lần đăng ký. NULL = bản ghi đơn như hôm nay.</li>
+      <li><code>POST /mcp/credentials</code>: body thêm <code>tenants: string[]</code> (tuỳ chọn). Thiếu ⇒ như cũ. Có ⇒ gọi <code>register_credential</code> cho từng tenant (đường DUY NHẤT); tenant không tồn tại / không hoạt động ⇒ 422 cả lô, không ghi gì (một transaction).</li>
+      <li><code>PUT</code> / <code>DELETE /mcp/credentials/{id}</code>: áp cho cả <code>group_id</code>; <code>DELETE …?tenant=&lt;t&gt;&amp;only=true</code> bỏ riêng một tenant.</li>
+      <li><code>GET /mcp/credentials</code>: thêm <code>tenants_selectable</code> (mọi tenant đang hoạt động — OQ-1) và, mỗi item, <code>group_id</code> + các tenant trong nhóm.</li>
+      <li>Cổng X1: đăng ký PAT <b>cá nhân</b> vào tenant khác không còn qua <code>manageable_tenants</code>; credential chủ sở hữu worker và các route X1 khác giữ nguyên.</li>
+      <li><code>mark_expired_credentials</code> chạy theo dòng; cả nhóm cùng hạn nên hết hạn cùng lúc — không đổi.</li>
+    </ul>
+
+    <h3>Owner decisions</h3>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Căn cứ</th></tr>
+      <tr><td>D-1</td><td>Nhân bản credential theo tenant lúc đăng ký; KHÔNG đọc PAT chéo tenant lúc chạy.</td><td>B 2026-11-10 — giữ RLS / vault nguyên.</td></tr>
+      <tr><td>D-2</td><td>Chọn tenant <b>tự do</b>, không kiểm membership.</td><td>B 2026-11-10 — hệ thống không có nơi quản lý người xuyên tenant; phòng ban tự biết. Rủi ro (đăng ký vào tenant không được phép) giảm bằng R-4.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Đăng ký nhiều đơn vị: kiểm mọi đơn vị (tồn tại, nhận PAT cho hệ thống, mức đồng ý của từng đơn vị) TRƯỚC lần ghi đầu; lỗi giữa chừng ⇒ thu hồi các bản đã ghi — không bao giờ nhóm dở dang.</li>
+      <li>Mức đồng ý kiểm theo TỪNG đơn vị (<code>view.check_consent</code>): ô "comment tự động" chỉ hợp lệ ở đơn vị có bước <code>item_actor_pat</code>.</li>
+      <li>Ô xác nhận "được phép làm việc ở các đơn vị đã chọn" là bắt buộc trên form khi bật nhiều đơn vị (R-4); không đổi phiên bản văn bản ủy quyền.</li>
+      <li>R-5 sửa ở tầng chung <code>for_each</code> (mọi bước lặp, không riêng AMS): lỗi chờ đăng nhập/PAT của một phần tử đi lên bộ chờ của ca làm; ca làm chạy tiếp lại TỪ bước lặp đó (các phần tử đã xong chạy lại — lệnh ghi có idempotency key). Gắn <code>workflow.patched</code> để run cũ replay đúng.</li>
+      <li>R-6 chỉ đọc metadata (không secret), trong savepoint; tra lỗi ⇒ dùng câu chung.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện; dùng psycopg / FastAPI / React đang pin trong repo. Freshness: không áp dụng (không dependency mới).</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Migration <code>group_id</code> + register / rotate / revoke theo nhóm (<code>mcp_credentials.py</code>, <code>mcp_credentials_ddl.py</code>, mới <code>mcp_credentials_group.py</code>) + test PG</td><td>M</td><td>—</td><td>🔄 code xong; test PG chờ EKS</td></tr>
+      <tr><td>T-2</td><td>API <code>tenants[]</code>, <code>tenants_selectable</code>, nới cổng X1 cho PAT cá nhân (<code>routes_mcp_credentials.py</code>, <code>_mcp_credentials_view.py</code>) + contract</td><td>M</td><td>T-1</td><td>✅ code + contract (<code>routes_mcp_credentials.py</code>, mới <code>_mcp_credentials_group.py</code>, <code>agentos-core.yaml</code>)</td></tr>
+      <tr><td>T-3</td><td>UI Kết nối của tôi: công tắc + tick tenant + hiện nhóm; câu đồng ý mới (vi/en); user guide VN/EN</td><td>M</td><td>T-2</td><td>✅ vitest 27/27, <code>check:fe</code> pass</td></tr>
+      <tr><td>T-4</td><td>R-5: <code>PersonPatMissing</code> trong <code>for_each</code> ⇒ chờ (tìm chỗ biến thành failed: <code>step_for_each</code> / <code>mcp_call</code>) + test đỏ khi revert</td><td>M</td><td>—</td><td>✅ <code>step_for_each.run_items(propagate=…)</code>, patched <code>for-each-login-wait-v1</code>; test offline</td></tr>
+      <tr><td>T-5</td><td>R-6: phân loại lý do trong <code>item_actor_identity</code> / <code>person_identity</code> + <code>missing_message</code></td><td>M</td><td>—</td><td>✅ mới <code>mcp_person_pat_reason.py</code> (đường <code>item_actor_pat</code>); test offline</td></tr>
+      <tr><td>T-6</td><td>R-7: hint "chưa có PAT" cho nguồn danh sách người đứng tên (<code>_approval_options</code>, <code>_approval_table_options</code>)</td><td>M</td><td>T-5</td><td>❌ tách #1955</td></tr>
+      <tr><td>T-9</td><td>R-8..R-10: <code>works_in_tenant</code> + <code>approval_assignee</code> + danh sách / cổng quyết định phiếu (mới <code>services/api/_approval_cross_tenant.py</code>) + test</td><td>M</td><td>T-1</td><td>✅ code + 5 test offline; PG + E2E (TADS-66736 SR-10.1) chờ deploy</td></tr>
+      <tr><td>T-8</td><td>E2E trên CI: ngannn10 đăng ký {fptshop, long_chau} ⇒ chạy lại W1-02 TADS-66710 ghi được Jira đứng tên ngannn10</td><td>M + B</td><td>T-1..T-6</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1 / R-2: pytest PG — đăng ký 2 tenant ⇒ 2 dòng chung <code>group_id</code>; rotate / revoke cả nhóm; bỏ 1 tenant; tenant không tồn tại ⇒ 422, 0 dòng.</li>
+      <li>R-3: test hồi quy <code>person_credential</code> chỉ trả bản ghi của tenant run.</li>
+      <li>R-4: audit mỗi tenant 1 sự kiện có <code>acting_tenant</code>; câu đồng ý mới hiển thị khi bật nhiều tenant.</li>
+      <li>R-5: Monitor thiếu PAT ⇒ run chờ + human task đúng người; đăng ký ⇒ chạy tiếp (đỏ khi revert).</li>
+      <li>R-6: 4 ca lý do ⇒ 4 câu.</li>
+      <li>R-7: options trả <code>hint</code> cho người chưa có PAT ở tenant run.</li>
+      <li>E2E (T-8) qua ingress CI, đăng nhập thật; vitest + <code>check:fe</code>; migration chạy 2 lần.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Danh sách tenant để tick: mọi tenant hoạt động, hay chỉ tenant có quy trình dùng hệ thống đó (Jira)?</td><td>Mọi tenant đang hoạt động.</td><td>2026-11-10 (B)</td></tr>
+      <tr><td>OQ-2</td><td>Admin tenant có cần được báo (hộp việc) khi người ngoài đăng ký PAT vào tenant mình, hay chỉ audit + màn admin?</td><td>Chỉ hiện ở trang admin, admin xem / gỡ / tick thêm tenant cho người dùng bất kỳ lúc nào — <b>làm sau, issue riêng</b>; spec này chỉ phần người dùng.</td><td>2026-11-10 (B)</td></tr>
+      <tr><td>OQ-3</td><td>PAT đã đăng ký trước đây (một tenant): cho "mở rộng sang tenant khác" mà không nhập lại secret? (phải đọc secret từ vault tenant cũ để ghi sang tenant mới)</td><td>Không. PAT cũ để nguyên; người dùng tự thu hồi + đăng ký lại.</td><td>2026-11-10 (B)</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-w1-auto-access-monitor.html</code> — R-13..R-15, R-22 (ghi Jira đứng tên Monitor).</li>
+      <li><code>docs/specs/mcp-aegis-jira-confluence.html</code> — R-11 / R-12 (PAT cá nhân, một kết nối mỗi hệ thống).</li>
+      <li>Code: <code>services/runtime/tools/mcp_person_pat.py</code>, <code>mcp_credentials.py</code>, <code>mcp_credentials_shared.py</code>; <code>services/api/routes_mcp_credentials.py</code>, <code>_acting_tenant.py</code>.</li>
+      <li>GitLab #1950 (E2E phát hiện sự cố) · #1952 (spec này) · #1953 (phần quản trị admin, làm sau) · #1955 (R-7).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — chưa review</h3>
+    <p class="muted">—</p>
+  </section>
+
+</div>
+</body>
+</html>

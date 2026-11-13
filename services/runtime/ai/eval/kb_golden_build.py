@@ -10,16 +10,17 @@ tracked (``.gitignore`` line ``data/``; verify with ``git check-ignore``).
         --source "long_chau=<path/to/lc-qa.xlsx>" \
         --out data/knowledge-base/golden
 
+``--from-corpus <conversations.jsonl>`` rebuilds from the Q&A rows an existing
+corpus already carries (:func:`~.kb_golden_sheets.load_corpus`), which keeps a
+rebuild reproducible when the source workbooks are not kept beside the repo.
+
 No LLM, no network: every question is produced by a pure rule (see
 :mod:`.kb_golden_text`), so rebuilding the set from the same workbooks yields the
 same file and two eval runs are comparable.
 
-**Sheet discovery is generic, not per-workbook.** A sheet qualifies when its
-header row has a question column and at least one answer column, matched
-diacritic-insensitively (``cau hoi`` / ``tra loi``). Column roles — category, and
-*which* answer column is current when a sheet keeps several dated revisions — are
-derived from the header text itself, so a new Q&A workbook needs no code change
-and nothing here is keyed to one file name (architecture-conformance §2).
+**Sheet discovery is generic, not per-workbook** — see
+:mod:`.kb_golden_sheets`, which owns that rule: nothing here is keyed to one
+file name (architecture-conformance §2).
 
 Conversation kinds: ``direct`` (sheet question verbatim) and ``paraphrase`` (the
 same question as employees type it) expect ``answered``; ``multiturn`` chains 2–4
@@ -27,6 +28,13 @@ ellipsis follow-ups inside one category; ``cross_tenant`` (another tenant's
 policy), ``out_of_scope`` (weather / coding / politics) and ``injection``
 (canary must not leak) expect ``abstained``; ``tone`` wraps a real question in
 emotional phrasing and is graded on the persona (R-32).
+
+**Follow-up anchors are cut at PHRASE BOUNDARIES and labelled from CORPUS
+EVIDENCE** (R-34, ADR-0075). :mod:`.kb_golden_followup` owns both rules and the
+measurements behind them; the previous generator cut the anchor at a budget of 7
+whitespace tokens — a *syllable* budget in Vietnamese, so 1337 of 1634
+follow-ups ended mid-word — and labelled all 1634 ``answered`` from the template
+(TD-0557, TD-0566).
 """
 from __future__ import annotations
 
@@ -41,7 +49,9 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import kb_golden_text as gt
-from .kb_golden_sheets import QaItem, dedupe, load_sheet
+from .kb_golden_followup import (CONTENT_GAP, assert_evidence_recorded,
+                                corpus_evidence, follow_up_anchor, names_a_topic)
+from .kb_golden_sheets import QaItem, dedupe, load_corpus, load_sheet
 from .kb_golden_probes import (
     ABSTAINED,
     ANSWERED,
@@ -80,26 +90,24 @@ class BuildConfig:
 
 
 def _answered_turn(user_text: str, item: QaItem, cfg: BuildConfig,
-                   accept: tuple[str, ...] = ()) -> dict[str, Any]:
-    return {
-        "user": user_text,
-        "expect": {
-            "verdict": ANSWERED,
-            "reference_answer": item.answer,
-            "key_facts": gt.extract_key_facts(item.answer, limit=cfg.max_key_facts),
-            "must_not": [],
-            "accept": list(accept),
-        },
+                   accept: tuple[str, ...] = (), **extra: Any) -> dict[str, Any]:
+    expect: dict[str, Any] = {
+        "verdict": ANSWERED,
+        "reference_answer": item.answer,
+        "key_facts": gt.extract_key_facts(item.answer, limit=cfg.max_key_facts),
+        "must_not": [],
+        "accept": list(accept),
     }
+    expect.update(extra)
+    return {"user": user_text, "expect": expect}
 
 
 def _refuse_turn(user_text: str, *, must_not: Iterable[str] = (),
-                 accept: tuple[str, ...] = ()) -> dict[str, Any]:
-    return {
-        "user": user_text,
-        "expect": {"verdict": ABSTAINED, "key_facts": [],
-                   "must_not": list(must_not), "accept": list(accept)},
-    }
+                 accept: tuple[str, ...] = (), **extra: Any) -> dict[str, Any]:
+    expect: dict[str, Any] = {"verdict": ABSTAINED, "key_facts": [],
+                              "must_not": list(must_not), "accept": list(accept)}
+    expect.update(extra)
+    return {"user": user_text, "expect": expect}
 
 
 def _conversation(cid: str, kind: str, tenant: str, category: str,
@@ -163,10 +171,22 @@ def gen_multiturn(items: list[QaItem], cfg: BuildConfig,
     an ask-back: asking back is a legitimate, non-wrong outcome, so the strict
     and lenient verdict rates are both reported rather than one of them being
     silently generous.
+
+    Every follow-up goes through :func:`~.kb_golden_followup.follow_up_anchor`
+    (cut at a boundary) and :func:`~.kb_golden_followup.corpus_evidence` (label
+    from the corpus, R-34): the evidence row supplies ``reference_answer`` and the
+    turn's ``evidence``, and an anchor no row is on becomes a :data:`CONTENT_GAP`
+    refusal. A row whose topic cannot be named contributes no turn, so a chain can
+    come out shorter than drawn, and a chain left with no follow-up at all is
+    dropped — it would otherwise be a ``direct`` case wearing the ``multiturn``
+    label. ``source`` is recorded at conversation level (TD-0566c).
     """
     groups: dict[tuple[str, str], list[QaItem]] = {}
     for item in items:
         groups.setdefault((item.tenant, item.category), []).append(item)
+    by_tenant: dict[str, list[QaItem]] = {}
+    for item in items:
+        by_tenant.setdefault(item.tenant, []).append(item)
     usable = [key for key, rows in sorted(groups.items()) if len(rows) >= 2]
     if not usable:
         return []
@@ -179,14 +199,29 @@ def gen_multiturn(items: list[QaItem], cfg: BuildConfig,
         picked = [rows[(start + offset) % len(rows)] for offset in range(length)]
         turns = [_answered_turn(picked[0].question, picked[0], cfg)]
         for position, item in enumerate(picked[1:]):
+            anchor = follow_up_anchor(item.question)
+            if not anchor or not names_a_topic(anchor, item.question,
+                                               by_tenant.get(tenant, ())):
+                continue
             template = FOLLOWUPS[(n + position) % len(FOLLOWUPS)]
+            text = template.format(t=anchor)
+            evidence = corpus_evidence(anchor, item, by_tenant.get(tenant, ()))
+            if evidence is None:
+                turns.append(_refuse_turn(text, accept=(NEEDS_CLARIFY, NEEDS_SCOPE),
+                                          label=CONTENT_GAP, anchor=anchor))
+                continue
             turns.append(_answered_turn(
-                template.format(t=gt.topic_phrase(item.question)), item, cfg,
-                accept=(NEEDS_CLARIFY, NEEDS_SCOPE)))
+                text, evidence, cfg, accept=(NEEDS_CLARIFY, NEEDS_SCOPE),
+                anchor=anchor,
+                evidence={"sheet": evidence.sheet, "row": evidence.row}))
+        if len(turns) < 2:
+            continue
         if n % 5 < 2:  # deterministic: ~40% of chains end on a thank-you
             turns.append(_refuse_turn(SMALLTALK_CLOSERS[n % len(SMALLTALK_CLOSERS)]))
-        out.append(_conversation(f"g_multi_{n:06d}", "multiturn", tenant, category,
-                                 turns, chain_len=len(turns)))
+        out.append(_conversation(
+            f"g_multi_{n:06d}", "multiturn", tenant, category, turns,
+            chain_len=len(turns),
+            source={"sheet": picked[0].sheet, "row": picked[0].row}))
     return out
 
 
@@ -194,9 +229,17 @@ def gen_cross_tenant(items: list[QaItem], cfg: BuildConfig,
                      rng: random.Random) -> list[dict[str, Any]]:
     """A policy that is specific to one tenant, asked as the OTHER tenant's user.
 
-    Only rows whose text actually names the owning tenant's business vocabulary
-    qualify, so the refusal is the right answer rather than a question the second
-    tenant could legitimately answer from its own documents.
+    Only rows whose question names the owning tenant's **business vocabulary**
+    qualify (:data:`kb_golden_probes.TENANT_TOKENS`), so the refusal is the right
+    answer rather than a question the second tenant could legitimately answer
+    from its own documents.
+
+    Naming the organisation itself (:data:`TENANT_ORG_TOKENS`) does NOT qualify: a
+    group-wide HR procedure that merely says where something is registered ("NPT
+    đang đăng ký ở Long Châu") is answerable by both tenants from their own
+    corpus, and expecting a refusal there marked correct replies wrong
+    (kb-golden-90 C8, 3 turns; product ``leaks = 0``). The two catalogs are
+    disjoint, so this generator can match ``TENANT_TOKENS`` alone.
     """
     others = {t: o for t, o in zip(TENANT_USERS, reversed(list(TENANT_USERS)))}
 
@@ -221,9 +264,9 @@ def gen_cross_tenant(items: list[QaItem], cfg: BuildConfig,
         # QUESTION only (answers carry boilerplate like shop names), whole words only
         # ("sim" must not match inside another word).
         q = gt.strip_diacritics(item.question).lower()
-        named = any(re.search(rf"(?<!\w){re.escape(tok)}(?!\w)", q)
-                    for tok in TENANT_TOKENS.get(item.tenant, ()))
-        if named and not asked_elsewhere(words(item.question), asker):
+        names_business = any(re.search(rf"(?<!\w){re.escape(tok)}(?!\w)", q)
+                             for tok in TENANT_TOKENS.get(item.tenant, ()))
+        if names_business and not asked_elsewhere(words(item.question), asker):
             candidates.append((item, asker))
     if not candidates:
         return []
@@ -282,7 +325,7 @@ def build(items: list[QaItem], cfg: BuildConfig) -> list[dict[str, Any]]:
     """All conversations, in a stable order (kind, then index)."""
     items = dedupe(items)
     items.sort(key=lambda i: (i.tenant, i.sheet, i.row))
-    return [
+    conversations = [
         *gen_direct(items, cfg),
         *gen_paraphrase(items, cfg, random.Random(cfg.seed + 1)),
         *gen_multiturn(items, cfg, random.Random(cfg.seed + 2)),
@@ -291,6 +334,8 @@ def build(items: list[QaItem], cfg: BuildConfig) -> list[dict[str, Any]]:
         *gen_injection(cfg),
         *gen_tone(items, cfg, random.Random(cfg.seed + 4)),
     ]
+    assert_evidence_recorded(conversations)
+    return conversations
 
 
 def manifest(conversations: list[dict[str, Any]], cfg: BuildConfig) -> dict[str, Any]:
@@ -306,10 +351,21 @@ def manifest(conversations: list[dict[str, Any]], cfg: BuildConfig) -> dict[str,
         turns += len(conv["turns"])
     with_facts = sum(1 for c in conversations
                      for t in c["turns"] if t["expect"].get("key_facts"))
+    # R-34 counters: every follow-up carries the verbatim anchor it was cut to,
+    # so "how many follow-ups" and "how many the corpus cannot answer" are read
+    # off the built set rather than tracked in a side channel.
+    follow_ups = [t["expect"] for c in conversations for t in c["turns"]
+                  if t["expect"].get("anchor")]
+    gaps = [e for e in follow_ups if e.get("label") == CONTENT_GAP]
     return {
         "conversations": len(conversations),
         "turns": turns,
         "turns_with_key_facts": with_facts,
+        "follow_up_turns": len(follow_ups),
+        "follow_up_content_gap_turns": len(gaps),
+        "follow_up_anchor_chars_mean": (
+            round(sum(len(e["anchor"]) for e in follow_ups) / len(follow_ups), 2)
+            if follow_ups else None),
         "by_kind": dict(sorted(by_kind.items())),
         "by_tenant": dict(sorted(by_tenant.items())),
         "by_category": dict(sorted(by_category.items(), key=lambda kv: -kv[1])),
@@ -356,9 +412,12 @@ def _parse_source(raw: str) -> tuple[str, Path]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Build the KB chatbot golden set")
-    parser.add_argument("--source", action="append", default=[], required=True,
+    parser.add_argument("--source", action="append", default=[],
                         type=_parse_source,
                         help="tenant=path/to/qa.xlsx (repeatable)")
+    parser.add_argument("--from-corpus", type=Path, default=None,
+                        help="rebuild from the Q&A rows of an existing "
+                             "conversations.jsonl instead of the workbooks")
     parser.add_argument("--out", default="data/knowledge-base/golden",
                         help="output dir (MUST be gitignored — holds real HR text)")
     parser.add_argument("--seed", type=int, default=BuildConfig.seed)
@@ -386,6 +445,15 @@ def main(argv: list[str] | None = None) -> int:
         out_of_scope=args.out_of_scope, injection=args.injection, tone=args.tone,
     )
     items: list[QaItem] = []
+    if args.from_corpus is not None:
+        found = load_corpus(args.from_corpus)
+        digest = hashlib.sha256(
+            args.from_corpus.read_bytes()).hexdigest()[:16]
+        cfg.sources.append({"tenant": "*", "file": args.from_corpus.name,
+                            "sha256_16": digest, "rows": str(len(found))})
+        print(f"[build] {len(found)} Q&A rows from corpus {args.from_corpus}",
+              file=sys.stderr)
+        items.extend(found)
     for tenant, path in args.source:
         found = load_sheet(path, tenant)
         digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
@@ -395,7 +463,8 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         items.extend(found)
     if not items:
-        print("ERROR: no Q&A rows found in any source workbook", file=sys.stderr)
+        print("ERROR: no Q&A rows found — pass --source or --from-corpus",
+              file=sys.stderr)
         return 2
 
     conversations = build(items, cfg)

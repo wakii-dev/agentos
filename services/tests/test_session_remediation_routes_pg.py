@@ -246,18 +246,18 @@ def test_apply_repoints_every_target_and_consumes_the_descriptor(api, pg_store, 
         "remediation_id": rid,
         "state": "applied",
         "destination_session_key": "sess_apply_new",
-        "updated": {"recordings": 1, "workflow_bindings": 2, "agent_bindings": 1},
+        "updated": {"recordings": 1, "workflow_bindings": 2, "worker_bindings": 1},
         "return_to": "/sessions",
     }
     # Every owner surface now points at the destination…
-    assert sql(pg_store, "SELECT session_ref FROM agent_recordings WHERE id=%s",
+    assert sql(pg_store, "SELECT session_ref FROM skill_recordings WHERE id=%s",
                (ids["recording_id"],))[0]["session_ref"] == "sess_apply_new"
     moved = sql(pg_store, "SELECT count(*) AS n FROM workflow_session_bindings "
                           "WHERE session_key=%s", ("sess_apply_new",))
     assert moved[0]["n"] == 2
-    assert vault.bound_agents("sess_apply_new") == [ids["direct_agent"]]
+    assert vault.bound_workers("sess_apply_new") == [ids["direct_worker"]]
     # …and nothing still points at the dead source.
-    assert sql(pg_store, "SELECT count(*) AS n FROM agent_recordings WHERE session_ref=%s",
+    assert sql(pg_store, "SELECT count(*) AS n FROM skill_recordings WHERE session_ref=%s",
                ("sess_apply_ok",))[0]["n"] == 0
     assert sql(pg_store, "SELECT count(*) AS n FROM workflow_session_bindings "
                          "WHERE session_key=%s", ("sess_apply_ok",))[0]["n"] == 0
@@ -269,7 +269,7 @@ def test_apply_repoints_every_target_and_consumes_the_descriptor(api, pg_store, 
 
 
 def test_apply_reconstructs_the_direct_binding_with_its_delegation(api, pg_store, monkeypatch):
-    """The agent binding was DELETED at revoke, so it can only come from the snapshot —
+    """The worker binding was DELETED at revoke, so it can only come from the snapshot —
     including ``service_eligible``/``authorized_by``/``bound_by``."""
     client, vault = api
     rid, ids = _prepare(client, pg_store, vault, "sess_apply_deleg")
@@ -277,8 +277,8 @@ def test_apply_reconstructs_the_direct_binding_with_its_delegation(api, pg_store
     alive_sessions(monkeypatch)
     assert _apply(client, rid, "sess_apply_deleg_new").status_code == 200
     row = sql(pg_store, "SELECT service_eligible, authorized_by, bound_by FROM "
-                        "session_agent_binding WHERE session_key=%s AND agent_id=%s",
-              ("sess_apply_deleg_new", ids["direct_agent"]))[0]
+                        "session_worker_binding WHERE session_key=%s AND worker_id=%s",
+              ("sess_apply_deleg_new", ids["direct_worker"]))[0]
     assert (row["service_eligible"], row["authorized_by"], row["bound_by"]) == (
         True, ADMIN, OWNER
     )
@@ -474,7 +474,7 @@ def test_a_replayed_apply_is_409(api, pg_store, monkeypatch):
     assert replay.status_code == 409, replay.text
     assert replay.json()["code"] == "REMEDIATION_ALREADY_APPLIED"
     # The first destination still owns everything — the replay moved nothing.
-    assert sql(pg_store, "SELECT session_ref FROM agent_recordings WHERE id=%s",
+    assert sql(pg_store, "SELECT session_ref FROM skill_recordings WHERE id=%s",
                (ids["recording_id"],))[0]["session_ref"] == "sess_apply_replay_new"
     assert descriptor_row(pg_store, rid)["destination_session_key"] == "sess_apply_replay_new"
 
@@ -547,7 +547,7 @@ def test_a_recording_repointed_after_the_snapshot_is_409_stale(api, pg_store, mo
     rid, ids = _prepare(client, pg_store, vault, "sess_apply_stale")
     _destination(vault, "sess_apply_stale_new")
     _destination(vault, "sess_apply_stale_third")
-    sql(pg_store, "UPDATE agent_recordings SET session_ref=%s WHERE id=%s",
+    sql(pg_store, "UPDATE skill_recordings SET session_ref=%s WHERE id=%s",
         ("sess_apply_stale_third", ids["recording_id"]))
     alive_sessions(monkeypatch)
     resp = _apply(client, rid, "sess_apply_stale_new")
@@ -570,7 +570,7 @@ def test_a_workflow_binding_deleted_after_the_snapshot_is_409_stale(api, pg_stor
     resp = _apply(client, rid, "sess_apply_stale_wf_new")
     assert resp.status_code == 409, resp.text
     assert resp.json()["code"] == "REMEDIATION_STALE"
-    assert sql(pg_store, "SELECT count(*) AS n FROM agent_recordings WHERE session_ref=%s",
+    assert sql(pg_store, "SELECT count(*) AS n FROM skill_recordings WHERE session_ref=%s",
                ("sess_apply_stale_wf",))[0]["n"] == 1
 
 
@@ -609,7 +609,7 @@ def test_a_count_mismatch_is_409_stale(api, pg_store, monkeypatch):
 
     monkeypatch.setattr(
         apply_mod, "target_counts",
-        lambda targets: {"recordings": 99, "workflow_bindings": 0, "agent_bindings": 0},
+        lambda targets: {"recordings": 99, "workflow_bindings": 0, "worker_bindings": 0},
     )
     alive_sessions(monkeypatch)
     resp = _apply(client, rid, "sess_apply_counts_new")
@@ -679,11 +679,11 @@ def test_a_failure_during_consumption_rolls_every_mutation_back(api, pg_store, m
     assert resp.status_code == 500, resp.text
     assert resp.json()["code"] == "REMEDIATION_APPLY_FAILED"
     # NOTHING moved, and the descriptor is still consumable.
-    assert sql(pg_store, "SELECT session_ref FROM agent_recordings WHERE id=%s",
+    assert sql(pg_store, "SELECT session_ref FROM skill_recordings WHERE id=%s",
                (ids["recording_id"],))[0]["session_ref"] == "sess_apply_500"
     assert sql(pg_store, "SELECT count(*) AS n FROM workflow_session_bindings "
                          "WHERE session_key=%s", ("sess_apply_500",))[0]["n"] == 2
-    assert sql(pg_store, "SELECT count(*) AS n FROM session_agent_binding "
+    assert sql(pg_store, "SELECT count(*) AS n FROM session_worker_binding "
                          "WHERE session_key=%s", ("sess_apply_500_new",))[0]["n"] == 0
     assert descriptor_row(pg_store, rid)["state"] == "pending"
 
@@ -695,7 +695,7 @@ def test_a_repoint_failure_rolls_back_and_never_half_applies(api, pg_store, monk
     import services.api._session_remediation_apply as apply_mod
 
     def _boom(conn, targets, *, source_session_key, destination_session_key, tenant_id):
-        conn.execute("UPDATE agent_recordings SET session_ref=%s WHERE id=%s",
+        conn.execute("UPDATE skill_recordings SET session_ref=%s WHERE id=%s",
                      (destination_session_key, ids["recording_id"]))
         raise RuntimeError("second target exploded")
 
@@ -704,7 +704,7 @@ def test_a_repoint_failure_rolls_back_and_never_half_applies(api, pg_store, monk
     resp = _apply(client, rid, "sess_apply_partial_new")
     assert resp.status_code == 500, resp.text
     assert resp.json()["code"] == "REMEDIATION_APPLY_FAILED"
-    assert sql(pg_store, "SELECT session_ref FROM agent_recordings WHERE id=%s",
+    assert sql(pg_store, "SELECT session_ref FROM skill_recordings WHERE id=%s",
                (ids["recording_id"],))[0]["session_ref"] == "sess_apply_partial"
     assert descriptor_row(pg_store, rid)["state"] == "pending"
 

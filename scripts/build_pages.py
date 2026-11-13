@@ -5,11 +5,11 @@ Layout produced:
 
     public/
       index.html                        (sprint-grouped landing page)
-      HO_AgentOps_Platform_Roadmap_Architecture.html
+      HO_AgentOS_Platform_Roadmap_Architecture.html
       docs/
-        adr/HO_AgentOps_Multi_Agent_Workflow_ADR.html
+        adr/HO_AgentOS_Multi_Worker_Workflow_ADR.html
         design/sprint-NN-*.html
-        plans/sprint-NN-*.html (+ HO_AgentOps_Next_Execution_Plan_v2.html)
+        plans/sprint-NN-*.html (+ HO_AgentOS_Next_Execution_Plan_v2.html)
 
 Source HTML files are copied verbatim — no rewriting — so authored content
 behaves identically locally and on Pages. `docs/requirements/` (the .docx
@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PUBLIC = ROOT / "public"
 
-ROADMAP = ROOT / "HO_AgentOps_Platform_Roadmap_Architecture.html"
+ROADMAP = ROOT / "HO_AgentOS_Platform_Roadmap_Architecture.html"
 ADR_DIR = ROOT / "docs" / "adr"
 DESIGN_DIR = ROOT / "docs" / "design"
 PLANS_DIR = ROOT / "docs" / "plans"
@@ -130,7 +130,7 @@ def collect_sprint_docs() -> dict[int, dict[str, list[tuple[str, str, str]]]]:
 
 
 def collect_legacy_plans() -> list[tuple[str, str]]:
-    """Non-sprint-named plans (e.g. HO_AgentOps_Next_Execution_Plan_v2)."""
+    """Non-sprint-named plans (e.g. HO_AgentOS_Next_Execution_Plan_v2)."""
     out: list[tuple[str, str]] = []
     for path in sorted(PLANS_DIR.glob("*.html")):
         if SPRINT_RE.match(path.name):
@@ -202,7 +202,7 @@ def render_index() -> str:
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>HO AgentOps — Documentation</title>
+  <title>HO AgentOS — Documentation</title>
   <style>
     :root {{
       color-scheme: light dark;
@@ -247,7 +247,7 @@ def render_index() -> str:
 <body>
 <main>
   <header>
-    <p class="eyebrow">HO AgentOps</p>
+    <p class="eyebrow">HO AgentOS</p>
     <h1>Documentation</h1>
     <p>Roadmap, architecture decision records, sprint plans and sprint design documents. Generated from the repository by <code>scripts/build_pages.py</code>.</p>
   </header>
@@ -259,7 +259,7 @@ def render_index() -> str:
 
   <section>
     <h2>UX Prototype (interactive)</h2>
-    <p>Clickable HTML prototype of the redesigned AgentOps UI for non-tech users. Whole-system shell with deep-dive on the Finance reconciliation flow (drag-drop file upload + 4-step wizard + AI column-mapping matcher + approval slide-over). FRT-branded.</p>
+    <p>Clickable HTML prototype of the redesigned AgentOS UI for non-tech users. Whole-system shell with deep-dive on the Finance reconciliation flow (drag-drop file upload + 4-step wizard + AI column-mapping matcher + approval slide-over). FRT-branded.</p>
     <p><a href="prototypes/index.html"><strong>→ Open prototype</strong></a> &nbsp;·&nbsp; <a href="prototypes/login.html">Login</a> &nbsp;·&nbsp; <a href="prototypes/templates.html">Templates</a> &nbsp;·&nbsp; <a href="prototypes/run-new.html">Run wizard</a> &nbsp;·&nbsp; <a href="prototypes/approvals.html">Approvals</a> &nbsp;·&nbsp; <a href="prototypes/audit.html">Audit</a> &nbsp;·&nbsp; <a href="prototypes/sessions.html">Sessions</a> &nbsp;·&nbsp; <a href="prototypes/builder.html">Builder</a> &nbsp;·&nbsp; <a href="prototypes/settings.html">Settings</a></p>
   </section>
 

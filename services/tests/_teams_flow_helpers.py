@@ -13,14 +13,14 @@ def _refine_scaffolds(session_id: str) -> None:
     `expr: False`) that the activate/readiness gate INTENTIONALLY blocks until the user
     refines it. These tests exercise the post-refinement happy path, so simulate that
     refinement here — give every flagged no-op placeholder a real (non-sentinel) predicate
-    and de-scaffold its id/description (what the per-agent edit form does). Mirrors the gate
+    and de-scaffold its id/description (what the per-worker edit form does). Mirrors the gate
     in services/runtime/ai/_contract_noop.py (the SoT for what counts as unrefined)."""
     from services.api._teams_session import get_store
     from services.runtime.ai._contract_noop import is_unrefined_noop_op
 
     store = get_store()
     sess = store.get(session_id) or {}
-    specs = sess.get("agent_specs") or []
+    specs = sess.get("skill_specs") or []
     changed = False
     for spec in specs:
         for op in (spec.get("operations") or []):
@@ -41,7 +41,7 @@ def _refine_scaffolds(session_id: str) -> None:
                     if isinstance(r, dict) and r.get("type") in {"drop_rows", "keep_rows", "filter"}:
                         r["predicate"] = "expr: 1 == 1"
     if changed:
-        store.update(session_id, agent_specs=specs)
+        store.update(session_id, skill_specs=specs)
 
 
 
@@ -62,7 +62,7 @@ def _seed_upload_samples(session_id: str) -> bool:
     samples = {
         inp["name"]: {"row_sample": [{"txn_id": "T1", "amount": 100.0},
                                      {"txn_id": "T2", "amount": 200.0}]}
-        for spec in (sess.get("agent_specs") or [])
+        for spec in (sess.get("skill_specs") or [])
         for inp in (spec.get("inputs") or [])
         if isinstance(inp, dict) and inp.get("source") == "upload" and inp.get("name")
     }

@@ -1,4 +1,4 @@
-"""In-process workflow executor for the HO AgentOps MVP.
+"""In-process workflow executor for the HO AgentOS MVP.
 
 Mirrors what a Temporal workflow would do: iterate steps, call activities,
 persist run/step status, raise approvals and `await` a signal to resume.
@@ -17,9 +17,9 @@ from .dsl import WorkflowDefinition, WorkflowStep
 from .store import Store
 from .bus import bus  # noqa: F401 — referenced as patch target in test_ma4_governance
 from .activities import get as get_activity
-from .agents.runtime import _compute_invocation_id
+from .workers.runtime import _compute_invocation_id
 from .observability import get_tracer, span
-from .agent_observability import enrich_step_span
+from .worker_observability import enrich_step_span
 from .executor_governance import (
     _ApprovalRejected,
     GovernanceDenied,
@@ -27,7 +27,10 @@ from .executor_governance import (
     handle_approval,
     maybe_attach_narrative,
 )
-from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal
+from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal, walk_path as _walk_path
+from .executor_handoff import run_handoff_step
+from .run_vars import seed_declared_inputs
+from .step_for_each import run_in_process as run_for_each_in_process
 
 logger = logging.getLogger(__name__)
 
@@ -95,37 +98,28 @@ def _lookup(path: str, vars_: dict) -> Any:
             if result is not None:
                 return result
         return None
-    parts = path.split(".")
-    cur: Any = vars_
-    for p in parts:
-        if isinstance(cur, dict):
-            cur = cur.get(p)
-        else:
-            cur = getattr(cur, p, None)
-        if cur is None:
-            return None
-    return cur
+    return _walk_path(vars_, path.split("."))
 
 
-def _guard_verdict(expr: str | None, vars_: dict) -> bool | None:
-    """Tri-state step-guard verdict (P1-11 shared evaluator + TD-0159): ``True``/``False``
-    for a cleanly-evaluated guard, ``None`` when it cannot be evaluated (invalid/eval
-    error). Pre-pass: empty guard → ``True`` (no guard → run/enforce); a ``${ref}`` that
-    resolves to a bool short-circuits. CONTROL barriers treat ``None`` as fail-CLOSED."""
+def _guard_verdict(expr: str | None, vars_: dict, *, strict: bool = False) -> bool | None:
+    """Tri-state step-guard verdict (P1-11 + TD-0159): ``True``/``False`` if evaluable, else
+    ``None`` (CONTROL barriers: fail-CLOSED) or, ``strict``, a ``GUARD_UNEVALUABLE`` raise.
+    Pre-pass: empty guard → ``True``; a ``${ref}`` resolving to a bool short-circuits."""
     if not expr:
         return True
     expr_resolved = _resolve_value(expr, vars_)
     if isinstance(expr_resolved, bool):
         return expr_resolved
-    from services.runtime.specs.guard import eval_guard_tristate
-    return eval_guard_tristate(expr_resolved if isinstance(expr_resolved, str) else expr, vars_)
+    from services.runtime.specs.guard import eval_guard_strict, eval_guard_tristate
+    target = expr_resolved if isinstance(expr_resolved, str) else expr
+    if strict:
+        return eval_guard_strict(target, vars_, raise_with=lambda msg, **_k: RuntimeError(msg))
+    return eval_guard_tristate(target, vars_)
 
 
 def _eval_guard(expr: str | None, vars_: dict) -> bool:
-    """Compound-correct guard verdict; an unevaluable guard fails SAFE to ``False``
-    (data-plane default). CONTROL barriers use :func:`_guard_verdict` to fail-closed."""
-    verdict = _guard_verdict(expr, vars_)
-    return verdict if verdict is not None else False
+    """Effectful step: the durable engine's strict contract (TD-0460) — unevaluable raises."""
+    return _guard_verdict(expr, vars_, strict=True)
 
 
 @dataclass
@@ -190,8 +184,9 @@ class Executor:
         vars_: dict[str, Any] = dict(inputs)
         vars_["run_id"] = run_id
         vars_["initiator"] = initiator
+        seed_declared_inputs(vars_, wf.inputs)  # R-16: an unsupplied input owns its name
         ctx = ExecutionContext(run_id=run_id, workspace=workspace, store=self.store, inputs=inputs, vars=vars_, initiator=initiator)
-        tracer = get_tracer("ho-agentops.executor")
+        tracer = get_tracer("ho-agentos.executor")
         has_depends_on = any(s.depends_on is not None for s in wf.steps)
         if has_depends_on:
             await self._run_dag(wf, ctx, tracer)
@@ -201,11 +196,11 @@ class Executor:
     async def _run_linear(self, wf: WorkflowDefinition, ctx: ExecutionContext, tracer: Any) -> None:
         try:
             for step in wf.steps:
-                agent_archetype = _step_archetype(step)
-                with span("agentops.runtime.step", run_id=ctx.run_id, step_id=step.id, step_type=step.type, workflow_id=wf.id):
+                worker_skill_type = _step_skill_type(step)
+                with span("agentos.runtime.step", run_id=ctx.run_id, step_id=step.id, step_type=step.type, workflow_id=wf.id):
                     if tracer is not None:
                         with tracer.start_as_current_span(f"step:{step.id}") as otel_span:
-                            enrich_step_span(otel_span, step=step, run_id=ctx.run_id, workflow_id=wf.id, vars_=ctx.vars, archetype=agent_archetype)
+                            enrich_step_span(otel_span, step=step, run_id=ctx.run_id, workflow_id=wf.id, vars_=ctx.vars, skill_type=worker_skill_type)
                             ctx.vars["_otel_step_span"] = otel_span
                             try:
                                 await self._run_step(wf, step, ctx)
@@ -234,11 +229,11 @@ class Executor:
         from .dag_scheduler import DAGScheduler, NodeStatus
 
         async def execute_step(step: WorkflowStep) -> dict | None:
-            agent_archetype = _step_archetype(step)
-            with span("agentops.runtime.step", run_id=ctx.run_id, step_id=step.id, step_type=step.type, workflow_id=wf.id):
+            worker_skill_type = _step_skill_type(step)
+            with span("agentos.runtime.step", run_id=ctx.run_id, step_id=step.id, step_type=step.type, workflow_id=wf.id):
                 if tracer is not None:
                     with tracer.start_as_current_span(f"step:{step.id}") as otel_span:
-                        enrich_step_span(otel_span, step=step, run_id=ctx.run_id, workflow_id=wf.id, vars_=ctx.vars, archetype=agent_archetype)
+                        enrich_step_span(otel_span, step=step, run_id=ctx.run_id, workflow_id=wf.id, vars_=ctx.vars, skill_type=worker_skill_type)
                         ctx.vars["_otel_step_span"] = otel_span
                         try:
                             return await self._run_step(wf, step, ctx)
@@ -299,8 +294,14 @@ class Executor:
                 logger.info("Step %s skipped (governance_gate guard false: %s)", step.id, step.guard)
                 self.store.step_finished(sid, "skipped", outputs={"guard": step.guard, "skipped": True})
                 return {"skipped": True}
-            if step.type == "approval":
+            if getattr(step, "for_each", None):  # S1c-data: once per item, same _run_step
+                outputs = await run_for_each_in_process(self, wf, step, ctx)
+            elif step.type == "approval":
                 outputs = await self._handle_approval(wf, step, ctx)
+                if outputs.get("status") == "auto_skipped":  # no decision (approval_skip)
+                    from .approval_skip import SKIPPED_OUTPUT
+                    self.store.step_finished(sid, "skipped", outputs=dict(SKIPPED_OUTPUT))
+                    return outputs
             elif step.type == "governance_gate":
                 outputs = await self._handle_governance_gate(step, ctx)
             elif step.guard and not _eval_guard(step.guard, ctx.vars):
@@ -309,12 +310,11 @@ class Executor:
                 return {"skipped": True}
             elif step.type == "ai_generated":
                 outputs = await self._run_ai_generated_step(step, ctx)
+            elif step.type == "handoff":  # ADR-0093 / T-6 parity (TD-1959): detached child
+                outputs = await run_handoff_step(self, step, ctx)
             elif step.type == "noop":
-                # P1-4 (parity with the Temporal engine): a graph node with no
-                # executable spec compiles to a ``noop`` step carrying no
-                # ``activity`` key. Without this branch it would fall through to the
-                # generic ``get_activity(step.id)`` below and raise KeyError on the
-                # bare node id. Mirror the guard-false skip: mark skipped, no work.
+                # P1-4 (Temporal parity): a node with no executable spec = ``noop`` with no
+                # ``activity``; the generic branch would KeyError on it. Skip, no work.
                 logger.info("Step %s skipped (noop — node has no executable spec)", step.id)
                 self.store.step_finished(sid, "skipped", outputs={"skipped": True})
                 return {"skipped": True}
@@ -342,12 +342,12 @@ class Executor:
                 # action clears the precondition and an un-approved one is blocked.
                 # Only fires for a step the build stamped risky_action=True.
                 if getattr(step, "risky_action", False):
-                    self._enforce_pre_action(step, ctx, (step.config or {}).get("agent_spec"))
+                    self._enforce_pre_action(step, ctx, (step.config or {}).get("skill_spec"))
                 # MR-E (P1-1) RISK GATE PARITY. The Temporal worker gates every
-                # generic-branch activity via AgentRuntime.invoke (deny-by-default
+                # generic-branch activity via WorkerRuntime.invoke (deny-by-default
                 # for sensitive, full pre-condition chain for risky_action). The dev
                 # executor used to call the activity DIRECTLY with no gate — a
-                # parity hole that left sensitive/risky_action agents un-gated on
+                # parity hole that left sensitive/risky_action workers un-gated on
                 # dev. Run the SAME shared gate here so the verdict is identical on
                 # both engines. Returns a blocked result → fail-closed (raise so the
                 # step records failed and the run does NOT proceed un-governed).
@@ -387,7 +387,7 @@ class Executor:
             # so the per-step {inputs, outputs} record reads as DATA on BOTH engines
             # instead of a ``str(df)`` blob. (``_pluck_serializable`` kept the live obj
             # and let ``default=str`` render an unreadable frame repr — engine-divergent.)
-            from .specs.run_agent_spec_exec import jsonsafe_outputs as _jsonsafe
+            from .specs.run_skill_spec_exec import jsonsafe_outputs as _jsonsafe
             self.store.step_finished(
                 sid, "succeeded",
                 outputs=_jsonsafe(outputs) if outputs else {},
@@ -411,29 +411,29 @@ class Executor:
         return await handle_approval(self, wf, step, ctx, RunStatus)
 
     async def _run_ai_generated_step(self, step, ctx) -> dict:
-        """Execute an AI-authored agent_spec via the agent-fidelity interpreter.
+        """Execute an AI-authored skill_spec via the skill-fidelity interpreter.
 
-        The spec lives in ``step.config.agent_spec``; inputs are resolved from
+        The spec lives in ``step.config.skill_spec``; inputs are resolved from
         ``step.inputs`` (refs into ``ctx.vars`` — DataFrames stay in-memory).
         Fail-closed: an invalid spec / unknown op kind / unresolved ref / gated
         code-gen all raise and fail the step (never silent-green). This is the
         SAME interpreter the pre-activation trial uses.
 
-        MR-A: the interpreter call + ``agent_invocations`` persistence live in the
-        shared ``specs.run_agent_spec_exec.execute_agent_spec_step`` so the prod
-        Temporal ``run_agent_spec`` activity runs the IDENTICAL path (structural
+        MR-A: the interpreter call + ``worker_invocations`` persistence live in the
+        shared ``specs.run_skill_spec_exec.execute_skill_spec_step`` so the prod
+        Temporal ``run_skill_spec`` activity runs the IDENTICAL path (structural
         parity — one implementation). The ``contributions`` row + ``run_steps``
         lifecycle stay in ``_run_step`` (generic, all step types).
         """
-        from .specs.run_agent_spec_exec import execute_agent_spec_step
+        from .specs.run_skill_spec_exec import execute_skill_spec_step
 
         config = step.config or {}
-        spec = config.get("agent_spec")
+        spec = config.get("skill_spec")
 
         # W6 / OQ-3 pre_action gate (dev PARITY with the Temporal ai_generated
-        # branch). The interpreter path bypasses AgentRuntime.invoke, so a risky_action
+        # branch). The interpreter path bypasses WorkerRuntime.invoke, so a risky_action
         # publish composed as an ai_generated step would run UN-gated on dev. Emit the
-        # agent.pre_action audit (production writer) + BLOCK unless approved BEFORE the
+        # worker.pre_action audit (production writer) + BLOCK unless approved BEFORE the
         # interpreter runs. Only fires for a step the build stamped risky_action=True.
         if getattr(step, "risky_action", False):
             self._enforce_pre_action(step, ctx, spec)
@@ -444,10 +444,10 @@ class Executor:
             _resolve_value(step.inputs, ctx.vars, fail_loud=True) if step.inputs else {})
         # ``store`` may be absent on a bare Executor (unit tests build one via
         # ``Executor.__new__`` to exercise the interpreter path only). When there
-        # is no store the shared executor skips the agent_invocations write and
+        # is no store the shared executor skips the worker_invocations write and
         # just returns the interpreter outputs — same outputs, no persistence.
         store = getattr(self, "store", None)
-        ai_outputs = await execute_agent_spec_step(
+        ai_outputs = await execute_skill_spec_step(
             spec,
             resolved_inputs,
             run_id=ctx.run_id,
@@ -459,7 +459,7 @@ class Executor:
             fetch=config.get("fetch") or {},
         )
         # Stash the RESOLVED inputs (the ${ref} values pulled from the blackboard =
-        # upstream agents' outputs) so _run_step can record them in the cohesive
+        # upstream workers' outputs) so _run_step can record them in the cohesive
         # per-step row. _run_step pops `_inputs` (+ `_trace`) before the blackboard
         # merge, so this never leaks into vars_/output_ref.
         if isinstance(ai_outputs, dict) and resolved_inputs:
@@ -468,7 +468,7 @@ class Executor:
 
     def _resolve_run_tenant(self, run_id: str) -> str | None:
         """Best-effort tenant lookup for the run (stamped onto the invocation row
-        so the Agent Work diagram + tenant-scoped reads see this node). Never
+        so the Worker Work diagram + tenant-scoped reads see this node). Never
         raises — a missing/legacy run simply yields ``None``."""
         store = getattr(self, "store", None)
         if store is None:
@@ -485,9 +485,9 @@ class Executor:
 
     def _enforce_pre_action(self, step: WorkflowStep, ctx: ExecutionContext,
                             spec: dict | None) -> None:
-        """W6 / OQ-3 pre_action gate (dev engine). EMIT the ``agent.pre_action`` audit
+        """W6 / OQ-3 pre_action gate (dev engine). EMIT the ``worker.pre_action`` audit
         (production writer) + BLOCK a risky_action step unless approved, BEFORE it
-        acts. Delegates to the SHARED ``agents.pre_action.evaluate_pre_action`` the
+        acts. Delegates to the SHARED ``workers.pre_action.evaluate_pre_action`` the
         Temporal ``emit_pre_action_audit`` activity uses, so the verdict is IDENTICAL
         on both engines (parity).
 
@@ -502,15 +502,15 @@ class Executor:
             # audit/gate against — the side-effecting publish path always carries a
             # store in production. Skip rather than false-block the interpreter tests.
             return
-        from .agents.registry import agent_registry
-        from .agents.pre_action import evaluate_pre_action
+        from .workers.registry import worker_registry
+        from .workers.pre_action import evaluate_pre_action
 
         verdict = evaluate_pre_action(
-            store, agent_registry,
+            store, worker_registry,
             run_id=ctx.run_id,
             step_id=step.id,
             capability=getattr(step, "capability", None) or "",
-            agent_id=(spec or {}).get("agent_id") or "",
+            worker_id=(spec or {}).get("skill_id") or "",
             action=getattr(step, "activity", None) or step.id,
         )
         if verdict.blocked:
@@ -523,7 +523,7 @@ class Executor:
 
         Resolves the step's spec by its declared ``capability`` (else activity
         name) and, if the spec is sensitive/risky_action, applies the
-        deny-by-default policy gate. Returns a blocked ``AgentResult`` or ``None``.
+        deny-by-default policy gate. Returns a blocked ``WorkerResult`` or ``None``.
         A ``normal``-risk / unregistered step is never gated (returns ``None``).
 
         ``capability``/``activity_name``/``task_id`` may be passed explicitly to
@@ -532,11 +532,11 @@ class Executor:
         activity — e.g. ``resubmit_invoices`` with capability ``resubmit.einvoice``
         — that must be gated under its OWN capability, not the approval step's).
         """
-        from .agents.registry import agent_registry
-        from .agents.risk_gate import resolve_spec_and_gate
-        from .agents.runtime import AgentContext
+        from .workers.registry import worker_registry
+        from .workers.risk_gate import resolve_spec_and_gate
+        from .workers.runtime import WorkerContext
 
-        agent_ctx = AgentContext(
+        worker_ctx = WorkerContext(
             run_id=ctx.run_id,
             task_id=task_id or step.id,
             attempt=1,
@@ -545,22 +545,22 @@ class Executor:
             tenant_id=self._resolve_run_tenant(ctx.run_id),
         )
         return resolve_spec_and_gate(
-            agent_registry,
+            worker_registry,
             self.store,
             capability=capability if capability is not None else getattr(step, "capability", None),
             activity_name=activity_name if activity_name is not None else (step.activity or step.id),
-            ctx=agent_ctx,
+            ctx=worker_ctx,
             inputs=resolved_inputs,
         )
 
     def _insert_contribution(self, ctx: ExecutionContext, step: WorkflowStep, sid: int) -> None:
-        from .agents.registry import agent_registry
-        agent_spec = agent_registry.find_by_activity(step.activity or step.id)
-        agent_id = agent_spec.agent_id if agent_spec else "workflow_runtime"
+        from .workers.registry import worker_registry
+        skill_spec = worker_registry.find_by_activity(step.activity or step.id)
+        worker_id = skill_spec.worker_id if skill_spec else "workflow_runtime"
         invocation_id = _compute_invocation_id(ctx.run_id, step.id, 1)
         try:
             with self.store._conn() as c:
-                self.store._exec(c, "INSERT INTO contributions (run_id, step_id, invocation_id, agent_id, role, action, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (ctx.run_id, step.id, invocation_id, agent_id, "contributor", step.id, self.store._now()))
+                self.store._exec(c, "INSERT INTO contributions (run_id, step_id, invocation_id, worker_id, role, action, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?)", (ctx.run_id, step.id, invocation_id, worker_id, "contributor", step.id, self.store._now()))
         except Exception as exc:
             logger.warning("Contribution insert failed: %s", exc)
 
@@ -569,20 +569,20 @@ class Executor:
         comment = decision.get("comment") or ""
         try:
             with self.store._conn() as c:
-                self.store._exec(c, "INSERT INTO contributions (run_id, step_id, invocation_id, agent_id, role, action, evidence_uri, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (ctx.run_id, step.id, invocation_id, "human_approver", "reviewer", step.id, comment if comment else None, self.store._now()))
+                self.store._exec(c, "INSERT INTO contributions (run_id, step_id, invocation_id, worker_id, role, action, evidence_uri, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (ctx.run_id, step.id, invocation_id, "human_approver", "reviewer", step.id, comment if comment else None, self.store._now()))
         except Exception as exc:
             logger.warning("Approval contribution insert failed: %s", exc)
 
 
-def _step_archetype(step: WorkflowStep) -> str:
-    """Map a workflow step's type to an agent archetype (AgentKind removed).
+def _step_skill_type(step: WorkflowStep) -> str:
+    """Map a workflow step's type to a worker skill_type (AgentKind removed).
 
-    Returns "" for infra/coordination steps with no transform-archetype.
+    Returns "" for infra/coordination steps with no transform-skill_type.
     """
     t = (step.type or "").lower()
     if t == "approval":
         return "approval"
-    if t in ("browser", "browser_action", "automation_browser", "fetch_agent"):
+    if t in ("browser", "browser_action", "automation_browser", "fetch_worker"):
         return "fetch"
     if t == "mapping":
         return "mapping"

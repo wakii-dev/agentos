@@ -115,6 +115,31 @@ def test_referenced_columns_lowered_derive_column():
     assert referenced_columns(op) == {"Ký hiệu HĐ", "Số Hóa Đơn Đỏ"}
 
 
+def test_referenced_columns_replace_by_table_reports_source_column_only():
+    # #1630: the source ``column`` is an input ref; ``from``/``to`` are columns of the bound
+    # replacements table, ``table`` is an input name, ``as`` is the output — none are refs.
+    op = {"kind": "derive_column", "params": {"derivations": [
+        {"op": "replace_by_table", "column": "Địa chỉ", "as": "Địa chỉ chuẩn",
+         "table": "replacements", "from": "tu", "to": "thanh"},
+    ]}}
+    assert referenced_columns(op) == {"Địa chỉ"}
+    # The leaf duplicates the op name (no pandas import); pin it to the op's SoT.
+    from services.runtime.ai._intake_column_refs import _REPLACE_BY_TABLE_OP
+    from services.runtime.operations._replace_by_table import OP
+
+    assert _REPLACE_BY_TABLE_OP == OP
+
+
+def test_referenced_columns_replace_by_table_mixed_with_expr_derivation():
+    op = {"kind": "derive_column", "params": {"derivations": [
+        {"as": "MAP", "expr": "col['Ký hiệu HĐ'] + B"},
+        {"op": "replace_by_table", "column": "Địa chỉ", "as": "Địa chỉ",
+         "table": "replacements", "from": "tu", "to": "thanh"},
+        {"op": "not_a_known_op", "column": "Ignored"},
+    ]}}
+    assert referenced_columns(op) == {"Ký hiệu HĐ", "B", "Địa chỉ"}
+
+
 def test_referenced_columns_group_includes_agg_fields_excludes_as():
     op = {"op": "group", "params": {"by": ["AL", "A"], "agg": {"X": "sum"}}}
     assert referenced_columns(op) == {"AL", "A", "X"}

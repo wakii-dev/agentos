@@ -1,6 +1,6 @@
 """E2E (route-level): R-3/R-4 (Issue 3+4) — manual vs auto run mode.
 
-Exercises the real activate route (POST /v1/teams/{sid}/activate) + the workflow
+Exercises the real activate route (POST /teach/{sid}/activate) + the workflow
 read route (GET /workflows/{wf_id}) end to end against an isolated, migrated
 PostgreSQL database supplied by the PG-only test harness, so the contract a user
 sees is verified — not just the activate_flow unit. The harness requires
@@ -20,17 +20,19 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
+from services.tests._workflow_owner_support import activate_owner
+
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
     # No Temporal host → _create_temporal_schedule returns None (dev fallback);
-    # AGENTOPS_REQUIRE_TEMPORAL stays unset so auto activation still succeeds.
-    monkeypatch.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    # AGENTOS_REQUIRE_TEMPORAL stays unset so auto activation still succeeds.
+    monkeypatch.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
 
 
 @pytest.fixture
@@ -65,13 +67,13 @@ def _valid_graph() -> dict:
 
 
 def _specs_for_graph() -> list[dict]:
-    """agent_specs whose ids match _valid_graph() nodes (a, b) so activate builds a
+    """skill_specs whose ids match _valid_graph() nodes (a, b) so activate builds a
     RUNNABLE definition. The R-2 fail-loud gate now refuses a stepless bare graph, so
     a seed that skips the propose LLM step must still carry specs; the schedule-mode
     behaviour under test is orthogonal to spec generation."""
     import os
     os.environ["LLM_MOCK"] = "1"
-    from services.runtime.ai.spec_generator import generate_agent_specs
+    from services.runtime.ai.spec_generator import generate_skill_specs
     analysis = {
         "domain_detected": "finance", "confidence": 0.9,
         "data_sources": [{"name": "src", "type": "file", "description": "x"}],
@@ -83,8 +85,8 @@ def _specs_for_graph() -> list[dict]:
     }
     specs = []
     for aid in ("a", "b"):
-        proposal = {"agents": [{"id": aid, "name": f"Agent {aid}", "archetype": "transform"}]}
-        specs.append(generate_agent_specs(analysis, proposal, mock=True)["data"]["agent_specs"][0])
+        proposal = {"skills": [{"id": aid, "name": f"Worker {aid}", "skill_type": "transform"}]}
+        specs.append(generate_skill_specs(analysis, proposal, mock=True)["data"]["skill_specs"][0])
     return specs
 
 
@@ -94,7 +96,7 @@ def _seed_session_with_graph(headers_tenant: str = "fptshop") -> str:
     from services.api._teams_session import get_store
     store = get_store()
     sid = store.create_session(headers_tenant, owner="finance.lead", name="T")
-    store.update(sid, current_graph=_valid_graph(), analysis={}, agent_specs=_specs_for_graph())
+    store.update(sid, current_graph=_valid_graph(), analysis={}, skill_specs=_specs_for_graph())
     return sid
 
 
@@ -102,8 +104,8 @@ class TestManualActivateE2E:
     def test_manual_activate_no_cron_enabled_false_mode_manual(self, client, auth_headers):
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"workflow_name": "WF Manual", "schedule_mode": "manual"},
+            f"/teach/{sid}/activate",
+            json={"workflow_name": "WF Manual", "schedule_mode": "manual", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
@@ -133,8 +135,8 @@ class TestManualActivateE2E:
         # Manual does NOT require a schedule string — the 422 gate is auto-only.
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"workflow_name": "WF Manual 2", "schedule_mode": "manual", "schedule": ""},
+            f"/teach/{sid}/activate",
+            json={"workflow_name": "WF Manual 2", "schedule_mode": "manual", "schedule": "", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
@@ -144,9 +146,9 @@ class TestAutoActivateE2E:
     def test_auto_activate_is_scheduled_true(self, client, auth_headers):
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
+            f"/teach/{sid}/activate",
             json={"workflow_name": "WF Auto", "schedule_mode": "auto",
-                  "schedule": "hằng ngày lúc 8h"},
+                  "schedule": "hằng ngày lúc 8h", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
@@ -162,8 +164,8 @@ class TestAutoActivateE2E:
     def test_auto_activate_missing_schedule_returns_422(self, client, auth_headers):
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"workflow_name": "WF Auto NoSched", "schedule_mode": "auto"},
+            f"/teach/{sid}/activate",
+            json={"workflow_name": "WF Auto NoSched", "schedule_mode": "auto", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 422, r.text
@@ -174,9 +176,9 @@ class TestUpdateScheduleModeE2E:
     def test_auto_then_flip_to_manual(self, client, auth_headers):
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
+            f"/teach/{sid}/activate",
             json={"workflow_name": "WF Flip", "schedule_mode": "auto",
-                  "schedule": "hằng ngày lúc 8h"},
+                  "schedule": "hằng ngày lúc 8h", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
@@ -206,8 +208,8 @@ class TestUpdateScheduleModeE2E:
     def test_manual_then_flip_to_auto_parses_nl_serverside(self, client, auth_headers):
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"workflow_name": "WF Flip2", "schedule_mode": "manual"},
+            f"/teach/{sid}/activate",
+            json={"workflow_name": "WF Flip2", "schedule_mode": "manual", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
@@ -236,8 +238,8 @@ class TestUpdateScheduleModeE2E:
     def test_flip_to_auto_without_schedule_when_no_existing_cron_422(self, client, auth_headers):
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"workflow_name": "WF Flip3", "schedule_mode": "manual"},
+            f"/teach/{sid}/activate",
+            json={"workflow_name": "WF Flip3", "schedule_mode": "manual", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         wf_id = r.json()["data"]["workflow_id"]
@@ -254,8 +256,8 @@ class TestUpdateScheduleModeE2E:
             self, client, auth_headers):
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"workflow_name": "WF Invalid Schedule", "schedule_mode": "manual"},
+            f"/teach/{sid}/activate",
+            json={"workflow_name": "WF Invalid Schedule", "schedule_mode": "manual", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text
@@ -304,8 +306,8 @@ class TestUpdateScheduleModeE2E:
 
         sid = _seed_session_with_graph()
         r = client.post(
-            f"/v1/teams/{sid}/activate",
-            json={"workflow_name": "WF Flip4", "schedule_mode": "manual"},
+            f"/teach/{sid}/activate",
+            json={"workflow_name": "WF Flip4", "schedule_mode": "manual", "worker_id": activate_owner()},
             headers=auth_headers,
         )
         assert r.status_code == 200, r.text

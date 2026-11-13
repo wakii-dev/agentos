@@ -26,8 +26,8 @@ from services.runtime.workflow import _is_fetch_step, _FETCH_ACTIVITIES
 class TestEffectiveFetchTaskQueue:
     def test_empty_when_split_off(self, monkeypatch):
         from services.api import config
-        for v in ("AGENTOPS_WORKER_FETCH_QUEUE_ENABLED",
-                  "AGENTOPS_WORKER_FETCH_TASK_QUEUE"):
+        for v in ("AGENTOS_WORKER_FETCH_QUEUE_ENABLED",
+                  "AGENTOS_WORKER_FETCH_TASK_QUEUE"):
             monkeypatch.delenv(v, raising=False)
         # Default: fetch-split OFF → '' (route to default queue).
         assert config.get_worker_fetch_queue_enabled() is False
@@ -35,14 +35,14 @@ class TestEffectiveFetchTaskQueue:
 
     def test_queue_name_when_split_on(self, monkeypatch):
         from services.api import config
-        monkeypatch.setenv("AGENTOPS_WORKER_FETCH_QUEUE_ENABLED", "true")
-        monkeypatch.setenv("AGENTOPS_WORKER_FETCH_TASK_QUEUE", "agentops-fetch")
-        assert config.get_effective_fetch_task_queue() == "agentops-fetch"
+        monkeypatch.setenv("AGENTOS_WORKER_FETCH_QUEUE_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_WORKER_FETCH_TASK_QUEUE", "agentos-fetch")
+        assert config.get_effective_fetch_task_queue() == "agentos-fetch"
 
     def test_custom_queue_name_when_split_on(self, monkeypatch):
         from services.api import config
-        monkeypatch.setenv("AGENTOPS_WORKER_FETCH_QUEUE_ENABLED", "true")
-        monkeypatch.setenv("AGENTOPS_WORKER_FETCH_TASK_QUEUE", "q-fetch-x")
+        monkeypatch.setenv("AGENTOS_WORKER_FETCH_QUEUE_ENABLED", "true")
+        monkeypatch.setenv("AGENTOS_WORKER_FETCH_TASK_QUEUE", "q-fetch-x")
         assert config.get_effective_fetch_task_queue() == "q-fetch-x"
 
 
@@ -122,14 +122,14 @@ class TestExecuteStepTaskQueue:
         step = {"id": "f", "type": "transform", "activity": "fetch_cqt_sources",
                 "inputs": {}}
         ctl, rec = _run_step(monkeypatch, step, route_fetch=True,
-                             fetch_task_queue="agentops-fetch")
-        assert rec.calls[-1]["task_queue"] == "agentops-fetch"
+                             fetch_task_queue="agentos-fetch")
+        assert rec.calls[-1]["task_queue"] == "agentos-fetch"
 
     def test_generic_non_fetch_step_routes_to_none(self, monkeypatch):
         step = {"id": "t", "type": "transform", "activity": "transform_x",
                 "inputs": {}}
         ctl, rec = _run_step(monkeypatch, step, route_fetch=True,
-                             fetch_task_queue="agentops-fetch")
+                             fetch_task_queue="agentos-fetch")
         assert rec.calls[-1]["task_queue"] is None
 
     def test_route_fetch_off_never_routes_even_for_fetch_step(self, monkeypatch):
@@ -137,23 +137,23 @@ class TestExecuteStepTaskQueue:
         step = {"id": "f", "type": "transform", "activity": "fetch_cqt_sources",
                 "inputs": {}}
         ctl, rec = _run_step(monkeypatch, step, route_fetch=False,
-                             fetch_task_queue="agentops-fetch")
+                             fetch_task_queue="agentos-fetch")
         assert rec.calls[-1]["task_queue"] is None
 
     def test_ai_generated_fetch_step_routes_to_fetch_queue(self, monkeypatch):
         step = {"id": "f", "type": "ai_generated",
                 "config": {"fetch": {"data": []}}, "inputs": {}}
         ctl, rec = _run_step(monkeypatch, step, route_fetch=True,
-                             fetch_task_queue="agentops-fetch")
-        # The run_agent_spec dispatch must carry the fetch queue.
-        run_calls = [c for c in rec.calls if c["name"] == "run_agent_spec"]
-        assert run_calls and run_calls[-1]["task_queue"] == "agentops-fetch"
+                             fetch_task_queue="agentos-fetch")
+        # The run_skill_spec dispatch must carry the fetch queue.
+        run_calls = [c for c in rec.calls if c["name"] == "run_skill_spec"]
+        assert run_calls and run_calls[-1]["task_queue"] == "agentos-fetch"
 
     def test_ai_generated_non_fetch_step_routes_to_none(self, monkeypatch):
         step = {"id": "g", "type": "ai_generated", "config": {}, "inputs": {}}
         ctl, rec = _run_step(monkeypatch, step, route_fetch=True,
-                             fetch_task_queue="agentops-fetch")
-        run_calls = [c for c in rec.calls if c["name"] == "run_agent_spec"]
+                             fetch_task_queue="agentos-fetch")
+        run_calls = [c for c in rec.calls if c["name"] == "run_skill_spec"]
         assert run_calls and run_calls[-1]["task_queue"] is None
 
 
@@ -224,7 +224,7 @@ async def test_fetch_step_runs_on_fetch_queue_two_workers():
         # Default worker: control activities + generic transform + a default-queue
         # copy of the fetch activity (which must NOT be the one that runs).
         async with Worker(
-            env.client, task_queue="agentops-default",
+            env.client, task_queue="agentos-default",
             workflows=[RunWorkflow],
             activities=[_load, _fetch_default, _plain, _srs],
         ), Worker(
@@ -234,7 +234,7 @@ async def test_fetch_step_runs_on_fetch_queue_two_workers():
         ):
             result = await env.client.execute_workflow(
                 RunWorkflow.run, args=["run-fq-1", "wf-fq", {}],
-                id="run-fq-1", task_queue="agentops-default",
+                id="run-fq-1", task_queue="agentos-default",
             )
 
     # The fetch step ran on the FETCH queue (routed there), the generic step on the

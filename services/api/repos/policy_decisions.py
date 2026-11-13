@@ -2,7 +2,7 @@
 
 Owns every SELECT / INSERT against the table. The FastAPI route layer in
 ``services/api/app.py`` is a thin wrapper around these functions, and the
-GovernanceAgent calls :func:`insert_decision` to persist a policy outcome
+GovernanceWorker calls :func:`insert_decision` to persist a policy outcome
 durably.
 
 The route layer is forbidden from writing raw SQL — keeping all dialect
@@ -98,7 +98,7 @@ def insert_decision(store: Any, decision: Mapping[str, Any]) -> str:
         # NULL is hidden from non-admin reads (fail-closed for an audit read).
         tenant_row = store._fetchone(
             c,
-            "SELECT r.tenant_id AS tenant_id FROM agent_invocations ai "
+            "SELECT r.tenant_id AS tenant_id FROM worker_invocations ai "
             "JOIN runs r ON r.run_id = ai.run_id WHERE ai.invocation_id = ?",
             (invocation_id,),
         )
@@ -163,7 +163,7 @@ def get_decision(store: Any, decision_id: str | int,
     Phase-1 tenant scoping (the P1 leak fix): when ``tenant_id`` is given (a
     non-admin reader), the decision is returned ONLY when its EFFECTIVE tenant
     matches. The effective tenant is ``COALESCE(pd.tenant_id, run.tenant_id)``
-    resolved via ``policy_decisions → agent_invocations → runs`` so a row whose
+    resolved via ``policy_decisions → worker_invocations → runs`` so a row whose
     column lags the backfill is still scoped by the live run join. A decision
     that resolves to no tenant (legacy/unlinked) is HIDDEN from non-admin reads
     (returns None). ``tenant_id=None`` (admin) returns the row regardless.
@@ -184,7 +184,7 @@ def get_decision(store: Any, decision_id: str | int,
             "pd.effect, pd.reason, pd.accountable_role, pd.decision_hash, "
             "pd.input_hash, pd.context_snapshot, pd.evaluation_trace, pd.decided_at "
             "FROM policy_decisions pd "
-            "LEFT JOIN agent_invocations ai ON ai.invocation_id = pd.invocation_id "
+            "LEFT JOIN worker_invocations ai ON ai.invocation_id = pd.invocation_id "
             "LEFT JOIN runs r ON r.run_id = ai.run_id "
             f"WHERE {where}",
             tuple(params),
@@ -256,7 +256,7 @@ def list_decisions(
     # no invocation/run), so it never drops rows in the admin (no-tenant) path.
     base_sql = (
         "FROM policy_decisions pd "
-        "LEFT JOIN agent_invocations ai ON ai.invocation_id = pd.invocation_id "
+        "LEFT JOIN worker_invocations ai ON ai.invocation_id = pd.invocation_id "
         "LEFT JOIN runs r ON r.run_id = ai.run_id"
     )
     if where:

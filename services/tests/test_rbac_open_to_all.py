@@ -28,15 +28,39 @@ from fastapi.testclient import TestClient
 
 from services.api import permissions as perms
 from services.api.app import app
-from services.api.auth import Principal, VALID_ROLES, make_dev_token
+from services.api.auth import IMPLICIT_ROLES, Principal, VALID_ROLES, make_dev_token
 from services.api.authz_evaluator import authorize
 from services.runtime import rbac_permissions_store as rbac_store
 from services.runtime import user_domain_assignments_store
 
 # The exact set of permissions that must be open to any authenticated user.
+# v3 chặng 1 wave 1 added the self-service authoring verbs of the three slices
+# (handoffs workforce-be IR-W1 · skills IR-S3 · lifecycle IR-L1): composing or
+# teaching YOUR OWN digital employee / skill / process is self-service, and the
+# real boundary is row-level ownership + tenant isolation, not this role tuple.
+# Deliberately NOT here: *.publish_wide (approver), *.unarchive + transfer_any
+# (admin-floor), workers.publish (sharing beyond yourself), and intent.* (same
+# _ALL_ROLES default as kb.read but matrix-overridable, so not open_to_all).
 _OPEN_TO_ALL = {
     "teams.list", "recording.manage", "session_vault.read",
     "session_vault.test_run", "uploads.create",
+    # T-2 — digital-employee roster.
+    "workers.read", "workers.write",
+    # T-27 — skills.
+    "skill.read", "skill.create", "skill.edit", "skill.clone", "skill.publish",
+    "skill.deprecate", "skill.delete",
+    # T-28 / T-29 — workflow lifecycle + report-an-error.
+    "workflow.read", "workflow.create", "workflow.edit", "workflow.clone",
+    "workflow.publish", "workflow.deprecate", "workflow.delete",
+    "workflow.transfer", "issue.report", "issue.triage",
+    # v3-device-execution O-1 (ADR-0066 §2, handoff v3-device-be IR-D1): pairing
+    # or retiring YOUR OWN machine is self-service, same posture as the verbs
+    # above — ownership (user_sub) is the boundary, not this role tuple. Its
+    # sibling devices.manage (someone else's machine) is deliberately NOT here:
+    # that one is admin-floor.
+    "devices.link",
+    # mcp-enabler T-7: registering / binding YOUR OWN MCP credential (owner-scoped rows).
+    "mcp.credential.manage",
 }
 
 
@@ -52,6 +76,11 @@ def _clean():
     yield
     rbac_store.reset_store()
     user_domain_assignments_store.reset_store()
+
+
+#: "Every app role" — VALID_ROLES minus the implicit, server-derived roles
+#: (spec v3-identity-access-layer D-2: tenant.member never rides open-to-all).
+_APP_ROLES = frozenset(VALID_ROLES - IMPLICIT_ROLES)
 
 
 def _hdr(username: str) -> dict:
@@ -72,7 +101,7 @@ class TestRegistryMarking:
         assert marked == _OPEN_TO_ALL
 
     def test_open_to_all_default_is_all_roles(self):
-        all_roles = tuple(sorted(VALID_ROLES))
+        all_roles = tuple(sorted(_APP_ROLES))
         for key in _OPEN_TO_ALL:
             assert tuple(perms.default_roles(key)) == all_roles, key
 
@@ -90,7 +119,7 @@ class TestRegistryMarking:
 
 class TestOpenToAllResolution:
     def test_resolves_to_current_valid_roles(self):
-        want = sorted(VALID_ROLES)
+        want = sorted(_APP_ROLES)
         for key in _OPEN_TO_ALL:
             assert rbac_store.get_roles(key) == want, key
 
@@ -111,7 +140,7 @@ class TestOpenToAllResolution:
         rbac_store.reset_cache()
         # Open-to-all ignores the row → full VALID_ROLES, incl. ecommerce.
         resolved = rbac_store.get_roles("teams.list")
-        assert resolved == sorted(VALID_ROLES)
+        assert resolved == sorted(_APP_ROLES)
         assert "ecommerce.operator" in resolved
 
     def test_drift_new_role_auto_included(self, monkeypatch):
@@ -156,7 +185,7 @@ class TestListPermissionsMarking:
             row = rows[key]
             assert row["open_to_all"] is True, key
             assert row["source"] == "open_all", key
-            assert row["roles"] == sorted(VALID_ROLES), key
+            assert row["roles"] == sorted(_APP_ROLES), key
 
     def test_non_open_rows_flagged_false(self):
         rows = {r["permission_key"]: r for r in rbac_store.list_permissions()}
@@ -174,7 +203,7 @@ class TestEvaluatorBehaviour:
         assert not d.shadow_mismatch  # legacy == parameterized
 
     def test_every_single_valid_role_allowed_on_open_to_all(self):
-        for role in sorted(VALID_ROLES):
+        for role in sorted(_APP_ROLES):
             for key in _OPEN_TO_ALL:
                 assert authorize(_human([role]), key).allow is True, (role, key)
 
@@ -183,6 +212,38 @@ class TestEvaluatorBehaviour:
         # requires at least one valid app role (parity with has_any(_ALL_ROLES)).
         assert authorize(_human([]), "teams.list").allow is False
         assert authorize(_human(["not.a.valid.role"]), "teams.list").allow is False
+
+
+# ── implicit roles never ride open-to-all (v3-identity-access-layer D-2) ──────
+
+class TestImplicitRolesExcluded:
+    def test_member_not_in_any_open_to_all_resolution(self):
+        for key in _OPEN_TO_ALL:
+            assert "tenant.member" not in rbac_store.get_roles(key), key
+            assert "tenant.member" not in perms.default_roles(key), key
+
+    def test_member_not_in_listed_open_to_all_rows(self):
+        rows = {r["permission_key"]: r for r in rbac_store.list_permissions()}
+        for key in _OPEN_TO_ALL:
+            assert "tenant.member" not in rows[key]["roles"], key
+
+    def test_member_only_principal_denied_every_open_to_all(self):
+        # A member with no app role gets NOTHING self-service by default
+        # (workers.write, uploads.create, recording.manage, …) — R-1 no over-grant.
+        member = _human(["tenant.member"])
+        for key in _OPEN_TO_ALL:
+            assert authorize(member, key).allow is False, key
+
+    def test_drift_widening_keeps_implicit_excluded(self, monkeypatch):
+        # The dynamic resolution still self-heals for NEW app roles, but never
+        # widens to an implicit one.
+        import services.api.auth as auth_mod
+        monkeypatch.setattr(auth_mod, "VALID_ROLES",
+                            frozenset(VALID_ROLES | {"synthetic.role"}))
+        rbac_store.reset_cache()
+        resolved = rbac_store.get_roles("teams.list")
+        assert "synthetic.role" in resolved
+        assert "tenant.member" not in resolved
 
 
 # ── admin route rejects editing an open-to-all permission ─────────────────────

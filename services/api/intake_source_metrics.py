@@ -11,7 +11,7 @@ import logging
 
 from prometheus_client import Counter
 
-logger = logging.getLogger("agentops.api.intake_source_metrics")
+logger = logging.getLogger("agentos.api.intake_source_metrics")
 
 UPLOADED_DOCUMENT_UNAVAILABLE = "uploaded_document_unavailable"
 FALLBACK_REASONS = (UPLOADED_DOCUMENT_UNAVAILABLE,)

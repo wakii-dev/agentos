@@ -6,7 +6,7 @@ from services.runtime.resolution_dag import ResolutionPlanError, plan_scoped_clo
 
 
 def _step(step_id: str, deps=None, step_type: str = "ai_generated") -> dict:
-    row = {"id": step_id, "type": step_type, "config": {"agent_spec": {}}}
+    row = {"id": step_id, "type": step_type, "config": {"skill_spec": {}}}
     if deps is not ...:
         row["depends_on"] = deps
     return row

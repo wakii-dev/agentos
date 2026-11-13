@@ -72,7 +72,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'pending',
-    assigned_agent_id TEXT REFERENCES agents(agent_id),
+    assigned_worker_id TEXT REFERENCES workers(worker_id),
     creator_role TEXT NOT NULL DEFAULT '',
     priority INTEGER NOT NULL DEFAULT 0,
     due_at TIMESTAMPTZ,
@@ -95,7 +95,7 @@ BEGIN
 END $$;
 
 -- ── tasks.tenant_id — hard multi-tenant isolation boundary ──────────────────
--- Self-heals existing clusters (mirrors workflows_tenant). The Work Inbox is
+-- The Work Inbox is
 -- now tenant-scoped DATA: list/get filter STRICTLY by tenant_id (= JWT chain),
 -- so a user with inbox.read sees only their own tenant's tasks. Backfill: legacy
 -- rows get NULL (no reliable tenant source — legacy tasks have no run_id/tenant
@@ -107,13 +107,17 @@ END $$;
 CREATE INDEX IF NOT EXISTS idx_tasks_tenant ON tasks(tenant_id);
 
 -- ── Indexes (per plan §02 T2 exit criteria) ────────────────────────────────
+-- The ``contributions`` index names below are the CANONICAL ones also used by
+-- base_schema / phase4 postgres.sql, so ``IF NOT EXISTS`` makes them a no-op
+-- instead of creating a second, byte-identical index under another name (the
+-- duplicate pair that v2's index_hygiene step then had to clean up).
 CREATE INDEX IF NOT EXISTS idx_tasks_status            ON tasks(status);
-CREATE INDEX IF NOT EXISTS idx_tasks_assigned_agent    ON tasks(assigned_agent_id);
+CREATE INDEX IF NOT EXISTS idx_tasks_assigned_worker   ON tasks(assigned_worker_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_parent            ON tasks(parent_task_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_creator_role      ON tasks(creator_role);
 CREATE INDEX IF NOT EXISTS idx_tasks_due_at            ON tasks(due_at);
 CREATE INDEX IF NOT EXISTS idx_contributions_task      ON contributions(task_id);
-CREATE INDEX IF NOT EXISTS idx_contributions_agent     ON contributions(agent_id);
+CREATE INDEX IF NOT EXISTS idx_contributions_worker    ON contributions(worker_id);
 CREATE INDEX IF NOT EXISTS idx_contributions_run       ON contributions(run_id);
 
 -- ── trg_tasks_updated_at (reuse set_updated_at() from T1) ──────────────────

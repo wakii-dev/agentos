@@ -1,0 +1,261 @@
+{
+  "_comment": [
+    "DRAFT generated from HR-Workflow-AI-v02 by scripts/pack_from_template.py — do not hand-edit; regenerate. Not seeded (drafts/ is outside the loader's discovery).",
+    "TODO_AUTHOR: worker.owner_sub, approver_role, params, guards, data_purpose, intent (>=8/>=3), golden, schedule/ticket triggers — then lint (T-3).",
+    "TODO_NEW_SKILL: steps on todo_new_skill@0.0.0 need a library definition first."
+  ],
+  "built_by": "scripts/pack_from_template.py",
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "intent_labels": [
+    "workflow:wf_hr_02"
+  ],
+  "mcp_servers": [
+    {
+      "allow_tools": [
+        "list_payroll_rows"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Hệ thống tiền lương / C&B",
+      "server_key": "payroll",
+      "token_strategy": "skill_owner_secret"
+    }
+  ],
+  "pack_id": "hr-h4-payroll-data-control",
+  "pack_version": "0.1.0",
+  "requested_by": "TODO_AUTHOR",
+  "schema": 2,
+  "worker": {
+    "delegation_level": 1,
+    "description": "Kiểm lỗi, trùng trong file tay và với hệ thống",
+    "display_name": "An Kiểm Soát Dữ Liệu Tiền Lương",
+    "owner_sub": "TODO_AUTHOR",
+    "status": "active",
+    "version": "1.0.0",
+    "visibility": "tenant",
+    "worker_id": "wk_hr_h4",
+    "workplace": "cluster"
+  },
+  "workflows": [
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "hr",
+        "name": "Nghiệp vụ đối chiếu tay các file excel: ví dụ C&B_Đối chiếu data file tay với hệ thống",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s01_form_upload",
+            "params": {},
+            "skill_ref": {
+              "skill_id": "uploaded_table_intake",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#1",
+            "title": "Nhận file tay điều chỉnh",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_form_upload"
+            ],
+            "id": "s02_evaluator",
+            "params": {
+              "checks": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.1.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#2",
+            "title": "Kiểm tra lỗi thông tin cơ bản theo rule",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_evaluator"
+            ],
+            "id": "s03_detect",
+            "params": {
+              "finding": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "row_duplicate_flag",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#3",
+            "title": "Phát hiện dòng trùng trong file",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03_detect"
+            ],
+            "id": "s04a_list_payroll_rows",
+            "params": {
+              "employee_ids": "TODO_AUTHOR",
+              "period": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_payroll_list_payroll_rows",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#4.1",
+            "title": "Đối chiếu file với dữ liệu hệ thống (4.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04a_list_payroll_rows"
+            ],
+            "id": "s04b_read_rows",
+            "inputs": {
+              "ref": "${s04a_list_payroll_rows.rows_ref}"
+            },
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "ref_table_read",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#4.2",
+            "title": "Đối chiếu file với dữ liệu hệ thống (4.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04b_read_rows"
+            ],
+            "id": "s04c_compare",
+            "inputs": {
+              "right": "${s04b_read_rows.rows}"
+            },
+            "params": {
+              "compare_fields": "TODO_AUTHOR",
+              "keys": "TODO_AUTHOR",
+              "tolerance": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "keyed_reconcile",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#4.3",
+            "title": "Đối chiếu file với dữ liệu hệ thống (4.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s04c_compare"
+            ],
+            "id": "s05a_findings",
+            "inputs": {
+              "rows": "${s04c_compare.reconciled}"
+            },
+            "params": {
+              "checks": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "row_rule_check",
+              "version": "1.1.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.1",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_findings"
+            ],
+            "id": "s05b_fold",
+            "inputs": {
+              "first": "${s02_evaluator.exceptions}",
+              "second": "${s03_detect.duplicates}"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "table_union",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.2",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.2)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_fold"
+            ],
+            "id": "s05c_fold",
+            "inputs": {
+              "first": "${s05b_fold.rows}",
+              "second": "${s05a_findings.exceptions}"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "table_union",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.3",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.3)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_fold"
+            ],
+            "id": "s05d_report",
+            "inputs": {
+              "rows": "${s05c_fold.rows}"
+            },
+            "params": {
+              "filename": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_report_file",
+              "version": "1.0.0"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#5.4",
+            "title": "Xuất file kết quả đánh dấu lỗi/trùng (5.4)",
+            "type": "ai_generated"
+          },
+          {
+            "approver_role": "TODO_AUTHOR",
+            "depends_on": [
+              "s05d_report"
+            ],
+            "guard": "True",
+            "id": "s06_approval",
+            "payload": {
+              "approver_hint": "HR xác nhận trên AgentOS",
+              "summary": "Tiền lương xác nhận kết quả"
+            },
+            "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02#6",
+            "title": "Tiền lương xác nhận kết quả",
+            "type": "approval"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_hr_02"
+      },
+      "description": "Nghiệp vụ đối chiếu tay các file excel: ví dụ C&B_Đối chiếu data file tay với hệ thống – Phát hiện lỗi sai các thông tin cơ bản, Cảnh báo dữ liệu trùng lặp trong cùng 1 file đầu vào, Cảnh báo thông tin trùng với hệ thống. Kết quả: AI phân tích và trả ra file data, chỉ rõ các các dữ liệu trùng, dữ liệu sai. Đảm bảo 80%. Kích hoạt: Phòng Tiền lương nhận file tay điều chỉnh từ các bộ phận (hằng tháng – E4).",
+      "domain": "hr",
+      "id": "wf_hr_02",
+      "name": "Nghiệp vụ đối chiếu tay các file excel: ví dụ C&B_Đối chiếu data file tay với hệ thống",
+      "source_ref": "HR-Workflow-AI-v02!Worker-Workflow-Skill:WF-HR-02",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    }
+  ]
+}

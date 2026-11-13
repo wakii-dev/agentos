@@ -1,4 +1,4 @@
-"""Agent memory store — put, get, query, expire_stale.
+"""Worker memory store — put, get, query, expire_stale.
 
 Access control by role. Poisoning detection via anomaly scoring.
 
@@ -50,7 +50,7 @@ def _compute_poison_score(value: Any) -> float:
 
 
 class MemoryStore:
-    """Per-tenant, role-gated agent memory with TTL and poisoning detection."""
+    """Per-tenant, role-gated worker memory with TTL and poisoning detection."""
 
     def __init__(self, conn: Any, tenant_id: str):
         self.conn = conn
@@ -72,15 +72,15 @@ class MemoryStore:
 
         return get_redis_client()
 
-    def _stm_key(self, agent_id: str, key: str) -> str:
-        return f"{_STM_PREFIX}:{self.tenant_id}:{agent_id}:{key}"
+    def _stm_key(self, worker_id: str, key: str) -> str:
+        return f"{_STM_PREFIX}:{self.tenant_id}:{worker_id}:{key}"
 
     def _cache_write_short_term(self, entry: dict, ttl_seconds: int | None) -> None:
         """Write-through a short-term entry to Redis (best-effort)."""
         from services.runtime.memory import metrics as _m
 
-        agent_id = entry.get("agent_id")
-        if not agent_id or not ttl_seconds or ttl_seconds <= 0:
+        worker_id = entry.get("worker_id")
+        if not worker_id or not ttl_seconds or ttl_seconds <= 0:
             return
         client = self._cache()
         if client is None:
@@ -88,7 +88,7 @@ class MemoryStore:
             return
         try:
             client.set(
-                self._stm_key(agent_id, entry["key"]),
+                self._stm_key(worker_id, entry["key"]),
                 json.dumps(entry, default=str),
                 ex=int(ttl_seconds),
             )
@@ -97,27 +97,27 @@ class MemoryStore:
             logger.debug("short-term cache write skipped: %s", exc)
             _m.record_cache_op("put", "error")
 
-    def _cache_invalidate_short_term(self, agent_id: str | None, key: str) -> None:
-        """Drop any cached short-term entry for (agent, key) — best-effort.
+    def _cache_invalidate_short_term(self, worker_id: str | None, key: str) -> None:
+        """Drop any cached short-term entry for (worker, key) — best-effort.
 
         Coherence guard: a newer write that does NOT itself populate the cache
         (a long-term write, or a short-term write with no positive TTL) must
         evict the stale short-term entry so the next read-through does not serve
         the superseded value from Redis.
         """
-        if not agent_id:
+        if not worker_id:
             return
         client = self._cache()
         if client is None:
             return
         try:
-            client.delete(self._stm_key(agent_id, key))
+            client.delete(self._stm_key(worker_id, key))
         except Exception as exc:  # noqa: BLE001 - invalidation must never fail the put
             logger.debug("short-term cache invalidation skipped: %s", exc)
 
     def put(
         self,
-        agent_id: str,
+        worker_id: str,
         key: str,
         value: Any,
         kind: str = "short_term",
@@ -133,18 +133,18 @@ class MemoryStore:
         now = datetime.now(timezone.utc)
         expires_at = (now + timedelta(seconds=ttl_seconds)) if ttl_seconds else None
         poison_score = _compute_poison_score(value)
-        # agent_memory.value is JSONB: a bare string ("hello") is NOT valid JSON and
+        # worker_memory.value is JSONB: a bare string ("hello") is NOT valid JSON and
         # psycopg rejects it (InvalidTextRepresentation) — the SQLite TEXT column masked
         # this. Always JSON-serialize: a str → a JSON string ('"hello"'), which the read
         # path (_finalize_entry json.loads guard + psycopg JSONB auto-deserialize) round-
-        # trips back to the original value. (PG-only harness: surfaced by test_agent_memory.)
+        # trips back to the original value. (PG-only harness: surfaced by test_worker_memory.)
         value_json = json.dumps(value)
 
         with self.conn.cursor() as cur:
             cur.execute(
-                "INSERT INTO agent_memory (agent_id, tenant_id, kind, key, value, ttl_seconds, expires_at, access_role, poison_score, created_at) "
+                "INSERT INTO worker_memory (worker_id, tenant_id, kind, key, value, ttl_seconds, expires_at, access_role, poison_score, created_at) "
                 "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                (agent_id, self.tenant_id, kind, key, value_json, ttl_seconds,
+                (worker_id, self.tenant_id, kind, key, value_json, ttl_seconds,
                  expires_at, access_role, poison_score, now),
             )
             row = cur.fetchone()
@@ -153,12 +153,12 @@ class MemoryStore:
         # Keep the serving-tier cache coherent with this write. A hot short-term
         # entry (positive TTL) is written through; anything else (long-term, or a
         # short-term write with no positive TTL) must invalidate any stale cached
-        # entry for the same (agent, key) so the next read-through is correct.
+        # entry for the same (worker, key) so the next read-through is correct.
         if kind == "short_term" and ttl_seconds and ttl_seconds > 0:
             self._cache_write_short_term(
                 {
                     "id": row["id"],
-                    "agent_id": agent_id,
+                    "worker_id": worker_id,
                     "tenant_id": self.tenant_id,
                     "kind": kind,
                     "key": key,
@@ -170,28 +170,28 @@ class MemoryStore:
                 ttl_seconds,
             )
         else:
-            self._cache_invalidate_short_term(agent_id, key)
+            self._cache_invalidate_short_term(worker_id, key)
         return {"id": row["id"], "poison_score": poison_score}
 
-    def get(self, key: str, agent_id: str | None = None, caller_role: str | None = None) -> dict | None:
+    def get(self, key: str, worker_id: str | None = None, caller_role: str | None = None) -> dict | None:
         """Get latest non-expired memory entry by key. Checks access_role.
 
-        Read-through: for a known ``agent_id`` the short-term serving-tier cache
+        Read-through: for a known ``worker_id`` the short-term serving-tier cache
         is consulted first; on a miss we read Postgres (source of truth) and
         backfill the cache for the next read. Long-term keys and unscoped reads
         always go to Postgres.
         """
         now = datetime.now(timezone.utc)
 
-        cached = self._cache_read_short_term(agent_id, key) if agent_id else None
+        cached = self._cache_read_short_term(worker_id, key) if worker_id else None
         if cached is not None:
             return self._finalize_entry(cached, now, caller_role)
 
-        sql = "SELECT * FROM agent_memory WHERE tenant_id=%s AND key=%s"
+        sql = "SELECT * FROM worker_memory WHERE tenant_id=%s AND key=%s"
         params: list[Any] = [self.tenant_id, key]
-        if agent_id:
-            sql += " AND agent_id=%s"
-            params.append(agent_id)
+        if worker_id:
+            sql += " AND worker_id=%s"
+            params.append(worker_id)
         sql += " ORDER BY id DESC LIMIT 1"
         with self.conn.cursor() as cur:
             cur.execute(sql, tuple(params))
@@ -201,7 +201,7 @@ class MemoryStore:
         entry = dict(entry)
 
         # Backfill the cache for hot short-term keys (best-effort).
-        if agent_id and entry.get("kind") == "short_term":
+        if worker_id and entry.get("kind") == "short_term":
             self._cache_backfill_short_term(entry, now)
 
         return self._finalize_entry(entry, now, caller_role)
@@ -232,7 +232,7 @@ class MemoryStore:
                 pass
         return entry
 
-    def _cache_read_short_term(self, agent_id: str, key: str) -> dict | None:
+    def _cache_read_short_term(self, worker_id: str, key: str) -> dict | None:
         """Read a short-term entry from Redis. None on miss/degrade."""
         from services.runtime.memory import metrics as _m
 
@@ -241,7 +241,7 @@ class MemoryStore:
             _m.record_cache_op("get", "bypass")
             return None
         try:
-            raw = client.get(self._stm_key(agent_id, key))
+            raw = client.get(self._stm_key(worker_id, key))
         except Exception as exc:  # noqa: BLE001 - cache read must never fail the get
             logger.debug("short-term cache read skipped: %s", exc)
             _m.record_cache_op("get", "error")
@@ -276,7 +276,7 @@ class MemoryStore:
         self._cache_write_short_term(
             {
                 "id": entry.get("id"),
-                "agent_id": entry.get("agent_id"),
+                "worker_id": entry.get("worker_id"),
                 "tenant_id": self.tenant_id,
                 "kind": "short_term",
                 "key": entry.get("key"),
@@ -288,15 +288,15 @@ class MemoryStore:
             ttl_remaining,
         )
 
-    def query(self, agent_id: str | None = None, kind: str | None = None, prefix: str | None = None) -> list[dict]:
+    def query(self, worker_id: str | None = None, kind: str | None = None, prefix: str | None = None) -> list[dict]:
         """Query memory entries with filters. Excludes expired."""
         now = datetime.now(timezone.utc)
         conditions = ["tenant_id=%s"]
         params: list[Any] = [self.tenant_id]
 
-        if agent_id:
-            conditions.append("agent_id=%s")
-            params.append(agent_id)
+        if worker_id:
+            conditions.append("worker_id=%s")
+            params.append(worker_id)
         if kind:
             conditions.append("kind=%s")
             params.append(kind)
@@ -304,7 +304,7 @@ class MemoryStore:
             conditions.append("key LIKE %s")
             params.append(f"{prefix}%")
 
-        sql = f"SELECT * FROM agent_memory WHERE {' AND '.join(conditions)} ORDER BY id DESC LIMIT 100"
+        sql = f"SELECT * FROM worker_memory WHERE {' AND '.join(conditions)} ORDER BY id DESC LIMIT 100"
 
         with self.conn.cursor() as cur:
             cur.execute(sql, tuple(params))
@@ -334,7 +334,7 @@ class MemoryStore:
         now = datetime.now(timezone.utc)
         with self.conn.cursor() as cur:
             cur.execute(
-                "DELETE FROM agent_memory WHERE expires_at IS NOT NULL AND expires_at < %s",
+                "DELETE FROM worker_memory WHERE expires_at IS NOT NULL AND expires_at < %s",
                 (now,),
             )
             count = cur.rowcount

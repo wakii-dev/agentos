@@ -1,0 +1,26 @@
+# agentos-api trên CI — tài nguyên + số bản cho đợt test nhân viên số (~30 tester), 2026-10-26.
+# Nguồn số đo: docs/_handoff/digital-worker-factory-e2e-4b.md (kind, ảnh f1507907 + bản vá E2E-4b).
+# Áp vào manifest/values của Deployment agentos-api trong repo GitOps CI (KHÔNG phải env.ci);
+# khoá env đi kèm nằm ở agentos-api.env.ci.add.yaml (AGENTOS_DB_POOL_MAX_SIZE).
+#
+# Vì sao:
+#  * kind, 1 pod, pool 10: 10 lượt chat đồng thời ⇒ pool cạn (95 lần "pool acquire failed"
+#    sau 10 s) ⇒ /health quá 5 s ⇒ liveness giết pod (exit 137) ⇒ BFF trả 502
+#    core_unavailable cho MỌI request. Lặp lại 2 lần (bước C=20 và bước chỉ-chat C=10).
+#  * cùng tải với pool 30: 0 lần cạn pool, không restart, ttff p50 1,05 s / p95 2,3 s.
+#  * 1 pod giữ an toàn ~8 lượt chat đồng thời ⇒ 2 pod ≈ 16 lượt (30 tester, đỉnh đầu giờ).
+#  * CPU api đo được: 0,25 cpu-s/lượt chạy, ~0,3 cpu-s/lượt chat; đỉnh 1,0 core (chạm limit 1
+#    core trên kind ở C=20 + boot seed sau restart).
+replicaCount: 2
+granian:
+  workers: 1          # giữ 1: _active_recordings còn là trạng thái theo tiến trình (chart values.yaml)
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi       # working set đo được 1,0–1,7 GiB (kind)
+  limits:
+    cpu: "2"          # chart: 1500m; kind chạm trần 1 core
+    memory: 3Gi
+# Kiểm trước khi áp: SHOW max_connections trên PG CI. Trần pool = 2 api × 30 + 3 worker × 10
+# + Temporal/khác ≈ 110–120. Nếu max_connections = 100 ⇒ giữ pool api 25 (vẫn > 10 đã gãy),
+# hoặc tăng max_connections lên 200.

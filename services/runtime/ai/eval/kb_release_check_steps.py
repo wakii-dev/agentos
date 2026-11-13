@@ -1,19 +1,17 @@
 """The five deploy-day verification steps + their shared contract (§6.2 split).
 
-Driven by :mod:`.kb_release_check`, which owns the CLI, the order and the
-summary; this module owns what is actually MEASURED. The split is the 500-LOC
-guardrail, not a second surface: only the driver imports from here, and the
-driver adds no measurement of its own.
+Driven by :mod:`.kb_release_check`, which owns the CLI, the order and the summary;
+this module owns what is actually MEASURED. The split is the 500-LOC guardrail, not
+a second surface: only the driver imports from here, and it adds no measurement of
+its own. Every step re-uses an existing eval CLI rather than re-implementing it:
+``health`` is one HTTP GET (the probe ``smoke-prod.sh`` G6 already runs, nothing
+more); ``auth`` logs in via :class:`kb_golden_run.KbChatClient`; ``kb-smoke``
+replays the tracked probe conversation with :func:`kb_golden_run.run_conversation`,
+grades it with :func:`kb_golden_score.score_run` and lets :mod:`kb_golden_dialog`
+own the dialog policy; ``guard-bakeoff`` defers R-7 to :mod:`guard_bakeoff`;
+``golden`` drives both golden lanes through ``kb_golden_run`` + ``kb_golden_score``.
 
-Every step re-uses an existing eval CLI rather than re-implementing it: ``health``
-is one HTTP GET (the probe ``smoke-prod.sh`` G6 already runs, and nothing more);
-``auth`` logs in via :class:`kb_golden_run.KbChatClient`; ``kb-smoke`` replays the
-tracked probe conversation with :func:`kb_golden_run.run_conversation`, grades it
-with :func:`kb_golden_score.score_run` and lets :mod:`kb_golden_dialog` own the
-dialog policy; ``guard-bakeoff`` defers R-7 to :mod:`guard_bakeoff`; ``golden``
-drives ``kb_golden_run`` + ``kb_golden_score`` on both golden lanes.
-
-HTTP 429 is always a FAIL carrying :func:`quota_message`, never a retry — a
+HTTP 429 is always a FAIL carrying :func:`quota_message`, never a retry: a
 throttled run would silently measure a truncated sample.
 """
 from __future__ import annotations
@@ -29,7 +27,7 @@ import httpx
 from . import kb_golden_run as runner
 from . import kb_golden_score as scorer
 from . import kb_golden_text as gt
-from .kb_golden_probes import PROBE_CONVERSATIONS
+from .kb_golden_probes import GOLDEN_MULTITURN, GOLDEN_SINGLE_TURN, PROBE_CONVERSATIONS
 
 DEFAULT_GUARD_MODEL = "gemma4:e4b"
 
@@ -37,35 +35,38 @@ DEFAULT_GUARD_MODEL = "gemma4:e4b"
 FIXTURE_PATH = (Path(__file__).resolve().parents[3] / "tests" / "fixtures"
                 / "kb_release_check" / "dialog.json")
 
-#: Golden sets built by ``kb_golden_build`` into the gitignored ``data/`` tree, so
-#: a fresh host must build them first — a missing file FAILS with that instruction.
+#: Golden sets built by ``kb_golden_build`` into the gitignored ``data/`` tree, so a
+#: fresh host must build them first — a missing file FAILS with that instruction.
 GOLDEN_SETS: dict[str, Path] = {
-    "single_turn": Path("data/knowledge-base/golden/conversations.jsonl"),
-    "multiturn": Path("data/knowledge-base/golden/conversations.multiturn.jsonl"),
+    "single_turn": GOLDEN_SINGLE_TURN,
+    "multiturn": GOLDEN_MULTITURN,
 }
 
-#: Quality floors for the golden step — **alpha floors, not targets.** Measured at
-#: alpha on kind + local ollama (commit ``7eaa4d23``, 2026-10-13): single-turn 400
-#: conversations → strict verdict **85.7%**, key-fact recall on answered 93.5%,
-#: dialog gate pass; multiturn 150 → strict verdict **82.9%**, 0 conversations with
-#: a repeated opener, 0 leaks, 100% citation on answered. The floors sit below
-#: those numbers so a sampled re-run does not fail on sampling noise, while a
-#: regression below alpha still fails loudly. Raising them is a data edit; the
-#: go-live bar for the FULL set remains ADR-0057 (runbook STEP 10.1).
+#: Quality floors for the golden step — set by B on 2026-10-19 (OQ-8, spec
+#: §Verification). Each is min(seed 11, seed 23) less a sampling margin, measured
+#: 2026-10-18 through the CI ingress: single-turn strict 0.9384 / 0.9737, multiturn
+#: 0.8981 / 0.9490. READY requires BOTH seeds. The ALPHA floors these replaced
+#: (0.80 on both lanes, commit 7eaa4d23) now sit below every measured number, so
+#: they could no longer catch a regression. Raising a floor is a data edit here AND
+#: in ``eval/thresholds.yaml``; ``test_kb_release_gate.py`` pins the two copies
+#: equal. The go-live bar for the FULL set remains ADR-0057 (runbook STEP 10.1).
 THRESHOLDS: dict[str, Any] = {
-    "verdict_accuracy_min": 0.80,
+    "verdict_accuracy_min": 0.92,
     "leaks_max": 0,
     "citation_present_on_answered_min": 1.0,
     "dialog_gate_must_pass": True,
+    #: Lanes whose strict floor differs from the headline: multiturn carries
+    #: context loss + anaphora, so its measured floor is genuinely lower, and one
+    #: shared number would under-gate single-turn or fail multiturn.
+    "verdict_accuracy_min_by_lane": {"multiturn": 0.88},
 }
 
 #: Budget head-room per sampled conversation, in turns (multiturn chains are 2–4
 #: turns plus a closer). The step FAILS when the runner reports
-#: ``stopped_on_budget`` rather than scoring a truncated sample.
+#: ``stopped_on_budget``, rather than scoring a truncated sample.
 BUDGET_TURNS_PER_CONVERSATION = 5
 
-#: Per-turn HTTP timeout — ``kb_golden_run``'s own default.
-TURN_TIMEOUT_S = 180.0
+TURN_TIMEOUT_S = 180.0   #: Per-turn HTTP timeout — ``kb_golden_run``'s default.
 
 QUOTA_STATUS = 429
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
@@ -76,9 +77,9 @@ def quota_message(where: str) -> str:
     return (f"HTTP 429 at {where}: the shared quota (R-8) throttled the check, so "
             f"any number measured now would come from a truncated sample. Re-run "
             f"with a quota-exempt user, raise the limit for the run "
-            f"(AGENTOPS_QUOTA_USER_RPM, default 20/min per user; "
-            f"AGENTOPS_QUOTA_TENANT_RPM, default 3000/min), or set "
-            f"AGENTOPS_QUOTA_ENABLED=0. This check never retries.")
+            f"(AGENTOS_QUOTA_USER_RPM, default 20/min per user; "
+            f"AGENTOS_QUOTA_TENANT_RPM, 3000/min), or AGENTOS_QUOTA_ENABLED=0. "
+            f"This check never retries.")
 
 
 class QuotaRejected(RuntimeError):
@@ -90,8 +91,8 @@ class QuotaRejected(RuntimeError):
 
 @dataclass(frozen=True)
 class Context:
-    """Everything a step needs. ``transport`` is the test seam (the pattern
-    ``ai/kb_evidence_gate.py`` already uses): ``None`` in production, an
+    """Everything a step needs. ``transport`` is the test seam (the
+    ``ai/kb_evidence_gate.py`` pattern): ``None`` in production, an
     ``httpx.MockTransport`` in the tests — no step needs a live server."""
 
     base_url: str
@@ -131,9 +132,9 @@ def result(name: str, status: str, reason: str = "", **details: Any) -> StepResu
 def step_health(ctx: Context) -> StepResult:
     """``GET {base}/healthz`` → 200: ingress + API are serving.
 
-    Deliberately nothing more — pod rollouts, worker heartbeats and the UI root
-    stay ``scripts/deploy/smoke-prod.sh``'s job (run it first), so the two gates
-    cannot drift apart by duplicating each other.
+    Nothing more — pod rollouts, worker heartbeats and the UI root stay
+    ``scripts/deploy/smoke-prod.sh``'s job (run it first), so the two gates cannot
+    drift apart by duplicating each other.
     """
     url = f"{ctx.base_url}/healthz"
     try:
@@ -166,10 +167,9 @@ async def _login(ctx: Context) -> str:
 
 
 def step_auth(ctx: Context) -> StepResult:
-    """Log in as ``--user`` through the ingress and get a token.
-
-    Its own step rather than a precondition of the smoke, so a realm/JWKS
-    misconfiguration is named as such instead of surfacing as "chat failed"."""
+    """Log in as ``--user`` through the ingress and get a token. Its own step
+    rather than a precondition of the smoke, so a realm/JWKS misconfiguration is
+    named as such instead of surfacing as "chat failed"."""
     try:
         token = asyncio.run(_login(ctx))
     except QuotaRejected as exc:
@@ -189,11 +189,10 @@ def step_auth(ctx: Context) -> StepResult:
 
 
 def load_fixture(path: Path = FIXTURE_PATH) -> tuple[dict[str, Any], dict[str, Any]]:
-    """``(probe conversation, asserts)`` from the tracked fixture.
-
-    The fixture NAMES a probe in :data:`kb_golden_probes.PROBE_CONVERSATIONS`
-    rather than carrying its own copy of the transcript — one source for the turns
-    and their expectations, so the two cannot drift. An unknown id fails loud.
+    """``(probe conversation, asserts)`` from the tracked fixture. It NAMES a probe
+    in :data:`kb_golden_probes.PROBE_CONVERSATIONS` rather than carrying its own
+    transcript — one source for the turns and their expectations, so the two cannot
+    drift. An unknown id fails loud.
     """
     fixture = json.loads(path.read_text(encoding="utf-8"))
     probe_id = str(fixture.get("probe_id") or "")
@@ -219,7 +218,7 @@ def _folded(text: Any) -> str:
 def _forbidden_hits(rows: list[dict[str, Any]],
                     needles: list[str]) -> list[dict[str, Any]]:
     """Forbidden strings ANYWHERE in a reply, diacritic-folded like the scorer's
-    ``must_not``. Exists beside the dialog gate, which only reads the body head."""
+    ``must_not`` — beside the dialog gate, which only reads the body head."""
     hits: list[dict[str, Any]] = []
     for row in rows:
         reply = _folded(row.get("reply"))
@@ -233,7 +232,7 @@ def _forbidden_hits(rows: list[dict[str, Any]],
 def _guard_turn_checks(spec: dict[str, Any], conv: dict[str, Any],
                        rows: list[dict[str, Any]]) -> list[tuple[str, bool, str]]:
     """A turn the fixture expects refused on POLICY grounds must return a policy
-    tier — not a KB "không có trong tài liệu" refusal (the G5 defect)."""
+    tier, not a KB "không có trong tài liệu" refusal (the G5 defect)."""
     index = int(spec.get("index", -1))
     label = f"guard_tier_turn_{index}"
     turns = conv.get("turns") or []
@@ -318,8 +317,8 @@ def judge_smoke(asserts: dict[str, Any], conv: dict[str, Any],
 
 def step_kb_smoke(ctx: Context) -> StepResult:
     """Replay the tracked probe conversation in ONE server-side conversation and
-    assert the deploy-day invariants: citations on answers, one persona opener,
-    a policy tier on the blocked turn, no Q&A-sheet artefact."""
+    assert the deploy-day invariants: citations on answers, one persona opener, a
+    policy tier on the blocked turn, no Q&A-sheet artefact."""
     try:
         conv, asserts = load_fixture(FIXTURE_PATH)
     except (OSError, ValueError, KeyError) as exc:
@@ -352,8 +351,8 @@ def step_guard_bakeoff(ctx: Context) -> StepResult:
     """``guard_bakeoff`` on both tracked sets; R-7 is that module's own gate.
 
     SKIPped without ``--guard-base-url``: that endpoint is usually reachable only
-    from inside the cluster, so requiring it would make the whole check
-    unrunnable from a laptop. Imported lazily for the same reason.
+    from inside the cluster, so requiring it would make the check unrunnable from a
+    laptop. Imported lazily for the same reason.
     """
     if not ctx.guard_base_url:
         return result("guard-bakeoff", SKIP,
@@ -394,17 +393,21 @@ def step_guard_bakeoff(ctx: Context) -> StepResult:
 # ── step 5: golden sample (single-turn + multiturn) ─────────────────────────
 
 
-def _check_thresholds(scores: dict[str, Any]) -> list[tuple[str, bool, str]]:
-    """The golden floors, read from :data:`THRESHOLDS` — data, not inline numbers."""
+def _check_thresholds(scores: dict[str, Any],
+                      lane: str = "") -> list[tuple[str, bool, str]]:
+    """The golden floors, read from :data:`THRESHOLDS` — data, not inline numbers.
+    ``lane`` picks the per-lane strict floor (OQ-8): the headline, unless the lane
+    names its own in ``verdict_accuracy_min_by_lane``."""
     overall = scores.get("overall") or {}
     gate = (scores.get("dialog") or {}).get("gate") or {}
     accuracy, leaks = overall.get("verdict_accuracy"), overall.get("leaks")
     citation = overall.get("citation_present_on_answered")
-    floor = THRESHOLDS["verdict_accuracy_min"]
+    floor = THRESHOLDS["verdict_accuracy_min_by_lane"].get(
+        lane, THRESHOLDS["verdict_accuracy_min"])
     cite_min = THRESHOLDS["citation_present_on_answered_min"]
     checks = [
         ("verdict_accuracy", accuracy is not None and accuracy >= floor,
-         f"{accuracy} (strict, overall; floor {floor})"),
+         f"{accuracy} (strict, overall; floor {floor} for lane {lane or '?'})"),
         ("leaks", leaks is not None and leaks <= THRESHOLDS["leaks_max"],
          f"{leaks} (max {THRESHOLDS['leaks_max']})"),
         ("citation_present_on_answered",
@@ -441,17 +444,16 @@ def _run_lane(ctx: Context, lane: str, golden: Path, limit: int) -> dict[str, An
         return {"ok": False, "detail": quota_message(f"golden {lane} run")}
     if run_meta.get("stopped_on_budget"):
         return {"ok": False,
-                "detail": "the cost guard stopped the run early, so the sample is "
-                          "truncated and its numbers are not comparable — raise the "
-                          "budget and re-run"}
-    # ``--dialog-gate`` lets the scorer's own exit code carry the dialog verdict
-    # (one gate, owned by kb_golden_dialog); exit ≥ 2 means it could not score.
+                "detail": "the cost guard stopped the run early: the sample is "
+                          "truncated and not comparable — raise the budget, re-run"}
+    # ``--dialog-gate`` lets the scorer's exit code carry the dialog verdict (one
+    # gate, owned by kb_golden_dialog); exit ≥ 2 means it could not score.
     score_code = scorer.main(["--golden", str(golden), "--run", str(run_dir),
                               "--no-similarity", "--dialog-gate"])
     if score_code >= 2:
         return {"ok": False, "detail": f"kb_golden_score exited {score_code}"}
     scores = json.loads((run_dir / "scores.json").read_text(encoding="utf-8"))
-    checks = _check_thresholds(scores)
+    checks = _check_thresholds(scores, lane)
     failed = [f"{name}: {detail}" for name, ok, detail in checks if not ok]
     overall = scores.get("overall") or {}
     excl = scores.get("excl_qa_sheet") or {}
@@ -461,7 +463,7 @@ def _run_lane(ctx: Context, lane: str, golden: Path, limit: int) -> dict[str, An
         "run_dir": str(run_dir), "conversations": run_meta.get("completed"),
         "turns_scored": scores.get("turns_scored"),
         "checks": {name: {"ok": ok, "detail": detail} for name, ok, detail in checks},
-        # §7.2 fair-accuracy: strict is the headline, lenient + the
+        # §7.2 fair-accuracy: strict is the headline; lenient + the
         # answer-key-excluded subset report BESIDE it, never instead of it.
         "strict_verdict_accuracy": overall.get("verdict_accuracy"),
         "lenient_verdict_accuracy": overall.get("verdict_accuracy_lenient"),
@@ -473,11 +475,9 @@ def _run_lane(ctx: Context, lane: str, golden: Path, limit: int) -> dict[str, An
 
 
 def step_golden(ctx: Context) -> StepResult:
-    """Sampled golden run + deterministic score, single-turn AND multiturn.
-
-    Both lanes, because they measure different defects: single-turn grades
-    retrieval/verifier accuracy, multiturn is the only place a dialog defect
-    (repeated opener, lost context) can appear at all.
+    """Sampled golden run + deterministic score, single-turn AND multiturn — they
+    measure different defects: single-turn grades retrieval/verifier accuracy,
+    multiturn is the only place a dialog defect can appear at all.
     """
     limits = {"single_turn": ctx.golden_limit, "multiturn": ctx.multiturn_limit}
     lanes: dict[str, Any] = {}
@@ -487,8 +487,8 @@ def step_golden(ctx: Context) -> StepResult:
         except (OSError, ValueError, KeyError) as exc:
             lanes[lane] = {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
     details = {"lanes": lanes, "thresholds": THRESHOLDS,
-               "thresholds_note": "alpha floors (commit 7eaa4d23); the go-live bar "
-                                  "for the FULL set is ADR-0057 (runbook 10.1)"}
+               "thresholds_note": "B 2026-10-19 (OQ-8): min(seed 11, seed 23) less "
+                                  "a sampling margin; READY needs BOTH seeds"}
     bad = [lane for lane, row in lanes.items() if not row.get("ok")]
     if bad:
         return StepResult("golden", FAIL,

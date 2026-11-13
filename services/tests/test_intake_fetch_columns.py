@@ -9,6 +9,7 @@ and resolving a recording's real columns for the gate (A2). Both fail-open.
 from __future__ import annotations
 
 import contextlib
+import inspect
 import json
 
 import pytest
@@ -191,8 +192,8 @@ _FETCH_OP = {
 def _fetch_definition(recording_id: str = "rec_real123") -> dict:
     """A built WorkflowDefinition carrying ONE browser-recording fetch op (the report_frt
     branch shape) — what derive_required_sessions consumes."""
-    return {"steps": [{"id": "s1", "config": {"agent_spec": {
-        "agent_id": "a1",
+    return {"steps": [{"id": "s1", "config": {"skill_spec": {
+        "skill_id": "a1",
         "operations": [{**_FETCH_OP, "params": {**_FETCH_OP["params"], "recording_id": recording_id}}],
     }}}]}
 
@@ -210,7 +211,7 @@ def test_fetch_source_columns_resolves_definition_to_real_columns(monkeypatch):
 def test_fetch_source_columns_pending_without_binding_returns_empty(monkeypatch):
     """A pending (untaught) recording with NO resolvable draft binding contributes nothing
     (R-5 fail-safe: the gate stays as-before, never falsely unblocks). The resolver consults
-    the draft binding only when a session_id + agent is available; a miss yields no columns."""
+    the draft binding only when a session_id + skill is available; a miss yields no columns."""
     from services.api import _teams_contract as tc
     called = {"n": 0}
 
@@ -229,7 +230,7 @@ def test_fetch_source_columns_pending_without_binding_returns_empty(monkeypatch)
 def test_fetch_source_columns_resolves_pending_via_draft_binding(monkeypatch):
     """The report_frt case: the built definition op is ``rec_pending`` (the proposal
     snapshot lacked config_draft.recording_id), but a DRAFT-scope workflow_session_binding
-    maps the agent to the REAL recording — the SAME source the Mode-B trial replays. The
+    maps the skill to the REAL recording — the SAME source the Mode-B trial replays. The
     gate must recover the real recording and resolve its columns."""
     from services.api import _teams_contract as tc
 
@@ -245,7 +246,7 @@ def test_fetch_source_columns_resolves_pending_via_draft_binding(monkeypatch):
         def _fetchone(self, _c, sql, params):
             if "workflow_session_bindings" in sql:
                 return {"recording_id": "rec_real123"}  # draft binding → real recording
-            if "agent_recordings" in sql and params and params[0] == "rec_real123":
+            if "skill_recordings" in sql and params and params[0] == "rec_real123":
                 return {"test_result": {"status": "success",
                                         "downloads": [{"columns": ["Số RSA", "Mã đối soát"]}]}}
             return None
@@ -270,23 +271,39 @@ def test_fetch_source_columns_fail_open(monkeypatch):
 # ── A2 WIRING: _contract_issues_for_session (union + preflight skip) ─────────────────────
 
 
+def _stub_contract_validate(monkeypatch, captured: dict | None = None) -> None:
+    """Replace ``contract_validate`` with a no-issue stub bound to the REAL signature.
+
+    TD-0655: hand-copied fakes drifted when ``_teams_contract`` started passing
+    ``source_columns``. Binding against ``inspect.signature`` of the real function means
+    any kwarg the real function lacks, or a required one the caller drops, raises
+    ``TypeError`` here exactly as it would in production — the fake cannot drift again.
+    """
+    from services.runtime.ai import contract_validator
+    real_sig = inspect.signature(contract_validator.contract_validate)
+
+    def _fake_validate(*args, **kwargs):
+        bound = real_sig.bind(*args, **kwargs)
+        if captured is not None:
+            captured["known"] = bound.arguments.get("known_columns")
+        return []
+
+    monkeypatch.setattr(contract_validator, "contract_validate", _fake_validate)
+
+
 def _wire_contract(monkeypatch, *, upload, fetch, preflight="❌ chưa có mẫu", definition=None):
     """Monkeypatch the contract seam so we can assert the union + preflight-skip logic in
     isolation. Returns the captured ``known_columns`` passed to contract_validate."""
     from services.api import _teams_contract as tc
     captured: dict = {}
     definition = definition or _fetch_definition()
-    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid: (definition, []))
+    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid, **_kw: (definition, []))
     monkeypatch.setattr(tc, "_declared_sessions_for_definition", lambda d, tid: [])
     monkeypatch.setattr(tc, "_session_known_columns", lambda sess: upload)
     monkeypatch.setattr(tc, "_fetch_source_columns", lambda d, tid, sid=None: fetch)
     monkeypatch.setattr(tc, "_resolve_fetch_recording_ids", lambda d, tid, sid=None: [])
 
-    def _fake_validate(defn, *, required_sessions, known_columns):
-        captured["known"] = known_columns
-        return []
-
-    monkeypatch.setattr("services.runtime.ai.contract_validator.contract_validate", _fake_validate)
+    _stub_contract_validate(monkeypatch, captured)
     monkeypatch.setattr("services.api._intake_column_gate.sample_preflight_issue", lambda spec: preflight)
     issues, _defn = tc._contract_issues_for_session({}, "t")
     captured["issues"] = issues
@@ -313,7 +330,7 @@ def test_contract_no_fetch_preflight_fires_and_known_unchanged(monkeypatch):
     """R-5 no-regression: an upload-only team with no fetch source is UNCHANGED — no fetch
     columns unioned (known stays None when no upload) and preflight STILL fires."""
     upload_definition = _fetch_definition()
-    spec = upload_definition["steps"][0]["config"]["agent_spec"]
+    spec = upload_definition["steps"][0]["config"]["skill_spec"]
     spec["inputs"] = [{"name": "rows", "source": "upload", "type": "table"}]
     spec["operations"][0]["params"] = {"source": "upload", "name": "rows"}
     cap = _wire_contract(monkeypatch, upload=None, fetch=[], definition=upload_definition)
@@ -323,7 +340,7 @@ def test_contract_no_fetch_preflight_fires_and_known_unchanged(monkeypatch):
 
 def test_contract_url_fetch_does_not_require_tabular_sample(monkeypatch):
     definition = _fetch_definition()
-    op = definition["steps"][0]["config"]["agent_spec"]["operations"][0]
+    op = definition["steps"][0]["config"]["skill_spec"]["operations"][0]
     op["params"] = {"source": "url", "url": "https://example.test/report.pdf",
                     "content_kind": "document"}
     cap = _wire_contract(monkeypatch, upload=None, fetch=[], definition=definition)
@@ -339,13 +356,12 @@ def test_contract_url_fetch_does_not_require_tabular_sample(monkeypatch):
 def test_contract_fetch_columns_unavailable_gives_clear_cta_issue(monkeypatch):
     from services.api import _teams_contract as tc
     definition = _fetch_definition()
-    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid: (definition, []))
+    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid, **_kw: (definition, []))
     monkeypatch.setattr(tc, "_declared_sessions_for_definition", lambda d, tid: [])
     monkeypatch.setattr(tc, "_session_known_columns", lambda sess: ["BravoCol"])
     monkeypatch.setattr(tc, "_fetch_source_columns", lambda d, tid, sid=None: [])       # cols unavailable
     monkeypatch.setattr(tc, "_resolve_fetch_recording_ids", lambda d, tid, sid=None: ["rec_real123"])  # but bound
-    monkeypatch.setattr("services.runtime.ai.contract_validator.contract_validate",
-                        lambda defn, *, required_sessions, known_columns: [])
+    _stub_contract_validate(monkeypatch)
     monkeypatch.setattr("services.api._intake_column_gate.sample_preflight_issue", lambda spec: None)
 
     issues, defn = tc._contract_issues_for_session({"session_id": "ts_x"}, "t")
@@ -370,13 +386,12 @@ def test_contract_no_fetch_unavailable_when_columns_resolve(monkeypatch):
         called["resolve"] += 1
         return ["rec_real123"]
 
-    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid: (definition, []))
+    monkeypatch.setattr(tc, "_build_definition_for_validation", lambda sess, tid, **_kw: (definition, []))
     monkeypatch.setattr(tc, "_declared_sessions_for_definition", lambda d, tid: [])
     monkeypatch.setattr(tc, "_session_known_columns", lambda sess: None)
     monkeypatch.setattr(tc, "_fetch_source_columns", lambda d, tid, sid=None: ["Số RSA"])
     monkeypatch.setattr(tc, "_resolve_fetch_recording_ids", _res)
-    monkeypatch.setattr("services.runtime.ai.contract_validator.contract_validate",
-                        lambda defn, *, required_sessions, known_columns: [])
+    _stub_contract_validate(monkeypatch)
     monkeypatch.setattr("services.api._intake_column_gate.sample_preflight_issue", lambda spec: None)
 
     issues, _ = tc._contract_issues_for_session({"session_id": "ts_x"}, "t")

@@ -2,15 +2,36 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 from datetime import date
 from typing import Any
 
+from prometheus_client import Counter
+
 from services.runtime.text_utils import slugify_vi
+
+logger = logging.getLogger("agentos.runtime.ai.extraction_contract")
 
 FIELD_TYPES = frozenset({"string", "number", "integer", "boolean", "date"})
 _FIELD_NAME = re.compile(r"^[^\W\s][\w]*$", re.UNICODE)
+
+
+#: Extracted values dropped for lack of evidence (#1717), by reason. Never the value.
+EXTRACTION_DEMOTED = Counter(
+    "agentos_extraction_demoted_total", "Extracted fields demoted to null", ["reason"])
+
+
+#: Evidence spans synthesised from the source for a value found verbatim there (R-6).
+EXTRACTION_SPAN_RECOVERED = Counter(
+    "agentos_extraction_span_recovered_total",
+    "Extraction evidence spans grounded from the source text", ["reason"])
+
+
+def _has_quote(span: Any) -> bool:
+    return (isinstance(span, dict) and set(span) == {"quote"}
+            and isinstance(span["quote"], str) and bool(span["quote"].strip()))
 
 
 def _error(message: str):
@@ -121,7 +142,8 @@ def count_request_tokens(*, system_prompt: str, user_prompt: str, tools: list[di
     return max(1, math.ceil(payload_bytes / _APPROX_BYTES_PER_TOKEN) + 64)
 
 
-def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, Any]:
+def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
+                        source_text: str | None = None) -> dict[str, Any]:
     """Validate the raw LLM extraction envelope without publishing it.
 
     This is the single structural source of truth shared by Phase B's public
@@ -139,18 +161,51 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]]) -> dict[str, 
         value = data[name]
         ev = evidence[name]
         if not isinstance(ev, dict) or set(ev) != {"source_span"}:
-            raise _error(f"Evidence của trường {name!r} không hợp lệ.")
+            # #1993: the self-hosted tier answers a per-field evidence of the wrong shape
+            # at random (``null``, ``{}``, a bare quote, extra keys) — same ticket, same
+            # version, passing one poll and failing the next. That is "no proof for this
+            # field", not a broken envelope: keep only ``source_span`` (a bare string is
+            # the quote) and let the demotion below decide (#1717). The envelope check
+            # above still fails loud.
+            span = ev.get("source_span") if isinstance(ev, dict) else ev
+            ev = evidence[name] = {"source_span": span if isinstance(span, (str, dict)) else None}
+            EXTRACTION_SPAN_RECOVERED.labels("bad_evidence_shape").inc()
         span = ev["source_span"]
+        if isinstance(span, str) and span.strip():
+            # The self-hosted tier does not enforce the nested tool schema and answers
+            # ``"source_span": "<quote>"`` (E2E-3, gemma-4 on kind: every W1-01 run
+            # failed). The SAME evidence, unambiguously: normalise to ``{"quote": …}``.
+            # Phase C still grounds the quote verbatim in the source — nothing is trusted.
+            span = ev["source_span"] = {"quote": span}
         if value is None:
-            if span is not None:
-                raise _error(f"Trường {name!r} null thì source_span cũng phải null.")
+            ev["source_span"] = None  # no value: a leftover span proves nothing (#1717)
             continue
+        if not _has_quote(span) and source_text:
+            # R-6 (ams-w1): no quote, but the value itself may sit verbatim in the source
+            # (``User: 39668``). The span is taken from the SOURCE, never from the model,
+            # and Phase C still verifies it; a value absent from the source stays demoted.
+            from services.runtime.ai.eval.grounding import ground_value_in_source
+
+            recovered = ground_value_in_source(source_text, value, by_name[name]["type"])
+            if recovered is not None:
+                span = ev["source_span"] = recovered
+                EXTRACTION_SPAN_RECOVERED.labels("missing_span").inc()
+        if not _has_quote(span):
+            # G0 inv. 4 / G8: a value with no evidence is unverified, so it is demoted to
+            # null and the field reads as missing. One unproved field must not stop the
+            # run: the ticket would lose its approval and nobody would be told (#1717).
+            data[name], ev["source_span"] = None, None
+            EXTRACTION_DEMOTED.labels("missing_span").inc()
+            logger.warning("extraction field %s demoted: value without evidence", name)
+            continue
+        if by_name[name]["type"] == "date":
+            # The self-hosted tier does not enforce ``format: date`` and copies the
+            # document's own writing (E2E-4b, gemma-4 on kind: ``"05/10/2026"`` failed
+            # every HR-08 run). The SAME date, read by the platform's one document-date
+            # reader, is normalised to ISO; anything else (two dates, prose, an impossible
+            # day) still fails loud below. Phase C still grounds it against the quote.
+            value = data[name] = _normalise_date(value)
         _validate_value(name, value, by_name[name]["type"])
-        if not isinstance(span, dict) or set(span) != {"quote"}:
-            raise _error(f"Trường {name!r} có giá trị nhưng thiếu source_span.")
-        quote = span["quote"]
-        if not isinstance(quote, str) or not quote.strip():
-            raise _error(f"Source span của trường {name!r} không hợp lệ.")
     return {
         "data": {name: data[name] for name in names},
         "evidence": {name: evidence[name] for name in names},
@@ -164,6 +219,17 @@ def validate_result(result: Any, fields: list[dict[str, str]]) -> dict[str, Any]
     grounds the quote and the extract operation derives display provenance later.
     """
     return {"content_kind": "structured_data", **validate_raw_result(result, fields)}
+
+
+def _normalise_date(value: Any) -> Any:
+    """ISO text of the one date ``value`` writes (``grounding.document_date``), else
+    ``value`` unchanged for :func:`_validate_value` to refuse."""
+    from services.runtime.ai.eval.grounding import document_date
+
+    if not isinstance(value, str):
+        return value
+    parsed = document_date(value.strip())
+    return parsed.isoformat() if parsed is not None else value
 
 
 def _validate_value(name: str, value: Any, field_type: str) -> None:

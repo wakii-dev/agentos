@@ -28,8 +28,8 @@ def _seed(store, *, run_id, tenant, started, finished):
             (run_id, "wf.a", "1.0.0", "succeeded", _iso(started), _iso(finished),
              '{"chain": "%s"}' % tenant, "/tmp", "t", tenant))
         store._exec(c,
-            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at) "
-            "VALUES (?,?,?,?,?)", (run_id, "s1", "agent", "succeeded", _iso(started)))
+            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at, tenant_id) "
+            "VALUES (?,?,?,?,?, 'frt')", (run_id, "s1", "worker", "succeeded", _iso(started)))
 
 
 @pytest.fixture

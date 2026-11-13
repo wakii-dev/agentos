@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork Dạy việc — chỉnh UX đợt 2 (nhẹ)</title>
+<style>
+  :root { --bg:#f5f5f7; --card:#fff; --ink:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#0071e3; --ok:#1d8a4e; --warn:#b25000; --err:#c4264a; --code-bg:#f2f2f4; }
+  @media (prefers-color-scheme: dark){ :root{ --bg:#000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#2c2c2e; --accent:#2997ff; --ok:#30d158; --warn:#ff9f0a; --err:#ff453a; --code-bg:#2c2c2e; } }
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;line-height:1.6;padding:48px 20px}
+  .wrap{max-width:880px;margin:0 auto} h1{font-size:30px;letter-spacing:-.02em;margin:0 0 4px} .sub{color:var(--muted);font-size:15px;margin-bottom:28px}
+  h2{font-size:21px;margin:36px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)} h3{font-size:16px;margin:20px 0 8px}
+  section.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin-bottom:18px}
+  code{background:var(--code-bg);padding:1px 6px;border-radius:5px;font-size:13px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  table{width:100%;border-collapse:collapse;margin:10px 0;font-size:14px} th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top} th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+  .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600} .p1{background:rgba(178,80,0,.14);color:var(--warn)} .p2{background:rgba(0,113,227,.12);color:var(--accent)}
+  .gate{display:inline-block;font-size:12px;font-weight:600;padding:2px 10px;border-radius:999px;background:rgba(29,138,78,.12);color:var(--ok)}
+  .muted{color:var(--muted)} ul,ol{padding-left:22px} li{margin:4px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork Dạy việc — chỉnh UX đợt 2 (nhẹ)</h1>
+  <div class="sub">Spec slug <code>cowork-teach-ux</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-10-23</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-23</td><td>Bản đầu, gộp 5 chỉnh UX nhẹ thuần FE Cowork (splitter chat · bubble hiểu-việc · đổi nhãn Tạo công việc · ẩn khối bước rỗng · tách 2 khối dữ liệu mẫu). <span class="gate">ĐÃ DUYỆT (B, 2026-10-23) — "lên spec xem như approve, làm nhanh"</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Sau 2 đợt trước (xoá file mẫu/3 loại tệp/bản nháp; dựng đội + lỗi tiếng Việt), B yêu cầu loạt chỉnh UX trên bề mặt Dạy việc của Cowork (<code>apps/cowork/src/ui</code>). Spec này gom <b>5 việc thuần FE</b>, KHÔNG đụng backend. Phần stepper kích hoạt lộ dần + lịch có cấu trúc (chạm BE) tách sang spec <code>cowork-teach-activate-wizard</code>.</p>
+    <p><b>Định vị harness (§0):</b> đây là lớp trình bày của cửa Cowork — AgentOps/observability phía người dùng (hiểu-việc hiện liền mạch) + presentational. Không thêm đường dữ liệu mới; bản nháp vẫn đọc từ <code>useTeachLive</code> (một reducer, §3.4).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance</th><th>Prio</th></tr>
+    <tr><td>R-1</td><td>Thanh kéo mở rộng cột chat sang ngang; nhớ độ rộng user chỉnh.</td><td>Có handle kéo giữa cột chat và aside; kéo đổi bề rộng chat; độ rộng lưu <code>localStorage</code>, mở lại giữ nguyên; có giới hạn min/max hợp lý; a11y (role/aria-label, kéo được bằng bàn phím hoặc có fallback).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>"Hệ thống hiểu việc" hiện như một câu trả lời của trợ lý trong luồng hội thoại (2a), để user đọc liền mạch "mình yêu cầu vậy → hệ thống hiểu vậy" rồi chat tiếp.</td><td>Sau mỗi lần bản nháp đổi (hydrate/`draft_updated`) và khi <code>analysis.summary</code> có nội dung, chèn MỘT bubble trợ lý "Em hiểu việc của anh chị là: …" vào feed chat. KHÔNG nhân đôi khi reload (chỉ cập nhật khi summary đổi). Bubble là hiển thị dẫn xuất, KHÔNG phải turn lưu trong <code>chat_history</code> (không gây lệch resume/undo). Panel bản nháp vẫn giữ (nguồn đầy đủ).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Đổi nhãn "Dựng đội" → "Tạo công việc"; "Dựng lại đội" → "Tạo lại công việc".</td><td>Nút <code>teach-propose</code> đổi nhãn; test cũ cập nhật; spec <code>cowork-teach-propose</code> cập nhật nhãn (đồng bộ tài liệu).</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td>Ẩn khối "Các bước sẽ làm" khi 0 bước (đang hiện "0 bước / Chưa dựng được bước nào" gây rối).</td><td><code>steps.length === 0</code> ⇒ KHÔNG render khối "Các bước". Khi có bước ⇒ hiện như cũ.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td>Tách khối "File mẫu" thành hai: "Dữ liệu đầu vào mẫu" và "Dữ liệu đầu ra mẫu".</td><td>Các sample phân theo slot (<code>input</code> → đầu vào, <code>output</code> → đầu ra); mỗi khối tiêu đề riêng; khối rỗng ẩn hoặc nói "chưa có"; nút gỡ giữ nguyên hành vi (R-1 đợt trước).</td><td><span class="pill p2">Should</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>File chạm (chỉ FE Cowork)</h3>
+    <table>
+      <tr><th>File</th><th>Thay đổi</th></tr>
+      <tr><td><code>src/ui/CoworkApp.tsx</code></td><td>R-1: thay grid cố định bằng layout có splitter; width ở <code>useState</code> + <code>localStorage</code> (khoá <code>cowork.chatWidth</code>). Component splitter nhỏ tách riêng nếu cần (ngân sách .tsx 300 LOC).</td></tr>
+      <tr><td><code>src/ui/ChatResize.tsx</code> (mới, nếu cần)</td><td>R-1: handle kéo (pointer events) + a11y.</td></tr>
+      <tr><td><code>src/ui/TeachConversation.tsx</code> + <code>teachLive.ts</code></td><td>R-2: thêm bubble "hiểu việc" dẫn xuất vào <code>visibleLines</code> (không vào <code>lines</code> SoT). Suy từ <code>state.draft.understanding.summary</code>; chỉ 1 bubble, cập nhật khi summary đổi.</td></tr>
+      <tr><td><code>src/ui/TeachForms.tsx</code></td><td>R-3: nhãn nút.</td></tr>
+      <tr><td><code>src/ui/TeachDraftCard.tsx</code></td><td>R-4: ẩn khối bước khi rỗng. R-5: tách samples theo slot thành 2 khối.</td></tr>
+      <tr><td><code>src/ui/panels.test.tsx</code>, <code>teachLive.test.ts</code> (nếu có)</td><td>cập nhật/ thêm test.</td></tr>
+      <tr><td><code>docs/specs/cowork-teach-propose.html</code></td><td>R-3: đồng bộ nhãn.</td></tr>
+    </table>
+
+    <h3>Quyết định / boundary</h3>
+    <ul>
+      <li><b>R-2 là bubble DẪN XUẤT, không phải message server.</b> <code>chat_history</code>/<code>lines</code> (SoT reducer) KHÔNG đổi; chỉ <code>visibleLines</code> chèn thêm một dòng ảo từ <code>draft.understanding.summary</code>. Tránh silent-wrong: không gửi lên server, không đếm vào undo, re-hydrate không nhân đôi (key cố định như <code>understanding:<hash summary></code>).</li>
+      <li><b>Không đụng backend, không endpoint mới.</b> Mọi dữ liệu đã có trong <code>useTeachLive</code> state.</li>
+      <li><b>Token/semantic class</b> theo design-system (không raw palette); splitter dùng pointer events, có <code>role="separator"</code> + <code>aria-label</code>.</li>
+    </ul>
+    <h3>Technology verification (Context7)</h3>
+    <p class="muted">Không thêm/nâng dependency (React + lucide + tailwind có sẵn). Context7 <code>unverified</code> — chỉ dùng API đang dùng.</p>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>AD-1: splitter min 24rem / max 60% viewport (an toàn, tránh bóp aside quá nhỏ) — chỉnh nếu B thấy khác.</li>
+      <li>AD-2: wording bubble "Em hiểu việc của anh chị là: …" (giọng trợ lý nhất quán).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Status</th></tr>
+    <tr><td>S1-T1</td><td>Splitter kéo rộng chat + lưu width (R-1)</td><td>✅</td></tr>
+    <tr><td>S1-T2</td><td>Bubble hiểu-việc trong feed chat (R-2)</td><td>✅</td></tr>
+    <tr><td>S1-T3</td><td>Đổi nhãn Tạo công việc / Tạo lại công việc (R-3) + đồng bộ spec cũ</td><td>✅</td></tr>
+    <tr><td>S1-T4</td><td>Ẩn khối bước khi 0 bước (R-4)</td><td>✅</td></tr>
+    <tr><td>S1-T5</td><td>Tách 2 khối dữ liệu mẫu input/output (R-5)</td><td>✅</td></tr>
+    <tr><td>S1-T6</td><td>Verify (tsc + vitest 211/211) + commit (không push)</td><td>🔄</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li>R-1: vitest/manual — kéo đổi width; reload giữ width (mock localStorage); min/max giữ.</li>
+    <li>R-2: vitest — summary có → feed có bubble trợ lý chứa summary; reload 2 lần không nhân đôi; summary rỗng → không bubble.</li>
+    <li>R-3: vitest — nút hiện "Tạo công việc" khi chưa có bước, "Tạo lại công việc" khi có bước.</li>
+    <li>R-4: vitest — 0 bước → không có <code>teach-steps</code>/khối bước; ≥1 bước → có.</li>
+    <li>R-5: vitest — sample slot input → khối "Dữ liệu đầu vào mẫu"; slot output → "Dữ liệu đầu ra mẫu".</li>
+    <li>Gate: <code>npm run typecheck</code>, <code>npm run test</code> xanh.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th></tr>
+    <tr><td>OQ-1</td><td>Splitter kéo bằng bàn phím?</td><td>Có fallback phím mũi tên trên handle (a11y) — nếu tốn, tối thiểu role=separator + aria-label; B chỉnh sau.</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>apps/cowork/src/ui/{CoworkApp,TeachConversation,TeachForms,TeachDraftCard,panels.test}.tsx</code>, <code>src/teachLive.ts</code>, <code>src/teachDraftModel.ts</code>.</li>
+    <li>Spec liên quan: <code>cowork-teach-draft-samples.html</code>, <code>cowork-teach-propose.html</code>; tiếp nối: <code>cowork-teach-activate-wizard.html</code>.</li>
+    <li>rules §0, §3.4, §3.7, §6.2, §13.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 0 — 2026-10-23</h3><p class="muted">Approved-by-ủy-quyền; code ngay.</p></section>
+</div>
+</body>
+</html>

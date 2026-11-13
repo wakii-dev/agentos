@@ -1,11 +1,11 @@
 """Namespace-aware app-role read/write for the admin-users feature.
 
-AgentOps app roles (``auth.VALID_ROLES``) live in DIFFERENT Keycloak namespaces
+AgentOS app roles (``auth.VALID_ROLES``) live in DIFFERENT Keycloak namespaces
 depending on how the realm is modelled:
 
-  * dedicated realm (local ``ho-agentops``) → **REALM roles**.
+  * dedicated realm (local ``ho-agentos``) → **REALM roles**.
   * shared realm (``ain-dev`` / ``ain-prod``) → **CLIENT roles on the audience
-    client** (``agentops-api``). App roles are client-scoped there so they don't
+    client** (``agentos-api``). App roles are client-scoped there so they don't
     collide with other apps sharing the realm (see
     ``infra/keycloak/provision_ain_realm.py``).
 
@@ -18,7 +18,7 @@ roles (the ``ain-*`` migration class of bug: TD-0010 / login role-extraction).
 
 Resilience: when the audience client / its roles can't be resolved (the admin
 service-account lacks ``view-clients``, or a dedicated-realm deployment), we fall
-back to realm-only — preserving the ``ho-agentops`` behaviour rather than failing.
+back to realm-only — preserving the ``ho-agentos`` behaviour rather than failing.
 """
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ class AppRoleNamespaces:
 
 def resolve_namespaces(client) -> AppRoleNamespaces:
     """Resolve the audience client's uuid + the subset of its client roles that are
-    AgentOps app roles. Fail-safe to realm-only (client_uuid=None) on any error."""
+    AgentOS app roles. Fail-safe to realm-only (client_uuid=None) on any error."""
     try:
         cuid = client.get_client_uuid(KEYCLOAK_AUDIENCE)
         if not cuid:
@@ -57,6 +57,26 @@ def read_app_roles(client, uid: str, ns: AppRoleNamespaces) -> list[str]:
     if ns.client_uuid:
         names |= {r.get("name", "") for r in client.get_user_client_roles(uid, ns.client_uuid)}
     return sorted(n for n in names if n in VALID_ROLES)
+
+
+def read_app_roles_bulk(client, ns: AppRoleNamespaces) -> dict[str, list[str]]:
+    """uid → sorted app-roles for EVERY user directly holding one, read per ROLE (#1547):
+    one paged users-in-role call per DEFINED app role — realm ``/roles/{r}/users`` and
+    audience-client ``/clients/{c}/roles/{r}/users`` — so the Keycloak call count is
+    O(roles), independent of how many users a list page shows. Same semantics as
+    ``read_app_roles`` (direct mappings, realm ∪ audience client, ∩ VALID_ROLES); a user
+    holding no app role is simply absent (→ ``[]``)."""
+    realm = {r.get("name", "") for r in client.list_realm_roles()} & VALID_ROLES
+    paths = [(n, f"/roles/{n}/users") for n in sorted(realm)]
+    if ns.client_uuid:
+        paths += [(n, f"/clients/{ns.client_uuid}/roles/{n}/users")
+                  for n in sorted(ns.client_role_names)]
+    held: dict[str, set[str]] = {}
+    for name, path in paths:
+        for user in client.list_members(path, "admin_role_users"):
+            if user.get("id"):
+                held.setdefault(user["id"], set()).add(name)
+    return {uid: sorted(names) for uid, names in held.items()}
 
 
 def _reps(role_reps: list[dict]) -> list[dict]:

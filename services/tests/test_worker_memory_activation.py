@@ -1,7 +1,7 @@
-"""B4 — live-worker agent-memory activation (finishes Wave B2 R-08).
+"""B4 — live-worker worker-memory activation (finishes Wave B2 R-08).
 
-Covers ``worker._resolve_tenant_and_memory`` — the glue that resolves a run's
-tenant and attaches a ``TypedMemoryStore`` so ``AgentRuntime.invoke``'s
+Covers ``worker_activities._resolve_tenant_and_memory`` — the glue that resolves a run's
+tenant and attaches a ``TypedMemoryStore`` so ``WorkerRuntime.invoke``'s
 recall-before / record-after hooks fire in the real worker. The memory path is
 best-effort enrichment, so every failure mode must degrade to "no memory" rather
 than raise: kill-switch off, run has no tenant, DB/connect error.
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from services.runtime import worker
+from services.runtime import worker_activities as worker  # seam home: the activity glue moved here from worker.py
 from services.runtime.memory.typed_store import TypedMemoryStore
 
 
@@ -27,7 +27,7 @@ class _FakeStore:
 @pytest.fixture
 def seeded_conn(pg_conn):
     """Real psycopg connection on the migrated ``pg_store`` DB (``runs`` +
-    ``agent_episodic`` already present). Returned by the monkeypatched
+    ``worker_episodic`` already present). Returned by the monkeypatched
     ``worker._connect_memory`` so the resolver runs against real PG. Each test
     seeds its own run via ``_seed_run``.
 
@@ -45,7 +45,7 @@ def _seed_run(conn, run_id: str, tenant_id: str | None) -> None:
         cur.execute(
             "INSERT INTO workflows (id, name, status) VALUES (%s,%s,%s) "
             "ON CONFLICT (id) DO NOTHING",
-            ("wf_mem", "mem-wf", "active"),
+            ("wf_mem", "mem-wf", "published"),
         )
         cur.execute(
             "INSERT INTO runs (run_id, workflow_id, workflow_version, status, "
@@ -59,12 +59,12 @@ def _seed_run(conn, run_id: str, tenant_id: str | None) -> None:
 @pytest.fixture(autouse=True)
 def _enabled(monkeypatch):
     """Default the kill-switch ON for these tests unless a test overrides it."""
-    monkeypatch.setenv("AGENTOPS_MEMORY_RUNTIME_ENABLED", "true")
+    monkeypatch.setenv("AGENTOS_MEMORY_RUNTIME_ENABLED", "true")
 
 
 class TestKillSwitch:
     def test_disabled_returns_no_memory(self, monkeypatch, seeded_conn):
-        monkeypatch.setenv("AGENTOPS_MEMORY_RUNTIME_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_MEMORY_RUNTIME_ENABLED", "false")
         _seed_run(seeded_conn, "run_1", "tenant_a")
         monkeypatch.setattr(worker, "_connect_memory", lambda dsn: seeded_conn)
         tenant, mem, conn = worker._resolve_tenant_and_memory(_FakeStore(), "run_1")
@@ -82,10 +82,10 @@ class TestResolve:
         assert mem.tenant_id == "tenant_a"
         assert conn is seeded_conn
         # The attached store must actually work end-to-end (record + recall).
-        mem.remember_episode("agent_x", "agent.action", {"k": "v"}, run_id="run_1")
-        episodes = mem.recall_episodes("agent_x", run_id="run_1")
+        mem.remember_episode("worker_x", "worker.action", {"k": "v"}, run_id="run_1")
+        episodes = mem.recall_episodes("worker_x", run_id="run_1")
         assert len(episodes) == 1
-        assert episodes[0]["event_type"] == "agent.action"
+        assert episodes[0]["event_type"] == "worker.action"
 
     def test_passes_dsn_from_store_to_connect(self, monkeypatch, seeded_conn):
         captured = {}
@@ -100,7 +100,8 @@ class TestResolve:
         assert captured["dsn"] == "postgresql://test/db"
 
     def test_run_without_tenant_returns_no_memory(self, monkeypatch, seeded_conn):
-        _seed_run(seeded_conn, "run_1", None)  # tenant_id NULL
+        # v3: runs.tenant_id is NOT NULL DEFAULT '' — "no tenant" is the '' marker.
+        _seed_run(seeded_conn, "run_1", "")  # untagged tenant
         monkeypatch.setattr(worker, "_connect_memory", lambda dsn: seeded_conn)
         tenant, mem, conn = worker._resolve_tenant_and_memory(_FakeStore(), "run_1")
         assert (tenant, mem, conn) == (None, None, None)

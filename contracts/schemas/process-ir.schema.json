@@ -1,0 +1,833 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/process-ir.schema.json",
+  "title": "ProcessIr",
+  "description": "Process IR v2.1 (spec teach-compose-v2 R-1, D-2; v2.1 = D-29, R-17/R-20) — the typed intermediate representation of a process taught by chat. The LLM only FILLS elements of this closed schema (one small extraction call per element kind); it never writes nodes or edges. The DAG is produced by the deterministic IR compiler (D-5, `compile_ir`), whose node id is the IR element id, so ids stay stable across clarification patches. Every element except Question carries `evidence[]` (minItems 1): an element without evidence is never compiled. Turn evidence is a verbatim `quote` of the teacher's instruction text of one chat turn; `start`/`end` are NOT written by the model — the IR assembler computes them deterministically by substring match on the REDACTED instruction text of that turn (the same text the model saw), which is why they are optional here and absent from the narrowed request-time schema. Column names, normalizer names and channel names are plain strings in this static contract; the request-time schema injects their enums. Persisted (v2 sessions only) at `team_sessions.data.process_ir = {ir: ProcessIr, patches: [...]}` (D-20). v2.1 adds two OPTIONAL, platform-owned fields on the four skill elements (Source, Step, Output, Notification): `letter` (the stable display letter, D-21) and `review` (the skill state of the teaching loop, D-22). Neither is ever written by the model: the request-time extraction schema strips them and the element/IR digests ignore them. A reader accepts `ir_version` 2.0 and 2.1; a 2.0 document is upgraded deterministically (assemble.upgrade_ir: version → 2.1, letters assigned in topological order). Every object is closed (`additionalProperties: false`) — asserted by services/tests/test_process_ir_schema.py, which also asserts no `nodes`/`edges` field exists anywhere in the IR.",
+  "type": "object",
+  "required": [
+    "ir_version",
+    "sources",
+    "steps",
+    "outputs",
+    "notifications",
+    "approvals",
+    "params",
+    "questions"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ir_version": {
+      "type": "string",
+      "enum": [
+        "2.0",
+        "2.1"
+      ],
+      "description": "Shape version of this contract. Writers emit 2.1; a reader accepts 2.0 and 2.1 (2.0 is upgraded deterministically, never rejected) and refuses any other value."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProcessIrSource"
+      },
+      "description": "Where the data comes from, each with its columns (the stream headers)."
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProcessIrStep"
+      },
+      "description": "Processing steps in compile order (node order follows this list — D-5)."
+    },
+    "outputs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProcessIrOutput"
+      },
+      "description": "Declared deliverables only. Empty = no report node (R-8b)."
+    },
+    "notifications": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProcessIrNotification"
+      }
+    },
+    "approvals": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProcessIrApproval"
+      },
+      "description": "Only sentences classified as asking for approval (intent `approve`, D-9)."
+    },
+    "params": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProcessIrParam"
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ProcessIrQuestion"
+      },
+      "description": "Open clarification questions, each tied to one element (R-9)."
+    }
+  },
+  "$defs": {
+    "ProcessIrAcquire": {
+      "title": "ProcessIrAcquire",
+      "type": "string",
+      "enum": [
+        "device_recording",
+        "upload",
+        "mcp",
+        "api"
+      ]
+    },
+    "ProcessIrApproval": {
+      "title": "ProcessIrApproval",
+      "type": "object",
+      "required": [
+        "id",
+        "intent",
+        "before_step",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^apr_[a-z0-9_]+$"
+        },
+        "intent": {
+          "const": "approve",
+          "description": "Only `approve` is kept; notify/output/none sentences are not approvals (D-9)."
+        },
+        "before_step": {
+          "$ref": "#/$defs/ProcessIrElementRef"
+        },
+        "approver": {
+          "$ref": "#/$defs/ProcessIrLabel"
+        },
+        "evidence": {
+          "$ref": "#/$defs/ProcessIrEvidenceList"
+        }
+      }
+    },
+    "ProcessIrCellEvidence": {
+      "title": "ProcessIrCellEvidence",
+      "type": "object",
+      "required": [
+        "file",
+        "row",
+        "column"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Sample file name as attached to the session."
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0-based data row index (header excluded)."
+        },
+        "column": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Header of the cell's column."
+        }
+      }
+    },
+    "ProcessIrColumnName": {
+      "title": "ProcessIrColumnName",
+      "type": "string",
+      "minLength": 1,
+      "description": "A column header of a stream (enum injected in the request-time schema)."
+    },
+    "ProcessIrDigest": {
+      "title": "ProcessIrDigest",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lower-case hex SHA-256 of canonical JSON (element_digest / input_digest / test_digest / ir_digest, D-22)."
+    },
+    "ProcessIrElementRef": {
+      "title": "ProcessIrElementRef",
+      "type": "string",
+      "minLength": 1,
+      "description": "Id of another element of the same IR (source, step or output)."
+    },
+    "ProcessIrEvidence": {
+      "title": "ProcessIrEvidence",
+      "description": "Pointer to where an element is grounded: a chat-turn quote, or a cell of a sample file.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ProcessIrTurnEvidence"
+        },
+        {
+          "$ref": "#/$defs/ProcessIrCellEvidence"
+        }
+      ]
+    },
+    "ProcessIrEvidenceList": {
+      "title": "ProcessIrEvidenceList",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/ProcessIrEvidence"
+      }
+    },
+    "ProcessIrJoinHow": {
+      "title": "ProcessIrJoinHow",
+      "type": "string",
+      "enum": [
+        "inner",
+        "left",
+        "right",
+        "outer"
+      ]
+    },
+    "ProcessIrJoinSpec": {
+      "title": "ProcessIrJoinSpec",
+      "type": "object",
+      "required": [
+        "left_on",
+        "right_on",
+        "how"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "left_on": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ProcessIrColumnName"
+          }
+        },
+        "right_on": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ProcessIrColumnName"
+          }
+        },
+        "how": {
+          "$ref": "#/$defs/ProcessIrJoinHow"
+        },
+        "key_normalize": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcessIrKeyNormalizer"
+          }
+        }
+      }
+    },
+    "ProcessIrKeyNormalizer": {
+      "title": "ProcessIrKeyNormalizer",
+      "type": "string",
+      "minLength": 1,
+      "description": "Executor key-normalizer name (enum injected in the request-time schema)."
+    },
+    "ProcessIrLabel": {
+      "title": "ProcessIrLabel",
+      "type": "string",
+      "minLength": 1,
+      "description": "Free text in the product language (display name, value, recipient, approver)."
+    },
+    "ProcessIrMapSpec": {
+      "title": "ProcessIrMapSpec",
+      "type": "object",
+      "required": [
+        "over_param"
+      ],
+      "additionalProperties": false,
+      "description": "The source is acquired once per value of a parameter (a map around the device step + a concat merge with `expected_parts`).",
+      "properties": {
+        "over_param": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+          "description": "`key` of the iterated parameter (a ProcessIrParam whose param.mode is `iterate`)."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcessIrLabel"
+          },
+          "description": "Values named by the teacher, when given."
+        },
+        "expected_parts": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of parts the fan-in merge must receive; defaults to len(values) at compile time."
+        },
+        "from_input": {
+          "$ref": "#/$defs/ProcessIrElementRef",
+          "description": "Id of an earlier `upload` source: the items are the rows of that RUN file's `column` (H6 `over = {input, column, key: sheet_row}`) instead of `values`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."
+        },
+        "column": {
+          "$ref": "#/$defs/ProcessIrColumnName",
+          "description": "Header of the `from_input` file whose cells (hyperlink target first) are the items. Required with `from_input`. Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."
+        },
+        "on_item_error": {
+          "type": "string",
+          "enum": [
+            "fail",
+            "collect"
+          ],
+          "description": "Absent = `fail` (the compiler's default). `fail` = one failed item fails the step; `collect` = a failed item becomes a failure part and the run ends `partially_failed` (OQ-2). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."
+        }
+      },
+      "dependentRequired": {
+        "from_input": [
+          "column"
+        ]
+      }
+    },
+    "ProcessIrNotification": {
+      "title": "ProcessIrNotification",
+      "type": "object",
+      "required": [
+        "id",
+        "channel",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^ntf_[a-z0-9_]+$"
+        },
+        "channel": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Channel name from the channel registry (data); the evidence must contain a phrase matching it (R-8c)."
+        },
+        "recipients": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcessIrLabel"
+          },
+          "description": "Recipients as named in the instruction; resolved through notify_recipient_policy, never taken from sample cells (R-13)."
+        },
+        "after": {
+          "$ref": "#/$defs/ProcessIrElementRef"
+        },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
+        },
+        "evidence": {
+          "$ref": "#/$defs/ProcessIrEvidenceList"
+        }
+      },
+      "description": "A notification. `after` omitted = end of the flow. Recipients are resolved through notify_recipient_policy, never taken from sample cells (R-13)."
+    },
+    "ProcessIrOutput": {
+      "title": "ProcessIrOutput",
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "format",
+        "input",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^out_[a-z0-9_]+$"
+        },
+        "name": {
+          "$ref": "#/$defs/ProcessIrLabel"
+        },
+        "format": {
+          "$ref": "#/$defs/ProcessIrOutputFormat"
+        },
+        "input": {
+          "$ref": "#/$defs/ProcessIrElementRef"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcessIrColumnName"
+          },
+          "description": "Report projection; omitted = every column of the input."
+        },
+        "template": {
+          "$ref": "#/$defs/ProcessIrOutputTemplate"
+        },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
+        },
+        "evidence": {
+          "$ref": "#/$defs/ProcessIrEvidenceList"
+        }
+      }
+    },
+    "ProcessIrOutputFormat": {
+      "title": "ProcessIrOutputFormat",
+      "type": "string",
+      "enum": [
+        "xlsx",
+        "csv"
+      ],
+      "description": "Formats the report executor writes (operations/report.py)."
+    },
+    "ProcessIrOutputTemplate": {
+      "title": "ProcessIrOutputTemplate",
+      "type": "object",
+      "required": [
+        "source"
+      ],
+      "additionalProperties": false,
+      "description": "The workbook an xlsx Output writes into: a COPY of the run file of the upload source `source` (compiled to the report deliverable `template`, `input` = that source's run-input name — `operation_kinds.schema.json` `params_report.deliverables[].template` validates the rest). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`).",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/ProcessIrElementRef",
+          "description": "Id of an earlier `upload` source."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fill",
+            "update_by_key"
+          ],
+          "description": "Absent = `fill` (the deliverable's default)."
+        },
+        "sheet": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sheet_pattern": {
+          "type": "string",
+          "minLength": 1
+        },
+        "key": {
+          "$ref": "#/$defs/ProcessIrTemplateKey"
+        },
+        "set": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ProcessIrTemplateSet"
+          }
+        },
+        "stamp": {
+          "$ref": "#/$defs/ProcessIrTemplateStamp"
+        },
+        "note": {
+          "$ref": "#/$defs/ProcessIrTemplateNote"
+        }
+      }
+    },
+    "ProcessIrParam": {
+      "title": "ProcessIrParam",
+      "type": "object",
+      "required": [
+        "id",
+        "param",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^prm_[a-z0-9_]+$"
+        },
+        "param": {
+          "$ref": "recording-param-schema.schema.json#/$defs/RecordingParam"
+        },
+        "evidence": {
+          "$ref": "#/$defs/ProcessIrEvidenceList"
+        }
+      },
+      "description": "A process parameter; `param` is the SAME type as a recording parameter, not redefined (D-2)."
+    },
+    "ProcessIrPendingReason": {
+      "title": "ProcessIrPendingReason",
+      "type": "string",
+      "enum": [
+        "rule_not_expressible",
+        "rule_needs_values",
+        "schema_invalid",
+        "evidence_missing",
+        "rule_no_effect",
+        "column_missing",
+        "business_check_failed",
+        "nothing_extracted",
+        "sample_unbound",
+        "ir_field_ungrounded",
+        "executor_error"
+      ],
+      "description": "Why an element is pending (D-6). Shared by pending nodes and questions. `nothing_extracted`: no source, step or output was grounded at all; the question sits on the `step` kind and blocks activation. `sample_unbound`: a source has no uploaded sample file bound to it and more than one uploaded file could be it; the question names the uploaded files. `ir_field_ungrounded`: a value leaf written by a model (Rule IR literal, tolerance, amount, date, param default, recipient, channel, output file name) has no evidence in a teacher turn of that skill nor in a sample cell (D-34) — the value is reverted / nulled and the question asks to keep or fix it. `executor_error`: the step failed on the sample for a reason no other value names (not a missing column); the question quotes the executor's message."
+    },
+    "ProcessIrQuestion": {
+      "title": "ProcessIrQuestion",
+      "type": "object",
+      "required": [
+        "id",
+        "element_id",
+        "reason",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^q_[a-z0-9_]+$"
+        },
+        "element_id": {
+          "$ref": "#/$defs/ProcessIrElementRef"
+        },
+        "reason": {
+          "$ref": "#/$defs/ProcessIrPendingReason"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Question shown to the teacher, product language."
+        }
+      }
+    },
+    "ProcessIrReconcileSpec": {
+      "title": "ProcessIrReconcileSpec",
+      "type": "object",
+      "required": [
+        "keys",
+        "compare_fields"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ProcessIrColumnName"
+          },
+          "description": "Reconciliation key columns; must cover every key column in the evidence (R-7a)."
+        },
+        "compare_fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ProcessIrColumnName"
+          }
+        },
+        "key_normalize": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcessIrKeyNormalizer"
+          }
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Absolute tolerance; must equal the quoted amount (R-7b)."
+        }
+      }
+    },
+    "ProcessIrSkillLetter": {
+      "title": "ProcessIrSkillLetter",
+      "type": "string",
+      "pattern": "^[A-Z]{1,3}$",
+      "description": "Stable display letter of a skill (A…Z, AA…), assigned once in proposal (topological) order and never reused after a removal (D-21). The teacher wires skills by letter (D-26)."
+    },
+    "ProcessIrSkillReview": {
+      "title": "ProcessIrSkillReview",
+      "type": "object",
+      "required": [
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "Teaching-loop review of one skill element (IR 2.1, D-22). Platform-owned: set only through a typed IrEdit (lock / unlock / invalidate, D-25), never by the model. Invariant enforced by the skill loop (not expressible for every generator): state `locked` ⇒ test_digest, locked_at and locked_by present.",
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/ProcessIrSkillState"
+        },
+        "test_digest": {
+          "$ref": "#/$defs/ProcessIrDigest"
+        },
+        "locked_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the teacher locked the skill (UTC ISO 8601)."
+        },
+        "locked_by": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Actor (user id) who locked the skill."
+        },
+        "stale_reason": {
+          "$ref": "#/$defs/ProcessIrSkillStaleReason"
+        }
+      }
+    },
+    "ProcessIrSkillStaleReason": {
+      "title": "ProcessIrSkillStaleReason",
+      "type": "string",
+      "enum": [
+        "unlocked",
+        "upstream_changed",
+        "wiring_changed"
+      ],
+      "description": "Why a skill left `locked` back to `proposed` (D-22): an explicit unlock, a change of its input frame (propagates downstream like INV-1 stale), or a wiring change of its inputs."
+    },
+    "ProcessIrSkillState": {
+      "title": "ProcessIrSkillState",
+      "type": "string",
+      "enum": [
+        "proposed",
+        "testing",
+        "locked"
+      ],
+      "description": "State of one skill in the teaching loop (D-22): proposed = explained, no test result for the current digest; testing = test table shown, waiting for the teacher; locked = test_digest pinned, immutable to edits aimed at other elements."
+    },
+    "ProcessIrSource": {
+      "title": "ProcessIrSource",
+      "type": "object",
+      "required": [
+        "id",
+        "acquire",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^src_[a-z0-9_]+$"
+        },
+        "name": {
+          "$ref": "#/$defs/ProcessIrLabel"
+        },
+        "acquire": {
+          "$ref": "#/$defs/ProcessIrAcquire"
+        },
+        "map_over": {
+          "$ref": "#/$defs/ProcessIrMapSpec"
+        },
+        "page_reader": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{2,64}$",
+          "description": "Page-reader profile id (H3, `services/runtime/page_readers/profiles/<id>.json`) of a `device_recording` source that captures a page: the compiler sets it on the device fetch op, so the captured page becomes its one-row read table (H4). Platform-composed (spec cowork-sheet-row-enrich, `ai/page_read_plan`): never offered to the model — the request-time schema drops it (`prompts.PLATFORM_COMPOSED_FIELDS`)."
+        },
+        "sample_file": {
+          "$ref": "#/$defs/ProcessIrLabel"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProcessIrColumnName"
+          },
+          "description": "Stream headers; they become the injected `RuleIrCol.col` enum for steps reading this source."
+        },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
+        },
+        "evidence": {
+          "$ref": "#/$defs/ProcessIrEvidenceList"
+        }
+      }
+    },
+    "ProcessIrStep": {
+      "title": "ProcessIrStep",
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "inputs",
+        "evidence"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^stp_[a-z0-9_]+$"
+        },
+        "name": {
+          "$ref": "#/$defs/ProcessIrLabel"
+        },
+        "kind": {
+          "$ref": "#/$defs/ProcessIrStepKind"
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/ProcessIrElementRef"
+          },
+          "description": "Ids of the sources / steps this step reads, in order."
+        },
+        "rule": {
+          "$ref": "rule-ir.schema.json"
+        },
+        "join": {
+          "$ref": "#/$defs/ProcessIrJoinSpec"
+        },
+        "reconcile": {
+          "$ref": "#/$defs/ProcessIrReconcileSpec"
+        },
+        "letter": {
+          "$ref": "#/$defs/ProcessIrSkillLetter"
+        },
+        "review": {
+          "$ref": "#/$defs/ProcessIrSkillReview"
+        },
+        "evidence": {
+          "$ref": "#/$defs/ProcessIrEvidenceList"
+        }
+      },
+      "description": "One processing step. `rule` (Rule IR) carries the cleaning logic of kind `clean`; `join` is required for kind `join` and `reconcile` for kind `reconcile` (validator, not expressible here)."
+    },
+    "ProcessIrStepKind": {
+      "title": "ProcessIrStepKind",
+      "type": "string",
+      "enum": [
+        "clean",
+        "merge_concat",
+        "join",
+        "aggregate",
+        "reconcile"
+      ]
+    },
+    "ProcessIrTemplateKey": {
+      "title": "ProcessIrTemplateKey",
+      "type": "object",
+      "required": [
+        "from",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "Which row a record updates (`update_by_key`): `from` = the frame column holding `r<excel_row>`.",
+      "properties": {
+        "header": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "const": "sheet_row"
+        }
+      }
+    },
+    "ProcessIrTemplateNote": {
+      "title": "ProcessIrTemplateNote",
+      "type": "object",
+      "required": [
+        "header"
+      ],
+      "additionalProperties": false,
+      "description": "Note column (✅/⚠/❌ per row); `create` adds it after the last header when absent.",
+      "properties": {
+        "header": {
+          "type": "string",
+          "minLength": 1
+        },
+        "create": {
+          "type": "boolean",
+          "description": "Absent = false."
+        }
+      }
+    },
+    "ProcessIrTemplateSet": {
+      "title": "ProcessIrTemplateSet",
+      "type": "object",
+      "required": [
+        "header",
+        "from"
+      ],
+      "additionalProperties": false,
+      "description": "One cell per row: column `header` ← frame field `from` (+ its `__approx`/`__reason` columns); `label` = the diff label.",
+      "properties": {
+        "header": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "approx_from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason_from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "number",
+            "text"
+          ],
+          "description": "`text` ⇒ the cell is written as text (no number rules, formula-guarded); absent ⇒ number."
+        }
+      }
+    },
+    "ProcessIrTemplateStamp": {
+      "title": "ProcessIrTemplateStamp",
+      "type": "object",
+      "required": [
+        "header"
+      ],
+      "additionalProperties": false,
+      "description": "Time column stamped when at least one number of the row was written.",
+      "properties": {
+        "header": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ProcessIrTurnEvidence": {
+      "title": "ProcessIrTurnEvidence",
+      "type": "object",
+      "required": [
+        "turn",
+        "quote"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "turn": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Index of the chat turn whose instruction text is quoted."
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Verbatim substring of that turn's redacted instruction text (never of a pasted data block — `ir_evidence_in_data`)."
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Character offset of `quote` in the redacted instruction text. Computed by the IR assembler, never by the model."
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Exclusive end offset (start + len(quote)). Computed by the IR assembler, never by the model."
+        }
+      }
+    }
+  }
+}

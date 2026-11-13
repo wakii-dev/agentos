@@ -5,11 +5,14 @@
    bg-bg, bg-card, text-ink, text-muted, border-line, bg-accent, text-accent,
    bg-status-ok-bg/text-status-ok, ... Dark-mode override bằng prefers-color-scheme. */
 @theme {
+  /* Khung nội dung theo bậc độ rộng route (lib/pageWidth.ts): standard = 72rem như max-w-6xl cũ. */
+  --container-page: 72rem;
+  --container-page-wide: 100rem;
   --color-bg: #f5f7fc;
   --color-card: #ffffff;
   --color-card-2: #eef3fa;
   --color-ink: #152238;
-  --color-muted: #64748b;
+  --color-muted: #5d6c82; /* ≥4.5:1 trên card/card-2/bg/line-soft (#1640; trước #64748b = 4.27 trên card-2) */
   --color-line: #dbe4ef;
   --color-line-soft: #e9eff6;
   --color-accent: #3157d5;
@@ -20,14 +23,18 @@
   --color-sidebar-muted: #aab9d2;
   --color-sidebar-line: rgba(32, 199, 217, 0.14);
   --color-sidebar-hover: rgba(255, 255, 255, 0.08);
+  --color-sidebar-scrollbar: rgba(170, 185, 210, 0.22);
+  --color-sidebar-scrollbar-hover: rgba(32, 199, 217, 0.55);
 
-  --color-status-ok: #1d8a4e;
+  /* status-ok: chữ ≥4.5:1 trên chính nền badge rgba(29,138,78,.12) đè lên card-2 (#1640; trước #1d8a4e = 3.39). */
+  --color-status-ok: #157340;
   --color-status-ok-bg: rgba(29, 138, 78, 0.12);
-  --color-status-warn: #b25000;
+  /* warn/err/info light: chữ ≥4.5:1 trên chính nền badge trong suốt đè lên card/card-2/bg (#1646; trước #b25000=3.86 · #c4264a=4.20 · #0071e3=3.59 trên card-2). */
+  --color-status-warn: #a04800;
   --color-status-warn-bg: rgba(178, 80, 0, 0.14);
-  --color-status-err: #c4264a;
+  --color-status-err: #ba2446;
   --color-status-err-bg: rgba(196, 38, 74, 0.12);
-  --color-status-info: #0071e3;
+  --color-status-info: #0061c3;
   --color-status-info-bg: rgba(0, 113, 227, 0.12);
 
   /* Accent nhận diện domain — chỉ dùng cho icon/tag/chart, không thay brand core. */
@@ -41,6 +48,9 @@
 
   /* Mực chữ trên bề mặt neon/gradient tối (luôn sáng, không theo theme). */
   --color-on-ai: #ffffff;
+  /* Mực chữ/icon trên nút NỀN TRẮNG cố định (bg-on-ai) đặt trong hero tối — không theo theme,
+     nên không dùng text-accent (dark #7ea2ff chỉ 2.47:1 trên trắng, #1639). 6.08:1 trên trắng. */
+  --color-on-ai-action: #3157d5;
 
   /* Elevation — v2 trước đây phẳng (không bóng). Token bóng mềm dùng chung;
      áp qua utility shadow-[var(--shadow-*)] để dark-mode override runtime. */
@@ -49,13 +59,15 @@
   --shadow-float: 0 18px 46px rgba(16, 35, 63, 0.15);
 
   /* Accent tint theo khu vực — 4 tab mỗi màu riêng, vẫn qua token (rules.md §3.7). */
-  --color-tab-teams: #7c5cc4;
+  /* tab-teams/workflows/sessions light: chữ ≥4.5:1 trên chính nền badge .11 đè lên card/card-2/bg (#1674; trước #7c5cc4 = 3.93 · #167451 = 4.45 · #159bb5 = 2.64 trên card-2). */
+  --color-tab-teams: #704dbf;
   --color-tab-teams-bg: rgba(124, 92, 196, 0.11);
-  --color-tab-workflows: #167451;
+  --color-tab-workflows: #15704e;
   --color-tab-workflows-bg: rgba(22, 116, 81, 0.11);
-  --color-tab-sessions: #159bb5;
+  --color-tab-sessions: #0f6e80;
   --color-tab-sessions-bg: rgba(21, 155, 181, 0.11);
-  --color-tab-runs: #3478d4;
+  /* tab-runs light: chữ ≥4.5:1 trên chính nền badge rgba(52,120,212,.11) đè lên card/card-2/bg (#1665; trước #3478d4 = 3.83 trên card). */
+  --color-tab-runs: #2563b8;
   --color-tab-runs-bg: rgba(52, 120, 212, 0.11);
 
   --radius-card: 16px;
@@ -74,7 +86,8 @@
     --color-line: #22344c;
     --color-line-soft: #182b43;
     --color-accent: #7ea2ff;
-    --color-accent-ink: #ffffff;
+    /* Mực trên nền bg-accent: trắng trên #7ea2ff chỉ 2.47:1 (#1639) → xanh đêm 7.30:1. */
+    --color-accent-ink: #0b1530;
     --color-sidebar: #111f43;
     --color-sidebar-2: #11324f;
     --color-sidebar-ink: #f7faff;
@@ -86,9 +99,10 @@
     --color-status-ok-bg: rgba(48, 209, 88, 0.16);
     --color-status-warn: #ff9f0a;
     --color-status-warn-bg: rgba(255, 159, 10, 0.16);
-    --color-status-err: #ff453a;
+    /* #1648: err/info sáng hơn để chữ ≥4.5:1 trên badge rgba đè card (trước #ff453a=3.82, #2997ff=3.92). */
+    --color-status-err: #ff6961;
     --color-status-err-bg: rgba(255, 69, 58, 0.16);
-    --color-status-info: #2997ff;
+    --color-status-info: #4aa8ff;
     --color-status-info-bg: rgba(41, 151, 255, 0.16);
 
     --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5);
@@ -120,6 +134,86 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Ô chọn (native <select>) — một rule chung cho MỌI dropdown của app.
+   Tắt mũi tên mặc định của trình duyệt (vị trí/kích thước khác nhau theo OS,
+   dính sát mép phải lệch với lề chữ px-3) và vẽ chevron riêng bằng 2 dải
+   gradient màu token --color-muted (tự đổi theo dark mode), canh giữa dọc,
+   cách mép phải đúng 0.75rem = lề trái px-3. Unlayered nên thắng utility px-*
+   ở padding-right → chữ dài không đè lên chevron. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-muted) 50%),
+    linear-gradient(135deg, var(--color-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.05rem) 50%,
+    calc(100% - 0.75rem) 50%;
+  background-size: 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  padding-right: 2.25rem;
+  text-overflow: ellipsis;
+}
+select:not([multiple]):not([size]):disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* Thanh cuộn của sidebar tối — thay scrollbar mặc định của OS (rãnh trắng + mũi tên,
+   lạc tông trên nền gradient) bằng thanh mảnh, bo tròn, rãnh trong suốt; sáng cyan khi
+   rê chuột vào vùng cuộn. Chrome/Edge/Safari dùng ::-webkit-scrollbar (vẽ được bo góc,
+   không mũi tên); `scrollbar-color` chỉ áp cho trình duyệt không có pseudo-element đó
+   (Firefox) — Chrome ≥121 sẽ BỎ QUA ::-webkit-scrollbar nếu có `scrollbar-color`. */
+.scrollbar-sidebar::-webkit-scrollbar { width: 6px; height: 6px; }
+.scrollbar-sidebar::-webkit-scrollbar-track,
+.scrollbar-sidebar::-webkit-scrollbar-corner { background: transparent; }
+.scrollbar-sidebar::-webkit-scrollbar-button { display: none; }
+.scrollbar-sidebar::-webkit-scrollbar-thumb {
+  background-color: var(--color-sidebar-scrollbar);
+  border-radius: 9999px;
+}
+.scrollbar-sidebar:hover::-webkit-scrollbar-thumb { background-color: var(--color-sidebar-scrollbar-hover); }
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-sidebar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-sidebar-scrollbar) transparent;
+  }
+  .scrollbar-sidebar:hover { scrollbar-color: var(--color-sidebar-scrollbar-hover) transparent; }
+}
+
+/* Thanh cuộn CHUNG cho mọi vùng cuộn của nội dung (dải tab, bảng cuộn ngang, panel cuộn dọc, hộp thoại)
+   — thay thanh mặc định của OS (nền trắng/xám dày, lạc tông trên nền tối, đè đáy; #1677, #1687) bằng
+   thanh mảnh, rãnh trong suốt, thumb là `--color-muted` pha trong suốt nên đúng cả light lẫn dark
+   (token đổi theo prefers-color-scheme). Mọi `overflow-x-auto` / `overflow-y-auto` thêm `scrollbar-ui`
+   (test `scrollbarUtility.test.ts` quét mã để không sót). Sidebar tối giữ .scrollbar-sidebar riêng.
+   Cùng cơ chế: ::-webkit-scrollbar cho Chrome/Edge/Safari, `scrollbar-color` chỉ cho Firefox
+   (Chrome ≥121 bỏ qua ::-webkit-scrollbar nếu có nó). */
+.scrollbar-ui::-webkit-scrollbar { width: 6px; height: 6px; }
+.scrollbar-ui::-webkit-scrollbar-track,
+.scrollbar-ui::-webkit-scrollbar-corner { background: transparent; }
+.scrollbar-ui::-webkit-scrollbar-button { display: none; }
+.scrollbar-ui::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--color-muted) 40%, transparent);
+  border-radius: 9999px;
+}
+.scrollbar-ui:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--color-muted) 70%, transparent); }
+@supports not selector(::-webkit-scrollbar) {
+  .scrollbar-ui {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--color-muted) 40%, transparent) transparent;
+  }
+}
+
+/* Dải tab cuộn ngang (#1707): mép còn tab bị cắt thì mờ dần để người dùng thấy còn nội dung (thanh cuộn
+   overlay của macOS bị ẩn). `data-fade-*` do `lib/useTabStrip` đặt theo vị trí cuộn; mask không đổi layout
+   và theo cả light/dark vì chỉ làm trong suốt, không dùng màu. */
+.tab-strip-fade[data-fade-end="true"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+}
+.tab-strip-fade[data-fade-start="true"] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent);
+}
+.tab-strip-fade[data-fade-start="true"][data-fade-end="true"] {
+  mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent);
+}
+
 /* Fade-in nhẹ khi trang/section xuất hiện — tôn trọng prefers-reduced-motion. */
 @keyframes ao-rise {
   from { opacity: 0; transform: translateY(8px); }
@@ -135,6 +229,14 @@ body {
    raw palette (rules.md §3.7). Glow đậm hơn ở dark. */
 :root {
   --gradient-ai: linear-gradient(120deg, #3157d5 0%, #2787e6 55%, #20c7d9 100%);
+  /* Biến thể dùng cho CHỮ gradient trên nền sidebar tối (chỉ .text-gradient-ai).
+     Điểm đậm nhất của `--gradient-ai` (#3157d5) chỉ đạt ~2.4:1 trên nền hero
+     tối ⇒ chữ tiêu đề 36px dưới ngưỡng WCAG AA. Bộ màu sáng hơn này giữ dải
+     tím→lam→cyan nhưng mọi điểm gradient ≥ 3:1 trên nền tối nhất của hero
+     (#263f91: start 3.52:1, mid 4.00:1, end 5.33:1) — AA cho chữ lớn ở cả
+     light/dark và mọi vị trí animation. Nền (.bg-gradient-ai…) vẫn dùng
+     `--gradient-ai`, không đổi. (issue #1636) */
+  --gradient-ai-text: linear-gradient(120deg, #6a9bff 0%, #46b1f0 55%, #38d4e6 100%);
   --gradient-ai-soft: linear-gradient(120deg, rgba(49, 87, 213, 0.13), rgba(32, 199, 217, 0.11));
   --glow-ai: 0 8px 26px rgba(49, 87, 213, 0.20), 0 0 0 1px rgba(32, 199, 217, 0.09);
   --glow-ai-strong: 0 14px 38px rgba(49, 87, 213, 0.27), 0 0 26px rgba(32, 199, 217, 0.17);
@@ -150,7 +252,7 @@ body {
 .bg-sidebar-gradient { background: linear-gradient(165deg, var(--color-sidebar) 0%, var(--color-sidebar-2) 100%); }
 .bg-gradient-ai-soft { background-image: var(--gradient-ai-soft); }
 .text-gradient-ai {
-  background-image: var(--gradient-ai);
+  background-image: var(--gradient-ai-text);
   background-size: 180% 180%;
   -webkit-background-clip: text;
   background-clip: text;

@@ -27,9 +27,9 @@ from fastapi.testclient import TestClient
 @pytest.fixture(autouse=True)
 def _env_setup(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
 
 
 @pytest.fixture
@@ -92,7 +92,7 @@ def _new_session(client: TestClient, headers: dict) -> str:
     """Create a team session via the description-only ``from-requirement`` path and
     return its session_id (intake attaches to an existing team session)."""
     resp = client.post(
-        "/v1/teams/from-requirement",
+        "/teach/from-requirement",
         data={"description": _DOC, "name": "Đội intake test"},
         headers=headers,
     )
@@ -116,7 +116,7 @@ def _new_generic_session(client: TestClient, headers: dict) -> str:
     """A session whose description is a NON-reconciliation process (:data:`_DOC_GENERIC`)
     so the description exercises the generic confirm-mechanics path. Returns the session_id."""
     resp = client.post(
-        "/v1/teams/from-requirement",
+        "/teach/from-requirement",
         data={"description": _DOC_GENERIC, "name": "Đội intake test (generic)"},
         headers=headers,
     )
@@ -187,20 +187,20 @@ class TestFlagOff:
     def test_intake_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
     def test_confirm_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
     def test_get_intake_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{session_id}/intake", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert resp.status_code == 404, resp.text
 
 
@@ -211,7 +211,7 @@ class TestRunIntake:
     def test_intake_returns_proposal(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
@@ -229,7 +229,7 @@ class TestRunIntake:
         # doc-less intake call falls back to it.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["intake"].get("sources") is not None
@@ -264,7 +264,7 @@ class TestRunIntake:
         )
 
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={}, headers=auth_headers,
+            f"/teach/{session_id}/intake", json={}, headers=auth_headers,
         )
 
         assert resp.status_code == 200, resp.text
@@ -276,7 +276,7 @@ class TestRunIntake:
     def test_intake_persists_spec(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         # R-09: the IntakeSpec is persisted on the session.
         from services.api._teams_session import get_store
@@ -297,14 +297,14 @@ class TestConfirmBuilds:
         session_id = _new_session(client, auth_headers)
         # Establish the persisted IntakeSpec first.
         client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
 
         # The user confirms a well-formed (params-filled) proposal — exactly the FE
         # round-trip of the edited MappedProposal (R-03 locked choices).
         intake, mapped = _example_intake()
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "Pilot đối soát"},
             headers=auth_headers,
         )
@@ -318,7 +318,7 @@ class TestConfirmBuilds:
         assert isinstance(definition.get("inputs"), list)
         # R-04: the readiness checklist is attached and unblocked.
         assert data["readiness"]["ok"] is True
-        # Issue-1: no readiness issue surfaces a technical ``where`` (op/agent id path) to
+        # Issue-1: no readiness issue surfaces a technical ``where`` (op/skill id path) to
         # the FE — the boundary scrub folded any locator onto ``detail``.
         for issue in data["readiness"].get("issues") or []:
             assert not (isinstance(issue, dict) and issue.get("where"))
@@ -333,7 +333,7 @@ class TestConfirmBuilds:
     def test_confirm_without_prior_intake_returns_409(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert resp.status_code == 409, resp.text
 
@@ -345,7 +345,7 @@ class TestConfirmRefuses:
     def test_confirm_unbuilt_op_returns_issues(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
 
         # The intake carries a STILL-UNBUILT capability (an ``email`` source — no
@@ -359,7 +359,7 @@ class TestConfirmRefuses:
         intake = {**intake, "goal": "Xử lý dữ liệu kiểm thử nguồn email chưa dựng."}
 
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "Email source confirmed"},
             headers=auth_headers,
         )
@@ -387,19 +387,19 @@ class TestConfirmRefuses:
 _TECHNICAL_LEAK_TOKENS = (
     "MISSING_OP_PARAM", "UNRESOLVED_REF", "ORPHAN_NODE", "UNDECLARED_SESSION",
     "GRAPH_INVALID", "join_key", "group_by", "left_ref", "right_ref",
-    "${", "<op>", ".output", "op_join", "transform_0", "operations/", "agent_id",
+    "${", "<op>", ".output", "op_join", "transform_0", "operations/", "skill_id",
 )
 
 
 class TestConfirmIssuesAreFriendly:
     """Issue-1: a build refusal surfaced via POST /intake/confirm must read as FRIENDLY
     Vietnamese (the IntakePanel renders these) — never a raw contract code / op-param name /
-    ${ref} / <op>.output / agent_id."""
+    ${ref} / <op>.output / skill_id."""
 
     def test_missing_param_refusal_is_friendly_no_leaks(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
         # Confirm AS-IS (the mock fills the join/derive/filter defaults but leaves
         # the genuinely doc-specific group columns empty for the user) → a
@@ -407,7 +407,7 @@ class TestConfirmIssuesAreFriendly:
         # reads as FRIENDLY VI with NO technical leaks — which step is incomplete is
         # secondary, so assert on the friendly group/reconcile guidance present.
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
@@ -431,7 +431,7 @@ class TestConfirmIssuesAreFriendly:
 
 
 class TestUserFacingReadinessScrub:
-    """Issue-1: ``user_facing_readiness`` strips the technical ``where`` (op/agent id path)
+    """Issue-1: ``user_facing_readiness`` strips the technical ``where`` (op/skill id path)
     off each structured readiness issue so the FE's "(where)" append can't re-leak it — the
     friendly ``message`` stays, the locator is folded onto ``detail`` for devs."""
 
@@ -455,7 +455,7 @@ class TestUserFacingReadinessScrub:
         out = user_facing_readiness(readiness)
         assert readiness == before  # pure: input untouched
         row = out["issues"][0]
-        assert "where" not in row  # the op/agent path is gone from the user row
+        assert "where" not in row  # the op/skill path is gone from the user row
         assert "transform_2_reconcile" not in row["message"]
         # The technical locator is preserved on detail for devs.
         assert "transform_2_reconcile" in row["detail"]
@@ -477,7 +477,7 @@ class TestReconcileSourceNameBuildsViaConfirm:
     def test_reconcile_by_source_display_name_builds(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
         # A clean 2-source → reconcile(by display-name) → report intake (the exact case).
         # The goal avoids the đối-soát/BI↔CQT trigger words on purpose: this test exercises
@@ -505,7 +505,7 @@ class TestReconcileSourceNameBuildsViaConfirm:
 
         mapped = map_intake(intake, tenant_id="fptshop").as_dict()
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "Đối soát theo tên nguồn"},
             headers=auth_headers,
         )
@@ -517,7 +517,7 @@ class TestReconcileSourceNameBuildsViaConfirm:
             s for s in data["definition"]["steps"]
             if s["id"].startswith("transform_0_reconcile")
         )
-        op = recon["config"]["agent_spec"]["operations"][0]
+        op = recon["config"]["skill_spec"]["operations"][0]
         assert op["params"]["left_ref"] == "bi_fptshop_data"
         assert op["params"]["right_ref"] == "file_cqt_data"
 
@@ -537,7 +537,7 @@ class TestConfirmParamFillClearsReadiness:
     def test_intake_only_param_fill_clears_missing_op_param(self, client, auth_headers, flag_on):
         session_id = _new_generic_session(client, auth_headers)
         r0 = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC_GENERIC}, headers=auth_headers
         )
         assert r0.status_code == 200, r0.text
         intake = r0.json()["data"]["intake"]
@@ -548,7 +548,7 @@ class TestConfirmParamFillClearsReadiness:
         #    accountant reads — the precise "Bước nhóm cần chọn cột …" / "Bước đối soát cần
         #    chọn 2 bảng …" guidance, with NO raw code / op-param tokens / ${refs} leaking.
         r1 = client.post(
-            f"/v1/teams/{session_id}/intake/confirm", json={}, headers=auth_headers
+            f"/teach/{session_id}/intake/confirm", json={}, headers=auth_headers
         )
         assert r1.status_code == 200, r1.text
         d1 = r1.json()["data"]
@@ -583,7 +583,7 @@ class TestConfirmParamFillClearsReadiness:
                 # MISSING_OP_PARAM-style refusal this test then proves the fill clears.
                 tr["params"] = {**tr["params"], "field": "CL", "expr": "Tien_BI - Tien_CQT"}
         r2 = client.post(
-            f"/v1/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "name": "Đối soát pilot"},
             headers=auth_headers,
         )
@@ -613,11 +613,11 @@ class TestPersistenceRoundTrip:
     def test_get_intake_restores_spec(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         post = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         posted = post.json()["data"]
 
-        got = client.get(f"/v1/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert got.status_code == 200, got.text
         restored = got.json()["data"]
         # The persisted intake + mapped survive a re-open (R-09 editable SoT).
@@ -626,22 +626,22 @@ class TestPersistenceRoundTrip:
 
     def test_get_intake_empty_before_run(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
-        got = client.get(f"/v1/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert got.status_code == 200, got.text
         assert got.json()["data"]["intake"] is None
 
     def test_confirm_definition_round_trips(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         intake, mapped = _example_intake()
         client.post(
-            f"/v1/teams/{session_id}/intake/confirm",
+            f"/teach/{session_id}/intake/confirm",
             json={"intake": intake, "mapped": mapped, "name": "RT team"},
             headers=auth_headers,
         )
-        got = client.get(f"/v1/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         data = got.json()["data"]
         # The built definition is restorable from the persisted IntakeSpec (R-09).
         assert data["definition"] is not None
@@ -774,7 +774,7 @@ class TestSessionSourceText:
             "analysis": {"summary": "PRIVATE SUMMARY"},
         }
 
-        with caplog.at_level("WARNING", logger="agentops.api.routes_intake"):
+        with caplog.at_level("WARNING", logger="agentos.api.routes_intake"):
             source = resolve_session_source(sess)
 
         assert source.text == "PRIVATE SUMMARY"
@@ -840,7 +840,7 @@ class TestSessionSourceText:
         monkeypatch.setattr(helpers, "parse_uploaded_doc", lambda _p: "")
         monkeypatch.setattr(metrics, "record_intake_source_fallback", lambda _r: None)
 
-        with caplog.at_level("WARNING", logger="agentops.api.routes_intake"):
+        with caplog.at_level("WARNING", logger="agentos.api.routes_intake"):
             source = resolve_session_source({
                 "session_id": "ts_failure_boundary",
                 "tenant_id": "tenant_a",
@@ -863,13 +863,13 @@ class TestSessionSourceText:
 class TestSessionGuards:
     def test_unknown_session_404(self, client, auth_headers, flag_on):
         resp = client.post(
-            "/v1/teams/sess_does_not_exist/intake", json={"doc": _DOC}, headers=auth_headers
+            "/teach/sess_does_not_exist/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
     def test_no_auth_401(self, client, flag_on):
         # Unauthenticated request is rejected before the flag check.
-        resp = client.post("/v1/teams/whatever/intake", json={"doc": _DOC})
+        resp = client.post("/teach/whatever/intake", json={"doc": _DOC})
         assert resp.status_code in (401, 403), resp.text
 
 
@@ -888,12 +888,12 @@ _CSV_BYTES = (
 def _xlsx_bytes(columns: list[str], rows: list[list]) -> bytes:
     """Build a minimal in-memory XLSX (a real sample upload) for the sampler tests."""
     import pandas as pd
-
     buf = io.BytesIO()
     pd.DataFrame(rows, columns=columns).to_excel(buf, index=False)
     return buf.getvalue()
 
 
+@pytest.mark.usefixtures("object_store")  # in-memory MinIO seam (TD-0495/TD-0252)
 class TestSampleColumns:
     """R-05: ``POST /intake/sample-columns`` reads an uploaded CSV/XLSX's headers (+ a
     few sample rows) so Phase-6 join_key / group_by pickers can list REAL columns —
@@ -903,7 +903,7 @@ class TestSampleColumns:
         # Behind the flag: the endpoint does not exist for a flag-OFF tenant.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -912,7 +912,7 @@ class TestSampleColumns:
     def test_sample_columns_csv_returns_columns(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             data={"input_name": "bcbh"},
             headers=auth_headers,
@@ -940,7 +940,7 @@ class TestSampleColumns:
             [["AA/26E", "INV-001", 1500000], ["AA/26E", "INV-002", 2750000]],
         )
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": (
                 "cqt.xlsx", xlsx,
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -958,7 +958,7 @@ class TestSampleColumns:
         # and round-trip through GET /intake so the pickers read them on re-open.
         session_id = _new_session(client, auth_headers)
         client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             data={"input_name": "bcbh"},
             headers=auth_headers,
@@ -970,7 +970,7 @@ class TestSampleColumns:
         assert spec["sample_columns"]["bcbh"]["columns"][0] == "So hoa don"
 
         # GET /intake surfaces the persisted sample_columns for the pickers.
-        got = client.get(f"/v1/teams/{session_id}/intake", headers=auth_headers)
+        got = client.get(f"/teach/{session_id}/intake", headers=auth_headers)
         assert got.status_code == 200, got.text
         restored = got.json()["data"]["sample_columns"]
         assert "bcbh" in restored and restored["bcbh"]["columns"][0] == "So hoa don"
@@ -980,16 +980,14 @@ class TestSampleColumns:
         # IntakeSpec shell so the pickers can be populated before extract/map.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
-            headers=auth_headers,
+            data={"input_name": "bcbh"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
-        # Keyed by filename when no input_name is supplied.
-        from services.api._teams_session import get_store
-
+        from services.api._teams_session import get_store  # keyed by source identity (R-03)
         spec = get_store().get(session_id)["intake_spec"]
-        assert "bcbh.csv" in spec["sample_columns"]
+        assert "bcbh" in spec["sample_columns"]
 
     def test_sample_columns_rejects_traversal_filename(self, client, auth_headers, flag_on):
         # A path-traversal filename is rejected (Path(name).name strips the dirs → the
@@ -997,7 +995,7 @@ class TestSampleColumns:
         # '..' / hidden are rejected). Use a name that sanitizes to a hidden dotfile.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("../../../.env", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -1023,14 +1021,13 @@ class TestSampleColumns:
         monkeypatch.setattr(smp.tempfile, "mkstemp", _spy_mkstemp)
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             # basename 'bcbh.csv' is valid → sanitized name has no dir component.
             files={"file": ("../../../etc/bcbh.csv", _CSV_BYTES, "text/csv")},
-            headers=auth_headers,
+            data={"input_name": "bcbh"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
         import os
-
         # The temp path lived in the system temp dir, NOT under '/etc'.
         assert captured["path"]
         assert captured["path"].startswith(tempfile.gettempdir() + os.sep)
@@ -1040,7 +1037,7 @@ class TestSampleColumns:
         # docx/pdf are requirement docs, not tabular sources → rejected for sampling.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("req.docx", b"not a table", "application/octet-stream")},
             headers=auth_headers,
         )
@@ -1064,13 +1061,12 @@ class TestSampleColumns:
         monkeypatch.setattr(smp.tempfile, "mkstemp", _spy_mkstemp)
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
-            headers=auth_headers,
+            data={"input_name": "bcbh"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
         import os
-
         assert created, "expected a temp file to be created"
         for path in created:
             assert not os.path.exists(path), f"temp file leaked: {path}"
@@ -1099,7 +1095,7 @@ class TestSampleColumns:
         )
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/sample-columns",
+            f"/teach/{session_id}/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -1114,7 +1110,7 @@ class TestSampleColumns:
 
     def test_sample_columns_unknown_session_404(self, client, auth_headers, flag_on):
         resp = client.post(
-            "/v1/teams/sess_nope/intake/sample-columns",
+            "/teach/sess_nope/intake/sample-columns",
             files={"file": ("bcbh.csv", _CSV_BYTES, "text/csv")},
             headers=auth_headers,
         )
@@ -1126,26 +1122,26 @@ class TestSampleColumns:
 
 class TestDetailCarriesIntakeFlag:
     """The FE mounts the IntakePanel off ``intake_structured_enabled`` in GET
-    /v1/teams/{id} (api.teamGet). The bit MUST ride the detail payload and mirror the
+    /teach/{id} (api.teamGet). The bit MUST ride the detail payload and mirror the
     SAME resolver the intake endpoints' 404 gate uses — otherwise the panel is
     dead-wired for flagged tenants (or worse, mounts where the endpoints 404)."""
 
     def test_detail_flag_on_by_default(self, client, auth_headers):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{session_id}", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         # Structured intake now defaults ON → the FE mounts the IntakePanel.
         assert resp.json()["data"]["intake_structured_enabled"] is True
 
     def test_detail_flag_off_when_tenant_opted_out(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{session_id}", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["intake_structured_enabled"] is False
 
     def test_detail_flag_on_when_tenant_flagged(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
-        resp = client.get(f"/v1/teams/{session_id}", headers=auth_headers)
+        resp = client.get(f"/teach/{session_id}", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["data"]["intake_structured_enabled"] is True
 
@@ -1156,17 +1152,17 @@ class TestDetailCarriesIntakeFlag:
 _BLANK_HASH = "sha256:" + ("0" * 64)
 
 
-def _load_spec(agent_id: str, input_name: str, output_name: str) -> dict:
-    """A schema-VALID load/clean agent_spec: one upload input → a single drop-nulls
-    transform op → a table output. Mirrors the shape ``build_ingest_agent`` produces but
+def _load_spec(skill_id: str, input_name: str, output_name: str) -> dict:
+    """A schema-VALID load/clean skill_spec: one upload input → a single drop-nulls
+    transform op → a table output. Mirrors the shape ``build_ingest_skill`` produces but
     schema-clean (only name/type/source on the input, a proper ``rules`` item)."""
     return {
-        "agent_id": agent_id, "name": agent_id, "archetype": "transform",
+        "skill_id": skill_id, "name": skill_id, "skill_type": "transform",
         "mission": "Tải và làm sạch dữ liệu mẫu.",
         "inputs": [{"name": input_name, "type": "table", "source": "upload"}],
         "outputs": [{"name": output_name, "type": "table"}],
         "operations": [{
-            "id": f"op_{agent_id}", "kind": "transform", "input_ref": input_name,
+            "id": f"op_{skill_id}", "kind": "transform", "input_ref": input_name,
             "params": {"rules": [{"type": "drop_rows", "predicate": "expr: key == null"}]},
         }],
         "acceptance_criteria": [],
@@ -1180,11 +1176,11 @@ def _join_definition(join_key: list[str]) -> dict:
     schema-valid). ``join_key`` is the merge param the user fills — a wrong key surfaces
     the precise merge op error on the REAL chained sample (R-06 honesty)."""
     join_spec = {
-        "agent_id": "joiner", "name": "joiner", "archetype": "transform",
+        "skill_id": "joiner", "name": "joiner", "skill_type": "transform",
         "mission": "Gộp hai nguồn theo khoá.",
         "inputs": [
-            {"name": "a_out", "type": "table", "source": "agent"},
-            {"name": "b_out", "type": "table", "source": "agent"},
+            {"name": "a_out", "type": "table", "source": "skill"},
+            {"name": "b_out", "type": "table", "source": "skill"},
         ],
         "outputs": [{"name": "joined", "type": "table"}],
         "operations": [{
@@ -1200,14 +1196,14 @@ def _join_definition(join_key: list[str]) -> dict:
         "steps": [
             {"id": "load_a", "type": "ai_generated", "title": "Tải A",
              "inputs": {"file_a": "${file_a}"},
-             "config": {"agent_spec": _load_spec("load_a", "file_a", "a_out")}},
+             "config": {"skill_spec": _load_spec("load_a", "file_a", "a_out")}},
             {"id": "load_b", "type": "ai_generated", "title": "Tải B",
              "inputs": {"file_b": "${file_b}"},
-             "config": {"agent_spec": _load_spec("load_b", "file_b", "b_out")}},
+             "config": {"skill_spec": _load_spec("load_b", "file_b", "b_out")}},
             {"id": "joiner", "type": "ai_generated", "title": "Gộp",
              "inputs": {"a_out": "${a_out}", "b_out": "${b_out}"},
              "depends_on": ["load_a", "load_b"],
-             "config": {"agent_spec": join_spec}},
+             "config": {"skill_spec": join_spec}},
         ],
         "inputs": [{"name": "file_a", "type": "table"}, {"name": "file_b", "type": "table"}],
     }
@@ -1259,7 +1255,7 @@ class TestDryRunFlag:
     def test_dry_run_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1267,7 +1263,7 @@ class TestDryRunFlag:
 
     def test_dry_run_unknown_session_404(self, client, auth_headers, flag_on):
         resp = client.post(
-            "/v1/teams/sess_nope/intake/dry-run",
+            "/teach/sess_nope/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1286,7 +1282,7 @@ class TestDryRunNotReady:
         # (the SAME map-or-refuse path TestConfirmRefuses exercises). A transform verb
         # can no longer drive this — ``derive``/``pivot`` are now built.
         client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         intake, mapped = _example_intake_with_unbuilt_capability()
         # Persist the (refusing) SoT WITHOUT a built definition so the dry-run
@@ -1298,7 +1294,7 @@ class TestDryRunNotReady:
             "definition": None, "readiness": {},
         })
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1312,7 +1308,7 @@ class TestDryRunNotReady:
         # No intake run yet → the resolve refuses with a clear issue, not a 500.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples({"key": ["k1"]}, {"key": ["k1"]})["files"],
             headers=auth_headers,
         )
@@ -1322,14 +1318,14 @@ class TestDryRunNotReady:
 
 
 class TestDryRunExecutes:
-    """R-06: a valid sample → every agent EXECUTED (real interpreter) + a PER-OP
+    """R-06: a valid sample → every skill EXECUTED (real interpreter) + a PER-OP
     intermediate preview (table after each op) + the final frame."""
 
-    def test_valid_sample_runs_per_agent_and_per_op_preview(self, client, auth_headers, flag_on):
+    def test_valid_sample_runs_per_skill_and_per_op_preview(self, client, auth_headers, flag_on):
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1", "k2"], "amt": [10, 20]},
                 {"key": ["k1", "k2"], "qty": [1, 2]},
@@ -1340,18 +1336,18 @@ class TestDryRunExecutes:
         data = resp.json()["data"]
         assert data["ok"] is True
         assert data["overall_status"] == "pass"
-        # Per-agent: all three agents EXECUTED (not simulated) and passed.
-        per_agent = {a["agent_id"]: a for a in data["per_agent"]}
-        assert set(per_agent) == {"load_a", "load_b", "joiner"}
-        for a in per_agent.values():
+        # Per-skill: all three skills EXECUTED (not simulated) and passed.
+        per_skill = {a["skill_id"]: a for a in data["per_skill"]}
+        assert set(per_skill) == {"load_a", "load_b", "joiner"}
+        for a in per_skill.values():
             assert a["status"] == "pass", a
             assert a["mode"] == "executed"
-            # R-5 (ADDITIVE): each per-agent row carries its org facet — Tổ = archetype,
+            # R-5 (ADDITIVE): each per-skill row carries its org facet — Tổ = skill_type,
             # Phòng = category — so the preview card can show persona · Tổ · Phòng.
-            assert a["archetype"] == "transform", a
-            assert a["category"] == "transform", a  # transform archetype → category transform
+            assert a["skill_type"] == "transform", a
+            assert a["category"] == "transform", a  # transform skill_type → category transform
             # R-7: the EDITABLE labels ride along so the org line shows renameable wording.
-            assert a["archetype_label"] == "Chuẩn hoá dữ liệu" and a["category_label"] == "Chuẩn hoá", a
+            assert a["skill_type_label"] == "Chuẩn hoá dữ liệu" and a["category_label"] == "Chuẩn hoá", a
         # Per-op preview: a row per op with rows + columns + sample_rows (the table
         # after EACH op — R-06 "table after join, after group, …").
         per_op = data["preview"]["per_op"]
@@ -1362,8 +1358,8 @@ class TestDryRunExecutes:
         assert join_op["rows"] == 2
         assert set(join_op["columns"]) == {"key", "amt", "qty"}
         assert isinstance(join_op["sample_rows"], list) and join_op["sample_rows"]
-        # R-5 (ADDITIVE): the per-op row carries the same org facet as its agent.
-        assert join_op["archetype"] == "transform"
+        # R-5 (ADDITIVE): the per-op row carries the same org facet as its skill.
+        assert join_op["skill_type"] == "transform"
         assert join_op["category"] == "transform"
         # The final frame preview is the terminal join output.
         final = data["preview"]["final"]
@@ -1373,7 +1369,7 @@ class TestDryRunExecutes:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
             )["files"],
@@ -1396,7 +1392,7 @@ class TestDryRunExecutes:
             zf.writestr("file_a.xlsx", _xlsx_from({"key": ["k1"], "amt": [10]}))
             zf.writestr("file_b.xlsx", _xlsx_from({"key": ["k1"], "qty": [1]}))
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", ("month.zip", buf.getvalue(), "application/zip"))],
             headers=auth_headers,
         )
@@ -1418,7 +1414,7 @@ class TestInferJoin:
     def test_infer_join_404_when_flag_off(self, client, auth_headers, flag_off):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={
                 "left": ("a.csv", _csv_bytes(["k"], [["x"]]), "text/csv"),
                 "right": ("b.csv", _csv_bytes(["k"], [["x"]]), "text/csv"),
@@ -1434,7 +1430,7 @@ class TestInferJoin:
         left = _csv_bytes(["So RSA", "Amt"], [[f"'INV{i:04d}", "1"] for i in range(1, 31)])
         right = _csv_bytes(["OrderCode", "Lbl"], [[f"INV{i:04d}", "x"] for i in range(1, 31)])
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={"left": ("bi.csv", left, "text/csv"), "right": ("cqt.csv", right, "text/csv")},
             headers=auth_headers,
         )
@@ -1458,7 +1454,7 @@ class TestInferJoin:
         left = _csv_bytes(["MaDon", "SoTien"], left_rows)
         right = _csv_bytes(["OrderCode", "TrangThai"], [[f"ORD{i:04d}", "OK"] for i in range(1, 31)])
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={"left": ("don.csv", left, "text/csv"), "right": ("ds.csv", right, "text/csv")},
             headers=auth_headers,
         )
@@ -1478,7 +1474,7 @@ class TestInferJoin:
         left = _csv_bytes(["k"], [[f"A{i:04d}"] for i in range(1, 31)])
         right = _csv_bytes(["k"], [[f"B{i:04d}"] for i in range(1, 31)])
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={"left": ("a.csv", left, "text/csv"), "right": ("b.csv", right, "text/csv")},
             headers=auth_headers,
         )
@@ -1499,7 +1495,7 @@ class TestInferJoin:
         left = _csv_bytes(["MaDon"], [[f"ORD{i:04d}"] for i in range(1, 31)])
         right = _csv_bytes(["OrderCode"], [[f"ORD{i:04d}"] for i in range(1, 31)])
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/infer-join",
+            f"/teach/{session_id}/intake/infer-join",
             files={
                 "left": ("l.zip", _zip_one("bi.csv", left), "application/zip"),
                 "right": ("r.zip", _zip_one("cqt.csv", right), "application/zip"),
@@ -1520,7 +1516,7 @@ class TestDryRunHonestErrors:
         # The user filled a WRONG join_key — a column absent from the real sample.
         _seed_definition(session_id, _join_definition(["RSA"]))
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1", "k2"], "amt": [10, 20]},
                 {"key": ["k1", "k2"], "qty": [1, 2]},
@@ -1531,7 +1527,7 @@ class TestDryRunHonestErrors:
         data = resp.json()["data"]
         # NOT a silent green: the chained dry-run catches the absent key.
         assert data["overall_status"] == "fail"
-        joiner = next(a for a in data["per_agent"] if a["agent_id"] == "joiner")
+        joiner = next(a for a in data["per_skill"] if a["skill_id"] == "joiner")
         assert joiner["status"] == "error"
         assert "RSA" in joiner["error"]
         # The PRECISE op error is localized to op_join in the per-op preview.
@@ -1550,7 +1546,7 @@ def _fetch_then_clean_definition() -> dict:
     user can STAND IN for the fetched table by uploading a sample named ``bi_data``
     (logic ⟂ fetch): the transform logic runs on the sample with no fetch taught."""
     fetch_spec = {
-        "agent_id": "cong_bi", "name": "cong_bi", "archetype": "fetch", "mission": "fetch",
+        "skill_id": "cong_bi", "name": "cong_bi", "skill_type": "fetch", "mission": "fetch",
         "inputs": [], "outputs": [{"name": "bi_data", "type": "table"}],
         "operations": [{
             "id": "op_fetch", "kind": "fetch",
@@ -1561,8 +1557,8 @@ def _fetch_then_clean_definition() -> dict:
         "provenance": {"generated_by": "test"}, "version": 1, "code_hash": _BLANK_HASH,
     }
     clean_spec = {
-        "agent_id": "cleaner", "name": "cleaner", "archetype": "transform", "mission": "clean",
-        "inputs": [{"name": "bi_data", "type": "table", "source": "agent"}],
+        "skill_id": "cleaner", "name": "cleaner", "skill_type": "transform", "mission": "clean",
+        "inputs": [{"name": "bi_data", "type": "table", "source": "skill"}],
         "outputs": [{"name": "clean", "type": "table"}],
         "operations": [{
             "id": "op_clean", "kind": "transform", "input_ref": "bi_data",
@@ -1576,10 +1572,10 @@ def _fetch_then_clean_definition() -> dict:
         "id": "fetch_clean", "name": "Fetch + clean",
         "steps": [
             {"id": "cong_bi", "type": "ai_generated", "title": "Cổng BI", "inputs": {},
-             "config": {"agent_spec": fetch_spec}},
+             "config": {"skill_spec": fetch_spec}},
             {"id": "cleaner", "type": "ai_generated", "title": "Làm sạch",
              "inputs": {"bi_data": "${bi_data}"}, "depends_on": ["cong_bi"],
-             "config": {"agent_spec": clean_spec}},
+             "config": {"skill_spec": clean_spec}},
         ],
         "inputs": [],
     }
@@ -1597,25 +1593,25 @@ class TestDryRunLogicOrthogonalFetch:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _fetch_then_clean_definition())
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             # An upload named after the producer output (bi_data) stands in for the fetch.
             files=[("files", ("bi_data.csv", b"key,v\nk1,1\nk2,2\n", "text/csv"))],
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
-        per_agent = {a["agent_id"]: a for a in data["per_agent"]}
+        per_skill = {a["skill_id"]: a for a in data["per_skill"]}
         # The fetch is HONESTLY simulated (no recording), never a false green.
-        assert per_agent["cong_bi"]["status"] == "simulated"
-        assert per_agent["cong_bi"]["mode"] == "simulated"
+        assert per_skill["cong_bi"]["status"] == "simulated"
+        assert per_skill["cong_bi"]["mode"] == "simulated"
         # R-5 (ADDITIVE): a simulated fetch step still carries its org facet — the fetch
-        # archetype's category is ``ingest`` (Phòng) — even though it did not execute.
-        assert per_agent["cong_bi"]["archetype"] == "fetch"
-        assert per_agent["cong_bi"]["category"] == "ingest"
+        # skill_type's category is ``ingest`` (Phòng) — even though it did not execute.
+        assert per_skill["cong_bi"]["skill_type"] == "fetch"
+        assert per_skill["cong_bi"]["category"] == "ingest"
         # But the downstream transform RAN for real on the uploaded stand-in.
-        assert per_agent["cleaner"]["status"] == "pass"
-        assert per_agent["cleaner"]["mode"] == "executed"
-        assert per_agent["cleaner"]["archetype"] == "transform"
+        assert per_skill["cleaner"]["status"] == "pass"
+        assert per_skill["cleaner"]["mode"] == "executed"
+        assert per_skill["cleaner"]["skill_type"] == "transform"
         clean_op = next(o for o in data["preview"]["per_op"] if o["op_id"] == "op_clean")
         assert clean_op["status"] == "ok" and clean_op["rows"] == 2
         # Overall is simulated (a real fetch is still required) — not a publish-ready green.
@@ -1625,7 +1621,7 @@ class TestDryRunLogicOrthogonalFetch:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _fetch_then_clean_definition())
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", ("bi_data.csv", b"key,v\nk1,1\n", "text/csv"))],
             headers=auth_headers,
         )
@@ -1637,51 +1633,51 @@ class TestDryRunLogicOrthogonalFetch:
         assert "Mô phỏng" in (fetch_op.get("detail") or "")
 
 
-class TestDryRunArchetypeFacet:
-    """R-5 (ADDITIVE): the dry-run per-agent/per-op rows surface each step's org facet —
-    Tổ = ``archetype``, Phòng = ``category`` — so the preview cards show persona · Tổ ·
+class TestDryRunSkillTypeFacet:
+    """R-5 (ADDITIVE): the dry-run per-skill/per-op rows surface each step's org facet —
+    Tổ = ``skill_type``, Phòng = ``category`` — so the preview cards show persona · Tổ ·
     Phòng BEFORE /confirm. The field is purely additive + backward-compatible: a spec
-    that carries no archetype simply contributes no chips (keys absent, never null)."""
+    that carries no skill_type simply contributes no chips (keys absent, never null)."""
 
-    def test_facet_helper_returns_archetype_and_category(self):
+    def test_facet_helper_returns_skill_type_and_category(self):
         from services.api import _intake_dry_run as ddr
 
-        facet = ddr.archetype_and_category({"archetype": "transform"})
-        assert facet["archetype"] == "transform"
+        facet = ddr.skill_type_and_category({"skill_type": "transform"})
+        assert facet["skill_type"] == "transform"
         assert facet["category"] == "transform"
         # R-7: the EDITABLE display LABELS ride alongside the ids (the renameable wording
         # the org line shows — "Chuẩn hoá dữ liệu" / "Chuẩn hoá", NOT the raw id).
-        assert facet["archetype_label"] == "Chuẩn hoá dữ liệu"
+        assert facet["skill_type_label"] == "Chuẩn hoá dữ liệu"
         assert facet["category_label"] == "Chuẩn hoá"
-        # fetch archetype → ingest category (Phòng); reconcile → assess.
-        fetch = ddr.archetype_and_category({"archetype": "fetch"})
+        # fetch skill_type → ingest category (Phòng); reconcile → assess.
+        fetch = ddr.skill_type_and_category({"skill_type": "fetch"})
         assert fetch["category"] == "ingest" and fetch["category_label"] == "Thu thập"
-        assert ddr.archetype_and_category({"archetype": "reconcile"})["category"] == "assess"
+        assert ddr.skill_type_and_category({"skill_type": "reconcile"})["category"] == "assess"
 
     def test_facet_helper_is_backward_compatible(self):
         from services.api import _intake_dry_run as ddr
 
-        # No archetype / non-dict / unknown archetype → never raises, never injects null.
-        assert ddr.archetype_and_category({}) == {}
-        assert ddr.archetype_and_category(None) == {}
-        # An unknown archetype degrades to id-only (no category/labels), never a 500.
-        unknown = ddr.archetype_and_category({"archetype": "no_such_archetype"})
-        assert unknown == {"archetype": "no_such_archetype"}
-        assert "category" not in unknown and "archetype_label" not in unknown
+        # No skill_type / non-dict / unknown skill_type → never raises, never injects null.
+        assert ddr.skill_type_and_category({}) == {}
+        assert ddr.skill_type_and_category(None) == {}
+        # An unknown skill_type degrades to id-only (no category/labels), never a 500.
+        unknown = ddr.skill_type_and_category({"skill_type": "no_such_skill_type"})
+        assert unknown == {"skill_type": "no_such_skill_type"}
+        assert "category" not in unknown and "skill_type_label" not in unknown
 
-    def test_archetypeless_spec_omits_facet_keys_in_per_agent(self):
-        """A definition whose step carries an agent_spec WITHOUT an archetype yields a
-        per-agent row with NO archetype/category keys (additive: absent, not null)."""
+    def test_archetypeless_spec_omits_facet_keys_in_per_skill(self):
+        """A definition whose step carries a skill_spec WITHOUT a skill_type yields a
+        per-skill row with NO skill_type/category keys (additive: absent, not null)."""
         from services.api import _intake_dry_run as ddr
 
         load = _load_spec("load_a", "file_a", "a_out")
-        load.pop("archetype", None)  # legacy/archetype-less spec
+        load.pop("skill_type", None)  # legacy/skill_type-less spec
         definition = {
-            "id": "no_arch", "name": "No archetype",
+            "id": "no_arch", "name": "No skill_type",
             "steps": [
                 {"id": "load_a", "type": "ai_generated", "title": "Tải A",
                  "inputs": {"file_a": "${file_a}"},
-                 "config": {"agent_spec": load}},
+                 "config": {"skill_spec": load}},
             ],
             "inputs": [{"name": "file_a", "type": "table"}],
         }
@@ -1689,8 +1685,8 @@ class TestDryRunArchetypeFacet:
             definition,
             [("file_a.xlsx", _xlsx_from({"key": ["k1"], "amt": [10]}))],
         )
-        row = next(a for a in result["per_agent"] if a["agent_id"] == "load_a")
-        assert "archetype" not in row and "category" not in row
+        row = next(a for a in result["per_skill"] if a["skill_id"] == "load_a")
+        assert "skill_type" not in row and "category" not in row
         # The base verdict is still present + honest (additive change broke nothing).
         assert row["status"] in ("pass", "simulated", "error", "fail")
 
@@ -1708,7 +1704,7 @@ class TestDryRunBounds:
         n = ddr.DRY_RUN_ROW_CAP + 50
         keys = [f"k{i}" for i in range(n)]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": keys, "amt": list(range(n))},
                 {"key": keys, "qty": list(range(n))},
@@ -1734,7 +1730,7 @@ class TestDryRunBounds:
             for i in range(ddr.DRY_RUN_MAX_TOTAL_FILES + 1)
         ]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", f) for f in files],
             headers=auth_headers,
         )
@@ -1746,7 +1742,7 @@ class TestDryRunBounds:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=[("files", ("empty.csv", b"", "text/csv"))],
             headers=auth_headers,
         )
@@ -1757,15 +1753,15 @@ class TestDryRunBounds:
         self, client, auth_headers, flag_on, monkeypatch
     ):
         # OQ-3: a per-op preview that exceeds the wall-clock deadline is truncated +
-        # noted (the pod is protected). Force the deadline to 0 so the FIRST agent's
-        # check trips the truncation guard before any agent runs.
+        # noted (the pod is protected). Force the deadline to 0 so the FIRST skill's
+        # check trips the truncation guard before any skill runs.
         from services.api import _intake_dry_run as ddr
 
         monkeypatch.setattr(ddr, "DRY_RUN_WALL_CLOCK_S", 0.0)
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
             )["files"],
@@ -1776,11 +1772,11 @@ class TestDryRunBounds:
         assert preview["truncated"] is True
         assert preview.get("note")
 
-    def test_zero_budget_truncates_before_first_agent_deterministic(self):
+    def test_zero_budget_truncates_before_first_skill_deterministic(self):
         # TD-0038: the deadline guard is DETERMINISTIC — a 0.0 budget truncates before
-        # ANY agent runs regardless of clock granularity. Exercises the injectable
+        # ANY skill runs regardless of clock granularity. Exercises the injectable
         # ``wall_clock_s`` seam directly (no HTTP, no clock race): with budget 0.0 the
-        # ``now >= deadline`` guard trips on the first agent, so no op runs. This pins the
+        # ``now >= deadline`` guard trips on the first skill, so no op runs. This pins the
         # ``>`` → ``>=`` fix: on a coarse-clock host two back-to-back ``monotonic()`` reads
         # can be equal, which the old strict ``>`` never tripped (stable false-negative).
         from services.api._intake_dry_run_exec import run_chained_preview
@@ -1948,7 +1944,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [10], "qty": [1]})]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 404, resp.text
 
@@ -1958,7 +1954,7 @@ class TestGoldenDiffOverHttp:
         session_id = _new_session(client, auth_headers)
         _seed_definition(session_id, _join_definition(["key"]))
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=_two_samples(
                 {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
             )["files"],
@@ -1979,7 +1975,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1", "k2"], "qty": [1, 2]},
         )["files"] + [_golden_part({"key": ["k2", "k1"], "amt": [20, 10], "qty": [2, 1]})]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         golden = resp.json()["data"]["preview"]["golden"]
@@ -1995,7 +1991,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [100.0]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [100.005], "qty": [1]})]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         golden = resp.json()["data"]["preview"]["golden"]
@@ -2018,7 +2014,7 @@ class TestGoldenDiffOverHttp:
             _golden_part({"key": ["k1", "k2", "k3"], "amt": [10, 999, 30], "qty": [1, 2, 3]})
         ]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run", files=files, headers=auth_headers
+            f"/teach/{session_id}/intake/dry-run", files=files, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         golden = resp.json()["data"]["preview"]["golden"]
@@ -2039,7 +2035,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [10]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [10], "qty": [1]})]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run?",
+            f"/teach/{session_id}/intake/dry-run?",
             files=files, data={"golden_keys": "NoSuchKey"}, headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -2058,7 +2054,7 @@ class TestGoldenDiffOverHttp:
             {"key": ["k1"], "amt": [100]}, {"key": ["k1"], "qty": [1]}
         )["files"] + [_golden_part({"key": ["k1"], "amt": [104], "qty": [1]})]
         resp = client.post(
-            f"/v1/teams/{session_id}/intake/dry-run",
+            f"/teach/{session_id}/intake/dry-run",
             files=files, data={"golden_keys": "key", "golden_tolerance": "5"},
             headers=auth_headers,
         )
@@ -2082,10 +2078,10 @@ _DOC_UNMAPPED = (
 
 @pytest.fixture
 def proposals_reset():
-    """Reset the agent-type proposal review queue (in-memory backend) so each test
+    """Reset the skill-type proposal review queue (in-memory backend) so each test
     starts with an empty queue + restores it after — the capability request files into
     THIS queue via ``propose_type``."""
-    from services.runtime.agent_types.proposals import reset_store
+    from services.runtime.skill_types.proposals import reset_store
 
     reset_store()
     yield
@@ -2141,7 +2137,7 @@ class TestCapabilityRequestOnUnmapped:
     ):
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -2156,7 +2152,7 @@ class TestCapabilityRequestOnUnmapped:
         assert cap["ref"] in cap["message_vi"]
 
         # The request was FILED into the existing review queue (propose_type), pending.
-        from services.runtime.agent_types.proposals import list_proposals
+        from services.runtime.skill_types.proposals import list_proposals
 
         pending = list_proposals("pending")
         assert any(p["proposed_id"] == "email-trigger" for p in pending)
@@ -2191,7 +2187,7 @@ class TestCapabilityRequestOnUnmapped:
         )
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         # The response is NOT broken by the notify failure.
@@ -2201,7 +2197,7 @@ class TestCapabilityRequestOnUnmapped:
         assert "email-trigger" in cap["filed"]
         # The notify failed → notified is False, but the proposal was still filed.
         assert cap["notified"] is False
-        from services.runtime.agent_types.proposals import list_proposals
+        from services.runtime.skill_types.proposals import list_proposals
 
         assert any(p["proposed_id"] == "email-trigger" for p in list_proposals("pending"))
 
@@ -2210,7 +2206,7 @@ class TestCapabilityRequestOnUnmapped:
     ):
         session_id = _new_session(client, auth_headers)
         r1 = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert r1.status_code == 200, r1.text
@@ -2221,7 +2217,7 @@ class TestCapabilityRequestOnUnmapped:
 
         # Re-run the SAME intake on the SAME session: the capability is already filed.
         r2 = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert r2.status_code == 200, r2.text
@@ -2232,7 +2228,7 @@ class TestCapabilityRequestOnUnmapped:
         # No second notify for an already-filed capability.
         assert len(capture_fptchat) == sends_after_first
         # The review queue still has exactly ONE pending email-trigger (not a duplicate).
-        from services.runtime.agent_types.proposals import list_proposals
+        from services.runtime.skill_types.proposals import list_proposals
 
         email_pending = [
             p for p in list_proposals("pending") if p["proposed_id"] == "email-trigger"
@@ -2246,7 +2242,7 @@ class TestCapabilityRequestOnUnmapped:
         # and NO notify attempt.
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
+            f"/teach/{session_id}/intake", json={"doc": _DOC}, headers=auth_headers
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()["data"]
@@ -2277,7 +2273,7 @@ class TestCapabilityRequestOnUnmapped:
         )
         session_id = _new_session(client, auth_headers)
         resp = client.post(
-            f"/v1/teams/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
+            f"/teach/{session_id}/intake", json={"doc": _DOC_UNMAPPED},
             headers=auth_headers,
         )
         assert resp.status_code == 200, resp.text
@@ -2285,6 +2281,6 @@ class TestCapabilityRequestOnUnmapped:
         assert "email-trigger" in cap["filed"]
         assert cap["notified"] is False
         assert sends == [], "no notify attempt when fptchat is disabled"
-        from services.runtime.agent_types.proposals import list_proposals
+        from services.runtime.skill_types.proposals import list_proposals
 
         assert any(p["proposed_id"] == "email-trigger" for p in list_proposals("pending"))

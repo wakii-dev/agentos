@@ -40,7 +40,7 @@ def mock_analyze(text: str) -> dict[str, Any]:
             "business_rules": [],
             "decision_points": [],
             "human_gates": [],
-            "suggested_agents": [],
+            "suggested_skills": [],
             "summary": "Không xác định được quy trình nghiệp vụ từ tài liệu.",
             "clarification_needed": [
                 "Vui lòng mô tả rõ hơn quy trình nghiệp vụ cần tự động hóa.",
@@ -156,16 +156,16 @@ def mock_analyze(text: str) -> dict[str, Any]:
             "required_action": "Phê duyệt kết quả trước khi lưu/gửi",
         })
 
-    # ── Suggested agents (preview for Phase 1) ──
-    suggested_agents = []
+    # ── Suggested skills (preview for Phase 1) ──
+    suggested_skills = []
     for ds in data_sources:
-        suggested_agents.append(f"Agent lấy dữ liệu từ {ds['name']}")
-    suggested_agents.append("Agent chuẩn hóa dữ liệu")
+        suggested_skills.append(f"Kỹ năng lấy dữ liệu từ {ds['name']}")
+    suggested_skills.append("Kỹ năng chuẩn hóa dữ liệu")
     if domain == "finance":
-        suggested_agents.extend(["Agent đối soát giao dịch", "Agent phát hiện bất thường"])
+        suggested_skills.extend(["Kỹ năng đối soát giao dịch", "Kỹ năng phát hiện bất thường"])
     for gate in human_gates:
-        suggested_agents.append(f"Agent phê duyệt ({gate['role']})")
-    suggested_agents.extend(["Agent tạo báo cáo", "Agent gửi thông báo"])
+        suggested_skills.append(f"Kỹ năng phê duyệt ({gate['role']})")
+    suggested_skills.extend(["Kỹ năng tạo báo cáo", "Kỹ năng gửi thông báo"])
 
     # ── Clarification questions ──
     clarification_needed = []
@@ -173,7 +173,7 @@ def mock_analyze(text: str) -> dict[str, Any]:
         if not re.search(r"(?i)(api|rest|graphql|endpoint)", text):
             clarification_needed.append("ALEPAY có cung cấp API để lấy dữ liệu không, hay phải vào web portal tải file thủ công? (Nếu không có API → hệ thống sẽ dùng browser automation Playwright để tự đăng nhập và tải)")
         if not re.search(r"(?i)(login|đăng nhập|session|token|cookie|xác thực)", text):
-            clarification_needed.append("Đăng nhập ALEPAY portal bằng gì? (username/password, OTP, SSO?) — cần biết để cấu hình agent tự động xác thực")
+            clarification_needed.append("Đăng nhập ALEPAY portal bằng gì? (username/password, OTP, SSO?) — cần biết để cấu hình kỹ năng tự động xác thực")
     if not re.search(r"(?i)(ngưỡng|threshold|tolerance|\d+%|\d+.*triệu)", text):
         clarification_needed.append("Ngưỡng chênh lệch bao nhiêu thì cần escalate? (VD: > 1 triệu VND)")
     if not re.search(r"(?i)(hàng ngày|daily|weekly|hàng tuần|schedule|lịch)", text):
@@ -204,6 +204,9 @@ def mock_analyze(text: str) -> dict[str, Any]:
              "source_br": ["BR-06"]},
             {"kind": "transform", "description": "Làm sạch dòng rác (thiếu mã/số tiền), chuẩn hoá cột",
              "params_sketch": {"rules": [{"type": "drop_rows", "predicate": "expr: txn_id == null or amount == null"}]},
+             # The structured rule the composer compiles (``_rule_params``, review PA P1):
+             # the whole-row de-duplication this double's cleaning step has always run.
+             "rule": {"type": "dedupe"},
              "source_br": ["BR-03"]},
             {"kind": "detect", "description": "Phát hiện chênh lệch vượt ngưỡng",
              "params_sketch": {"checks": [{"id": "gap", "predicate": "expr: amount < 0", "severity": "warn"}]},
@@ -217,7 +220,7 @@ def mock_analyze(text: str) -> dict[str, Any]:
         "business_rules": business_rules,
         "decision_points": decision_points,
         "human_gates": human_gates,
-        "suggested_agents": suggested_agents,
+        "suggested_skills": suggested_skills,
         "clarification_needed": clarification_needed,
         "detailed_operations": detailed_operations,
         "summary": summary,

@@ -11,19 +11,19 @@ Behavior is identical to the prior in-config definitions:
     is unchanged, and ``_tenant_flag_override`` lazy-imports the store so this
     module — like config.py — pulls in no DB layer at import.
 
-``settings`` is imported from ``config`` (late, after it is constructed) via the
-re-export block at the end of ``config.py``; importing it here is safe because
-``config_flags`` is only imported by ``config`` after ``settings`` exists.
+``settings`` is the lazy handle from ``config_flag_overrides`` (resolved at call
+time), so this module is import-order safe even when a caller imports it before
+``config`` (see ``config_flag_overrides._LazySettings``).
 """
 from __future__ import annotations
 
 import os
 
-from .config import settings
+from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
 
 
 def rbac_parameterized_enabled(*, tenant_id: str | None = None) -> bool:
-    """Cutover flag: enforce the PARAMETERIZED authz model (archetype ×
+    """Cutover flag: enforce the PARAMETERIZED authz model (skill_type ×
     domain-assignment) instead of legacy composite roles (role-parameterization
     P0 §D-4). While OFF, the evaluator still computes both decisions and emits
     the shadow-discrepancy metric — flipping this only changes which decision is
@@ -45,23 +45,23 @@ def rbac_parameterized_source() -> str:
     return "env" if os.environ.get("RBAC_PARAMETERIZED") is not None else "default"
 
 
-def ff_rerun_agent_enabled(*, tenant_id: str | None = None) -> bool:
-    """Feature flag: per-agent rerun endpoint (``FF_RERUN_AGENT``).
-
-    Resolution (config-sot P3): per-tenant ``tenant_config`` override
-    (``ff.rerun_agent``) → env → default. Per-tenant wins."""
+def ff_rerun_skill_enabled(*, tenant_id: str | None = None) -> bool:
+    """Feature flag ``FF_RERUN_SKILL``: tenant override under the admin-registry key
+    ``ff.rerun_worker`` (then legacy ``ff.rerun_skill``, logged; TD-0619) → env → default."""
     if tenant_id:
-        override = _tenant_flag_override("ff.rerun_agent", tenant_id)
+        override = _tenant_flag_override("ff.rerun_worker", tenant_id)
+        if override is None:
+            override = _legacy_flag_override("ff.rerun_skill", "ff.rerun_worker", tenant_id)
         if override is not None:
             return override
-    return os.environ.get("FF_RERUN_AGENT", "false").lower() == "true"
+    return os.environ.get("FF_RERUN_SKILL", "false").lower() == "true"
 
 
-def ff_rerun_agent_source() -> str:
-    """Which non-tenant layer supplies ``ff_rerun_agent_enabled`` when no
-    per-tenant override is set: ``"env"`` if ``FF_RERUN_AGENT`` is set else
+def ff_rerun_skill_source() -> str:
+    """Which non-tenant layer supplies ``ff_rerun_skill_enabled`` when no
+    per-tenant override is set: ``"env"`` if ``FF_RERUN_SKILL`` is set else
     ``"default"`` (drives the FE source badge)."""
-    return "env" if os.environ.get("FF_RERUN_AGENT") is not None else "default"
+    return "env" if os.environ.get("FF_RERUN_SKILL") is not None else "default"
 
 
 def frtai_resubmit_live(*, tenant_id: str | None = None) -> bool:
@@ -106,51 +106,51 @@ def frtai_cancel_live_source() -> str:
 
 
 def get_embedding_backend() -> str:
-    """Embedding backend (``AGENTOPS_EMBEDDING_BACKEND``): 'local' (prod,
+    """Embedding backend (``AGENTOS_EMBEDDING_BACKEND``): 'local' (prod,
     sentence-transformers) or 'mock' (tests/CI). Read dynamically so the test
     harness can select the mock without sentence-transformers installed."""
-    return os.environ.get("AGENTOPS_EMBEDDING_BACKEND",
+    return os.environ.get("AGENTOS_EMBEDDING_BACKEND",
                           getattr(settings, "embedding_backend", "local"))
 
 
 def get_embedding_model() -> str:
-    """Embedding model id (``AGENTOPS_EMBEDDING_MODEL``)."""
-    return os.environ.get("AGENTOPS_EMBEDDING_MODEL",
+    """Embedding model id (``AGENTOS_EMBEDDING_MODEL``)."""
+    return os.environ.get("AGENTOS_EMBEDDING_MODEL",
                           getattr(settings, "embedding_model", "intfloat/multilingual-e5-base"))
 
 
 def get_embedding_model_revision() -> str | None:
-    """Pinned HF revision of the embedding model (``AGENTOPS_EMBEDDING_MODEL_REVISION``).
+    """Pinned HF revision of the embedding model (``AGENTOS_EMBEDDING_MODEL_REVISION``).
     The image bakes the model at this revision with ``HF_HUB_OFFLINE=1``, so the
     runtime must request the same revision; ``None`` = the hub's default branch."""
-    rev = os.environ.get("AGENTOPS_EMBEDDING_MODEL_REVISION",
+    rev = os.environ.get("AGENTOS_EMBEDDING_MODEL_REVISION",
                          getattr(settings, "embedding_model_revision", ""))
     return rev or None
 
 
 def get_embedding_dim() -> int:
-    """Embedding vector dimension (``AGENTOPS_EMBEDDING_DIM``) — must match the model."""
-    return int(os.environ.get("AGENTOPS_EMBEDDING_DIM",
+    """Embedding vector dimension (``AGENTOS_EMBEDDING_DIM``) — must match the model."""
+    return int(os.environ.get("AGENTOS_EMBEDDING_DIM",
                               str(getattr(settings, "embedding_dim", 768))))
 
 
 def get_retrieval_min_recall() -> float:
-    """Min recall@k the retrieval eval gate requires (``AGENTOPS_RETRIEVAL_MIN_RECALL``)."""
-    return float(os.environ.get("AGENTOPS_RETRIEVAL_MIN_RECALL",
+    """Min recall@k the retrieval eval gate requires (``AGENTOS_RETRIEVAL_MIN_RECALL``)."""
+    return float(os.environ.get("AGENTOS_RETRIEVAL_MIN_RECALL",
                                 str(getattr(settings, "retrieval_min_recall", 0.8))))
 
 
 def get_retrieval_eval_k() -> int:
-    """The ``k`` used by the retrieval eval gate (``AGENTOPS_RETRIEVAL_EVAL_K``)."""
-    return int(os.environ.get("AGENTOPS_RETRIEVAL_EVAL_K",
+    """The ``k`` used by the retrieval eval gate (``AGENTOS_RETRIEVAL_EVAL_K``)."""
+    return int(os.environ.get("AGENTOS_RETRIEVAL_EVAL_K",
                               str(getattr(settings, "retrieval_eval_k", 5))))
 
 
-# ── Agent memory policy (Wave B2, R-06) ──────────────────────────────────────
+# ── Worker memory policy (Wave B2, R-06) ──────────────────────────────────────
 # Defaults mirror the Settings fields; read dynamically so tests can override a
 # single kind's TTL/cap via env without reconstructing Settings.
 _MEMORY_POLICY_DEFAULTS: dict[str, tuple[int, int]] = {
-    # kind: (ttl_seconds, cap_rows_per_agent); ttl<=0 means no time expiry.
+    # kind: (ttl_seconds, cap_rows_per_worker); ttl<=0 means no time expiry.
     "short_term": (3600, 200),
     "episodic": (2592000, 1000),
     "semantic": (15552000, 5000),
@@ -163,34 +163,34 @@ def get_memory_policy(kind: str) -> tuple[int, int]:
     """Return ``(ttl_seconds, cap_rows)`` for a memory ``kind``.
 
     ttl<=0 means the kind has no time-based expiry (still bounded by ``cap_rows``
-    via LRU eviction). Reads env ``AGENTOPS_MEMORY_TTL_<KIND>`` /
-    ``AGENTOPS_MEMORY_CAP_<KIND>`` first, then Settings, then the built-in
+    via LRU eviction). Reads env ``AGENTOS_MEMORY_TTL_<KIND>`` /
+    ``AGENTOS_MEMORY_CAP_<KIND>`` first, then Settings, then the built-in
     default — so a single kind can be tuned without touching the others.
     """
     default_ttl, default_cap = _MEMORY_POLICY_DEFAULTS.get(kind, (0, 500))
     ku = kind.upper()
     ttl = int(os.environ.get(
-        f"AGENTOPS_MEMORY_TTL_{ku}",
+        f"AGENTOS_MEMORY_TTL_{ku}",
         str(getattr(settings, f"memory_ttl_{kind}", default_ttl)),
     ))
     cap = int(os.environ.get(
-        f"AGENTOPS_MEMORY_CAP_{ku}",
+        f"AGENTOS_MEMORY_CAP_{ku}",
         str(getattr(settings, f"memory_cap_{kind}", default_cap)),
     ))
     return ttl, cap
 
 
 def get_memory_semantic_top_k() -> int:
-    """Default top-k for semantic memory recall (``AGENTOPS_MEMORY_SEMANTIC_TOP_K``)."""
-    return int(os.environ.get("AGENTOPS_MEMORY_SEMANTIC_TOP_K",
+    """Default top-k for semantic memory recall (``AGENTOS_MEMORY_SEMANTIC_TOP_K``)."""
+    return int(os.environ.get("AGENTOS_MEMORY_SEMANTIC_TOP_K",
                               str(getattr(settings, "memory_semantic_top_k", 5))))
 
 
 def get_memory_runtime_enabled(*, tenant_id: str | None = None) -> bool:
-    """Kill-switch for live worker memory hooks (``AGENTOPS_MEMORY_RUNTIME_ENABLED``).
+    """Kill-switch for live worker memory hooks (``AGENTOS_MEMORY_RUNTIME_ENABLED``).
 
     Default on. When off, the worker skips constructing/injecting the memory
-    store so agent runs neither recall nor record memory (recall/record are
+    store so worker runs neither recall nor record memory (recall/record are
     opt-in + best-effort anyway; this lets ops disable the path entirely).
 
     Resolution (config-sot P3): per-tenant ``tenant_config`` override
@@ -199,7 +199,7 @@ def get_memory_runtime_enabled(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("memory.runtime_enabled", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_MEMORY_RUNTIME_ENABLED")
+    env = os.environ.get("AGENTOS_MEMORY_RUNTIME_ENABLED")
     if env is not None:
         return env.lower() == "true"
     return bool(getattr(settings, "memory_runtime_enabled", True))
@@ -207,13 +207,13 @@ def get_memory_runtime_enabled(*, tenant_id: str | None = None) -> bool:
 
 def memory_runtime_enabled_source() -> str:
     """Source badge for ``get_memory_runtime_enabled`` with no per-tenant
-    override: ``"env"`` if ``AGENTOPS_MEMORY_RUNTIME_ENABLED`` is set else
+    override: ``"env"`` if ``AGENTOS_MEMORY_RUNTIME_ENABLED`` is set else
     ``"default"``."""
-    return "env" if os.environ.get("AGENTOPS_MEMORY_RUNTIME_ENABLED") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_MEMORY_RUNTIME_ENABLED") is not None else "default"
 
 
 def fptchat_enabled(*, tenant_id: str | None = None) -> bool:
-    """FPT Chat integration master switch (``AGENTOPS_FPTCHAT_ENABLED``).
+    """FPT Chat integration master switch (``AGENTOS_FPTCHAT_ENABLED``).
 
     Resolution (config-sot P3): per-tenant ``tenant_config`` override
     (``integrations.fptchat_enabled``) → env → Settings default. Per-tenant wins.
@@ -224,7 +224,7 @@ def fptchat_enabled(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("integrations.fptchat_enabled", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_FPTCHAT_ENABLED")
+    env = os.environ.get("AGENTOS_FPTCHAT_ENABLED")
     if env is not None:
         return env.lower() == "true"
     return bool(getattr(settings, "fptchat_enabled", False))
@@ -232,7 +232,7 @@ def fptchat_enabled(*, tenant_id: str | None = None) -> bool:
 
 def fptchat_enabled_source() -> str:
     """Source badge for ``fptchat_enabled`` with no per-tenant override."""
-    return "env" if os.environ.get("AGENTOPS_FPTCHAT_ENABLED") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_FPTCHAT_ENABLED") is not None else "default"
 
 
 def fptchat_configured() -> bool:
@@ -248,7 +248,7 @@ def fptchat_configured() -> bool:
 
 def ai_synthetic_only(*, tenant_id: str | None = None) -> bool:
     """M1 dataset gate: when True, every AI call must operate on synthetic/demo
-    data only (``AGENTOPS_AI_SYNTHETIC_ONLY``, default TRUE).
+    data only (``AGENTOS_AI_SYNTHETIC_ONLY``, default TRUE).
 
     SECURITY-SENSITIVE: this is a data-egress guard. Disabling it (M2) lets the
     AI layer touch production data, so a per-tenant override is audited (the PUT
@@ -261,36 +261,36 @@ def ai_synthetic_only(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("ai.synthetic_only", tenant_id)
         if override is not None:
             return override
-    return os.environ.get("AGENTOPS_AI_SYNTHETIC_ONLY", "true").lower() in ("true", "1", "yes")
+    return os.environ.get("AGENTOS_AI_SYNTHETIC_ONLY", "true").lower() in ("true", "1", "yes")
 
 
 def ai_synthetic_only_source() -> str:
     """Source badge for ``ai_synthetic_only`` with no per-tenant override."""
-    return "env" if os.environ.get("AGENTOPS_AI_SYNTHETIC_ONLY") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_AI_SYNTHETIC_ONLY") is not None else "default"
 
 
 # ── Runtime store tiering (ADR-0031) ─────────────────────────────────────────
 
 def get_vector_backend() -> str:
-    """Selected VectorBackend implementation (``AGENTOPS_VECTOR_BACKEND``).
+    """Selected VectorBackend implementation (``AGENTOS_VECTOR_BACKEND``).
 
     'pgvector' (default) | 'memory' (in-process, tests / fail-safe) | 'qdrant'
     (nhịp 2, metric-gated; not built yet). Read dynamically so a deploy/test can
     switch the serving backend without reconstructing Settings.
     """
-    return os.environ.get("AGENTOPS_VECTOR_BACKEND",
+    return os.environ.get("AGENTOS_VECTOR_BACKEND",
                           getattr(settings, "vector_backend", "pgvector"))
 
 
 def get_store_tiering_enabled() -> bool:
-    """Kill-switch for the serving-tier read paths (``AGENTOPS_STORE_TIERING_ENABLED``).
+    """Kill-switch for the serving-tier read paths (``AGENTOS_STORE_TIERING_ENABLED``).
 
     Default on. When off, vector search and short-term memory bypass the serving
     tier (VectorBackend factory still returns a backend, but the Redis cache layer
     is skipped) and read straight from Postgres — fail-safe degrade so a
     serving-tier outage never takes the runtime down.
     """
-    env = os.environ.get("AGENTOPS_STORE_TIERING_ENABLED")
+    env = os.environ.get("AGENTOS_STORE_TIERING_ENABLED")
     if env is not None:
         return env.lower() == "true"
     return bool(getattr(settings, "store_tiering_enabled", True))
@@ -300,7 +300,7 @@ def get_store_tiering_enabled() -> bool:
 
 def redaction_enabled(*, tenant_id: str | None = None) -> bool:
     """Master kill-switch for the redact-before-send layer
-    (``AGENTOPS_REDACTION_ENABLED``). Default on. Read dynamically so a deploy or
+    (``AGENTOS_REDACTION_ENABLED``). Default on. Read dynamically so a deploy or
     test can toggle the whole redaction layer without reconstructing Settings.
 
     SECURITY-SENSITIVE (config-sot P3): a per-tenant override can DISABLE PII
@@ -313,7 +313,7 @@ def redaction_enabled(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("redaction.enabled", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_REDACTION_ENABLED")
+    env = os.environ.get("AGENTOS_REDACTION_ENABLED")
     if env is not None:
         return env.lower() == "true"
     return bool(getattr(settings, "redaction_enabled", True))
@@ -321,11 +321,11 @@ def redaction_enabled(*, tenant_id: str | None = None) -> bool:
 
 def redaction_enabled_source() -> str:
     """Source badge for ``redaction_enabled`` with no per-tenant override."""
-    return "env" if os.environ.get("AGENTOPS_REDACTION_ENABLED") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_REDACTION_ENABLED") is not None else "default"
 
 
 def redaction_strict(*, tenant_id: str | None = None) -> bool:
-    """Fail-closed redaction mode (``AGENTOPS_REDACTION_STRICT``). When True, a
+    """Fail-closed redaction mode (``AGENTOS_REDACTION_STRICT``). When True, a
     path that would otherwise send raw text on an unredactable / unknown-policy
     surface MUST redact or refuse instead of sending unmasked PII. Default off so
     documented opt-outs keep their prior behavior. Read dynamically.
@@ -337,7 +337,7 @@ def redaction_strict(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("redaction.strict", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_REDACTION_STRICT")
+    env = os.environ.get("AGENTOS_REDACTION_STRICT")
     if env is not None:
         return env.lower() == "true"
     return bool(getattr(settings, "redaction_strict", False))
@@ -345,7 +345,7 @@ def redaction_strict(*, tenant_id: str | None = None) -> bool:
 
 def redaction_strict_source() -> str:
     """Source badge for ``redaction_strict`` with no per-tenant override."""
-    return "env" if os.environ.get("AGENTOPS_REDACTION_STRICT") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_REDACTION_STRICT") is not None else "default"
 
 
 def intake_mask_open(*, tenant_id: str | None = None) -> bool:
@@ -366,7 +366,7 @@ def intake_mask_open(*, tenant_id: str | None = None) -> bool:
     are NEVER carried in prose (handled by the secure vault), regardless of this flag.
 
     Resolution order (admin-tenant-feature-flags R-3 / §4.4): per-tenant
-    ``tenant_config`` override (``intake.mask_open``) → env ``AGENTOPS_INTAKE_MASK_OPEN``
+    ``tenant_config`` override (``intake.mask_open``) → env ``AGENTOS_INTAKE_MASK_OPEN``
     → default ``False``. config.py stays DB-free: the ``tenant_config`` store is
     lazy-imported INSIDE ``_tenant_flag_override`` only when a ``tenant_id`` is given,
     and any DB/import error falls through to the env/default chain — a flag that
@@ -376,7 +376,7 @@ def intake_mask_open(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("intake.mask_open", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_INTAKE_MASK_OPEN")
+    env = os.environ.get("AGENTOS_INTAKE_MASK_OPEN")
     if env is not None:
         return env.lower() == "true"
     return False
@@ -384,9 +384,9 @@ def intake_mask_open(*, tenant_id: str | None = None) -> bool:
 
 def intake_mask_open_source() -> str:
     """Which non-tenant layer supplies ``intake_mask_open``'s value when no
-    per-tenant override is set: ``"env"`` if ``AGENTOPS_INTAKE_MASK_OPEN`` is set,
+    per-tenant override is set: ``"env"`` if ``AGENTOS_INTAKE_MASK_OPEN`` is set,
     else ``"default"`` (the FE source badge)."""
-    return "env" if os.environ.get("AGENTOPS_INTAKE_MASK_OPEN") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_INTAKE_MASK_OPEN") is not None else "default"
 
 
 def intake_from_example_enabled(*, tenant_id: str | None = None) -> bool:
@@ -400,7 +400,7 @@ def intake_from_example_enabled(*, tenant_id: str | None = None) -> bool:
     tenant with no explicit override resolves OFF and behaves exactly as today.
 
     Resolution order (admin-tenant-feature-flags): per-tenant ``tenant_config`` override
-    (``intake.from_example``) → env ``AGENTOPS_INTAKE_FROM_EXAMPLE`` → default ``False``.
+    (``intake.from_example``) → env ``AGENTOS_INTAKE_FROM_EXAMPLE`` → default ``False``.
     config.py stays DB-free: the ``tenant_config`` store is lazy-imported INSIDE
     ``_tenant_flag_override`` only when a ``tenant_id`` is given, and any DB/import error
     falls through to the env/default chain — an OPT-IN capability must never flip ON because
@@ -412,7 +412,7 @@ def intake_from_example_enabled(*, tenant_id: str | None = None) -> bool:
             override = None
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_INTAKE_FROM_EXAMPLE")
+    env = os.environ.get("AGENTOS_INTAKE_FROM_EXAMPLE")
     if env is not None:
         return env.lower() == "true"
     return False
@@ -420,20 +420,20 @@ def intake_from_example_enabled(*, tenant_id: str | None = None) -> bool:
 
 def intake_from_example_source() -> str:
     """Which non-tenant layer supplies ``intake_from_example_enabled``'s value when no
-    per-tenant override is set: ``"env"`` if ``AGENTOPS_INTAKE_FROM_EXAMPLE`` is set,
+    per-tenant override is set: ``"env"`` if ``AGENTOS_INTAKE_FROM_EXAMPLE`` is set,
     else ``"default"`` (the FE source badge)."""
-    return "env" if os.environ.get("AGENTOPS_INTAKE_FROM_EXAMPLE") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_INTAKE_FROM_EXAMPLE") is not None else "default"
 
 
 def strict_output_schema(*, tenant_id: str | None = None) -> bool:
-    """Item B / R-B2: whether the spec-DAG validator enforces TYPED cross-agent
-    contracts (``AGENTOPS_STRICT_OUTPUT_SCHEMA``). When True, an untyped contract
+    """Item B / R-B2: whether the spec-DAG validator enforces TYPED cross-worker
+    contracts (``AGENTOS_STRICT_OUTPUT_SCHEMA``). When True, an untyped contract
     (spec-bearing producers with no per-column output schema feeding a consumer)
     is a hard ``ERR_UNTYPED_OUTPUT`` at activate time. Default OFF → fail-open
     preserved (existing untyped teams are not rejected).
 
     Resolution order (admin-tenant-feature-flags R-3 / §4.4):
-      per-tenant ``tenant_config`` override → env ``AGENTOPS_STRICT_OUTPUT_SCHEMA``
+      per-tenant ``tenant_config`` override → env ``AGENTOS_STRICT_OUTPUT_SCHEMA``
       → Settings default. A per-tenant override (set via the admin flags surface)
       wins so admins can roll the flag out tenant-by-tenant without a redeploy.
 
@@ -444,7 +444,7 @@ def strict_output_schema(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("validation.strict_output_schema", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_STRICT_OUTPUT_SCHEMA")
+    env = os.environ.get("AGENTOS_STRICT_OUTPUT_SCHEMA")
     if env is not None:
         return env.lower() == "true"
     return bool(getattr(settings, "strict_output_schema", False))
@@ -452,10 +452,10 @@ def strict_output_schema(*, tenant_id: str | None = None) -> bool:
 
 def strict_output_schema_source() -> str:
     """Which non-tenant layer supplies ``strict_output_schema``'s value when no
-    per-tenant override is set: ``"env"`` if ``AGENTOPS_STRICT_OUTPUT_SCHEMA`` is
+    per-tenant override is set: ``"env"`` if ``AGENTOS_STRICT_OUTPUT_SCHEMA`` is
     set, else ``"default"``. Used by the admin flags API for the FE source badge
     (the env read stays inside config.py — the single env owner)."""
-    return "env" if os.environ.get("AGENTOPS_STRICT_OUTPUT_SCHEMA") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_STRICT_OUTPUT_SCHEMA") is not None else "default"
 
 
 def cross_domain_enabled(*, tenant_id: str | None = None) -> bool:
@@ -466,7 +466,7 @@ def cross_domain_enabled(*, tenant_id: str | None = None) -> bool:
     for work that never ran. An admin opts a tenant in deliberately, tenant-by-tenant.
 
     Resolution order (admin-tenant-feature-flags R-3 / §4.4): per-tenant
-    ``tenant_config`` override → env ``AGENTOPS_CROSS_DOMAIN_ENABLED`` → default
+    ``tenant_config`` override → env ``AGENTOS_CROSS_DOMAIN_ENABLED`` → default
     ``False``. config.py stays DB-free: the ``tenant_config`` store is lazy-imported
     INSIDE the function only when a ``tenant_id`` is given, and any DB/import error
     falls through to the env/default chain (never raises into the caller)."""
@@ -474,7 +474,7 @@ def cross_domain_enabled(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("orchestration.cross_domain_enabled", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_CROSS_DOMAIN_ENABLED")
+    env = os.environ.get("AGENTOS_CROSS_DOMAIN_ENABLED")
     if env is not None:
         return env.lower() == "true"
     return False
@@ -482,11 +482,24 @@ def cross_domain_enabled(*, tenant_id: str | None = None) -> bool:
 
 def cross_domain_enabled_source() -> str:
     """Which non-tenant layer supplies ``cross_domain_enabled``'s value when no
-    per-tenant override is set: ``"env"`` if ``AGENTOPS_CROSS_DOMAIN_ENABLED`` is
+    per-tenant override is set: ``"env"`` if ``AGENTOS_CROSS_DOMAIN_ENABLED`` is
     set, else ``"default"`` (the FE source badge)."""
-    return "env" if os.environ.get("AGENTOPS_CROSS_DOMAIN_ENABLED") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_CROSS_DOMAIN_ENABLED") is not None else "default"
 
-from .config_flag_overrides import _tenant_flag_override, _tenant_str_override
+
+def seed_demo_packs_enabled() -> bool:
+    """Seed the tracked demo packs (KB pack + workforce pack) at boot
+    (``AGENTOS_SEED_DEMO_PACKS``).
+
+    Default OFF: a production tenant must never grow synthetic policy text or a
+    demo worker by accident. The local kind overlay turns it on (Golden 2), and
+    the same flag gates BOTH seeders so one switch describes "this environment
+    carries demo data".
+    """
+    return os.environ.get("AGENTOS_SEED_DEMO_PACKS", "0").strip().lower() in (
+        "1", "true", "yes")
+
+from .config_flag_overrides import _legacy_flag_override, _tenant_flag_override, _tenant_str_override
 from .config_flags_extra import (
     ANALYZER_MODES, analyzer_mode, analyzer_mode_source,
     price_crawler_live, price_crawler_live_source,

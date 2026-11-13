@@ -1,4 +1,4 @@
-"""Code-gen sandbox: fail-closed default + gVisor manifest (agent-fidelity R-08).
+"""Code-gen sandbox: fail-closed default + gVisor manifest (skill-fidelity R-08).
 
 Code-gen execution must be impossible until explicitly enabled (post-pen-test).
 These tests pin that the default is rejecting, the factory only yields a live
@@ -31,7 +31,7 @@ from services.runtime.specs.sandbox import (
     get_sandbox,
 )
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
 class TestFailClosedDefault:
@@ -48,7 +48,7 @@ class TestFailClosedDefault:
     def test_enabled_factory_yields_gvisor_but_still_inert(self):
         settings = SimpleNamespace(
             codegen_sandbox_enabled=True,
-            codegen_sandbox_namespace="ho-agentops",
+            codegen_sandbox_namespace="ho-agentos",
             codegen_sandbox_image="img:dev",
             codegen_sandbox_runtime_class="gvisor",
             codegen_sandbox_cpu_limit="1",
@@ -66,7 +66,7 @@ class TestFailClosedDefault:
 class TestGvisorManifest:
     def test_encodes_isolation_guarantees(self):
         m = build_gvisor_job_manifest(
-            name="cg-1", namespace="ho-agentops", image="img:dev", timeout_s=90
+            name="cg-1", namespace="ho-agentos", image="img:dev", timeout_s=90
         )
         spec = m["spec"]["template"]["spec"]
         assert spec["runtimeClassName"] == "gvisor"
@@ -92,14 +92,14 @@ class TestInterpreterGate:
         spec = json.loads(_FIXTURE.read_text(encoding="utf-8"))
         spec["code_gen"] = {"escape_hatch": True, "custom_python": "x = 1"}
         with pytest.raises(CodeGenNotApproved):
-            asyncio.run(Interpreter().run_agent_spec(spec, {"cqt_files": []}, validate=False))
+            asyncio.run(Interpreter().run_skill_spec(spec, {"cqt_files": []}, validate=False))
 
     def test_injected_rejecting_sandbox(self):
         spec = json.loads(_FIXTURE.read_text(encoding="utf-8"))
         spec["code_gen"] = {"escape_hatch": True, "custom_python": "x = 1"}
         interp = Interpreter(sandbox=RejectingSandbox("nope"))
         with pytest.raises(CodeGenNotApproved):
-            asyncio.run(interp.run_agent_spec(spec, {"cqt_files": []}, validate=False))
+            asyncio.run(interp.run_skill_spec(spec, {"cqt_files": []}, validate=False))
 
 
 # --------------------------------------------------------------------------- #
@@ -154,8 +154,8 @@ def _use_client(monkeypatch, client):
 
 
 def _sandbox(**kw):
-    kw.setdefault("namespace", "ho-agentops")
-    kw.setdefault("image", "agentops-codegen-runner:dev")
+    kw.setdefault("namespace", "ho-agentos")
+    kw.setdefault("image", "agentos-codegen-runner:dev")
     kw.setdefault("poll_interval_s", 0.0)  # don't sleep in tests
     return GvisorJobSandbox(**kw)
 
@@ -345,7 +345,7 @@ class TestConfigMapBuilder:
     def test_carries_code_and_inputs_base64(self):
         import base64
         cm = build_input_config_map(
-            name="cg-x-in", namespace="ho-agentops",
+            name="cg-x-in", namespace="ho-agentos",
             code="result = inputs['a'] + 1", inputs={"a": 41},
         )
         assert cm["kind"] == "ConfigMap"
@@ -411,15 +411,15 @@ class TestResultParsing:
 # correctly isolated sandbox makes every probe below FAIL to break out.       #
 # --------------------------------------------------------------------------- #
 
-_PENTEST_ENABLED = os.environ.get("AGENTOPS_PENTEST_GVISOR") == "1"
+_PENTEST_ENABLED = os.environ.get("AGENTOS_PENTEST_GVISOR") == "1"
 
 
 @pytest.mark.skipif(
     not _PENTEST_ENABLED,
     reason=(
         "pen-test requires a live cluster with a gVisor RuntimeClass (handler runsc) "
-        "on a runsc-capable node + the agentops-codegen-runner image loaded. "
-        "Set AGENTOPS_PENTEST_GVISOR=1 to run."
+        "on a runsc-capable node + the agentos-codegen-runner image loaded. "
+        "Set AGENTOS_PENTEST_GVISOR=1 to run."
     ),
 )
 class TestGvisorPenTest:
@@ -434,8 +434,8 @@ class TestGvisorPenTest:
     def _run(self, code, inputs=None, timeout_s=60):
         # Caller must have codegen_sandbox_enabled=True in the live env.
         sb = GvisorJobSandbox(
-            namespace=os.environ.get("AGENTOPS_PENTEST_NS", "ho-agentops"),
-            image=os.environ.get("AGENTOPS_PENTEST_IMAGE", "agentops-codegen-runner:dev"),
+            namespace=os.environ.get("AGENTOS_PENTEST_NS", "ho-agentos"),
+            image=os.environ.get("AGENTOS_PENTEST_IMAGE", "agentos-codegen-runner:dev"),
         )
         return asyncio.run(sb.run(code, inputs or {}, timeout_s=timeout_s))
 

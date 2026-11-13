@@ -1,0 +1,21 @@
+{
+  "url": "https://portal.example/workflows/wf_0a1b2c3d?tab=runs",
+  "route": "/workflows/wf_0a1b2c3d",
+  "timestamp": "2026-11-03T10:15:30.123Z",
+  "user_agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+  "viewport": { "w": 1440, "h": 900 },
+  "locale": "vi-VN",
+  "app_build": "index-AbC123.js",
+  "console": [
+    {
+      "level": "error",
+      "message": "TypeError: Cannot read properties of undefined (reading 'map')",
+      "at": "2026-11-03T10:15:29.001Z"
+    },
+    {
+      "level": "warn",
+      "message": "Warning: Each child in a list should have a unique \"key\" prop.",
+      "at": "2026-11-03T10:15:29.500Z"
+    }
+  ]
+}

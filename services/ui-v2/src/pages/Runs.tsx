@@ -1,23 +1,68 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Download, Search } from "lucide-react";
+import { Download } from "lucide-react";
+import { SearchBox } from "@/components/SearchBox";
 import { api } from "@/lib/api";
-import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button, TextInput } from "@/components/ui";
-import { fmtDateTime, fmtDuration, csvCell, cn } from "@/lib/format";
-import { runStatusLabel } from "@/lib/labels";
+import { PageHeader, Spinner, EmptyState, ErrorNote, Badge, Button } from "@/components/ui";
+import { fmtDateTime, fmtDuration, csvCell, cn, intlLocale } from "@/lib/format";
+import { isWaitingRunStatus, runStatusLabel } from "@/lib/labels";
+import { useWorkflowNames, workflowOptions } from "@/lib/useWorkflowNames";
 import type { RunBrief } from "@/lib/types";
+import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
+import { workflowDisplayName } from "@/lib/workflowName";
+
+const MSG = defineMessages({
+  tabMine: { id: "work.runs.list.tab-mine", defaultMessage: "Của tôi", description: "Tab ca làm của tôi" },
+  tabTeam: { id: "work.runs.list.tab-team", defaultMessage: "Cả nhóm", description: "Tab ca làm của cả nhóm" },
+  tabPending: { id: "work.runs.list.tab-pending", defaultMessage: "Đang chờ", description: "Tab ca làm đang chờ (duyệt hoặc đăng nhập)" },
+  tabErrors: { id: "work.runs.list.tab-errors", defaultMessage: "Lỗi", description: "Tab ca làm bị lỗi" },
+  title: { id: "work.runs.list.title", defaultMessage: "Ca làm", description: "Tiêu đề trang danh sách ca làm" },
+  desc: { id: "work.runs.list.desc", defaultMessage: "Các ca làm gần đây. Mở một ca làm để xem kết quả và đối soát.", description: "Mô tả trang danh sách ca làm" },
+  filterWorkflow: { id: "work.runs.list.filter-workflow", defaultMessage: "Lọc theo quy trình", description: "aria-label ô lọc theo quy trình" },
+  allWorkflows: { id: "work.runs.list.all-workflows", defaultMessage: "Tất cả quy trình", description: "Lựa chọn: tất cả quy trình" },
+  range: { id: "work.runs.list.range", defaultMessage: "Khoảng thời gian", description: "aria-label ô chọn khoảng thời gian" },
+  range7: { id: "work.runs.list.range-7d", defaultMessage: "7 ngày", description: "Khoảng thời gian 7 ngày" },
+  range30: { id: "work.runs.list.range-30d", defaultMessage: "30 ngày", description: "Khoảng thời gian 30 ngày" },
+  rangeMonth: { id: "work.runs.list.range-month", defaultMessage: "Tháng này", description: "Khoảng thời gian: tháng này" },
+  searchPlaceholder: { id: "work.runs.list.search-placeholder", defaultMessage: "Tìm quy trình / mã chạy…", description: "Placeholder ô tìm kiếm ca làm" },
+  search: { id: "work.runs.list.search", defaultMessage: "Tìm kiếm", description: "aria-label ô tìm kiếm" },
+  csvRunId: { id: "work.runs.list.csv-run-id", defaultMessage: "run_id", description: "Tiêu đề cột CSV: mã ca làm (giữ tên khoá máy để tệp đối soát được)" },
+  csvWorkflow: { id: "work.runs.list.csv-workflow", defaultMessage: "workflow", description: "Tiêu đề cột CSV: tên hiển thị của quy trình (quy trình chưa đặt tên có tên dự phòng kèm mã rút gọn)" },
+  csvStatus: { id: "work.runs.list.csv-status", defaultMessage: "status", description: "Tiêu đề cột CSV: trạng thái ca làm" },
+  csvStarted: { id: "work.runs.list.csv-started", defaultMessage: "started_at", description: "Tiêu đề cột CSV: thời điểm bắt đầu" },
+  csvFinished: { id: "work.runs.list.csv-finished", defaultMessage: "finished_at", description: "Tiêu đề cột CSV: thời điểm kết thúc" },
+  csvCreator: { id: "work.runs.list.csv-creator", defaultMessage: "creator", description: "Tiêu đề cột CSV: người tạo quy trình" },
+  csvInitiator: { id: "work.runs.list.csv-initiator", defaultMessage: "initiator", description: "Tiêu đề cột CSV: người chạy ca làm" },
+  csvWorkflowId: { id: "work.runs.list.csv-workflow-id", defaultMessage: "workflow_id", description: "Tiêu đề cột CSV: mã quy trình ĐẦY ĐỦ (không rút gọn), để đối soát với hệ thống khác" },
+  exportCsv: { id: "work.runs.list.export-csv", defaultMessage: "Xuất CSV", description: "Nút xuất danh sách ca làm ra CSV" },
+  loadError: { id: "work.runs.list.load-error", defaultMessage: "Không tải được lịch sử.", description: "Lỗi tải danh sách ca làm" },
+  empty: { id: "work.runs.list.empty", defaultMessage: "Không có ca làm nào khớp", description: "Khi không có ca làm khớp bộ lọc" },
+  colWorkflow: { id: "work.runs.list.col-workflow", defaultMessage: "Quy trình", description: "Cột quy trình" },
+  colStatus: { id: "work.runs.list.col-status", defaultMessage: "Trạng thái", description: "Cột trạng thái" },
+  colStarted: { id: "work.runs.list.col-started", defaultMessage: "Bắt đầu", description: "Cột thời điểm bắt đầu" },
+  colDuration: { id: "work.runs.list.col-duration", defaultMessage: "Thời lượng", description: "Cột thời lượng" },
+  colCreator: { id: "work.runs.list.col-creator", defaultMessage: "Người tạo", description: "Cột người tạo quy trình" },
+  colInitiator: { id: "work.runs.list.col-initiator", defaultMessage: "Người chạy", description: "Cột người khởi chạy ca làm" },
+  prev: { id: "work.runs.list.prev", defaultMessage: "Trước", description: "Nút trang trước" },
+  page: { id: "work.runs.list.page", defaultMessage: "Trang {page} / {pages}", description: "Số trang hiện tại / tổng số trang" },
+  next: { id: "work.runs.list.next", defaultMessage: "Sau", description: "Nút trang sau" },
+  filteredNote: { id: "work.runs.list.filtered-note", defaultMessage: "Bộ lọc chỉ áp dụng cho trang đang xem. Dùng Trước / Sau để xem các trang còn lại.", description: "Ghi chú khi lọc phía client trên một trang" },
+});
 
 type TabKey = "mine" | "team" | "pending" | "errors";
 type DateRange = "7d" | "30d" | "month";
 const PAGE_SIZE = 20;
 
-const TAB_LABEL: Record<TabKey, string> = {
-  mine: "Của tôi", team: "Cả nhóm", pending: "Chờ duyệt", errors: "Lỗi",
+// "Đang chờ", không phải "Chờ duyệt": tab này giữ MỌI ca làm đang chờ — chờ duyệt
+// VÀ chờ người đăng nhập (`awaiting_login`, v3-teach-byot O-5) — nên nhãn theo
+// tập trong `lib/labels.ts::WAITING_RUN_STATUSES`, không theo một lý do chờ.
+const TAB_LABEL: Record<TabKey, MessageDescriptor> = {
+  mine: MSG.tabMine, team: MSG.tabTeam, pending: MSG.tabPending, errors: MSG.tabErrors,
 };
 
 /**
- * Lịch sử thao tác — port logic v1 (tab mine/team/pending/errors · lọc quy trình ·
+ * Ca làm — port logic v1 (tab mine/team/pending/errors · lọc quy trình ·
  * khoảng thời gian · tìm kiếm · export CSV · phân trang). Live-update bằng polling
  * (thay SSE để khỏi thêm dep; /v2/runs/stream vẫn có nếu sau muốn nâng).
  */
@@ -37,14 +82,12 @@ export function RunsPage() {
     placeholderData: keepPreviousData,
     refetchInterval: 8000, // live-update (polling)
   });
+  const loadFailed = error != null && data === undefined;
   const runs: RunBrief[] = useMemo(() => data?.items ?? [], [data]);
   const total = data?.total ?? 0;
 
-  const workflows = useMemo(() => {
-    const set = new Set<string>();
-    runs.forEach((r) => r.workflow_id && set.add(r.workflow_id));
-    return Array.from(set).sort();
-  }, [runs]);
+  const { nameOf } = useWorkflowNames();
+  const workflows = workflowOptions(runs, nameOf, intlLocale());
 
   const filtered = useMemo(() => {
     const now = Date.now();
@@ -55,11 +98,11 @@ export function RunsPage() {
       const ts = new Date(r.started_at ?? r.created_at ?? 0).getTime();
       if (ts && ts < cutoff) return false;
       if (tab === "mine" && me && r.initiator !== me) return false;
-      if (tab === "pending" && !["pending", "awaiting_approval", "queued"].includes(r.status ?? "")) return false;
+      if (tab === "pending" && !isWaitingRunStatus(r.status)) return false;
       if (tab === "errors" && r.status !== "failed") return false;
       if (workflowFilter !== "__all__" && r.workflow_id !== workflowFilter) return false;
       if (query) {
-        const hay = [r.run_id, r.workflow_id, r.workflow_name, r.initiator].filter(Boolean).join(" ").toLowerCase();
+        const hay = [r.run_id, r.workflow_id, r.workflow_name, workflowDisplayName(r.workflow_name, r.workflow_id).text, r.initiator].filter(Boolean).join(" ").toLowerCase();
         if (!hay.includes(query.toLowerCase())) return false;
       }
       return true;
@@ -69,11 +112,13 @@ export function RunsPage() {
   const filterActive = tab !== "team" || workflowFilter !== "__all__" || range !== "7d" || query.trim() !== "";
 
   const exportCsv = () => {
-    const headers = ["run_id", "workflow", "status", "started_at", "finished_at", "creator", "initiator"];
+    const headers = [MSG.csvRunId, MSG.csvWorkflow, MSG.csvStatus, MSG.csvStarted, MSG.csvFinished, MSG.csvCreator, MSG.csvInitiator, MSG.csvWorkflowId]
+      .map((m) => csvCell(t(m)));
     const rows = filtered.map((r) => [
-      csvCell(r.run_id), csvCell(r.workflow_name ?? r.workflow_id ?? ""), csvCell(r.status ?? ""),
+      csvCell(r.run_id), csvCell(workflowDisplayName(r.workflow_name, r.workflow_id).text), csvCell(r.status ?? ""),
       csvCell(r.started_at ?? r.created_at ?? ""), csvCell(r.finished_at ?? ""),
       csvCell(r.workflow_created_by ?? ""), csvCell(r.initiator ?? ""),
+      csvCell(r.workflow_id ?? ""), // mã ĐẦY ĐỦ (cột tên có thể là tên dự phòng với mã rút gọn)
     ].join(","));
     const blob = new Blob(["\ufeff" + [headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8" });
     const link = document.createElement("a");
@@ -85,7 +130,7 @@ export function RunsPage() {
 
   return (
     <div>
-      <PageHeader title="Lịch sử thao tác" desc="Các lần chạy gần đây. Mở một lần chạy để xem kết quả và đối soát." />
+      <PageHeader title={t(MSG.title)} desc={t(MSG.desc)} />
 
       {/* Tabs */}
       <div className="mb-4 flex gap-1 border-b border-line-soft">
@@ -98,7 +143,7 @@ export function RunsPage() {
               tab === k ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink",
             )}
           >
-            {TAB_LABEL[k]}
+            {t(TAB_LABEL[k])}
           </button>
         ))}
       </div>
@@ -106,55 +151,55 @@ export function RunsPage() {
       {/* Toolbar */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <select
-          aria-label="Lọc theo quy trình"
+          aria-label={t(MSG.filterWorkflow)}
           className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink"
           value={workflowFilter} onChange={(e) => setWorkflowFilter(e.target.value)}
         >
-          <option value="__all__">Tất cả quy trình</option>
-          {workflows.map((w) => <option key={w} value={w}>{w}</option>)}
+          <option value="__all__">{t(MSG.allWorkflows)}</option>
+          {workflows.map((w) => <option key={w.id} value={w.id} title={w.id}>{w.label}</option>)}
         </select>
         <select
-          aria-label="Khoảng thời gian"
+          aria-label={t(MSG.range)}
           className="rounded-xl border border-line bg-card-2 px-3 py-2 text-sm text-ink"
           value={range} onChange={(e) => setRange(e.target.value as DateRange)}
         >
-          <option value="7d">7 ngày</option>
-          <option value="30d">30 ngày</option>
-          <option value="month">Tháng này</option>
+          <option value="7d">{t(MSG.range7)}</option>
+          <option value="30d">{t(MSG.range30)}</option>
+          <option value="month">{t(MSG.rangeMonth)}</option>
         </select>
-        <div className="relative min-w-[180px] flex-1 max-w-xs">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
-          <TextInput
-            className="w-full pl-8" type="search" placeholder="Tìm quy trình / mã chạy…"
-            aria-label="Tìm kiếm" value={query} onChange={(e) => setQuery(e.target.value)}
-          />
-        </div>
+        <SearchBox
+          hideLabel className="min-w-[180px] max-w-xs flex-1" label={t(MSG.search)}
+          placeholder={t(MSG.searchPlaceholder)} value={query} onChange={setQuery}
+        />
         <div className="flex-1" />
         <Button variant="ghost" onClick={exportCsv} disabled={!filtered.length}>
-          <Download className="h-4 w-4" aria-hidden="true" /> Xuất CSV
+          <Download className="h-4 w-4" aria-hidden="true" /> {t(MSG.exportCsv)}
         </Button>
       </div>
 
-      {error && <ErrorNote message="Không tải được lịch sử." />}
+      {error && <ErrorNote message={t(MSG.loadError)} />}
       {isLoading && <Spinner />}
-      {!isLoading && filtered.length === 0 && <EmptyState title="Không có lần chạy nào khớp" />}
+      {/* Chỉ kết luận "không có ca nào khớp" khi ĐÃ có phản hồi thành công (kể cả items=[]);
+          GET lỗi mà chưa có dữ liệu thì chỉ hiện lỗi tải (#1653). */}
+      {!isLoading && !loadFailed && filtered.length === 0 && <EmptyState title={t(MSG.empty)} />}
 
       {filtered.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-line">
+        <div className="scrollbar-ui overflow-x-auto rounded-2xl border border-line">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-line bg-card-2 text-left text-xs uppercase tracking-wide text-muted">
-                <th className="px-3 py-2">Quy trình</th>
-                <th className="px-3 py-2">Trạng thái</th>
-                <th className="px-3 py-2">Bắt đầu</th>
-                <th className="px-3 py-2">Thời lượng</th>
-                <th className="px-3 py-2">Người tạo</th>
-                <th className="px-3 py-2">Người chạy</th>
+                <th className="px-3 py-2">{t(MSG.colWorkflow)}</th>
+                <th className="px-3 py-2">{t(MSG.colStatus)}</th>
+                <th className="px-3 py-2">{t(MSG.colStarted)}</th>
+                <th className="px-3 py-2">{t(MSG.colDuration)}</th>
+                <th className="px-3 py-2">{t(MSG.colCreator)}</th>
+                <th className="px-3 py-2">{t(MSG.colInitiator)}</th>
               </tr>
             </thead>
             <tbody>
               {filtered.map((r) => {
                 const st = runStatusLabel(r.status);
+                const name = workflowDisplayName(r.workflow_name, r.workflow_id);
                 return (
                   <tr
                     key={r.run_id}
@@ -162,7 +207,7 @@ export function RunsPage() {
                     className="cursor-pointer border-b border-line-soft hover:bg-card-2"
                   >
                     <td className="px-3 py-2">
-                      <div className="font-medium text-ink">{r.workflow_name ?? r.workflow_id ?? "—"}</div>
+                      <div className="font-medium text-ink" data-i18n={name.isUserContent ? "user-content" : undefined}>{name.text}</div>
                       <div className="font-mono text-[11px] text-muted">{r.run_id}</div>
                     </td>
                     <td className="px-3 py-2"><Badge className={st.cls}>{st.text}</Badge></td>
@@ -178,16 +223,17 @@ export function RunsPage() {
         </div>
       )}
 
-      {/* Pagination — chỉ hiện khi không lọc client-side (total span toàn bộ) */}
-      {!filterActive && total > PAGE_SIZE && (
+      {/* Pagination — luôn hiện khi có nhiều trang: bộ lọc chạy phía client trên TỪNG trang nên
+          không được giấu điều hướng, nếu không ca khớp ở trang sau không với tới được (#1654). */}
+      {total > PAGE_SIZE && (
         <div className="mt-4 flex items-center justify-center gap-3 text-sm">
-          <Button variant="ghost" disabled={page <= 1 || isPlaceholderData} onClick={() => setPage((p) => p - 1)}>Trước</Button>
-          <span className="text-muted">Trang {page} / {Math.ceil(total / PAGE_SIZE)}</span>
-          <Button variant="ghost" disabled={page >= Math.ceil(total / PAGE_SIZE) || isPlaceholderData} onClick={() => setPage((p) => p + 1)}>Sau</Button>
+          <Button variant="ghost" disabled={page <= 1 || isPlaceholderData} onClick={() => setPage((p) => p - 1)}>{t(MSG.prev)}</Button>
+          <span className="text-muted">{t(MSG.page, { page, pages: Math.ceil(total / PAGE_SIZE) })}</span>
+          <Button variant="ghost" disabled={page >= Math.ceil(total / PAGE_SIZE) || isPlaceholderData} onClick={() => setPage((p) => p + 1)}>{t(MSG.next)}</Button>
         </div>
       )}
       {filterActive && total > PAGE_SIZE && (
-        <p className="mt-3 text-xs text-muted">Đang lọc trên trang hiện tại. Xóa bộ lọc để xem đủ các trang.</p>
+        <p className="mt-3 text-xs text-muted">{t(MSG.filteredNote)}</p>
       )}
     </div>
   );

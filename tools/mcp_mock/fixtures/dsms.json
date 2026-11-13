@@ -1,0 +1,367 @@
+{
+  "server_key": "dsms",
+  "display_name": "DSMS (danh mục shop/kho) (mock)",
+  "_comment": "SYNTHETIC. Contract of the dsms MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/dsms/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders. Not-found contract (S3i-gen, decided for the mock until DSMS states its own): get_shop answers every field as an empty string — a workflow branches on an empty `name` (create vs update), never on an error.",
+  "tools": [
+    {
+      "name": "get_shop",
+      "description": "Thông tin shop/kho trên DSMS theo mã shop hoặc pháp nhân.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "shop_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "legal_entity": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "shop_code"
+            ]
+          },
+          {
+            "required": [
+              "legal_entity"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "legal_entity",
+          "region",
+          "name",
+          "address",
+          "main_warehouse",
+          "sales_zone",
+          "tm_account",
+          "business_type",
+          "shop_type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "legal_entity": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "main_warehouse": {
+            "type": "string"
+          },
+          "sales_zone": {
+            "type": "string"
+          },
+          "tm_account": {
+            "type": "string"
+          },
+          "business_type": {
+            "type": "string"
+          },
+          "shop_type": {
+            "type": "string"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "legal_entity": "PN-MOCK-01",
+          "region": "Miền Mẫu",
+          "name": "Shop Mẫu 01",
+          "address": "Số 1 Đường Mẫu, Quận Mẫu, TP Mẫu",
+          "main_warehouse": "KHO-MOCK-01",
+          "sales_zone": "VUNG-MOCK-1",
+          "tm_account": "tm.mau01",
+          "business_type": "retail",
+          "shop_type": "standard"
+        },
+        "__not_found__": {
+          "legal_entity": "",
+          "region": "",
+          "name": "",
+          "address": "",
+          "main_warehouse": "",
+          "sales_zone": "",
+          "tm_account": "",
+          "business_type": "",
+          "shop_type": ""
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "get_region",
+      "description": "Vùng và các tỉnh của vùng theo mã shop hoặc tên vùng.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "shop_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "region": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "anyOf": [
+          {
+            "required": [
+              "shop_code"
+            ]
+          },
+          {
+            "required": [
+              "region"
+            ]
+          }
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "region",
+          "province",
+          "region_provinces"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "region": {
+            "type": "string"
+          },
+          "province": {
+            "type": "string"
+          },
+          "region_provinces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "region": "Miền Mẫu",
+          "province": "Tỉnh Mẫu A",
+          "region_provinces": [
+            "Tỉnh Mẫu A",
+            "Tỉnh Mẫu B"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "create_warehouses",
+      "description": "Tạo kho con cho một shop trên DSMS (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "shop_code",
+          "connector_code",
+          "sub_warehouses"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "shop_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "connector_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "sub_warehouses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "minItems": 1,
+            "maxItems": 20
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "warehouse_ids"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "warehouse_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "warehouse_ids": [
+            "KHO-MOCK-01-A",
+            "KHO-MOCK-01-B"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {
+      "name": "upsert_shop",
+      "description": "Tạo mới hoặc cập nhật thông tin shop trên DSMS (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "shop_code",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "shop_code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "fields": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "legal_entity": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "region": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "address": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "main_warehouse": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "tm_account": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "sales_zone": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "business_type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "shop_id",
+          "updated_fields"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "shop_id": {
+            "type": "string"
+          },
+          "updated_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "shop_id": "SHOP-MOCK-01",
+          "updated_fields": [
+            "address"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

@@ -28,6 +28,11 @@ Grammar::
     SIGN+N -2, -7, +1, 0           calendar offset (negative = past)
     ANCHOR SOM|EOM|SOY|EOY|SOW|EOW start/end of month | year | week (optional)
 
+A **period** (month) format — ``yyyy-MM`` / ``MM/yyyy`` (:data:`PERIOD_FORMATS`, S2c) —
+renders the month of the resolved date, so ``{"relative": "M-1", "format": "yyyy-MM"}``
+is "last month's period" (``2026-06``); month arithmetic is the ``M`` unit above
+(calendar months, ``relativedelta``).
+
 Examples (today = 2026-07-09)::
 
     D            -> 2026-07-09   (today)
@@ -52,7 +57,7 @@ from typing import Any
 
 from dateutil.relativedelta import relativedelta
 
-logger = logging.getLogger("agentops.relative_date")
+logger = logging.getLogger("agentos.relative_date")
 
 # ── Grammar ──────────────────────────────────────────────────────────────────
 #: ``<UNIT><±N>[:ANCHOR]`` — unit D/W/M/Y, a signed integer offset, optional anchor.
@@ -69,7 +74,17 @@ _ALLOWED_FORMATS = frozenset({
     "MM/dd/yyyy", "M/d/yyyy", "d/M/yyyy",
 })
 
+#: Period (month) formats: a monthly schedule's "previous period" input (S2c). Kept apart
+#: from :data:`_ALLOWED_FORMATS` — a recorded ``date`` parameter types a DAY into a page
+#: (``recording_param_checks`` / FE ``paramRules.DATE_FORMATS`` mirror that set only).
+PERIOD_FORMATS = frozenset({"yyyy-MM", "MM/yyyy"})
+
 _ISO = "yyyy-MM-dd"
+
+
+def is_known_format(fmt: str | None) -> bool:
+    """``fmt`` is a format :func:`render_date` renders as asked (not the ISO fallback)."""
+    return bool(fmt) and (fmt in _ALLOWED_FORMATS or fmt in PERIOD_FORMATS)
 
 
 def is_relative_descriptor(value: Any) -> bool:
@@ -136,7 +151,7 @@ def render_date(d: date, fmt: str | None) -> str:
     back to ISO ``yyyy-MM-dd`` (a warning is logged for an unknown one). Component
     substitution is manual (no ``strftime``) so it is locale- and platform-stable
     and never interprets an attacker-controlled format string."""
-    use = fmt if (fmt and fmt in _ALLOWED_FORMATS) else _ISO
+    use = fmt if is_known_format(fmt) else _ISO
     if fmt and use != fmt:
         logger.warning("relative-date: unknown format %r, falling back to ISO", fmt)
     # Longest tokens first so 'yyyy'/'MM'/'dd' are consumed before 'M'/'d'. The
@@ -174,6 +189,8 @@ def resolve_run_inputs(inputs: dict[str, Any], now: date | datetime) -> dict[str
 
 
 __all__ = [
+    "PERIOD_FORMATS",
+    "is_known_format",
     "is_relative_descriptor",
     "resolve_relative",
     "render_date",

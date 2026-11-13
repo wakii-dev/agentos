@@ -13,7 +13,7 @@ COPY of an input workbook (e.g. an import template sheet), keeping every other s
 * ``.xlsm`` (macros) is refused; drawings / images / charts — which openpyxl drops when it
   re-saves a workbook — are reported as warnings, never silently lost.
 
-The caller neutralizes formula-injection cells first (``renderers._neutralize_csv_injection``).
+The caller neutralizes formula-injection cells first (``cell_safety.neutralize_formula_cells``).
 Pure bytes → bytes; the input bytes are never mutated.
 """
 
@@ -45,6 +45,10 @@ _STYLE_ATTRS = ("font", "fill", "border", "alignment", "protection")
 _TEMPLATE_DECOMPRESS_RATIO = 25
 _TEMPLATE_DECOMPRESS_FLOOR = 32 * 1024 * 1024
 _TEMPLATE_SCAN_CHUNK = 1 << 20
+#: Ceiling on the COMPRESSED template bytes read at all (TD-0186): the loader reads
+#: ``cap + 1`` and refuses, so an oversized upload never lands whole in memory. Same order
+#: as the intake sample cap (64 MB) — a real import template is KBs to a few MBs.
+TEMPLATE_MAX_BYTES = 64 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -98,8 +102,9 @@ def fill_template_sheet(
     data_row = header_row + 1
     styles = {col: _style_of(worksheet.cell(row=data_row, column=col)) for col in positions.values()}
     # TD-0241: the sample row also says what TYPE each column holds (a real date under
-    # ``Ngày``, text under a code column). Read it before the old block is deleted.
-    kinds = {col: _cell_kind(worksheet.cell(row=data_row, column=col)) for col in positions.values()}
+    # ``Ngày``, text under a code column). Read it before the old block is deleted — but
+    # only when that row IS a data row (TD-0249): an empty template puts its footer there.
+    kinds = _sample_row_kinds(worksheet, data_row, positions)
     # Replace ONLY the old data block, then make room for the new rows, so anything the
     # template keeps BELOW the table (a ``TỔNG CỘNG`` line, a ``Người lập biểu / Kế toán
     # trưởng`` signature block, a note) survives instead of being deleted — see
@@ -284,6 +289,28 @@ def _cell_kind(cell: Any) -> str | None:
     return "text" if cell.data_type == "s" else None
 
 
+def _sample_row_kinds(worksheet: Any, data_row: int, positions: dict[str, int]) -> dict[int, str | None]:
+    """Column kinds pinned by the row under the header, or ``{}`` when that row is not a
+    sample DATA row (TD-0249). On a template with no sample data the row under the header is
+    the footer (``TỔNG CỘNG | | | 1000``) or a blank/note line; reading its cell types would
+    pin a text kind on the first column and drive every value into the wrong coercion.
+
+    A data row fills at least HALF of the header's columns and does not open with a footer
+    label — the SAME normalized footer prefixes the read lane trims with
+    (``csv_io._FOOTER_MARKERS``), so the two lanes agree on what a footer is. Not a data
+    row ⇒ no kinds ⇒ values are written as-is (the pre-TD-0241 behaviour), never guessed."""
+    from services.runtime.csv_io import _FOOTER_MARKERS
+
+    cells = [worksheet.cell(row=data_row, column=col) for col in sorted(set(positions.values()))]
+    filled = [cell for cell in cells if cell.value is not None and str(cell.value).strip()]
+    if not cells or 2 * len(filled) < len(cells):
+        return {}
+    first = filled[0].value
+    if isinstance(first, str) and alnum_key_vi(first).startswith(_FOOTER_MARKERS):
+        return {}
+    return {cell.column: _cell_kind(cell) for cell in cells}
+
+
 def _typed_value(value: Any, kind: str | None) -> tuple[Any, bool]:
     """Coerce ``value`` to the template column's type; ``(value, False)`` = date text unread.
 
@@ -334,4 +361,4 @@ def _cell_value(value: Any) -> Any:
     return item() if callable(item) and not isinstance(value, (str, bytes)) else value
 
 
-__all__ = ["MACRO_PART", "TemplateFill", "fill_template_sheet"]
+__all__ = ["MACRO_PART", "TEMPLATE_MAX_BYTES", "TemplateFill", "fill_template_sheet"]

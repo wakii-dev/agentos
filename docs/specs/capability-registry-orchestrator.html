@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Capability Registry &amp; Orchestrator</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 18px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  table.compact { font-size: 12px; }
+  table.compact td, table.compact th { padding: 4px 6px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .new { font-size: 11px; font-weight: 700; color: var(--ok); border: 1px solid var(--ok); border-radius: 6px; padding: 0 5px; }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Capability Registry &amp; Orchestrator — một nguồn năng lực, router cân bằng, planner có kiểm soát</h1>
+  <div class="sub">Spec slug <code>capability-registry-orchestrator</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-24 · Liên quan: <code>digital-worker-factory</code> (xưởng publish vào registry), <code>mcp-enabler</code> (tool MCP)</div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-28</td><td>B duyệt sửa R-8 (TD-2128): lượt Stage A không đặt được (dưới <code>tau_route</code>, hoặc trong <code>margin_clarify</code> khi tầng quyết định tắt) mà <b>không</b> thuộc họ việc/trạng thái (chuyện ngoài phạm vi, probe injection, câu hỏi chung) rơi về KB cascade (evidence gate KB tự từ chối khi không có căn cứ), không còn card "Anh chị muốn làm việc nào ạ?". Lượt họ việc/trạng thái vẫn clarify. "Họ của lượt" đọc tất định: yêu cầu (<code>asks_for_work</code>) hoặc hỏi tiến độ (<code>asks_status</code>) ⇒ việc; còn lại là việc chỉ khi nhãn tốt nhất là việc/trạng thái VÀ lượt không phải câu hỏi (<code>grounding.is_question</code>). Ngưỡng/nhãn giữ là dữ liệu, không đổi prompt. Code <code>stage_a_decide.work_turn</code>; test <code>test_intent_r8_kb_golden.py</code> (39 lượt KB golden). Chat golden tier off: kb 0.88 → 0.96, workflow/status/teach không đổi.</td></tr>
+      <tr><td>2026-10-24</td><td>Pass 1: người duyệt card + ví dụ curated = tài khoản của B (pilot), gán lại sau (gỡ OQ-5, OQ-8); hook intent chuyển sang writer duy nhất của trạng thái <code>published</code> (không phải <code>publish_version</code>, chạy trước khi status đổi); một luật chọn model duy nhất; R-0 tách rõ điền slot/planner khỏi routing; origin <code>curated</code>/<code>card</code> cần mở CHECK.</td></tr>
+      <tr><td>2026-10-24</td><td>B: "dùng LLM là lạc hậu cho việc intent classify" ⇒ nguyên tắc cấp ADR: phân loại intent dùng model quyết định/phân loại nhỏ chuyên dụng; LLM tổng quát chỉ là tie-break tuỳ chọn, có đếm, khi bake-off chứng minh cần. Card song ngữ <code>vi</code>/<code>en</code>; track chọn model (khảo sát G3 + bake-off + đường fine-tune).</td></tr>
+      <tr><td>2026-10-24</td><td>B: registry phải ở dạng decision model (lớp JEV) hiểu nhanh — <b>capability card</b> làm bản ghi chuẩn; router <b>2 giai đoạn</b>: A truy hồi cân bằng nhãn → shortlist K ≤ 8, B decision model chọn 1 ký tự; ngưỡng tất định; "chính xác hơn LLM thường" phải chứng minh bằng bake-off tiếng Việt, không giả định.</td></tr>
+      <tr><td>2026-10-24</td><td>Bản nháp đầu, từ số đo CI read-only của coordinator (2026-10-24) và đọc code <code>origin/ci</code> @ <code>7093f7d0</code>. <span class="gate">Chờ <code>approve spec capability-registry-orchestrator</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Triệu chứng: gần như mọi lượt chat rơi về KB</h3>
+    <p class="muted">Số đo do coordinator đọc read-only trên CI ngày 2026-10-24; M chưa tự kiểm trên CI (không ghi CI, không dùng credential).</p>
+    <table>
+      <tr><th>Đo</th><th>Giá trị</th></tr>
+      <tr><td><code>intent_example</code> theo họ nhãn</td><td>kb 1980 · workflow 22 (chỉ 2 workflow) · status 26 · teach 9 · smalltalk 10 · out_of_scope 10</td></tr>
+      <tr><td>Workflow <code>published</code></td><td>32, trong đó <b>30 không có ví dụ intent nào</b></td></tr>
+      <tr><td><code>mcp_servers</code> / <code>skills</code></td><td>0 / 2</td></tr>
+      <tr><td><code>intent_event</code> (784 lượt)</td><td>fallback 692 (kind <code>kb_answer</code>, 88%) · blocked 91 · <code>run_workflow</code> 1</td></tr>
+      <tr><td>Decision tier (CI)</td><td><code>LLM_DECISION_ENABLED</code> TẮT (TD-0298) ⇒ T1 không chạy, router chỉ còn heuristic</td></tr>
+    </table>
+
+    <h3>Root cause theo tầng (§13.3)</h3>
+    <table>
+      <tr><th>#</th><th>Nhóm</th><th>Tầng · vị trí</th><th>Vì sao thiết kế hiện tại cho phép</th></tr>
+      <tr><td>RC-1</td><td>30/32 workflow không có ví dụ ⇒ không thể route tới</td><td><b>Context</b> · ví dụ chỉ sinh ở đường kích hoạt Dạy việc: <code>services/api/routes_teach.py:204</code> gọi <code>intent.examples.refresh_workflow_examples_safely</code>. Đường publish (<code>routes_workflows.py</code> <code>POST /{wf_id}/publish</code> → <code>workflow_versions.publish_version</code>), restore và seed pack (<code>workforce_seed/loader.py</code>) <b>không</b> gọi.</td><td>Sinh ví dụ gắn vào một cửa cụ thể thay vì vào writer duy nhất <code>publish_version</code>; không có kiểm "workflow published mà 0 ví dụ".</td></tr>
+      <tr><td>RC-2</td><td>Pack khai intent nhưng bị bỏ qua</td><td><b>Context</b> · <code>loader.py</code>: 0 chỗ đọc <code>intent_labels</code>; <code>_REQUIRED_TOP_LEVEL</code> chỉ nhận 1 <code>workflow</code>.</td><td>Trường tồn tại trong dữ liệu mà không có consumer (silent-wrong ở biên pack ↔ loader).</td></tr>
+      <tr><td>RC-3</td><td>KB nuốt mọi lượt</td><td><b>Orchestration (router)</b> · <code>intent/router.knn</code> lấy <b>best neighbour mỗi nhãn</b> rồi so trực tiếp; <code>decide</code>: không ứng viên hoặc <code>sim &lt; tau_route</code> ⇒ <code>DECISION_FALLBACK</code> = KB.</td><td>Max-sim không cân bằng theo kích cỡ corpus: nhãn có 1980 ví dụ gần như luôn có một hàng xóm gần hơn nhãn có 11 ví dụ. Và KB là "đáy" mặc định: mọi lượt không chắc đều thành câu hỏi KB, kể cả lượt là yêu cầu làm việc.</td></tr>
+      <tr><td>RC-4</td><td>Lượt mơ hồ không được phân xử</td><td><b>Validation</b> · decision tier tắt (<code>config_llm.get_decision_tier_config</code> <code>enabled=False</code>); gateway: tier down ⇒ clarify (<code>intent/gateway.py</code>).</td><td>Chưa có model thật trên H100 cho tier <code>decision</code> (TD-0298).</td></tr>
+      <tr><td>RC-5</td><td>Không có gì để route tới</td><td><b>Tool</b> · CI có 0 MCP server, 2 skill.</td><td>Xưởng chưa publish (spec <code>digital-worker-factory</code>).</td></tr>
+    </table>
+
+    <h3>Đã có trên <code>origin/ci</code></h3>
+    <table>
+      <tr><th>Năng lực</th><th>Ở đâu</th></tr>
+      <tr><td>Grammar nhãn mở + KINDS (không có kind <code>agentic</code>, fact-fix #14)</td><td><code>services/runtime/intent/labels.py</code></td></tr>
+      <tr><td>kNN pgvector, quyết định T0 thuần (tau_route, margin_clarify, tau_short_circuit, mood, name grounding)</td><td><code>intent/router.py</code> (<code>knn</code>, <code>decide</code>), <code>intent/mood.py</code> (<code>asks_how</code>, <code>asks_status</code>, <code>asks_to_teach</code>, <code>imperative_over_topic</code>), <code>intent/grounding.py</code>; ngưỡng là config tenant (<code>intent/config.py</code> <code>intent.tau_route</code>…)</td></tr>
+      <tr><td>Decision tier T1 — đã đọc 1 ký tự A..H (<code>SYMBOLS</code>, tối đa 8 = <code>config.MAX_TOP_K</code>), prompt = câu + mỗi phương án 1 dòng mô tả (<code>build_state</code>), symbol → nhãn giữ trong code, calibrate nhiệt độ, <code>t1_min_prob</code> 0.70; tier tắt ⇒ clarify. Overlay kind (<code>infra/helm/agentos-api/values-local.yaml</code>) trỏ tier <code>decision</code> tới <code>google/gemma-4-26B-A4B-it</code> trên vLLM H100, <code>LLM_DECISION_ENABLED: "true"</code>; trên CI tắt (TD-0298). Gemma 4 E4B đang là tier <code>guard</code>, chưa phải tier decision.</td><td><code>intent/decision.py</code> (<code>choose_label</code>, <code>calibrate</code>), <code>ai/llm_decision.py</code> (<code>preflight</code>), <code>services/api/config_llm.get_decision_tier_config</code></td></tr>
+      <tr><td>Gateway + clarify (KB luôn là một lựa chọn), JobPlan, dispatch, ad-hoc <code>run_skill</code> qua workflow tạm</td><td><code>intent/gateway.py</code>, <code>intent/plan.py</code> (<code>plan_hash</code>; LLM <code>fill_params</code> = IR-7 chưa làm), <code>intent/dispatch.py</code> (<code>compile_ephemeral</code>, <code>insert_ephemeral_workflow</code>), <code>intent/chat_kinds.py</code></td></tr>
+      <tr><td>Bảng + writer duy nhất</td><td><code>intent_example</code>, <code>intent_event</code> (<code>migrations/intent_gateway.py</code>); <code>intent/events.upsert_example</code>, <code>events.confirm</code></td></tr>
+      <tr><td>RBAC nhãn</td><td><code>intent/context.allowed_labels</code> (<code>MAX_PER_FAMILY = 200</code>)</td></tr>
+      <tr><td>Card chat (clarify với chip, form, confirm, next_steps)</td><td><code>contracts/schemas/chat-card.schema.json</code></td></tr>
+      <tr><td>KB evidence gate</td><td><code>ai/kb_evidence_admit.py</code> (<code>admit</code>, <code>min_rrf_score</code>), <code>ai/kb_evidence_gate.py</code> (<code>p_sufficient</code>, <code>kb_decision_enabled</code>)</td></tr>
+      <tr><td>Golden intent (writer độc lập, runner qua gateway thật, score exit≠0)</td><td><code>ai/eval/intent_golden_generate.py</code>, <code>intent_golden_run.py</code>, <code>intent_golden_score.py</code> (<code>DEFAULT_THRESHOLDS</code>: strict 0.95, wrong_route 0.02, wrong_route_effectful 0, rbac_leak 0, ece_t1 0.05); fixture <code>services/tests/fixtures/intent_golden/</code></td></tr>
+      <tr><td>Bake-off model quyết định (cho KB)</td><td><code>ai/eval/kb_bakeoff.py</code> (<code>decision_candidate</code>, <code>expected_calibration_error</code>)</td></tr>
+      <tr><td>Metric</td><td><code>agentos_intent_route_total</code>, <code>agentos_intent_clarify_total</code>, <code>agentos_intent_blocked_total</code>, <code>agentos_intent_seconds</code>, <code>agentos_intent_errors_total</code> (<code>intent/metrics.py</code>)</td></tr>
+      <tr><td>Thư viện skill + phụ thuộc</td><td><code>skills</code>/<code>skill_versions</code>, <code>skills/dependents.py</code>, <code>workflow_versions.skill_refs</code></td></tr>
+      <tr><td>Process IR (teach-compose-v2, sau cờ, mặc định tắt)</td><td><code>contracts/schemas/process-ir.schema.json</code>, <code>services/runtime/ai/process_ir/</code> (<code>compose.py</code>, <code>compile_dag.py</code>, <code>validate.py</code>, <code>dryrun.py</code>, <code>governance.py</code>), <code>docs/specs/teach-compose-v2.html</code></td></tr>
+    </table>
+    <p class="muted"><code>docs/specs/agentic-runtime.html</code> hiện chỉ là bản nháp local (chưa có trên <code>origin/ci</code>); spec này tham chiếu nó cho Stage 4 nhưng không phụ thuộc.</p>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-0</td><td><b>Nguyên tắc (cấp ADR, B 2026-10-24)</b>: phân loại intent dùng <b>model quyết định / bộ phân loại nhỏ chuyên dụng</b>, không dùng LLM tổng quát. LLM tổng quát chỉ được làm <b>tie-break tuỳ chọn cho dải trung bình</b>, có cờ + đếm, và chỉ khi bake-off chứng minh cần. <b>Anti-pattern (BLOCK)</b>: để LLM tổng quát sinh tự do nhãn/route (free-form routing) ở bất kỳ bề mặt nào.</td><td>ADR mới ghi nguyên tắc (T-19). Grep: không có lời gọi tier text (<code>light/standard/heavy</code>) trên đường route (<code>intent/router.py</code>, <code>decision.py</code>, <code>gateway.py</code>) ngoài tie-break có cờ (<code>FEATURE_ESCALATION</code> <span class="new">mới</span>). Ngoại lệ có chủ đích, không phải routing: điền slot IR-7 (<code>intent/plan.py</code>, tier light, R-9) và planner (Stage 4, tier standard, R-13) — chỉ chạy <b>sau</b> khi nhãn đã chọn, đầu ra kiểm schema. Route mặc định chạy được khi chỉ có Stage A + model phân loại.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-1</td><td><b>Capability Registry — một nguồn</b>: worker, workflow version published, định nghĩa skill (thư viện), tool MCP. Mỗi mục có: mô tả mục đích, ví dụ intent, input slot có kiểu, RBAC, owner, trạng thái, instance theo tenant.</td><td><b>Capability card</b> <span class="new">mới</span> là bản ghi chuẩn mỗi mục, gọn, hướng decision model: <code>id</code>, <code>kind</code> (workflow / skill / kb / status / teach / smalltalk / out_of_scope), tên tiếng Việt ngắn, mục đích 1 dòng, động từ/thực thể/hệ thống chính, slot bắt buộc có kiểu, 2–3 câu ví dụ, 1–2 gợi ý "không phải cái này, xem X", bộ lọc RBAC/tenant. <b>Song ngữ</b>: mọi trường chữ (tên, mục đích, động từ/thực thể, ví dụ, gợi ý) có bản <code>vi</code> và <code>en</code>; bản EN do xưởng sinh, người duyệt, version cùng card. Card sinh từ pack/spec, người duyệt, có version + hash. Registry là <b>projection</b> đọc từ bảng gốc có sẵn (<code>workers</code>, <code>workflows</code>/<code>workflow_versions</code>, <code>skills</code>/<code>skill_versions</code>, <code>mcp_server_tools</code>) — không có bảng năng lực thứ hai để sửa tay. <code>GET /capabilities</code> <span class="new">mới</span> trả đúng các mục mà <code>allowed_labels</code> cho phép. Mỗi workflow published có đúng 1 card <code>approved</code> trùng hash với version đang chạy; card đổi ⇒ hash đổi ⇒ cần duyệt lại.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Intent index tự suy ra</b> từ registry khi publish/seed/restore/deprecate — không có dòng intent viết tay ngoài màn curate.</td><td>Hook ở <b>writer duy nhất của trạng thái <code>published</code></b>: helper <code>workflow_versions.set_published</code> <span class="new">mới</span> gom mọi chỗ đang ghi <code>workflows.status='published'</code> (route <code>POST /workflows/{id}/publish</code>, seed pack, restore, kích hoạt Dạy việc) và gọi <code>refresh_workflow_examples_safely</code> <b>sau</b> khi status được ghi — không gọi trong <code>publish_version</code> (nó chạy trước khi status đổi, và seed để <code>tested</code> khi thiếu binding — factory R-13). Cùng helper chạy cổng sẵn sàng credential (mcp-enabler R-7) trước khi ghi. Sau Stage 1: SQL "workflow published có 0 ví dụ <code>workflow:&lt;id&gt;</code>" = 0 trên kind và CI. Workflow hết <code>published</code> ⇒ ví dụ generated bị xoá (đã có trong <code>refresh_workflow_examples</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Ba nguồn ví dụ</b>: generated (tên + mô tả, có sẵn), pack (<code>intent.examples</code> do người viết — factory R-7), curated (người duyệt trên Portal, <code>origin='curated'</code> <span class="new">mới</span>, có audit; CHECK hiện tại <code>intent/schema_ddl.EXAMPLE_ORIGINS</code> = <code>seed, generated, confirmed</code> ⇒ migration idempotent mở thêm <code>curated</code> + <code>card</code>). Câu âm (negative) chỉ dùng để chấm margin, không thành ví dụ dương.</td><td>Mỗi workflow published có ≥ 8 ví dụ (generated + pack). Màn curate có audit; <code>events.confirm</code> (người chọn chip) đề xuất ví dụ mới vào hàng chờ curate, không tự ghi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Sửa loader</b>: đọc <code>intent_labels</code> + <code>intent.examples</code>, nhận <code>workflows[]</code> (dùng chung với factory T-1).</td><td>Seed pack ⇒ đủ ví dụ cho mọi workflow trong pack, test seed-twice không nhân đôi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Tenant + HO dùng chung</b>: registry và index theo <code>tenant_id</code>; worker HO dùng chung = 1 định nghĩa, N instance (factory R-14), mỗi instance có ví dụ/quyền/binding riêng.</td><td>Test RLS: tenant A không thấy mục/ví dụ của B; registry hiện 1 định nghĩa + danh sách instance.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Router 2 giai đoạn, decision model không bao giờ thấy cả registry</b>. <b>A</b>: truy hồi cân bằng nhãn (pgvector, best/centroid theo nhãn) trên card đã lọc RBAC ⇒ shortlist K = 5–8 trong vài ms; luôn có phương án "Không phương án nào phù hợp". <b>B</b>: decision model chọn <b>một ký tự</b>; đầu ra 1 token có kiểu, confidence từ logprob, temperature 0, giới hạn token. Họ (câu hỏi · việc · trạng thái · dạy việc · smalltalk) là thuộc tính của card, không phải bước LLM riêng.</td><td>Renderer tất định: cùng shortlist + cùng card ⇒ prompt byte-identical (test). Decision chỉ nhận ≤ 8 phương án. Golden đo riêng độ đúng của họ (≥ 0.97).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6b</td><td><b>Ngưỡng tất định</b> trên confidence đã calibrate: cao ⇒ compile JobPlan + điền slot; trung bình ⇒ clarify top-3 chip; thấp hoặc "không" ⇒ KB nếu là câu hỏi tri thức có bằng chứng, ngược lại out_of_scope hoặc planner (Stage 4). Tuỳ chọn: tie-break bằng model lớn hơn cho dải trung bình — gắn cờ và đếm.</td><td>Ngưỡng là config tenant (<code>intent.t1_min_prob</code> có sẵn + <code>intent.t1_clarify_floor</code> <span class="new">mới</span>); test từng dải. Tie-break có metric riêng <code>agentos_intent_escalation_total</code> <span class="new">mới</span>, tắt mặc định.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Chấm điểm cân bằng nhãn</b>: thay max-sim thô bằng điểm theo nhãn không phụ thuộc kích cỡ corpus (trung bình top-m + centroid), chuẩn hoá theo phân bố của chính nhãn.</td><td>Thêm 2000 ví dụ KB vào corpus test không làm đổi nhãn top-1 của bất kỳ lượt "việc" nào trong golden (test bất biến).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>KB chỉ khi đúng là câu hỏi và có bằng chứng</b>: họ = câu hỏi VÀ evidence gate KB admit. Ngược lại: clarify với top-3 năng lực dạng chip (card <code>clarify</code> có sẵn) + chip KB. <i>Sửa 2026-10-28 (B, TD-2128):</i> lượt Stage A không đặt được (dưới <code>tau_route</code> hoặc trong <code>margin_clarify</code>, tầng quyết định tắt) mà bản thân lượt <b>không</b> thuộc họ việc/trạng thái (ngoài phạm vi, injection, câu hỏi chung) ⇒ KB cascade (evidence gate tự abstain/từ chối); lượt họ việc/trạng thái vẫn clarify.</td><td>Lượt "việc" rơi về KB ≤ 0.03 (golden). Không còn đường "dưới tau ⇒ KB" cho họ việc/trạng thái. Lượt ngoài họ việc không nhận card "Anh chị muốn làm việc nào ạ?" (<code>test_intent_r8_kb_golden.py</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Điền slot</b> từ <code>definition.inputs</code> của workflow: tất định trước (ngày tương đối bằng code theo <code>tenant_timezone</code>, mã theo <code>pattern</code> của schema), rồi tier light (IR-7) với schema, kiểm lại; thiếu ⇒ card <code>form</code>, không đoán.</td><td>Golden slot: độ đúng ≥ 0.95 trên giá trị điền; 0 giá trị không có trong câu nói được điền âm thầm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Quan sát router</b>: tỉ lệ rơi KB, tỉ lệ clarify, tỉ lệ route sai (người chọn chip khác top-1 hoặc huỷ sau confirm), theo họ và tenant.</td><td>Metric mới <code>agentos_intent_family_total{family}</code>, <code>agentos_intent_kb_fallback_total{reason}</code>, <code>agentos_intent_wrong_route_total{signal}</code> <span class="new">mới</span>; dashboard; số liệu baseline trước/sau từng stage.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Track chọn model — chứng minh trước, bật sau</b>: "chính xác hơn LLM thường" KHÔNG được giả định. Bake-off router tiếng Việt so các ứng viên ở Design §Chọn model (model quyết định lớp Jev, Gemma 4 E4B, encoder/cross-encoder nhỏ fine-tune, SetFit/embedding-classifier) với <b>baseline LLM tổng quát</b> (Gemma 4 26B-A4B, đang là tier decision trên kind) và retrieval-only; cả 3 chế độ ngôn ngữ của card (vi/vi, en/dịch, song ngữ). Không đạt ⇒ fine-tune trên golden router + ví dụ curated. JevBench không có tiếng Việt ⇒ không dùng số của nó (ghi chú có sẵn ở <code>kb-policy-chatbot.html</code> / TD-0298).</td><td>Báo cáo: accuracy, kb_misroute, clarify_precision, p50/p95, chi phí / 1.000 quyết định. Mục tiêu p95 &lt; 300 ms cho Stage B trên H100. Bật <b>theo tenant</b> qua admin config (<code>intent.decision_enabled</code> <span class="new">mới</span>, mặc định tắt) chỉ khi một ứng viên qua "Cổng chọn" (Design §Chọn model); <code>llm_decision.preflight</code> pass; lỗi ⇒ degrade fail-loud về Stage A + clarify, có metric.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Golden router</b>: câu tiếng Việt → tập nhãn mong đợi, sinh theo từng workflow từ spec/pack (writer độc lập, §7.3) + held-out viết độc lập. Ngưỡng gate phát hành.</td><td>strict ≥ 0.95; wrong_route ≤ 0.02; wrong_route_effectful = 0; rbac_leak = 0; <b>kb_misroute ≤ 0.03</b> <span class="new">mới</span>; <b>clarify_precision ≥ 0.80</b> (nhãn đúng nằm trong chip top-3) <span class="new">mới</span>; clarify_rate ≤ 0.10 (báo cáo); held-out không tụt quá 0.03 so với golden.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Planner (dài hạn)</b>: không workflow nào khớp ⇒ ghép kế hoạch từ định nghĩa skill published thành Process IR, hiện card kế hoạch; người xác nhận ⇒ chạy chế độ "ad-hoc" có HITL; chạy thành công ⇒ "Lưu thành quy trình" (workflow version + gán worker) ⇒ qua review của xưởng.</td><td>Kế hoạch là Process IR hợp lệ theo <code>process-ir.schema.json</code>, compile bằng <code>process_ir.compile_dag</code> (không compiler thứ hai); <code>plan_hash</code> ràng confirm; lưu thành quy trình tạo version <code>draft</code>, chỉ <code>published</code> sau lint + golden của xưởng.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-14</td><td><b>Governance planner</b>: chỉ dùng skill <code>published</code> (không deprecated); mọi bước ghi có approval (<code>mcp_gate</code>); không tạo skill mới lúc chạy; tối đa 8 bước; người yêu cầu phải có quyền chạy từng skill.</td><td>Test: kế hoạch chứa skill draft/không tồn tại ⇒ từ chối; ghi không approval ⇒ gate từ chối; &gt; 8 bước ⇒ clarify.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Kiến trúc</h3>
+    <svg viewBox="0 0 1000 430" width="100%" role="img" aria-label="Registry, intent index và router phân tầng">
+      <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+      <style>.b{fill:var(--code-bg);stroke:var(--line);stroke-width:1.2}.bn{fill:var(--code-bg);stroke:var(--ok);stroke-width:1.6}.bc{fill:var(--code-bg);stroke:var(--accent);stroke-width:1.6}.t{fill:var(--ink);font-size:13px;font-weight:600}.d{fill:var(--muted);font-size:11px}.l{stroke:var(--muted);stroke-width:1.3;fill:none}</style>
+      <rect x="10" y="10" width="220" height="110" rx="10" class="bc"/><text x="22" y="34" class="t">Bảng gốc (SoT)</text><text x="22" y="54" class="d">workers · workflow_versions</text><text x="22" y="70" class="d">skills · skill_versions</text><text x="22" y="86" class="d">mcp_server_tools</text><text x="22" y="104" class="d">← xưởng publish vào đây</text>
+      <rect x="270" y="10" width="220" height="110" rx="10" class="bn"/><text x="282" y="34" class="t">Capability Registry</text><text x="282" y="54" class="d">projection (đọc), không bảng thứ 2</text><text x="282" y="70" class="d">mục đích · slot · RBAC · owner</text><text x="282" y="86" class="d">trạng thái · instance theo tenant</text>
+      <rect x="530" y="10" width="220" height="110" rx="10" class="bn"/><text x="542" y="34" class="t">Intent index (suy ra)</text><text x="542" y="54" class="d">hook ở publish_version</text><text x="542" y="70" class="d">generated + pack + curated + card</text><text x="542" y="86" class="d">intent_example (writer duy nhất)</text>
+      <rect x="790" y="10" width="200" height="110" rx="10" class="b"/><text x="802" y="34" class="t">Curate (Portal)</text><text x="802" y="54" class="d">người duyệt ví dụ</text><text x="802" y="70" class="d">từ events.confirm</text><text x="802" y="86" class="d">audit</text>
+      <path d="M230 65 H268" class="l" marker-end="url(#a3)"/><path d="M490 65 H528" class="l" marker-end="url(#a3)"/><path d="M790 65 H752" class="l" marker-end="url(#a3)"/>
+
+      <rect x="10" y="170" width="160" height="70" rx="10" class="b"/><text x="22" y="194" class="t">Lượt chat</text><text x="22" y="212" class="d">Cowork → POST /chat</text><text x="22" y="228" class="d">guard → redact</text>
+      <rect x="200" y="160" width="200" height="90" rx="10" class="bn"/><text x="212" y="184" class="t">Stage A — truy hồi cân bằng</text><text x="212" y="202" class="d">card lọc RBAC/tenant · mood tất định</text><text x="212" y="218" class="d">top-m + centroid / nhãn, ≤ 3 / họ</text><text x="212" y="234" class="d">shortlist K 5–8 + "không"</text>
+      <rect x="430" y="160" width="220" height="90" rx="10" class="bn"/><text x="442" y="184" class="t">Stage B — decision model nhỏ</text><text x="442" y="202" class="d">1 ký tự A..H, logprob, temp 0</text><text x="442" y="218" class="d">calibrate ⇒ ngưỡng tất định</text><text x="442" y="234" class="d">lỗi ⇒ Stage A + clarify</text>
+      <path d="M170 205 H198" class="l" marker-end="url(#a3)"/><path d="M400 205 H428" class="l" marker-end="url(#a3)"/>
+      <path d="M640 120 C 640 140, 540 140, 540 158" class="l" marker-end="url(#a3)"/>
+
+      <rect x="690" y="150" width="300" height="40" rx="10" class="bc"/><text x="702" y="175" class="t">Việc ⇒ JobPlan + điền slot ⇒ confirm ⇒ run</text>
+      <rect x="690" y="200" width="300" height="40" rx="10" class="bc"/><text x="702" y="225" class="t">Câu hỏi + có bằng chứng KB ⇒ KB cascade</text>
+      <rect x="690" y="250" width="300" height="40" rx="10" class="bn"/><text x="702" y="275" class="t">Không chắc ⇒ clarify: top-3 chip + chip KB</text>
+      <rect x="690" y="300" width="300" height="56" rx="10" class="bn"/><text x="702" y="322" class="t">Không năng lực nào khớp (Stage 4)</text><text x="702" y="340" class="d">planner → Process IR → card kế hoạch → ad-hoc HITL</text>
+      <path d="M650 190 C 670 190, 670 170, 688 170" class="l" marker-end="url(#a3)"/><path d="M650 205 C 670 205, 670 220, 688 220" class="l" marker-end="url(#a3)"/><path d="M650 220 C 670 220, 670 270, 688 270" class="l" marker-end="url(#a3)"/><path d="M650 235 C 665 235, 665 328, 688 328" class="l" marker-end="url(#a3)"/>
+      <rect x="690" y="370" width="300" height="46" rx="10" class="b"/><text x="702" y="392" class="t">"Lưu thành quy trình"</text><text x="702" y="408" class="d">→ version draft → review xưởng → registry</text>
+      <path d="M840 356 V 368" class="l" marker-end="url(#a3)"/>
+      <path d="M690 393 C 120 393, 120 140, 120 122" class="l" marker-end="url(#a3)"/>
+    </svg>
+    <div class="legend"><span class="l-accent">Có sẵn, mở rộng</span><span class="l-ok">Mới</span></div>
+
+    <h3>Capability Registry</h3>
+    <ul>
+      <li>Package <code>services/runtime/capabilities/</code> <span class="new">mới</span>: <code>list_capabilities(conn, principal, tenant_id, kinds)</code> đọc 4 nguồn gốc, trả mục chuẩn hoá <code>{kind: worker|workflow|skill|tool, ref: id@version, tenant_id, name, purpose, inputs[], label, owner_sub, status, instances[]}</code>. RBAC dùng lại đúng truy vấn của <code>intent/context.allowed_labels</code> (một luật quyền, không viết lại).</li>
+      <li>Route <code>GET /capabilities</code> <span class="new">mới</span> cạnh route workforce (không prefix <code>/api/</code>, envelope theo <code>api-contract.md</code>); Portal hiện "Năng lực" trong nhóm điều hướng quản trị workforce (vị trí IA chốt ở OQ-6).</li>
+      <li>Xưởng (<code>digital-worker-factory</code>) publish vào bảng gốc; registry tự thấy. Không có đường "đăng ký năng lực" riêng.</li>
+    </ul>
+
+    <h3>Intent index suy ra (Stage 1)</h3>
+    <ul>
+      <li>Helper <code>workflow_versions.set_published</code> <span class="new">mới</span> — writer duy nhất của <code>workflows.status='published'</code> (thay các <code>UPDATE workflows SET status='published'</code> rải ở route publish, loader, restore, kích hoạt) — gọi <code>intent.examples.refresh_workflow_examples_safely</code> sau khi ghi status. Bỏ lời gọi riêng ở <code>routes_teach.py:204</code> (tránh 2 đường). Không hook trong <code>publish_version</code>: ở route publish nó chạy trước khi status đổi nên refresh sẽ thấy trạng thái cũ.</li>
+      <li>Loader ghi ví dụ pack qua <code>events.upsert_example</code> (<code>origin='seed'</code>, <code>source_ref='pack:&lt;pack_id&gt;'</code>) — đồng bộ với factory T-1.</li>
+      <li>Backfill một lần <span class="new">mới</span>: <code>python -m services.runtime.intent.examples --backfill --tenant &lt;t&gt;</code> chạy <code>refresh_workflow_examples</code> cho mọi workflow published. Chạy trên kind; trên CI do D chạy sau khi B duyệt.</li>
+      <li>Skill published cũng có ví dụ <code>skill:&lt;type_id&gt;</code>? — không: <code>run_skill</code> đi theo loại kỹ năng có sẵn; định nghĩa skill chỉ vào index ở Stage 4 (cho planner), không thành nhãn chat trực tiếp.</li>
+      <li>Kiểm: test "workflow published ⇒ có ví dụ" ở cấp <code>set_published</code> (mọi cửa đi qua nó — test grep không còn <code>SET status='published'</code> ngoài helper); metric <code>agentos_intent_examples_missing</code> (gauge) <span class="new">mới</span>.</li>
+    </ul>
+
+    <h3>Nguyên tắc: phân loại intent không dùng LLM tổng quát</h3>
+    <ul>
+      <li>Phân loại intent là bài toán <b>chọn trong tập đóng</b>. Công cụ đúng: truy hồi (Stage A) + model quyết định/bộ phân loại nhỏ chuyên dụng (Stage B) — 1 lượt forward, đầu ra có kiểu, confidence calibrate được. LLM tổng quát sinh chữ cho việc này là chậm, đắt, khó calibrate (B: "lạc hậu").</li>
+      <li>LLM tổng quát chỉ còn: tie-break tuỳ chọn cho dải trung bình (cờ tenant, mặc định tắt, metric <code>agentos_intent_escalation_total</code>), và chỉ khi bake-off cho thấy nó giảm lỗi đáng kể ở dải đó.</li>
+      <li><b>BLOCK</b>: prompt kiểu "hãy cho biết người dùng muốn gì" trả chữ tự do rồi parse; gọi tier text để route; để model tạo nhãn không có trong shortlist.</li>
+      <li>Ghi thành ADR mới (T-19), cập nhật ADR-0063 (decision tier) và ADR-0064 (intent gateway).</li>
+    </ul>
+
+    <h3>Capability card + renderer <span class="new">mới</span></h3>
+<pre>{ "card_id": "wf_ams_inc_01_1", "card_version": 3, "card_hash": "sha256:…", "status": "approved",
+  "kind": "workflow", "family": "task", "label": "workflow:wf_ams_inc_01_1",
+  "vi": { "name": "Tra thiếu phiếu thu Bravo",
+          "purpose": "Kiểm đơn bị thiếu phiếu thu đẩy sang Bravo, đối chiếu RSA với BCQ.",
+          "keys": ["phiếu thu", "Bravo", "báo cáo quỹ", "COD", "RSA Thuốc"],
+          "examples": ["đơn 123 thiếu phiếu thu bên Bravo", "kiểm giúp phiếu thu chưa đẩy Bravo"],
+          "not_this": [ { "hint": "phiếu bị đẩy 2 lần", "see": "workflow:wf_ams_inc_16_1" } ] },
+  "en": { "name": "Missing receipt voucher in Bravo",
+          "purpose": "Check an order whose receipt voucher was not pushed to Bravo; reconcile RSA vs fund report.",
+          "keys": ["receipt voucher", "Bravo", "fund report", "COD", "RSA Pharmacy"],
+          "examples": ["order 123 is missing its receipt in Bravo", "check the receipt not pushed to Bravo"],
+          "not_this": [ { "hint": "voucher pushed twice", "see": "workflow:wf_ams_inc_16_1" } ],
+          "translated_by": "factory", "reviewed_by": "…" },
+  "slots": [ { "name": "order_code", "type": "string", "required": true } ],
+  "filters": { "tenant": "long_chau", "roles": ["ams.agent"] } }</pre>
+    <ul>
+      <li><b>Nguồn</b>: sinh từ pack/spec (factory: <code>intent.examples</code>, <code>negative_examples</code>, <code>definition.inputs</code>, <code>source_ref</code> về template) bởi <code>capabilities/cards.py</code> <span class="new">mới</span>; người duyệt trên màn curate; lưu bảng <code>capability_cards</code> <span class="new">mới</span> (tenant, label, card_version, card_hash, status draft|approved|retired, approved_by, JSONB). Card là dữ liệu đã duyệt, không phải bảng năng lực thứ hai: mục năng lực vẫn đến từ bảng gốc; card chỉ là phần mô tả cho router.</li>
+      <li><b>Card hệ thống</b> cho <code>kb:&lt;scope&gt;</code>, <code>status</code>, <code>teach</code>, <code>smalltalk</code>, <code>out_of_scope</code> và phương án "Không phương án nào phù hợp" — viết tay một lần, cũng có version.</li>
+      <li><b>Bản EN</b>: xưởng sinh khi tạo card (tier text tự host, sau redact; đây là việc soạn nội dung offline, không phải route), người duyệt cùng bản VI, hash phủ cả hai.</li>
+      <li><b>Chế độ ngôn ngữ</b> (chọn bằng bake-off, cấu hình tenant <code>intent.card_language_mode</code> <span class="new">mới</span>): (a) card VI + câu VI; (b) card EN + câu dịch sang EN hoặc embed đa ngữ; (c) card song ngữ trong prompt (mỗi dòng "vi / en").</li>
+      <li><b>Renderer tất định</b>: mở rộng <code>intent/decision.build_state</code> — mỗi phương án đúng 1 dòng <code>A) &lt;name&gt; — &lt;purpose&gt; [không phải: &lt;hint&gt;]</code>, thứ tự theo điểm Stage A rồi theo label; dòng cuối luôn là "Không phương án nào phù hợp". Cùng input ⇒ byte-identical (hash prompt ghi vào <code>intent_event</code>).</li>
+      <li><b>Index</b>: embedding của <code>examples</code> + <code>name</code> + <code>purpose</code> ghi vào <code>intent_example</code> qua <code>upsert_example</code> (<code>origin='card'</code>) khi card được duyệt; card retire ⇒ xoá.</li>
+    </ul>
+
+    <h3>Router 2 giai đoạn</h3>
+    <svg viewBox="0 0 1000 300" width="100%" role="img" aria-label="Router hai giai đoạn: truy hồi rồi decision model">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+      <style>.b{fill:var(--code-bg);stroke:var(--line);stroke-width:1.2}.bn{fill:var(--code-bg);stroke:var(--ok);stroke-width:1.6}.bc{fill:var(--code-bg);stroke:var(--accent);stroke-width:1.6}.t{fill:var(--ink);font-size:13px;font-weight:600}.d{fill:var(--muted);font-size:11px}.l{stroke:var(--muted);stroke-width:1.3;fill:none}</style>
+      <rect x="10" y="100" width="140" height="70" rx="10" class="b"/><text x="22" y="124" class="t">Lượt chat</text><text x="22" y="142" class="d">đã guard + redact</text><text x="22" y="158" class="d">+ card RBAC/tenant</text>
+      <rect x="180" y="80" width="210" height="110" rx="10" class="bn"/><text x="192" y="104" class="t">Stage A — truy hồi</text><text x="192" y="124" class="d">pgvector, top-m + centroid / nhãn</text><text x="192" y="140" class="d">chuẩn hoá theo nhãn (cân bằng)</text><text x="192" y="156" class="d">shortlist K = 5–8 + "không"</text><text x="192" y="172" class="d">~ms, không LLM</text>
+      <rect x="420" y="80" width="220" height="110" rx="10" class="bc"/><text x="432" y="104" class="t">Stage B — decision model</text><text x="432" y="124" class="d">prompt cố định từ card (A..H)</text><text x="432" y="140" class="d">1 token, temp 0, logprob</text><text x="432" y="156" class="d">calibrate → P(lựa chọn)</text><text x="432" y="172" class="d">mục tiêu p95 &lt; 300 ms</text>
+      <path d="M150 135 H178" class="l" marker-end="url(#a4)"/><path d="M390 135 H418" class="l" marker-end="url(#a4)"/>
+      <rect x="680" y="20" width="310" height="50" rx="10" class="bc"/><text x="692" y="42" class="t">Cao ⇒ JobPlan + điền slot ⇒ confirm</text><text x="692" y="60" class="d">P ≥ t1_min_prob</text>
+      <rect x="680" y="82" width="310" height="58" rx="10" class="bn"/><text x="692" y="104" class="t">Trung bình ⇒ clarify top-3 chip</text><text x="692" y="122" class="d">(tuỳ chọn: tie-break model lớn, gắn cờ + đếm)</text>
+      <rect x="680" y="152" width="310" height="58" rx="10" class="b"/><text x="692" y="174" class="t">Thấp / "không" ⇒ KB nếu câu hỏi + bằng chứng</text><text x="692" y="192" class="d">ngược lại out_of_scope hoặc planner (Stage 4)</text>
+      <rect x="680" y="222" width="310" height="58" rx="10" class="b"/><text x="692" y="244" class="t">Tier tắt / lỗi ⇒ Stage A + clarify</text><text x="692" y="262" class="d">fail-loud, metric, không rơi im lặng về KB</text>
+      <path d="M640 110 C 660 110, 660 45, 678 45" class="l" marker-end="url(#a4)"/><path d="M640 125 H678" class="l" marker-end="url(#a4)"/><path d="M640 145 C 660 145, 660 180, 678 180" class="l" marker-end="url(#a4)"/><path d="M285 190 C 285 250, 500 250, 678 250" class="l" marker-end="url(#a4)"/>
+    </svg>
+    <p><b>Vì sao nhanh và (có thể) chính xác — nói thật</b>: chọn trong tập đóng với đầu ra 1 token rẻ và nhanh hơn nhiều so với để LLM sinh tự do một route: một lượt forward, không sinh chuỗi, không parse. Logprob cho confidence calibrate được để đặt ngưỡng. Nhưng "chính xác hơn một LLM thường" là giả thuyết: chỉ chấp nhận khi bake-off tiếng Việt (Stage 3) cho thấy thắng retrieval-only và không thua 26B ở accuracy/kb_misroute.</p>
+
+    <h3>Stage A — chấm điểm cân bằng (chi tiết)</h3>
+    <p>Embedding đa ngữ đang dùng: <code>intfloat/multilingual-e5-base</code> pin revision <code>d128750597153bb5987e10b1c3493a34e5a4502a</code>, bake vào image (<code>infra/docker/api.Dockerfile</code>, <code>HF_HUB_OFFLINE=1</code>), đọc qua <code>services/api/config_flags.get_embedding_model_revision</code>; một đường embed duy nhất <code>router.embed</code> → <code>kb_answer_router.embed_question</code> → <code>knowledge.ingest._embed_text</code>. Giá trị <code>AGENTOS_EMBEDDING_MODEL</code> thực tế trên CI: chưa kiểm (env.ci). Đổi embedding = re-index toàn bộ <code>intent_example</code> + KB (cùng model cho query và corpus), nên chỉ đổi nếu bake-off chứng minh.</p>
+    <ul>
+      <li><b>Họ</b> = tiền tố nhãn: <code>kb:</code>/<code>smalltalk</code>/<code>out_of_scope</code> → câu hỏi; <code>workflow:</code>/<code>skill:</code>/<code>action:</code> → việc; <code>status*</code> → trạng thái; <code>teach</code>/<code>brain</code> → dạy việc. Không nhãn mới.</li>
+      <li><b>Họ</b> lấy từ card; Stage A trả shortlist trộn họ nhưng mỗi họ tối đa 3 phương án, để KB không chiếm cả shortlist. Các marker tất định đã có (<code>mood.asks_how</code>, <code>asks_status</code>, <code>asks_to_teach</code>, <code>imperative_over_topic</code>) được giữ làm luật trước Stage B (vd câu "ở đâu/thế nào" không bao giờ compile thẳng nhãn ghi).</li>
+      <li><b>Điểm cân bằng</b>: SQL kNN trả top-m (m = 3) mỗi nhãn thay vì best-1; <code>score(label) = 0.5·mean(top-m sim) + 0.5·cos(q, centroid(label))</code>; centroid tính lại khi index đổi (bảng <code>intent_label_centroid</code> <span class="new">mới</span>, suy ra, không sửa tay). Ngưỡng <code>tau_route</code>/<code>margin_clarify</code> áp lên điểm này, giữ là config tenant.</li>
+      <li><b>KB fallback</b>: chỉ khi họ = câu hỏi và <code>kb_evidence_admit.admit</code> có hit (và <code>p_sufficient ≥ τ</code> khi tier bật). Họ việc/trạng thái dưới ngưỡng ⇒ clarify top-3 chip (nhãn cùng họ) + chip KB.</li>
+      <li><b>Điền slot</b>: <code>intent/plan.py</code> giữ luật "không đoán"; thêm bước tất định (ngày tương đối, mã theo <code>pattern</code>) rồi IR-7 (light tier, forced tool-call qua gateway, kiểm schema). Thiếu ⇒ card <code>form</code>.</li>
+      <li><b>Tín hiệu route sai</b>: người chọn chip khác top-1, huỷ ở confirm, hoặc đổi workflow trong 60s ⇒ <code>agentos_intent_wrong_route_total{signal}</code> + đề xuất vào hàng curate.</li>
+    </ul>
+
+    <h3>Decision model (Stage 3)</h3>
+    <ul>
+      <li>Bake-off <code>ai/eval/intent_bakeoff.py</code> <span class="new">mới</span> theo khuôn <code>kb_bakeoff.py</code> (dùng lại <code>expected_calibration_error</code>, <code>reliability_bins</code>). Ứng viên: (1) retrieval-only (Stage A, chọn top-1 theo ngưỡng); (2) Gemma 4 E4B qua Stage B; (3) Gemma 4 26B-A4B qua Stage B; (4) model lớp Jev khác trong danh sách ứng viên của <code>kb-policy-chatbot.html</code> nếu giấy phép cho phép. Cùng shortlist, cùng prompt renderer. Đo trên golden + held-out tiếng Việt: accuracy, họ, kb_misroute, clarify_precision, ECE, p50/p95 Stage B, token.</li>
+      <li>Luật chọn: <b>một cổng duy nhất</b> ở §Chọn model ("Cổng chọn"). Gemma 4 26B-A4B (LLM tổng quát) chỉ là <b>baseline</b>, không bao giờ được chọn làm router (R-0). Ghi kết quả + nhiệt độ calibrate vào ADR-0063.</li>
+      <li>Bật hai lớp: tier toàn cục (<code>LLM_DECISION_ENABLED</code>, <code>LLM_{PROVIDER,BASE_URL,MODEL}_DECISION</code> qua overlay + <code>env.ci</code>) VÀ khoá tenant <code>intent.decision_enabled</code> <span class="new">mới</span> (admin UI + audit, mặc định tắt) — cùng khuôn với khoá KB <code>kb.answer.evidence_gate_decision</code> tách khỏi tier. <code>llm_decision.preflight</code> fail-loud nếu endpoint không trả logprob.</li>
+      <li>Degrade: endpoint lỗi ⇒ clarify (đường có sẵn, reason <code>tier_unavailable</code>) + metric; không bao giờ rơi im lặng về KB.</li>
+      <li>Kết quả ghi ADR-0063 (decision tier) và cập nhật TD-0298 (phần intent).</li>
+    </ul>
+
+    <h3>Chọn model (G3) — khảo sát + bake-off + fine-tune</h3>
+    <table>
+      <tr><th>Ứng viên</th><th>Loại</th><th>Version / nguồn</th><th>Tiếng Việt</th><th>Giấy phép</th><th>Tự host H100</th><th>Kiểm</th></tr>
+      <tr><td>Gemma 4 26B-A4B</td><td>LLM tổng quát — <b>baseline</b></td><td><code>google/gemma-4-26B-A4B-it</code> (tier decision trên kind)</td><td>tốt (đang chạy KB)</td><td>Gemma (ADR-0057)</td><td>có (đang chạy)</td><td>đã kiểm config</td></tr>
+      <tr><td>Gemma 4 E4B</td><td>LLM nhỏ dùng làm bộ quyết định</td><td><code>google/gemma-4-E4B-it</code> (tier guard)</td><td>đo ở guard bake-off; router chưa đo</td><td>Gemma</td><td>có (đang chạy)</td><td>đã kiểm config</td></tr>
+      <tr><td>Model quyết định lớp Jev (Quyet-1.0-Large, torchcast-decision-12b, Winnow-12B — danh sách ở <code>kb-policy-chatbot.html</code>)</td><td>decision model chuyên dụng</td><td>JevBench chỉ có trên trang tổng hợp (benchlm.ai, llmreference) — số hạng lệch theo version; Quyet-1.0 chỉ thấy 1 nguồn</td><td><b>unverified</b> (JevBench không có tiếng Việt)</td><td><b>unverified</b></td><td>12B–31B: vừa H100</td><td>web 2026-10-24, chưa xác minh</td></tr>
+      <tr><td>Embedding + đầu phân loại (SetFit / logistic trên embedding)</td><td>bộ phân loại nhỏ</td><td><code>setfit</code> 1.2.0, <code>sentence-transformers</code> 6.2.0 (<code>pip index versions</code>); nền <code>multilingual-e5-base</code> hoặc <code>multilingual-e5-large-instruct</code></td><td>VN-MTEB (Banking77 tiếng Việt): m-e5-large-instruct 83.84, bge-m3 78.1 (arXiv 2507.21500)</td><td>MIT (e5) — xác nhận lại</td><td>có (CPU/GPU nhỏ)</td><td>web + pip</td></tr>
+      <tr><td>Cross-encoder đa ngữ fine-tune (chấm cặp câu ↔ card trên shortlist)</td><td>reranker / classifier</td><td>nền XLM-R / bge-reranker đa ngữ; <code>transformers</code> 5.20.2, <code>peft</code> 0.21.2</td><td>cần đo; SEA-BED xếp bge-m3 dưới m-e5-large-instruct (arXiv 2508.12243)</td><td>unverified theo từng checkpoint</td><td>có</td><td>pip + web</td></tr>
+      <tr><td>Encoder tiếng Việt fine-tune (PhoBERT, Vietnamese-Emb)</td><td>classifier</td><td>unverified version</td><td>chuyên tiếng Việt</td><td>unverified</td><td>có</td><td>chưa kiểm</td></tr>
+    </table>
+    <ul>
+      <li><b>Bake-off</b> (<code>ai/eval/intent_bakeoff.py</code> <span class="new">mới</span>): mọi ứng viên chạy trên <b>cùng</b> shortlist Stage A, cùng golden + held-out tiếng Việt, 3 chế độ ngôn ngữ card. Số: strict accuracy, độ đúng họ, kb_misroute, clarify_precision, ECE, p50/p95, chi phí / 1.000 quyết định (token × đơn giá self-host = 0, nên báo cả GPU-giây).</li>
+      <li><b>Cổng chọn</b> (duy nhất): chỉ ứng viên chuyên dụng/nhỏ (không phải baseline 26B) được xét; đạt khi (1) ngưỡng R-12; (2) strict ≥ retrieval-only + 0.03 và kb_misroute ≤ retrieval-only; (3) strict không thua baseline LLM tổng quát quá 0.01; (4) p95 Stage B &lt; 300 ms. Nhiều ứng viên đạt ⇒ p95 thấp nhất. Không ứng viên nào đạt ⇒ fine-tune (T-20b); vẫn không đạt ⇒ giữ retrieval-only + clarify, không bật decision.</li>
+      <li><b>Đường fine-tune</b>: không ứng viên có sẵn nào đạt ⇒ fine-tune (SetFit trên m-e5, hoặc cross-encoder/encoder với LoRA) trên golden router (split train riêng, KHÔNG dùng held-out) + ví dụ curated; đánh giá lại trên held-out. Model fine-tune được version + pin như embedding hiện nay.</li>
+      <li><b>Đánh giá lại định kỳ</b>: chạy lại bake-off khi registry tăng ≥ 20% số nhãn, khi đổi embedding/model, hoặc mỗi quý; so với lần trước bằng report compare; tụt ngưỡng ⇒ chặn phát hành pack mới tới khi xử lý.</li>
+    </ul>
+
+    <h3>Golden router</h3>
+    <ul>
+      <li>Mở rộng <code>intent_golden_generate</code>: đọc registry (tên + mục đích + slot), sinh câu theo từng workflow; writer vẫn độc lập với router (test hiện có ép điều này). Held-out do sub-agent khác viết, không thấy ví dụ pack.</li>
+      <li>Thêm vào <code>intent_golden_score.DEFAULT_THRESHOLDS</code>: <code>kb_misroute ≤ 0.03</code>, <code>clarify_precision ≥ 0.80</code>, <code>family_accuracy ≥ 0.97</code>, <code>slot_accuracy ≥ 0.95</code>. Runner chạy qua gateway thật trên kind; cổng phát hành = exit 0.</li>
+    </ul>
+
+    <h3>Planner + "Lưu thành quy trình" (Stage 4, theo pha)</h3>
+    <ul>
+      <li>Kind mới <code>run_plan</code> <span class="new">mới</span> trong <code>labels.KINDS</code> — cần ADR vì fact-fix #14 đóng "agentic". Khác biệt: planner chỉ <b>đề xuất</b> một Process IR tĩnh; IR được kiểm (<code>process_ir/validate.py</code>, <code>governance.py</code>), compile (<code>compile_dag.py</code>), xem trước, ràng bằng <code>plan_hash</code>; không có vòng lặp tự do lúc chạy.</li>
+      <li>Ghép: LLM (tier standard) chọn chuỗi định nghĩa skill từ registry (chỉ <code>published</code>), điền tham số; tầng kiểm tất định từ chối IR dùng skill không tồn tại, nối I/O sai kiểu, &gt; 8 bước, ghi không approval.</li>
+      <li>Card kế hoạch: kind card <code>plan</code> <span class="new">mới</span> trong <code>chat-card.schema.json</code> (bước, hệ thống chạm tới, bước cần duyệt). Confirm ⇒ <code>insert_ephemeral_workflow</code> (đường ad-hoc có sẵn) ⇒ run.</li>
+      <li>"Lưu thành quy trình": sau run thành công, tạo workflow <code>draft</code> từ IR + gợi ý worker (theo chức danh/skill type) ⇒ hàng review của xưởng (lint + golden) ⇒ published ⇒ registry.</li>
+      <li>Liên kết: Process IR là SoT chung với teach-compose-v2; thiết kế runtime agentic ở <code>docs/specs/agentic-runtime.html</code> (bản nháp local).</li>
+    </ul>
+
+    <h3>Kiểm tra công nghệ (G3)</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Version</th><th>Kiểm</th><th>Trạng thái</th></tr>
+      <tr><td>pgvector (kNN, centroid)</td><td>theo image PG hiện có</td><td>chưa kiểm version trên CI</td><td><span class="muted">unverified</span></td></tr>
+      <tr><td>vLLM + Gemma 4 E4B / 26B-A4B (tier decision)</td><td>theo deploy H100 hiện có (ADR-0057)</td><td>logprob qua <code>llm_decision.preflight</code> lúc bật</td><td><span class="muted">unverified</span> — đo ở Stage 3</td></tr>
+      <tr><td>jsonschema (Process IR, card)</td><td>4.26.0</td><td><code>pip index versions</code></td><td><span class="ok">OK</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>m = 3 và trọng số 0.5/0.5 là điểm khởi đầu; chốt bằng golden ở Stage 2 (ghi số vào spec).</li>
+      <li>Định nghĩa skill không thành nhãn chat cho tới Stage 4.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Exit gate (lệnh)</th><th>Status</th></tr>
+      <tr><th colspan="6">Stage 1 — Registry + intent index suy ra + sửa loader (chữa "mọi thứ về KB" ở gốc Context)</th></tr>
+      <tr><td>T-1</td><td>Helper <code>set_published</code> + hook <code>refresh_workflow_examples_safely</code>; chuyển mọi cửa ghi status published sang helper; bỏ lời gọi riêng ở <code>routes_teach.py</code>; migration mở <code>EXAMPLE_ORIGINS</code>; test "published ⇒ có ví dụ". Owner chung với factory T-0a/T-1 (agent A-lib, handoff) vì cùng chạm <code>workflow_versions/</code> + loader.</td><td>M</td><td>—</td><td><code>pytest</code> test mới + <code>test_intent_*</code> xanh</td><td>✅ Stage 0A (<code>docs/_handoff/digital-worker-factory-stage-0a-done.md</code>)</td></tr>
+      <tr><td>T-2</td><td>Loader đọc <code>intent_labels</code>/<code>intent.examples</code>/<code>workflows[]</code> — <b>chính là factory T-1</b> (một lần, agent A-lib); task này chỉ là exit gate dùng chung.</td><td>M</td><td>—</td><td><code>pytest services/tests/test_workforce_seed_pack.py</code> + test mới</td><td>✅ Stage 0A (<code>docs/_handoff/digital-worker-factory-stage-0a-done.md</code>)</td></tr>
+      <tr><td>T-3</td><td>Backfill CLI + metric <code>agentos_intent_examples_missing</code>.</td><td>M</td><td>T-1</td><td>Trên kind: SQL đếm workflow published 0 ví dụ = 0</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-4</td><td><code>services/runtime/capabilities/</code> + <code>GET /capabilities</code> (RBAC dùng lại <code>allowed_labels</code>, tenant + instance HO).</td><td>M</td><td>—</td><td>Test RLS + RBAC; <code>curl -sk https://agentos.test:8443/api/capabilities</code> 200 với user mẫu</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-4b</td><td>Capability card: <code>capability_cards</code> (migration idempotent), <code>capabilities/cards.py</code> sinh từ pack/spec, card hệ thống, màn duyệt card (Portal, audit), index <code>origin='card'</code>.</td><td>M</td><td>T-4</td><td>Mỗi workflow published có 1 card approved trùng hash; test renderer byte-identical</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-5</td><td>Đo lại baseline: <code>intent_golden_run</code> + <code>_score</code> trên kind, so trước/sau T-1..T-3.</td><td>M</td><td>T-3</td><td>Báo cáo tỉ lệ rơi KB trên lượt "việc" trước/sau</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><th colspan="6">Stage 2 — Router cân bằng + golden</th></tr>
+      <tr><td>T-10</td><td>Stage A: kNN top-m + centroid + điểm cân bằng, giới hạn 3/họ, phương án "không"; Stage B dùng renderer card; ngưỡng 3 dải; KB chỉ khi câu hỏi + bằng chứng; clarify top-3 chip; degrade về Stage A + clarify.</td><td>M</td><td>Stage 1</td><td>Test bất biến (thêm 2000 ví dụ KB không đổi top-1 lượt việc); <code>test_intent_router*</code> xanh</td><td>✅ <code>intent/stage_a*.py</code>: điểm cân bằng, ≤3/họ (giữ nhãn gần nhất), luật <code>effectful_rival</code></td></tr>
+      <tr><td>T-11</td><td>Điền slot tất định + IR-7 (light tier, schema).</td><td>M</td><td>Stage 1</td><td>Golden slot ≥ 0.95</td><td>✅ R3: điền slot tất định + IR-7, schema-validated, mơ hồ ⇒ hỏi; slot golden ≥ 0.95 / 0 silent (offline) — <code>docs/_handoff/capability-registry-orchestrator-stage-r3*.md</code>; E2E kind trong E2E-4</td></tr>
+      <tr><td>T-12</td><td>Golden mở rộng (sinh từ registry, held-out độc lập) + ngưỡng mới trong <code>intent_golden_score</code>.</td><td>M</td><td>T-10</td><td><code>python -m services.runtime.ai.eval.intent_golden_score --run &lt;dir&gt;</code> exit 0</td><td>🟡 golden mở rộng + bộ factory + held-out viết mù; cổng tier-tắt chưa đạt toàn bộ (golden strict 0.933 tier bật)</td></tr>
+      <tr><td>T-13</td><td>Metric họ / rơi KB / route sai + màn curate ví dụ (Portal, audit).</td><td>M</td><td>T-10</td><td><code>/metrics</code>; <code>npm run check:fe &amp;&amp; npm run test</code>; user guide VN/EN cập nhật</td><td>✅ metric family/kb_fallback/wrong_route + màn duyệt thẻ/curate (R1-UI)</td></tr>
+      <tr><th colspan="6">Stage 3 — Track chọn model (bake-off TRƯỚC khi bật) + decision model</th></tr>
+      <tr><td>T-19</td><td>ADR nguyên tắc "phân loại intent bằng model chuyên dụng, LLM tổng quát chỉ tie-break" + cập nhật ADR-0063/0064.</td><td>B</td><td>—</td><td>ADR duyệt; grep R-0 sạch</td><td>✅ ADR-0094 Accepted (R3); grep R-0 sạch trên đường route</td></tr>
+      <tr><td>T-19b</td><td>Bản EN cho mọi card (xưởng sinh, người duyệt) + <code>intent.card_language_mode</code>.</td><td>M / người duyệt</td><td>T-4b</td><td>100% card approved có <code>en</code> đã duyệt</td><td>🟡 <code>intent.card_language_mode</code> + màn admin; bản EN do xưởng sinh chưa có</td></tr>
+      <tr><td>T-20</td><td><b>Bake-off TRƯỚC khi bật</b>: <code>intent_bakeoff.py</code>; retrieval-only vs E4B vs 26B-A4B (+ Jev-class nếu có giấy phép) trên golden + held-out tiếng Việt.</td><td>M</td><td>T-12</td><td><b>Exit gate</b>: một ứng viên chuyên dụng qua "Cổng chọn" (4 điều kiện, Design §Chọn model); <code>intent_bakeoff</code> exit ≠ 0 khi không ứng viên nào qua; nếu không ⇒ T-20b</td><td>🟡 harness + gate + report + compare + chạy offline ✅ (R3); chạy thật trên kind/H100 trong E2E-4</td></tr>
+      <tr><td>T-20b</td><td>Fine-tune (chỉ khi T-20 không đạt): SetFit/encoder/cross-encoder trên golden train + curated; chạy lại bake-off.</td><td>M</td><td>T-20</td><td>Cùng exit gate T-20 trên held-out</td><td>⬜</td></tr>
+      <tr><td>T-21</td><td>Chỉ khi T-20 kết luận "bật": khoá tenant <code>intent.decision_enabled</code> (admin UI), tier qua overlay + <code>env.ci</code> (B duyệt), preflight, golden lại; tie-break dải giữa (tắt mặc định).</td><td>D / B</td><td>T-20</td><td>Golden exit 0 với tier bật; tắt endpoint ⇒ clarify + metric</td><td>🟡 khoá tenant <code>intent.decision_enabled</code> + màn admin + audit ✅ (mặc định tắt); bật chỉ khi T-20 chọn được model</td></tr>
+      <tr><td>T-22</td><td>Đánh giá lại định kỳ: lệnh đặt lịch chạy bake-off + golden khi registry +20% nhãn / mỗi quý, report compare.</td><td>M / D</td><td>T-21</td><td>Lịch chạy trên kind; report compare sinh ra; tụt ngưỡng ⇒ exit ≠ 0</td><td>🟡 lịch <code>job:intent-bakeoff-reeval</code> + luật đến hạn + baseline ✅ (R3); chưa thấy chạy trên kind</td></tr>
+      <tr><th colspan="6">Stage 4 — Planner + lưu thành quy trình</th></tr>
+      <tr><td>T-30</td><td>ADR kind <code>run_plan</code> + card <code>plan</code>.</td><td>B</td><td>Stage 2</td><td>ADR duyệt; <code>make contracts-check</code></td><td>⬜</td></tr>
+      <tr><td>T-31</td><td>Planner → Process IR (chỉ skill published) → validate/governance → compile → ad-hoc run.</td><td>M</td><td>T-30, factory thư viện skill</td><td>Test R-14 (draft skill, ghi không duyệt, &gt; 8 bước ⇒ từ chối); E2E kind 1 kế hoạch 3 bước chạy xong</td><td>⬜</td></tr>
+      <tr><td>T-32</td><td>"Lưu thành quy trình" → draft → hàng review xưởng.</td><td>M</td><td>T-31</td><td>Draft chỉ published sau lint + golden</td><td>⬜</td></tr>
+      <tr><td>T-90</td><td>Mỗi stage: E2E kind → senior review → scan → B test → commit → MR.</td><td>M</td><td>stage</td><td>Review 0 P0–P1; scan CLEAN</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1, R-5</b>: <code>GET /capabilities</code> qua ingress với 2 user khác quyền/tenant; test RLS.</li>
+      <li><b>R-2, R-3, R-4</b>: seed pack mẫu + publish qua Portal ⇒ SQL đếm ví dụ theo workflow; backfill trên kind ⇒ 0 workflow thiếu.</li>
+      <li><b>R-6..R-10, R-12</b>: <code>intent_golden_run</code> qua gateway thật trên kind → <code>intent_golden_score</code> exit 0; báo cáo so baseline (tỉ lệ rơi KB, clarify, route sai) trước Stage 1, sau Stage 1, sau Stage 2; chat thật từ Cowork cho 5 câu mẫu mỗi worker pilot.</li>
+      <li><b>R-6, R-6b</b>: test renderer byte-identical; test 3 dải ngưỡng; decision chỉ nhận ≤ 8 phương án; golden đo họ.</li>
+      <li><b>R-0</b>: grep không có lời gọi tier text trong <code>intent/</code> ngoài tie-break có cờ; ADR duyệt.</li>
+      <li><b>R-11</b>: bake-off report (accuracy, kb_misroute, clarify_precision, ECE, p50/p95, token) cho 3–4 ứng viên; chỉ bật khi luật chọn đạt; tắt endpoint ⇒ Stage A + clarify + metric; p95 Stage B đo qua ingress kind.</li>
+      <li><b>R-13, R-14</b>: E2E kế hoạch ad-hoc trên kind + test từ chối.</li>
+      <li>Trên CI: đo lại 4 số của Context (ví dụ theo họ, workflow thiếu ví dụ, phân bố <code>intent_event</code>) sau mỗi stage (D chạy read-only).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p class="muted">Đã chốt, gỡ khỏi danh sách (2026-10-24): người duyệt capability card và ví dụ curated = tài khoản của B (pilot), gán lại sau (OQ-5, OQ-8 cũ).</p>
+    <table>
+      <tr><th>ID</th><th>Question (ưu tiên giảm dần)</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-2</td><td>Chạy backfill ví dụ intent trên CI (ghi <code>intent_example</code>) — B cho phép khi nào? (chặn đo lại CI sau Stage 1)</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-1</td><td>Ngưỡng golden: giữ <code>kb_misroute ≤ 0.03</code>, <code>clarify_precision ≥ 0.80</code>?</td><td>Mặc định như R-12 tới khi B đổi</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Bật tier decision trên H100: chấp nhận thêm tải lên GPU đang phục vụ tier text? (chỉ hỏi khi T-20 kết luận "bật")</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Ứng viên lớp Jev ngoài Gemma 4 có giấy phép thương mại cho bake-off?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Vị trí IA của màn "Năng lực" và "Curate ví dụ" trong <code>services/ui-v2/src/lib/nav.ts</code>.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Planner ad-hoc (Stage 4) gọi MCP bằng credential của ai? Đề xuất: người yêu cầu phải có kết nối riêng ("Kết nối của tôi") cho mỗi hệ thống kế hoạch chạm tới; pilot: tài khoản B.</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/digital-worker-factory.html</code> (inventory xưởng publish vào registry), <code>docs/specs/mcp-enabler.html</code>.</li>
+      <li><code>docs/specs/teach-compose-v2.html</code>, <code>contracts/schemas/process-ir.schema.json</code>, <code>services/runtime/ai/process_ir/</code>; <code>docs/specs/agentic-runtime.html</code> (bản nháp local).</li>
+      <li>Khảo sát model (2026-10-24, nguồn ngoài, chưa xác minh hết): VN-MTEB arXiv 2507.21500; SEA-BED arXiv 2508.12243; FastFit arXiv 2404.12365; JevBench qua benchlm.ai / llmreference.com.</li>
+      <li>ADR-0063 (decision tier), ADR-0064 (intent gateway trên pgvector), ADR-0057 (model tự host); TD-0264, TD-0298 (<code>docs/techdebt/TECHDEBT.md</code>).</li>
+      <li><code>services/runtime/intent/</code>, <code>services/api/routes_chat_gateway.py</code>, <code>services/runtime/ai/eval/intent_golden_*.py</code>, <code>kb_bakeoff.py</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-24</h3>
+    <p class="muted">Chưa review.</p>
+    <h3>Pass 1 — 2026-10-24</h3>
+    <p>Reviewer: senior architect (M). Kiểm path/symbol trên <code>origin/ci</code> @ <code>7093f7d0</code>. B approved sau pass này.</p>
+    <table>
+      <tr><th>Sev</th><th>Finding</th><th>Fix</th></tr>
+      <tr><td>P1</td><td>Hook intent ở <code>publish_version</code>: route publish gọi nó <b>trước</b> <code>UPDATE workflows SET status='published'</code> (routes_workflows.py) ⇒ refresh thấy trạng thái cũ; seed để <code>tested</code>.</td><td>Helper <code>workflow_versions.set_published</code> (mới) = writer duy nhất của status published, refresh sau khi ghi; R-2, Design, T-1.</td></tr>
+      <tr><td>P1</td><td>Hai luật chọn model khác nhau (§Decision model vs §Chọn model); luật đầu cho phép chọn 26B (LLM tổng quát) làm router, trái R-0.</td><td>Một "Cổng chọn" 4 điều kiện; 26B chỉ là baseline; không đạt ⇒ fine-tune ⇒ vẫn không ⇒ retrieval-only + clarify.</td></tr>
+      <tr><td>P1</td><td>SVG kiến trúc vẽ "Bước 1 chọn họ bằng decision tier / Bước 2 nhãn trong họ" — trái R-6 (họ là thuộc tính card).</td><td>Vẽ lại Stage A / Stage B.</td></tr>
+      <tr><td>P2</td><td>R-0 grep cấm tier text trong <code>intent/</code> mâu thuẫn R-9 (IR-7 light trong <code>plan.py</code>) và planner.</td><td>Grep chỉ trên đường route; ngoại lệ ghi rõ.</td></tr>
+      <tr><td>P2</td><td><code>origin='curated'</code>/<code>'card'</code> không có trong CHECK (<code>EXAMPLE_ORIGINS</code> = seed, generated, confirmed).</td><td>Migration idempotent mở CHECK (R-3, T-1).</td></tr>
+      <tr><td>P2</td><td>T-1/T-2 trùng file với factory T-0a/T-1.</td><td>Một owner A-lib (handoff); T-2 = factory T-1.</td></tr>
+      <tr><td>P2</td><td>OQ-5/OQ-8 (ai duyệt card/curated).</td><td>Tài khoản B (pilot), gỡ.</td></tr>
+      <tr><td>P3</td><td><code>config_flags</code> thiếu path.</td><td><code>services/api/config_flags</code>.</td></tr>
+    </table>
+    <p class="muted">Còn P3 không sửa: ứng viên lớp Jev, pgvector, vLLM vẫn <code>unverified</code> (đúng trạng thái, đo ở Stage 3); OQ đánh số không liên tục (giữ ID).</p>
+  </section>
+
+</div>
+</body>
+</html>

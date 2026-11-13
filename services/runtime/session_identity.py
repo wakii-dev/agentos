@@ -45,7 +45,7 @@ from .session_probe_policy import (
 from .session_probe_types import TargetSource
 from .session_vault_catalog import normalize_source_system
 
-logger = logging.getLogger("agentops.runtime.session_identity")
+logger = logging.getLogger("agentos.runtime.session_identity")
 
 
 class SessionLane(StrEnum):

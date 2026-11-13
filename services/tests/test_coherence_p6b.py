@@ -3,15 +3,15 @@ CONSUME the SAME ``CanonicalOpChain`` dataclass.
 
 Before P6b the classic lane (``compose_team_from_analysis``) built its op-chain via an
 in-module ``_chain_kinds`` + ``_op_description`` and only CONVERGED with the intake lane at
-``op_to_agent`` — ``work_chain.analysis_to_chain`` (the dataclass) was UNUSED in production.
+``op_to_skill`` — ``work_chain.analysis_to_chain`` (the dataclass) was UNUSED in production.
 P6b RELOCATES the chain-coherence/fan-in normalization INTO
 ``work_chain.analysis_to_chain(analysis, n_sources=...)`` so the classic composer BUILDS a
-``CanonicalOpChain`` and ITERATES ``chain.ops`` → ``op_to_agent`` — exactly as
+``CanonicalOpChain`` and ITERATES ``chain.ops`` → ``op_to_skill`` — exactly as
 ``intake_builder`` consumes ``intake_transforms_to_chain``. So both lanes literally build +
 consume the one dataclass = the true one model.
 
 The team STRUCTURE is unchanged (this is a RELOCATION, not a redesign): same op
-kinds/order/fan-in head, same agents, same wiring, same provenance. These tests pin that
+kinds/order/fan-in head, same skills, same wiring, same provenance. These tests pin that
 equivalence + the literal build/consume.
 
 Deterministic (no LLM); pure composer unit (no DB).
@@ -63,8 +63,8 @@ _FINANCE_DESC = (
 
 
 def _chain_specs(data: dict) -> list[dict]:
-    """The op-derived chain agents (``op_<idx>_<kind>``) — NOT source/report/gate."""
-    return [s for s in data["agent_specs"] if s["agent_id"].startswith("op_")]
+    """The op-derived chain skills (``op_<idx>_<kind>``) — NOT source/report/gate."""
+    return [s for s in data["skill_specs"] if s["skill_id"].startswith("op_")]
 
 
 # ── 1. The classic composer BUILDS + CONSUMES a CanonicalOpChain (literal one model) ──
@@ -76,8 +76,8 @@ class TestClassicLaneBuildsAndConsumesChain:
         captured: dict = {}
         real = tc.analysis_to_chain
 
-        def spy(analysis, *, n_sources=None):
-            chain = real(analysis, n_sources=n_sources)
+        def spy(analysis, *, n_sources=None, sketched=None):
+            chain = real(analysis, n_sources=n_sources, sketched=sketched)
             captured["chain"] = chain
             captured["n_sources"] = n_sources
             return chain
@@ -91,16 +91,16 @@ class TestClassicLaneBuildsAndConsumesChain:
         assert captured["chain"].entry_mode == ENTRY_MODE_ANALYSIS
         assert captured["n_sources"] == 2
 
-    def test_built_chain_agents_mirror_canonical_ops(self):
-        # The built op-derived agents carry the SAME op kinds, in the SAME order, as the
+    def test_built_chain_skills_mirror_canonical_ops(self):
+        # The built op-derived skills carry the SAME op kinds, in the SAME order, as the
         # CanonicalOpChain — i.e. the composer literally CONSUMES chain.ops (no parallel
         # chain logic).
         chain = analysis_to_chain(RECON_ANALYSIS, n_sources=2)
         res = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="x")
         built_kinds = [s["operations"][0]["kind"] for s in _chain_specs(res["data"])]
         assert built_kinds == [o.kind for o in chain.ops] == ["reconcile", "detect"]
-        # agent_id encodes the canonical op's chain-position intake_idx + kind.
-        built_ids = [s["agent_id"] for s in _chain_specs(res["data"])]
+        # skill_id encodes the canonical op's chain-position intake_idx + kind.
+        built_ids = [s["skill_id"] for s in _chain_specs(res["data"])]
         assert built_ids == [f"op_{o.provenance['intake_idx']}_{o.kind}" for o in chain.ops]
 
 
@@ -114,11 +114,11 @@ class TestStructuralEquivalence:
         # Same op kinds + order + the ONE fan-in head (reconcile leads) as before P6b.
         assert [s["operations"][0]["kind"] for s in chain] == ["reconcile", "detect"]
         assert chain[0]["operations"][0]["kind"] == "reconcile"
-        # Same agent count: 2 sources + 2 chain + 1 report = 5 spec agents (gates are NON-op
-        # cards, not in agent_specs).
-        assert len(res["data"]["agent_specs"]) == 5
-        archetypes = sorted(s["archetype"] for s in res["data"]["agent_specs"])
-        assert archetypes == ["detect", "fetch", "form_upload", "reconcile", "report"]
+        # Same skill count: 2 sources + 2 chain + 1 report = 5 spec skills (gates are NON-op
+        # cards, not in skill_specs).
+        assert len(res["data"]["skill_specs"]) == 5
+        skill_types = sorted(s["skill_type"] for s in res["data"]["skill_specs"])
+        assert skill_types == ["detect", "fetch", "form_upload", "reconcile", "report"]
 
     def test_recon_chain_ops_carry_analysis_provenance_in_order(self):
         res = compose_team_from_analysis(RECON_ANALYSIS, tenant_id=TENANT, name="x")
@@ -127,8 +127,8 @@ class TestStructuralEquivalence:
             assert prov and prov.get("entry_mode") == ENTRY_MODE_ANALYSIS
             assert prov.get("intake_idx") == pos  # chain position flows from the canonical op
         # source/report ops carry NO provenance (additive chain-only scope, mirrors intake).
-        for s in res["data"]["agent_specs"]:
-            if not s["agent_id"].startswith("op_"):
+        for s in res["data"]["skill_specs"]:
+            if not s["skill_id"].startswith("op_"):
                 assert "provenance" not in s["operations"][0]
 
     def test_finance_e2e_chain_preserves_kinds_descriptions_and_br_trace(self):
@@ -145,7 +145,7 @@ class TestStructuralEquivalence:
         assert by_kind["merge"]["operations"][0].get("source_br") == ["BR-06"]
         assert by_kind["transform"]["operations"][0].get("source_br") == ["BR-03"]
         assert by_kind["detect"]["operations"][0].get("source_br") == ["BR-05"]
-        # The analyst's wording is carried onto the agent mission (the description lineage).
+        # The analyst's wording is carried onto the skill mission (the description lineage).
         assert by_kind["merge"]["mission"].startswith("Gộp")
         assert by_kind["transform"]["mission"].startswith("Làm sạch")
 

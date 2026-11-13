@@ -191,7 +191,7 @@ class TestActivateNextRunMatchesResolvedTimezone:
     the SAME timezone resolved for the Temporal schedule / DB row — not UTC.
 
     ``activate_workflow`` refuses (NOT_RUNNABLE) a graph with no executable
-    agent_specs — the autouse session-store fixture that supplies them lives in
+    skill_specs — the autouse session-store fixture that supplies them lives in
     ``test_activate_flow.py`` and does not apply across test files, so each test
     here mocks ``get_teams_session_store`` itself with the same default specs.
     """
@@ -201,7 +201,7 @@ class TestActivateNextRunMatchesResolvedTimezone:
 
         class _SessStore:
             def get(self, sid):
-                return {"analysis": {}, "agent_specs": _default_session_specs()}
+                return {"analysis": {}, "skill_specs": _default_session_specs()}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",

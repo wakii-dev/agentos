@@ -17,7 +17,7 @@ from typing import Any
 
 from fastapi import HTTPException
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 # Tabular sources only — CSV/XLSX headers are what the pickers need.
 SAMPLE_ALLOWED_EXTENSIONS = {".csv", ".tsv", ".txt", ".xlsx", ".xls"}
@@ -336,11 +336,42 @@ def _read_excel_column_formulas(path: Path, columns: list[str]) -> dict[str, str
         return {}
 
 
-def read_frame_from_bytes(filename: str, content: bytes, *, max_rows: int = 200_000):
+def _join_sheet(path: Path, sheet: str | None, filename: str) -> "int | str":
+    """The ONE sheet a join-inference workbook is read from (TD-0195) — never a guess.
+
+    A named ``sheet`` must bind to exactly one sheet (``SHEET_NOT_FOUND`` otherwise); no
+    name ⇒ the only visible sheet, and several visible sheets ⇒ ``SHEET_REQUIRED`` listing
+    them so the caller asks the user (excel-multi-sheet-selection R-3)."""
+    from services.runtime.excel_sheets import (
+        SheetNotFoundError, list_sheets, resolve_configured_sheet, visible_sheet_names,
+    )
+
+    sheets = list_sheets(path)
+    visible = visible_sheet_names(sheets)
+    if sheet:
+        try:
+            return resolve_configured_sheet(sheets, sheet=sheet)
+        except SheetNotFoundError as exc:
+            raise HTTPException(400, {
+                "error": "SHEET_NOT_FOUND", "detail": str(exc), "filename": filename,
+                "sheets": visible,
+            }) from exc
+    if len(visible) > 1:
+        raise HTTPException(400, {
+            "error": "SHEET_REQUIRED", "filename": filename, "sheets": visible,
+            "detail": f"tệp {filename} có {len(visible)} sheet — hãy chọn sheet cần ghép",
+        })
+    return visible[0] if visible else 0
+
+
+def read_frame_from_bytes(
+    filename: str, content: bytes, *, max_rows: int = 200_000, sheet: str | None = None,
+):
     """Read an uploaded sample file into a FULL string DataFrame for join-key inference —
     the inference needs the column VALUES (not just headers) to find a non-obvious key by
     overlap. Capped at ``max_rows`` for memory safety. ALWAYS removes the temp file. Raises
-    HTTP 400 (SAMPLE_UNREADABLE) on an unreadable file, never a 500."""
+    HTTP 400 (SAMPLE_UNREADABLE) on an unreadable file, never a 500. A workbook is read from
+    ONE resolved sheet (``_join_sheet``): fail loud instead of reading the first (TD-0195)."""
     suffix = Path(filename).suffix.lower()
     fd, tmp_name = tempfile.mkstemp(suffix=suffix, prefix="intake_join_")
     tmp_path = Path(tmp_name)
@@ -355,7 +386,10 @@ def read_frame_from_bytes(filename: str, content: bytes, *, max_rows: int = 200_
                 # (join-inference compares string values), consistent with dry-run/run.
                 from services.runtime.csv_io import read_excel_robust
 
-                df = read_excel_robust(tmp_path, max_rows=max_rows, dtype=str)
+                sheet_name = _join_sheet(tmp_path, sheet, filename)
+                df = read_excel_robust(
+                    tmp_path, max_rows=max_rows, dtype=str, sheet_name=sheet_name,
+                )
         except (ValueError, ImportError, OSError) as exc:
             raise HTTPException(
                 400, {"error": "SAMPLE_UNREADABLE", "detail": str(exc)}

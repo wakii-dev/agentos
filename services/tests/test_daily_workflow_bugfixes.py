@@ -1,6 +1,6 @@
 """Tests for the 2026-06-25 daily-workflow UX bug fixes.
 
-- #2  POST /sessions/{id}/bind-agent — attended session→agent binding (the primitive
+- #2  POST /sessions/{id}/bind-worker — attended session→worker binding (the primitive
       behind the failed-run "choose/create a session for this step" flow).
 - #6  store.reap_stale_runs — backstop that fails runs orphaned in 'running'.
 (#1/#5 — SessionNotBoundError non_retryable — covered in test_recording_fetch.py.)
@@ -33,42 +33,42 @@ def _start_session(client: TestClient, tok: str) -> str:
     return r.json()["session_id"]
 
 
-# ── #2 bind-agent endpoint ────────────────────────────────────────────────────
+# ── #2 bind-worker endpoint ────────────────────────────────────────────────────
 
-def test_bind_agent_binds_and_returns_bound(client):
+def test_bind_worker_binds_and_returns_bound(client):
     tok = _tok()
     sid = _start_session(client, tok)
     r = client.post(
-        f"/sessions/{sid}/bind-agent",
-        json={"agent_id": "frt_sale_transaction_report"},
+        f"/sessions/{sid}/bind-worker",
+        json={"worker_id": "frt_sale_transaction_report"},
         headers={"Authorization": f"Bearer {tok}"},
     )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["status"] == "bound"
     assert body["session_id"] == sid
-    assert body["agent_id"] == "frt_sale_transaction_report"
+    assert body["worker_id"] == "frt_sale_transaction_report"
 
 
-def test_bind_agent_rejects_blank_agent_id(client):
+def test_bind_worker_rejects_blank_worker_id(client):
     tok = _tok()
     sid = _start_session(client, tok)
-    r = client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "   "},
+    r = client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "   "},
                     headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 422
 
 
-def test_bind_agent_404_unknown_session(client):
+def test_bind_worker_404_unknown_session(client):
     tok = _tok()
-    r = client.post("/sessions/sess_does_not_exist/bind-agent", json={"agent_id": "a"},
+    r = client.post("/sessions/sess_does_not_exist/bind-worker", json={"worker_id": "a"},
                     headers={"Authorization": f"Bearer {tok}"})
     assert r.status_code == 404
 
 
-def test_bind_agent_403_not_owner(client):
+def test_bind_worker_403_not_owner(client):
     # Owner creates a session; a DIFFERENT user may not bind it (fail-closed).
     sid = _start_session(client, _tok("finance.lead"))
-    r = client.post(f"/sessions/{sid}/bind-agent", json={"agent_id": "a"},
+    r = client.post(f"/sessions/{sid}/bind-worker", json={"worker_id": "a"},
                     headers={"Authorization": f"Bearer {_tok('finance.auditor')}"})
     assert r.status_code in (403, 404)  # 404 if tenant-scoped read hides it, else 403
 
@@ -88,7 +88,7 @@ def _seed_workflow(pg_store, wf_id: str = "wf_reaptest") -> str:
         pg_store._exec(
             c,
             "INSERT INTO workflows (id, name, version, status, created_by, tenant_id) "
-            "VALUES (%s, 'Reap Test WF', '1.0.0', 'active', 'seed', 'fptshop')",
+            "VALUES (%s, 'Reap Test WF', '1.0.0', 'published', 'seed', 'fptshop')",
             (wf_id,),
         )
     return wf_id

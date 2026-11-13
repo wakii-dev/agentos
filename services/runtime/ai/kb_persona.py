@@ -13,8 +13,10 @@ re-exported below so ``kb_persona.*`` stays the one import surface;
 safe to add on top of a grounded cascade (ADR-0050): the deterministic verifier
 (:mod:`kb_answer_verify`) still has to prove every number and date against the
 cited passage, the ``NO_ANSWER`` contract token is still emitted bare, and a T1
-FAQ answer is still served VERBATIM — the persona only adds an opener and a
-closer AROUND it (:func:`faq_reply` keeps the answer a contiguous substring).
+FAQ answer is still served with its facts untouched — the persona adds an opener
+and a closer AROUND it and normalises ONLY how it addresses the reader (R-9,
+:mod:`kb_address`, which supersedes R-32 for the address words alone and proves
+its own rewrite touched nothing else).
 
 **The frame is a property of the CONVERSATION, not of one turn** (:func:`_frame`,
 G1 2026-10-12): an opener appears only on a thread's first answered reply, a
@@ -56,12 +58,19 @@ from .kb_persona_guard import (
 from .kb_persona_copy import (
     ACTION_NOT_SUPPORTED_REPLY,
     ASK_BACK_LIMIT_REPLY,
+    CLARIFY_ESCAPE_LABEL,
     CONTACT_PREFIX,
     FIXED_COPY,
+    GENERIC_CONTACT_NOTE,
     LOW_MOOD_TERMS,
     NEEDS_CLARIFY_REPLY,
     NEEDS_SCOPE_REPLY,
     OUT_OF_SCOPE_REPLY,
+    RECAP_ACTION_CONTACT_OWNER,
+    RECAP_ACTION_COPY,
+    RECAP_ACTION_OPEN_RUN,
+    RECAP_ACTION_RECHECK,
+    RECAP_ACTION_RETRY_LATER,
     REFUSAL_CONFLICT,
     REFUSAL_NO_EVIDENCE,
     REFUSAL_VERIFY_FAILED,
@@ -72,6 +81,7 @@ from .kb_persona_copy import (
     THANKS_TERMS,
     UNDERSTOOD_AS_PREFIX,
     smalltalk_reply,
+    with_topic,
 )
 
 #: How the assistant is named everywhere — UI label, prompt, copy.
@@ -164,10 +174,12 @@ def voice_guide(no_answer_token: str) -> str:
     return VOICE_GUIDE.replace("{token}", no_answer_token)
 
 
-# ── wrapper around a VERBATIM T1 FAQ answer ──────────────────────────────────
-# R-32: "đáp án FAQ (T1) vẫn trích nguyên văn, persona chỉ bọc ngoài". The answer
-# text is never touched — it stays a contiguous substring of the reply, which
-# test_kb_persona.py asserts.
+# ── wrapper around a T1 FAQ answer ───────────────────────────────────────────
+# R-32: "persona chỉ bọc ngoài" — the FACTS of the curated answer are never
+# touched, and it stays a contiguous substring of the reply (test_kb_persona.py
+# asserts both). R-9 (B 2026-10-18) carves out ONE exception, the reader-address
+# words: :mod:`kb_address` rewrites "bạn"/"anh/chị" → :data:`ADDRESS` before the
+# frame goes on, under a checked invariant that nothing else moved.
 
 #: Neutral openers for an everyday question.
 FAQ_OPENERS = (
@@ -226,18 +238,26 @@ def frames_used(prior_replies: Sequence[str] | None) -> frozenset[str]:
     """Frame lines (openers/closers) ALREADY shown earlier in this conversation.
 
     Matched the same way the verifier matches them: a whole, stripped line that is
-    exactly one of :data:`PERSONA_FRAME_LINES`. That keeps this a closed-set
-    lookup instead of fuzzy "does it look like an opener", and it means a refusal,
-    an ask-back or a smalltalk reply (none of which carry a frame) correctly
-    counts as "no answered reply yet" — the first REAL answer of a thread still
-    gets its greeting even if two refusals came first.
+    exactly one of :data:`PERSONA_FRAME_LINES`, and — R-10 — only in the FIRST or
+    LAST block of the reply, the two positions :func:`faq_reply` can put one in
+    (:func:`kb_display.frame_lines_in`). Scanning the whole reply let a curated
+    line quoted INSIDE a body count as "this thread already greeted", after which
+    no later answer in the thread could ever open.
+
+    That keeps this a closed-set lookup instead of fuzzy "does it look like an
+    opener", and it means a refusal, an ask-back or a smalltalk reply (none of
+    which carry a frame) correctly counts as "no answered reply yet" — the first
+    REAL answer of a thread still gets its greeting even if two refusals came
+    first.
     """
+    # Lazy: kb_display imports this module for PERSONA_FRAME_LINES + faq_reply, so
+    # the position rule it owns is reached the same cycle-breaking way kb_address
+    # is below (a sys.modules hit after the first call).
+    from . import kb_display
+
     seen: set[str] = set()
     for reply in prior_replies or ():
-        for line in str(reply or "").splitlines():
-            stripped = line.strip()
-            if stripped in PERSONA_FRAME_LINES:
-                seen.add(stripped)
+        seen |= kb_display.frame_lines_in(str(reply or ""))
     return frozenset(seen)
 
 
@@ -341,25 +361,60 @@ def faq_reply(
     answer: str, *, turn_id: str, question: str = "",
     prior_replies: Sequence[str] | None = (),
 ) -> str:
-    """Wrap a published FAQ answer in Tím's voice WITHOUT editing it (R-32).
+    """Wrap a grounded body in Tím's voice, normalising ONLY how it addresses the
+    reader (R-9, which supersedes R-32 for the address words alone).
 
-    The answer keeps its exact characters and stays contiguous: only an opener
-    before it and (sometimes) a closer after it are added, both separated by a
-    blank line. Which of them appear is decided by :func:`frame_for` from this
-    conversation's ``prior_replies`` — on most turns the answer simply starts with
-    the content. An empty answer is returned untouched — the caller refuses to
-    serve it anyway, and inventing a persona wrapper around nothing would look
-    like an answer.
+    R-32 kept a published FAQ answer byte-for-byte; B overruled that on
+    2026-10-18 for **the reader-address words and nothing else**, because R-2
+    started serving curated FAQ bodies at T1 and those bodies say "bạn" /
+    "Anh/Chị" — Tím's opener and closer around a body in somebody else's voice
+    (the dialog gate read ``body_voice_hard`` 12/24). So the body passes through
+    :func:`kb_address.normalize_address` first: "Bạn cần…" → "Anh chị cần…",
+    while every figure, date, URL and condition stays exactly as reviewed — that
+    pass checks its own rewrite and returns the ORIGINAL if it cannot prove it
+    touched nothing else, so the voice can never cost a fact.
+
+    Everything else is unchanged: the (normalised) answer keeps its characters
+    and stays CONTIGUOUS — only an opener before it and (sometimes) a closer
+    after it are added, both separated by a blank line. Which of them appear is
+    decided by :func:`frame_for` from this conversation's ``prior_replies``; on
+    most turns the answer simply starts with the content. An empty answer is
+    returned untouched — the caller refuses to serve it anyway, and inventing a
+    persona wrapper around nothing would look like an answer.
     """
     body = (answer or "").strip()
     if not body:
         return answer or ""
+    # Lazy: kb_address imports kb_tone, which imports THIS module — the one
+    # cycle-breaking import in the persona package (same pattern as the cascade's
+    # lazy stage imports). Cheap: a sys.modules hit after the first call.
+    from . import kb_address
+
+    body = kb_address.normalized(body)
     opener, closer = frame_for(
         turn_id, question=question, prior_replies=prior_replies)
     return "\n\n".join(part for part in (opener, body, closer) if part)
 
 
 #: Closed set of persona FRAME lines (openers + closers). These are the ONLY
+#: R-10 (spec ``kb-learning-loop``) — the line CODE appends to a PARTIAL answer: the
+#: passages answered part of the question, and this says plainly which part they do
+#: not cover. ``{about}`` is the missing part, in the asker's own words, already
+#: checked fact-free by :mod:`kb_answer_partial`; the generic form is used whenever
+#: that check fails, so no unchecked model word is ever shown here.
+_PARTIAL_GAP_TMPL = (
+    "Riêng phần {about} thì văn bản Tím tra được chưa nhắc tới. Anh chị hỏi thêm "
+    "đầu mối giúp Tím nha."
+)
+PARTIAL_GAP_REPLY = _PARTIAL_GAP_TMPL.format(about="còn lại của câu hỏi")
+
+
+def partial_gap_line(about: str = "") -> str:
+    """The partial-answer gap line, naming ``about`` when one is given."""
+    about = " ".join((about or "").split())
+    return _PARTIAL_GAP_TMPL.format(about=about) if about else PARTIAL_GAP_REPLY
+
+
 #: lines the output verifier (:mod:`kb_answer_verify`, T-5 / R-6) exempts from the
 #: "every content sentence must carry a [c:id] marker" rule, because they state no
 #: fact — they only open or close the reply. Normalised (stripped) for exact-line
@@ -376,17 +431,22 @@ PERSONA_FRAME_LINES = frozenset(
 
 __all__ = [
     "ACTION_NOT_SUPPORTED_REPLY", "ADDRESS", "ALLOWED_EMOJI",
-    "ASK_BACK_LIMIT_REPLY", "CLOSER_EVERY", "CONTACT_PREFIX", "DEFAULT_CONTACT",
+    "ASK_BACK_LIMIT_REPLY", "CLARIFY_ESCAPE_LABEL", "CLOSER_EVERY",
+    "CONTACT_PREFIX", "DEFAULT_CONTACT",
     "FAQ_CLOSERS", "FAQ_OPENERS", "FAQ_SENSITIVE_OPENERS", "FIXED_COPY",
+    "GENERIC_CONTACT_NOTE",
     "GUARD_BUSY_REPLY", "GUARD_REFUSALS", "LOW_MOOD_TERMS",
     "NEEDS_CLARIFY_REPLY", "NEEDS_SCOPE_REPLY", "OUTPUT_BLOCKED_REPLY",
-    "OUT_OF_SCOPE_REPLY", "PERSONA_FRAME_LINES", "PERSONA_NAME",
+    "OUT_OF_SCOPE_REPLY", "PARTIAL_GAP_REPLY", "PERSONA_FRAME_LINES", "PERSONA_NAME",
+    "RECAP_ACTION_CONTACT_OWNER", "RECAP_ACTION_COPY", "RECAP_ACTION_OPEN_RUN",
+    "RECAP_ACTION_RECHECK", "RECAP_ACTION_RETRY_LATER",
     "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE", "REFUSAL_VERIFY_FAILED",
     "REWRITE_UNCLEAR_REPLY", "SELF_HARM_REPLIES",
     "SELF_REFS", "SENSITIVE_TERMS", "SMALLTALK_REPLY", "SMALLTALK_THANKS_REPLY",
     "SMALLTALK_VENTING_REPLY", "THANKS_TERMS", "UNDERSTOOD_AS_PREFIX",
     "VOICE_GUIDE", "all_guard_copy", "faq_closer", "faq_opener", "faq_reply",
     "frame_for", "frames_used",
-    "is_sensitive", "output_blocked_reply", "refusal_for", "smalltalk_reply",
-    "voice_guide", "wrap_reply",
+    "is_sensitive", "output_blocked_reply", "partial_gap_line", "refusal_for",
+    "smalltalk_reply",
+    "voice_guide", "with_topic", "wrap_reply",
 ]

@@ -86,13 +86,20 @@ def test_gate_keeps_a_real_follow_up(monkeypatch):
 
 
 def test_gate_never_skips_a_terse_or_anaphoric_follow_up():
-    # Pure predicate: deictic / short / opener / ellipsis all stay follow-ups.
+    # Pure predicate: deictic / opener / ellipsis / no-subject all stay follow-ups.
     assert rw.is_standalone_question("vậy còn khối vaccine thì sao") is False
     assert rw.is_standalone_question("thế nếu tôi đã có sổ BHXH thì thế nào ạ") is False
     assert rw.is_standalone_question("còn cái đó thì sao") is False
     assert rw.is_standalone_question("trường hợp đó thì tính sao") is False
-    assert rw.is_standalone_question("nghỉ mấy ngày") is False  # too short
-    # …but a self-contained interrogative is standalone (gate fires).
+    # R-9 (T-9): the gate is STRUCTURAL, not a word count. "nghỉ mấy ngày" carries
+    # no anaphoric marker and keeps a 3-token subject, so it IS gated now — the old
+    # ``GATE_MIN_WORDS = 5`` floor is what sent a complete 4-word question to the
+    # model, which answered with the PREVIOUS question (defect #36, 3/628 turns).
+    # The floor that remains is on the SUBJECT, so a bare one-token follow-up is
+    # still never gated (see ``test_kb_rewrite_swap.py`` for the measurement).
+    assert rw.is_standalone_question("nghỉ mấy ngày") is True
+    assert rw.is_standalone_question("Vaccine?") is False      # no subject left
+    # …and a self-contained interrogative is standalone (gate fires).
     assert rw.is_standalone_question("quy trình mua sắm tài sản cố định như thế nào")
 
 
@@ -124,19 +131,29 @@ def test_cache_hit_avoids_the_second_model_call(monkeypatch):
 
 def test_unchanged_rewrite_is_cached_too(monkeypatch):
     """A model that leaves the question unchanged is still a validated result —
-    caching it saves the (wasted) second call."""
+    caching it saves the (wasted) second call.
+
+    Since Stage-5 fix round 2 an echo of a FRAMED question is no longer adopted as
+    ``UNCHANGED``: the frame is removed first (:mod:`kb_rewrite_standalone`), so the
+    turn gets a searchable standalone question instead of the ellipsis the composer
+    abstained on (measured on ``g_multi_000080#2``). What this test is about — a
+    validated result is cached, so the second identical turn costs no model call —
+    is unchanged.
+    """
     fake = FakeRedis()
     monkeypatch.setattr(rwcache, "redis_client", lambda: fake)
     monkeypatch.setattr(rwcache, "ttl", lambda: 3600)
     calls = []
-    # The model echoes the question → OUTCOME_UNCHANGED.
+    # The model echoes the question → the frame is repaired, not adopted as-is.
     monkeypatch.setattr(rw, "_complete", lambda **_: calls.append(1) or FOLLOWUP)
 
     first = _call(FOLLOWUP, turn_id="t1")
     second = _call(FOLLOWUP, turn_id="t2")
-    assert first.outcome == rw.OUTCOME_UNCHANGED
-    assert len(calls) == 1                   # unchanged outcome was cached
-    assert second.outcome == rw.OUTCOME_UNCHANGED
+    assert first.outcome == rw.OUTCOME_APPLIED
+    assert first.standalone_question == "Nghỉ phép hằng năm thì sao?"
+    assert len(calls) == 1                   # the validated outcome was cached
+    assert second.outcome == first.outcome
+    assert second.standalone_question == first.standalone_question
 
 
 def test_invalid_rewrite_still_asks_back_and_is_not_cached(monkeypatch):

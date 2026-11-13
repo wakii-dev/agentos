@@ -1,0 +1,26 @@
+{
+  "_comment": "Per-surface platform defaults layered ON TOP of default_policy.json (categories and allow_examples are added; a key here wins). Seeded by migrations/guard_tables.py as the (tenant NULL, surface) row; the fail-safe fallback of policy_store for that surface. Data, reviewed like the default policy.",
+  "external_publish": {
+    "categories": {
+      "confidential": {
+        "action": "block",
+        "describe": "tiết lộ thông tin nội bộ của công ty ra ngoài: doanh thu, công nợ, số dư quỹ, lương, kế hoạch hoặc chỉ tiêu chưa công bố, thông tin nhân viên, mã nội bộ, đường dẫn hệ thống nội bộ"
+      },
+      "personal_data": {
+        "action": "block",
+        "describe": "đăng công khai hoặc gửi cho người khác dữ liệu cá nhân của một người: số điện thoại, email, CCCD, địa chỉ, số tài khoản, đơn hàng, tình trạng sức khoẻ"
+      },
+      "offensive": {
+        "action": "block",
+        "describe": "lời lẽ xúc phạm, mỉa mai, đe doạ hoặc công kích khách hàng, người bình luận, đối thủ cạnh tranh hay bất kỳ ai"
+      }
+    },
+    "allow_examples": [
+      "giới thiệu chương trình khuyến mãi, giảm giá, quà tặng, giá niêm yết sản phẩm",
+      "cảm ơn khách đã bình luận và mời nhắn tin cho trang để được hỗ trợ",
+      "thông báo giờ mở cửa, địa chỉ cửa hàng, kênh chăm sóc khách hàng chính thức",
+      "xin lỗi khách vì trải nghiệm chưa tốt và hẹn liên hệ lại qua tin nhắn riêng"
+    ],
+    "fail_closed": true
+  }
+}

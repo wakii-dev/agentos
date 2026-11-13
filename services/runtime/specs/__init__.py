@@ -1,14 +1,14 @@
-"""Agent-fidelity package — capture → execute → verify.
+"""Worker-fidelity package — capture → execute → verify.
 
 Implements the architecture in
-``docs/specs/agent-fidelity-capture-execute-verify.html``:
+``docs/specs/skill-fidelity-capture-execute-verify.html``:
 
 - ``expr_engine`` (R-04) — hardened sandboxed expression evaluator. The single
   approved path for evaluating user/LLM-authored expressions (operation params,
   step guards, derived fields, acceptance criteria). Replaces the raw ``eval()``
   in ``executor.py``.
 
-Later bricks (operation registry, interpreter, agent-spec schema/validator,
+Later bricks (operation registry, interpreter, skill-spec schema/validator,
 code-gen sandbox) land in sibling modules under this package.
 """
 
@@ -36,18 +36,18 @@ from .expr_engine import (
 # ``simpleeval``, all sandbox-safe — no ``platform``/``attrs``/``jsonschema``).
 #
 # The validator re-exports stay AVAILABLE for non-sandbox callers
-# (``from services.runtime.specs import validate_agent_spec``) via PEP 562 lazy
+# (``from services.runtime.specs import validate_skill_spec``) via PEP 562 lazy
 # ``__getattr__`` below — they are imported only on FIRST ACCESS, never at
 # package-import time. Production code already imports the validator from the
-# submodule (``from .validator import validate_agent_spec``), so the package-top
+# submodule (``from .validator import validate_skill_spec``), so the package-top
 # names are convenience aliases only.
-_VALIDATOR_EXPORTS = frozenset({"SpecError", "ValidationResult", "validate_agent_spec"})
+_VALIDATOR_EXPORTS = frozenset({"SpecError", "ValidationResult", "validate_skill_spec"})
 
 
 def __getattr__(name: str):  # PEP 562 — lazy module attribute resolution
     """Resolve the validator re-exports on first access (NOT at import time).
 
-    Keeps ``from services.runtime.specs import validate_agent_spec`` working for
+    Keeps ``from services.runtime.specs import validate_skill_spec`` working for
     non-sandbox callers while ensuring importing this package (e.g. via
     ``from .specs.guard import eval_guard`` inside the Temporal workflow sandbox)
     never pulls ``jsonschema``/``attrs`` — see the note above.
@@ -74,5 +74,5 @@ __all__ = [
     "evaluate_bool",
     "SpecError",
     "ValidationResult",
-    "validate_agent_spec",
+    "validate_skill_spec",
 ]

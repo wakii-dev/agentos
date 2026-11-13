@@ -41,7 +41,7 @@ from prometheus_client import Counter
 
 from .auth import Principal, current_principal
 
-logger = logging.getLogger("agentops.api.rate_limit_redis")
+logger = logging.getLogger("agentos.api.rate_limit_redis")
 
 #: Fixed-window length. 1 minute matches ``quota_user_rpm`` / ``quota_tenant_rpm``.
 _WINDOW_S = 60
@@ -75,7 +75,7 @@ _INCR_EXPIRE_LUA = (
 #: {allow, block}. Lets ops see which scope drives blocks (per-user burst vs a
 #: tenant-wide saturation) without unbounded cardinality.
 QUOTA_DECISIONS = Counter(
-    "agentops_quota_decisions_total",
+    "agentos_quota_decisions_total",
     "Quota decisions by scope and result.",
     ["scope", "result"],
 )

@@ -6,7 +6,7 @@ description, and a ``default_resolver`` that returns the effective value when no
 per-tenant override is set (env global → Settings default).
 
 The first flag is ``validation.strict_output_schema`` (Item B): whether the
-spec-DAG validator enforces typed cross-agent contracts at activate time. Its
+spec-DAG validator enforces typed cross-worker contracts at activate time. Its
 default resolver delegates to ``config.strict_output_schema()`` (env → Settings),
 so the registry stays the single source of the flag's metadata while config.py
 remains the single source of the resolution chain.
@@ -182,16 +182,16 @@ def _fptchat_enabled_source() -> str:
     return fptchat_enabled_source()
 
 
-def _ff_rerun_agent_default() -> bool:
-    from services.api.config import ff_rerun_agent_enabled
+def _ff_rerun_skill_default() -> bool:
+    from services.api.config import ff_rerun_skill_enabled
 
-    return ff_rerun_agent_enabled()
+    return ff_rerun_skill_enabled()
 
 
-def _ff_rerun_agent_source() -> str:
-    from services.api.config import ff_rerun_agent_source
+def _ff_rerun_skill_source() -> str:
+    from services.api.config import ff_rerun_skill_source
 
-    return ff_rerun_agent_source()
+    return ff_rerun_skill_source()
 
 
 def _ai_synthetic_only_default() -> bool:
@@ -216,6 +216,18 @@ def _intake_mask_open_source() -> str:
     from services.api.config import intake_mask_open_source
 
     return intake_mask_open_source()
+
+
+def _intake_from_example_default() -> bool:
+    from services.api.config_flags import intake_from_example_enabled
+
+    return intake_from_example_enabled()
+
+
+def _intake_from_example_source() -> str:
+    from services.api.config_flags import intake_from_example_source
+
+    return intake_from_example_source()
 
 
 def _off_default() -> bool:
@@ -313,11 +325,11 @@ FEATURE_FLAGS: list[FlagDef] = [
         default_source_resolver=_fptchat_enabled_source,
     ),
     FlagDef(
-        key="ff.rerun_agent",
-        label_i18n_key="admin.flags.rerun_agent",
-        description_i18n_key="admin.flags.rerun_agent.desc",
-        default_resolver=_ff_rerun_agent_default,
-        default_source_resolver=_ff_rerun_agent_source,
+        key="ff.rerun_worker",
+        label_i18n_key="admin.flags.rerun_worker",
+        description_i18n_key="admin.flags.rerun_worker.desc",
+        default_resolver=_ff_rerun_skill_default,
+        default_source_resolver=_ff_rerun_skill_source,
     ),
     FlagDef(
         key="ai.synthetic_only",
@@ -390,6 +402,39 @@ FEATURE_FLAGS: list[FlagDef] = [
         default_source_resolver=_intake_mask_open_source,
         security_sensitive=True,
     ),
+    # Portal-v2 SETUP-from-data (TD-0221): the ``infer_intake_from_example`` engine.
+    # DEFAULT OFF (opt-in); ``config_flags.intake_from_example_enabled`` already reads
+    # the per-tenant override — registering it here is what lets the audited admin PUT
+    # set it (an unregistered key is refused, so the resolver's override was unreachable).
+    FlagDef(
+        key="intake.from_example",
+        label_i18n_key="admin.flags.intake_from_example",
+        description_i18n_key="admin.flags.intake_from_example.desc",
+        default_resolver=_intake_from_example_default,
+        default_source_resolver=_intake_from_example_source,
+    ),
+    # spec mcp-enablement R-13: "Tự duyệt các lần sau" for a form submit on a
+    # person's machine. DEFAULT ON (opt-out, B 2026-10-21); an admin turns it OFF per
+    # tenant — then no standing approval is honoured or created and every submit asks
+    # (``devices/write_approvals_store.standing_enabled``). The PUT audits every toggle.
+    FlagDef(
+        key="devices.standing_approval_enabled",
+        label_i18n_key="admin.flags.devices_standing_approval_enabled",
+        description_i18n_key="admin.flags.devices_standing_approval_enabled.desc",
+        default_resolver=_on_default,
+        default_source_resolver=_tenant_default_source,
+    ),
+    # spec teach-compose-v2 R-14 / D-13: NEW teach sessions of the tenant compose with
+    # the Process-IR composer v2. DEFAULT OFF (opt-in, no env backing); a read error is
+    # OFF. Only decides the version stamped at session creation
+    # (``ai.process_ir.version.stamp_new_session``) — open sessions keep their version.
+    FlagDef(
+        key="teach.compose_v2",
+        label_i18n_key="admin.flags.teach_compose_v2",
+        description_i18n_key="admin.flags.teach_compose_v2.desc",
+        default_resolver=_off_default,
+        default_source_resolver=_tenant_default_source,
+    ),
 ]
 
 # O(1) lookup by key.
@@ -414,3 +459,10 @@ def parse_bool(value: str | None) -> bool:
     if value is None:
         return False
     return value.strip().lower() in ("true", "1")
+
+
+# Typed (non-boolean) settings live in ``admin_settings`` (500-LOC budget); re-exported
+# here so the registry family has one import surface (kb-v2-port R-23).
+from .admin_settings import (  # noqa: E402,F401
+    SettingDef, SettingValueError, coerce_setting, parse_setting, serialize_setting,
+)

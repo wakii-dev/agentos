@@ -24,6 +24,10 @@ result is written into the named column (added, or OVERWRITING an existing one o
 the same name). Derivations apply in DECLARED ORDER, so a later derivation may
 reference a column an earlier one produced.
 
+A derivation may instead be ``{"op": "replace_by_table", "as", "column", "table", "from",
+"to"}`` — rewrite the phrases of a text column from a reference table of pairs (spec
+hr-12-bhxh-decrease-resigned R-17; rules + fail-loud cases in ``_replace_by_table``).
+
 An ``expr`` may carry the ``expr:`` prefix the rest of the spec vocabulary uses
 (``"expr: Tien_x - Tien_y"``) or be the bare expression — both are accepted, the
 prefix is stripped before evaluation.
@@ -261,11 +265,15 @@ def _build_plan(params: dict) -> "tuple[list[tuple[str, str, dict | None]], set[
             raise OperationError(
                 "derivation needs a non-empty string 'as'", kind="derive_column"
             )
-        if not isinstance(expr, str) or not expr.strip():
+        if "op" in spec:  # a structured derivation (no expression)
+            planned = _structured_derivation(spec, out_name)
+        elif not isinstance(expr, str) or not expr.strip():
             raise OperationError(
                 f"derivation {out_name!r} needs a non-empty string 'expr'",
                 kind="derive_column",
             )
+        else:
+            planned = None
         if out_name in seen:
             raise OperationError(
                 f"duplicate derivation output name {out_name!r}", kind="derive_column"
@@ -275,6 +283,10 @@ def _build_plan(params: dict) -> "tuple[list[tuple[str, str, dict | None]], set[
                 f"derivation output name {out_name!r} collides with a group key",
                 kind="derive_column",
             )
+        if planned is not None:
+            seen.add(out_name)
+            plan.append((out_name, "", planned))
+            continue
         vec = spec.get("_vec") if isinstance(spec.get("_vec"), dict) else None
         body = strip_expr_prefix(expr)
         try:
@@ -296,6 +308,16 @@ def _build_plan(params: dict) -> "tuple[list[tuple[str, str, dict | None]], set[
     return plan, group_keys
 
 
+def _structured_derivation(spec: dict, out_name: str) -> dict:
+    """The planned descriptor of a ``{"op": ...}`` derivation (fail-closed)."""
+    from . import _replace_by_table
+
+    if spec.get("op") != _replace_by_table.OP:
+        raise OperationError(f"derivation {out_name!r} has unknown op {spec.get('op')!r} "
+                             f"(known: {[_replace_by_table.OP]})", kind="derive_column")
+    return _replace_by_table.validate_spec(spec, out_name)
+
+
 def _apply_plan(
     data: pd.DataFrame, plan: "list[tuple[str, str, dict | None]]", ctx: OpContext
 ) -> pd.DataFrame:
@@ -314,6 +336,10 @@ def _apply_plan(
             # closed with the same precise error as the per-row path.
             if vec.get("op") == "lookup":
                 out[out_name] = _vectorised_lookup(out, vec, out_name)
+            elif vec.get("op") == "replace_by_table":
+                from . import _replace_by_table
+
+                out[out_name] = _replace_by_table.apply(out, vec, out_name, ctx)
             else:
                 out[out_name] = _vectorised_arith(out, vec, out_name)
             continue
@@ -334,10 +360,16 @@ def _apply_plan(
         # ``col`` dict alias — or an expr that reaches a spaced/Vietnamese header via
         # ``col['Ký hiệu HĐ']`` would fail the probe with a spurious "col not defined"
         # and abort the whole op (the no-typing builder's headline spaced-column case).
+        # A frame with NO column and no row (an upstream list that came back ``[]``: no
+        # shape at all, e.g. a project whose roles the reader may not see) has nothing to
+        # check a column name against — every derivation of zero rows is zero cells, the
+        # same per-row parity the row filters keep (``_conditions_vectorised``).
+        untyped_empty = not columns and out.empty
         probe_row = {name: None for name in columns}
         probe_ctx = {**probe_row, "col": _ProbeCols(probe_row)}
         try:
-            ctx.expr.evaluate(body, probe_ctx)
+            if not untyped_empty:
+                ctx.expr.evaluate(body, probe_ctx)
         except ExprSecurityError as exc:
             raise OperationError(
                 f"derivation {out_name!r} expr {body!r} failed: {exc} "
@@ -423,7 +455,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     # the large-file policy: the derivation stays on whichever path it was already on (R-3).
     from ._derive_dates import prepare_date_columns
 
-    expr_bodies = [body for _, body, _ in plan]
+    expr_bodies = [body for _, body, _ in plan if body]
     eval_frame, prepared = prepare_date_columns(
         data, expr_bodies, params.get("column_formats"), return_prepared=True
     )

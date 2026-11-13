@@ -10,7 +10,7 @@ UI hint:
 * ``GET  /session-remediations/{remediation_id}``       → ``200 {ok:true,data:SessionRemediation}``
 * ``POST /session-remediations/{remediation_id}/apply`` → ``200 {ok:true,data:{remediation_id,
   state:"applied",destination_session_key,updated:{recordings,workflow_bindings,
-  agent_bindings},return_to}}``
+  worker_bindings},return_to}}``
 
 The CTA transports ONLY the opaque id. ``action``, ``return_to``, the owner and the target
 set are read from the server snapshot, so a caller cannot smuggle a target list, choose an
@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from .auth import Principal, require_permission
 from .errors import canonical_errors, workflow_problem
 
-logger = logging.getLogger("agentops.api.routes_session_remediations")
+logger = logging.getLogger("agentos.api.routes_session_remediations")
 
 router = APIRouter(tags=["sessions"])
 

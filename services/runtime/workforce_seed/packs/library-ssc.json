@@ -1,0 +1,237 @@
+{
+  "pack_id": "library-ssc",
+  "pack_version": "1.1.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory T-0c).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_dwf_library_defs.py.",
+    "1.1.0 (S2c): mcp_ssc_search_tickets@1.1.0 adds the OPTIONAL tenant-scope filter company_code (tool contract x-agentos-tenant-scope) — minor; 1.0.0 unchanged (immutable). An HO-shared pack must bind it per tenant (pack lint)."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_ssc_search_tickets",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ssc",
+      "tools": [
+        "search_tickets"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "category",
+          "description": "Nhóm phiếu",
+          "required": true
+        },
+        {
+          "name": "updated_since",
+          "description": "Cập nhật từ thời điểm (ISO 8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ssc_search_tickets",
+        "name": "Tìm phiếu SSC",
+        "skill_type": "fetch",
+        "mission": "Tìm phiếu SSC theo nhóm và mốc cập nhật qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "category",
+            "type": "string",
+            "required": true,
+            "description": "Nhóm phiếu"
+          },
+          {
+            "name": "updated_since",
+            "type": "string",
+            "required": true,
+            "description": "Cập nhật từ thời điểm (ISO 8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "tickets",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_tickets",
+            "kind": "fetch",
+            "description": "Tìm phiếu SSC theo nhóm và mốc cập nhật qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ssc",
+              "tool": "search_tickets",
+              "idempotency": "none",
+              "arguments": {
+                "category": "${category}",
+                "updated_since": "${updated_since}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ssc.search_tickets"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ssc_search_tickets",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "ssc",
+      "tools": [
+        "search_tickets"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "category",
+          "description": "Nhóm phiếu",
+          "required": true
+        },
+        {
+          "name": "company_code",
+          "description": "Mã công ty sở hữu ticket — bộ lọc phạm vi tenant (pack HO dùng chung gắn ${tenant.<tên>})",
+          "required": false
+        },
+        {
+          "name": "updated_since",
+          "description": "Cập nhật từ thời điểm (ISO 8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ssc_search_tickets",
+        "name": "Tìm phiếu SSC",
+        "skill_type": "fetch",
+        "mission": "Tìm phiếu SSC theo nhóm, công ty (phạm vi tenant) và mốc cập nhật qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "category",
+            "type": "string",
+            "required": true,
+            "description": "Nhóm phiếu"
+          },
+          {
+            "name": "company_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã công ty sở hữu ticket — bộ lọc phạm vi tenant"
+          },
+          {
+            "name": "updated_since",
+            "type": "string",
+            "required": true,
+            "description": "Cập nhật từ thời điểm (ISO 8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "tickets",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_tickets",
+            "kind": "fetch",
+            "description": "Tìm phiếu SSC theo nhóm, công ty (phạm vi tenant) và mốc cập nhật qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ssc",
+              "tool": "search_tickets",
+              "idempotency": "none",
+              "arguments": {
+                "category": "${category}",
+                "company_code": "${company_code}",
+                "updated_since": "${updated_since}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ssc.search_tickets"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ssc_get_ticket",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ssc",
+      "tools": [
+        "get_ticket"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "ticket_id",
+          "description": "Mã phiếu",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ssc_get_ticket",
+        "name": "Đọc phiếu SSC",
+        "skill_type": "fetch",
+        "mission": "Đọc trường + tệp đính kèm của một phiếu SSC qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "ticket_id",
+            "type": "string",
+            "required": true,
+            "description": "Mã phiếu"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "fields",
+            "type": "object"
+          },
+          {
+            "name": "attachments",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_ticket",
+            "kind": "fetch",
+            "description": "Đọc trường + tệp đính kèm của một phiếu SSC qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ssc",
+              "tool": "get_ticket",
+              "idempotency": "none",
+              "arguments": {
+                "ticket_id": "${ticket_id}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ssc.get_ticket"
+        }
+      }
+    }
+  ]
+}

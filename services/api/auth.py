@@ -1,15 +1,13 @@
 """Authentication.
 
-When AGENTOPS_DEV_AUTH=1 (default for tests/dev): issue HS256 dev tokens from
+When AGENTOS_DEV_AUTH=1 (default for tests/dev): issue HS256 dev tokens from
 seeded users via POST /auth/login.
 
-When AGENTOPS_DEV_AUTH=0 (prod): validate Bearer JWT against Keycloak JWKS
+When AGENTOS_DEV_AUTH=0 (prod): validate Bearer JWT against Keycloak JWKS
 (``settings.keycloak_jwks_url``), issuer (``settings.keycloak_issuer``).
 """
 from __future__ import annotations
 
-import re
-import secrets
 import time
 from dataclasses import dataclass, field
 
@@ -17,17 +15,31 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from .config import (DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE,
-                     get_browser_worker_token, get_keycloak_internal_url,
-                     settings)
+# Claim extraction (TD-0254 carve-out) — re-exported: ``_extract_roles`` / ``_derive_chain``
+# are imported from here by tests and the WebSocket authenticators.
+from .auth_claims import (  # noqa: F401  (re-export — historical import path)
+    _CHAIN_GROUP_PREFIX,
+    IMPLICIT_ROLES,
+    TENANT_MEMBER_ROLE,
+    _derive_baseline_roles,
+    _derive_chain,
+    _derive_kb_level_roles,
+    _extract_departments,
+    _extract_roles,
+    _principal_kind,
+)
+from .auth_keycloak import keycloak_profile_grant as _grant
+from .config import DEV_AUTH, JWT_DEV_SECRET, KEYCLOAK_AUDIENCE, settings
+from .errors import permission_denied
 
 
 # Closed-set role inventory — ADR-0006 §Decision item 1.
 # This MUST be the authoritative source: every role string accepted by
-# ``require_role(...)`` is validated against this set at decorator-construction
-# time. The Keycloak realm export (``infra/keycloak/realm-export.json``) MUST
-# carry the exact same role list. FE checks (``services/ui/src/hooks/
-# useBuilderRBAC.ts`` etc.) MUST use these exact strings.
+# every role in the permission defaults is validated against this set at import
+# (``permissions._assert_defaults_valid``); permission keys are validated by
+# ``require_permission``. The Keycloak realm export (``infra/keycloak/realm-export.json``) MUST
+# carry the exact same role list. Any FE permission check MUST use these exact
+# strings (the legacy v2 FE's RBAC hooks did; that tree was deleted by TD-0407).
 #
 # Added in Wave 3 (Stream C, Option C2 — see
 # ``docs/plans/rbac-sse-gap-closure-plan.html`` §2.4 + §3): ``workflow.publish``
@@ -46,7 +58,7 @@ VALID_ROLES: frozenset[str] = frozenset({
     "builder.tax",
     # SoT-migration B1 (RBAC drift reconcile): roles that exist in the Keycloak
     # realm export (``infra/keycloak/realm-export.json``) and/or are referenced
-    # as an agent ``owner_role`` but were missing here — any ``require_role(...)``
+    # as a worker ``owner_role`` but were missing here — a permission default
     # naming one would have crashed the API at import. VALID_ROLES MUST be a
     # superset of the realm roles (the prod RBAC source of truth). See spec
     # ``docs/specs/config-sot-migration-program.html`` §2 B1.
@@ -54,8 +66,8 @@ VALID_ROLES: frozenset[str] = frozenset({
     "hr.operator",
     "hr.approver",
     "hr.auditor",
-    # Referenced as an agent owner_role (bank_reconciliation personas) in
-    # ``services/runtime/agents/bootstrap_enterprise.py``.
+    # Referenced as a worker owner_role (bank_reconciliation personas) in
+    # ``services/runtime/workers/bootstrap_enterprise.py``.
     "finance.bank_ops",
     # Domain-pack onboarding — LEGAL pack (spec
     # ``docs/specs/domain-pack-onboarding.html``). These are the CODE HALF of the
@@ -86,7 +98,31 @@ VALID_ROLES: frozenset[str] = frozenset({
     "marketing.planner",
     "marketing.publisher",
     "marketing.analyst",
-})
+    # Domain-pack onboarding — AMS pack (spec ``docs/specs/approver-executor-split.html``
+    # R-7 / D-5). Code half of ``services/runtime/domain_packs/builtin/ams.json``;
+    # mirrored in BOTH Keycloak realm files (drift test asserts realm == VALID_ROLES).
+    # ``ams.approver`` decides AMS approvals; ``ams.lead`` owns the AMS workflows (the
+    # executor account whose bound credentials run the gated steps).
+    "ams.lead",
+    "ams.operator",
+    "ams.approver",
+    "ams.auditor",
+    # KB document / FAQ lifecycle (spec ``docs/specs/kb-doc-faq-lifecycle.html`` D-3/D-5):
+    # the TWO approval levels every department's KB chain uses — level 1 "Nhân viên
+    # soạn" and level 2 "Trưởng bộ phận". Department-agnostic on purpose: WHICH
+    # department a holder acts for comes from the token (ADR-0097: ``kb/<dept>/<level>``
+    # groups, else roles × the ``departments`` claim), never a role name.
+    # ``hr.operator`` / ``hr.lead`` keep their KB rights (converged equivalently).
+    # Mirrored in BOTH Keycloak realm files (drift test asserts realm == VALID_ROLES).
+    "kb.author",
+    "kb.lead",
+}) | IMPLICIT_ROLES
+# ``IMPLICIT_ROLES`` (``tenant.member``, spec v3-identity-access-layer D-1) are role
+# IDENTITIES like the rest — the matrix grants permissions to them through the same
+# store — but they are server-derived (never a Keycloak role, never read from a
+# token) and excluded from ``_ALL_ROLES`` / open-to-all (D-2). Realm files carry
+# ``VALID_ROLES − IMPLICIT_ROLES``. Defined in ``auth_claims`` (no import cycle) and
+# re-exported here: ``services.api.auth.IMPLICIT_ROLES`` is the public contract.
 
 
 # Dev/seed user catalog lives in ``auth_seed_users`` (pure data, extracted for
@@ -102,15 +138,15 @@ class Principal:
     name: str
     roles: list[str]
     groups: list[str]
-    # R-03: distinguish human (UI) vs service (agent runtime, client-credentials)
-    # principals. Service tokens carry an agent_id/workflow_id claim and are the
-    # only ones allowed to read sessions bound to that agent.
+    # R-03: distinguish human (UI) vs service (worker runtime, client-credentials)
+    # principals. Service tokens carry a worker_id/workflow_id claim and are the
+    # only ones allowed to read sessions bound to that worker.
     kind: str = "human"
-    agent_id: str | None = None
+    worker_id: str | None = None
     # Stage 3H: the tenant (chain, e.g. fptshop / long_chau) this identity
     # belongs to — the HARD isolation boundary. Sourced ONLY from the verified
     # token's `chain` claim, never the username. None for service principals
-    # (they are scoped by agent↔session binding, not tenant) and for human
+    # (they are scoped by worker↔session binding, not tenant) and for human
     # tokens that carry no chain (rejected at tenant_of()).
     tenant_id: str | None = None
     # KB applicability scope (spec kb-policy-chatbot R-17/R-18, ADR-0054 §3): the
@@ -124,6 +160,15 @@ class Principal:
     # defaults a question to the asker's own business unit (that would be the
     # guess ADR-0054 forbids).
     departments: list[str] = field(default_factory=list)
+    # Alias of the brokered IdP this session signed in through (spec v3-sso-login R-5):
+    # the Keycloak session note ``identity_provider`` mapped into the access token.
+    # None for password / service / dev tokens. Never an authz input; its one gate use is
+    # readiness — a run that forwards the bearer to a company system needs an SSO sign-in
+    # (``runtime/tools/mcp_requester_identity``), refused with the fix named.
+    identity_provider: str | None = None
+    # OAuth scopes of the verified token (``scope`` claim, space-separated). Never a role;
+    # read only by doors that admit an optional client scope (kb-learning-loop R-3 replay).
+    scopes: tuple[str, ...] = ()
 
     def has_any(self, roles: list[str]) -> bool:
         return any(r in self.roles for r in roles)
@@ -136,6 +181,14 @@ class Principal:
     def is_admin(self) -> bool:
         return "platform.admin" in self.roles
 
+    @property
+    def kb_claims(self):
+        """This identity's token claims for the KB lifecycle doors (ADR-0097): iterates as
+        ``roles`` and carries ``groups`` + ``departments`` to ``department_access``."""
+        from services.runtime.knowledge.kb_claims import claims_of
+
+        return claims_of(self)
+
 
 def tenant_of(p: "Principal") -> str:
     """Resolve the tenant (chain) for a human principal — fail-closed.
@@ -144,7 +197,7 @@ def tenant_of(p: "Principal") -> str:
     identity's chain claim. A human token with no chain is rejected (403) rather
     than silently falling back to the username (the old behaviour, which made
     cross-user/admin isolation incoherent). Service principals never call this —
-    they read by agent↔session binding, not tenant scope."""
+    they read by worker↔session binding, not tenant scope."""
     tid = getattr(p, "tenant_id", None)
     if not tid:
         raise HTTPException(403, {"error": "NO_TENANT",
@@ -155,13 +208,18 @@ def tenant_of(p: "Principal") -> str:
 bearer = HTTPBearer(auto_error=False)
 
 
+#: Dev-token lifetime (s), also reported as ``expires_in`` so the BFF sees ONE
+#: response shape from both branches of ``login``.
+DEV_TOKEN_TTL_S = 8 * 3600
+
+
 def make_dev_token(username: str) -> str:
     user = SEED_USERS.get(username)
     if not user:
         raise HTTPException(401, "unknown user")
     now = int(time.time())
     claims = {
-        "iss": "agentops-dev",
+        "iss": "agentos-dev",
         "aud": KEYCLOAK_AUDIENCE,
         "sub": username,
         "preferred_username": username,
@@ -174,51 +232,21 @@ def make_dev_token(username: str) -> str:
         # this is an empty list unless a test/dev user adds `departments`.
         "departments": list(user.get("departments") or []),
         "iat": now,
-        "exp": now + 8 * 3600,
+        "exp": now + DEV_TOKEN_TTL_S,
     }
     return jwt.encode(claims, JWT_DEV_SECRET, algorithm="HS256")
+
+
+# ``_grant`` (Keycloak grant → the ONE login/refresh response shape) lives in
+# ``auth_keycloak.keycloak_profile_grant`` next to the transport it wraps (TD-0254).
 
 
 def login(username: str, password: str) -> dict:
     # When Keycloak is configured, proxy login via ROPC so the UI gets a real
     # Keycloak token (RS256, with kid) that the API can verify via JWKS.
     if not DEV_AUTH:
-        import httpx
-        # Internal URL for server-to-Keycloak calls (cluster DNS), separate from
-        # issuer claim string which must match what tokens are issued with.
-        kc_internal = get_keycloak_internal_url(default=settings.keycloak_issuer)
-        token_url = f"{kc_internal}/protocol/openid-connect/token"
-        try:
-            r = httpx.post(token_url, data={
-                "grant_type": "password",
-                "client_id": "agentops-web",
-                "username": username,
-                "password": password,
-            }, timeout=10.0)
-        except Exception as exc:
-            raise HTTPException(503, f"keycloak unreachable: {exc}")
-        if r.status_code != 200:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
-        data = r.json()
-        # Decode for profile (without verifying since API will verify on each call)
-        # SAFETY: This decode is intentionally unverified because the token was JUST
-        # obtained from Keycloak via ROPC in the lines above. We only extract claims
-        # for the login response. All subsequent API calls verify via JWKS.
-        # DO NOT copy this pattern for token validation elsewhere.
-        try:
-            claims = jwt.decode(data["access_token"], options={"verify_signature": False})
-        except Exception:
-            claims = {}
-        return {
-            "access_token": data["access_token"],
-            "user": {
-                "username": claims.get("preferred_username", username),
-                "email": claims.get("email", ""),
-                "name": claims.get("name", username),
-                "roles": _extract_roles(claims),
-                "groups": claims.get("groups", []),
-            },
-        }
+        return _grant({"grant_type": "password", "username": username,
+                       "password": password}, "invalid credentials")
     user = SEED_USERS.get(username)
     if not user or user["password"] != password:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid credentials")
@@ -226,6 +254,7 @@ def login(username: str, password: str) -> dict:
     return {
         "access_token": token,
         "token_type": "bearer",
+        "expires_in": DEV_TOKEN_TTL_S,
         "user": {
             "username": username,
             "email": user["email"],
@@ -234,6 +263,20 @@ def login(username: str, password: str) -> dict:
             "groups": user["groups"],
         },
     }
+
+
+def refresh(refresh_token: str) -> dict:
+    """Renew an access token from a refresh token (TD-0436) — same client that
+    issued it, so Keycloak keeps owning the session's real lifetime.
+
+    Dev auth has no authorization server to refresh against (its token already
+    lives as long as a BFF session), so it refuses LOUDLY rather than mint a
+    second kind of credential nobody validates.
+    """
+    if DEV_AUTH:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "refresh unsupported for dev auth")
+    return _grant({"grant_type": "refresh_token",
+                   "refresh_token": refresh_token}, "invalid refresh token")
 
 
 def _decode_dev(token: str) -> dict:
@@ -277,94 +320,45 @@ def _decode_keycloak(token: str) -> dict:
     )
 
 
-# ── Role + tenant-claim extraction (own-realm + shared ain-* realm ready) ─────
-# Roles may arrive from THREE places depending on token source — we UNION all so
-# the SAME code serves local dev, the legacy ho-agentops realm, AND the shared
-# ain-* realm with zero per-env branching:
-#   • dev token         → top-level ``roles``
-#   • ho-agentops realm → ``realm_access.roles`` (legacy realm roles)
-#   • ain-* shared realm → CLIENT roles under ``resource_access[<client>].roles``
-#     (app roles are client-scoped in the shared realm, not realm roles — avoids
-#      colliding with other apps' roles and polluting the shared realm).
-def _extract_roles(claims: dict) -> list[str]:
-    out: list[str] = []
-    for src in (
-        claims.get("roles"),
-        (claims.get("realm_access") or {}).get("roles"),
-        ((claims.get("resource_access") or {}).get(KEYCLOAK_AUDIENCE) or {}).get("roles"),
-    ):
-        if isinstance(src, list):
-            out.extend(str(r) for r in src)
-    seen: set[str] = set()
-    return [r for r in out if not (r in seen or seen.add(r))]
+def _refuse_reserved_username(username: str) -> None:
+    """``seed:<name>`` is the in-process KB seed actor (``department_access.is_system_actor``
+    skips department scope) and ``kb-replay:<tenant>`` the regression-replay actor (never
+    filed as unanswered) — an IdP identity may never carry either: 401, fail closed."""
+    from services.runtime.knowledge.department_access import SYSTEM_ACTOR_PREFIX
+    from services.runtime.knowledge.kb_regression_identity import REPLAY_ACTOR_PREFIX
 
-
-#: Group path prefix that carries the tenant (chain) in the shared ain-* realm,
-#: e.g. ``/chains/fptshop``. Provisioned by infra/keycloak/provision_ain_realm.py.
-_CHAIN_GROUP_PREFIX = "/chains/"
-
-
-def _derive_chain(claims: dict) -> str | None:
-    """Resolve the tenant (chain) — a HARD isolation boundary, server-authoritative,
-    FAIL-CLOSED. Order: an explicit ``chain`` claim (dev token / attribute mapper on
-    the legacy realm) wins; otherwise membership of EXACTLY ONE ``/chains/<name>``
-    group (shared ain-* realm). Zero or more-than-one chain → ``None`` (deny). There
-    is NEVER a default tenant."""
-    direct = claims.get("chain")
-    if isinstance(direct, str) and direct.strip():
-        return direct.strip()
-    chains: set[str] = set()
-    for g in claims.get("groups") or []:
-        if isinstance(g, str) and g.startswith(_CHAIN_GROUP_PREFIX):
-            tail = g[len(_CHAIN_GROUP_PREFIX):].strip("/").split("/")[0]
-            if tail:
-                chains.add(tail)
-    return next(iter(chains)) if len(chains) == 1 else None
-
-
-def _extract_departments(claims: dict) -> list[str]:
-    """SSO department codes from the ``departments`` claim (ADR-0054 §3, D-20).
-
-    Tolerant by design because the claim shape depends on the mapper the IdP
-    broker is configured with: a list, or a comma/semicolon-separated string.
-    Anything else yields an empty list — KB then simply has no business-unit hint
-    (it never defaults a scope, so an absent claim degrades to "ask the user",
-    not to a wrong answer)."""
-    raw = claims.get("departments")
-    if isinstance(raw, str):
-        parts: list[str] = re.split(r"[,;]", raw)
-    elif isinstance(raw, (list, tuple)):
-        parts = [str(item) for item in raw]
-    else:
-        return []
-    seen: set[str] = set()
-    out: list[str] = []
-    for part in parts:
-        code = part.strip()
-        if code and code not in seen:
-            seen.add(code)
-            out.append(code)
-    return out
+    if username.startswith((SYSTEM_ACTOR_PREFIX, REPLAY_ACTOR_PREFIX)):
+        raise HTTPException(401, "reserved username")
 
 
 def principal_from_claims(claims: dict) -> "Principal":
     """The ONE canonical claims→Principal mapping — used by EVERY auth entry point
     (HTTP ``current_principal`` / ``current_principal_or_token`` + all WebSocket
     authenticators). Centralizes the shared-realm role + tenant + kind extraction so
-    a realm/role-model change is made in exactly ONE place. (The ho-agentops→ain-dev
+    a realm/role-model change is made in exactly ONE place. (The ho-agentos→ain-dev
     migration originally broke recording precisely because this logic was duplicated
     across 3 sites and only 1 was updated — see docs/_handoff/keycloak-ain-realm-migration.md §9.)"""
-    kind, agent_id = _principal_kind(claims)
+    kind, worker_id = _principal_kind(claims)
+    # Explicit app roles from the token (implicit ones stripped) + the server-derived
+    # baseline (R-1): tenant.member iff human with exactly one /chains/<t> group.
+    roles = _extract_roles(claims)
+    roles += [r for r in _derive_baseline_roles(claims, kind) if r not in roles]
+    roles += [r for r in _derive_kb_level_roles(claims) if r not in roles]   # ADR-0097
+    username = claims.get("preferred_username") or claims.get("sub", "unknown")
+    _refuse_reserved_username(str(username))
     return Principal(
-        username=claims.get("preferred_username") or claims.get("sub", "unknown"),
+        username=username,
         email=claims.get("email", ""),
         name=claims.get("name", ""),
-        roles=_extract_roles(claims),
+        roles=roles,
         groups=list(claims.get("groups", []) or []),
         kind=kind,
-        agent_id=agent_id,
+        worker_id=worker_id,
         tenant_id=_derive_chain(claims),
         departments=_extract_departments(claims),
+        identity_provider=(claims.get("identity_provider") or None)
+        if isinstance(claims.get("identity_provider"), str) else None,
+        scopes=tuple(str(claims.get("scope") or "").split()),
     )
 
 
@@ -381,23 +375,6 @@ def current_principal(
         raise HTTPException(401, f"invalid token: {exc}")
 
     return principal_from_claims(claims)
-
-
-def _principal_kind(claims: dict) -> tuple[str, str | None]:
-    """Classify a token as human vs service (R-03).
-
-    The agent runtime authenticates via the Keycloak ``agentops-runtime``
-    client-credentials grant; its token carries an ``agent_id`` claim (custom
-    protocol mapper) and ``azp == 'agentops-runtime'``. Such tokens may only
-    read sessions bound to that agent.
-    """
-    agent_id = claims.get("agent_id")
-    azp = claims.get("azp") or claims.get("client_id") or ""
-    # Stage 3I: the runtime authenticates via per-chain confidential clients
-    # (agentops-runtime / agentops-runtime-<chain>) — all classified as service.
-    if agent_id or azp == "agentops-runtime" or azp.startswith("agentops-runtime-"):
-        return "service", agent_id
-    return "human", None
 
 
 def current_principal_or_token(
@@ -428,25 +405,6 @@ def current_principal_or_token(
     return principal_from_claims(claims)
 
 
-def require_role(*allowed: str):
-    # Closed-set enforcement: any string passed here MUST be in VALID_ROLES.
-    # Caught at decorator-construction time (module import) so a typo or a
-    # legacy role name fails the whole API boot rather than silently 403-ing
-    # in prod. See ADR-0006 §Decision item 1 + Wave-3 Stream-C.
-    unknown = [r for r in allowed if r not in VALID_ROLES]
-    if unknown:
-        raise ValueError(
-            f"require_role: unknown role(s) {unknown}; must be in VALID_ROLES "
-            f"({sorted(VALID_ROLES)})"
-        )
-
-    def dep(p: Principal = Depends(current_principal)) -> Principal:
-        if not p.has_any(list(allowed)):
-            raise HTTPException(403, f"requires one of roles: {list(allowed)}")
-        return p
-    return dep
-
-
 def require_permission(permission_key: str):
     """FastAPI dependency: gate on a NAMED permission (config-sot P4, §3D).
 
@@ -462,8 +420,7 @@ def require_permission(permission_key: str):
 
     The ``permission_key`` is validated against the in-code ``PERMISSIONS``
     registry HERE, at decorator-construction time (module import) — a typo fails
-    the whole API boot rather than silently 403-ing in prod, mirroring
-    ``require_role``'s fail-on-boot validation.
+    the whole API boot rather than silently 403-ing in prod.
     """
     from .permissions import PERMISSIONS  # local import avoids auth↔permissions cycle
     if permission_key not in PERMISSIONS:
@@ -476,57 +433,32 @@ def require_permission(permission_key: str):
         # role-parameterization P0: the decision flows through the ONE dual-read
         # evaluator (legacy enforced until the per-tenant cutover flag flips; the
         # parameterized model runs in shadow + metric). Same matrix resolution
-        # (DB override → code default, fail-safe DENY) and same 403 message.
+        # (DB override → code default, fail-safe DENY) and the same 403 problem.
         from .authz_evaluator import authorize
         decision = authorize(p, permission_key)
         if not decision.allow:
-            raise HTTPException(
-                403, f"requires one of roles for {permission_key!r}: "
-                     f"{list(decision.allowed_roles)}")
+            # Canonical PERMISSION_DENIED problem + ``permission`` (T-5b) — no role list.
+            raise permission_denied(permission_key)
         return p
     return dep
 
 
 def require_service_principal(p: Principal = Depends(current_principal)) -> Principal:
-    """FastAPI dependency: only the agent-runtime service principal (R-03).
+    """FastAPI dependency: only the worker-runtime service principal (R-03).
 
     A service principal is a Keycloak client-credentials token from the
-    ``agentops-runtime`` client (``azp == 'agentops-runtime'`` →
+    ``agentos-runtime`` client (``azp == 'agentos-runtime'`` →
     ``Principal.kind == 'service'``). Human tokens are rejected.
     """
     if not p.is_service:
-        raise HTTPException(403, "requires the agentops-runtime service principal")
+        raise HTTPException(403, "requires the agentos-runtime service principal")
     return p
 
 
-def verify_internal_token(
-    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
-) -> dict:
-    """FastAPI dependency for internal callback endpoints.
-
-    Validates ``Authorization: Bearer <token>`` against
-    ``BROWSER_WORKER_INTERNAL_TOKEN`` env var. Used for browser-worker (and
-    future internal worker) callbacks that must not be hit by browser
-    sessions/users.
-
-    Returns:
-        dict with worker identity (``{"worker": "internal"}`` for now —
-        extend if multiple internal callers ever need to be distinguished).
-
-    Raises:
-        HTTPException(401): when env var is unset/empty, or when supplied
-        token does not match.
-    """
-    expected = get_browser_worker_token()
-    if not expected:
-        raise HTTPException(401, "internal token not configured")
-    if creds is None or creds.scheme.lower() != "bearer":
-        raise HTTPException(401, "missing bearer token")
-    # Constant-time compare (gating MR2 item A): a plain ``!=`` short-circuits on
-    # the first differing byte, leaking token length/prefix via response timing.
-    # ``secrets.compare_digest`` compares in time independent of the contents (it
-    # also tolerates differing lengths without early-exit). Behavior is otherwise
-    # identical — any mismatch (length or content) → 401.
-    if not secrets.compare_digest(creds.credentials, expected):
-        raise HTTPException(401, "invalid internal token")
-    return {"worker": "internal"}
+# Internal shared-secret doors (browser-worker callbacks, Edge Gateway) — carved out for
+# TD-0254 and split per caller for TD-0521. Re-exported: routes import them from here.
+from .auth_internal import (  # noqa: E402,F401
+    verify_bff_token,
+    verify_edge_token,
+    verify_internal_token,
+)

@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from services.api.routes_recording_library import (
     _TestRunArtifactWriter,
     _content_disposition,
@@ -91,7 +93,7 @@ def _expired_session_setup(vault_error: PermissionError):
     vault = MagicMock()
     vault.get.side_effect = vault_error
     principal = MagicMock(username="lead@example.com", roles=["finance.tax_lead"],
-                          kind="user", agent_id=None, is_admin=False)
+                          kind="user", worker_id=None, is_admin=False)
     return store, vault, principal
 
 
@@ -107,7 +109,7 @@ def test_test_run_expired_session_returns_failed_not_500():
          patch("services.api.routes_recording_library._get_vault", return_value=vault), \
          patch("services.api.routes_recording_library._vault_tenant", return_value="fptshop"):
         result = asyncio.run(
-            recording_test_run("agent_x", "rec_x", TestRunBody(), p=principal)
+            recording_test_run("worker_x", "rec_x", TestRunBody(), p=principal)
         )
     assert result["status"] == "failed"
     assert "hết hạn" in result["error"]
@@ -133,7 +135,7 @@ def test_test_run_starts_async_job_returns_running():
     store._fetchone.return_value = {"recorded_steps": "[]", "session_ref": None}
     store._json.side_effect = lambda v: v
     principal = MagicMock(username="lead@example.com", roles=["finance.tax_lead"],
-                          kind="user", agent_id=None, is_admin=False)
+                          kind="user", worker_id=None, is_admin=False)
 
     async def _noop(**kw):  # never launch a real browser in a unit test
         return None
@@ -142,7 +144,7 @@ def test_test_run_starts_async_job_returns_running():
          patch("services.api.routes_recording_library._vault_tenant", return_value="fptshop"), \
          patch("services.api.routes_recording_library._run_replay_job", _noop):
         result = asyncio.run(recording_test_run(
-            "agent_x", "rec_x",
+            "worker_x", "rec_x",
             TestRunBody(dynamic_params={"date_from": "27/05/2026", "date_to": "03/06/2026"}),
             p=principal,
         ))
@@ -152,7 +154,7 @@ def test_test_run_starts_async_job_returns_running():
     assert "test-run/status" in result["poll_url"]
     # a running placeholder was written to test_result (so the poll endpoint sees it)
     wrote_running = any(
-        "UPDATE agent_recordings SET test_result" in str(c.args[1])
+        "UPDATE skill_recordings SET test_result" in str(c.args[1])
         for c in store._exec.call_args_list
     )
     assert wrote_running, store._exec.call_args_list
@@ -171,7 +173,7 @@ def test_test_run_authz_denied_session_raises_403():
          patch("services.api.routes_recording_library._get_vault", return_value=vault), \
          patch("services.api.routes_recording_library._vault_tenant", return_value="fptshop"):
         try:
-            asyncio.run(recording_test_run("agent_x", "rec_x", TestRunBody(), p=principal))
+            asyncio.run(recording_test_run("worker_x", "rec_x", TestRunBody(), p=principal))
             assert False, "expected HTTPException(403)"
         except HTTPException as exc:
             assert exc.status_code == 403
@@ -192,3 +194,61 @@ def test_is_stale_running_flags_old_running_but_not_fresh_or_terminal():
     assert _is_stale_running({"status": "success", "started_at": old}) is False
     assert _is_stale_running({"status": "running"}) is False
     assert _is_stale_running({"status": "running", "started_at": "garbage"}) is False
+
+
+# ── upload_ref: a screenshot step in a Studio test run (recording-screenshot-evidence R-2) ──
+
+
+def test_writer_upload_ref_is_the_run_writers_contract_under_the_test_run_prefix():
+    """A test run of a recording with a ``screenshot`` step calls ``upload_ref`` (the
+    ``_MinIOArtifactWriter`` contract); without it the replay fails "no file store"."""
+    from services.runtime.object_refs import parse_ref, require_tenant_ref
+
+    mock_s3 = MagicMock()
+    writer = _TestRunArtifactWriter(tenant_id="fptshop", recording_id="rec1")
+    writer.bucket = "agentos-test-bucket"
+    with patch("services.api.routes_recording_library._s3_client", return_value=mock_s3):
+        ref = writer.upload_ref(name="grid.png", body=b"png", content_type="image/png")
+    bucket, key = parse_ref(ref)
+    assert bucket == "agentos-test-bucket" and key.endswith("-grid.png")
+    require_tenant_ref(ref, "fptshop")
+    assert _valid_test_run_key(key, "fptshop", "rec1")  # ``test-run/file`` can serve it
+    assert mock_s3.put_object.call_args[1] == {
+        "Bucket": "agentos-test-bucket", "Key": key, "Body": b"png", "ContentType": "image/png"}
+
+
+def test_writer_upload_ref_fails_loud_where_upload_returns_none():
+    writer = _TestRunArtifactWriter(tenant_id="fptshop", recording_id="rec1")
+    writer.bucket = "agentos-test-bucket"
+    down = MagicMock()
+    down.put_object.side_effect = RuntimeError("minio down")
+    with patch("services.api.routes_recording_library._s3_client", return_value=down):
+        with pytest.raises(RuntimeError, match="minio down"):
+            writer.upload_ref(name="grid.png", body=b"png", content_type="image/png")
+    writer.bucket = ""
+    with patch("services.api.routes_recording_library._s3_client", return_value=MagicMock()):
+        with pytest.raises(RuntimeError, match="object store unavailable"):
+            writer.upload_ref(name="grid.png", body=b"png", content_type="image/png")
+
+
+def test_a_test_run_screenshot_step_stores_its_png_through_the_writer():
+    """The replay ``screenshot`` dispatch with the TEST-RUN writer (not a fake uploader)."""
+    import asyncio
+
+    from services.runtime.replay.screenshot import take_screenshot
+
+    page = MagicMock()
+
+    async def _shot(**_kw):
+        return b"PNG-bytes"
+
+    page.screenshot = _shot
+    mock_s3 = MagicMock()
+    writer = _TestRunArtifactWriter(tenant_id="fptshop", recording_id="rec1")
+    writer.bucket = "agentos-test-bucket"
+    with patch("services.api.routes_recording_library._s3_client", return_value=mock_s3):
+        entry = asyncio.run(take_screenshot(
+            page, {"seq": 2, "action": "screenshot", "name": "grid"},
+            minio_writer=writer, timeout_ms=1000, taken=[]))
+    assert entry["filename"] == "grid.png" and entry["ref"].startswith("minio://agentos-test-bucket/")
+    assert mock_s3.put_object.call_args[1]["Body"] == b"PNG-bytes"

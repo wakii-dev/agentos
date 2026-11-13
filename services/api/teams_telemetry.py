@@ -21,7 +21,7 @@ from typing import Any
 
 from prometheus_client import Counter, Histogram
 
-logger = logging.getLogger("agentops.api.teams_telemetry")
+logger = logging.getLogger("agentos.api.teams_telemetry")
 
 # teams-unified-flow (R-13): the step-1 input type that seeded a session — a typed
 # NL description, an uploaded source (BRD/sample/API), or both. Bounded enum so a

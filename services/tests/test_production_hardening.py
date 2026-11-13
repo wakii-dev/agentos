@@ -16,7 +16,7 @@ def _make_app_with_cors(origins_env: str | None = None):
     """Import app fresh with given CORS env."""
     env = {}
     if origins_env is not None:
-        env["AGENTOPS_CORS_ALLOWED_ORIGINS"] = origins_env
+        env["AGENTOS_CORS_ALLOWED_ORIGINS"] = origins_env
     with patch.dict(os.environ, env, clear=False):
         # Force reimport to pick up env
         import importlib
@@ -38,7 +38,7 @@ def test_cors_default_allows_localhost():
 
 def test_cors_rejects_unlisted_origin():
     """With explicit env, unlisted origins are rejected."""
-    app = _make_app_with_cors("https://agentops.prod.example.com")
+    app = _make_app_with_cors("https://agentos.prod.example.com")
     client = TestClient(app)
     resp = client.options(
         "/health",
@@ -50,19 +50,19 @@ def test_cors_rejects_unlisted_origin():
 
 def test_cors_allows_configured_origin():
     """With explicit env, listed origin is allowed."""
-    app = _make_app_with_cors("https://agentops.prod.example.com")
+    app = _make_app_with_cors("https://agentos.prod.example.com")
     client = TestClient(app)
     resp = client.options(
         "/health",
-        headers={"Origin": "https://agentops.prod.example.com", "Access-Control-Request-Method": "GET"},
+        headers={"Origin": "https://agentos.prod.example.com", "Access-Control-Request-Method": "GET"},
     )
-    assert resp.headers.get("access-control-allow-origin") == "https://agentops.prod.example.com"
+    assert resp.headers.get("access-control-allow-origin") == "https://agentos.prod.example.com"
 
 
 # ── JWT iss/aud strict validation tests ──────────────────────────────────────
 
-def _make_rs256_token(iss: str = "http://localhost:8080/realms/ho-agentops",
-                      aud: str = "agentops-api",
+def _make_rs256_token(iss: str = "http://localhost:8080/realms/ho-agentos",
+                      aud: str = "agentos-api",
                       sub: str = "testuser") -> tuple[str, str]:
     """Create an RS256 token + public key for testing."""
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -126,8 +126,8 @@ def test_jwt_rejects_wrong_audience():
 def test_jwt_accepts_valid_token():
     """In prod mode, token with correct iss+aud is accepted."""
     token, pub_pem = _make_rs256_token(
-        iss="http://localhost:8080/realms/ho-agentops",
-        aud="agentops-api",
+        iss="http://localhost:8080/realms/ho-agentos",
+        aud="agentos-api",
     )
 
     mock_jwks_client = MagicMock()
@@ -140,4 +140,4 @@ def test_jwt_accepts_valid_token():
         from services.api.auth import _decode_keycloak
         claims = _decode_keycloak(token)
         assert claims["sub"] == "testuser"
-        assert claims["iss"] == "http://localhost:8080/realms/ho-agentops"
+        assert claims["iss"] == "http://localhost:8080/realms/ho-agentos"

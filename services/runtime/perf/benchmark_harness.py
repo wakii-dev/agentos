@@ -8,15 +8,15 @@ def _run_with_backend(fn: Callable, backend: str, data_path: str, **kwargs) -> A
     """Execute fn after setting backend env."""
     import os
 
-    old = os.environ.get("AGENTOPS_DF_BACKEND")
-    os.environ["AGENTOPS_DF_BACKEND"] = backend
+    old = os.environ.get("AGENTOS_DF_BACKEND")  # guardrail-ignore: perf harness snapshots+restores the env flag it toggles — TD-0366
+    os.environ["AGENTOS_DF_BACKEND"] = backend
     try:
         return fn(data_path, **kwargs)
     finally:
         if old is None:
-            os.environ.pop("AGENTOPS_DF_BACKEND", None)
+            os.environ.pop("AGENTOS_DF_BACKEND", None)
         else:
-            os.environ["AGENTOPS_DF_BACKEND"] = old
+            os.environ["AGENTOS_DF_BACKEND"] = old
 
 
 def bench_reconcile(data_path: str):

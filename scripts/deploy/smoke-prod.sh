@@ -14,8 +14,8 @@ Optional env: APP_NAMESPACE, INFRA_NAMESPACE, SMOKE_USERNAME, SMOKE_PASSWORD,
 USAGE
 }
 
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentops}"
-INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentops-infra}"
+APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
+INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentos-infra}"
 RUN_BUSINESS_SMOKE="${RUN_BUSINESS_SMOKE:-0}"
 EXTERNAL_ONLY=0
 
@@ -38,7 +38,7 @@ command -v curl >/dev/null || fail "Missing curl"
 BASE_URL="${BASE_URL:-https://$PROD_HOST}"
 
 say "G6 - API and ingress health"
-curl -fsS "$BASE_URL/healthz" | grep -q '"status"' || fail "API /healthz failed"
+curl -fsS "$BASE_URL/healthz" | grep >/dev/null '"status"' || fail "API /healthz failed"
 pass "API /healthz returned status"
 curl -fsSI "$BASE_URL/" >/dev/null || fail "UI root did not respond"
 pass "UI root responded through ingress"
@@ -46,16 +46,16 @@ pass "UI root responded through ingress"
 if [ "$EXTERNAL_ONLY" != "1" ]; then
   command -v kubectl >/dev/null || fail "Missing kubectl"
   say "G6 - pod rollouts"
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-api --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-ui --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-worker --timeout=2m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-worker-browser --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-api --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-ui --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker --timeout=2m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker-browser --timeout=2m
   pass "Application deployments are rolled out"
 
   say "G6 - worker log heartbeat"
-  kubectl -n "$APP_NAMESPACE" logs deployment/agentops-worker --tail=80 | grep -Ei 'worker|temporal|task' >/dev/null \
+  kubectl -n "$APP_NAMESPACE" logs deployment/agentos-worker --tail=80 | grep -Ei 'worker|temporal|task' >/dev/null \
     || fail "Temporal worker logs do not show startup/polling signal"
-  kubectl -n "$APP_NAMESPACE" logs deployment/agentops-worker-browser --tail=80 | grep -Ei 'browser|worker|mode' >/dev/null \
+  kubectl -n "$APP_NAMESPACE" logs deployment/agentos-worker-browser --tail=80 | grep -Ei 'browser|worker|mode' >/dev/null \
     || fail "Browser worker logs do not show startup signal"
   pass "Worker logs show expected startup signals"
 fi
@@ -69,7 +69,7 @@ if [ -n "${SMOKE_USERNAME:-}" ] && [ -n "${SMOKE_PASSWORD:-}" ]; then
       sed -n 's/.*"access_token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p'
   )"
   [ -n "$token" ] || fail "Login did not return access_token"
-  curl -fsS "$BASE_URL/api/auth/me" -H "authorization: Bearer $token" | grep -q "$SMOKE_USERNAME" \
+  curl -fsS "$BASE_URL/api/auth/me" -H "authorization: Bearer $token" | grep >/dev/null "$SMOKE_USERNAME" \
     || fail "/auth/me did not return smoke user"
   pass "Keycloak login and API JWT validation passed"
 else
@@ -79,12 +79,12 @@ fi
 say "G7 - business workflow smoke"
 if [ "$RUN_BUSINESS_SMOKE" = "1" ]; then
   [ -n "${token:-}" ] || fail "Business smoke requires login token"
-  curl -fsS "$BASE_URL/api/workflows" -H "authorization: Bearer $token" | grep -q "${SMOKE_WORKFLOW_ID:-finance.tax_reconciliation.v1}" \
+  curl -fsS "$BASE_URL/api/workflows" -H "authorization: Bearer $token" | grep >/dev/null "${SMOKE_WORKFLOW_ID:-finance.tax_reconciliation.v1}" \
     || fail "Workflow catalog missing expected workflow"
   pass "Workflow catalog is accessible"
   if [ -n "${SMOKE_UPLOAD_FILE:-}" ] && [ -f "$SMOKE_UPLOAD_FILE" ]; then
     curl -fsS -X POST "$BASE_URL/api/uploads" -H "authorization: Bearer $token" \
-      -F "file=@$SMOKE_UPLOAD_FILE" | grep -q 'upload_id' || fail "Upload smoke failed"
+      -F "file=@$SMOKE_UPLOAD_FILE" | grep >/dev/null 'upload_id' || fail "Upload smoke failed"
     pass "Upload smoke passed"
   else
     pass "Skipped upload/run smoke; set SMOKE_UPLOAD_FILE for full business path"

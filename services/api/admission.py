@@ -40,7 +40,7 @@ is a visible, honest "I'm busy, try again" — the employee can retry, nothing i
 answered wrongly, and ``/healthz`` keeps being served because admission waiting is
 pure ``asyncio`` (it yields the loop; it never ties up a thread spinning).
 
-Event-loop safety. ``agentops-api`` runs **one uvicorn worker per pod → one event
+Event-loop safety. ``agentos-api`` runs **one uvicorn worker per pod → one event
 loop per process** (spec §Context). The primary path is therefore a single
 process-wide :class:`asyncio.Semaphore` acquired on that loop with
 :func:`asyncio.wait_for` — waiting yields to the loop, so N queued turns never
@@ -70,31 +70,31 @@ from typing import Any, Callable
 
 from prometheus_client import Counter, Gauge, Histogram
 
-logger = logging.getLogger("agentops.api.admission")
+logger = logging.getLogger("agentos.api.admission")
 
 # ── Metrics (defined in THIS module; mirrors llm_concurrency) ────────────────
 #: ``surface`` ∈ the fixed set of conversational surfaces (kb_chat | teams_chat |
 #: …). Never a tenant id or free text — cardinality is bounded by construction.
 ADMISSION_INFLIGHT = Gauge(
-    "agentops_admission_inflight",
+    "agentos_admission_inflight",
     "Conversational turns currently holding an admission slot (per process)",
 )
 ADMISSION_QUEUE_DEPTH = Gauge(
-    "agentops_admission_queue_depth",
+    "agentos_admission_queue_depth",
     "Turns currently waiting for an admission slot (bounded FIFO queue; per process)",
 )
 ADMISSION_WAIT_SECONDS = Histogram(
-    "agentops_admission_wait_seconds",
+    "agentos_admission_wait_seconds",
     "Time a turn waited for an admission slot (observed on admit AND on rejection)",
     buckets=(0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0),
 )
 ADMISSION_REJECTED = Counter(
-    "agentops_admission_rejected_total",
+    "agentos_admission_rejected_total",
     "Turns rejected after waiting the bounded time for an admission slot (→ polite 'busy')",
     ["surface"],
 )
 ADMISSION_LIMIT = Gauge(
-    "agentops_admission_max_inflight",
+    "agentos_admission_max_inflight",
     "Configured max simultaneous admitted turns (per process)",
 )
 

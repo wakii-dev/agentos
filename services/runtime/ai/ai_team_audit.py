@@ -13,13 +13,13 @@ import pathlib
 from typing import Any
 from uuid import uuid4
 
-import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import dict_row, tuple_row
 from psycopg.types.json import Json
 
+from services.runtime.db_pool import direct_connect
 from services.time_utils import utc_now_iso
 
-logger = logging.getLogger("agentops.ai.ai_team_audit")
+logger = logging.getLogger("agentos.ai.ai_team_audit")
 
 # Load DDL from migrations/ (not a Python package — use file-based import)
 _migrations_path = pathlib.Path(__file__).resolve().parent.parent / "migrations" / "ai_team_audit.py"
@@ -51,14 +51,14 @@ def record_audit_event(
 ) -> str | None:
     """Record an audit event to PostgreSQL. Never raises — catches and logs errors.
 
-    db_conn param kept for backward compat but ignored (always uses AGENTOPS_DB_URL).
+    db_conn param kept for backward compat but ignored (always uses AGENTOS_DB_URL).
     Returns event ID on success, None on failure.
     """
     try:
         event_id = str(uuid4())
         now = utc_now_iso()
 
-        with psycopg.connect(_get_dsn()) as conn:
+        with direct_connect(_get_dsn(), row_factory=tuple_row) as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO ai_team_audit_events "
@@ -84,7 +84,7 @@ def record_audit_event(
 def get_audit_events(tenant_id: str, session_id: str | None = None) -> list[dict]:
     """Query audit events from PostgreSQL."""
     try:
-        with psycopg.connect(_get_dsn(), row_factory=dict_row) as conn:
+        with direct_connect(_get_dsn(), row_factory=dict_row) as conn:
             with conn.cursor() as cur:
                 if session_id:
                     cur.execute(
@@ -105,7 +105,7 @@ def get_audit_events(tenant_id: str, session_id: str | None = None) -> list[dict
 def _reset_audit_events() -> None:
     """Test helper — truncate audit events."""
     try:
-        with psycopg.connect(_get_dsn()) as conn:
+        with direct_connect(_get_dsn(), row_factory=tuple_row) as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM ai_team_audit_events")
             conn.commit()

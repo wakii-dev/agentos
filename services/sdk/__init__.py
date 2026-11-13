@@ -1,1 +1,1 @@
-"""AgentOps SDK packages."""
+"""AgentOS SDK packages."""

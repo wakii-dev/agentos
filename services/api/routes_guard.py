@@ -40,7 +40,7 @@ from pydantic import BaseModel, Field
 
 from .auth import Principal, require_permission, tenant_of
 
-logger = logging.getLogger("agentops.api.routes_guard")
+logger = logging.getLogger("agentos.api.routes_guard")
 
 router = APIRouter(tags=["guard"])
 

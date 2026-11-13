@@ -5,6 +5,9 @@ kb_document / kb_chunk / kb_citation) — it does NOT create a second KB. Adds:
 
 * Document lifecycle (ADR-0047): doc_code, title, status, effective window,
   supersedes, MinIO object key, source linkage. Soft-delete via ``status``.
+  ``status='ocr_review'`` + ``provenance='ocr'`` (spec ``kb-ocr-scanned-pdf`` R-7)
+  hold text a vision model produced from a scan OUT of retrieval until a human
+  approves it — unverified OCR must never be the basis of an answer.
 * Hybrid retrieval (ADR-0047): ``kb_chunk.tsv`` generated from
   ``kb_unaccent(section_path || text)`` with the ``simple`` config + GIN index,
   so "QĐ-2026-015" / "Điều 5" match lexically and accent-less typing still hits.
@@ -12,7 +15,7 @@ kb_document / kb_chunk / kb_citation) — it does NOT create a second KB. Adds:
   may read) and **applicability** ``kb_scope`` + ``kb_applicability`` (what the
   content is valid for: tenant x business unit). Business unit is a per-tenant
   concept (Long Châu: Nhà thuốc / Vaccine / Xét nghiệm) — deliberately NOT the
-  global functional ``departments`` catalog nor the ``domains`` vertical catalog.
+  global functional ``org_units`` catalog nor the ``domains`` vertical catalog.
 * Sources + incremental sync + sections (ADR-0055).
 * Derived knowledge with an automatic publish gate (ADR-0055): ``kb_faq``,
   ``kb_fact``, ``kb_conflict``; intent examples for the T0 router (ADR-0048).
@@ -35,7 +38,30 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-DOC_STATUSES = ("processing", "ready", "failed", "superseded", "archived")
+#: ``kb_document.status`` vocabulary. ``ocr_review`` (spec ``kb-ocr-scanned-pdf``
+#: R-7) is the gate for text produced by OCR: it is NOT ``ready``, so the retrieval
+#: predicate (``hybrid._FILTERS`` / ``kb_answer_router``: ``d.status = 'ready'``)
+#: cannot turn unverified OCR text into the basis of an answer until a human with
+#: ``kb.admin`` approves it.
+DOC_STATUSES = ("processing", "ready", "failed", "superseded", "archived", "ocr_review")
+#: The FULL vocabulary ``kb_document_status_chk`` admits — :data:`DOC_STATUSES` plus the
+#: two held-back states of ``kb-quality-wave-2`` (R-8 ``incomplete`` · R-17
+#: ``link_only``; neither is ``ready`` ⇒ both stay out of retrieval). This module is
+#: the constraint's ONE writer (spec ``kb-v2-port`` R-26: one final writer per widened
+#: CHECK); ``kb_quality_wave2.WAVE2_DOC_STATUSES`` re-exports this tuple instead of
+#: re-widening the constraint a second time.
+DOC_CHECK_STATUSES = (*DOC_STATUSES, "incomplete", "link_only")
+#: ``kb_document.provenance`` vocabulary (NULL = the ordinary text-layer path, i.e.
+#: unchanged for every pre-existing row). Code-controlled: the only writer is
+#: ``knowledge/doc_ingest.py::OCR_PROVENANCE``, and the CHECK below keeps a typo
+#: from silently storing an unrecognised marker on content nobody verified.
+DOC_PROVENANCES = ("ocr",)
+#: ``kb_gate_log.subject_kind`` vocabulary. ``document`` (R-8) joins the derived
+#: ``faq``/``fact`` kinds so the OCR review decision lands in the SAME oversight
+#: journal as every other gate decision — the table already carries ``document_id``.
+#: NOTE: the table is CREATEd in ``knowledge_policy_kb_derived._gate_log_ddl`` with
+#: an inline 2-value CHECK; :func:`_gate_subject_ddl` replaces it with this set.
+GATE_SUBJECT_KINDS = ("faq", "fact", "document")
 DERIVED_STATUSES = ("candidate", "published", "rejected", "retracted", "archived")
 # ``needs_clarify`` (R-31) MUST be here so a FRESH DB's kb_message CHECK accepts it
 # at CREATE time; aligns with ``kb_answer_store.WRITABLE_VERDICTS``. DBs migrated
@@ -67,7 +93,12 @@ INGEST_JOB_STATUSES = ("processing", "ready", "failed", "duplicate")
 #:       collection_name/created_by, kb_sync_state.external_updated_at/_title/
 #:       last_error, kb_sync_run (sync report journal), kb_document.sync_run_id
 #:       (see ``knowledge_policy_kb_sources``).
-SCHEMA_VERSION = 6
+#: · 7 = OCR review gate (spec kb-ocr-scanned-pdf T-5): kb_document.provenance,
+#:       DOC_STATUSES += 'ocr_review' (the status CHECK is REPLACED, not just added),
+#:       kb_gate_log.subject_kind widened to GATE_SUBJECT_KINDS. In v3 (spec
+#:       kb-v2-port T-2) the status CHECK is written ONCE with
+#:       :data:`DOC_CHECK_STATUSES` (wave-2 states included).
+SCHEMA_VERSION = 7
 
 _HNSW = "WITH (m = 16, ef_construction = 64)"
 
@@ -119,17 +150,47 @@ def _document_ddl() -> list[str]:
         "owner_contact TEXT",
         "source_id BIGINT",
         "external_id TEXT",
+        # v7: NULL for every row ingested through the ordinary text-layer path;
+        # 'ocr' marks text a vision model produced from a scan (spec R-7).
+        "provenance TEXT",
         "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()",
     ]
     ddl = [f"ALTER TABLE kb_document ADD COLUMN IF NOT EXISTS {c}" for c in cols]
     ddl += [
-        _check("kb_document", "kb_document_status_chk", f"status IN ({_in(DOC_STATUSES)})"),
+        # The status vocabulary GROWS over time (v7 added 'ocr_review') and ``_check``
+        # only ADDS a MISSING constraint — it cannot widen one that already exists, so
+        # an already-migrated DB would keep rejecting the new value forever. DROP the
+        # old definition first, exactly like the kb_ingest_job replacement in
+        # ``knowledge_policy_kb_tables``. Both statements are idempotent, and the
+        # version stamp means the pair runs once per database.
+        "ALTER TABLE kb_document DROP CONSTRAINT IF EXISTS kb_document_status_chk",
+        _check("kb_document", "kb_document_status_chk",
+               f"status IN ({_in(DOC_CHECK_STATUSES)})"),
+        _check("kb_document", "kb_document_provenance_chk",
+               f"provenance IS NULL OR provenance IN ({_in(DOC_PROVENANCES)})"),
         _check("kb_document", "kb_document_effective_chk",
                "effective_to IS NULL OR effective_from IS NULL OR effective_to >= effective_from"),
         "CREATE INDEX IF NOT EXISTS idx_kb_document_status ON kb_document(collection_id, status)",
         "CREATE INDEX IF NOT EXISTS idx_kb_document_code ON kb_document(doc_code)",
     ]
     return ddl
+
+
+def _gate_subject_ddl() -> list[str]:
+    """Widen ``kb_gate_log.subject_kind`` to :data:`GATE_SUBJECT_KINDS` (v7).
+
+    ``kb_gate_log`` is CREATEd by ``knowledge_policy_kb_derived._gate_log_ddl`` with
+    an INLINE ``CHECK (subject_kind IN ('faq', 'fact'))`` — auto-named by Postgres
+    (``kb_gate_log_subject_kind_check``) and unreachable for ``CREATE TABLE IF NOT
+    EXISTS``. The OCR review gate (spec ``kb-ocr-scanned-pdf`` R-8) journals a
+    decision whose subject IS a document, so the vocabulary is replaced here with a
+    named constraint. MUST run AFTER ``derived_ddl()`` (the table may not exist yet).
+    """
+    return [
+        "ALTER TABLE kb_gate_log DROP CONSTRAINT IF EXISTS kb_gate_log_subject_kind_check",
+        _check("kb_gate_log", "kb_gate_log_subject_kind_chk",
+               f"subject_kind IN ({_in(GATE_SUBJECT_KINDS)})"),
+    ]
 
 
 def _chunk_ddl() -> list[str]:
@@ -162,6 +223,8 @@ _EXPECTED_COLUMNS = (
     ("kb_document", "doc_date"), ("kb_faq", "needs_review"),
     # v6 sentinels (multisource ingest: source watermark + sync report journal).
     ("kb_source", "sync_cursor"), ("kb_sync_run", "counts"),
+    # v7 sentinel (OCR review gate).
+    ("kb_document", "provenance"),
 )
 
 
@@ -250,10 +313,12 @@ def apply_postgres(conn) -> None:
     dim = _embedding_dim()
     with conn.cursor() as cur:
         # Order matters: base columns/tables → v5 columns on top of them → v6
-        # source/sync tables → RLS last (a policy may only be created once its
+        # source/sync tables → the v7 kb_gate_log vocabulary (the table is created
+        # by ``derived_ddl``) → RLS last (a policy may only be created once its
         # table exists).
         for ddl in (*_unaccent_ddl(), *_document_ddl(), *_chunk_ddl(),
-                    *_tables_ddl(dim), *derived_ddl(), *sources_ddl(), *_rls_ddl()):
+                    *_tables_ddl(dim), *derived_ddl(), *sources_ddl(),
+                    *_gate_subject_ddl(), *_rls_ddl()):
             cur.execute(ddl)
         # Stamp LAST: the version may only claim "all of the above ran".
         cur.execute(_stamp_ddl())
@@ -271,6 +336,8 @@ def __getattr__(name: str):
 
 
 __all__ = [
-    "DERIVED_STATUSES", "DOC_STATUSES", "INGEST_JOB_STATUSES", "SCHEMA_VERSION",
+    "DERIVED_STATUSES", "DOC_CHECK_STATUSES", "DOC_PROVENANCES", "DOC_STATUSES",
+    "GATE_SUBJECT_KINDS",
+    "INGEST_JOB_STATUSES", "SCHEMA_VERSION",
     "VERDICTS", "apply_postgres", "schema_complete",
 ]

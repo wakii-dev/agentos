@@ -47,7 +47,7 @@ _SHIPPED_POLICIES_DIR = Path(__file__).resolve().parents[2] / "policies"
 @pytest.fixture()
 def mrh_policies(tmp_path_factory, monkeypatch):
     """Build a PER-TEST policies dir (deny + allow + a copy of the shipped escalate
-    policy) and point BOTH governance engines at it via ``AGENTOPS_POLICIES_DIR``
+    policy) and point BOTH governance engines at it via ``AGENTOS_POLICIES_DIR``
     (the single config knob ``get_policies_dir`` reads). This is hermetic — no
     mutation of the shared repo-root ``policies/`` dir — so it is xdist-safe and
     cannot collide with ``test_ma4_governance`` running on another worker.
@@ -70,7 +70,7 @@ def mrh_policies(tmp_path_factory, monkeypatch):
     shipped = _SHIPPED_POLICIES_DIR / "finance_resubmit_v1.json"
     (pol_dir / "finance_resubmit_v1.json").write_text(
         shipped.read_text(encoding="utf-8"), encoding="utf-8")
-    monkeypatch.setenv("AGENTOPS_POLICIES_DIR", str(pol_dir))
+    monkeypatch.setenv("AGENTOS_POLICIES_DIR", str(pol_dir))
     return {"deny": "mrh_deny_action", "allow": "mrh_allow_action",
             "escalate": "resubmit_invoices"}
 
@@ -120,7 +120,7 @@ async def _dev_run_async(tmp_path, action: str, policy: str, *, approve=None, gu
     from services.runtime.store import Store
 
     # PG-only harness (Stage 3): the legacy ``Store(str(tmp_path/"gov.db"))`` SQLite
-    # path now RAISES — Store() reads AGENTOPS_DB_URL = the per-worker PG DB the
+    # path now RAISES — Store() reads AGENTOS_DB_URL = the per-worker PG DB the
     # autouse clone fixture resets per test, so this run is DB-isolated like _new_run.
     store = Store()
     awaiting = asyncio.Event()
@@ -142,7 +142,7 @@ async def _dev_run_async(tmp_path, action: str, policy: str, *, approve=None, gu
         store._exec(c,
                     "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
                     "ON CONFLICT (id) DO NOTHING",
-                    (wf.id, wf.name, "active"))
+                    (wf.id, wf.name, "published"))
     executor = Executor(store, tmp_path / "ws")
 
     task = asyncio.ensure_future(
@@ -309,7 +309,12 @@ async def _temporal_run(store, run_id, action: str, policy: str, *, decide=None,
                 # set awaiting_approval (the governed escalate path created the
                 # approval + is blocked on _await_terminal), THEN decide the
                 # approval terminal in the store and signal the workflow.
-                await asyncio.wait_for(awaiting.wait(), timeout=30)
+                # TD-0569: no fixed wall-clock cap — a 30s wait_for could expire under
+                # load BEFORE the workflow parked, leaving it waiting for a signal that
+                # never came. This task's lifetime is bounded by the workflow handle
+                # instead: ``handle.result()`` below returns/raises, then ``finally``
+                # cancels it.
+                await awaiting.wait()
                 apprs = store.list_approvals(run_id=run_id)
                 assert apprs, "escalate did not create an approval before awaiting"
                 appr = apprs[0]
@@ -354,7 +359,7 @@ def _new_run(tmp_path):
         store._exec(c,
                     "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
                     "ON CONFLICT (id) DO NOTHING",
-                    ("wf_gov_gate_test", "Gov Gate Test", "active"))
+                    ("wf_gov_gate_test", "Gov Gate Test", "published"))
     run_id = store.create_run(
         workflow_id="wf_gov_gate_test", workflow_version="1.0.0",
         inputs={"chain": "fptshop"}, workspace=str(tmp_path / "ws"),

@@ -28,10 +28,10 @@ from services.runtime.ai.contract_validator import (
 
 
 # ── Builders (mirror test_contract_validator shapes) ─────────────────────────────
-def _spec(agent_id, *, inputs=None, output="out", operations=None):
+def _spec(skill_id, *, inputs=None, output="out", operations=None):
     return {
-        "agent_id": agent_id, "name": agent_id, "archetype": "transform",
-        "mission": agent_id, "inputs": inputs or [],
+        "skill_id": skill_id, "name": skill_id, "skill_type": "transform",
+        "mission": skill_id, "inputs": inputs or [],
         "outputs": [{"name": output, "type": "table"}],
         "operations": operations or [], "version": 1,
     }
@@ -39,7 +39,7 @@ def _spec(agent_id, *, inputs=None, output="out", operations=None):
 
 def _step(sid, spec, *, depends_on=None, inputs=None):
     step = {"id": sid, "type": "ai_generated", "title": sid,
-            "inputs": inputs or {}, "config": {"agent_spec": spec}}
+            "inputs": inputs or {}, "config": {"skill_spec": spec}}
     if depends_on:
         step["depends_on"] = depends_on
     return step
@@ -172,14 +172,14 @@ class TestActivateGateClassifiesNeedsRefinement:
             "message": "friendly",
             # Real producer wording (contract_validator.py sub-case b) — anchored so a
             # reword breaks this test loudly instead of silently un-blocking.
-            "detail": "op input reference 'nam_sinh' is neither a declared agent "
-                      "input nor a prior operation output in this agent",
+            "detail": "op input reference 'nam_sinh' is neither a declared worker "
+                      "input nor a prior operation output in this worker",
         }
         ambiguous_fanin = {
             "code": "UNRESOLVED_REF",
             "where": "step:b",
             "message": "friendly",
-            "detail": "agent input 'raw' resolves to ${raw} which is not produced upstream",
+            "detail": "worker input 'raw' resolves to ${raw} which is not produced upstream",
         }
 
         assert _hard_contract_issues([dangling_param], defn) == [dangling_param]
@@ -216,20 +216,20 @@ class TestMapIntakeReadinessMirror:
 # ── Lane B-BE — analyzer mode ────────────────────────────────────────────────────
 class TestAnalyzerModeResolution:
     def test_default_is_auto(self, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_ANALYZER_MODE", raising=False)
+        monkeypatch.delenv("AGENTOS_ANALYZER_MODE", raising=False)
         from services.api.config import analyzer_mode, analyzer_mode_source
         assert analyzer_mode() == "auto"
         assert analyzer_mode_source() == "default"
 
     def test_env_override(self, monkeypatch):
         from services.api.config import analyzer_mode, analyzer_mode_source
-        monkeypatch.setenv("AGENTOPS_ANALYZER_MODE", "rule")
+        monkeypatch.setenv("AGENTOS_ANALYZER_MODE", "rule")
         assert analyzer_mode() == "rule"
         assert analyzer_mode_source() == "env"
 
     def test_malformed_env_falls_back_to_default(self, monkeypatch):
         from services.api.config import analyzer_mode, analyzer_mode_source
-        monkeypatch.setenv("AGENTOPS_ANALYZER_MODE", "wat")
+        monkeypatch.setenv("AGENTOS_ANALYZER_MODE", "wat")
         assert analyzer_mode() == "auto"
         assert analyzer_mode_source() == "default"  # invalid env reads as default
 
@@ -270,13 +270,13 @@ class TestAnalyzerModeForcing:
 
 class TestParallelFrontierKillSwitch:
     def test_default_enabled(self, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_PARALLEL_FRONTIER_ENABLED", raising=False)
+        monkeypatch.delenv("AGENTOS_PARALLEL_FRONTIER_ENABLED", raising=False)
         from services.api.config import get_parallel_frontier_enabled
         assert get_parallel_frontier_enabled() is True
 
     def test_env_disables(self, monkeypatch):
         from services.api.config import get_parallel_frontier_enabled
-        monkeypatch.setenv("AGENTOPS_PARALLEL_FRONTIER_ENABLED", "false")
+        monkeypatch.setenv("AGENTOS_PARALLEL_FRONTIER_ENABLED", "false")
         assert get_parallel_frontier_enabled() is False
 
 
@@ -322,7 +322,7 @@ def _clear_analyzer_rows():
 
 class TestAdminAnalyzerModeRoute:
     def test_get_returns_default(self, analyzer_client, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_ANALYZER_MODE", raising=False)
+        monkeypatch.delenv("AGENTOS_ANALYZER_MODE", raising=False)
         resp = analyzer_client.get("/admin/analyzer-mode?tenant_id=fptshop", headers=_hdr(_ADMIN))
         assert resp.status_code == 200
         body = resp.json()

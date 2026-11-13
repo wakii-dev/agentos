@@ -1,4 +1,4 @@
-"""Agent-memory retention maintenance (Wave B2, R-06).
+"""Worker-memory retention maintenance (Wave B2, R-06).
 
 Deletes TTL-expired rows across the KV + typed memory tables so retention is
 actually enforced (the policy is no longer a dead method). This is the
@@ -9,7 +9,7 @@ activity / k8s CronJob — the same operational pattern as
     python -m services.runtime.memory.maintenance
 
 Idempotent and tenant-agnostic: expiry is driven purely by ``expires_at < now``,
-so a single DELETE per table sweeps every tenant. Per-agent LRU cap eviction is
+so a single DELETE per table sweeps every tenant. Per-worker LRU cap eviction is
 enforced inline on write (see :class:`TypedMemoryStore._enforce_cap`); this
 module handles the time-based sweep.
 """
@@ -22,17 +22,17 @@ from typing import Any
 
 from services.runtime.memory import metrics as _m
 
-logger = logging.getLogger("agentops.runtime.memory.maintenance")
+logger = logging.getLogger("agentos.runtime.memory.maintenance")
 
 # Tables carrying an ``expires_at`` TTL column. Procedural memory is curated and
-# intentionally has no time expiry (bounded only by its per-agent cap).
-_TTL_TABLES = ("agent_memory", "agent_episodic", "agent_semantic")
+# intentionally has no time expiry (bounded only by its per-worker cap).
+_TTL_TABLES = ("worker_memory", "worker_episodic", "worker_semantic")
 
 # Map table → the memory kind label used for eviction metrics.
 _TABLE_KIND = {
-    "agent_memory": "kv",
-    "agent_episodic": "episodic",
-    "agent_semantic": "semantic",
+    "worker_memory": "kv",
+    "worker_episodic": "episodic",
+    "worker_semantic": "semantic",
 }
 
 
@@ -59,20 +59,18 @@ def expire_stale(conn: Any, *, now: datetime | None = None) -> dict[str, int]:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI / cron / scheduled-activity entrypoint for the TTL sweep."""
-    parser = argparse.ArgumentParser(description="Expire stale agent memory")
+    parser = argparse.ArgumentParser(description="Expire stale worker memory")
     parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
 
     from services.api.app import get_store
-    import psycopg
-    from psycopg.rows import dict_row
+    from services.runtime.db_pool import pooled_connection
 
     store = get_store()
-    conn = psycopg.connect(store.dsn, row_factory=dict_row)
-    try:
+    # TD-0274: canonical pool path. expire_stale commits itself; the scoped
+    # connection is returned to the pool (or closed on the direct fallback).
+    with pooled_connection(store.dsn) as conn:
         result = expire_stale(conn)
-    finally:
-        conn.close()
     total = sum(result.values())
     logger.info("memory expire_stale done: %s (total=%d)", result, total)
     return 0

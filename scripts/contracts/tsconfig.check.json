@@ -1,0 +1,15 @@
+{
+  "//": "Typecheck ONLY the generated TypeScript clients. Separate from any app tsconfig on purpose: contracts/generated is consumed by three different trees (ui-v2, bff, extension) and must compile under strict settings before any of them imports it.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false,
+    "forceConsistentCasingInFileNames": true,
+    "types": []
+  },
+  "include": ["../../contracts/generated/ts/**/*.ts"]
+}

@@ -3,7 +3,7 @@
 Stands up a tiny HTTP server (stdlib ``http.server`` in a background thread — no
 new dependency, so the test collects even where the optional ``aiohttp`` test
 server is absent) that imitates the *shape* of a real portal a taught browser
-agent drives:
+skill drives:
 
     GET  /login      → HTML login form (username/password + submit button)
     POST /login      → validates creds, Set-Cookie: session=…, 302 → /dashboard

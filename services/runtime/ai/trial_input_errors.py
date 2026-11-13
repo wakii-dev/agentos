@@ -1,22 +1,22 @@
 """Trial INPUT-provisioning failures (spec trial-sample-grounding, OQ-1 = 1-B / OQ-2 = 2-B).
 
 ONE invariant, expressed as one small exception family: **no real data for an input ⇒ no
-real verdict for that agent.** Not a synthesized stand-in, not the legacy mock — an honest
+real verdict for that skill.** Not a synthesized stand-in, not the legacy mock — an honest
 ``simulated`` row carrying a reason the user can act on, and a ``skipped`` row for whatever
 depended on it.
 
 Why a new family instead of reusing ``OperationError``: these are detected BEFORE the
-interpreter runs (while resolving the agent's input frames), so no op has failed and there is
+interpreter runs (while resolving the skill's input frames), so no op has failed and there is
 nothing to report against an ``op_id``. They are the input-side twin of
 ``operations.fetch.FetchNotAvailable`` — which already means "this op had no real data, report
-simulated" — and they are handled on the SAME honest path (``trial_runner._execute_agent`` →
+simulated" — and they are handled on the SAME honest path (``trial_runner._execute_skill`` →
 ``status/mode = "simulated"``), so the trial gains no new status vocabulary.
 
 The bug this closes: a Mode-A trial whose upload sample never made it into the session ran on
 a fabricated frame (columns invented as ``["txn_id", "amount"]``) and then reported
 ``[op_group_0:aggregate] aggregation field 'PHÁT SINH CÓ' absent from input columns`` — an
 error that blames the user's column mapping for what was actually missing input data, while a
-downstream agent re-synthesized its own frame and reported ``pass`` (a false green).
+downstream skill re-synthesized its own frame and reported ``pass`` (a false green).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from typing import Any
 
 
 class TrialInputUnavailable(Exception):
-    """An agent's trial input could not be provided from REAL data.
+    """A skill's trial input could not be provided from REAL data.
 
     Carries everything the honest ``simulated`` row needs: a machine-readable ``code``, a
     user-facing Vietnamese ``reason``, and the input/source it concerns. NEVER swallowed into
@@ -36,14 +36,14 @@ class TrialInputUnavailable(Exception):
     code = "trial_input"
 
     def __init__(
-        self, reason: str, *, input_name: str = "", agent_name: str = "", source_label: str = "",
+        self, reason: str, *, input_name: str = "", skill_name: str = "", source_label: str = "",
     ) -> None:
         self.reason = reason
         self.input_name = input_name
-        self.agent_name = agent_name
-        #: Human name of the SOURCE the missing data belongs to (the agent persona / source
+        self.skill_name = skill_name
+        #: Human name of the SOURCE the missing data belongs to (the skill persona / source
         #: display name) — what the user must act on, not the internal input id.
-        self.source_label = source_label or agent_name or input_name
+        self.source_label = source_label or skill_name or input_name
         super().__init__(reason)
 
     def summary(self) -> str:
@@ -77,12 +77,12 @@ class UploadSampleNotAvailable(TrialInputUnavailable):
 
     @classmethod
     def for_input(
-        cls, input_name: str, *, agent_name: str = "", source_label: str = "",
+        cls, input_name: str, *, skill_name: str = "", source_label: str = "",
     ) -> "UploadSampleNotAvailable":
-        label = source_label or agent_name or input_name
+        label = source_label or skill_name or input_name
         return cls(
             f"chưa có tệp mẫu cho nguồn '{label}' — hãy tải tệp mẫu của nguồn này rồi chạy lại",
-            input_name=input_name, agent_name=agent_name, source_label=label,
+            input_name=input_name, skill_name=skill_name, source_label=label,
         )
 
 
@@ -100,17 +100,41 @@ class FixtureSynthUnavailable(TrialInputUnavailable):
 
     @classmethod
     def for_input(
-        cls, input_name: str, *, agent_name: str = "",
+        cls, input_name: str, *, skill_name: str = "",
     ) -> "FixtureSynthUnavailable":
         return cls(
             f"không suy ra được cột nào cho đầu vào '{input_name}' từ các bước xử lý, "
             "nên không dựng được dữ liệu mẫu — hãy tải tệp mẫu cho nguồn này",
-            input_name=input_name, agent_name=agent_name,
+            input_name=input_name, skill_name=skill_name,
         )
+
+
+class UpstreamOutputMissing(TrialInputUnavailable):
+    """An input fed by ANOTHER step (``source: skill`` or ``table``) has no frame (TD-0197). Telling the user to upload a sample is wrong here: the data comes from
+    the upstream step, so the message names that output and points at the upstream step."""
+
+    code = "upstream_output"
+
+    @classmethod
+    def for_input(
+        cls, input_name: str, *, skill_name: str = "", upstream_label: str = "",
+    ) -> "UpstreamOutputMissing":
+        label = upstream_label or "bước trước"
+        return cls(
+            f"đầu vào '{input_name}' lấy từ kết quả của {label}, nhưng bước đó chưa tạo ra "
+            "kết quả này — hãy kiểm tra và chạy thử bước trước",
+            input_name=input_name, skill_name=skill_name, source_label=upstream_label,
+        )
+
+
+#: Input ``source`` values whose data is produced by another step in the workflow.
+UPSTREAM_SOURCES = frozenset({"skill", "table"})
 
 
 __all__ = [
     "TrialInputUnavailable",
     "UploadSampleNotAvailable",
     "FixtureSynthUnavailable",
+    "UpstreamOutputMissing",
+    "UPSTREAM_SOURCES",
 ]

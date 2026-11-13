@@ -293,10 +293,65 @@ def test_operation_error_stamp_is_idempotent():
 
 def test_activate_expression_gate_rejects_static_vocabulary_violation():
     findings = _invalid_spec_expressions([{
-        "id": "agent_derive",
+        "id": "worker_derive",
         "operations": [{"params": {"derivations": [
             {"as": "x", "expr": "col['a'].fillna(0)"}
         ]}}],
     }])
-    assert findings and findings[0][0] == "agent_derive"
+    assert findings and findings[0][0] == "worker_derive"
     assert findings[0][1].code == "expr"
+
+
+# --- join_text (spec T-14, AD-17) --------------------------------------------------------
+
+_METHODS = [{"name": "VNPay", "createdDate": ["2026-11-01T10:00:00"]}, {"name": "Tiền mặt"}]
+
+
+def test_join_text_joins_skips_blanks_renders_numbers_and_propagates_null():
+    assert ENGINE.evaluate("join_text(xs, ' + ')", {"xs": ["a", None, "", float("nan"), 12.0, 1.5]}) == "a + 12 + 1.5"
+    assert ENGINE.evaluate("join_text(xs)", {"xs": ["a", "b"]}) == "a, b"
+    assert ENGINE.evaluate("join_text(xs, sep='/')", {"xs": ("a", ["b", "c"])}) == "a/b/c"
+    assert ENGINE.evaluate("join_text(xs)", {"xs": None}) is None
+    assert ENGINE.evaluate("join_text(xs)", {"xs": []}) == ""
+
+
+def test_join_text_fails_loud_on_bad_input_and_length():
+    from services.runtime.specs.expr_engine import ExprLimitError
+    for ctx in ({"xs": [{"a": 1}]}, {"xs": [[["deep"]]]}, {"xs": "abc"}):
+        with pytest.raises(ExprSyntaxError):
+            ENGINE.evaluate("join_text(xs)", ctx)
+    with pytest.raises(ExprSyntaxError):
+        ENGINE.evaluate("join_text(xs, 1)", {"xs": ["a"]})
+    with pytest.raises(ExprLimitError):
+        ENGINE.evaluate("join_text(xs, '')", {"xs": ["x" * 30_000, "y" * 30_000]})
+    check_expr("join_text([m['name'] for m in methods], ' + ')")
+
+
+def test_join_text_through_derive_column_op():
+    out = _run({"derivations": [
+        {"as": "names", "expr": "join_text([m['name'] for m in methods], ' + ')"},
+        {"as": "dates",
+         "expr": "join_text([d for m in methods for d in map_value('createdDate', m, [])])"},
+    ]}, pd.DataFrame({"methods": [_METHODS]}))
+    assert out["names"].iloc[0] == "VNPay + Tiền mặt"
+    assert out["dates"].iloc[0] == "2026-11-01T10:00:00"
+
+
+# --- first_text (#1876: multi-valued log fields) -----------------------------------------
+
+def test_first_text_reads_one_text_from_a_scalar_or_a_list():
+    ev = ENGINE.evaluate
+    assert ev("first_text(x)", {"x": ["c09a", "d1"]}) == "c09a"
+    assert ev("first_text(x)", {"x": ["", None, float("nan"), 12.0]}) == "12"
+    assert ev("first_text(x)", {"x": ("", "b")}) == "b"
+    assert ev("first_text(x)", {"x": "t-1"}) == "t-1"
+    assert ev("first_text(x)", {"x": 7}) == "7"
+    for blank in (None, [], "", float("nan")):
+        assert ev("first_text(x)", {"x": blank}) == ""
+
+
+def test_first_text_fails_loud_on_a_shape_it_cannot_read():
+    for ctx in ({"x": {"a": 1}}, {"x": [{"a": 1}]}, {"x": [["nested"]]}):
+        with pytest.raises(ExprSyntaxError):
+            ENGINE.evaluate("first_text(x)", ctx)
+    check_expr("first_text(map_value('trace_id', col, ''))")

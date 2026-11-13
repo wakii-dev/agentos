@@ -1,7 +1,7 @@
 """DataFrame-fixture synthesis internals for ``sample_data_generator``.
 
 Split out of ``sample_data_generator.py`` (file-size guardrail). These helpers
-build REAL pandas frames from a validated ``agent_spec`` so the live ``/trial``
+build REAL pandas frames from a validated ``skill_spec`` so the live ``/trial``
 endpoint runs an HONEST contract trial through the interpreter:
 
 - ``_collect_columns`` — the columns the spec's operations actually touch
@@ -359,8 +359,8 @@ def synthesize_input(
     """Build a DataFrame (or list of DataFrames for ``file[]``/``table[]``).
 
     ``required_columns`` (spec trial-sample-grounding OQ-3 = 3-A) are columns a DOWNSTREAM
-    consumer will read off this input's output. They are ESSENTIAL for a source agent: an
-    ingest agent's only op is an identity ``merge/concat``, so it can never discover a column
+    consumer will read off this input's output. They are ESSENTIAL for a source skill: an
+    ingest skill's only op is an identity ``merge/concat``, so it can never discover a column
     on its own — every column its consumer needs (a group key, an aggregation field) lives in
     the consumer's spec. Without this the frame is column-less and the consumer fails with
     "column absent", pointing the user at their own correct configuration.
@@ -372,7 +372,7 @@ def synthesize_input(
     itype = (inp.get("type") or "table").lower()
     columns, _rename_back = _collect_columns(spec, name)
     # Consumer-required columns are appended (order-preserving, no duplicates) so a column the
-    # agent already discovered keeps its position — a duplicate label would make pandas build
+    # skill already discovered keeps its position — a duplicate label would make pandas build
     # a two-column frame under one name, the same collision ``rename_back`` guards against.
     for col in required_columns or []:
         if isinstance(col, str) and col and col not in columns:
@@ -381,7 +381,7 @@ def synthesize_input(
         from .trial_input_errors import FixtureSynthUnavailable
 
         raise FixtureSynthUnavailable.for_input(
-            str(name), agent_name=str(spec.get("name") or spec.get("agent_id") or ""),
+            str(name), skill_name=str(spec.get("name") or spec.get("skill_id") or ""),
         )
     key_cols = _key_columns(spec)
     # Columns the pipeline dedups on (merge dedupe_key OR transform dedupe rule) —

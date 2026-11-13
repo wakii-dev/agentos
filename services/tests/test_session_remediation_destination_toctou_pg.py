@@ -52,7 +52,7 @@ def _mutate_at_probe(monkeypatch, callback) -> None:
 def _assert_zero_target_mutations(pg_store, remediation_id: str, ids: dict, source: str,
                                   destination: str) -> None:
     recording = sql(
-        pg_store, "SELECT session_ref FROM agent_recordings WHERE id = %s",
+        pg_store, "SELECT session_ref FROM skill_recordings WHERE id = %s",
         (ids["recording_id"],),
     )[0]
     assert recording["session_ref"] == source
@@ -64,7 +64,7 @@ def _assert_zero_target_mutations(pg_store, remediation_id: str, ids: dict, sour
     assert workflows["n"] == 2
     assert sql(
         pg_store,
-        "SELECT count(*) AS n FROM session_agent_binding WHERE session_key = %s",
+        "SELECT count(*) AS n FROM session_worker_binding WHERE session_key = %s",
         (destination,),
     )[0]["n"] == 0
     assert descriptor_row(pg_store, remediation_id)["state"] == "pending"
@@ -164,11 +164,11 @@ def test_unchanged_destination_proof_applies_atomically(api, pg_store, monkeypat
     assert response.json()["data"]["updated"] == {
         "recordings": 1,
         "workflow_bindings": 2,
-        "agent_bindings": 1,
+        "worker_bindings": 1,
     }
     assert descriptor_row(pg_store, rid)["state"] == "applied"
     assert sql(
-        pg_store, "SELECT session_ref FROM agent_recordings WHERE id = %s",
+        pg_store, "SELECT session_ref FROM skill_recordings WHERE id = %s",
         (ids["recording_id"],),
     )[0]["session_ref"] == destination
 

@@ -17,7 +17,7 @@ import pytest
 
 # A single sentinel that packs every shape TD-0149 calls out: userinfo (user:password@),
 # host:port (a DSN), a query string and a fragment.
-_SECRET = "postgresql://svc_user:S3cr3tPw@db.prod.internal:5432/agentops?sslmode=require#frag"
+_SECRET = "postgresql://svc_user:S3cr3tPw@db.prod.internal:5432/agentos?sslmode=require#frag"
 _SECRET_FRAGMENTS = ("S3cr3tPw", "db.prod.internal", "sslmode=require", _SECRET)
 
 

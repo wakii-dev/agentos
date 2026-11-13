@@ -47,6 +47,14 @@ ALL_JOBS = [
     # pyproject's testpaths is only services/tests, so nothing collected them.
     "assurance-selftest",
 ]
+# Every job the manifest realizes in .gitlab-ci.yml (validate-ci). ALL_JOBS above is the
+# union of the mixed-change selection; mcps-template-tests is required only by connectors/.
+MANIFEST_JOBS = [
+    *ALL_JOBS[: ALL_JOBS.index("domain-pack-check") + 1],
+    # Added 2026-10-30 (#1600): the MCP template's own suite ran in no agentos CI job.
+    "mcps-template-tests",
+    *ALL_JOBS[ALL_JOBS.index("domain-pack-check") + 1 :],
+]
 
 
 class SelectionTests(unittest.TestCase):
@@ -58,7 +66,7 @@ class SelectionTests(unittest.TestCase):
         return assurance.select_requirements(paths, manifest or self.manifest)
 
     def test_frontend_class(self) -> None:
-        result = self.select("services/ui/src/App.tsx")
+        result = self.select("services/ui-v2/src/App.tsx")
         self.assertEqual(result["selected_path_classes"], ["frontend"])
         self.assertEqual(result["required_jobs"], FE_JOBS)
         self.assertEqual(result["required_evidence"], [])
@@ -80,6 +88,15 @@ class SelectionTests(unittest.TestCase):
         result = self.select("services/domain/bank_reconciliation/pack.py")
         self.assertEqual(result["selected_path_classes"], ["domain"])
         self.assertEqual(result["required_jobs"], [*BE_JOBS, "domain-pack-check"])
+
+    def test_external_mcp_template_runs_its_own_suite(self) -> None:
+        """#1600: a connectors/ change must require the template's pytest job, not only the
+        repo-wide gates (its suite is outside agentos pyproject testpaths)."""
+        result = self.select("connectors/agentos-mcps-template/sdk/agentos_mcp_sdk/server.py")
+        self.assertEqual(result["selected_path_classes"], ["external_mcp_template"])
+        self.assertEqual(
+            result["required_jobs"], ["conformance-gate", "security-test", "mcps-template-tests"]
+        )
 
     def test_infra_class_all_matchers(self) -> None:
         """Paths under ``infra/`` and root Dockerfiles select the infra class alone."""
@@ -148,7 +165,7 @@ class SelectionTests(unittest.TestCase):
                 )
 
     def test_docs_do_not_add_a_fallback_class_to_mixed_primary_diff(self) -> None:
-        result = self.select("docs/readme.md", "services/ui/src/App.tsx")
+        result = self.select("docs/readme.md", "services/ui-v2/src/App.tsx")
         self.assertFalse(result["docs_fallback_applied"])
         self.assertEqual(result["selected_path_classes"], ["frontend"])
         docs = next(
@@ -159,7 +176,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_mixed_union_is_deduplicated_and_canonical(self) -> None:
         result = self.select(
-            "services/ui/src/App.tsx",
+            "services/ui-v2/src/App.tsx",
             "services/api/app.py",
             "services/domain/bank_reconciliation/pack.py",
             ".gitlab-ci.yml",
@@ -176,10 +193,10 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(result["required_jobs"]), len(set(result["required_jobs"])))
 
     def test_input_order_and_duplicates_do_not_change_output(self) -> None:
-        first = self.select("services/ui/src/App.tsx", "services/api/app.py")
+        first = self.select("services/ui-v2/src/App.tsx", "services/api/app.py")
         second = self.select(
             "services/api/app.py",
-            "./services/ui//src/App.tsx",
+            "./services/ui-v2//src/App.tsx",
             "services/api/app.py",
         )
         self.assertEqual(first, second)
@@ -187,9 +204,9 @@ class SelectionTests(unittest.TestCase):
     def test_one_path_can_contribute_multiple_primary_classes(self) -> None:
         manifest = copy.deepcopy(self.manifest)
         manifest["path_classes"][1]["matchers"].append(
-            {"kind": "prefix", "value": "services/ui/"}
+            {"kind": "prefix", "value": "services/ui-v2/"}
         )
-        result = self.select("services/ui/src/App.tsx", manifest=manifest)
+        result = self.select("services/ui-v2/src/App.tsx", manifest=manifest)
         self.assertEqual(
             result["selected_path_classes"], ["frontend", "backend_runtime_store"]
         )
@@ -209,8 +226,8 @@ class SelectionTests(unittest.TestCase):
         )
 
     def test_safe_relative_path_normalization(self) -> None:
-        result = self.select(r".\services\ui\src\App.tsx")
-        self.assertEqual(result["changed_paths"], ["services/ui/src/App.tsx"])
+        result = self.select(r".\services\ui-v2\src\App.tsx")
+        self.assertEqual(result["changed_paths"], ["services/ui-v2/src/App.tsx"])
 
     def test_root_markdown_is_classified_by_the_docs_fallback(self) -> None:
         for path in ("README.md", "CLAUDE.md"):
@@ -253,7 +270,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_unknown_path_fails_closed_even_in_mixed_diff(self) -> None:
         with self.assertRaisesRegex(assurance.AssuranceError, "unknown changed path"):
-            self.select("services/ui/src/App.tsx", "vendor/unclassified/thing.bin")
+            self.select("services/ui-v2/src/App.tsx", "vendor/unclassified/thing.bin")
         with self.assertRaisesRegex(assurance.AssuranceError, "unknown changed path"):
             self.select("README.md", "docs/readme.md", "totally/unknown/path.txt")
 
@@ -272,8 +289,8 @@ class SelectionTests(unittest.TestCase):
 
     def test_path_traversal_fails(self) -> None:
         for path in (
-            "../services/ui/App.tsx",
-            "services/ui/../api/app.py",
+            "../services/ui-v2/App.tsx",
+            "services/ui-v2/../api/app.py",
             r"services\ui\..\api\app.py",
         ):
             with self.subTest(path=path):
@@ -282,7 +299,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_absolute_paths_fail_on_posix_and_windows(self) -> None:
         for path in (
-            "/services/ui/App.tsx",
+            "/services/ui-v2/App.tsx",
             r"C:\repo\services\ui\App.tsx",
             r"\\server\share\App.tsx",
         ):
@@ -294,7 +311,7 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(
             assurance.AssuranceError, "control or format character"
         ):
-            self.select("services/ui/src/safe\u202eevil.tsx")
+            self.select("services/ui-v2/src/safe\u202eevil.tsx")
 
     def test_root_dockerfile_matcher_does_not_match_nested_file(self) -> None:
         with self.assertRaisesRegex(assurance.AssuranceError, "unknown changed path"):
@@ -320,8 +337,8 @@ class CiValidationTests(unittest.TestCase):
 
     def test_every_manifest_job_exists_is_runnable_and_has_script(self) -> None:
         report = assurance.validate_ci_config(self.manifest, CI_PATH)
-        self.assertEqual(report["required_job_count"], len(ALL_JOBS))
-        self.assertEqual(report["required_jobs_validated"], ALL_JOBS)
+        self.assertEqual(report["required_job_count"], len(MANIFEST_JOBS))
+        self.assertEqual(report["required_jobs_validated"], MANIFEST_JOBS)
 
     def test_missing_job_is_rejected(self) -> None:
         with self.assertRaisesRegex(assurance.AssuranceError, "missing"):
@@ -361,7 +378,7 @@ class CliTests(unittest.TestCase):
         )
 
     def test_select_cli_emits_machine_readable_json(self) -> None:
-        process = self.run_cli("select", "services/ui/src/App.tsx")
+        process = self.run_cli("select", "services/ui-v2/src/App.tsx")
         self.assertEqual(process.returncode, 0, process.stderr)
         payload = json.loads(process.stdout)
         self.assertTrue(payload["ok"])
@@ -377,7 +394,7 @@ class CliTests(unittest.TestCase):
     def test_select_cli_exits_2_for_unknown_paths_isolated_and_mixed(self) -> None:
         for args in (
             ("select", "vendor/unclassified/thing.bin"),
-            ("select", "services/ui/src/App.tsx", "vendor/unclassified/thing.bin"),
+            ("select", "services/ui-v2/src/App.tsx", "vendor/unclassified/thing.bin"),
             ("select", "README.md", "totally/unknown/path.txt"),
         ):
             with self.subTest(args=args):
@@ -399,7 +416,7 @@ class CliTests(unittest.TestCase):
         process = self.run_cli("validate-ci")
         self.assertEqual(process.returncode, 0, process.stderr)
         payload = json.loads(process.stdout)
-        self.assertEqual(payload["required_job_count"], len(ALL_JOBS))
+        self.assertEqual(payload["required_job_count"], len(MANIFEST_JOBS))
 
     def test_validate_ci_cli_fails_for_empty_fixture(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -444,20 +461,38 @@ class ManifestCoverageGuards(unittest.TestCase):
         return [chunk.decode("utf-8") for chunk in out.split(b"\0") if chunk]
 
     def test_every_tracked_path_is_classified(self) -> None:
-        """No tracked file may be unknown to the manifest."""
+        """No tracked file may be unknown to the manifest — except the ratchet baseline.
+
+        TD-0415(b): the legacy unclassified paths live in
+        ``assurance-unclassified-baseline.txt`` (hold-or-shrink). A NEW unclassified tracked
+        path fails, and so does a STALE baseline entry (untracked or now classified).
+        """
+        baseline = assurance.load_unclassified_baseline()
+        result = assurance.check_unclassified_baseline(
+            self._tracked_paths(), self.manifest, baseline
+        )
+        self.assertEqual(
+            result["new"],
+            [],
+            "these tracked paths would abort assurance-bootstrap; add a matcher or a class "
+            "(never extend the unclassified baseline)",
+        )
+        self.assertEqual(
+            result["stale"],
+            [],
+            "stale unclassified-baseline entries (untracked or now classified); delete them",
+        )
+
+    def test_test_matcher_agrees_with_module_classifier(self) -> None:
+        """The guard's own matcher and the module classifier must not drift apart."""
         classes = self.manifest["path_classes"]
         docs = self.manifest["docs_fallback"]["matchers"]
-        unknown = [
-            path
-            for path in self._tracked_paths()
-            if not any(self._matches(path, cls["matchers"]) for cls in classes)
-            and not self._matches(path, docs)
-        ]
-        self.assertEqual(
-            unknown,
-            [],
-            "these tracked paths would abort assurance-bootstrap; add a matcher or a class",
-        )
+        for path in self._tracked_paths():
+            local = any(self._matches(path, cls["matchers"]) for cls in classes) or (
+                self._matches(path, docs)
+            )
+            self.assertEqual(local, assurance.is_classified(path, self.manifest), path)
+
 
     def test_every_exact_matcher_names_a_file_that_exists(self) -> None:
         """An ``exact`` matcher for a non-existent path can never fire (TD-0125)."""
@@ -475,6 +510,105 @@ class ManifestCoverageGuards(unittest.TestCase):
         for cls in self.manifest["path_classes"]:
             with self.subTest(cls=cls["id"]):
                 self.assertLessEqual(set(cls["required_jobs"]), declared)
+
+
+class UnclassifiedBaselineRatchetTests(unittest.TestCase):
+    """TD-0415(b): hermetic proofs that the baseline ratchet is hold-or-shrink."""
+
+    CLASSIFIED = "services/ui-v2/src/App.tsx"
+    LEGACY = "vendor/unclassified/legacy.bin"
+    NEW = "vendor/unclassified/new.bin"
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.manifest = assurance.load_manifest(MANIFEST_PATH)
+
+    def check(self, tracked: list[str], baseline: list[str]) -> dict:
+        return assurance.check_unclassified_baseline(tracked, self.manifest, baseline)
+
+    def test_baselined_unclassified_path_passes(self) -> None:
+        self.assertEqual(
+            self.check([self.CLASSIFIED, self.LEGACY], [self.LEGACY]),
+            {"new": [], "stale": []},
+        )
+
+    def test_new_unclassified_path_fails(self) -> None:
+        result = self.check([self.CLASSIFIED, self.LEGACY, self.NEW], [self.LEGACY])
+        self.assertEqual(result["new"], [self.NEW])
+        self.assertEqual(result["stale"], [])
+
+    def test_baseline_entry_no_longer_tracked_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED], [self.LEGACY])
+        self.assertEqual(result, {"new": [], "stale": [self.LEGACY]})
+
+    def test_baseline_entry_now_classified_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED, self.LEGACY], [self.CLASSIFIED, self.LEGACY])
+        self.assertEqual(result, {"new": [], "stale": [self.CLASSIFIED]})
+
+    FAMILY = "vendor/family/"
+
+    def test_family_prefix_covers_new_files_inside_it(self) -> None:
+        tracked = [self.CLASSIFIED, "vendor/family/a.rs", "vendor/family/sub/b.rs"]
+        self.assertEqual(self.check(tracked, [self.FAMILY]), {"new": [], "stale": []})
+
+    def test_family_prefix_does_not_cover_a_sibling_or_outside_path(self) -> None:
+        tracked = ["vendor/family/a.rs", "vendor/family-ext/b.js", self.NEW]
+        result = self.check(tracked, [self.FAMILY])
+        self.assertEqual(result["new"], ["vendor/family-ext/b.js", self.NEW])
+
+    def test_empty_family_prefix_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED], [self.FAMILY])
+        self.assertEqual(result, {"new": [], "stale": [self.FAMILY]})
+
+    def test_family_prefix_of_only_classified_paths_is_stale(self) -> None:
+        result = self.check([self.CLASSIFIED], ["services/ui-v2/"])
+        self.assertEqual(result["stale"], ["services/ui-v2/"])
+
+    def test_row_under_a_family_prefix_is_stale_as_redundant(self) -> None:
+        tracked = ["vendor/family/a.rs"]
+        result = self.check(tracked, ["vendor/family/", "vendor/family/a.rs"])
+        self.assertEqual(result, {"new": [], "stale": ["vendor/family/a.rs"]})
+
+    def test_repo_families_are_exactly_the_documented_no_manifest_job_trees(self) -> None:
+        families = [e for e in assurance.load_unclassified_baseline() if e.endswith("/")]
+        self.assertEqual(
+            families,
+            [
+                "apps/cowork-extension/",
+                "apps/cowork/",
+                "services/bff/",
+                "services/edge-gateway/",
+            ],
+            "a new family prefix needs the same documented reason as these four",
+        )
+
+    def _write(self, text: str) -> Path:
+        handle = tempfile.NamedTemporaryFile(
+            "w", suffix=".txt", delete=False, encoding="utf-8"
+        )
+        with handle:
+            handle.write(text)
+        path = Path(handle.name)
+        self.addCleanup(path.unlink)
+        return path
+
+    def test_baseline_loader_ignores_comments_and_blank_lines(self) -> None:
+        path = self._write("# header\n\na/x.bin\nb/y.bin\n")
+        self.assertEqual(assurance.load_unclassified_baseline(path), ["a/x.bin", "b/y.bin"])
+
+    def test_baseline_loader_rejects_unsorted_duplicate_or_unnormalized(self) -> None:
+        bad = ("b/y.bin\na/x.bin\n", "a/x.bin\na/x.bin\n", "a/./x.bin\n", "../x\n", "a//\n", "/\n")
+        for text in bad:
+            with self.subTest(text=text), self.assertRaises(assurance.AssuranceError):
+                assurance.load_unclassified_baseline(self._write(text))
+
+    def test_missing_baseline_fails_closed(self) -> None:
+        with self.assertRaises(assurance.AssuranceError):
+            assurance.load_unclassified_baseline(ROOT / "scripts" / "ci" / "no-such-baseline.txt")
+
+    def test_repo_baseline_is_well_formed(self) -> None:
+        entries = assurance.load_unclassified_baseline()
+        self.assertEqual(entries, sorted(set(entries)))
 
 
 if __name__ == "__main__":

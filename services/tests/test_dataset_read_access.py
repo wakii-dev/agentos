@@ -45,7 +45,7 @@ def _grant(*, actor: str = "auditor", role: str = "finance.auditor", tenant: str
     {"steps": [{"activity": "dataset_read"}]},
     {"nodes": [{"type": "activity", "data": {"_activity": "dataset_read"}}]},
     {"nodes": [{"step_type": "dataset_source"}]},
-    {"team": {"agents": [{"archetype": "dataset_source"}]}},
+    {"team": {"workers": [{"skill_type": "dataset_source"}]}},
 ])
 def test_detector_handles_supported_workflow_dialects(definition):
     assert requires_raw_dataset_read(definition)
@@ -141,12 +141,22 @@ def test_definition_mutation_reauthorizes_and_removing_capability_invalidates_gr
 
 
 class _WorkflowStore:
-    def __init__(self, *, status="draft", has_enabled_schedule=False, definition=None):
+    def __init__(self, *, status="draft", has_enabled_schedule=False, definition=None,
+                 owner_sub="user"):
         self.writes = []
         self.workflow = {
             "id": "wf", "status": status,
             "has_enabled_schedule": has_enabled_schedule,
             "definition_json": definition or {"steps": []},
+            # IR-L7: PUT now runs the same ownership check as the other lifecycle
+            # verbs (``_workflows_lifecycle_state.load_for_write`` → ``owner_of``,
+            # which reads owner_sub and falls back to the legacy created_by), so the
+            # stub row has to carry an owner. The default matches ``_principal``'s
+            # default username: the subject of these cases is the AUTHORIZATION
+            # GRANT stamping, so each one authenticates as the row's owner and a
+            # test that uses a different username passes it explicitly.
+            "owner_sub": owner_sub,
+            "created_by": owner_sub,
         }
 
     @contextmanager
@@ -158,6 +168,9 @@ class _WorkflowStore:
 
     def _fetchone(self, _connection, _sql, _params):
         return self.workflow
+
+    def audit(self, **_event):
+        """Schedule edits are audited (review MAP-5); not the subject here."""
 
     @staticmethod
     def _row(value, json_cols=None):
@@ -174,7 +187,7 @@ class _WorkflowStore:
 def test_create_and_draft_update_routes_never_persist_client_grants(monkeypatch):
     from services.api import routes_workflows
     _stub_authorize(monkeypatch)
-    store = _WorkflowStore()
+    store = _WorkflowStore(owner_sub="authenticated-user")
     monkeypatch.setattr(routes_workflows, "_get_store", lambda: store)
     forged = {
         "steps": [{"activity": "dataset_read"}],
@@ -194,7 +207,7 @@ def test_create_and_draft_update_routes_never_persist_client_grants(monkeypatch)
 
 
 @pytest.mark.parametrize("status,has_schedule", [
-    ("active", False),
+    ("published", False),  # enum_values.workflows.status: v2 'active'
     ("draft", True),
 ])
 def test_definition_mutation_is_rejected_for_active_or_scheduled_workflow(
@@ -271,7 +284,7 @@ def test_schedule_authorization_requires_active_status_and_replaces_forged_grant
     assert exc.value.definition.code == "SCHEDULE_CONFLICT"
     assert draft.writes == []
 
-    active = _WorkflowStore(status="active", definition=forged)
+    active = _WorkflowStore(status="published", definition=forged)
     stamped = authorize_stored_workflow_schedule(active, "wf", principal)
     assert stamped["_authorization_grants"]["datasets.raw_read"]["actor"] == "schedule-owner"
     assert active.writes[-1][1][0] == stamped

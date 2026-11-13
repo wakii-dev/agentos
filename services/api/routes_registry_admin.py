@@ -1,21 +1,21 @@
-"""Registry catalog API — builder kinds + tool/archetype/capability metadata
+"""Registry catalog API — builder kinds + tool/skill_type/capability metadata
 (sot-closeout A1, §3 Part A + §5 aggressive migrate).
 
 Closes the remaining hardcoded BE registries by exposing them via API:
 
-  * ``GET  /builder/kinds``           — op/ac/step kinds READ FROM the agent-spec
+  * ``GET  /builder/kinds``           — op/ac/step kinds READ FROM the worker-spec
     validator's own definitions (SoT = the code validator; NOT a DB table). Any
     authed caller, so the FE builder palette stops hardcoding.
   * ``GET  /admin/tools``             — list built-in tool METADATA (DB-backed)
   * ``PUT  /admin/tools/{name}``      — edit a tool's metadata (admin, audited)
-  * ``GET  /admin/archetypes``        — list base-archetype METADATA (DB-backed)
-  * ``PUT  /admin/archetypes/{id}``   — edit archetype metadata (admin, audited)
+  * ``GET  /admin/skill-types``        — list base-skill_type METADATA (DB-backed)
+  * ``PUT  /admin/skill-types/{id}``   — edit skill_type metadata (admin, audited)
   * ``GET  /admin/capabilities``      — list the capability catalog (data)
 
 KEEP-CODE: only the EDITABLE METADATA is admin-tunable — the tool HANDLERS, the
-archetype config_schema / validation semantics, the DelegationLevel enum and the
+skill_type config_schema / validation semantics, the DelegationLevel enum and the
 builder-kind contract stay in code. Writes are deny-by-default, gated to the
-``tools.admin`` / ``archetypes.admin`` permission, and emit an audit event from the
+``tools.admin`` / ``skill_types.admin`` permission, and emit an audit event from the
 verified identity.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ from pydantic import BaseModel
 
 from .auth import Principal, current_principal, require_permission
 
-logger = logging.getLogger("agentops.api.routes_registry_admin")
+logger = logging.getLogger("agentos.api.routes_registry_admin")
 
 router = APIRouter(tags=["registry-admin"])
 
@@ -41,7 +41,7 @@ def _get_store():
 
 @router.get("/builder/kinds")
 async def builder_kinds(p: Principal = Depends(current_principal)) -> dict:
-    """Return ``{op_kinds, ac_kinds, step_types}`` read from the agent-spec
+    """Return ``{op_kinds, ac_kinds, step_types}`` read from the worker-spec
     validator's own schema/code definitions. Any authenticated caller — the FE
     builder palette consumes this instead of hardcoding the lists."""
     from ..runtime.specs.kinds import builder_kinds as _builder_kinds
@@ -102,9 +102,9 @@ async def admin_update_tool(
     return updated
 
 
-# ── Archetype catalog METADATA (validation semantics stay code) ──────────────
+# ── SkillType catalog METADATA (validation semantics stay code) ──────────────
 
-class UpdateArchetypeBody(BaseModel):
+class UpdateSkillTypeBody(BaseModel):
     label: str | None = None          # VN (Tổ/Team) display label
     label_en: str | None = None       # EN (Tổ/Team) display label (R-7)
     delegation_level: int | None = None
@@ -112,46 +112,46 @@ class UpdateArchetypeBody(BaseModel):
     enabled: bool | None = None
 
 
-@router.get("/admin/archetypes")
-async def admin_list_archetypes(
-    p: Principal = Depends(require_permission("archetypes.admin")),
+@router.get("/admin/skill-types")
+async def admin_list_skill_types(
+    p: Principal = Depends(require_permission("skill_types.admin")),
 ) -> dict:
-    """List the base archetypes' editable METADATA (DB-backed). The config_schema /
+    """List the base skill_types' editable METADATA (DB-backed). The config_schema /
     validation semantics are code and are NOT returned here."""
-    from ..runtime.agent_types import archetype_store
-    items = archetype_store.list_archetypes()
-    return {"archetypes": items, "count": len(items)}
+    from ..runtime.skill_types import skill_type_store
+    items = skill_type_store.list_skill_types()
+    return {"skill_types": items, "count": len(items)}
 
 
-@router.put("/admin/archetypes/{type_id}")
-async def admin_update_archetype(
-    type_id: str, body: UpdateArchetypeBody,
-    p: Principal = Depends(require_permission("archetypes.admin")),
+@router.put("/admin/skill-types/{type_id}")
+async def admin_update_skill_type(
+    type_id: str, body: UpdateSkillTypeBody,
+    p: Principal = Depends(require_permission("skill_types.admin")),
 ) -> dict:
-    """Edit an archetype's METADATA (label/delegation_level/default_tools/enabled).
+    """Edit a skill_type's METADATA (label/delegation_level/default_tools/enabled).
     The config_schema / validation semantics are never editable. 404 if unknown,
     422 on bad input. Audited."""
-    from ..runtime.agent_types import archetype_store
-    from ..runtime.agent_types.archetype_store import (
-        ArchetypeNotFoundError, ArchetypeValidationError,
+    from ..runtime.skill_types import skill_type_store
+    from ..runtime.skill_types.skill_type_store import (
+        SkillTypeNotFoundError, SkillTypeValidationError,
     )
     fields = body.model_dump(exclude_none=True)
     if not fields:
         raise HTTPException(422, {"error": "VALIDATION_ERROR",
                                   "message": "no fields to update"})
     try:
-        updated = archetype_store.update_archetype(type_id, updated_by=p.username, **fields)
-    except ArchetypeValidationError as exc:
+        updated = skill_type_store.update_skill_type(type_id, updated_by=p.username, **fields)
+    except SkillTypeValidationError as exc:
         raise HTTPException(422, {"error": "VALIDATION_ERROR", "message": str(exc)})
-    except ArchetypeNotFoundError:
-        raise HTTPException(404, {"error": "ARCHETYPE_NOT_FOUND"})
-    # Re-overlay the edited metadata onto the live agent_types registry.
+    except SkillTypeNotFoundError:
+        raise HTTPException(404, {"error": "SKILL_TYPE_NOT_FOUND"})
+    # Re-overlay the edited metadata onto the live skill_types registry.
     try:
-        archetype_store.seed_and_load_registry()
+        skill_type_store.seed_and_load_registry()
     except Exception as exc:  # noqa: BLE001 - overlay refresh is best-effort
-        logger.warning("archetype registry re-overlay after edit failed: %s", exc)
+        logger.warning("skill_type registry re-overlay after edit failed: %s", exc)
     _get_store().audit(
-        event_type="admin.archetype.updated", actor=p.username,
+        event_type="admin.skill_type.updated", actor=p.username,
         payload={"type_id": updated["type_id"], "fields": sorted(fields.keys())},
     )
     return updated
@@ -165,7 +165,7 @@ async def admin_list_capabilities(
 ) -> dict:
     """List the capability catalog (DB-backed, populated from personas in P2).
     Reads the ``capabilities`` table; falls back to deriving the distinct set from
-    the live agent registry on any DB error (fail-safe — never empty).
+    the live worker registry on any DB error (fail-safe — never empty).
 
     The read logic lives in ``capabilities_catalog.list_capabilities`` so the admin
     and the non-admin (``GET /capabilities``) catalogs share ONE implementation."""

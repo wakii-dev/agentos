@@ -49,8 +49,8 @@ def _seed_run(store, *, run_id, tenant, workflow="wf.a", started, finished=None,
 def _seed_step(store, *, run_id, step_id, step_type, status):
     with store._conn() as c:
         store._exec(c,
-            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at) "
-            "VALUES (?,?,?,?,?)", (run_id, step_id, step_type, status, _iso(_BASE)))
+            "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at, tenant_id) "
+            "VALUES (?,?,?,?,?, 'frt')", (run_id, step_id, step_type, status, _iso(_BASE)))
 
 
 def _seed_approval(store, *, run_id, step_id, status, created, decided=None):
@@ -65,14 +65,13 @@ def _seed_approval(store, *, run_id, step_id, status, created, decided=None):
 
 def _seed_invocation(store, *, run_id, task_id, invocation_id):
     with store._conn() as c:
-        # agent_invocations.agent_id → agents(agent_id) FK is enforced on a fresh PG DB.
+        # worker_invocations.worker_id → workers(worker_id) FK is enforced on a fresh PG DB.
         store._exec(c,
-            "INSERT INTO agents (agent_id, archetype) VALUES (?, ?) "
-            "ON CONFLICT (agent_id) DO NOTHING", ("agent.x", "action"))
+            "INSERT INTO workers (worker_id, tenant_id) VALUES (?, 'frt') ON CONFLICT (worker_id) DO NOTHING", ("worker.x",))
         store._exec(c,
-            "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, task_id, "
+            "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, task_id, "
             "status, started_at) VALUES (?,?,?,?,?,?)",
-            (invocation_id, "agent.x", run_id, task_id, "succeeded", _iso(_BASE)))
+            (invocation_id, "worker.x", run_id, task_id, "succeeded", _iso(_BASE)))
 
 
 def _seed_policy(store, *, invocation_id, effect):
@@ -105,9 +104,9 @@ def test_automation_rate(store):
     """3 decision steps; 2 auto-complete, 1 raises an approval → rate 2/3."""
     _seed_run(store, run_id="r1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    # two auto-completed agent steps
-    _seed_step(store, run_id="r1", step_id="s1", step_type="agent", status="succeeded")
-    _seed_step(store, run_id="r1", step_id="s2", step_type="agent", status="succeeded")
+    # two auto-completed worker steps
+    _seed_step(store, run_id="r1", step_id="s1", step_type="worker", status="succeeded")
+    _seed_step(store, run_id="r1", step_id="s2", step_type="worker", status="succeeded")
     # one gated approval step
     _seed_step(store, run_id="r1", step_id="s3", step_type="approval", status="succeeded")
     _seed_approval(store, run_id="r1", step_id="s3", status="approved", created=_BASE)
@@ -131,7 +130,7 @@ def test_automation_rate_none_when_no_decision_steps(store):
 def test_escalation_rate_counts_approval_and_policy(store):
     _seed_run(store, run_id="r1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    _seed_step(store, run_id="r1", step_id="s1", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="r1", step_id="s1", step_type="worker", status="succeeded")
     _seed_step(store, run_id="r1", step_id="s2", step_type="approval", status="succeeded")
     _seed_approval(store, run_id="r1", step_id="s2", status="rejected",
                    created=_BASE, decided=_BASE + timedelta(minutes=2))
@@ -186,7 +185,7 @@ def test_cycle_time_no_baseline_returns_none_reduction(store):
 def test_cost_value_none_when_assumptions_unconfigured(store):
     _seed_run(store, run_id="r1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    _seed_step(store, run_id="r1", step_id="s1", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="r1", step_id="s1", step_type="worker", status="succeeded")
     _seed_tokens(store, tenant=_TENANT, created=_BASE, inp=1000, out=500)
 
     res = _svc(store).cost_value(tenant_id=_TENANT, window=_window())
@@ -194,14 +193,18 @@ def test_cost_value_none_when_assumptions_unconfigured(store):
     assert res.input_tokens == 1000 and res.output_tokens == 500
     assert res.value_usd is None
     assert res.hours_saved is None
-    assert "assumptions not configured" in res.warnings
+    assert "assumptions not configured" in res.warnings  # legacy text kept
+    assert res.warning_codes == ["assumptions_not_configured"]  # #1676: stable code
+    summary = _svc(store).summary(tenant_id=_TENANT, window=_window())
+    assert summary["warning_codes"] == ["assumptions_not_configured"]
+    assert summary["warnings"] == ["assumptions not configured"]
 
 
 def test_cost_value_with_configured_assumptions(store):
     _seed_run(store, run_id="r1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    _seed_step(store, run_id="r1", step_id="s1", step_type="agent", status="succeeded")
-    _seed_step(store, run_id="r1", step_id="s2", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="r1", step_id="s1", step_type="worker", status="succeeded")
+    _seed_step(store, run_id="r1", step_id="s2", step_type="worker", status="succeeded")
     _seed_tokens(store, tenant=_TENANT, created=_BASE, inp=1000, out=1000)
     # configure assumptions: 30 min/step, $60/hr, $0.01/1k tokens
     for key, val in (("roi.manual_minutes_per_step", "30"),
@@ -220,6 +223,7 @@ def test_cost_value_with_configured_assumptions(store):
     # cost = 2000 tokens / 1000 * 0.01 = $0.02
     assert res.cost_usd == pytest.approx(0.02)
     assert res.net_value_usd == pytest.approx(59.98)
+    assert res.warnings == [] and res.warning_codes == []
     assert res.roi_ratio == pytest.approx(60.0 / 0.02)
 
 
@@ -227,7 +231,7 @@ def test_cost_value_with_configured_assumptions(store):
 def test_trend_emits_empty_buckets(store):
     _seed_run(store, run_id="r1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    _seed_step(store, run_id="r1", step_id="s1", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="r1", step_id="s1", step_type="worker", status="succeeded")
     window = (_iso(_BASE - timedelta(days=2)), _iso(_BASE + timedelta(days=2)))
     res = _svc(store).trend(tenant_id=_TENANT, window=window, bucket="day",
                             metric=MetricKey.AUTOMATION_RATE.value)
@@ -252,8 +256,8 @@ def test_breakdown_by_domain_filters_per_group(store):
     # finance domain: 2 auto steps → automation 1.0
     _seed_run(store, run_id="f1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=5), domain="finance")
-    _seed_step(store, run_id="f1", step_id="s1", step_type="agent", status="succeeded")
-    _seed_step(store, run_id="f1", step_id="s2", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="f1", step_id="s1", step_type="worker", status="succeeded")
+    _seed_step(store, run_id="f1", step_id="s2", step_type="worker", status="succeeded")
     # supplychain domain: 1 gated approval step → automation 0.0
     _seed_run(store, run_id="c1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=9), domain="supplychain")
@@ -273,7 +277,7 @@ def test_breakdown_by_workflow_filters_per_group(store):
     """Per-workflow breakdown isolates each flow's steps."""
     _seed_run(store, run_id="w1", tenant=_TENANT, workflow="wf.alpha", started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    _seed_step(store, run_id="w1", step_id="s1", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="w1", step_id="s1", step_type="worker", status="succeeded")
     _seed_run(store, run_id="w2", tenant=_TENANT, workflow="wf.beta", started=_BASE,
               finished=_BASE + timedelta(minutes=9))
     _seed_step(store, run_id="w2", step_id="s1", step_type="approval", status="succeeded")
@@ -290,8 +294,8 @@ def test_metrics_do_not_leak_across_tenants(store):
     # tenant A: 2 auto steps
     _seed_run(store, run_id="a1", tenant=_TENANT, started=_BASE,
               finished=_BASE + timedelta(minutes=5))
-    _seed_step(store, run_id="a1", step_id="s1", step_type="agent", status="succeeded")
-    _seed_step(store, run_id="a1", step_id="s2", step_type="agent", status="succeeded")
+    _seed_step(store, run_id="a1", step_id="s1", step_type="worker", status="succeeded")
+    _seed_step(store, run_id="a1", step_id="s2", step_type="worker", status="succeeded")
     # tenant B: 1 gated step — must not appear in A's numbers
     _seed_run(store, run_id="b1", tenant=_OTHER, started=_BASE,
               finished=_BASE + timedelta(minutes=9))
@@ -302,3 +306,12 @@ def test_metrics_do_not_leak_across_tenants(store):
     assert a.decision_steps == 2 and a.auto_steps == 2 and a.rate == 1.0
     b = _svc(store).automation_rate(tenant_id=_OTHER, window=_window())
     assert b.decision_steps == 1 and b.auto_steps == 0 and b.rate == 0.0
+
+
+def test_every_warning_code_has_its_legacy_text():
+    """#1676: ``warnings`` is derived from ``WARNING_TEXT[code]`` — a code declared
+    without text would KeyError at compute time (review K, P3 on !207)."""
+    from services.runtime.metrics import value_service as vs
+
+    codes = {v for k, v in vars(vs).items() if k.startswith("WARNING_") and isinstance(v, str)}
+    assert codes and codes == set(vs.WARNING_TEXT)

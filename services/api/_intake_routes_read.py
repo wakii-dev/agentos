@@ -5,8 +5,8 @@ under the 400-LOC guardrail. This carries the two NON-build handlers (the cohesi
 "restore + column-detect" cluster); ``routes_intake`` mounts it with
 ``router.include_router(read_router)`` so the public paths are UNCHANGED:
 
-  * ``GET  /v1/teams/{session_id}/intake`` — restore the persisted IntakeSpec;
-  * ``POST /v1/teams/{session_id}/intake/sample-columns`` — detect columns from an upload.
+  * ``GET  /teach/{session_id}/intake`` — restore the persisted IntakeSpec;
+  * ``POST /teach/{session_id}/intake/sample-columns`` — detect columns from an upload.
 
 Same prefix/tags + same flag-gate + tenant/owner enforcement as the main router.
 """
@@ -39,11 +39,11 @@ from ._source_sample_writer import (
     choose_source_sample_sheet, persist_uploaded_sample, remove_source_sample,
 )
 
-# NO prefix: the parent ``routes_intake.router`` already supplies ``/v1/teams`` and
+# NO prefix: the parent ``routes_intake.router`` already supplies ``/teach`` and
 # mounts this via ``include_router(read_router)``, which CONCATENATES prefixes — so a
-# prefix here would double the path (``/v1/teams/v1/teams/…``). Paths below carry the
+# prefix here would double the path (``/teach/teach/…``). Paths below carry the
 # full sub-path so the public URLs are IDENTICAL to before the split.
-read_router = APIRouter(tags=["teams-intake"])
+read_router = APIRouter(tags=["teach-intake"])
 
 
 # ── 3. GET /{session_id}/intake — restore the persisted IntakeSpec (R-09) ─────
@@ -108,7 +108,7 @@ async def sample_columns(
     filename (``Path(name).name`` + reject traversal → ext + size gate), runs
     ``preview.detect_columns`` on a SAFE temp file (always cleaned up), and persists the
     detected columns under ``intake_spec.sample_columns`` keyed by ``slot_id`` (stable
-    per agent/op) or fallback ``input_name`` (intake lane back-compat) for re-open.
+    per skill/op) or fallback ``input_name`` (intake lane back-compat) for re-open.
     Behind the ``intake.structured`` flag (404 when OFF).
 
     CHANGED: accept optional ``slot_id`` to prevent stale-column accumulation when
@@ -133,33 +133,9 @@ async def sample_columns(
         detect_columns_from_bytes, filename, content, sheet.strip() or None
     )
 
-    columns = detected.get("columns") or []
-    payload: dict[str, Any] = {
-        "filename": filename,
-        "columns": [str(c) for c in columns],
-    }
-    row_sample = detected.get("row_sample")
-    if row_sample is not None:
-        payload["row_sample"] = row_sample
-    # spec excel-multi-sheet-selection R-1/R-4: sheet inventory + the sheet the columns came from.
-    # ``sheet_row_samples`` / ``sheet_column_meta`` (spec trial-sample-grounding R-1, TD-0191)
-    # MUST travel with them: they are the per-sheet rows + real-date flags that
-    # ``_intake_column_gate._entry_for_sheet`` promotes when the user later picks the sheet.
-    # The projection must follow the selected sheet across reload/resume. Keep this tuple == the keys
-    # ``_intake_sampling.detect_columns_from_bytes`` emits (``test_sample_columns_persists_
-    # per_sheet_rows_for_a_later_sheet_pick`` pins it end-to-end).
-    for key in ("sheets", "sheet_used", "sheet_columns", "sheet_row_samples",
-                "sheet_column_meta"):
-        if key in detected:
-            payload[key] = detected[key]
-    # Excel source formulas per column (xlsx only) — forwarded into the per-file payload so
-    # ``merge_sample_columns`` lifts them to slot level (first-file-wins) and they persist
-    # for GET /intake restore. Absent for CSV / non-formula sheets (additive field).
-    column_formulas = detected.get("column_formulas")
-    if column_formulas:
-        payload["column_formulas"] = column_formulas
+    payload = sample_upload_payload(filename, detected)
 
-    # CHANGED: use slot_id if provided (stable per agent/op), fallback to input_name
+    # CHANGED: use slot_id if provided (stable per skill/op), fallback to input_name
     # (intake lane) or filename (legacy). The slot becomes the stable key so re-upload
     # doesn't accumulate orphan entries.
     key = (slot_id or input_name or "").strip() or filename
@@ -260,6 +236,8 @@ async def infer_join(
     right: UploadFile | None = File(None),
     left_source: str = Form(""),
     right_source: str = Form(""),
+    left_sheet: str = Form(""),
+    right_sheet: str = Form(""),
     p: Principal = Depends(current_principal),
 ) -> dict:
     """Discover the JOIN KEY between two uploaded sample files by VALUE overlap — the #1
@@ -270,7 +248,9 @@ async def infer_join(
     pre-fills the join_key picker with — turning "user must figure it out" into "user
     confirms" — plus a ``pre_join_aggregate`` suggestion per side when the key repeats
     (group-by-sum is MANDATORY before a one-to-many join or amounts inflate). Deterministic,
-    no LLM, no PII leaves the process. Behind the ``intake.structured`` flag (404 when OFF)."""
+    no LLM, no PII leaves the process. Behind the ``intake.structured`` flag (404 when OFF).
+    Raw-file mode reads ONE sheet per workbook: ``left_sheet``/``right_sheet`` name it, and a
+    workbook with several visible sheets and no name is a 400 ``SHEET_REQUIRED`` (TD-0195)."""
     tenant_id, store, sess = _require_intake_session(session_id, p)
 
     from services.runtime.ai._intake_join_inference import (
@@ -279,7 +259,7 @@ async def infer_join(
     )
 
     if left_source or right_source:
-        if left or right:
+        if left or right or left_sheet or right_sheet:
             raise HTTPException(422, {"error": "MIXED_SAMPLE_MODES"})
         try:
             frames = await asyncio.to_thread(
@@ -290,13 +270,15 @@ async def infer_join(
             raise HTTPException(exc.status_code, {"error": exc.code, "source_name": exc.source_name}) from exc
     elif left and right:
         frames = []
-        for up in (left, right):
+        for up, sheet in ((left, left_sheet), (right, right_sheet)):
             content = await up.read(SAMPLE_MAX_FILE_SIZE + 1)
             if len(content) > SAMPLE_MAX_FILE_SIZE:
                 raise HTTPException(413, {"error": "FILE_TOO_LARGE", "detail": "Tối đa 64MB"})
             raw_name, content = expand_zip_single(up.filename, content)
             filename = sanitize_sample_filename(raw_name)
-            frames.append(await asyncio.to_thread(read_frame_from_bytes, filename, content))
+            frames.append(await asyncio.to_thread(
+                read_frame_from_bytes, filename, content, sheet=sheet.strip() or None,
+            ))
     else:
         raise HTTPException(422, {"error": "MISSING_SOURCE_BINDING"})
 
@@ -363,3 +345,19 @@ async def delete_sample_file(
         "source_samples": public_source_samples(spec),
         "source_sample_revision": spec.get("source_sample_revision", 0),
     }
+
+
+def sample_upload_payload(filename: str, detected: dict[str, Any]) -> dict[str, Any]:
+    """The per-file ``sample_columns`` entry for one upload: EVERY key
+    ``_intake_sampling.detect_columns_from_bytes`` emits, forwarded as-is (TD-0213).
+
+    This used to copy a hand-kept key list and silently dropped ``column_meta`` (the
+    real-date flags, spec derive-date-format R-6) — ``slot_column_meta`` then found nothing
+    until a sheet was picked. Forwarding the whole emitted dict means a key the sampler adds
+    can never be lost here again; only ``columns`` is normalised (str). The emitted keys are
+    already conditional (``row_sample`` / ``column_formulas`` / ``column_meta`` only when
+    present), so this adds nothing the sampler did not decide to emit."""
+    payload: dict[str, Any] = {key: value for key, value in detected.items() if key != "columns"}
+    payload["filename"] = filename
+    payload["columns"] = [str(c) for c in detected.get("columns") or []]
+    return payload

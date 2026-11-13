@@ -22,7 +22,7 @@ def test_pg_store_is_real_pg_with_full_schema(pg_store):
 
     assert isinstance(pg_store, PgStore)
     with pg_store._conn() as c:
-        for tbl in ("workflows", "tasks", "runs", "agents", "contributions"):
+        for tbl in ("workflows", "tasks", "runs", "workers", "contributions"):
             got = c.execute("SELECT to_regclass(%s)", (f"public.{tbl}",)).fetchone()
             val = list(got.values())[0] if hasattr(got, "values") else got[0]
             assert val is not None, f"{tbl} missing in template-cloned DB"
@@ -43,7 +43,7 @@ def test_pg_store_create_run_roundtrips_on_real_pg(pg_store):
         c.execute(
             "INSERT INTO workflows (id, name, status) VALUES (%s, %s, %s) "
             "ON CONFLICT (id) DO NOTHING",
-            ("wf_pgfix_demo", "PG Fixture Demo", "active"),
+            ("wf_pgfix_demo", "PG Fixture Demo", "published"),
         )
     run_id = pg_store.create_run(
         workflow_id="wf_pgfix_demo",

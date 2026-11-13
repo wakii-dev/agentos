@@ -17,7 +17,7 @@ _PROFILES: dict[str, dict[str, Any]] = {
             "audit_trail_immutable",
             "accuracy_threshold_99_5",
             "data_retention_7_years",
-            "dual_agent_validation",
+            "dual_worker_validation",
         ],
         "delegation_max": "L3",
         "confidence_threshold": 0.995,

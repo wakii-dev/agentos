@@ -229,6 +229,17 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             f"aggregate expects a DataFrame, got {type(data).__name__}", kind="aggregate"
         )
 
+    if data.empty:
+        # An EMPTY upstream list (no rows ⇒ no schema, e.g. a source with nothing to
+        # report) gets the declared group / field columns it lacks, so it aggregates to
+        # "no group" instead of failing "columns absent" — the same rule as ``reconcile``
+        # (S1d/S1e). A frame WITH rows that lacks a column still fails loud below.
+        declared = [k for k in params.get("group_by") or [] if isinstance(k, str)] + [
+            a.get("field") for a in params.get("aggregations") or []
+            if isinstance(a, dict) and isinstance(a.get("field"), str)]
+        missing = [c for c in dict.fromkeys(declared) if c not in data.columns]
+        if missing:
+            data = data.reindex(columns=[*data.columns, *missing])
     group_by, named_aggs = _plan_aggregate(params, list(data.columns))
     result = _aggregate_frame(data, group_by, named_aggs)
     from services.runtime.reconciliation.provenance import grouped_lineage

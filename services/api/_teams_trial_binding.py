@@ -2,8 +2,8 @@
 
 The Mode-B ("real") trial (``trial_runner.run_real_trial`` →
 ``trial_recording._replay_recording_fetch``) walks the team_proposal's EMBEDDED
-``agent_spec`` operations. A recording taught AFTER propose is written to the
-authoritative ``agents.config_json`` (and the session→agent login is bound at
+``skill_spec`` operations. A recording taught AFTER propose is written to the
+authoritative ``skills.config_json`` (and the session→skill login is bound at
 capture), but it is NEVER re-written into the frozen proposal snapshot — whose op
 still carries the ``rec_pending_*`` sentinel and whose ``config_draft.recording_id``
 is ``None``. So the replay finds NO real recording (``_is_real_recording_id`` is
@@ -14,10 +14,10 @@ BUILD / ACTIVATE / the published-workflow READ path already resolve this with ON
 mechanism. This module REUSES that exact mechanism for the trial — it adds NO
 parallel resolver:
 
-  1. ``routes_teams._hydrate_recording_bindings`` — stamp each proposal agent's
-     ``config_draft.recording_id`` from the authoritative ``agents.config_json``
+  1. ``routes_teams._hydrate_recording_bindings`` — stamp each proposal skill's
+     ``config_draft.recording_id`` from the authoritative ``skills.config_json``
      (the read-time reconciliation the draft-resume + published-read paths do);
-  2. ``spec_inputs.recording_bindings_from_proposal`` — build ``{agent → real
+  2. ``spec_inputs.recording_bindings_from_proposal`` — build ``{skill → real
      recording id}`` (the SAME map ``build_workflow_definition`` consumes);
   3. ``spec_workflow._resolve_recording_id_for_spec`` — rewrite each embedded
      spec's pending recording-fetch op to the real id (the EXACT per-spec resolver
@@ -25,40 +25,40 @@ parallel resolver:
 
 Mutates the proposal IN PLACE at read-time (NOT persisted — same contract as
 ``_hydrate_recording_bindings``). Pure-ish + fail-open: a malformed proposal, or a
-genuinely-untaught agent (no real binding), leaves the op on its sentinel so the
-trial HONESTLY simulates that agent (fail-loud — never silent-green).
+genuinely-untaught skill (no real binding), leaves the op on its sentinel so the
+trial HONESTLY simulates that skill (fail-loud — never silent-green).
 """
 from __future__ import annotations
 
 import logging
 from typing import Any
 
-logger = logging.getLogger("agentops.api.teams_trial_binding")
+logger = logging.getLogger("agentos.api.teams_trial_binding")
 
 
-def _recording_sources_by_agent(agents: list[Any]) -> tuple[set[str], dict[str, str]]:
-    """Return recording-backed agents and their real recording ids, when taught."""
+def _recording_sources_by_skill(skills: list[Any]) -> tuple[set[str], dict[str, str]]:
+    """Return recording-backed skills and their real recording ids, when taught."""
     from services.runtime.ai.spec_inputs import _is_real_recording_id, _is_recording_fetch_op
 
-    recording_agents: set[str] = set()
+    recording_skills: set[str] = set()
     resolved: dict[str, str] = {}
-    for agent in agents:
-        if not isinstance(agent, dict) or not agent.get("id"):
+    for skill in skills:
+        if not isinstance(skill, dict) or not skill.get("id"):
             continue
-        spec = agent.get("agent_spec")
+        spec = skill.get("skill_spec")
         if not isinstance(spec, dict):
             continue
         for operation in spec.get("operations") or []:
             if not _is_recording_fetch_op(operation):
                 continue
-            agent_id = str(agent["id"])
-            recording_agents.add(agent_id)
+            skill_id = str(skill["id"])
+            recording_skills.add(skill_id)
             params = operation.get("params") if isinstance(operation, dict) else None
             recording_id = params.get("recording_id") if isinstance(params, dict) else None
             if _is_real_recording_id(recording_id):
-                resolved[agent_id] = str(recording_id)
+                resolved[skill_id] = str(recording_id)
             break
-    return recording_agents, resolved
+    return recording_skills, resolved
 
 
 def bind_recording_sources_into_graph(
@@ -79,21 +79,21 @@ def bind_recording_sources_into_graph(
     """
     if not isinstance(team_proposal, dict) or not isinstance(current_graph, dict):
         return
-    agents = team_proposal.get("agents")
+    skills = team_proposal.get("skills")
     nodes = current_graph.get("nodes")
     edges = current_graph.get("edges")
-    if not isinstance(agents, list) or not isinstance(nodes, list) or not isinstance(edges, list):
+    if not isinstance(skills, list) or not isinstance(nodes, list) or not isinstance(edges, list):
         return
 
-    recording_agents, recording_ids = _recording_sources_by_agent(agents)
-    if not recording_agents:
+    recording_skills, recording_ids = _recording_sources_by_skill(skills)
+    if not recording_skills:
         return
-    source_by_agent: dict[str, str] = {}
+    source_by_skill: dict[str, str] = {}
     with store._conn() as connection:
-        for agent_id, recording_id in recording_ids.items():
+        for skill_id, recording_id in recording_ids.items():
             row = store._fetchone(
                 connection,
-                "SELECT s.source_system FROM agent_recordings ar "
+                "SELECT s.source_system FROM skill_recordings ar "
                 "JOIN sessions s ON s.key = ar.session_ref "
                 "WHERE ar.id = ? AND ar.tenant_id = ? AND s.tenant_id = ? "
                 "AND COALESCE(s.revoked, FALSE) = FALSE LIMIT 1",
@@ -101,9 +101,9 @@ def bind_recording_sources_into_graph(
             )
             source_system = str((row or {}).get("source_system") or "").strip()
             if source_system:
-                source_by_agent[agent_id] = source_system
+                source_by_skill[skill_id] = source_system
 
-    cards = {str(agent.get("id")): agent for agent in agents if isinstance(agent, dict)}
+    cards = {str(skill.get("id")): skill for skill in skills if isinstance(skill, dict)}
     incoming: dict[str, list[str]] = {}
     for edge in edges:
         if isinstance(edge, dict) and edge.get("source") and edge.get("target"):
@@ -121,18 +121,18 @@ def bind_recording_sources_into_graph(
         # fetches may legitimately use the same portal, and an unresolved second
         # fetch must not be hidden by the one source we happened to resolve.
         upstream_ids = set(incoming.get(str(node["id"]), []))
-        recording_upstreams = upstream_ids.intersection(recording_agents)
+        recording_upstreams = upstream_ids.intersection(recording_skills)
         if len(recording_upstreams) > 1:
             if require_complete:
                 raise ValueError(
                     "dataset source binding is ambiguous: a dataset sink has multiple "
-                    "recording-backed upstream agents"
+                    "recording-backed upstream skills"
                 )
             continue
         if not recording_upstreams:
             continue
-        recording_agent_id = next(iter(recording_upstreams))
-        source_system = source_by_agent.get(recording_agent_id)
+        recording_skill_id = next(iter(recording_upstreams))
+        source_system = source_by_skill.get(recording_skill_id)
         if not source_system:
             if require_complete:
                 raise ValueError(
@@ -172,16 +172,42 @@ def bind_recording_context(
 def bind_recordings_into_proposal(team_proposal: dict | None, *, team_session_id: str | None = None,
                                   tenant_id: str | None = None,
                                   reconcile_provisional: bool = True) -> None:
-    """Resolve every proposal agent's embedded ``agent_spec`` recording-fetch op from
-    the ``rec_pending_*`` sentinel to the agent's REAL taught recording, so the Mode-B
+    """Bind the proposal's recordings (:func:`_bind_recordings`), then derive — read-time,
+    from the bound cards — the ``fold_proposals``: device steps the person bound to the SAME
+    recording, proposed as one map step (``_bound_recording_fold``; accepted through
+    ``POST /teach/{sid}/propose {"accept_map_folds": [...]}``, never applied silently)."""
+    _bind_recordings(team_proposal, team_session_id=team_session_id, tenant_id=tenant_id,
+                     reconcile_provisional=reconcile_provisional)
+    if not isinstance(team_proposal, dict):
+        return
+    from services.runtime.ai._bound_recording_fold import fold_proposals
+
+    bound: dict[str, str] = {}
+    if team_session_id and tenant_id:
+        # The step → recording rows themselves (read-only): a recording adopts only its
+        # FIRST step's skill, so the cards alone cannot show a second step bound to it.
+        from services.runtime.devices import step_recordings
+
+        from .app import get_store as _get_recording_store
+        store = _get_recording_store()
+        with store._conn() as c:  # noqa: SLF001 — the store's own connection helper
+            bound = step_recordings.bindings_for_session(
+                store, c, tenant_id=tenant_id, teach_session_id=team_session_id)
+    team_proposal["fold_proposals"] = fold_proposals(team_proposal.get("skills"), bound)
+
+
+def _bind_recordings(team_proposal: dict | None, *, team_session_id: str | None = None,
+                     tenant_id: str | None = None, reconcile_provisional: bool = True) -> None:
+    """Resolve every proposal skill's embedded ``skill_spec`` recording-fetch op from
+    the ``rec_pending_*`` sentinel to the skill's REAL taught recording, so the Mode-B
     trial replays it instead of falling back to simulation.
 
     Reuses the build/activate/read binding mechanism (see module docstring). Mutates
     ``team_proposal`` in place; safe to call on any proposal (no recording → no-op)."""
     if not isinstance(team_proposal, dict):
         return
-    agents = team_proposal.get("agents")
-    if not isinstance(agents, list) or not agents:
+    skills = team_proposal.get("skills")
+    if not isinstance(skills, list) or not skills:
         return
 
     if team_session_id and reconcile_provisional:
@@ -210,10 +236,10 @@ def bind_recordings_into_proposal(team_proposal: dict | None, *, team_session_id
     _hydrate_recording_bindings(team_proposal, team_session_id=team_session_id,
                                 tenant_id=tenant_id)
 
-    # 2) Build {agent (id/slug/config_draft.agent_id) -> real recording id}. ONLY real
-    #    (non-pending) ids survive, so a still-untaught agent yields no binding.
+    # 2) Build {skill (id/slug/config_draft.skill_id) -> real recording id}. ONLY real
+    #    (non-pending) ids survive, so a still-untaught skill yields no binding.
     from services.runtime.ai.spec_inputs import recording_bindings_from_proposal
-    bindings = recording_bindings_from_proposal(agents)
+    bindings = recording_bindings_from_proposal(skills)
     if not bindings:
         return  # nothing taught → leave the sentinel → the trial honestly simulates
 
@@ -222,15 +248,15 @@ def bind_recordings_into_proposal(team_proposal: dict | None, *, team_session_id
     #    when it rewrites, the SAME object otherwise); we assign it back onto the card.
     from services.runtime.ai.spec_workflow import _resolve_recording_id_for_spec
     resolved = 0
-    for agent in agents:
-        if not isinstance(agent, dict):
+    for skill in skills:
+        if not isinstance(skill, dict):
             continue
-        spec = agent.get("agent_spec")
+        spec = skill.get("skill_spec")
         if not isinstance(spec, dict):
             continue
-        new_spec = _resolve_recording_id_for_spec(spec, agent.get("id"), bindings)
+        new_spec = _resolve_recording_id_for_spec(spec, skill.get("id"), bindings)
         if new_spec is not spec:
-            agent["agent_spec"] = new_spec
+            skill["skill_spec"] = new_spec
             resolved += 1
     if resolved:
         logger.info(

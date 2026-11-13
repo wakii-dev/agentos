@@ -27,14 +27,14 @@ import pytest
 from services.runtime.ai.spec_workflow import build_workflow_definition
 
 
-def _spec(agent_id: str, *, outputs=None) -> dict:
-    """A minimal schema-valid agent_spec (mirrors test_spec_workflow_topo_sort)."""
+def _spec(skill_id: str, *, outputs=None) -> dict:
+    """A minimal schema-valid skill_spec (mirrors test_spec_workflow_topo_sort)."""
     return {
-        "agent_id": agent_id,
-        "name": agent_id.replace("_", " ").title(),
-        "archetype": "transform",
+        "skill_id": skill_id,
+        "name": skill_id.replace("_", " ").title(),
+        "skill_type": "transform",
         "inputs": [],
-        "outputs": outputs if outputs is not None else [{"name": f"{agent_id}_out", "type": "table"}],
+        "outputs": outputs if outputs is not None else [{"name": f"{skill_id}_out", "type": "table"}],
         "operations": [],
         "acceptance_criteria": [],
         "code_gen": {"escape_hatch": False, "custom_python": None},

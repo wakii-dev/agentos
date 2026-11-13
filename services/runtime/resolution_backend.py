@@ -15,7 +15,7 @@ from temporalio.exceptions import ApplicationError
 
 from .resolution_dag import plan_scoped_closure
 
-logger = logging.getLogger("agentops.resolution.backend")
+logger = logging.getLogger("agentos.resolution.backend")
 
 
 class ResolutionRepository(Protocol):
@@ -74,11 +74,13 @@ class CanonicalResolutionBackend:
             # resolution repository owns revision-aware immutable attempts and must
             # not overwrite the original run_steps/ER-2 projection rows.
             from .workflow import _resolve
-            from .specs.run_agent_spec_exec import execute_agent_spec_step_detailed
+            from .specs.run_skill_spec_exec import execute_skill_spec_step_detailed
 
-            resolved = _resolve(step.get("inputs") or {}, variables, fail_loud=True)
-            detailed = await execute_agent_spec_step_detailed(
-                (step.get("config") or {}).get("agent_spec"), resolved,
+            from .activities.table_cells import blackboard_with_table_cells
+            resolved = _resolve(step.get("inputs") or {},
+                                await blackboard_with_table_cells(step, variables), fail_loud=True)
+            detailed = await execute_skill_spec_step_detailed(
+                (step.get("config") or {}).get("skill_spec"), resolved,
                 run_id=str(attempt_row["run_id"]),
                 step_id=f"{resolution_id}:{step_id}", attempt=attempt,
                 store=self.store, workspace=Path(str(attempt_row["workspace"])),

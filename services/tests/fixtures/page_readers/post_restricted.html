@@ -1,0 +1,16 @@
+<!doctype html>
+<!-- SYNTHETIC fixture: a public post (555) on a page that restricts comments; the page
+     carries the exact share count (share_count.count = 171) AND a rounded display
+     value ("160") — the exact one must win. Reactions 4718. -->
+<html><head>
+<meta property="og:url" content="https://www.facebook.com/pagename/posts/555"/>
+</head><body>
+<script type="application/json">
+{"post_id": "555", "comet_sections": {"content": {"story": {
+   "comment_moderation_filter_restriction_notice": {"__typename": "Notice"},
+   "comet_ufi_summary_and_actions_renderer": {"feedback": {
+      "reaction_count": {"count": 4718},
+      "share_count": {"count": 171}, "share_count_reduced": "160",
+      "comment_rendering_instance": {"comments": {"total_count": 42}}}}}}}}
+</script>
+</body></html>

@@ -6,7 +6,7 @@ Covers:
   * Builder kinds: GET /builder/kinds reads from the validator (op/ac/step kinds).
   * Tool catalog: GET/PUT /admin/tools metadata edit + audit; handler stays code;
     seed-then-load parity; fail-safe fallback; invalidate-on-write.
-  * Archetypes: GET/PUT /admin/archetypes metadata edit + audit; config_schema stays
+  * SkillTypes: GET/PUT /admin/skill-types metadata edit + audit; config_schema stays
     code; seed-then-load parity.
   * Capabilities: GET /admin/capabilities list.
   * tenant_config overrides: _FEATURE_TIER (llm.feature_tier.<f>) + per-chain
@@ -20,7 +20,7 @@ from fastapi.testclient import TestClient
 from services.api.app import app, get_store
 from services.api.auth import make_dev_token
 from services.runtime import departments_store
-from services.runtime.agent_types import archetype_store
+from services.runtime.skill_types import skill_type_store
 from services.runtime.tools import tool_catalog_store
 
 
@@ -31,14 +31,14 @@ def client():
 
 @pytest.fixture(autouse=True)
 def _clean():
-    # Snapshot the process-global agent-type + tool registries: the admin edit
+    # Snapshot the process-global worker-type + tool registries: the admin edit
     # routes re-overlay DB metadata onto them, so we restore after each test to
     # keep the shared in-memory registries isolated from other test modules.
     import copy
-    from services.runtime.agent_types import _AGENT_TYPES
+    from services.runtime.skill_types import _SKILL_TYPES
     from services.runtime.tools.registry import ToolRegistry
 
-    archetype_snapshot = {k: copy.deepcopy(v) for k, v in _AGENT_TYPES.items()}
+    skill_type_snapshot = {k: copy.deepcopy(v) for k, v in _SKILL_TYPES.items()}
     tool_reg = ToolRegistry.get_instance()
     tool_snapshot = {
         name: (d.description, d.risk_level, d.delegation_level)
@@ -46,14 +46,14 @@ def _clean():
         if d is not None
     }
 
-    for mod in (departments_store, tool_catalog_store, archetype_store):
+    for mod in (departments_store, tool_catalog_store, skill_type_store):
         mod.reset_store()
     yield
-    for mod in (departments_store, tool_catalog_store, archetype_store):
+    for mod in (departments_store, tool_catalog_store, skill_type_store):
         mod.reset_store()
 
-    _AGENT_TYPES.clear()
-    _AGENT_TYPES.update(archetype_snapshot)
+    _SKILL_TYPES.clear()
+    _SKILL_TYPES.update(skill_type_snapshot)
     for name, (desc, risk, deleg) in tool_snapshot.items():
         d = tool_reg.lookup(name)
         if d is not None:
@@ -151,15 +151,19 @@ class TestBuilderKinds:
         resp = client.get("/builder/kinds", headers=_hdr(_NON_ADMIN))
         assert resp.status_code == 200
         data = resp.json()
-        # op_kinds == the operation_kinds.schema.json kind enum
-        # (derive_column + pivot are real DataFrame ops; llm_generate appended by
-        # W4 — pure-LLM foundation). Kept in sync with the schema enum below.
-        assert data["op_kinds"] == ["merge", "transform", "reconcile", "detect",
-                                     "report", "fetch", "aggregate", "derive_column",
-                                     "pivot", "unpivot", "llm_generate"]
-        # ac_kinds == the agent_spec.schema.json acceptance kind enum
-        assert data["ac_kinds"] == ["output_schema", "no_nulls", "invariant",
-                                     "row_count", "value_range", "custom"]
+        # op_kinds / ac_kinds == the validator's schema enums, read straight from the
+        # schema files (the SoT) — no literal list to drift when a kind is registered.
+        import json
+        from pathlib import Path
+        schema_dir = Path(__file__).resolve().parents[1] / "runtime" / "specs" / "schemas"
+        op_schema = json.loads((schema_dir / "operation_kinds.schema.json").read_text())
+        spec_schema = json.loads((schema_dir / "skill_spec.schema.json").read_text())
+        op_enum = op_schema["$defs"]["operation"]["properties"]["kind"]["enum"]
+        ac_enum = (spec_schema["properties"]["acceptance_criteria"]["items"]
+                   ["properties"]["kind"]["enum"])
+        assert op_enum and ac_enum
+        assert data["op_kinds"] == op_enum
+        assert data["ac_kinds"] == ac_enum
         assert "fetch" in data["step_types"]
 
     def test_kinds_match_validator_source(self):
@@ -222,43 +226,43 @@ class TestToolCatalog:
             assert "handler" not in t
 
 
-# ── Archetype catalog metadata ───────────────────────────────────────────────
+# ── SkillType catalog metadata ───────────────────────────────────────────────
 
-class TestArchetypes:
+class TestSkillTypes:
     def test_admin_list(self, client):
-        resp = client.get("/admin/archetypes", headers=_hdr(_ADMIN))
+        resp = client.get("/admin/skill-types", headers=_hdr(_ADMIN))
         assert resp.status_code == 200
-        ids = {a["type_id"] for a in resp.json()["archetypes"]}
+        ids = {a["type_id"] for a in resp.json()["skill_types"]}
         assert {"fetch", "transform", "reconcile", "report"} <= ids
 
     def test_seed_then_load_parity(self):
-        from services.runtime.agent_types.archetype_seed import archetype_seed_rows
-        loaded = {a["type_id"]: a for a in archetype_store.list_archetypes()}
-        for seed in archetype_seed_rows():
+        from services.runtime.skill_types.skill_type_seed import skill_type_seed_rows
+        loaded = {a["type_id"]: a for a in skill_type_store.list_skill_types()}
+        for seed in skill_type_seed_rows():
             assert loaded[seed["type_id"]]["delegation_level"] == seed["delegation_level"]
             assert loaded[seed["type_id"]]["default_tools"] == seed["default_tools"]
 
     def test_admin_list_denied(self, client):
-        assert client.get("/admin/archetypes", headers=_hdr(_NON_ADMIN)).status_code == 403
+        assert client.get("/admin/skill-types", headers=_hdr(_NON_ADMIN)).status_code == 403
 
     def test_admin_edit_metadata_and_audit(self, client):
-        resp = client.put("/admin/archetypes/fetch", headers=_hdr(_ADMIN),
+        resp = client.put("/admin/skill-types/fetch", headers=_hdr(_ADMIN),
                          json={"label": "Thu thập (mới)", "default_tools": ["http_fetch", "db_query"]})
         assert resp.status_code == 200, resp.text
         assert resp.json()["default_tools"] == ["http_fetch", "db_query"]
-        assert _audit("admin.archetype.updated")
+        assert _audit("admin.skill_type.updated")
 
     def test_edit_validation_delegation_range(self, client):
-        assert client.put("/admin/archetypes/fetch", headers=_hdr(_ADMIN),
+        assert client.put("/admin/skill-types/fetch", headers=_hdr(_ADMIN),
                          json={"delegation_level": 9}).status_code == 422
 
     def test_edit_missing(self, client):
-        assert client.put("/admin/archetypes/nope", headers=_hdr(_ADMIN),
+        assert client.put("/admin/skill-types/nope", headers=_hdr(_ADMIN),
                          json={"label": "x"}).status_code == 404
 
     def test_config_schema_stays_code(self):
         # The catalog carries editable metadata only — never config_schema.
-        for a in archetype_store.list_archetypes():
+        for a in skill_type_store.list_skill_types():
             assert "config_schema" not in a
 
 
@@ -288,13 +292,13 @@ class TestFailSafeFallback:
         names = {t["name"] for t in tool_catalog_store.list_tools()}
         assert {"http_fetch", "db_query", "redact_text"} <= names
 
-    def test_archetypes_db_error_falls_back_to_seed(self, monkeypatch):
+    def test_skill_types_db_error_falls_back_to_seed(self, monkeypatch):
         class _Boom:
-            def list_archetypes(self):
+            def list_skill_types(self):
                 raise RuntimeError("DB down")
-        archetype_store.reset_store()
-        monkeypatch.setattr(archetype_store, "_get_store", lambda: _Boom())
-        ids = {a["type_id"] for a in archetype_store.list_archetypes()}
+        skill_type_store.reset_store()
+        monkeypatch.setattr(skill_type_store, "_get_store", lambda: _Boom())
+        ids = {a["type_id"] for a in skill_type_store.list_skill_types()}
         assert {"fetch", "transform", "report"} <= ids
 
 
@@ -312,7 +316,7 @@ class TestCapabilities:
 
     def test_public_list_for_non_admin(self, client):
         # GET /capabilities is open to ANY authed caller (read-only GLOBAL metadata)
-        # so a non-admin proposing a new agent type can see the capability vocabulary.
+        # so a non-admin proposing a new worker type can see the capability vocabulary.
         resp = client.get("/capabilities", headers=_hdr(_NON_ADMIN))
         assert resp.status_code == 200
         rows = resp.json()
@@ -391,58 +395,30 @@ class _DeptDeleteConn:
         self.commits += 1
 
 
-class TestLongchauDepartmentCleanup:
-    def test_corrective_migration_idempotent(self, monkeypatch):
-        """Apply twice on a DB seeded with a ``longchau`` row → row gone both times,
-        and the migration never raises (cache-bust is best-effort)."""
-        from services.runtime.migrations import departments_longchau_cleanup as mig
-        from services.runtime import sot_cache
+class TestLongchauOrgUnitCleanup:
+    """The v2 corrective DELETE has no v3 counterpart — asserted, not deleted.
 
-        invalidations: list[tuple] = []
-        monkeypatch.setattr(
-            sot_cache, "invalidate",
-            lambda ns, key=None: invalidations.append((ns, key)),
-        )
+    v2 seeded a ``longchau`` department row and then shipped
+    ``migrations/departments_longchau_cleanup`` to DELETE it from live databases.
+    AgentOS v3 is a new database whose organisation tree is seeded by T-1, the table
+    is ``org_units``, and the migration module was removed with the other v2 history
+    steps. The invariant that replaces the test: v3's in-code fail-safe seed must not
+    reintroduce that row, otherwise the deleted cleanup would be needed again.
+    """
 
-        slugs = {"finance", "hr", "procurement", "longchau", "bank"}
-        conn = _DeptDeleteConn(slugs)
-
-        # First apply → deletes the longchau row.
-        mig.apply_postgres(conn)
-        assert "longchau" not in slugs
-        assert conn.cur.rowcount == 1  # one row removed
-        assert conn.commits == 1
-
-        # Second apply (idempotent) → deletes nothing, still no error.
-        mig.apply_postgres(conn)
-        assert "longchau" not in slugs
-        assert conn.cur.rowcount == 0  # nothing left to remove
-        assert conn.commits == 2
-
-        # Both runs busted the departments cache so the tab disappears w/o a restart.
-        assert invalidations == [("departments", None), ("departments", None)]
-        # DELETE is parameterised (no SQL injection / interpolation).
-        assert all(slug_param == ("longchau",) for _sql, slug_param in conn.cur.executed)
-
-    def test_corrective_migration_survives_cache_fault(self, monkeypatch):
-        """A cache-invalidate fault must NOT fail the migration (the DELETE already
-        committed; staleness is bounded by the L1 TTL + L2 backstop)."""
-        from services.runtime.migrations import departments_longchau_cleanup as mig
-        from services.runtime import sot_cache
-
-        def _boom(ns, key=None):
-            raise RuntimeError("redis down")
-
-        monkeypatch.setattr(sot_cache, "invalidate", _boom)
-        conn = _DeptDeleteConn({"finance", "longchau"})
-        mig.apply_postgres(conn)  # must not raise
-        assert "longchau" not in {"finance"}  # sanity
-        assert conn.commits == 1
-
-    def test_seed_no_longer_carries_longchau(self):
-        """The in-code seed (single source for the in-memory store + the migration
-        seed) no longer carries the ``longchau`` department."""
+    def test_v3_seed_does_not_reintroduce_the_longchau_row(self):
         from services.runtime.migrations.sot_closeout import seed_departments
-        slugs = {d["slug"] for d in seed_departments()}
+
+        slugs = {row["slug"] for row in seed_departments()}
         assert "longchau" not in slugs
-        assert {"finance", "hr", "procurement", "bank"} <= slugs
+
+    def test_the_corrective_migration_is_not_part_of_v3(self):
+        import importlib
+
+        from services.runtime import migrations
+
+        with pytest.raises(ModuleNotFoundError):
+            importlib.import_module(
+                "services.runtime.migrations.departments_longchau_cleanup")
+        assert not hasattr(migrations, "_apply_departments_longchau_cleanup_postgres")
+

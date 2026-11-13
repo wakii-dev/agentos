@@ -1,36 +1,39 @@
 """Tests for AI Orchestration Designer (G4) — mock mode."""
 from __future__ import annotations
 
-import os
-
 import pytest
-
-os.environ.setdefault("LLM_MOCK", "1")
 
 from services.runtime.ai.orchestration_designer import design_orchestration
 from services.runtime.builder_dsl import validate_dsl
 
 
+@pytest.fixture(autouse=True)
+def _llm_mock(monkeypatch):
+    """Mock mode per test (``config.llm_mock_enabled`` reads LLM_MOCK at call time);
+    monkeypatch restores the env so it never leaks into other modules' tests."""
+    monkeypatch.setenv("LLM_MOCK", "1")
+
+
 def _linear_team(n: int = 3) -> dict:
     """Linear chain: A → B → C."""
-    agents = [
-        {"id": "agent_a", "name": "Fetcher", "archetype": "fetch"},
-        {"id": "agent_b", "name": "Transformer", "archetype": "transform"},
-        {"id": "agent_c", "name": "Reporter", "archetype": "report"},
+    skills = [
+        {"id": "skill_a", "name": "Fetcher", "skill_type": "fetch"},
+        {"id": "skill_b", "name": "Transformer", "skill_type": "transform"},
+        {"id": "skill_c", "name": "Reporter", "skill_type": "report"},
     ][:n]
-    ids = [a["id"] for a in agents]
+    ids = [a["id"] for a in skills]
     edges = [{"from": ids[i], "to": ids[i + 1]} for i in range(len(ids) - 1)]
-    return {"agents": agents, "orchestration": {"edges": edges}}
+    return {"skills": skills, "orchestration": {"edges": edges}}
 
 
 def _branching_team() -> dict:
     """Fan-out: A → B, A → C, B → D, C → D, D → E (diamond with extra)."""
-    agents = [
-        {"id": "a", "name": "Ingest", "archetype": "fetch"},
-        {"id": "b", "name": "Transform1", "archetype": "transform"},
-        {"id": "c", "name": "Transform2", "archetype": "reconcile"},
-        {"id": "d", "name": "Merge", "archetype": "mapping"},
-        {"id": "e", "name": "Output", "archetype": "report"},
+    skills = [
+        {"id": "a", "name": "Ingest", "skill_type": "fetch"},
+        {"id": "b", "name": "Transform1", "skill_type": "transform"},
+        {"id": "c", "name": "Transform2", "skill_type": "reconcile"},
+        {"id": "d", "name": "Merge", "skill_type": "mapping"},
+        {"id": "e", "name": "Output", "skill_type": "report"},
     ]
     edges = [
         {"from": "a", "to": "b"},
@@ -39,16 +42,16 @@ def _branching_team() -> dict:
         {"from": "c", "to": "d"},
         {"from": "d", "to": "e"},
     ]
-    return {"agents": agents, "orchestration": {"edges": edges}}
+    return {"skills": skills, "orchestration": {"edges": edges}}
 
 
 def _diamond_team() -> dict:
     """Diamond: A → B, A → C, B → D, C → D."""
-    agents = [
-        {"id": "src", "name": "Source", "archetype": "fetch"},
-        {"id": "left", "name": "Left", "archetype": "transform"},
-        {"id": "right", "name": "Right", "archetype": "reconcile"},
-        {"id": "sink", "name": "Sink", "archetype": "report"},
+    skills = [
+        {"id": "src", "name": "Source", "skill_type": "fetch"},
+        {"id": "left", "name": "Left", "skill_type": "transform"},
+        {"id": "right", "name": "Right", "skill_type": "reconcile"},
+        {"id": "sink", "name": "Sink", "skill_type": "report"},
     ]
     edges = [
         {"from": "src", "to": "left"},
@@ -56,7 +59,7 @@ def _diamond_team() -> dict:
         {"from": "left", "to": "sink"},
         {"from": "right", "to": "sink"},
     ]
-    return {"agents": agents, "orchestration": {"edges": edges}}
+    return {"skills": skills, "orchestration": {"edges": edges}}
 
 
 class TestLinearTeam:
@@ -104,10 +107,10 @@ class TestBranchingTeam:
 class TestCycleDetection:
     def test_cycle_returns_error(self):
         team = {
-            "agents": [
-                {"id": "x", "name": "X", "archetype": "transform"},
-                {"id": "y", "name": "Y", "archetype": "transform"},
-                {"id": "z", "name": "Z", "archetype": "transform"},
+            "skills": [
+                {"id": "x", "name": "X", "skill_type": "transform"},
+                {"id": "y", "name": "Y", "skill_type": "transform"},
+                {"id": "z", "name": "Z", "skill_type": "transform"},
             ],
             "orchestration": {
                 "edges": [
@@ -124,11 +127,11 @@ class TestCycleDetection:
 
 class TestEmptyTeam:
     def test_empty_returns_error(self):
-        result = design_orchestration({"agents": []}, mock=True)
+        result = design_orchestration({"skills": []}, mock=True)
         assert result["ok"] is False
         assert result["error"] == "EMPTY_TEAM"
 
-    def test_missing_agents_key(self):
+    def test_missing_skills_key(self):
         result = design_orchestration({}, mock=True)
         assert result["ok"] is False
         assert result["error"] == "EMPTY_TEAM"
@@ -151,11 +154,11 @@ class TestDiamondTeam:
 
 
 class TestStepKindMapping:
-    def test_known_archetypes_map_correctly(self):
+    def test_known_skill_types_map_correctly(self):
         team = {
-            "agents": [
-                {"id": "a", "name": "A", "archetype": "fetch"},
-                {"id": "b", "name": "B", "archetype": "notify"},
+            "skills": [
+                {"id": "a", "name": "A", "skill_type": "fetch"},
+                {"id": "b", "name": "B", "skill_type": "notify"},
             ],
             "orchestration": {"edges": [{"from": "a", "to": "b"}]},
         }
@@ -165,10 +168,10 @@ class TestStepKindMapping:
         assert nodes[0]["type"] == "fetch"
         assert nodes[1]["type"] == "notify"
 
-    def test_unknown_archetype_falls_back_to_transform_with_warning(self):
+    def test_unknown_skill_type_falls_back_to_transform_with_warning(self):
         team = {
-            "agents": [
-                {"id": "a", "name": "A", "archetype": "unknown_thing"},
+            "skills": [
+                {"id": "a", "name": "A", "skill_type": "unknown_thing"},
             ],
             "orchestration": {"edges": []},
         }
@@ -216,3 +219,66 @@ class TestThreeShapesValidateDsl:
         assert result["ok"] is True
         vr = validate_dsl(result["data"]["dsl"])
         assert vr.ok, f"Shape {team_fn.__name__} failed validate_dsl: {vr.errors}"
+
+
+class TestLlmDesignPinsActivityKinds:
+    """Teach E2E 2026-10-18: the LLM designer labelled an uploaded-file skill
+    ``dataset_source`` ⇒ the trial ran ``dataset_read`` with no period ⇒ HTTP 500. The
+    activity kinds are the COMPOSER's decision; red when ``_pin_activity_kinds`` is gone."""
+
+    def _design(self, monkeypatch, steps):
+        from types import SimpleNamespace
+
+        from services.runtime.ai import orchestration_designer as od
+
+        class _LLM:
+            def complete_with_tool(self, **_kw):
+                return SimpleNamespace(tool_input={
+                    "steps": steps,
+                    "edges": [{"source": "up", "target": "rec"}],
+                    "parallel_groups": [],
+                })
+
+        team = {"skills": [
+            {"id": "up", "name": "An Nạp", "skill_type": "form_upload"},
+            {"id": "rec", "name": "An Khớp", "skill_type": "reconcile"},
+            {"id": "src", "name": "An Kho", "skill_type": "dataset_source"},
+        ]}
+        return od._llm_design(team, None, _LLM(), "fptshop", "ts_x")
+
+    def test_designer_activity_kind_on_a_non_activity_skill_is_dropped(self, monkeypatch):
+        out = self._design(monkeypatch, [
+            {"id": "up", "type": "dataset_source", "label": "Đọc sao kê"},
+            {"id": "rec", "type": "reconcile", "label": "Khớp"},
+            {"id": "src", "type": "transform", "label": "Kho"},
+        ])
+        kinds = {n["id"]: n["type"] for n in out["data"]["graph"]["nodes"]}
+        assert kinds["up"] == "transform"  # form_upload's own step kind, not an I/O read
+        assert kinds["rec"] == "reconcile"  # a non-activity choice is left alone
+        assert kinds["src"] == "dataset_source"  # a real activity skill keeps its kind
+        assert {n["id"]: n["data"]["stepType"] for n in out["data"]["graph"]["nodes"]}["up"] == "transform"
+
+    def test_legacy_skill_shape_type_and_name_is_still_pinned(self):
+        """A proposal may spell the kind ``type`` and carry no ``id`` — the deterministic
+        path (``_rule_design``) reads both spellings, so this one must too. Red when the
+        accessor is narrowed back to ``skill_type``/``id`` only: the dataset_source skill
+        then looks type-less and keeps the designer's ``transform`` guess."""
+        from types import SimpleNamespace
+
+        from services.runtime.ai import orchestration_designer as od
+
+        class _LLM:
+            def complete_with_tool(self, **_kw):
+                return SimpleNamespace(tool_input={
+                    "steps": [{"id": "An Kho", "type": "transform", "label": "Kho"},
+                              {"id": "An Khớp", "type": "reconcile", "label": "Khớp"}],
+                    "edges": [{"source": "An Kho", "target": "An Khớp"}],
+                    "parallel_groups": [],
+                })
+
+        team = {"skills": [{"name": "An Kho", "type": "dataset_source"},
+                           {"name": "An Khớp", "type": "reconcile"}]}
+        out = od._llm_design(team, None, _LLM(), "fptshop", "ts_x")
+        kinds = {n["id"]: n["type"] for n in out["data"]["graph"]["nodes"]}
+        assert kinds["An Kho"] == "dataset_source"
+        assert kinds["An Khớp"] == "reconcile"

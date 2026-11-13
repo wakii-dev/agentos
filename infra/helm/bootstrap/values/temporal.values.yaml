@@ -1,16 +1,16 @@
-# Temporal (chart 1.x, server 1.32) on the SHARED local Postgres — PG-only per
-# infrastructure.md. Cassandra was dropped: Temporal >=1.24 ships no Cassandra
-# *visibility* schema and chart 0.x no longer renders SQL config for server 1.30+.
-# Role `temporal` (CREATEDB) is created by install-all.sh before this release; the
-# schema hook job creates + migrates both databases (createDatabase/manageSchema).
+# Temporal for AgentOS v3 (ns `agentos-infra`) on the SHARED local Postgres of
+# THIS namespace — PG-only (no Cassandra: Temporal >=1.24 ships no Cassandra
+# visibility schema). Role `temporal` (CREATEDB) is created by install-all.sh
+# before this release; the schema hook creates + migrates both databases.
 server:
   config:
     persistence:
       defaultStore: default
       visibilityStore: visibility
-      # Local dev: few shards = fast setup, low PG load. IMMUTABLE after first
-      # install — changing it requires dropping the temporal databases.
-      numHistoryShards: 4
+      # IMMUTABLE after the first install (changing it requires dropping the
+      # temporal databases). 512 since 2026-11-11: the EKS dev-ci temporal DB was
+      # restored from the FCI CI cluster, whose persisted shard count is 512.
+      numHistoryShards: 512
       datastores:
         default:
           sql:
@@ -19,12 +19,14 @@ server:
             pluginName: postgres12
             driverName: postgres12
             databaseName: temporal
-            connectAddr: "postgres-postgresql.ho-agentops-infra.svc.cluster.local:5432"
+            connectAddr: "postgres-postgresql.agentos-infra.svc.cluster.local:5432"
             connectProtocol: tcp
             user: temporal
             password: temporal   # LOCAL DEV only
-            maxConns: 20
-            maxIdleConns: 20
+            # Bounded so the 1Gi Postgres limit is never reached by connection
+            # overhead alone (v2 learned this the hard way).
+            maxConns: 8
+            maxIdleConns: 8
             maxConnLifetime: "1h"
         visibility:
           sql:
@@ -33,29 +35,36 @@ server:
             pluginName: postgres12
             driverName: postgres12
             databaseName: temporal_visibility
-            connectAddr: "postgres-postgresql.ho-agentops-infra.svc.cluster.local:5432"
+            connectAddr: "postgres-postgresql.agentos-infra.svc.cluster.local:5432"
             connectProtocol: tcp
             user: temporal
             password: temporal   # LOCAL DEV only
-            maxConns: 20
-            maxIdleConns: 20
+            maxConns: 8
+            maxIdleConns: 8
             maxConnLifetime: "1h"
     namespaces:
       create: true
       namespace:
         - name: default
           retention: 3d
-  # Applies to all server roles (frontend/history/matching/worker).
+  # Applies to all four server roles (frontend/history/matching/worker).
   resources:
     requests:
-      cpu: 100m
-      memory: 256Mi
+      cpu: 50m
+      memory: 160Mi
     limits:
-      memory: 512Mi
+      memory: 448Mi
   frontend:
     replicaCount: 1
   history:
     replicaCount: 1
+    # 512 shards: history keeps shard state in memory (~1.3Gi observed on FCI).
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
   matching:
     replicaCount: 1
   worker:
@@ -65,9 +74,22 @@ web:
   replicaCount: 1
   resources:
     requests:
-      cpu: 50m
-      memory: 64Mi
+      cpu: 25m
+      memory: 48Mi
     limits:
       memory: 128Mi
+# admintools gives `tctl` inside the cluster for namespace/workflow inspection.
 admintools:
   enabled: true
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+# NOTE: do NOT add `cassandra:`/`mysql:`/`postgresql:`/`prometheus:`/`grafana:`/
+# `elasticsearch:` keys here, not even with `enabled: false`. Chart >=1.0.0-rc.2
+# removed those sub-charts and templates/validations.yaml FAILS on the mere
+# presence of the key (verified against chart 1.7.0,
+# templates/_deprecations.tpl:10-30). Datastores are configured under
+# server.config.persistence.datastores above, which is what this file does.

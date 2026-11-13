@@ -1,0 +1,227 @@
+/**
+ * "Máy này" — the machine as a tool surface (DE O-1, O-2, O-4).
+ *
+ * Four things a person does here:
+ *
+ * * **Liên kết máy này** — one button. The host mints the pairing invitation and
+ *   redeems it with the device key, so there is no code to copy from the portal
+ *   (a deep link from the portal lands in the same place).
+ * * **Ghi thao tác** — record in a new tab of their own Chrome (opened on the
+ *   start address when one is given). They sign in themselves; the recording
+ *   keeps no password. A step counter follows `record_progress`.
+ * * **Trang web Cowork được phép đọc** — the sites the person let Cowork read,
+ *   each one revocable (`SiteGrantsSection`).
+ * * **Tôi đã đăng nhập** — resume a shift that stopped for an OTP. The button
+ *   appears when the host raises a notice, and stays available in the waiting
+ *   list after the notification is gone, because the notification is easy to
+ *   miss.
+ *
+ * Everything it knows comes from the host: no token, no path, no URL of the
+ * device channel.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { Laptop, Link2, Link2Off } from "lucide-react";
+
+import { Badge, Button, Card, ErrorNote, Spinner } from "@/components/ui";
+
+import {
+  type DeviceNotice,
+  type DeviceStatus,
+  deviceJobRetry,
+  deviceJobsWaiting,
+  deviceLink,
+  deviceStatus,
+  deviceUnlink,
+  onDeviceEvent,
+  onDeviceNotice,
+} from "../ipc";
+import {
+  type WaitingJob,
+  describeDevice,
+  describeDeviceDetail,
+  describeWaiting,
+  readWaitingJobs,
+} from "../machine";
+import type { RecordRequest } from "../recordRequest";
+import { ExtensionSetupCard } from "./ExtensionSetupCard";
+import { RecordCard } from "./RecordCard";
+import { SiteGrantsSection } from "./SiteGrantsSection";
+import { useRecording } from "./useRecording";
+
+/**
+ * `request` is a teach step's recording request (R-4), held by the app so it
+ * survives this tab not being mounted when the link arrived.
+ */
+export function MachinePanel({ request = null, onRequestDone = () => {}, onOpenRun }: {
+  request?: RecordRequest | null;
+  onRequestDone?: () => void;
+  /** R-16: watch the waiting job's shift live. */
+  onOpenRun?: (runId: string) => void;
+} = {}) {
+  const [status, setStatus] = useState<DeviceStatus | null>(null);
+  const [waiting, setWaiting] = useState<WaitingJob[]>([]);
+  const [notice, setNotice] = useState<DeviceNotice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const rec = useRecording({ setBusy, setError, setNote, request, onRequestDone });
+
+  const refreshWaiting = useCallback(() => {
+    void deviceJobsWaiting()
+      .then((payload) => setWaiting(readWaitingJobs(payload)))
+      .catch(() => setWaiting([]));
+  }, []);
+
+  useEffect(() => {
+    void deviceStatus().then(setStatus).catch((e: unknown) => setError(String(e)));
+    refreshWaiting();
+    const unlisten = [onDeviceEvent(setStatus), onDeviceNotice((next) => {
+      setNotice(next);
+      refreshWaiting();
+    })];
+    return () => {
+      // Each listener is detached on unmount; a second mount would otherwise
+      // double every status update.
+      for (const pending of unlisten) {
+        void pending.then((off) => off());
+      }
+    };
+  }, [refreshWaiting]);
+
+  const run = (work: Promise<unknown>, done?: () => void) => {
+    setBusy(true);
+    setError("");
+    void work
+      .then(() => done?.())
+      .catch((e: unknown) => setError(String(e)))
+      .finally(() => setBusy(false));
+  };
+
+  const link = () => run(deviceLink().then(setStatus));
+  const unlink = () => run(deviceUnlink().then(setStatus));
+
+  const resume = (jobId: string) =>
+    run(deviceJobRetry(jobId), () => {
+      setNotice((current) => (current?.job_id === jobId ? null : current));
+      setWaiting((current) => current.filter((job) => job.job_id !== jobId));
+      setNote("Đã báo hệ thống chạy tiếp ca làm.");
+    });
+
+  if (!status) {
+    return (
+      <Card>
+        <Spinner label="Đang kiểm tra máy này…" />
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="machine-panel">
+      <Card>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-accent/10 text-accent">
+              <Laptop className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-ink" data-testid="device-headline">
+                {describeDevice(status)}
+              </p>
+              <p className="mt-0.5 text-xs text-muted" data-testid="device-detail">
+                {describeDeviceDetail(status)}
+              </p>
+            </div>
+          </div>
+          {/* The shared Badge takes className + children only, so the test hook
+              lives on a wrapper rather than by widening a ui-v2 component. */}
+          <span data-testid="device-online">
+            <Badge
+              className={status.online ? "bg-status-ok-bg text-status-ok" : "bg-card-2 text-muted"}
+            >
+              {status.online ? "Đang kết nối" : "Ngoại tuyến"}
+            </Badge>
+          </span>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {status.linked ? (
+            <Button variant="ghost" data-testid="device-unlink" disabled={busy} onClick={unlink}>
+              <Link2Off className="h-4 w-4" aria-hidden="true" />Huỷ liên kết
+            </Button>
+          ) : (
+            <Button data-testid="device-link" disabled={busy} onClick={link}>
+              <Link2 className="h-4 w-4" aria-hidden="true" />Liên kết máy này
+            </Button>
+          )}
+        </div>
+        {status.last_error && (
+          <p className="mt-3 text-xs text-status-warn" data-testid="device-last-error">
+            Lần kết nối gần nhất lỗi: {status.last_error}
+          </p>
+        )}
+      </Card>
+
+      {/* Gone by itself once the loaded extension connects (extension = true). */}
+      {status.local_runtime && !status.extension && <ExtensionSetupCard />}
+      {status.linked && status.local_runtime && (
+        <RecordCard rec={rec} busy={busy} request={request} onDismiss={onRequestDone} />
+      )}
+      {/* Right under the action the person just took — not below the waiting list,
+          where a refused start used to be invisible. */}
+      {note && (
+        <p className="text-xs text-muted" data-testid="machine-note" role="status">
+          {note}
+        </p>
+      )}
+      {error && <ErrorNote message={error} />}
+
+      {(notice || waiting.length > 0) && (
+        <Card data-testid="waiting-card">
+          <h3 className="text-sm font-semibold text-ink">Ca làm đang chờ anh chị</h3>
+          {notice && (
+            <p className="mt-1 text-sm text-ink" data-testid="device-notice">
+              {notice.text}
+            </p>
+          )}
+          <ul className="mt-3 flex flex-col gap-2">
+            {waiting.map((job) => (
+              <li
+                key={job.job_id}
+                data-testid={`waiting-${job.job_id}`}
+                className="flex items-center justify-between gap-3 rounded-xl border border-line bg-card-2 px-3 py-2"
+              >
+                <span className="text-xs text-muted">{describeWaiting(job)}</span>
+                {job.run_id && onOpenRun && (
+                  <Button variant="ghost" className="px-3 py-1 text-xs" data-testid={`waiting-run-${job.job_id}`}
+                    onClick={() => onOpenRun(job.run_id as string)}>
+                    Xem lượt chạy
+                  </Button>
+                )}
+                <Button
+                  className="px-3 py-1 text-xs"
+                  data-testid={`waiting-retry-${job.job_id}`}
+                  disabled={busy}
+                  onClick={() => resume(job.job_id)}
+                >
+                  Tôi đã đăng nhập
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {notice && waiting.length === 0 && (
+            <Button
+              className="mt-3 px-3 py-1 text-xs"
+              data-testid="notice-retry"
+              disabled={busy}
+              onClick={() => resume(notice.job_id)}
+            >
+              Tôi đã đăng nhập
+            </Button>
+          )}
+        </Card>
+      )}
+
+      {/* R-5: the sites Cowork may read, each one revocable here. */}
+      <SiteGrantsSection />
+    </div>
+  );
+}

@@ -1,0 +1,24 @@
+{
+  "_comment": "Synthetic analysis double for the mcp_onboarding lane (spec mcp-enablement T-8, §Design 'Ví dụ HR — Onboarding nhân sự mới'): the shape job_analyzer emits for 'lấy danh sách nhân sự mới từ Inside, tạo tài khoản PPX trên máy, HR lead duyệt, cập nhật trạng thái onboarding'. It stands in for the real-model analysis so the lane grades the harness, not a model sample; everything after it (compose, record, bind, gate, activate, compile, mcp_call through the gateway, edge_dispatch, approval, notify) runs for real through the ingress. `${read_nhan_su_moi.next.*}` names the read step's node id (read_<slug of the source name>). No real names, codes or accounts.",
+  "summary": "Lấy danh sách nhân sự mới từ Inside, tạo tài khoản PPX cho người kế tiếp trên máy, HR lead duyệt, rồi cập nhật trạng thái onboarding trong Inside và báo kết quả",
+  "data_sources": [
+    {"name": "Nhân sự mới", "type": "api", "role": "input",
+     "access_method": "mcp", "tool": "mcp:inside.new_hires",
+     "description": "Danh sách nhân sự mới nhận việc trong kỳ, đọc từ Inside"}
+  ],
+  "system_actions": [
+    {"access_method": "device_recording", "name": "Tạo tài khoản PPX",
+     "description": "Mở trang PPX tập đoàn trên máy, điền họ tên và phòng ban của nhân sự mới, bấm Tạo tài khoản rồi đọc mã tài khoản",
+     "target_url": "https://ppx.example.test/accounts/new",
+     "fixed_params": {"full_name": "${read_nhan_su_moi.next.full_name}",
+                      "department": "${read_nhan_su_moi.next.department}"}},
+    {"tool": "mcp:inside.onboarding_update",
+     "description": "Cập nhật trạng thái onboarding của nhân sự mới trong Inside",
+     "arguments": {"status": "account_created"}}
+  ],
+  "business_rules": [],
+  "human_gates": [
+    {"role": "HR lead", "required_action": "duyệt tạo tài khoản và cập nhật onboarding"}
+  ],
+  "detailed_operations": []
+}

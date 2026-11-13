@@ -1,7 +1,7 @@
 """Temporal **Codec Server** for the Tier-2 offload codec (perf.payload_codec).
 
 Temporal's Web UI / CLI cannot render a payload this codec offloaded to object
-storage (they only see the compact ``binary/agentops-remote-ref-gzip`` claim-ref).
+storage (they only see the compact ``binary/agentos-remote-ref-gzip`` claim-ref).
 A Codec Server is a small HTTP service that runs the SAME codec's ``decode``
 remotely so the UI/CLI can fetch + show the original payload on demand.
 
@@ -14,7 +14,7 @@ Deploy notes (see docs/runbook/temporal-payload-codec.md):
   * point the Temporal Web UI at it via ``codec.endpoint`` (per-namespace);
   * CORS is restricted to the configured UI origin(s) — NEVER ``*`` (a codec server
     decodes payloads, so an open CORS + no auth would leak them). Set
-    ``AGENTOPS_CODEC_SERVER_ORIGINS`` (comma-separated) to the Temporal UI origin(s).
+    ``AGENTOS_CODEC_SERVER_ORIGINS`` (comma-separated) to the Temporal UI origin(s).
 
 This module only DEFINES the app; the cluster deploy (Deployment + Temporal UI
 ``codec.endpoint`` config + S3 retention lifecycle) is a DevOps step tracked in the
@@ -31,7 +31,7 @@ from temporalio.api.common.v1 import Payloads
 
 from services.runtime.perf.payload_codec import SafeSizePayloadCodec
 
-logger = logging.getLogger("agentops.runtime.codec_server")
+logger = logging.getLogger("agentos.runtime.codec_server")
 
 _codec = SafeSizePayloadCodec()
 
@@ -44,7 +44,7 @@ def _origins() -> list[str]:
 
 
 def build_codec_server() -> FastAPI:
-    app = FastAPI(title="AgentOps Temporal Codec Server", docs_url=None, redoc_url=None)
+    app = FastAPI(title="AgentOS Temporal Codec Server", docs_url=None, redoc_url=None)
     origins = _origins()
     if origins:
         app.add_middleware(
@@ -55,7 +55,7 @@ def build_codec_server() -> FastAPI:
         )
     else:
         logger.warning(
-            "Codec server has no CORS origins configured (AGENTOPS_CODEC_SERVER_ORIGINS) "
+            "Codec server has no CORS origins configured (AGENTOS_CODEC_SERVER_ORIGINS) "
             "— the Temporal Web UI browser call will be blocked until set.")
 
     async def _decode(request: Request) -> dict:

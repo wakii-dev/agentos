@@ -59,7 +59,7 @@ def test_trial_readiness_gate_preserves_unresolved_blockers(monkeypatch):
 def test_trial_readiness_gate_blocks_unsupported_report_format(monkeypatch):
     issue = {
         "code": "UNSUPPORTED_REPORT_FORMAT", "severity": "error",
-        "where": "agent_specs[0].operations[0].params.format",
+        "where": "skill_specs[0].operations[0].params.format",
         "message": "Định dạng đầu ra ‘pages’ chưa được hỗ trợ.",
     }
     monkeypatch.setattr(
@@ -74,9 +74,11 @@ def test_trial_readiness_gate_blocks_unsupported_report_format(monkeypatch):
 
 
 # ── Package 3A.4: producer-side key sets consumed by the typed FE trial API ──────
-# These pin WHICH keys each POST /v1/teams/{session_id}/trial branch emits, because the
-# FE mapping (services/ui/src/lib/trialApi.ts) distinguishes an ABSENT field from one
-# present-but-empty. Pure functions only — no store, no DB, no HTTP.
+# These pin WHICH keys each POST /teach/{session_id}/trial branch emits, because the
+# FE mapping distinguishes an ABSENT field from one present-but-empty. The typed
+# consumer that motivated the pin lived in the legacy v2 FE app, deleted by TD-0407;
+# the pin stays because it guards the WIRE shape for whichever client reads it next.
+# Pure functions only — no store, no DB, no HTTP.
 
 # The key set BOTH refusal branches emit (routes_teams_trial.py:71-80 and :83-97).
 REFUSAL_KEYS = {
@@ -142,7 +144,7 @@ def test_summarize_trial_persists_a_fixed_key_set_with_falsy_defaults():
         "mode": None,
         "real_pass": False,
         "any_simulated": False,
-        "agents": [],
+        "skills": [],
     }
 
     summary = _summarize_trial({
@@ -150,11 +152,11 @@ def test_summarize_trial_persists_a_fixed_key_set_with_falsy_defaults():
         "mode": "real_end_to_end",
         "real_pass": True,
         "any_simulated": False,
-        "results": [{"agent_id": "a1", "status": "pass", "mode": "executed"}],
+        "results": [{"skill_id": "a1", "status": "pass", "mode": "executed"}],
     })
-    assert set(summary) == {"overall_status", "mode", "real_pass", "any_simulated", "agents"}
-    assert summary["agents"] == [{"agent_id": "a1", "status": "pass", "mode": "executed"}]
+    assert set(summary) == {"overall_status", "mode", "real_pass", "any_simulated", "skills"}
+    assert summary["skills"] == [{"skill_id": "a1", "status": "pass", "mode": "executed"}]
     # A row missing every key still yields the three-key pair shape (explicit None).
-    assert _summarize_trial({"results": [{}]})["agents"] == [
-        {"agent_id": None, "status": None, "mode": None},
+    assert _summarize_trial({"results": [{}]})["skills"] == [
+        {"skill_id": None, "status": None, "mode": None},
     ]

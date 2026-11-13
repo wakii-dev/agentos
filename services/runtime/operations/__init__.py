@@ -1,4 +1,4 @@
-"""Operation registry (agent-fidelity spec, R-03).
+"""Operation registry (skill-fidelity spec, R-03).
 
 Importing this package registers all first-class operation kinds. The interpreter
 dispatches by ``kind`` via :func:`get`, fail-closed on unknown kinds (never falls
@@ -33,6 +33,11 @@ from . import (  # noqa: E402,F401
     unpivot,
     agentic_enrich,
     extract,
+    read_ref,
+    interval_continuity,
+    comment_staleness,
+    actor_readiness,
+    path_template_lookup,
 )
 from .fetch import FetchNotAvailable  # noqa: E402
 from .llm_generate import CostBudgetExceeded  # noqa: E402

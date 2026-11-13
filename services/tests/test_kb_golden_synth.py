@@ -255,6 +255,17 @@ def test_golden_gate(pg_conn, capsys) -> None:
              if r["llm_called"] and r["verdict"] in ("abstained", "needs_scope")]
     assert not spent, spent
 
+    # TD-0416 — the four numbers above are AGGREGATES, and a turn can fail without
+    # moving any of them: TD-0415 flipped `visibility_role_denied#0` from
+    # `abstained` to `answered` off an off-topic passage (23/23 → 22/23) with
+    # scope_accuracy, leaks, contradiction_refusals and recall@5 all unchanged, so
+    # this suite stayed green through a P1 regression. Per-turn expectations are
+    # part of the gate, not decoration.
+    failed_turns = [f"{r['case']}#{r['turn']}: {r['failures']}"
+                    for r in report["turn_rows"] if not r["ok"]]
+    assert not failed_turns, failed_turns
+    assert metrics["turns_passed"] == metrics["turns"], _detail(report)
+
     assert report["passed"], _detail(report)
     with capsys.disabled():
         print(f"\n[golden-synth] turns {metrics['turns_passed']}/{metrics['turns']} "

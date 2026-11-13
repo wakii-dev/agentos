@@ -21,11 +21,11 @@ Safety
 * Pattern-driven and conservative: only high-confidence test markers.
 * Idempotent: already-archived rows are skipped, so re-running is a no-op.
 
-Run inside the cluster (the API pod has ``AGENTOPS_DB_URL``)::
+Run inside the cluster (the API pod has ``AGENTOS_DB_URL``)::
 
-    kubectl exec -n ho-agentops deploy/agentops-api -- \
+    kubectl exec -n ho-agentos deploy/agentos-api -- \
         python scripts/archive_e2e_workflows.py            # preview
-    kubectl exec -n ho-agentops deploy/agentops-api -- \
+    kubectl exec -n ho-agentos deploy/agentos-api -- \
         python scripts/archive_e2e_workflows.py --apply    # execute
 """
 from __future__ import annotations
@@ -40,9 +40,9 @@ DEFAULT_PATTERNS = ("e2e", "dblcopy", "dblclk", "unauthorized")
 
 
 def _conn():
-    dsn = os.environ.get("AGENTOPS_DB_URL", "")
+    dsn = os.environ.get("AGENTOS_DB_URL", "")  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
     if not dsn.startswith(("postgresql://", "postgres://")):
-        print("ERROR: AGENTOPS_DB_URL must be a PostgreSQL URL (run inside the API pod).",
+        print("ERROR: AGENTOS_DB_URL must be a PostgreSQL URL (run inside the API pod).",
               file=sys.stderr)
         raise SystemExit(2)
     import psycopg

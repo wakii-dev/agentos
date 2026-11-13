@@ -11,7 +11,7 @@ Implementations shipped at nhịp 1 (code-only, no new system):
 
 * :class:`PgVectorBackend` — production default. Runs the existing pgvector
   ``<=>`` ANN query for the ``knowledge`` namespace and a capped per-(tenant,
-  agent) cosine scan for the ``semantic`` namespace (agent_semantic stores
+  worker) cosine scan for the ``semantic`` namespace (worker_semantic stores
   embeddings as JSON, not a vector column). It is schema-aware per namespace —
   acceptable because each namespace maps to a concrete table.
 * :class:`InMemoryBackend` — dependency-free, dict-backed. Used by tests and as
@@ -21,9 +21,9 @@ Implementations shipped at nhịp 1 (code-only, no new system):
 
 Tenant isolation is preserved in every backend: the query is always scoped by
 ``tenant_id`` (derived upstream from caller identity, never a request field),
-and additional filters (``collection_name`` / ``agent_id``) narrow further.
+and additional filters (``collection_name`` / ``worker_id``) narrow further.
 Label cardinality on the metrics is bounded (backend / namespace) — never
-tenant, agent, or query text (R-10).
+tenant, worker, or query text (R-10).
 """
 from __future__ import annotations
 
@@ -33,10 +33,15 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Protocol, runtime_checkable
 
+from .kb_acl_predicates import chunk_servable
+
 logger = logging.getLogger(__name__)
 
+#: ETL-retired chunks are never served (AD-S4-3) — the ONE predicate.
+_SERVABLE = chunk_servable("c")
+
 # Logical namespaces (collections) served behind the backend. Bounded set — safe
-# to use as a metric label; never derived from tenant/agent/query.
+# to use as a metric label; never derived from tenant/worker/query.
 NS_KNOWLEDGE = "knowledge"
 NS_SEMANTIC = "semantic"
 
@@ -183,7 +188,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s AND col.name=%s "
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s AND col.name=%s "
                 "ORDER BY c.embedding <=> %s::vector "
                 "LIMIT %s"
             )
@@ -195,7 +200,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s "
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s "
                 "ORDER BY c.embedding <=> %s::vector "
                 "LIMIT %s"
             )
@@ -226,7 +231,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s AND col.name=%s"
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s AND col.name=%s"
             )
             params: tuple = (tenant_id, collection_name)
         else:
@@ -235,7 +240,7 @@ class PgVectorBackend:
                 "FROM kb_chunk c "
                 "JOIN kb_document d ON c.document_id = d.id "
                 "JOIN kb_collection col ON d.collection_id = col.id "
-                "WHERE col.tenant_id=%s"
+                "WHERE " + _SERVABLE + " AND col.tenant_id=%s"
             )
             params = (tenant_id,)
         with self.conn.cursor() as cur:
@@ -263,18 +268,18 @@ class PgVectorBackend:
         hits.sort(key=lambda h: h.score, reverse=True)
         return hits[:top_k]
 
-    # -- semantic memory (capped per-agent cosine scan) ----------------------
+    # -- semantic memory (capped per-worker cosine scan) ----------------------
 
     def _search_semantic(
         self, tenant_id: str, query_vector: list[float], top_k: int, filters: dict,
     ) -> list[VectorHit]:
-        agent_id = filters.get("agent_id")
-        if not agent_id:
-            raise ValueError("semantic namespace requires filters['agent_id']")
+        worker_id = filters.get("worker_id")
+        if not worker_id:
+            raise ValueError("semantic namespace requires filters['worker_id']")
         with self.conn.cursor() as cur:
             cur.execute(
-                "SELECT * FROM agent_semantic WHERE tenant_id=%s AND agent_id=%s",
-                (tenant_id, agent_id),
+                "SELECT * FROM worker_semantic WHERE tenant_id=%s AND worker_id=%s",
+                (tenant_id, worker_id),
             )
             rows = [dict(r) for r in cur.fetchall()]
         now = datetime.now(timezone.utc)
@@ -299,7 +304,7 @@ class InMemoryBackend:
 
     Items are upserted into ``(namespace, tenant_id)`` buckets and scored with
     the same :func:`cosine_similarity`. Used by the dedicated tier tests and as
-    the fail-safe target when ``AGENTOPS_VECTOR_BACKEND=memory``.
+    the fail-safe target when ``AGENTOS_VECTOR_BACKEND=memory``.
     """
 
     name = "memory"
@@ -374,7 +379,7 @@ def _filters_match(item_filters: dict, query_filters: dict) -> bool:
 def get_vector_backend(conn: Any = None) -> VectorBackend:
     """Return the configured serving-tier backend.
 
-    ``AGENTOPS_VECTOR_BACKEND`` selects the implementation:
+    ``AGENTOS_VECTOR_BACKEND`` selects the implementation:
     'pgvector' (default — needs ``conn``) | 'memory' | 'qdrant' (nhịp 2, not yet
     built → explicit error). The pgvector path also fail-safe-degrades internally
     (ANN → brute-force) so an unindexed store still answers.
@@ -390,10 +395,10 @@ def get_vector_backend(conn: Any = None) -> VectorBackend:
         return PgVectorBackend(conn)
     if backend == "qdrant":
         raise NotImplementedError(
-            "AGENTOPS_VECTOR_BACKEND='qdrant' is a nhịp 2 (metric-gated) target; "
+            "AGENTOS_VECTOR_BACKEND='qdrant' is a nhịp 2 (metric-gated) target; "
             "the QdrantBackend implementation is not built yet (ADR-0031)."
         )
     raise ValueError(
-        f"unknown AGENTOPS_VECTOR_BACKEND={backend!r} "
+        f"unknown AGENTOS_VECTOR_BACKEND={backend!r} "
         "(expected 'pgvector', 'memory', or 'qdrant')"
     )

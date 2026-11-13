@@ -1,4 +1,4 @@
-"""Context compression — sliding-window summarization for long agent-memory chains.
+"""Context compression — sliding-window summarization for long worker-memory chains.
 
 Falls back to truncation when summarization unavailable.
 Preserves key facts for downstream fidelity.
@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass
 from typing import Callable
 
-logger = logging.getLogger("agentops.cost_optimization.context_compressor")
+logger = logging.getLogger("agentos.cost_optimization.context_compressor")
 
 
 @dataclass

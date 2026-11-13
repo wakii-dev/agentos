@@ -7,22 +7,19 @@ iterates steps. Approval steps wait on a `approve` signal.
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
-import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from temporalio import workflow, activity
-from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError, CancelledError
 
 # MR-M / P3-3: the fail-loud error type + literal detector are shared with the dev
 # executor (``services.runtime.refs``) so both engines fail IDENTICALLY. ``refs`` is
 # pure stdlib — safe to import into the deterministic workflow module.
-from .refs import UnresolvedReferenceError, maybe_literal as _maybe_literal
+from .refs import UnresolvedReferenceError
 
 # W6 / guard-hang P1: import the SHARED step-guard evaluator at workflow MODULE TOP
 # (not lazily inside the workflow body). ``specs.guard`` is pure + deterministic and
@@ -49,213 +46,68 @@ with workflow.unsafe.imports_passed_through():
     # module. All three are deterministic + side-effect-free (stdlib + ast).
     import simpleeval  # noqa: F401 — pulled through; used transitively by expr_engine
     from .specs import expr_engine as _expr_engine  # noqa: F401 — transitive guard dep
-    from .specs.guard import eval_guard as _shared_eval_guard
-    from .specs.guard import eval_guard_tristate as _shared_eval_guard_tristate
+    from .specs.guard import (eval_guard as _shared_eval_guard, select_guard as _select_guard,
+                              barrier_skip as _shared_barrier_skip, skip_record)
+    from .specs.run_terminal import (DEGRADE_PATCH, SKIP_REASONS_VAR,  # F-2 writer
+                                     skip_reasons_so_far, terminal_run_status)
+    from .specs.text_render import resolve_display  # an approval card's text
+    from .approval_assignee import ASSIGNEE_PATCH, with_assignee  # ams-w1 R-9 (pure)
+    from .map_items import terminal_status as map_terminal_status  # H6 partially_failed
+    from .specs.guard import eval_guard_tristate as _guard_tristate  # R-10 re-check
+    from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
+        AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, dependent_steps,
+        recheck_problem)
 
-logger = logging.getLogger("agentops.workflow")
+logger = logging.getLogger("agentos.workflow")
 
-# R-09 / Lane F2 — REGISTRY-DRIVEN barrier classification.
-#
-# A "barrier" is a step that MUST run one-at-a-time (never inside a parallel
-# ``asyncio.gather`` batch) because it gates the steps that depend on it: a
-# governance gate or human approval can BLOCK/terminate the run, and a parallel
-# batch ignores that control signal. ``_is_barrier`` (in ``_run_frontier``) keys
-# off THIS set instead of a hand-maintained inline literal so a new
-# gate/approval-class executable step type is recognised in ONE place — the pin
-# test (``test_barrier_registry.py``) asserts every gate/approval designer kind in
-# ``specs.step_vocab`` routes (via ``map_designer_kind``) to a type IN this set, so
-# a future executable gate type that is not listed here makes the pin test go RED
-# rather than silently lose its serialization under the frontier scheduler.
-# ``risky_action`` is a per-step MARKER (``step['risky_action']``), not a step
-# *type*, so it is OR-ed in by the predicate separately (see ``_is_barrier``).
-BARRIER_STEP_TYPES: frozenset[str] = frozenset({"governance_gate", "approval"})
-
-
-def _describe_failure(exc: BaseException) -> str:
-    """Build a SPECIFIC, human-readable failure reason from a Temporal exception.
-
-    R-4 (spec spec-and-run-fixes-2026-06-09 §R-4): the workflow ``except`` branch
-    used to record ``str(exc)`` where ``exc`` is the Temporal ``ActivityError``
-    WRAPPER, whose ``str()`` is the opaque ``"Activity task failed"`` — the run
-    table then lost the inner cause and the UI had nothing actionable to show.
-
-    Temporal nests the real cause on ``.cause`` (verified via Context7 against
-    temporalio python SDK 1.27.2): an activity that raises is surfaced as an
-    ``ActivityError`` whose ``.cause`` is the inner ``ApplicationError``; that
-    ``ApplicationError`` carries ``.type`` (the agent's ``error_code`` —
-    ``ValueError`` / ``PermissionError`` / ``SESSION_EXPIRED`` / ``AgentFailed`` …)
-    and ``.message``. A guard raised directly in the workflow body (the R-2
-    ``NOT_RUNNABLE`` guard) is itself an ``ApplicationError`` with its own
-    ``.type`` / ``.message`` and no ``.cause``.
-
-    This walks the ``.cause`` chain defensively (some links have no ``.cause``;
-    ``ActivityError`` / ``FailureError`` expose ``.message`` but NOT ``.type`` in
-    1.27.2) to find the deepest ``ApplicationError`` carrying a ``.type``, then
-    returns ``"TYPE: message"`` so the FE can map ``error -> {message, CTA}``
-    (e.g. ``"ValueError: session sess_x has no bound fetch agent"`` or
-    ``"NOT_RUNNABLE: workflow has no executable agent steps …"``). It NEVER raises
-    — the error-capture path must stay non-fatal — and falls back to the best
-    available string if no typed cause is found.
-    """
-    try:
-        best_typed: ApplicationError | None = None
-        best_msg: str | None = None
-        cur: BaseException | None = exc
-        seen: set[int] = set()
-        # Defensive bound: cause chains are short; guard against cycles too.
-        for _ in range(16):
-            if cur is None or id(cur) in seen:
-                break
-            seen.add(id(cur))
-            # An ApplicationError with a non-empty .type is the richest signal —
-            # prefer the FIRST (outermost) typed one we meet so a workflow-body
-            # guard (NOT_RUNNABLE) wins over a deeper generic wrapper, and the
-            # innermost agent ApplicationError wins when the wrapper is untyped.
-            if isinstance(cur, ApplicationError) and getattr(cur, "type", None):
-                if best_typed is None:
-                    best_typed = cur
-            # Track the best human-readable message seen (prefer a FailureError's
-            # .message over a bare str(); skip the opaque wrapper string).
-            msg = getattr(cur, "message", None)
-            if not msg:
-                msg = str(cur) or None
-            if msg and msg.strip() and msg.strip() != "Activity task failed":
-                if best_msg is None:
-                    best_msg = msg.strip()
-            cur = getattr(cur, "cause", None)
-
-        if best_typed is not None:
-            typed_msg = (getattr(best_typed, "message", None) or "").strip()
-            if not typed_msg:
-                typed_msg = best_msg or ""
-            etype = best_typed.type or ""
-            # If the message already leads with the type (str(ApplicationError)
-            # renders "TYPE: message"), don't double-prefix.
-            if typed_msg and not typed_msg.startswith(f"{etype}:"):
-                return f"{etype}: {typed_msg}" if typed_msg else etype
-            return typed_msg or etype
-        if best_msg:
-            return best_msg
-        # Last resort: the raw string (may be the wrapper). Never empty/raise.
-        return str(exc) or type(exc).__name__
-    except Exception:  # noqa: BLE001 - error-capture must NEVER throw.
-        try:
-            return str(exc) or type(exc).__name__
-        except Exception:  # noqa: BLE001
-            return "unknown error"
-
-
-# Activities that talk to external portals — retry on transient failures.
-_FETCH_ACTIVITIES = {
-    "fetch_tax_sources",
-    "fetch_cqt_sources",
-    "fetch_bi_source",
-    "fetch_einvoice_sources",
-}
-_BI_FETCH_ACTIVITIES = {"fetch_bi_source"}
-_CQT_FETCH_ACTIVITIES = {"fetch_tax_sources", "fetch_cqt_sources"}
-# Price-intelligence crawl (W5 T-5.1). A long / rate-limited EXTERNAL crawl on its
-# OWN dedicated task-queue (``agentops-price-crawler``) — kept SEPARATE from the
-# finance ``_FETCH_ACTIVITIES`` so a slow competitor crawl never blocks finance
-# fetches. Retries transient HTTP failures; a ToS-allowlist rejection raises a
-# ValueError (TargetNotAllowedError) → non-retryable.
-_PRICE_CRAWLER_ACTIVITIES = {"fetch_competitor_prices"}
-
-
-def _is_fetch_step(step: dict, activity_name: str = "") -> bool:
-    """Classify a step as a FETCH step for task-queue routing (MR-N / P1-9).
-
-    PURE (no I/O, no env, no clock) — safe to call from the deterministic workflow
-    body. A step is a fetch step when ANY of:
-      * its dispatched ``activity_name`` is a registered long-fetch activity
-        (``_FETCH_ACTIVITIES``), OR
-      * it carries a ``config.fetch`` block (an ``ai_generated`` spec's fetch op /
-        a generic step's fetch config), OR
-      * its canonical designer type is ``fetch`` (``step.type`` / ``step.stepType``
-        / ``step.data.stepType``).
-    """
-    name = activity_name or step.get("activity") or ""
-    if name in _FETCH_ACTIVITIES:
-        return True
-    cfg = step.get("config") or {}
-    if isinstance(cfg, dict) and cfg.get("fetch"):
-        return True
-    if step.get("fetch"):
-        return True
-    data = step.get("data") or {}
-    declared = step.get("stepType") or (data.get("stepType") if isinstance(data, dict) else None)
-    # ``step.type`` is the EXECUTABLE type (ai_generated/noop/…) post-compile, so we
-    # do NOT key on it for "fetch" — only on an explicit canonical designer stepType.
-    if declared == "fetch":
-        return True
-    return False
-
-
-def _retry_policy_for(activity_name: str, agent_retry: dict | None = None) -> RetryPolicy:
-    """Build retry policy. Agent-level config takes precedence over defaults."""
-    if agent_retry:
-        return RetryPolicy(
-            initial_interval=timedelta(seconds=agent_retry.get("initial_interval_s", 60)),
-            maximum_interval=timedelta(seconds=agent_retry.get("max_interval_s", 900)),
-            maximum_attempts=agent_retry.get("max_attempts", 3),
-            backoff_coefficient=agent_retry.get("backoff_coefficient", 2.0),
-        )
-    if activity_name in _FETCH_ACTIVITIES:
-        return RetryPolicy(
-            initial_interval=timedelta(minutes=2),
-            maximum_interval=timedelta(minutes=15),
-            maximum_attempts=3,
-            non_retryable_error_types=[
-                "PermissionError",
-                "ValueError",
-                # D1c (harness-hardening): a missing workflow/def is permanent —
-                # belt-and-suspenders with the non_retryable=True flag on the raise.
-                "WorkflowNotFound",
-                "WorkflowDefNotFound",
-                # A missing login-session binding is DETERMINISTIC: no retry can bind a
-                # session the user never created → fail fast (was a 30+ min retry storm).
-                "SessionNotBoundError",
-            ],
-        )
-    if activity_name in _PRICE_CRAWLER_ACTIVITIES:
-        # Price crawl: the connector already does in-activity retry+backoff+jitter
-        # per request, so the Temporal-level policy is lighter. A ToS-allowlist
-        # rejection is non-retryable — and it must be listed by its CONCRETE class
-        # name: Temporal matches ``non_retryable_error_types`` against the
-        # ApplicationError's type string (the raising class's name), NOT Python
-        # subclassing, so "ValueError" alone would NOT cover TargetNotAllowedError.
-        return RetryPolicy(
-            initial_interval=timedelta(seconds=30),
-            maximum_interval=timedelta(minutes=5),
-            maximum_attempts=3,
-            non_retryable_error_types=["PermissionError", "ValueError", "TargetNotAllowedError"],
-        )
-    # D1c (harness-hardening): even the DEFAULT policy marks a missing workflow/def
-    # non-retryable so a permanent "not found" never storms the worker (the live
-    # cluster saw create_scheduled_run/load_workflow_def retried 3000+ times).
-    return RetryPolicy(
-        maximum_attempts=3,
-        non_retryable_error_types=[
-            "PermissionError",
-            "ValueError",
-            "WorkflowNotFound",
-            "WorkflowDefNotFound",
-            # Missing login-session binding is permanent → fail fast, never retry-storm.
-            "SessionNotBoundError",
-        ],
-    )
+# R-09 / Lane F2 barrier registry + the frontier scheduler live in
+# workflow_frontier (TD-0580); the ${ref} resolver helpers in
+# workflow_resolve. Both are re-exported here (tests + callers import them from
+# this module). Plain (non-passthrough) imports, same as .refs: both modules are
+# stdlib/temporalio-only and deterministic.
+from .workflow_frontier import BARRIER_STEP_TYPES, FrontierSchedulerMixin  # noqa: E402,F401
+from .workflow_resolve import (  # noqa: E402,F401
+    _REF_RE,
+    _json_safe,
+    _legacy_eval_guard,
+    _lookup,
+    _resolve,
+    _resolve_amount,
+)
+from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E402
+from .approval_decision import (  # noqa: E402
+    APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
+from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
+from .run_vars import DECLARED_INPUTS_PATCH, seed_declared_inputs  # noqa: E402
+from .tools.mcp_egress_bindings import (  # noqa: E402
+    CANDIDATES_KEY, egress_candidates, strip_authored,
+)
+from .step_for_each import run_on_temporal as run_for_each_on_temporal  # noqa: E402
+from .refs import LIST_INDEX_PATCH, NO_LIST_INDEX_KEY, TABLE_CELLS_KEY, TABLE_CELLS_PATCH  # noqa: E402
+from .workflow_table_cells import read_step_table_cells  # noqa: E402
+# Failure text + fetch routing + retry policy (pure; extracted for §6.2, re-exported).
+from .workflow_step_policy import (  # noqa: E402,F401
+    _BI_FETCH_ACTIVITIES,
+    _CQT_FETCH_ACTIVITIES,
+    _FETCH_ACTIVITIES,
+    _PRICE_CRAWLER_ACTIVITIES,
+    _describe_failure,
+    _is_fetch_step,
+    _retry_policy_for,
+)
 
 
 # ── DSL-loader activity (lives here so it's always registered with the worker)
 @activity.defn(name="load_workflow_def")
 async def load_workflow_def(workflow_def_id: str) -> dict:
-    """Load workflow definition by id.
+    """Load the definition a run must execute.
 
-    Single source of truth is the `workflows` table in PostgreSQL.
-    Static templates on disk serve as seed data and are loaded into DB
-    at bootstrap; this activity reads DB first (canonical), then falls
-    back to disk scan for backward compatibility with templates not yet
-    migrated to DB.
+    R-21/T-26: the source of truth is the run's **pinned** ``workflow_versions`` row,
+    NOT the live ``workflows.definition_json`` an owner may be editing mid-run.
+    ``definition_for_activity`` resolves the run via ``activity.info().workflow_id``
+    (== ``run_id`` on both start paths), so the deterministic body AND this signature
+    are unchanged — in-flight runs replay byte-identically. Details + the no-pin
+    (pre-T-26) degrade path: ``workflow_versions/runtime_load``.
     """
     # MR-N / P1-9 (fetch-queue routing): the fetch queue NAME must reach the
     # DETERMINISTIC workflow body without reading ``os.environ`` there (the AST
@@ -280,26 +132,17 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
     from services.api.config import get_parallel_frontier_enabled
 
     parallel_frontier_enabled = get_parallel_frontier_enabled()
-
-    # 1. Canonical source: DB
+    # 1. Canonical source: the PINNED version row, else the live workflows row.
     from .store import Store
+    from .workflow_versions.runtime_load import definition_for_activity
 
-    store = Store()
-    with store._conn() as c:
-        row = store._fetchone(
-            c,
-            "SELECT id, definition_json FROM workflows WHERE id=%s",
-            (workflow_def_id,),
-        )
-    if row:
-        defn = row["definition_json"]
-        if isinstance(defn, str):
-            defn = json.loads(defn)
-        if isinstance(defn, dict):
-            defn.setdefault("id", workflow_def_id)
-            defn["_fetch_task_queue"] = fetch_task_queue
-            defn["_parallel_frontier_enabled"] = parallel_frontier_enabled
-            return defn
+    defn, _source = definition_for_activity(Store(), workflow_def_id)
+    if isinstance(defn, dict) and defn:
+        defn.setdefault("id", workflow_def_id)
+        defn["_fetch_task_queue"] = fetch_task_queue
+        defn["_parallel_frontier_enabled"] = parallel_frontier_enabled
+        from .workflow_param_sets_store import expand_maps_for_run  # R-7: rows → map children
+        return expand_maps_for_run(Store(), defn)
 
     # 2. Fallback: static templates on disk (legacy / seed data not yet in DB)
     tpl_dir = Path("/app/templates")
@@ -326,7 +169,8 @@ async def load_workflow_def(workflow_def_id: str) -> dict:
 async def record_approval_step(
     run_id: str, step_id: str, role: str, summary: str, auto_skip: bool
 ) -> dict:
-    """Create an approval row + step row for the run. Auto-skip means decided=approved by system.
+    """Create an approval row + step row for the run. Auto-skip creates NO approval row
+    (``approval_skip``: the step is skipped, audited ``approval.skipped``).
 
     MR-F / P1-8 idempotency: this activity runs AT LEAST ONCE. ``step_started`` is
     UPSERT-idempotent (reuses the row), and we REUSE an existing pending approval
@@ -337,6 +181,10 @@ async def record_approval_step(
 
     store = Store()
     sid = store.step_started(run_id, step_id, "approval")
+    if auto_skip:  # not a decision: no approvals row, the step is skipped (approval_skip)
+        from .approval_skip import record_skipped_approval
+        record_skipped_approval(store, sid=sid, run_id=run_id, step_id=step_id, role=role)
+        return {"approval_id": None, "step_id": step_id, "auto_skipped": True}
     payload = {"summary": summary, "auto_skipped": auto_skip}
     # Reuse an existing approval for this step on a retry instead of minting a
     # duplicate. The auto-skip path decides the approval terminal in THIS same
@@ -348,13 +196,6 @@ async def record_approval_step(
         if existing
         else store.create_approval(run_id, step_id, role, payload)
     )
-    if auto_skip:
-        # decide_approval is a hard no-op on an already-terminal row (compute_decision
-        # current_status guard), so re-deciding the reused approval is safe.
-        store.decide_approval(
-            appr_id, status="approved", decided_by="system", comment="guard_false"
-        )
-        store.step_finished(sid, "succeeded", outputs={"approval": "auto_approved"})
     return {"approval_id": appr_id, "step_id": step_id, "auto_skipped": auto_skip}
 
 
@@ -375,8 +216,9 @@ async def record_governed_approval_step(
     workflow body and passed in. Evaluates the platform policy here (store I/O
     belongs in an activity), then:
 
-      * ``auto_skip`` (guard false) → behaves exactly as the legacy auto-skip:
-        approve by ``system``, finish the step. Returns ``auto_skip=True``.
+      * ``auto_skip`` (guard false) → NOT a decision: no approvals row, the step row
+        ``skipped`` + an ``approval.skipped`` audit (``approval_skip``). Returns
+        ``auto_skip=True``.
       * policy auto-approve below threshold → create (required=1) + decide
         ``system:policy`` approved (terminal) + audit. Returns ``auto_approved=True``.
       * else → create with the policy's ``required_approvers``/``escalated``/
@@ -385,12 +227,40 @@ async def record_governed_approval_step(
     Returns ``{approval_id, auto_skip, auto_approved, required_approvers,
     escalated}``."""
     from .store import Store
+    from .directory.approval_payload import approval_payload
     from .governance_policy_store import evaluate
 
     store = Store()
     sid = store.step_started(run_id, step_id, "approval")
-    base_payload = dict(payload or {})
-    base_payload.setdefault("summary", summary)
+    if auto_skip:  # not a decision: no approvals row, the step is skipped (approval_skip)
+        from .approval_skip import record_skipped_approval
+        record_skipped_approval(store, sid=sid, run_id=run_id, step_id=step_id, role=role)
+        return {"approval_id": None, "auto_skip": True, "auto_approved": False,
+                "required_approvers": 1, "escalated": False}
+    payload = dict(payload or {})
+    from .approval_assignee import ASSIGNEE_KEY, assign_or_fail  # ams-w1 R-9
+    assigned = assign_or_fail(store, sid=sid, run_id=run_id, step_id=step_id, role=role,
+                              spec=payload.pop(ASSIGNEE_KEY, None))
+    candidates = payload.pop(CANDIDATES_KEY, None)
+    # T-13 A2: ``egress_bindings`` is written ONLY from ``bindings_for`` — an authored one
+    # (the step's own payload) is dropped, even when this approval binds nothing.
+    payload = strip_authored(payload)
+    from .tools.approval_preview import PREVIEW_REFS_KEY, attach_plan
+
+    payload.pop(PREVIEW_REFS_KEY, None)  # only the platform names files the card may serve
+    base_payload = await approval_payload(store, run_id, payload, summary=summary)
+    if candidates:  # what approving will do, shown on the card (approval-preview + R-6 files)
+        attach_plan(base_payload, store, run_id, candidates)
+    if candidates:  # R-6: the approval names, by hash, exactly the external content it lets out
+        from .tools.mcp_egress_bindings import bindings_for
+        from .tools.mcp_egress_guard import BINDINGS_KEY
+
+        run = store.get_run(run_id) or {}
+        with store._conn() as conn:
+            bindings = bindings_for(conn, tenant_id=str(run.get("tenant_id") or ""),
+                                    run_id=run_id, candidates=candidates)
+        if bindings:
+            base_payload[BINDINGS_KEY] = bindings
 
     # MR-F / P1-8: this activity runs AT LEAST ONCE. step_started is UPSERT-
     # idempotent; reuse an existing approval for the step on a retry instead of
@@ -398,29 +268,30 @@ async def record_governed_approval_step(
     # approval terminal in THIS invocation (→ match any status on retry); the
     # human-wait branch reuses the outstanding pending request.
 
-    if auto_skip:
-        existing = store.find_open_approval(run_id, step_id, include_terminal=True)
-        appr_id = (
-            existing["approval_id"]
-            if existing
-            else store.create_approval(
-                run_id, step_id, role, {**base_payload, "auto_skipped": True}, required_approvers=1
-            )
-        )
-        store.decide_approval(
-            appr_id, status="approved", decided_by="system", comment="guard_false"
-        )
-        store.step_finished(sid, "succeeded", outputs={"approval": "auto_approved"})
-        return {
-            "approval_id": appr_id,
-            "auto_skip": True,
-            "auto_approved": False,
-            "required_approvers": 1,
-            "escalated": False,
-        }
 
     eff = evaluate(store, amount)
-    if eff.auto_approve and not eff.escalate:
+    # Two sources of auto-approve, ONE branch: the platform policy (below threshold) and a
+    # per-(tenant, workflow, step) rule a person turned on (spec auto-approve-and-access-
+    # confirmation R-A4) — decided ON BEHALF of that person. Escalation still wins.
+    rule = None
+    if not eff.escalate and not eff.auto_approve:
+        from .approval_auto_rules import reusable_for_rule, rule_for_run
+
+        rule = rule_for_run(store, run_id, step_id)
+        # Retry edge: an approval minted BEFORE the rule applied carries no on_behalf_of —
+        # never decide it system:auto (it would name no person); it waits for a human.
+        if rule and not reusable_for_rule(
+                store.find_open_approval(run_id, step_id, include_terminal=True), rule):
+            rule = None
+    if (eff.auto_approve or rule) and not eff.escalate:
+        if rule:
+            from .approval_auto_rules import AUTO_DECIDER, ON_BEHALF_KEY, RULE_KEY
+
+            marks = {RULE_KEY: rule["id"], ON_BEHALF_KEY: rule["enabled_by"]}
+            decider, outcome = AUTO_DECIDER, "auto_approved_by_rule"
+        else:
+            marks = {"_auto_approved_below_threshold": True}
+            decider, outcome = "system:policy", "auto_approved_below_threshold"
         existing = store.find_open_approval(run_id, step_id, include_terminal=True)
         appr_id = (
             existing["approval_id"]
@@ -429,34 +300,26 @@ async def record_governed_approval_step(
                 run_id,
                 step_id,
                 role,
-                {
-                    **base_payload,
-                    "_auto_approved_below_threshold": True,
-                    "amount": amount,
-                    "escalated": False,
-                },
+                {**base_payload, **marks, "amount": amount, "escalated": False},
                 required_approvers=1,
                 escalated=False,
                 amount=amount,
+                assigned_sub=assigned,
             )
         )
-        store.decide_approval(
-            appr_id,
-            status="approved",
-            decided_by="system:policy",
-            comment="auto_approved_below_threshold",
-        )
+        store.decide_approval(appr_id, status="approved", decided_by=decider, comment=outcome)
         store.audit(
             run_id=run_id,
-            event_type="approval.auto_approved_below_threshold",
+            event_type=f"approval.{outcome}",
             payload={
                 "approval_id": appr_id,
                 "step_id": step_id,
                 "amount": amount,
-                "reason": eff.reason,
+                "reason": f"rule {rule['id']}" if rule else eff.reason,
+                **({ON_BEHALF_KEY: rule["enabled_by"]} if rule else {}),
             },
         )
-        store.step_finished(sid, "succeeded", outputs={"approval": "auto_approved_below_threshold"})
+        store.step_finished(sid, "succeeded", outputs={"approval": outcome})
         return {
             "approval_id": appr_id,
             "auto_skip": False,
@@ -477,6 +340,7 @@ async def record_governed_approval_step(
             required_approvers=eff.required_approvers,
             escalated=eff.escalate,
             amount=amount,
+            assigned_sub=assigned,
         )
     )
     return {
@@ -497,7 +361,7 @@ async def governance_decide(payload: dict) -> dict:
     an ``@activity.defn`` — the workflow body only branches on the returned
     ``effect``. This is the prod counterpart of the dev engine's
     ``executor_governance.handle_governance_gate``: it evaluates the SAME named
-    policy via the SAME ``PolicyEngine`` the dev ``GovernanceAgent.execute`` uses,
+    policy via the SAME ``PolicyEngine`` the dev ``GovernanceWorker.execute`` uses,
     so the effect is IDENTICAL on both engines (parity).
 
     It also (a) writes the ``run_steps`` lifecycle row for the gate step, (b)
@@ -514,8 +378,8 @@ async def governance_decide(payload: dict) -> dict:
     Fail-CLOSED: any evaluation/persistence error raises so the workflow body's
     except records the run failed (never a silent allow)."""
     from .store import Store
-    from .agents.policy_engine import PolicyEngine
-    from .agents.runtime import _compute_invocation_id
+    from .workers.policy_engine import PolicyEngine
+    from .workers.runtime import _compute_invocation_id
     from .activities.governance import _persist_decision
 
     run_id = payload.get("run_id")
@@ -575,7 +439,7 @@ async def governance_decide(payload: dict) -> dict:
                 store._exec(
                     c,
                     "INSERT INTO contributions "
-                    "(run_id, step_id, invocation_id, agent_id, role, action, decided_at) "
+                    "(run_id, step_id, invocation_id, worker_id, role, action, decided_at) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         run_id,
@@ -615,39 +479,39 @@ async def governance_decide(payload: dict) -> dict:
 
 @activity.defn(name="emit_pre_action_audit")
 async def emit_pre_action_audit(payload: dict) -> dict:
-    """PRODUCTION writer for the ``agent.pre_action`` audit + the risky_action BLOCK
+    """PRODUCTION writer for the ``worker.pre_action`` audit + the risky_action BLOCK
     gate (W6 / OQ-3). Runs BEFORE a risky_action step acts.
 
     Closes OQ-3: the An Long ``resubmit.einvoice`` path (and now An Đăng Bài
-    ``publish.post``) had NO production writer for the ``agent.pre_action`` audit the
-    runtime gate (``AgentRuntime._enforce_risky_preconditions``) REQUIRES — so a
+    ``publish.post``) had NO production writer for the ``worker.pre_action`` audit the
+    runtime gate (``WorkerRuntime._enforce_risky_preconditions``) REQUIRES — so a
     risky_action either dead-blocked forever or (on the interpreter/``ai_generated``
-    path, which bypasses ``AgentRuntime.invoke``) ran UN-gated. This activity is the
+    path, which bypasses ``WorkerRuntime.invoke``) ran UN-gated. This activity is the
     single prod entry point; the actual emit+gate logic is the SHARED
-    ``agents.pre_action.evaluate_pre_action`` both engines call (parity, DRY).
+    ``workers.pre_action.evaluate_pre_action`` both engines call (parity, DRY).
 
     Determinism: ALL DB I/O (registry lookup, ``store.audit``, approval read) lives
     inside this ``@activity.defn``; the workflow body only branches on the returned
     ``{risky, blocked, reason}``. The workflow body calls it ONLY for a step the
     build stamped ``risky_action=True`` (so non-risky steps pay nothing).
 
-    ``payload`` carries ``{run_id, step_id, capability, agent_id, action}`` — all
+    ``payload`` carries ``{run_id, step_id, capability, worker_id, action}`` — all
     resolved deterministically in the workflow body. Returns ``{risky, blocked,
     reason, event_type}``. Fail-CLOSED: an audit-write failure raises a typed,
     RETRYABLE ApplicationError (a transient DB blip should retry, not silently allow);
     an approvals-read error fails closed to blocked inside the shared evaluator."""
     from .store import Store
-    from .agents.registry import agent_registry
-    from .agents.pre_action import evaluate_pre_action
+    from .workers.registry import worker_registry
+    from .workers.pre_action import evaluate_pre_action
 
     try:
         verdict = evaluate_pre_action(
             Store(),
-            agent_registry,
+            worker_registry,
             run_id=payload.get("run_id"),
             step_id=payload.get("step_id") or "",
             capability=payload.get("capability") or "",
-            agent_id=payload.get("agent_id") or "",
+            worker_id=payload.get("worker_id") or "",
             action=payload.get("action"),
         )
     except RuntimeError as exc:  # mandatory audit write failed → fail-closed.
@@ -672,20 +536,30 @@ async def approval_is_terminal(approval_id: str) -> dict:
     partial approve. Returns ``{terminal, status}``."""
     from .store import Store
 
-    appr = Store().get_approval(approval_id)
+    store = Store()
+    appr = store.get_approval(approval_id)
     if not appr:
         return {"terminal": False, "status": "unknown"}
-    return {"terminal": bool(appr.get("terminal")), "status": appr.get("status")}
+    out = {"terminal": bool(appr.get("terminal")), "status": appr.get("status")}
+    if out["terminal"] and out["status"] == "approved":  # R-10: what the approver changed
+        from .approval_amendments import amended_values, rows_for
+        amended = amended_values(rows_for(store, approval_id=approval_id))
+        if amended:
+            out[AMENDMENTS_KEY] = amended
+    return out
 
 
 @activity.defn(name="set_run_status")
 async def set_run_status(
     run_id: str, status: str, outputs: dict | None = None, error: str | None = None
 ) -> dict:
-    """Update run lifecycle status from Temporal workflow code."""
+    """Update run lifecycle status from Temporal workflow code (+ the run-end metric)."""
     from .store import Store
+    from .triggers.run_metrics import recording_run_end
 
-    Store().set_run_status(run_id, status, outputs=outputs, error=error)
+    store = Store()
+    with recording_run_end(store, run_id, status):  # agentos_factory_runs_total, once
+        store.set_run_status(run_id, status, outputs=outputs, error=error)
     return {"run_id": run_id, "status": status}
 
 
@@ -735,7 +609,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
 
     A Temporal Schedule fires WITHOUT a pre-existing ``run_id`` — and ``store.create_run``
     is DB I/O that must NOT run in the deterministic workflow body. So this activity
-    (DB I/O belongs here, exactly like ``record_approval_step`` / ``run_agent_spec``)
+    (DB I/O belongs here, exactly like ``record_approval_step`` / ``run_skill_spec``)
     does what the MANUAL path (``routes_runs.start_run``) does before dispatching the
     workflow:
 
@@ -755,6 +629,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     """
     from pathlib import Path
     from .store import Store
+    from services.runtime.schedule_identity import apply_schedule_identity
 
     store = Store()
     # Tenant inheritance: a scheduled run belongs to the workflow's tenant. Resolve
@@ -764,11 +639,12 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     definition: dict[str, Any] = {}
     with store._conn() as c:
         row = store._fetchone(
-            c, "SELECT tenant_id, definition_json, created_by, owner_role "
+            # worker_id: a scheduled run is the worker's run (schedule_identity stamps it,
+            # #1940) — without it in the row the stamp silently had nothing to write.
+            c, "SELECT tenant_id, definition_json, created_by, owner_role, worker_id "
                "FROM workflows WHERE id=%s", (workflow_def_id,)
         )
-    # D1b+D2 (harness-hardening): the workflow is GONE (deleted / never persisted) —
-    # an ORPHAN schedule fired this. Falling through to store.create_run below would
+    # D1b+D2: the workflow is GONE (deleted / never persisted) — an ORPHAN schedule fired this. Falling through to store.create_run below would
     # FK-violate runs_workflow_id_fkey and, under the default retry policy, storm the
     # worker forever (the live cluster saw attempt 3439). Instead: (1) REAP the orphan
     # schedule so it never fires again (self-heal), then (2) fail ONCE with a
@@ -781,11 +657,11 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             type="WorkflowNotFound",
             non_retryable=True,
         )
+    rd = dict(row)
     if row is not None:
-        rd = dict(row)
         t = rd.get("tenant_id")
         tenant_id = t if isinstance(t, str) and t else ""
-        # The definition drives WHICH fetch agents the run needs, so a tenant-level
+        # The definition drives WHICH fetch workers the run needs, so a tenant-level
         # service session can be resolved for them (MR-O / F-1). Parse defensively:
         # JSONB hands back a dict, a non-jsonb connection a JSON string; a missing /
         # malformed definition degrades to {} (no service-session resolution, not a
@@ -811,11 +687,11 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
                 type="DatasetRawReadForbidden", non_retryable=True,
             )
 
-    # Seed the run inputs from the schedule's stored default_inputs and stamp the
-    # server-authoritative chain (= the resolved tenant) so create_run records
-    # runs.tenant_id from it — mirroring the manual path's inputs["chain"] = tenant.
+    # Seed run inputs from default_inputs + stamp the server-authoritative chain (as the
+    # manual path does) and the schedule creator's identity (O-3 gate + O-5 BYOT).
     run_inputs: dict[str, Any] = dict(default_inputs or {})
     run_inputs["chain"] = tenant_id
+    apply_schedule_identity(store, workflow_def_id, rd, run_inputs)
 
     # relative-date-inputs (RD-2): a scheduled firing resolves any relative-date
     # descriptor in default_inputs — e.g.
@@ -826,27 +702,16 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     # body would break Temporal determinism. Literal inputs pass through unchanged, so
     # a legacy schedule holding fixed dates is unaffected.
     from services.runtime.relative_date import is_relative_descriptor, resolve_run_inputs
+    from services.runtime.recording_params import ParamInvalid
+    from services.runtime.run_param_check import (
+        PARAM_CLOCK_KEY, ScheduleZoneError, check_run_params, param_clock,
+        recording_steps_loader, schedule_now, typed_run_inputs)
+    try:  # the SCHEDULE's zone (R-5 check too); a bad stored zone is never guessed
+        now_local = schedule_now(store, workflow_def_id, tenant_id)
+    except ScheduleZoneError as exc:
+        raise ApplicationError(str(exc), type="InvalidScheduleTimezone",
+                               non_retryable=True) from exc
     if any(is_relative_descriptor(v) for v in run_inputs.values()):
-        from datetime import datetime as _dt
-        from zoneinfo import ZoneInfo
-        sched_tz = "Asia/Ho_Chi_Minh"
-        try:
-            with store._conn() as c:
-                trow = store._fetchone(
-                    c, "SELECT timezone FROM workflow_schedules WHERE workflow_id=%s "
-                    "ORDER BY created_at DESC LIMIT 1", (workflow_def_id,))
-            tz_val = dict(trow).get("timezone") if trow else None
-            if isinstance(tz_val, str) and tz_val.strip():
-                sched_tz = tz_val.strip()
-        except Exception as exc:  # noqa: BLE001 - tz lookup best-effort; default ICT
-            logger.warning("schedule tz lookup failed (wf=%s): %s — using %s",
-                           workflow_def_id, exc, sched_tz)
-        try:
-            now_local = _dt.now(ZoneInfo(sched_tz))
-        except Exception as exc:  # noqa: BLE001 - unknown tz string → default ICT
-            logger.warning("bad schedule tz %r (wf=%s): %s — using Asia/Ho_Chi_Minh",
-                           sched_tz, workflow_def_id, exc)
-            now_local = _dt.now(ZoneInfo("Asia/Ho_Chi_Minh"))
         try:
             run_inputs = resolve_run_inputs(run_inputs, now_local)
         except ValueError as exc:
@@ -856,12 +721,21 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             raise ApplicationError(
                 f"invalid relative-date descriptor in schedule for {workflow_def_id}: {exc}",
                 type="InvalidRelativeDate", non_retryable=True)
+    # MAP-1: freeze THIS firing's clock — every device job resolves relative params on it
+    run_inputs[PARAM_CLOCK_KEY] = param_clock(now_local)
+    try:  # R-5: the same typed-param check as POST /runs, before the run row exists
+        run_inputs = typed_run_inputs(definition, run_inputs)
+        check_run_params(definition, run_inputs, recording_steps_loader(store, tenant_id),
+                         now=now_local, tz=now_local.tzinfo.key)
+    except ParamInvalid as exc:
+        raise ApplicationError(f"param_invalid: {exc.key}: {exc.reason}",
+                               type="ParamInvalid", non_retryable=True) from exc
 
     # MR-O / board F-1: a scheduled/Autopilot firing has NO human at run-start to bind
     # a login session, so a fetch step would fail closed ("no bound login session").
     # Resolve a TENANT-LEVEL SERVICE SESSION the owner pre-authorized once
-    # (service_eligible binding, tenant-matched, non-revoked) for the fetch agents this
-    # definition needs, and thread it into the SAME _session_agent_map / _run_chain seam
+    # (service_eligible binding, tenant-matched, non-revoked) for the fetch workers this
+    # definition needs, and thread it into the SAME _session_worker_map / _run_chain seam
     # the manual path uses (routes_runs.start_run) so _read_session_state resolves it at
     # fetch time. Fail-closed + tenant-scoped: no eligible service session → the map is
     # empty and the fetch step still fails loud (surfacing the missing pre-authorization,
@@ -877,7 +751,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
             workflow_id=workflow_def_id,
         )
         if service_map:
-            run_inputs["_session_agent_map"] = service_map
+            run_inputs["_session_worker_map"] = service_map
             run_inputs["_run_chain"] = tenant_id
     except Exception as exc:  # noqa: BLE001 - service-session resolve is best-effort;
         # the run row + dispatch are what matter (a fetch step without a bound
@@ -887,7 +761,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     # Use the SAME config-driven workspace root the manual path uses
     # (routes_runs.start_run → ``WORKSPACE_DIR / "temporal"``) so a scheduled run's
     # workspace cannot diverge from a manual run's when an operator overrides
-    # ``AGENTOPS_DATA_DIR``. Fall back to the documented default home path only if
+    # ``AGENTOS_DATA_DIR``. Fall back to the documented default home path only if
     # the config import is unavailable (the executor recreates the dir per-step, so
     # this is best-effort either way).
     try:
@@ -897,7 +771,7 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
     except Exception as exc:  # noqa: BLE001 - config import is best-effort; the
         # run row + dispatch are what matter.
         logger.warning("WORKSPACE_DIR import failed, using default (%s)", exc)
-        workspace = str(Path.home() / ".agentops" / "workspaces" / "temporal")
+        workspace = str(Path.home() / ".agentos" / "workspaces" / "temporal")
     try:
         Path(workspace).mkdir(parents=True, exist_ok=True)
     except Exception as exc:  # noqa: BLE001 - workspace dir is best-effort; the
@@ -916,15 +790,22 @@ async def create_scheduled_run(workflow_def_id: str, default_inputs: dict | None
         store, definition, run_inputs,
         tenant_id=tenant_id,
         workflow_def_id=workflow_def_id,
-        extra_keys=tuple(run_inputs.get("_session_agent_map") or ()),
+        extra_keys=tuple(run_inputs.get("_session_worker_map") or ()),
     )
 
+    # R-21/T-26: a scheduled firing pins per ``workflow_schedules.pin_policy``
+    # (``latest_published`` default | ``pinned``); ``None`` (no schedule / nothing
+    # published) lets ``create_run`` pin — this lane never mints an unpinned run.
+    from .workflow_versions import resolve_pin_for_schedule
+    with store._conn() as c:
+        sched_version_id = resolve_pin_for_schedule(c.cursor(), workflow_def_id)
     run_id = store.create_run(
         workflow_id=workflow_def_id,
-        workflow_version="1.0.0",
+        workflow_version="",
         inputs=run_inputs,
         workspace=workspace,
         initiator="scheduler",
+        workflow_version_id=sched_version_id,
     )
     # The persisted run inputs already carry the authoritative chain; thread the
     # SAME inputs into the workflow start so RunWorkflow's vars_ match the manual
@@ -986,19 +867,19 @@ def _is_deterministic_spec_error(exc: BaseException) -> bool:
     return isinstance(exc, deterministic)
 
 
-@activity.defn(name="run_agent_spec")
-async def run_agent_spec(payload: dict) -> dict:
-    """Execute an ``ai_generated`` step's ``agent_spec`` on the Temporal worker
+@activity.defn(name="run_skill_spec")
+async def run_skill_spec(payload: dict) -> dict:
+    """Execute an ``ai_generated`` step's ``skill_spec`` on the Temporal worker
     (MR-A / P0-1).
 
     This is the prod counterpart of the dev executor's ``_run_ai_generated_step``:
     ALL the non-deterministic work (the interpreter, expr eval, fetch/tool calls)
     and ALL DB writes happen HERE, inside an ``@activity.defn`` — never in the
     workflow body (Temporal determinism constraint). The actual interpreter call +
-    ``agent_invocations`` persistence are delegated to the SHARED
-    ``specs.run_agent_spec_exec.execute_agent_spec_step``, the exact same function
+    ``worker_invocations`` persistence are delegated to the SHARED
+    ``specs.run_skill_spec_exec.execute_skill_spec_step``, the exact same function
     the in-process Executor calls — so prod == dev structurally (same outputs, same
-    ``agent_invocations`` row the run-page Agent Work diagram reads).
+    ``worker_invocations`` row the run-page Worker Work diagram reads).
 
     The ``run_steps`` lifecycle (``step_started``/``step_finished``) and the
     ``contributions`` row are written here to mirror the dev executor's per-step
@@ -1008,24 +889,24 @@ async def run_agent_spec(payload: dict) -> dict:
         genuinely FAILS (the workflow body's except records the specific cause via
         ``_describe_failure`` — no silent green).
 
-    ``payload`` carries ``{agent_spec, inputs, run_id, step_id, attempt, tenant_id,
+    ``payload`` carries ``{skill_spec, inputs, run_id, step_id, attempt, tenant_id,
     fetch}`` resolved deterministically in the workflow body.
     """
     from .store import Store
-    from .specs.run_agent_spec_exec import (
-        execute_agent_spec_step,
+    from .specs.run_skill_spec_exec import (
+        execute_skill_spec_step,
         jsonsafe_outputs,
         _compute_invocation_id,
     )
 
-    agent_spec = payload.get("agent_spec")
+    skill_spec = payload.get("skill_spec")
     inputs = payload.get("inputs") or {}
     run_id = payload.get("run_id")
     step_id = payload.get("step_id")
     # MR-M / P2-3 (per-attempt identity). Override the payload's ``attempt`` with the
     # LIVE Temporal activity attempt (the real retry number) so the invocation_id =
     # sha256(run_id:step_id:attempt) varies per retry — each Temporal retry of this
-    # activity mints a NEW agent_invocations row instead of overwriting the prior
+    # activity mints a NEW worker_invocations row instead of overwriting the prior
     # attempt's. Same activity-side read as the generic worker path. Outside an
     # activity context (a direct unit call), ``activity.info()`` raises RuntimeError
     # → fall back to the payload's ``attempt`` (legacy behaviour). No determinism
@@ -1037,8 +918,8 @@ async def run_agent_spec(payload: dict) -> dict:
     except RuntimeError:
         attempt = payload.get("attempt", 1)
     fetch = payload.get("fetch") or {}
-    # Config-driven workspace (respects AGENTOPS_DATA_DIR). The previous hardcoded
-    # "/root/.agentops/workspaces/{run_id}" literal broke the DEPLOYED worker, which
+    # Config-driven workspace (respects AGENTOS_DATA_DIR). The previous hardcoded
+    # "/root/.agentos/workspaces/{run_id}" literal broke the DEPLOYED worker, which
     # runs NON-ROOT (pooluser) and cannot write /root — a real "works as root in
     # tests, unusable in the deployed cluster" bug surfaced by a real file-based run.
     from services.api.config import WORKSPACE_DIR
@@ -1048,7 +929,7 @@ async def run_agent_spec(payload: dict) -> dict:
     store = Store()
     # Resolve the run's tenant HERE (DB I/O belongs in the activity, not the
     # deterministic workflow body) — mirrors the dev executor's _resolve_run_tenant
-    # so the agent_invocations row is stamped identically on both engines.
+    # so the worker_invocations row is stamped identically on both engines.
     tenant_id = payload.get("tenant_id")
     if tenant_id is None and run_id:
         try:
@@ -1073,7 +954,7 @@ async def run_agent_spec(payload: dict) -> dict:
         from .activities.recording_fetch import resolve_browser_recording_fetch_data
 
         fetch = await resolve_browser_recording_fetch_data(
-            agent_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
+            skill_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
         )
         # Price-intel wiring (W5 T-5.1, correction ④): crawl any competitor-price
         # fetch op (access_method=fetch_competitor_prices) through the crawler
@@ -1082,7 +963,7 @@ async def run_agent_spec(payload: dict) -> dict:
         # of failing closed. No-op unless the spec carries such a fetch op.
         from .activities.price import resolve_price_fetch_data
         fetch = await resolve_price_fetch_data(
-            agent_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
+            skill_spec, fetch, run_id=run_id, task_id=step_id, inputs=inputs, store=store
         )
         # API-fetch wiring: run any source="api" fetch op (SSRF-guarded httpx + vault auth)
         # and thread the parsed rows into fetch_data, so the interpreter's fetch op returns
@@ -1090,14 +971,14 @@ async def run_agent_spec(payload: dict) -> dict:
         from .activities.api_fetch import resolve_api_fetch_data
 
         fetch = await resolve_api_fetch_data(
-            agent_spec,
+            skill_spec,
             fetch,
             run_id=run_id,
             task_id=step_id,
             inputs=inputs,
             store=store, tenant_id=tenant_id)
         from .activities.document_fetch import resolve_document_fetch_data
-        fetch = await resolve_document_fetch_data(agent_spec, fetch, run_id=run_id,
+        fetch = await resolve_document_fetch_data(skill_spec, fetch, run_id=run_id,
                                                   task_id=step_id, inputs=inputs, store=store)
         # Generic live-capability wiring: resolve any source="live" fetch op via the
         # GENERIC registry (live_capabilities) — invoke the bound activity, thread its
@@ -1108,7 +989,7 @@ async def run_agent_spec(payload: dict) -> dict:
         from .activities.live_resolver import resolve_live_fetch_data
 
         fetch = await resolve_live_fetch_data(
-            agent_spec,
+            skill_spec,
             fetch,
             run_id=run_id,
             task_id=step_id,
@@ -1116,8 +997,8 @@ async def run_agent_spec(payload: dict) -> dict:
             store=store,
             tenant_id=tenant_id,
         )
-        outputs = await execute_agent_spec_step(
-            agent_spec,
+        outputs = await execute_skill_spec_step(
+            skill_spec,
             inputs,
             run_id=run_id,
             step_id=step_id,
@@ -1166,7 +1047,7 @@ async def run_agent_spec(payload: dict) -> dict:
     # Extract the per-op trace (it rode out under "_trace") into the step's LOG
     # record and REMOVE it from outputs so the blackboard (vars_) + output_ref stay
     # the real result. Persist the RESOLVED inputs (the ${ref} values this activity
-    # already received = upstream agents' outputs) so the per-step record is
+    # already received = upstream workers' outputs) so the per-step record is
     # cohesive: {inputs, outputs, log} in one run_steps row. Determinism-safe — this
     # is the same activity layer that already writes outputs_json.
     step_log = safe_outputs.pop("_trace", None) if isinstance(safe_outputs, dict) else None
@@ -1186,22 +1067,22 @@ async def run_agent_spec(payload: dict) -> dict:
     # fallback, role "contributor") so the accountability chain is identical.
     if run_id:
         try:
-            from .agents.registry import agent_registry
+            from .workers.registry import worker_registry
 
-            agent_spec_obj = agent_registry.find_by_activity(step_id)
-            contrib_agent_id = agent_spec_obj.agent_id if agent_spec_obj else "workflow_runtime"
+            skill_spec_obj = worker_registry.find_by_activity(step_id)
+            contrib_worker_id = skill_spec_obj.worker_id if skill_spec_obj else "workflow_runtime"
             invocation_id = _compute_invocation_id(run_id, step_id, attempt)
             with store._conn() as c:
                 store._exec(
                     c,
                     "INSERT INTO contributions "
-                    "(run_id, step_id, invocation_id, agent_id, role, action, decided_at, tenant_id) "
+                    "(run_id, step_id, invocation_id, worker_id, role, action, decided_at, tenant_id) "
                     "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         run_id,
                         step_id,
                         invocation_id,
-                        contrib_agent_id,
+                        contrib_worker_id,
                         "contributor",
                         step_id,
                         store._now(),
@@ -1275,11 +1156,12 @@ def _is_legacy_arity(run_id: Any, workflow_def_id: Any, inputs: Any) -> bool:
 
 
 @workflow.defn
-class RunWorkflow:
+class RunWorkflow(FrontierSchedulerMixin):
     def __init__(self) -> None:
         self._approved: dict[str, bool] = {}
         self._approval_payload: dict[str, dict] = {}
         self._signal_seq: dict[str, int] = {}
+        self._amendments: dict[str, dict] = {}  # R-10: approval_id → {input: new value}
 
     @workflow.signal
     def approve(self, payload: dict) -> None:
@@ -1313,8 +1195,61 @@ class RunWorkflow:
                 start_to_close_timeout=timedelta(seconds=30),
             )
             if res.get("terminal"):
+                self._amendments[appr_id] = dict(res.get(AMENDMENTS_KEY) or {})
                 return res.get("status") or "approved"
             # Partial approve (k<N): re-arm and keep awaiting the next signal.
+
+    async def _settle_amendments(self, step: dict, appr_id: str, decision: dict,
+                                 vars_: dict, outputs: dict, *, role: str, summary: str,
+                                 **kw: Any) -> tuple[str, dict, str | None]:
+        """Spec access-request-chat-self-service R-10: overlay what the approver changed
+        on the run's inputs, run again the pre-approval steps that read it
+        (``approval_amendments.dependent_steps``), re-check the approval guard; a guard
+        now cleanly false re-opens the card with the reason (no write runs) until it
+        passes or is rejected. Returns ``(approval_id, decision, control or None)``.
+        New commands only for an amended approval, under :data:`AMEND_PATCH`."""
+        if not workflow.patched(AMEND_PATCH):
+            return appr_id, decision, None
+        steps = getattr(self, "_def_steps", [])
+        changed: set[str] = set()
+        while decision.get("status") == "approved":
+            amended = self._amendments.get(appr_id) or {}
+            if not amended and not changed:
+                break
+            vars_.update(amended)
+            kw["inputs"].update(amended)
+            changed |= set(amended)
+            for dep in dependent_steps(steps, step["id"], amended):
+                vars_.pop(dep["id"], None)
+                outputs.pop(dep["id"], None)
+                ctl = await self._execute_step(dep, vars_, outputs, **kw)
+                if ctl not in (None, "continue"):
+                    return appr_id, decision, ctl
+            await read_step_table_cells(step, vars_)  # #1886: a re-run step has a new table
+            problem = recheck_problem(step.get("guard"), vars_, _guard_tristate, changed)
+            if problem is None:
+                break
+            payload = strip_authored(resolve_display(step.get("payload", {}), vars_, _resolve))
+            payload[PROBLEM_KEY] = problem
+            if workflow.patched(ASSIGNEE_PATCH):  # the re-opened card keeps its one decider
+                payload = with_assignee(payload, step, vars_, _resolve)
+            if workflow.patched("external-egress-bindings-v1"):  # same as the first card
+                payload[CANDIDATES_KEY] = egress_candidates(steps, step["id"], vars_, _resolve)
+            # amount None: a re-opened card is never policy-auto-approved (quorum applies).
+            rec = await workflow.execute_activity(
+                "record_governed_approval_step",
+                args=[kw["run_id"], step["id"], role, summary, False, None, payload],
+                start_to_close_timeout=timedelta(seconds=30))
+            appr_id = rec["approval_id"]
+            await workflow.execute_activity(
+                "set_run_status", args=[kw["run_id"], "awaiting_approval"],
+                start_to_close_timeout=timedelta(seconds=30))
+            status = await self._await_terminal(appr_id)
+            await workflow.execute_activity(
+                "set_run_status", args=[kw["run_id"], "running"],
+                start_to_close_timeout=timedelta(seconds=30))
+            decision = {**self._approval_payload.get(appr_id, {}), "status": status}
+        return appr_id, decision, None
 
     async def _pre_action_gate(
         self,
@@ -1327,7 +1262,7 @@ class RunWorkflow:
     ) -> str | None:
         """W6 / OQ-3 pre_action gate. For a step the build stamped
         ``risky_action=True`` (e.g. An Đăng Bài ``publish.post``, An Long
-        ``resubmit.einvoice``), EMIT the ``agent.pre_action`` audit (production
+        ``resubmit.einvoice``), EMIT the ``worker.pre_action`` audit (production
         writer) and BLOCK the action unless a human approval cleared the run — BEFORE
         the side-effecting activity is dispatched.
 
@@ -1341,17 +1276,17 @@ class RunWorkflow:
         in-flight workflow recorded BEFORE this deploy replays its ORIGINAL command
         stream (no extra activity) deterministically."""
         step_id = step["id"]
-        # Resolve the step's declared identity for the gate. ``config.agent_spec``
-        # carries the bound agent (ai_generated path); the generic path carries a
+        # Resolve the step's declared identity for the gate. ``config.skill_spec``
+        # carries the bound worker (ai_generated path); the generic path carries a
         # ``capability``. Pure dict reads — deterministic.
-        agent_spec = (step.get("config") or {}).get("agent_spec") or {}
+        skill_spec = (step.get("config") or {}).get("skill_spec") or {}
         verdict = await workflow.execute_activity(
             "emit_pre_action_audit",
             {
                 "run_id": run_id,
                 "step_id": step_id,
                 "capability": step.get("capability") or "",
-                "agent_id": agent_spec.get("agent_id") or "",
+                "worker_id": skill_spec.get("skill_id") or "",
                 "action": step.get("action") or step.get("activity") or step_id,
             },
             start_to_close_timeout=timedelta(seconds=30),
@@ -1410,13 +1345,25 @@ class RunWorkflow:
                              governance reject); the caller returns ``outputs``
                              immediately WITHOUT a second ``set_run_status``.
         """
+        await read_step_table_cells(step, vars_)  # #1886: no-op unless it reads a spilled table
+        # #1831: a step that reads ${_skip_reasons} sees the degrade reasons known so far
+        # (pure, no command emitted — replay-safe); every other step is untouched.
+        if SKIP_REASONS_VAR in json.dumps(step, default=str, ensure_ascii=False):
+            vars_[SKIP_REASONS_VAR] = skip_reasons_so_far(
+                getattr(self, "_def_steps", []), _json_safe(outputs), vars_)
+        # S1c-data: once per item through THIS dispatcher (D-1: un-patched replay = once)
+        if step.get(FOR_EACH_KEY) and workflow.patched(FOR_EACH_PATCH):
+            return await run_for_each_on_temporal(
+                self, step, vars_, outputs, resolve=_resolve, run_id=run_id, inputs=inputs,
+                guard=guard, fail_loud_refs=fail_loud_refs, route_fetch=route_fetch,
+                fetch_task_queue=fetch_task_queue)
         step_id = step["id"]
         step_type = step["type"]
         if step_type == "approval":
             guard_expr = step.get("guard")  # TD-0159 fail-closed in ``_barrier_skip``
-            auto_skip = _barrier_skip(guard_expr, vars_, guard) if guard_expr else True
+            auto_skip = _barrier_skip(guard_expr, vars_, guard)  # no guard ⇒ human (TD-1216)
             role = step.get("approver_role") or step.get("role", "approver")
-            payload = _resolve(step.get("payload", {}), vars_)
+            payload = resolve_display(step.get("payload", {}), vars_, _resolve)  # card text
             summary = payload.get("summary") or step.get("summary", f"Approve {step_id}")
 
             # Governance-policy enforcement (Temporal). Gated by
@@ -1427,6 +1374,14 @@ class RunWorkflow:
             # shared policy + create with required_approvers/escalated.
             if workflow.patched("governance-policy-quorum-v1"):
                 amount = _resolve_amount(step.get("amount_expr"), vars_)
+                # T-13 A2: the authored payload never carries platform-only keys (pure dict
+                # op — the command sequence is unchanged, so no new patch id is needed).
+                payload = strip_authored(payload)
+                if workflow.patched(ASSIGNEE_PATCH):  # ams-w1 R-9: approver_from → one decider
+                    payload = with_assignee(payload, step, vars_, _resolve)
+                if workflow.patched("external-egress-bindings-v1"):  # mcp-external-gateway R-6
+                    payload = {**payload, CANDIDATES_KEY: egress_candidates(
+                        getattr(self, "_def_steps", []), step_id, vars_, _resolve)}
                 rec = await workflow.execute_activity(
                     "record_governed_approval_step",
                     args=[run_id, step_id, role, summary, auto_skip, amount, payload],
@@ -1463,7 +1418,16 @@ class RunWorkflow:
                         **self._approval_payload.get(appr_id, {}),
                     }
                     decision["status"] = terminal_status
-                if decision.get("status") == "approved" and step.get("on_approve"):
+                    if step.get(EDITABLE_KEY):  # R-10: amended values are re-checked first
+                        appr_id, decision, ctl = await self._settle_amendments(
+                            step, appr_id, decision, vars_, outputs, role=role,
+                            summary=summary, run_id=run_id, inputs=inputs, guard=guard,
+                            fail_loud_refs=fail_loud_refs, route_fetch=route_fetch,
+                            fetch_task_queue=fetch_task_queue)
+                        if ctl is not None:
+                            return ctl
+                branch = approval_branch(decision, has_on_approve=bool(step.get("on_approve")))
+                if branch == APPROVAL_DISPATCH:
                     on = step["on_approve"]
                     resolved = _resolve(on.get("inputs", {}), vars_)
                     resolved.setdefault("_run_id", run_id)
@@ -1471,11 +1435,11 @@ class RunWorkflow:
                     resolved.setdefault("_approval_id", appr_id)
                     resolved.setdefault("_approval_decision", decision)
                     # MR-E (P0) RISK GATING ON THE on_approve DISPATCH. The
-                    # roster's ONLY risky_action agent (api_einvoice_resubmit,
+                    # roster's ONLY risky_action worker (api_einvoice_resubmit,
                     # capability resubmit.einvoice, activity resubmit_invoices)
                     # is dispatched HERE. Without threading the declared
                     # capability the worker falls back to workflow_runtime
-                    # (risk=normal) → AgentRuntime.invoke's policy gate +
+                    # (risk=normal) → WorkerRuntime.invoke's policy gate +
                     # _enforce_risky_preconditions NEVER run for the live
                     # CQT-portal POST. Thread it so the worker binds the REAL
                     # risky_action spec and the gate fires (the human approval
@@ -1484,7 +1448,7 @@ class RunWorkflow:
                     # substitution, no I/O (identical to the generic branch).
                     if on.get("capability"):
                         resolved.setdefault("_capability", on["capability"])
-                    # W6 / OQ-3 — EMIT the ``agent.pre_action`` audit BEFORE the
+                    # W6 / OQ-3 — EMIT the ``worker.pre_action`` audit BEFORE the
                     # on_approve dispatch. This is the An Long LIVE path (the
                     # roster's risky_action resubmit is dispatched HERE, not as a
                     # standalone generic/ai_generated step, so neither W6 gate
@@ -1531,9 +1495,7 @@ class RunWorkflow:
                     args=[run_id, step_id, "succeeded", vars_[step_id]],
                     start_to_close_timeout=timedelta(seconds=30),
                 )
-                if decision.get("status") != "approved":
-                    return "break"
-                return "continue"
+                return "break" if branch == APPROVAL_REJECT else "continue"
 
             # ── Legacy path (pre-patch; preserved verbatim for replay) ──
             rec = await workflow.execute_activity(
@@ -1598,20 +1560,20 @@ class RunWorkflow:
             # spec through the interpreter; the prod Temporal engine used to
             # fall through to the generic branch and dispatch an activity
             # named after the bare node id (unregistered) → "Activity task
-            # failed". Now it runs through the dedicated ``run_agent_spec``
+            # failed". Now it runs through the dedicated ``run_skill_spec``
             # activity, which calls the SAME shared executor as dev (parity).
             #
             # Guard check (mirrors the generic branch + the dev executor).
             guard_expr = step.get("guard")
             if guard_expr and not guard(guard_expr, vars_):
-                vars_[step_id] = {"skipped": True, "guard": guard_expr}
+                vars_[step_id] = skip_record(guard_expr, vars_, workflow.patched)  # R-1
                 outputs[step_id] = vars_[step_id]
                 return "continue"
 
             # W6 / OQ-3 pre_action gate. The ai_generated (interpreter) path does NOT
-            # go through AgentRuntime.invoke, so its risky_action precondition chain
+            # go through WorkerRuntime.invoke, so its risky_action precondition chain
             # would NEVER fire — a risky publish spec composed as an ai_generated step
-            # could act UN-gated. Emit the agent.pre_action audit + BLOCK unless
+            # could act UN-gated. Emit the worker.pre_action audit + BLOCK unless
             # approved BEFORE dispatching the interpreter. Gated by workflow.patched
             # so a pre-deploy in-flight run replays without the extra command.
             if step.get("risky_action") and workflow.patched("pre-action-audit-v1"):
@@ -1627,19 +1589,19 @@ class RunWorkflow:
             resolved = _resolve(step.get("inputs", {}), vars_, fail_loud=fail_loud_refs)
             # Thread the FULL run inputs under ``_inputs`` (parity with the
             # generic activity branch, workflow.py:_inputs setdefault). The
-            # run-start binding keys (``_session_agent_map`` / ``_run_chain``,
+            # run-start binding keys (``_session_worker_map`` / ``_run_chain``,
             # injected by start_run) live ONLY in the run-level inputs, not in
             # this step's data-flow wired inputs. Without this, the activity's
             # browser-recording run-path wiring
             # (``resolve_browser_recording_fetch_data`` →
-            # ``_resolve_session_agent_map``) finds no bound session and a
+            # ``_resolve_session_worker_map``) finds no bound session and a
             # TAUGHT recording fetch fails closed on EVERY run — i.e. the
             # browser-download feature would be dead on the Temporal engine.
             # Deterministic: pure dict substitution, no I/O.
             resolved.setdefault("_inputs", inputs)
-            agent_spec = (step.get("config") or {}).get("agent_spec")
+            skill_spec = (step.get("config") or {}).get("skill_spec")
             fetch = (step.get("config") or {}).get("fetch") or {}
-            agent_retry = step.get("retry_policy")
+            worker_retry = step.get("retry_policy")
             # MR-N / P1-9 (fetch-queue routing). Gated by ``route_fetch``
             # (workflow.patched 'fetch-queue-routing-v1', decided once per run).
             # A FETCH step is routed to the dedicated fetch queue (name frozen
@@ -1650,9 +1612,9 @@ class RunWorkflow:
                 (fetch_task_queue or None) if (route_fetch and _is_fetch_step(step)) else None
             )
             result = await workflow.execute_activity(
-                "run_agent_spec",
+                "run_skill_spec",
                 {
-                    "agent_spec": agent_spec,
+                    "skill_spec": skill_spec,
                     "inputs": resolved,
                     "run_id": run_id,
                     "step_id": step_id,
@@ -1664,7 +1626,7 @@ class RunWorkflow:
                 task_queue=target_q,
                 start_to_close_timeout=_activity_timeout(),
                 heartbeat_timeout=_heartbeat_timeout(),
-                retry_policy=_retry_policy_for("run_agent_spec", agent_retry),
+                retry_policy=_retry_policy_for("run_skill_spec", worker_retry),
             )
             # Merge EXACTLY like the generic branch: bind the step output +
             # flatten its dict keys into vars_ for downstream ${name} refs.
@@ -1673,6 +1635,14 @@ class RunWorkflow:
                 for k, v in result.items():
                     vars_.setdefault(k, v)
             outputs[step_id] = result
+            return "continue"
+        elif step_type == "handoff":  # ADR-0093 / T-6: detached child run, triggers.workflows
+            if step.get("guard") and not guard(step["guard"], vars_):
+                vars_[step_id] = outputs[step_id] = skip_record(step["guard"], vars_,
+                                                                workflow.patched)
+                return "continue"
+            hand = _resolve(step.get("inputs", {}), vars_, fail_loud=fail_loud_refs)
+            vars_[step_id] = outputs[step_id] = await _run_handoff_step(step, hand, run_id=run_id)
             return "continue"
         elif step_type == "noop":
             # P1-4: a graph node with no executable spec. The dev Executor
@@ -1831,12 +1801,12 @@ class RunWorkflow:
             # Guard check
             guard_expr = step.get("guard")
             if guard_expr and not guard(guard_expr, vars_):
-                vars_[step_id] = {"skipped": True, "guard": guard_expr}
+                vars_[step_id] = skip_record(guard_expr, vars_, workflow.patched)  # R-1
                 outputs[step_id] = vars_[step_id]
                 return "continue"
 
             # W6 / OQ-3 pre_action gate (generic activity path). A risky_action step
-            # dispatched as a plain activity DOES reach AgentRuntime._enforce_risky_
+            # dispatched as a plain activity DOES reach WorkerRuntime._enforce_risky_
             # preconditions on the worker — but that gate BLOCKS on a MISSING
             # pre_action audit, and nothing emitted it (OQ-3). Emit it here (the
             # production writer) + BLOCK unless approved BEFORE dispatch, so an
@@ -1862,11 +1832,11 @@ class RunWorkflow:
             resolved.setdefault("_step_config", step.get("config") or {})
             resolved.setdefault("_tenant_id", vars_.get("chain"))
             # MR-M / P2-1 (per-node identity). Thread the step id through as
-            # ``_task_id`` so the worker keys the AgentContext.task_id (and
+            # ``_task_id`` so the worker keys the WorkerContext.task_id (and
             # thus the invocation_id = sha256(run_id:step_id:attempt)) on the
             # REAL node — not the activity NAME, which collides when two nodes
             # share one activity (every such node would overwrite ONE
-            # agent_invocations row). This MUTATES the activity-input payload →
+            # worker_invocations row). This MUTATES the activity-input payload →
             # it changes the recorded activity args, so it MUST be gated behind
             # workflow.patched: a pre-patch in-flight workflow replays its
             # ORIGINAL payload (no _task_id) deterministically, while new runs
@@ -1874,21 +1844,21 @@ class RunWorkflow:
             # when _task_id is absent (legacy path), so the omission is safe.
             if workflow.patched("per-node-invocation-id-v1"):
                 resolved.setdefault("_task_id", step_id)
-            # MR-E (P1-1) RISK GATING WIRING. The worker resolves the agent
+            # MR-E (P1-1) RISK GATING WIRING. The worker resolves the worker
             # (and thus its risk_level) by ``_capability`` first, then by
             # ``find_by_activity(name)``. A step's activity name (e.g.
             # ``fetch_cqt_sources``) is NOT the capability name (``fetch.cqt``),
             # so WITHOUT this the worker falls all the way back to
             # ``workflow_runtime`` (risk=normal) and the policy gate in
-            # AgentRuntime.invoke NEVER fires for a sensitive/risky_action
-            # agent — risk gating was DEAD. Thread the step's declared
+            # WorkerRuntime.invoke NEVER fires for a sensitive/risky_action
+            # worker — risk gating was DEAD. Thread the step's declared
             # ``capability`` through so the worker binds the REAL spec and
             # the gate keys on its true risk_level. Deterministic: pure dict
             # substitution over the step definition, no I/O.
             capability = step.get("capability")
             if capability:
                 resolved.setdefault("_capability", capability)
-            agent_retry = step.get("retry_policy")
+            worker_retry = step.get("retry_policy")
             # MR-N / P1-9 (fetch-queue routing) — same gated routing as the
             # ai_generated branch. A fetch step (registered fetch activity /
             # config.fetch / canonical stepType=='fetch') is routed to the
@@ -1905,7 +1875,7 @@ class RunWorkflow:
                 task_queue=target_q,
                 start_to_close_timeout=_activity_timeout(activity_name),
                 heartbeat_timeout=_heartbeat_timeout(activity_name),
-                retry_policy=_retry_policy_for(activity_name, agent_retry),
+                retry_policy=_retry_policy_for(activity_name, worker_retry),
             )
             if isinstance(result, dict):
                 vars_[step_id] = result
@@ -1913,201 +1883,6 @@ class RunWorkflow:
                     vars_.setdefault(k, v)
             outputs[step_id] = result
             return "continue"
-
-    async def _run_frontier(
-        self,
-        steps: list[dict],
-        vars_: dict[str, Any],
-        outputs: dict[str, Any],
-        *,
-        run_id: str,
-        inputs: dict,
-        guard: "Any",
-        fail_loud_refs: bool,
-        route_fetch: bool,
-        fetch_task_queue: str,
-        parallel_enabled: bool = True,
-    ) -> str:
-        """Schedule steps on the depends_on FRONTIER with true intra-run
-        parallelism (MR-N / P1-3). Returns a control signal:
-          * ``"break"``  — a barrier approval was rejected (caller falls through to
-                           the terminal set_run_status, exactly like the legacy
-                           loop's break).
-          * ``"return"`` — a barrier governance gate wrote the terminal status
-                           (governance reject); the caller returns ``outputs``.
-          * ``"done"``   — every step ran; the caller writes the terminal success.
-
-        Determinism rules honoured:
-          * adjacency / indegree are PURE dict math (no I/O, no clock, no random).
-          * a PARALLELIZABLE batch is dispatched with ``asyncio.gather`` — the SDK
-            issues commands in gather START order (deterministic). Each step reads a
-            SNAPSHOT of ``vars_`` taken BEFORE the batch (its predecessors are all
-            done, so its inputs are stable) and writes into its OWN scratch dict;
-            results are MERGED back into the shared ``vars_``/``outputs`` AFTER the
-            gather in a STABLE order (original step-array index), so the
-            setdefault-flatten order is replay-identical regardless of which
-            coroutine finishes first.
-          * BARRIER steps (approval / governance_gate / risky_action) run ONE AT A
-            TIME after the current parallel batch drains, reusing ``_execute_step``
-            verbatim (incl. _await_terminal + set_run_status), so their command
-            stream is unchanged. Barrier *type* classification is REGISTRY-DRIVEN via
-            the module-level ``BARRIER_STEP_TYPES`` (R-09 / Lane F2).
-          * ``parallel_enabled`` (R-10 / R-14, Lane G2 operator KILL-SWITCH): when
-            False, the parallelizable batch's coroutines are awaited ONE AT A TIME in
-            array order instead of via ``asyncio.gather`` (an operator throttle). The
-            flag is FROZEN onto the loaded def (recorded in history), so a REPLAY of a
-            given run reads the SAME value, takes the SAME branch, and reproduces ITS
-            OWN recorded command stream exactly — so NO ``workflow.patched`` gate is
-            needed (a parallel run and a serialized run are different runs with
-            different histories; only self-replay must match). The array-order await
-            keeps the downstream scratch/merge byte-identical to the parallel path, so
-            OUTPUTS match regardless of the flag.
-        """
-        # Stable original index per step id (for deterministic merge ordering).
-        order_index: dict[str, int] = {}
-        by_id: dict[str, dict] = {}
-        for i, s in enumerate(steps):
-            sid = s["id"]
-            order_index[sid] = i
-            by_id[sid] = s
-
-        # depends_on adjacency filtered to KNOWN step ids only — a stray reference
-        # to a non-step id is ignored (it would otherwise deadlock the frontier;
-        # build_workflow_definition already filters edges to real nodes).
-        all_ids = set(order_index)
-        deps: dict[str, list[str]] = {
-            s["id"]: [d for d in (s.get("depends_on") or []) if d in all_ids] for s in steps
-        }
-
-        done: set[str] = set()
-
-        while len(done) < len(steps):
-            # READY = steps whose deps are all done, not yet started. Iterate in
-            # ORIGINAL array order so the ready list (and thus gather start order)
-            # is deterministic.
-            ready = [
-                s for s in steps if s["id"] not in done and all(d in done for d in deps[s["id"]])
-            ]
-            if not ready:
-                # No progress possible — a cycle or a dangling dep. The activate-time
-                # topo-sort + validate_graph already preclude this; fail loud rather
-                # than spin forever.
-                remaining = [s["id"] for s in steps if s["id"] not in done]
-                raise ApplicationError(
-                    "FRONTIER_STUCK: no ready steps but work remains "
-                    f"(unsatisfiable depends_on among {remaining})",
-                    type="FRONTIER_STUCK",
-                    non_retryable=True,
-                )
-
-            # A barrier (approval / governance_gate / risky_action) cannot run
-            # concurrently with data steps — it gates them, and (W6 / OQ-3) a
-            # risky_action step's pre_action gate can RETURN/terminate the run (block
-            # without approval). A parallelizable batch IGNORES the control signal
-            # (it assumes "continue" only), so a risky_action step MUST be a barrier
-            # — run one-at-a-time so its block "return" is honored (else the protected
-            # downstream step would still run). Partition the ready set.
-            def _is_barrier(s: dict) -> bool:
-                # REGISTRY-DRIVEN (R-09 / Lane F2): the module-level
-                # ``BARRIER_STEP_TYPES`` set is the single source for which step
-                # *types* gate. ``risky_action`` is a per-step MARKER (not a type),
-                # so it is OR-ed in separately.
-                return s["type"] in BARRIER_STEP_TYPES or bool(s.get("risky_action"))
-
-            barrier = [s for s in ready if _is_barrier(s)]
-            parallelizable = [s for s in ready if not _is_barrier(s)]
-
-            if parallelizable:
-                # Snapshot vars_ for the batch's reads (predecessors already merged).
-                # Each step writes into its OWN scratch vars/outputs so concurrent
-                # mutation can't interleave; merge deterministically afterwards.
-                snapshot = dict(vars_)
-                batch = sorted(parallelizable, key=lambda s: order_index[s["id"]])
-                scratch: list[tuple[dict, dict, dict]] = []
-                coros = []
-                for s in batch:
-                    s_vars = dict(snapshot)
-                    s_out: dict[str, Any] = {}
-                    scratch.append((s, s_vars, s_out))
-                    coros.append(
-                        self._execute_step(
-                            s,
-                            s_vars,
-                            s_out,
-                            run_id=run_id,
-                            inputs=inputs,
-                            guard=guard,
-                            fail_loud_refs=fail_loud_refs,
-                            route_fetch=route_fetch,
-                            fetch_task_queue=fetch_task_queue,
-                        )
-                    )
-                if parallel_enabled:
-                    # gather start order == batch (array-index) order → deterministic
-                    # command issue order. A failing step propagates its exception (the
-                    # run-level except records it), exactly like the linear loop.
-                    await asyncio.gather(*coros)
-                else:
-                    # R-10 / R-14 (Lane G2) operator KILL-SWITCH: force-serialize. Await
-                    # each batch coroutine ONE AT A TIME in array (batch) order so
-                    # independent steps no longer overlap (an operator throttle).
-                    #
-                    # DETERMINISM: the flag is FROZEN onto the loaded def
-                    # (``_parallel_frontier_enabled``, recorded in history by the
-                    # load_workflow_def activity), so a REPLAY of THIS run reads the
-                    # SAME value and takes the SAME branch → the recorded command
-                    # stream (whichever branch produced it) is reproduced exactly. No
-                    # ``workflow.patched`` gate is needed: the gate's job is to stop a
-                    # run from CHANGING behaviour vs its OWN history, and a frozen-input
-                    # branch never does. (A serialized run and a parallel run are
-                    # DIFFERENT runs with different histories — that is fine; only
-                    # self-replay must match.) The array-order await also keeps the
-                    # downstream scratch/merge byte-identical to the parallel path, so
-                    # OUTPUTS match. A raising step propagates exactly as under gather.
-                    for coro in coros:
-                        await coro
-                # MERGE in STABLE (array-index) order so the flatten/setdefault order
-                # into the shared vars_ is replay-identical. A parallelizable step
-                # only ever returns "continue" (no break/return), so we ignore the
-                # signal here.
-                for s, s_vars, s_out in scratch:
-                    sid = s["id"]
-                    # The step's own keyed result (vars_[sid]) + any flattened keys
-                    # it setdefault-ed: re-apply the SAME merge the step did, but now
-                    # against the SHARED vars_ in deterministic order.
-                    if sid in s_vars:
-                        vars_[sid] = s_vars[sid]
-                    for k, v in s_vars.items():
-                        if k == sid:
-                            continue
-                        vars_.setdefault(k, v)
-                    for k, v in s_out.items():
-                        outputs[k] = v
-                    done.add(sid)
-                # Re-loop: newly-satisfied steps (incl. barriers) may now be ready.
-                continue
-
-            # No parallelizable work ready → run ONE barrier step (lowest original
-            # index for determinism), one at a time, against the SHARED vars_ (it
-            # may set_run_status / await a human). It can return break/return.
-            barrier_step = min(barrier, key=lambda s: order_index[s["id"]])
-            ctl = await self._execute_step(
-                barrier_step,
-                vars_,
-                outputs,
-                run_id=run_id,
-                inputs=inputs,
-                guard=guard,
-                fail_loud_refs=fail_loud_refs,
-                route_fetch=route_fetch,
-                fetch_task_queue=fetch_task_queue,
-            )
-            done.add(barrier_step["id"])
-            if ctl in ("break", "return"):
-                return ctl
-            # "continue" → proceed; the loop re-derives the ready frontier.
-
-        return "done"
 
     @workflow.run
     async def run(self, run_id, workflow_def_id=_ARITY_SENTINEL, inputs=_ARITY_SENTINEL) -> dict:
@@ -2143,6 +1918,8 @@ class RunWorkflow:
 
             vars_: dict[str, Any] = dict(inputs)
             vars_.setdefault("run_id", run_id)
+            if workflow.patched(DECLARED_INPUTS_PATCH):  # R-16: an unsupplied input owns its name
+                seed_declared_inputs(vars_, wf_def.get("inputs"))
             outputs: dict[str, Any] = {}
 
             # P1-11: ONE shared, compound-correct guard evaluator (the legacy
@@ -2151,9 +1928,17 @@ class RunWorkflow:
             # replays its ORIGINAL (legacy) guard verdict deterministically, while new
             # runs get the compound-correct shared evaluator (parity with the dev
             # executor). Decided once per run (deterministic).
-            _guard = (
-                _eval_guard if workflow.patched("shared-guard-evaluator-v1") else _legacy_eval_guard
-            )
+            _guard = _select_guard(workflow.patched, shared=_eval_guard,
+                                   legacy=_legacy_eval_guard,
+                                   raise_with=ApplicationError)
+            # S1c-fix D-1: ``${a.list.0.x}`` indexes a list only on a patched run (decided
+            # once per run; an in-flight older run replays the legacy ``None``).
+            if not workflow.patched(LIST_INDEX_PATCH):
+                vars_[NO_LIST_INDEX_KEY] = True
+            # #1886: a path into a spilled table is read by an activity before its step
+            # (once per run; an in-flight older run keeps its recorded commands).
+            if workflow.patched(TABLE_CELLS_PATCH):
+                vars_[TABLE_CELLS_KEY] = {}
 
             # MR-M / P3-3 (fail-loud on a missing required ref). Decided ONCE per run
             # (deterministic) and gated by workflow.patched so an in-flight workflow
@@ -2222,13 +2007,28 @@ class RunWorkflow:
             # ``run``); the raise is a terminal decision identical on every replay.
             if not wf_def.get("steps"):
                 raise ApplicationError(
-                    "NOT_RUNNABLE: workflow has no executable agent steps — "
+                    "NOT_RUNNABLE: workflow has no executable worker steps — "
                     "(re)generate the team specs before running",
                     type="NOT_RUNNABLE",
                     non_retryable=True,
                 )
 
             steps = wf_def.get("steps", [])
+            self._def_steps = steps  # the approval branch binds downstream external writes
+
+            # TD-0579: a step missing ``id``/``type`` would raise a bare KeyError that
+            # fails the Temporal task and retries FOREVER (run pinned in ``running``).
+            # Validate here (before either branch) and raise the terminal non_retryable
+            # error so a malformed def is recorded FAILED with the offending index.
+            for _i, _s in enumerate(steps):
+                if not isinstance(_s, dict) or not _s.get("id") or not _s.get("type"):
+                    raise ApplicationError(
+                        f"INVALID_STEP: step[{_i}] is missing a required 'id' or "
+                        f"'type' (run_id={run_id}); refusing to run a malformed "
+                        "definition instead of hanging on KeyError",
+                        type="INVALID_STEP",
+                        non_retryable=True,
+                    )
 
             # MR-N / P1-3 (true intra-run parallelism). Decided ONCE per run
             # (deterministic) and gated by workflow.patched: a pre-patch in-flight
@@ -2243,18 +2043,18 @@ class RunWorkflow:
             # parallel batch drains, reusing today's branches verbatim (incl.
             # _await_terminal + set_run_status).
             if workflow.patched("intra-run-parallel-frontier-v1"):
-                ctl = await self._run_frontier(
-                    steps,
-                    vars_,
-                    outputs,
-                    run_id=run_id,
-                    inputs=inputs,
-                    guard=_guard,
-                    fail_loud_refs=_fail_loud_refs,
-                    route_fetch=_route_fetch,
-                    fetch_task_queue=_fetch_task_queue,
-                    parallel_enabled=_parallel_frontier_enabled,
-                )
+                # O-5 (v3-teach-byot): một bước không đọc được phiên của CHÍNH người
+                # chạy thì ca làm đỗ lại ở `awaiting_login` (có thông báo trong hộp
+                # việc) và chờ người đó đăng nhập, rồi vào lại frontier với CHỈ các
+                # bước chưa xong — chạy tiếp TỪ ĐÚNG BƯỚC ĐÓ. Logic ở `session_resume`
+                # (module này đang đúng ceiling). Ca làm không đỗ thì phát ra đúng
+                # cùng command theo cùng thứ tự ⇒ replay an toàn, không cần patch gate.
+                from .session_resume import frontier_with_login_waits
+                ctl = await frontier_with_login_waits(
+                    self, steps, vars_, outputs, run_id=run_id, inputs=inputs,
+                    guard=_guard, fail_loud_refs=_fail_loud_refs,
+                    route_fetch=_route_fetch, fetch_task_queue=_fetch_task_queue,
+                    parallel_enabled=_parallel_frontier_enabled)
                 if ctl == "return":
                     return outputs
                 # ``break`` from a rejected approval falls through to the terminal
@@ -2287,7 +2087,7 @@ class RunWorkflow:
 
             await workflow.execute_activity(
                 "set_run_status",
-                args=[run_id, "succeeded", _json_safe(outputs)],
+                args=[run_id, *map_terminal_status(terminal_run_status(steps, _json_safe(outputs), degrade_enabled=workflow.patched(DEGRADE_PATCH), vars_=vars_), steps)],
                 start_to_close_timeout=timedelta(seconds=30),
             )
             return outputs
@@ -2376,172 +2176,21 @@ class ScheduledRunWorkflow:
             RunWorkflow.run,
             args=[run_id, workflow_def_id, workflow_inputs],
             id=run_id,
-            task_queue="agentops-default",
+            task_queue="agentos-default",
             parent_close_policy=ParentClosePolicy.ABANDON,
         )
         return {"run_id": run_id, "workflow_def_id": workflow_def_id}
 
 
-# ── Tiny resolver (workflow-deterministic) ──────────────────────────────────
-_REF_RE = re.compile(r"\$\{([^}]+)\}")
-
-
-def _lookup(path: str, vars_: dict) -> Any:
-    """Lookup a dotted path in vars. Supports || fallback: 'a || b' tries a first,
-    then b. A fallback ALTERNATIVE may be a literal ('default', 0, false, null) —
-    returned as-is when reached (so ``${missing || 'd'}`` yields ``'d'``)."""
-    if " || " in path:
-        for alt in path.split(" || "):
-            alt = alt.strip()
-            is_lit, lit = _maybe_literal(alt)
-            if is_lit:
-                # A literal alternative ALWAYS resolves (even to None for ``null``) —
-                # it is the explicit default, so stop here and return it.
-                return lit
-            result = _lookup(alt, vars_)
-            if result is not None:
-                return result
-        return None
-    cur: Any = vars_
-    for p in path.split("."):
-        if isinstance(cur, dict):
-            cur = cur.get(p)
-        else:
-            cur = getattr(cur, p, None)
-        if cur is None:
-            return None
-    return cur
-
-
-def _resolve_amount(amount_expr: Any, vars_: dict) -> float | None:
-    """Resolve a step's ``amount_expr`` to a number (or None) — deterministic.
-
-    Mirrors ``executor_governance.resolve_amount`` so both engines feed the SAME
-    shared policy ``evaluate`` an identical amount. Missing/non-numeric → None
-    (the amount-thresholds then don't apply). Never raises (workflow-safe)."""
-    if amount_expr is None or amount_expr == "":
-        return None
-    try:
-        val = _resolve(amount_expr, vars_)
-    except Exception:
-        return None
-    if isinstance(val, bool):
-        return None
-    if isinstance(val, (int, float)):
-        return float(val)
-    if isinstance(val, str):
-        try:
-            return float(val.replace(",", "").strip())
-        except (TypeError, ValueError):
-            return None
-    return None
-
+# ── Guard helpers (need the passthrough-imported shared evaluator) ─────────
 
 def _eval_guard(expr: str, vars_: dict) -> bool:
-    """Shared compound-correct guard (P1-11); ``default=False`` legacy verdict. MODULE-TOP
-    ``_shared_eval_guard`` (no lazy import) avoids the sandbox guard-hang P1."""
+    """Shared compound-correct guard (P1-11); ``default=False`` legacy verdict — the
+    PRE-``GUARD_STRICT_PATCH`` behaviour an in-flight run replays (``select_guard``)."""
     return _shared_eval_guard(expr, vars_, default=False)
 
 
-def _barrier_skip(guard_expr: str, vars_: dict, guard_fn) -> bool:
-    """CONTROL barrier (governance_gate / approval) skip? TD-0159 fail-CLOSED, patch-gated:
-    when patched, skip ONLY on cleanly-false — true/UNEVALUABLE(None) enforces (tri-state
-    never raises across sandbox). Pre-patch keeps legacy fail-open for replay determinism."""
-    if workflow.patched("barrier-guard-failclosed-v1"):
-        return _shared_eval_guard_tristate(guard_expr, vars_) is False
-    try:
-        return not guard_fn(guard_expr, vars_)
-    except Exception:  # noqa: BLE001 - legacy fail-safe parity
-        return False
-
-
-def _legacy_eval_guard(expr: str, vars_: dict) -> bool:
-    """LEGACY single-binary guard evaluator — kept VERBATIM for deterministic replay of
-    workflows started before the P1-11 shared-evaluator patch. Do NOT change. New runs
-    use ``_eval_guard`` (the shared compound-correct evaluator) via the workflow.patched
-    gate in ``RunWorkflow.run``."""
-    import operator
-
-    ops = {
-        ">": operator.gt,
-        "<": operator.lt,
-        ">=": operator.ge,
-        "<=": operator.le,
-        "==": operator.eq,
-        "!=": operator.ne,
-    }
-    for sym, fn in ops.items():
-        if sym in expr:
-            lhs_s, rhs_s = [s.strip() for s in expr.split(sym, 1)]
-            lhs = _lookup(lhs_s, vars_)
-            # Parse RHS: booleans, numbers, strings
-            if rhs_s.lower() == "true":
-                rhs: Any = True
-            elif rhs_s.lower() == "false":
-                rhs = False
-            elif rhs_s.lower() in ("null", "none"):
-                rhs = None
-            else:
-                try:
-                    rhs = int(rhs_s)
-                except ValueError:
-                    try:
-                        rhs = float(rhs_s)
-                    except ValueError:
-                        rhs = rhs_s
-            if lhs is None:
-                return False
-            return bool(fn(lhs, rhs))
-    return bool(_lookup(expr, vars_))
-
-
-def _resolve(val: Any, vars_: dict, *, fail_loud: bool = False) -> Any:
-    """Resolve ``${ref}`` placeholders against ``vars_`` (the blackboard).
-
-    Namespaced ``${step_id.key}`` is the PREFERRED form (each step's result is
-    stored under ``vars_[step_id]`` so dotted lookup never collides across steps);
-    the flat ``${key}`` form is still honored for backward compat with existing
-    teams (the workflow body also setdefault-flattens each step's keys into vars_).
-
-    ``fail_loud`` (MR-M / P3-3, gated by ``fail-loud-missing-ref-v1`` in the body):
-    when True, a FULL-MATCH ``${ref}`` that resolves to ``None`` RAISES
-    ``UnresolvedReferenceError`` — UNLESS the ref is optional (``${ref?}``) or
-    carries a ``|| fallback``. Embedded refs inside a larger string keep the legacy
-    ``str()``/``''`` behaviour (just log a warning on a missing segment), so a
-    template string never hard-fails on a missing piece. ``fail_loud=False`` is the
-    verbatim legacy behaviour (return ``None`` / ``''``)."""
-    if isinstance(val, str):
-        m = _REF_RE.fullmatch(val)
-        if m:
-            inner = m.group(1)
-            optional = inner.endswith("?")
-            ref = inner[:-1] if optional else inner
-            resolved = _lookup(ref, vars_)
-            if resolved is None and fail_loud and not optional and " || " not in ref:
-                raise UnresolvedReferenceError(ref)
-            return resolved
-
-        def repl(match: "re.Match") -> str:
-            inner = match.group(1)
-            ref = inner[:-1] if inner.endswith("?") else inner
-            v = _lookup(ref, vars_)
-            if v is None and fail_loud and not inner.endswith("?"):
-                # Embedded (not full-match) missing ref: keep the legacy '' so a
-                # template string never hard-fails, but surface the gap in the log.
-                logger.warning("unresolved embedded reference ${%s} in %r → ''", ref, val)
-            return str(v) if v is not None else ""
-
-        return _REF_RE.sub(repl, val)
-    if isinstance(val, dict):
-        return {k: _resolve(v, vars_, fail_loud=fail_loud) for k, v in val.items()}
-    if isinstance(val, list):
-        return [_resolve(v, vars_, fail_loud=fail_loud) for v in val]
-    return val
-
-
-def _json_safe(val: Any) -> Any:
-    try:
-        json.dumps(val, ensure_ascii=False, default=str)
-        return val
-    except TypeError:
-        return json.loads(json.dumps(val, ensure_ascii=False, default=str))
+def _barrier_skip(guard_expr: str | None, vars_: dict, guard_fn) -> bool:
+    """CONTROL barrier skip — the shared fail-closed policy ``specs.guard.barrier_skip``
+    (TD-0159 unevaluable guard enforces; TD-1216 guardless approval needs a human)."""
+    return _shared_barrier_skip(guard_expr, vars_, workflow.patched, legacy=guard_fn)

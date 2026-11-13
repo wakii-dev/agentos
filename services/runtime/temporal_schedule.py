@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # The bootstrap workflow every Schedule starts on each firing (mints a visible,
 # tenant-stamped run row, then dispatches RunWorkflow with the correct arity).
 SCHEDULED_RUN_WORKFLOW = "ScheduledRunWorkflow"
-DEFAULT_TASK_QUEUE = "agentops-default"
+DEFAULT_TASK_QUEUE = "agentos-default"
 
 
 def build_scheduled_run_schedule(
@@ -46,7 +46,7 @@ def build_scheduled_run_schedule(
             resolved schedule timezone so the cron does not silently drift.
         action_run_id: id for the started ``ScheduledRunWorkflow`` action.
         default_inputs: schedule payload (e.g. ``{department_scope, notify_on}``).
-        task_queue: Temporal task queue (default ``agentops-default``).
+        task_queue: Temporal task queue (default ``agentos-default``).
 
     Returns:
         A ``temporalio.client.Schedule`` ready for ``client.create_schedule(id, schedule, ...)``.

@@ -43,22 +43,10 @@
       ]
     },
     {
-      "title": "Rate Limit Hits (Redis)",
-      "type": "stat",
-      "datasource": "Prometheus",
-      "gridPos": { "h": 4, "w": 12, "x": 0, "y": 16 },
-      "targets": [
-        {
-          "expr": "sum(rate(agentops_rate_limit_rejected_total[5m])) by (tenant_id)",
-          "legendFormat": "{{tenant_id}}"
-        }
-      ]
-    },
-    {
       "title": "Active Tenants",
       "type": "stat",
       "datasource": "PostgreSQL",
-      "gridPos": { "h": 4, "w": 12, "x": 12, "y": 16 },
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 16 },
       "targets": [
         {
           "rawSql": "SELECT COUNT(DISTINCT tenant_id) as active_tenants FROM tenant_config",
@@ -68,9 +56,9 @@
     }
   ],
   "schemaVersion": 39,
-  "tags": ["agentops", "multi-tenant", "cost"],
+  "tags": ["agentos", "multi-tenant", "cost"],
   "templating": { "list": [] },
   "time": { "from": "now-6M", "to": "now" },
-  "title": "AgentOps — Tenant Cost Accounting",
-  "uid": "agentops-tenant-cost"
+  "title": "AgentOS — Tenant Cost Accounting",
+  "uid": "agentos-tenant-cost"
 }

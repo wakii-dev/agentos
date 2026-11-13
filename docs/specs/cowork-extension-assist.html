@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork — cài tiện ích có hướng dẫn trong app</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork — cài tiện ích có hướng dẫn trong app</h1>
+  <div class="sub">Spec slug <code>cowork-extension-assist</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-27</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-27</td><td>Nâng Cowork 0.1.20 để phát hành tính năng này qua feed CI (Mac + Windows).</td></tr>
+    <tr><td>2026-10-27</td><td>B chốt <code>~/RAI</code> là thư mục của Cowork (cả Windows), tiện ích ở <code>~/RAI/Extension</code>; thêm tự kiểm / sửa khi mở app (D-6).</td></tr>
+    <tr><td>2026-10-27</td><td>B thử bản test: chạy được, nhưng đường dẫn trong <code>~/Library</code> bị ẩn, người dùng khó tìm. Đổi sang <code>~/RAI Cowork Extension</code> (D-5).</td></tr>
+    <tr><td>2026-10-27</td><td>Bản đầu. B chọn phương án 3 ("làm 3 trước đi em, mấy kia để sau vậy"), coi như duyệt phạm vi spec này. Phương án 1 (store unlisted + external extension) và 2 (IT force-install) để sau.</td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><strong>Vấn đề.</strong> Cài xong app Cowork, người dùng vẫn phải tự lấy file tiện ích, bật Developer mode, Load unpacked đúng thư mục. Hiện chưa có chỗ nào phát file tiện ích cho kênh <code>ci</code>: hai đường dẫn <code>/cowork/*.zip</code> trên CI trả về HTML của Portal.</p>
+    <p><strong>Giới hạn của trình duyệt.</strong> Chrome / Edge không cho app ngoài tự cài lặng lẽ một tiện ích không có trên store. Cách không cần thao tác tay phải có ID store (phương án 1) hoặc policy của IT (phương án 2); cả hai để sau. Spec này giảm thao tác tay xuống còn 2 cú bấm trong trình duyệt.</p>
+    <p><strong>Phần đã có sẵn.</strong> Phần nối app ↔ tiện ích (native messaging host) được app tự đăng ký lại mỗi lần mở (<code>native_install::self_heal</code>), với <code>allowed_origins</code> là ID unpacked của kênh. Vì vậy khi tiện ích được nạp với đúng ID thì nó tự nối với app.</p>
+    <p><strong>Thành phần harness:</strong> Tool (năng lực chạy trên máy người dùng), cộng Validation: ID của tiện ích nhúng vào app phải khớp kênh, kiểm lúc build, sai thì build fail.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td>Bản phát hành Cowork mang sẵn tiện ích đúng bản build cùng commit. ID suy từ <code>key</code> phải là ID unpacked của kênh.</td><td>Build release mà thiếu <code>apps/cowork-extension/dist</code> thì fail, báo <code>extension_dist_missing</code>. Build debug / test không cần dist; khi đó app báo rõ <code>extension_not_bundled</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td>Lệnh host <code>extension_setup</code>:
+      <ul>
+        <li>chép tiện ích ra <code>~/RAI/Extension</code> (Windows <code>%USERPROFILE%\RAI\Extension</code>) — <code>~/RAI</code> là thư mục của Cowork (D-5);</li>
+        <li>mở trang tiện ích của trình duyệt (<code>chrome://extensions</code> / <code>edge://extensions</code>) theo thứ tự trình duyệt của kênh;</li>
+        <li>trả về đường dẫn thư mục, trình duyệt đã mở, và ID.</li>
+      </ul></td><td>Test thuần: lệnh mở đúng trang cho từng trình duyệt / OS; chép đủ file; chạy lại thì ghi đè, không lỗi. Không trình duyệt nào được cài thì trả mã <code>browser_not_installed</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td>Tab "Máy này": khi tiện ích chưa nối thì hiện thẻ "Cài tiện ích trình duyệt", gồm nút <strong>Cài tiện ích</strong> (gọi R-2 và chép đường dẫn vào clipboard) và 3 bước hướng dẫn theo OS. Tiện ích nối xong (sự kiện thiết bị <code>extension=true</code>) thì thẻ tự ẩn.</td><td>vitest: thẻ hiện khi <code>extension=false</code>, ẩn khi <code>true</code>; nút gọi đúng IPC; lỗi hiện bằng tiếng Việt. Kiểm thật trên Mac: từ app mới cài tới lúc "đã nối tiện ích trình duyệt".</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">build.rs</span><span class="d">nhúng <code>cowork-extension/dist</code> vào binary; kiểm ID = kênh</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">extension_setup</span><span class="d">chép ra <code>…/extension</code>, mở <code>chrome://extensions</code></span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">Thẻ "Cài tiện ích"</span><span class="d">chép đường dẫn, 3 bước; ẩn khi đã nối</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">self_heal (có sẵn)</span><span class="d">native host cho phép đúng ID, tiện ích tự nối</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Changed</span><span class="l-ok">New</span></div></div>
+    <table>
+      <tr><th>#</th><th>Quyết định</th><th>Vì sao</th></tr>
+      <tr><td>D-1</td><td><strong>Nhúng file vào binary</strong> bằng <code>include_bytes!</code> trong file sinh <code>$OUT_DIR/extension_bundle_gen.rs</code>, không dùng <code>bundle.resources</code>. <code>beforeBuildCommand</code> build tiện ích trước (<code>npm --prefix ../cowork-extension run build</code>).</td><td>Resources của tauri-build bắt thư mục phải có ngay cả khi <code>cargo test</code>. Nhúng thì debug / test không cần dist, release thì fail-loud. Một chỗ ghi duy nhất, cho cả <code>cowork-release.sh</code> lẫn <code>build-windows.ps1</code>.</td></tr>
+      <tr><td>D-2</td><td>Mở trang tiện ích bằng launcher duy nhất <code>chrome.rs</code>: hàm thuần mới <code>extensions_page_command</code> và <code>open_extensions_page</code>, dùng chung <code>spawn</code>. Chọn trình duyệt theo <code>recording::launch_order</code> + <code>open_first</code>.</td><td>Không mở đường thứ hai để khởi động trình duyệt. <code>command_line</code> giữ nguyên luật chỉ cho URL web; trang tiện ích là hằng số trong code, không nhận từ webview.</td></tr>
+      <tr><td>D-3</td><td>Webview chỉ gọi <code>extension_setup</code> không tham số. Host tự quyết thư mục, trình duyệt, URL.</td><td>Theo B-P0-5: webview không chọn đường dẫn, không chọn URL.</td></tr>
+      <tr><td>D-4</td><td>Chép vào thư mục tạm cạnh đích rồi đổi tên đè (atomic). Kiểm <code>manifest.json</code> có trong gói.</td><td>Lần chạy sau không để lại thư mục dở nếu lỗi giữa chừng.</td></tr>
+      <tr><td>D-5</td><td><code>~/RAI</code> là thư mục của Cowork trong thư mục người dùng; tiện ích ở <code>~/RAI/Extension</code>. Cowork chỉ quản lý thư mục con của mình (ghi đè <code>Extension</code>), không bao giờ đụng file người dùng để trong <code>~/RAI</code>. Không để secret hay state của host ở đây (vẫn ở thư mục dữ liệu app). Thư mục file tải về / xuất ra (vd <code>~/RAI/Files</code>) sẽ thêm khi có tính năng cần, theo cùng quy ước.</td><td>B chốt 2026-10-27 ("windows cũng ~/RAI vậy"). Thư mục người dùng không thuộc nhóm thư mục macOS hỏi quyền (Desktop / Documents / Downloads). B thử trước đó: trên macOS, dữ liệu app nằm trong <code>~/Library</code>, mà Finder và hộp chọn thư mục mặc định ẩn thư mục này, nên người dùng không tìm ra. Thư mục người dùng (Home) có sẵn ở cột trái của hộp chọn trên cả macOS lẫn Windows.</td></tr>
+      <tr><td>D-6</td><td>Mỗi lần mở app (<code>heal_on_start</code>, gọi từ <code>native_install::self_heal</code>): nếu <code>~/RAI/Extension</code> đã có mà khác bản nhúng (file bị sửa, thêm file lạ, hoặc bản build cũ) thì chép lại. Chưa có thì không tự tạo.</td><td>Mọi chương trình của người dùng đều sửa được thư mục nhà. Chrome đọc file tiện ích lúc khởi động hoặc lúc reload, nên sửa lại ngay khi mở app sẽ khôi phục bản sạch cho lần nạp sau. Đây cũng là cách cập nhật tiện ích khi app lên bản mới.</td></tr>
+    </table>
+    <p class="muted">Đã thử trên macOS 2026-10-27: <code>open -a "Google Chrome" chrome://extensions</code> mở đúng trang. Windows (<code>chrome.exe chrome://extensions</code>) chưa kiểm; nếu trình duyệt không mở được thì thẻ vẫn hiện hướng dẫn và đường dẫn.</p>
+    <h3>Technology verification</h3>
+    <table><tr><th>Library</th><th>Version used</th><th>Status</th></tr>
+      <tr><td>tauri / tauri-build</td><td>2.12.4 (lock hiện có)</td><td>không đổi version, không thêm dependency</td></tr></table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>build.rs nhúng tiện ích (R-1) + <code>beforeBuildCommand</code> + <code>cowork-release.sh</code> cài deps tiện ích</td><td>M</td><td>—</td><td>✅ build.rs nhúng 3 file; release build ci 2026-10-27</td></tr>
+    <tr><td>T-2</td><td><code>extension_setup.rs</code> + <code>chrome.rs</code> + đăng ký IPC / capability (R-2), test</td><td>M</td><td>T-1</td><td>✅ cargo 561 pass; clippy sạch</td></tr>
+    <tr><td>T-3</td><td>Thẻ <code>ExtensionSetupCard.tsx</code> trong MachinePanel + <code>ipc.ts</code> (R-3), vitest</td><td>M</td><td>T-2</td><td>✅ vitest 389 pass; tsc sạch</td></tr>
+    <tr><td>T-4</td><td>Build release kênh ci trên Mac, kiểm thật luồng cài, review, MR</td><td>M</td><td>T-3</td><td>✅ B thử bản ci trên Mac: nối được (2026-10-27)</td></tr>
+  </table><p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li><code>cargo test</code> (host): test lệnh mở trang theo OS / trình duyệt; test chép thư mục; test <code>ipc_surface</code> (allowlist 3 nơi khớp nhau).</li>
+    <li><code>npm test</code> + <code>npm run typecheck</code> (webview).</li>
+    <li>Thật trên Mac: build release ci → mở app → "Cài tiện ích" → Chrome mở <code>chrome://extensions</code> → Load unpacked với đường dẫn đã chép → thẻ đổi sang "đã nối tiện ích trình duyệt".</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Store unlisted (phương án 1) và IT force-install (phương án 2)</td><td>Để sau (B)</td><td>2026-10-27</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>apps/cowork-extension/README.md</code> (ID cố định, triển khai cho IT); <code>native_install.rs</code> (<code>self_heal</code>); ADR-0083.</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card"><h3>Pass 1 — 2026-10-27</h3><p>Tự rà theo §8.6 trước MR: không thêm dependency; webview không nhận path/URL (D-3); <code>lay_out</code> chặn tên file thoát thư mục; heal không tạo thư mục khi chưa được yêu cầu; Windows mở trang chưa kiểm (TD-2111). Verdict: sẵn sàng MR.</p></section>
+</div>
+</body>
+</html>

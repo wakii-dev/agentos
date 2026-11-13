@@ -7,7 +7,7 @@ is ON for the tenant), fetches a price for each target, and returns rows with th
 SHARED CONTRACT columns ``{sku, competitor, price, currency, url, fetched_at}``.
 
 It registers like the finance fetch activities (``@register``, same ``(ctx, **inputs)
--> dict`` shape) but runs on a SEPARATE task-queue (``agentops-price-crawler``)
+-> dict`` shape) but runs on a SEPARATE task-queue (``agentos-price-crawler``)
 so a slow / rate-limited competitor crawl can never block the finance fetch queue
 or the control-plane queue. The downstream comparator (An So Giá) reconciles these
 records against our prices.
@@ -127,14 +127,14 @@ async def fetch_competitor_prices(
 
 
 async def resolve_price_fetch_data(
-    agent_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
+    skill_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
 ) -> dict:
-    """Crawl every competitor-price fetch op in ``agent_spec`` and inject the rows
+    """Crawl every competitor-price fetch op in ``skill_spec`` and inject the rows
     as the op's ``fetch_data[op_id]`` frame — the run-path wiring that turns An Dò
     Giá's ``fetch`` op (metadata) into live data (correction ④: the fetch op is
     metadata; the real crawl goes through the ACTIVITY and its output is threaded
     into ``fetch_data``). Mirrors ``resolve_browser_recording_fetch_data`` and runs
-    in the prod ``run_agent_spec`` activity (inside the activity, NOT the
+    in the prod ``run_skill_spec`` activity (inside the activity, NOT the
     deterministic workflow body).
 
     A fetch op qualifies when ``params.access_method == 'fetch_competitor_prices'``.
@@ -146,7 +146,7 @@ async def resolve_price_fetch_data(
     Fail-closed: a crawl that yields ZERO records RAISES (never a silent empty
     frame — an empty competitor table would fake a green "no undercuts" report).
     """
-    ops = (agent_spec or {}).get("operations") or []
+    ops = (skill_spec or {}).get("operations") or []
     price_ops = [
         op for op in ops
         if op.get("kind") == "fetch"
@@ -155,8 +155,8 @@ async def resolve_price_fetch_data(
     if not price_ops:
         return dict(fetch or {})
 
-    # One records→frame construction everywhere (see run_agent_spec_exec).
-    from ..specs.run_agent_spec_exec import records_to_frame
+    # One records→frame construction everywhere (see run_skill_spec_exec).
+    from ..specs.run_skill_spec_exec import records_to_frame
 
     out = dict(fetch or {})
     fetch_data = dict(out.get("fetch_data") or {})

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://frt-aix-bo/specs/operation_kinds.schema.json",
+  "$id": "https://agentos/specs/operation_kinds.schema.json",
   "title": "Operation kinds registry",
-  "description": "Single-source schema for the parameterized operation vocabulary (agent-fidelity spec R-03/R-04). Every operation in an agent_spec MUST have a `kind` from this registry; the interpreter is fail-closed on unknown kinds. Each kind constrains its `params`. `expr:`-prefixed strings are evaluated by the hardened expression engine, never raw eval.",
+  "description": "Single-source schema for the parameterized operation vocabulary (skill-fidelity spec R-03/R-04). Every operation in an skill_spec MUST have a `kind` from this registry; the interpreter is fail-closed on unknown kinds. Each kind constrains its `params`. `expr:`-prefixed strings are evaluated by the hardened expression engine, never raw eval.",
   "$defs": {
     "expr": {
       "type": "string",
@@ -27,7 +27,7 @@
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize"]
+          "enum": ["drop_rows", "keep_rows", "rename", "cast", "derive", "fill", "dedupe", "normalize", "select", "sort", "explode", "window"]
         }
       },
       "allOf": [
@@ -69,6 +69,85 @@
           "then": { "required": ["field"], "properties": { "field": { "$ref": "#/$defs/fieldName" } } }
         },
         {
+          "if": { "properties": { "type": { "const": "select" } } },
+          "then": {
+            "description": "Keep ONLY the listed columns, in the listed order (operations/transform.py::_select); an entry is a column name or {field, as} to rename it. Absent column / duplicate output name fail closed at run time.",
+            "required": ["columns"],
+            "properties": {
+              "columns": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/fieldName" },
+                    {
+                      "type": "object",
+                      "required": ["field"],
+                      "properties": { "field": { "$ref": "#/$defs/fieldName" }, "as": { "$ref": "#/$defs/fieldName" } },
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "sort" } } },
+          "then": {
+            "description": "Stable multi-key row sort (operations/_sort_rows.py): ties keep input order, empty cells last. group_first_seen keeps the groups of that column in first-seen order and sorts inside each group. Absent column / mixed-type column fail closed at run time.",
+            "required": ["by"],
+            "properties": {
+              "by": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": ["field"],
+                  "properties": {
+                    "field": { "$ref": "#/$defs/fieldName" },
+                    "order": { "enum": ["asc", "desc"] }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "group_first_seen": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }], "description": "Empty = unset: an optional usage param (table_sort) binds as \"\" — _sort_rows reads it as no grouping." },
+              "nulls": { "const": "last" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "explode" } } },
+          "then": {
+            "description": "One row per element of a list column (operations/_explode_rows.py): rows and elements keep their order; carry = columns copied onto each element row (absent = every other column); object elements spread their keys into columns (a key equal to a carried column fails closed); keep_empty false drops a row whose list is empty or null. A cell that is not a list fails closed at run time.",
+            "required": ["column"],
+            "properties": {
+              "column": { "$ref": "#/$defs/fieldName" },
+              "carry": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
+              "keep_empty": { "type": "boolean" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "window" } } },
+          "then": {
+            "description": "Rows around the rows a row filter matches (operations/_window_rows.py), input order kept (sort first): the same conditions[]+match or predicate as keep_rows; before rows above the first matched row, after rows below the last, everything between kept; fill_other_side tops up a short side from the other; flag_column = flag_value (default \"x\") on matched rows, \"\" elsewhere; row_number_column = 1-based position before the cut. No match: on_no_match none (no rows, default) | all | nearest (same window around the row whose nearest_column is closest to nearest_value, not flagged). Negative counts, an existing new-column name or an absent nearest_column fail closed at run time.",
+            "allOf": [{ "$ref": "#/$defs/rowFilterRule" }],
+            "required": ["before", "after"],
+            "properties": {
+              "before": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "pattern": "^\\s*\\d+\\s*$" }] },
+              "after": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string", "pattern": "^\\s*\\d+\\s*$" }] },
+              "fill_other_side": { "anyOf": [{ "type": "boolean" }, { "const": "" }, { "type": "null" }] },
+              "flag_column": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] },
+              "flag_value": {},
+              "row_number_column": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] },
+              "on_no_match": { "anyOf": [{ "enum": ["none", "all", "nearest"] }, { "const": "" }, { "type": "null" }] },
+              "nearest_column": { "anyOf": [{ "$ref": "#/$defs/fieldName" }, { "const": "" }, { "type": "null" }] },
+              "nearest_value": {}
+            }
+          }
+        },
+        {
           "if": { "properties": { "type": { "const": "normalize" } } },
           "then": {
             "required": ["field", "ops"],
@@ -91,7 +170,7 @@
     },
     "filterCondition": {
       "type": "object",
-      "description": "ONE structured filter condition (Q3 Depth-2 — teams-wizard-coherence). A column-anchored comparison the executor evaluates directly, with no derived predicate string. `value` is OPTIONAL (a symbolic comparator with no value defaults to 0 at run time); `ci` (case-insensitive) applies to the text tests (contains/not_contains/startswith) and defaults to true at run time.",
+      "description": "ONE structured filter condition (Q3 Depth-2 — teams-wizard-coherence). A column-anchored comparison the executor evaluates directly, with no derived predicate string. `value` is OPTIONAL: on `==`/`!=` an EMPTY value (absent, null, blank or 'null') tests whether the cell is empty (null/NaN or blank text — `operations/_conditions.py`); an ordering comparator with no value defaults to 0 at run time; `ci` (case-insensitive) applies to the text tests (contains/not_contains/startswith) and defaults to true at run time.",
       "required": ["column", "op"],
       "properties": {
         "column": { "$ref": "#/$defs/fieldName" },
@@ -159,7 +238,15 @@
         "as": {
           "allOf": [{ "$ref": "#/$defs/fieldName" }],
           "description": "mode=union: the single output column name the unioned keys are written to (e.g. 'Ma_Doi_soat'). Defaults to the first union_columns entry when omitted."
-        }
+        },
+        "sheet": { "type": "string", "minLength": 1, "description": "When `input_ref` is an UPLOAD input (source upload): the exact workbook sheet the upload bridge reads (specs/upload_data.py — a per-step choice; spec hr-12-bhxh-decrease-resigned R-20). Also named in the check errors below." },
+        "sheet_pattern": { "type": "string", "minLength": 1, "description": "Like `sheet`, a confirmed period pattern ('*' = one digit run, spec excel-multi-sheet-selection R-7)." },
+        "required_columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "Header names the combined table must have; missing ⇒ fail loud naming the sheet and every missing column (operations/_intake_checks.py)." },
+        "text_columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "Header names whose cells become text: Excel number 57013 / 57013.0 ⇒ \"57013\"; text such as \"00791\" kept as written; empty stays empty." },
+        "unique_key": { "allOf": [{ "$ref": "#/$defs/fieldName" }], "description": "Header name whose non-empty values (after text_columns) must be unique; a duplicate ⇒ fail loud naming the value." },
+        "unique_key_columns": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "A key of 2 or more header names whose combined values (after text_columns) must be unique; a repeated combination ⇒ fail loud naming each column and value; a row with an empty key cell is not a key. Declare this OR unique_key (spec hr-07a-econtract-import-prep R-15)." },
+        "max_rows": { "type": "integer", "minimum": 1, "description": "Row bound of the combined table: no row, or more than max_rows rows ⇒ fail loud naming the count (spec hr-07a-econtract-import-prep R-15, OQ-T13)." },
+        "drop_blank_rows": { "type": "boolean", "description": "true: drop every row whose cells are ALL blank (empty, NaN/NaT, whitespace-only text) before the other checks, so it is neither counted against max_rows nor handed on; order kept, a partly blank row stays (a constant of uploaded_table_intake@1.2.0, spec hr-07a-econtract-import-prep R-15)." }
       },
       "allOf": [
         {
@@ -199,7 +286,22 @@
         "key_normalize": {
           "type": "array",
           "items": { "type": "string", "enum": ["trim", "upper", "lower", "strip_leading_zeros", "digits_only"] }
-        }
+        },
+        "time_fields": {
+          "type": "object",
+          "required": ["left", "right"],
+          "properties": {
+            "left": { "$ref": "#/$defs/fieldName" },
+            "right": { "$ref": "#/$defs/fieldName" }
+          },
+          "additionalProperties": false,
+          "description": "Time-window match: the ISO-8601 time column on each side (no offset ⇒ UTC). With time_window_seconds, rows pair on key AND |left.time − right.time| ≤ window, one-to-one, nearest first; matched rows carry _time_delta_seconds."
+        },
+        "time_window_seconds": { "type": "number", "minimum": 0 }
+      },
+      "dependentRequired": {
+        "time_fields": ["time_window_seconds"],
+        "time_window_seconds": ["time_fields"]
       },
       "additionalProperties": false
     },
@@ -227,10 +329,26 @@
         },
         "emit": {
           "type": "string",
-          "enum": ["valid", "exceptions", "summary"],
-          "description": "Partition mode (exceptions for human confirmation): 'valid' = rows no 'error' check fires on; 'exceptions' = rows any check fires on, with check_id/reason/severity; 'summary' = {total, valid, exceptions, blocked, by_check}. Omit for the legacy findings table."
+          "enum": ["valid", "exceptions", "summary", "rows"],
+          "description": "Partition mode (exceptions for human confirmation): 'valid' = rows no 'error' check fires on; 'exceptions' = rows any check fires on, with check_id/reason/severity; 'summary' = {total, valid, exceptions, blocked, by_check}; 'rows' = every input row, same count and order (with `reason_column`: the reasons in the row). Omit for the legacy findings table."
+        },
+        "reason_column": {
+          "$ref": "#/$defs/fieldName",
+          "description": "emit 'rows' only (spec hr-12-bhxh-decrease-resigned R-13): the column that receives, per row, the reasons of every violated check in check order joined by '; ' (a check without a reason gives its id), '' on a clean row. An input column of that name fails loud (never overwritten)."
+        },
+        "check_form": {
+          "type": "string",
+          "enum": ["conditions"],
+          "description": "'conditions' = every check is structured conditions[] (no free predicate), so emptiness is judged by the ONE empty-cell rule (null / blank / missing value alike). A rule-table definition pins it; omit to allow predicates."
+        },
+        "checks_table": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Name of a TABLE input holding rule rows {check_id, column, op, value, ci, reason, severity} (operations/_rule_rows.py): rows sharing a check_id are one check (conditions AND-ed); folded checks are added to `checks`. Partition (emit) only. A rule catalogue then changes as data (a pack table), not code."
         }
       },
+      "if": { "required": ["check_form"] },
+      "then": { "properties": { "checks": { "items": { "required": ["conditions"] } } } },
       "additionalProperties": false
     },
     "params_aggregate": {
@@ -255,6 +373,35 @@
       },
       "additionalProperties": false
     },
+    "derivation": {
+      "description": "One `derive_column` derivation: an expression (`{as, expr, _vec?}`) or a structured `replace_by_table` (spec hr-12-bhxh-decrease-resigned R-17).",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["as", "expr"],
+          "properties": {
+            "as": { "$ref": "#/$defs/fieldName" },
+            "expr": { "$ref": "#/$defs/expr" },
+            "_vec": { "$ref": "#/$defs/derivVec" }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "description": "Rewrite the phrases of text column `column` into `as` (may equal `column`) from the (`from`, `to`) rows of the definition input `table` (a reference table, e.g. bound to ${table.<name>}). Longest `from` first, one left-to-right pass (replaced text is never re-scanned), whole phrase only (bounded by the cell edge or a non letter/digit, Unicode-aware); text that already reads as an expansion pair's `to` is kept; null/empty/no-match cells unchanged. An unbound table, an absent column, a blank `from` or a `from` mapped twice fails loud (operations/_replace_by_table.py).",
+          "required": ["op", "as", "column", "table", "from", "to"],
+          "properties": {
+            "op": { "const": "replace_by_table" },
+            "as": { "$ref": "#/$defs/fieldName" },
+            "column": { "$ref": "#/$defs/fieldName" },
+            "table": { "$ref": "#/$defs/fieldName" },
+            "from": { "$ref": "#/$defs/fieldName" },
+            "to": { "$ref": "#/$defs/fieldName" }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
     "params_derive_column": {
       "type": "object",
       "description": "Parameters for the `derive_column` op (đối-soát domain). Adds/overwrites computed columns from safe `expr_engine` expressions, evaluated per row in declared order (a later derivation may reference an earlier one). `derivations` is canonical; `rules` is an accepted alias (exactly one may be present).",
@@ -262,30 +409,12 @@
         "derivations": {
           "type": "array",
           "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["as", "expr"],
-            "properties": {
-              "as": { "$ref": "#/$defs/fieldName" },
-              "expr": { "$ref": "#/$defs/expr" },
-              "_vec": { "$ref": "#/$defs/derivVec" }
-            },
-            "additionalProperties": false
-          }
+          "items": { "$ref": "#/$defs/derivation" }
         },
         "rules": {
           "type": "array",
           "minItems": 1,
-          "items": {
-            "type": "object",
-            "required": ["as", "expr"],
-            "properties": {
-              "as": { "$ref": "#/$defs/fieldName" },
-              "expr": { "$ref": "#/$defs/expr" },
-              "_vec": { "$ref": "#/$defs/derivVec" }
-            },
-            "additionalProperties": false
-          }
+          "items": { "$ref": "#/$defs/derivation" }
         },
         "column_formats": {
           "type": "object",
@@ -334,7 +463,7 @@
         { "required": ["deliverables"] }
       ],
       "properties": {
-        "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+        "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
         "language": { "type": "string", "enum": ["vi", "en"], "default": "vi" },
         "deliverables": {
           "type": "array", "minItems": 1,
@@ -342,16 +471,99 @@
             "type": "object", "required": ["channel", "format"],
             "properties": {
               "channel": { "type": "string", "enum": ["inline", "download"] },
-              "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "attachment"] },
+              "format": { "type": "string", "enum": ["xlsx", "csv", "pdf", "text", "md", "txt", "docx", "png", "attachment"] },
               "filename": { "type": "string" },
+              "split_by": { "type": "string", "minLength": 1, "description": "download only: one file per distinct value of this table column, in first-seen order (`operations/report.py`, cap REPORT_SPLIT_MAX_FILES = 500). `filename` must hold a `{column}` placeholder, filled per group with the value reduced to a safe base name." },
+              "title": { "type": "string", "minLength": 1, "description": "png only: the heading printed above the table." },
+              "source_note": { "type": "string", "minLength": 1, "description": "png only: one line under the heading saying where the data comes from." },
+              "info": {
+                "type": "array",
+                "minItems": 1,
+                "description": "png only (spec ams-inc-15-1-aegis R-11): label/value lines printed as a two-column block under the title; `value` is literal, `from` names a field of the record `header_table` names (absent field ⇒ fail loud).",
+                "items": {
+                  "type": "object",
+                  "required": ["label"],
+                  "properties": {
+                    "label": { "type": "string", "minLength": 1 },
+                    "value": { "type": ["string", "number"] },
+                    "from": { "type": "string", "minLength": 1 }
+                  },
+                  "oneOf": [{ "required": ["value"] }, { "required": ["from"] }],
+                  "additionalProperties": false
+                }
+              },
+              "highlight": {
+                "type": "object",
+                "description": "png only (R-11): the rows whose `column` cell reads `equals` (cell text, plain digits — a quantity column's thousands marks are not compared) are drawn on `fill` (default #FFFF00), bold unless `bold` is false; a column the image does not have ⇒ fail loud.",
+                "required": ["column", "equals"],
+                "properties": {
+                  "column": { "type": "string", "minLength": 1 },
+                  "equals": { "type": ["string", "number"] },
+                  "fill": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+                  "bold": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              },
               "template": {
                 "type": "object",
-                "description": "xlsx download: fill a sheet of an input workbook copy instead of a new workbook (spec excel-multi-sheet-selection R-9).",
-                "required": ["input", "sheet"],
+                "description": "xlsx download written into a COPY of an input workbook. `mode` = `fill` (default; spec excel-multi-sheet-selection R-9: replace the data block of `sheet`) or `update_by_key` (spec cowork-sheet-row-enrich H7: update the cells of the rows named by `key` — `report_delivery/template_update.update_cells_by_key`; `sheet` optional, the first sheet otherwise) or `marker` (spec hr-12-bhxh-decrease-resigned R-6: write at the template's ONE `{{field}}` row — `report_delivery/template_marker.fill_marker_template`; `sheet` required). `key`/`set` are required for `update_by_key` and refused for `fill`.",
+                "required": ["input"],
                 "properties": {
                   "input": { "type": "string", "minLength": 1 },
+                  "mode": { "type": "string", "enum": ["fill", "update_by_key", "marker"], "default": "fill" },
                   "sheet": { "type": "string", "minLength": 1 },
-                  "sheet_pattern": { "type": "string", "minLength": 1 }
+                  "sheet_pattern": { "type": "string", "minLength": 1 },
+                  "key": {
+                    "type": "object",
+                    "description": "Which row a frame record updates: `from` = the frame column holding the row key `r<excel_row>` (H4 `__row_key`); `kind` is `sheet_row` only.",
+                    "required": ["from", "kind"],
+                    "properties": {
+                      "header": { "type": ["string", "null"] },
+                      "from": { "type": "string", "minLength": 1 },
+                      "kind": { "type": "string", "const": "sheet_row" }
+                    },
+                    "additionalProperties": false
+                  },
+                  "set": {
+                    "type": "array", "minItems": 1,
+                    "description": "Cells to write per row: column `header` ← frame field `from`; `approx_from`/`reason_from` name the field's `__approx`/`__reason` columns; `label` = the human label in the diff (defaults to `header`).",
+                    "items": {
+                      "type": "object",
+                      "required": ["header", "from"],
+                      "properties": {
+                        "header": { "type": "string", "minLength": 1 },
+                        "from": { "type": "string", "minLength": 1 },
+                        "approx_from": { "type": "string", "minLength": 1 },
+                        "reason_from": { "type": "string", "minLength": 1 },
+                        "label": { "type": "string", "minLength": 1 },
+                        "kind": { "enum": ["number", "text"] }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "stamp": {
+                    "type": "object",
+                    "description": "Time column stamped when ≥1 number of the row was written.",
+                    "required": ["header"],
+                    "properties": { "header": { "type": "string", "minLength": 1 } },
+                    "additionalProperties": false
+                  },
+                  "note": {
+                    "type": "object",
+                    "description": "Vietnamese ✅/⚠/❌ note column; `create` adds it after the last header when absent.",
+                    "required": ["header"],
+                    "properties": {
+                      "header": { "type": "string", "minLength": 1 },
+                      "create": { "type": "boolean", "default": false }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "if": { "properties": { "mode": { "const": "update_by_key" } }, "required": ["mode"] },
+                "then": { "required": ["input", "key", "set"] },
+                "else": {
+                  "required": ["input"],
+                  "not": { "anyOf": [{ "required": ["key"] }, { "required": ["set"] }, { "required": ["stamp"] }, { "required": ["note"] }] }
                 },
                 "additionalProperties": false
               }
@@ -363,7 +575,7 @@
         "columns": { "type": "array", "items": { "$ref": "#/$defs/fieldName" } },
         "column_map": {
           "type": "array",
-          "description": "Output-schema columns built at the report on the final frame: {as, from} copies/renames a real column, {as, value} is a constant, {as, row_number} is a running number from that int (e.g. STT). Applied before `columns` selects/orders.",
+          "description": "Output-schema columns built at the report on the final frame: {as, from} copies/renames a real column, {as, value} is a constant, {as, row_number} is a running number from that int (e.g. STT); {as, from, map} also words the copied values (e.g. a reconcile status match → khớp; an unlisted value stays). Applied before `columns` selects/orders.",
           "items": {
             "type": "object",
             "required": ["as"],
@@ -371,12 +583,20 @@
               "as": { "$ref": "#/$defs/fieldName" },
               "from": { "$ref": "#/$defs/fieldName" },
               "value": { "type": ["string", "number", "boolean"] },
-              "row_number": { "type": "integer" }
+              "row_number": { "type": "integer" },
+              "number": { "type": "boolean", "description": "The column is a quantity: a png deliverable marks its thousands. Undeclared numbers keep their plain digits (they may be codes)." },
+              "map": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": { "type": ["string", "number", "boolean"] }
+              }
             },
+            "dependentRequired": { "map": ["from"] },
             "oneOf": [{ "required": ["from"] }, { "required": ["value"] }, { "required": ["row_number"] }],
             "additionalProperties": false
           }
         },
+        "header_table": { "type": "string", "minLength": 1, "description": "spec ams-inc-15-1-aegis R-11: the step's table input holding ONE record — the values a png's `info` lines read (`from`). Unbound or empty ⇒ no values (an info line reading it then fails loud by name); more than one row ⇒ fail loud." },
         "filename": { "type": "string" }
       },
       "additionalProperties": false
@@ -385,7 +605,7 @@
       "type": "object",
       "required": ["source"],
       "properties": {
-        "source": { "type": "string", "enum": ["recording", "live", "upload", "api", "url"] },
+        "source": { "type": "string", "enum": ["recording", "live", "upload", "api", "url", "mcp"] },
         "content_kind": { "type": "string", "enum": ["table", "document", "binary"], "description": "Shape produced by this fetch. Upload defaults to table; URL is document; opaque portal downloads may be binary." },
         "recording_id": { "type": "string" },
         "source_key": { "type": "string", "description": "Stable draft-scoped identity for a workflow input source." },
@@ -404,8 +624,27 @@
         "expected": { "type": "array", "items": { "type": "string" }, "description": "`upload` source: expected column names — an FE/validation hint (not yet enforced by the runtime)." },
         "sheet": { "type": "string", "minLength": 1, "description": "Workbook download/upload: exact sheet to read (spec excel-multi-sheet-selection R-6)." },
         "sheet_pattern": { "type": "string", "minLength": 1, "description": "Workbook download/upload: confirmed period pattern for a renamed sheet ('*' = one digit run, R-7)." },
+        "page_reader": { "type": "string", "pattern": "^[a-z0-9-]{2,64}$", "description": "Device download of a captured page (`.html`): the page-reader profile id (`services/runtime/page_readers/profiles/<id>.json`) that turns the page into the H4 1-row frame (spec cowork-sheet-row-enrich H3/H4)." },
         "dynamic_params": { "type": "object", "additionalProperties": { "type": "string" }, "description": "`recording` source: replay placeholder values for {{runtime.<key>}} bindings." },
         "session_phase_end": { "type": "integer", "minimum": 0, "description": "`recording` source: index splitting the captured login phase from the fetch phase." },
+        "server": { "$ref": "#/$defs/mcpServerKey", "description": "`mcp` source: the registered MCP server key (a READ tool; spec mcp-enablement R-1, OQ-6 = L0)." },
+        "tool": { "$ref": "#/$defs/mcpToolName", "description": "`mcp` source: the read tool on that server." },
+        "arguments": { "type": "object", "description": "`mcp` source: tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
+        "idempotency": { "$ref": "#/$defs/mcpIdempotency" },
+        "on_tool_error": { "type": "string", "enum": ["degrade"], "description": "`mcp` source: a failure of this read ends the step with `tool_error` instead of failing the run; the call stays audited as failed (`tools/mcp_soft_read`; spec ams-log-trace-worker)." },
+        "redact_items": { "type": "object", "required": ["field", "keys"], "additionalProperties": false, "properties": { "field": { "type": "string", "minLength": 1 }, "keys": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } } }, "description": "`mcp` source: item fields of the answer's array `field` masked by the platform redactor AT THE HUB, before the audit and the step output (`tools/mcp_redact_items`; spec ams-log-trace-worker)." },
+        "keep_items": {
+          "type": "object",
+          "required": ["field", "where"],
+          "additionalProperties": false,
+          "description": "`mcp` source: the items of the answer's array `field` this read may keep — applied AT THE HUB before the ledger, the audit and the step output (data minimisation, `tools/mcp_keep_items`; spec access-request-chat-self-service R-6). `where` = allow-list (every key's value one of its values), `drop` = then drop when any key's value is listed, `select` = the kept item becomes exactly these keys ('<item key>' or '/<answer key>'). A value list may be one `${ref}` a usage parameter fills.",
+          "properties": {
+            "field": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+            "where": { "type": "object", "minProperties": 1, "additionalProperties": { "type": ["array", "string"] } },
+            "drop": { "type": "object", "minProperties": 1, "additionalProperties": { "type": ["array", "string"] } },
+            "select": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } }
+          }
+        },
         "auth": {
           "type": "object",
           "description": "API auth config. The raw secret is NEVER stored here — only secret_ref (a vault key). Per-type field validity is enforced in the canonicalizer/route layer.",
@@ -435,8 +674,60 @@
         {
           "if": { "properties": { "source": { "const": "url" } } },
           "then": { "required": ["url"] }
+        },
+        {
+          "if": { "properties": { "source": { "const": "mcp" } } },
+          "then": { "required": ["server", "tool"] }
         }
       ],
+      "additionalProperties": false
+    },
+    "mcpServerKey": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+    "mcpToolName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$" },
+    "mcpIdempotency": { "type": "string", "enum": ["run_step", "none"], "description": "`run_step` collapses retries of one step into one upstream call (tool_invocations PK); `none` ledgers every call." },
+    "params_tool_call": {
+      "description": "Parameters for the `tool_call` op — the WRITE side of a company system, owned by skill type `action` (ADR-0073). Never run by the interpreter. Two shapes: an MCP tool (spec mcp-enablement R-1: compiled to `mcp_call`, `ai/mcp_step.py`) or a form submitted by replaying a recording on the person's machine (R-8: compiled to `edge_dispatch`, `ai/device_step.py`). Both run at an effective level of max(tool, L3), behind a mandatory `approval` ancestor (R-5, `tools/mcp_gate.py`).",
+      "oneOf": [
+        { "$ref": "#/$defs/params_tool_call_mcp" },
+        { "$ref": "#/$defs/params_tool_call_recording" }
+      ]
+    },
+    "params_tool_call_mcp": {
+      "type": "object",
+      "required": ["server", "tool"],
+      "properties": {
+        "server": { "$ref": "#/$defs/mcpServerKey" },
+        "tool": { "$ref": "#/$defs/mcpToolName" },
+        "arguments": { "type": "object", "description": "Tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
+        "idempotency": { "const": "run_step", "description": "A write is ALWAYS de-duplicated per (run, step) — mirrors the mcp_server_tools CHECK (effects = 'read' OR idempotency = 'run_step')." }
+      },
+      "additionalProperties": false
+    },
+    "params_tool_call_recording": {
+      "type": "object",
+      "description": "R-8: fill in and submit a web form by replaying a Cowork recording in the person's own browser, then read the result back (`read_text` steps). No file is downloaded.",
+      "required": ["source", "access_method", "recording_id"],
+      "properties": {
+        "source": { "const": "recording" },
+        "access_method": { "const": "device_recording" },
+        "recording_id": { "type": "string", "minLength": 1 },
+        "target_url": { "type": "string", "format": "uri", "description": "Portal URL the form lives on (shown when the recording is still pending)." },
+        "dynamic_params": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Fixed replay values for the recording's placeholders; `${ref}` binds an upstream output at run time." }
+      },
+      "additionalProperties": false
+    },
+    "params_workflow_call": {
+      "description": "Parameters for the `workflow_call` op — hand work to another published workflow of the same tenant (spec digital-worker-factory T-6, ADR-0093 Proposed), owned by skill type `action`. Never run by the interpreter: compiled to a `handoff` step (`activities/handoff_compile.py`) whose activity `start_handoff_run` checks the target's declared inputs (fail-loud), loops (max depth 3), the acting person's assignment and credential readiness, and is idempotent per (run, step, item_key).",
+      "type": "object",
+      "required": ["target_workflow"],
+      "properties": {
+        "target_workflow": { "type": "string", "pattern": "^([A-Za-z0-9][A-Za-z0-9_.:-]{0,127}|\\$\\{[^}]+\\})$", "description": "A workflow id, or ONE `${<step>.<field>}` binding resolved at run time (then `allowed_targets` is required)." },
+        "allowed_targets": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$" }, "description": "Workflow ids this step may hand to (the worker's own workflows). Required when `target_workflow` is a binding; a resolved target outside it is refused (`HandoffTargetNotAllowed`)." },
+        "inputs": { "type": "object", "description": "Target run inputs; `${ref}` values bind upstream outputs / run inputs. Keys must be declared in the target's `definition.inputs`." },
+        "item_key": { "type": "string", "description": "Distinguishes several handoffs of ONE step in one run (e.g. `${ticket.key}`); default ''." }
+      },
+      "if": { "properties": { "target_workflow": { "pattern": "^\\$\\{" } }, "required": ["target_workflow"] },
+      "then": { "required": ["allowed_targets"] },
       "additionalProperties": false
     },
     "params_llm_generate": {
@@ -455,6 +746,67 @@
       },
       "additionalProperties": false
     },
+    "params_read_ref": {
+      "type": "object",
+      "description": "Factory S2b: read an object-store REF an MCP tool returned (minio://|s3://<platform bucket>/<key>) as a table (csv_io) or a document (text layer + KB OCR path, page/region anchors). operations/read_ref.py; size-capped, fail loud.",
+      "required": ["content_kind"],
+      "properties": {
+        "content_kind": { "type": "string", "enum": ["table", "document"] },
+        "format": { "type": "string", "enum": ["auto", "csv", "xlsx"], "default": "auto" },
+        "columns": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" }, "description": "table: schema check — every listed column must be present." },
+        "max_rows": { "type": "integer", "minimum": 1, "maximum": 200000, "default": 50000 },
+        "sheet": { "type": "string", "minLength": 1 },
+        "max_files": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+      },
+      "allOf": [
+        { "if": { "properties": { "content_kind": { "const": "table" } } }, "then": { "required": ["columns"] } }
+      ],
+      "additionalProperties": false
+    },
+    "params_interval_continuity": {
+      "type": "object",
+      "description": "Factory S2b: per key, sorted date intervals → continuous or the gap list (operations/interval_continuity.py documents the inclusive/exclusive rule).",
+      "required": ["keys", "start_field", "end_field"],
+      "properties": {
+        "keys": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/fieldName" } },
+        "start_field": { "$ref": "#/$defs/fieldName" },
+        "end_field": { "$ref": "#/$defs/fieldName" },
+        "end_inclusive": { "type": "boolean", "default": true },
+        "allowed_gap_days": { "type": "integer", "minimum": 0, "default": 0 }
+      },
+      "additionalProperties": false
+    },
+    "params_comment_staleness": {
+      "type": "object",
+      "description": "WF-W1-03 (issue #1751): chọn ticket im lặng quá hạn theo comment hợp lệ cuối, gắn branch + mention. now bỏ trống ⇒ lấy từ clock đóng băng của run (operations/comment_staleness.py).",
+      "properties": {
+        "now": { "type": "string", "description": "ISO 8601 có offset; bỏ trống ⇒ clock_of(run)." },
+        "stale_hours": { "type": "number", "minimum": 0, "default": 24 },
+        "test_stale_hours": { "type": "number", "minimum": 0, "description": "Ngưỡng thay cho stale_hours CHỈ ở môi trường test (AGENTOS_TICKET_POLL_SUMMARY_PREFIXES có giá trị); prod/dev bỏ qua." },
+        "max_len": { "type": "integer", "minimum": 0, "default": 100 },
+        "bot_username": { "type": "string", "description": "Tác giả comment của chính workflow — bỏ qua khi chọn comment cuối (OQ-7b)." },
+        "ack_keywords": { "type": "array", "items": { "type": "string" }, "description": "Bộ từ cảm ơn/xác nhận; comment ≤max_len khớp thì bỏ qua (so khớp bỏ dấu)." },
+        "ack_stops_reminder": { "type": "boolean", "default": false, "description": "false (mặc định, comment_staleness ≤1.2.0): comment ack bị bỏ qua khi chọn comment cuối. true (1.3.0, OQ-10): comment người cuối cùng là ack ⇒ ngừng nhắc tới khi có comment người mới hơn." },
+        "skip_awaiting_requester": { "type": "boolean", "default": false, "description": "false (mặc định, ≤1.3.0): không đổi. true (1.4.0, ams-inc-03-1-aegis R-5): bỏ ticket mà comment xin thông tin mới nhất chưa được requester (reporter) phản hồi — comment hoặc đính kèm của reporter có created sau mốc. Đính kèm thiếu author/created ⇒ không xác định ⇒ giữ ticket (fail-safe). Bật thì bắt buộc có awaiting_requester_patterns + asker_usernames." },
+        "awaiting_requester_patterns": { "type": "array", "items": { "type": "string" }, "description": "Mẫu văn bản nhận diện comment xin thông tin (so khớp bỏ dấu, không phân biệt hoa thường). Bắt buộc, không rỗng khi skip_awaiting_requester bật." },
+        "asker_usernames": { "type": "array", "items": { "type": "string" }, "description": "Username được coi là người viết comment xin thông tin (vd bot_username). Giá trị đặc biệt \"monitor\" = đọc monitor_name/monitor của chính dòng ticket. Bắt buộc, không rỗng khi skip_awaiting_requester bật." }
+      },
+      "additionalProperties": false
+    },
+    "params_path_template_lookup": {
+      "type": "object",
+      "description": "ams-log-trace-worker T-2b: mỗi dòng → dòng bảng mẫu khớp (method, mẫu path có biến {name}); mẫu cụ thể nhất thắng, hoà ⇒ ambiguous (operations/path_template_lookup.py).",
+      "required": ["left_method", "left_path", "right_method", "right_template"],
+      "properties": {
+        "left_method": { "$ref": "#/$defs/fieldName" },
+        "left_path": { "$ref": "#/$defs/fieldName" },
+        "right_method": { "$ref": "#/$defs/fieldName" },
+        "right_template": { "$ref": "#/$defs/fieldName" },
+        "strip_query": { "type": "boolean", "default": true },
+        "ignore_case": { "type": "boolean", "default": false }
+      },
+      "additionalProperties": false
+    },
     "params_extract": {
       "type": "object",
       "required": ["fields"],
@@ -469,10 +821,20 @@
               "name": { "type": "string", "pattern": "^[^\\W\\s][\\w]*$", "maxLength": 128 },
               "label": { "type": "string", "minLength": 1, "description": "Original user-facing field name; name is its canonical slug JSON key." },
               "type": { "type": "string", "enum": ["string", "number", "integer", "boolean", "date"] },
-              "instruction": { "type": "string", "maxLength": 500, "description": "Mirrors the Settings default AGENTOPS_EXTRACT_MAX_INSTRUCTION_CHARS (=500) — that Settings value is the operational SoT enforced at build/execute; this static ceiling matches its default so a schema-valid spec is never rejected only at runtime (same convention as name↔extract_max_field_name_chars)." }
+              "instruction": { "type": "string", "maxLength": 500, "description": "Mirrors the Settings default AGENTOS_EXTRACT_MAX_INSTRUCTION_CHARS (=500) — that Settings value is the operational SoT enforced at build/execute; this static ceiling matches its default so a schema-valid spec is never rejected only at runtime (same convention as name↔extract_max_field_name_chars)." }
             },
             "additionalProperties": false
           }
+        },
+        "review": {
+          "type": "object",
+          "description": "Per-field confidence routing (factory S2a, spec digital-worker-factory R-8): every field gets a DETERMINISTIC confidence (1.0 = value verified against its verbatim quote, 0.0 = empty or unverified — the model's own confidence is never trusted); a `required` field below `min_confidence` routes the document to a person (`review.route = human`).",
+          "required": ["min_confidence", "required"],
+          "properties": {
+            "min_confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+            "required": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[^\\W\\s][\\w]*$", "maxLength": 128 } }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -482,7 +844,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "path_template_lookup"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -497,7 +859,15 @@
           "description": "Op-level lineage back-pointer to the source work-chain op this operation was normalized from (Q4 — teams-wizard-coherence). OPTIONAL + additive: an op WITHOUT it stays valid; an op WITH it traces to its origin so the wizard can render '← từ Phân tích: [op gốc]'. `intake_idx` is the 0-based index of the source op in its entry-mode list; `entry_mode` is which ingestion lane produced it ('intake' = structured intake transforms, 'analysis' = classic analysis detailed_operations). Distinct semantics from `source_br` (business-rule trace), so NOT reused. Left open (no additionalProperties) for additive lineage fields in later phases.",
           "properties": {
             "intake_idx": { "type": "integer" },
-            "entry_mode": { "type": "string" }
+            "entry_mode": { "type": "string" },
+            "synth": {
+              "type": "object",
+              "description": "Composer synth stamp (TD-0572; written by `ai/_reground_ops.py::synth_provenance`, key `SYNTH_KEY`). OPTIONAL: present only on ops whose `params` the composer generated. `by` is who generated them (`composer` is the only value a re-ground trusts; anything else counts as hand-written) and `params_hash` is the sha256 of the canonical-JSON `params` at stamp time — a mismatch means the user edited the params, so a re-ground must not overwrite them. Left open for additive fields.",
+              "properties": {
+                "by": { "type": "string" },
+                "params_hash": { "type": "string" }
+              }
+            }
           }
         }
       },
@@ -513,7 +883,13 @@
         { "if": { "properties": { "kind": { "const": "pivot" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_pivot" } } } },
         { "if": { "properties": { "kind": { "const": "unpivot" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_unpivot" } } } },
         { "if": { "properties": { "kind": { "const": "llm_generate" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_llm_generate" } } } },
-        { "if": { "properties": { "kind": { "const": "extract" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_extract" } } } }
+        { "if": { "properties": { "kind": { "const": "extract" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_extract" } } } },
+        { "if": { "properties": { "kind": { "const": "tool_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_tool_call" } } } },
+        { "if": { "properties": { "kind": { "const": "workflow_call" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_workflow_call" } } } },
+        { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
+        { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } },
+        { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
+        { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } }
       ],
       "additionalProperties": false
     }

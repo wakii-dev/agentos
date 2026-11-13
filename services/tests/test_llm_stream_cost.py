@@ -299,7 +299,13 @@ def test_openai_compat_stream_requests_usage_and_costs_it(monkeypatch, audit_row
     final = events[-1]
     assert final["model"] == "qwen3:30b"
     assert final["text"] == "Chào bạn"
-    assert final["stop_reason"] == "stop"
+    # Normalised to the ANTHROPIC vocabulary every caller branches on: this module
+    # promises a provider-agnostic envelope, and the anthropic path yields
+    # `end_turn`/`tool_use`/`max_tokens`. Leaking the raw OpenAI `finish_reason`
+    # here is what made `_agentic_turn`'s `stop_reason != "tool_use"` test always
+    # true on this provider, so no streamed tool call ever ran — see
+    # test_llm_openai_compat_tool_stream.py.
+    assert final["stop_reason"] == "end_turn"
     assert final["usage"]["input_tokens"] == 700
     assert final["usage"]["output_tokens"] == 90
     # Self-hosted (ADR-0057 / TD-0291): tokens are recorded, but carry no price.

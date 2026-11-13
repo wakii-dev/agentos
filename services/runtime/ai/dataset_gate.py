@@ -1,6 +1,6 @@
 """Dataset gate — M1 synthetic-only enforcement (D0.3 / D0.0 slice).
 
-When AGENTOPS_AI_SYNTHETIC_ONLY=true (default for M1), every AI call must
+When AGENTOS_AI_SYNTHETIC_ONLY=true (default for M1), every AI call must
 operate on synthetic/demo data only. Production data is rejected.
 
 The flag is read through ``config.ai_synthetic_only`` (config-sot P3) — the
@@ -37,5 +37,5 @@ def verify_synthetic_dataset(metadata: dict | None, *, tenant_id: str | None = N
     if kind not in _ALLOWED_KINDS:
         raise DatasetGateError(
             f"M1 synthetic-only mode: dataset_kind={kind!r} not in {_ALLOWED_KINDS}. "
-            "Set metadata.dataset_kind='synthetic' or disable AGENTOPS_AI_SYNTHETIC_ONLY."
+            "Set metadata.dataset_kind='synthetic' or disable AGENTOS_AI_SYNTHETIC_ONLY."
         )

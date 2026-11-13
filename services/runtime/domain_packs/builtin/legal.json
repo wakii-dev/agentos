@@ -46,7 +46,7 @@
     "sse.run": ["legal.lead", "legal.operator", "legal.approver", "legal.auditor"],
     "policy.read": ["legal.lead", "legal.approver", "legal.auditor"],
     "builder.publish": ["legal.lead"],
-    "agent_type.review": ["legal.approver"],
+    "skill_type.review": ["legal.approver"],
     "domain_pack.review": ["legal.approver"],
     "cross_domain.run": ["legal.lead", "legal.operator", "legal.approver"]
   }

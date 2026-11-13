@@ -61,8 +61,8 @@ def app_client(pg_store):
     via ``routes._get_store``; the local-miss cases hit the empty live table → the
     unchanged 4004."""
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": "",
         "LLM_MOCK": "1",
     }
@@ -104,8 +104,17 @@ def app_client(pg_store):
 # per test, so no manual DELETE-cleanup is needed.
 
 
-def _ws_url(token: str, agent_id: str, recording_id: str) -> str:
-    return f"/v1/agents/{agent_id}/recordings/{recording_id}/stream?token={token}"
+def _ws_url(token: str, worker_id: str, recording_id: str) -> str:
+    """Stream URL authenticated the ONLY way the WS accepts (TD-0148): a scoped ticket
+    minted for the caller's principal (``token``). ``"garbage"`` yields a forged ticket."""
+    if token == "garbage":
+        return f"/skills/{worker_id}/recordings/{recording_id}/stream?ticket=garbage"
+    from services.api._recording_shared import ws_authenticate
+    from services.api._ws_ticket import mint_ws_ticket
+
+    principal = ws_authenticate(token, allowed_roles=())
+    ticket = mint_ws_ticket(principal, scope=f"rec:{worker_id}:{recording_id}")
+    return f"/skills/{worker_id}/recordings/{recording_id}/stream?ticket={ticket}"
 
 
 # ── Cases that don't depend on a registry row (run on the PG lane) ───────────
@@ -125,9 +134,12 @@ def test_miss_without_registry_row_closes_4004(app_client):
 def test_in_process_hit_tenant_mismatch_closes_4003(app_client):
     """An in-process hit owned by another tenant → unchanged tenant gate (4003)."""
     routes = app_client["routes"]
+    # Keys mirror the PRODUCER (routes_recording start handler writes skill_id +
+    # route_key); the /stream handler scopes on route_key/skill_id against the path id.
     routes._active_recordings["rec_other"] = {
         "session": object(), "recorder": object(),
-        "agent_id": "an_x", "tenant_id": "other_tenant", "session_ref": None,
+        "skill_id": "an_x", "route_key": "an_x",
+        "tenant_id": "other_tenant", "session_ref": None,
     }
     code = _close_code(app_client["client"],
                        _ws_url(app_client["token"], "an_x", "rec_other"))
@@ -139,7 +151,7 @@ def test_bad_token_closes_4001(app_client):
     routes = app_client["routes"]
     routes._active_recordings["rec_auth"] = {
         "session": object(), "recorder": object(),
-        "agent_id": "an_x", "tenant_id": "fptshop", "session_ref": None,
+        "worker_id": "an_x", "tenant_id": "fptshop", "session_ref": None,
     }
     code = _close_code(app_client["client"], _ws_url("garbage", "an_x", "rec_auth"))
     assert code == 4001, code
@@ -151,12 +163,12 @@ def test_bad_token_closes_4001(app_client):
 # exactly what distinguishes "auth passed" (4004) from "auth rejected" (4001).
 
 
-def _ws_ticket_url(ticket: str, agent_id: str, recording_id: str) -> str:
-    return f"/v1/agents/{agent_id}/recordings/{recording_id}/stream?ticket={ticket}"
+def _ws_ticket_url(ticket: str, worker_id: str, recording_id: str) -> str:
+    return f"/skills/{worker_id}/recordings/{recording_id}/stream?ticket={ticket}"
 
 
 def test_mint_stream_ticket_and_ws_accepts_it(app_client):
-    """POST /v1/agents/{a}/recordings/{r}/stream-ticket (authed via header) mints a
+    """POST /skills/{a}/recordings/{r}/stream-ticket (authed via header) mints a
     scoped ticket; the /stream WS accepts it — auth PASSES, so a local miss reaches
     the unchanged not-found close (4004), NOT the 4001 auth close. Also traces the
     ticket E2E: verify at the exact scope yields the caller principal."""
@@ -165,7 +177,7 @@ def test_mint_stream_ticket_and_ws_accepts_it(app_client):
     client = app_client["client"]
     token = app_client["token"]
     resp = client.post(
-        "/v1/agents/an_x/recordings/rec_mint/stream-ticket",
+        "/skills/an_x/recordings/rec_mint/stream-ticket",
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resp.status_code == 200, resp.text
@@ -189,18 +201,16 @@ def test_ws_garbage_ticket_closes_4001(app_client):
     assert code == 4001, code
 
 
-def test_ws_token_path_regression_closes_4004(app_client):
-    """Regression: with no ticket, a valid JWT ``?token=`` still authenticates (a
-    local miss then reaches the unchanged 4004, NOT 4001)."""
-    code = _close_code(
-        app_client["client"], _ws_url(app_client["token"], "an_x", "rec_tok")
-    )
-    assert code == 4004, code
+def test_ws_valid_jwt_in_query_is_refused_4001(app_client):
+    """TD-0148 close-out: a VALID login JWT as ``?token=`` is not a WS credential any
+    more — closed 4001 (it used to authenticate and reach the 4004 lookup)."""
+    url = f"/skills/an_x/recordings/rec_tok/stream?token={app_client['token']}"
+    assert _close_code(app_client["client"], url) == 4001
 
 
 def test_mint_stream_ticket_requires_auth(app_client):
     """The mint endpoint is authed via the bearer HEADER: no token → 401/403."""
-    resp = app_client["client"].post("/v1/agents/an_x/recordings/rec_u/stream-ticket")
+    resp = app_client["client"].post("/skills/an_x/recordings/rec_u/stream-ticket")
     assert resp.status_code in (401, 403), resp.status_code
 
 
@@ -229,7 +239,7 @@ def test_miss_with_stale_registry_row_closes_4010_and_gcs_orphan(app_client, pg_
     routes._get_store = lambda: pg_store  # registry lookup hits the PG live table
 
     rid = "rec_orphaned"
-    live.register(pg_store, recording_id=rid, session_id="s1", agent_id="an_x",
+    live.register(pg_store, recording_id=rid, session_id="s1", skill_id="an_x",
                   tenant_id="fptshop", owner="finance.lead", kind="record")
     # Backdate well past the idle window so the row reads STALE (truly lost).
     idle = int(getattr(settings, "recording_idle_timeout_seconds", 600) or 600)
@@ -257,7 +267,7 @@ def test_miss_with_fresh_registry_row_closes_4012_and_keeps_row(app_client, pg_s
     rid = "rec_live_elsewhere"
     # Just-registered ⇒ last_seen_at = now() ⇒ fresh (this is what a session live on
     # another pod looks like to a pod that missed it locally).
-    live.register(pg_store, recording_id=rid, session_id="s9", agent_id="an_x",
+    live.register(pg_store, recording_id=rid, session_id="s9", skill_id="an_x",
                   tenant_id="fptshop", owner="finance.lead", kind="record")
     assert live.get(pg_store, rid, tenant_id="fptshop") is not None  # precondition
 
@@ -277,7 +287,7 @@ def test_miss_with_cross_tenant_registry_row_closes_4004(app_client, pg_store):
     routes._get_store = lambda: pg_store
 
     rid = "rec_cross_tenant"
-    live.register(pg_store, recording_id=rid, session_id="s2", agent_id="an_x",
+    live.register(pg_store, recording_id=rid, session_id="s2", skill_id="an_x",
                   tenant_id="other_tenant", owner="someone.else", kind="record")
 
     code = _close_code(app_client["client"], _ws_url(app_client["token"], "an_x", rid))

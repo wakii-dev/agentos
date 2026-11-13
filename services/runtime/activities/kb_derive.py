@@ -41,10 +41,12 @@ async def kb_derive_knowledge(
     ``extracted_scope_ids`` (optional list — gate condition 3).
 
     Returns the gate report plus ``{skipped, proposer, intent_seed}``. A payload with
-    no ``document_id`` (e.g. a duplicate upload) is a no-op, not an error.
+    no ``document_id`` (e.g. a duplicate upload) is a no-op, not an error, and a
+    document still awaiting OCR review is skipped with ``reason='ocr_review'`` (R-9).
     """
     from services.api.config_flags_extra import kb_faq_autogen_enabled, kb_faq_max_sections
-    from services.runtime.knowledge import faq_gen, faq_publish, intent_seed
+    from services.runtime.knowledge import faq_gen, faq_publish, intent_seed, kb_events
+    from services.runtime.knowledge.doc_ingest import OCR_REVIEW_STATUS
     from services.runtime.knowledge.faq_gate import load_document, load_sections
     from services.runtime.knowledge.structure import split_sections
 
@@ -69,6 +71,18 @@ async def kb_derive_knowledge(
             raise ValueError(
                 f"kb_derive_knowledge: document {document_id} không thuộc tenant "
                 f"{tenant_id!r}")
+        # R-9: never derive from text a human has not released yet. `load_document`
+        # already returns `status` (`faq_gate._DOC_SQL`), so this is a read of what we
+        # have, not a second query. Serving is independently fail-closed
+        # (`kb_answer_router._FAQ_SQL` requires `d.status = 'ready'`), so the cost of
+        # omitting this check is burning vision/LLM tokens to propose FAQ from OCR
+        # output that may still be rejected — and leaving proposal rows pointing at a
+        # document that may never go live.
+        if str(doc.get("status") or "") == OCR_REVIEW_STATUS:
+            logger.info(
+                "kb_derive_knowledge: doc=%s đang chờ duyệt OCR — bỏ qua autogen",
+                document_id)
+            return {"skipped": True, "reason": "ocr_review", "document_id": document_id}
         content = str(doc.get("content") or "")
         # Only sections whose stored hash still matches the content are eligible —
         # load_sections already drops the rest, and proposing against text the gate
@@ -86,7 +100,8 @@ async def kb_derive_knowledge(
         proposals = await asyncio.to_thread(
             faq_gen.propose_for_sections,
             sections, tenant_id=tenant_id, mock=payload.get("mock"),
-            max_sections=kb_faq_max_sections())
+            max_sections=kb_faq_max_sections(),
+            document_title=str(doc.get("title") or ""))
 
     scope_ids = payload.get("extracted_scope_ids")
     with activity_connection(ctx or {}, store) as conn:
@@ -94,7 +109,10 @@ async def kb_derive_knowledge(
             conn, tenant_id, document_id, proposals,
             actor=str(payload.get("actor") or "system"),
             extracted_scope_ids=list(scope_ids) if scope_ids is not None else None)
+        # BR-15 / R-16: ai_no_faq + "AI sinh 0 FAQ" / "FAQ chờ duyệt" — same transaction.
+        kb_events.generation_done(conn, tenant_id, document_id)
         conn.commit()
+        kb_events.flush_now()   # R-16: "AI sinh 0 FAQ" / "FAQ chờ duyệt" go out now
         # Intent examples are grown from the FAQ just published, so this runs last.
         seeded = intent_seed.bootstrap(conn, tenant_id)
         conn.commit()

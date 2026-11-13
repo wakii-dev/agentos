@@ -25,19 +25,48 @@ cannot make an ungrounded figure reach the employee.
 """
 from __future__ import annotations
 
+import logging
 from typing import Any, Sequence
 
+from . import kb_answer_partial as partial
 from . import kb_persona as persona
+
+logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 #: Hard output budget for the T2 composer. Policy answers are short by nature; a
 #: tight cap bounds both cost and the amount of unverified prose the verifier has
 #: to reject when the model drifts.
 MAX_TOKENS = 700
 
+#: Composer sampling temperature. ``answer`` vs ``NO_ANSWER_TOKEN`` is a DECISION
+#: that the verifier and golden score as a fact, so it must be repeatable: greedy
+#: (0) instead of the provider default (wave-3 Stage 5 diagnosis: the same turn
+#: answered 3/10 runs on an identical pool at default temperature).
+TEMPERATURE = 0.0
+
 #: Exact reply the composer must emit when the passages do not answer the
 #: question. A fixed token keeps "no evidence" a deterministic contract (abstain)
 #: instead of free prose that the verifier would reject as an unverified answer.
+#:
+#: What "does not answer" MEANS is part of the contract, and :data:`BASE_RULES`
+#: states it (wave-3 Stage 5 fix round 2): a passage that answers by DIRECTING the
+#: employee — "tham khảo … tại FPT QMS <link>", "tạo ticket tại <link>", "gửi mail
+#: cho <đầu mối>" — is an answer, not a gap. Measured: 4 of 15 missed multiturn
+#: turns abstained over a pool whose ONLY passage was the Q&A row holding the
+#: golden reference answer in exactly that pointer form, while the T1 FAQ tier
+#: serves the SAME rows verbatim — two tiers of one harness disagreeing about what
+#: an answer is. The verifier is unchanged, so a relayed pointer is still proven
+#: against its cited chunk.
 NO_ANSWER_TOKEN = "[[KHONG_CO_CAN_CU]]"
+
+#: R-10 (spec ``kb-learning-loop``) — the PARTIAL-answer contract: the composer
+#: answers the part the passages support and names the rest with this marker. The
+#: marker is parsed and checked by code (:mod:`kb_answer_partial`: removed before
+#: verification, its phrase shown only if fact-free and drawn from the question),
+#: and the sentence the employee reads is persona copy — the prompt only DEFINES the
+#: contract the deterministic check enforces (rules §0). Built from the parser's own
+#: tag so the two cannot drift.
+GAP_MARKER_FORMAT = f"[[{partial.GAP_TAG}: <phần còn thiếu>]]"
 
 #: Feature key for ``ai_invocations`` / cost attribution (LLMService records every
 #: call under it — same mechanism as ``teams_chat``).
@@ -48,8 +77,47 @@ KB_FEATURE = "kb_answer"
 #: cap only guards against an outsized legacy chunk blowing up the prompt.
 MAX_CHUNK_CHARS = 1600
 
+#: How many passages one prompt may carry — the POOL CEILING, recomputed for R-2
+#: (spec §Design 1.3: "trần prompt phải tính lại", because the verifier and the
+#: citation builder were measured on the old prompt shape).
+#:
+#: It is a SUM of the pool constants, written out so raising any one of them shows
+#: up here instead of silently enlarging the prompt
+#: (``test_kb_topic_closure.py::test_the_prompt_ceiling_is_the_sum_of_the_pool_caps``
+#: recomputes it and goes red)::
+#:
+#:     kb_answer.RETRIEVAL_TOP_N                     5   primary retrieval
+#:     kb_formulations.MAX_SECOND_FORMULATION_HITS   3   the employee's own wording
+#:     kb_faq_evidence.MAX_PINNED_CHUNKS             3   FAQ-pinned sections (total,
+#:                                                       however many FAQs pin)
+#:     kb_faq_evidence.MAX_SIBLING_CHUNKS            3   R-2 sibling completion
+#:                                                  --
+#:                                                  14  ⇒ 22 400 prompt chars
+#:
+#: So R-2 moves the ceiling from 11 passages / 17 600 chars to 14 / 22 400 — the
+#: number this module's consumers (``kb_answer_verify``, the citation builder, the
+#: condition audit) must be re-measured against, and the reason the sibling budget
+#: is a per-TURN total rather than per-section.
+#:
+#: NOT enforced by truncation: dropping an admitted passage here would hide
+#: evidence the verifier is about to need, which is worse than a long prompt. An
+#: over-ceiling prompt is LOGGED (:func:`build_context_block`) so the breach is
+#: visible, and the test above is what keeps the constants honest. The R-31
+#: section-pinned path (``kb_answer.SECTION_TOP_N`` = 20) is deliberately out of
+#: scope: there the user picked ONE section and the pool is that section.
+MAX_CONTEXT_CHUNKS = 14
+MAX_CONTEXT_CHARS = MAX_CHUNK_CHARS * MAX_CONTEXT_CHUNKS
+
 #: Snippet length carried back to the FE in ``done.data.citations[].snippet``.
-SNIPPET_CHARS = 320
+#:
+#: R-4 (spec ``kb-feedback-wave``, HR feedback #1 "căn cứ dài dòng"): 220, down
+#: from 320, and no longer the passage's first N characters — the window is cut
+#: AROUND THE SENTENCE that matches the question
+#: (:func:`services.runtime.ai.kb_citation_compact.snippet_for`). Measured on the
+#: ingest budget: a chunk is ~1200 chars, so 220 is about one short paragraph —
+#: enough to carry the sentence the figure came from, short enough to read inside
+#: a chat bubble without opening the document.
+SNIPPET_CHARS = 220
 
 #: The hard contract. Stated BEFORE the persona voice guide and declared to
 #: outrank it, so a cheerful tone can never talk the model out of a marker, out
@@ -63,6 +131,16 @@ BASE_RULES = (
     "knowledge. If the passages do not contain the answer, reply with EXACTLY "
     f"{NO_ANSWER_TOKEN} and nothing else — never fill the gap from memory, never "
     "generalise, never estimate.\n"
+    "- A passage ANSWERS the question when it tells the employee WHERE the rule "
+    "lives or WHAT TO DO — a named document, a link, a system or ticket form, a "
+    "contact to ask. Relay that with its marker, exactly as the passage states it. "
+    f"{NO_ANSWER_TOKEN} is only for passages that say nothing about the subject "
+    "asked about — not for passages that answer by directing the employee.\n"
+    "- If the passages answer only PART of the question, answer that part (every "
+    "statement with its marker) and end with ONE last line "
+    f"{GAP_MARKER_FORMAT} naming the part they do not cover, in the question's own "
+    "words — no number, no marker, no claim on that line. Never fill the missing "
+    "part from memory.\n"
     "- Tag EVERY statement OF FACT with the marker [c:<chunk_id>] of the passage "
     "it comes from, using exactly the ids given in <kb_context>. A factual "
     "statement without a marker is rejected by an automatic checker and the whole "
@@ -137,12 +215,12 @@ CONTACT_PREFIX = persona.CONTACT_PREFIX
 #: R-29 — prefix of the "how the follow-up was understood" line (FE mirrors it).
 UNDERSTOOD_AS_PREFIX = persona.UNDERSTOOD_AS_PREFIX
 
-#: R-32 — persona wrapper around a VERBATIM T1 FAQ answer (the answer text itself
-#: is never edited; see :func:`services.runtime.ai.kb_persona.faq_reply`). Takes an
-#: optional ``prior_replies`` (this conversation's assistant messages): the frame
-#: policy (G1) opens only the thread's FIRST answered reply and never repeats a
-#: closer, so the alias is passed through untouched rather than re-typed here.
-faq_reply = persona.faq_reply
+# NOTE (TD-0522, closed by T-13): there is deliberately NO ``faq_reply`` re-export
+# here. It let a new call site write ``copy.faq_reply(...)`` and wrap the persona
+# around an answer while BYPASSING the one display door
+# (:func:`kb_display.display_reply`, R-10) — no ``frame_strip``, so the thread got
+# a second opener. The voice has exactly one owner (:mod:`kb_persona`) and exactly
+# one door (:mod:`kb_display`); import those instead of adding an alias back.
 
 
 def contact_line(contact: str) -> str:
@@ -200,7 +278,18 @@ def _chunk_block(hit: dict[str, Any]) -> str:
 
 
 def build_context_block(hits: Sequence[dict[str, Any]]) -> str:
-    """The ``<kb_context>`` envelope — the ONLY place passage text may appear."""
+    """The ``<kb_context>`` envelope — the ONLY place passage text may appear.
+
+    Over :data:`MAX_CONTEXT_CHUNKS` the block is still built in full (truncating
+    would hide evidence the verifier needs) and the breach is logged at WARNING:
+    the pool caps are what bound this, and a pool that out-grew its documented
+    ceiling is a wiring bug to see, not a prompt to silently cut.
+    """
+    if len(hits) > MAX_CONTEXT_CHUNKS:
+        logger.warning(
+            "kb prompt: %d passages exceed the documented ceiling of %d "
+            "(MAX_CONTEXT_CHARS %d) — check the pool caps", len(hits),
+            MAX_CONTEXT_CHUNKS, MAX_CONTEXT_CHARS)
     blocks = "\n".join(_chunk_block(hit) for hit in hits)
     return (
         "<kb_context>\n"
@@ -230,7 +319,8 @@ def build_user_prompt(
 
 __all__ = [
     "ACTION_NOT_SUPPORTED_REPLY", "ASK_BACK_LIMIT_REPLY", "BASE_RULES",
-    "CONTACT_PREFIX", "KB_FEATURE", "MAX_CHUNK_CHARS",
+    "CONTACT_PREFIX", "GAP_MARKER_FORMAT", "KB_FEATURE", "MAX_CHUNK_CHARS", "MAX_CONTEXT_CHARS",
+    "MAX_CONTEXT_CHUNKS",
     "MAX_TOKENS", "NEEDS_CLARIFY_REPLY", "NEEDS_SCOPE_REPLY", "NO_ANSWER_TOKEN",
     "OUT_OF_SCOPE_REPLY", "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
     "REFUSAL_VERIFY_FAILED",
@@ -238,5 +328,5 @@ __all__ = [
     "SNIPPET_CHARS", "SYSTEM_PROMPT",
     "UNDERSTOOD_AS_PREFIX",
     "build_context_block", "build_user_prompt", "clarify_options_line",
-    "contact_line", "faq_reply", "scope_options_line",
+    "contact_line", "scope_options_line",
 ]

@@ -1,0 +1,449 @@
+{
+  "realm": "${KC_REALM}",
+  "enabled": true,
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 28800,
+  "ssoSessionMaxLifespan": 43200,
+  "offlineSessionIdleTimeout": 2592000,
+  "offlineSessionMaxLifespanEnabled": false,
+  "attributes": {
+    "frontendUrl": "${KC_FRONTEND_URL}",
+    "kc.user.profile.config": "{\"unmanagedAttributePolicy\":\"ADMIN_EDIT\"}"
+  },
+  "defaultRole": {
+    "name": "default-roles-${KC_REALM}",
+    "composite": true
+  },
+  "roles": {
+    "realm": [
+      {"name": "finance.tax_lead"},
+      {"name": "finance.operator"},
+      {"name": "finance.approver"},
+      {"name": "finance.auditor"},
+      {"name": "finance.bank_ops"},
+      {"name": "platform.admin"},
+      {"name": "workflow.publish"},
+      {"name": "builder.finance"},
+      {"name": "builder.tax"},
+      {"name": "hr.lead"},
+      {"name": "hr.operator"},
+      {"name": "hr.approver"},
+      {"name": "hr.auditor"},
+      {"name": "legal.lead"},
+      {"name": "legal.operator"},
+      {"name": "legal.approver"},
+      {"name": "legal.auditor"},
+      {"name": "ecommerce.lead"},
+      {"name": "ecommerce.operator"},
+      {"name": "ecommerce.approver"},
+      {"name": "ecommerce.auditor"},
+      {"name": "marketing.lead"},
+      {"name": "marketing.editor"},
+      {"name": "marketing.planner"},
+      {"name": "marketing.publisher"},
+      {"name": "marketing.analyst"},
+      {"name": "ams.lead"},
+      {"name": "ams.operator"},
+      {"name": "ams.approver"},
+      {"name": "ams.auditor"},
+      {"name": "kb.author"},
+      {"name": "kb.lead"}
+    ]
+  },
+  "groups": [
+    {"name": "chains", "subGroups": [{"name": "fptshop"}, {"name": "long_chau"}]},
+    {"name": "finance.tax_lead", "realmRoles": ["finance.tax_lead"]},
+    {"name": "finance.operator", "realmRoles": ["finance.operator"]},
+    {"name": "finance.approver", "realmRoles": ["finance.approver"]},
+    {"name": "finance.auditor", "realmRoles": ["finance.auditor"]},
+    {"name": "finance.bank_ops", "realmRoles": ["finance.bank_ops"]},
+    {"name": "platform.admin", "realmRoles": ["platform.admin"]},
+    {"name": "workflow.publish", "realmRoles": ["workflow.publish"]},
+    {"name": "builder.finance", "realmRoles": ["builder.finance"]},
+    {"name": "builder.tax", "realmRoles": ["builder.tax"]},
+    {"name": "hr.lead", "realmRoles": ["hr.lead"]},
+    {"name": "hr.operator", "realmRoles": ["hr.operator"]},
+    {"name": "hr.approver", "realmRoles": ["hr.approver"]},
+    {"name": "hr.auditor", "realmRoles": ["hr.auditor"]},
+    {"name": "legal.lead", "realmRoles": ["legal.lead"]},
+    {"name": "legal.operator", "realmRoles": ["legal.operator"]},
+    {"name": "legal.approver", "realmRoles": ["legal.approver"]},
+    {"name": "legal.auditor", "realmRoles": ["legal.auditor"]},
+    {"name": "ecommerce.lead", "realmRoles": ["ecommerce.lead"]},
+    {"name": "ecommerce.operator", "realmRoles": ["ecommerce.operator"]},
+    {"name": "ecommerce.approver", "realmRoles": ["ecommerce.approver"]},
+    {"name": "ecommerce.auditor", "realmRoles": ["ecommerce.auditor"]},
+    {"name": "marketing.lead", "realmRoles": ["marketing.lead"]},
+    {"name": "marketing.editor", "realmRoles": ["marketing.editor"]},
+    {"name": "marketing.planner", "realmRoles": ["marketing.planner"]},
+    {"name": "marketing.publisher", "realmRoles": ["marketing.publisher"]},
+    {"name": "marketing.analyst", "realmRoles": ["marketing.analyst"]},
+    {"name": "ams.lead", "realmRoles": ["ams.lead"]},
+    {"name": "ams.operator", "realmRoles": ["ams.operator"]},
+    {"name": "ams.approver", "realmRoles": ["ams.approver"]},
+    {"name": "ams.auditor", "realmRoles": ["ams.auditor"]},
+    {"name": "kb.author", "realmRoles": ["kb.author"]},
+    {"name": "kb.lead", "realmRoles": ["kb.lead"]}
+  ],
+  "clients": [
+    {
+      "clientId": "agentos-web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "${WEB_ORIGIN}/*"
+      ],
+      "webOrigins": [
+        "${WEB_ORIGIN}"
+      ],
+      "attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${WEB_ORIGIN}/login"},
+      "protocolMappers": [
+        {
+          "name": "identity-provider",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "config": {
+            "user.session.note": "identity_provider",
+            "claim.name": "identity_provider",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "agentos-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "agentos-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "chain-tenant",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "chain",
+            "claim.name": "chain",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "chain-groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "departments",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "departments",
+            "claim.name": "departments",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agentos-bff",
+      "name": "AgentOS Portal BFF (confidential web client)",
+      "description": "Server-side client of the Portal BFF: Authorization Code + PKCE for SSO, password grant for the login form, refresh for both. Secret is set per environment (never in this file); kind: provision-bff-client.py.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "${WEB_ORIGIN}/bff/auth/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {"pkce.code.challenge.method": "S256", "post.logout.redirect.uris": "${WEB_ORIGIN}/login"},
+      "protocolMappers": [
+        {
+          "name": "identity-provider",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper",
+          "config": {
+            "user.session.note": "identity_provider",
+            "claim.name": "identity_provider",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        },
+        {
+          "name": "agentos-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "agentos-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "chain-tenant",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "chain",
+            "claim.name": "chain",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "chain-groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "departments",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "departments",
+            "claim.name": "departments",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agentos-api",
+      "enabled": true,
+      "bearerOnly": true
+    },
+    {
+      "clientId": "agentos-runtime",
+      "name": "AgentOS Runtime (service account)",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${RUNTIME_SECRET}",
+      "protocolMappers": [
+        {
+          "name": "agentos-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "agentos-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "worker-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "worker_id",
+            "claim.name": "worker_id",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agentos-runtime-fptshop",
+      "name": "AgentOS Runtime (FPTShop)",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${RUNTIME_FPTSHOP_SECRET}",
+      "protocolMappers": [
+        {
+          "name": "agentos-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.client.audience": "agentos-api", "access.token.claim": "true", "id.token.claim": "false"}
+        },
+        {
+          "name": "chain-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "chain", "claim.value": "fptshop", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "access.tokenResponse.claim": "false"}
+        },
+        {
+          "name": "worker-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {"user.attribute": "worker_id", "claim.name": "worker_id", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false"}
+        }
+      ]
+    },
+    {
+      "clientId": "agentos-runtime-long_chau",
+      "name": "AgentOS Runtime (Long Chau)",
+      "enabled": true,
+      "publicClient": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "secret": "${RUNTIME_LONGCHAU_SECRET}",
+      "protocolMappers": [
+        {
+          "name": "agentos-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {"included.client.audience": "agentos-api", "access.token.claim": "true", "id.token.claim": "false"}
+        },
+        {
+          "name": "chain-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper",
+          "config": {"claim.name": "chain", "claim.value": "long_chau", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "access.tokenResponse.claim": "false"}
+        },
+        {
+          "name": "worker-id",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {"user.attribute": "worker_id", "claim.name": "worker_id", "jsonType.label": "String", "access.token.claim": "true", "id.token.claim": "false", "userinfo.token.claim": "false"}
+        }
+      ]
+    },
+    {
+      "clientId": "agentos-admin",
+      "name": "AgentOS Admin (Keycloak Admin REST service account)",
+      "description": "Service-account client for the API /admin/users feature (Keycloak Admin REST). Needs realm-management view-users+manage-users+query-users (granted by provision-keycloak.sh). Secret via env KC_AGENTOS_ADMIN_SECRET. See infra/keycloak/README.md.",
+      "enabled": true,
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    },
+    {
+      "clientId": "rai-cowork",
+      "name": "RAI Cowork (desktop/mobile native client)",
+      "description": "PUBLIC native client (ADR-0059): Auth Code + PKCE S256 in the system browser, refresh token in OS keychain, no secret, no direct grants. Needs the agentos-web audience + chain mappers (else 401 / 403 NO_TENANT). See provision-rai-cowork.py.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "oauth2.device.authorization.grant.enabled": "true"
+      },
+      "redirectUris": [
+        "http://127.0.0.1/callback",
+        "rai-cowork://callback"
+      ],
+      "webOrigins": [],
+      "defaultClientScopes": [
+        "basic",
+        "profile",
+        "email",
+        "roles"
+      ],
+      "optionalClientScopes": [
+        "offline_access"
+      ],
+      "protocolMappers": [
+        {
+          "name": "agentos-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "agentos-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        },
+        {
+          "name": "chain-tenant",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "chain",
+            "claim.name": "chain",
+            "jsonType.label": "String",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "chain-groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "departments",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "config": {
+            "user.attribute": "departments",
+            "claim.name": "departments",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

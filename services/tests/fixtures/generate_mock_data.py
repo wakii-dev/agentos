@@ -70,8 +70,14 @@ def _make_cqt_file1_df(
     start_num: int = 1,
     count: int = 20,
     date: str = "07/05/2026",
+    logic_error_count: int = 0,
 ) -> pd.DataFrame:
     """Build a File1 (HĐDT) DataFrame matching the 19-column CQT portal format.
+
+    ``logic_error_count`` invoices (the first N) carry a non-zero fee (``Tổng tiền phí``,
+    added to the paid total), which ``LogicErrorDetector`` flags (rules 2 + 3) — so a run
+    over this data reaches the tax template's resubmit approval gate (guard
+    ``logic_result.total_flagged > 0``).
 
     Ký hiệu mẫu số = "1" (template code, MUST be "1" to pass Spec 1.2 filter).
     Ký hiệu hóa đơn = serial suffix (e.g. "MDA") — NOT including "1".
@@ -82,7 +88,8 @@ def _make_cqt_file1_df(
         num = start_num + i
         pretax = 1_000_000 * (i + 1)
         tax = int(pretax * 0.1)
-        total = pretax + tax
+        fee = 10_000 if i < logic_error_count else 0
+        total = pretax + tax + fee  # a fee also breaks DT + VAT = TT (rule 3)
         rows.append({
             "STT": i + 1,
             "Ký hiệu mẫu số": "1",
@@ -97,7 +104,7 @@ def _make_cqt_file1_df(
             "Tổng tiền chưa thuế": pretax,
             "Tổng tiền thuế": tax,
             "Tổng tiền chiết khấu": 0,
-            "Tổng tiền phí": 0,
+            "Tổng tiền phí": fee,
             "Tổng tiền thanh toán": total,
             "Đơn vị tiền tệ": "VND",
             "Tỷ giá": 1,
@@ -182,6 +189,7 @@ def generate_mock_data(
     cqt2_count: int = 10,
     bi_count: int = 25,
     ky_hieu: str = _DEFAULT_KY_HIEU,
+    logic_error_count: int = 0,
 ) -> dict[str, Path]:
     """Generate mock CQT + BI files and write them to output_dir.
 
@@ -192,6 +200,7 @@ def generate_mock_data(
         cqt2_count: Number of HDMTT invoices (File2).
         bi_count: Number of BI sales records.
         ky_hieu: Invoice symbol used in Ký hiệu HĐ (BI) and Ký hiệu hóa đơn (CQT).
+        logic_error_count: HĐDT invoices carrying a logic error (non-zero fee); 0 = clean.
 
     Returns:
         Dict with keys 'cqt1', 'cqt2', 'bi' mapping to Path objects.
@@ -203,7 +212,8 @@ def generate_mock_data(
     # ky_hieu is the full combined symbol e.g. "1MDA"; extract just the serial part for CQT
     cqt_ky_hieu_hoa_don = ky_hieu[1:] if len(ky_hieu) > 1 else ky_hieu
     df_cqt1 = _make_cqt_file1_df(
-        ky_hieu_hoa_don=cqt_ky_hieu_hoa_don, start_num=1, count=cqt1_count, date=date
+        ky_hieu_hoa_don=cqt_ky_hieu_hoa_don, start_num=1, count=cqt1_count, date=date,
+        logic_error_count=logic_error_count,
     )
     cqt1_path = out / "Hoa_Don_Dien_Tu_20260507.xlsx"
     _write_cqt_excel(df_cqt1, cqt1_path, sheet_title="Hóa đơn điện tử")

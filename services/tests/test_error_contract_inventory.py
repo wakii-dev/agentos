@@ -31,7 +31,7 @@ def test_backend_inventory_extracts_route_shape_code_and_owner(tmp_path: Path) -
 from fastapi import APIRouter, HTTPException
 router = APIRouter()
 
-@router.post('/v1/teams/{team_id}/trial')
+@router.post('/teach/{team_id}/trial')
 def trial(team_id: str):
     raise HTTPException(status_code=422, detail={
         'error': 'TRIAL_NOT_READY',
@@ -55,7 +55,7 @@ def trial(team_id: str):
     assert len(findings) == 1
     finding = findings[0]
     assert finding.route_method == "POST"
-    assert finding.route_path == "/v1/teams/{team_id}/trial"
+    assert finding.route_path == "/teach/{team_id}/trial"
     assert finding.status == "422"
     assert finding.body_shape == "object"
     assert finding.code == "TRIAL_NOT_READY"
@@ -95,7 +95,7 @@ def test_backend_inventory_classifies_protocol_level_error_returns(tmp_path: Pat
 from fastapi import APIRouter
 router = APIRouter()
 def _jsonrpc_error(): return {'error': {'code': -32600}}
-@router.post('/v1/mcp')
+@router.post('/mcp')
 def invoke():
     return _jsonrpc_error()
 """,
@@ -105,7 +105,7 @@ def invoke():
     _, _, protocol, _ = inventory.scan_backend(api, tmp_path)
 
     assert len(protocol) == 1
-    assert protocol[0].route_path == "/v1/mcp"
+    assert protocol[0].route_path == "/mcp"
     assert protocol[0].shape == "error_factory:_jsonrpc_error"
 
 
@@ -124,7 +124,7 @@ def test_backend_inventory_counts_canonical_app_exception(tmp_path: Path) -> Non
 
 
 def test_frontend_inventory_finds_shared_and_raw_handlers(tmp_path: Path) -> None:
-    ui = tmp_path / "services" / "ui" / "src"
+    ui = tmp_path / "services" / "ui-v2" / "src"
     team_creation = ui / "pages-next" / "teamCreation"
     team_creation.mkdir(parents=True)
     (team_creation / "UploadSourceConfig.tsx").write_text(
@@ -177,7 +177,10 @@ def test_team_creation_matrix_covers_reference_flow_and_message_contract() -> No
 
     assert {
         "missing_source_or_column",
-        "invalid_agent_spec",
+        # naming-ignore: the scenario key lives in docs/specs/structured-error-contract-v1.json,
+        # and docs/** is in the map's exclude_paths (the contract doc keeps its v2 keys so
+        # an older report stays readable). The test must read what the contract declares.
+        "invalid_agent_spec",  # naming-ignore: key declared by the contract doc
         "invalid_graph",
         "ai_unavailable",
         "trial_not_ready",
@@ -195,17 +198,17 @@ def test_baseline_guard_rejects_only_new_production_raw_error_risks() -> None:
     report = {
         "frontend_findings": [
             {
-                "file": "services/ui/src/pages/Workflow.tsx",
+                "file": "services/ui-v2/src/pages/Workflow.tsx",
                 "category": "raw_error_message",
                 "excerpt": "toast.error(error.message)",
             },
             {
-                "file": "services/ui/src/pages/Workflow.tsx",
+                "file": "services/ui-v2/src/pages/Workflow.tsx",
                 "category": "raw_error_property",
                 "excerpt": "setError(error.body)",
             },
             {
-                "file": "services/ui/src/pages/Workflow.test.tsx",
+                "file": "services/ui-v2/src/pages/Workflow.test.tsx",
                 "category": "raw_error_message",
                 "excerpt": "expect(error.message)",
             },
@@ -213,6 +216,6 @@ def test_baseline_guard_rejects_only_new_production_raw_error_risks() -> None:
     }
 
     assert inventory.new_raw_ui_risks(report, baseline) == {
-        ("services/ui/src/pages/Workflow.tsx", "raw_error_message", "toast.error(error.message)"),
-        ("services/ui/src/pages/Workflow.tsx", "raw_error_property", "setError(error.body)"),
+        ("services/ui-v2/src/pages/Workflow.tsx", "raw_error_message", "toast.error(error.message)"),
+        ("services/ui-v2/src/pages/Workflow.tsx", "raw_error_property", "setError(error.body)"),
     }

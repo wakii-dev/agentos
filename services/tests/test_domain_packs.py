@@ -71,6 +71,12 @@ def _marketing_pack() -> DomainPack:
     return packs["marketing"]
 
 
+def _ams_pack() -> DomainPack:
+    packs = {p.slug: p for p in load_pack_files()}
+    assert "ams" in packs, "builtin ams.json must load"
+    return packs["ams"]
+
+
 # ── schema ────────────────────────────────────────────────────────────────────
 
 def test_parse_minimal_ok():
@@ -394,6 +400,81 @@ def test_marketing_apply_idempotent():
 
     domains = [d["slug"] for d in domain_registry_store.list_domains(active_only=False)]
     assert domains.count("marketing") == 1
+
+
+# ── ams pack (spec approver-executor-split.html R-7 / D-5) ──────────────────────
+
+_AMS_ROLES = {"ams.lead", "ams.operator", "ams.approver", "ams.auditor"}
+
+
+def test_ams_pack_parses():
+    pack = _ams_pack()
+    assert pack.vertical == "ams"
+    assert "jira" in pack.keywords
+    assert pack.owner_role == "ams.lead"
+    assert pack.default_approver_role == "ams.approver"
+    assert set(pack.roles) == _AMS_ROLES
+
+
+def test_ams_roles_in_valid_roles():
+    """Code half present: the loader would silently DROP grants otherwise."""
+    for role in _ams_pack().roles:
+        assert role in VALID_ROLES, f"{role} missing from auth.VALID_ROLES"
+
+
+def test_ams_applied_domain_dept_redaction_bindings():
+    summary = apply_pack(_ams_pack())
+
+    dom = domain_registry_store.get_domain("ams")
+    assert dom is not None
+    assert dom["vertical"] == "ams"
+    assert "ams" in domain_registry_store.get_keyword_map()
+    assert nist_store.get_profile_row("ams")["delegation_max"] == "L2"
+    assert departments_store.get_department("ams")["domain"] == "ams"
+    assert domain_redaction_store.get_policy("ams", "access_request_review") is not None
+    for tenant in ("fptshop", "long_chau"):
+        bound = {r["domain_id"] for r in tenant_domains_store.list_for_tenant(tenant)}
+        assert "ams" in bound
+    assert summary["skipped_roles"] == []
+
+
+def test_ams_grants_follow_d5_table():
+    """D-5: approver decides, operator executes, lead owns/publishes, auditor reads audit."""
+    apply_pack(_ams_pack())
+    roles = rbac_permissions_store.get_roles
+    for key in ("approvals.decide", "approvals.inbox_read", "sse.approvals",
+                "policy.read", "runs.resolve_unverified", "runs.read_details"):
+        assert "ams.approver" in roles(key), key
+    for key in ("runs.trigger", "inbox.write", "mcp.invoke", "uploads.preview"):
+        assert "ams.operator" in roles(key), key
+    for key in ("builder.publish", "workflows.manage", "runs.trigger", "mcp.invoke"):
+        assert "ams.lead" in roles(key), key
+    for key in ("audit.read", "runs.audit_export", "policy.read"):
+        assert "ams.auditor" in roles(key), key
+    # Separation of duties: only ams.approver decides; no KB authoring for AMS roles.
+    assert not ({"ams.operator", "ams.lead", "ams.auditor"} & set(roles("approvals.decide")))
+    for key in ("kb.admin", "kb.faq.edit", "session_vault.fetch_invoice", "datasets.raw_read"):
+        assert not (_AMS_ROLES & set(roles(key))), key
+    assert "ams.operator" not in roles("policy.read")
+    # Additive: pre-existing finance roles survive.
+    assert "finance.approver" in roles("approvals.decide")
+
+
+def test_ams_apply_idempotent():
+    pack = _ams_pack()
+    assert apply_pack(pack)["domain"] == "created"
+    second = apply_pack(pack)
+    assert second["domain"] == "exists"
+    assert second["grants_applied"] == []
+
+
+def test_verify_domain_pack_ams_ok():
+    from scripts.verify_domain_pack import verify
+
+    assert verify("ams", code_only=True)["ok"] is True
+    apply_pack(_ams_pack())
+    after = verify("ams")
+    assert after["ok"] is True, [c for c in after["checks"] if not c["ok"]]
 
 
 # ── grants never reference an unknown role ──────────────────────────────────────

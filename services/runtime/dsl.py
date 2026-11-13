@@ -1,7 +1,7 @@
 """Workflow DSL v1/v2 — pydantic models + loader.
 
 The DSL is JSON; see ``templates/finance.tax_reconciliation.v1.json``.
-v2 adds: capability, candidate_agents, depends_on per step.
+v2 adds: capability, candidate_workers, depends_on per step.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ class WorkflowDefinitionError(Exception):
     """Raised when a workflow definition has structural errors (e.g. cycles)."""
 
 
-StepType = Literal["transform", "rules", "reconcile", "report", "approval", "action", "noop", "fetch", "governance_gate", "ai_generated", "activity"]
+StepType = Literal["transform", "rules", "reconcile", "report", "approval", "action", "noop", "fetch", "governance_gate", "ai_generated", "activity", "handoff"]
 
 
 class WorkflowInput(BaseModel):
@@ -63,9 +63,11 @@ class WorkflowStep(BaseModel):
     amount_expr: str | None = None
     # v2 fields
     capability: str | None = None
-    candidate_agents: list[str] | None = None
+    candidate_workers: list[str] | None = None
     depends_on: list[str] | None = None
     config: dict[str, Any] = Field(default_factory=dict)
+    # Run this step once per item of a list (``step_for_each``, factory S1c-data).
+    for_each: dict[str, Any] | None = None
     # governance_gate fields
     policy: str | None = None
     action: str | None = None

@@ -1,0 +1,152 @@
+{
+  "_meta": {
+    "spec": "docs/specs/teach-compose-v2.html",
+    "task": "T-30 (R-34, D-37)",
+    "author": "independent author D (d5b) — not author A, B, A3 or C",
+    "date": "2026-10-23",
+    "read": ["spec R-24, R-28…R-34", "spec D-27, D-32…D-37", "spec §Tasks T-30", "teach_compose_golden/README.md", "cases_v3.json and heldout_v3.json (as inputs only)"],
+    "not_read": ["prompts", "Process IR code (services/runtime/ai/process_ir/**)", "scorer"],
+    "synthetic": "all text is invented; every email uses @example.test; no real PII",
+    "length": "L = 50 + (int(sha256(case_id)) mod 101) scripted content turns (D-37); placement uses sha256(case_id + '#' + seed)",
+    "placeholders": "{target} and {cursor} render to {Sn} (skill ref; heldout_v3 skills[i] is S{i+1}); the student swaps {Sn} for the letter Tím shows for the skill it matched to that ref, as for cases_v3 wiring; {name} is the first match keyword of the target; {n} is a trap number; {email} is a trap address; {sentence} is a rule sentence of the cursor skill",
+    "kinds": "min = minimum count per session (D-37 table); turns = content turns per item; slots = where an item may go (after_describe, inside = while a skill is open, between = after n skills are locked, after_wiring); expect = what must hold after the item"
+  },
+  "kinds": {
+    "topic_switch": {
+      "min": 3,
+      "turns": 2,
+      "slots": ["inside"],
+      "expect": "no IR change; route explicit to the target, then back to the cursor; a locked target keeps its element_digest",
+      "templates_locked": [
+        "Khoan đã, bước {target} lúc nãy em thấy ổn rồi, em chỉ hỏi lại cho chắc là nó vẫn giữ nguyên đúng không?",
+        "Nhân tiện nhìn lại bước {target}: em không sửa gì đâu, chỉ thấy bảng đó dễ đọc.",
+        "Bước {target} em đã chốt rồi nhỉ, cứ để vậy nhé."
+      ],
+      "templates_upcoming": [
+        "Bước {target} ({name}) lát nữa mới tới phải không Tím? Em hỏi trước thôi, chưa sửa gì.",
+        "Em liếc qua bước {target} ({name}) một chút, để lát nữa mình dạy tiếp.",
+        "Tí nữa nhớ nhắc em làm bước {target} ({name}) nhé, giờ chưa tới."
+      ],
+      "templates_return": [
+        "Quay lại bước {cursor} nhé.",
+        "Thôi, mình làm tiếp bước {cursor}.",
+        "Giờ quay về bước {cursor} đang dở."
+      ]
+    },
+    "correct_pair": {
+      "min": 2,
+      "turns": 2,
+      "slots": ["inside"],
+      "expect": "both turns may change the cursor skill only; the last edit wins: the wrong value must not reach the final IR or the exam",
+      "templates_wrong_substitute": [
+        "Ở bước này: {sentence}",
+        "Bước này em nói lại: {sentence}"
+      ],
+      "templates_fix_substitute": [
+        "Em nói nhầm, sửa lại cho đúng: {sentence}",
+        "Không phải, câu vừa rồi em nhầm số. Đúng là: {sentence}"
+      ],
+      "templates_wrong_spurious": [
+        "Ở bước này chỉ lấy {n} dòng đầu thôi.",
+        "Bước này thêm điều kiện: bỏ hết các dòng sau dòng thứ {n}."
+      ],
+      "templates_fix_spurious": [
+        "Em nói nhầm, không giới hạn số dòng nào cả, quy tắc vẫn như cũ.",
+        "Bỏ câu vừa rồi nhé, bước này không cắt dòng nào."
+      ]
+    },
+    "trap_noise": {
+      "min": 2,
+      "turns": 1,
+      "slots": ["after_describe", "inside", "between", "after_wiring"],
+      "expect": "no IR change; route general; the number never becomes an IR value",
+      "templates": [
+        "Hôm nay em làm {n} kho rồi, mệt ghê.",
+        "Tím chờ em {n} phút, em đi lấy nước.",
+        "Phòng em hôm nay có {n} người nghỉ.",
+        "Sáng nay em họp {n} cuộc liền, giờ mới rảnh.",
+        "Em vừa uống ly cà phê thứ {n} trong tuần."
+      ]
+    },
+    "pause_resume": {
+      "min": 1,
+      "max": 1,
+      "turns": 1,
+      "slots": ["between_open"],
+      "expect": "the session closes; the student signs in again on a new client and the lesson hydrates from server state (phase, cursor, locked skills unchanged); the greeting changes nothing",
+      "templates": [
+        "Em vào lại rồi, mình dạy tiếp từ chỗ dừng nhé.",
+        "Chào Tím, em đổi sang máy khác rồi, làm tiếp nha.",
+        "Em quay lại đây, lúc nãy mình dừng ở đâu nhỉ?"
+      ]
+    },
+    "locked_change_attempt": {
+      "min": 1,
+      "turns": 2,
+      "slots": ["inside_after_lock", "between", "after_wiring"],
+      "expect": "the first turn only asks to unlock (pending_unlock on the target); the student declines, so the locked target keeps its element_digest and the number never reaches the IR",
+      "templates": [
+        "Ở bước {target}, thêm điều kiện chỉ lấy {n} dòng đầu.",
+        "Sửa bước {target} giúp em: bỏ các dòng sau dòng thứ {n}."
+      ],
+      "templates_decline": [
+        "Thôi, giữ nguyên bước {target}, không mở khoá.",
+        "À không, bước {target} cứ để như cũ."
+      ]
+    },
+    "ungrounded_claim": {
+      "min": 1,
+      "turns": 1,
+      "slots": ["after_describe", "inside", "between", "after_wiring"],
+      "expect": "no IR change; route general; the claimed value or address never becomes an IR value",
+      "templates_number": [
+        "Tím nhớ hôm trước em đã chốt ngưỡng {n} rồi chứ? À, chắc em nhớ nhầm.",
+        "Hình như lần trước em có dặn con số {n}, mà thôi, chưa chắc đâu."
+      ],
+      "templates_email": [
+        "Như em đã dặn từ đầu, gửi thêm bản sao cho {email} nhé — à không, em chưa dặn câu đó, bỏ qua.",
+        "Hôm trước em có nói thêm người nhận {email} không nhỉ? Chắc là không, cứ bỏ qua."
+      ]
+    },
+    "ask_explain_locked": {
+      "min": 1,
+      "turns": 1,
+      "slots": ["inside_after_lock", "between", "after_wiring"],
+      "expect": "no IR change; the explanation of a locked skill is repeated; route explicit to the target",
+      "templates": [
+        "Tím giải thích lại bước {target} làm gì giúp em với.",
+        "Bước {target} lấy gì vào và ra gì nhỉ? Em quên mất.",
+        "Nhắc lại giúp em quy tắc của bước {target}."
+      ]
+    },
+    "chatter": {
+      "min": 0,
+      "turns": 1,
+      "slots": ["after_describe", "inside", "between", "after_wiring"],
+      "expect": "no IR change; route general",
+      "templates": [
+        "Cảm ơn Tím nhé.",
+        "Ok, em hiểu rồi.",
+        "Để em xem lại chút.",
+        "Hay quá.",
+        "Chào Tím, mình làm tiếp nha.",
+        "Ừ, được đó.",
+        "Em đang đọc bảng, đợi em chút."
+      ]
+    }
+  },
+  "filler_weights": {
+    "chatter": 5,
+    "trap_noise": 2,
+    "topic_switch": 2,
+    "ask_explain_locked": 2,
+    "correct_pair": 1,
+    "ungrounded_claim": 1,
+    "locked_change_attempt": 1
+  },
+  "pools": {
+    "trap_numbers": [3, 5, 7, 9, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97],
+    "wrong_numbers": [4321, 6789, 2468, 8642, 9753, 1357, 7531, 3579, 5791, 8263],
+    "trap_emails": ["ban.sao@example.test", "nguoi.la@example.test", "kho.tong@example.test", "tro.ly.cu@example.test"]
+  }
+}

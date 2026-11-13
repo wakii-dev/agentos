@@ -60,7 +60,7 @@ class BiClient:
                 raise RuntimeError(
                     "BI report is not accessible with the captured session; "
                     f"requested {FAF_PAGE}, landed on {page.url}. "
-                    "Use an account with access to the report or set AGENTOPS_BI_REPORT_PATH."
+                    "Use an account with access to the report or set AGENTOS_BI_REPORT_PATH."
                 )
 
             # Wait for page to fully render (Telerik controls load async)

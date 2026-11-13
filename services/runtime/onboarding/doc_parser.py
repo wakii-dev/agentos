@@ -13,7 +13,7 @@ import zlib
 from io import BytesIO
 from pathlib import Path
 
-logger = logging.getLogger("agentops.onboarding.doc_parser")
+logger = logging.getLogger("agentos.onboarding.doc_parser")
 
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 

@@ -31,7 +31,7 @@ from .routes_sessions import _get_vault, _vault_tenant
 # Pure pydantic contract (no browser/playwright import chain) — safe at module import.
 from services.runtime.session_probe_types import ProbeOutcome
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 router = APIRouter(tags=["sessions"])
 

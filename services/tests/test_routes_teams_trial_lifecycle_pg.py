@@ -4,9 +4,11 @@ MR394 Stage 18. The store-level state machine is proved in
 ``test_teams_trial_state_machine.py`` and the concurrency in
 ``test_teams_trial_concurrency_pg.py``. THIS file traces one value across the
 producer→consumer boundary the frontend reads: a stale green plus stale failed rows
-are seeded, ``POST /v1/teams/{id}/trial`` refuses as not-ready, and
-``GET /v1/teams/{id}`` is then asserted key-by-key — that projection is exactly what
-``services/ui/src/lib/trialApi.ts::mapTeamDetailTrial`` consumes.
+are seeded, ``POST /teach/{id}/trial`` refuses as not-ready, and
+``GET /teach/{id}`` is then asserted key-by-key — that projection is exactly what the
+typed FE trial mapper consumes. (That mapper lived in the legacy v2 FE app, which
+TD-0407 deleted from this repo; the key-by-key assertions are unchanged and keep
+pinning the wire projection for the next consumer.)
 
 Package 3B does NOT change the wire KEY SET. It changes the VALUES the not-ready
 branch leaves behind: before 3B the refusal wrote ``trial_status`` alone, so GET
@@ -21,18 +23,18 @@ TENANT = "fptshop"
 OWNER = "finance.lead"
 
 GREEN_MODE_B = {"overall_status": "pass", "mode": "real_end_to_end",
-                "real_pass": True, "any_simulated": False, "agents": []}
-STALE_ROWS = [{"agent_id": "a1", "agent_name": "An Khánh", "status": "fail",
+                "real_pass": True, "any_simulated": False, "skills": []}
+STALE_ROWS = [{"skill_id": "a1", "skill_name": "An Khánh", "status": "fail",
                "duration_ms": 12, "output_summary": "cột thiếu"}]
 
-# The trial keys GET /v1/teams/{id} projects — the FE mapping's whole input.
+# The trial keys GET /teach/{id} projects — the FE mapping's whole input.
 WIRE_TRIAL_KEYS = ("trial_results", "trial_status", "publish_gate_enabled")
 
 
 @pytest.fixture(autouse=True)
 def _dev_auth(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
 
 
@@ -65,7 +67,7 @@ def _seed_not_ready_draft(store) -> str:
     store.update(
         sid,
         expect_tenant=TENANT,
-        team_proposal={"agents": [{"agent_id": "a1", "name": "An Khánh"}]},
+        team_proposal={"skills": [{"skill_id": "a1", "name": "An Khánh"}]},
         current_graph={"nodes": [{"id": "a1"}], "edges": []},
         intake_spec={"unresolved": [{"kind": "source_choice", "step_id": "s1"}]},
         trial_status={"latest": GREEN_MODE_B, "mode_b": GREEN_MODE_B},
@@ -81,12 +83,12 @@ class TestNotReadyThroughTheRoute:
         client, store, headers = client_and_store
         sid = _seed_not_ready_draft(store)
 
-        before = client.get(f"/v1/teams/{sid}", headers=headers)
+        before = client.get(f"/teach/{sid}", headers=headers)
         assert before.status_code == 200, before.text
         assert before.json()["data"]["trial_results"] == STALE_ROWS
         assert before.json()["data"]["trial_status"]["mode_b"]["real_pass"] is True
 
-        refusal = client.post(f"/v1/teams/{sid}/trial", headers=headers,
+        refusal = client.post(f"/teach/{sid}/trial", headers=headers,
                               json={"mode": "real"})
         assert refusal.status_code == 200, refusal.text
         body = refusal.json()["data"]
@@ -99,14 +101,14 @@ class TestNotReadyThroughTheRoute:
         assert blob["trial_status"] == {
             "latest": {"overall_status": "not_ready", "mode": "real_end_to_end",
                        "real_pass": False, "any_simulated": False,
-                       "not_ready": True, "agents": []},
+                       "not_ready": True, "skills": []},
         }
         assert "mode_b" not in blob["trial_status"], "stale real-pass authority survived"
         assert blob["active_trial_run_id"] is None
         assert blob["trial_generation"] == 1
 
         # …and the wire the FE mapping consumes.
-        after = client.get(f"/v1/teams/{sid}", headers=headers)
+        after = client.get(f"/teach/{sid}", headers=headers)
         assert after.status_code == 200, after.text
         data = after.json()["data"]
         for key in WIRE_TRIAL_KEYS:
@@ -122,7 +124,7 @@ class TestNotReadyThroughTheRoute:
         sid = _seed_not_ready_draft(store)
         store.begin_trial(sid, TENANT)
 
-        data = client.get(f"/v1/teams/{sid}", headers=headers).json()["data"]
+        data = client.get(f"/teach/{sid}", headers=headers).json()["data"]
         assert "trial_generation" not in data
         assert "active_trial_run_id" not in data
         blob = store.get(sid)
@@ -136,7 +138,7 @@ class TestNotReadyThroughTheRoute:
         sid = _seed_not_ready_draft(store)
         assert _publish_gate_block_reason(store.get(sid)["trial_status"]) is None
 
-        client.post(f"/v1/teams/{sid}/trial", headers=headers,
+        client.post(f"/teach/{sid}/trial", headers=headers,
                     json={"mode": "real"})
         blocked = _publish_gate_block_reason(store.get(sid)["trial_status"])
         assert blocked is not None and blocked["error"] == "TRIAL_REAL_REQUIRED"
@@ -147,7 +149,7 @@ class TestNotReadyThroughTheRoute:
         client, store, headers = client_and_store
         sid = _seed_not_ready_draft(store)
         for expected in (1, 2):
-            client.post(f"/v1/teams/{sid}/trial", headers=headers,
+            client.post(f"/teach/{sid}/trial", headers=headers,
                         json={"mode": "real"})
             blob = store.get(sid)
             assert blob["trial_generation"] == expected
@@ -170,24 +172,24 @@ class TestMultiSourceSampleFailLoudThroughTheRoute:
     @staticmethod
     def _seed_two_source_missing_sample(store) -> str:
         specs = [
-            {"agent_id": "cqt", "name": "Nguồn CQT", "archetype": "form_upload",
+            {"skill_id": "cqt", "name": "Nguồn CQT", "skill_type": "form_upload",
              "inputs": [{"name": "cqt_upload", "type": "table", "source": "upload"}],
              "outputs": [], "operations": []},
-            {"agent_id": "frt", "name": "Nguồn FRT", "archetype": "form_upload",
+            {"skill_id": "frt", "name": "Nguồn FRT", "skill_type": "form_upload",
              "inputs": [{"name": "frt_upload", "type": "table", "source": "upload"}],
              "outputs": [], "operations": []},
         ]
         sid = store.create_session(TENANT, owner=OWNER, name="two-source-trial")
         store.update(
             sid, expect_tenant=TENANT,
-            # ``id`` is what ``run_real_trial`` keys its agent map on (and what a real proposal
-            # carries). Keyed by ``agent_id`` alone the graph order matched nothing and the run
+            # ``id`` is what ``run_real_trial`` keys its skill map on (and what a real proposal
+            # carries). Keyed by ``skill_id`` alone the graph order matched nothing and the run
             # produced ZERO result rows — invisible while the only assertion was the refusal.
-            team_proposal={"agents": [
-                {"id": s["agent_id"], "agent_id": s["agent_id"], "name": s["name"],
-                 "agent_spec": s} for s in specs]},
+            team_proposal={"skills": [
+                {"id": s["skill_id"], "skill_id": s["skill_id"], "name": s["name"],
+                 "skill_spec": s} for s in specs]},
             current_graph={"nodes": [{"id": "cqt"}, {"id": "frt"}], "edges": []},
-            agent_specs=specs,
+            skill_specs=specs,
             intake_spec={"sample_columns": {
                 "intake:cqt": {"__slot__": "intake:cqt", "files": [
                     {"filename": "a.xlsx", "columns": ["ColA"], "row_sample": [{"ColA": 1}]}]},
@@ -207,12 +209,12 @@ class TestMultiSourceSampleFailLoudThroughTheRoute:
         client, store, headers = client_and_store
         sid = self._seed_two_source_missing_sample(store)
 
-        resp = client.post(f"/v1/teams/{sid}/trial", headers=headers, json={"mode": "sample"})
+        resp = client.post(f"/teach/{sid}/trial", headers=headers, json={"mode": "sample"})
         assert resp.status_code == 200, resp.text
         body = resp.json()["data"]
         assert body.get("not_ready") is not True, "a partial miss must no longer refuse the run"
 
-        rows = {r["agent_id"]: r for r in body["results"]}
+        rows = {r["skill_id"]: r for r in body["results"]}
         assert rows["frt"]["status"] == "simulated"
         assert rows["frt"]["error_meta"]["error_code"] == "upload_sample"
         assert "tệp mẫu" in rows["frt"]["output_summary"]
@@ -226,7 +228,7 @@ class TestMultiSourceSampleFailLoudThroughTheRoute:
         client, store, headers = client_and_store
         sid = self._seed_two_sources_no_sample(store)
 
-        resp = client.post(f"/v1/teams/{sid}/trial", headers=headers, json={"mode": "sample"})
+        resp = client.post(f"/teach/{sid}/trial", headers=headers, json={"mode": "sample"})
         assert resp.status_code == 200, resp.text
         body = resp.json()["data"]
         assert body["not_ready"] is True

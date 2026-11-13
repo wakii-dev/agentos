@@ -7,3 +7,6 @@ test-results/
 # Playwright (lane KB E2E — xem playwright.config.ts)
 playwright-report/
 e2e/.auth/
+
+# Biên dịch catalog i18n để xem tay (npm run i18n:compile) — bản build không cần file này
+.i18n-compiled/

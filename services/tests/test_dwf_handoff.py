@@ -1,0 +1,380 @@
+"""digital-worker-factory T-6 — the ``handoff`` step (ADR-0093, Proposed).
+
+PG-only. Proves the exit gate: bad input fails loud, a loop fails, the call is
+idempotent, the target's permission is checked — plus the ``workflow_call`` compiler
+and the workflow-side dispatcher (exactly-once child start).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+
+import pytest
+
+TENANT = "fptshop"
+ACTOR = "sub-actor-dwf"
+WORKER = "wk_dwf_ho"
+TARGET_DEF = {"inputs": [{"name": "ticket", "type": "object", "required": True},
+                         {"name": "note", "type": "string"},
+                         {"name": "lane", "type": "enum", "values": ["a", "b"]}],
+              "steps": [{"id": "s1", "type": "noop"}]}
+
+
+@pytest.fixture
+def store(pg_store):
+    from services.runtime.migrations.trigger_cursor import apply_postgres
+
+    with pg_store._conn() as conn:
+        apply_postgres(conn)
+    with pg_store._conn() as conn:
+        pg_store._exec(conn, "INSERT INTO workers (worker_id, tenant_id, display_name, owner_sub)"
+                             " VALUES (%s,%s,'',%s)", (WORKER, TENANT, ACTOR))
+    return pg_store
+
+
+def _wf(store, wf: str, *, status: str = "published", tenant: str = TENANT,
+        definition: dict | None = None) -> str:
+    with store._conn() as conn:
+        store._exec(conn, "INSERT INTO workflows (id, tenant_id, name, status, worker_id, "
+                          "created_by, definition_json) VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb)",
+                    (wf, tenant, wf, status, WORKER, ACTOR,
+                     json.dumps(definition or TARGET_DEF)))
+    return wf
+
+
+def _run(store, wf: str, tmp_path, parent: str | None = None) -> str:
+    run_id = store.create_run(workflow_id=wf, workflow_version="",
+                              inputs={"chain": TENANT, "_on_behalf_of": ACTOR},
+                              workspace=str(tmp_path), initiator=ACTOR)
+    if parent:
+        with store._conn() as conn:
+            store._exec(conn, "UPDATE runs SET parent_run_id=%s WHERE run_id=%s",
+                        (parent, run_id))
+    return run_id
+
+
+def _handoff(store, parent: str, target: str, inputs: dict | None = None, **kw) -> dict:
+    from services.runtime.activities.handoff import start_handoff
+
+    return start_handoff(store, {"parent_run_id": parent, "step_id": "to_next",
+                                 "target_workflow": target,
+                                 "inputs": {"ticket": {"key": "AMS-1"}} if inputs is None
+                                 else inputs, **kw})
+
+
+def _refused(fn, code: str) -> None:
+    from services.runtime.triggers.targets import SpawnRefused
+
+    with pytest.raises(SpawnRefused) as exc:
+        fn()
+    assert exc.value.code == code, exc.value
+
+
+@pytest.mark.parametrize("inputs", [
+    {"ticket": {"key": "AMS-1"}, "undeclared": 1},   # unknown key
+    {"note": "x"},                                   # required missing
+    {"ticket": "AMS-1"},                             # wrong type
+    {"ticket": {}, "lane": "c"},                     # outside enum
+])
+def test_bad_input_fails_loud(store, tmp_path, inputs):
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    _refused(lambda: _handoff(store, parent, "wf_ho_b", inputs), "HandoffInputInvalid")
+
+
+def test_activity_maps_a_refusal_to_a_non_retryable_error(store, tmp_path, monkeypatch):
+    from temporalio.exceptions import ApplicationError
+
+    from services.runtime.activities import handoff
+    from services.runtime import store as store_mod
+
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    monkeypatch.setattr(store_mod, "Store", lambda: store)
+    with pytest.raises(ApplicationError) as exc:
+        asyncio.run(handoff.start_handoff_run(
+            {"parent_run_id": parent, "step_id": "s", "target_workflow": "wf_ho_b",
+             "inputs": {"x": 1}}))
+    assert exc.value.non_retryable and exc.value.type == "HandoffInputInvalid"
+
+
+def test_handing_off_to_a_workflow_already_in_the_chain_fails(store, tmp_path):
+    a, b = _wf(store, "wf_ho_a"), _wf(store, "wf_ho_b")
+    root = _run(store, a, tmp_path)
+    _refused(lambda: _handoff(store, root, a), "HandoffLoop")           # self
+    child = _run(store, b, tmp_path, parent=root)
+    _refused(lambda: _handoff(store, child, a), "HandoffLoop")          # A → B → A
+
+
+def test_depth_is_capped_at_three(store, tmp_path):
+    wfs = [_wf(store, f"wf_ho_d{i}") for i in range(5)]
+    r0 = _run(store, wfs[0], tmp_path)
+    r1 = _run(store, wfs[1], tmp_path, parent=r0)
+    r2 = _run(store, wfs[2], tmp_path, parent=r1)
+    assert _handoff(store, r2, wfs[3])["run_id"]                        # depth 3: allowed
+    r3 = _run(store, wfs[3], tmp_path, parent=r2)
+    _refused(lambda: _handoff(store, r3, wfs[4]), "HandoffDepthExceeded")
+
+
+def test_handoff_is_idempotent_per_run_step_item(store, tmp_path):
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    first = _handoff(store, parent, "wf_ho_b")
+    again = _handoff(store, parent, "wf_ho_b")
+    assert again["run_id"] == first["run_id"] and not again["dispatched"]
+    other = _handoff(store, parent, "wf_ho_b", item_key="AMS-2")
+    assert other["run_id"] != first["run_id"]
+    with store._conn() as conn:
+        rows = store._fetchall(conn, "SELECT run_id, parent_run_id, inputs_json FROM runs "
+                                     "WHERE workflow_id='wf_ho_b'", ())
+        audits = store._fetchall(conn, "SELECT 1 FROM audit_events WHERE run_id=%s "
+                                       "AND event_type='run.handoff'", (parent,))
+    assert len(rows) == 2 and all(r["parent_run_id"] == parent for r in rows)
+    child = next(r for r in rows if r["run_id"] == first["run_id"])["inputs_json"]
+    assert child["_on_behalf_of"] == ACTOR and child["chain"] == TENANT
+    assert child["_handoff"]["from_workflow"] == "wf_ho_a"
+    assert len(audits) == 2
+
+
+def test_platform_keys_in_the_step_inputs_never_reach_the_child(store, tmp_path):
+    """Senior review 2026-10-25: ``_``-prefixed keys skipped the input contract and were
+    spread into the child run, which trusts ``_run_chain`` / ``_session_worker_map``."""
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    out = _handoff(store, parent, "wf_ho_b",
+                   {"ticket": {"key": "AMS-1"}, "_run_chain": "other_tenant",
+                    "_session_worker_map": {"k": "wk_x"}, "_on_behalf_of": "intruder"})
+    with store._conn() as conn:
+        child = store._fetchone(conn, "SELECT inputs_json FROM runs WHERE run_id=%s",
+                                (out["run_id"],))["inputs_json"]
+    assert "_run_chain" not in child and "_session_worker_map" not in child
+    assert child["_on_behalf_of"] == ACTOR and child["chain"] == TENANT
+
+
+def test_target_permission_is_checked(store, tmp_path):
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_tested", status="tested")
+    _refused(lambda: _handoff(store, parent, "wf_ho_tested"), "TargetNotReady")
+    _wf(store, "wf_ho_other_tenant", tenant="long_chau")
+    _refused(lambda: _handoff(store, parent, "wf_ho_other_tenant"), "TargetForbidden")
+    _refused(lambda: _handoff(store, parent, "wf_ho_missing"), "TargetNotFound")
+    _wf(store, "wf_ho_b")
+    with store._conn() as conn:  # a roster without the acting person ⇒ not assigned
+        store._exec(conn, "INSERT INTO worker_members (id, worker_id, member_kind, member_ref,"
+                          " role) VALUES ('wm_dwf_ho', %s, 'user', 'someone-else', 'user')",
+                    (WORKER,))
+    _refused(lambda: _handoff(store, parent, "wf_ho_b"), "TargetForbidden")
+
+
+def test_readiness_gate_is_called_for_the_target(store, tmp_path, monkeypatch):
+    from services.runtime.tools import mcp_credential_gate as gate
+
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    seen: dict = {}
+
+    def not_ready(target, **kw):
+        seen.update(kw)
+        raise gate.CredentialNotReady([{"message": "chưa có kết nối Jira"}])
+
+    monkeypatch.setattr(gate, "assert_run_ready", not_ready)
+    _refused(lambda: _handoff(store, parent, "wf_ho_b"), "CredentialNotReady")
+    assert seen["workflow_id"] == "wf_ho_b" and seen["tenant_id"] == TENANT
+
+
+def _skill_step(ops: list[dict], skill_type: str = "action") -> dict:
+    return {"id": "to_next", "type": "ai_generated", "depends_on": ["read"],
+            "config": {"skill_spec": {"skill_id": "sk_handoff", "skill_type": skill_type,
+                                      "operations": ops}}}
+
+
+def test_workflow_call_op_compiles_to_a_handoff_step():
+    from services.runtime.activities.handoff_compile import (HandoffStepError,
+                                                             compile_handoff_step)
+
+    op = {"id": "h", "kind": "workflow_call",
+          "params": {"target_workflow": "wf_b", "inputs": {"ticket": "${ticket}"},
+                     "item_key": "${ticket.key}"}}
+    step = compile_handoff_step(_skill_step([op]))
+    assert step["type"] == "handoff" and step["depends_on"] == ["read"]
+    assert step["inputs"] == {"target_workflow": "wf_b", "inputs": {"ticket": "${ticket}"},
+                              "item_key": "${ticket.key}"}
+    assert step["outputs"] == ["run_id", "target_workflow"] and "config" not in step
+    with pytest.raises(HandoffStepError):  # must be the skill's only op
+        compile_handoff_step(_skill_step([op, {"id": "x", "kind": "report", "params": {}}]))
+    with pytest.raises(HandoffStepError):  # op owned by action, not fetch
+        compile_handoff_step(_skill_step([op], skill_type="fetch"))
+    with pytest.raises(HandoffStepError):
+        compile_handoff_step({"id": "h", "type": "handoff", "inputs": {"inputs": {}}})
+    other = {"id": "n", "type": "noop"}
+    assert compile_handoff_step(other) is other
+
+
+def test_library_workflow_handoff_1_1_0_carries_item_key_through_compile():
+    """R-23: the shipped ``workflow_handoff@1.1.0`` library definition resolved with an
+    ``item_key`` value carries it into the compiled handoff inputs; absent (optional input
+    left out) compiles to ``""`` (no dedupe) \u2014 never the literal ``${item_key}`` nor an error."""
+    import json as _json
+    from pathlib import Path as _Path
+
+    from services.runtime.activities.handoff_compile import compile_handoff_step
+    from services.runtime.workforce_seed.skill_library import apply_params
+
+    pack = _json.loads((_Path(__file__).resolve().parents[1]
+                        / "runtime/workforce_seed/packs/library-workflow.json")
+                       .read_text(encoding="utf-8"))
+    spec = next(e["spec"] for e in pack["skills"]
+                if e["skill_id"] == "workflow_handoff" and e["version"] == "1.1.0")
+    usage = {"target_workflow": "wf_b", "handoff_inputs": {"ticket": "${ticket}"},
+             "allowed_targets": ["wf_b"]}
+
+    with_key = apply_params(spec, {**usage, "item_key": "${ticket.key}"}, "u")
+    step = compile_handoff_step({"id": "h", "type": "ai_generated",
+                                 "config": {"skill_spec": with_key}})
+    assert step["inputs"]["item_key"] == "${ticket.key}"
+
+    without_key = apply_params(spec, usage, "u")
+    assert "item_key" not in without_key["operations"][0]["params"]  # optional, left out
+    step2 = compile_handoff_step({"id": "h", "type": "ai_generated",
+                                  "config": {"skill_spec": without_key}})
+    assert step2["inputs"]["item_key"] == ""
+
+
+def test_workflow_call_op_passes_the_skill_spec_schema():
+    from services.runtime.specs.validator import validate_skill_spec
+
+    spec = {"skill_id": "sk_handoff", "skill_type": "action", "name": "Chuyển giao",
+            "inputs": [], "outputs": [{"name": "run_id", "type": "string"}],
+            "operations": [{"id": "h", "kind": "workflow_call",
+                            "params": {"target_workflow": "wf_b", "inputs": {}}}]}
+    result = validate_skill_spec(spec)
+    errors = [e for e in result.errors if "operations" in str(e.path)]
+    assert errors == [], errors
+
+
+def test_handoff_is_an_executable_step_type():
+    from services.runtime.dsl import WorkflowStep
+    from services.runtime.specs.step_vocab import EXECUTABLE_STEP_TYPES
+
+    assert "handoff" in EXECUTABLE_STEP_TYPES
+    assert WorkflowStep(id="h", type="handoff").type == "handoff"
+
+
+def test_dispatcher_starts_each_child_once_and_marks_the_ledger(monkeypatch):
+    from temporalio.common import WorkflowIDReusePolicy
+    from temporalio.exceptions import WorkflowAlreadyStartedError
+    from temporalio.workflow import ParentClosePolicy
+
+    from services.runtime.triggers import workflows as tw
+
+    started, marked = [], []
+
+    async def start(name, *, args, id, task_queue, parent_close_policy, id_reuse_policy):
+        assert name == "RunWorkflow" and id == args[0]
+        assert parent_close_policy == ParentClosePolicy.ABANDON
+        assert id_reuse_policy == WorkflowIDReusePolicy.REJECT_DUPLICATE
+        if id == "run_b":
+            raise WorkflowAlreadyStartedError(id, "RunWorkflow")
+        started.append(args)
+
+    async def execute(name, arg, **_kw):
+        assert name == tw.MARK_ACTIVITY
+        marked.extend(arg)
+
+    monkeypatch.setattr(tw.workflow, "start_child_workflow", start)
+    monkeypatch.setattr(tw.workflow, "execute_activity", execute)
+    items = [{"spawn_key": "k1", "run_id": "run_a", "workflow_id": "wf", "inputs": {"x": 1}},
+             {"spawn_key": "k2", "run_id": "run_b", "workflow_id": "wf", "inputs": {}}]
+    out = asyncio.run(tw.dispatch_spawned(items, initiator="ticket_poll"))
+    assert out == ["run_a", "run_b"] and marked == ["k1", "k2"]
+    assert started == [["run_a", "wf", {"x": 1, "initiator": "ticket_poll", "run_id": "run_a"}]]
+
+
+def test_handoff_step_mints_then_dispatches(monkeypatch):
+    from services.runtime.triggers import workflows as tw
+
+    calls: list = []
+
+    async def execute(name, arg, **_kw):
+        calls.append((name, arg))
+        if name == tw.HANDOFF_ACTIVITY:
+            return {"spawn_key": "k", "run_id": "run_c", "workflow_id": arg["target_workflow"],
+                    "inputs": {}, "dispatched": False}
+        return {}
+
+    async def start(*_a, **_k):
+        calls.append(("start", _k["id"]))
+
+    monkeypatch.setattr(tw.workflow, "execute_activity", execute)
+    monkeypatch.setattr(tw.workflow, "start_child_workflow", start)
+    out = asyncio.run(tw.run_handoff_step(
+        {"id": "to_next"}, {"target_workflow": "wf_b", "inputs": {"a": 1}, "item_key": "K"},
+        run_id="run_p"))
+    assert out == {"run_id": "run_c", "target_workflow": "wf_b", "handoff": True}
+    assert calls[0][1] == {"parent_run_id": "run_p", "step_id": "to_next",
+                           "target_workflow": "wf_b", "inputs": {"a": 1}, "item_key": "K"}
+    assert [c[0] for c in calls] == [tw.HANDOFF_ACTIVITY, "start", tw.MARK_ACTIVITY]
+
+
+def test_handoff_counts_a_started_run_once(store, tmp_path):
+    from services.runtime.factory_metrics import FACTORY_RUNS
+
+    def value(outcome: str) -> float:
+        return FACTORY_RUNS.labels(WORKER if outcome == "started" else "none", "wf_ho_b",
+                                   "handoff", outcome)._value.get()
+
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    before = value("started")
+    _handoff(store, parent, "wf_ho_b")
+    _handoff(store, parent, "wf_ho_b")          # idempotent replay: not a second start
+    assert value("started") == before + 1
+
+
+def test_the_same_item_is_not_handed_twice_from_another_parent_run(store, tmp_path):
+    """#1835: the ticket poll re-spawns the intake run on every ticket update — each new
+    parent run must reuse the live/succeeded hand of that item, never mint a 2nd child."""
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    again = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    assert again["run_id"] == first["run_id"]
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded' WHERE run_id=%s",
+                    (first["run_id"],))
+    done = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    assert done["run_id"] == first["run_id"]
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='failed' WHERE run_id=%s",
+                    (first["run_id"],))
+    retry = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-7")
+    assert retry["run_id"] != first["run_id"]  # a failed hand may be made again
+    other = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="AMS-8")
+    assert other["run_id"] not in (first["run_id"], retry["run_id"])
+    with store._conn() as conn:
+        reused = store._fetchall(conn, "SELECT 1 FROM audit_events "
+                                       "WHERE event_type='run.handoff.reused'", ())
+    assert len(reused) == 2
+
+
+def test_a_rejected_hand_is_made_again_only_when_its_inputs_change(store, tmp_path):
+    """ams-w1: a hand whose run the approver REJECTED blocks only that same proposal — the
+    next poll with unchanged inputs reuses it (no re-ask every scan), changed inputs mint
+    a new run (a new card)."""
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                     inputs={"ticket": {"key": "AMS-9"}, "note": "v1"}, item_key="AMS-9")
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded', outcome='rejected' "
+                          "WHERE run_id=%s", (first["run_id"],))
+    same = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                    inputs={"ticket": {"key": "AMS-9"}, "note": "v1"}, item_key="AMS-9")
+    assert same["run_id"] == first["run_id"]
+    changed = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                       inputs={"ticket": {"key": "AMS-9"}, "note": "v2"}, item_key="AMS-9")
+    assert changed["run_id"] != first["run_id"]
+    # the new hand is live — a further poll with the new inputs reuses it
+    again = _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b",
+                     inputs={"ticket": {"key": "AMS-9"}, "note": "v2"}, item_key="AMS-9")
+    assert again["run_id"] == changed["run_id"]

@@ -22,7 +22,7 @@ weakens these):
     permission → a SUBSET of VALID_ROLES; it can never invent a role.
   * Every default role here MUST be a member of ``VALID_ROLES`` — asserted at
     import time (``_assert_defaults_valid``) so a typo fails the API boot rather
-    than silently locking an endpoint out in prod (mirrors ``require_role``).
+    than silently locking an endpoint out in prod.
   * ADMIN-CLASS permissions (``admin_floor=True``) keep ``platform.admin`` as an
     un-removable floor: the store refuses any write that would orphan admin
     access. An admin must never be able to lock all admins out.
@@ -35,7 +35,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .auth import VALID_ROLES
+from ._lifecycle_permissions import lifecycle_permissions
+from ._device_permissions import device_permissions
+from ._skill_permissions import skill_permissions
+from ._workforce_permissions import workforce_permissions
+from .auth import IMPLICIT_ROLES, TENANT_MEMBER_ROLE, VALID_ROLES
 
 # Canonical finance read group (metrics / diagnosis / goals / inbox read / sse run
 # share this exact 5-role set — kept as one constant so the catalog can't drift).
@@ -47,12 +51,21 @@ _FINANCE_READ = (
 _FINANCE_OWNER_WRITE = ("finance.tax_lead", "platform.admin")
 # Authoring roles (workflow builders) + admin — builder publish / v3 assist.
 _BUILDER_GROUP = ("workflow.publish", "builder.finance", "builder.tax", "platform.admin")
-# MCP / agent-type propose authoring group (builders + tax lead + operator + admin).
+# MCP / worker-type propose authoring group (builders + tax lead + operator + admin).
 _AUTHORING_GROUP = (
     "builder.finance", "builder.tax", "finance.tax_lead",
     "finance.operator", "platform.admin",
 )
-# Reviewer group (approver + admin) — agent-type review / domain-pack review.
+# KB content roles (v2 port, spec kb-v2-port R-12 / AD-S0-1): HR owns the KB, so the
+# three HR role identities (already in ``auth.VALID_ROLES``) hold ``kb.admin`` and
+# ``kb.faq.edit`` by CODE default, not only through the ``kb_quality_wave2`` converge
+# row. Who may decide at a given approval stage is the stage's ``role`` column (data,
+# ``knowledge.faq_approval``); this key only opens the FAQ surface.
+# + the two department-agnostic levels of spec kb-doc-faq-lifecycle (D-3): kb.author /
+# kb.lead decide the 2-level chain of EVERY department, so they hold the same KB rights.
+_KB_HR_GROUP = ("hr.operator", "hr.lead", "hr.approver", "kb.author", "kb.lead")
+_KB_AUTHORING_GROUP = _AUTHORING_GROUP + _KB_HR_GROUP
+# Reviewer group (approver + admin) — worker-type review / domain-pack review.
 _REVIEWER_GROUP = ("finance.approver", "platform.admin")
 # Inbox write (tax lead + operator + approver + admin — NOT auditor).
 _INBOX_WRITE = ("finance.tax_lead", "finance.operator", "finance.approver", "platform.admin")
@@ -64,13 +77,13 @@ _SSE_APPROVALS = ("finance.approver", "finance.tax_lead", "platform.admin")
 # The per-domain role union is still enforced inside the orchestrator (defence in
 # depth) — this gate only controls who may INITIATE a cross-domain run.
 _CROSS_DOMAIN_INITIATE = ("finance.tax_lead", "finance.operator", "finance.approver", "platform.admin")
-# Agent-type LIST = dedup(propose ∪ review), preserving discovery order. Computed
+# Worker-type LIST = dedup(propose ∪ review), preserving discovery order. Computed
 # the same way the router did (``dict.fromkeys``) so the seed is byte-identical.
-_AGENT_TYPE_LIST = tuple(dict.fromkeys((*_AUTHORING_GROUP, *_REVIEWER_GROUP)))
+_WORKER_TYPE_LIST = tuple(dict.fromkeys((*_AUTHORING_GROUP, *_REVIEWER_GROUP)))
 # Recording library (capture/replay portal flows) — OPEN to any authenticated user,
 # aligned with the team-creation workflow it is a STEP of. teams.list + the
 # analyze/propose/refine/activate flow are all open to any signed-in user, and
-# recording is the "Dạy agent (ghi lại thao tác)" step of that same self-service
+# recording is the "Dạy worker (ghi lại thao tác)" step of that same self-service
 # flow — gating it narrower than the workflow that contains it broke the flow for
 # every non-tax-lead team-builder (403 → silent "Đã dừng" in the studio). The old
 # ("finance.tax_lead", "platform.admin") tuple was a LEGACY finance-only default,
@@ -110,7 +123,14 @@ _ADMIN_ONLY = ("platform.admin",)
 # NOTE (OQ-1 = Cách A): open-to-all is NOT narrowable via the RBAC admin UI — the
 # resolver ignores the matrix row for these; restricting one is a deliberate code
 # change (flip ``open_to_all`` off + set an explicit role set).
-_ALL_ROLES = tuple(sorted(VALID_ROLES))
+# IMPLICIT roles (``tenant.member``, spec v3-identity-access-layer D-2) are EXCLUDED:
+# "any app role" must never widen to "any tenant member" by accident — a baseline
+# permission names the implicit role EXPLICITLY (see ``_BASELINE_ROLES``).
+_ALL_ROLES = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
+# Baseline-member permissions (R-1, B decision OQ-1 = kb.read + intent.route +
+# intent.confirm): every app role AND the server-derived ``tenant.member``. Data in
+# the matrix like any other default — an admin may narrow/widen it on /admin/rbac.
+_BASELINE_ROLES = (*_ALL_ROLES, TENANT_MEMBER_ROLE)
 
 
 @dataclass(frozen=True)
@@ -154,14 +174,24 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("inbox.write", _INBOX_WRITE, "Tạo/sửa/claim/hoàn tất công việc"),
     # routes_mcp.py
     Permission("mcp.invoke", _AUTHORING_GROUP, "Gọi MCP (catalog + rpc)"),
+    # routes_mcp_servers.py (spec mcp-enablement R-2/R-12)
+    Permission("mcp.admin", _ADMIN_ONLY, "Quản trị kết nối hệ thống (MCP)", admin_floor=True),
+    # routes_mcp_credentials.py (mcp-enabler T-7, R-6/R-7/R-11): registering YOUR OWN PAT
+    # and binding it to YOUR OWN skill usages is self-service — the boundary is row
+    # ownership + tenant in runtime/tools/mcp_credentials, not this role tuple. Seeing and
+    # revoking someone else's credential is admin-class.
+    Permission("mcp.credential.manage", _ALL_ROLES, "Kết nối của tôi (credential MCP của chủ sở hữu)",
+               open_to_all=True),
+    Permission("mcp.credential.admin", _ADMIN_ONLY, "Xem + thu hồi credential MCP của chuỗi",
+               admin_floor=True),
     # routes_builder.py
     Permission("builder.publish", _BUILDER_GROUP, "Publish / dry-run workflow draft"),
     # routes_builder_v3.py
     Permission("builder_v3.assist", _BUILDER_GROUP, "Trợ lý builder v3 (explain/validate/suggest)"),
-    # routes_agent_type_proposals.py
-    Permission("agent_type.propose", _AUTHORING_GROUP, "Đề xuất agent-type"),
-    Permission("agent_type.review", _REVIEWER_GROUP, "Duyệt/từ chối agent-type"),
-    Permission("agent_type.list", _AGENT_TYPE_LIST, "Liệt kê đề xuất agent-type"),
+    # routes_skill_type_proposals.py
+    Permission("skill_type.propose", _AUTHORING_GROUP, "Đề xuất worker-type"),
+    Permission("skill_type.review", _REVIEWER_GROUP, "Duyệt/từ chối worker-type"),
+    Permission("skill_type.list", _WORKER_TYPE_LIST, "Liệt kê đề xuất worker-type"),
     # routes_domain_pack_review.py
     Permission("domain_pack.review", _REVIEWER_GROUP, "Duyệt domain-pack"),
     # routes_runs_cross_domain.py
@@ -182,7 +212,7 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # finance-only gate). read + test_run are OPEN to any authenticated role: recording
     # capture (recording.manage) and its test-run/review are ONE self-service workflow,
     # so the vault gate must not be narrower than the flow that contains it. The run-time
-    # actions stay finance-scoped: fetch_invoice (real fetch) is invoked by the agent
+    # actions stay finance-scoped: fetch_invoice (real fetch) is invoked by the worker
     # runtime via the service path (which skips this human gate) and resubmit is an
     # approval action.
     Permission("session_vault.read", _ALL_ROLES, "Đọc session đã lưu (owner-scoped)", open_to_all=True),
@@ -194,7 +224,7 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("uploads.preview", _UPLOADS_PREVIEW, "Xem trước upload đối soát (CQT/BI)"),
     Permission("audit.read", _AUDIT_READ, "Đọc nhật ký audit"),
     Permission("approvals.inbox_read", _APPROVALS_INBOX_READ, "Đọc hộp thư phê duyệt (legacy)"),
-    # ── role-parameterization P1: the ~20 require_role() decorator sites fold
+    # ── role-parameterization P1: the ~20 former inline role-decorator sites fold
     # into the matrix (one evaluator door — MR-K lesson). Every default tuple
     # reproduces the previous hardcoded decorator EXACTLY (behaviour parity).
     # app.py POST /approvals/{approval_id}/decide
@@ -204,10 +234,10 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # routes_sessions.py (5 endpoints — recording session lifecycle)
     Permission("sessions.manage", _FINANCE_OWNER_WRITE, "Quản lý phiên ghi (sessions)"),
     # routes_sessions.py service-authorize (POST+DELETE) — owner delegates a login
-    # session to a fetch agent for UNATTENDED scheduled/Autopilot reuse. High-trust,
-    # kept NARROW (tax_lead + admin = the prior inline require_role) but now matrix-
+    # session to a fetch worker for UNATTENDED scheduled/Autopilot reuse. High-trust,
+    # kept NARROW (tax_lead + admin = the prior inline role gate) but now matrix-
     # backed so it is DB-overridable + auditable like every other gate — completes the
-    # role-parameterization P1 migration (the last 2 inline require_role sites). The
+    # role-parameterization P1 migration (the last 2 inline role-gate sites). The
     # endpoint additionally enforces session OWNERSHIP (or admin) in the handler.
     Permission("sessions.service_authorize", _FINANCE_OWNER_WRITE, "Uỷ quyền session cho tái dùng tự động (unattended)"),
     # routes_sessions.py DELETE (admin-only wipe)
@@ -218,8 +248,8 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("runs.trigger", _RUNS_TRIGGER, "Khởi chạy run"),
     # routes_runs.py cancel/retry (2 endpoints)
     Permission("runs.manage", _FINANCE_OWNER_WRITE, "Huỷ/chạy lại run"),
-    # routes_runs_views.py contributions + agent-work reads
-    Permission("runs.read_details", _FINANCE_READ, "Đọc chi tiết run (contributions/agent-work)"),
+    # routes_runs_views.py contributions + worker-work reads
+    Permission("runs.read_details", _FINANCE_READ, "Đọc chi tiết run (contributions/worker-work)"),
     Permission("runs.resolve_unverified", _RUNS_RESOLVE_UNVERIFIED, "Xác minh và áp dụng correction cho run"),
     # routes_runs_views.py GET /runs/{id}/audit (AuditExport)
     Permission("runs.audit_export", _RUNS_AUDIT_EXPORT, "Xuất audit-trail của run"),
@@ -233,30 +263,39 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     Permission("admin_flags.manage", _ADMIN_ONLY, "Quản lý admin-flags", admin_floor=True),
     Permission("tenants.admin", _ADMIN_ONLY, "Quản trị tenant", admin_floor=True),
     Permission("domains.admin", _ADMIN_ONLY, "Quản trị domain / governance", admin_floor=True),
-    Permission("agents.admin", _ADMIN_ONLY, "Quản trị agent roster", admin_floor=True),
+    Permission("workers.admin", _ADMIN_ONLY, "Quản trị worker roster", admin_floor=True),
     Permission("rbac.admin", _ADMIN_ONLY, "Quản trị ma trận RBAC", admin_floor=True),
     # sot-closeout A1 (§3 Part A + §5): admin gates for the newly DB-backed catalogs.
     Permission("departments.admin", _ADMIN_ONLY, "Quản trị phòng ban", admin_floor=True),
     Permission("tools.admin", _ADMIN_ONLY, "Quản trị metadata công cụ", admin_floor=True),
-    Permission("archetypes.admin", _ADMIN_ONLY, "Quản trị metadata archetype", admin_floor=True),
+    Permission("skill_types.admin", _ADMIN_ONLY, "Quản trị metadata skill_type", admin_floor=True),
     Permission("capabilities.admin", _ADMIN_ONLY, "Quản trị catalog capability", admin_floor=True),
     # ── KB policy chatbot (spec kb-policy-chatbot D-10, T-6) ──────────────────
     # kb.read = every authenticated employee: asking "how many annual-leave days
     # do I get" is not a finance capability, and the content gate is the KB's own
     # two axes (audience in SQL + applicability), not this role tuple. Uses
-    # _ALL_ROLES like teams.list / uploads.create, so it is still matrix-
+    # _BASELINE_ROLES (every app role + the implicit tenant.member, spec
+    # v3-identity-access-layer R-1) and is NOT open_to_all, so it stays matrix-
     # overridable without a redeploy.
-    Permission("kb.read", _ALL_ROLES, "Hỏi đáp quy trình/quy định + xem hội thoại của mình"),
+    Permission("kb.read", _BASELINE_ROLES, "Hỏi đáp quy trình/quy định + xem hội thoại của mình"),
     # kb.admin = the authoring group (document lifecycle, audience, applicability
     # scopes, unanswered backlog). Deliberately NOT admin_floor: KB curation is a
     # business-owner job, so a tenant may hand it to builders/tax-lead without
     # granting platform admin.
-    Permission("kb.admin", _AUTHORING_GROUP, "Quản trị kho văn bản KB (tài liệu, phạm vi, backlog)"),
+    Permission("kb.admin", _KB_AUTHORING_GROUP, "Quản trị kho văn bản KB (tài liệu, phạm vi, backlog)"),
     # kb.faq.edit = sửa/thêm/gỡ FAQ đã sinh tự động (R-28, ADR-0055 §6b). Mặc định
     # BẰNG kb.admin (cùng _AUTHORING_GROUP) theo B 2026-10-08, nhưng là key RIÊNG để
     # một tenant mở thêm cho đầu mối phòng ban qua ma trận RBAC mà KHÔNG phải trao
     # luôn quyền nạp/gỡ văn bản. Cũng không admin_floor: đây là việc nghiệp vụ.
-    Permission("kb.faq.edit", _AUTHORING_GROUP, "Sửa/thêm/gỡ FAQ của kho văn bản KB"),
+    Permission("kb.faq.edit", _KB_AUTHORING_GROUP, "Sửa/thêm/gỡ FAQ của kho văn bản KB"),
+    # kb.config = CẤU HÌNH vòng đời KB (spec kb-doc-faq-lifecycle, review pass 1 decision 1):
+    # chuỗi duyệt (kb_approval_stage), mã lý do huỷ, ngưỡng §11.3, thiết lập vòng đời và
+    # phòng ban sở hữu danh mục. Tách khỏi kb.admin vì kb.author / kb.lead giữ kb.admin để
+    # nạp + quyết trong chuỗi — để họ sửa chuỗi thì Cấp 1 tự nắn được đường duyệt của mình.
+    # platform.admin only + admin-floor (quản trị nền tảng, D-15: admin chỉ xem + cấu hình).
+    Permission("kb.config", _ADMIN_ONLY,
+               "Cấu hình vòng đời kho văn bản (chuỗi duyệt, mã lý do, ngưỡng, SLA)",
+               admin_floor=True),
     # ── Content-safety guard (spec llm-guardrails T-9, R-2/R-10) ──────────────
     # guard.admin = platform.admin only (admin-floor): the content-safety POLICY
     # (which topics are blocked) + the decision audit are platform governance, in
@@ -265,6 +304,42 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     # off it (the admin-floor guard the store enforces on write).
     Permission("guard.admin", _ADMIN_ONLY,
                "Quản trị an toàn nội dung (chính sách guard + sự kiện)",
+               admin_floor=True),
+    # ── v3 chặng 1 wave 1 — the three slices' rows land HERE, in the ONE registry ──
+    # Each slice DECLARES its rows as data in a sibling module and this is the only
+    # place that registers them (no import-time mutation of PERMISSIONS: a sibling
+    # that did that made two callers see different dicts — see _workforce_permissions).
+    #
+    # workers.* (T-2, handoff workforce-be IR-W1) — digital-employee roster.
+    # read/write are open_to_all: seeing (or creating) YOUR OWN digital employee is
+    # not a finance capability. The real boundary is the row-level visibility
+    # predicate (runtime/workers/roster_store._scope_sql) + the ownership check in
+    # the handler. workers.publish is the narrow gate for SHARING one beyond
+    # yourself (department / tenant / head-office visibility).
+    *workforce_permissions(Permission, _ALL_ROLES),
+    # skill.* (T-27, handoff skills IR-S3) — teaching a skill is self-service;
+    # skill.publish_wide needs an approver, skill.unarchive is admin-floor.
+    *skill_permissions(Permission, _ALL_ROLES),
+    # workflow.* / issue.* (T-28 · T-29, handoff lifecycle IR-L1) — composing your
+    # OWN process is self-service; publish_wide needs an approver, transfer_any +
+    # unarchive are admin-floor.
+    *lifecycle_permissions(Permission, _ALL_ROLES),
+    # Máy đã liên kết (spec v3-device-execution O-1/O-6, ADR-0066 §2).
+    *device_permissions(Permission, _ALL_ROLES),
+    # ── Intent gateway (T-15, handoff intent IR-2) ────────────────────────────
+    # Same audience + posture as kb.read, which these two currently borrow: asking a
+    # digital employee to do your job in chat is not a finance capability. _BASELINE_ROLES
+    # (incl. tenant.member, R-1) WITHOUT open_to_all (exactly as the IR specifies), so a tenant can still narrow
+    # routing through the matrix without touching the KB gate.
+    Permission("intent.route", _BASELINE_ROLES, "Giao việc cho nhân viên số qua hội thoại"),
+    Permission("intent.confirm", _BASELINE_ROLES, "Xác nhận ý định của lượt hội thoại"),
+    # ── Báo lỗi & góp ý (spec platform-feedback R-13, AD-4/AD-5) ─────────────
+    # submit = every signed-in person incl. tenant.member (like kb.read), NOT
+    # open_to_all; triage = the AI team: admin-class humans; service principals
+    # refused in phase 1 (AD-5).
+    Permission("feedback.submit", _BASELINE_ROLES,
+               "Gửi báo lỗi / góp ý và theo dõi báo cáo của mình"),
+    Permission("feedback.triage", _ADMIN_ONLY, "Phân loại và trả lời báo lỗi / góp ý (team AI)",
                admin_floor=True),
 )
 
@@ -300,13 +375,12 @@ def is_open_to_all(permission_key: str) -> bool:
 
 
 def _assert_defaults_valid() -> None:
-    """Fail-on-import if any default role is not in ``VALID_ROLES`` (mirrors
-    ``require_role``'s import-time validation) or if an admin-floor permission's
+    """Fail-on-import if any default role is not in ``VALID_ROLES`` or if an admin-floor permission's
     default set is missing ``platform.admin``. A typo here could silently lock an
     endpoint out (a role string that never matches) — so it crashes the boot
     instead, the same fail-on-boot posture as the role catalog."""
     bad: list[str] = []
-    all_roles = tuple(sorted(VALID_ROLES))
+    all_roles = _ALL_ROLES
     for perm in _PERMISSION_LIST:
         unknown = [r for r in perm.default_roles if r not in VALID_ROLES]
         if unknown:
@@ -315,6 +389,10 @@ def _assert_defaults_valid() -> None:
             bad.append(f"{perm.key}: empty default_roles (would deny everyone)")
         if perm.admin_floor and ADMIN_FLOOR_ROLE not in perm.default_roles:
             bad.append(f"{perm.key}: admin-floor permission missing {ADMIN_FLOOR_ROLE!r}")
+        implicit = sorted(set(perm.default_roles) & IMPLICIT_ROLES)
+        if perm.admin_floor and implicit:
+            bad.append(f"{perm.key}: admin-floor permission must not grant implicit "
+                       f"role(s) {implicit}")
         # Open-to-all permissions resolve dynamically to VALID_ROLES; their fallback
         # default MUST be the full _ALL_ROLES snapshot so the import-time fallback +
         # fail-safe DENY path stay honest (and an open-to-all perm can't also be an

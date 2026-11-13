@@ -43,6 +43,19 @@ def _clean_probe_cache():
 @pytest.fixture
 def decision_off(monkeypatch):
     monkeypatch.delenv("LLM_DECISION_ENABLED", raising=False)
+    monkeypatch.delenv("AGENTOS_KB_EVIDENCE_GATE_DECISION", raising=False)
+    return None
+
+
+@pytest.fixture
+def tier_on_kb_default(monkeypatch):
+    """Global decision tier ON (as the Intent Gateway wants it) but the KB switch
+    left at its default — the v2 posture TD-0716 restores."""
+    monkeypatch.setenv("LLM_DECISION_ENABLED", "1")
+    monkeypatch.setenv("LLM_PROVIDER_DECISION", "openai_compat")
+    monkeypatch.setenv("LLM_BASE_URL_DECISION", BASE_URL)
+    monkeypatch.setenv("LLM_MODEL_DECISION", "decision-12b-test")
+    monkeypatch.delenv("AGENTOS_KB_EVIDENCE_GATE_DECISION", raising=False)
     return None
 
 
@@ -52,6 +65,7 @@ def decision_on(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER_DECISION", "openai_compat")
     monkeypatch.setenv("LLM_BASE_URL_DECISION", BASE_URL)
     monkeypatch.setenv("LLM_MODEL_DECISION", "decision-12b-test")
+    monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_DECISION", "1")
     return None
 
 
@@ -101,6 +115,59 @@ def test_degrade_makes_no_network_call(decision_off):
                              transport=httpx.MockTransport(handle)) is None
 
 
+# ── KB switch (TD-0716): default OFF = v2 even with the global tier on ─────
+
+
+def _no_network() -> httpx.MockTransport:
+    def handle(request: httpx.Request) -> httpx.Response:  # pragma: no cover
+        raise AssertionError("KB switch off: the decision model must not be called")
+    return httpx.MockTransport(handle)
+
+
+@pytest.mark.parametrize("heuristic_weak", [True, False])
+def test_kb_switch_default_off_degrades_with_the_global_tier_on(
+        tier_on_kb_default, heuristic_weak):
+    from services.runtime.ai import llm_decision as dec
+    assert dec.enabled() is True  # the global tier really is on …
+    assert gate.available() is False  # … but the KB gate does not use it
+    decision = gate.decide(QUESTION, PASSAGES, heuristic_weak=heuristic_weak,
+                           transport=_no_network())
+    assert (decision.weak, decision.p, decision.path) == (
+        heuristic_weak, None, gate.PATH_DEGRADE)
+
+
+def test_kb_switch_on_takes_the_decision_path(tier_on_kb_default, monkeypatch):
+    monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_DECISION", "true")
+    assert gate.available() is True
+    decision = gate.decide(QUESTION, PASSAGES, heuristic_weak=True,
+                           transport=_logprobs_transport(-0.03, -3.5))
+    assert decision.path == gate.PATH_DECISION and decision.weak is False
+
+
+def test_kb_switch_db_override_beats_the_env_seed(tier_on_kb_default):
+    """The admin save (DB) is what the gate reads — not only the env seed."""
+    from services.api.app import get_store
+    from services.runtime import kb_settings_store as kbs
+    from services.runtime.sot_cache import invalidate
+
+    store = get_store()
+    kbs.bind_store(store)
+    try:
+        kbs.set_setting(store, "kb.answer.evidence_gate_decision", True)
+        invalidate("tenant_config")
+        decision = gate.decide(QUESTION, PASSAGES, heuristic_weak=True,
+                               transport=_logprobs_transport(-0.03, -3.5))
+        assert decision.path == gate.PATH_DECISION
+        kbs.set_setting(store, "kb.answer.evidence_gate_decision", False)
+        invalidate("tenant_config")
+        decision = gate.decide(QUESTION, PASSAGES, heuristic_weak=True,
+                               transport=_no_network())
+        assert decision.path == gate.PATH_DEGRADE
+    finally:
+        kbs.bind_store(None)
+        invalidate("tenant_config")
+
+
 def test_no_passages_short_circuits(decision_on):
     """Nothing to judge — the caller's own no-hits branch owns this case."""
     assert gate.p_sufficient(QUESTION, []) is None
@@ -120,7 +187,7 @@ def test_probability_comes_from_logprobs(decision_on):
 
 
 def test_decide_thresholds_on_tau(monkeypatch, decision_on):
-    monkeypatch.setenv("AGENTOPS_KB_EVIDENCE_GATE_TAU", "0.8")
+    monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_TAU", "0.8")
     assert gate.threshold() == 0.8
     # P(YES) ≈ 0.97 ⇒ above τ ⇒ not weak, even though the heuristic says weak.
     strong = gate.decide(QUESTION, PASSAGES, heuristic_weak=True,
@@ -139,9 +206,9 @@ def test_tau_env_is_fail_safe(monkeypatch):
     from services.api import config_flags_extra as flags
 
     for raw in ("", "   ", "abc", "0", "-0.2", "1.5"):
-        monkeypatch.setenv("AGENTOPS_KB_EVIDENCE_GATE_TAU", raw)
+        monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_TAU", raw)
         assert flags.kb_evidence_gate_threshold() == 0.5
-    monkeypatch.setenv("AGENTOPS_KB_EVIDENCE_GATE_TAU", "0.72")
+    monkeypatch.setenv("AGENTOS_KB_EVIDENCE_GATE_TAU", "0.72")
     assert flags.kb_evidence_gate_threshold() == 0.72
 
 

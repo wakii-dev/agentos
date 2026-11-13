@@ -1,6 +1,6 @@
 """Full Validation job helper for the portal-v2 setup facade (spec §(k) / T-B10).
 
-Async start + poll glue behind ``POST/GET /v2/setup/teams/{id}/full-validate``
+Async start + poll glue behind ``POST/GET /v2/setup/teach/{id}/full-validate``
 (``routes_v2_setup_build``). This module owns the api-layer plumbing so the route
 file stays under its LOC budget and stays a thin auth+compose lane:
 
@@ -11,7 +11,7 @@ file stays under its LOC budget and stays a thin auth+compose lane:
     identity (the sample-columns slot is keyed by ``slot_id``; the durable upload
     binding is keyed by ``input_name``/filename);
   * run the engine's deterministic Full Validation OFF-THREAD
-    (``services.runtime.ai._intake_full_validate.full_validate`` — owned by Agent-E,
+    (``services.runtime.ai._intake_full_validate.full_validate`` — owned by Worker-E,
     imported LAZILY; ABSENT → a fail-loud ``status:"error"`` result, mirroring the
     derive route's ``E3_UNAVAILABLE`` degrade so THIS route is testable independently);
   * normalize the engine result field-for-field into §(k.1) ``FullValidateResult`` and
@@ -34,7 +34,7 @@ from typing import Any
 from ._intake_routes_helpers import _INTAKE_SPEC_KEY
 from ._v2_setup_derive import _slot_display_name, _slot_map
 
-logger = logging.getLogger("agentops.api.routes_v2_setup")
+logger = logging.getLogger("agentos.api.routes_v2_setup")
 
 # Preview caps — persist a bounded projection only (spec §(k): never dump full frames).
 _OUTPUT_PREVIEW_CAP = 10
@@ -158,10 +158,10 @@ def read_full_frames_from_slots(
     return input_frames, expected_frame, read_issues
 
 
-# ── Engine (lazy — owned by Agent-E, absent → fail-loud) ──────────────────────
+# ── Engine (lazy — owned by Worker-E, absent → fail-loud) ──────────────────────
 
 def _load_engine():
-    """The engine Full Validation callable, or ``None`` when Agent-E has not shipped it.
+    """The engine Full Validation callable, or ``None`` when Worker-E has not shipped it.
     Lazy import so THIS route is reachable + testable before the engine lands (mirrors
     the derive route's ``E3_UNAVAILABLE`` degrade — an unmet dependency, not a bug)."""
     try:

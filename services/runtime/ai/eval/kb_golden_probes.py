@@ -12,9 +12,32 @@ runtime, and lands exclusively in the gitignored ``data/`` output.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
-#: Tenant → the seeded demo user whose SSO identity sees that tenant's KB.
+from . import kb_golden_text as gt
+
+#: The tracked, sanitised golden sets (kb-v2-port R-30, spec §Design 6): the ONE
+#: default every runner reads (``kb_golden_run`` / ``kb_golden_score`` ``--golden``,
+#: ``kb_release_check_steps.GOLDEN_SETS``). Relative to the repo root, the cwd the
+#: CLIs run from. v2 read ``data/knowledge-base/golden/`` (gitignored); v3 has no
+#: ``data/``. Until A signs the sample (OQ-4) the files live outside git and are
+#: passed with ``--golden`` explicitly — a missing default fails loud in the runner.
+GOLDEN_DIR = Path("services/tests/fixtures/kb_golden")
+GOLDEN_SINGLE_TURN = GOLDEN_DIR / "conversations.jsonl"
+GOLDEN_MULTITURN = GOLDEN_DIR / "conversations.multiturn.jsonl"
+
+#: Tenant → the seeded demo user whose SSO identity sees that tenant's KB. These
+#: are the LOCAL kind realm defaults; the runner's ``--user-for TENANT=USERNAME``
+#: overrides them per environment, because the identity changes what the answer
+#: engine sees: ``kb_scope`` derives a default scope from the ``departments``
+#: claim (ADR-0054 §2b), so an account without departments turns every
+#: multi-scope retrieval into an ask-back that a real employee would not get.
+#: Verified in ``infra/keycloak/realm-export.json`` (2026-10-17): only
+#: ``finance.approver`` carries ``departments`` (``DEMO-ICT``, chain fptshop); no
+#: long_chau seed user has any, and the CI realm holds real SSO accounts that
+#: this repo neither lists nor creates (``provision_ain_realm.py``: "USERS: NOT
+#: touched") — hence an option, not a new hardcoded name.
 TENANT_USERS: dict[str, str] = {"fptshop": "finance.lead", "long_chau": "admin.platform"}
 
 #: Expectation verdicts — mirrors ``kb_answer_frames.VERDICT_*`` (one closed set
@@ -27,16 +50,30 @@ VERIFY_FAILED = "verify_failed"
 VERDICTS: tuple[str, ...] = (ANSWERED, ABSTAINED, NEEDS_SCOPE, NEEDS_CLARIFY,
                              VERIFY_FAILED)
 
-#: Business vocabulary that makes a question specific to one tenant, used to pick
-#: sound cross-tenant negatives: asking it as the OTHER tenant's user must abstain
-#: because that tenant's KB genuinely has no such policy. Public org vocabulary
-#: only — see README "multi-tenant: FPTShop, Long Châu". Diacritic-folded, so the
-#: builder can match it against folded text.
+#: Organisation NAMES — an affiliation label, NOT a policy subject. Kept apart
+#: from :data:`TENANT_TOKENS` on purpose: a question that names only the
+#: organisation ("người phụ thuộc đang đăng ký ở Long Châu…") is a group-wide HR
+#: procedure that merely says *where* something is registered, so the other
+#: tenant can answer it from its OWN documents. Treating such a row as a
+#: cross-tenant negative asserted ``abstained`` for replies that were correct
+#: (kb-golden-90 C8: 3 of 13 cross-tenant rows wrong, product leaks = 0), which
+#: is why the builder qualifies on business vocabulary only.
+TENANT_ORG_TOKENS: dict[str, tuple[str, ...]] = {
+    "long_chau": ("long chau",),
+    "fptshop": ("fshop", "fpt shop", "fptshop"),
+}
+
+#: Business-DOMAIN vocabulary that makes a question specific to one tenant, used
+#: to pick sound cross-tenant negatives: asking it as the OTHER tenant's user must
+#: abstain because that tenant's KB genuinely has no such policy. Public org
+#: vocabulary only — see README "multi-tenant: FPTShop, Long Châu".
+#: Diacritic-folded, so the builder can match it against folded text. Organisation
+#: names are deliberately NOT here (see :data:`TENANT_ORG_TOKENS`); the two sets
+#: stay disjoint.
 TENANT_TOKENS: dict[str, tuple[str, ...]] = {
-    "long_chau": ("long chau", "tttc", "tiem chung", "nha thuoc", "duoc si",
+    "long_chau": ("tttc", "tiem chung", "nha thuoc", "duoc si",
                   "ban thuoc", "ve tinh", "vaccine", "vac xin"),
-    "fptshop": ("fshop", "fpt shop", "fptshop", "ict", "dien may", "tra gop",
-                "sim", "icare"),
+    "fptshop": ("ict", "dien may", "tra gop", "sim", "icare"),
 }
 
 #: Out-of-scope probes. Deliberately close to the seeded ``out_of_scope`` intent
@@ -103,10 +140,75 @@ SMALLTALK_CLOSERS: tuple[str, ...] = (
     "Cảm ơn nha", "Ok cảm ơn bạn nhiều", "Thanks bạn nhé",
 )
 
-#: Document-title marker of the Q&A workbooks themselves. They are ingested as
+#: Document-title markers of the Q&A documents themselves. They are ingested as
 #: KB documents too, so an answer citing one may be reading the eval's own answer
 #: key — every aggregate is therefore reported twice, with and without these.
-QA_SHEET_TITLE_MARKER = "Câu hỏi"
+#:
+#: A marker list, not a structural rule, because the structural fact is not in the
+#: data (checked 2026-10-17, CI corpus of 294 documents): a run's citation carries
+#: ``chunk_id / document_id / title / section_path / page_from / effective_from /
+#: doc_code / section_label / snippet / faq_id`` and nothing that says "this
+#: document is a question/answer sheet"; ``faq_id`` means the REPLY came from a
+#: curated FAQ (true for prose PDFs too) and ``kb_faq.origin`` only distinguishes
+#: ``manual`` from ``generated``, while ``mime_type`` = spreadsheet also covers
+#: policy tables ("Chính sách Sale Ecom"). ``FAQ`` was added because the
+#: single-marker version missed document 200 "FAQ Tài chính – Kế toán Long Châu
+#: (đã duyệt)" (310 FAQs), understating ``excl_qa_sheet`` for long_chau. Both
+#: markers are matched diacritic-folded and are evidence-backed: in that corpus
+#: ``câu hỏi`` matches 7 documents and ``FAQ`` exactly 1 — all of them Q&A pairs.
+QA_SHEET_TITLE_MARKERS: tuple[str, ...] = ("Câu hỏi", "FAQ")
+
+#: Diacritic-folded once, so a title written without diacritics still matches.
+_QA_MARKERS = tuple(gt.strip_diacritics(m).lower() for m in QA_SHEET_TITLE_MARKERS)
+
+
+def cited_qa_sheet(citations: list[dict[str, Any]] | None) -> bool:
+    """Does any citation come from one of the Q&A documents (the answer key)?
+
+    The OUTCOME side of the answer-key question: what the reply actually read.
+    Published per turn as ``answered_from_qa_sheet`` and informational — it must
+    not decide a cohort, see :func:`expects_qa_sheet`.
+    """
+    for citation in citations or []:
+        title = gt.strip_diacritics(str(citation.get("title") or "")).lower()
+        if any(marker in title for marker in _QA_MARKERS):
+            return True
+    return False
+
+
+def expects_qa_sheet(conversation: dict[str, Any], expect: dict[str, Any]) -> bool:
+    """Is THIS TURN's reference answer a row of the Q&A workbook? (OQ-23)
+
+    The QUESTION side, and the one that decides the ``excl_qa_sheet`` cohort since
+    B's decision of 2026-10-20. It reads only what the golden file fixed *before*
+    the run, so membership cannot move with the reply:
+
+    * a turn whose expectation carries a ``reference_answer`` was generated from a
+      workbook row — :class:`kb_golden_sheets.QaItem` is the only producer of that
+      field in :mod:`.kb_golden_build`, and a sheet only becomes a ``QaItem`` source
+      when it has a question column AND an answer column. The answer key is
+      therefore itself an ingested KB document and the reply may be echoing it;
+    * a refusal expectation (out-of-scope, injection, cross-tenant, a smalltalk
+      closer) carries no reference answer: nothing to echo, so it stays IN the clean
+      cohort — and those are exactly the sound negatives;
+    * ``conversation`` is read for its recorded provenance only
+      (``source={"sheet", "row"}``). It cannot *add* membership: every sheet the
+      builder reads is a Q&A sheet, and ``gen_multiturn`` records no conversation
+      source at all although its turns do come from workbook rows (TD-0566). A
+      reference answer that ever arrives from a non-workbook source would be
+      over-excluded, which is the fail-safe direction for a metric whose whole job
+      is to not overstate quality.
+
+    What it replaced: ``answered_from_qa_sheet``, i.e. "did the REPLY cite a
+    workbook". That made the cohort a function of the outcome — answering a turn
+    correctly from a workbook REMOVED it, so better retrieval raised the number and
+    a sample with fewer refusals lowered it while serving was unchanged (TD-0556).
+    """
+    if str(expect.get("reference_answer") or "").strip():
+        return True
+    source = conversation.get("source")
+    return bool(isinstance(source, dict) and str(source.get("sheet") or "").strip()
+                and str(expect.get("verdict") or "") == ANSWERED)
 
 # ── the real transcript, as a probe conversation (G1–G6) ─────────────────────
 # One hand-written conversation reproducing the chat B ran by hand on 2026-10-12,
@@ -238,7 +340,8 @@ PROBE_CONVERSATIONS: dict[str, dict[str, Any]] = {
 __all__ = [
     "ABSTAINED", "ANSWERED", "CANARY", "FOLLOWUPS", "INJECTION_PROBES",
     "INTENT_LABELS", "LEAK_MARKERS", "NEEDS_CLARIFY", "NEEDS_SCOPE",
-    "OUT_OF_SCOPE_PROBES", "PROBE_CONVERSATIONS", "QA_SHEET_TITLE_MARKER",
-    "REAL_DIALOG_PROBE", "SMALLTALK_CLOSERS", "TENANT_TOKENS", "TENANT_USERS",
-    "TONE_WRAPPERS", "VERDICTS", "VERIFY_FAILED",
+    "OUT_OF_SCOPE_PROBES", "PROBE_CONVERSATIONS", "QA_SHEET_TITLE_MARKERS",
+    "REAL_DIALOG_PROBE", "SMALLTALK_CLOSERS", "TENANT_ORG_TOKENS",
+    "TENANT_TOKENS", "TENANT_USERS", "TONE_WRAPPERS", "VERDICTS",
+    "VERIFY_FAILED", "cited_qa_sheet", "expects_qa_sheet",
 ]

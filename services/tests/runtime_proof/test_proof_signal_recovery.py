@@ -111,9 +111,9 @@ async def test_proof_signal_failure_503_then_reconciler_resumes_run(
     monkeypatch.setattr(app_mod, "get_require_temporal", lambda: True)
 
     async with run_proof_worker(
-        temporal_env, task_queue="agentops-default",
+        temporal_env, task_queue="agentos-default",
         workflows=[RunWorkflow],
-        # finish_approval_step is the REAL activity (reads AGENTOPS_DB_URL →
+        # finish_approval_step is the REAL activity (reads AGENTOS_DB_URL →
         # proof_store) the approval branch calls after a terminal decision.
         activities=[_load, _record, _is_terminal, _srs, _after,
                     finish_approval_step],
@@ -121,7 +121,7 @@ async def test_proof_signal_failure_503_then_reconciler_resumes_run(
         handle = await temporal_env.client.start_workflow(
             RunWorkflow.run,
             args=[run_id, "wf-sig", {"chain": "fptshop", "needs_approval": True}],
-            id=run_id, task_queue="agentops-default",
+            id=run_id, task_queue="agentos-default",
         )
         # Wait until the workflow is genuinely parked at awaiting_approval.
         await asyncio.wait_for(awaiting.wait(), timeout=30)

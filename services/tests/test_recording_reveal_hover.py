@@ -16,12 +16,12 @@ from services.runtime.recording_engine import (
     BrowserRecorder,
     _make_description,
 )
-from services.runtime.agent_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
+from services.runtime.skill_types._schemas import RECORDED_STEPS_ARRAY_SCHEMA
 
 
 def _recorder():
     # stop() only touches self._steps / self._started — a None page is fine.
-    return BrowserRecorder(page=_FakePage(), recording_id="rec_x", tenant_id="t", agent_id="a")
+    return BrowserRecorder(page=_FakePage(), recording_id="rec_x", tenant_id="t", worker_id="a")
 
 
 class _FakePage:

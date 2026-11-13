@@ -1,0 +1,118 @@
+{
+  "server_key": "acme-social",
+  "display_name": "Acme Social (hãng giả kiểm thử)",
+  "kind": "vendor_rest",
+  "synthetic": true,
+  "_comment": "SYNTHETIC vendor (spec mcp-external-gateway R-13 acceptance): proves a vendor is plugged in with a profile + a fixture and ZERO lines of code. Lives under synthetic/ so the platform seed never loads it; only tests and the E2E lane do.",
+  "base_url_by_env": {
+    "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/acme-social"
+  },
+  "vars": {},
+  "auth": {
+    "scheme": "oauth2_bearer",
+    "token_header": "X-Vendor-Token",
+    "token_placement": {
+      "in": "header",
+      "name": "Authorization",
+      "prefix": "Bearer "
+    },
+    "oauth": {
+      "authorize_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/acme-social/oauth/authorize"
+      },
+      "token_url_by_env": {
+        "ci": "http://vendor-mock.agentos-external.svc.cluster.local:8000/acme-social/oauth/token"
+      },
+      "pkce": true,
+      "scopes": [
+        "mentions.read",
+        "mentions.reply"
+      ],
+      "refresh": "rotating",
+      "token_ttl_hint_s": 3600,
+      "accounts": {
+        "from": "token_answer",
+        "list": "$",
+        "map": {
+          "account_ref": "$.account_id",
+          "display_name": "$.account_name"
+        }
+      },
+      "revoke": {
+        "method": "POST",
+        "path": "/acme-social/oauth/revoke",
+        "params": {
+          "token": "$.access_token",
+          "client_id": "$.client_id",
+          "client_secret": "$.client_secret"
+        }
+      }
+    },
+    "app_ref_by_env": {
+      "ci": "vault:mcp-ext/acme-social/app/ci"
+    }
+  },
+  "account_kinds": [
+    "page"
+  ],
+  "rate_limit": {
+    "requests_per_s": 50,
+    "burst": 50,
+    "retry_after_header": "Retry-After",
+    "max_retries": 1,
+    "max_wait_s": 5,
+    "quotas": [
+      {
+        "name": "replies_per_day",
+        "scope": "tenant",
+        "class": "write",
+        "limit": 500,
+        "window_s": 86400
+      }
+    ]
+  },
+  "errors": {
+    "code_path": "$.error.code",
+    "map": {
+      "token_expired": "upstream_unauthorized"
+    }
+  },
+  "timeout_s": 10,
+  "tools": {
+    "list_mentions": {
+      "method": "GET",
+      "path": "/v1/mentions",
+      "query": {
+        "limit": "$.limit"
+      },
+      "returns": {
+        "mentions": {
+          "$each": "$.items",
+          "map": {
+            "mention_id": "$.id",
+            "text": "$.body",
+            "author_ref": "$.author.handle",
+            "created_at": "$.created"
+          }
+        }
+      },
+      "audience": "none",
+      "untrusted_content": true
+    },
+    "reply_mention": {
+      "method": "POST",
+      "path": "/v1/mentions/{mention_id}/replies",
+      "body": {
+        "body": "$.text"
+      },
+      "returns": {
+        "reply_id": "$.reply.id"
+      },
+      "audience": "public",
+      "egress_classes": [
+        "marketing_public"
+      ],
+      "idempotency": "required"
+    }
+  }
+}

@@ -1,0 +1,388 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ApprovalsPage } from "@/pages/Approvals";
+import { approvalsApi, type Approval } from "@/lib/approvalsApi";
+import { deviceWriteApi } from "@/lib/deviceWriteApi";
+import { api } from "@/lib/api";
+import { ApiError } from "@/lib/http";
+import type { RunDetail } from "@/lib/types";
+
+// Giữ nguyên nhãn + bộ bóc lỗi thật (muốn test CẢ chúng); chỉ chặn phần mạng.
+vi.mock("@/lib/approvalsApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/approvalsApi")>();
+  return { ...actual, approvalsApi: { list: vi.fn(), decide: vi.fn() } };
+});
+
+// Tên quy trình cho tiêu đề dự phòng (phiếu không có title/summary) — chỉ chặn mạng.
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return { ...actual, api: { ...actual.api, getRun: vi.fn() } };
+});
+
+// Khu R-13 trên cùng trang (xác nhận gửi biểu mẫu / tự duyệt) có test riêng ở
+// `components/devices/*.test.tsx`; ở đây chỉ chặn mạng, trả danh sách rỗng.
+vi.mock("@/lib/deviceWriteApi", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/deviceWriteApi")>();
+  return {
+    ...actual,
+    deviceWriteApi: {
+      listConfirmations: vi.fn().mockResolvedValue({ items: [] }),
+      decide: vi.fn(),
+      listStanding: vi.fn().mockResolvedValue({ items: [], standing_enabled: true }),
+      revokeStanding: vi.fn(),
+    },
+  };
+});
+
+const PENDING: Approval = {
+  approval_id: "ap_1",
+  run_id: "run_7",
+  step_id: "finance_approval",
+  approver_role: "finance.approver",
+  status: "pending",
+  created_at: "2026-10-16T08:30:00Z",
+  approvals: 1,
+  required: 2,
+  escalated: true,
+  amount: 1250000,
+  payload: { title: "Duyệt bảng đối soát tháng 9", risk: "high", summary: "Lệch 3 dòng", submittedBy: "tax.staff" },
+};
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ApprovalsPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** Mở hộp quyết định rồi điền lý do hợp lệ. */
+async function openAndFillReason() {
+  fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+  fireEvent.change(await screen.findByRole("textbox", { name: /^Ghi chú/ }), {
+    target: { value: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ." },
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(approvalsApi.list).mockResolvedValue([PENDING]);
+  vi.mocked(approvalsApi.decide).mockResolvedValue({ approval_id: "ap_1", status: "approved", terminal: true });
+});
+
+describe("ApprovalsPage — danh sách", () => {
+  it("có khu 'Xác nhận gửi biểu mẫu trên máy' (R-13) và xin các lần đang chờ", async () => {
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Xác nhận gửi biểu mẫu trên máy" })).toBeTruthy();
+    await waitFor(() =>
+      expect(deviceWriteApi.listConfirmations).toHaveBeenCalledWith({ status: "pending", scope: "mine" }));
+  });
+
+  it("mặc định mở tab Chờ duyệt và chỉ xin đúng trạng thái đó", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    expect(approvalsApi.list).toHaveBeenCalledWith("pending");
+    expect(screen.getByRole("tab", { name: /Chờ duyệt/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("hiện dấu hiệu quản trị: rủi ro, vượt ngưỡng, tiến độ quorum, người duyệt", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    expect(screen.getByText("Rủi ro cao")).toBeTruthy();
+    expect(screen.getAllByText("Vượt ngưỡng").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Đã 1/2 người duyệt").length).toBeGreaterThan(0);
+    expect(screen.getByText("Người duyệt Tài chính")).toBeTruthy();
+  });
+
+  it("#1658: số đếm trên tab Chờ duyệt đang chọn dùng viên trắng + mực on-ai-action (đủ tương phản trên gradient)", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    const pill = await screen.findByTestId("approvals-pending-count");
+    expect(pill.textContent).toBe("1");
+    expect(pill.className).toContain("bg-on-ai");
+    expect(pill.className).toContain("text-on-ai-action");
+    expect(pill.className).not.toContain("text-status-warn");
+
+    // Tab khác được chọn ⇒ nút nền thẻ: giữ cặp warn (đã đạt trên card, #1646).
+    fireEvent.click(screen.getByRole("tab", { name: "Tất cả" }));
+    const idle = await screen.findByTestId("approvals-pending-count");
+    expect(idle.className).toContain("bg-status-warn-bg");
+    expect(idle.className).toContain("text-status-warn");
+  });
+
+  it("tab Tất cả gọi list KHÔNG kèm status", async () => {
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    fireEvent.click(screen.getByRole("tab", { name: "Tất cả" }));
+    await waitFor(() => expect(approvalsApi.list).toHaveBeenCalledWith(undefined));
+  });
+
+  it("không có phiếu ⇒ nói rõ, không để màn trống", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([]);
+    renderPage();
+    expect(await screen.findByText("Không có phiếu nào đang chờ bạn duyệt.")).toBeTruthy();
+  });
+
+  it("lỗi tải danh sách hiện thông báo tiếng Việt", async () => {
+    const { ApiError } = await import("@/lib/http");
+    vi.mocked(approvalsApi.list).mockRejectedValue(new ApiError(403, "Forbidden", "{}"));
+    renderPage();
+    expect(await screen.findByText(/chưa có quyền dùng chức năng này/)).toBeTruthy();
+  });
+
+  it("#1657: GET 503 (legacy) ⇒ nói không tải được danh sách, KHÔNG nói đã ghi quyết định", async () => {
+    const { ApiError } = await import("@/lib/http");
+    vi.mocked(approvalsApi.list).mockRejectedValue(new ApiError(503, "Service Unavailable", '{"detail":"upstream"}'));
+    renderPage();
+    expect(await screen.findByText("Không tải được danh sách — vui lòng thử lại.")).toBeTruthy();
+    expect(screen.queryByText(/Đã ghi quyết định/)).toBeNull();
+  });
+});
+
+describe("ApprovalsPage — quyết định", () => {
+  it("Từ chối thiếu ghi chú / ghi chú toàn khoảng trắng ⇒ chặn, KHÔNG gọi API (ADR-0104)", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Từ chối" }));
+    expect(await screen.findByText(/Từ chối cần ghi chú ít nhất 10 ký tự/)).toBeTruthy();
+    expect(screen.queryByText("Nhóm lý do")).toBeNull();
+    expect(approvalsApi.decide).not.toHaveBeenCalled();
+
+    // Ghi chú chỉ toàn khoảng trắng cũng không tính là đủ.
+    fireEvent.change(screen.getByRole("textbox", { name: /^Ghi chú/ }), { target: { value: "          " } });
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    expect(approvalsApi.decide).not.toHaveBeenCalled();
+  });
+
+  it("Đồng ý không ghi chú ⇒ POST decide chỉ có status (không reason_category, không reason_note)", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Đồng ý duyệt" }));
+    await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", { status: "approved" }));
+    expect(await screen.findByText("Đã duyệt phiếu.")).toBeTruthy();
+  });
+
+  it("có ghi chú ⇒ POST decide gửi reason_note (không reason_category) rồi báo đã duyệt", async () => {
+    renderPage();
+    await openAndFillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+
+    await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalled());
+    expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", {
+      status: "approved",
+      reason_note: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.",
+    });
+    expect(await screen.findByText("Đã duyệt phiếu.")).toBeTruthy();
+  });
+
+  it("từ chối gửi status=rejected", async () => {
+    vi.mocked(approvalsApi.decide).mockResolvedValue({ approval_id: "ap_1", status: "rejected", terminal: true });
+    renderPage();
+    await openAndFillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Từ chối" }));
+    await waitFor(() =>
+      expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", expect.objectContaining({ status: "rejected" })),
+    );
+    expect(await screen.findByText("Đã từ chối phiếu.")).toBeTruthy();
+  });
+
+  it("CHƯA đủ quorum ⇒ nói còn thiếu bao nhiêu người, KHÔNG báo 'đã duyệt'", async () => {
+    vi.mocked(approvalsApi.decide).mockResolvedValue({
+      approval_id: "ap_1",
+      status: "pending",
+      approvals: 1,
+      required: 3,
+      escalated: false,
+    });
+    renderPage();
+    await openAndFillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+
+    expect(await screen.findByText(/cần thêm 2 người duyệt nữa/)).toBeTruthy();
+    expect(screen.queryByText("Đã duyệt phiếu.")).toBeNull();
+  });
+
+  it("403 tự duyệt việc của mình ⇒ hiện nguyên lời backend trong hộp quyết định", async () => {
+    const { ApiError } = await import("@/lib/http");
+    vi.mocked(approvalsApi.decide).mockRejectedValue(
+      new ApiError(
+        403,
+        "Forbidden",
+        JSON.stringify({
+          status: 403,
+          code: "APPROVAL_SELF_DECISION",
+          detail: "Bạn là người tạo yêu cầu này nên không thể tự duyệt.",
+          resolution: { detail: "Nhờ người duyệt khác trong đơn vị xử lý phiếu này." },
+          reason: "self_approval_forbidden",
+        }),
+      ),
+    );
+    renderPage();
+    await openAndFillReason();
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("không thể tự duyệt");
+    expect(alert.textContent).toContain("Nhờ người duyệt khác");
+    // Hộp quyết định vẫn mở để người dùng đọc được lỗi tại chỗ vừa bấm.
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("phiếu đã xong ⇒ không có nút quyết định, chỉ hiện ai đã quyết định", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([
+      { ...PENDING, status: "approved", decided_by: "finance.lead", decided_at: "2026-10-16T09:00:00Z", comment: "OK" },
+    ]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText(/finance.lead/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Ghi chú/ })).toBeNull();
+  });
+
+  it("thẻ phiếu đã xong hiện đúng người quyết định, không hiện vai trò bắt buộc", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([
+      { ...PENDING, approval_id: "a1", status: "approved", decided_by: "approver.a" },
+      { ...PENDING, approval_id: "a2", status: "rejected", decided_by: "finance.lead" },
+      { ...PENDING, approval_id: "a3", status: "approved", decided_by: "system:policy" },
+    ]);
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Danh sách phiếu duyệt" });
+    expect(within(list).getByText((_, el) => el?.textContent === "Đã duyệt bởi approver.a")).toBeTruthy();
+    expect(within(list).getByText((_, el) => el?.textContent === "Từ chối bởi finance.lead")).toBeTruthy();
+    expect(within(list).getByText((_, el) => el?.textContent === "Đã duyệt bởi Hệ thống")).toBeTruthy();
+    expect(within(list).queryByText(/Người duyệt:/)).toBeNull();
+  });
+
+  it("thiếu quyền approvals.decide ⇒ cảnh báo rõ, vẫn xem được danh sách", async () => {
+    const cap = await import("@/lib/useCapability");
+    vi.spyOn(cap, "useCapability").mockReturnValue({ allowed: false, resolved: true, loading: false });
+    renderPage();
+    expect(await screen.findByText(/chưa được cấp quyền quyết định phiếu duyệt/)).toBeTruthy();
+    // Cảnh báo render ngay, danh sách tới sau một nhịp ⇒ phải CHỜ dữ liệu.
+    expect(await screen.findByText("Duyệt bảng đối soát tháng 9")).toBeTruthy();
+  });
+});
+
+describe("ApprovalsPage — lần gửi ra hãng ngoài (mcp-external-gateway R-6/R-7)", () => {
+  const EXTERNAL: Approval = {
+    ...PENDING,
+    payload: {
+      ...PENDING.payload,
+      egress_bindings: [
+        {
+          step_id: "reply",
+          server: "SAMPLE-social",
+          tool: "reply_comment",
+          content_hash: "feedc0ffee0123456789",
+          external_content: true,
+          audience: "public",
+          arguments: { message: "<script>alert(1)</script> cảm ơn" },
+        },
+      ],
+    },
+  };
+
+  it("dòng danh sách + hộp quyết định hiện cờ 'Nội dung từ bên ngoài' và đúng nội dung sẽ gửi", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([EXTERNAL]);
+    renderPage();
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    // Cờ ngay trên dòng danh sách (trước khi mở phiếu).
+    expect(screen.getAllByText("Nội dung từ bên ngoài")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Mở phiếu duyệt/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Nội dung sẽ gửi ra hãng ngoài" })).toBeTruthy();
+    expect(within(dialog).getByText("SAMPLE-social.reply_comment")).toBeTruthy();
+    expect(within(dialog).getByText("Công khai")).toBeTruthy();
+    expect(within(dialog).getByText("<script>alert(1)</script> cảm ơn")).toBeTruthy();
+    expect(within(dialog).getByText("Nội dung từ bên ngoài")).toBeTruthy();
+    expect(within(dialog).getByText("feedc0ffee01")).toBeTruthy();
+  });
+
+  it("phiếu không có egress_bindings ⇒ hiện như trước, không có khối gửi ra ngoài", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Lệch 3 dòng")).toBeTruthy();
+    expect(within(dialog).queryByText("Nội dung sẽ gửi ra hãng ngoài")).toBeNull();
+    expect(screen.queryByText("Nội dung từ bên ngoài")).toBeNull();
+  });
+});
+
+describe("ApprovalsPage — tiêu đề phiếu không tự đặt tên (R-13)", () => {
+  const BARE: Approval = { ...PENDING, approval_id: "ap_bare", step_id: "s03_approval", payload: {} };
+  const RUN = { run_id: "run_7", workflow_name: "Cấp quyền Jira", steps: [], artifacts: [] } as unknown as RunDetail;
+
+  it("có summary ⇒ dùng summary làm tiêu đề, không lặp lại trong hộp", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([{ ...BARE, payload: { summary: "Cấp quyền cho 90001" } }]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Mở phiếu duyệt: Cấp quyền cho 90001" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getAllByText("Cấp quyền cho 90001")).toHaveLength(1);
+    expect(api.getRun).not.toHaveBeenCalled();
+  });
+
+  it("không title/summary ⇒ tên quy trình + '— cần anh/chị duyệt', không bao giờ mã bước", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([BARE]);
+    vi.mocked(api.getRun).mockResolvedValue(RUN);
+    renderPage();
+    expect(await screen.findByText("Cấp quyền Jira — cần anh/chị duyệt")).toBeTruthy();
+    expect(api.getRun).toHaveBeenCalledWith("run_7");
+    expect(screen.queryByText(/S03|s03_approval/)).toBeNull();
+  });
+
+  it("không đọc được ca làm ⇒ câu chung, không mã bước", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([BARE]);
+    vi.mocked(api.getRun).mockRejectedValue(new Error("403"));
+    renderPage();
+    expect(await screen.findByText("Một ca làm cần anh/chị duyệt")).toBeTruthy();
+    await waitFor(() => expect(api.getRun).toHaveBeenCalled());
+    expect(screen.queryByText(/S03|s03_approval/)).toBeNull();
+  });
+});
+
+describe("Phiếu duyệt — sửa trước khi duyệt (access-request-chat-self-service R-10)", () => {
+  const EDITABLE = {
+    ...PENDING, approvals: 0, required: 1,
+    editable_inputs: [{ name: "jira_project", type: "text", label: "Project Jira", required: false, value: "TADS" }],
+  } as Approval;
+
+  it("ô đã sửa đi vào thân decide; 422 theo ô hiện dưới đúng ô", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([EDITABLE]);
+    vi.mocked(approvalsApi.decide).mockRejectedValueOnce(new ApiError(422, "Unprocessable",
+      JSON.stringify({ detail: { error: "VALIDATION_ERROR", fields: { jira_project: "Không có project «NOPE» trên Jira." } } })));
+    renderPage();
+    await openAndFillReason();
+    fireEvent.change(screen.getByLabelText("Project Jira"), { target: { value: "NOPE" } });
+    fireEvent.click(screen.getByRole("button", { name: "Đồng ý duyệt" }));
+    await waitFor(() => expect(approvalsApi.decide).toHaveBeenCalledWith("ap_1", {
+      status: "approved",
+      reason_note: "Khớp quy định nội bộ 2026, đã đối chiếu chứng từ.", amendments: { jira_project: "NOPE" },
+    }));
+    expect(await screen.findByText("Không có project «NOPE» trên Jira.")).toBeTruthy();
+  });
+});
+
+describe("ApprovalsPage — phiếu chỉ xem (R-21, can_decide=false)", () => {
+  it("dòng danh sách có huy hiệu 'Chỉ xem'; phiếu khác không có", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([
+      { ...PENDING, approval_id: "ap_ro", can_decide: false,
+        decide_blocked_reason: "Người duyệt là trưởng nhóm." } as Approval,
+    ]);
+    renderPage();
+    expect(await screen.findByText("Chỉ xem")).toBeTruthy();
+  });
+
+  it("phiếu can_decide vắng ⇒ không có huy hiệu 'Chỉ xem'", async () => {
+    renderPage();
+    // Chờ danh sách render qua nút mở phiếu, rồi mới khẳng định không có huy hiệu.
+    await screen.findByRole("button", { name: /Mở phiếu duyệt/ });
+    expect(screen.queryByText("Chỉ xem")).toBeNull();
+  });
+});

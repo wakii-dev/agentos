@@ -55,8 +55,8 @@ def api(pg_store):
         pytest.skip("cryptography (Fernet) not available")
     key = Fernet.generate_key().decode()
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": key,
         "LLM_MOCK": "1",
     }
@@ -106,38 +106,44 @@ def seed_session(vault, key: str, *, actor: str = OWNER, source_system: str | No
     return key
 
 
-def seed_agent(pg_store, agent_id: str) -> str:
+def seed_worker(pg_store, worker_id: str) -> str:
     sql(
         pg_store,
-        "INSERT INTO agents (agent_id, display_name, archetype) VALUES (%s,%s,%s) "
-        "ON CONFLICT (agent_id) DO NOTHING",
-        (agent_id, agent_id, "fetch"),
+        "INSERT INTO workers (worker_id, display_name, tenant_id) VALUES (%s, %s, 'frt') ON CONFLICT (worker_id) DO NOTHING",
+        (worker_id, worker_id),
     )
-    return agent_id
+    return worker_id
 
 
-def seed_recording(pg_store, recording_id: str, *, agent_id: str, session_key: str,
+def seed_recording(pg_store, recording_id: str, *, worker_id: str, session_key: str,
                    tenant_id: str = TENANT, version: int = 1) -> str:
-    seed_agent(pg_store, agent_id)
+    seed_worker(pg_store, worker_id)
+    # v3: skill_recordings.skill_id → skills(id); seed the FK parent.
     sql(
         pg_store,
-        "INSERT INTO agent_recordings (id, agent_id, tenant_id, version, recorded_steps, "
+        "INSERT INTO skills (id, tenant_id, skill_type, name) "
+        "VALUES (%s, %s, 'fetch', %s) ON CONFLICT (id) DO NOTHING",
+        (worker_id, tenant_id, worker_id),
+    )
+    sql(
+        pg_store,
+        "INSERT INTO skill_recordings (id, skill_id, tenant_id, version, recorded_steps, "
         "recorded_by, status, session_ref) VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s) "
         "ON CONFLICT (id) DO UPDATE SET session_ref = EXCLUDED.session_ref",
-        (recording_id, agent_id, tenant_id, version, "[]", OWNER, "active", session_key),
+        (recording_id, worker_id, tenant_id, version, "[]", OWNER, "active", session_key),
     )
     return recording_id
 
 
-def seed_workflow_binding(pg_store, *, session_key: str, agent_id: str, scope: str,
+def seed_workflow_binding(pg_store, *, session_key: str, worker_id: str, scope: str,
                           workflow_id: str | None = None, team_session_id: str | None = None,
                           recording_id: str | None = None, tenant_id: str = TENANT) -> None:
     sql(
         pg_store,
         "INSERT INTO workflow_session_bindings (tenant_id, workflow_id, team_session_id, "
-        "agent_id, recording_id, session_key, scope, bound_by) "
+        "worker_id, recording_id, session_key, scope, bound_by) "
         "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-        (tenant_id, workflow_id, team_session_id, agent_id, recording_id, session_key,
+        (tenant_id, workflow_id, team_session_id, worker_id, recording_id, session_key,
          scope, OWNER),
     )
 
@@ -150,26 +156,26 @@ def seed_all_four_owners(pg_store, vault, session_key: str, *, tenant_id: str = 
     """
     ids = {
         "recording_id": f"rec_op4_a{suffix}",
-        "recording_agent": f"an_rec{suffix}",
+        "recording_worker": f"an_rec{suffix}",
         "draft_team_session": f"ts_op4{suffix}",
-        "draft_agent": f"an_draft{suffix}",
+        "draft_worker": f"an_draft{suffix}",
         "published_workflow": f"wf_op4{suffix}",
-        "published_agent": f"an_pub{suffix}",
-        "direct_agent": f"an_direct{suffix}",
+        "published_worker": f"an_pub{suffix}",
+        "direct_worker": f"an_direct{suffix}",
     }
-    seed_recording(pg_store, ids["recording_id"], agent_id=ids["recording_agent"],
+    seed_recording(pg_store, ids["recording_id"], worker_id=ids["recording_worker"],
                    session_key=session_key, tenant_id=tenant_id)
-    seed_agent(pg_store, ids["draft_agent"])
-    seed_workflow_binding(pg_store, session_key=session_key, agent_id=ids["draft_agent"],
+    seed_worker(pg_store, ids["draft_worker"])
+    seed_workflow_binding(pg_store, session_key=session_key, worker_id=ids["draft_worker"],
                           scope="draft", team_session_id=ids["draft_team_session"],
                           tenant_id=tenant_id)
-    seed_agent(pg_store, ids["published_agent"])
-    seed_workflow_binding(pg_store, session_key=session_key, agent_id=ids["published_agent"],
+    seed_worker(pg_store, ids["published_worker"])
+    seed_workflow_binding(pg_store, session_key=session_key, worker_id=ids["published_worker"],
                           scope="published", workflow_id=ids["published_workflow"],
                           recording_id=ids["recording_id"], tenant_id=tenant_id)
-    seed_agent(pg_store, ids["direct_agent"])
-    vault.bind_agent(session_key, ids["direct_agent"], bound_by=OWNER)
-    vault.mark_service_eligible(session_key, ids["direct_agent"], by=ADMIN, eligible=True)
+    seed_worker(pg_store, ids["direct_worker"])
+    vault.bind_worker(session_key, ids["direct_worker"], bound_by=OWNER)
+    vault.mark_service_eligible(session_key, ids["direct_worker"], by=ADMIN, eligible=True)
     return ids
 
 
@@ -178,14 +184,14 @@ def expected_targets(ids: dict) -> list[dict]:
     from services.runtime.session_remediation import normalize_targets, target_payload
 
     return target_payload(normalize_targets([
-        {"owner_kind": "agent", "agent_id": ids["direct_agent"], "service_eligible": True,
+        {"owner_kind": "worker", "worker_id": ids["direct_worker"], "service_eligible": True,
          "authorized_by": ADMIN, "bound_by": OWNER},
         {"owner_kind": "recording", "recording_id": ids["recording_id"]},
         {"owner_kind": "workflow", "workflow_scope": "draft",
-         "team_session_id": ids["draft_team_session"], "agent_id": ids["draft_agent"],
+         "team_session_id": ids["draft_team_session"], "worker_id": ids["draft_worker"],
          "recording_id": None},
         {"owner_kind": "workflow", "workflow_scope": "published",
-         "workflow_id": ids["published_workflow"], "agent_id": ids["published_agent"],
+         "workflow_id": ids["published_workflow"], "worker_id": ids["published_worker"],
          "recording_id": ids["recording_id"]},
     ]))
 

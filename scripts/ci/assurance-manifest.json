@@ -13,6 +13,7 @@
     "proto-drift-check",
     "security-test",
     "domain-pack-check",
+    "mcps-template-tests",
     "assurance-selftest"
   ],
   "evidence_order": [
@@ -30,15 +31,7 @@
       "matchers": [
         {
           "kind": "prefix",
-          "value": "services/ui/"
-        },
-        {
-          "kind": "prefix",
           "value": "services/ui-v2/"
-        },
-        {
-          "kind": "exact",
-          "value": "scripts/.fe-checks-allowlist.json"
         }
       ],
       "required_jobs": [
@@ -212,6 +205,41 @@
         "be-checks",
         "conformance-gate",
         "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "contracts_and_test_doubles",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "contracts/"
+        },
+        {
+          "kind": "prefix",
+          "value": "tools/"
+        }
+      ],
+      "required_jobs": [
+        "fe-checks",
+        "be-checks",
+        "conformance-gate",
+        "security-test"
+      ],
+      "required_evidence": []
+    },
+    {
+      "id": "external_mcp_template",
+      "matchers": [
+        {
+          "kind": "prefix",
+          "value": "connectors/"
+        }
+      ],
+      "required_jobs": [
+        "conformance-gate",
+        "security-test",
+        "mcps-template-tests"
       ],
       "required_evidence": []
     },

@@ -75,7 +75,7 @@ from .session_probe_urls import is_auth_context, is_idp_login, is_login_redirect
 # ``differential_verdict`` is re-exported so existing importers/tests are unaffected.
 from .session_probe_differential import differential_from_cap, differential_verdict
 
-logger = logging.getLogger("agentops.runtime.session_probe")
+logger = logging.getLogger("agentos.runtime.session_probe")
 
 # Cleanup must never hang the probe; it is inside the outer budget, so it gets a small
 # fixed bound of its own even when the budget is already exhausted.
@@ -335,7 +335,7 @@ async def probe_session_outcome(
     except Exception as exc:  # noqa: BLE001 - fail-SAFE: classified, logged, blocking
         # Every phase failure is TYPED (never swallowed into "alive"): the outcome is a
         # blocking ``unknown`` carrying the closed reason for the phase that failed.
-        phase = getattr(exc, "_agentops_probe_phase", "navigate")
+        phase = getattr(exc, "_agentos_probe_phase", "navigate")
         reason = _classify_exception(exc, phase=phase)
         logger.warning(
             "session probe: %s failed in %s phase → %s (exception_type=%s)",
@@ -367,7 +367,7 @@ async def _open_page(browser: Any, storage_state: dict | None, *, budget: ProbeB
         # Tag the phase so the caller's classifier reports ``PROBE_UNAVAILABLE``
         # (context/pool) rather than ``NAVIGATION_ERROR``.
         try:
-            exc._agentops_probe_phase = "acquire"  # type: ignore[attr-defined]
+            exc._agentos_probe_phase = "acquire"  # type: ignore[attr-defined]
         except AttributeError:  # pragma: no cover - exotic exception types
             pass
         raise

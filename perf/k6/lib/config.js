@@ -23,14 +23,33 @@ export const STRESS_RATE = num(__ENV.STRESS_RATE, 49); // turns/s @ 2,500 CCU
 export const SOAK_RATE = num(__ENV.SOAK_RATE, 2); // turns/s, 4h soak (spec S4)
 
 // Through the ingress, never a dev server (rules.md §5.8). Self-signed locally.
-export const BASE = __ENV.BASE_URL || 'https://agentops.test/api';
+//
+// DEFAULT = the AgentOS v3 kind ingress, which listens on 8443 (the v2 cluster keeps
+// 80/443 — README "Quick start"). k6 has no `--resolve`, and the bootstrap is
+// deliberately sudo-free, so /etc/hosts may have no entry; run it with a config file
+// that maps the host + accepts the self-signed cert (verified 2026-10-16, 3/3 checks 200):
+//
+//   cat > /tmp/k6.json <<'JSON'
+//   { "hosts": { "agentos.test:8443": "127.0.0.1:8443" }, "insecureSkipTLSVerify": true }
+//   JSON
+//   k6 run --config /tmp/k6.json perf/k6/s1-ramp.js
+//
+// Override BASE_URL for any other environment.
+export const BASE = __ENV.BASE_URL || 'https://agentos.test:8443/api';
 export const PASSWORD = __ENV.KB_PASSWORD || 'demo'; // seeded local demo realm
 export const INSECURE = (__ENV.K6_INSECURE || 'true') === 'true'; // local self-signed
 
 // Seed users per tenant (realm users; see README / infra/keycloak). Override with
 // KB_USER_A / KB_USER_B to point at a staging realm.
+//
+// Both defaults are REAL accounts in realm `agentos` and were verified by logging in
+// through the ingress (POST /api/auth/login → 200) on 2026-10-16. Tenant B is
+// `admin.platform` because it is the only seeded user whose `chain` attribute is
+// long_chau — which is what makes S5 a cross-TENANT fairness test rather than two
+// users of one tenant. (The previous default, `finance.staff`, does not exist in this
+// realm: setup() threw on every run — perf IR-5.)
 export const TENANT_A = { key: 'A', tenant: 'fptshop', user: __ENV.KB_USER_A || 'finance.lead' };
-export const TENANT_B = { key: 'B', tenant: 'long_chau', user: __ENV.KB_USER_B || 'finance.staff' };
+export const TENANT_B = { key: 'B', tenant: 'long_chau', user: __ENV.KB_USER_B || 'admin.platform' };
 export const USERS = [TENANT_A, TENANT_B];
 
 // A small pool of policy questions that retrieve real chunks (so the composer path

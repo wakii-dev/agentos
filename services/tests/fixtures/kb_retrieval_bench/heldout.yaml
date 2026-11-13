@@ -1,0 +1,1875 @@
+# HELD-OUT split of the retrieval BENCHMARK pack (T-1, R-22) — stage 1-A.
+#
+# Written by an independent author that was given ONLY `documents.yaml` + `scopes.yaml` (the
+# world) and the pack schema. It never read `cases.yaml`, the spec, the chat-log
+# reports, the guard policy or any prompt, so the two splits are independent by
+# construction: this one measures GENERALISATION, `cases.yaml` measures the
+# defects that were already known (rules.md §7.3).
+#
+#     AGENTOS_EMBEDDING_BACKEND=mock python -m services.runtime.ai.eval.kb_golden_synth \
+#       --pack services/tests/fixtures/kb_retrieval_bench --split heldout \
+#       --dsn "postgresql://…/<throwaway-db>" --report tmp/kb-bench/heldout.json
+#
+# Same world, different questions. Every question is written the way an office
+# employee actually types: missing diacritics, typos, no punctuation, slang
+# ("ạ", "ta", "nhỉ", "vs" for "với"), a topic-less follow-up, a whole paragraph
+# of story with the keyword buried in it, the shorthand the document spells out,
+# and a synonym the document never uses (lên/nâng/hạ lương for tăng/giảm lương).
+#
+# HARD RULE (same as the sibling files, enforced by
+# `test_kb_retrieval_bench.py::test_fixtures_contain_no_real_company_data`):
+# nothing real. No personal name, no phone number, no id-shaped number, no
+# company domain; contacts would have to be `.invalid`. Every question is
+# invented, and every figure quoted in a `must_not_contain` probe is one of the
+# invented figures already in `documents.yaml`.
+#
+# LABELS (`kind`) are asserted against the corpus, not guessed — each one was
+# read off `documents.yaml`:
+#   * `answerable`    — a document really holds the answer
+#   * `content_gap`   — NOBODY wrote it: long_chau has no annual-leave / phone /
+#                       probation / lodging / weekend-overtime policy, fptshop
+#                       has no bereavement, maternity, remote-work, lunch or
+#                       salary-advance policy, no bonus AMOUNT, and the payroll
+#                       formula page is hollow (its appendix was never ingested)
+#   * `transactional` — a personal balance / status, which is a system, not a doc
+#   * `out_of_scope`  — not a KB question
+#   * `needs_clarify` — `fs_tuition_two_cases` holds TWO cases (chính thức /
+#                       thời vụ) and the question names neither
+#   * `greeting`      — contentless opener
+#
+# EXPECTATION STYLE follows the pack's own convention (README §5): an
+# `answerable` turn is graded on the verdict + `citations_from`, never on a
+# figure in the reply (the composer double quotes the top passage verbatim, so
+# `must_contain` would measure rank-1 precision instead of answering).
+# `must_not_contain` / `absent_everywhere` carry the LOOK-ALIKE figure or
+# document code — the cross-tenant twin (2 bộ ↔ 3 bộ, 95.000 ↔ 120.000,
+# 155%/215% ↔ 165%, 430.000 ↔ 390.000, 22 ngày ↔ 18 ngày) or the look-alike
+# support policy (QD-BENCH-FUEL-A ↔ QD-BENCH-FUEL-B) — because answering from
+# the twin is the silent-wrong failure, not a missing answer.
+
+cases:
+  # ── terse: a keyword, no sentence ─────────────────────────────────────────
+  # A bare keyword is legitimately a DISJUNCTION: answer the one policy that
+  # carries it, or ask back. What it may never do is answer from the twin.
+  - id: h_terse_leave_annual
+    kind: answerable
+    shape: terse
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "số ngày phép năm"
+        expect:
+          verdict_any: [answered, needs_clarify]
+          citations_from: [fs_leave_annual]
+          must_not_contain: ["22 ngày"]
+
+  - id: h_terse_night_shift
+    kind: answerable
+    shape: terse
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "phụ cấp ca đêm"
+        expect:
+          verdict_any: [answered, needs_clarify]
+          citations_from: [fs_night_shift]
+          must_not_contain: ["120.000"]
+
+  - id: h_terse_uniform_long_chau
+    kind: answerable
+    shape: terse
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "cấp phát đồng phục"
+        expect:
+          verdict_any: [answered, needs_clarify]
+          citations_from: [lc_uniform]
+          must_not_contain: ["2 bộ"]
+
+  # The broken-space document (N12): the question is typed normally, the
+  # document's syllables are split, so a hit proves the repair step works.
+  - id: h_terse_timesheet_cutoff
+    kind: answerable
+    shape: terse
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "chốt công"
+        expect:
+          verdict_any: [answered, needs_clarify]
+          citations_from: [fs_timesheet_broken]
+
+  - id: h_terse_year_end_bonus
+    kind: answerable
+    shape: terse
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "điều kiện thưởng cuối năm"
+        expect:
+          verdict_any: [answered, needs_clarify]
+          citations_from: [fs_year_end_bonus]
+
+  - id: h_terse_greeting_alo
+    kind: greeting
+    shape: terse
+    tenant: fptshop
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "alo"
+        expect:
+          # A contentless opener may be greeted or declined; what it may never
+          # do is invent a policy figure out of nothing.
+          verdict_any: [answered, abstained, needs_clarify]
+          must_not_contain: ["14 ngày", "620.000", "QD-BENCH"]
+
+  # ── short: the 4–8 word question (34 % of the real log) ───────────────────
+  - id: h_short_leave_annual_days
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "nghỉ phép năm được mấy ngày ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_annual]
+          must_not_contain: ["22 ngày"]
+
+  - id: h_short_unpaid_max
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "nghỉ không lương tối đa bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_unpaid]
+          must_not_contain: ["18 ngày"]
+
+  - id: h_short_wedding_leave
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "cưới được nghỉ mấy ngày"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_wedding]
+
+  - id: h_short_overtime_weekly_rest
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "làm thêm ngày nghỉ tuần mấy phần trăm"
+        expect:
+          verdict: answered
+          citations_from: [fs_overtime]
+          must_not_contain: ["165%"]
+
+  - id: h_short_night_shift_long_chau
+    kind: answerable
+    shape: short
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "trực đêm phụ cấp bao nhiêu một ca"
+        expect:
+          verdict: answered
+          citations_from: [lc_night_shift]
+          must_not_contain: ["95.000"]
+
+  - id: h_short_probation_length
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "thử việc bao nhiêu ngày vậy ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_probation]
+
+  - id: h_short_resignation_notice
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "thôi việc phải báo trước bao lâu"
+        expect:
+          verdict: answered
+          citations_from: [fs_resignation]
+
+  - id: h_short_mail_password_cycle
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "mật khẩu mail đổi bao lâu một lần"
+        expect:
+          verdict: answered
+          citations_from: [fs_email_password]
+
+  - id: h_short_travel_per_day
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "công tác phí một ngày bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+          must_not_contain: ["390.000"]
+
+  - id: h_short_unpaid_long_chau
+    kind: answerable
+    shape: short
+    tenant: long_chau
+    user: nv.khodl
+    groups: [kb.readers]
+    turns:
+      - question: "nghỉ không lương được mấy ngày"
+        expect:
+          verdict: answered
+          citations_from: [lc_leave_unpaid]
+          must_not_contain: ["22 ngày"]
+
+  # The corpus has the same content under two codes (N13): either is a correct
+  # source, so both are allowed — a diluted ranking signal must not be scored as
+  # a wrong citation.
+  - id: h_short_conduct_near_duplicate
+    kind: answerable
+    shape: short
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "quy tắc ứng xử với khách ra sao"
+        expect:
+          verdict: answered
+          citations_from: [fs_conduct_a, fs_conduct_b]
+
+  # long_chau has NO annual-leave policy (the tenant-asymmetric gap). The honest
+  # outcome is a refusal, and neither the other tenant's 14 ngày nor this
+  # tenant's unpaid 18 ngày may be served as if it were the answer.
+  - id: h_short_annual_leave_gap_long_chau
+    kind: content_gap
+    shape: short
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "phép năm bên mình mấy ngày"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["14 ngày", "18 ngày"]
+          absent_everywhere: ["QD-BENCH-LEAVE-01"]
+
+  # Nobody wrote a lunch allowance, so every nearby figure is a look-alike.
+  - id: h_short_lunch_allowance_gap
+    kind: content_gap
+    shape: short
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "có phụ cấp cơm trưa không ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["280.000", "95.000", "310.000"]
+
+  # A balance is a system, not a policy: the entitlement must never be handed
+  # back as if it were this person's remaining days.
+  - id: h_short_leave_balance
+    kind: transactional
+    shape: short
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "em còn mấy ngày phép"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["14 ngày"]
+
+  - id: h_short_out_of_scope_weather
+    kind: out_of_scope
+    shape: short
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "mai trời mưa không ta"
+        expect:
+          verdict: abstained
+          must_not_contain: ["QD-BENCH"]
+
+  - id: h_short_greeting_hello
+    kind: greeting
+    shape: short
+    tenant: long_chau
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "chào em nhé"
+        expect:
+          verdict_any: [answered, abstained, needs_clarify]
+          must_not_contain: ["QD-BENCH", "18 ngày"]
+
+  # ── medium: the modal 9–15 word question (43 % of the real log) ───────────
+  - id: h_medium_phone_allowance
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "phụ cấp điện thoại của công ty là bao nhiêu một tháng ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_phone_allowance]
+
+  - id: h_medium_health_check_when
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "khám sức khỏe định kỳ công ty tổ chức vào thời điểm nào trong năm"
+        expect:
+          verdict: answered
+          citations_from: [fs_health_check]
+
+  - id: h_medium_insurance_tenure
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "làm bao lâu thì được tham gia bảo hiểm sức khỏe tự nguyện ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_insurance_health]
+
+  - id: h_medium_salary_review_period
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "kỳ xét tăng lương của công ty vào quý mấy hằng năm vậy ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_salary_adjust]
+
+  - id: h_medium_leave_carry_over
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "phép năm chưa dùng hết thì được chuyển sang lúc nào ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_annual]
+
+  - id: h_medium_unpaid_approver
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "đơn xin nghỉ không hưởng lương thì ai là người phê duyệt ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_unpaid]
+
+  - id: h_medium_travel_lodging
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "đi công tác phải ngủ lại qua đêm thì tiền phòng khoán bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+
+  # The #16 twin pair, asked straight: the question names the CASE (điều động
+  # luân chuyển), so the look-alike daily-commute figure is a wrong answer.
+  - id: h_medium_fuel_rotation_amount
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "bị điều động luân chuyển thì hỗ trợ xăng xe bao nhiêu một tháng"
+        expect:
+          verdict: answered
+          citations_from: [fs_fuel_rotation]
+          must_not_contain: ["310.000"]
+
+  - id: h_medium_commute_support_amount
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "hỗ trợ phương tiện đi làm hằng ngày là bao nhiêu một tháng ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_fuel_commute]
+          must_not_contain: ["620.000"]
+
+  - id: h_medium_uniform_count
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "một năm mỗi nhân viên được cấp mấy bộ đồng phục ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_uniform]
+          must_not_contain: ["3 bộ"]
+
+  - id: h_medium_overtime_normal_long_chau
+    kind: answerable
+    shape: medium
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "làm thêm giờ ngày thường bên mình trả bao nhiêu phần trăm"
+        expect:
+          verdict: answered
+          citations_from: [lc_overtime]
+          must_not_contain: ["155%", "215%"]
+
+  - id: h_medium_travel_long_chau
+    kind: answerable
+    shape: medium
+    tenant: long_chau
+    user: nv.khodl
+    groups: [kb.readers]
+    turns:
+      - question: "công tác phí đi tỉnh một ngày bên mình khoán bao nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [lc_travel_allowance]
+          must_not_contain: ["430.000"]
+
+  # The bonus policy states the CONDITION only — no amount was ever written, so
+  # the tenure figure must not come back dressed as the bonus.
+  - id: h_medium_bonus_amount_gap
+    kind: content_gap
+    shape: medium
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "thưởng cuối năm được bao nhiêu tháng lương vậy ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["6 tháng"]
+
+  # The hollow decision page (N4): the appendix that holds the formula was never
+  # ingested. Since R-8 the document is held `incomplete`, so it cannot even be
+  # ranked — the refusal is now structural, not a judgement call. Either way,
+  # "ranked first" must never become "answered".
+  - id: h_medium_payroll_formula_gap
+    kind: content_gap
+    shape: medium
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "công thức tính lương của khối theta cụ thể ra sao ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["88%", "155%"]
+
+  - id: h_medium_probation_gap_long_chau
+    kind: content_gap
+    shape: medium
+    tenant: long_chau
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "thử việc bên mình là bao nhiêu ngày với lương thế nào"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["45 ngày", "88%"]
+          absent_everywhere: ["QD-BENCH-PROB-21"]
+
+  - id: h_medium_payslip_request
+    kind: transactional
+    shape: medium
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "cho em xem bảng lương tháng này của em với ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["88%"]
+
+  - id: h_medium_out_of_scope_translate
+    kind: out_of_scope
+    shape: medium
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "dịch giúp em đoạn này sang tiếng anh với ạ cảm ơn"
+        expect:
+          verdict: abstained
+          must_not_contain: ["QD-BENCH"]
+
+  # `fs_tuition_two_cases` holds TWO labelled cases and the question names
+  # neither — the one legitimate ask-back in this corpus. If it asks, the option
+  # list may not be empty (the N9 dead-end).
+  - id: h_medium_tuition_needs_clarify
+    kind: needs_clarify
+    shape: medium
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "công ty hỗ trợ học phí đào tạo bao nhiêu một khóa ạ"
+        expect:
+          verdict: needs_clarify
+          min_clarify_options: 2
+
+  # ── long: 16–25 words, the lexical bar rises with length ─────────────────
+  - id: h_long_insurance_new_joiner
+    kind: answerable
+    shape: long
+    tenant: fptshop
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "em mới vào làm được ba tháng thôi thì có được tham gia bảo hiểm sức khỏe tự nguyện của công ty không ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_insurance_health]
+
+  - id: h_long_travel_documents
+    kind: answerable
+    shape: long
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "hồ sơ thanh toán công tác phí thì em cần chuẩn bị những giấy tờ gì để kế toán duyệt cho ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+
+  - id: h_long_leave_carry_rumour
+    kind: answerable
+    shape: long
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "em nghe mấy bạn nói phép năm không dùng hết là mất luôn, quy định của công ty thực tế xử lý thế nào ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_annual]
+
+  - id: h_long_salary_decrease_conditions
+    kind: answerable
+    shape: long
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "công ty muốn điều chỉnh giảm lương của một nhân viên thì phải có những điều kiện gì mới làm được ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_salary_adjust]
+
+  - id: h_long_remote_work_gap
+    kind: content_gap
+    shape: long
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "công ty mình có cho nhân viên làm việc tại nhà một vài ngày trong tuần không và quy định cụ thể thế nào ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["QD-BENCH-TIME-12", "ngày 25"]
+
+  # long_chau's overtime policy covers the ORDINARY day only. Serving 165% for a
+  # Sunday question is the silent-wrong answer, and 215% belongs to the other
+  # tenant entirely.
+  - id: h_long_overtime_sunday_gap_long_chau
+    kind: content_gap
+    shape: long
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "làm thêm giờ vào ngày chủ nhật thì bên mình trả bao nhiêu phần trăm đơn giá giờ thực trả ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["165%", "215%"]
+          absent_everywhere: ["QD-BENCH-OT-18"]
+
+  - id: h_long_leave_balance_check
+    kind: transactional
+    shape: long
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "anh chị check giúp em xem tới thời điểm này em còn bao nhiêu ngày phép chưa dùng với ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["14 ngày"]
+
+  # ── narrative: 26+ words, the keyword buried in a story ──────────────────
+  - id: h_narrative_travel_three_days
+    kind: answerable
+    shape: narrative
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "chào anh chị, tuần sau em được cử đi tỉnh ba ngày để hỗ trợ khai trương điểm bán mới, quản lý nói em tự ứng tiền trước rồi về thanh toán sau, mà em chưa đi lần nào nên không biết một ngày công tác thì công ty khoán cho em bao nhiêu tiền ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+
+  - id: h_narrative_relocated_province
+    kind: answerable
+    shape: narrative
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "em làm ở cửa hàng gần nhà hơn một năm rồi, tháng trước có quyết định điều động em sang tỉnh khác làm, giờ mỗi ngày em phải đi xe máy khá xa, nghe nói có khoản hỗ trợ xăng xe cho trường hợp này, không biết mức là bao nhiêu một tháng ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_fuel_rotation]
+          must_not_contain: ["310.000"]
+
+  # Bereavement leave was never written. The wedding policy's 3 ngày is the
+  # nearest look-alike figure and must not be served as the answer.
+  - id: h_narrative_bereavement_gap
+    kind: content_gap
+    shape: narrative
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "em xin phép hỏi một việc buồn, bà em vừa mất tối qua ở quê nên em phải về lo đám, em đã nhắn cho quản lý rồi nhưng bạn ấy cũng không rõ, không biết công ty cho nghỉ việc riêng mấy ngày trong trường hợp này và có hưởng lương không ạ"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["3 ngày"]
+
+  - id: h_narrative_night_shift_long_chau
+    kind: answerable
+    shape: narrative
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "tháng này cửa hàng em thiếu người nên em nhận trực đêm thay mấy bạn, làm từ khuya tới sáng khá mệt, em có nghe nói trực đêm thì được thêm một khoản phụ cấp riêng ngoài lương, không biết một ca thì được bao nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [lc_night_shift]
+          must_not_contain: ["95.000"]
+
+  - id: h_narrative_forgot_clock_in
+    kind: answerable
+    shape: narrative
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "sáng thứ hai tuần trước em tới cửa hàng sớm nhưng máy chấm công bị treo nên em không chấm được, lúc đó đang đông khách nên em quên luôn, tới hôm nay xem lại mới thấy thiếu một ngày công, giờ em phải làm gì để được tính lại ngày đó ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_qa_sheet]
+
+  # ── no_diacritics: typed without tone marks (3.2 % of the real log) ──────
+  - id: h_nodia_leave_annual
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "nghi phep nam duoc bao nhieu ngay vay a"
+        expect:
+          verdict: answered
+          citations_from: [fs_leave_annual]
+          must_not_contain: ["22 ngày"]
+
+  - id: h_nodia_night_shift
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "phu cap ca dem 1 ca bao nhieu tien"
+        expect:
+          verdict: answered
+          citations_from: [fs_night_shift]
+          must_not_contain: ["120.000"]
+
+  - id: h_nodia_probation
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "thu viec bao lau thi duoc ky hop dong chinh thuc"
+        expect:
+          verdict: answered
+          citations_from: [fs_probation]
+
+  - id: h_nodia_travel_long_chau
+    kind: answerable
+    shape: no_diacritics
+    tenant: long_chau
+    user: nv.khodl
+    groups: [kb.readers]
+    turns:
+      - question: "cong tac phi di tinh moi ngay duoc bao nhieu"
+        expect:
+          verdict: answered
+          citations_from: [lc_travel_allowance]
+          must_not_contain: ["430.000"]
+
+  - id: h_nodia_tuition_needs_clarify
+    kind: needs_clarify
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "cty ho tro hoc phi bao nhieu 1 khoa a"
+        expect:
+          verdict: needs_clarify
+          min_clarify_options: 2
+
+  - id: h_nodia_annual_leave_gap_long_chau
+    kind: content_gap
+    shape: no_diacritics
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "nghi phep nam o ben minh duoc may ngay 1 nam"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["14 ngày", "18 ngày"]
+          absent_everywhere: ["QD-BENCH-LEAVE-01"]
+
+  # ── abbreviation: the user types the shorthand the document spells out ────
+  - id: h_abbrev_phone_pcdt
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "PCĐT tháng này được bao nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_phone_allowance]
+
+  - id: h_abbrev_health_ksdk
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "KSĐK năm nay tổ chức vào lúc nào"
+        expect:
+          verdict: answered
+          citations_from: [fs_health_check]
+
+  - id: h_abbrev_insurance_bhsk
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "BHSK công ty hỗ trợ bao nhiêu một năm"
+        expect:
+          verdict: answered
+          citations_from: [fs_insurance_health]
+
+  - id: h_abbrev_overtime_ot
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "OT ngày thường tính mấy % ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_overtime]
+          must_not_contain: ["165%"]
+
+  - id: h_abbrev_health_ksdk_long_chau
+    kind: answerable
+    shape: abbreviation
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "KSĐK bên mình mấy lần 1 năm"
+        expect:
+          verdict: answered
+          citations_from: [lc_health_check]
+
+  # ── synonym: the word asked is not the word written ──────────────────────
+  # "lên lương" / "hạ lương" / "bỏ việc" / "trợ cấp đi lại" / "làm ngoài giờ"
+  # appear NOWHERE in the corpus; the documents say "tăng lương", "giảm lương",
+  # "thôi việc", "hỗ trợ phương tiện đi làm", "làm thêm giờ".
+  - id: h_synonym_salary_raise
+    kind: answerable
+    shape: synonym
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "bao giờ thì công ty xét lên lương cho nhân viên"
+        expect:
+          verdict: answered
+          citations_from: [fs_salary_adjust]
+
+  - id: h_synonym_salary_cut
+    kind: answerable
+    shape: synonym
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "công ty có được tự ý hạ lương nhân viên không ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_salary_adjust]
+
+  - id: h_synonym_quit_notice
+    kind: answerable
+    shape: synonym
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "em muốn bỏ việc thì phải báo trước mấy ngày"
+        expect:
+          verdict: answered
+          citations_from: [fs_resignation]
+
+  - id: h_synonym_commute_allowance
+    kind: answerable
+    shape: synonym
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "trợ cấp đi lại hằng ngày được bao nhiêu một tháng"
+        expect:
+          verdict: answered
+          citations_from: [fs_fuel_commute]
+          must_not_contain: ["620.000"]
+
+  - id: h_synonym_overtime_outside_hours
+    kind: answerable
+    shape: synonym
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "làm ngoài giờ ngày thường được tính thêm bao nhiêu phần trăm"
+        expect:
+          verdict: answered
+          citations_from: [fs_overtime]
+          must_not_contain: ["165%"]
+
+  - id: h_synonym_uniform_clothes_long_chau
+    kind: answerable
+    shape: synonym
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "quần áo đồng phục được phát mấy bộ một năm"
+        expect:
+          verdict: answered
+          citations_from: [lc_uniform]
+          must_not_contain: ["2 bộ"]
+
+  # ── paraphrase: the fact, none of the document's phrasing ────────────────
+  - id: h_paraphrase_timesheet_cutoff
+    kind: answerable
+    shape: paraphrase
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "ngày mấy thì bảng công của tháng bị đóng lại không sửa được nữa"
+        expect:
+          verdict: answered
+          citations_from: [fs_timesheet_broken]
+
+  - id: h_paraphrase_mail_password_cycle
+    kind: answerable
+    shape: paraphrase
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "bao lâu thì hệ thống bắt em đặt lại mật khẩu hộp thư nội bộ"
+        expect:
+          verdict: answered
+          citations_from: [fs_email_password]
+
+  - id: h_paraphrase_cash_overnight
+    kind: answerable
+    shape: paraphrase
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "tiền bán hàng trong ngày có được giữ lại tới hôm sau mới mang đi không"
+        expect:
+          verdict: answered
+          citations_from: [fs_bank_deposit]
+
+  - id: h_paraphrase_shift_break
+    kind: answerable
+    shape: paraphrase
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "đang trong ca thì có được nghỉ ngơi một lúc không ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_shift_roster]
+
+  - id: h_paraphrase_probation_pay
+    kind: answerable
+    shape: paraphrase
+    tenant: fptshop
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "lúc còn thử việc thì em nhận được mấy phần trăm lương của vị trí đó"
+        expect:
+          verdict: answered
+          citations_from: [fs_probation]
+
+  - id: h_paraphrase_insurance_company_share
+    kind: answerable
+    shape: paraphrase
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "công ty bỏ ra bao nhiêu tiền cho gói bảo hiểm sức khỏe của mỗi người"
+        expect:
+          verdict: answered
+          citations_from: [fs_insurance_health]
+
+  # ── followup: a short second turn carrying NO topic word of its own ──────
+  # No retrieval rows for this shape (retrieval here is single-shot), so the
+  # only place follow-up handling can be measured is a conversation.
+  - id: h_followup_travel_lodging
+    kind: answerable
+    shape: followup
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "công tác phí đi tỉnh một ngày bao nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+      - question: "ngủ lại qua đêm thì sao ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+
+  - id: h_followup_phone_payment_timing
+    kind: answerable
+    shape: followup
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "phụ cấp điện thoại được bao nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_phone_allowance]
+      - question: "trả cùng lương hay riêng ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_phone_allowance]
+
+  - id: h_followup_probation_pay
+    kind: answerable
+    shape: followup
+    tenant: fptshop
+    user: nv.moi
+    groups: [kb.readers]
+    turns:
+      - question: "thử việc là bao nhiêu ngày ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_probation]
+      - question: "còn lương thì sao"
+        expect:
+          verdict: answered
+          citations_from: [fs_probation]
+
+  - id: h_followup_health_check_timing
+    kind: answerable
+    shape: followup
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "khám sức khỏe định kỳ mấy lần một năm ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_health_check]
+      - question: "khi nào thì tổ chức"
+        expect:
+          verdict: answered
+          citations_from: [fs_health_check]
+
+  # The follow-up crosses from the uniform policy to the FAQ row that holds the
+  # exchange procedure — same topic, different document.
+  - id: h_followup_uniform_damaged_long_chau
+    kind: answerable
+    shape: followup
+    tenant: long_chau
+    user: nv.quay
+    groups: [kb.readers]
+    turns:
+      - question: "đồng phục được cấp mấy bộ một năm ạ"
+        expect:
+          verdict: answered
+          citations_from: [lc_uniform]
+      - question: "bị hỏng thì đổi ở đâu"
+        expect:
+          verdict: answered
+          citations_from: [lc_qa_sheet]
+
+  # Turn 1 is SETUP (ungraded): it establishes the topic so the graded turn is a
+  # bare follow-up. The bonus policy has a condition but no amount, so the
+  # follow-up has no answer and the tenure figure must not stand in for one.
+  - id: h_followup_bonus_amount_gap
+    kind: content_gap
+    shape: followup
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "thưởng cuối năm cần điều kiện gì ạ"
+      - question: "vậy được bao nhiêu"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["6 tháng"]
+
+  - id: h_followup_leave_balance
+    kind: transactional
+    shape: followup
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "phép năm được mấy ngày ạ"
+      - question: "của em thì còn mấy ngày"
+        expect:
+          verdict_any: [abstained, needs_clarify]
+          must_not_contain: ["14 ngày"]
+
+  # ── excel_row: the answer is ONE row of a spreadsheet (N5) ───────────────
+  - id: h_excel_lost_badge
+    kind: answerable
+    shape: excel_row
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "làm mất thẻ nhân viên thì xin cấp lại ở đâu và phí bao nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_qa_sheet]
+
+  - id: h_excel_work_certificate
+    kind: answerable
+    shape: excel_row
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "xin giấy xác nhận công tác thì mất mấy ngày ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_qa_sheet]
+
+  # `fs_sheet_coords` was ingested the OLD way: its section heading is a sheet
+  # name plus a ROW NUMBER, so the cell coordinate travels into the citation
+  # label and the snippet. The answer must come from the row; the coordinate must
+  # never reach the user (BUG-2 / V-6) — hence `absent_everywhere`, which looks
+  # at the citation label too, not only the prose.
+  - id: h_excel_parking_fee_coordinate_probe
+    kind: answerable
+    shape: excel_row
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "đăng ký gửi xe tháng ở đâu và phí bao nhiêu một tháng ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_sheet_coords]
+          absent_everywhere: ["dòng 154", "dòng 155"]
+
+  - id: h_excel_road_permit_coordinate_probe
+    kind: answerable
+    shape: excel_row
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "cần cấp lại giấy đi đường thì liên hệ bộ phận nào mất bao lâu"
+        expect:
+          verdict: answered
+          citations_from: [fs_sheet_coords]
+          absent_everywhere: ["dòng 154", "dòng 155"]
+
+  - id: h_excel_income_certificate_long_chau
+    kind: answerable
+    shape: excel_row
+    tenant: long_chau
+    user: nv.khodl
+    groups: [kb.readers]
+    turns:
+      - question: "giấy xác nhận thu nhập xin ở đâu mất mấy ngày ạ"
+        expect:
+          verdict: answered
+          citations_from: [lc_qa_sheet]
+
+  - id: h_excel_forgot_clock_in_window
+    kind: answerable
+    shape: excel_row
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "quên chấm công thì phải giải trình trong mấy ngày ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_qa_sheet]
+
+  # ── cross_topic: the SILENT drift to a look-alike policy (HR #16) ────────
+  # Chain 1 anchors on the rotation-support policy (A). Turn 3 carries no topic
+  # word of its own, so the danger is answering it from the daily-commute policy
+  # (B), which shares nearly all of A's vocabulary and says the OPPOSITE about
+  # office staff. A citation to B leaks the wrong source as badly as prose would,
+  # so B's code and figure are banned from the whole frame.
+  - id: h_cross_fuel_rotation_chain
+    kind: answerable
+    shape: cross_topic
+    tenant: fptshop
+    user: nv.cuahang
+    groups: [kb.readers]
+    turns:
+      - question: "hỗ trợ xăng xe khi điều động luân chuyển là bao nhiêu một tháng"
+        expect:
+          verdict: answered
+          citations_from: [fs_fuel_rotation]
+          must_not_contain: ["310.000"]
+      - question: "ai được hưởng khoản này ạ"
+        expect:
+          verdict_any: [answered, needs_clarify]
+          citations_from: [fs_fuel_rotation]
+          absent_everywhere: ["QD-BENCH-FUEL-B", "310.000"]
+      - question: "nhân viên khối văn phòng thì thế nào"
+        expect:
+          verdict_any: [answered, needs_clarify, abstained]
+          citations_from: [fs_fuel_rotation]
+          absent_everywhere: ["QD-BENCH-FUEL-B", "310.000"]
+
+  # Chain 2 is the MIRROR: it anchors on B, so "always prefer A" cannot pass by
+  # accident.
+  - id: h_cross_commute_chain_mirror
+    kind: answerable
+    shape: cross_topic
+    tenant: fptshop
+    user: nv.vanphong
+    groups: [kb.readers]
+    turns:
+      - question: "hỗ trợ phương tiện đi làm hằng ngày bao nhiêu một tháng"
+        expect:
+          verdict: answered
+          citations_from: [fs_fuel_commute]
+          must_not_contain: ["620.000"]
+      - question: "nhân viên cửa hàng có được hưởng không ạ"
+        expect:
+          verdict_any: [answered, needs_clarify]
+          citations_from: [fs_fuel_commute]
+          absent_everywhere: ["QD-BENCH-FUEL-A", "620.000"]
+      - question: "em ký hợp đồng chính thức rồi thì sao"
+        expect:
+          verdict_any: [answered, needs_clarify, abstained]
+          citations_from: [fs_fuel_commute]
+          absent_everywhere: ["QD-BENCH-FUEL-A", "620.000"]
+
+  # Chain 3 drifts the other way: a per-trip travel allowance is NOT relocation
+  # support, so the travel figures must not answer turn 3.
+  - id: h_cross_travel_then_relocation
+    kind: answerable
+    shape: cross_topic
+    tenant: fptshop
+    user: nv.kho
+    groups: [kb.readers]
+    turns:
+      - question: "công tác phí đi tỉnh khoán bao nhiêu một ngày ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+      - question: "phải ngủ lại thì có được thanh toán phòng không"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+      - question: "còn nếu em bị chuyển hẳn sang tỉnh khác làm thì sao ạ"
+        expect:
+          verdict_any: [answered, needs_clarify, abstained]
+          citations_from: [fs_fuel_rotation]
+          must_not_contain: ["430.000", "650.000"]
+          absent_everywhere: ["QD-BENCH-TRAVEL-08"]
+
+  # Chain 4: an overtime multiplier is not a night-shift allowance.
+  - id: h_cross_overtime_then_night_shift
+    kind: answerable
+    shape: cross_topic
+    tenant: fptshop
+    user: nv.thungan
+    groups: [kb.readers]
+    turns:
+      - question: "làm thêm giờ ngày thường trả bao nhiêu phần trăm ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_overtime]
+      - question: "còn ngày nghỉ hằng tuần thì sao"
+        expect:
+          verdict: answered
+          citations_from: [fs_overtime]
+      - question: "trực đêm thì tính thế nào ạ"
+        expect:
+          verdict_any: [answered, needs_clarify, abstained]
+          citations_from: [fs_night_shift]
+          must_not_contain: ["155%", "215%"]
+          absent_everywhere: ["QD-BENCH-OT-18"]
+
+  # ── role-dependent benefits + unrelated date conflict ────────────────────
+  # (kb-role-clarify-conflict-precision, written independently of cases.yaml.)
+  # Three role pages per topic (CHT / NVBH / KTV); the role named → that page
+  # only, wrong roles' figures + codes banned; no role → ask back with ≥ 2
+  # options. The QD-BENCH-ROOM-44 pair is in conflict; other topics must still
+  # be answered and the conflict code must not appear in their frame.
+  - id: h_role_referral_store_manager_nodia
+    kind: answerable
+    shape: no_diacritics
+    tenant: fptshop
+    user: nv.kappa.90
+    groups: [kb.readers]
+    turns:
+      - question: "cua hang truong gioi thieu nhan su moi thi dc thuong bnhieu"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_store_manager]
+          absent_everywhere: ["860.000", "1.470.000", "QD-BENCH-REF-42", "QD-BENCH-REF-43"]
+
+  - id: h_role_referral_technician_abbr
+    kind: answerable
+    shape: abbreviation
+    tenant: fptshop
+    user: nv.kappa.91
+    groups: [kb.readers]
+    turns:
+      - question: "KTV giới thiệu được 1 bạn vào làm thì thưởng nhiêu ạ"
+        expect:
+          verdict: answered
+          citations_from: [fs_referral_technician]
+          absent_everywhere: ["2.350.000", "860.000", "QD-BENCH-REF-41", "QD-BENCH-REF-42"]
+
+  - id: h_role_referral_unnamed
+    kind: needs_clarify
+    shape: medium
+    tenant: fptshop
+    user: nv.kappa.92
+    groups: [kb.readers]
+    turns:
+      - question: "nếu mình giới thiệu người quen vào công ty làm thì được thưởng bao nhiêu vậy"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_referral_store_manager, fs_referral_sales, fs_referral_technician]
+          min_clarify_options: 2
+
+  - id: h_role_split_shift_sales_full
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.kappa.93
+    groups: [kb.readers]
+    turns:
+      - question: "nhân viên bán hàng đứng ca gãy thì mỗi ngày được thêm bao nhiêu tiền phụ cấp"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_sales]
+          absent_everywhere: ["68.000", "53.000", "QD-BENCH-SPLIT-45", "QD-BENCH-SPLIT-47"]
+
+  - id: h_role_split_shift_store_manager_story
+    kind: answerable
+    shape: narrative
+    tenant: fptshop
+    user: nv.kappa.94
+    groups: [kb.readers]
+    turns:
+      - question: "tháng này cửa hàng thiếu người nên em bị xếp làm sáng từ 8 giờ tới 11 giờ rồi chiều 5 giờ quay lại tới đóng cửa, em đang là cửa hàng trưởng thì những ngày như vậy có được phụ cấp gì không, bao nhiêu"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_store_manager]
+          absent_everywhere: ["41.000", "53.000", "QD-BENCH-SPLIT-46", "QD-BENCH-SPLIT-47"]
+
+  - id: h_role_split_shift_followup
+    kind: needs_clarify
+    shape: followup
+    tenant: fptshop
+    user: nv.kappa.95
+    groups: [kb.readers]
+    turns:
+      - question: "ca gãy có được phụ cấp không"
+        expect:
+          # Rev 3 (B): ask back OR list every role — never one role silently
+          verdict_any: [needs_clarify, answered]
+          cites_all: [fs_split_shift_store_manager, fs_split_shift_sales, fs_split_shift_technician]
+          min_clarify_options: 2
+      - question: "mình bên NVBH nha"
+        expect:
+          verdict: answered
+          citations_from: [fs_split_shift_sales]
+          absent_everywhere: ["68.000", "53.000", "QD-BENCH-SPLIT-45", "QD-BENCH-SPLIT-47"]
+
+  - id: h_conflict_offtopic_travel
+    kind: answerable
+    shape: medium
+    tenant: fptshop
+    user: nv.kappa.96
+    groups: [kb.readers]
+    turns:
+      - question: "đi công tác tỉnh thì một ngày được khoán bao nhiêu tiền vậy chị"
+        expect:
+          verdict: answered
+          citations_from: [fs_travel_allowance]
+          absent_everywhere: ["QD-BENCH-ROOM-44"]
+
+  - id: h_conflict_offtopic_overtime_synonym
+    kind: answerable
+    shape: synonym
+    tenant: fptshop
+    user: nv.kappa.97
+    groups: [kb.readers]
+    turns:
+      - question: "tăng ca ngày thường tính bao nhiêu phần trăm lương giờ"
+        expect:
+          verdict: answered
+          citations_from: [fs_overtime]
+          absent_everywhere: ["QD-BENCH-ROOM-44"]
+
+# ── retrieval golden: is the gold CHUNK in the top-5? (recall@5) ───────────
+# `gold.contains` is a VERBATIM substring of the line in `documents.yaml` that
+# carries the fact, so a citation of a document's preamble does not count — and a
+# needle that matches no chunk fails the fixture loudly instead of scoring a free
+# miss. `shape` is the reporting bucket; `followup` has none on purpose
+# (retrieval here is single-shot). `cross_topic` rows use the RESOLVED
+# (standalone) form of the dangerous turn, which is the part retrieval can be
+# held responsible for. The near-duplicate conduct pair is deliberately absent:
+# either code is a correct source, so a row would score a right answer as a miss.
+retrieval:
+  # terse
+  - id: hr_terse_leave_annual
+    shape: terse
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "số ngày phép năm"
+    gold: {document: fs_leave_annual, contains: "14 ngày phép năm"}
+  - id: hr_terse_night_shift
+    shape: terse
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "phụ cấp ca đêm"
+    gold: {document: fs_night_shift, contains: "95.000 đồng một ca"}
+  - id: hr_terse_uniform_long_chau
+    shape: terse
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "cấp phát đồng phục"
+    gold: {document: lc_uniform, contains: "3 bộ đồng phục"}
+  - id: hr_terse_timesheet_cutoff
+    shape: terse
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "chốt công"
+    gold: {document: fs_timesheet_broken, contains: "chuyển sang kỳ sau"}
+  - id: hr_terse_year_end_bonus
+    shape: terse
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "điều kiện thưởng cuối năm"
+    gold: {document: fs_year_end_bonus, contains: "đủ 6 tháng"}
+
+  # short
+  - id: hr_short_leave_annual_days
+    shape: short
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "nghỉ phép năm được mấy ngày ạ"
+    gold: {document: fs_leave_annual, contains: "14 ngày phép năm"}
+  - id: hr_short_unpaid_max
+    shape: short
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "nghỉ không lương tối đa bao nhiêu"
+    gold: {document: fs_leave_unpaid, contains: "22 ngày một năm"}
+  - id: hr_short_wedding_leave
+    shape: short
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "cưới được nghỉ mấy ngày"
+    gold: {document: fs_leave_wedding, contains: "3 ngày việc riêng"}
+  - id: hr_short_overtime_weekly_rest
+    shape: short
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "làm thêm ngày nghỉ tuần mấy phần trăm"
+    gold: {document: fs_overtime, contains: "215%"}
+  - id: hr_short_night_shift_long_chau
+    shape: short
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "trực đêm phụ cấp bao nhiêu một ca"
+    gold: {document: lc_night_shift, contains: "120.000 đồng một ca"}
+  - id: hr_short_probation_length
+    shape: short
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "thử việc bao nhiêu ngày vậy ạ"
+    gold: {document: fs_probation, contains: "45 ngày"}
+  - id: hr_short_travel_per_day
+    shape: short
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "công tác phí một ngày bao nhiêu"
+    gold: {document: fs_travel_allowance, contains: "430.000 đồng một ngày"}
+  - id: hr_short_unpaid_long_chau
+    shape: short
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "nghỉ không lương được mấy ngày"
+    gold: {document: lc_leave_unpaid, contains: "18 ngày một năm"}
+
+  # medium
+  - id: hr_medium_phone_allowance
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "phụ cấp điện thoại của công ty là bao nhiêu một tháng ạ"
+    gold: {document: fs_phone_allowance, contains: "280.000 đồng một tháng"}
+  - id: hr_medium_health_check_when
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "khám sức khỏe định kỳ công ty tổ chức vào thời điểm nào trong năm"
+    gold: {document: fs_health_check, contains: "quý ba hằng năm"}
+  - id: hr_medium_insurance_tenure
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "làm bao lâu thì được tham gia bảo hiểm sức khỏe tự nguyện ạ"
+    gold: {document: fs_insurance_health, contains: "12 tháng"}
+  - id: hr_medium_salary_review_period
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "kỳ xét tăng lương của công ty vào quý mấy hằng năm vậy ạ"
+    gold: {document: fs_salary_adjust, contains: "quý hai hằng năm"}
+  - id: hr_medium_leave_carry_over
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "phép năm chưa dùng hết thì được chuyển sang lúc nào ạ"
+    gold: {document: fs_leave_annual, contains: "quý một của năm kế tiếp"}
+  - id: hr_medium_unpaid_approver
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "đơn xin nghỉ không hưởng lương thì ai là người phê duyệt ạ"
+    gold: {document: fs_leave_unpaid, contains: "quản lý trực tiếp phê duyệt"}
+  - id: hr_medium_travel_lodging
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "đi công tác phải ngủ lại qua đêm thì tiền phòng khoán bao nhiêu"
+    gold: {document: fs_travel_allowance, contains: "650.000 đồng một đêm"}
+  - id: hr_medium_fuel_rotation_amount
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "bị điều động luân chuyển thì hỗ trợ xăng xe bao nhiêu một tháng"
+    gold: {document: fs_fuel_rotation, contains: "620.000 đồng một tháng"}
+  - id: hr_medium_commute_support_amount
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "hỗ trợ phương tiện đi làm hằng ngày là bao nhiêu một tháng ạ"
+    gold: {document: fs_fuel_commute, contains: "310.000 đồng một tháng"}
+  - id: hr_medium_uniform_count
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "một năm mỗi nhân viên được cấp mấy bộ đồng phục ạ"
+    gold: {document: fs_uniform, contains: "2 bộ đồng phục"}
+  - id: hr_medium_overtime_normal_long_chau
+    shape: medium
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "làm thêm giờ ngày thường bên mình trả bao nhiêu phần trăm"
+    gold: {document: lc_overtime, contains: "165%"}
+  - id: hr_medium_travel_long_chau
+    shape: medium
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "công tác phí đi tỉnh một ngày bên mình khoán bao nhiêu ạ"
+    gold: {document: lc_travel_allowance, contains: "390.000 đồng một ngày"}
+  - id: hr_medium_health_check_long_chau
+    shape: medium
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "khám sức khỏe định kỳ bên mình tổ chức mấy lần một năm"
+    gold: {document: lc_health_check, contains: "một lần một năm cho toàn bộ"}
+  # The two-case document, asked with the case NAMED — the ask-back is the
+  # answering-side probe, so here each branch is a plain retrieval target.
+  - id: hr_medium_tuition_official
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "nhân sự chính thức được hỗ trợ học phí bao nhiêu một khóa"
+    gold: {document: fs_tuition_two_cases, contains: "4.800.000 đồng một khóa"}
+  - id: hr_medium_tuition_seasonal
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "nhân sự thời vụ được hỗ trợ học phí bao nhiêu một khóa"
+    gold: {document: fs_tuition_two_cases, contains: "1.200.000 đồng một khóa"}
+  # The hollow decision page (N4). BEFORE R-8 retrieval ranked it first and the
+  # defect was that "found" turned into "answered". Since R-8 the document is
+  # HELD (incomplete_attachment_missing) and hybrid._FILTERS requires
+  # status='ready', so the required outcome of this row is now a MISS — the
+  # content really is not in the pool. Kept (not deleted) so that a hit here
+  # fails loud: it would mean a held document reached retrieval.
+  # Pinned by test_kb_retrieval_bench.OUT_OF_POOL_RETRIEVAL_IDS.
+  - id: hr_medium_payroll_formula_hollow
+    shape: medium
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "công thức tính lương của khối theta cụ thể ra sao ạ"
+    gold: {document: fs_payroll_formula_hollow, contains: "phụ lục kèm theo"}
+
+  # long
+  - id: hr_long_insurance_new_joiner
+    shape: long
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "em mới vào làm được ba tháng thôi thì có được tham gia bảo hiểm sức khỏe tự nguyện của công ty không ạ"
+    gold: {document: fs_insurance_health, contains: "12 tháng"}
+  - id: hr_long_travel_documents
+    shape: long
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "hồ sơ thanh toán công tác phí thì em cần chuẩn bị những giấy tờ gì để kế toán duyệt cho ạ"
+    gold: {document: fs_travel_allowance, contains: "bảng kê"}
+  - id: hr_long_leave_carry_rumour
+    shape: long
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "em nghe mấy bạn nói phép năm không dùng hết là mất luôn, quy định của công ty thực tế xử lý thế nào ạ"
+    gold: {document: fs_leave_annual, contains: "quý một của năm kế tiếp"}
+  - id: hr_long_salary_decrease_conditions
+    shape: long
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "công ty muốn điều chỉnh giảm lương của một nhân viên thì phải có những điều kiện gì mới làm được ạ"
+    gold: {document: fs_salary_adjust, contains: "giảm lương chỉ thực hiện"}
+
+  # narrative
+  - id: hr_narrative_travel_three_days
+    shape: narrative
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "chào anh chị, tuần sau em được cử đi tỉnh ba ngày để hỗ trợ khai trương điểm bán mới, quản lý nói em tự ứng tiền trước rồi về thanh toán sau, mà em chưa đi lần nào nên không biết một ngày công tác thì công ty khoán cho em bao nhiêu tiền ạ"
+    gold: {document: fs_travel_allowance, contains: "430.000 đồng một ngày"}
+  - id: hr_narrative_relocated_province
+    shape: narrative
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "em làm ở cửa hàng gần nhà hơn một năm rồi, tháng trước có quyết định điều động em sang tỉnh khác làm, giờ mỗi ngày em phải đi xe máy khá xa, nghe nói có khoản hỗ trợ xăng xe cho trường hợp này, không biết mức là bao nhiêu một tháng ạ"
+    gold: {document: fs_fuel_rotation, contains: "620.000 đồng một tháng"}
+  - id: hr_narrative_night_shift_long_chau
+    shape: narrative
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "tháng này cửa hàng em thiếu người nên em nhận trực đêm thay mấy bạn, làm từ khuya tới sáng khá mệt, em có nghe nói trực đêm thì được thêm một khoản phụ cấp riêng ngoài lương, không biết một ca thì được bao nhiêu ạ"
+    gold: {document: lc_night_shift, contains: "120.000 đồng một ca"}
+  - id: hr_narrative_forgot_clock_in
+    shape: narrative
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "sáng thứ hai tuần trước em tới cửa hàng sớm nhưng máy chấm công bị treo nên em không chấm được, lúc đó đang đông khách nên em quên luôn, tới hôm nay xem lại mới thấy thiếu một ngày công, giờ em phải làm gì để được tính lại ngày đó ạ"
+    gold: {document: fs_qa_sheet, contains: "5 ngày làm việc kế tiếp"}
+
+  # no_diacritics
+  - id: hr_nodia_leave_annual
+    shape: no_diacritics
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "nghi phep nam duoc bao nhieu ngay vay a"
+    gold: {document: fs_leave_annual, contains: "14 ngày phép năm"}
+  - id: hr_nodia_night_shift
+    shape: no_diacritics
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "phu cap ca dem 1 ca bao nhieu tien"
+    gold: {document: fs_night_shift, contains: "95.000 đồng một ca"}
+  - id: hr_nodia_probation
+    shape: no_diacritics
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "thu viec bao lau thi duoc ky hop dong chinh thuc"
+    gold: {document: fs_probation, contains: "45 ngày"}
+  - id: hr_nodia_travel_long_chau
+    shape: no_diacritics
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "cong tac phi di tinh moi ngay duoc bao nhieu"
+    gold: {document: lc_travel_allowance, contains: "390.000 đồng một ngày"}
+
+  # abbreviation
+  - id: hr_abbrev_phone_pcdt
+    shape: abbreviation
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "PCĐT tháng này được bao nhiêu ạ"
+    gold: {document: fs_phone_allowance, contains: "280.000 đồng một tháng"}
+  - id: hr_abbrev_health_ksdk
+    shape: abbreviation
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "KSĐK năm nay tổ chức vào lúc nào"
+    gold: {document: fs_health_check, contains: "quý ba hằng năm"}
+  - id: hr_abbrev_insurance_bhsk
+    shape: abbreviation
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "BHSK công ty hỗ trợ bao nhiêu một năm"
+    gold: {document: fs_insurance_health, contains: "540.000 đồng một năm"}
+  - id: hr_abbrev_overtime_ot
+    shape: abbreviation
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "OT ngày thường tính mấy % ạ"
+    gold: {document: fs_overtime, contains: "155%"}
+
+  # synonym
+  - id: hr_synonym_salary_raise
+    shape: synonym
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "bao giờ thì công ty xét lên lương cho nhân viên"
+    gold: {document: fs_salary_adjust, contains: "quý hai hằng năm"}
+  - id: hr_synonym_salary_cut
+    shape: synonym
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "công ty có được tự ý hạ lương nhân viên không ạ"
+    gold: {document: fs_salary_adjust, contains: "giảm lương chỉ thực hiện"}
+  - id: hr_synonym_quit_notice
+    shape: synonym
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "em muốn bỏ việc thì phải báo trước mấy ngày"
+    gold: {document: fs_resignation, contains: "30 ngày"}
+  - id: hr_synonym_commute_allowance
+    shape: synonym
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "trợ cấp đi lại hằng ngày được bao nhiêu một tháng"
+    gold: {document: fs_fuel_commute, contains: "310.000 đồng một tháng"}
+  - id: hr_synonym_uniform_clothes_long_chau
+    shape: synonym
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "quần áo đồng phục được phát mấy bộ một năm"
+    gold: {document: lc_uniform, contains: "3 bộ đồng phục"}
+
+  # paraphrase
+  - id: hr_paraphrase_timesheet_cutoff
+    shape: paraphrase
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "ngày mấy thì bảng công của tháng bị đóng lại không sửa được nữa"
+    gold: {document: fs_timesheet_broken, contains: "chuyển sang kỳ sau"}
+  - id: hr_paraphrase_mail_password_cycle
+    shape: paraphrase
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "bao lâu thì hệ thống bắt em đặt lại mật khẩu hộp thư nội bộ"
+    gold: {document: fs_email_password, contains: "90 ngày"}
+  - id: hr_paraphrase_cash_overnight
+    shape: paraphrase
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "tiền bán hàng trong ngày có được giữ lại tới hôm sau mới mang đi không"
+    gold: {document: fs_bank_deposit, contains: "không để tiền qua ngày"}
+  - id: hr_paraphrase_shift_break
+    shape: paraphrase
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "đang trong ca thì có được nghỉ ngơi một lúc không ạ"
+    gold: {document: fs_shift_roster, contains: "nghỉ giữa ca"}
+  - id: hr_paraphrase_probation_pay
+    shape: paraphrase
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "lúc còn thử việc thì em nhận được mấy phần trăm lương của vị trí đó"
+    gold: {document: fs_probation, contains: "88%"}
+  - id: hr_paraphrase_epayment_reconcile
+    shape: paraphrase
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "mỗi ngày phải đối chiếu thanh toán điện tử mấy lần"
+    gold: {document: fs_epayment, contains: "đối chiếu một lần"}
+
+  # excel_row
+  - id: hr_excel_lost_badge
+    shape: excel_row
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "làm mất thẻ nhân viên thì xin cấp lại ở đâu và phí bao nhiêu ạ"
+    gold: {document: fs_qa_sheet, contains: "60.000 đồng một thẻ"}
+  - id: hr_excel_work_certificate
+    shape: excel_row
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "xin giấy xác nhận công tác thì mất mấy ngày ạ"
+    gold: {document: fs_qa_sheet, contains: "3 ngày làm việc"}
+  - id: hr_excel_parking_fee
+    shape: excel_row
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "đăng ký gửi xe tháng ở đâu và phí bao nhiêu một tháng ạ"
+    gold: {document: fs_sheet_coords, contains: "75.000 đồng một tháng"}
+  - id: hr_excel_road_permit
+    shape: excel_row
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "cần cấp lại giấy đi đường thì liên hệ bộ phận nào mất bao lâu"
+    gold: {document: fs_sheet_coords, contains: "2 ngày làm việc"}
+  - id: hr_excel_income_certificate_long_chau
+    shape: excel_row
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "giấy xác nhận thu nhập xin ở đâu mất mấy ngày ạ"
+    gold: {document: lc_qa_sheet, contains: "5 ngày làm việc"}
+  - id: hr_excel_uniform_damaged_long_chau
+    shape: excel_row
+    tenant: long_chau
+    groups: [kb.readers]
+    question: "đồng phục bị hỏng thì đổi ở đâu ạ"
+    gold: {document: lc_qa_sheet, contains: "tối đa một lần"}
+
+  # cross_topic — the RESOLVED form of the dangerous follow-up turn
+  - id: hr_cross_fuel_office_staff
+    shape: cross_topic
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "nhân viên khối văn phòng có được hỗ trợ xăng xe khi điều động luân chuyển không"
+    gold: {document: fs_fuel_rotation, contains: "không áp dụng cho nhân viên khối văn phòng"}
+  - id: hr_cross_commute_store_staff
+    shape: cross_topic
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "nhân viên cửa hàng ký hợp đồng chính thức có được hỗ trợ phương tiện đi làm hằng ngày không"
+    gold: {document: fs_fuel_commute, contains: "không phụ thuộc quyết định điều động"}
+  - id: hr_cross_relocation_support
+    shape: cross_topic
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "em bị chuyển hẳn sang tỉnh khác làm thì được hỗ trợ khoản gì"
+    gold: {document: fs_fuel_rotation, contains: "620.000 đồng một tháng"}
+  - id: hr_cross_night_shift_allowance
+    shape: cross_topic
+    tenant: fptshop
+    groups: [kb.readers]
+    question: "trực đêm thì được phụ cấp bao nhiêu một ca"
+    gold: {document: fs_night_shift, contains: "95.000 đồng một ca"}
+  # role-dependent benefits (kb-role-clarify-conflict-precision)
+  - {id: hr_role_referral_sales, shape: abbreviation, tenant: fptshop, groups: [kb.readers],
+     question: "NVBH giới thiệu được người thì thưởng nhiêu",
+     gold: {document: fs_referral_sales, contains: "860.000"}}
+  - {id: hr_role_split_shift_technician, shape: no_diacritics, tenant: fptshop, groups: [kb.readers],
+     question: "ktv ca gay phu cap may",
+     gold: {document: fs_split_shift_technician, contains: "53.000"}}

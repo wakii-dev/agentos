@@ -24,7 +24,7 @@ from typing import Any
 
 from ._store_base import now_iso
 
-logger = logging.getLogger("agentops.runtime.user_notification_prefs_store")
+logger = logging.getLogger("agentos.runtime.user_notification_prefs_store")
 
 CHANNELS = ("in_app", "email", "teams", "zalo")
 

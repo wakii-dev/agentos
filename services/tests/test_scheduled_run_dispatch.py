@@ -44,7 +44,7 @@ def _seed_workflow(store, wf_id: str, tenant_id: str | None) -> None:
             c,
             "INSERT INTO workflows (id, name, version, status, created_by, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (wf_id, "Scheduled WF", "1.0.0", "active", "seed", tenant_id),
+            (wf_id, "Scheduled WF", "1.0.0", "published", "seed", tenant_id),
         )
 
 
@@ -183,7 +183,7 @@ async def test_scheduled_bootstrap_dispatches_runworkflow_with_correct_arity():
 
     async with env:
         async with Worker(
-            env.client, task_queue="agentops-default",
+            env.client, task_queue="agentos-default",
             workflows=[RunWorkflow, ScheduledRunWorkflow],
             activities=[create_scheduled_run, _load, _srs],
         ):
@@ -193,7 +193,7 @@ async def test_scheduled_bootstrap_dispatches_runworkflow_with_correct_arity():
                 ScheduledRunWorkflow.run,
                 args=["wf_sched_e2e", {"department_scope": ["tax"]}],
                 id="sched-run-wf_sched_e2e",
-                task_queue="agentops-default",
+                task_queue="agentos-default",
             )
             run_id = boot_result["run_id"]
             # The detached child RunWorkflow runs independently keyed by run_id.
@@ -235,10 +235,10 @@ def _seed_schedule(store, wf_id: str, tz: str, default_inputs: dict) -> None:
         store._exec(
             c,
             "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, "
-            "enabled, default_inputs, temporal_schedule_id, created_by) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "enabled, default_inputs, temporal_schedule_id, created_by, tenant_id) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'frt')",
             (f"sched_{wf_id}", wf_id, "0 7 * * *", tz, True,
-             json.dumps(default_inputs), f"agentops-sched_{wf_id}", "seed"),
+             json.dumps(default_inputs), f"agentos-sched_{wf_id}", "seed"),
         )
 
 

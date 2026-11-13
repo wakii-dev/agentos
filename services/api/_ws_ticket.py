@@ -13,15 +13,15 @@ Wire form:
     ``sig = HMAC-SHA256(key, base64url(payload_json))``.
 
 Signing key — DERIVED, not new config (config.py is at its ratchet ceiling):
-    ``key = HMAC-SHA256(base, b"agentops-ws-ticket-v1")`` where ``base`` is the
+    ``key = HMAC-SHA256(base, b"agentos-ws-ticket-v1")`` where ``base`` is the
     session-vault key (shared across all pods) or, in a dev tier, the dev JWT
     secret. The label domain-separates it so the ws-ticket key can NEVER collide
     with the vault's own use of the same base secret. Every pod derives the SAME
     key from the SAME shared base → any pod (incl. the owner-proxy target)
     verifies the SAME ticket (multi-use within the TTL, NOT strict single-use).
 
-This is ADDITIVE: the JWT ``?token=`` path is kept everywhere for backward-compat;
-the ticket is preferred by the FE and takes precedence on WS accept. The ticket
+The ticket is the ONLY WebSocket credential: the legacy JWT ``?token=`` path was
+removed (TD-0148 close-out), so a login token can never ride a WS URL. The ticket
 and the derived key are NEVER logged.
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ TICKET_TTL_SECONDS = 60
 
 #: Domain-separation label mixed into the derived key so the ws-ticket key can
 #: never equal any other use (esp. the vault's) of the same base secret.
-_TICKET_KEY_LABEL = b"agentops-ws-ticket-v1"
+_TICKET_KEY_LABEL = b"agentos-ws-ticket-v1"
 
 #: Payload schema version — ``verify`` accepts only this exact value.
 _TICKET_VERSION = 1
@@ -49,8 +49,8 @@ _TICKET_VERSION = 1
 
 class WsTicketUnavailable(Exception):
     """Raised by :func:`mint_ws_ticket` when no signing key can be derived (no
-    vault key AND no dev JWT secret). The mint endpoints map this to HTTP 503 so
-    the FE cleanly falls back to the legacy ``?token=`` JWT path — never a 500."""
+    vault key AND no dev JWT secret). The mint endpoints map this to HTTP 503 — the
+    WebSocket is then unavailable (there is no JWT fallback since TD-0148), never a 500."""
 
 
 def _b64url_encode(raw: bytes) -> str:
@@ -84,8 +84,8 @@ def _ticket_key() -> bytes | None:
 def mint_ws_ticket(principal: Principal, *, scope: str) -> str:
     """Mint a short-lived, ``scope``-bound signed ticket for ``principal``.
 
-    Raises :class:`WsTicketUnavailable` when no signing key can be derived (so the
-    caller degrades to the JWT path). Returns the full wire ticket
+    Raises :class:`WsTicketUnavailable` when no signing key can be derived (the
+    caller answers 503; there is no JWT fallback). Returns the full wire ticket
     ``base64url(payload).base64url(sig)``. NEVER logged."""
     key = _ticket_key()
     if key is None:
@@ -100,7 +100,7 @@ def mint_ws_ticket(principal: Principal, *, scope: str) -> str:
         "email": principal.email,
         "name": principal.name,
         "groups": list(principal.groups or []),
-        "agent_id": principal.agent_id,
+        "worker_id": principal.worker_id,
         "scope": scope,
         "iat": now,
         "exp": now + TICKET_TTL_SECONDS,
@@ -155,7 +155,7 @@ def verify_ws_ticket(ticket: str | None, *, scope: str) -> Principal | None:
             roles=list(payload.get("roles") or []),
             groups=list(payload.get("groups") or []),
             kind=payload.get("kind", "human") or "human",
-            agent_id=payload.get("agent_id"),
+            worker_id=payload.get("worker_id"),
             tenant_id=payload.get("tenant"),
         )
     except Exception:  # noqa: BLE001 - a validly-signed but type-malformed field
@@ -165,18 +165,14 @@ def verify_ws_ticket(ticket: str | None, *, scope: str) -> Principal | None:
         return None
 
 
-def resolve_ws_principal(*, ticket: str | None, token: str | None, scope: str,
-                         jwt_authenticate) -> "Principal":
-    """Ticket-preferred WebSocket authentication (TD-0148) — the ONE resolver shared by
-    every ticket-enabled WS handler.
+def resolve_ws_principal(*, ticket: str | None, scope: str) -> "Principal":
+    """Ticket-ONLY WebSocket authentication (TD-0148) — the ONE resolver shared by every
+    WS handler.
 
-    A present ``ticket`` MUST verify to ``scope`` (else raise → the caller closes 4001);
-    with no ticket, fall back to the legacy JWT via ``jwt_authenticate(token,
-    allowed_roles=())``. Additive / non-breaking: the JWT path is unchanged, and the
-    caller's permission gate + close-code structure stay exactly as before."""
-    if ticket:
-        principal = verify_ws_ticket(ticket, scope=scope)
-        if principal is None:
-            raise ValueError("invalid ws ticket")
-        return principal
-    return jwt_authenticate(token, allowed_roles=())
+    The ticket MUST verify to ``scope``; a missing/invalid ticket raises (→ the caller
+    closes 4001). The login JWT is never a WS credential: a ``?token=`` in a WS URL would
+    land in browser history and proxy/ingress access logs, so it is not read at all."""
+    principal = verify_ws_ticket(ticket, scope=scope) if ticket else None
+    if principal is None:
+        raise ValueError("missing or invalid ws ticket")
+    return principal

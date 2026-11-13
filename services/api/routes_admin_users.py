@@ -1,21 +1,22 @@
 """Admin Users API — Keycloak-backed (spec docs/specs/admin-users-keycloak.html).
 
-Identity lives in Keycloak (there is no DB ``users`` table), so this router talks
-to the Keycloak Admin REST API through ``KeycloakAdminClient`` (confidential
-service-account ``agentops-admin``). It powers the ``/admin/users`` page: list
-users + their app-roles/tenant, create a user, reconcile multi-role mappings, and
-enable/disable (soft-delete) a user.
+Identity lives in Keycloak (no DB ``users`` table): this router talks to the Admin REST
+API through ``KeycloakAdminClient`` (service-account ``agentos-admin``) — list users +
+app-roles/tenant, create, reconcile multi-role mappings, enable/disable (soft-delete).
+The client is SYNC, so every handler is a plain ``def``: FastAPI runs it in its
+threadpool and the event loop (``/health``) never blocks on Keycloak (#1547; pinned by
+``test_admin_users_bulk_roles``). The list reads roles per ROLE, not per user.
 
 SECURITY (spec R-3/R-6):
   * Every endpoint gates on the admin-class permission ``rbac.admin`` (same as
     ``/admin/roles``) — deny-by-default; non-admin → 403.
   * Only realm roles ∈ ``VALID_ROLES`` are ever read/written — system roles
-    (``default-roles-*``, ``offline_access``, ``uma_authorization``) and the
-    ``chain`` attribute are never touched.
+    (``default-roles-*``, ``offline_access``, ``uma_authorization``) are never touched.
+  * Tenant (R-1/TD-0628): create joins exactly one ``/chains/<chain>`` group (sole human
+    tenant source; ``_admin_users_chain``), else 409 ``CONFIGURATION_REQUIRED``.
   * Anti-lockout (Q-3): an admin cannot remove ``platform.admin`` from THEMSELVES
     nor disable themselves (compared by username).
-  * The admin client failing / its secret missing → 503 (never an ambiguous 500);
-    the secret is never logged.
+  * Admin client failing / secret missing → 503 (never a 500); the secret is never logged.
 """
 from __future__ import annotations
 
@@ -29,16 +30,17 @@ from pydantic import BaseModel
 
 from .auth import VALID_ROLES, Principal, require_permission
 from .errors import canonical_errors, workflow_problem
-from ._admin_users_roles import apply_app_roles, read_app_roles, resolve_namespaces
+from ._admin_helpers import chain_group_missing_problem, keycloak_create_unavailable_problem
+from ._admin_users_chain import ChainGroupMissingError, resolve_chain_group, sync_chain_group
+from ._admin_users_roles import (apply_app_roles, read_app_roles, read_app_roles_bulk,
+                                 resolve_namespaces)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["admin-users"])
 
-# Lenient on purpose: the realm's own users use TLD-less internal addresses
-# (e.g. finance.lead@local), so require only `local-part@domain` (both non-empty,
-# no spaces) rather than a public-style TLD — else we'd reject the very format
-# Keycloak already holds.
+# Lenient on purpose: realm users have TLD-less internal addresses (finance.lead@local),
+# so require only non-empty `local@domain` without spaces — no public-style TLD.
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 # System realm roles that must NEVER be added/removed by this feature.
 _SYSTEM_ROLE_PREFIXES = ("default-roles-",)
@@ -156,23 +158,17 @@ class SetUserEnabledBody(BaseModel):
 
 @router.get("/admin/users")
 @canonical_errors("KEYCLOAK_UNAVAILABLE")
-async def list_users(
+def list_users(
     search: str | None = None, first: int = 0, max: int = 200,
     p: Principal = Depends(require_permission("rbac.admin")),
 ) -> list[dict]:
-    """List realm users (bare JSON array). ``platform.admin`` is a super-admin →
-    sees ALL tenants' users (Q-1; no tenant filter). Each item carries the user's
-    app-roles (∩ VALID_ROLES) + chain/department from KC attributes."""
+    """List realm users (bare JSON array); ``platform.admin`` sees ALL tenants (Q-1). Each
+    item: app-roles (∩ VALID_ROLES, bulk per-role read) + chain/department attributes."""
     client = _get_admin_client()
     try:
         users = client.list_users(first=first, max=max, search=search)
-        ns = resolve_namespaces(client)
-        out = []
-        for u in users:
-            uid = u.get("id")
-            roles = read_app_roles(client, uid, ns) if uid else []
-            out.append(_to_contract(u, roles))
-        return out
+        held = read_app_roles_bulk(client, resolve_namespaces(client)) if users else {}
+        return [_to_contract(u, held.get(u.get("id") or "", [])) for u in users]
     except (RuntimeError, httpx.HTTPError) as exc:
         logger.warning("keycloak admin list_users failed: %s", exc)
         raise workflow_problem(
@@ -191,8 +187,8 @@ async def list_users(
 
 @router.post("/admin/users", status_code=201)
 @canonical_errors("INVALID_USERNAME", "INVALID_EMAIL", "INVALID_CHAIN", "INVALID_ROLE",
-                  "USER_EXISTS", "KEYCLOAK_UNAVAILABLE")
-async def create_user(
+                  "USER_EXISTS", "CONFIGURATION_REQUIRED", "KEYCLOAK_UNAVAILABLE")
+def create_user(
     body: CreateUserBody,
     p: Principal = Depends(require_permission("rbac.admin")),
 ) -> dict:
@@ -256,6 +252,13 @@ async def create_user(
     password = body.temporary_password or _secrets.token_urlsafe(12)
     from services.runtime.keycloak_client import KeycloakConflictError
     try:
+        chain_group = resolve_chain_group(client, body.chain)
+    except ChainGroupMissingError as exc:
+        raise chain_group_missing_problem(body.chain) from exc
+    except (RuntimeError, httpx.HTTPError) as exc:
+        logger.warning("keycloak admin chain-group lookup failed: %s", exc)
+        raise keycloak_create_unavailable_problem() from exc
+    try:
         uid = client.create_user(payload)
     except KeycloakConflictError:
         raise workflow_problem(
@@ -273,21 +276,11 @@ async def create_user(
         )
     except (RuntimeError, httpx.HTTPError) as exc:
         logger.warning("keycloak admin create_user failed: %s", exc)
-        raise workflow_problem(
-            "KEYCLOAK_UNAVAILABLE",
-            detail="Dịch vụ quản lý người dùng không phản hồi khi tạo người dùng.",
-            detail_en="The identity service did not respond while creating the user.",
-            resolution="Thử lại sau. Nếu lỗi tiếp diễn, liên hệ quản trị viên hệ thống.",
-            resolution_en="Try again later. If the problem continues, contact a system administrator.",
-            scope="admin_users", phase="admin",
-            phase_label="Quản lý người dùng", phase_label_en="User management",
-            step_name="Tạo người dùng", step_name_en="Create user",
-            step_task="Tạo tài khoản người dùng mới.",
-            step_task_en="Create the new user account.",
-        )
+        raise keycloak_create_unavailable_problem() from exc
 
     try:
         client.set_user_password(uid, password, temporary=True)
+        sync_chain_group(client, uid, body.chain, chain_group)
         if body.roles:
             apply_app_roles(client, uid, body.roles, resolve_namespaces(client))
     except (RuntimeError, httpx.HTTPError) as exc:
@@ -313,7 +306,7 @@ async def create_user(
 
 @router.put("/admin/users/{user_id}/roles")
 @canonical_errors("INVALID_ROLE", "SELF_LOCKOUT", "KEYCLOAK_UNAVAILABLE")
-async def set_user_roles(
+def set_user_roles(
     user_id: str, body: SetUserRolesBody,
     p: Principal = Depends(require_permission("rbac.admin")),
 ) -> dict:
@@ -366,7 +359,7 @@ async def set_user_roles(
 
 @router.put("/admin/users/{user_id}/enabled")
 @canonical_errors("SELF_DISABLE", "KEYCLOAK_UNAVAILABLE")
-async def set_user_enabled(
+def set_user_enabled(
     user_id: str, body: SetUserEnabledBody,
     p: Principal = Depends(require_permission("rbac.admin")),
 ) -> dict:

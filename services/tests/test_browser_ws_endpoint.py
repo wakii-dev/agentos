@@ -15,6 +15,16 @@ def _token(username: str = "finance.lead") -> str:
     return make_dev_token(username)
 
 
+def _ws(session_id: str, token: str) -> str:
+    """Browser-WS URL authenticated the ONLY accepted way (TD-0148): a ``sess:`` ticket
+    minted for the principal behind ``token`` (no login JWT in the URL)."""
+    from services.api._ws_ticket import mint_ws_ticket
+    from services.api.routes_sessions import _ws_authenticate
+
+    ticket = mint_ws_ticket(_ws_authenticate(token, allowed_roles=()), scope=f"sess:{session_id}")
+    return f"/sessions/{session_id}/browser?ticket={ticket}"
+
+
 def _start_session(client: TestClient, token: str) -> str:
     """Helper: create a session via API, return session_id."""
     resp = client.post(
@@ -72,14 +82,14 @@ def test_ws_rejects_without_token(client):
 def test_ws_rejects_invalid_session(client):
     """Valid token but non-existent session_id → closed with 4004."""
     token = _token()
-    with client.websocket_connect(f"/sessions/sess_nonexist/browser?token={token}") as ws:
+    with client.websocket_connect(_ws("sess_nonexist", token)) as ws:
         pass
 
 
 def test_ws_rejects_unauthorized_role(client):
     """User without finance.tax_lead or platform.admin → closed with 4003."""
     token = make_dev_token("finance.auditor")
-    with client.websocket_connect(f"/sessions/sess_fake/browser?token={token}") as ws:
+    with client.websocket_connect(_ws("sess_fake", token)) as ws:
         pass
 
 
@@ -92,7 +102,7 @@ def test_ws_connects_with_valid_token(mock_apw, client):
 
     # Connect and immediately close — just verify acceptance
     try:
-        with client.websocket_connect(f"/sessions/{session_id}/browser?token={token}") as ws:
+        with client.websocket_connect(_ws(session_id, token)) as ws:
             # Send capture command to exercise the input path
             ws.send_text(json.dumps({"type": "capture"}))
     except Exception:
@@ -109,7 +119,7 @@ def test_ws_emits_status_handshake_during_start(mock_apw, client):
     _install_playwright_mock(mock_apw)
 
     phases: list[str] = []
-    with client.websocket_connect(f"/sessions/{session_id}/browser?token={token}") as ws:
+    with client.websocket_connect(_ws(session_id, token)) as ws:
         for _ in range(12):  # bounded; status frames arrive before any (mocked) screencast frame
             msg = ws.receive()
             if msg["type"] == "websocket.close":
@@ -139,7 +149,7 @@ def test_ws_pings_after_ready_to_bridge_first_frame_gap(mock_apw, client):
 
     seen_ready = False
     ping_after_ready = False
-    with client.websocket_connect(f"/sessions/{session_id}/browser?token={token}") as ws:
+    with client.websocket_connect(_ws(session_id, token)) as ws:
         for _ in range(12):  # bounded; the handoff ping follows 'ready' immediately
             msg = ws.receive()
             if msg["type"] == "websocket.close":
@@ -173,7 +183,7 @@ def test_ws_closes_with_explicit_code_and_reason_on_start_failure(mock_apw, clie
 
     saw_error_frame = False
     close_code = None
-    with client.websocket_connect(f"/sessions/{session_id}/browser?token={token}") as ws:
+    with client.websocket_connect(_ws(session_id, token)) as ws:
         try:
             while True:
                 msg = ws.receive()
@@ -261,20 +271,6 @@ def test_ws_rejects_garbage_ticket(mock_apw, client):
     assert (kind, val) == ("close", 4001), (kind, val)
 
 
-@patch("playwright.async_api.async_playwright")
-def test_ws_token_path_still_works_regression(mock_apw, client):
-    """Regression: with no ticket, the legacy ``?token=<jwt>`` path still authenticates
-    and reaches browser start (a boot status frame)."""
-    token = _token()
-    session_id = _start_session(client, token)
-    _install_playwright_mock(mock_apw)
-
-    kind, val = _first_status_or_close(
-        client, f"/sessions/{session_id}/browser?token={token}"
-    )
-    assert kind == "status", f"token path must still work, got {(kind, val)}"
-
-
 def test_browser_ticket_mint_requires_auth(client):
     """The mint endpoint is authed via the bearer HEADER: no token → 401, and a role
     without sessions.manage (finance.auditor) → 403."""
@@ -287,3 +283,37 @@ def test_browser_ticket_mint_requires_auth(client):
         headers={"Authorization": f"Bearer {auditor}"},
     )
     assert resp.status_code == 403, resp.status_code
+
+
+# ── TD-0148 close-out: the login token never authenticates a WebSocket ───────
+
+def test_ws_refuses_a_valid_jwt_in_the_query_string(client):
+    """A VALID login JWT as ``?token=`` is no longer a WS credential: closed 4001
+    (before the fix it authenticated and reached the 4004 session lookup)."""
+    from starlette.websockets import WebSocketDisconnect
+
+    with pytest.raises(WebSocketDisconnect) as exc:
+        with client.websocket_connect(f"/sessions/sess_nonexist/browser?token={_token()}") as ws:
+            ws.receive_text()
+    assert exc.value.code == 4001
+
+
+def test_session_start_ws_url_carries_no_token(client):
+    """``POST /sessions/start`` must not hand out a WS URL with a login token in it
+    (dev auth used to append ``?token=<JWT>``)."""
+    resp = client.post(
+        "/sessions/start",
+        json={"name": "t", "source_system": "fptshop", "target_url": "https://example.com"},
+        headers={"Authorization": f"Bearer {_token()}"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert "token" not in resp.json()["browser_ws_url"]
+
+
+def test_ws_resolver_is_ticket_only():
+    from services.api._ws_ticket import resolve_ws_principal
+
+    with pytest.raises(ValueError):
+        resolve_ws_principal(ticket=None, scope="sess:x")
+    with pytest.raises(ValueError):
+        resolve_ws_principal(ticket="garbage", scope="sess:x")

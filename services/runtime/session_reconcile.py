@@ -27,7 +27,7 @@ from typing import Any
 
 from .session_probe_types import ProbeOutcome, ProbeReason, ProbeStatus
 
-logger = logging.getLogger("agentops.runtime.session_reconcile")
+logger = logging.getLogger("agentos.runtime.session_reconcile")
 
 # Typed dead reason → the legacy reason string the pre-typed consumers expect. Only
 # positive-dead reasons appear here; unknown never enters the legacy list.

@@ -167,6 +167,13 @@
       <li><!-- Test hoặc E2E verify cho R-1 --></li>
       <li><!-- Test hoặc E2E verify cho R-2 --></li>
     </ul>
+    <!-- Bắt buộc khi spec là một PORT (rules §1.11): mỗi hành vi người dùng thấy có một phép so đo được với bản gốc.
+         Mọi điểm lệch nằm trong bảng điểm lệch ở §Design, kèm căn cứ (rule v3 bắt buộc hoặc B ký). Không phải port → xoá bảng này. -->
+    <h3>So với bản gốc (port)</h3>
+    <table>
+      <tr><th>R</th><th>Phép so đo được với bản gốc</th><th>Kết quả</th></tr>
+      <tr><td>R-1</td><td><!-- vd golden đầu ra so với bản gốc trên cùng dữ liệu --></td><td>—</td></tr>
+    </table>
   </section>
 
   <!-- ═══════════════════════════════════════════════════════════════════

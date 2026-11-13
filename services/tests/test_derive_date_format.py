@@ -477,8 +477,8 @@ def test_builder_omits_formats_when_none_given():
 
 
 def test_op_schema_accepts_formats_and_rejects_a_bad_shape():
-    from services.runtime.ai._agent_factory import op_to_agent
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.ai._skill_factory import op_to_skill
+    from services.runtime.specs.validator import validate_skill_spec
 
     op, _ = _build_transform_op(
         "d3",
@@ -490,21 +490,21 @@ def test_op_schema_accepts_formats_and_rejects_a_bad_shape():
         },
         ["src"],
     )
-    spec, _node = op_to_agent(
+    spec, _node = op_to_skill(
         "an_test",
         dict(op, input_ref="src"),
-        archetype="transform",
+        skill_type="transform",
         op_label="derive",
         mission="t",
         node_desc="t",
         input_refs=["src"],
     )
-    assert validate_agent_spec(spec).ok
+    assert validate_skill_spec(spec).ok
 
     bad_op = dict(spec["operations"][0])
     bad_op["params"] = {**bad_op["params"], "column_formats": {"ts": 5}}
     bad_spec = {**spec, "operations": [bad_op]}
-    assert not validate_agent_spec(bad_spec).ok
+    assert not validate_skill_spec(bad_spec).ok
 
 
 def test_extractor_teaches_detection_without_format_authority():
@@ -667,3 +667,41 @@ def test_blank_format_is_rejected_not_defaulted():
 
     with pytest.raises(ValueError):
         friendly_to_strftime("")
+
+
+# ── #1874: declared ISO-8601 column format (API payloads, real OMS shape) ─────────────
+
+_OMS_ISO = pd.Series([
+    "2023-08-15T07:58:57.723201",        # no fraction digits fixed, no offset
+    "2023-08-15T07:59:33",               # no fraction
+    "2023-08-15T07:59:33.155623+00:00",  # explicit UTC offset
+    "2023-08-15T09:00:00+07:00",         # VN offset → normalised to UTC
+    "",                                  # blank = missing, not a failure
+])
+
+
+def test_parse_series_iso8601_reads_every_real_oms_shape():
+    result = parse_series(_OMS_ISO, "ISO8601")
+    assert result.failed == 0 and result.total == 4
+    got = result.series.tolist()
+    assert got[0] == pd.Timestamp("2023-08-15 07:58:57.723201")
+    assert got[1] == pd.Timestamp("2023-08-15 07:59:33")
+    assert got[2] == pd.Timestamp("2023-08-15 07:59:33.155623")
+    assert got[3] == pd.Timestamp("2023-08-15 02:00:00")
+    assert pd.isna(got[4])
+    assert result.series.dt.tz is None
+
+
+def test_parse_series_iso8601_is_case_insensitive_and_still_fails_loud():
+    assert parse_series(_OMS_ISO, "iso8601").failed == 0
+    bad = parse_series(pd.Series(["15/08/2023", "not a date"]), "ISO8601")
+    assert bad.all_failed
+
+
+def test_derive_column_with_declared_iso8601_renders_vn_time():
+    frame = pd.DataFrame({"createdDate": ["2023-08-15T07:58:57.723201", "2023-08-15T07:59:33"]})
+    out = _run_derive({
+        "column_formats": {"createdDate": "ISO8601"},
+        "derivations": [{"as": "at", "expr": "dt_text(dt_add(createdDate, hours=7), 'dd/MM/yyyy HH:mm:ss')"}],
+    }, frame)
+    assert out["at"].tolist() == ["15/08/2023 14:58:57", "15/08/2023 14:59:33"]

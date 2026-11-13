@@ -23,14 +23,9 @@ to break DB access. Therefore:
 
 COMMIT SEMANTICS
 ================
-The legacy ``with psycopg.connect(...) as con: ...`` and ``PgConnMixin._conn()``
-both rely on **commit-on-clean-exit** (psycopg's Connection context manager commits
-when the block exits without an exception, rolls back on exception). ``psycopg_pool``
-``pool.connection()`` provides the SAME guarantee (verified via psycopg docs: "Transactions
-are committed or rolled back upon exiting the connection context"). To be defensive we
-also issue an explicit ``conn.commit()`` on clean exit of the pooled path — this is
-idempotent (a no-op if the pool's context already committed) and guarantees a write is
-never silently lost even if a future psycopg_pool version changed that default.
+Both paths commit on clean exit and roll back on exception (psycopg's Connection CM and
+``pool.connection()`` alike). The pooled path also issues an explicit, idempotent
+``conn.commit()`` so a write is never silently lost if a future psycopg_pool changed that.
 """
 from __future__ import annotations
 
@@ -39,14 +34,14 @@ import threading
 from contextlib import contextmanager
 from typing import Any, Iterator
 
-logger = logging.getLogger("agentops.runtime.db_pool")
+logger = logging.getLogger("agentos.runtime.db_pool")
 
-# application_name tags every backend in pg_stat_activity so AgentOps connections are
+# application_name tags every backend in pg_stat_activity so AgentOS connections are
 # attributable (vs Temporal / Keycloak co-tenants, which otherwise all show an empty
 # application_name on the shared instance). It MUST be set on EVERY connect path —
 # pooled AND the direct-connect fallback — because during a PG-instability incident the
 # fallback is exactly what runs, and that is precisely when attribution matters most.
-APPLICATION_NAME = "agentops-runtime"
+APPLICATION_NAME = "agentos-runtime"
 
 # DSN-keyed cache of live pools. ``None`` is a sentinel meaning "we tried to build a
 # pool for this DSN and failed — don't retry, just fall back" (so a broken pool does
@@ -54,8 +49,7 @@ APPLICATION_NAME = "agentops-runtime"
 _pools: dict[str, Any] = {}
 _pools_lock = threading.Lock()
 
-# Warn at most once that pooling is unavailable, to avoid log spam on the hot path.
-_warned_unavailable = False
+_warned_unavailable = False  # warn once that pooling is unavailable (no log spam)
 
 
 def _pool_acquire_errors() -> tuple[type[BaseException], ...]:
@@ -233,7 +227,7 @@ def _build_pool(dsn: str) -> Any | None:
             min_size=1,
             max_size=max_size,
             # application_name (module constant) tags every backend in pg_stat_activity
-            # so AgentOps connections are attributable — see APPLICATION_NAME. The same
+            # so AgentOS connections are attributable — see APPLICATION_NAME. The same
             # dict also carries the session safety timeouts (see ``session_options``) so
             # a pooled connection can never sit idle-in-transaction forever, and
             # prepare_threshold=None when ``dsn`` targets PgBouncer (T-3).
@@ -286,23 +280,29 @@ def _dsn_host(dsn: str) -> str:
         return "?"
 
 
-@contextmanager
-def _direct_connection(dsn: str) -> Iterator[Any]:
-    """The legacy direct-connect path — the bulletproof fallback.
-
-    Byte-for-byte the semantics of ``with psycopg.connect(dsn, row_factory=dict_row)``
-    that the runtime + registry stores relied on: commit on clean exit, rollback on
-    exception, always close. No dependency on the pool whatsoever."""
+def direct_connect(dsn: str, **kw: Any) -> Any:
+    """THE unpooled connect (TD-0274): ``_connect_kwargs`` (application_name + session
+    timeouts + PgBouncer fix) on the marker-stripped DSN. ``kw`` overrides defaults
+    (row_factory/autocommit…) so call sites keep their semantics; ``options`` is
+    refused (it would drop the timeouts). Caller owns/closes the connection.
+    ``test_db_pool_routed_sites`` fails on any other raw connect in ``services/``."""
     import psycopg
 
-    # Set application_name on the fallback too (psycopg passes unknown kwargs to libpq):
-    # this direct path is exactly what runs during a PG-instability incident, so its
-    # backends must stay attributable. ``_connect_kwargs`` also carries the session
-    # timeouts + prepare_threshold=None behind PgBouncer (T-3; marker stripped first).
     from .db_scaling import split_pgbouncer_marker
 
-    clean_dsn = split_pgbouncer_marker(dsn)[0]
-    con = psycopg.connect(clean_dsn, **_connect_kwargs(dsn))
+    if "options" in kw:
+        raise ValueError("direct_connect: 'options' would drop the session timeouts")
+    kwargs = _connect_kwargs(dsn)
+    kwargs.update(kw)
+    return psycopg.connect(split_pgbouncer_marker(dsn)[0], **kwargs)
+
+
+@contextmanager
+def _direct_connection(dsn: str) -> Iterator[Any]:
+    """The bulletproof fallback: commit on clean exit, rollback on exception, always
+    close — no pool dependency. Via :func:`direct_connect`, so the path that runs
+    during a PG incident stays attributable and carries the session timeouts."""
+    con = direct_connect(dsn)
     try:
         yield con
         con.commit()
@@ -427,7 +427,7 @@ try:
     from prometheus_client.core import GaugeMetricFamily as _GaugeFamily
 
     _POOL_ACQUIRE_TIMEOUT = _Counter(
-        "agentops_db_pool_acquire_timeout_total",
+        "agentos_db_pool_acquire_timeout_total",
         "Pooled-connection acquires that timed out/failed and fell back to a direct "
         "psycopg.connect() — the pool-exhaustion signal (TD-0315)",
     )
@@ -437,13 +437,13 @@ try:
         One ``pool`` label = host[:port]/db from :func:`_dsn_host` (never creds)."""
 
         def collect(self):  # noqa: D401 - prometheus collector protocol
-            size = _GaugeFamily("agentops_db_pool_size",
+            size = _GaugeFamily("agentos_db_pool_size",
                                 "Connections currently in the pool", labels=["pool"])
-            avail = _GaugeFamily("agentops_db_pool_available",
+            avail = _GaugeFamily("agentos_db_pool_available",
                                  "Idle connections available to acquire now", labels=["pool"])
-            in_use = _GaugeFamily("agentops_db_pool_in_use",
+            in_use = _GaugeFamily("agentos_db_pool_in_use",
                                   "Connections checked out (size - available)", labels=["pool"])
-            waiting = _GaugeFamily("agentops_db_pool_requests_waiting",
+            waiting = _GaugeFamily("agentos_db_pool_requests_waiting",
                                    "Callers blocked waiting for a connection", labels=["pool"])
             with _pools_lock:
                 items = [(d, p) for d, p in _pools.items() if p is not None]

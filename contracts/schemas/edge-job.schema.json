@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agentos/contracts/edge-job.schema.json",
+  "title": "EdgeJob",
+  "description": "ONE unit of work handed to a paired user workstation. This file is the single owner of the job shape (B-P1-03): the Edge Gateway (Rust), the Cowork host (Rust), the Temporal worker (Python) and the portal (TypeScript) all use types generated from here, so no side hand-writes a second copy. Field names and value sets mirror the edge_jobs table exactly (SDD ch.5 §5.3) — if one changes, both change in the same merge request. Server->device frames carry a freshly dispatched job; device->server frames carry the same job with its progress or terminal state filled in.",
+  "type": "object",
+  "required": ["job_id", "run_id", "step_id", "kind", "payload", "status", "timeout_at"],
+  "additionalProperties": false,
+  "properties": {
+    "job_id": {
+      "$ref": "#/$defs/EdgeJobId"
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "The shift ('Ca làm') this job belongs to. For a job that belongs to no shift (`replay_test`, `session_probe`, and `open_login` raised from a probe) the `edge_jobs.run_id` column is NULL and no fake run exists; on the wire this field then carries the job's correlation id (`test_replay_id` or `probe_id`) so it stays a non-empty string for every consumer. A consumer MUST branch on `kind` (or on `test_replay_id` / `probe_id` being set) before treating it as a shift — e.g. the gateway never signals a workflow for these jobs."
+    },
+    "step_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Step within the workflow definition. (run_id, step_id) is unique, so a retry never forks into two jobs."
+    },
+    "device_id": {
+      "type": ["string", "null"],
+      "pattern": "^dev_[0-9a-f]{8,32}$",
+      "description": "Null until the gateway picks a machine. Set means the job is pinned to that machine."
+    },
+    "user_scope": {
+      "type": ["string", "null"],
+      "description": "Keycloak `sub` the job may run for when no device is pinned — any active device of that person can lease it."
+    },
+    "kind": {
+      "$ref": "#/$defs/EdgeJobKind"
+    },
+    "profile": {
+      "anyOf": [
+        { "$ref": "#/$defs/EdgeJobProfile" },
+        { "type": "null" }
+      ],
+      "description": "Which Chrome profile the machine runs this job in (spec teach-recorded-workflow-e2e R-20). The server always sets it on `replay_web`, `replay_test`, `session_probe` and `open_login`; a host that knows R-20 refuses such a job without it with `profile_missing` (fail-loud, never a guess). Optional on the wire so jobs from an older server and file/desktop kinds stay valid."
+    },
+    "test_replay_id": {
+      "type": ["string", "null"],
+      "pattern": "^etr_[0-9a-f]{8,32}$",
+      "description": "Set on `replay_test` only: the `edge_test_replays` row this job proves (spec D-6). A test replay is NOT a run — no `runs` row exists; `run_id` on the wire then carries this same id."
+    },
+    "probe_id": {
+      "type": ["string", "null"],
+      "pattern": "^dsp_[0-9a-f]{8,32}$",
+      "description": "The `device_session_probes` row (spec D-11): always set on `session_probe` and on `open_login` (an `open_login` is raised from a probe only — a shift parked in `awaiting_login` shows the person the sign-in box instead; review DEV-14). When set, `run_id` on the wire carries this id."
+    },
+    "payload": {
+      "type": "object",
+      "description": "Inputs already resolved by the server. Never carries a plaintext secret: a secret destined for the machine is sealed to the device public key before it enters the payload. The per-kind payload shape is owned by the task that implements that kind (ch.4 / ch.5) and is added HERE, in $defs, rather than in a second schema. Every payload carries `level` — the step's delegation level (integer 0–5, the scale of PolicyPack.max_level) — see $defs/EdgeJobLevel; set by the server (`edge_dispatch`: the step's `inputs.level`, else the per-kind default, else the dispatch is refused); the host denies a job above the pack's `max_level` and treats a missing level as 5 (fail-closed). A recorded form submit (spec mcp-enablement R-13) also carries `confirm` — see $defs/EdgeJobWriteConfirm: the only way such a job runs past the ceiling is a server-signed EdgeWriteApprovalRef (edge-frame.schema.json) for exactly this summary. A `replay_web` / `replay_test` job whose recording has a `download` step also carries `download_dir` — see $defs/EdgeJobDownloadDir.",
+      "additionalProperties": true
+    },
+    "status": {
+      "$ref": "#/$defs/EdgeJobStatus"
+    },
+    "seq_last": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Highest device->server frame sequence accepted for this job. 64-bit, so it never wraps. The server drops a report at or below it as a duplicate (the internal report answers `accepted: false, duplicate: true`, nothing is re-applied or re-audited) — not an error. Reset to 0 when the job is requeued, because device->server sequences are per machine; the machine-wide high-water mark is `edge_devices.seq_in`."
+    },
+    "result_ref": {
+      "anyOf": [
+        { "$ref": "#/$defs/EdgeJobResultRef" },
+        { "type": "null" }
+      ]
+    },
+    "error": {
+      "type": ["string", "null"],
+      "description": "Terminal failure reason. Redacted before it is stored."
+    },
+    "degrade_reason": {
+      "type": ["string", "null"],
+      "description": "Why the job degraded instead of failing outright — for example `login_required`, `grant_miss`, `approval_timeout`. A degraded job is resolvable by a person, not a dead end."
+    },
+    "policy_version": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "Version of the policy pack the machine enforced for this job. Pinned into evidence so a decision can be replayed against the rules that were actually in force."
+    },
+    "decision_hash": {
+      "anyOf": [
+        { "$ref": "#/$defs/EdgeJobSha256Hex" },
+        { "type": "null" }
+      ],
+      "description": "Hash of the enforcer's allow/ask decision input, written into evidence (ch.4 §4.7 step 7)."
+    },
+    "timeout_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Hard deadline. Past it the gateway degrades the job rather than waiting forever."
+    },
+    "created_at": { "type": ["string", "null"], "format": "date-time" },
+    "started_at": { "type": ["string", "null"], "format": "date-time" },
+    "finished_at": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "$defs": {
+    "EdgeJobWriteConfirm": {
+      "title": "EdgeJobWriteConfirm",
+      "type": "object",
+      "description": "`payload.confirm` (spec mcp-enablement R-13, B 2026-10-21). Present on every `replay_web` job whose recording is classified `write` — or never classified, which is treated as `write` (B 2026-10-21, TD-0674) — whether or not it reads a result back; never on a `read` one. The machine runs every step whose `seq` is below `before_seq` (fills the form), pauses, raises an `approval_request` whose `decision_hash` is `summary_hash`, and runs `before_seq` onwards (the submit and the read-back) ONLY after an `approval_result{approved}` carrying an EdgeWriteApprovalRef bound to this job and this hash. Built by the server from the same substituted steps it sends (`services/runtime/devices/write_approvals.py`); the host checks `summary_hash = sha256(canonical_json(summary))` and that every filled value equals `summary.fields[].value` before it asks. Kept out of `payload.required` for the same reason as EdgeJobLevel.",
+      "required": ["before_seq", "summary", "summary_hash", "timeout_s"],
+      "additionalProperties": false,
+      "properties": {
+        "before_seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "`seq` of the commit step — the EARLIEST state-changing step once filling begins: a step marked `submits`, a click / navigate / download / new_page / close_page, or an input/select that navigates (TD-0675; with no field, the first state-changing step after the opening navigations): nothing from here on runs before a valid reference."
+        },
+        "summary": { "$ref": "#/$defs/EdgeJobFormSummary" },
+        "summary_hash": { "$ref": "#/$defs/EdgeJobSha256Hex" },
+        "timeout_s": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600,
+          "description": "How long the paused machine waits for a decision before it cancels the submit (`write_confirm_timeout`). Never longer than the job's own `timeout_at`."
+        }
+      }
+    },
+    "EdgeJobFormSummary": {
+      "title": "EdgeJobFormSummary",
+      "type": "object",
+      "description": "What the person is asked to confirm: which workflow and step, which site, and every field with the value the machine filled in. The same object is stored with the confirmation (`edge_write_confirmations.summary`) for audit, for manual and standing approvals alike.",
+      "required": ["workflow_name", "step_name", "origin", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "workflow_id": { "type": ["string", "null"] },
+        "workflow_name": { "type": "string" },
+        "step_name": { "type": "string" },
+        "origin": { "type": "string", "description": "`scheme://host[:port]` of the form." },
+        "page_url": { "type": ["string", "null"] },
+        "fields": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "required": ["seq", "label", "value", "sensitive"],
+            "additionalProperties": false,
+            "properties": {
+              "seq": { "type": "integer", "minimum": 0 },
+              "label": { "type": "string", "maxLength": 200 },
+              "value": {
+                "type": ["string", "null"],
+                "maxLength": 2000,
+                "description": "The resolved value typed or selected; null for a field recorded as sensitive (shown as hidden, never sent here)."
+              },
+              "sensitive": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "EdgeJobDownloadDir": {
+      "title": "EdgeJobDownloadDir",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "description": "`payload.download_dir` (TD-1135, B 2026-10-23) — the folder a downloaded file is moved into on the machine: the `root` of a `read_write` PolicyPackGrant in the pack in force for the machine the job is pinned to (`job.device_id`), verbatim — the absolute device path the person picked (`routes_device_grants.py`). Set by the server (`services/runtime/devices/replay_payload.py::download_target`) on every `replay_web` / `replay_test` job whose recording has a `download` step, and on no other; with no `read_write` grant on any eligible machine the server refuses with `download_grant_missing` and queues nothing. The host puts it in the job's write set before the browser is told anything and moves the file from the person's download folder into it through the WRITE grant check (`browser_job.rs::upload_download`; missing ⇒ `payload:download_dir_missing`). Never forwarded to the browser extension. Kept out of `payload.required` for the same reason as EdgeJobLevel."
+    },
+    "EdgeJobLevel": {
+      "title": "EdgeJobLevel",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "`payload.level` — delegation level of the step (L0–L5, the scale of PolicyPack.max_level). Kept out of `payload.required` on purpose: a typed payload would make the generated Rust/TS clients drop every other payload member. The server always sets it (services/runtime/activities/edge_dispatch.py) and the host treats a missing value as 5."
+    },
+    "EdgeJobProfile": {
+      "title": "EdgeJobProfile",
+      "type": "object",
+      "description": "Browser profile rule (spec teach-recorded-workflow-e2e R-20, B 2026-10-21). `default` = the person's own everyday Chrome profile — used for a machine step that runs once (not inside a map), so a site the person is already signed in to never asks again. `isolated` = a Cowork-managed profile (its own `--user-data-dir`, mode 0700 in the Cowork data area) for ONE row of a map step whose rows are different accounts: never shared between rows, kept across runs (one sign-in per period), deleted when the row or the workflow is deleted. The host refuses an `isolated` job whose profile cannot run the Cowork extension with `profile_unavailable` and never falls back to the default profile.",
+      "required": ["mode"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "type": "string", "enum": ["default", "isolated"] },
+        "key": {
+          "anyOf": [
+            { "$ref": "#/$defs/EdgeJobSha256Hex" },
+            { "type": "null" }
+          ],
+          "description": "Required when `mode` = `isolated`, null for `default` (the host refuses a mismatch with `profile_missing`). `sha256(tenant, workflow_id, step_id, row_key)` computed by the server — an opaque hash, NEVER an account name, branch name or login. The host uses it as the profile directory name."
+        },
+        "label": {
+          "type": ["string", "null"],
+          "maxLength": 120,
+          "description": "Label the host shows on the sign-in prompt (`Đăng nhập cho: Đà Nẵng`) — the param-set row label, business data, never a credential."
+        }
+      }
+    },
+    "EdgeJobId": {
+      "title": "EdgeJobId",
+      "type": "string",
+      "pattern": "^ej_[0-9a-f]{8,32}$"
+    },
+    "EdgeJobSha256Hex": {
+      "title": "EdgeJobSha256Hex",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lower-case hex SHA-256."
+    },
+    "EdgeJobKind": {
+      "title": "EdgeJobKind",
+      "type": "string",
+      "enum": [
+        "replay_web",
+        "record_web",
+        "file_read",
+        "file_write",
+        "desktop_action",
+        "replay_test",
+        "session_probe",
+        "open_login"
+      ],
+      "description": "What the machine is asked to do. There is deliberately NO `op` kind: no interpreter is installed on a user machine, so deterministic operations run on the cluster and the machine only does the things that need to be there — the browser, the filesystem and the desktop (decisions 2026-10-14 §3). Adding `op` back would require reversing that decision in an ADR. Note this is a different vocabulary from a device *capability* (`file.read`, `screen`, …), which the user approves on their own machine. Spec teach-recorded-workflow-e2e adds three browser kinds that belong to no shift: `replay_test` — replay one recording with sample values to check it (R-6); read-only by construction: the host stops before any submit point and never sends. `session_probe` — open an origin in the given profile, detect a sign-in page, close the tab if signed in, report `ok` or `login_required` (R-13, L0). `open_login` — open the sign-in page of an origin in the given profile for the person to sign in themselves (R-8 / R-20c, L0)."
+    },
+    "EdgeJobStatus": {
+      "title": "EdgeJobStatus",
+      "type": "string",
+      "enum": [
+        "queued",
+        "leased",
+        "running",
+        "succeeded",
+        "failed",
+        "degraded",
+        "resolved",
+        "cancelled"
+      ],
+      "description": "Full lifecycle, matching the edge_jobs CHECK constraint. `degraded` and `resolved` exist so a job that needs a person (a login, a missing grant) is visibly waiting on a human instead of being reported as a failure."
+    },
+    "EdgeJobResultRef": {
+      "title": "EdgeJobResultRef",
+      "type": "object",
+      "description": "Where the job's output landed in the object store. The bytes never travel through the control channel.",
+      "required": ["object_key", "sha256", "bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "object_key": { "type": "string", "minLength": 1 },
+        "sha256": { "$ref": "#/$defs/EdgeJobSha256Hex" },
+        "bytes": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

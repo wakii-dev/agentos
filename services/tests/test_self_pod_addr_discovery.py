@@ -1,7 +1,7 @@
 """self_pod_addr() pod-IP resolution incl. runtime self-discovery.
 
 On company-CI the api is deployed by a generic shared Helm chart that does NOT inject
-`AGENTOPS_POD_IP` (fieldRef status.podIP), so owner-pod WS routing was inert (empty
+`AGENTOS_POD_IP` (fieldRef status.podIP), so owner-pod WS routing was inert (empty
 addr → owner_pod stamped empty → proxy branch never taken → 4012-loop on >1 replica).
 self_pod_addr now self-discovers the pod IP when the env is absent.
 """
@@ -17,7 +17,7 @@ def _reset_cache():
 def test_env_takes_priority(monkeypatch):
     """Downward-API env wins over discovery; addr is `<ip>:<port>`."""
     _reset_cache()
-    monkeypatch.setenv("AGENTOPS_POD_IP", "10.1.2.3")
+    monkeypatch.setenv("AGENTOS_POD_IP", "10.1.2.3")
     assert cfg.self_pod_addr() == "10.1.2.3:8000"
     assert cfg.self_pod_addr(port=9000) == "10.1.2.3:9000"
 
@@ -25,7 +25,7 @@ def test_env_takes_priority(monkeypatch):
 def test_self_discovery_when_env_absent(monkeypatch):
     """Env unset → fall back to _discover_pod_ip()."""
     _reset_cache()
-    monkeypatch.delenv("AGENTOPS_POD_IP", raising=False)
+    monkeypatch.delenv("AGENTOS_POD_IP", raising=False)
     monkeypatch.setattr(cfg.settings, "pod_ip", "", raising=False)
     monkeypatch.setattr(cfg, "_discover_pod_ip", lambda: "100.96.1.72")
     assert cfg.self_pod_addr() == "100.96.1.72:8000"
@@ -35,7 +35,7 @@ def test_failsafe_empty_when_discovery_fails(monkeypatch):
     """Discovery yields nothing (not in cluster / only loopback) → "" so the caller
     stamps owner_pod empty and never proxies (fail-safe)."""
     _reset_cache()
-    monkeypatch.delenv("AGENTOPS_POD_IP", raising=False)
+    monkeypatch.delenv("AGENTOS_POD_IP", raising=False)
     monkeypatch.setattr(cfg.settings, "pod_ip", "", raising=False)
     monkeypatch.setattr(cfg, "_discover_pod_ip", lambda: "")
     assert cfg.self_pod_addr() == ""
@@ -70,7 +70,7 @@ def test_discover_pod_ip_failsafe_on_socket_error(monkeypatch):
     and return "" (fail-safe → owner_pod stamped empty → no proxy), NOT propagate the
     exception out of self_pod_addr() into the admission / /stream request handlers."""
     _reset_cache()
-    monkeypatch.delenv("AGENTOPS_POD_IP", raising=False)
+    monkeypatch.delenv("AGENTOS_POD_IP", raising=False)
     monkeypatch.setattr(cfg.settings, "pod_ip", "", raising=False)
 
     import socket as _socket

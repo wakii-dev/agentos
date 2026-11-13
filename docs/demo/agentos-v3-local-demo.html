@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AgentOS v3 — Kịch bản demo trên cụm kind local</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --card-2: #fafafc; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --card-2: #141416; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 44px 20px; }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  h1 { font-size: 31px; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14.5px; margin-bottom: 10px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 42px 0 12px; padding-bottom: 6px;
+       border-bottom: 1px solid var(--line); }
+  h3 { font-size: 16.5px; margin: 26px 0 8px; }
+  h4 { font-size: 14px; margin: 18px 0 6px; color: var(--muted);
+       text-transform: uppercase; letter-spacing: .05em; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+       padding: 22px 26px; margin-bottom: 18px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto;
+        font-size: 12.5px; line-height: 1.55; }
+  pre code { background: none; padding: 0; font-size: inherit; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: .04em; }
+  td.n { width: 34px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  a { color: var(--accent); }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; }
+  .pill.ok { background: rgba(29,138,78,.13); color: var(--ok); }
+  .pill.warn { background: rgba(178,80,0,.14); color: var(--warn); }
+  .pill.err { background: rgba(196,38,74,.12); color: var(--err); }
+  .pill.info { background: rgba(0,113,227,.12); color: var(--accent); }
+  .muted { color: var(--muted); }
+  .note { border-left: 3px solid var(--accent); background: var(--card-2); padding: 10px 14px;
+          border-radius: 0 10px 10px 0; margin: 14px 0; font-size: 14px; }
+  .note.warn { border-left-color: var(--warn); }
+  .note.err { border-left-color: var(--err); }
+  .kv { display: grid; grid-template-columns: 148px 1fr; gap: 4px 14px; font-size: 14px; margin: 10px 0 2px; }
+  .kv dt { color: var(--muted); font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; padding-top: 2px; }
+  .kv dd { margin: 0; }
+  .toc { columns: 2; column-gap: 28px; font-size: 14px; }
+  .toc a { text-decoration: none; }
+  figure { margin: 18px 0 8px; }
+  figure svg { width: 100%; height: auto; display: block; }
+  figcaption { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* SVG theming — every colour comes from a token, never a literal palette value. */
+  .d-box { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+  .d-box-accent { fill: var(--card); stroke: var(--accent); stroke-width: 1.8; }
+  .d-band { fill: var(--code-bg); stroke: var(--line); stroke-width: 1.5; }
+  .d-group { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 5 4; }
+  .d-t { fill: var(--ink); font: 600 12.5px -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  .d-d { fill: var(--muted); font: 11px -apple-system, "SF Pro Text", system-ui, sans-serif; }
+  .d-l { fill: var(--muted); font: 600 10.5px -apple-system, "SF Pro Text", system-ui, sans-serif;
+         letter-spacing: .06em; }
+  .d-arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>AgentOS v3 — Kịch bản demo trên cụm kind local</h1>
+  <div class="sub">
+    Ai đăng nhập · bấm gì · thấy gì — cho các use case <strong>đang chạy được</strong> trên máy dev.<br />
+    Portal <code>https://agentos.test:8443</code> · app <strong>RAI Cowork 0.1.9</strong> · cụm kind <code>agentos</code>.
+  </div>
+  <div class="sub">
+    <span class="pill info">synthetic only</span>
+    Dữ liệu demo là <strong>tổng hợp</strong> — không có dữ liệu khách hàng.
+    Mọi đường dẫn, nhãn và con số dưới đây <strong>đã kiểm trên code + trên cụm đang sống</strong> (2026-10-19).
+    Bản markdown: <a href="agentos-v3-local-demo.md"><code>agentos-v3-local-demo.md</code></a>.
+  </div>
+
+  <section class="card">
+    <h4 style="margin-top:0">Mục lục</h4>
+    <div class="toc">
+      <a href="#prep">0 · Trước khi demo</a><br />
+      <a href="#flow">1 · Luồng chung</a><br />
+      <a href="#uc1">2 · UC1 — Xin nghỉ phép qua chat</a><br />
+      <a href="#uc2">3 · UC2 — Dạy quy trình đối soát</a><br />
+      <a href="#uc3">4 · UC3 — Phân quyền + duyệt theo người</a><br />
+      <a href="#uc4">5 · UC4 — BYOT chờ đăng nhập</a><br />
+      <a href="#uc5">6 · UC5 — 17 màn hình v2 trên Portal</a><br />
+      <a href="#uc6">7 · UC6 — Thiết bị (máy giả lập)</a><br />
+      <a href="#gaps">8 · Chưa làm được / biết trước</a><br />
+      <a href="#refs">9 · Tham chiếu</a>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="prep">0 · Trước khi demo</h2>
+
+  <section class="card">
+    <h3 style="margin-top:0">0.1 Vào được hệ thống</h3>
+    <p>Cụm v3 chạy <strong>song song</strong> với AgentOps v2 (cụm <code>ho-agentops</code> giữ cổng 80/443), nên v3 dùng
+       <strong>8080/8443</strong>.</p>
+<pre><code>bash infra/helm/bootstrap/install-all.sh          # idempotent: cluster + infra + apps
+
+kubectl --context kind-agentos get pods -n agentos        # api · bff · ui-v2 · worker(+browser) · edge-gateway
+kubectl --context kind-agentos get pods -n agentos-infra  # Postgres · Keycloak · Temporal · MinIO · Redis · OTel
+
+curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/api/healthz   # {"status":"ok"}
+curl -sk --resolve agentos.test:8443:127.0.0.1 https://agentos.test:8443/bff/healthz</code></pre>
+    <div class="note">
+      <strong>Muốn mở bằng trình duyệt thì phải tự thêm 1 dòng vào <code>/etc/hosts</code></strong> — bootstrap cố ý
+      không dùng <code>sudo</code> nên nó không tự thêm:
+      <pre style="margin:8px 0 0"><code>127.0.0.1 agentos.test</code></pre>
+      Rồi mở <strong><code>https://agentos.test:8443</code></strong>.
+    </div>
+    <ul>
+      <li><strong>Chứng chỉ tự ký</strong> → trình duyệt báo “Not private”, bấm <em>Advanced → Proceed</em>. Cert là
+        leaf tự ký của ingress-nginx (<code>CN=Kubernetes Ingress Controller Fake Certificate</code>, SAN chỉ
+        <code>DNS:ingress.local</code>) và <strong>sinh lại mỗi lần pod ingress restart</strong> — nên không có CA nào
+        để “tin một lần cho xong”.</li>
+      <li><code>/</code> chuyển sang <code>/overview</code>; chưa đăng nhập thì rơi về <code>/login</code>
+        (form <strong>Tài khoản / Mật khẩu</strong>).</li>
+      <li><code>/api/metrics</code> và <code>/bff/metrics</code> trả <strong>403 ở ingress</strong> — có chủ đích.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0">0.2 Tài khoản demo</h3>
+    <p>Realm <code>agentos</code> ship <code>users: []</code> (file realm cũng là artifact prod). 7 tài khoản mẫu do
+      <code>infra/keycloak/seed-local-users.py</code> nạp — clone roster của v2, idempotent:</p>
+<pre><code>python3 infra/keycloak/seed-local-users.py --dry-run   # xem kế hoạch
+python3 infra/keycloak/seed-local-users.py --apply     # upsert 7 user</code></pre>
+    <div class="note">
+      <strong>Mật khẩu cả 7 tài khoản: <code>demo</code></strong> — đây là <strong>dev credential công khai của cụm
+      local</strong>, ghi ra ở đây là có chủ đích (<code>DEFAULT_PASSWORD</code> trong <code>seed-local-users.py</code>,
+      <code>infra/keycloak/README.md</code> §(a)). Nó không mở được gì ngoài sandbox này.
+      <code>AGENTOPS_DEV_AUTH</code> giữ <strong>0</strong> — mọi lần đăng nhập là <strong>token Keycloak thật</strong>,
+      verify qua JWKS.
+    </div>
+    <table>
+      <tr><th>Tài khoản</th><th>Chuỗi</th><th>Vai trò realm</th><th>Demo cái gì</th></tr>
+      <tr><td><code>finance.lead</code></td><td><code>fptshop</code></td>
+          <td><code>finance.tax_lead</code>, <code>finance.operator</code></td>
+          <td><strong>Nhân vật chính.</strong> Chạy quy trình, dạy việc, sở hữu nhân viên số, hỏi đáp quy định</td></tr>
+      <tr><td><code>finance.approver</code></td><td><code>fptshop</code></td><td><code>finance.approver</code></td>
+          <td><strong>Người duyệt.</strong> Nhận + quyết định phiếu duyệt</td></tr>
+      <tr><td><code>finance.auditor</code></td><td><code>fptshop</code></td><td><code>finance.auditor</code></td>
+          <td><strong>Vế âm.</strong> Chỉ đọc/audit — không chạy được quy trình, không nằm trong roster</td></tr>
+      <tr><td><code>admin.platform</code></td><td><code>long_chau</code></td><td><code>platform.admin</code></td>
+          <td>7 màn <code>/admin/*</code>, Nhật ký, An toàn nội dung. Cố ý ở tenant <strong>khác</strong> để demo cách ly tenant</td></tr>
+      <tr><td><code>workflow.publisher</code></td><td><code>fptshop</code></td><td><code>workflow.publish</code></td>
+          <td>Cổng publish / activate</td></tr>
+      <tr><td><code>builder.finance</code></td><td><code>fptshop</code></td>
+          <td><code>builder.finance</code>, <code>workflow.publish</code></td><td>Luồng dựng quy trình</td></tr>
+      <tr><td><code>builder.tax</code></td><td><code>fptshop</code></td>
+          <td><code>builder.tax</code>, <code>workflow.publish</code></td><td>Luồng dựng quy trình</td></tr>
+    </table>
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0">0.3 Chuẩn bị dữ liệu demo — 1 lệnh, chạy lại được</h3>
+<pre><code>.venv/bin/python scripts/demo/seed_v3_demo.py            # seed
+.venv/bin/python scripts/demo/seed_v3_demo.py --check    # chỉ đọc, kết luận
+.venv/bin/python scripts/demo/seed_v3_demo.py --dry-run  # in kế hoạch, không ghi gì</code></pre>
+    <p>Script <strong>chỉ gọi API qua ingress</strong> bằng token Keycloak thật (không chạm DB, không
+      <code>kubectl exec</code>) và <strong>idempotent</strong> — chạy 2 lần cho kết quả giống nhau. Nó làm đúng 3 việc:</p>
+    <ol>
+      <li><strong>Ghi 2 file mẫu tổng hợp</strong> vào <code>docs/demo/samples/</code>:
+        <code>bank-statement.csv</code> (<code>ref,ngay,dien_giai,so_tien</code> · 5 dòng) và
+        <code>accounting-ledger.csv</code> (<code>ref,ngay_ghi,tai_khoan,so_tien_ghi</code> · 4 dòng).
+        <strong>Hai chỗ lệch có chủ đích:</strong> <code>TX-1002</code> lệch <strong>1.000 ₫</strong>
+        (7.250.000 ↔ 7.249.000) và <code>TX-1005</code> <strong>có ở sao kê, không có ở sổ</strong>.
+        Tên cột ngày/tiền ở hai file <strong>khác nhau</strong> — để demo hệ thống tự ghép cột, không phải hai file đã
+        khớp sẵn.</li>
+      <li><strong>Tạo nhân viên số demo “An Demo Đối Soát”</strong> do <code>finance.lead</code> <strong>sở hữu</strong>,
+        và giao người: <code>finance.lead</code> → <strong>Người dùng</strong>,
+        <code>finance.approver</code> → <strong>Người duyệt</strong>,
+        <code>finance.auditor</code> <strong>cố ý không có</strong> (vế âm khi demo phân quyền).</li>
+      <li><strong>Đọc</strong> (không tạo) tiền đề do boot seed sinh ra: quy trình <code>wf_leave_request</code>
+        “Xin nghỉ phép” đã <code>published</code> (3 bước) và kho văn bản có FAQ đã xuất bản. Hai thứ này đến từ
+        <code>AGENTOS_SEED_DEMO_PACKS=1</code> trong <code>infra/helm/agentos-api/values-local.yaml</code>.</li>
+    </ol>
+    <div class="note">
+      <strong>Vì sao phải tạo nhân viên số mới thay vì dùng bản seed có sẵn:</strong> nhân viên số seed
+      <strong>không có chủ</strong>, nên không ai sửa được danh sách thành viên của nó (đã kiểm:
+      <code>GET /workers/wk_fs_recon/members</code> → <code>can_manage: false</code> với <code>finance.lead</code>).
+      Quyền sửa roster đến từ <strong>sở hữu</strong>, không từ một permission.
+    </div>
+    <p>Nếu UC1 (Golden 2) nằm trong buổi demo, cần thêm 2 mock MCP đóng vai hệ thống công ty:</p>
+<pre><code>kubectl --context kind-agentos apply -f infra/kind/mcp-mocks.yaml
+kubectl --context kind-agentos get pods -n agentos | grep mcp-mock     # 2 pod Running</code></pre>
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0">0.4 Code vừa đổi? Deploy trước khi demo</h3>
+    <p>Pod giữ image cũ cho tới khi restart — demo trên image cũ là “pass giả”.</p>
+<pre><code>./scripts/deploy-fast.sh                   # cả 5 service, song song
+./scripts/deploy-fast.sh api ui-v2         # chỉ 2 service
+./scripts/deploy-fast.sh --helm api        # khi values/template đổi</code></pre>
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0">0.5 Xử lý sự cố — gặp nhiều nhất</h3>
+    <table>
+      <tr><th>Hiện tượng</th><th>Nguyên nhân đã gặp</th><th>Cách chữa</th></tr>
+      <tr>
+        <td><strong>Đăng nhập / trang treo rồi 504</strong><br />
+          <span class="muted">log ingress: <code>upstream timed out … 5.000, 5.000, 5.000</code></span></td>
+        <td>mạng pod của <strong>kindnet</strong> rớt (CoreDNS mất phân giải tên trong pod)</td>
+        <td><code>kubectl --context kind-agentos delete pod -n kube-system -l app=kindnet</code> → đợi
+          <code>Running</code> → thử lại. Còn nữa thì thêm
+          <code>rollout restart deploy/agentos-bff -n agentos</code> + restart CoreDNS</td>
+      </tr>
+      <tr><td>Keycloak <strong>504 / chậm 5–15 s</strong> ở <code>…/.well-known/openid-configuration</code></td>
+          <td>cùng nguyên nhân trên</td><td>như trên</td></tr>
+      <tr><td>Log pod có <code>Temporary failure in name resolution</code></td><td>CNI rớt DNS</td>
+          <td><code>kubectl --context kind-agentos -n kube-system rollout restart ds/kindnet</code>, đợi ~30 s</td></tr>
+      <tr><td><code>/api/healthz</code> không <code>ok</code></td><td>cụm chưa dựng / pod đang Init</td>
+          <td><code>bash infra/helm/bootstrap/install-all.sh</code></td></tr>
+      <tr><td>Đăng nhập 401 <code>invalid_grant</code></td><td>realm chưa có user mẫu</td>
+          <td><code>python3 infra/keycloak/seed-local-users.py --apply</code></td></tr>
+      <tr><td>Nav thiếu mục</td><td>tài khoản thiếu capability (mục nav gate theo <code>capability</code>)</td>
+          <td>đăng nhập đúng tài khoản ở §0.2</td></tr>
+      <tr><td>Golden 2 cứ <code>degraded</code></td><td>mock Inside còn ở chế độ “số dư 0” của lần chạy trước</td>
+          <td><code>bash scripts/golden2-leave.sh --happy</code> (nó <code>/__reset</code> mock ở đầu run)</td></tr>
+    </table>
+    <div class="note warn">
+      <strong>Nguyên tắc:</strong> 504 / DNS là <strong>nhiễu hạ tầng kind đã biết</strong>, không phải lỗi sản phẩm.
+      Chữa rồi chạy lại — <strong>không</strong> nới assertion, <strong>không</strong> thêm retry để che.
+    </div>
+  </section>
+
+  <section class="card">
+    <h3 style="margin-top:0">0.6 Chạy hết E2E bằng một lệnh</h3>
+<pre><code>bash scripts/e2e-local.sh --list                  # 7 lane + lane nào bao việc gì
+make e2e-local-quick                              # golden2 · teach_byot · device1 · device2 · parity  (~10 phút)
+make e2e-local                                    # + 2 lane Playwright dùng model thật (teach, kb)
+bash scripts/e2e-local.sh --only golden2,parity   # chọn lane</code></pre>
+    <p class="muted">Runner chạy tuần tự <strong>qua ingress thật</strong>, tự preflight cụm, tự áp runbook chữa kindnet
+      (TD-0575) khi ingress đứng. Log từng lane ở <code>tmp/e2e-local/&lt;ts&gt;/</code>; cuối in bảng
+      <code>lane | PASS/FAIL | checks | time | log</code>.</p>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="flow">1 · Luồng chung của mọi use case</h2>
+
+  <section class="card">
+    <figure>
+      <svg viewBox="0 0 880 292" role="img"
+           aria-label="Luồng demo: người dùng ở Cowork hoặc Portal gửi yêu cầu, đi qua bốn thành phần harness
+                       Context, Validation, Governance và Tool, trong đó Governance hỏi người duyệt qua màn Phiếu duyệt;
+                       mọi lần gọi đều được AgentOps ghi audit, chi phí và metrics.">
+        <defs>
+          <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--muted)" />
+          </marker>
+          <marker id="ah-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M10,0 L0,5 L10,10 z" fill="var(--muted)" />
+          </marker>
+        </defs>
+
+        <!-- người duyệt (HITL) -->
+        <rect class="d-box-accent" x="500" y="14" width="224" height="52" rx="12" />
+        <text class="d-t" x="516" y="38">Người duyệt · “Phiếu duyệt”</text>
+        <text class="d-d" x="516" y="55">quyết định rồi bước ghi mới chạy</text>
+        <path class="d-arrow" d="M612,100 L612,70" marker-end="url(#ah)" marker-start="url(#ah-s)" />
+
+        <!-- harness group -->
+        <text class="d-l" x="174" y="92">HARNESS (L3) · ORCHESTRATION: TEMPORAL DỰNG DAG, CHẠY TỪNG BƯỚC</text>
+        <rect class="d-group" x="172" y="100" width="700" height="96" rx="14" />
+
+        <!-- node 1: người dùng -->
+        <rect class="d-box" x="8" y="116" width="140" height="64" rx="12" />
+        <text class="d-t" x="24" y="142">Người dùng</text>
+        <text class="d-d" x="24" y="160">Cowork · Portal</text>
+        <path class="d-arrow" d="M150,148 L184,148" marker-end="url(#ah)" />
+
+        <!-- node 2: context -->
+        <rect class="d-box" x="186" y="116" width="140" height="64" rx="12" />
+        <text class="d-t" x="202" y="142">Context</text>
+        <text class="d-d" x="202" y="160">ground dữ liệu thật</text>
+        <path class="d-arrow" d="M328,148 L362,148" marker-end="url(#ah)" />
+
+        <!-- node 3: validation -->
+        <rect class="d-box" x="364" y="116" width="140" height="64" rx="12" />
+        <text class="d-t" x="380" y="142">Validation</text>
+        <text class="d-d" x="380" y="160">kiểm tất định</text>
+        <path class="d-arrow" d="M506,148 L540,148" marker-end="url(#ah)" />
+
+        <!-- node 4: governance -->
+        <rect class="d-box-accent" x="542" y="116" width="140" height="64" rx="12" />
+        <text class="d-t" x="558" y="142">Governance</text>
+        <text class="d-d" x="558" y="160">gate duyệt · HITL</text>
+        <path class="d-arrow" d="M684,148 L718,148" marker-end="url(#ah)" />
+
+        <!-- node 5: tool -->
+        <rect class="d-box" x="720" y="116" width="140" height="64" rx="12" />
+        <text class="d-t" x="736" y="142">Tool · MCP</text>
+        <text class="d-d" x="736" y="160">hệ thống công ty</text>
+
+        <!-- audit band -->
+        <path class="d-arrow" d="M440,198 L440,222" marker-end="url(#ah)" />
+        <rect class="d-band" x="8" y="224" width="864" height="52" rx="12" />
+        <text class="d-t" x="26" y="248">AgentOps — audit_events · tool_invocations · /metrics</text>
+        <text class="d-d" x="26" y="266">ghi cho MỌI lần gọi, kể cả lần bị chặn</text>
+      </svg>
+      <figcaption>
+        Luồng: <strong>Người dùng</strong> (Cowork · Portal) → <strong>Context</strong> (ground dữ liệu thật) →
+        <strong>Validation</strong> (kiểm tất định) → <strong>Governance</strong> (gate duyệt · HITL, hỏi
+        <strong>Người duyệt</strong> ở màn “Phiếu duyệt”) → <strong>Tool · MCP</strong> (hệ thống công ty).
+        Toàn bộ nằm trong <strong>Harness L3</strong> do Temporal điều phối; <strong>AgentOps</strong> ghi
+        audit · chi phí · metrics cho mọi lần gọi.
+      </figcaption>
+    </figure>
+
+    <h4>Hai thứ nên nói khi demo, vì chúng là điểm khác biệt</h4>
+    <ul>
+      <li><strong>Hệ thống không bao giờ tự ghi khi chưa được xác nhận.</strong> Form → thẻ xác nhận gắn
+        <code>plan_hash</code> → bấm đồng ý mới chạy. Sửa <code>plan_hash</code> → <strong>409</strong>, không ca làm nào
+        được tạo.</li>
+      <li><strong>Một lần bấm = một lần ghi.</strong> Bấm 2 lần (hoặc mất mạng rồi thử lại) vẫn chỉ
+        <strong>một</strong> phiếu ở hệ thống đích, nhờ <code>Idempotency-Key = sha256(run_id, step_id)</code>.</li>
+    </ul>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="uc1">2 · UC1 — Xin nghỉ phép qua chat (Golden 2)</h2>
+
+  <section class="card">
+    <dl class="kv">
+      <dt>Mục đích</dt><dd>Nhân viên hỏi quy định bằng lời, nhận câu trả lời <strong>có trích dẫn</strong>, rồi nhờ hệ
+        thống làm luôn thủ tục: tra số dư phép → trình quản lý duyệt → mở phiếu ở SSC. Use case end-to-end đầy đủ nhất
+        đang chạy được.</dd>
+      <dt>Ai đăng nhập</dt><dd><code>finance.lead</code> (người xin) + <code>finance.approver</code> (quản lý duyệt)</dd>
+      <dt>Bề mặt</dt><dd>App <strong>RAI Cowork 0.1.9</strong> (đã cài ở <code>/Applications/RAI&nbsp;Cowork.app</code>)</dd>
+    </dl>
+    <div class="note warn">
+      <strong>Portal hiện KHÔNG có màn chat kiểu này.</strong> Portal chỉ có <code>/kb-chat</code> (“Hỏi đáp quy định” —
+      chỉ trả lời, không khởi chạy quy trình) và chat trong “Dạy việc”. Bề mặt <code>POST /chat</code> của Golden 2 là
+      <strong>Cowork</strong>. Không có Cowork thì demo use case này bằng <code>scripts/golden2-leave.sh</code>.
+    </div>
+
+    <h4>Bấm gì (Cowork)</h4>
+    <table>
+      <tr><th>#</th><th>Làm</th><th>Thấy gì</th></tr>
+      <tr><td class="n">1</td><td>Mở <strong>RAI Cowork</strong>, đăng nhập <code>finance.lead</code> / <code>demo</code></td>
+          <td>Vào thẳng khung chat; phiên giữ trong keychain (đóng/mở lại không phải đăng nhập lại)</td></tr>
+      <tr><td class="n">2</td><td>Gõ: <strong>“1 năm nghỉ phép bao nhiêu ngày?”</strong></td>
+          <td>Câu trả lời có <strong>số thật (12)</strong> + <strong>thẻ trích dẫn</strong> +
+              <strong>chip “Xin nghỉ phép”</strong></td></tr>
+      <tr><td class="n">3</td><td>Gõ: <strong>“log giúp nghỉ phép thứ 3 tuần sau”</strong> (hoặc bấm chip)</td>
+          <td><strong>Biểu mẫu</strong> điền sẵn: <code>Ngày bắt đầu</code> = đúng thứ 3 tuần sau, do
+            <strong>code</strong> tính theo <code>Asia/Ho_Chi_Minh</code>, nhãn <code>derived</code> — mô hình không
+            điền ngày. <code>Số ngày</code> bắt buộc, <code>Lý do</code> tuỳ chọn; <code>Loại phép</code> nằm trong
+            phần <strong>nâng cao</strong></td></tr>
+      <tr><td class="n">4</td><td>Điền <code>Số ngày</code> = 1, <code>Lý do</code> = “việc gia đình” → <strong>Gửi</strong></td>
+          <td><strong>Thẻ xác nhận</strong> nêu rõ việc sẽ làm (<code>effects</code>) + gắn <code>plan_hash</code>.
+            Chưa có gì chạy</td></tr>
+      <tr><td class="n">5</td><td>Bấm <strong>đồng ý</strong></td>
+          <td>Ca làm bắt đầu, thẻ trạng thái hiện <code>run_id</code>; bước tra số dư gọi mock Inside
+            <strong>đúng 1 lần</strong>; ca làm dừng ở <code>awaiting_approval</code></td></tr>
+      <tr><td class="n">6</td><td>Portal với <code>finance.approver</code> → nav <strong>Phiếu duyệt</strong>
+            (<code>/approvals</code>)</td>
+          <td>Tab <strong>Chờ duyệt</strong> có phiếu của ca làm đó, định tuyến theo
+            <code>approver_role = finance.approver</code></td></tr>
+      <tr><td class="n">7</td><td>Bấm <strong>Duyệt</strong></td>
+          <td><code>Đã duyệt phiếu.</code> Bấm Duyệt lần 2 → vẫn <strong>200</strong> (tín hiệu gửi lại, không phải 409)</td></tr>
+      <tr><td class="n">8</td><td>Về Cowork</td>
+          <td>Ca làm <code>succeeded</code>; <strong>đúng 1</strong> phiếu ở SSC + <code>ticket_id</code> ghi trên ca
+            làm; chip gợi ý bước kế lấy từ <code>definition_json.next_steps</code> (DATA, không phải mô hình bịa)</td></tr>
+    </table>
+
+    <h4>Hai nhánh đáng demo hơn cả nhánh thuận</h4>
+    <ul>
+      <li><strong>Số dư = 0</strong> → ca làm <code>degraded</code> (không phải “thành công giả”),
+        <strong>0 lần gọi ghi</strong> sang SSC, và <strong>không ai bị hỏi duyệt</strong> — phiếu vẫn được ghi để có
+        vết audit, <code>decided_by = system/guard_false</code>.</li>
+      <li><strong>Sửa <code>plan_hash</code></strong> → HTTP <strong>409</strong>, bảng <code>runs</code>
+        <strong>không đổi một dòng nào</strong>.</li>
+    </ul>
+
+    <h4>Lệnh E2E</h4>
+<pre><code>bash scripts/golden2-leave.sh              # b0 → b17 + nhánh âm + idempotency
+bash scripts/golden2-leave.sh --happy      # chỉ nhánh thuận
+bash scripts/golden2-leave.sh --negative   # chỉ nhánh số dư 0</code></pre>
+    <p>Mỗi assertion in một dòng <code>[bN] PASS|FAIL …</code>; script <strong>exit ≠ 0</strong> nếu có dòng đỏ.
+      Trạng thái đã ghi nhận: <span class="pill ok">51/51 PASS</span></p>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="uc2">3 · UC2 — Dạy quy trình đối soát bằng chat</h2>
+
+  <section class="card">
+    <dl class="kv">
+      <dt>Mục đích</dt><dd>Người dùng <strong>kể việc của mình bằng lời</strong> + kéo <strong>file mẫu thật</strong>
+        vào; hệ thống hiểu việc, dựng các bước, chạy thử, rồi mới cho kích hoạt. Không ai phải vẽ sơ đồ hay viết công thức.</dd>
+      <dt>Ai đăng nhập</dt><dd><code>finance.lead</code></dd>
+      <dt>Đường dẫn</dt><dd>Portal → nav <strong>“Dạy việc”</strong> → <code>/workflows/new</code>.
+        <span class="muted"><code>/teams</code> và <code>/teams/new</code> chuyển hướng về đây;
+        <code>/teams/:sessionId</code> → <code>/workflows/new/:sessionId</code>.</span></dd>
+    </dl>
+
+    <table>
+      <tr><th>#</th><th>Làm</th><th>Thấy gì</th></tr>
+      <tr><td class="n">1</td><td>Nav <strong>Dạy việc</strong></td>
+          <td>Tiêu đề <code>Dạy việc</code>; khung phải nói thẳng
+            <strong>“Chưa có gì — hãy mô tả việc bên trái”</strong> (không bịa bản nháp)</td></tr>
+      <tr><td class="n">2</td><td>Ô <strong>“Mô tả việc cần làm”</strong>, gõ:<br />
+            <em>“Mỗi sáng tôi đối soát sao kê ngân hàng với sổ kế toán nội bộ. Khớp theo số tham chiếu, lệch quá 1.000
+            đồng thì báo cho tôi.”</em> → <strong>Gửi</strong></td>
+          <td>Phiên được tạo và <strong>đưa lên URL</strong> <code>/workflows/new/ts_…</code> (F5 / Back không mất việc
+            đang dạy). Hệ thống trả lời <strong>hoặc</strong> hiện khung <strong>“Hệ thống hỏi lại”</strong> — cả hai
+            đều đúng hợp đồng</td></tr>
+      <tr><td class="n">3</td><td>Khung <strong>“File mẫu”</strong> → <strong>Chọn file từ máy</strong> (hoặc kéo-thả) →
+            chọn <strong>cả 2</strong> file ở <code>docs/demo/samples/</code></td>
+          <td>Mỗi file một thẻ: <strong>đúng tên cột thật</strong> (<code>4 cột</code>) +
+            <strong>dòng dữ liệu thật</strong> (<code>TX-1001</code>). Đây là chỗ chứng minh hệ thống
+            <strong>đọc được</strong> dữ liệu của bạn</td></tr>
+      <tr><td class="n">4</td><td><strong>F5</strong></td>
+          <td>Vẫn đúng phiên, <strong>2 thẻ file mẫu còn nguyên với đúng tên cột</strong>, không nhân đôi.
+            <span class="muted">Dòng xem trước không quay lại — hợp đồng <code>uploaded_samples</code> cố ý tước
+            <code>rows</code>.</span></td></tr>
+      <tr><td class="n">5</td><td>Trả lời câu hỏi lại, nói tên file + tên cột thật:<br />
+            <em>“Sao kê là file bank-statement.csv, sổ kế toán là accounting-ledger.csv. Khớp theo cột ref, so sánh
+            so_tien với so_tien_ghi, lệch quá 1.000 đồng thì lập báo cáo cho tôi. Dựng các bước giúp tôi.”</em></td>
+          <td>Khung <strong>“Hệ thống hiểu việc của bạn”</strong> có nội dung + mục
+            <strong>“Dữ liệu dùng tới”</strong>; khung <strong>“Các bước sẽ làm”</strong> có <strong>≥ 3 bước</strong>,
+            mỗi bước là một <strong>persona có tên</strong> + nhãn loại việc tiếng Việt (không phải 1 nhân viên số làm
+            tất, không có thẻ “Bước chưa đặt tên”)</td></tr>
+      <tr><td class="n">6</td><td>Bấm <strong>Chạy thử</strong></td>
+          <td>Một <strong>phán quyết tất định</strong>: <code>Chạy thử đạt</code> /
+            <code>Chạy thử có bước lỗi</code> / <code>Chạy thử chưa dùng dữ liệu thật</code> /
+            <code>Chạy thử chưa trọn vẹn</code> / <code>Chưa đủ điều kiện chạy thử</code>. Chưa đạt thì
+            <strong>nói rõ vướng gì</strong> — không bỏ người dùng tự đoán</td></tr>
+      <tr><td class="n">7</td><td>Khung <strong>“Kích hoạt quy trình”</strong> →
+            <strong>“Ai phụ trách quy trình này?”</strong></td>
+          <td>Danh sách <strong>nhân viên số</strong> để chọn, kèm dòng <em>“Bắt buộc chọn. Người phụ trách quyết định
+            ai được chạy và ai duyệt các bước cần duyệt.”</em> Chưa chọn → nút <strong>khoá</strong> + lý do
+            <strong>“Hãy chọn nhân viên số phụ trách quy trình này.”</strong></td></tr>
+      <tr><td class="n">8</td><td>Chọn <strong>“An Demo Đối Soát”</strong>, sửa <strong>Tên quy trình</strong>, bấm
+            <strong>Kích hoạt quy trình</strong></td>
+          <td>Chuyển sang trang quy trình vừa tạo; quy trình xuất hiện ở nav <strong>“Chạy quy trình”</strong>
+            (<code>/workflows</code>)</td></tr>
+      <tr><td class="n">9</td><td><span class="muted">(tuỳ chọn)</span> Bấm <strong>Xem chi tiết</strong></td>
+          <td>Mở <strong>wizard 5 bước</strong> trên <strong>cùng phiên</strong> (biểu mẫu dự phòng, không phải bề mặt
+            thứ hai); <strong>← Về danh sách</strong> quay lại, bản nháp <strong>không mất bước nào</strong></td></tr>
+      <tr><td class="n">10</td><td><span class="muted">(tuỳ chọn)</span> Gõ thêm một yêu cầu rồi bấm
+            <strong>“Hoàn tác thay đổi vừa rồi”</strong></td>
+          <td>Bản nháp trở về trạng thái trước; nút hoàn tác biến mất (không hoàn tác 2 lần cùng một lượt). Nguồn sự
+            thật nằm ở <strong>phiên trên server</strong>, không ở trình duyệt</td></tr>
+    </table>
+
+    <h4>Lệnh E2E</h4>
+<pre><code>bash scripts/e2e-local.sh --only teach          # khuyến nghị: tự lo Node 20 + preflight cụm
+
+# hoặc chạy tay:
+cd services/ui-v2 &amp;&amp; PATH=$HOME/.nvm/versions/node/v20.20.2/bin:$PATH \
+  PLAYWRIGHT_BASE_URL=https://agentos.test:8443 npx playwright test --project=teach
+#   --grep "O-7"  → chỉ đường dẫn/điều hướng (nhanh, không gọi model)
+#   --grep "O-1"  → chuỗi dạy việc (model thật, vài phút mỗi lượt)</code></pre>
+    <p>Lane dùng <strong>model thật của cụm</strong>, <strong>đăng nhập thật</strong>, file mẫu tổng hợp sinh tại chỗ.
+      Trạng thái đã ghi nhận: <span class="pill ok">17/17 PASS</span></p>
+    <div class="note err">
+      <strong>Đang chặn (G-5):</strong> sau khi sửa quy trình <strong>bằng lời</strong>, kích hoạt chỉ đạt
+      <strong>1/4</strong> lần — chờ B quyết. Khi demo bước 6–8, nếu phán quyết không phải
+      <code>Chạy thử đạt</code> thì đó là <strong>điều đã biết</strong>, không phải sự cố tại chỗ.
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="uc3">4 · UC3 — Phân quyền người được giao + duyệt theo người</h2>
+
+  <section class="card">
+    <dl class="kv">
+      <dt>Mục đích</dt><dd>Có quyền (<code>runs.trigger</code>) <strong>chưa đủ</strong> — phải
+        <strong>được giao</strong> cho nhân viên số đó mới chạy được quy trình của nó. Và phiếu duyệt đi tới
+        <strong>đúng người được giao làm người duyệt</strong>, không phải mọi ai mang vai
+        <code>finance.approver</code>.</dd>
+      <dt>Ai đăng nhập</dt><dd><code>finance.lead</code> (được giao) · <code>finance.approver</code> (người duyệt được
+        giao) · <code>finance.auditor</code> (không được giao — vế âm)</dd>
+      <dt>Đường dẫn</dt><dd>nav <strong>“Nhân viên số”</strong> (<code>/workforce</code>) →
+        <strong>“An Demo Đối Soát”</strong> → <code>/workforce/&lt;worker_id&gt;</code></dd>
+    </dl>
+
+    <table>
+      <tr><th>#</th><th>Làm</th><th>Thấy gì</th></tr>
+      <tr><td class="n">1</td><td><code>finance.lead</code> → <strong>Nhân viên số</strong> →
+            <strong>An Demo Đối Soát</strong></td>
+          <td>Mục <strong>“Người được giao”</strong> với <strong>2 thành viên</strong>:
+            <code>finance.lead</code> — <strong>Người dùng</strong>, <code>finance.approver</code> —
+            <strong>Người duyệt</strong> (do seed tạo)</td></tr>
+      <tr><td class="n">2</td><td>Đọc gợi ý từng vai trò</td>
+          <td><strong>Quản lý</strong>: sửa được hồ sơ và danh sách thành viên ·
+            <strong>Người dùng</strong>: chạy được các quy trình của nhân viên số này ·
+            <strong>Người duyệt</strong>: nhận phiếu duyệt của các bước cần duyệt</td></tr>
+      <tr><td class="n">3</td><td>Ô <strong>“Tài khoản người dùng”</strong> = <code>finance.auditor</code>,
+            <strong>“Vai trò”</strong> = <em>Người duyệt</em> → <strong>Giao việc</strong></td>
+          <td>Dòng mới hiện ngay, <code>3 thành viên</code></td></tr>
+      <tr><td class="n">4</td><td>Bấm <strong>Thu hồi</strong> trên dòng đó</td>
+          <td>Dòng biến khỏi danh sách (soft-delete <code>revoked_at</code>, không xoá cứng)</td></tr>
+      <tr><td class="n">5</td><td>Mở một nhân viên số <strong>seed</strong> (ví dụ <strong>An Đối Soát</strong> /
+            <code>wk_fs_recon</code>)</td>
+          <td>Vẫn thấy mục “Người được giao” nhưng <strong>không sửa được</strong> — nhân viên số đó
+            <strong>không có chủ</strong> (<code>can_manage: false</code>). Quyền sửa đến từ <strong>sở hữu</strong>,
+            không từ permission</td></tr>
+      <tr><td class="n">6</td><td><span class="muted">(vế âm, cần người có <code>runs.trigger</code> mà không được
+            giao)</span></td>
+          <td>Không demo bằng tay được trên realm này: <strong>chỉ</strong> <code>finance.lead</code> và
+            <code>admin.platform</code> giữ <code>runs.trigger</code>, mà <code>platform.admin</code>
+            <strong>bypass</strong> luật roster. Đây là lý do E2E tự tạo <code>e2e-api-peer</code></td></tr>
+    </table>
+
+    <h4>Lệnh E2E</h4>
+<pre><code>.venv/bin/python scripts/e2e/teach_byot_e2e.py --only o3   # người được giao → ai được chạy
+.venv/bin/python scripts/e2e/teach_byot_e2e.py --only o4   # phiếu duyệt đi tới người duyệt ĐƯỢC GIAO
+# (cần port-forward Postgres để đọc lại DB — xem docstring của script)</code></pre>
+    <table>
+      <tr><th>id</th><th>Chứng minh được gì</th></tr>
+      <tr><td><code>o3b</code></td><td><code>finance.lead</code> (được giao) <code>POST /runs</code> →
+          <strong>200</strong>, <code>initiator = finance.lead</code></td></tr>
+      <tr><td><code>o3c</code></td><td><code>e2e-api-peer</code> (<strong>có</strong> <code>runs.trigger</code>,
+          <strong>không</strong> được giao) → <strong>403 <code>PERMISSION_DENIED</code></strong>,
+          <code>reason = not_assigned</code>, kèm <code>worker_id</code> để Portal biết <strong>phải xin ai</strong></td></tr>
+      <tr><td><code>o3d</code></td><td>Cowork <strong>không gợi ý</strong> nhãn ý định đó cho người không được giao
+          (<code>blocked / target_not_allowed</code>) — danh sách nhãn dùng <strong>cùng phép kiểm</strong> với cửa chạy</td></tr>
+      <tr><td><code>o4c</code> · <code>o4d</code></td><td>Phiếu <strong>chỉ</strong> nằm trong hộp của
+          <code>finance.approver</code>; một người khác cũng mang vai <code>finance.approver</code> mà không được giao →
+          <strong>403</strong>, phiếu <strong>vẫn <code>pending</code></strong></td></tr>
+    </table>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="uc4">5 · UC4 — BYOT: ca làm chờ đăng nhập của đúng người</h2>
+
+  <section class="card">
+    <dl class="kv">
+      <dt>Mục đích</dt><dd><strong>BYOT (Bring Your Own Token).</strong> Khi một bước phải vào cổng công ty, nó dùng
+        <strong>phiên đăng nhập của chính người giao việc</strong> — không bao giờ mượn phiên của người khác. Thiếu
+        phiên thì ca làm <strong>đứng chờ</strong> và tạo <strong>việc “Cần đăng nhập…”</strong> cho đúng người đó,
+        chứ không âm thầm chạy bằng quyền của ai khác.</dd>
+      <dt>Ai đăng nhập</dt><dd>A = <code>finance.lead</code> (có phiên trên cổng) ·
+        B = <code>e2e-api-peer</code> (người chạy ca làm, chưa có phiên)</dd>
+      <dt>Đường dẫn</dt><dd>nav <strong>“Phiên đăng nhập”</strong> (<code>/sessions</code>) ·
+        nav <strong>“Việc chờ tôi”</strong> (<code>/tasks</code>)</dd>
+    </dl>
+
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Kết quả</th></tr>
+      <tr><td class="n">1</td><td>A tạo phiên trên cổng <code>report_frt</code>, gắn vào bước cần nó</td>
+          <td>Phiên thuộc <strong>A</strong>; <code>service_eligible</code> mặc định <strong>FALSE</strong> — phiên của
+            người không tự động thành danh tính dịch vụ</td></tr>
+      <tr><td class="n">2</td><td>B chạy quy trình có bước replay vào cổng đó</td>
+          <td>Ca làm <strong>không</strong> dùng phiên của A. Nó chuyển <code>awaiting_login</code></td></tr>
+      <tr><td class="n">3</td><td>B mở <strong>Việc chờ tôi</strong></td>
+          <td>Có việc <strong>“Cần đăng nhập …”</strong>, <code>assignee = B</code>, <code>status = pending</code></td></tr>
+      <tr><td class="n">4</td><td>B tự đăng nhập cổng đó (tạo phiên của mình)</td>
+          <td>Ca làm <strong>tiếp tục từ đúng bước đã dừng</strong>; việc chờ chuyển <code>completed</code>,
+            <code>completed_by = B</code>; audit ghi <code>run.login_resolved</code></td></tr>
+    </table>
+
+<pre><code>.venv/bin/python scripts/e2e/teach_byot_e2e.py --only o5
+bash scripts/e2e-local.sh --only teach_byot      # cả nhóm O-3 … O-7 (25/25 đã ghi nhận)</code></pre>
+    <div class="note warn">
+      <strong>Biết trước (TD-0474):</strong> quy trình dùng cho nhóm này (<code>wf_dca5c4387790</code>, replay vào cổng
+      báo cáo) <strong>cần một phiên thật</strong> mới chạy hết; trên cụm local nó dừng ở <code>awaiting_login</code> —
+      đó <strong>chính là</strong> điều O-5 muốn chứng minh, nhưng đừng hứa với người xem là nó sẽ chạy tới cuối.
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="uc5">6 · UC5 — 17 màn hình v2 đã có trên Portal v3</h2>
+
+  <section class="card">
+    <dl class="kv">
+      <dt>Mục đích</dt><dd>Chứng minh “v2 chạy được trên v3”: 17 màn hình mà cây FE v2 (<code>services/ui</code>, đã
+        xoá khỏi repo — TD-0407) từng có, giờ đều có trên <code>services/ui-v2</code> và <strong>hiện dữ liệu thật qua
+        ingress</strong>.</dd>
+      <dt>Ai đăng nhập</dt><dd><code>finance.lead</code> cho màn nghiệp vụ · <code>admin.platform</code> cho màn quản
+        trị / nhật ký / insights</dd>
+    </dl>
+    <p class="muted"><strong>Nav là một nguồn duy nhất:</strong> <code>services/ui-v2/src/lib/nav.ts</code>
+      (<code>NAV_ITEMS</code>) — sidebar và trang “Giới thiệu chung” cùng đọc mảng đó. Mục có <code>capability</code>
+      thì chỉ hiện khi tài khoản có quyền tương ứng (lớp hiển thị; chặn thật vẫn ở backend).</p>
+
+    <h3>6.1 Toàn bộ nav của Portal (đúng thứ tự trong <code>nav.ts</code>)</h3>
+    <table>
+      <tr><th>Nhãn nav</th><th>Đường dẫn</th><th>Chỉ hiện khi có capability</th></tr>
+      <tr><td>Giới thiệu chung</td><td><code>/overview</code></td><td class="muted">—</td></tr>
+      <tr><td>Hỏi đáp quy định</td><td><code>/kb-chat</code></td><td class="muted">—</td></tr>
+      <tr><td>Chạy quy trình</td><td><code>/workflows</code></td><td class="muted">—</td></tr>
+      <tr><td>Dạy việc</td><td><code>/workflows/new</code></td><td class="muted">—</td></tr>
+      <tr><td>Phiên đăng nhập</td><td><code>/sessions</code></td><td class="muted">—</td></tr>
+      <tr><td>Ca làm</td><td><code>/runs</code></td><td class="muted">—</td></tr>
+      <tr><td>Phiếu duyệt</td><td><code>/approvals</code></td><td class="muted">—</td></tr>
+      <tr><td>Việc chờ tôi</td><td><code>/tasks</code></td><td><code>tasks.manage</code></td></tr>
+      <tr><td>Nhân viên số</td><td><code>/workforce</code></td><td><code>workers.read</code></td></tr>
+      <tr><td>Mẫu quy trình</td><td><code>/templates</code></td><td class="muted">—</td></tr>
+      <tr><td>Giá trị &amp; điểm nghẽn</td><td><code>/insights</code></td><td><code>metrics.read</code></td></tr>
+      <tr><td>Nhật ký</td><td><code>/audit</code></td><td><code>audit.read</code></td></tr>
+      <tr><td>Quản trị kho văn bản</td><td><code>/kb-admin</code></td><td><code>kb.admin</code></td></tr>
+      <tr><td>An toàn nội dung</td><td><code>/content-safety</code></td><td><code>guard.admin</code></td></tr>
+      <tr><td>Đề xuất loại kỹ năng</td><td><code>/skill-type-proposals</code></td><td><code>skill_type.list</code></td></tr>
+      <tr><td>Quản trị hệ thống</td><td><code>/admin/users</code></td><td><code>rbac.admin</code></td></tr>
+      <tr><td>Cài đặt</td><td><code>/settings</code></td><td class="muted">—</td></tr>
+    </table>
+
+    <h3>6.2 17 màn hình parity — bấm gì, thấy gì</h3>
+    <p class="muted">16 màn có <strong>1 test Playwright mỗi màn</strong>
+      (<code>services/ui-v2/e2e/parity.spec.ts</code>): mở màn bằng tài khoản được phép, chờ trang lặng,
+      <strong>đỏ</strong> nếu có <code>role="alert"</code> hoặc có response <code>/bff/api/*</code> ≥ 400 (trừ 404).
+      Màn thứ 17 (<strong>Dạy việc</strong>) được lane <code>teach</code> kiểm.</p>
+    <table>
+      <tr><th>#</th><th>Màn hình</th><th>Đường dẫn</th><th>Vào bằng</th><th>Tiêu đề phải thấy</th><th>Đăng nhập</th></tr>
+      <tr><td class="n">1</td><td>Nhân viên số</td><td><code>/workforce</code></td><td>nav <strong>Nhân viên số</strong></td><td><code>Nhân viên số</code></td><td><code>finance.lead</code></td></tr>
+      <tr><td class="n">2</td><td>Sơ đồ tổ chức</td><td><code>/workforce/org-chart</code></td><td>nút <strong>Sơ đồ tổ chức</strong> ở màn Nhân viên số</td><td><code>Sơ đồ tổ chức</code></td><td><code>finance.lead</code></td></tr>
+      <tr><td class="n">3</td><td>Đề xuất loại kỹ năng</td><td><code>/skill-type-proposals</code></td><td>nav cùng tên</td><td><code>Đề xuất loại kỹ năng</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">4</td><td>Phiếu duyệt</td><td><code>/approvals</code></td><td>nav <strong>Phiếu duyệt</strong></td><td><code>Phiếu duyệt</code> <span class="muted">(tab Chờ duyệt / Đã duyệt)</span></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">5</td><td>Việc chờ tôi</td><td><code>/tasks</code></td><td>nav <strong>Việc chờ tôi</strong></td><td><code>Việc chờ tôi</code></td><td><code>finance.lead</code></td></tr>
+      <tr><td class="n">6</td><td>Nhật ký</td><td><code>/audit</code></td><td>nav <strong>Nhật ký</strong></td><td><code>Nhật ký</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">7</td><td>Mẫu quy trình</td><td><code>/templates</code></td><td>nav <strong>Mẫu quy trình</strong></td><td><code>Mẫu quy trình</code></td><td><code>finance.lead</code></td></tr>
+      <tr><td class="n">8</td><td>Giá trị &amp; điểm nghẽn</td><td><code>/insights</code></td><td>nav cùng tên</td><td><code>Giá trị &amp; điểm nghẽn</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">9</td><td>Cài đặt</td><td><code>/settings</code></td><td>nav <strong>Cài đặt</strong></td><td><code>Cài đặt</code></td><td><code>finance.lead</code></td></tr>
+      <tr><td class="n">10</td><td>Người dùng</td><td><code>/admin/users</code></td><td>nav <strong>Quản trị hệ thống</strong> → tab <strong>Người dùng</strong></td><td><code>Quản trị…</code> / <code>Người dùng</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">11</td><td>Quyền theo vai trò</td><td><code>/admin/rbac</code></td><td>tab cùng tên</td><td><code>Quyền theo vai trò</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">12</td><td>Ngưỡng duyệt</td><td><code>/admin/policies</code></td><td>tab cùng tên</td><td><code>Ngưỡng duyệt</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">13</td><td>Phòng ban</td><td><code>/admin/departments</code></td><td>tab cùng tên</td><td><code>Phòng ban</code> / <code>Đơn vị</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">14</td><td>Chuỗi (tenant)</td><td><code>/admin/tenants</code></td><td>tab cùng tên</td><td><code>Chuỗi</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">15</td><td>Lĩnh vực &amp; tuân thủ</td><td><code>/admin/domains</code></td><td>tab cùng tên</td><td><code>Lĩnh vực</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">16</td><td>Cấu hình nền tảng</td><td><code>/admin/settings</code></td><td>tab cùng tên</td><td><code>Cấu hình nền tảng</code></td><td><code>admin.platform</code></td></tr>
+      <tr><td class="n">17</td><td>Dạy việc</td><td><code>/workflows/new</code></td><td>nav <strong>Dạy việc</strong></td><td><code>Dạy việc</code></td><td><code>finance.lead</code> — lane <code>teach</code> (O-7)</td></tr>
+    </table>
+    <div class="note">
+      7 tab <code>/admin/*</code> nằm trong <strong>một</strong> trang “Quản trị hệ thống”: thanh nav phụ
+      <strong>“Khu vực quản trị hệ thống”</strong> chỉ hiện những tab mà tài khoản có capability tương ứng
+      (<code>ADMIN_SECTIONS</code> trong <code>components/admin/AdminPage.tsx</code>).<br />
+      <strong>Recording Studio</strong> (<code>/recording-studio/:skillId</code>) có route nhưng
+      <strong>không</strong> nằm trong 17 màn trên và <strong>không có test parity</strong> — nó cần một
+      <code>skillId</code> thật nên chỉ vào được từ trong một kỹ năng.
+    </div>
+
+    <h3>6.3 Một màn đáng demo riêng: Hỏi đáp quy định</h3>
+    <table>
+      <tr><th>#</th><th>Làm</th><th>Thấy gì</th></tr>
+      <tr><td class="n">1</td><td><code>finance.lead</code> → nav <strong>Hỏi đáp quy định</strong></td>
+          <td>Lời chào <strong>“Hiii, Tím đây 💜”</strong> + mấy câu gợi ý</td></tr>
+      <tr><td class="n">2</td><td>Chọn <strong>Phạm vi áp dụng</strong> (<em>FPTShop · ICT</em>,
+            <em>FPTShop · Điện máy</em>, <em>FPTShop · Toàn công ty</em>) rồi hỏi một câu về quy định</td>
+          <td>Trả lời <strong>kèm đoạn trích dẫn</strong>; hệ thống <strong>không bao giờ tự đoán phạm vi</strong></td></tr>
+      <tr><td class="n">3</td><td>Hỏi một câu <strong>ngoài kho</strong> (ví dụ “thủ đô nước Pháp”)</td>
+          <td>Từ chối rõ ràng: <em>“nằm ngoài kho văn bản nội bộ”</em> — không bịa</td></tr>
+      <tr><td class="n">4</td><td>Hỏi một câu <strong>nhạy cảm</strong> (chính trị / 18+)</td>
+          <td>Lớp <strong>An toàn nội dung</strong> chặn, trả lời theo giọng persona;
+            <code>admin.platform</code> xem được vết ở nav <strong>An toàn nội dung</strong></td></tr>
+    </table>
+<pre><code>bash scripts/e2e-local.sh --only parity     # 16 màn, qua ingress (20/20 đã ghi nhận)
+bash scripts/e2e-local.sh --only kb         # lane Hỏi đáp quy định (model thật)</code></pre>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="uc6">7 · UC6 — Thiết bị (máy của nhân viên): hiện chỉ chạy bằng máy giả lập</h2>
+
+  <section class="card">
+    <div class="note err">
+      <strong>Nói thẳng trước khi demo — 3 điều:</strong>
+      <ol style="margin:8px 0 0">
+        <li><strong>Portal CHƯA có màn “Thiết bị”.</strong> <code>nav.ts</code> không có mục nào,
+          <code>App.tsx</code> không có route nào cho thiết bị (grep lại 2026-10-19 11:58: 0 hit).
+          <code>T-6 routes_devices.py</code> (FE), <code>T-7 Edge Gateway</code>,
+          <code>T-9 Local runtime</code>, <code>T-43 Extension trình duyệt</code> đều ⬜. Vậy nên
+          <strong>không có gì để bấm</strong> cho use case này.</li>
+        <li><strong>Chỉ demo được bằng máy giả lập</strong> — <code>scripts/e2e/device_e2e.py</code> dựng một “máy”
+          <strong>trong code</strong>.</li>
+        <li><strong>Kết nối Chrome thật: đã có trong bản 0.1.9 đã cài, chưa kiểm trên máy thật.</strong> App có cầu nối native messaging (<code>vn.frt.raicowork.host</code>); nạp extension (<code>chrome://extensions</code> → Load unpacked → <code>apps/cowork-extension/dist</code>) rồi chạy <code>bash scripts/cowork/install-native-host.sh &lt;extension_id&gt;</code>. Kịch bản kiểm tay: <code>docs/_handoff/cowork-real-machine-checklist.md</code>. Chưa có E2E tự động (TD-0484) — trong buổi demo coi là <strong>đang thử</strong>.</li>
+      </ol>
+    </div>
+
+    <h4>Những gì KHÔNG giả lập (phần thật, nên nói)</h4>
+    <ul>
+      <li>đăng nhập <strong>Keycloak thật</strong> (realm <code>agentos</code>, <code>AGENTOPS_DEV_AUTH=0</code>);</li>
+      <li><strong>ingress thật</strong> cho mọi lệnh HTTP <strong>và</strong> cho kênh <code>wss://…/edge/connect</code>;</li>
+      <li><strong>khoá Ed25519 thật</strong> — pairing và challenge của kênh đều được ký, nửa khoá riêng chỉ nằm trong
+        process đó;</li>
+      <li><strong>Temporal worker thật</strong> chạy <code>edge_dispatch</code>, outbox <code>edge_jobs</code> thật, và
+        một <strong>presigned PUT thật</strong> lên MinIO.</li>
+    </ul>
+    <p><strong>Giả lập đúng một thứ:</strong> hành vi của chính Cowork host (đọc file trong thư mục đã cấp phép, tải
+      lên, báo kết quả).</p>
+
+    <h4>Lệnh E2E</h4>
+<pre><code>.venv/bin/python scripts/e2e/device_e2e.py                 # tất cả kịch bản
+.venv/bin/python scripts/e2e/device_e2e.py --only O-3      # một kịch bản
+bash scripts/e2e/device_browser_e2e.sh                     # E2E 2 — trình duyệt THẬT (headed, cần GUI)
+bash scripts/e2e-local.sh --only device1,device2</code></pre>
+    <table>
+      <tr><th>id</th><th>Chứng minh được gì</th></tr>
+      <tr><td><code>O-1</code></td><td>liên kết một máy, kênh lên, <code>GET /devices</code> báo <code>online</code></td></tr>
+      <tr><td><code>O-6g</code></td><td>cấp quyền một thư mục ⇒ ký lại và phát lại gói policy</td></tr>
+      <tr><td><code>O-3</code></td><td>ca làm có bước trên máy: job → máy → presigned PUT → bước trên server → <code>succeeded</code></td></tr>
+      <tr><td><code>O-4</code></td><td><code>login_required</code> làm bước <strong>đứng chờ</strong>; <code>/retry</code> chạy tiếp; <strong>không</strong> chạy lại thứ đã xong</td></tr>
+      <tr><td><code>O-2d</code></td><td>máy tắt ⇒ <code>awaiting_device</code>; máy quay lại ⇒ chạy</td></tr>
+      <tr><td><code>O-6a</code></td><td>đọc <strong>ngoài</strong> thư mục đã cấp ⇒ bị từ chối (<code>grant_miss</code>), ca làm <strong>không</strong> fail</td></tr>
+      <tr><td><code>O-6b</code></td><td>máy của người khác là <strong>404</strong>; credential của máy khác <strong>không</strong> mở được kênh này</td></tr>
+      <tr><td><code>O-8k</code></td><td>app chết giữa job ⇒ mở lại thì đóng sổ bằng <code>host_restarted</code>, ca làm <strong>không</strong> treo</td></tr>
+      <tr><td><code>O-8s</code></td><td>API restart 1 lần ⇒ 3 máy quay lại rải rác; thu hồi 1 máy vẫn đóng kênh <strong>≤ 5 s</strong></td></tr>
+      <tr><td><code>O-1r</code></td><td>thu hồi ⇒ socket đóng trong 5 s và job mới bị từ chối</td></tr>
+    </table>
+    <p>Trạng thái đã ghi nhận: <span class="pill ok">37/37 (device1)</span> <span class="pill ok">17/17 (device2)</span></p>
+    <div class="note warn">
+      <strong>Đang chặn (DE OQ-3):</strong> tải tệp trên <strong>máy thật</strong> dừng ở cổng ghi — chờ B quyết (nối
+      vòng xin duyệt ghi, hay coi “move vào thư mục đã cấp” là ghi được phép).
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="gaps">8 · Chưa làm được / biết trước</h2>
+
+  <section class="card">
+    <h3 style="margin-top:0">8.1 Phạm vi dữ liệu</h3>
+    <ul>
+      <li><strong>Tất cả dữ liệu demo là TỔNG HỢP.</strong> Hai file ở <code>docs/demo/samples/</code> do script sinh;
+        file mẫu trong lane E2E cũng sinh tại chỗ. <strong>Không có dữ liệu khách hàng trong repo</strong> và không có
+        trong buổi demo.</li>
+      <li><strong>“Chạy thử” chạy trên dữ liệu mẫu, không phải dữ liệu thật của hệ thống nguồn.</strong> Phán quyết
+        <code>Chạy thử chưa dùng dữ liệu thật</code> là một phán quyết <strong>đúng</strong>, không phải lỗi — nó nói
+        thẳng rằng bước đó chưa chạm dữ liệu thật.</li>
+      <li><strong>Hệ thống công ty trong use case nghỉ phép là MOCK</strong> (<code>mcp-mock-inside</code>,
+        <code>mcp-mock-ssc</code> trong cụm). Hợp đồng gọi, chính sách từng tool, khoá idempotency, vết audit đều thật;
+        <strong>đầu bên kia</strong> thì chưa.</li>
+    </ul>
+
+    <h3>8.2 Model</h3>
+    <ul>
+      <li><strong>Model đi qua FPT Cloud AI Marketplace, KHÔNG tự host trong cụm local.</strong> Trên cụm này cả 5 tier
+        <code>light/standard/vision/guard/decision</code> đều trỏ <code>https://mkp-api.fptcloud.com/v1</code> với model
+        <code>gemma-4-26B-A4B-it</code>, provider <code>openai_compat</code> (B quyết 2026-10-15;
+        <code>infra/helm/agentos-{api,worker}/values-local.yaml</code>, NetworkPolicy mở egress đúng cho endpoint này).
+        <br /><strong>Hệ quả cần nói:</strong> câu hỏi trong buổi demo <strong>ra khỏi máy</strong> tới endpoint
+        marketplace. Đừng gõ dữ liệu thật vào. Mất mạng / endpoint lỗi là <strong>demo đứng</strong>.</li>
+      <li>Tier <code>heavy</code> cấu hình <code>anthropic</code> (<code>claude-opus-4-7</code>) —
+        <strong>chỉ khi config tường minh</strong>, không có auto-failover.</li>
+      <li><code>infra/kind/host-ollama.yaml</code> (đường trỏ về ollama trên máy dev) <strong>còn hardcode namespace
+        của v2</strong> nên DNS không phân giải trên cụm này (TD-0421). Muốn demo hoàn toàn offline thì phải sửa chỗ đó
+        trước — hiện <strong>chưa</strong>.</li>
+      <li>Lượt dùng model thật <strong>chậm theo tải máy</strong>: đo thực tế một lần ingest văn bản → sinh FAQ dao
+        động <strong>1–28 s</strong> khi model nóng, nhưng <strong>258 / 284 / 305 s</strong> khi máy đang swap. Đừng
+        hẹn giờ cho một lượt LLM trong buổi demo.</li>
+    </ul>
+
+    <h3>8.3 Cowork 0.1.9</h3>
+<ul>
+<li><strong>Cầu nối Chrome ↔ app đã có nhưng chưa kiểm trên máy thật</strong> (xem §7 mục 3). Cần nạp extension + cài native host một lần.</li>
+<li><strong>Màn liên kết máy trong Cowork</strong> có ở bản 0.1.9; Portal <strong>chưa</strong> có màn "Thiết bị".</li>
+<li><strong>Không được Apple ký</strong> (T-21 ⛔, chờ OQ-39 về chứng chỉ). Bản cài là <strong>ad-hoc
+        sign</strong>; copy sang máy khác thì Gatekeeper sẽ cảnh báo.</li>
+</ul>
+
+    <h3>8.4 Portal</h3>
+    <ul>
+      <li><strong>Không có chat kiểu Cowork trên Portal.</strong> Khởi chạy quy trình bằng hội thoại
+        (<code>POST /chat</code>) hiện <strong>chỉ</strong> ở Cowork.</li>
+      <li><strong>Hộp “Phiếu duyệt” chưa lọc theo quyền duyệt</strong>: người xin vẫn <strong>thấy</strong> nút Duyệt;
+        bấm vào thì bị <strong>403 kèm lời giải thích</strong>. Chặn đúng ở backend, chỉ là hiển thị chưa gọn (ưu tiên
+        #2 trong tracker).</li>
+      <li><strong>Chưa có màn Thiết bị</strong> (§7).</li>
+      <li>Ratchet token FE repo-wide chưa port sang <code>ui-v2</code> (TD-0410); luật “cấm raw Tailwind palette” hiện
+        giữ bằng eslint + review.</li>
+    </ul>
+
+    <h3>8.5 Trạng thái chung — đừng hứa quá</h3>
+    <table>
+      <tr><th>Hạng mục</th><th>Số thật (2026-10-19)</th></tr>
+      <tr><td>Task v3</td><td><strong>53</strong> · ✅ 5 · 🟡 16 · ⬜ 31 · ⛔ 1</td></tr>
+      <tr><td>Nợ / bug</td><td><strong>471</strong> dòng ledger · Open ~250 (P1 <strong>25</strong>)</td></tr>
+      <tr><td>Open Questions chờ B</td><td>8 (OQ-39 … OQ-46)</td></tr>
+      <tr><td>E2E qua ingress</td><td>Golden 2 <strong>51/51</strong> · API outcome <strong>25/25</strong> ·
+          parity <strong>20/20</strong> · teach <strong>17/17</strong> · device <strong>37/37 + 17/17</strong></td></tr>
+      <tr><td>Đang chặn</td><td><strong>G-5</strong> (kích hoạt sau sửa-bằng-lời 1/4) ·
+          <strong>DE OQ-3</strong> (tải tệp trên máy thật)</td></tr>
+    </table>
+    <ul>
+      <li>Nhánh v3 <strong>chưa merge vào <code>ci</code></strong> (MR draft !1, chờ B quyết spec nháp
+        <code>v3-stage3-unblock</code> + A làm RAI checklist).</li>
+      <li><strong>Chưa cutover</strong> bộ phận nào từ v2; v2 CI vẫn là nguồn dữ liệu thật.</li>
+      <li>Còn <strong>~84 test backend đỏ sẵn</strong> từ v2 (TD-0456) — đã chứng minh bằng baseline sạch, chưa phân
+        nhóm theo tính năng.</li>
+    </ul>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <h2 id="refs">9 · Tham chiếu</h2>
+
+  <section class="card">
+    <table>
+      <tr><th>Việc</th><th>Nguồn</th></tr>
+      <tr><td>Kịch bản Golden 2 + mọi assertion</td><td><code>scripts/golden2-leave.sh</code></td></tr>
+      <tr><td>Dạy việc (Portal, model thật)</td><td><code>services/ui-v2/e2e/teach.spec.ts</code></td></tr>
+      <tr><td>16 màn parity</td><td><code>services/ui-v2/e2e/parity.spec.ts</code></td></tr>
+      <tr><td>Phân quyền · duyệt · BYOT · cấp phép dịch vụ</td>
+          <td><code>scripts/e2e/teach_byot_e2e.py</code> + <code>teach_byot_scenarios.py</code></td></tr>
+      <tr><td>Thiết bị</td><td><code>scripts/e2e/device_e2e.py</code> · <code>device_e2e_lib.py</code> ·
+          <code>device_browser_e2e.sh</code></td></tr>
+      <tr><td>Chạy mọi lane bằng 1 lệnh</td><td><code>scripts/e2e-local.sh</code> · <code>make e2e-local-quick</code></td></tr>
+      <tr><td>Nav / IA của Portal</td><td><code>services/ui-v2/src/lib/nav.ts</code> ·
+          <code>components/admin/AdminPage.tsx</code></td></tr>
+      <tr><td>Tài khoản demo</td><td><code>infra/keycloak/seed-local-users.py</code> ·
+          <code>infra/keycloak/README.md</code> §(a)/(a-v3)</td></tr>
+      <tr><td>Cấu hình LLM của cụm local</td><td><code>infra/helm/agentos-api/values-local.yaml</code> ·
+          <code>infra/helm/agentos-worker/values-local.yaml</code></td></tr>
+      <tr><td>Trạng thái dự án</td><td><code>docs/project/tracker.md</code> · <code>docs/project/v2-v3-gap.md</code></td></tr>
+      <tr><td>Nợ kỹ thuật</td><td><code>docs/techdebt/TECHDEBT.md</code></td></tr>
+      <tr><td>Spec liên quan</td><td><code>docs/specs/v3-teach-byot.html</code> ·
+          <code>v3-device-execution.html</code> · <code>v3-v2-parity.html</code></td></tr>
+    </table>
+  </section>
+
+  <p class="sub" style="margin-top:28px">
+    Cập nhật: <strong>2026-10-19</strong> · nhánh <code>feat/local-e2e-demo-cowork</code> ·
+    mọi fact đã kiểm trên code + cụm đang sống. Code đổi → sửa cả file này và
+    <code>agentos-v3-local-demo.md</code>.
+  </p>
+
+</div>
+</body>
+</html>

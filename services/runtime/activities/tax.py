@@ -218,7 +218,7 @@ async def write_reports(
     artifacts = {"DS_HD_Lech": ds_hd_lech_path, **paths}
 
     # Register artifacts in the run's store.
-    # When AGENTOPS_S3_ENDPOINT is set (prod), upload to S3 and store the key as path;
+    # When AGENTOS_S3_ENDPOINT is set (prod), upload to S3 and store the key as path;
     # otherwise keep the local filesystem path (dev/tests).
     from services.api.config import get_s3_bucket_if_set, get_s3_endpoint
     _s3_bucket = get_s3_bucket_if_set()
@@ -284,7 +284,7 @@ def _einvoice_cancel_compensator(effect: dict, *, dry_run: bool):
     Dry-run records intent only; live (``FRTAI_CANCEL_LIVE=1``) calls the portal
     if it exposes a bulk-cancel API, else records the filed-notice intent.
     """
-    from services.runtime.agents.compensation import CompensationResult
+    from services.runtime.workers.compensation import CompensationResult
 
     invoice_ids = list(effect.get("invoice_ids", []))
     affected = len(invoice_ids)
@@ -322,7 +322,7 @@ def _einvoice_cancel_compensator(effect: dict, *, dry_run: bool):
 
 
 def _register_einvoice_compensator() -> None:
-    from services.runtime.agents.compensation import get_compensation_registry
+    from services.runtime.workers.compensation import get_compensation_registry
     get_compensation_registry().register(_EINVOICE_CAPABILITY, _einvoice_cancel_compensator)
 
 
@@ -343,7 +343,7 @@ async def resubmit_invoices(ctx: dict, *, chain: str, logic_result: Any) -> dict
     """
     from services.domain.tax_reconciliation.einvoice.resubmit_action import ResubmitAction
     from services.domain.tax_reconciliation.einvoice.portal import EinvoicePortal
-    from services.runtime.agents.compensation import get_compensation_manager
+    from services.runtime.workers.compensation import get_compensation_manager
 
     logic = _load(logic_result["ref"]) if isinstance(logic_result, dict) else _load(logic_result)
     count = int(getattr(logic, "total_flagged", 0))
@@ -411,7 +411,7 @@ async def cancel_resubmitted_invoices(
     approval; dry-run (the default unless ``FRTAI_CANCEL_LIVE=1`` AND approval)
     only records intent. Idempotent — a second call after a live undo is a no-op.
     """
-    from services.runtime.agents.compensation import (
+    from services.runtime.workers.compensation import (
         ApprovalRequired, get_compensation_manager,
     )
     from services.api.config import frtai_cancel_live

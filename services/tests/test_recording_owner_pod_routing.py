@@ -19,7 +19,7 @@ from services.api._owner_proxy import is_proxied
 
 def test_try_admit_stores_owner_pod(pg_store):
     ok = live.try_admit(
-        pg_store, recording_id="rec_own1", session_id="sess_1", agent_id="a1",
+        pg_store, recording_id="rec_own1", session_id="sess_1", skill_id="a1",
         tenant_id="t1", owner="u1", kind="record", cap=5, owner_pod="10.0.0.5:8000",
     )
     assert ok is True
@@ -30,7 +30,7 @@ def test_try_admit_stores_owner_pod(pg_store):
 
 def test_set_routing_preserves_owner_pod_when_none(pg_store):
     live.try_admit(
-        pg_store, recording_id="rec_own2", session_id="s", agent_id="a", tenant_id="t1",
+        pg_store, recording_id="rec_own2", session_id="s", skill_id="a", tenant_id="t1",
         owner="u", kind="record", cap=5, owner_pod="10.0.0.6:8000",
     )
     # A routing note without owner_pod must NOT clear the admission-time value.
@@ -42,7 +42,7 @@ def test_set_routing_preserves_owner_pod_when_none(pg_store):
 
 def test_set_routing_updates_owner_pod_when_given(pg_store):
     live.try_admit(
-        pg_store, recording_id="rec_own3", session_id="s", agent_id="a", tenant_id="t1",
+        pg_store, recording_id="rec_own3", session_id="s", skill_id="a", tenant_id="t1",
         owner="u", kind="record", cap=5, owner_pod="10.0.0.7:8000",
     )
     live.set_routing(pg_store, "rec_own3", pool_endpoint="ws://pool:80/",
@@ -53,7 +53,7 @@ def test_set_routing_updates_owner_pod_when_given(pg_store):
 
 def test_get_with_freshness_exposes_owner_pod(pg_store):
     live.try_admit(
-        pg_store, recording_id="rec_own4", session_id="s", agent_id="a", tenant_id="t1",
+        pg_store, recording_id="rec_own4", session_id="s", skill_id="a", tenant_id="t1",
         owner="u", kind="record", cap=5, owner_pod="10.0.0.9:8000",
     )
     row = live.get_with_freshness(pg_store, "rec_own4", tenant_id="t1", idle_seconds=600)
@@ -64,7 +64,7 @@ def test_get_with_freshness_exposes_owner_pod(pg_store):
 
 def test_register_carries_owner_pod(pg_store):
     live.register(
-        pg_store, recording_id="rec_own5", session_id="s", agent_id="a", tenant_id="t1",
+        pg_store, recording_id="rec_own5", session_id="s", skill_id="a", tenant_id="t1",
         owner="u", kind="record", owner_pod="10.0.0.10:8000",
     )
     row = live.get(pg_store, "rec_own5", tenant_id="t1")

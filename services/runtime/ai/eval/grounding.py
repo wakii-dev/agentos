@@ -186,6 +186,13 @@ def _date_from_quote(quote: str) -> date | None:
         return None
 
 
+def document_date(text: str) -> date | None:
+    """The ONE date written in ``text`` in a document format the platform reads (ISO,
+    ``dd/mm/yyyy`` / ``dd-mm-yyyy`` — Vietnamese day-first — or ``ngày d tháng m năm y``);
+    ``None`` when there is none, more than one, or it is not a calendar date."""
+    return _date_from_quote(text) if isinstance(text, str) else None
+
+
 def _type_relation(quote: str, value: Any, field_type: str) -> bool:
     if field_type == "string":
         return (
@@ -237,6 +244,41 @@ def verify_span(source_text: str, value: Any, source_span: Any, field_type: str)
     if not _type_relation(quote, value, field_type):
         return {"status": "unverified", "reason": f"quote không tương ứng giá trị kiểu {field_type}"}
     return {"status": "verified", "reason": ""}
+
+
+def ground_value_in_source(source_text: str, value: Any, field_type: str) -> dict[str, str] | None:
+    """Evidence span for ``value`` taken FROM THE SOURCE, or ``None`` (spec ams-w1 R-6).
+
+    A short labelled value (``User: 39668``) is often returned without a usable quote.
+    The platform does not trust the model here: it looks for ``value`` itself as a whole
+    token in the source and, if present, quotes the source line that holds it. The result
+    still goes through :func:`verify_span`. Only string/number/integer are recovered —
+    booleans and dates have no unambiguous literal form. A value absent from the source
+    (or only inside a longer token, ``4211`` in ``42113``) returns ``None`` and stays demoted.
+    """
+    if not isinstance(source_text, str) or not source_text:
+        return None
+    if field_type == "string":
+        if not isinstance(value, str) or not value.strip():
+            return None
+        needle = _normalize_whitespace(value)
+    elif field_type in {"number", "integer"}:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return None
+        if isinstance(value, float) and not value.is_integer():
+            needle = str(value)
+        else:
+            needle = str(int(value))
+    else:
+        return None
+    token = re.compile(r"(?<![\w])" + re.escape(needle).replace(r"\ ", r"\s+") + r"(?![\w])",
+                       re.IGNORECASE if field_type == "string" else 0)
+    for line in source_text.splitlines():
+        if token.search(line):
+            span = {"quote": line.strip()}
+            if verify_span(source_text, value, span, field_type)["status"] == "verified":
+                return span
+    return None
 
 
 def _collect_fact_values(fact_pack: dict[str, Any]) -> set[str]:

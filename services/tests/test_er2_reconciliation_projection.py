@@ -142,7 +142,7 @@ def test_hook_projects_all_reconcile_ops_and_keeps_core_outputs_untouched():
     frame = pd.DataFrame([{"id": "x", "amount_left": 2, "amount_right": 1, "_match": "mismatch"}])
     op_outputs = {"r1": frame, "transform": pd.DataFrame()}
     outcome = persist_reconciliation_projections(
-        repository=repo, tenant_id="tenant", run_id="run", execution_step_id="agent",
+        repository=repo, tenant_id="tenant", run_id="run", execution_step_id="skill",
         operations=[
             {"id": "r1", "kind": "reconcile", "params": {"key": ["id"], "compare_fields": ["amount"]}},
             {"id": "transform", "kind": "transform", "params": {}},
@@ -150,7 +150,7 @@ def test_hook_projects_all_reconcile_ops_and_keeps_core_outputs_untouched():
         run_inputs_snapshot={"_execution_options": {"reconciliation_projection": True}},
     )
     assert outcome.status == "ready"
-    assert outcome.projected_steps == ("agent:r1",)
+    assert outcome.projected_steps == ("skill:r1",)
     assert len(repo.ready) == 1
     assert op_outputs["r1"] is frame
 
@@ -158,7 +158,7 @@ def test_hook_projects_all_reconcile_ops_and_keeps_core_outputs_untouched():
 def test_hook_marks_typed_projection_failure_and_returns_degraded():
     repo = _Repository()
     outcome = persist_reconciliation_projections(
-        repository=repo, tenant_id="tenant", run_id="run", execution_step_id="agent",
+        repository=repo, tenant_id="tenant", run_id="run", execution_step_id="skill",
         operations=[{"id": "r1", "kind": "reconcile", "params": {"key": ["id"], "compare_fields": ["amount"]}}],
         op_outputs={"r1": pd.DataFrame([{"id": "x", "_match": "match"}])},
         run_inputs_snapshot={"_execution_options": {"reconciliation_projection": True}},
@@ -183,14 +183,14 @@ def test_store_adapter_reads_authoritative_durable_snapshot(monkeypatch):
     def fake_persist(**kwargs):
         captured.update(kwargs)
         from services.runtime.reconciliation.hook import ProjectionTrustOutcome
-        return ProjectionTrustOutcome("ready", ("agent:r1",))
+        return ProjectionTrustOutcome("ready", ("skill:r1",))
 
     monkeypatch.setattr(
         "services.runtime.reconciliation.hook.persist_reconciliation_projections",
         fake_persist,
     )
     outcome = persist_step_reconciliation(
-        store=Store(), run_id="run", execution_step_id="agent",
+        store=Store(), run_id="run", execution_step_id="skill",
         operations=[{"id": "r1", "kind": "reconcile"}], op_outputs={},
     )
     assert outcome.status == "ready"
@@ -202,7 +202,7 @@ def test_store_adapter_reads_authoritative_durable_snapshot(monkeypatch):
 async def test_shared_executor_calls_projection_before_output_copy(monkeypatch):
     import services.runtime.reconciliation.hook as hook_module
     import services.runtime.specs.interpreter as interpreter_module
-    import services.runtime.specs.run_agent_spec_exec as execution_module
+    import services.runtime.specs.run_skill_spec_exec as execution_module
 
     frame = pd.DataFrame([
         {"id": "x", "amount_left": 1, "amount_right": 1, "_match": "match"},
@@ -215,7 +215,7 @@ async def test_shared_executor_calls_projection_before_output_copy(monkeypatch):
         trace = []
 
     class Interpreter:
-        async def run_agent_spec(self, *args, **kwargs):
+        async def run_skill_spec(self, *args, **kwargs):
             return Result()
 
     seen = {}
@@ -243,8 +243,8 @@ async def test_shared_executor_calls_projection_before_output_copy(monkeypatch):
         def get_run(self, run_id):
             return None
 
-    output = await execution_module.execute_agent_spec_step(
-        {"agent_id": "agent", "operations": [{"id": "r1", "kind": "reconcile"}]},
+    output = await execution_module.execute_skill_spec_step(
+        {"skill_id": "skill", "operations": [{"id": "r1", "kind": "reconcile"}]},
         {}, run_id="run", step_id="step", store=_NoQuestionsStore(), tenant_id="tenant",
     )
     assert output["result"] is frame

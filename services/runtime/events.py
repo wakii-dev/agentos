@@ -19,7 +19,7 @@ class Event(BaseModel):
     event_id: Annotated[UUID, Field(default_factory=uuid4, description="Unique event identifier")]
     event_type: Annotated[str, Field(default="", description="Auto-populated event type discriminator")]
     schema_version: Annotated[str, Field(default="1.0", description="Schema version for evolution")]
-    tenant: Annotated[str, Field(default="ho-agentops", description="Tenant identifier")]
+    tenant: Annotated[str, Field(default="ho-agentos", description="Tenant identifier")]
 
     def model_post_init(self, __context: Any) -> None:
         if not self.event_type:
@@ -44,14 +44,14 @@ class StepCompleted(Event):
 
     run_id: Annotated[str, Field(min_length=1)]
     step_id: Annotated[str, Field(min_length=1, description="Step identifier within the workflow")]
-    step_type: Annotated[str, Field(min_length=1, description="Type: activity, approval, agent")]
+    step_type: Annotated[str, Field(min_length=1, description="Type: activity, approval, worker")]
     status: Annotated[str, Field(min_length=1, description="completed | failed | skipped")]
     started_at: Annotated[datetime, Field(description="Step start time")]
     finished_at: Annotated[datetime, Field(description="Step finish time")]
     outputs_summary: Annotated[dict[str, Any], Field(default_factory=dict)]
-    agent_id: Annotated[str | None, Field(default=None, description="Agent that executed, if applicable")]
+    worker_id: Annotated[str | None, Field(default=None, description="Worker that executed, if applicable")]
 
-    model_config = {"json_schema_extra": {"examples": [{"run_id": "run-001", "step_id": "step-fetch-data", "step_type": "activity", "status": "completed", "started_at": "2026-05-17T22:00:00Z", "finished_at": "2026-05-17T22:01:30Z", "outputs_summary": {"rows": 150}, "agent_id": None}]}}
+    model_config = {"json_schema_extra": {"examples": [{"run_id": "run-001", "step_id": "step-fetch-data", "step_type": "activity", "status": "completed", "started_at": "2026-05-17T22:00:00Z", "finished_at": "2026-05-17T22:01:30Z", "outputs_summary": {"rows": 150}, "worker_id": None}]}}
 
 
 class ApprovalRequested(Event):

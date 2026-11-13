@@ -19,8 +19,7 @@ say so in the docstring — we do not ship a flaky check.
   B. No NEW module-level role-group TUPLE/LIST/SET literal in
      ``services/api/routes_*.py`` / ``app.py`` (a ``_*_ROLES = (...)`` of role
      strings). Endpoint role gates must go through ``require_permission(key)``
-     (the RBAC matrix, DB-overridable) or an inline ``require_role("a.b", ...)``
-     dependency — NOT a hoisted module constant that a future edit can quietly
+     (the RBAC matrix, DB-overridable) — NOT a hoisted module constant that a future edit can quietly
      grow into a parallel, un-auditable RBAC source. One legitimate WebSocket
      gate is allowlisted with justification.
 
@@ -61,7 +60,7 @@ _ADDING_DOC = "docs/architecture/adding-config.html"
 #                                      dependency-free of the API config module.
 #   - services/runtime/perf/benchmark_harness.py
 #                                    — a pytest-benchmark wrapper that TEMPORARILY
-#                                      writes AGENTOPS_DF_BACKEND then restores it
+#                                      writes AGENTOS_DF_BACKEND then restores it
 #                                      (test/dev harness env mutation, not a prod read).
 #   - services/runtime/ai/eval/kb_release_check.py
 #                                    — ops CLI (runbook Phase 9–10), same class as the
@@ -91,10 +90,44 @@ _ENV_ALLOWLIST_SUBSTRINGS = (
     # as the TD-0114 ``config_fallback.py`` omission above.
     "/services/api/config_flags_extra.py",
     "/services/api/config_tunables.py",
+    # Carved out of config_tunables VERBATIM (merge of origin/ci, size budget): map
+    # fan-out bounds + artifact retention seeds — config home, in ``is_config_file`` too.
+    "/services/api/config_run_limits.py",
     "/services/tests/",
     "/services/sdk/",
     "/services/runtime/perf/benchmark_harness.py",
     "/services/runtime/ai/eval/kb_release_check.py",
+    # kb-v2-port T-18 (v2 a51e47ba delta): the golden runner is the SAME class and the
+    # same ONE rule (R-11) — KB_CHECK_PASSWORD read once in main() and injected into the
+    # pure ``kb_eval_auth.resolve_password(..., env)``; otherwise the password goes on argv.
+    "/services/runtime/ai/eval/kb_golden_run.py",
+    # ETL v2→v3 (T-33): this file IS the ETL's config home and owns every read of
+    # the SOURCE side — the v2 database DSN and the v2 object-store credentials.
+    # Those belong to a one-off migration job, not to the serving platform, so
+    # routing them through app Settings would permanently add v2 migration secrets
+    # to the production config surface (the same argument as kb_release_check
+    # above). It is already registered as a config file in
+    # ``scripts/lint-guardrails.sh`` (``is_config_file`` matches ``*config.py``);
+    # the omission HERE is the same class of slip as config_flags_extra.py.
+    "/services/runtime/etl_v2/config.py",
+    # Device layer (v3-device-execution) config home: owns the Edge signing key / kid /
+    # gateway URL reads, fail-loud with no default (rules §6.3). Already a config file
+    # for ``scripts/lint-guardrails.sh`` (``*config.py``) — same class of slip as above.
+    "/services/runtime/devices/config.py",
+    # Intent golden eval CLIs (T-15), same class as kb_release_check: each reads an
+    # endpoint / model / api-key / test DSN once in ``main()`` so a run can target an
+    # arbitrary endpoint from the shell, and nothing here is served by the API.
+    "/services/runtime/ai/eval/intent_golden_generate.py",
+    "/services/runtime/ai/eval/intent_golden_run.py",
+    # kb-faq-admin-restore T-1/T-2 (#1607): the FAQ-generation golden CLIs are the SAME
+    # class as kb_golden_run — offline eval tools, nothing served by the API. ``build``
+    # reads the read-only source DSN / bucket keys once in ``main()`` and injects the
+    # mapping into ``kb_faq_golden_source.require(env, name)``; ``run`` hands
+    # ``os.environ`` to the ONE password rule ``kb_eval_auth.resolve_password``.
+    # Routing them through Settings would add CI-DB / eval-bucket credentials to the
+    # serving platform's config surface.
+    "/services/runtime/ai/eval/kb_faq_golden_build.py",
+    "/services/runtime/ai/eval/kb_faq_golden_run.py",
 )
 
 # Real attribute access on the os env API (``os.environ`` / ``os.getenv`` /
@@ -177,8 +210,8 @@ def test_no_raw_os_environ_outside_config_home():
 # ─────────────────────────────────────────────────────────────────────────────
 # A module-level name -> (tuple|list|set|frozenset) of role strings is a parallel,
 # un-auditable RBAC source. Endpoint gates MUST go through require_permission(key)
-# (DB-overridable matrix) or an INLINE require_role("a.b", ...) Depends — neither
-# of which is a module-level _ROLES constant, so neither trips this check.
+# (DB-overridable matrix), which is not a module-level _ROLES constant, so it
+# does not trip this check.
 #
 # A string element is "role-like" iff it is in VALID_ROLES OR matches the role
 # id shape ``namespace.name`` (lowercase, dotted) — this deliberately does NOT
@@ -240,7 +273,7 @@ def _is_role_like(s: str) -> bool:
 
 def test_no_module_level_role_tuple_in_routes():
     """No NEW module-level role-group tuple in routes_*.py / app.py — endpoint
-    gates go through require_permission(key) or an inline require_role(...)."""
+    gates go through require_permission(key)."""
     files = sorted(_API.glob("routes_*.py")) + [_API / "app.py"]
     offenders: list[str] = []
     for f in files:
@@ -271,8 +304,8 @@ def test_no_module_level_role_tuple_in_routes():
     assert not offenders, (
         "Module-level role-group tuple found in a routes file. Do NOT hoist role "
         "sets into a module constant — gate the endpoint with require_permission("
-        "'<key>') (the DB-overridable RBAC matrix) or an inline "
-        "require_role('a.b', ...) dependency. If this is a genuine non-Depends "
+        "'<key>') (the DB-overridable RBAC matrix). "
+        "If this is a genuine non-Depends "
         f"gate (e.g. a WebSocket handshake), add it to _ROLE_TUPLE_ALLOWLIST with "
         f"a justification. See {_BOUNDARY_DOC}:\n  " + "\n  ".join(offenders)
     )
@@ -286,7 +319,7 @@ def test_no_module_level_role_tuple_in_routes():
 # live in Postgres SoT). We flag a NEW one outside the known seed/heuristic
 # sources. This is deliberately NARROW + high-signal: only the vertical-keyed-dict
 # shape is checked (there are exactly five in the clean tree, all allowlisted by
-# (file, name)). We intentionally do NOT also flag "a list of role/archetype
+# (file, name)). We intentionally do NOT also flag "a list of role/skill_type
 # strings" — none exist in runtime today, so such a check would have nothing to
 # anchor against and could only add false-positive risk. The keep-code boundary
 # doc + the require_permission/store patterns are the durable guard for those.

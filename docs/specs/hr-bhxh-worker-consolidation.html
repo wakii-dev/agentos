@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gom quy trình BHXH — An Xử Lý BHXH</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Gom quy trình BHXH về một nhân viên số: An Xử Lý BHXH (Phòng Hành chính nhân sự)</h1>
+  <div class="sub">Spec slug <code>hr-bhxh-worker-consolidation</code> · B: HR QHLĐ-BHXH + chủ pack <code>wk_hr_h6</code> · M: AgentOS · Born 2026-11-03 · Nền: <code>origin/ci</code> @ <code>c717d92f</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-03</td><td>Bản nháp đầu. B chốt: nhà = <code>wk_hr_h6</code>, An giữ các quy trình HR-12, phòng = Phòng Hành chính nhân sự (<code>hr-operations</code>), chỉ gắn phòng cho An BHXH.</td></tr>
+      <tr><td>2026-11-03</td><td>v2 — B thêm ba điểm: (1) <b>HR-12 chỉ có ở Long Châu</b>, không có ở FPTShop; (2) form chạy 12a/12b đang có 4 dòng, gom thành <b>2 dòng × 2 cột</b>; (3) tài liệu mẫu đã gắn vào form có thêm <b>icon xem trước và icon tải về</b>. Sửa lại hiện trạng theo <code>origin/ci</code>: HR-12a/12b đã merge (#1627, #1753). </td></tr>
+      <tr><td>2026-11-03</td><td>B duyệt (<code>approve spec hr-bhxh-worker-consolidation</code>). Issue #1775. Stage 1 (năng lực chung) + stage 2 (dữ liệu, tài liệu) đã viết; pytest PG chưa chạy (máy không vào được EKS — B chọn chạy qua pipeline <code>RUN_CI=true</code>).</td></tr>
+      <tr><td>2026-11-04</td><td>v3 — B yêu cầu (#1814, <code>approve spec hr-bhxh-worker-consolidation</code> lần hai): <b>bỏ <code>wf_hr_12</code> cũ</b> khỏi An; bốn quy trình HR-12a/b/c/d khai báo với id <b><code>wf_hr_12a</code> … <code>wf_hr_12d</code></b>. B chấp nhận lịch sử chạy của id cũ không chuyển sang id mới. Thêm R-13, T-10; OQ-2 đổi quyết định; R-1, R-3, R-4 đọc kèm R-13.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Hiện trạng trên <code>origin/ci</code> (đã đọc 2026-11-03):</p>
+    <table>
+      <tr><th>Worker</th><th>Pack</th><th>Quy trình</th><th>Tenant</th><th>Phòng</th></tr>
+      <tr><td><code>wk_hr_h6</code> "An QHLĐ BHXH"</td><td><code>hr-h6-social-insurance.json</code> 1.0.0, pack nhà máy (draft + authoring, <code>--finish</code>)</td><td><code>wf_hr_08</code> ticket chế độ BHXH · <code>wf_hr_12</code> tăng/giảm BHXH</td><td>fptshop, long_chau</td><td>trống</td></tr>
+      <tr><td><code>wk_hr_bhxh_decrease</code> "An Giảm BHXH"</td><td><code>hr-bhxh-decrease.json</code> 2.4.0, pack viết tay</td><td><code>wf_hr_bhxh_decrease</code> "HR-12a - Giảm BHXH do nghỉ việc" · <code>wf_hr_bhxh_decrease_maternity</code> "HR-12b - Giảm BHXH do nghỉ thai sản"</td><td>12a: cả hai · 12b: chỉ long_chau</td><td>trống</td></tr>
+    </table>
+    <p>Form chạy của 12a và 12b đều có 4 ô xếp một cột: <i>Từ ngày</i>, <i>Đến ngày</i> (kiểu date), <i>File mẫu D02-LT</i>, <i>File quy đổi BHXH</i>. Hai ô cuối là <code>"stored": true</code>: chủ quy trình lưu một lần, form chỉ hiện "Đang dùng mẫu đã lưu (phiên bản N, ngày …)", người dùng không xem lại hay tải được tệp đó.</p>
+    <p><b>Gốc kỹ thuật (generic gap):</b></p>
+    <ol>
+      <li>Mỗi pack sở hữu đúng một worker (<code>writers._seed_worker</code>), nên muốn gộp thì cả bốn quy trình phải nằm trong <b>một pack</b>.</li>
+      <li>Overlay authoring của pack nhà máy chỉ nhận <code>worker.owner_sub</code> (<code>_pack_from_template_finish.WORKER_KEYS</code>), không thêm được workflow viết tay, cũng không đặt được tenant cho từng workflow.</li>
+      <li>Pack không có trường phòng ban: <code>workers.org_unit_id</code> không được pack ghi.</li>
+      <li>Pack sync không dọn instance mà pack không còn cài. Xoá pack hoặc thu hẹp <code>workflow_tenants</code> thì dòng cũ (<code>wk_hr_bhxh_decrease.*</code>, <code>wf_hr_bhxh_decrease.fptshop</code>, <code>wf_hr_12.fptshop</code>) vẫn hoạt động mãi. <code>pack_v2.instance_view</code> chỉ <i>bỏ qua</i> chúng.</li>
+      <li>Form chạy (<code>pages/WorkflowRun.tsx</code>) luôn dựng một cột (<code>grid gap-4</code>), chưa có cách khai bố cục.</li>
+      <li>Mẫu đã lưu không có đường tải về: API chỉ có <code>GET …/stored-templates</code> (liệt kê) và <code>POST</code> (lưu). Hộp xem trước sẵn có (<code>components/runs/preview/PreviewDialog</code>, #1727) gắn cứng vào file kết quả (<code>ArtifactRef</code> → <code>/artifacts/{id}/download-url</code>).</li>
+    </ol>
+    <p>Harness component: <b>Orchestration</b> (worker ↔ workflow, nhà máy pack, pack sync) · <b>Governance</b> (phòng ban, phạm vi tenant, RAI L3) · <b>Tool/UI</b> (form chạy, xem/tải mẫu qua đường tải có kiểm quyền). Không đụng LLM.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Một nhân viên số BHXH duy nhất: <code>wk_hr_h6</code>, tên <b>"An Xử Lý BHXH"</b>. Ở Long Châu, An có <code>wf_hr_08</code>, <code>wf_hr_12</code>, HR-12a, HR-12b (từ 2026-11-04: xem R-13). Ở FPTShop, An chỉ có <code>wf_hr_08</code>.</td><td>Trên dev EKS qua ingress: mỗi tenant có đúng 1 worker BHXH active, danh sách quy trình như trên.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Worker thuộc <b>Phòng Hành chính nhân sự</b> (<code>org_units.slug = hr-operations</code>, có sẵn ở cả hai tenant).</td><td><code>workers.org_unit_id</code> đúng id của tenant; sơ đồ tổ chức và bộ lọc phòng ban trên Portal ra An.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>HR-12 chỉ ở Long Châu:</b> <code>wf_hr_12</code>, <code>wf_hr_bhxh_decrease</code>, <code>wf_hr_bhxh_decrease_maternity</code> chỉ cài vào <code>long_chau</code>. Instance FPTShop đã có (<code>wf_hr_12.fptshop</code>, <code>wf_hr_bhxh_decrease.fptshop</code>) chuyển <code>archived</code>, không xoá (giữ lịch sử chạy). Lịch chạy và trigger của chúng thôi chạy.</td><td>Người dùng FPTShop không thấy và không chạy được HR-12 (chat lẫn chạy tay); câu chat báo giảm ở FPTShop không định tuyến tới quy trình đã ngừng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Chuyển nhà không mất gì: id workflow giữ nguyên, nên lịch sử chạy, phiên bản, mẫu đã lưu (<code>bhxh_template</code>, <code>bhxh_mapping</code>), trigger và chủ quy trình đều giữ. Chỉ <code>workflows.worker_id</code> đổi.</td><td>Số <code>runs</code> / <code>workflow_versions</code> của 12a/12b Long Châu trước = sau; chạy tay không chọn tệp vẫn dùng mẫu đã lưu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Worker cũ <code>wk_hr_bhxh_decrease.*</code> chuyển <code>archived</code>, không xoá dòng; thành viên (<code>worker_members</code>) được thêm vào <code>wk_hr_h6</code> cùng tenant.</td><td>Sau sync: worker cũ archived, 0 workflow; member đã sang; sync lần 2 không đổi gì.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Generic, overlay authoring:</b> <code>pack.worker</code> nhận <code>display_name</code>, <code>description</code>, <code>org_unit</code>; mỗi <code>workflows.&lt;id&gt;</code> nhận <code>tenants</code> (đổ vào <code>deployment.workflow_tenants</code>); khoá mới <code>include_workflows</code> đưa workflow viết tay (fragment) vào pack nhà máy, kèm bảng, MCP server và intent label của nó.</td><td>Khoá lạ, fragment trùng id, fragment dùng bảng hoặc server không khai, tenant ngoài <code>deployment.tenants</code> ⇒ <code>FinishError</code>. <code>--finish</code> chạy hai lần cho file giống hệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Generic, pack khai phòng:</b> <code>worker.org_unit</code> (slug), loader tra id theo (tenant, slug). Slug lạ ⇒ pack lỗi. Phòng đã gán trên Portal thì giữ.</td><td>Test PG: slug lạ ⇒ <code>PackValidationError</code>; dòng đã gán tay không bị ghi đè; pack không khai thì giữ hành vi cũ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Generic, dọn instance:</b> (a) manifest sync có <code>retired</code> (<code>pack_id → {worker_id, successor}</code>) để ngừng worker của pack đã gỡ và chuyển thành viên; (b) khi cài một pack, mọi instance workflow mang <code>_pack_ref</code> của pack đó mà <code>instance_view</code> của tenant không còn ⇒ <code>archived</code>.</td><td>Test PG: thu hẹp <code>workflow_tenants</code> ⇒ instance tenant bị loại thành archived; chạy 2 lần không đổi; instance không mang <code>_pack_ref</code> (người dùng tự tạo) không bao giờ bị chạm.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Form 2 cột (generic, khai bằng dữ liệu):</b> định nghĩa workflow có thể khai <code>form.columns: 2</code>. Form chạy xếp ô theo thứ tự khai báo vào lưới 2 cột từ màn rộng ≥ <code>md</code>; ô rộng (object/json, nhiều tệp) chiếm cả dòng; màn hẹp vẫn một cột. 12a và 12b khai <code>columns: 2</code>, nên thành 2 dòng: <i>Từ ngày | Đến ngày</i>, <i>File mẫu | File quy đổi</i>.</td><td>Vitest bố cục; Playwright ở 1440px: hai ô ngày cùng hàng, hai ô tệp cùng hàng; ở 390px: một cột. Workflow không khai thì form không đổi.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Xem trước + tải về mẫu đã lưu:</b> ô tệp có mẫu lưu sẵn hiện tên tệp kèm <b>icon xem trước</b> (mở <code>PreviewDialog</code> sẵn có) và <b>icon tải về</b>, ở form chạy (<code>RunFileField</code>) và trang cấu hình (<code>StoredTemplateManager</code>, cả các phiên bản cũ). API mới <code>GET /workflows/{wf_id}/stored-templates/{input_name}/versions/{version}/download-url</code> trả link ký sẵn, kiểm quyền như API liệt kê, ghi audit.</td><td>pytest route: người không có quyền xem workflow ⇒ 403/404; key ngoài phạm vi tenant ⇒ từ chối. Vitest: icon có <code>aria-label</code> và mở hộp xem trước. E2E: xem được sheet "Giảm BHXH" của mẫu D02-LT, tải về đúng tệp (sha256 khớp).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td>Định tuyến chat đúng tenant: Long Châu báo giảm ⇒ 12a/12b; chế độ ⇒ 08.</td><td>Intent golden + golden workflow 12a/12b xanh, không sửa kỳ vọng (ngoại trừ ca FPTShop của HR-12 nếu golden có, đổi sang "không có quy trình" theo R-3).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td>Hồ sơ RAI L3 phủ worker sau gộp; tài liệu được cập nhật: user guide VN + EN (màn form chạy và mẫu lưu sẵn, theo P4), test guide, runbook factory, Changelog spec hr-12.</td><td><code>validate_checklist</code> qua; grep <code>wk_hr_bhxh_decrease</code> trong docs hiện hành chỉ còn ở lịch sử hoặc handoff.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td><b>Đổi id HR-12 (2026-11-04, #1814):</b> pack <code>hr-h6-social-insurance</code> không cài <code>wf_hr_12</code> nữa (overlay <code>"deploy": false</code>, cách pack <code>hr-h5</code> bỏ <code>wf_hr_06</code>); bốn quy trình con có id <code>wf_hr_12a</code> (giảm nghỉ việc), <code>wf_hr_12b</code> (giảm thai sản), <code>wf_hr_12c</code> (tăng ký HĐLĐ lần đầu), <code>wf_hr_12d</code> (tăng đi làm lại sau thai sản), thay <code>wf_hr_bhxh_decrease</code>, <code>wf_hr_bhxh_decrease_maternity</code>, <code>wf_hr_bhxh_increase_new_contract</code>, <code>wf_hr_bhxh_increase_maternity_return</code>. Tên hiển thị, định nghĩa, phiên bản và phạm vi tenant (chỉ <code>long_chau</code>) giữ nguyên. Instance cũ (<code>wf_hr_12.long_chau</code>, <code>wf_hr_bhxh_*.long_chau</code>) chuyển <code>archived</code> qua R-8b, không xoá.</td><td>Trang worker <code>wk_hr_h6.long_chau</code>, mục "Quy trình phụ trách": đúng 5 dòng (<code>wf_hr_08</code>, HR-12a, 12b, 12c, 12d), không còn "Nghiệp vụ tăng/ giảm BHXH". <code>workflows</code> có <code>wf_hr_12a.long_chau</code> … <code>wf_hr_12d.long_chau</code> active; <code>wf_hr_12.long_chau</code> và 4 id cũ archived; sync lần 2 không đổi. Chat Long Châu báo giảm/tăng BHXH định tuyến tới đúng 12a/b/c/d. Test pack, golden workflow, intent golden xanh với id mới.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Trước / sau</h3>
+    <div class="diagram">
+      <div class="flabel">Trước</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">wk_hr_h6 · An QHLĐ BHXH</span><span class="d">08, 12 · fptshop + long_chau · phòng trống</span></div>
+        <span class="farrow">＋</span>
+        <div class="fnode bad"><span class="t">wk_hr_bhxh_decrease · An Giảm BHXH</span><span class="d">12a (cả hai) · 12b (long_chau)</span></div>
+      </div>
+      <div class="flabel">Sau</div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">Phòng Hành chính nhân sự</span><span class="d">hr-operations (có sẵn)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">An Xử Lý BHXH · long_chau</span><span class="d">08 · 12 · 12a · 12b</span></div>
+        <span class="farrow">·</span>
+        <div class="fnode act"><span class="t">An Xử Lý BHXH · fptshop</span><span class="d">08</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode bad"><span class="t">archived (giữ lịch sử)</span><span class="d">wk_hr_bhxh_decrease.* · wf_hr_12.fptshop · wf_hr_bhxh_decrease.fptshop</span></div>
+      </div>
+      <div class="flabel">Đường sinh pack (nhà máy)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">drafts/hr-h6…json</span><span class="d">sinh từ workbook (không đổi)</span></div>
+        <span class="farrow">＋</span>
+        <div class="fnode act"><span class="t">authoring/hr-h6…json</span><span class="d">worker.display_name / org_unit · workflows.*.tenants · include_workflows</span></div>
+        <span class="farrow">＋</span>
+        <div class="fnode good"><span class="t">authoring/fragments/*.json</span><span class="d">12a, 12b chuyển nguyên từ hr-bhxh-decrease.json</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">packs/hr-h6-social-insurance.json</span><span class="d">--finish · 1.1.0</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span><span class="l-err">Ngừng / xoá</span></div>
+    </div>
+
+    <h3>Form chạy 12a / 12b</h3>
+    <div class="diagram">
+      <div class="flabel">Trước — 4 dòng</div>
+      <div class="layers">
+        <div class="layer"><div class="nodes"><div class="node" style="flex:1"><span class="t">Từ ngày</span></div></div></div>
+        <div class="layer"><div class="nodes"><div class="node" style="flex:1"><span class="t">Đến ngày</span></div></div></div>
+        <div class="layer"><div class="nodes"><div class="node" style="flex:1"><span class="t">File mẫu D02-LT</span><span class="d">Đang dùng mẫu đã lưu (phiên bản N)</span></div></div></div>
+        <div class="layer"><div class="nodes"><div class="node" style="flex:1"><span class="t">File quy đổi BHXH</span><span class="d">Đang dùng mẫu đã lưu (phiên bản N)</span></div></div></div>
+      </div>
+      <div class="flabel">Sau — 2 dòng × 2 cột (≥ md)</div>
+      <div class="layers">
+        <div class="layer"><div class="nodes">
+          <div class="node" style="flex:1"><span class="t">Từ ngày</span></div>
+          <div class="node" style="flex:1"><span class="t">Đến ngày</span></div>
+        </div></div>
+        <div class="layer"><div class="nodes">
+          <div class="node" style="flex:1"><span class="t">File mẫu D02-LT</span><span class="d">mau-d02.xlsx · v3 &nbsp;[👁 Xem trước] [⤓ Tải về]</span></div>
+          <div class="node" style="flex:1"><span class="t">File quy đổi BHXH</span><span class="d">quy-doi.xlsx · v2 &nbsp;[👁 Xem trước] [⤓ Tải về]</span></div>
+        </div></div>
+      </div>
+      <p class="muted">Icon thật dùng <code>lucide-react</code> <code>Eye</code> / <code>Download</code> (đã có trong <code>ArtifactPreviewButton</code> / <code>PreviewDialog</code>), có <code>aria-label</code> kèm tên tệp.</p>
+    </div>
+
+    <h3>Vị trí, file sửa (G4.1)</h3>
+    <table>
+      <tr><th>Phần</th><th>File</th><th>Mẫu đi theo</th></tr>
+      <tr><td>Overlay R-6</td><td><code>scripts/_pack_from_template_finish.py</code> + <code>services/tests/test_s1d_finish.py</code></td><td>merge <code>tables</code>/<code>mcp_servers</code> và thu hẹp <code>workflow_tenants</code> sẵn có (dòng ~219)</td></tr>
+      <tr><td>Phòng R-7</td><td><code>workforce_seed/writers.py::_seed_worker</code>, <code>pack_checks.py</code></td><td>luật <code>COALESCE(NULLIF(workers.owner_sub,''), EXCLUDED…)</code></td></tr>
+      <tr><td>Dọn instance R-8</td><td><code>pack_sync.py</code>, <code>pack_sync_db.py</code>, <code>loader.py</code> (sau <code>_seed_instance</code>), <code>packs/sync/manifest.json</code></td><td><code>_pack_ref</code> trong <code>config_json</code>/<code>definition</code> (pack_v2 R-14) làm khoá nhận diện</td></tr>
+      <tr><td>Form 2 cột R-9</td><td><code>services/ui-v2/src/pages/WorkflowRun.tsx</code> (+ helper bố cục trong <code>pages/workflowRunInputs.ts</code>), <code>lib/types.ts</code> (<code>form?.columns</code>); BE trả <code>form</code> cùng <code>inputs</code> ở endpoint đang cấp form (grep khi làm)</td><td>Tailwind <code>md:grid-cols-2</code> + <code>md:col-span-2</code>, token sẵn có</td></tr>
+      <tr><td>Xem/tải mẫu R-10</td><td>BE: <code>services/api/routes_workflow_templates.py</code> (+ hàm presign trong <code>report_delivery/template_store.py</code>). FE: <code>lib/workflowTemplatesApi.ts</code> (<code>downloadUrl</code>), <code>lib/artifactPreview/fetchBytes.ts</code> + <code>load.ts</code> (nhận một <i>nguồn</i> trả link ký sẵn thay vì gắn cứng <code>ArtifactRef</code>), <code>components/runs/preview/PreviewDialog.tsx</code>, <code>components/runs/RunFileField.tsx</code>, <code>components/workflows/StoredTemplateManager.tsx</code></td><td><code>GET /artifacts/{id}/download-url</code> (<code>routes_runs_views.py:288</code>) + <code>ArtifactPreviewButton</code> (#1727)</td></tr>
+      <tr><td>Dữ liệu</td><td><code>packs/authoring/hr-h6-social-insurance.json</code>, <code>packs/authoring/fragments/wf_hr_bhxh_decrease*.json</code> (mới), <code>packs/hr-h6-social-insurance.json</code> (sinh lại), xoá <code>packs/hr-bhxh-decrease.json</code></td><td>—</td></tr>
+      <tr><td>Test + docs</td><td><code>test_hr_bhxh_decrease_pack.py</code> (trỏ sang hr-h6), <code>test_wf_readiness.py</code>, golden; <code>docs/governance/rai/hr-h6-social-insurance.json</code>; <code>docs/guide/user-guide.html</code> + <code>agentops-user-guide.html</code>; <code>docs/guide/digital-worker-team-test-guide.html</code>; <code>docs/devops-deployment/ci-factory-test-handoff.md</code></td><td>—</td></tr>
+    </table>
+
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li><b>Overlay ↔ finisher:</b> <code>worker.{display_name,description,org_unit}</code>, <code>workflows.&lt;id&gt;.tenants</code>, <code>include_workflows: [...]</code>, fragment = <code>{workflow, tables[], mcp_servers[], intent_labels[], tenants?}</code>.</li>
+      <li><b>Pack ↔ loader:</b> <code>worker.org_unit</code> và <code>definition.form.columns</code> là trường mới, nên <code>pack_checks</code> và <code>pack_lint</code> cùng nhận.</li>
+      <li><b>Definition ↔ form API ↔ FE:</b> <code>form.columns</code> (1 | 2, mặc định 1). Đọc cả hai phía, giá trị lạ ⇒ BE từ chối khi cài pack.</li>
+      <li><b>Stored template API ↔ FE:</b> <code>{url, expires_in}</code> giống shape <code>/artifacts/{id}/download-url</code>. Key đối tượng qua <code>require_tenant_scoped_key</code>.</li>
+      <li><b>Pack ↔ DB:</b> <code>instance_id()</code> giữ <code>wf_hr_bhxh_decrease.long_chau</code>; upsert workflow đã ghi <code>worker_id = EXCLUDED.worker_id</code> (<code>loader.py</code>), nên chuyển nhà không cần migration.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Fragment nằm ở <code>packs/authoring/fragments/</code> để manifest không coi là pack.</li>
+      <li>"HR-12" = cả <code>wf_hr_12</code> (tăng/giảm, từ workbook) lẫn 12a, 12b. <code>wf_hr_08</code> vẫn ở cả hai tenant.</li>
+      <li>Bố cục 2 cột là <b>opt-in theo dữ liệu</b> (<code>form.columns</code>), không đổi mặc định của mọi form, để không ảnh hưởng quy trình khác.</li>
+      <li>Icon xem/tải có cả ở trang cấu hình (cùng một nút dùng chung), theo tiền lệ #1727 "Xem trước đặt cạnh Tải về ở MỌI nơi liệt kê file".</li>
+      <li>Ngừng = <code>archived</code>, không xoá; chuyển member = thêm qua <code>membership_store.add_member</code> (bỏ qua member đã có).</li>
+      <li><b>Chuyển bảng khi gỡ pack:</b> <code>pack_tables</code> cho một pack giữ một tên bảng mỗi tenant, nên pack kế nhiệm khai lại <code>hr_bhxh_insurance_rate_codes</code> sẽ bị từ chối ở môi trường đã cài pack cũ. <code>pack_retire.hand_over_tables</code> chạy ĐẦU lượt sync: đổi <code>pack_id</code> của các bảng mà pack kế nhiệm tự khai sang pack kế nhiệm (đọc theo tenant + tên nên không lượt chạy nào đổi kết quả). Test: <code>test_pack_sync_retire.py::test_a_successor_takes_over_the_tables_of_the_pack_it_replaces</code>.</li>
+      <li><b>Nâng version:</b> loader từ chối cùng id + version mà hash định nghĩa khác, nên HR-12a 2.3.1 → 2.4.0, HR-12b 1.0.0 → 1.1.0, pack hr-h6 1.0.0 → 1.1.0; <code>wf_hr_08</code>, <code>wf_hr_12</code> giữ 1.0.0 (hash không đổi).</li>
+      <li><b>Sinh pack không cần workbook:</b> máy không có workbook AMS/HR, nên pack hr-h6 được dựng từ draft + overlay đã commit, đúng lời gọi của <code>test_s1d_finish::test_the_finished_packs_merge_the_overlay_into_the_checked_in_drafts</code>; chạy 2 lần không đổi. Test sinh mới từ workbook tự skip.</li>
+      <li><b>Đổi id HR-12 (R-13, #1814):</b> (1) <code>wf_hr_12</code> vẫn nằm trong draft (sinh từ workbook, máy không có workbook) và bị bỏ bằng overlay <code>deploy: false</code>, đường chung của finisher: workflow, intent label và công cụ MCP chỉ nó dùng cùng bị loại. (2) Fragment đổi tên file bằng <code>git mv</code> sang <code>wf_hr_12a..d.json</code>, <code>include_workflows</code> theo tên mới; bản <code>--finish</code> dựng từ draft + overlay như ở dòng trên. (3) Instance cũ tự archived qua <code>pack_retire.archive_stale_workflows</code> (R-8b): không thêm mã mới. (4) <b>Mẫu đã lưu (<code>bhxh_template</code>, <code>bhxh_mapping</code>) khoá theo id instance</b>, nên 12a–12d mới bắt đầu không có mẫu; HR lưu lại một lần trên trang cấu hình mỗi quy trình (không viết mã chuyển, vì là việc một lần và B đã chấp nhận không chuyển lịch sử). (5) Golden workflow đổi tên theo id mới; golden của <code>wf_hr_12</code> xoá. (6) Phiên bản workflow giữ nguyên (id mới chưa có phiên bản nào nên loader không so hash cũ). <code>pack_version</code> giữ <b>1.3.0</b>: pack sync nhận thay đổi theo hash nội dung, còn bản ký RAI buộc theo <code>pack_version</code> (<code>_pack_lint_rai.record_problems</code>); thay đổi chỉ bớt một quy trình và đổi id, không thêm tool, mức hay nhóm dữ liệu, nên chữ ký 1.3.0 của A vẫn phủ và hồ sơ RAI ghi revision 2.3. Nếu A muốn ký lại thì ký một <code>pack_version</code> mới. (6b) Test chỉ gắn vào <code>wf_hr_12</code> trong pack (<code>test_s2c_data</code>: lịch M-1 và cột <code>bhxh.*</code>) bỏ phần gắn pack vì quy trình không còn cài; phần chung (<code>relative_date</code>, <code>select</code> dotted, refuse-at-load) giữ, refuse-at-load dùng một schedule tổng hợp trên <code>wf_hr_08</code>. (6c) <b>KB chat thấy được 4 quy trình mới (yêu cầu B 2026-11-04):</b> router chỉ định tuyến tới quy trình đã <code>published</code> có ví dụ ý định; ví dụ của 12a–12d đi theo pack khi sync (<code>pack_intent</code>) và tên "HR-12x - …" sinh thêm ví dụ từ tên. Câu "báo tăng giảm lao động BHXH tháng này" từng là ví dụ phủ định của 12a và 12c vì thuộc <code>wf_hr_12</code>; quy trình đó đã bỏ nên câu này không còn đẩy chat ra khỏi 4 quy trình, và bị bỏ khỏi ví dụ phủ định của 12a, 12c (ví dụ phủ định chỉ chấm biên, không nạp vào router). Intent golden của nhà máy (<code>factory_scenario.json</code> + <code>factory.jsonl</code>) nay có đủ 12a, 12b, 12c, 12d, mỗi quy trình ≥ 5 dòng; dòng mới do agent độc lập viết (G7), câu tăng giảm chung (f-0076) gán <code>none</code> (hỏi lại). Chưa đo bằng router thật (cần mô hình nhúng của image test trên EKS): chạy <code>intent_golden_run</code> sau deploy và so với run trước bằng công cụ compare. Sau deploy, 4 quy trình mới ở trạng thái đã đăng ký; nếu nằm ở <code>tested</code> (cổng publish từ chối) thì chat chưa thấy cho tới khi chủ quy trình publish. (7) Tài liệu lịch sử (<code>_handoff</code>, spec HR-12 cũ, fixture <code>retired_packs</code>) giữ nguyên id cũ vì là bản ghi thời điểm.</li>
+      <li><b>Bố cục 2 cột:</b> kiểm <code>form</code> ở một chỗ (<code>services/runtime/specs/run_form.py</code>), loader từ chối khi cài pack, API <code>/v2/workflows/{id}</code> chỉ trả giá trị hợp lệ.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện (dùng lại <code>lucide-react</code>, <code>read-excel-file</code>, Tailwind v4 đang có trong lockfile)</td><td>—</td><td>—</td><td><span class="ok">N/A</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Mở issue GitLab (<code>kind::feature P2 area::worker</code>, milestone = slug này) → <code>scripts/gitlab/claim.sh &lt;n&gt; --spec hr-bhxh-worker-consolidation</code> (nhánh và worktree từ <code>origin/ci</code>)</td><td>M</td><td>approve</td><td>✅ #1775, nhánh feat/1775-…</td></tr>
+      <tr><td>T-1</td><td>R-6 overlay finisher + test</td><td>M</td><td>T-0</td><td>🔄 code + test; pytest PG chưa chạy</td></tr>
+      <tr><td>T-2</td><td>R-7 <code>worker.org_unit</code> + test PG</td><td>M</td><td>T-0</td><td>🔄 code + test; pytest PG chưa chạy</td></tr>
+      <tr><td>T-3</td><td>R-8 dọn instance (retired + stale workflow) + test PG</td><td>M</td><td>T-0</td><td>🔄 code + test (+ chuyển bảng); pytest PG chưa chạy</td></tr>
+      <tr><td>T-4</td><td>R-9 <code>form.columns</code>: BE truyền + kiểm, FE lưới 2 cột + vitest</td><td>M</td><td>T-0</td><td>🔄 code + vitest xanh; pytest chưa chạy</td></tr>
+      <tr><td>T-5</td><td>R-10 API download-url mẫu lưu (+ pytest quyền) và FE nút xem/tải dùng lại <code>PreviewDialog</code> (+ vitest)</td><td>M</td><td>T-0</td><td>🔄 code + vitest xanh; pytest chưa chạy</td></tr>
+      <tr><td>T-6</td><td>R-1/R-3/R-4/R-11: chuyển 12a/12b sang fragment, authoring hr-h6 (tên, phòng, tenants long_chau cho 12/12a/12b, <code>form.columns: 2</code> cho 12a/12b), <code>--finish</code>, xoá pack cũ, manifest <code>retired</code>, test pack + golden</td><td>M</td><td>T-1…T-4</td><td>🔄 dữ liệu + test; pytest PG chưa chạy</td></tr>
+      <tr><td>T-7</td><td>R-12: RAI + user guide VN/EN + test guide + runbook + Changelog spec hr-12</td><td>M</td><td>T-5, T-6</td><td>✅ A (hungnt49) ký RAI 1.1.0 ngày 2026-11-03; <code>pack_lint</code> hr-h6 0 finding</td></tr>
+      <tr><td>T-8</td><td>Deploy dev EKS (<code>deploy-fast.sh api worker ui-v2 bff</code>) → pack sync → E2E qua ingress (Playwright): R-1…R-5, R-9, R-10, chạy golden 12a và 1 câu chat mỗi tenant</td><td>M</td><td>T-6, T-7</td><td>⬜ chờ push + build CI</td></tr>
+      <tr><td>T-9</td><td>Senior review (G8) → secret scan (G9) → B test xác nhận → commit + MR <code>Closes #n</code></td><td>M / B</td><td>T-8</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>R-13 (#1814): <code>deploy: false</code> cho <code>wf_hr_12</code>, đổi tên fragment + id 12a–12d, <code>--finish</code> hr-h6, đổi tên golden, cập nhật test pack/golden/intent golden/consolidation, RAI, docs hiện hành</td><td>M</td><td>approve 2026-11-04</td><td>🔄 code, test, docs xong; offline xanh bằng baseline; pytest PG + intent golden thật + deploy dev EKS chưa chạy (máy không vào được EKS)</td></tr>
+    </table>
+    <p class="muted">DAG: T-1 ∥ T-2 ∥ T-3 ∥ T-4 ∥ T-5 (không chung file) → T-6 → T-7 → T-8 → T-9. Status: ⬜ · 🔄 · ✅ · ❌</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Backend: <code>DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker bash scripts/test-eks.sh services/tests -k "finish or pack_sync or hr_bhxh or org_unit or stored_template or wf_readiness" -n 4</code>. So danh sách đỏ với baseline <code>origin/ci</code>.</li>
+      <li><code>python scripts/pack_from_template.py --finish</code> chạy 2 lần ⇒ <code>git diff --exit-code</code>; <code>python scripts/pack_lint.py</code> xanh.</li>
+      <li>FE: <code>cd services/ui-v2 &amp;&amp; npm run check:fe &amp;&amp; npm run test</code> (gồm <code>check:i18n</code> cho chuỗi mới VN + EN).</li>
+      <li>EKS qua ingress: <code>/api/workers?q=BHXH</code> mỗi tenant (R-1, R-2); <code>SELECT id, status FROM workflows WHERE id LIKE 'wf_hr_12%' OR id LIKE 'wf_hr_bhxh_decrease%'</code> (R-3); đếm <code>runs</code>/<code>workflow_versions</code> trước và sau (R-4); worker cũ archived + member (R-5); restart api ⇒ không đổi.</li>
+      <li>R-13 (#1814): trên dev EKS sau deploy, <code>SELECT id, worker_id, status FROM workflows WHERE id LIKE 'wf_hr_12%' OR id LIKE 'wf_hr_bhxh_%' ORDER BY 1</code> ⇒ <code>wf_hr_12a..d.long_chau</code> active (worker <code>wk_hr_h6.long_chau</code>), <code>wf_hr_12.long_chau</code> và 4 id <code>wf_hr_bhxh_*.long_chau</code> archived; trang <code>/workforce/wk_hr_h6.long_chau</code> mục "Quy trình phụ trách": <code>wf_hr_08</code> + HR-12a/b/c/d; sync lần 2 không đổi; HR lưu lại mẫu D02-LT + file quy đổi cho 4 quy trình mới. Bằng chứng đã có: <code>pack_lint</code> hr-h6 0 finding; <code>--finish</code> dựng từ draft + overlay (hai lần giống nhau; chỉ ams-w1/ams-w6 lệch, có sẵn ở <code>origin/ci</code>); 12 test đỏ và 7 lỗi fixture của bộ pytest offline (<code>--noconftest</code>) trùng danh sách với <code>origin/ci</code>.</li>
+      <li>Playwright trên Portal EKS: form 12a ở 1440px và 390px (R-9); bấm xem trước mẫu D02-LT, thấy sheet "Giảm BHXH"; bấm tải về, sha256 khớp <code>content_sha256</code> (R-10). Tài khoản FPTShop không thấy HR-12 (R-3).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Tên hiển thị "An Xử Lý BHXH"?</td><td>Mặc định như vậy, chờ B xác nhận</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td><code>wf_hr_12</code> (tăng/giảm từ workbook) trùng phần giảm với 12a/12b. Có thu hẹp không?</td><td>Ngoài phạm vi, giữ nguyên (B: "An có các workflow hr-12"). <b>Đổi 2026-11-04:</b> bỏ <code>wf_hr_12</code> khỏi An, xem R-13</td><td>2026-11-04</td></tr>
+      <tr><td>OQ-3</td><td>Worker HR khác có gắn phòng không?</td><td>Không, chỉ An BHXH (B)</td><td>2026-11-03</td></tr>
+      <tr><td>OQ-4</td><td>Lịch sử chạy HR-12 cũ ở FPTShop (nếu có) xử lý ra sao?</td><td>Giữ nguyên ở trạng thái archived, xem được, không chạy mới</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/hr-12-bhxh-decrease-resigned.html</code> (#1627 12a, #1753 12b)</li>
+      <li><code>services/runtime/workforce_seed/pack_v2.py</code> (<code>instance_id</code>, <code>workflow_tenants</code>, <code>instance_view</code>), <code>writers.py</code>, <code>loader.py</code>, <code>pack_sync.py</code></li>
+      <li><code>services/runtime/workers/org_seed.py</code> (<code>hr-operations</code>)</li>
+      <li><code>services/ui-v2/src/pages/WorkflowRun.tsx</code>, <code>components/runs/RunFileField.tsx</code>, <code>components/workflows/StoredTemplateManager.tsx</code>, <code>components/runs/preview/*</code> (#1727), <code>services/api/routes_workflow_templates.py</code>, <code>routes_runs_views.py</code></li>
+      <li>rules G0, G1, G4, G10; P1.2, P4 (IA, token, typed client, user guide), P8.2</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p><b>Pass 1 — 2026-11-04</b> (senior review, phạm vi R-13 / T-10, chưa commit). Quét id cũ ngoài lịch sử: sạch ở <code>services/</code>, <code>scripts/</code>, <code>tools/</code>, <code>infra/</code>. Pack hr-h6 dựng lại từ draft + overlay giống bản đã lưu; <code>pack_lint</code> 0 finding; 13 file test offline (<code>--noconftest</code>) đỏ đúng danh sách với <code>origin/ci</code> (11 failed + 7 error có sẵn: ams-w1/ams-w6, PG, thiếu fixture), số test xanh giảm 8 do bỏ phần gắn riêng vào <code>wf_hr_12</code>. Đã vá trong pass này:</p>
+    <ul>
+      <li>[P1] <code>test_hr_bhxh_worker_consolidation.py</code>: tập quy trình active mong đợi thiếu <code>wf_hr_12c</code>, <code>wf_hr_12d</code> (pack 1.3.0 cài cả hai ở long_chau), nên so sánh bằng nhau sẽ đỏ trên PG; thêm hai id vào vòng kiểm worker và tập active.</li>
+      <li>[P2] <code>docs/integrations/_tools/_mcp_contracts_sources.py::workflow_code</code>: <code>wf_hr_12a..d</code> đều ra mã <code>WF-HR-12</code> trong <code>mcp-tool-contracts.html</code> (bốn quy trình không phân biệt được, lại trùng mã của <code>wf_hr_12</code> trong kế hoạch onboarding); đổi regex giữ hậu tố chữ, dựng lại 6 dòng trong <code>mcp-tool-contracts.html</code> (không đụng phần lệch ams-w1 có sẵn).</li>
+      <li>[P2] <code>docs/integrations/_tools/build_mcp_requirements.py::_worker_of_workflow</code>: quy trình chỉ còn ở draft (<code>wf_hr_12</code>, bị giữ) lấy tên worker cũ "An QHLĐ BHXH" của draft; dùng tên worker của pack đã hoàn thiện, dựng lại <code>mcp-requirements.html</code> + <code>.xlsx</code> (chỉ đổi một ô danh sách worker của hệ thống <code>inside</code>).</li>
+      <li>[P2] <code>docs/governance/rai/hr-h6-social-insurance.json</code>: bằng chứng hiện hành còn id cũ (<code>wf_hr_bhxh_decrease*</code> đường dẫn golden không còn tồn tại, <code>wf_hr_12</code> ở bước duyệt và row_rule_check); sửa theo id mới.</li>
+      <li>[P3] Ghi chú trong fragment 12c/12d (<code>wf_hr_12a*.json</code> không khớp <code>wf_hr_12b.json</code>), câu <code>_comment</code> của overlay, đoạn "Đúng:" cũ trong <code>ci-factory-test-handoff.md</code>.</li>
+    </ul>
+    <p>Chưa kiểm được ở máy này: pytest PG (consolidation, <code>test_s2_h6_pack</code> cài), intent golden thật, deploy EKS. Rủi ro còn lại: (a) factory.jsonl f-0075 ("giảm BHXH nghỉ thai sản") đang gán <code>none</code> vì scenario không có 12b/12d, trong khi sản phẩm có 12b; golden thật có thể coi một lượt định tuyến đúng tới 12b/12a là sai. Cách xử lý đúng: đưa 12b, 12d vào <code>factory_scenario.json</code> kèm ≥5 dòng viết mù mỗi quy trình (test <code>per_workflow ≥ 5</code>); (b) bài kiểm đường chuyển từ môi trường đang chạy H6 1.3.0 với id cũ chỉ được phủ bằng test chung <code>test_pack_sync_retire.py</code>, test consolidation dùng fixture H6 1.0.0.</p>
+  </section>
+
+</div>
+</body>
+</html>

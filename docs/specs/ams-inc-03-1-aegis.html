@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-03.1 tự động E2E trên RSA Long Châu qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .new { font-size: 11px; font-weight: 600; color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-err::before { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-03.1 tự động E2E trên RSA Long Châu qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-03-1-aegis</code> · Owner <code>dieppnn@fpt.com</code> · Born 2026-11-11 · Tenant <code>long_chau</code>, project TADS</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-12</td><td>OQ-4 (tra đơn bằng API <code>oms/order/history</code> của RSA web, T-0b), OQ-5 (mã giao dịch theo phương thức: QR, ví, chuyển khoản, Payoo), OQ-12 (B: ghép ảnh ↔ đơn theo số tiền + thời gian, thay OQ-1). Phạm vi mở rộng: thanh toán QR/ví/Payoo, không chỉ chuyển khoản.</td></tr>
+      <tr><td>2026-11-11</td><td>B chốt OQ-6 (chờ đăng nhập 24h), OQ-7 (W1-04 cả ticket; so số tiền với giao dịch cùng mã), OQ-8 (chỉ mã đơn của requester) theo đề xuất.</td></tr>
+      <tr><td>2026-11-11</td><td>Sửa theo review Pass 1: kết luận tách cấp đơn / cấp ticket + bảng định tuyến ticket (R-9, R-14); trường số tiền so khớp ghi rõ (R-7); luật trích mã đơn (R-8); OCR allowlist (R-6); chờ đăng nhập có hạn (R-3); T-0a thăm dò OQ-4 là cổng trước T-1; ADR cho <code>item_actor_sso</code> (T-2a); dùng lại <code>comment_staleness</code> cho T-3; sửa path pack; R-13 → Must; thêm OQ-6…OQ-8.</td></tr>
+      <tr><td>2026-11-11</td><td>B chốt OQ-1 (ghép ảnh ↔ đơn theo mã đơn trên ảnh), OQ-2 (tính mã đơn trong comment); OQ-3 đóng theo code (giới hạn ảnh là tham số pack, không phải nền tảng). R-6 cập nhật.</td></tr>
+      <tr><td>2026-11-11</td><td>Bản nháp đầu, từ <code>UC_updated.xlsx</code> (bước 2.1–4.2), <code>AMS_OQ.xlsx</code> (inc-3.1-Q-02…Q-20), quyết định của B trong chat, và kiểm thực tế Catalyst / aegis / 2 ticket mẫu. <span class="gate">CHỜ <code>approve spec ams-inc-03-1-aegis</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> INC-03.1: đơn web/app Long Châu khách thanh toán online (chuyển khoản) thành công nhưng đơn không đẩy về shop. AMS hiện làm tay: xin ảnh chuyển khoản → tra đơn trên RSA Ecom, so mã đơn + số tiền với ảnh → F12 xem <code>isPayment</code> → chụp kết quả đính kèm ticket → gắn PL + SM theo <code>isPayment</code>.</p>
+    <p><b>Hiện trạng trên <code>ci</code>.</b> <code>wf_ams_inc_03_1</code> (pack <code>ams-w2-order-payment-investigation</code>) ở trạng thái <code>published</code> nhưng chỉ chạy được trên mock:</p>
+    <ul>
+      <li>Đọc RSA bằng <code>rsa-by-project.get_order</code> 3 lần, <code>skill_owner_secret</code>, không qua aegis; không có hệ thống thật phía sau.</li>
+      <li>Không đọc nội dung ảnh: <code>paid_order_code</code> / <code>paid_amount</code> là input AMS gõ tay; W1-01 không truyền các input tùy chọn này ⇒ chạy tự động luôn ra <code>not_checked</code> (silent-wrong ở biên W1-01 → INC-03.1).</li>
+      <li>PL là input <code>pl</code> do AMS gõ; không có Assignee theo kết luận; không có ảnh bằng chứng; ghi Jira bằng tài khoản chủ pack chứ không phải Monitor.</li>
+      <li>Chỉ nhận một <code>order_code</code>; ticket thật (TADS-66202) có 6+ mã đơn, có mã bổ sung trong comment.</li>
+    </ul>
+    <p><b>Đã kiểm (2026-11-11).</b></p>
+    <ul>
+      <li>Catalyst <code>lc-rsa-ecom-api</code> v1.9.16: các path đọc đơn/chuyển khoản tham chiếu schema không tồn tại (<code>OrderCreated</code>, <code>paymentTransferAll</code>), không có <code>isPayment</code> ⇒ không dùng.</li>
+      <li>aegis nhánh <code>origin/feat/lc-order-payment-read</code> (chưa merge <code>main</code>): server <code>lc-order-read</code> (<code>getOrderByOrderCode</code>, DebitService đọc OMS) và <code>lc-payment-read</code> (<code>getPaymentRequest</code>, <code>getPaymentHistory</code> → <code>isPayment</code>, tổng/đã thu/còn thiếu), auth <code>lc-sso-user</code> tenant <code>lc</code>. Chuyển khoản hiện chỉ trả <b>số lượng</b> (<code>detail.transfersAll.#</code>); spec gốc có <code>transferDetail.transferNum</code>, <code>referenceBanking</code>, <code>amount</code>, <code>realAmount</code>, <code>isConfirm</code>.</li>
+      <li>Registry Nacos aegis CI (26 server): <b>chưa có</b> <code>lc-order-read</code>, <code>lc-payment-read</code>.</li>
+      <li>AgentOS: <code>triggers/ticket_poll.py</code> có sẵn (phiên bản ticket = <code>updated</code>); <code>item_actor_pat</code> gửi PAT của Monitor + token dịch vụ — hợp Jira, không hợp <code>lc-sso-user</code>; cơ chế <code>awaiting_login</code> (<code>mcp_person_session.py</code>) chỉ nạp lại phiên của người chạy / người duyệt; W1-01 đã có OCR tự host (<code>document_text_extract</code>, <code>document_field_extract</code>), giới hạn 5 ảnh ≤ 3 MB.</li>
+      <li>Ticket mẫu (đọc bằng Jira PAT, chỉ đọc): mã đơn 23 chữ số trong mục "Các bước tái lập"; TADS-66202 có 22 ảnh PNG (gồm ảnh xác nhận kế toán), đơn bổ sung trong comment; TADS-66181 một đơn, giao KhiemHT.</li>
+    </ul>
+    <p><b>Harness (G0).</b> Tool (2 server aegis, một skill = một tool) · Context (ticket + ảnh + RSA làm nguồn sự thật) · Validation (so khớp tất định, dung sai số tiền là dữ liệu) · Security (allowlist trường ở biên aegis, bỏ số/tên tài khoản) · Governance (đọc L0; mọi ghi Jira qua thẻ duyệt Monitor; PL/SM là bảng dữ liệu) · Orchestration (W1-01 → INC-03.1 → W1-02 / W1-04). LLM chỉ ở bước OCR có sẵn, kết quả OCR luôn qua so khớp tất định, không dùng để quyết số.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nguồn RSA thật qua aegis.</b> Đọc đơn Long Châu bằng <code>lc-order-read.getOrderByOrderCode</code> → <code>paymentRequestCode</code> → <code>lc-payment-read.getPaymentRequest</code> → <code>paymentCode</code> → <code>getPaymentHistory</code> (<code>isPayment</code>, tổng, đã thu, các giao dịch chuyển khoản). Không còn bước nào gọi <code>rsa-by-project</code> trong INC-03.1.</td><td>Pack khai 2 server <code>transport: aegis</code>; golden trên mock cùng hợp đồng; ≥ 1 lượt thật trên CI với TADS-66181.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Giao dịch chuyển khoản đủ để đối chiếu.</b> <code>getPaymentHistory</code> trả danh sách chuyển khoản gồm số tiền, đã nhận, mã giao dịch (<code>transferNum</code> / <code>referenceBanking</code>), đã xác nhận (<code>isConfirm</code>); không số tài khoản, tên chủ tài khoản, ảnh, nội dung chuyển khoản.</td><td>MR aegis đổi <code>response.select</code>; khoá fixture mock = khoá <code>select</code>; bảng trường trong §Design.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Đọc bằng phiên SSO của Monitor ticket.</b> Mọi lời gọi RSA mang phiên đăng nhập AgentOS (SSO công ty) của Monitor đang gắn trên ticket. Không có / hết phiên ⇒ lượt chờ <code>awaiting_login</code>, giao việc "Monitor <code>&lt;account&gt;</code> đăng nhập AgentOS" cho đúng người đó, đăng nhập xong chạy tiếp. Không bao giờ dùng phiên/token của người khác. Chờ có hạn: quá hạn chờ đăng nhập của nền tảng (2h, <code>LOGIN_WAIT_TIMEOUT</code> — OQ-10) ⇒ lượt <code>failed</code> lý do "Monitor <code>&lt;account&gt;</code> chưa đăng nhập AgentOS kịp hạn chờ", 0 ghi Jira; lượt poll sau mở lại nếu ticket còn mở. Mỗi lượt đo <code>agentos_wait_login_total{workflow}</code> để biết tỉ lệ lượt phải chờ.</td><td>Test: không Monitor ⇒ lỗi rõ; Monitor chưa có phiên ⇒ wait đúng người, nạp phiên ⇒ resume; phiên người khác không nạp được slot này; quá hạn chờ ⇒ <code>failed</code> đúng lý do.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Thiếu quyền báo rõ.</b> aegis/RSA từ chối vì quyền ⇒ dừng, lý do: "Monitor <code>&lt;account&gt;</code> không có quyền xem đơn trên RSA Long Châu. Nhờ cấp quyền hoặc đổi Monitor cho ticket." Không retry, không đổi danh tính.</td><td>Golden 403 ⇒ đúng câu, 0 ghi, lượt <code>failed</code> có lý do.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Thiếu ảnh.</b> Ticket không có tệp ảnh nào (jpg/jpeg/png/webp/heic) ⇒ thẻ duyệt Monitor → comment xin ảnh (tài khoản Monitor) → kết thúc lượt. W1-03 nhắc theo luật 24h. Bot không comment lại khi requester chưa cập nhật.</td><td>Golden: 1 comment; quét lại không có cập nhật của requester ⇒ 0 lượt mới; requester thêm ảnh ⇒ lượt mới chạy tiếp.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Đọc ảnh.</b> OCR tự host (part có sẵn) lấy từ mỗi ảnh: số tiền, thời gian, mã giao dịch (và mã đơn nếu có). Ảnh ghép với đơn theo OQ-12 (1 đơn ⇒ gán thẳng; nhiều đơn ⇒ số tiền ±5.000đ + thời gian trong 24h sau lúc đặt; khớp 0/≥2 đơn ⇒ chuyển người). Ảnh không đọc được ⇒ không dùng (ghi lý do), không đoán. Đơn không có ảnh nào ghép được ⇒ <code>order_no_image</code>. HEIC: chưa có đường đọc ⇒ "không đọc được". <b>OCR allowlist:</b> chỉ giữ <code>order_code, amount, paid_at, transaction_ref</code>; bỏ số/tên tài khoản, nội dung chuyển khoản.</td><td>Golden: 1 đơn gán thẳng; nhiều đơn ghép đúng; ảnh khớp 2 đơn ⇒ chuyển người; ảnh mờ, HEIC ⇒ lý do; state không chứa số tài khoản.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>So khớp tất định (bước 2.2).</b> Với mỗi đơn: mã giao dịch trên ảnh phải có trong một trong các trường mã của <code>es-history</code> theo phương thức (OQ-5: QR <code>txnCode</code>/<code>referenceId</code>, ví <code>transactionVendor</code>, chuyển khoản <code>transferNum</code>/<code>referenceBanking</code>, Payoo <code>referenceId</code>/<code>uniqueNo</code>); số tiền ảnh so với số tiền của đúng giao dịch đó, lệch ≤ <b>5.000đ</b> là khớp. Không tìm thấy mã ⇒ lệch mã GD. Kết luận theo <code>isPayment</code>. Dung sai là dữ liệu.</td><td>Golden mỗi phương thức (QR, ví, chuyển khoản, Payoo): khớp; sai mã; lệch 4.999đ khớp / 5.001đ lệch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Nhiều mã đơn.</b> Lấy mọi mã đơn trong mô tả và comment của <b>requester</b> (comment của người khác không tính — OQ-8) bằng luật tất định: chuỗi đúng 23 chữ số đứng riêng (regex <code>(?&lt;!\d)\d{23}(?!\d)</code>, là dữ liệu pack), bỏ trùng, giữ thứ tự xuất hiện. Không tìm được mã nào ⇒ ticket-level <code>no_order_code</code> → W1-04 xin mã đơn. Mỗi mã chạy như một mã (R-1, R-6, R-7, R-9). Một mã đơn lỗi không làm hỏng mã khác.</td><td>Golden 3 đơn; 1 đơn không tồn tại ⇒ đơn đó "không tìm thấy", 2 đơn kia vẫn kết luận.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Kết luận + PL + SM (bước 4.2, AMS).</b> Mọi đơn khớp ảnh: <code>isPayment=true</code> ⇒ <b>PL1.2, SM TrungTM7</b> (BE RSA Ecom kiểm); <code>false</code> ⇒ <b>PL1.1, SM KhiemHT</b>. Ticket nhiều đơn ra <code>paid</code> và <code>not_paid</code> ⇒ <code>mixed</code>: <b>PL1.1, SM KhiemHT</b>. Đơn huỷ/hoàn tất vẫn kết luận như trên. PL/SM là dòng bảng tra (project · use case · kết luận cấp ticket), không hardcode. Có đơn không khớp ⇒ áp R-14 trước.</td><td>Golden 4 ca (true / false / trộn / huỷ); sửa bảng + phát hành lại ⇒ lượt mới gán người mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Lệch ảnh ⇒ phản hồi Requester (Bước 8).</b> Mã đơn / số tiền / mã giao dịch lệch ⇒ chuyển W1-04 với nội dung mẫu "Nhờ <code>&lt;requester&gt;</code> kiểm tra lại thông tin, vì hiện tại mã đơn trên ảnh không trùng khớp với mô tả của ticket." (số tiền / mã giao dịch: cùng mẫu, nêu đúng trường lệch). Không chuyển W1-02.</td><td>Golden: handoff W1-04, 0 handoff W1-02.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Comment kết quả + ảnh bằng chứng, bằng tài khoản Monitor.</b> Sau thẻ duyệt Monitor: một comment kết quả (mã đơn, số tiền, mã giao dịch, <code>isPayment</code>, khớp/lệch từng đơn — không cần che) + đính kèm một ảnh PNG tạo từ dữ liệu lượt, ghi rõ nguồn API (part <code>table_evidence_image</code>). Đọc xong, so xong, kết luận xong mới tới thẻ duyệt.</td><td>Golden: thứ tự bước; tác giả = Monitor; ảnh đúng số; không base64 trong state/log.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Nối chuỗi.</b> W1-01 gắn Monitor trước khi chuyển INC-03.1; W1-01 truyền <code>issue_key</code> + Monitor, INC-03.1 tự đọc ticket (ảnh, mã đơn) — không phụ thuộc input tùy chọn do W1-01 truyền. Khớp ⇒ W1-02 (PL, Assignee, các trường Monitor); lệch / thiếu ảnh ⇒ W1-04 / dừng như R-5.</td><td>E2E: ticket → W1-01 → INC-03.1 → W1-02; ticket lệch → W1-04.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>E2E thật.</b> Qua ingress dev EKS, aegis CI, Jira thật, phiên SSO thật của Monitor; lane <code>pack_goldens</code>.</td><td>≥ 2 lượt thật (TADS-66181 một đơn; một ticket nhiều đơn), AMS so kết quả với cách làm tay; <code>verified_against</code> ghi ngày.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Định tuyến cấp ticket (tất định, thứ tự ưu tiên).</b> Kết luận cấp đơn gộp thành MỘT kết luận cấp ticket theo bảng §Design "Kết luận cấp ticket", xét từ trên xuống, dòng đầu khớp thắng: (1) không ảnh ⇒ xin ảnh, dừng; (2) có đơn <code>image_mismatch</code> / <code>order_not_found</code> / <code>order_no_image</code> / <code>image_unreadable</code> ⇒ <b>toàn ticket</b> đi W1-04, nêu từng đơn có vấn đề, <b>không</b> chuyển W1-02 cho phần đơn đã khớp (OQ-7 mặc định); (3) mọi đơn khớp ⇒ <code>paid</code> / <code>not_paid</code> / <code>mixed</code> → W1-02. Thứ tự là dữ liệu (<code>rule_table_decision</code>), không <code>if</code> trong code.</td><td>Golden mỗi tổ hợp: khớp+lệch, paid+not_found, khớp+không ảnh ghép, toàn khớp (3 ca); đúng 1 handoff mỗi lượt.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Tiếp nhận</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">ticket_poll</span><span class="d">quét TADS theo watermark</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-01</span><span class="d">nhận diện INC-03.1, gắn Monitor, chặn lượt trùng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">INC-03.1</span><span class="d">issue_key + Monitor</span></div>
+      </div>
+      <div class="flabel">INC-03.1 — chỉ đọc, phiên SSO của Monitor</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Đọc ticket</span><span class="d">mã đơn (mô tả + comment), ảnh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">OCR ảnh</span><span class="d">mã đơn, số tiền, mã GD</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">aegis lc-order-read / lc-payment-read</span><span class="d">mỗi đơn: isPayment, tổng, GD chuyển khoản</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">So khớp + kết luận</span><span class="d">±5.000đ, bảng PL/SM</span></div>
+      </div>
+      <div class="flabel">Ghi — sau thẻ duyệt Monitor</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Thẻ duyệt Monitor</span><span class="d">kết quả + bằng chứng</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Comment + ảnh bằng chứng</span><span class="d">tài khoản Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">W1-02</span><span class="d">khớp: PL, Assignee, chuyển team</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode"><span class="t">W1-04</span><span class="d">lệch: phản hồi Requester</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Thành phần và vị trí code</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Nơi</th><th>Thay đổi</th></tr>
+      <tr><td>Route aegis LC</td><td>repo aegis, <code>kong-routes/apis/lc-debit-service</code>, <code>lc-payment-gateway</code> (nhánh <code>feat/lc-order-payment-read</code>)</td><td>Thêm danh sách chuyển khoản vào <code>getPaymentHistory.select</code> (R-2); kiểm gọi không token từ cụm CI; deliver CI. Chủ: team aegis / line-lc; AgentOS gửi yêu cầu.</td></tr>
+      <tr><td>Thư viện skill</td><td><code>services/runtime/workforce_seed/packs/library-lc.json</code> (mới, theo khuôn <code>packs/library-ict-sales.json</code>; đăng ký trong <code>packs/sync/manifest.json</code>)</td><td><span class="new">mới</span> 3 định nghĩa: <code>lc_order_read_get_order_by_order_code</code>, <code>lc_payment_read_get_payment_request</code>, <code>lc_payment_read_get_payment_history</code>; catalog + fixture mock.</td></tr>
+      <tr><td>Danh tính "phiên SSO người đứng tên"</td><td><code>services/runtime/tools/</code> (<code>mcp_client_hub._resolve_token</code>, <code>mcp_person_session</code>)</td><td><span class="new">mới</span> <code>token_strategy: item_actor_sso</code>: bearer SSO của người đứng tên (Monitor) lấy từ slot riêng theo (tenant, run, người); thiếu/hết hạn ⇒ <code>awaiting_login</code> giao đúng người; <code>refill_waits</code> nạp slot này khi chính người đó đăng nhập. Tầng chung, mọi use case dùng được. Đây là đường danh tính mới (dùng phiên SSO nhân viên cho lượt tự động) ⇒ cần ADR trước khi code (T-2a): đồng ý của Monitor, phạm vi (chỉ tool đọc L0, chỉ server khai trong pack), thời hạn slot, audit mỗi lời gọi, rủi ro còn lại.</td></tr>
+      <tr><td>Lỗi thiếu quyền</td><td><code>services/runtime/tools/mcp_gateway_deny.py</code></td><td>403 quyền trên <code>item_actor_sso</code> ⇒ câu R-4 (dữ liệu hiển thị: tên server, tài khoản).</td></tr>
+      <tr><td>Chặn lượt trùng</td><td>Bước đầu W1-01, dùng lại <code>services/runtime/operations/comment_staleness.py</code> (đã có luật "comment người mới nhất, bỏ <code>bot_username</code>")</td><td>Mở rộng operation có sẵn (version mới, không sửa version đã phát hành): ticket mà comment mới nhất là comment "xin thông tin" của bot và không có comment/đính kèm nào của requester sau đó ⇒ không mở lượt mới. Không mở đường thứ hai trong <code>triggers/</code>. Luật chung cho mọi use case "xin thông tin".</td></tr>
+      <tr><td>Pack W2</td><td><code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code> → pack thành phẩm qua <code>pack_from_template.py --finish</code></td><td>Viết lại <code>wf_ams_inc_03_1</code>: đọc ticket, OCR, lặp theo mã đơn, aegis, <code>keyed_reconcile</code> (<code>tolerance</code> 5000), <code>rule_table_decision</code>, <code>table_lookup</code> PL/SM, <code>table_evidence_image</code>, comment, handoff W1-02/W1-04. Tăng version workflow + pack.</td></tr>
+      <tr><td>Bảng PL/SM</td><td>bảng tra W1 "Use case gắn trường" / bảng mới theo kết luận</td><td>Dòng <code>TADS · INC-03.1 · paid → PL1.2 · TrungTM7</code>, <code>not_paid → PL1.1 · KhiemHT</code>, <code>mixed → PL1.1 · KhiemHT</code>.</td></tr>
+      <tr><td>W1-01</td><td><code>services/runtime/workforce_seed/packs/authoring/ams-w1-ticket-coordination.json</code></td><td>Chỉ kiểm/khẳng định thứ tự "gắn Monitor trước khi chuyển"; không đổi luật Monitor hiện có.</td></tr>
+    </table>
+
+    <h3>Kết luận cấp đơn</h3>
+    <table>
+      <tr><th>Kết luận</th><th>Điều kiện (mỗi đơn)</th></tr>
+      <tr><td><code>order_not_found</code></td><td>RSA không có đơn (<code>count = 0</code>)</td></tr>
+      <tr><td><code>order_no_image</code></td><td>Ticket có ảnh nhưng không ảnh nào đọc ra mã đơn này</td></tr>
+      <tr><td><code>image_unreadable</code></td><td>Có ảnh ứng viên nhưng OCR không đọc được (mờ, HEIC) — lý do ghi theo ảnh</td></tr>
+      <tr><td><code>image_mismatch</code></td><td>Số tiền lệch &gt; 5.000đ so với giao dịch cùng mã, hoặc mã GD không có trong <code>transfers[]</code> (nêu trường lệch)</td></tr>
+      <tr><td><code>paid</code></td><td>Khớp, <code>isPayment = true</code></td></tr>
+      <tr><td><code>not_paid</code></td><td>Khớp, <code>isPayment = false</code></td></tr>
+    </table>
+    <h3>Kết luận cấp ticket (R-14 — xét từ trên xuống, dòng đầu khớp thắng)</h3>
+    <table>
+      <tr><th>#</th><th>Kết luận ticket</th><th>Điều kiện</th><th>Đi tiếp</th></tr>
+      <tr><td>1</td><td><code>no_order_code</code></td><td>Không trích được mã đơn nào (R-8)</td><td>W1-04: xin mã đơn</td></tr>
+      <tr><td>2</td><td><code>no_image</code></td><td>Ticket không có tệp ảnh nào</td><td>Comment xin ảnh, dừng (R-5)</td></tr>
+      <tr><td>3</td><td><code>needs_requester</code></td><td>≥ 1 đơn là <code>order_not_found</code> / <code>order_no_image</code> / <code>image_unreadable</code> / <code>image_mismatch</code></td><td>W1-04: nêu từng đơn + lý do; không W1-02</td></tr>
+      <tr><td>4</td><td><code>paid</code></td><td>Mọi đơn <code>paid</code></td><td>W1-02: PL1.2, TrungTM7</td></tr>
+      <tr><td>5</td><td><code>not_paid</code></td><td>Mọi đơn <code>not_paid</code></td><td>W1-02: PL1.1, KhiemHT</td></tr>
+      <tr><td>6</td><td><code>mixed</code></td><td>Có cả <code>paid</code> và <code>not_paid</code></td><td>W1-02: PL1.1, KhiemHT</td></tr>
+    </table>
+
+    <h3>Trường lấy từ aegis (allowlist)</h3>
+    <table>
+      <tr><th>Tool</th><th>Trường</th></tr>
+      <tr><td><code>getOrderByOrderCode</code></td><td><code>count, orderCode, orderStatus, orderStatusName, payment, totalBill, total, orderChanel, shopCode, createdDate, paymentRequestCode</code> (đã có trên nhánh)</td></tr>
+      <tr><td><code>getPaymentRequest</code></td><td><code>orderCode, paymentCode, totalPayment, status</code> (đã có)</td></tr>
+      <tr><td><code>getPaymentHistory</code></td><td><code>isPayment, total, totalRealAmount, remainingAmount, paymentDate</code> (đã có) + <span class="new">mới</span> <code>transfers[]{amount, realAmount, transferNum, referenceBanking, isConfirm, dateTranfer}</code>. Bỏ <code>accountNum, accountName, image, imageOrigin, content</code>.</td></tr>
+    </table>
+
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Dùng nhánh aegis <code>feat/lc-order-payment-read</code>, không mở route <code>lc-rsa-ecom-api</code></td><td>Spec Catalyst của RSA Ecom thiếu schema, không có <code>isPayment</code>; nhánh LC đã có chuỗi đọc ra <code>isPayment</code>.</td></tr>
+      <tr><td>AD-2</td><td>Thêm <code>item_actor_sso</code> thay vì mở rộng <code>item_actor_pat</code></td><td><code>item_actor_pat</code> gửi token dịch vụ làm bearer; aegis <code>lc-sso-user</code> cần phiên SSO thật của nhân viên.</td></tr>
+      <tr><td>AD-3</td><td>INC-03.1 tự đọc ticket thay vì nhận ảnh/mã đơn từ W1-01</td><td>Sửa đúng gốc silent-wrong ở biên (W1-01 không truyền input tùy chọn); cùng cách INC-08.1 (R-14).</td></tr>
+      <tr><td>AD-4</td><td>Kết luận lấy từ ảnh không bao giờ dựa vào OCR một mình: mọi trường OCR đều qua so khớp với RSA</td><td>G0 inv. 2: độ tin cậy từ kiểm tất định, không từ mô hình.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện mới</td><td>—</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>aegis <code>lc-payment-gateway</code> spec</td><td>PaymentGateway 6.12.7 (snapshot 02/11/2026)</td><td><code>unverified</code> — chưa gọi thật, xác minh ở T-0a</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0a</td><td><b>Cổng thăm dò (sau deliver của T-0, trước T-1, T-4).</b> Gọi thật nhánh aegis bằng phiên SSO cho 1 đơn của TADS-66181: DebitService có thấy đơn web/app không (OQ-4), có <code>paymentRequestCode</code>, mã GD trên ảnh khớp <code>transferNum</code> hay <code>referenceBanking</code> (OQ-5). OQ-4 = không ⇒ <b>dừng, viết lại spec</b> (R-1, R-2, AD-1 mất hiệu lực), không làm T-1/T-4.</td><td>M + B (phiên SSO LC)</td><td>T-0</td><td>⬜</td></tr>
+      <tr><td>T-0b</td><td>aegis: route <code>rsa-web</code> <code>GET api/v1/oms/order/history/{orderCode}</code> (đơn + <code>paymentMethod</code>) thay DebitService; mở rộng <code>getPaymentHistory.select</code> thêm mã giao dịch QR/ví/Payoo (OQ-5), không trường cá nhân. Library LC theo hợp đồng mới.</td><td>M</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-0</td><td>Tự làm trên repo aegis từ <code>main</code>: route <code>lc-debit-service</code> → <code>lc-order-read</code>, <code>lc-payment-gateway</code> → <code>lc-payment-read</code> (spec + quét PII lấy từ Catalyst 11/11/2026), <code>getPaymentHistory</code> có <code>transfers[]</code> (R-2) — 🔄 2026-11-11 MR aegis !149 (nhánh <code>feat/dieppnn/lc-order-payment-read</code>), <code>build.py lint</code> + <code>build ci</code> xanh; còn: merge, deliver <code>lc-order-read</code> + <code>lc-payment-read</code> lên CI (<code>kong-routes:deliver-ci</code>), kiểm reachability upstream CI, cấp tool cho use case AgentOS AMS.</td><td>M</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-1</td><td>Library LC: 3 định nghĩa skill + catalog + fixture mock đúng khoá <code>select</code> (sau T-0 chốt trường). 🔄 2026-11-11: <code>packs/library-lc.json</code> 1.0.0, fixture <code>lc-order-read.json</code>/<code>lc-payment-read.json</code>, đăng ký manifest + <code>dwf_catalog.py</code>, test <code>test_lc_library_defs.py</code>; <code>pack_lint</code> 0 finding; pytest chưa chạy. Còn: pod mock trong <code>infra/eks/mcp-mocks.yaml</code>; kiểu dữ liệu vài trường <code>unverified</code> tới T-0a.</td><td>M (Kiro)</td><td>T-0</td><td>🔄</td></tr>
+      <tr><td>T-2a</td><td>ADR "phiên SSO người đứng tên cho lượt tự động" (<code>item_actor_sso</code>): đồng ý, phạm vi L0, thời hạn, audit, rủi ro còn lại. B duyệt. 🔄 viết xong <code>docs/roadmap/decisions/0103-item-actor-sso.md</code>, chờ B duyệt.</td><td>M (Kiro) + B</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-2</td><td><code>item_actor_sso</code>: resolve token, slot theo người đứng tên, <code>awaiting_login</code> + <code>refill_waits</code>, hạn chờ nền tảng 2h (OQ-10), metric chờ, câu thiếu quyền (R-3, R-4). Test đơn vị. 🔄 code xong (<code>tools/mcp_item_actor_sso.py</code>, slot actor trong <code>mcp_user_token</code>, refill trong <code>mcp_person_session</code>, park đúng nguồn trong <code>mcp_person_pat</code>), test <code>test_mcp_item_actor_sso.py</code>; pytest chưa chạy. <b>Lệch R-3:</b> hạn chờ hiện là hằng số <code>session_resume.LOGIN_WAIT_TIMEOUT</code> = 2 giờ, chưa đọc <code>login_wait_hours</code> từ pack (OQ-6 = 24h) — chưa dựng cơ chế mới, xem OQ-10.</td><td>M (Kiro)</td><td>T-2a</td><td>🔄</td></tr>
+      <tr><td>T-3</td><td>Chặn lượt trùng khi bot vừa xin thông tin (R-5): version mới của <code>comment_staleness</code>, dùng ở bước đầu W1-01. Test. 🔄 <code>comment_staleness@1.4.0</code> (param <code>asker_usernames</code>, <code>awaiting_requester_patterns</code>), đăng ký <code>library-table.json</code> + schema + trial; test <code>test_comment_staleness_awaiting_requester.py</code>; pytest chưa chạy. Đính kèm thiếu <code>author</code>/<code>created</code> ⇒ không dùng để loại (giữ ticket) — xem OQ-11. Pin vào W1-01/W1-03 để ở T-4.</td><td>M (Kiro)</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-4</td><td>Viết lại <code>wf_ams_inc_03_1</code> (R-1, R-5…R-12, R-14), OCR allowlist, bảng kết luận ticket + PL/SM, finish pack, tăng version. ✅ 2026-11-13: <code>wf_ams_inc_03_1</code> 2.0.0 (đọc ticket, OCR, <code>lc-rsa-order-read.getOrderHistory</code> + <code>lc-payment-read.getPaymentHistory@1.1.0</code> bằng <code>item_actor_sso</code>, ghép ảnh↔đơn OQ-12 với giờ parse ở biên cột, kết luận + PL/SM bảng, W1-02/W1-04), pack W2 0.2.0. Lệch có ghi: comment + ảnh bằng chứng do W1-02 ghi (khuôn INC-08.1); không ảnh ⇒ dừng có lý do (chưa tự comment xin ảnh).</td><td>M</td><td>T-0a, T-1, T-2</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Golden INC-03.1 (mọi kết luận cấp đơn + mọi dòng bảng cấp ticket, tổ hợp R-14, nhiều đơn, HEIC, OCR có số tài khoản, hạn chờ đăng nhập, thiếu quyền, không phiên, dung sai biên) + <code>_broken</code>; lane <code>pack_goldens</code>. ✅ 2026-11-13: golden <code>wf_ams_inc_03_1(.jsonl|_broken.jsonl)</code> viết lại (paid, not_paid, mixed, needs_requester, no_order_code, no_image, ảnh mơ hồ); pytest EKS: không đỏ mới so với <code>ci</code>.</td><td>M</td><td>T-4</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>E2E thật trên dev EKS + aegis CI (R-13), AMS so kết quả.</td><td>M + AMS</td><td>T-0, T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Cập nhật hướng dẫn (<code>docs/guide/user-guide.html</code>, <code>agentops-user-guide.html</code>) phần INC-03.1 và việc Monitor cần đăng nhập SSO.</td><td>M</td><td>T-4</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1, R-2: test library + mock contract; lượt thật T-0 / T-6.</li>
+      <li>R-3, R-4: test <code>item_actor_sso</code> (không Monitor, không phiên, phiên hết hạn, nạp đúng người, từ chối người khác, 403 quyền).</li>
+      <li>R-5…R-11, R-14: golden INC-03.1, mỗi ca đỏ khi gỡ đúng bước/luật tương ứng.</li>
+      <li>R-12, R-13: E2E qua ingress dev EKS, chuỗi W1-01 → INC-03.1 → W1-02 / W1-04 với Jira + aegis thật.</li>
+      <li>Pre-commit đủ bước; <code>bash scripts/test-eks.sh</code> các test chạm; <code>pack_lint</code> 0 finding.</li>
+    </ul>
+    <h3>So với cách AMS làm tay</h3>
+    <table>
+      <tr><th>R</th><th>Phép so</th><th>Kết quả</th></tr>
+      <tr><td>R-9</td><td>TADS-66181 và 1 ticket nhiều đơn: PL + SM do máy ra so với PL + SM AMS đã gắn khi đóng ticket</td><td>—</td></tr>
+      <tr><td>R-7</td><td>Khớp / lệch từng đơn do máy ra so với kết luận AMS ghi trên ticket</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Ticket có nhiều ảnh (gồm ảnh xác nhận kế toán): ghép ảnh ↔ đơn thế nào?</td><td>Ảnh chuyển khoản có in mã đơn ⇒ ghép theo mã đơn đọc được trên ảnh. Ảnh không đọc ra mã đơn nào của ticket không dùng để so (ghi lý do).</td><td>2026-11-11 (B) — <b>thay bởi OQ-12</b> (ảnh thật không in mã đơn)</td></tr>
+      <tr><td>OQ-2</td><td>Mã đơn requester bổ sung trong comment có tính không?</td><td>Có tính.</td><td>2026-11-11 (B)</td></tr>
+      <tr><td>OQ-3</td><td>"5 ảnh" có phải giới hạn của nền tảng?</td><td>Không. Đó là <code>for_each.max_items</code> của bước OCR SR-10.1 trong W1-01 (pack); trần nền tảng <code>MAX_ITEMS_CEILING = 200</code> (<code>step_for_each.py</code>). INC-03.1 khai <code>max_items</code> riêng đủ cho ticket thật (50); vượt ⇒ fail loud có lý do, không cắt bớt.</td><td>2026-11-11</td></tr>
+      <tr><td>OQ-4</td><td>DebitService (<code>lc-order-read</code>) có thấy đơn web/app RSA Ecom không?</td><td>Màn RSA dùng <code>GET …/rsa-web/api/v1/oms/order/history/{orderCode}</code> (CI <code>ci-gateway…/ci-rsa-web</code>, UAT, prod), có <code>paymentMethod.isPayment</code>, <code>paymentCode</code>, tổng tiền, ngày tạo. Không dựa vào DebitService: thêm route aegis cho API này (T-0b).</td><td>2026-11-12 (dữ liệu AMS + team LC)</td></tr>
+      <tr><td>OQ-5</td><td>Mã giao dịch trên ảnh tương ứng trường nào?</td><td>Tuỳ phương thức (spec PaymentGateway 6.12.7, <code>es-history.detail</code>): QR <code>qrHistory[].txnCode</code>/<code>referenceId</code>; ví <code>eWalletAll[]/eWalletOnlineAll[].eWalletDetail.transactionVendor</code>; chuyển khoản <code>transfersAll[].transferDetail.transferNum</code>/<code>referenceBanking</code>; Payoo <code>payoo.referenceId</code>/<code>uniqueNo</code>. So mã ảnh với MỌI trường này, khớp một là khớp. TADS-66181 là QR/ZaloPay (mã 15 chữ số, không có mã đơn trên ảnh). Xác nhận trường thật ở lượt chạy thật đầu tiên (T-6).</td><td>2026-11-12</td></tr>
+      <tr><td>OQ-6</td><td>Monitor không đăng nhập: chờ bao lâu rồi cho lượt <code>failed</code>?</td><td>Thay bởi OQ-10 (2h nền tảng). Ban đầu: 24h (<code>login_wait_hours</code>, dữ liệu pack).</td><td>2026-11-11 (B)</td></tr>
+      <tr><td>OQ-7</td><td>Ticket có đơn khớp và đơn có vấn đề: W1-04 cả ticket, hay W1-02 phần đã khớp? Số tiền ảnh so với giao dịch cùng mã hay tổng đơn?</td><td>W1-04 cả ticket (R-14 dòng 3); so với <code>amount</code> giao dịch cùng mã (R-7).</td><td>2026-11-11 (B)</td></tr>
+      <tr><td>OQ-8</td><td>Mã đơn do Monitor/AMS ghi trong comment có tính không?</td><td>Không, chỉ requester (theo OQ-2).</td><td>2026-11-11 (B)</td></tr>
+      <tr><td>OQ-10</td><td>Hạn chờ đăng nhập: giữ hằng số 2h của nền tảng (<code>LOGIN_WAIT_TIMEOUT</code>) hay làm hạn theo pack (24h, OQ-6)?</td><td>Giữ hằng số nền tảng 2h (<code>session_resume.LOGIN_WAIT_TIMEOUT</code>); bỏ <code>login_wait_hours</code> theo pack. Thay OQ-6.</td><td>2026-11-11 (B)</td></tr>
+      <tr><td>OQ-11</td><td>Connector Jira chưa trả <code>author</code>/<code>created</code> của đính kèm ⇒ chưa phân biệt được "requester vừa thêm ảnh". Thêm hai trường vào select aegis <code>jira</code> (MR aegis) hay chấp nhận giữ ticket (mở lượt) khi có đính kèm?</td><td>Thêm <code>author</code>/<code>created</code> của đính kèm vào select aegis <code>jira_get_issue</code> + hợp đồng AgentOS (fixture + library jira). Làm: MR aegis !151 (<code>author</code>, <code>author_name</code>, <code>created</code>); fixture <code>jira.json</code>, <code>jira-requester-read.json</code>; <code>comment_staleness@1.4.0</code> đọc <code>author_name</code>/<code>created</code>. <b>Thứ tự deploy:</b> AgentOS trước, aegis !151 sau.</td><td>2026-11-11 (B)</td></tr>
+      <tr><td>OQ-9</td><td>Issue GitLab + milestone <code>ams-inc-03-1-aegis</code> cho spec này?</td><td>Kiểm 2026-11-11: GitLab chưa có issue INC-03.1 nào, chưa có milestone <code>ams-inc-03-1-aegis</code> (chỉ có <code>ams-inc-08-1-aegis</code>). Đã tạo: issue #2000 (<code>kind::feature</code>, <code>P2</code>, <code>area::worker</code>, <code>status::todo</code>; phần aegis tự làm ở T-0) + milestone <code>ams-inc-03-1-aegis</code>. Nhận việc bằng <code>claim.sh 2000 --spec ams-inc-03-1-aegis</code>.</td><td>2026-11-11</td></tr>
+      <tr><td>OQ-12</td><td>Ảnh không in mã đơn: ghép ảnh ↔ đơn thế nào?</td><td>(1) Ticket 1 đơn ⇒ mọi ảnh thanh toán thuộc đơn đó. (2) Nhiều đơn ⇒ ảnh thuộc đơn có tổng tiền lệch ≤ 5.000đ VÀ thời gian ảnh trong [lúc đặt đơn, +24h]. (3) Khớp 0 hoặc ≥ 2 đơn ⇒ không tự kết luận ảnh đó, chuyển người (W1-04 / AMS). Ngưỡng là dữ liệu pack.</td><td>2026-11-12 (B)</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-08-1-aegis.html</code> (mẫu chuyển một use case W2 sang aegis), <code>docs/specs/ams-sr-02-1-aegis.html</code>.</li>
+      <li><code>docs/specs/digital-worker-factory.html</code>, <code>docs/specs/mcp-enabler.html</code>.</li>
+      <li><code>docs/_handoff/digital-worker-factory-stage-3-w2.md</code> (IR-4, IR-5).</li>
+      <li>aegis: <code>kong-routes/apis/lc-debit-service</code>, <code>lc-payment-gateway</code> trên nhánh <code>feat/lc-order-payment-read</code>; <code>ict-be-rsa-v2-service</code> (mẫu).</li>
+      <li>AMS: <code>UC_updated.xlsx</code> (sheet Bước, INC-03.1), <code>AMS_OQ.xlsx</code> (inc-3.1-Q-02…Q-20) — ngoài repo.</li>
+      <li>Code: <code>services/runtime/triggers/ticket_poll.py</code>, <code>services/runtime/tools/mcp_client_hub.py</code>, <code>mcp_person_pat.py</code>, <code>mcp_person_session.py</code>, <code>mcp_requester_identity.py</code>.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-11</h3>
+    <p>Review spec (chưa có code). Kiểm trên code: <code>_resolve_token</code> có <code>item_actor_pat</code>; <code>mcp_person_session</code> có <code>awaiting_login</code>; <code>MAX_ITEMS_CEILING = 200</code>; <code>library-ict-sales.json</code> có; HEIC không có đường đọc. Phát hiện và cách xử lý:</p>
+    <ul>
+      <li>[P1] OQ-4 không có lối thoát ⇒ T-0a là cổng, OQ-4 = không ⇒ viết lại spec.</li>
+      <li>[P1] Thiếu định tuyến khi các đơn ra kết quả khác loại ⇒ R-14 + bảng kết luận cấp ticket.</li>
+      <li>[P1] <code>no_image</code> hai nghĩa ⇒ tách cấp đơn (<code>order_no_image</code>) / cấp ticket.</li>
+      <li>[P1] R-7 không rõ trường số tiền ⇒ so <code>amount</code> giao dịch cùng mã; OQ-7.</li>
+      <li>[P1] <code>item_actor_sso</code> là đường danh tính mới ⇒ ADR (T-2a).</li>
+      <li>[P1] Chờ đăng nhập không có hạn ⇒ <code>login_wait_hours</code> + metric (R-3, OQ-6).</li>
+      <li>[P1] Path pack/library sai ⇒ sửa về <code>services/runtime/workforce_seed/packs/…</code>.</li>
+      <li>[P2] PII từ OCR ⇒ OCR allowlist (R-6). [P2] T-3 dùng lại <code>comment_staleness</code>. [P2] R-8 luật trích mã đơn tất định + OQ-8. [P2] R-13 → Must. [P2] Thiếu issue/milestone ⇒ OQ-9. [P2] HEIC ⇒ "không đọc được" có lý do.</li>
+      <li>[P3] Freshness aegis ghi <code>unverified</code>. [P3] Tên SM thật chỉ ở bảng dữ liệu; golden dùng user giả.</li>
+    </ul>
+    <p>Còn mở: OQ-4, OQ-5 (T-0a), OQ-9 (issue/milestone). OQ-6…OQ-8 B chốt 2026-11-11.</p>
+  </section>
+
+</div>
+</body>
+</html>

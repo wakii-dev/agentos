@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>v3 Identity &amp; Access layer</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>v3 Identity &amp; Access layer — quyền nền cho nhân viên, realm v3, gán role, phiên sạch</h1>
+  <div class="sub">Spec slug <code>v3-identity-access-layer</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-22 · Nhánh <code>feat/v3-identity-access-layer</code> (tách từ <code>origin/ci b69feb8</code>) · Tiền nhiệm: <code>docs/specs/v3-sso-login.html</code> · Harness: <b>Governance</b> + <b>Security</b> + <b>Context</b></div>
+
+  <!-- ═════════════ CHANGELOG ═════════════ -->
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-22</td><td><b>CI bug: SSO reuses test-account session</b> (nhánh <code>fix/v3-sso-session-reuse</code>). Sau khi một tài khoản test đăng nhập trên trình duyệt, bấm SSO thì vào lặng lẽ thành tài khoản test đó, hoặc kẹt ở <code>different_user_authenticated</code>. Gốc: BFF tin Keycloak đã broker đúng IdP mà không kiểm, và sổ T-4b chỉ biết phiên do chính BFF tạo. Sửa ở BFF, generic cho mọi nguồn gốc phiên: <b>dò phiên</b> <code>prompt=none</code> trước SSO + <b>kiểm IdP</b> của danh tính sau SSO (D-4 sửa đổi, <code>services/bff/src/ssoProbe.ts</code> + <code>oidcRoutes.ts</code>). Không endpoint mới, không đổi cấu hình Keycloak, không cờ env mới. FE thêm câu cho <code>?error=sso_identity_mismatch</code>. Reviewer Log Pass 4.</td></tr>
+    <tr><td>2026-10-22</td><td><b>Implementation</b> (stage 1–2 + T-7): T-1…T-5 và T-7 xong (xem §Tasks); thêm ngoài danh sách file ban đầu, có lý do ở §Design 5: <code>authz_evaluator.py</code>, migration <code>rbac_implicit_converge.py</code>, <code>logoutRoute.ts</code>, <code>_ain_realm_desired.py</code>, 403 có cấu trúc (T-5b: <code>errors.py</code>, <code>routes_streams.py</code>, OpenAPI + client sinh). Hợp đồng biên <code>/auth/me</code> sửa theo code thật (§Design 3). OQ-3 đổi R-6(c): không xin service account. T-6 (E2E kind) đang chạy, T-8 chưa.</td></tr>
+    <tr><td>2026-10-22</td><td><b>B duyệt qua chat:</b> "1 OK, 2 đóng v2 luôn thôi, 3 có file account-login-ci … dùng để test ci, ok em, làm thôi". OQ-1: baseline = <code>kb.read</code>, <code>intent.route</code>, <code>intent.confirm</code>. OQ-2: v2 đóng luôn ⇒ chuyển role <b>một lần</b> (không chạy lặp lại). OQ-3: dùng tài khoản test trong <code>.env.ci/account-login-ci</code> để kiểm CI (không có tài khoản admin chỉ đọc). OQ-4: <code>platform.admin</code> gán từng người.</td></tr>
+    <tr><td>2026-10-22</td><td>Bản nháp đầu, viết từ các fact đã kiểm trên CI ngày 2026-10-22 (SSO chạy được, nhưng người dùng mới không có quyền nào). Đối chiếu code ở <code>origin/ci b69feb8</code>. Chỉ có spec, chưa có code. <span class="gate">Gates: Requirements / Design / Tasks — CHỜ <code>approve spec v3-identity-access-layer</code></span></td></tr>
+  </table></section>
+
+  <!-- ═════════════ CONTEXT ═════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <p>Spec <code>v3-sso-login</code> đã đưa SSO công ty sang v3. Trên CI (realm dùng chung <code>ain-dev</code>), luồng đăng nhập đã chạy. Việc còn thiếu là <b>quyền</b>: người dùng vào được Portal, thấy đúng tenant, nhưng không mở được trang nào. Spec này gom lớp danh tính và truy cập (identity and access) thành một increment của harness, gồm 4 phần: quyền nền suy ra từ tenant, desired state của realm, chuyển phép gán role từ v2 và vệ sinh phiên Keycloak.</p>
+
+    <h3>Fact đã kiểm trên CI (2026-10-22)</h3>
+    <table>
+      <tr><th>#</th><th>Fact</th><th>Hệ quả</th></tr>
+      <tr><td>F-1</td><td><b>SSO chạy được.</b> Chuỗi auth URL → broker <code>frt-identity-lc</code> → <code>identity-beta.frt.vn</code> thông. Người dùng vào Portal với tenant <code>fptshop</code> / <code>long_chau</code> lấy từ group <code>/chains/*</code>, tức mapper groups đã chạy.</td><td>Tầng tenant (R-1 của <code>v3-sso-login</code>) đã đúng trên CI.</td></tr>
+      <tr><td>F-2</td><td><b>Không có role v3.</b> Mọi người dùng, SSO hay mật khẩu (vd <code>hr.manager</code>), nhận <code>roles: [offline_access, uma_authorization, default-roles-ain-dev]</code> và <code>capabilities: []</code>. Mọi route KB trả 403: <code>GET /kb/scopes/mine</code> và <code>/kb/conversations</code> đòi <code>kb.read</code>, còn <code>/workers</code> đòi <code>workers.read</code>.</td><td>Nhân viên mới không dùng được KB, ở <b>cả v2 lẫn v3</b>.</td></tr>
+      <tr><td>F-3</td><td><b>Provisioner.</b> <code>infra/keycloak/provision_ain_realm.py</code> chỉ biết client <code>agentos-api</code>, client roles, groups và mapper trên <code>agentos-web</code>. Nó không quản <code>agentos-bff</code>, <code>rai-cowork</code>, mapper <code>identity_provider</code> hay full scope (TD-0634), và mới chỉ chạy dry-run.</td><td>Realm CI dựng bằng tay, không có desired state.</td></tr>
+      <tr><td>F-4</td><td><b>Chuyển role.</b> ADR-0069 §4 xếp "Danh tính: user · role · tenant" vào phạm vi ETL, nhưng ETL chỉ chuyển dữ liệu DB. Không có công cụ nào chép phép gán role <code>agentops-api</code> (theo user và theo group) sang <code>agentos-api</code>. <code>migrate_users_ho_to_ain.py</code> chỉ chuyển realm role từ realm cũ <code>ho-agentops</code> sang, không đọc client <code>agentops-api</code> trên <code>ain-dev</code>.</td><td>Người dùng v2 đã có quyền vẫn mất quyền khi sang v3.</td></tr>
+      <tr><td>F-5</td><td><b>Phiên Keycloak cũ còn sống.</b> Nó chặn một lần bấm SSO, tới khi người dùng mở phiên sạch. BFF chỉ kết thúc phiên Keycloak khi <code>loginMethod === 'oidc'</code> (<code>services/bff/src/authRoutes.ts:382</code>). Phiên mật khẩu thì không.</td><td>Đổi người dùng trên cùng trình duyệt ⇒ ra trang lỗi của Keycloak.</td></tr>
+      <tr><td>F-6</td><td><b>Bằng chứng còn hở.</b> Chưa có E2E nào chạy trên realm dùng chung. Kind dùng IdP giả lập (<code>provision-idp-sim.py</code>: <code>sim.fptshop</code>, <code>sim.longchau</code>, <code>sim.nounit</code>), và user seed ở đó đã có role.</td><td>Lớp lỗi F-2 không lộ ra trên kind.</td></tr>
+      <tr><td>F-7</td><td>Agent không có credential admin Keycloak. Chỉ IT được ghi vào <code>ain-dev</code>.</td><td>Mọi thay đổi realm: M viết script và dry-run, IT chạy.</td></tr>
+    </table>
+
+    <h3>Nguyên nhân gốc của F-2 (đã đọc code)</h3>
+    <ul>
+      <li><code>kb.read</code> có default role là <code>_ALL_ROLES</code> (<code>services/api/permissions.py:262</code>, <code>_ALL_ROLES = tuple(sorted(VALID_ROLES))</code> ở dòng 124). Comment ghi "every authenticated employee", nhưng <code>authz_evaluator.authorize</code> chỉ cho qua khi principal có <b>ít nhất một</b> role nằm trong tập đó. Nói cách khác, ý định là "mọi nhân viên" nhưng code lại hiểu là "mọi người có ít nhất 1 app role".</li>
+      <li>v3 chỉ đọc app role từ <code>resource_access["agentos-api"].roles</code> (<code>services/api/auth_claims.py::_extract_roles</code>, dòng 30-41). Hai nguồn còn lại là <code>roles</code> của dev token và <code>realm_access</code> của realm cũ.</li>
+      <li>Không ai gán client role <code>agentos-api</code>. Ở v2, onboarding gán tay role <code>agentops-api</code> (README v2, mục "User onboarding"); <code>provision_ain_realm.py:315</code> cũng chỉ in "NEXT (manual, by IAM)".</li>
+      <li>Kết quả: nhân viên mới đăng nhập SSO không bao giờ dùng được KB, cho tới khi có người gán role tay. Thiết kế này không mở rộng được cho hàng nghìn nhân viên FPTShop và Long Châu.</li>
+    </ul>
+
+    <h3>Vì sao làm bây giờ</h3>
+    <p>SSO trên CI đã chạy (đóng T-7 của <code>v3-sso-login</code>), nên KB là bề mặt end-user đầu tiên người dùng chạm vào. Theo ADR-0069, cutover theo bộ phận cần danh tính và role đi kèm dữ liệu. Mục <b>K-3</b> (gán tay role <code>agentos-api</code> cho từng người, dự kiến thêm vào checklist CI round 4; hiện chưa có trong file nào của nhánh <code>ci</code>) được thay bằng R-1 + R-2 + R-3.</p>
+
+    <h3>Map harness (§0)</h3>
+    <table>
+      <tr><th>Component</th><th>Phần trong spec</th></tr>
+      <tr><td><b>Governance</b></td><td>R-1: quyền nền là <i>dữ liệu</i> trong ma trận RBAC (DB là SoT, có default trong code, UI admin, có audit). R-3: chuyển role có báo cáo và người chạy là IT.</td></tr>
+      <tr><td><b>Security</b></td><td>R-1: chỉ suy ra từ group đã ký trong token, không nhận role khai từ client. Fail-closed khi có 0 hoặc ≥ 2 chain. R-2: desired state realm. R-4: vệ sinh phiên.</td></tr>
+      <tr><td><b>Context</b></td><td>R-5: <code>/auth/me</code> trả <code>capabilities</code> thật để Portal hiển thị đúng việc người dùng làm được.</td></tr>
+      <tr><td><b>Observability</b></td><td>Đếm số lần quyết định nhờ quyền nền và lý do không cấp quyền nền (R-1). Smoke CI chỉ ra hop nào gãy (R-6).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════ REQUIREMENTS ═════════════ -->
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Harness · Priority</th></tr>
+    <tr><td>R-1</td><td><b>Quyền nền thành viên tenant.</b> Một principal <code>kind="human"</code> đã xác thực, có <b>đúng một</b> group <code>/chains/&lt;tenant&gt;</code> trong token đã kiểm chữ ký, được thêm role ngầm <code>tenant.member</code>. Role này do server suy ra, <b>không bao giờ</b> lấy từ claim (role <code>tenant.member</code> nằm trong token bị bỏ). Quyền của role là <b>dữ liệu</b> trong ma trận RBAC:
+      <ul>
+        <li>default trong code: <code>kb.read</code>, <code>intent.route</code>, <code>intent.confirm</code> (các quyền đọc/hội thoại của intent gateway);</li>
+        <li>admin sửa được trên UI RBAC hiện có (<code>/admin/rbac</code>), có audit (<code>rbac_permissions_history</code>);</li>
+        <li>DB là SoT, code là default (<code>rbac_permissions_store.get_roles</code>);</li>
+        <li>0 hoặc ≥ 2 chain group ⇒ không có quyền nền (fail-closed như hiện nay).</li>
+      </ul>
+      App role tường minh <b>cộng thêm</b> vào quyền nền. Token dịch vụ không bị ảnh hưởng.</td>
+      <td>
+        <ul>
+          <li>User có 1 chain group, 0 app role ⇒ <code>capabilities ⊇ {kb.read, intent.route, intent.confirm}</code>; <code>GET /kb/conversations</code> trả 200.</li>
+          <li>0 hoặc 2 chain group ⇒ không có <code>tenant.member</code>; 403 như cũ.</li>
+          <li>Token khai <code>roles:["tenant.member"]</code> hoặc <code>resource_access.agentos-api.roles:["tenant.member"]</code>, không có group ⇒ không có quyền.</li>
+          <li>Token dịch vụ (<code>agentos-runtime*</code>) ⇒ không có <code>tenant.member</code>.</li>
+          <li><code>tenant.member</code> <b>không</b> tự vào các quyền <code>open_to_all</code> hay <code>_ALL_ROLES</code> khác: member không có <code>workers.write</code>, <code>uploads.create</code>, ….</li>
+          <li>Admin bỏ <code>tenant.member</code> khỏi <code>kb.read</code> trên <code>/admin/rbac</code> ⇒ member nhận 403 và có 1 dòng history. Không thêm được <code>tenant.member</code> vào quyền <code>admin_floor</code> (422).</li>
+          <li>Có test đỏ khi gỡ bản sửa.</li>
+        </ul></td>
+      <td>Governance + Security · <span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>Provisioner v3 cho <code>ain-dev</code></b> (đóng TD-0634). Desired state gồm:
+      <ul>
+        <li><code>agentos-api</code>: mọi role trong <code>VALID_ROLES</code> là client role. Không tạo <code>tenant.member</code>, vì role này là ngầm.</li>
+        <li><code>agentos-bff</code>: confidential, standard flow, Direct access grants bật, redirect <code>/bff/auth/callback</code> + post-logout; mapper <code>groups</code> (full path), session note <code>identity_provider</code>, audience <code>agentos-api</code>; full scope hoặc scope mapping các client role của <code>agentos-api</code>.</li>
+        <li><code>rai-cowork</code>: public + PKCE, cùng bộ mapper.</li>
+      </ul>
+      Script idempotent, có <code>--dry-run</code> / <code>--plan</code> in diff, do IT chạy. Realm lạ bị từ chối, trừ khi gọi tên tường minh.</td>
+      <td>
+        <ul>
+          <li><code>--plan</code> trên realm giả (fixture JSON) in đúng các mục <code>+ create</code> / <code>~ update</code> / <code>= ok</code>.</li>
+          <li>Chạy <code>--apply</code> 2 lần thì lần 2 toàn <code>= ok</code>.</li>
+          <li><code>--realm foo</code> ⇒ exit ≠ 0, trừ khi có <code>--allow-realm foo</code>.</li>
+          <li>Không in secret.</li>
+          <li>Áp lên Keycloak kind thì <code>make e2e-sso</code> vẫn xanh.</li>
+        </ul></td>
+      <td>Security · <span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>Chuyển phép gán role v2 → v3</b> (phần danh tính của ETL, ADR-0069 §4). Đọc phép gán client role <code>agentops-api</code> của <b>user</b> và <b>group</b>, gán role cùng tên trên <code>agentos-api</code>. Script idempotent, có báo cáo <code>--dry-run</code> kèm số đếm. Tên role không nằm trong <code>VALID_ROLES</code> được báo to (dòng <code>UNKNOWN</code> + exit 2 ở dry-run). Script không bao giờ gỡ role. IT chạy.</td>
+      <td>
+        <ul>
+          <li>Dry-run in bảng (user/group, role, hành động) và tổng: <code>to_assign</code>, <code>already</code>, <code>unknown</code>, <code>skipped</code>.</li>
+          <li>Apply 2 lần thì lần 2 có <code>to_assign = 0</code>.</li>
+          <li>Không có lời gọi DELETE nào (test chặn ở lớp HTTP).</li>
+          <li>Role lạ không bị gán.</li>
+          <li>Credential đọc từ env hoặc stdin, không qua CLI.</li>
+        </ul></td>
+      <td>Governance · <span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>Vệ sinh phiên.</b>
+      <ul>
+        <li>Logout luôn kết thúc phiên Keycloak, cả mật khẩu lẫn SSO.</li>
+        <li>Bắt đầu SSO khi trình duyệt còn phiên Keycloak của người khác ⇒ phiên cũ được bỏ sạch: BFF gửi <code>prompt=login</code> (xem D-4).</li>
+        <li>Không có trang lỗi Keycloak trong các luồng thường.</li>
+      </ul></td>
+      <td>
+        <ul>
+          <li>Đăng nhập mật khẩu → logout ⇒ Keycloak không còn user session (admin API kind đếm 0).</li>
+          <li>Đăng nhập A (SSO) → logout → SSO bằng B ⇒ vào Portal là B.</li>
+          <li>A còn phiên Keycloak (không qua logout) → SSO bằng B ⇒ vào Portal là B, không thấy "already authenticated as different user".</li>
+          <li>Không có request nào kết thúc ở trang lỗi Keycloak (Playwright kiểm URL + tiêu đề).</li>
+        </ul></td>
+      <td>Security · <span class="pill p1">Must</span></td></tr>
+    <tr><td>R-5</td><td><b>Hiển thị rõ ràng.</b> Người dùng có tenant nhưng không có quyền vào một trang ⇒ Portal hiện thông báo rõ ("Tài khoản chưa có quyền dùng chức năng này — liên hệ quản trị"), không phải toast 403 chung chung. <code>/auth/me</code> trả <code>capabilities</code> đã gồm quyền nền.</td>
+      <td>
+        <ul>
+          <li>Member mở <code>/kb-admin</code> ⇒ thấy trang/khung "chưa có quyền", nav không hiện mục <code>kb.admin</code>.</li>
+          <li><code>/auth/me</code> ↔ BFF <code>sessionUserFrom</code> ↔ FE <code>SessionUser</code> mang <code>capabilities</code> giống nhau (test biên ba phía).</li>
+          <li>Guide VN/EN có cập nhật.</li>
+        </ul></td>
+      <td>Context · <span class="pill p2">Should</span></td></tr>
+    <tr><td>R-6</td><td><b>Kiểm chứng.</b>
+      <ul>
+        <li>(a) E2E kind: user IdP-sim <b>mới tinh</b>, có tenant, KHÔNG có role ⇒ chat KB được; user không có tenant bị chặn; member không mở được trang admin; logout rồi SSO bằng người khác vẫn chạy.</li>
+        <li>(b) Script "SSO smoke" chỉ đọc cho CI: đi theo chuỗi redirect và báo hop nào gãy.</li>
+        <li>(c) Gửi IT yêu cầu một service account chỉ đọc trên <code>ain-dev</code> để agent kiểm cấu hình realm (OQ-3).</li>
+      </ul></td>
+      <td>
+        <ul>
+          <li><code>make e2e-sso</code> có thêm các ca trên, xanh ×3 trên kind.</li>
+          <li><code>scripts/sso-smoke.sh</code> chạy trên CI in bảng hop (URL host, status, <code>Location</code> host) và exit ≠ 0 kèm tên hop khi gãy. Script không gửi credential.</li>
+          <li>Yêu cầu gửi IT có trong runbook.</li>
+        </ul></td>
+      <td>Validation + Observability · <span class="pill p1">Must</span></td></tr>
+    <tr><td>R-7</td><td><b>Tài liệu.</b> Runbook danh tính/truy cập và cập nhật checklist UAT/PROD. K-3 (gán role tay) được ghi là <i>superseded</i> bởi R-1/R-2/R-3.</td>
+      <td>
+        <ul>
+          <li><code>docs/devops-deployment/identity-access-runbook.md</code> có các bước IT (R-2, R-3, OQ-3) và cách đọc kết quả smoke.</li>
+          <li><code>production-readiness-checklist.md</code> có mục IAM.</li>
+          <li><code>infra/keycloak/README.md</code> cập nhật.</li>
+          <li>tracker, spec §Tasks và TECHDEBT đồng bộ trong cùng commit.</li>
+        </ul></td>
+      <td>Governance · <span class="pill p2">Should</span></td></tr>
+  </table></section>
+
+  <!-- ═════════════ DESIGN ═════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>1. Đường quyết định quyền (R-1)</h3>
+    <div class="diagram">
+      <svg viewBox="0 0 840 300" width="100%" role="img" aria-label="Token qua principal_from_claims, suy ra tenant.member, rồi ma trận RBAC quyết định" style="font-family:inherit">
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+        <rect x="10" y="40" width="150" height="90" rx="12" style="fill:var(--code-bg);stroke:var(--line)"/>
+        <text x="85" y="66" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">JWT đã kiểm chữ ký</text>
+        <text x="85" y="86" text-anchor="middle" style="fill:var(--muted);font-size:11px">groups /chains/*</text>
+        <text x="85" y="102" text-anchor="middle" style="fill:var(--muted);font-size:11px">resource_access</text>
+        <text x="85" y="118" text-anchor="middle" style="fill:var(--muted);font-size:11px">azp / worker_id</text>
+        <rect x="200" y="40" width="190" height="90" rx="12" style="fill:var(--code-bg);stroke:var(--accent);stroke-width:2"/>
+        <text x="295" y="66" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">principal_from_claims</text>
+        <text x="295" y="86" text-anchor="middle" style="fill:var(--muted);font-size:11px">_extract_roles − {tenant.member}</text>
+        <text x="295" y="102" text-anchor="middle" style="fill:var(--muted);font-size:11px">+ _derive_baseline_roles()</text>
+        <text x="295" y="118" text-anchor="middle" style="fill:var(--muted);font-size:11px">auth_claims.py (đổi)</text>
+        <rect x="430" y="10" width="180" height="70" rx="12" style="fill:var(--code-bg);stroke:var(--ok);stroke-width:2"/>
+        <text x="520" y="36" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">human + đúng 1 chain</text>
+        <text x="520" y="56" text-anchor="middle" style="fill:var(--ok);font-size:12px">⇒ + tenant.member</text>
+        <rect x="430" y="100" width="180" height="70" rx="12" style="fill:var(--code-bg);stroke:var(--err)"/>
+        <text x="520" y="126" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">0 / ≥2 chain · service</text>
+        <text x="520" y="146" text-anchor="middle" style="fill:var(--err);font-size:12px">⇒ không có quyền nền</text>
+        <rect x="650" y="40" width="180" height="90" rx="12" style="fill:var(--code-bg);stroke:var(--accent);stroke-width:2"/>
+        <text x="740" y="66" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">authorize(p, key)</text>
+        <text x="740" y="86" text-anchor="middle" style="fill:var(--muted);font-size:11px">get_roles: DB → code</text>
+        <text x="740" y="102" text-anchor="middle" style="fill:var(--muted);font-size:11px">kb.read ∋ tenant.member</text>
+        <text x="740" y="118" text-anchor="middle" style="fill:var(--muted);font-size:11px">capabilities_for → /auth/me</text>
+        <line x1="160" y1="85" x2="198" y2="85" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#ah)"/>
+        <line x1="390" y1="75" x2="428" y2="50" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#ah)"/>
+        <line x1="390" y1="100" x2="428" y2="130" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#ah)"/>
+        <line x1="610" y1="50" x2="648" y2="75" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#ah)"/>
+        <line x1="610" y1="130" x2="648" y2="100" style="stroke:var(--muted);stroke-width:1.5" marker-end="url(#ah)"/>
+        <rect x="430" y="200" width="400" height="80" rx="12" style="fill:var(--card);stroke:var(--line);stroke-dasharray:5 4"/>
+        <text x="630" y="226" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">Ma trận RBAC (dữ liệu)</text>
+        <text x="630" y="246" text-anchor="middle" style="fill:var(--muted);font-size:11px">rbac_permissions (DB) + history · UI /admin/rbac · audit</text>
+        <text x="630" y="264" text-anchor="middle" style="fill:var(--muted);font-size:11px">tenant.member cấm trên quyền admin_floor (422)</text>
+        <line x1="740" y1="198" x2="740" y2="132" style="stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3" marker-end="url(#ah)"/>
+        <rect x="10" y="200" width="380" height="80" rx="12" style="fill:var(--card);stroke:var(--line)"/>
+        <text x="200" y="226" text-anchor="middle" style="fill:var(--ink);font-size:13px;font-weight:600">Tenant (đã có, v3-sso-login R-1)</text>
+        <text x="200" y="246" text-anchor="middle" style="fill:var(--muted);font-size:11px">_derive_chain: chỉ từ group với token người dùng</text>
+        <text x="200" y="264" text-anchor="middle" style="fill:var(--muted);font-size:11px">dùng CHUNG helper _chain_groups — một nguồn</text>
+        <line x1="295" y1="198" x2="295" y2="132" style="stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3" marker-end="url(#ah)"/>
+      </svg>
+      <div class="legend"><span class="l-accent">Đổi</span><span class="l-ok">Mới</span><span class="l-err">Fail-closed</span></div>
+    </div>
+
+    <h3>2. Quyết định thiết kế</h3>
+    <ul>
+      <li><b>D-1 — <code>tenant.member</code> là một role identity trong <code>VALID_ROLES</code>, nhưng được đánh dấu "ngầm".</b> Store <code>_validate_write</code> chỉ chấp nhận role ⊆ <code>VALID_ROLES</code>. Vì vậy role phải nằm trong tập này thì admin mới sửa được trên ma trận, nên đây là canonical path. Ta không mở một đường "baseline config" thứ hai. Thêm hằng <code>IMPLICIT_ROLES = frozenset({"tenant.member"})</code> ở <code>services/api/auth.py</code>.</li>
+      <li><b>D-2 — chặn lan quyền.</b> Nếu chỉ thêm vào <code>VALID_ROLES</code>, role mới sẽ lọt vào <code>_ALL_ROLES</code> (snapshot) và vào nhánh <code>open_to_all</code> của <code>get_roles</code> (resolve động theo <code>VALID_ROLES</code>). Khi đó member tự có <code>workers.write</code>, <code>uploads.create</code>, <code>recording.manage</code>…, tức silent-wrong. Cách sửa:
+        <ul>
+          <li><code>_ALL_ROLES</code> đổi thành <code>VALID_ROLES − IMPLICIT_ROLES</code>;</li>
+          <li><code>get_roles</code> nhánh <code>open_to_all</code> trả <code>_valid_roles() − IMPLICIT_ROLES</code>;</li>
+          <li>quyền nền khai tường minh: <code>kb.read</code>, <code>intent.route</code>, <code>intent.confirm</code> có default <code>_ALL_ROLES + ("tenant.member",)</code>.</li>
+        </ul>
+        Test <code>test_rbac_open_to_all.py</code> thêm ca "member ∉ open_to_all".</li>
+      <li><b>D-3 — suy ra ở đúng một chỗ.</b> <code>auth_claims.py</code> thêm <code>_derive_baseline_roles(claims, kind)</code>, dùng chung <code>_chain_groups</code> với <code>_derive_chain</code>. <code>principal_from_claims</code> (canonical claims→Principal, dùng cho cả HTTP lẫn WS) gọi hàm này sau <code>_extract_roles</code>, và <code>_extract_roles</code> lọc bỏ mọi role trong <code>IMPLICIT_ROLES</code> từ token. Dev token: chỉ nhận quyền nền khi có group (claim <code>chain</code> không đủ), để test dev-auth không đổi hành vi. <code>legacy_role_map.LEGACY_ROLE_MAP</code> thêm entry <code>tenant.member</code> → không có phép gán parameterized, vì <code>_assert_map_covers_valid_roles</code> đòi entry cho mọi role.</li>
+      <li><b>D-4 — vệ sinh phiên (Context7 đã kiểm).</b>
+        <ul>
+          <li><b>Logout:</b> phiên SSO dùng front-channel <code>buildEndSessionUrl</code> + <code>id_token_hint</code>, như hiện nay. Phiên mật khẩu (ROPC qua <code>agentos-bff</code>, có <code>idToken</code> và <code>refreshToken</code>) dùng back-channel: BFF gọi <code>end_session_endpoint</code> phía server với <code>refresh_token</code> + client secret. Keycloak hỗ trợ lời gọi này (client confidential) để huỷ user session mà không cần trình duyệt. Lỗi mạng chỉ ghi log + metric, vì phiên local đã xoá.</li>
+          <li><b>SSO khi còn phiên của người khác:</b> <code>/bff/auth/oidc/start?idp=…</code> luôn gửi <code>prompt=login</code>. Theo Keycloak <code>OIDCLoginProtocol.requireReauthentication</code>, chỉ <code>prompt=login</code> (không phải <code>select_account</code>) bắt Keycloak bỏ qua cookie SSO hiện có và xác thực lại, rồi <code>kc_idp_hint</code> đưa thẳng sang broker. Ta chọn cách này thay vì "end session trước rồi start", vì nó không cần thêm một vòng redirect. Kind lane R-6 chứng minh; nếu IdP công ty bị ép đăng nhập lại mỗi lần (Keycloak chuyển <code>prompt</code> sang IdP khi bật "Pass prompt"), IT tắt option đó trên IdP (ghi trong runbook).</li>
+          <li><b>SSO khi còn phiên Keycloak của người khác mà phiên BFF đã mất (T-4b, Pass 2):</b> <code>prompt=login</code> <i>không</i> kết thúc user session cũ — Keycloak 26 <code>AuthenticationProcessor.attachSession</code> vẫn gắn phiên của A với trình duyệt và từ chối broker người B (<code>DIFFERENT_USER_AUTHENTICATED</code>). Vì vậy <b>BFF sở hữu vòng đời phiên Keycloak của trình duyệt nó phục vụ</b>: mỗi lượt đăng nhập bằng client OIDC của BFF (SSO + mật khẩu) ghi một bản ghi vào <b>sổ phiên Keycloak</b> (<code>services/bff/src/idpSessionLedger.ts</code>, cùng backend/client với session store: memory | redis, khoá <code>agentos:bff:idp:</code>) giữ <code>refresh_token</code> (+ <code>id_token</code>), TTL = SSO Session Max của realm (<code>AGENTOS_BFF_IDP_SSO_SESSION_MAX_SECONDS</code>, mặc định 36000 = mặc định Keycloak); refresh luân chuyển token ⇒ cập nhật bản ghi. Trình duyệt giữ một cookie <b>riêng</b> chỉ mang id opaque (<code>__Secure-agentos_idp_session</code>, HttpOnly, signed, SameSite=Lax, <code>Path=/bff/auth</code>, persistent tới hết TTL) — phiên BFF hết hạn / cookie phiên mất / đóng trình duyệt không xoá nó. <code>/bff/auth/oidc/start</code> và <code>/bff/auth/login</code> trước hết kết thúc back-channel (<code>endSessionBackchannel</code>) phiên Keycloak trong sổ và của phiên BFF còn sống (khử trùng theo token), xoá bản ghi + cookie, huỷ phiên BFF, rồi đi tiếp như cũ (<code>prompt=login</code>). Lỗi chỉ log + <code>agentos_bff_idp_logout_total{result,reason="account_switch"}</code>, không chặn đăng nhập. Lượt đăng nhập bị BFF từ chối <i>sau khi</i> Keycloak đã phát token (chưa gán đơn vị, core lỗi, không audit được) kết thúc ngay phiên Keycloak vừa tạo bằng back-channel (<code>reason="login_refused"</code>, Pass 3) — nếu không, cookie SSO của người bị từ chối chặn người kế tiếp. Logout (cả hai đường) xoá bản ghi + cookie; logout khi không còn phiên BFF kết thúc phiên Keycloak bằng sổ (<code>reason="logout"</code>). Không endpoint mới, không đổi redirect URI, không đổi cấu hình Keycloak. Giới hạn còn lại: xoá <i>toàn bộ</i> dữ liệu site của host Portal (mất cả cookie sổ) thì BFF không còn gì để biết — ngoài phạm vi BFF.</li>
+          <li><b>Sửa đổi 2026-10-22 — phiên Keycloak mà BFF không tạo / không còn biết (Pass 4):</b> giả định "BFF sở hữu vòng đời phiên Keycloak của trình duyệt" <i>sai</i> trong realm dùng chung: phiên tạo bằng form Keycloak của client khác (<code>rai-cowork</code> trong trình duyệt hệ thống, account console, app khác của <code>ain-dev</code>) hoặc phiên của chính BFF mà cookie sổ đã mất đều không có trong sổ. Thêm hai lớp, chỉ ở BFF (<code>services/bff/src/ssoProbe.ts</code>, route ở <code>oidcRoutes.ts</code>):
+            <ol>
+              <li><b>Dò trước SSO.</b> <code>/bff/auth/oidc/start?idp=</code>, sau bước dọn sổ T-4b, đưa trình duyệt tới authorize endpoint với <code>prompt=none</code>, <b>không</b> <code>kc_idp_hint</code>, cùng client + redirect URI <code>/bff/auth/callback</code>, PKCE/state riêng; cookie tx (đã ký) mang <code>phase:"probe"</code> + <code>idp</code>. Callback lượt dò: có <code>code</code> ⇒ đổi token rồi kết thúc user session đó back-channel bằng refresh token vừa nhận (<code>reason="sso_probe"</code>) — <b>không bao giờ</b> phát phiên BFF, không gọi core (<code>/auth/me</code>, audit/login-check); <code>login_required</code>/<code>interaction_required</code>/<code>consent_required</code> ⇒ không có gì để dọn. Rồi mới sang SSO thật (<code>kc_idp_hint</code> + <code>prompt=login</code>, PKCE/state mới, <code>phase:"sso"</code>). Lỗi khi dò (đổi code, back-channel, lỗi Keycloak khác) chỉ log + metric rồi đi tiếp SSO — không chặn đăng nhập, không lộ token. Sổ T-4b giữ nguyên và chạy trước: phiên đã kết thúc bằng sổ ⇒ lượt dò thấy <code>login_required</code>, không gọi back-channel lần hai.</li>
+              <li><b>Kiểm IdP sau SSO (defence in depth).</b> Callback <code>phase:"sso"</code> có <code>idp</code>: so <code>/auth/me.identity_provider</code> (claim session-note của access token, core đã kiểm chữ ký) với alias đã yêu cầu (đã qua allow-list lúc start). Khác ⇒ không phiên, kết thúc phiên Keycloak đó (<code>reason="sso_mismatch"</code>), rồi <b>thử lại đúng một lần</b> từ bước dò (cùng IdP, cùng <code>next</code>; dấu <code>retried</code> chỉ nằm trong cookie tx đã ký, không trên URL; metric <code>result="mismatch_retry"</code>); lệch lần hai ⇒ fail-closed, 302 <code>/login?error=sso_identity_mismatch</code> (ui-v2 <code>ssoErrorMessage</code> báo phiên tài khoản khác đã đóng, bấm lại). Vắng claim ⇒ cho qua + warn + <code>agentos_bff_sso_guard_total{stage="verify",result="idp_unverified"}</code> (xem Autonomous Decisions).</li>
+            </ol>
+            <code>phase</code> chỉ đến từ cookie tx đã ký (thiếu/sai chữ ký ⇒ 400 như cũ). Metric mới <code>agentos_bff_sso_guard_total{stage,result}</code>; nhãn mới <code>sso_probe</code>, <code>sso_mismatch</code> trên <code>agentos_bff_idp_logout_total{reason}</code>. Đánh đổi: thêm một vòng redirect (≈ 2 hop, không UI) cho mỗi lần bấm SSO; một liên kết cross-site tới <code>/oidc/start?idp=</code> nay còn kết thúc phiên Keycloak của trình duyệt (cùng lớp logout-CSRF mức thấp đã chấp nhận ở T-4b). Giới hạn cũ "xoá dữ liệu site của Portal" được đóng bởi lượt dò.</li>
+        </ul></li>
+      <li><b>D-5 — script realm là desired state, không phải lệnh tay.</b> R-2 mở rộng <code>provision_ain_realm.py</code> theo cùng khuôn class <code>KC</code> (<code>get/create</code>, <code>dry</code>), thêm <code>--plan</code> in diff. Danh sách role đọc từ <code>services.api.auth.VALID_ROLES − IMPLICIT_ROLES</code> (bỏ <code>APP_ROLES</code> chép tay ⇒ một nguồn). Realm cho phép mặc định là <code>ain-dev</code>; realm khác cần <code>--allow-realm</code>. R-3 là script mới <code>infra/keycloak/migrate_client_roles_v2_to_v3.py</code> theo khuôn <code>migrate_users_ho_to_ain.py</code> (credential từ env/stdin, idempotent, không phá).</li>
+      <li><b>D-6 — 403 rõ ràng ở FE (R-5).</b> Dùng <code>capabilities</code> sẵn có. Route có <code>capability</code> trong <code>lib/nav.ts</code> render khung "chưa có quyền" (component dùng chung trong <code>components/</code>, token ngữ nghĩa) thay vì gọi API rồi toast. Lỗi 403 từ API mang <code>allowed_roles</code> được map sang cùng thông báo. Không thêm route, không thêm mục nav.</li>
+    </ul>
+
+    <h3>3. Hợp đồng ở biên</h3>
+    <table>
+      <tr><th>Biên</th><th>Thay đổi</th><th>Test</th></tr>
+      <tr><td>JWT ↔ <code>principal_from_claims</code></td><td><code>roles</code> có thể chứa <code>tenant.member</code> (do server thêm)</td><td><code>test_tenant_member_baseline.py</code> (mới)</td></tr>
+      <tr><td><code>/auth/me</code> ↔ BFF proxy <code>/bff/api/auth/me</code> ↔ FE <code>User</code> (<code>lib/types.ts</code>)</td><td>Không đổi shape; <code>capabilities</code> nay khác rỗng với member. <i>(Sửa 2026-10-22 theo code:)</i> BFF chuyển nguyên <code>/auth/me</code> (byte passthrough), <code>sessionUserFrom</code> <b>không</b> chép <code>capabilities</code> vào phiên; FE không có type <code>SessionUser</code>, type là <code>User</code>. Test: proxy passthrough bằng nhau + <code>sessionUserFrom</code> chỉ giữ 5 trường hồ sơ.</td><td>pytest + BFF vitest + FE vitest, trace 1 user E2E</td></tr>
+      <tr><td><code>/rbac/*</code> ↔ <code>/admin/rbac</code></td><td><code>tenant.member</code> xuất hiện trong danh sách role; ghi lên quyền <code>admin_floor</code> ⇒ 422</td><td><code>test_rbac_matrix.py</code> + <code>adminApi.test.ts</code></td></tr>
+      <tr><td>BFF ↔ Keycloak</td><td><code>prompt=login</code> ở start; back-channel logout cho phiên mật khẩu</td><td>BFF <code>test/sso.test.ts</code> + lane <code>sso</code></td></tr>
+      <tr><td>Script ↔ Keycloak admin REST</td><td>R-2/R-3 chỉ GET/POST/PUT, không DELETE</td><td>pytest với HTTP giả, assert không có DELETE</td></tr>
+    </table>
+
+    <h3>4. Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Pattern</th><th>Status</th></tr>
+      <tr><td><code>openid-client</code></td><td>6.8.8 (<code>services/bff/package.json</code>)</td><td><code>buildAuthorizationUrl(config, {…, prompt:'login', kc_idp_hint})</code>, <code>buildEndSessionUrl(config,{id_token_hint, post_logout_redirect_uri})</code> — Context7 <code>/panva/openid-client</code> 2026-10-22</td><td><span class="ok">OK</span> (latest kiểm lại bằng <code>npm view</code> lúc implement)</td></tr>
+      <tr><td>Keycloak</td><td>26.x (kind) / <code>ain-dev</code> do IT quản</td><td><code>prompt=login</code> ⇒ <code>requireReauthentication</code>; logout không có <code>id_token_hint</code> ⇒ trang xác nhận — Context7 <code>/keycloak/keycloak</code> 2026-10-22</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>psycopg / FastAPI</td><td>không đổi</td><td>Không thêm dependency</td><td>—</td></tr>
+    </table>
+
+    <h3>5. Autonomous Decisions</h3>
+    <table>
+      <tr><th>Task</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>T-1</td><td><code>authz_evaluator.py::_parameterized_allow</code> coi <code>IMPLICIT_ROLES</code> như global admin: cho phép đúng khi ma trận nêu role (+5 dòng). File ngoài danh sách T-1.</td><td>Không có thì mọi quyết định của member lệch legacy-allow / parameterized-deny và <code>test_single_role_principals_never_mismatch</code> đỏ; nới test là cấm (§13.3).</td></tr>
+      <tr><td>T-1</td><td>Migration mới <code>services/runtime/migrations/rbac_implicit_converge.py</code>: chỉ chạm dòng <code>updated_by='seed'</code>, chỉ thêm role implicit còn thiếu (đích đọc từ code: kb.read, intent.route, intent.confirm), mỗi thay đổi ghi 1 dòng history; chạy lại không làm gì. Dòng admin đã sửa giữ nguyên.</td><td><code>_seed</code> dùng <code>ON CONFLICT DO NOTHING</code> ⇒ DB đã có (CI) giữ dòng cũ, member bị từ chối intent.*. Orchestrator duyệt mở rộng scope.</td></tr>
+      <tr><td>T-1</td><td>Cấm role implicit trên mọi quyền <code>admin_floor</code> (generic): ghi ⇒ 422, resolve ⇒ bỏ, boot ⇒ fail.</td><td>Một luật cho cả 3 điểm, không per-permission.</td></tr>
+      <tr><td>T-2</td><td><code>fullScopeAllowed: true</code> trên <code>agentos-bff</code> và <code>rai-cowork</code> (không dùng scope-mapping).</td><td>Giống kind; scope-mapping phải đồng bộ lại mỗi khi <code>VALID_ROLES</code> thêm role.</td></tr>
+      <tr><td>T-2</td><td>Thêm mapper <code>departments</code> cho cả hai client v3.</td><td>Có trên kind, KB dùng (ADR-0054), nằm trong checklist IT.</td></tr>
+      <tr><td>T-2</td><td>Post-logout URI <code>&lt;origin&gt;/login</code> (giá trị BFF gửi); hợp nhất list, không thu hẹp nên giá trị cũ <code>&lt;origin&gt;/</code> vẫn còn.</td><td>Checklist s2-e cũ ghi <code>/</code>; BFF thật dùng <code>/login</code>.</td></tr>
+      <tr><td>T-2</td><td>Client legacy (<code>agentos-web</code>/<code>api</code>/<code>runtime-*</code>/<code>admin</code>) chỉ create-if-absent; secret <code>agentos-bff</code> không do script quản; tách desired state sang <code>_ain_realm_desired.py</code> (giữ ≤ 500 LOC); <code>--plan</code> = <code>--dry-run</code>, offline là mặc định không cờ.</td><td>Không re-shape client người khác (kind <code>agentos-api</code> bearer-only); secret thuộc IT/Vault.</td></tr>
+      <tr><td>T-3</td><td>Role v3 hợp lệ chưa có trên <code>agentos-api</code> ⇒ <code>skipped</code> + exit 3; UNKNOWN ⇒ exit 2 cả khi apply (role hợp lệ vẫn gán).</td><td>Fail-loud, không im lặng bỏ qua.</td></tr>
+      <tr><td>T-3</td><td>Chỉ đọc phép gán <b>trực tiếp</b> (direct client-role mapping), không đọc composite/effective; tự có client admin-REST riêng (không import provisioner đang sửa song song).</td><td>Chép đúng cái đã gán; tránh xung đột file giữa agent.</td></tr>
+      <tr><td>T-4</td><td>Route logout tách sang <code>services/bff/src/logoutRoute.ts</code>.</td><td><code>authRoutes.ts</code> đã ở trần 500 LOC (nay 467).</td></tr>
+      <tr><td>T-4</td><td>Logout phiên mật khẩu gọi end-session back-channel với <code>refresh_token</code> (Keycloak ghi là dạng "legacy", vẫn hỗ trợ 26.x), timeout 5 s là hằng của module, có await; counter riêng <code>agentos_bff_idp_logout_total{result}</code>; Keycloak lỗi ⇒ vẫn 204.</td><td>openid-client không có helper back-channel; phiên Keycloak phải mất trước khi trả 204. Nợ: TD-1002, TD-1003.</td></tr>
+      <tr><td>T-4</td><td><code>prompt=login</code> <b>luôn</b> gửi ở <code>/bff/auth/oidc/start</code>.</td><td>Chỉ <code>prompt=login</code> bỏ qua cookie SSO (<code>requireReauthentication</code>); D-4. Có thể cần tắt "Pass prompt" ở IdP (runbook IA-3).</td></tr>
+      <tr><td>T-4b</td><td>Sổ phiên Keycloak ở BFF (D-4, R-6a ca 5): bản ghi <code>refresh_token</code>/<code>id_token</code> theo id opaque trong cookie riêng (<code>Path=/bff/auth</code>, prefix <code>__Secure-</code> vì <code>__Host-</code> đòi <code>Path=/</code>); TTL = <code>AGENTOS_BFF_IDP_SSO_SESSION_MAX_SECONDS</code> (mặc định 36000, tính từ lúc đăng nhập, refresh không gia hạn); dọn ở <code>/oidc/start</code> + <code>/auth/login</code>; nhãn mới <code>reason</code> (<code>logout</code>|<code>account_switch</code>) trên <code>agentos_bff_idp_logout_total</code>; logout SSO giữ front-channel, chỉ xoá sổ. Biến cấu hình là hạ tầng seed bằng env/chart (<code>infra/helm/agentos-bff/values.yaml</code>) — BFF không có Portal admin UI; giá trị phải ≥ SSO Session Max của realm.</td><td>Quyết định orchestrator (gốc: BFF làm mất refresh token cùng phiên của nó nên không còn kết thúc được phiên Keycloak). Đánh đổi đã chấp nhận: một liên kết top-level cross-site tới <code>/bff/auth/oidc/start</code> buộc người dùng đăng nhập lại (logout-CSRF mức thấp; cookie Lax không đi kèm POST cross-site).</td></tr>
+      <tr><td>T-4c</td><td>Nguồn danh tính để kiểm IdP = <code>/auth/me.identity_provider</code> của core (đã gọi sẵn trong <code>fetchProfile</code>), không tự giải mã JWT ở BFF.</td><td>Mapper <code>identity-provider</code> chỉ bật <code>access.token.claim</code> (không có trong ID token ⇒ <code>claims()</code> của openid-client không thấy); core đã kiểm chữ ký access token — một nguồn sự thật cho hồ sơ.</td></tr>
+      <tr><td>T-4c</td><td>Vắng claim <code>identity_provider</code> sau SSO ⇒ <b>cho qua</b> + warn + <code>sso_guard_total{stage="verify",result="idp_unverified"}</code>, không fail-closed.</td><td>Vắng claim xảy ra khi <code>agentos-bff</code> trên <code>ain-dev</code> chưa có mapper (IA-1 thêm). Fail-closed lúc đó khoá toàn bộ SSO của CI. Sau lượt dò, cookie cũ không còn đường tái dùng lặng lẽ tới đây; metric &gt; 0 trên CI = IA-1 chưa xong. Khi IA-1 xong có thể đổi sang fail-closed (Open: TD-1014).</td></tr>
+      <tr><td>T-4c</td><td>Không cờ env mới; lượt dò chỉ khi có <code>idp</code> (form Keycloak không <code>idp</code> giữ <code>prompt=login</code> như cũ). Route OIDC tách sang <code>oidcRoutes.ts</code>, logic dò/kiểm ở <code>ssoProbe.ts</code>.</td><td>Ngân sách 500 LOC của <code>authRoutes.ts</code> (492 → 360). Đường không <code>idp</code> không broker nên không có IdP để kiểm.</td></tr>
+      <tr><td>T-4c</td><td>Lệch IdP lần đầu ⇒ thử lại MỘT lần (yêu cầu coordinator): callback dựng ngay lượt dò mới (như <code>/oidc/start?idp=</code>, không qua thêm một hop HTTP) với <code>retried:true</code> trong cookie tx đã ký; lượt dò → SSO mang dấu đi tiếp; lệch lần hai ⇒ <code>/login?error=sso_identity_mismatch</code>.</td><td>Dấu không thể nằm trên URL (giả được, vòng lặp); IdP lấy từ tx đã ký nên không cần kiểm lại allow-list; sổ T-4b không còn gì để dọn ở giữa hai lượt (phiên lạ vừa bị kết thúc back-channel).</td></tr>
+      <tr><td>T-5</td><td><code>capabilities</code> đi thẳng qua proxy BFF, <b>không</b> chép vào phiên BFF.</td><td>Capabilities tính lúc request từ ma trận; bản trong phiên sẽ cũ sau khi admin sửa quyền.</td></tr>
+      <tr><td>T-5</td><td>Cổng route ở AppShell lấy nguồn <code>NAV_ITEMS</code> ∪ <code>ADMIN_SECTIONS</code> ⇒ phủ cả trang con admin (<code>/admin/rbac</code>, <code>/admin/tenants</code>…); fail-open khi capabilities rỗng/không rõ (backend vẫn quyết).</td><td>Không thêm route/mục nav. Nợ DRY: TD-1006.</td></tr>
+      <tr><td>T-5b</td><td>403 của cổng RBAC thành problem+json <code>code: PERMISSION_DENIED</code> + trường <code>permission</code> (factory <code>errors.permission_denied</code>, dùng ở <code>require_permission</code> và 3 cổng SSE); <b>không</b> đưa danh sách role được phép vào payload; FE nhận diện bằng cấu trúc, bỏ khớp chuỗi.</td><td>Gốc của D-6 (trước đó chỉ có chuỗi). Ma trận là nội bộ và đổi khi admin sửa; <code>permission</code> phân biệt cổng RBAC với PERMISSION_DENIED nghiệp vụ.</td></tr>
+    </table>
+    <p><b>Size:</b> R-1 M · R-2 M · R-3 S · R-4 S · R-5 S · R-6 M · R-7 S.</p>
+  </section>
+
+  <!-- ═════════════ TASKS ═════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <div class="diagram">
+      <svg viewBox="0 0 840 220" width="100%" role="img" aria-label="DAG ba stage" style="font-family:inherit">
+        <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker></defs>
+        <text x="90" y="18" text-anchor="middle" style="fill:var(--muted);font-size:11px;font-weight:600">STAGE 1 (song song)</text>
+        <text x="420" y="18" text-anchor="middle" style="fill:var(--muted);font-size:11px;font-weight:600">STAGE 2</text>
+        <text x="730" y="18" text-anchor="middle" style="fill:var(--muted);font-size:11px;font-weight:600">STAGE 3</text>
+        <g style="font-size:12px">
+          <rect x="10" y="28" width="160" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--accent)"/><text x="90" y="52" text-anchor="middle" style="fill:var(--ink)">T-1 API quyền nền</text>
+          <rect x="10" y="74" width="160" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--accent)"/><text x="90" y="98" text-anchor="middle" style="fill:var(--ink)">T-2 provisioner v3</text>
+          <rect x="10" y="120" width="160" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--accent)"/><text x="90" y="144" text-anchor="middle" style="fill:var(--ink)">T-3 migrate role</text>
+          <rect x="10" y="166" width="160" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--accent)"/><text x="90" y="190" text-anchor="middle" style="fill:var(--ink)">T-4 BFF phiên</text>
+          <rect x="330" y="50" width="180" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--ok)"/><text x="420" y="74" text-anchor="middle" style="fill:var(--ink)">T-5 ui-v2 + guide</text>
+          <rect x="330" y="130" width="180" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--ok)"/><text x="420" y="154" text-anchor="middle" style="fill:var(--ink)">T-6 E2E kind + smoke</text>
+          <rect x="640" y="50" width="180" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--line)"/><text x="730" y="74" text-anchor="middle" style="fill:var(--ink)">T-7 docs + IT</text>
+          <rect x="640" y="130" width="180" height="38" rx="9" style="fill:var(--code-bg);stroke:var(--line)"/><text x="730" y="154" text-anchor="middle" style="fill:var(--ink)">T-8 review · scan · MR</text>
+        </g>
+        <g style="stroke:var(--muted);stroke-width:1.3">
+          <line x1="170" y1="47" x2="328" y2="66" marker-end="url(#ah2)"/>
+          <line x1="170" y1="52" x2="328" y2="145" marker-end="url(#ah2)"/>
+          <line x1="170" y1="93" x2="328" y2="148" marker-end="url(#ah2)"/>
+          <line x1="170" y1="185" x2="328" y2="155" marker-end="url(#ah2)"/>
+          <line x1="170" y1="139" x2="638" y2="72" marker-end="url(#ah2)"/>
+          <line x1="510" y1="69" x2="638" y2="69" marker-end="url(#ah2)"/>
+          <line x1="510" y1="149" x2="638" y2="149" marker-end="url(#ah2)"/>
+          <line x1="730" y1="88" x2="730" y2="128" marker-end="url(#ah2)"/>
+        </g>
+      </svg>
+    </div>
+    <table>
+      <tr><th>ID</th><th>Task (R)</th><th>FILES TO WRITE (không trùng giữa các agent cùng stage)</th><th>Depends</th><th>Exit gate</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>R-1 quyền nền <code>tenant.member</code> (D-1…D-3)</td><td><code>services/api/auth.py</code>, <code>auth_claims.py</code>, <code>permissions.py</code>, <code>legacy_role_map.py</code>, <code>services/runtime/rbac_permissions_store.py</code>, <code>services/tests/test_tenant_member_baseline.py</code> (mới), <code>test_rbac_open_to_all.py</code>, <code>test_rbac_matrix.py</code>, <code>test_auth_chain_roles.py</code></td><td>—</td><td>pytest PG các file trên + <code>test_rbac*.py</code> xanh; ruff; guardrails</td><td>✅ pytest PG 629 passed (gồm migration tests); gate orchestrator 315 passed; ruff + guardrails sạch</td></tr>
+      <tr><td>T-2</td><td>R-2 provisioner v3 (đóng TD-0634)</td><td><code>infra/keycloak/provision_ain_realm.py</code>, <code>services/tests/test_provision_ain_realm.py</code></td><td>— (đọc <code>VALID_ROLES</code>/<code>IMPLICIT_ROLES</code> theo hợp đồng T-1)</td><td>pytest; <code>--plan</code> trên Keycloak kind; apply ×2 ⇒ toàn <code>= ok</code></td><td>✅ <code>test_provision_ain_realm.py</code> 12 passed; ruff sạch. IT chạy trên <code>ain-dev</code> sau merge (runbook IA-1)</td></tr>
+      <tr><td>T-3</td><td>R-3 migrate role <code>agentops-api</code> → <code>agentos-api</code></td><td><code>infra/keycloak/migrate_client_roles_v2_to_v3.py</code> (mới), <code>services/tests/test_migrate_client_roles.py</code> (mới)</td><td>—</td><td>pytest (HTTP giả: idempotent, không DELETE, UNKNOWN exit 2)</td><td>✅ <code>test_migrate_client_roles.py</code> 11 passed; ruff sạch. IT chạy một lần (runbook IA-2)</td></tr>
+      <tr><td>T-4</td><td>R-4 logout back-channel + <code>prompt=login</code></td><td><code>services/bff/src/authRoutes.ts</code>, <code>services/bff/src/oidc.ts</code>, <code>services/bff/test/sso.test.ts</code></td><td>—</td><td><code>npm run check</code> + <code>npm run build</code> (BFF)</td><td>✅ BFF <code>npm run check</code> 240 passed + <code>npm run build</code> exit 0; red-when-reverted kiểm. <b>T-4b</b> (sổ phiên Keycloak, R-6a ca 5): <code>services/bff/src/idpSessionLedger.ts</code> (mới), <code>session.ts</code>, <code>cookies.ts</code>, <code>authRoutes.ts</code>, <code>logoutRoute.ts</code>, <code>refresh.ts</code>, <code>config.ts</code>, <code>metrics.ts</code>, <code>test/idpSessionLedger.test.ts</code> (16 test, 6 đỏ khi gỡ bản sửa) ⇒ <code>npm run check</code> 14 files / 256 passed + <code>npm run build</code> exit 0; kind <code>make e2e-sso</code> ×3 = 16/16 ×3; <code>agentos_bff_idp_logout_total{result="ended",reason="account_switch"}</code> = 3 (một lần mỗi lượt ca 5). <b>T-4c</b> (2026-10-22, lỗi CI SSO tái dùng phiên, D-4 sửa đổi): <code>ssoProbe.ts</code> + <code>oidcRoutes.ts</code> (mới), <code>oidc.ts</code>, <code>authRoutes.ts</code>, <code>metrics.ts</code>, <code>test/ssoProbe.test.ts</code> (18 test gồm thử-lại-một-lần + fixture "Keycloak tái dùng cookie"; mọi đột biến đều làm đỏ; Pass 5 +1 test <code>end_failed</code>) ⇒ BFF <code>npm run check</code> 15 files / 278 passed + <code>npm run build</code> exit 0; ui-v2 <code>Login.tsx</code> + test ⇒ <code>check:fe</code> sạch, <code>npm run test</code> 110 files / 1052 passed; kind <code>make e2e-sso</code> <b>18/18 ×3</b> (run 20261022-192014, -192234, -192446; api từ <code>origin/ci</code> 574bac9), ca mới 7 (account console → SSO) + 8 (form KC qua BFF + mất cookie sổ → SSO) đỏ khi tắt lượt dò (xem Pass 4); ma trận Keycloak 24.0.5/26.3.3 <code>test-kc/kc-version-matrix.sh</code></td></tr>
+      <tr><td>T-5</td><td>R-5 khung "chưa có quyền" + guide VN/EN</td><td><code>services/ui-v2/src/components/NoPermission.tsx</code> (mới) + test, <code>components/AppShell.tsx</code> hoặc guard route trong <code>App.tsx</code>, <code>lib/http.ts</code> (map 403), <code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code></td><td>T-1 (capabilities thật)</td><td><code>npm run check:fe</code> + vitest</td><td>✅ ui-v2 <code>check:fe</code> sạch + vitest 1051 passed (110 files); 403 có cấu trúc: pytest 377 passed; guide VN/EN</td></tr>
+      <tr><td>T-6</td><td>R-6 E2E kind + SSO smoke CI</td><td><code>infra/keycloak/provision-idp-sim.py</code> (user <code>sim.newhire</code>: có tenant, không role, không auto-link vào user seed), <code>services/ui-v2/e2e/sso.spec.ts</code>, <code>scripts/sso-smoke.sh</code> (mới, chỉ đọc)</td><td>T-1, T-2, T-4</td><td><code>./scripts/deploy-fast.sh api bff ui-v2</code> rồi <code>make e2e-sso</code> ×3 xanh + <code>make e2e-local-quick</code> không thêm đỏ so với baseline</td><td>✅ <code>make e2e-sso</code> 16/16 ×3 trên kind sau review (run 20261022-140529, -140827, -141039; case 5 xanh nhờ T-4b sổ phiên IdP); <code>e2e-local-quick</code>: đỏ duy nhất <code>mcp_onboarding</code> G-1 có sẵn (baseline nhánh khác); <code>sso-smoke.sh</code> 13 passed, kind + CI <code>ci-agentos.frt.vn</code> exit 0</td></tr>
+      <tr><td>T-7</td><td>R-7 runbook + checklist + yêu cầu IT (OQ-3); K-3 superseded</td><td><code>docs/devops-deployment/identity-access-runbook.md</code> (mới), <code>production-readiness-checklist.md</code>, <code>infra/keycloak/README.md</code>, <code>docs/project/tracker.md</code>, <code>docs/techdebt/TECHDEBT.md</code>, spec này §Tasks</td><td>T-2, T-3, T-5</td><td>grep link + HTML parse; TD-0634 = Done kèm bằng chứng</td><td>✅ runbook <code>identity-access-runbook.md</code>, checklist §11 IAM, K-3 superseded, README §(c), TECHDEBT (TD-0634 Done, TD-1000…1009), tracker</td></tr>
+      <tr><td>T-8</td><td>Senior review (§8) → quét bảo mật (§9) → commit/MR vào <code>ci</code>; IT chạy R-2/R-3 trên <code>ain-dev</code>; B chạy smoke + đăng nhập thật</td><td>— (chỉ vá theo finding)</td><td>T-1…T-7</td><td>0 P0–P1; <code>secret-scan.sh --staged</code> CLEAN</td><td>🔄 Senior review Pass 3: 0 P0–P1 còn mở; commit + MR vào <code>ci</code> (thay !15); chờ IT chạy IA-1/IA-2 trên <code>ain-dev</code> + B kiểm CI bằng tài khoản test</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. Handoff: <code>docs/_handoff/v3-identity-access-layer.md</code> + <code>-stage-N-done.md</code>.</p>
+  </section>
+
+  <!-- ═════════════ VERIFICATION ═════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <h3>Unit / contract</h3>
+    <ul>
+      <li>Ma trận ca R-1: 1 chain + 0 role ⇒ có quyền nền; 0 chain; 2 chain; role khai từ token; token dịch vụ; dev token có/không group; member ∉ <code>open_to_all</code>; ghi <code>tenant.member</code> lên quyền <code>admin_floor</code> ⇒ 422. Mỗi ca đỏ khi gỡ bản sửa.</li>
+      <li>R-2/R-3: client HTTP giả ghi lại mọi lời gọi ⇒ idempotent, không có DELETE, không in secret, realm lạ bị từ chối.</li>
+      <li>BFF: <code>prompt=login</code> có trong URL start; logout phiên mật khẩu gọi end-session back-channel; logout vẫn thành công khi Keycloak lỗi (có metric).</li>
+    </ul>
+    <h3>Kind lanes (qua ingress <code>https://agentos.test:8443</code>, sau <code>deploy-fast.sh</code>)</h3>
+    <ul>
+      <li><code>make e2e-sso</code>: (1) <code>sim.newhire</code> SSO ⇒ <code>/kb-chat</code> gửi câu hỏi nhận câu trả lời; (2) <code>sim.nounit</code> ⇒ trang "chưa gán đơn vị"; (3) <code>sim.newhire</code> mở <code>/kb-admin</code>, <code>/admin/rbac</code> ⇒ khung "chưa có quyền", API 403; (4) logout ⇒ Keycloak kind đếm 0 session; SSO bằng <code>sim.fptshop</code> ⇒ là <code>sim.fptshop</code>; (5) để nguyên phiên Keycloak A, SSO bằng B ⇒ là B, không có trang lỗi Keycloak; (6) đăng nhập mật khẩu → logout ⇒ 0 session.</li>
+      <li>Hồi quy: <code>make e2e-local-quick</code>, so <b>danh sách</b> đỏ với baseline <code>origin/ci</code>.</li>
+      <li><code>provision_ain_realm.py --realm agentos --allow-realm agentos --plan</code> rồi <code>--apply</code> ×2 trên Keycloak kind.</li>
+    </ul>
+    <h3>CI (<code>ain-dev</code>, <code>ci-agentos.frt.vn</code>)</h3>
+    <ul>
+      <li><code>scripts/sso-smoke.sh https://ci-agentos.frt.vn</code>: chỉ đọc, không credential. Script đi theo <code>/bff/auth/oidc/start?idp=…</code> → Keycloak auth → broker → trang đăng nhập IdP công ty, in bảng hop và exit ≠ 0 kèm tên hop gãy.</li>
+      <li>B đăng nhập SSO bằng một tài khoản mới (không có role) ⇒ chat KB được; <code>/auth/me</code> có <code>tenant.member</code> + <code>kb.read</code>.</li>
+    </ul>
+    <h3>Các bước IT chạy (không có credential cho agent — F-7)</h3>
+    <ol>
+      <li><code>python infra/keycloak/provision_ain_realm.py --realm ain-dev --web-origin https://ci-agentos.frt.vn --plan</code> ⇒ gửi diff cho M/B xem ⇒ <code>--apply</code> ⇒ chạy lại <code>--plan</code>, kỳ vọng toàn <code>= ok</code>.</li>
+      <li><code>python infra/keycloak/migrate_client_roles_v2_to_v3.py --realm ain-dev --dry-run</code> ⇒ gửi báo cáo số đếm + dòng <code>UNKNOWN</code> ⇒ B duyệt ⇒ <code>--apply</code> ⇒ dry-run lại, kỳ vọng <code>to_assign = 0</code>.</li>
+      <li>Nếu IdP công ty bắt nhập lại mật khẩu mỗi lần: tắt "Pass prompt" trên IdP <code>frt-identity</code> / <code>frt-identity-lc</code> (D-4).</li>
+      <li><s>(OQ-3) Tạo service account chỉ đọc</s> — B quyết 2026-10-22: không xin SA; kiểm bằng tài khoản test. Chi tiết: <code>docs/devops-deployment/identity-access-runbook.md</code> IA-1…IA-4.</li>
+    </ol>
+  </section>
+
+  <!-- ═════════════ OPEN QUESTIONS ═════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Khuyến nghị (M)</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Quyền nền mặc định của <code>tenant.member</code> gồm những gì?</td><td><code>kb.read</code> + <code>intent.route</code> + <code>intent.confirm</code>. <b>Không</b> gồm <code>workers.read</code>, vì quyền này là <code>open_to_all</code> nên không sửa được trên ma trận, và gộp vào sẽ kéo theo <code>workers.write</code>. Trang chat cần roster thì hiện khung R-5. Admin có thể mở thêm trên <code>/admin/rbac</code>.</td><td><span class="ok">Chấp nhận như khuyến nghị</span> (B: "1 OK"). Baseline là DATA trên ma trận RBAC, loại khỏi <code>open_to_all</code>.</td><td>2026-10-22</td></tr>
+    <tr><td>OQ-2</td><td>Chạy chuyển role (R-3) một lần, hay chạy lặp tới khi tắt v2?</td><td><b>Chạy lặp</b> (thủ công, mỗi lượt cutover theo bộ phận của ADR-0069), tới khi v2 tắt. Script idempotent và không bao giờ gỡ role nên chạy lại an toàn. Gỡ role vẫn làm tay trên v3.</td><td><b>Chạy MỘT LẦN</b> (khác khuyến nghị của M; B: "đóng v2 luôn thôi"). Script vẫn idempotent + dry-run; help/docstring ghi ONE-SHOT.</td><td>2026-10-22</td></tr>
+    <tr><td>OQ-3</td><td>Xin IT một service account <b>chỉ đọc</b> trên <code>ain-dev</code> cho agent?</td><td><b>Có</b>: client confidential + service account với role <code>realm-management</code> <code>view-realm</code>, <code>view-clients</code>, <code>view-users</code>, <code>view-identity-providers</code>, không có quyền <code>manage-*</code>. Secret để trong Secret của namespace CI, không đưa vào repo. Khi có, <code>--plan</code> và smoke chạy được mà không cần IT.</td><td><b>Không xin SA.</b> Kiểm CI bằng tài khoản test trong <code>.env.ci/account-login-ci</code> (ngoài repo, không in); <code>--plan</code> trên <code>ain-dev</code> do IT chạy.</td><td>2026-10-22</td></tr>
+    <tr><td>OQ-4</td><td><code>platform.admin</code> vẫn chỉ gán theo từng user?</td><td><b>Có</b>: không gán qua group, không đưa vào quyền nền, R-3 chỉ chép phép gán theo user cho role này (gán theo group ⇒ báo <code>UNKNOWN</code>-style cảnh báo để B duyệt riêng). Lý do: quyền admin_floor phải trace được tới từng người (RAI L3+).</td><td><span class="ok">Có</span>, theo từng người. R-3 báo <code>WARNING</code> + <code>skipped</code> cho <code>platform.admin</code> gán qua group.</td><td>2026-10-22</td></tr>
+  </table></section>
+
+  <!-- ═════════════ REFERENCES ═════════════ -->
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li>Tiền nhiệm: <code>docs/specs/v3-sso-login.html</code> (R-1 tenant chỉ từ group, R-6 realm, TD-0634, TD-0801).</li>
+    <li>Code: <code>services/api/permissions.py:124,262,308-309</code>, <code>services/api/auth.py::principal_from_claims</code> (280-298), <code>services/api/auth_claims.py::_extract_roles</code>, <code>_chain_groups</code>, <code>_derive_chain</code>, <code>_principal_kind</code>, <code>services/api/authz_evaluator.py::authorize</code>, <code>capabilities_for</code>, <code>services/runtime/rbac_permissions_store.py::get_roles</code>, <code>services/api/routes_rbac.py</code>, <code>services/api/_workforce_permissions.py</code>, <code>services/bff/src/authRoutes.ts:360-393</code>, <code>services/bff/src/oidc.ts:327-336</code>.</li>
+    <li>Realm: <code>infra/keycloak/provision_ain_realm.py</code>, <code>migrate_users_ho_to_ain.py</code>, <code>provision-idp-sim.py</code>, <code>infra/keycloak/README.md</code>.</li>
+    <li>ADR-0069 §4 (<code>docs/roadmap/decisions/0069-agentos-new-deployment-etl-from-v2.md</code>), ADR-0068 (BFF token handler).</li>
+    <li>Checklist IT trước đó: <code>docs/_handoff/v3-sso-login-s2-e.md</code>; CI round 4 (K-1, K-2) ở <code>docs/devops-deployment/ci-v3-round-4-after-mr-11-14.md</code> (bản ở checkout chính, chưa track).</li>
+    <li>Context7: <code>/keycloak/keycloak</code> (<code>OIDCLoginProtocol.requireReauthentication</code>, OIDC logout), <code>/panva/openid-client</code> (<code>buildAuthorizationUrl</code>, <code>buildEndSessionUrl</code>).</li>
+    <li>Steering: <code>.kiro/steering/rules.md</code> §0, §3.9, §5, §8, §9, §13.</li>
+  </ul></section>
+
+  <!-- ═════════════ REVIEWER LOG ═════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-22 (tự rà khi viết spec)</h3>
+    <p>Đối chiếu từng path/symbol với code <code>origin/ci b69feb8</code>. Kết luận: <b>conforms</b>, chờ B duyệt.</p>
+    <ul>
+      <li>Đã kiểm: <code>kb.read</code> = <code>_ALL_ROLES</code> (<code>permissions.py:262</code>); <code>_extract_roles</code> chỉ đọc <code>resource_access[KEYCLOAK_AUDIENCE]</code>; <code>VALID_ROLES</code> có 26 role; <code>workers.read</code> là <code>open_to_all</code>; BFF chỉ end-session khi <code>loginMethod==='oidc'</code>; <code>openid-client</code> 6.8.8.</li>
+      <li>[P1, đã đưa vào thiết kế] Nếu thêm <code>tenant.member</code> vào <code>VALID_ROLES</code> mà không có D-2, role sẽ lan sang mọi quyền <code>open_to_all</code>/<code>_ALL_ROLES</code> (workers.write, uploads.create…). Đây là silent over-grant ⇒ D-2 + test bắt buộc.</li>
+      <li>[P2] <code>_assert_map_covers_valid_roles</code> sẽ làm boot gãy nếu quên entry trong <code>LEGACY_ROLE_MAP</code> ⇒ đã ghi vào D-3 / T-1.</li>
+      <li>[P3] K-3 chưa có trong file nào trên <code>ci</code>. T-7 ghi superseded ở runbook mới, không sửa file chưa track.</li>
+    </ul>
+    <h3>Pass 1 — 2026-10-22 (implementation self-check)</h3>
+    <p>Đối chiếu code + handoff stage 1–2 với spec. Kết luận: <b>conforms, có các lệch đã ghi</b>; chờ T-6 + senior review T-8.</p>
+    <ul>
+      <li>[Lệch, chấp nhận] T-1 sửa thêm <code>authz_evaluator.py</code> và thêm migration <code>rbac_implicit_converge.py</code> (DB đã có giữ dòng seed cũ). Cả hai do orchestrator duyệt.</li>
+      <li>[Lệch, chấp nhận] T-2 thêm <code>_ain_realm_desired.py</code>; <code>fullScopeAllowed</code>, mapper <code>departments</code>, post-logout <code>/login</code>, client legacy create-if-absent. Ngữ nghĩa <code>--plan</code> đổi (GET-only) ⇒ README cập nhật.</li>
+      <li>[Lệch, chấp nhận] T-3 exit 3 khi thiếu role đích; chỉ chép phép gán trực tiếp.</li>
+      <li>[Lệch, chấp nhận] T-4 tách <code>logoutRoute.ts</code>; back-channel bằng <code>refresh_token</code> (legacy theo Keycloak, TD-1002); <code>prompt=login</code> luôn gửi.</li>
+      <li>[Lệch, chấp nhận] T-5 không chép capabilities vào phiên BFF; cổng AppShell phủ trang con admin. Hợp đồng biên <code>/auth/me</code> trong §Design 3 đã sửa theo code (FE type <code>User</code>, BFF passthrough). Tiêu chí R-5 "<code>SessionUser</code>" đọc theo bản sửa này.</li>
+      <li>[Lệch, chấp nhận] T-5b (thêm): 403 RBAC có cấu trúc <code>PERMISSION_DENIED</code> + <code>permission</code>, không có danh sách role. D-6 ghi "403 mang <code>allowed_roles</code>" là sai với code cũ (chỉ có chuỗi); nay theo cấu trúc mới.</li>
+      <li>[Đổi do B] R-6(c) / OQ-3: không gửi yêu cầu SA cho IT.</li>
+      <li>[Nợ] TD-1000…TD-1009 (P3 trừ TD-1009 P2 — test SSE đỏ sẵn khi chạy chung, đã chứng minh trên HEAD sạch).</li>
+    </ul>
+    <h3>Pass 2 — 2026-10-22 (T-4b: R-6a ca 5, OPEN-1 stage 3)</h3>
+    <p>Kết luận: <b>đã sửa ở gốc</b> (BFF sở hữu vòng đời phiên Keycloak của trình duyệt — D-4 đã sửa, Autonomous Decision T-4b).</p>
+    <ul>
+      <li><b>Lỗi:</b> phiên BFF của A kết thúc không qua logout (hết idle/tuyệt đối, mất cookie phiên) trong khi user session Keycloak của A còn sống; B bấm SSO ⇒ broker endpoint trả 400 <code>DIFFERENT_USER_AUTHENTICATED</code> (tái hiện ×3 trên kind, stage 3).</li>
+      <li><b>Gốc:</b> tầng Security/Governance ở biên BFF ↔ Keycloak. Keycloak 26 <code>AuthenticationProcessor.attachSession</code> gắn user session sẵn có của trình duyệt với lượt broker và từ chối user khác, kể cả khi <code>prompt=login</code> (D-4 cũ giả định <code>prompt=login</code> là đủ — sai). BFF giữ refresh token CHỈ trong phiên BFF, nên vòng đời phiên Keycloak (dài hơn) bị buộc vào vòng đời phiên BFF (ngắn hơn): phiên BFF mất là mất luôn khả năng kết thúc phiên Keycloak.</li>
+      <li><b>Vì sao lần trước không bắt được:</b> T-4 chỉ có test đơn vị cho URL authorize (<code>prompt=login</code> có mặt) và đường logout; không lane nào đổi người mà không logout. Ca 5 (R-6a) là lane đầu tiên đi đúng tình huống đó.</li>
+      <li><b>Sửa:</b> sổ phiên Keycloak ở BFF (<code>idpSessionLedger.ts</code>, memory|redis trong <code>SessionStore</code>, cookie riêng persistent <code>Path=/bff/auth</code>); dọn back-channel ở <code>/oidc/start</code> + <code>/auth/login</code>; logout xoá sổ; refresh luân chuyển cập nhật sổ. Test đỏ-khi-gỡ: <code>test/idpSessionLedger.test.ts</code>.</li>
+      <li><b>Sửa test e2e (không nới):</b> ca 5 trước đây xoá <i>mọi</i> cookie của <code>agentos.test</code>. Ý của ca (ghi trong comment) là "chỉ bỏ phiên BFF"; khi phiên BFF hết hạn / trình duyệt đóng, cookie non-persistent (phiên + CSRF) mất nhưng cookie persistent (sổ) còn. Ca nay chỉ xoá cookie phiên + CSRF và <b>thêm</b> assert cookie phiên đã mất, cookie sổ còn, <code>KEYCLOAK_IDENTITY</code> còn; mọi assert cũ giữ nguyên. Lượt chạy với bản test cũ sau deploy (tmp/e2e-local/20261022-132849-79396) vẫn đỏ đúng chỗ đó — bằng chứng bản cũ mô phỏng "xoá dữ liệu site", ca BFF không thể biết.</li>
+      <li>[Giới hạn, ghi nhận] Xoá toàn bộ dữ liệu site của host Portal (mất cả cookie sổ) trong khi phiên Keycloak còn sống: BFF không còn trạng thái nào để dọn. Giải pháp nằm ngoài BFF (vd căn SSO idle của realm, phương án c/d ở OPEN-1).</li>
+    </ul>
+    <h3>Pass 3 — 2026-10-22 (senior review)</h3>
+    <p>Đọc spec → handoff stage 1–3 → toàn bộ diff <code>origin/ci</code> (kể cả file chưa track). Kết luận: <b>conforms sau khi vá</b>; 0 P0–P1 còn mở. Phạm vi T-1…T-5, T-7 ✅; T-6 ✅ trên kind (stage 3) nhưng cần chạy lại lane <code>sso</code> vì bản vá BFF (#1); T-8 đang chạy.</p>
+    <table>
+      <tr><th>#</th><th>Sev</th><th>Chỗ</th><th>Lỗi</th><th>Sửa</th></tr>
+      <tr><td>1</td><td>P1</td><td><code>services/bff/src/authRoutes.ts</code> (callback + <code>passwordLoginViaOidc</code>)</td><td>Keycloak đã phát token nhưng BFF từ chối đăng nhập (<code>no_tenant</code>, <code>profile_unavailable</code>, audit lỗi) ⇒ không phiên BFF, không bản ghi sổ ⇒ phiên Keycloak + cookie SSO của người bị từ chối sống tiếp; người kế tiếp trên cùng máy (vd máy dùng chung ở cửa hàng) gặp <code>DIFFERENT_USER_AUTHENTICATED</code>. Vi phạm D-4 "mọi lượt đăng nhập bằng client OIDC của BFF".</td><td>Kết thúc back-channel ngay bằng refresh token vừa phát, nhãn mới <code>reason="login_refused"</code> (<code>metrics.ts</code>). Test đỏ-khi-gỡ: <code>idpSessionLedger.test.ts</code> (2 ca SSO + mật khẩu).</td></tr>
+      <tr><td>2</td><td>P1</td><td><code>services/bff/src/server.ts</code> (<code>REDACTED_LOG_PATHS</code>)</td><td>ioredis gắn <code>err.command.args</code> (khoá <code>agentos:bff:idp:&lt;id&gt;</code> + JSON chứa refresh token) vào lỗi lệnh; <code>log.error({err})</code> của sổ (và session store sẵn có) chép nguyên văn ⇒ token vào log khi Redis lỗi (READONLY/failover). Đã tái hiện bằng test.</td><td>Che <code>err.command.args</code> / <code>*.err.command.args</code> tại lớp redact chung (một chỗ cho mọi lỗi store). Test đỏ-khi-gỡ: <code>server.test.ts</code>. <i>File ngoài diff nhánh — mở rộng phạm vi để sửa ở tầng chung, orchestrator xác nhận.</i></td></tr>
+      <tr><td>3</td><td>P1</td><td><code>infra/keycloak/migrate_client_roles_v2_to_v3.py</code></td><td>Token <code>admin-cli</code> của realm master sống 60 s; tool đi qua MỌI user của realm dùng chung (mỗi user 1–2 GET) ⇒ trên <code>ain-dev</code> lượt chạy gãy 401 giữa chừng, chạy lại cũng gãy ở cùng chỗ (quét lại từ đầu).</td><td>Đọc credential một lần; 401 ⇒ xin token mới MỘT lần rồi thử lại; 401 lần hai ⇒ ném (fail loud). Test: <code>test_expired_admin_token_is_renewed_mid_run</code> (đỏ khi gỡ) + <code>test_token_rejected_after_renewal_fails_loud</code>.</td></tr>
+      <tr><td>4</td><td>P2</td><td><code>infra/keycloak/provision_ain_realm.py</code></td><td>Cùng lỗi 60 s: plan + apply + <code>verify</code> dùng một token; trên realm từ xa <code>verify</code> có thể 401 sau khi apply đã ghi.</td><td>Cùng cơ chế renew (credential cache một lần, <code>verify</code> dùng chung <code>renew</code>). Test <code>test_admin_token_expiring_mid_run_is_renewed</code> (đỏ khi gỡ).</td></tr>
+      <tr><td>5</td><td>P1</td><td><code>services/tests/test_migrate_client_roles.py:53</code></td><td>Gate T-20 (legacy name) BLOCK <code>agentops-api</code> ⇒ pre-commit chặn commit.</td><td><code>naming-ignore</code> kèm lý do (client NGUỒN v2 của tool chuyển role).</td></tr>
+    </table>
+    <ul>
+      <li><b>Bảo mật (đã kiểm, không lỗi):</b> <code>tenant.member</code> không thể đến từ claim (<code>_extract_roles</code> lọc mọi nguồn; mọi entry point qua <code>principal_from_claims</code>; WS ticket ký bởi server); không lan quyền qua <code>open_to_all</code>/<code>_ALL_ROLES</code>/admin_floor (ghi 422, resolve bỏ, boot fail); <code>LEGACY_ROLE_MAP</code> <code>None</code> không cấp cặp nào; shadow model chỉ cho khi ma trận nêu role; converge chỉ chạm <code>updated_by='seed'</code>, cộng thêm, có history; provisioner/migrator chỉ GET/POST(/PUT), realm guard trước mọi HTTP, credential env/stdin, không in secret; cookie sổ HttpOnly+signed+Lax+<code>__Secure-</code>+<code>Path=/bff/auth</code>, khoá <code>agentos:bff:idp:</code> tách <code>agentos:bff:sess:</code>; back-channel lỗi chỉ log mã + metric; smoke không credential, không in query; 403 không có danh sách role.</li>
+      <li><b>Biên (cả hai phía):</b> JWT↔<code>principal_from_claims</code> ✅; <code>/auth/me</code>↔BFF passthrough↔FE <code>User.capabilities</code> ✅; 403 <code>PERMISSION_DENIED{permission}</code>↔<code>isPermissionDenied</code> ✅, OpenAPI ↔ client sinh: regen = không lệch với working tree; BFF↔Keycloak <code>prompt=login</code>/end_session ✅; danh sách role provisioner/migrator = <code>VALID_ROLES − IMPLICIT_ROLES</code> ✅.</li>
+      <li><b>Freshness:</b> <code>openid-client</code> 6.8.8 = latest; <code>ioredis</code> 6.0.0 = latest; không API deprecated mới.</li>
+      <li><b>Môi trường test:</b> template PG dùng chung <code>agentos_flip_tmpl</code> trên 5434 bị các worktree khác migrate xen kẽ (fingerprint khác) ⇒ <code>kb.read</code> bật/tắt <code>tenant.member</code> 16 lần trong history ⇒ 3 test <code>test_tenant_member_baseline</code> đỏ chập chờn khi agent khác chạy song song (xanh khi không xen). Không phải lỗi code nhánh: cùng bộ gate chạy với template RIÊNG (plugin tạm, đã xoá) ⇒ <b>323 passed, 0 failed</b>; ghi nợ TD-1013.</li>
+      <li><b>Gate thật (sau vá):</b> pytest PG 5434 <code>-n 0</code> (test_rbac*/test_auth*/test_tenant_member*/provision/migrate/sso_smoke/authz_evaluator/skills_routes) 323 passed (template riêng); ruff sạch; legacy-name gate sạch trên file của nhánh; <code>error_contract_inventory --check-baseline</code> pass; BFF <code>npm run check</code> 14 files / 259 passed + build exit 0; ui-v2 <code>check:fe</code> rc 0 + vitest 110 files / 1051 passed; <code>secret-scan.sh</code> trên file đã vá: BLOCK 0 WARN 0.</li>
+      <li>[Nợ] TD-1010…TD-1013.</li>
+      <li><b>Verdict:</b> SẴN SÀNG cho T-8 (scan + commit) sau khi chạy lại <code>make e2e-sso</code> trên kind (bản vá #1, #2 đổi hành vi BFF).</li>
+    </ul>
+    <h3>Pass 4 — 2026-10-22 (lỗi CI: SSO tái dùng phiên tài khoản test)</h3>
+    <p>Kết luận: <b>đã sửa ở gốc</b>, ở tầng Validation/Security của biên BFF ↔ Keycloak (D-4 sửa đổi, Autonomous Decisions T-4c). Root-cause đầy đủ: <code>docs/_handoff/v3-sso-session-reuse-fix.md</code>.</p>
+    <ul>
+      <li><b>Lỗi (nhóm A, triệu chứng báo):</b> trên CI, bấm SSO ⇒ <code>LOGIN agentos-bff &lt;user local&gt;</code> không <code>identity_provider</code> + <code>CODE_TO_TOKEN</code> trong ~1 s, không tương tác ⇒ vào Portal bằng tài khoản test. <b>Gốc:</b> Keycloak <code>CookieAuthenticator</code> thành công trên cookie <code>KEYCLOAK_IDENTITY</code> trước <code>IdentityProviderAuthenticator</code> nếu yêu cầu không có <code>prompt=login</code> hiệu lực (BFF trước !16 / flow tuỳ biến) — và BFF nhận mọi code tới <code>/auth/callback</code> mà không so danh tính với IdP đã yêu cầu. <b>Vì sao lần trước không bắt được:</b> E2E chỉ chạy trên kind với image của nhánh; không lane nào khẳng định "danh tính trả về đến từ đúng IdP đã yêu cầu".</li>
+      <li><b>Lỗi (nhóm B, còn mở sau !16):</b> phiên Keycloak tạo NGOÀI BFF (form của <code>rai-cowork</code>/account console) hoặc phiên của BFF mà cookie sổ đã mất ⇒ sau IdP, Keycloak dừng ở <code>different_user_authenticated</code> (kind V1b/V1c). <b>Gốc:</b> <code>AuthenticationProcessor.attachSession</code> gắn user session theo <code>AUTH_SESSION_ID</code> của trình duyệt; sổ T-4b chỉ biết phiên BFF tự tạo và còn cookie sổ — tiền đề D-4 "BFF sở hữu vòng đời phiên Keycloak của trình duyệt" sai trong realm dùng chung. <b>Vì sao lần trước không bắt được:</b> mọi lane chỉ tạo phiên Keycloak qua BFF; giới hạn "xoá dữ liệu site" ở Pass 2 bị coi là ca biên, trong khi Cowork + Portal trên cùng trình duyệt biến nó thành đường thường.</li>
+      <li><b>Sửa (một lần, generic):</b> lượt dò <code>prompt=none</code> trước SSO kết thúc MỌI phiên Keycloak còn lại của trình duyệt bất kể client nào tạo (đóng nhóm B, và nhóm A vì cookie không còn gì để tái dùng); kiểm <code>identity_provider</code> sau SSO fail-closed khi lệch (đóng nhóm A ở biên dù Keycloak/flow phía CI làm gì). Không per-case, không đổi realm.</li>
+      <li><b>Test đỏ-khi-gỡ:</b> <code>services/bff/test/ssoProbe.test.ts</code> 16 test; đột biến (start không probe · bỏ nhánh probe ở callback · bỏ back-channel khi dò · bỏ metric dò · bỏ qua mismatch · không đếm <code>idp_unverified</code>) ⇒ đỏ 12 / 11 / 1 / 6 / 1 / 2 test. Lane kind <code>sso</code> ca 7 (account console → SSO) + ca 8 (form KC qua BFF, xoá mọi cookie Portal → SSO): xanh với bản sửa, <b>đỏ</b> khi deploy BFF tắt lượt dò (kẹt ở <code>/broker/frt-identity/endpoint</code>).</li>
+      <li><b>Biên:</b> cookie tx (BFF ↔ BFF, đã ký) thêm <code>phase</code>/<code>idp</code> — tx cũ không có <code>phase</code> đi đường <code>sso</code> không kiểm (tương thích lúc deploy); <code>/auth/me.identity_provider</code> (core ↔ BFF) đọc nguyên trường có sẵn; <code>/login?error=sso_identity_mismatch</code> (BFF ↔ ui-v2) có câu riêng + test. <code>scripts/sso-smoke.sh</code> dùng cookie jar nên vẫn đi hết chuỗi (thêm 2 hop dò, kiểm bằng tay trên kind: 6 hop tới trang đăng nhập idp-sim).</li>
+      <li><b>Môi trường (không do nhánh):</b> lane <code>make e2e-sso</code> trên kind dùng chung đỏ ở ca R-6a <code>sim.newhire</code> (<code>capabilities</code> thiếu <code>kb.read</code>) — api/DB của kind đang ở trạng thái nhánh khác (rollout api của nhánh khác và của nhánh này đều kẹt ở seed <code>workers.tenant_id</code> NOT NULL; pod api đang phục vụ là của nhánh khác). Ca đó không qua BFF mới ở bước đỏ (đọc capabilities từ core). Các ca còn lại chạy bằng đúng các bước của lane với <code>--grep-invert sim.newhire</code>: 17/17 ×3. Sau khi deploy api từ <code>origin/ci</code> 574bac9 (seed qua), <code>make e2e-sso</code> chính thức <b>18/18 ×3</b> — ca <code>sim.newhire</code> xanh.</li>
+      <li><b>Dữ kiện CI (coordinator, sau root-cause):</b> <code>ain-dev</code> chạy Keycloak <b>24.0.5</b>; Browser flow là flow chuẩn (Cookie ALT → IdP Redirector ALT → forms); <code>agentos-bff</code> không override flow; hai IdP dùng first-broker-login "auto-link", cấu hình IdP <code>prompt=login</code>; pod BFF CI đã chạy code !16 lúc lỗi ⇒ H1, H2 sai.</li>
+      <li><b>Ma trận phiên bản ngoài kind</b> (<code>services/bff/test-kc/kc-version-matrix.sh</code>, container rời <code>start-dev</code>, realm a + IdP <code>sim</code> → realm b, IdP <code>prompt=login</code>): Keycloak <b>24.0.5 và 26.3.3 cho kết quả giống hệt</b> — còn phiên local + <code>prompt=login</code> + <code>kc_idp_hint</code> ⇒ broker rồi <code>different_user_authenticated</code> (400), <b>không</b> đăng nhập lặng lẽ; chỉ khi <b>không</b> có <code>prompt</code> mới trả code lặng lẽ cho user local (không <code>identity_provider</code>); chuỗi dò (<code>prompt=none</code> ⇒ code ⇒ token ⇒ logout 204 ⇒ <code>prompt=login</code>+hint) ⇒ broker ⇒ code của người SSO (<code>idp=sim</code>) trên cả hai. Giả thuyết "KC 24.0.5 tái dùng cookie dù có <code>prompt=login</code>" <b>không tái hiện</b> với flow chuẩn; nguyên nhân CI còn mở (biến số chưa có trong ma trận: auto-link first-broker-login, cấu hình IdP thật). Bản sửa không phụ thuộc nguyên nhân: fixture "Keycloak tái dùng cookie ở mọi lượt" trong <code>ssoProbe.test.ts</code> chứng minh user local không bao giờ được phát phiên.</li>
+      <li><b>Lane đỏ <code>sim.newhire</code> là do môi trường:</b> DB kind dùng chung đã chạy migration <code>tenant_id_not_blank</code> của <code>origin/ci</code> 574bac9 (5e7b661); nhánh cắt từ 77d9319 có <code>seed_db.py</code> cũ ⇒ init api lỗi <code>workers.tenant_id</code> NULL ⇒ rollout kẹt, pod api của nhánh khác vẫn phục vụ (TD-1016).</li>
+      <li>[Nợ] TD-1014 (đổi <code>idp_unverified</code> sang fail-closed sau IA-1), TD-1015 (user guide cho câu lỗi mới), TD-1016 (DB kind dùng chung vs nhánh cũ), <b>TD-1017</b> (lệch phiên bản Keycloak: <code>ain-dev</code> 24.0.5 vs kind 26.3.3 — môi trường test phải khớp phiên bản prod).</li>
+    </ul>
+    <h3>Pass 5 — 2026-10-22 (senior review of fix)</h3>
+    <p><b>Phạm vi:</b> toàn bộ diff chưa commit của <code>fix/v3-sso-session-reuse</code> (BFF <code>ssoProbe.ts</code>, <code>oidcRoutes.ts</code>, <code>oidc.ts</code>, <code>authRoutes.ts</code>, <code>metrics.ts</code>; test; <code>test-kc/kc-version-matrix.sh</code>; ui-v2 <code>Login.tsx</code> + e2e; tài liệu). Đọc D-4 sửa đổi, Autonomous Decisions T-4c, Pass 4 trước.</p>
+    <ul>
+      <li><b>OAuth/OIDC — đạt.</b> Mỗi phase gọi <code>oidc.start</code> riêng ⇒ PKCE (và <code>state</code> khi AS không công bố PKCE) mới mỗi lượt; không dùng nonce (như trước: PKCE thay, theo openid-client). <code>phase</code>/<code>idp</code>/<code>retried</code> chỉ đọc từ cookie tx đã ký, <code>readOidcTx</code> kiểm shape; <code>next</code> qua <code>safeNextPath</code> ở cả hai lần <code>start</code> ⇒ không open redirect; URL authorize dựng phía server. Code của lượt dò chỉ qua <code>oidc.complete</code> (<code>authorizationCodeGrant</code>) rồi <code>endIdpSession</code> — không phiên BFF, không <code>/auth/me</code>, không audit/login-check. Không log token (chỉ <code>err</code>/mã OAuth). Timeout: back-channel 5 s (<code>IDP_LOGOUT_TIMEOUT_MS</code>), đổi code theo mặc định openid-client. Không vòng lặp: chỉ lệch IdP mới quay lại bước dò, đúng một lần.</li>
+      <li><b>Nguồn danh tính — đạt.</b> <code>/auth/me.identity_provider</code> (core kiểm chữ ký access token; mapper chỉ ở access token nên ID token không dùng được) là nguồn đúng. Vắng claim ⇒ cho qua + <code>idp_unverified</code> (TD-1014) là chấp nhận được: lỗ còn lại cần <i>đồng thời</i> lượt dò không dọn được, flow Keycloak tuỳ biến cho cookie thắng <code>prompt=login</code>, và thiếu mapper.</li>
+      <li><b>[P2 — đã vá] Metric dò nói dối khi back-channel lỗi.</b> <code>settleProbe</code> đếm <code>session_ended</code> trước khi gọi <code>endIdpSession</code> (vốn không trả kết cục) ⇒ logout Keycloak lỗi vẫn báo "đã dọn", trái D-4 ("lỗi back-channel chỉ log + metric"). Sửa: <code>endIdpSession</code> trả <code>true</code> chỉ khi Keycloak xác nhận <code>ended</code>; nhãn mới <code>result="end_failed"</code> (metrics.ts, runbook IA-5). Test mới "back-channel logout lỗi ⇒ <code>end_failed</code>" — đỏ khi gỡ (kiểm bằng đột biến).</li>
+      <li><b>[P2 — đã vá] Script ma trận xoá container không do nó tạo.</b> <code>kc-version-matrix.sh</code> chạy <code>docker rm -f iam-kc&lt;major&gt;</code> trước khi khởi động. Sửa: container trùng tên đã tồn tại ⇒ dừng, báo người xử lý; chỉ <code>rm</code> container do chính lượt chạy tạo (trap). Không prune; mật khẩu sinh ngẫu nhiên, không in.</li>
+      <li><b>[P2 — đã vá] TD-1015:</b> guide VN (<code>login-sso</code>) + EN (<code>s2-login-sso</code>) thêm câu <code>sso_identity_mismatch</code> (luật repo: đổi màn ui-v2 ⇒ guide cùng thay đổi). TD-1015 = Done.</li>
+      <li><b>[P2 — ghi nợ, cần B] TD-1018:</b> lượt dò kết thúc cả phiên Keycloak của chính người đó do client khác tạo (Cowork đăng nhập bằng trình duyệt hệ thống, không <code>offline_access</code>) ⇒ bấm SSO ở Portal đăng xuất Cowork trên cùng trình duyệt. BFF không biết danh tính phiên trước broker nên không phân biệt được; đã ghi vào guide. Đánh đổi này chưa có trong D-4 — B chấp nhận hoặc chọn <code>offline_access</code> cho Cowork.</li>
+      <li><b>[P3 — chấp nhận]</b> lỗi Keycloak ở phase <code>sso</code> (vd người dùng huỷ ở IdP ⇒ <code>error=access_denied</code>) vẫn ra 400 JSON <code>oidc_exchange_failed</code> như trước bản sửa — không hồi quy. Ma trận chạy tay truyền mật khẩu ngẫu nhiên qua tham số <code>docker -e</code>/<code>curl</code> (thấy trong <code>ps</code> khi chạy) — container cục bộ, sống vài phút.</li>
+      <li><b>FE — đạt.</b> Câu mới đi qua <code>ssoErrorMessage</code> và khối báo lỗi có sẵn (không class/màu mới), cùng giọng với các câu SSO khác. <b>Kích thước:</b> <code>oidc.ts</code> 455, <code>authRoutes.ts</code> 359, <code>ssoProbe.ts</code> 198, test 520 — trong ngân sách. <b>§13:</b> không vá per-case (dò + kiểm áp cho mọi IdP/mọi nguồn phiên); mọi file trace về T-4c; symbol dùng đã grep (<code>endIdpSession</code>, <code>identity_provider</code> ở <code>services/api/routes_auth.py</code>, <code>OIDC_TX_TTL_SECONDS</code>). Pass 4 ghi "16 test" — thực tế 18 (nay 19).</li>
+      <li><b>Kết quả:</b> BFF <code>npm run check</code> 15 files / <b>278 passed</b> + <code>npm run build</code> exit 0; ui-v2 <code>check:fe</code> exit 0, <code>npm run test</code> 110 files / 1052 passed; <code>secret-scan.sh</code> trên các file đổi: BLOCK 0 / WARN 0 (CLEAN).</li>
+      <li><b>Verdict:</b> 0 P0–P1. Bản vá chỉ đổi nhãn metric khi back-channel lỗi (luồng đăng nhập không đổi) ⇒ không cần chạy lại lane kind <code>make e2e-sso</code> cho review này.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

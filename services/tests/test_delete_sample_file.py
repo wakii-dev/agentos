@@ -18,9 +18,9 @@ from fastapi.testclient import TestClient
 @pytest.fixture(autouse=True)
 def _env_setup(monkeypatch, tmp_path):
     monkeypatch.setenv("LLM_MOCK", "1")
-    monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+    monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
-    monkeypatch.setenv("AGENT_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
+    monkeypatch.setenv("SKILL_TYPE_PROPOSALS_PATH", str(tmp_path / "proposals.json"))
 
 
 @pytest.fixture
@@ -61,7 +61,7 @@ def flag_on(monkeypatch):
 def _new_session(client: TestClient, headers: dict) -> str:
     """Create a team session and return its session_id."""
     resp = client.post(
-        "/v1/teams/from-requirement",
+        "/teach/from-requirement",
         data={"description": "Test delete sample file", "name": "Delete test"},
         headers=headers,
     )
@@ -115,7 +115,7 @@ def _delete_sample(
     if filename:
         params["filename"] = filename
     resp = client.delete(
-        f"/v1/teams/{session_id}/intake/sample-columns",
+        f"/teach/{session_id}/intake/sample-columns",
         params=params,
         headers=headers,
     )
@@ -166,7 +166,7 @@ class TestDeleteSampleFileRemovesLastFile:
         assert result["slot"] is None  # slot removed
 
         # Verify via GET /intake that the slot is really gone
-        resp = client.get(f"/v1/teams/{sid}/intake", headers=auth_headers)
+        resp = client.get(f"/teach/{sid}/intake", headers=auth_headers)
         assert resp.status_code == 200
         data = resp.json()["data"]
         sample_cols = data.get("sample_columns") or {}
@@ -229,6 +229,25 @@ class TestDeleteSampleFileLegacyShape:
 
         assert result["ok"] is True
         assert result["slot"] is None  # legacy slot cleared
+
+    def test_single_file_legacy_shape_keeps_on_other_filename(
+        self, client, auth_headers, flag_on,
+    ):
+        # A legacy single-file slot names its file → only THAT filename clears it.
+        from services.api._intake_routes_helpers import _INTAKE_SPEC_KEY
+        from services.api.teams_session_store import get_teams_session_store
+
+        sid = _new_session(client, auth_headers)
+        _seed_legacy_slot(sid, "intake:old", ["c1"])
+        store = get_teams_session_store()
+        spec = store.get(sid)[_INTAKE_SPEC_KEY]
+        spec["sample_columns"]["intake:old"]["filename"] = "kept.csv"
+        store.update(sid, **{_INTAKE_SPEC_KEY: spec})
+
+        other = _delete_sample(client, auth_headers, sid, "intake:old", "other.csv")
+        assert other["slot"] == {"filename": "kept.csv", "columns": ["c1"]}
+        own = _delete_sample(client, auth_headers, sid, "intake:old", "kept.csv")
+        assert own["slot"] is None
 
     def test_legacy_shape_clears_on_clear_all(self, client, auth_headers, flag_on):
         sid = _new_session(client, auth_headers)

@@ -1,0 +1,125 @@
+{{- if .Values.browserWorker.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-browser
+  labels:
+    app: {{ .Release.Name }}-browser
+spec:
+  replicas: {{ .Values.browserWorker.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-browser
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-browser
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      {{- /* Optional pod placement, empty by default (renders nothing). Only the dev-EKS
+           overlay values-dev-eks.yaml sets it: tainted Karpenter NodePool, spec dev-env-eks. */}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.browserWorker.securityContext.pod }}
+      # Pod security baseline (mirrors agentos-api). Runs NON-ROOT as uid 1000
+      # (R-3 / §D-3): worker.Dockerfile creates the `pooluser` account and installs
+      # Chromium into /opt/pw-browsers (owned by uid 1000) so the pool drops root.
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: browser-worker
+          image: "{{ .Values.browserWorker.image.repository }}:{{ .Values.browserWorker.image.tag }}"
+          imagePullPolicy: {{ .Values.browserWorker.image.pullPolicy }}
+          # Browser-server POOL (spec browser-record-multiuser-isolation, T-3). This
+          # pod used to run `python -m services.runtime.browser_worker` — a VESTIGIAL
+          # in-process asyncio-queue consumer no remote caller could feed (no Service,
+          # no port). It now runs the official Playwright server so the API does
+          # `chromium.connect("ws://{release}-browser:9333/")` per session and runs
+          # each recording/replay in an ISOLATED browser context OFF the API event
+          # loop. Version parity (client must match server major.minor) holds: both
+          # are the same Playwright base (1.59.0 verified live in this pod).
+          # Pass run-server as `args` (NOT `command`) so the image ENTRYPOINT
+          # (`/usr/bin/tini --`, worker.Dockerfile) is PRESERVED as PID1: tini reaps the
+          # zombie `[chrome-headless] <defunct>` chromium processes run-server orphans
+          # over time (it does not wait() its browser children). A `command:` here would
+          # REPLACE the entrypoint and DROP tini, re-introducing the zombie leak that
+          # degrades launches. k8s semantics: `command`→ENTRYPOINT, `args`→CMD — we
+          # override only CMD so tini stays. Effective argv:
+          #   /usr/bin/tini -- playwright run-server --host 0.0.0.0 --port <p> --max-clients <n>
+          # (tini IS what Docker's `--init` injects; Playwright's Docker guidance
+          # recommends `--init` "to prevent zombie processes" — k8s has no `--init`.)
+          args:
+            - playwright
+            - run-server
+            - --host
+            - "0.0.0.0"
+            - --port
+            - {{ .Values.browserWorker.serverPort | quote }}
+            - --max-clients
+            - {{ .Values.browserWorker.maxClients | quote }}
+          ports:
+            - name: ws
+              containerPort: {{ .Values.browserWorker.serverPort }}
+          {{- with .Values.browserWorker.securityContext.container }}
+          # Container hardening. readOnlyRootFilesystem stays false on purpose:
+          # Chromium needs a writable rootfs (profile/cache/downloads + sandbox).
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          # Least privilege (T-10 review P1): the pool runs stock `playwright
+          # run-server` — it executes NO AgentOS code and decrypts NOTHING (the API
+          # decrypts storage_state via SessionVault and pushes plaintext cookies over
+          # the ws). So it does NOT mount the shared -secret (AGENTOPS_VAULT_KEY +
+          # BROWSER_WORKER_INTERNAL_TOKEN) nor the -config. run-server needs no env.
+          {{- if .Values.browserWorker.probes.enabled }}
+          # The Playwright server binds a real ws port now, so a tcpSocket probe on
+          # that port is the correct aliveness/readiness signal (replaces the old
+          # `pgrep python` exec probe from the vestigial queue-consumer days). The
+          # server starts listening fast; the slow part is per-connect browser launch
+          # (client-side), so a short readiness delay is fine.
+          readinessProbe:
+            tcpSocket:
+              port: {{ .Values.browserWorker.serverPort }}
+            initialDelaySeconds: {{ .Values.browserWorker.probes.readinessInitialDelaySeconds }}
+            periodSeconds: {{ .Values.browserWorker.probes.readinessPeriodSeconds }}
+            timeoutSeconds: 3
+            failureThreshold: {{ .Values.browserWorker.probes.readinessFailureThreshold }}
+          livenessProbe:
+            tcpSocket:
+              port: {{ .Values.browserWorker.serverPort }}
+            initialDelaySeconds: {{ .Values.browserWorker.probes.livenessInitialDelaySeconds }}
+            periodSeconds: {{ .Values.browserWorker.probes.livenessPeriodSeconds }}
+            timeoutSeconds: 5
+            failureThreshold: {{ .Values.browserWorker.probes.livenessFailureThreshold }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.browserWorker.resources | nindent 12 }}
+          # /dev/shm sizing (spec browser-pool-reliability §a). The container default
+          # /dev/shm is 64MB; headless Chromium uses shared memory for its renderer/GPU
+          # transport and CRASHES or hangs its launch when it runs out — a wedged
+          # server-side launch is one cause of the client `connect()` handshake hang
+          # (TCP/WS upgrade succeeds in ~60ms, then the browser launch never completes).
+          # `run-server` cannot be told `--disable-dev-shm-usage` (connect() carries no
+          # launch args), so we mount a real tmpfs at /dev/shm instead — the k8s
+          # equivalent of Playwright's recommended `--ipc=host`.
+          volumeMounts:
+            - name: dshm
+              mountPath: /dev/shm
+      # Memory-backed /dev/shm. emptyDir{medium:Memory} counts against the pod memory
+      # limit, so it is sized modestly (default 256Mi leaves ~1.75Gi of the 2Gi limit
+      # for run-server + one Chromium). Tune via browserWorker.dshmSize.
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.browserWorker.dshmSize | default "256Mi" }}
+{{- end }}

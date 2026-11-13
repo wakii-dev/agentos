@@ -38,7 +38,7 @@ def _join_key_columns(definition: Any) -> list[str]:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for op in spec.get("operations") or []:
             if not isinstance(op, dict):
                 continue
@@ -64,7 +64,7 @@ def _keys_already_grouped(definition: Any) -> set[str]:
     for step in definition.get("steps") or []:
         if not isinstance(step, dict):
             continue
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for op in spec.get("operations") or []:
             if not isinstance(op, dict):
                 continue
@@ -80,10 +80,14 @@ def _duplicates_in(frame: Any, column: str) -> tuple[int, int, list[str]]:
 
     ``extra_rows`` is how many rows a join would FABRICATE for this side (the count above
     one per key) — the number that quantifies the inflation. Nulls are ignored (a blank key
-    is a separate problem, reported by the summary-row gate). Pure; never raises."""
+    is a separate problem, reported by the summary-row gate). Pure.
+
+    A missing column (``KeyError``), unhashable cell values (``TypeError``) or a non-frame
+    (``AttributeError``) is simply "no finding"; anything else is a bug and propagates
+    (TD-0209 — a broad ``except`` would hide it as "keys are unique")."""
     try:
         counts = frame[column].dropna().value_counts()
-    except Exception:  # noqa: BLE001 - a missing column / odd dtype is simply "no finding"
+    except (KeyError, TypeError, AttributeError):
         return 0, 0, []
     repeated = counts[counts > 1]
     if repeated.empty:
@@ -93,13 +97,14 @@ def _duplicates_in(frame: Any, column: str) -> tuple[int, int, list[str]]:
 
 
 def _numeric_columns(frame: Any) -> list[str]:
-    """Names of the frame's NUMERIC columns, order-stable. Pure; never raises."""
-    try:
-        import pandas as pd
+    """Names of the frame's NUMERIC columns, order-stable. Pure. A non-frame / odd column
+    access is "no numeric columns"; any other error propagates (TD-0209)."""
+    import pandas as pd
 
+    try:
         return [str(c) for c in frame.columns
                 if pd.api.types.is_numeric_dtype(frame[c])]
-    except Exception:  # noqa: BLE001 - dtype introspection is best-effort
+    except (KeyError, TypeError, AttributeError):
         return []
 
 

@@ -95,18 +95,18 @@ def test_ingest_producers_share_one_upload_and_read_one_sheet_each():
     assert {u["name"] for u in uploads} == {"tang_ca_upload"}
     assert [(u["sheet"], u.get("sheet_pattern")) for u in uploads] == [
         ("Danh bạ", None), ("Tăng ca Tháng 8", "Tăng ca Tháng *")]
-    ids = [spec["agent_id"] for spec, _ in producers]
+    ids = [spec["skill_id"] for spec, _ in producers]
     assert len(set(ids)) == 2 and all(i.startswith("tang_ca_") for i in ids)
     assert sheet_display_names(_file_source(), sheets, 2) == ["Tăng ca · Danh bạ", "Tăng ca · Tăng ca Tháng 8"]
 
 
 def test_single_sheet_ingest_keeps_historic_ids():
     (spec, node), = build_ingest_producers(0, _file_source(), (("Danh bạ", None),))
-    assert spec["agent_id"] == "tang_ca" and node["id"] == "tang_ca"
+    assert spec["skill_id"] == "tang_ca" and node["id"] == "tang_ca"
     assert spec["inputs"][0]["sheet"] == "Danh bạ"
 
 
-def test_portal_sheets_become_ops_of_one_agent_named_by_op_id():
+def test_portal_sheets_become_ops_of_one_skill_named_by_op_id():
     spec = {"operations": [{"id": "op_fetch_x", "kind": "fetch",
                             "params": {"source": "recording", "recording_id": "rec_1"}}],
             "outputs": [{"name": "x_data", "type": "table"}]}
@@ -153,7 +153,7 @@ def test_build_bound_sheet_lands_on_ingest_upload_input():
     assert result["ok"], result.get("issues")
     assert not [g for g in result["unresolved"] if g["kind"] == "sheet_choice"]
     uploads = [inp for step in result["definition"]["steps"]
-               for inp in ((step.get("config") or {}).get("agent_spec") or {}).get("inputs") or []
+               for inp in ((step.get("config") or {}).get("skill_spec") or {}).get("inputs") or []
                if inp.get("source") == "upload"]
     assert [u.get("sheet") for u in uploads if u.get("sheet")] == ["Tăng ca Tháng 8"]
 
@@ -281,3 +281,37 @@ def test_apply_sheet_choice_fails_loud(slot_key, sheet, expect):
 
     _spec, error = apply_sheet_choice(_spec_sampled_before_pick([]), slot_key, sheet)
     assert error and expect in error
+
+
+# ── TD-0187: the sheet lane never drops or degrades silently ─────────────────────────
+
+
+def test_inventory_entry_with_a_non_integer_index_is_skipped_not_a_crash(caplog):
+    from services.runtime.ai._intake_sheet_binding import bind_source_sheets
+
+    inventory = [{"name": "T09", "index": "abc", "visible": True},
+                 {"name": "Data", "index": 1, "visible": True}]
+    with caplog.at_level("WARNING", logger="agentos.runtime.intake_sheet_binding"):
+        binding = bind_source_sheets(0, {"name": "Sổ", "sheets": []}, inventory)
+    assert binding.sheets == (("Data", None),)  # only the well-formed sheet remains
+    assert "non-integer index" in caplog.text
+
+
+def test_a_pattern_that_misses_its_own_sheet_is_dropped_loudly(caplog):
+    from services.runtime.ai._intake_sheet_binding import bind_source_sheets
+
+    inventory = [{"name": "T09", "index": 0, "visible": True}]
+    source = {"name": "Sổ", "sheets": ["T09"], "sheet_patterns": {"T09": "Q*"}}
+    with caplog.at_level("WARNING", logger="agentos.runtime.intake_sheet_binding"):
+        binding = bind_source_sheets(0, source, inventory)
+    assert binding.sheets == (("T09", None),)
+    assert "pattern dropped" in caplog.text
+
+
+def test_display_names_degrade_is_logged(caplog):
+    from services.runtime.ai._intake_sheet_binding import sheet_display_names
+
+    with caplog.at_level("WARNING", logger="agentos.runtime.intake_sheet_binding"):
+        names = sheet_display_names({"name": "Sổ"}, (("A", None),), 2)
+    assert names == ["Sổ", "Sổ"]
+    assert "bound sheets" in caplog.text

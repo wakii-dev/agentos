@@ -45,7 +45,7 @@ if [[ "$CONFIRMED" != true ]]; then
   exit 1
 fi
 
-echo "=== AgentOps Multi-Region Failover EXECUTION ==="
+echo "=== AgentOS Multi-Region Failover EXECUTION ==="
 echo "From: ${FROM_REGION} → To: ${TO_REGION}"
 echo "Timestamp: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo ""

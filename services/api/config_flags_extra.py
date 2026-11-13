@@ -2,12 +2,12 @@
 from __future__ import annotations
 
 import os
-from .config import settings
 from .config_flag_overrides import _tenant_flag_override, _tenant_str_override
+from .config_flag_overrides import settings  # lazy handle — no import-time edge to config
 
 def price_crawler_live(*, tenant_id: str | None = None) -> bool:
     """W5 T-5.1: whether the ``fetch_competitor_prices`` activity uses the REAL
-    HTTP crawler (``AGENTOPS_PRICE_CRAWLER_LIVE``) instead of the deterministic
+    HTTP crawler (``AGENTOS_PRICE_CRAWLER_LIVE``) instead of the deterministic
     MOCK adapter. DEFAULT OFF — fail-closed.
 
     While OFF the activity returns deterministic sample prices (no network, no
@@ -18,7 +18,7 @@ def price_crawler_live(*, tenant_id: str | None = None) -> bool:
 
     Resolution order (admin-tenant-feature-flags R-3 / §4.4): per-tenant
     ``tenant_config`` override (``price.crawler_live``) → env
-    ``AGENTOPS_PRICE_CRAWLER_LIVE`` → default ``False``. config.py stays DB-free:
+    ``AGENTOS_PRICE_CRAWLER_LIVE`` → default ``False``. config.py stays DB-free:
     the ``tenant_config`` store is lazy-imported INSIDE the function only when a
     ``tenant_id`` is given, and any DB/import error falls through to the env/default
     chain (never raises into the caller)."""
@@ -26,7 +26,7 @@ def price_crawler_live(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("price.crawler_live", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_PRICE_CRAWLER_LIVE")
+    env = os.environ.get("AGENTOS_PRICE_CRAWLER_LIVE")
     if env is not None:
         return env.lower() == "true"
     return False
@@ -34,14 +34,14 @@ def price_crawler_live(*, tenant_id: str | None = None) -> bool:
 
 def price_crawler_live_source() -> str:
     """Which non-tenant layer supplies ``price_crawler_live``'s value when no
-    per-tenant override is set: ``"env"`` if ``AGENTOPS_PRICE_CRAWLER_LIVE`` is set,
+    per-tenant override is set: ``"env"`` if ``AGENTOS_PRICE_CRAWLER_LIVE`` is set,
     else ``"default"`` (the FE source badge)."""
-    return "env" if os.environ.get("AGENTOPS_PRICE_CRAWLER_LIVE") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_PRICE_CRAWLER_LIVE") is not None else "default"
 
 
 def social_publish_live(*, tenant_id: str | None = None) -> bool:
     """W6 T-6.1: whether ``An Đăng Bài`` (publish.post) uses the REAL FB/Zalo
-    adapter (``AGENTOPS_SOCIAL_PUBLISH_LIVE``) instead of the MOCK sandbox adapter.
+    adapter (``AGENTOS_SOCIAL_PUBLISH_LIVE``) instead of the MOCK sandbox adapter.
     DEFAULT OFF — fail-closed.
 
     While OFF, every publish goes to a fake SANDBOX page and returns a deterministic
@@ -53,7 +53,7 @@ def social_publish_live(*, tenant_id: str | None = None) -> bool:
 
     Resolution order (admin-tenant-feature-flags R-3 / §4.4): per-tenant
     ``tenant_config`` override (``social.publish_live``) → env
-    ``AGENTOPS_SOCIAL_PUBLISH_LIVE`` → default ``False``. config.py stays DB-free:
+    ``AGENTOS_SOCIAL_PUBLISH_LIVE`` → default ``False``. config.py stays DB-free:
     the ``tenant_config`` store is lazy-imported INSIDE ``_tenant_flag_override``
     only when a ``tenant_id`` is given, and any DB/import error falls through to the
     env/default chain (never raises into the caller — a risky live-publish flag must
@@ -62,7 +62,7 @@ def social_publish_live(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("social.publish_live", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_SOCIAL_PUBLISH_LIVE")
+    env = os.environ.get("AGENTOS_SOCIAL_PUBLISH_LIVE")
     if env is not None:
         return env.lower() == "true"
     return False
@@ -70,16 +70,16 @@ def social_publish_live(*, tenant_id: str | None = None) -> bool:
 
 def social_publish_live_source() -> str:
     """Which non-tenant layer supplies ``social_publish_live``'s value when no
-    per-tenant override is set: ``"env"`` if ``AGENTOPS_SOCIAL_PUBLISH_LIVE`` is set,
+    per-tenant override is set: ``"env"`` if ``AGENTOS_SOCIAL_PUBLISH_LIVE`` is set,
     else ``"default"`` (the FE source badge)."""
-    return "env" if os.environ.get("AGENTOPS_SOCIAL_PUBLISH_LIVE") is not None else "default"
+    return "env" if os.environ.get("AGENTOS_SOCIAL_PUBLISH_LIVE") is not None else "default"
 
 
 # ── teams/new job analyzer mode (teams-unified-flow R-04 / R-14, Lane B) ─────
 # The analyzer mode is a 3-way string enum, NOT a boolean — so it has its own
 # resolver (the boolean ``_tenant_flag_override`` / admin flag registry cannot carry
 # it). Resolution mirrors every other tenant-scoped flag: per-tenant ``tenant_config``
-# override (``analyzer.mode``) → env (``AGENTOPS_ANALYZER_MODE``) → Settings default
+# override (``analyzer.mode``) → env (``AGENTOS_ANALYZER_MODE``) → Settings default
 # ("auto"). An unknown / malformed value anywhere falls back to the safe default.
 
 #: The valid analyzer modes — the single SoT both the resolver and the admin endpoint
@@ -108,7 +108,7 @@ def analyzer_mode(*, tenant_id: str | None = None) -> str:
       * ``rule`` — force the deterministic mock heuristic (never call the LLM).
 
     Resolution order (admin-tenant-feature-flags R-3 / §4.4): per-tenant
-    ``tenant_config`` override (``analyzer.mode``) → env (``AGENTOPS_ANALYZER_MODE``)
+    ``tenant_config`` override (``analyzer.mode``) → env (``AGENTOS_ANALYZER_MODE``)
     → Settings default. A malformed value at any layer is ignored (falls through), so
     the function ALWAYS returns a valid mode — never raises into the analyzer. config.py
     stays DB-free: the ``tenant_config`` store is lazy-imported INSIDE the helper only
@@ -117,7 +117,7 @@ def analyzer_mode(*, tenant_id: str | None = None) -> str:
         override = _coerce_analyzer_mode(_tenant_str_override("analyzer.mode", tenant_id))
         if override is not None:
             return override
-    env = _coerce_analyzer_mode(os.environ.get("AGENTOPS_ANALYZER_MODE"))
+    env = _coerce_analyzer_mode(os.environ.get("AGENTOS_ANALYZER_MODE"))
     if env is not None:
         return env
     return _coerce_analyzer_mode(getattr(settings, "analyzer_mode", _ANALYZER_MODE_DEFAULT)) \
@@ -126,10 +126,10 @@ def analyzer_mode(*, tenant_id: str | None = None) -> str:
 
 def analyzer_mode_source() -> str:
     """Which non-tenant layer supplies ``analyzer_mode``'s value when no per-tenant
-    override is set: ``"env"`` if a VALID ``AGENTOPS_ANALYZER_MODE`` is set, else
+    override is set: ``"env"`` if a VALID ``AGENTOS_ANALYZER_MODE`` is set, else
     ``"default"`` (the FE source badge). A malformed env value reads as ``"default"``
     because the resolver ignores it."""
-    return "env" if _coerce_analyzer_mode(os.environ.get("AGENTOPS_ANALYZER_MODE")) is not None else "default"
+    return "env" if _coerce_analyzer_mode(os.environ.get("AGENTOS_ANALYZER_MODE")) is not None else "default"
 
 
 # ── Postgres session safety timeouts ─────────────────────────────────────────
@@ -168,7 +168,7 @@ def _timeout_ms(name: str, default: int) -> int:
 
 def get_db_idle_in_txn_timeout_ms() -> int:
     """``idle_in_transaction_session_timeout`` in ms for app connections
-    (``AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS``, default 60000 = 60s).
+    (``AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS``, default 60000 = 60s).
 
     A connection that BEGINs and then goes idle (caller crashed mid-block, a
     request hung on an outbound call, a pooled connection returned without a
@@ -178,13 +178,13 @@ def get_db_idle_in_txn_timeout_ms() -> int:
     writes — are actively executing, never idle), so it only ever fires on a
     genuinely stuck session. ``0`` disables it."""
     return _timeout_ms(
-        "AGENTOPS_DB_IDLE_IN_TXN_TIMEOUT_MS", DB_IDLE_IN_TXN_TIMEOUT_MS_DEFAULT
+        "AGENTOS_DB_IDLE_IN_TXN_TIMEOUT_MS", DB_IDLE_IN_TXN_TIMEOUT_MS_DEFAULT
     )
 
 
 def get_db_statement_timeout_ms() -> int:
     """``statement_timeout`` in ms for app connections
-    (``AGENTOPS_DB_STATEMENT_TIMEOUT_MS``, default 0 = DISABLED).
+    (``AGENTOS_DB_STATEMENT_TIMEOUT_MS``, default 0 = DISABLED).
 
     Deliberately OFF by default: this platform runs legitimately long statements —
     period-dataset exports, reconciliation projections, analytics aggregates, the
@@ -196,8 +196,24 @@ def get_db_statement_timeout_ms() -> int:
     ``pg_stat_activity`` and attributable via ``application_name``, so capping it is
     an operational decision, not a safety default."""
     return _timeout_ms(
-        "AGENTOPS_DB_STATEMENT_TIMEOUT_MS", DB_STATEMENT_TIMEOUT_MS_DEFAULT
+        "AGENTOS_DB_STATEMENT_TIMEOUT_MS", DB_STATEMENT_TIMEOUT_MS_DEFAULT
     )
+
+
+# ── KB missing-condition audit (v2 spec kb-harness-hardening R-10 / T-10) ───
+
+
+def kb_condition_audit_enabled() -> bool:
+    """Whether a VERIFIED answer is re-read for conditions it left out
+    (``AGENTOS_KB_CONDITION_AUDIT``; owner ``services.runtime.ai.kb_condition_audit``).
+
+    DEFAULT ON: the pass cannot make an answer worse — a quote that is not verbatim
+    is dropped by code, and any failure keeps the certified answer as it was. This is
+    the KILL-SWITCH: ``false`` ⇒ not one extra model call, not one appended word."""
+    env = os.environ.get("AGENTOS_KB_CONDITION_AUDIT")
+    if env is not None:
+        return env.strip().lower() in ("1", "true")
+    return True
 
 
 # ── KB derived knowledge (spec kb-policy-chatbot T-17/T-21, ADR-0055) ────────
@@ -235,7 +251,7 @@ def _positive_int(name: str, default: int, *, minimum: int = 1) -> int:
 
 
 def kb_faq_autogen_enabled(*, tenant_id: str | None = None) -> bool:
-    """Whether ingest derives + auto-publishes FAQ/facts (``AGENTOPS_KB_FAQ_AUTOGEN``).
+    """Whether ingest derives + auto-publishes FAQ/facts (``AGENTOS_KB_FAQ_AUTOGEN``).
 
     DEFAULT ON: ADR-0055 is Accepted and the gate is the safety mechanism, so the
     feature is not experimental. The flag exists to let an operator stop the LLM
@@ -248,34 +264,34 @@ def kb_faq_autogen_enabled(*, tenant_id: str | None = None) -> bool:
         override = _tenant_flag_override("kb.faq_autogen", tenant_id)
         if override is not None:
             return override
-    env = os.environ.get("AGENTOPS_KB_FAQ_AUTOGEN")
+    env = os.environ.get("AGENTOS_KB_FAQ_AUTOGEN")
     if env is not None:
         return env.lower() in ("1", "true")
     return True
 
 
 def kb_gate_version() -> str:
-    """Publish-gate version stamp (``AGENTOPS_KB_GATE_VERSION``, default ``v1``)."""
-    raw = (os.environ.get("AGENTOPS_KB_GATE_VERSION") or "").strip()
+    """Publish-gate version stamp (``AGENTOS_KB_GATE_VERSION``, default ``v1``)."""
+    raw = (os.environ.get("AGENTOS_KB_GATE_VERSION") or "").strip()
     return raw[:32] if raw else KB_GATE_VERSION_DEFAULT
 
 
 def kb_faq_retract_threshold() -> int:
-    """👎 count that auto-retracts an FAQ (``AGENTOPS_KB_FAQ_RETRACT_THRESHOLD``, 3)."""
-    return _positive_int("AGENTOPS_KB_FAQ_RETRACT_THRESHOLD",
+    """👎 count that auto-retracts an FAQ (``AGENTOS_KB_FAQ_RETRACT_THRESHOLD``, 3)."""
+    return _positive_int("AGENTOS_KB_FAQ_RETRACT_THRESHOLD",
                          KB_FAQ_RETRACT_THRESHOLD_DEFAULT)
 
 
 def kb_faq_retract_window_days() -> int:
-    """Rolling window for the 👎 count (``AGENTOPS_KB_FAQ_RETRACT_WINDOW_DAYS``, 30)."""
-    return _positive_int("AGENTOPS_KB_FAQ_RETRACT_WINDOW_DAYS",
+    """Rolling window for the 👎 count (``AGENTOS_KB_FAQ_RETRACT_WINDOW_DAYS``, 30)."""
+    return _positive_int("AGENTOS_KB_FAQ_RETRACT_WINDOW_DAYS",
                          KB_FAQ_RETRACT_WINDOW_DAYS_DEFAULT)
 
 
 def kb_faq_max_sections() -> int:
     """Max sections per document sent to the proposer
-    (``AGENTOPS_KB_FAQ_MAX_SECTIONS``, 40)."""
-    return _positive_int("AGENTOPS_KB_FAQ_MAX_SECTIONS", KB_FAQ_MAX_SECTIONS_DEFAULT)
+    (``AGENTOS_KB_FAQ_MAX_SECTIONS``, 40)."""
+    return _positive_int("AGENTOS_KB_FAQ_MAX_SECTIONS", KB_FAQ_MAX_SECTIONS_DEFAULT)
 
 
 # ── Evidence gate τ (spec R-15, ADR-0049 §2; TD-0264) ───────────────────────
@@ -291,21 +307,50 @@ def kb_faq_max_sections() -> int:
 KB_EVIDENCE_GATE_TAU_DEFAULT = 0.5
 
 
-def kb_evidence_gate_threshold() -> float:
-    """τ for the decision-model evidence gate
-    (``AGENTOPS_KB_EVIDENCE_GATE_TAU``, default 0.5).
+#: v2 kb-harness-hardening R-11: cosine sim at which a new FAQ is flagged
+#: ``needs_dup_review`` vs its nearest same-tenant neighbour (B approved 0.90) — a FLAG
+#: for HR, not a block. Re-measured on the v2 CI corpus (median 0.9372) and KEPT at
+#: 0.90 (v2 OQ-25 / TD-0580); τ must not enter ``thresholds.yaml``.
+KB_FAQ_NEAR_DUP_TAU_DEFAULT = 0.90
 
-    Fail-safe parse: unset/blank/junk or outside ``0.0 < τ <= 1.0`` → the
-    default. A τ of 0 would disable the gate silently and a τ > 1 would refuse
-    everything, so neither is accepted from the environment."""
-    raw = os.environ.get("AGENTOPS_KB_EVIDENCE_GATE_TAU")
+
+def _unit_float(name: str, default: float) -> float:
+    """Read a similarity/probability threshold (``0 < value <= 1``) from env.
+
+    Unset / blank / junk / out-of-range → ``default``. A 0 would silently disable
+    the gate it configures and a value > 1 would make it fire on everything, so
+    neither is accepted (fail-safe config, §6.5). ONE parse for every τ here."""
+    raw = os.environ.get(name)
     if raw is None or not raw.strip():
-        return KB_EVIDENCE_GATE_TAU_DEFAULT
+        return default
     try:
         value = float(raw.strip())
     except ValueError:
-        return KB_EVIDENCE_GATE_TAU_DEFAULT
-    return value if 0.0 < value <= 1.0 else KB_EVIDENCE_GATE_TAU_DEFAULT
+        return default
+    return value if 0.0 < value <= 1.0 else default
+
+
+def kb_evidence_gate_threshold() -> float:
+    """τ for the decision-model evidence gate
+    (``AGENTOS_KB_EVIDENCE_GATE_TAU``, default 0.5)."""
+    return _unit_float("AGENTOS_KB_EVIDENCE_GATE_TAU", KB_EVIDENCE_GATE_TAU_DEFAULT)
+
+
+def kb_evidence_gate_decision_enabled() -> bool:
+    """Whether the KB evidence gate may use the decision tier
+    (``AGENTOS_KB_EVIDENCE_GATE_DECISION``; owner ``services.runtime.ai.kb_evidence_gate``).
+
+    DEFAULT OFF = v2 behaviour (kb-v2-port TD-0716): v2's KB never ran the decision
+    tier, so the gate stayed on the deterministic RRF-rank heuristic. This is a KB
+    switch ON TOP of the global ``LLM_DECISION_ENABLED`` (which the Intent Gateway
+    also uses) — both must be on for the decision path. Only ``1``/``true`` enable."""
+    env = os.environ.get("AGENTOS_KB_EVIDENCE_GATE_DECISION")
+    return env is not None and env.strip().lower() in ("1", "true")
+
+
+def kb_faq_near_dup_threshold() -> float:
+    """τ for the near-dup FAQ flag (``AGENTOS_KB_FAQ_NEAR_DUP_TAU``, default 0.90)."""
+    return _unit_float("AGENTOS_KB_FAQ_NEAR_DUP_TAU", KB_FAQ_NEAR_DUP_TAU_DEFAULT)
 
 
 # ── Temporal worker shutdown + activity heartbeat (TD-0278) ─────────────────
@@ -330,21 +375,21 @@ ACTIVITY_HEARTBEAT_INTERVAL_S_DEFAULT = 20
 
 def get_worker_graceful_shutdown_timeout_s() -> int:
     """Worker ``graceful_shutdown_timeout`` in seconds
-    (``AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S``, default 300).
+    (``AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S``, default 300).
 
     ``0`` means "cancel outstanding activities immediately on shutdown" (the
     temporalio default, ``timedelta()``), which is exactly the behaviour that made
     an HPA scale-down kill a running ingest."""
     return _timeout_ms(  # same fail-safe parse (unset/junk/negative → default)
-        "AGENTOPS_WORKER_GRACEFUL_SHUTDOWN_S", WORKER_GRACEFUL_SHUTDOWN_S_DEFAULT
+        "AGENTOS_WORKER_GRACEFUL_SHUTDOWN_S", WORKER_GRACEFUL_SHUTDOWN_S_DEFAULT
     )
 
 
 def get_activity_heartbeat_interval_s() -> int:
     """Heartbeat interval for long activities in seconds
-    (``AGENTOPS_ACTIVITY_HEARTBEAT_INTERVAL_S``, default 20, minimum 1)."""
+    (``AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S``, default 20, minimum 1)."""
     return _positive_int(
-        "AGENTOPS_ACTIVITY_HEARTBEAT_INTERVAL_S", ACTIVITY_HEARTBEAT_INTERVAL_S_DEFAULT
+        "AGENTOS_ACTIVITY_HEARTBEAT_INTERVAL_S", ACTIVITY_HEARTBEAT_INTERVAL_S_DEFAULT
     )
 
 
@@ -370,39 +415,39 @@ KB_CONNECTOR_DOC_MAX_BYTES_DEFAULT = 25 * 1024 * 1024
 
 def kb_connector_timeout_s() -> int:
     """Connector request timeout in seconds
-    (``AGENTOPS_KB_CONNECTOR_TIMEOUT_S``, default 30, minimum 1)."""
-    return _positive_int("AGENTOPS_KB_CONNECTOR_TIMEOUT_S",
+    (``AGENTOS_KB_CONNECTOR_TIMEOUT_S``, default 30, minimum 1)."""
+    return _positive_int("AGENTOS_KB_CONNECTOR_TIMEOUT_S",
                          KB_CONNECTOR_TIMEOUT_S_DEFAULT)
 
 
 def kb_connector_retry_attempts() -> int:
     """Attempts per connector request
-    (``AGENTOPS_KB_CONNECTOR_RETRY_ATTEMPTS``, default 3, minimum 1)."""
-    return _positive_int("AGENTOPS_KB_CONNECTOR_RETRY_ATTEMPTS",
+    (``AGENTOS_KB_CONNECTOR_RETRY_ATTEMPTS``, default 3, minimum 1)."""
+    return _positive_int("AGENTOS_KB_CONNECTOR_RETRY_ATTEMPTS",
                          KB_CONNECTOR_RETRY_ATTEMPTS_DEFAULT)
 
 
 def kb_connector_max_pages() -> int:
-    """Max list pages per sync run (``AGENTOPS_KB_CONNECTOR_MAX_PAGES``, default 50)."""
-    return _positive_int("AGENTOPS_KB_CONNECTOR_MAX_PAGES",
+    """Max list pages per sync run (``AGENTOS_KB_CONNECTOR_MAX_PAGES``, default 50)."""
+    return _positive_int("AGENTOS_KB_CONNECTOR_MAX_PAGES",
                          KB_CONNECTOR_MAX_PAGES_DEFAULT)
 
 
 def kb_connector_list_max_bytes() -> int:
-    """Byte cap for one list page (``AGENTOPS_KB_CONNECTOR_LIST_MAX_BYTES``)."""
-    return _positive_int("AGENTOPS_KB_CONNECTOR_LIST_MAX_BYTES",
+    """Byte cap for one list page (``AGENTOS_KB_CONNECTOR_LIST_MAX_BYTES``)."""
+    return _positive_int("AGENTOS_KB_CONNECTOR_LIST_MAX_BYTES",
                          KB_CONNECTOR_LIST_MAX_BYTES_DEFAULT, minimum=1024)
 
 
 def kb_connector_doc_max_bytes() -> int:
-    """Byte cap for one downloaded document (``AGENTOPS_KB_CONNECTOR_DOC_MAX_BYTES``)."""
-    return _positive_int("AGENTOPS_KB_CONNECTOR_DOC_MAX_BYTES",
+    """Byte cap for one downloaded document (``AGENTOS_KB_CONNECTOR_DOC_MAX_BYTES``)."""
+    return _positive_int("AGENTOS_KB_CONNECTOR_DOC_MAX_BYTES",
                          KB_CONNECTOR_DOC_MAX_BYTES_DEFAULT, minimum=1024)
 
 
 def kb_connector_trusted_hosts() -> frozenset[str]:
     """Hosts allowlisted as INTERNAL for KB connectors
-    (``AGENTOPS_KB_CONNECTOR_TRUSTED_HOSTS``, comma-separated, **empty by default**).
+    (``AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS``, comma-separated, **empty by default**).
 
     A listed host may be reached over plain ``http`` and may resolve to a private /
     ULA address — the minimum needed for an in-cluster service, a Kong route
@@ -415,7 +460,7 @@ def kb_connector_trusted_hosts() -> frozenset[str]:
     Entries are lower-cased + stripped; an empty entry is dropped, so a trailing
     comma cannot allowlist ``""`` (which would match a host-less URL).
     """
-    raw = os.environ.get("AGENTOPS_KB_CONNECTOR_TRUSTED_HOSTS") or ""
+    raw = os.environ.get("AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS") or ""
     return frozenset(h.strip().lower() for h in raw.split(",") if h.strip())
 
 
@@ -423,4 +468,32 @@ def kb_connector_trusted_hosts_source() -> str:
     """``"env"`` when the trusted-host allowlist comes from the environment, else
     ``"default"`` (empty). Surfaced on the admin screen so an operator can see that
     a connector is reaching an internal address by explicit configuration."""
-    return "env" if (os.environ.get("AGENTOPS_KB_CONNECTOR_TRUSTED_HOSTS") or "").strip() else "default"
+    return "env" if (os.environ.get("AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS") or "").strip() else "default"
+
+
+#: Pack sync after deploy (spec pack-sync-after-deploy R-2): the modes, ``off`` first.
+PACK_SYNC_MODES = ("off", "auto", "approve")
+
+
+def pack_sync_mode() -> str:
+    """``AGENTOS_PACK_SYNC_MODE``: ``off`` (default — nothing), ``auto`` (CI/UAT: install →
+    trial → publish) or ``approve`` (prod: install + trial, a person publishes). No chart
+    default; the environment's ``env.*`` sets it. Any other value raises ``ValueError``
+    (the boot logs it at ERROR and does not start the sync)."""
+    raw = (os.environ.get("AGENTOS_PACK_SYNC_MODE") or "off").strip().lower()
+    if raw not in PACK_SYNC_MODES:
+        raise ValueError(f"AGENTOS_PACK_SYNC_MODE={raw!r} — expected one of {PACK_SYNC_MODES}")
+    return raw
+
+
+def pack_sync_maintainer() -> str:
+    """``AGENTOS_PACK_SYNC_MAINTAINER``: the subject that owns + trials + (``auto``)
+    publishes the library rows (OQ-1: the service account ``svc.pack-sync``); ``""``
+    when unset — the sync then refuses loud (R-2), never installs ownerless rows."""
+    return (os.environ.get("AGENTOS_PACK_SYNC_MAINTAINER") or "").strip()
+
+
+def feedback_enabled() -> bool:
+    """Kill switch of "Báo lỗi & góp ý" (spec platform-feedback R-14, AD-6):
+    ``AGENTOS_FEEDBACK_ENABLED``, DEFAULT ON. ``false`` ⇒ every ``/feedback*`` route 404s."""
+    return (os.environ.get("AGENTOS_FEEDBACK_ENABLED") or "true").strip().lower() in ("1", "true")

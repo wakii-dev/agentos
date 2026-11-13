@@ -18,7 +18,7 @@ from services.api import config
 from .connector import PriceConnector
 from .mock_adapter import MockPriceConnector
 
-logger = logging.getLogger("agentops.price_crawler")
+logger = logging.getLogger("agentos.price_crawler")
 
 
 def get_price_connector(*, tenant_id: str | None = None) -> PriceConnector:
@@ -36,7 +36,7 @@ def get_price_connector(*, tenant_id: str | None = None) -> PriceConnector:
     if not allowlist:
         logger.warning(
             "price_crawler_live is ON but the ToS allowlist is EMPTY — every target "
-            "will be REJECTED. Set AGENTOPS_PRICE_CRAWLER_ALLOWLIST after legal review."
+            "will be REJECTED. Set AGENTOS_PRICE_CRAWLER_ALLOWLIST after legal review."
         )
     from .http_crawler import HttpPriceConnector
 

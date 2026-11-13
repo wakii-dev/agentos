@@ -1,17 +1,17 @@
-"""Spec-DAG validator (agent-fidelity, activate-time gate).
+"""Spec-DAG validator (skill-fidelity, activate-time gate).
 
-Type-checks the *data flow* across agents in a team graph BEFORE the graph is
+Type-checks the *data flow* across workers in a team graph BEFORE the graph is
 compiled into a runnable ``WorkflowDefinition``. The existing ``validate_graph``
 (directive_engine) only checks structural integrity of nodes/edges; this layer
 adds the contract the graph alone can't express:
 
-- For every edge ``A -> B``, the *output schema* the producing agent A declares
-  must cover what the consuming agent B *requires* on its inputs. When both sides
+- For every edge ``A -> B``, the *output schema* the producing skill A declares
+  must cover what the consuming skill B *requires* on its inputs. When both sides
   declare schemas/types, a missing or mismatched column is a hard error — and we
   attach a concrete remediation: insert a ``mapping`` transform between A and B.
 - Orphan edges (an endpoint that is not a graph node) are surfaced as hard
   errors so they can never reach activation as a silent GRAPH_INVALID later.
-- Dangling ``input_ref`` across the team: an agent input/operation reference that
+- Dangling ``input_ref`` across the team: a skill input/operation reference that
   resolves to nothing the team produces.
 
 Design principle — *only assert what is declared* (default). Mock-generated specs
@@ -20,7 +20,7 @@ to type-check and the edge passes (backward-compat, fail-open ONLY where the
 contract is genuinely absent — never where a declared contract is violated).
 
 Item B / R-B2 — the optional ``strict_outputs`` flag closes that fail-open: when
-ON, an untyped cross-agent contract (a consumer fed by spec-bearing producers that
+ON, an untyped cross-skill contract (a consumer fed by spec-bearing producers that
 declare NO per-column schema) becomes a hard ``ERR_UNTYPED_OUTPUT`` error with a
 remediation. Default OFF keeps the behaviour byte-identical; an edge whose producer
 DID declare a schema is checked the same way in both modes.
@@ -31,7 +31,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .ids import slug_agent_id as _slug  # canonical dual-id slug (fallback-aware)
+from .ids import slug_skill_id as _slug  # canonical dual-id slug (fallback-aware)
 
 # Error codes (stable contract for callers/tests). Additive only — never repurpose
 # an existing code in a breaking way.
@@ -40,7 +40,7 @@ ERR_SCHEMA_MISMATCH = "SCHEMA_MISMATCH"
 ERR_DANGLING_INPUT_REF = "DANGLING_INPUT_REF"
 #: Item B / R-B2: emitted ONLY under ``strict_outputs=True`` when a consumer has
 #: spec-bearing producers but NONE declared a per-column output schema (an untyped
-#: cross-agent contract). Off by default → fail-open behaviour byte-identical.
+#: cross-skill contract). Off by default → fail-open behaviour byte-identical.
 ERR_UNTYPED_OUTPUT = "UNTYPED_OUTPUT"
 
 
@@ -74,7 +74,7 @@ def _types_compatible(produced: str | None, required: str | None) -> bool:
 
 
 def _output_columns(spec: dict) -> tuple[dict[str, str | None], bool]:
-    """Flatten an agent's declared output columns → ({column: base_type}, has_schema).
+    """Flatten a skill's declared output columns → ({column: base_type}, has_schema).
 
     An output with a per-column ``schema`` contributes each of its columns and
     marks the producer as declaring an *explicit* column contract; an output
@@ -114,7 +114,7 @@ def _is_dynamic_schema_producer(spec: dict) -> bool:
     """
     if not isinstance(spec, dict):
         return False
-    if spec.get("archetype") in ("fetch", "form_upload"):
+    if spec.get("skill_type") in ("fetch", "form_upload"):
         return True
     for op in spec.get("operations") or []:
         if isinstance(op, dict) and op.get("kind") == "fetch":
@@ -161,10 +161,10 @@ def _dynamic_schema_nodes(
 
 
 def _required_inputs(spec: dict) -> dict[str, str | None]:
-    """Flatten what an agent *requires* on its inputs → {name: base_type}.
+    """Flatten what a skill *requires* on its inputs → {name: base_type}.
 
     Inputs whose ``source`` is ``user`` (or ``upload``/``recording``/``live``)
-    come from the run, not from an upstream agent, so they are NOT required to be
+    come from the run, not from an upstream skill, so they are NOT required to be
     produced by a predecessor. Only inputs sourced from the pipeline are checked.
     """
     reqs: dict[str, str | None] = {}
@@ -181,11 +181,11 @@ def _required_inputs(spec: dict) -> dict[str, str | None]:
     return reqs
 
 
-def _spec_index(agent_specs: list[dict]) -> dict[str, dict]:
-    """Index specs by exact agent_id AND slug, so node ids bind either way."""
+def _spec_index(skill_specs: list[dict]) -> dict[str, dict]:
+    """Index specs by exact skill_id AND slug, so node ids bind either way."""
     index: dict[str, dict] = {}
-    for spec in agent_specs or []:
-        aid = spec.get("agent_id")
+    for spec in skill_specs or []:
+        aid = spec.get("skill_id")
         if not aid:
             continue
         index.setdefault(aid, spec)
@@ -199,18 +199,18 @@ def _spec_for_node(node_id: str, index: dict[str, dict]) -> dict | None:
 
 def validate_spec_dag(
     graph: dict,
-    agent_specs: list[dict] | None,
+    skill_specs: list[dict] | None,
     *,
     strict_outputs: bool = False,
 ) -> dict[str, Any]:
-    """Type-check the data flow of a team graph against its agent specs.
+    """Type-check the data flow of a team graph against its skill specs.
 
     Args:
         graph: ``{"nodes": [{"id", "data"...}], "edges": [{"source","target"}]}``.
-        agent_specs: validated agent_spec dicts (may be empty/None).
+        skill_specs: validated skill_spec dicts (may be empty/None).
         strict_outputs: when True (Item B / R-B2), a consumer whose spec-bearing
             producers declare NO per-column output schema is a hard
-            ``ERR_UNTYPED_OUTPUT`` error (an untyped cross-agent contract). When
+            ``ERR_UNTYPED_OUTPUT`` error (an untyped cross-skill contract). When
             False (DEFAULT) the behaviour is byte-identical to before — such an
             edge fails-open (no contract to assert). The flag NEVER affects an edge
             whose producer DID declare a schema; those are checked identically in
@@ -224,13 +224,13 @@ def validate_spec_dag(
           "suggestions": [str, ...],
         }
 
-    Backward-compat: with no agent_specs there is no declared data-flow contract
+    Backward-compat: with no skill_specs there is no declared data-flow contract
     to check, so the result is a clean no-op (``ok=True``).
     """
     errors: list[dict[str, str]] = []
     suggestions: list[str] = []
 
-    specs = [s for s in (agent_specs or []) if isinstance(s, dict)]
+    specs = [s for s in (skill_specs or []) if isinstance(s, dict)]
     if not specs:
         return {"ok": True, "errors": [], "suggestions": []}
 
@@ -321,7 +321,7 @@ def validate_spec_dag(
 
         # Item B / R-B2: strict mode. A consumer that requires pipeline inputs and
         # HAS spec-bearing producers, none of which declared a per-column output
-        # schema, is an untyped cross-agent contract — the fail-open gap. Surface it
+        # schema, is an untyped cross-skill contract — the fail-open gap. Surface it
         # ONCE per consumer (not per required input) as a hard error with a concrete
         # remediation. Default-off → this branch is skipped → behaviour unchanged.
         if strict_outputs and enforceable_producer_nodes and not any_producer_has_schema:
@@ -392,9 +392,9 @@ def validate_spec_dag(
             )
 
     # 3. Dangling input_ref across the team. An operation's input_ref must
-    # resolve to: one of the agent's own inputs, one of its own operation ids, an
+    # resolve to: one of the skill's own inputs, one of its own operation ids, an
     # '<op_id>.output' form, or a column/output produced upstream within the
-    # same agent. A ref that resolves to nothing produced anywhere is dangling.
+    # same skill. A ref that resolves to nothing produced anywhere is dangling.
     for spec in specs:
         own_inputs = {i.get("name") for i in (spec.get("inputs") or []) if isinstance(i, dict) and i.get("name")}
         own_op_ids = {o.get("id") for o in (spec.get("operations") or []) if isinstance(o, dict) and o.get("id")}
@@ -421,7 +421,7 @@ def validate_spec_dag(
                 errors.append({
                     "code": ERR_DANGLING_INPUT_REF,
                     "detail": (
-                        f"agent {spec.get('agent_id')!r} operation "
+                        f"skill {spec.get('skill_id')!r} operation "
                         f"{op.get('id')!r} input_ref {ref!r} resolves to nothing "
                         f"the team produces"
                     ),

@@ -30,7 +30,7 @@ rendered="$(mktemp)"
 trap 'rm -f "$rendered"' EXIT
 helm template postgres bitnami/postgresql \
   --version "$CHART_VERSION" \
-  --namespace ho-agentops-infra \
+  --namespace ho-agentos-infra \
   --values "$VALUES" \
   --show-only templates/primary/svc.yaml >"$rendered"
 

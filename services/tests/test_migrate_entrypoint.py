@@ -45,7 +45,7 @@ def _split_dsn(dsn: str) -> tuple[str, str]:
 def throwaway_dsn():
     """Create a uniquely-named throwaway DB; yield its DSN; drop it in teardown."""
     admin_dsn, base = _split_dsn(_PG_URL)
-    dbname = f"agentops_test_migrate_{uuid.uuid4().hex[:12]}"
+    dbname = f"agentos_test_migrate_{uuid.uuid4().hex[:12]}"
     admin = psycopg.connect(admin_dsn, autocommit=True)
     try:
         admin.execute(f'CREATE DATABASE "{dbname}"')
@@ -115,7 +115,45 @@ def test_migrate_main_bad_dsn_fails_the_gate(monkeypatch):
     pg-gated module for cohesion.)"""
     from services.runtime import migrate
 
-    monkeypatch.setenv("AGENTOPS_DB_URL", "")
+    monkeypatch.delenv("AGENTOS_DB_MIGRATE_URL", raising=False)
+    monkeypatch.setenv("AGENTOS_DB_URL", "")
     assert migrate.main() == 1
-    monkeypatch.setenv("AGENTOPS_DB_URL", "mysql://not-postgres/db")
+    monkeypatch.setenv("AGENTOS_DB_URL", "mysql://not-postgres/db")
     assert migrate.main() == 1
+
+
+# ── TD-0318: migrations run on a DIRECT DSN, not the (PgBouncer) runtime DSN ──────────
+
+#: A postgresql:// DSN nothing listens on — stands in for a transaction-mode pooler the
+#: migration must NOT use. No credentials (secret-scan clean).
+_UNUSABLE_RUNTIME_DSN = "postgresql://127.0.0.1:1/runtime_pooler_unused"
+
+
+def test_migrate_main_uses_the_direct_migrate_dsn_and_is_idempotent(throwaway_dsn, monkeypatch):
+    """``AGENTOS_DB_MIGRATE_URL`` wins over ``AGENTOS_DB_URL``: the full migrate succeeds
+    on the direct DSN while the runtime DSN is unusable. Run TWICE on the same fresh DB —
+    the second pass is a no-op (idempotent), and the TD-0373 sentinel exists exactly once."""
+    from services.runtime import migrate
+
+    monkeypatch.setenv("AGENTOS_DB_URL", _UNUSABLE_RUNTIME_DSN)
+    monkeypatch.setenv("AGENTOS_DB_MIGRATE_URL", throwaway_dsn)
+    assert migrate.main() == 0
+    assert migrate.main() == 0
+
+    with psycopg.connect(throwaway_dsn) as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT status, display_name FROM workers WHERE worker_id = '__unattributed__'")
+        assert cur.fetchall() == [("archived", "")]
+        cur.execute("SELECT COUNT(*) FROM schema_migrations")
+        assert cur.fetchone()[0] == 2
+
+
+def test_migrate_dsn_falls_back_to_runtime_dsn_when_unset(monkeypatch):
+    """Unset/blank ``AGENTOS_DB_MIGRATE_URL`` keeps today's behaviour (the runtime DSN)."""
+    from services.api.config_infra import get_db_migrate_url
+
+    monkeypatch.setenv("AGENTOS_DB_URL", _UNUSABLE_RUNTIME_DSN)
+    monkeypatch.delenv("AGENTOS_DB_MIGRATE_URL", raising=False)
+    assert get_db_migrate_url() == _UNUSABLE_RUNTIME_DSN
+    monkeypatch.setenv("AGENTOS_DB_MIGRATE_URL", "   ")
+    assert get_db_migrate_url() == _UNUSABLE_RUNTIME_DSN

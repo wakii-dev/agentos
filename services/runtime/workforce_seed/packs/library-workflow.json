@@ -1,0 +1,192 @@
+{
+  "pack_id": "library-workflow",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Stage 1): hand work to another published workflow.",
+    "workflow_call → activities/handoff_compile.py → start_handoff_run (declared inputs, loop depth, assignment, credential readiness; idempotent).",
+    "Contract cases: packs/trials/library-workflow.json · test: services/tests/test_dwf_s1_library_generic.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "workflow_handoff",
+      "version": "1.0.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L1",
+      "parameters": [
+        {
+          "name": "target_workflow",
+          "description": "Workflow nhận việc (id workflow đã publish cùng tenant)",
+          "required": true
+        },
+        {
+          "name": "handoff_inputs",
+          "description": "Đầu vào cho workflow nhận việc (khoá = input đã khai của workflow đó)",
+          "required": true
+        },
+        {
+          "name": "allowed_targets",
+          "description": "Các workflow được phép nhận việc (id workflow của chính nhân viên số; bắt buộc — đích lấy từ bước trước phải nằm trong danh sách)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "workflow_handoff",
+        "name": "Chuyển việc sang workflow khác",
+        "skill_type": "action",
+        "mission": "Chuyển việc sang một workflow đã publish của cùng tenant (đích cố định hoặc lấy từ bước trước, luôn trong danh sách được phép), kèm đầu vào; workflow đích kiểm đầu vào đã khai, chống lặp vòng.",
+        "inputs": [
+          {
+            "name": "target_workflow",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Workflow nhận việc"
+          },
+          {
+            "name": "handoff_inputs",
+            "type": "object",
+            "source": "const",
+            "required": true,
+            "description": "Đầu vào cho workflow nhận việc"
+          },
+          {
+            "name": "allowed_targets",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các workflow được phép nhận việc"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "run_id",
+            "type": "string"
+          },
+          {
+            "name": "target_workflow",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "handoff",
+            "kind": "workflow_call",
+            "description": "Khởi chạy workflow đích với đầu vào đã khai (handoff).",
+            "params": {
+              "target_workflow": "${target_workflow}",
+              "inputs": "${handoff_inputs}",
+              "allowed_targets": "${allowed_targets}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "action:chuyển sang workflow use"
+        }
+      }
+    },
+    {
+      "skill_id": "workflow_handoff",
+      "version": "1.1.0",
+      "status": "published",
+      "credential": "none",
+      "delegation_level": "L1",
+      "parameters": [
+        {
+          "name": "target_workflow",
+          "description": "Workflow nhận việc (id workflow đã publish cùng tenant)",
+          "required": true
+        },
+        {
+          "name": "handoff_inputs",
+          "description": "Đầu vào cho workflow nhận việc (khoá = input đã khai của workflow đó)",
+          "required": true
+        },
+        {
+          "name": "allowed_targets",
+          "description": "Các workflow được phép nhận việc (id workflow của chính nhân viên số; bắt buộc — đích lấy từ bước trước phải nằm trong danh sách)",
+          "required": true
+        },
+        {
+          "name": "item_key",
+          "description": "Khóa gộp việc (tùy chọn): hai lần chuyển cùng (tenant, target, item_key) khi bản giao con đang chạy/đã xong thì gộp làm một; vắng thì không gộp (như cũ).",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "workflow_handoff",
+        "name": "Chuyển việc sang workflow khác",
+        "skill_type": "action",
+        "mission": "Chuyển việc sang một workflow đã publish của cùng tenant (đích cố định hoặc lấy từ bước trước, luôn trong danh sách được phép), kèm đầu vào; workflow đích kiểm đầu vào đã khai, chống lặp vòng.",
+        "inputs": [
+          {
+            "name": "target_workflow",
+            "type": "string",
+            "source": "const",
+            "required": true,
+            "description": "Workflow nhận việc"
+          },
+          {
+            "name": "handoff_inputs",
+            "type": "object",
+            "source": "const",
+            "required": true,
+            "description": "Đầu vào cho workflow nhận việc"
+          },
+          {
+            "name": "allowed_targets",
+            "type": "array",
+            "source": "const",
+            "required": true,
+            "description": "Các workflow được phép nhận việc"
+          },
+          {
+            "name": "item_key",
+            "type": "string",
+            "source": "const",
+            "required": false,
+            "description": "Khóa gộp việc (tùy chọn)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "run_id",
+            "type": "string"
+          },
+          {
+            "name": "target_workflow",
+            "type": "string"
+          }
+        ],
+        "operations": [
+          {
+            "id": "handoff",
+            "kind": "workflow_call",
+            "description": "Khởi chạy workflow đích với đầu vào đã khai (handoff).",
+            "params": {
+              "target_workflow": "${target_workflow}",
+              "inputs": "${handoff_inputs}",
+              "allowed_targets": "${allowed_targets}",
+              "item_key": "${item_key}"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "action:chuyển sang workflow use"
+        }
+      }
+    }
+  ]
+}

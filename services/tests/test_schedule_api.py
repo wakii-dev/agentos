@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 @pytest.fixture
 def client(pg_store):
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         import services.api.app as app_mod
         importlib.reload(app_mod)
         app_mod._store = pg_store
@@ -25,10 +25,10 @@ def client(pg_store):
         with _store._conn() as conn:
             _store._exec(conn,
                 "INSERT INTO workflows (id, name, version, status, created_by, tenant_id) VALUES (%s, %s, %s, %s, %s, %s)",
-                ("test.sched.v1", "Test Schedule", "1.0.0", "active", "seed", "long_chau"))
+                ("test.sched.v1", "Test Schedule", "1.0.0", "published", "seed", "long_chau"))
             _store._exec(conn,
                 "INSERT INTO workflows (id, name, version, status, created_by, tenant_id) VALUES (%s, %s, %s, %s, %s, %s)",
-                ("test.sched2.v1", "Test 2", "1.0.0", "active", "seed", "long_chau"))
+                ("test.sched2.v1", "Test 2", "1.0.0", "published", "seed", "long_chau"))
         yield c
 
 

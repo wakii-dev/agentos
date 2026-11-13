@@ -1,0 +1,27 @@
+{
+  // Cấu hình EMIT. Khác tsconfig.json ở hai điểm, cả hai đều có lý do:
+  //
+  //   1. `rootDir: "src"` ⇒ output là `dist/main.js`, không phải
+  //      `dist/services/bff/src/main.js`. Nếu để tsc tự suy rootDir, nó lấy
+  //      thư mục chung của MỌI file trong program — mà program có
+  //      `contracts/generated/ts/*` (qua src/contracts.ts) nên gốc chung trôi
+  //      lên repo root và `npm start` trỏ sai đường.
+  //   2. `exclude` src/contracts.ts: file đó CHỈ re-export type (bị xoá hoàn
+  //      toàn khi emit, không có giá trị runtime nào), nên nó không cần có
+  //      trong dist; giữ lại thì tsc phải emit cả cây contracts/generated —
+  //      nằm ngoài rootDir ⇒ TS6059. Typecheck của file này vẫn chạy ở
+  //      `tsc --noEmit` (tsconfig.json), và test/contracts.test.ts chốt bất
+  //      biến "chỉ có type" để việc loại trừ này không bao giờ che được
+  //      code runtime lọt vào contracts.ts.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "sourceMap": true,
+    "declaration": false,
+    "removeComments": false
+  },
+  "include": ["src"],
+  "exclude": ["src/contracts.ts", "test", "dist", "node_modules"]
+}

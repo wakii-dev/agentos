@@ -2,7 +2,7 @@
 
 Why this exists
 ---------------
-A recording-fetch agent replays a taught browser recording, substituting the run's
+A recording-fetch worker replays a taught browser recording, substituting the run's
 ``{{runtime.from_Date}}`` / ``{{runtime.to_Date}}`` (or ``date_from``/``date_to``,
 ``tu_ngay``/``den_ngay`` …) into the portal's date pickers. Portals hard-constrain
 the "to" picker to dates >= "from"; when an invalid range (from > to) is injected via

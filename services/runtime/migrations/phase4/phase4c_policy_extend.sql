@@ -78,14 +78,19 @@ CREATE INDEX IF NOT EXISTS idx_policy_decisions_decided_at
     ON policy_decisions(decided_at DESC);
 
 
--- 7) Sentinel governance agent (Q2). A STANDALONE governance_gate has no preceding
---    AgentRuntime invocation, yet policy_decisions.invocation_id FK-references
---    agent_invocations. ``activities/governance._persist_decision`` seeds the gate's
+-- 7) Sentinel governance WORKER (Q2). A STANDALONE governance_gate has no preceding
+--    worker-runtime invocation, yet policy_decisions.invocation_id FK-references
+--    worker_invocations. ``activities/governance._persist_decision`` seeds the gate's
 --    invocation under this sentinel so each standalone decision is a first-class,
---    FK-valid, auditable invocation row. ``status='archived'`` keeps it out of active
---    agent rosters / agent-work views. Guarded against BOTH agent_id and the
---    case-insensitive display_name UNIQUE constraint, so it never aborts the deploy.
-INSERT INTO agents (agent_id, display_name, archetype, status, owner_role)
-SELECT '__governance__', 'An Quản Trị', 'governance', 'archived', ''
-WHERE NOT EXISTS (SELECT 1 FROM agents WHERE agent_id = '__governance__')
-  AND NOT EXISTS (SELECT 1 FROM agents WHERE lower(display_name) = lower('An Quản Trị'));
+--    FK-valid, auditable invocation row (``worker_invocations.worker_id`` is NOT NULL
+--    + FK → ``workers``, so the sentinel row must exist first). ``status='archived'``
+--    keeps it out of the active workforce roster and the skill-work views. Guarded
+--    against BOTH worker_id and the case-insensitive display_name UNIQUE index, so it
+--    never aborts the deploy. No ``archetype`` column exists on ``workers``
+--    (OQ-22 / ADR-0058 §6) — the sentinel carries no skill type. Tenant = the head
+--    office 'frt' (TD-1207: platform rows are never tenant ''; the literal mirrors
+--    workers/ho_access.HO_TENANT, pinned by test_tenant_id_not_blank_writers).
+INSERT INTO workers (worker_id, display_name, status, owner_role, tenant_id)
+SELECT '__governance__', 'An Quản Trị', 'archived', '', 'frt'
+WHERE NOT EXISTS (SELECT 1 FROM workers WHERE worker_id = '__governance__')
+  AND NOT EXISTS (SELECT 1 FROM workers WHERE lower(display_name) = lower('An Quản Trị'));

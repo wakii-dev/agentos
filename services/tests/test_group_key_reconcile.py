@@ -4,7 +4,7 @@ Reproduces the run_05598326 SHAPE with small synthetic data (no real customer da
 aggregate meant to group "…theo từng shop" whose built op lost its ``group_by`` (empty),
 while the intake transform it descends from still carries the column-resolved key. Proves:
 
-  D1  intake by=['k'] + agent_spec aggregate group_by=[] → after reconcile/activate the
+  D1  intake by=['k'] + skill_spec aggregate group_by=[] → after reconcile/activate the
       group_by is restored to ['k'] (the intake is the column-resolved SoT).
   D2  grouping-intent (mission '…theo từng X') + group_by=[] + NO intake key → build/activate
       REFUSES with the humanized VI line "Bước nhóm cần chọn cột …" (fail loud, no silent sum).
@@ -42,7 +42,7 @@ _GROUP_BY_FRIENDLY = humanize_issue(CODE_MISSING_OP_PARAM, "group_by")
 
 def _agg_spec(
     *,
-    agent_id="grp",
+    skill_id="grp",
     group_by,
     mission,
     intake_idx=0,
@@ -50,7 +50,7 @@ def _agg_spec(
     input_name="src",
     omit_group_by=False,
 ):
-    """A single-aggregate agent_spec. ``group_by`` empty=[] is the drop signature;
+    """A single-aggregate skill_spec. ``group_by`` empty=[] is the drop signature;
     ``omit_group_by`` drops the key entirely (the 'always missing' case)."""
     params: dict = {"aggregations": [{"field": "amount", "func": "sum", "as": "total"}]}
     if not omit_group_by:
@@ -59,12 +59,12 @@ def _agg_spec(
     if intake_idx is not None:
         op["provenance"] = {"intake_idx": intake_idx, "entry_mode": entry_mode}
     return {
-        "agent_id": agent_id,
-        "name": agent_id,
-        "archetype": "transform",
+        "skill_id": skill_id,
+        "name": skill_id,
+        "skill_type": "transform",
         "mission": mission,
         "inputs": [{"name": input_name, "type": "table"}],
-        "outputs": [{"name": f"{agent_id}_out", "type": "table"}],
+        "outputs": [{"name": f"{skill_id}_out", "type": "table"}],
         "operations": [op],
         "version": 1,
     }
@@ -74,11 +74,11 @@ def _single_def(spec, *, input_name="src"):
     """A single-step WorkflowDefinition wrapping ``spec`` (source-and-sink; the declared
     input is a run input so refs resolve — no orphan/session noise)."""
     step = {
-        "id": spec["agent_id"],
+        "id": spec["skill_id"],
         "type": "ai_generated",
-        "title": spec["agent_id"],
+        "title": spec["skill_id"],
         "inputs": {input_name: f"${{{input_name}}}"},
-        "config": {"agent_spec": spec},
+        "config": {"skill_spec": spec},
     }
     return {"steps": [step], "inputs": [{"name": input_name, "type": "table"}]}
 
@@ -237,11 +237,34 @@ class TestContractGateGroupingGuard:
 
 
 class _FakeConn:
+    def __init__(self, store=None):
+        self._store = store
+
     def __enter__(self):
         return self
 
     def __exit__(self, *a):
         return False
+
+    def cursor(self):
+        """``workflow_versions.set_published`` (registry R-2) writes via a cursor."""
+        return _FakeCursor(self._store)
+
+
+class _FakeCursor:
+    rowcount = 1
+
+    def __init__(self, store):
+        self._store = store
+
+    def fetchone(self):
+        """The credential gate (mcp-enabler T-6) reads the definition through the door's
+        cursor; no row ⇒ nothing to check (the door itself answers for a missing row)."""
+        return None
+
+    def execute(self, sql, params=()):
+        if self._store is not None:
+            self._store.calls.append((sql, params))
 
 
 class _RecordingStore:
@@ -251,7 +274,7 @@ class _RecordingStore:
         self.calls: list[tuple[str, tuple]] = []
 
     def _conn(self):
-        return _FakeConn()
+        return _FakeConn(self)
 
     def _exec(self, conn, sql, params=()):
         self.calls.append((sql, params))
@@ -265,10 +288,10 @@ class _RecordingStore:
 
 
 def _team(group_by, *, mission, entry_mode="intake", intake_idx=0):
-    """A buildable 2-node team: a source agent producing 'raw' + a grouping aggregate
-    consuming it. Returns (graph, agent_specs)."""
+    """A buildable 2-node team: a source skill producing 'raw' + a grouping aggregate
+    consuming it. Returns (graph, skill_specs)."""
     src = {
-        "agent_id": "src_node", "name": "An Nguồn", "archetype": "transform",
+        "skill_id": "src_node", "name": "An Nguồn", "skill_type": "transform",
         "mission": "Nạp dữ liệu nguồn.",
         "inputs": [{"name": "upload", "type": "file", "source": "user"}],
         "outputs": [{"name": "raw", "type": "table"}],
@@ -277,9 +300,9 @@ def _team(group_by, *, mission, entry_mode="intake", intake_idx=0):
         "version": 1,
     }
     grp = {
-        "agent_id": "grp", "name": "An Nhóm", "archetype": "transform",
+        "skill_id": "grp", "name": "An Nhóm", "skill_type": "transform",
         "mission": mission,
-        "inputs": [{"name": "raw", "type": "table", "source": "agent"}],
+        "inputs": [{"name": "raw", "type": "table", "source": "skill"}],
         "outputs": [{"name": "grp_out", "type": "table"}],
         "operations": [{
             "id": "op_group_0", "kind": "aggregate", "input_ref": "raw",
@@ -302,7 +325,7 @@ def _persisted_group_by(store):
     assert wf_inserts, "workflows INSERT must run"
     definition = json.loads(wf_inserts[0][1][6])  # definition_json positional index 6
     for step in definition["steps"]:
-        spec = (step.get("config") or {}).get("agent_spec") or {}
+        spec = (step.get("config") or {}).get("skill_spec") or {}
         for op in spec.get("operations") or []:
             if op.get("kind") == "aggregate":
                 return op["params"].get("group_by")
@@ -335,7 +358,7 @@ class TestActivateGroupKeyReconcile:
         # (it never silently global-sums, and D2 never even fires).
         graph, specs = _team([], mission="Tổng hợp doanh thu theo từng shop.")
         session = {
-            "analysis": {}, "agent_specs": specs,
+            "analysis": {}, "skill_specs": specs,
             "intake_spec": {"intake": _intake(["Mã shop"])},
         }
         result, store = _activate(monkeypatch, session, graph)
@@ -345,7 +368,7 @@ class TestActivateGroupKeyReconcile:
     def test_activate_fails_loud_when_no_intake_key(self, monkeypatch):
         # (b) meant to group + empty group_by + NO intake key to restore → REFUSE (fail loud).
         graph, specs = _team([], mission="Tổng hợp doanh thu theo từng shop.")
-        session = {"analysis": {}, "agent_specs": specs}  # no intake_spec → D1 can't restore
+        session = {"analysis": {}, "skill_specs": specs}  # no intake_spec → D1 can't restore
         result, _store = _activate(monkeypatch, session, graph)
         assert result["ok"] is False
         assert "GRAPH_INVALID" in result["error"]
@@ -354,7 +377,7 @@ class TestActivateGroupKeyReconcile:
     def test_activate_global_aggregate_not_blocked(self, monkeypatch):
         # (c) genuine global aggregate (no grouping wording) → activates fine, group_by stays [].
         graph, specs = _team([], mission="Tính tổng toàn bộ giao dịch trong kỳ.")
-        session = {"analysis": {}, "agent_specs": specs}
+        session = {"analysis": {}, "skill_specs": specs}
         result, store = _activate(monkeypatch, session, graph)
         assert result["ok"] is True, result
         assert _persisted_group_by(store) == []
@@ -363,7 +386,7 @@ class TestActivateGroupKeyReconcile:
         # (d) a non-empty group_by is preserved even if the intake names a different key.
         graph, specs = _team(["chosen_key"], mission="Theo từng shop.")
         session = {
-            "analysis": {}, "agent_specs": specs,
+            "analysis": {}, "skill_specs": specs,
             "intake_spec": {"intake": _intake(["Mã shop"])},
         }
         result, store = _activate(monkeypatch, session, graph)
@@ -388,7 +411,7 @@ class TestColumnCheckSkipsWithoutSample:
             return {"code": code, "where": where, "detail": detail}
 
         spec = _agg_spec(group_by=["Mã shop"], mission="Theo từng shop.")
-        steps = [{"id": "grp", "config": {"agent_spec": spec}}]
+        steps = [{"id": "grp", "config": {"skill_spec": spec}}]
         assert column_fidelity_contract_issues(steps, [], make_issue=_make, code="X") == []
         assert column_fidelity_contract_issues(steps, None, make_issue=_make, code="X") == []
 

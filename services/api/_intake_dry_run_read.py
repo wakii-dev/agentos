@@ -10,12 +10,16 @@ via ``_prep.DRY_RUN_ROW_CAP``, the tests via ``ddr.DRY_RUN_ROW_CAP``, and
 from __future__ import annotations
 
 import io
+import logging
 from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 
+from . import intake_sheet_metrics as _sheet_metrics
 from ._intake_sampling import SAMPLE_ALLOWED_EXTENSIONS, SAMPLE_ROW_LIMIT
+
+logger = logging.getLogger("agentos.api.intake_dry_run_read")
 
 # Literal constant, not an env read (config guardrail): caps the rows read per sample
 # file (== the column-sampler cap) so a big workbook never translates into proportional
@@ -110,6 +114,16 @@ def frame_union_columns(frames: dict[str, "Any"]) -> list[str]:
     return out
 
 
+def frame_trimmed_rows(frames: dict[str, "Any"]) -> dict[str, int]:
+    """``{frame stem: footer rows the shared excel reader cut}`` for every sampled frame
+    whose tidy pass trimmed a trailing footer (TD-0174). The trim is a heuristic, so the
+    dry-run SHOWS it — a real data row wrongly read as a ``TỔNG`` footer is then visible to
+    the user instead of only in the pod log. Empty when nothing was trimmed."""
+    from services.runtime.csv_io import trimmed_rows
+
+    return {str(stem): n for stem, frame in frames.items() if (n := trimmed_rows(frame))}
+
+
 def frame_row_samples(frames: dict[str, "Any"]) -> dict[str, list[dict[str, "Any"]]]:
     """``{frame stem: [≤ SAMPLE_ROW_LIMIT JSON-safe rows]}`` for the frames a dry-run just read
     (spec trial-sample-grounding T-2b) — the INTERNAL channel the dry-run route uses to heal a
@@ -152,7 +166,10 @@ def sample_sheet_headers(spec: dict | None, files: list[tuple[str | None, bytes]
     """Headers of the workbook sheets the intake NAMES (``sources[].sheets``) found in the
     dry-run samples, order-stable + deduped (spec excel-multi-sheet-selection T-6) — so column
     grounding also sees a chosen NON-first sheet's columns, not only the first-sheet frames.
-    Unreadable workbooks / unmatched names are skipped (grounding is best-effort context)."""
+    Unreadable workbooks / sheets are skipped — grounding is best-effort context — but never
+    silently (TD-0184): each skip logs a WARNING naming the file/sheet and is counted, since
+    the grounding header then lacks that sheet's columns. An unmatched name is not an error
+    here (the builder raises its own ``sheet_choice`` for it)."""
     intake = spec.get("intake") if isinstance(spec, dict) else None
     wanted = [
         name for src in (intake or {}).get("sources") or [] if isinstance(src, dict)
@@ -170,7 +187,8 @@ def sample_sheet_headers(spec: dict | None, files: list[tuple[str | None, bytes]
             continue
         try:
             sheets = list_sheets(content)
-        except ValueError:
+        except ValueError as exc:
+            _skip_sheet(filename, None, exc)
             continue
         for name in wanted:
             hit, _ = find_sheet(name, sheets)
@@ -178,10 +196,19 @@ def sample_sheet_headers(spec: dict | None, files: list[tuple[str | None, bytes]
                 continue
             try:
                 frame = _read_capped_frame(filename, content, row_cap=5, sheet=hit)
-            except HTTPException:
+            except HTTPException as exc:
+                _skip_sheet(filename, hit, exc)
                 continue
             for column in (str(c) for c in frame.columns):
                 if column not in seen:
                     seen.add(column)
                     out.append(column)
     return out
+
+
+def _skip_sheet(filename: str, sheet: "str | None", exc: Exception) -> None:
+    """Log + count a workbook / sheet the dry-run grounding could not read (TD-0184)."""
+    detail = exc.detail if isinstance(exc, HTTPException) else exc
+    logger.warning("dry-run grounding: skipped %s of %r — %s",
+                   f"sheet {sheet!r}" if sheet else "workbook", filename, detail)
+    _sheet_metrics.record_sheet_inventory_degraded(_sheet_metrics.SHEET_UNREADABLE)

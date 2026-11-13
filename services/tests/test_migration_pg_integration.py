@@ -1,14 +1,13 @@
-"""Postgres integration tests for the Phase-3a migrations (index_hygiene +
-status_checks), run ONLY against an EXPLICIT, throwaway test database.
+"""Postgres integration tests for the migration tree (index_hygiene + the inline
+status vocabulary), run ONLY against an EXPLICIT, throwaway test database.
 
-These exercise the real DDL (``pg_index``/``pg_class`` catalog probes, ``ALTER TABLE
-... ADD CONSTRAINT ... NOT VALID``, ``VALIDATE CONSTRAINT`` inside a SAVEPOINT, the
-``<> ALL`` offender diagnostic) end-to-end.
+These exercise the real DDL (``pg_index``/``pg_class`` catalog probes, the named
+``CHECK`` constraints ``agentos_core`` renders from ``_status_vocab``) end-to-end.
 
 SAFETY / ISOLATION:
   * They run ONLY when ``AGENTOPS_TEST_PG_URL`` is set (a dedicated test server the
     operator opts into); otherwise the whole module is skipped. They do NOT use
-    ``AGENTOPS_DB_URL`` and never touch shared/dev infrastructure by default.
+    ``AGENTOS_DB_URL`` and never touch shared/dev infrastructure by default.
   * Each test connects to that server, creates a UNIQUELY-named throwaway database,
     builds only the minimal tables it needs, runs the migration, asserts, and DROPs
     the database in teardown. No shared schema is mutated.
@@ -46,7 +45,7 @@ def pg_db():
     from psycopg.rows import dict_row
 
     admin_dsn, base = _split_dsn(_PG_URL)
-    dbname = f"agentops_test_{uuid.uuid4().hex[:12]}"
+    dbname = f"agentos_test_{uuid.uuid4().hex[:12]}"
     admin = psycopg.connect(admin_dsn, autocommit=True)
     try:
         admin.execute(f'CREATE DATABASE "{dbname}"')
@@ -199,9 +198,9 @@ def test_index_hygiene_real(pg_db):
 
     with pg_db.cursor() as cur:
         cur.execute("CREATE TABLE contributions (id BIGSERIAL PRIMARY KEY, "
-                    "agent_id TEXT, run_id TEXT)")
-        cur.execute("CREATE INDEX idx_contributions_agent ON contributions(agent_id)")
-        cur.execute("CREATE INDEX idx_contributions_agent_id ON contributions(agent_id)")
+                    "worker_id TEXT, run_id TEXT)")
+        cur.execute("CREATE INDEX idx_contributions_worker ON contributions(worker_id)")
+        cur.execute("CREATE INDEX idx_contributions_worker_id ON contributions(worker_id)")
         cur.execute("CREATE INDEX idx_contributions_run ON contributions(run_id)")
         cur.execute("CREATE INDEX idx_contributions_run_id ON contributions(run_id)")
         cur.execute("CREATE TABLE marketplace_revenue_ledger (id BIGSERIAL PRIMARY KEY, "
@@ -212,11 +211,15 @@ def test_index_hygiene_real(pg_db):
 
     apply_postgres(pg_db)
 
+    # v3: index_hygiene no longer DEDUPES. All three creators now use the canonical
+    # names, so a duplicate cannot arise from the migration tree; a pre-existing one in
+    # a hand-built fixture is simply LEFT ALONE (no DROP, no RENAME — see
+    # migrations/index_hygiene and test_migration_index_status_logic).
     idx = _index_names(pg_db, "contributions")
-    assert "idx_contributions_agent_id" not in idx     # duplicate dropped
-    assert "idx_contributions_run_id" not in idx       # duplicate dropped
-    assert "idx_contributions_agent" in idx            # canonical kept
-    assert "idx_contributions_run" in idx              # canonical kept
+    assert "idx_contributions_worker_id" in idx         # left alone, not dropped
+    assert "idx_contributions_run_id" in idx            # left alone, not dropped
+    assert "idx_contributions_worker" in idx            # canonical, untouched
+    assert "idx_contributions_run" in idx              # canonical, untouched
     assert "idx_marketplace_revenue_ledger_tenant" in _index_names(
         pg_db, "marketplace_revenue_ledger")
     assert "idx_tenant_domains_domain" in _index_names(pg_db, "tenant_domains")
@@ -225,109 +228,74 @@ def test_index_hygiene_real(pg_db):
     apply_postgres(pg_db)
 
 
-# ─────────────────────────────── status_checks ──────────────────────────────
-
-def _build_status_tables(conn) -> None:
-    with conn.cursor() as cur:
-        cur.execute("CREATE TABLE runs (run_id TEXT PRIMARY KEY, status TEXT NOT NULL)")
-        cur.execute("CREATE TABLE run_steps (id BIGSERIAL PRIMARY KEY, status TEXT NOT NULL)")
-        cur.execute("CREATE TABLE approvals (approval_id TEXT PRIMARY KEY, status TEXT NOT NULL)")
-        cur.execute("CREATE TABLE agents (agent_id TEXT PRIMARY KEY, status TEXT NOT NULL "
-                    "DEFAULT 'active', CONSTRAINT chk_agents_status CHECK "
-                    "(status IN ('active','disabled','deprecated')))")
-        cur.execute("CREATE TABLE ai_invocations (invocation_id TEXT PRIMARY KEY, status TEXT NOT NULL)")
-    conn.commit()
+# ───────────────── status vocabulary: inline named CHECKs (v3) ───────────────
+# v2 shipped ``migrations/status_checks``, which widened CHECK constraints AFTER the
+# fact (``ADD CONSTRAINT ... NOT VALID`` + ``VALIDATE`` inside a SAVEPOINT + an
+# ``<> ALL`` offender diagnostic) because the vocabulary lived in four places and
+# drifted. T-33 deleted that module: ``migrations/agentos_core`` declares every CHECK
+# INLINE, named, rendered from ``_status_vocab`` (B-P0-2). So the end-to-end property
+# to prove on a real database is no longer "did the widening branch run" but "does the
+# schema a fresh migrate produces match the vocabulary, and does it reject a value
+# outside it".
 
 
-def test_status_checks_clean_validates(pg_db):
-    from services.runtime.migrations.status_checks import apply_postgres
-
-    _build_status_tables(pg_db)
-    with pg_db.cursor() as cur:
-        cur.execute("INSERT INTO runs VALUES ('r1','succeeded')")
-        cur.execute("INSERT INTO ai_invocations VALUES ('a1','success')")
-    pg_db.commit()
+def test_fresh_schema_checks_match_the_vocabulary(pg_db):
+    """Every ``_status_vocab`` entry on a core-owned table exists in the live schema
+    with the SAME value set. Goes red the moment the DDL and the vocabulary drift."""
+    from services.runtime.migrations import _status_vocab as vocab
+    from services.runtime.migrations.agentos_core import OWNED_TABLES, apply_postgres
 
     apply_postgres(pg_db)
-
-    for tbl, (cname, _allowed) in [
-        ("runs", ("chk_runs_status", None)),
-        ("run_steps", ("chk_run_steps_status", None)),
-        ("approvals", ("chk_approvals_status", None)),
-        ("agents", ("chk_agents_status", None)),
-        ("ai_invocations", ("chk_ai_invocations_status", None)),
-    ]:
-        assert _constraint_exists(pg_db, tbl, cname)
-        assert _constraint_is_valid(pg_db, cname), f"{cname} should be VALIDATED"
-
-
-def test_status_check_rejects_invalid_and_allows_valid(pg_db):
-    from services.runtime.migrations.status_checks import apply_postgres
-
-    _build_status_tables(pg_db)
-    apply_postgres(pg_db)
-
-    # A valid status writes fine.
     with pg_db.cursor() as cur:
-        cur.execute("INSERT INTO runs VALUES ('ok','awaiting_approval')")
-    pg_db.commit()
+        cur.execute(
+            "SELECT c.conname, pg_get_constraintdef(c.oid) AS def "
+            "FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid "
+            "WHERE c.contype = 'c' AND t.relname = ANY(%s)",
+            (list(OWNED_TABLES),),
+        )
+        live = {dict(r)["conname"]: dict(r)["def"] for r in cur.fetchall()}
 
-    # An invalid status is REJECTED by the CHECK.
-    with pytest.raises(psycopg.errors.CheckViolation):
-        with pg_db.cursor() as cur:
-            cur.execute("INSERT INTO runs VALUES ('bad','not_a_status')")
+    checked = 0
+    for table, columns in vocab.VOCAB.items():
+        if table not in OWNED_TABLES:
+            continue
+        for column in columns:
+            name = vocab.constraint_name(table, column)
+            assert name in live, f"{name} missing from the live schema"
+            definition = live[name]
+            for value in vocab.values(table, column):
+                assert f"'{value}'" in definition, f"{name} does not allow {value!r}"
+            checked += 1
+    assert checked >= 10, f"expected many vocabulary CHECKs, saw {checked}"
+
+
+def test_fresh_schema_rejects_a_value_outside_the_vocabulary(pg_db):
+    """Fail-loud, not fail-silent: the CHECK is VALID from creation (no NOT VALID
+    window), so a bad write is refused immediately."""
+    import psycopg
+
+    from services.runtime.migrations.agentos_core import apply_postgres
+
+    apply_postgres(pg_db)
+    with pg_db.cursor() as cur:
+        with pytest.raises(psycopg.errors.CheckViolation):
+            cur.execute("INSERT INTO workers (worker_id, status, tenant_id) VALUES (%s, %s, 'frt')",
+                        ("chk_probe", "not_a_status"))
     pg_db.rollback()
 
 
-def test_status_archived_agent_allowed_after_reconcile(pg_db):
-    """The legacy narrow chk_agents_status (no 'archived') is reconciled so the
-    soft-delete status is accepted."""
-    from services.runtime.migrations.status_checks import apply_postgres
-
-    _build_status_tables(pg_db)
-    with pg_db.cursor() as cur:
-        cur.execute("INSERT INTO agents (agent_id, status) VALUES ('ag1','active')")
-    pg_db.commit()
+def test_fresh_schema_is_idempotent_for_the_checks(pg_db):
+    """Re-applying the core DDL does not duplicate or drop a constraint."""
+    from services.runtime.migrations.agentos_core import apply_postgres
 
     apply_postgres(pg_db)
 
-    # 'archived' (written by DELETE /agents/{id}) is now allowed.
-    with pg_db.cursor() as cur:
-        cur.execute("UPDATE agents SET status='archived' WHERE agent_id='ag1'")
-    pg_db.commit()
-    assert _constraint_is_valid(pg_db, "chk_agents_status")
-
-
-def test_status_legacy_offender_leaves_not_valid(pg_db):
-    """A pre-existing out-of-vocabulary row makes VALIDATE fail → the constraint is
-    left NOT VALID (still enforcing NEW writes) and boot does not break."""
-    from services.runtime.migrations.status_checks import apply_postgres
-
-    _build_status_tables(pg_db)
-    with pg_db.cursor() as cur:
-        cur.execute("INSERT INTO runs VALUES ('legacy','weird_legacy_status')")
-    pg_db.commit()
-
-    apply_postgres(pg_db)  # must NOT raise
-
-    assert _constraint_exists(pg_db, "runs", "chk_runs_status")
-    assert not _constraint_is_valid(pg_db, "chk_runs_status")  # left NOT VALID
-
-    # The legacy row survives; a NEW invalid write is still rejected (NOT VALID
-    # constraints enforce inserts/updates).
-    with pytest.raises(psycopg.errors.CheckViolation):
+    def _count() -> int:
         with pg_db.cursor() as cur:
-            cur.execute("INSERT INTO runs VALUES ('new','also_bad')")
-    pg_db.rollback()
+            cur.execute("SELECT count(*) AS n FROM pg_constraint WHERE contype = 'c' "
+                        "AND conname LIKE 'chk_%'")
+            return int(dict(cur.fetchone())["n"])
 
-    # Idempotent: re-running does not error and does not duplicate the constraint.
+    before = _count()
     apply_postgres(pg_db)
-
-
-def test_status_checks_idempotent(pg_db):
-    from services.runtime.migrations.status_checks import apply_postgres
-
-    _build_status_tables(pg_db)
-    apply_postgres(pg_db)
-    apply_postgres(pg_db)  # second run is a clean no-op
-    assert _constraint_exists(pg_db, "runs", "chk_runs_status")
+    assert _count() == before

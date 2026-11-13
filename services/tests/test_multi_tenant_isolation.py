@@ -1,6 +1,6 @@
 """Cross-tenant isolation tests for WS 2.2 multi-tenant runtime.
 
-Covers: store queries, agent context, MinIO buckets, vector store namespaces, Redis keys.
+Covers: store queries, worker context, MinIO buckets, vector store namespaces, Redis keys.
 """
 from __future__ import annotations
 
@@ -21,19 +21,18 @@ def tenant_store(pg_store, pg_conn):
     schema (no manual CREATE TABLE — the old SQLite ``AUTOINCREMENT`` DDL is invalid
     on PG anyway). Seeds the FK parents the store-level tests reference (real FKs on
     PG that SQLite did not enforce): ``workflows.id='wf1'`` for ``create_run`` and
-    ``agents.agent_id='agent_tax'`` for the raw ``agent_invocations`` insert — plus
+    ``workers.worker_id='worker_tax'`` for the raw ``worker_invocations`` insert — plus
     the per-tenant ``namespace`` config the isolation queries read."""
     pg_conn.execute(
         "INSERT INTO workflows (id, name, status) VALUES (%s,%s,%s) "
-        "ON CONFLICT (id) DO NOTHING", ("wf1", "wf1", "active"))
+        "ON CONFLICT (id) DO NOTHING", ("wf1", "wf1", "published"))
     pg_conn.execute(
-        "INSERT INTO agents (agent_id, archetype) VALUES (%s,%s) "
-        "ON CONFLICT (agent_id) DO NOTHING", ("agent_tax", "automation"))
+        "INSERT INTO workers (worker_id, tenant_id) VALUES (%s, 'frt') ON CONFLICT (worker_id) DO NOTHING", ("worker_tax",))
     for tid in ("fptshop", "longchau", "ext-partner-01"):
         pg_conn.execute(
             "INSERT INTO tenant_config (tenant_id, key, value) "
             "VALUES (%s, 'namespace', %s) ON CONFLICT (tenant_id, key) DO NOTHING",
-            (tid, f"agentops-{tid}"))
+            (tid, f"agentos-{tid}"))
     pg_conn.commit()
     yield pg_store, pg_conn
 
@@ -121,39 +120,39 @@ class TestStoreIsolation:
         assert any(e["event_type"] == "run.created" for e in events)
 
 
-# ── Agent Context Isolation ─────────────────────────────────────────────────
+# ── Worker Context Isolation ─────────────────────────────────────────────────
 
-class TestAgentContextIsolation:
-    """Verify agent execution context is tenant-scoped."""
+class TestWorkerContextIsolation:
+    """Verify worker execution context is tenant-scoped."""
 
-    def test_agent_invocation_scoped_to_tenant_run(self, tenant_store):
-        """Agent invocations are linked to tenant-scoped runs."""
+    def test_worker_invocation_scoped_to_tenant_run(self, tenant_store):
+        """Worker invocations are linked to tenant-scoped runs."""
         store, conn = tenant_store
 
         # Create runs for different tenants
         run_a = store.create_run("wf1", "1.0", {}, workspace="fptshop")
         run_b = store.create_run("wf1", "1.0", {}, workspace="longchau")
 
-        # Simulate agent invocations (agent_id 'agent_tax' FK parent seeded by fixture)
+        # Simulate worker invocations (worker_id 'worker_tax' FK parent seeded by fixture)
         conn.execute(
-            "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, status) "
-            "VALUES ('inv_a1', 'agent_tax', %s, 'running')", (run_a,)
+            "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, status) "
+            "VALUES ('inv_a1', 'worker_tax', %s, 'running')", (run_a,)
         )
         conn.execute(
-            "INSERT INTO agent_invocations (invocation_id, agent_id, run_id, status) "
-            "VALUES ('inv_b1', 'agent_tax', %s, 'running')", (run_b,)
+            "INSERT INTO worker_invocations (invocation_id, worker_id, run_id, status) "
+            "VALUES ('inv_b1', 'worker_tax', %s, 'running')", (run_b,)
         )
         conn.commit()
 
         # Verify: querying by run_id isolates invocations
         rows = conn.execute(
-            "SELECT * FROM agent_invocations WHERE run_id = %s", (run_a,)
+            "SELECT * FROM worker_invocations WHERE run_id = %s", (run_a,)
         ).fetchall()
         assert len(rows) == 1
         assert rows[0]["invocation_id"] == "inv_a1"
 
         rows = conn.execute(
-            "SELECT * FROM agent_invocations WHERE run_id = %s", (run_b,)
+            "SELECT * FROM worker_invocations WHERE run_id = %s", (run_b,)
         ).fetchall()
         assert len(rows) == 1
         assert rows[0]["invocation_id"] == "inv_b1"
@@ -297,10 +296,12 @@ def test_audit_events_are_tenant_isolated(tenant_store):
             payload={"secret": "fpt-only"})
     s.audit(event_type="recording.test_run", actor="u_lc", tenant_id="long_chau",
             payload={"secret": "lc-only"})
-    s.audit(event_type="login", actor="sys", tenant_id="")  # un-stamped global/system event
+    # A system event with no tenant and no run → the head office (TD-1207), never ''.
+    s.audit(event_type="login", actor="sys", tenant_id="")
 
     fpt = s.list_audit(tenant_id="fptshop", page_size=200)[0]
     lc = s.list_audit(tenant_id="long_chau", page_size=200)[0]
+    head_office = s.list_audit(tenant_id="frt", page_size=200)[0]
     all_admin = s.list_audit(tenant_id=None, page_size=200)[0]
 
     def types_secrets(rows):
@@ -314,11 +315,13 @@ def test_audit_events_are_tenant_isolated(tenant_store):
 
     fpt_secrets = [sec for _, sec in types_secrets(fpt) if sec]
     lc_secrets = [sec for _, sec in types_secrets(lc) if sec]
-    # fptshop sees its own + global, NEVER long_chau's
+    # fptshop sees its own, NEVER long_chau's
     assert "fpt-only" in fpt_secrets and "lc-only" not in fpt_secrets, fpt_secrets
     assert "lc-only" in lc_secrets and "fpt-only" not in lc_secrets, lc_secrets
-    # both tenants still see the un-stamped global event
-    assert any(t == "login" for t, _ in types_secrets(fpt))
-    assert any(t == "login" for t, _ in types_secrets(lc))
+    # TD-1207: there is no "visible to every tenant" row any more — the system event
+    # belongs to the head office; neither chain sees it.
+    assert not any(t == "login" for t, _ in types_secrets(fpt))
+    assert not any(t == "login" for t, _ in types_secrets(lc))
+    assert any(t == "login" for t, _ in types_secrets(head_office))
     # admin (tenant_id=None) sees everything
     assert {"fpt-only", "lc-only"} <= set(s for _, s in types_secrets(all_admin) if s)

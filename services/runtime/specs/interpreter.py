@@ -1,13 +1,13 @@
-"""Agent-spec interpreter (agent-fidelity spec, R-03).
+"""Worker-spec interpreter (skill-fidelity spec, R-03).
 
-Runs an ``agent_spec``'s ordered operations end-to-end on concrete input tables,
+Runs an ``skill_spec``'s ordered operations end-to-end on concrete input tables,
 resolving each operation's ``input_ref`` and dispatching to the operation
 registry by ``kind``. The SAME interpreter is used by the live executor and by
 the pre-activation trial runner — there is exactly one execution path.
 
 Fail-closed by construction:
 
-- the spec is validated first (``validate_agent_spec``); an invalid spec raises;
+- the spec is validated first (``validate_skill_spec``); an invalid spec raises;
 - an unknown operation ``kind`` raises (``UnknownOperationKind``) — it never
   falls back to the legacy ``activities/tax.py`` domain code;
 - an unresolved ``input_ref`` raises;
@@ -16,7 +16,7 @@ Fail-closed by construction:
 
 Code-gen escape hatch (``code_gen.escape_hatch=true``) is **execution-gated**:
 the interpreter refuses to run generated Python until a hardened sandbox is wired
-and approved (see ``run_agent_spec``).
+and approved (see ``run_skill_spec``).
 """
 
 from __future__ import annotations
@@ -33,8 +33,12 @@ from services.runtime.operations import (
 )
 from .expr_engine import ExprEngine
 from .sandbox import SandboxRejected, SandboxRunner, get_sandbox
-from .validator import validate_agent_spec
+from .validator import validate_skill_spec
 from .content_input_bindings import bind_declared_upload_inputs, require_accepted_content
+from .empty_passthrough import (
+    EMPTY_INPUT_NOTE, EMPTY_INPUT_WARNING, empty_output, op_trace_summary as _op_trace_summary,
+    plan_empty_passthrough,
+)
 
 def _ground_operations(operations: list, namespace: dict[str, Any]) -> list:
     """Resolve op COLUMN refs against the REAL input columns before the ops execute.
@@ -245,7 +249,7 @@ def _records_to_frame(value: Any) -> Any:
     back to a DataFrame HERE, the one shared records→frame seam, so both engines
     feed the ops an equivalent frame (dev keeps the live frame; Temporal
     spills+resolves). The S3 read runs activity-side (this interpreter executes
-    inside run_agent_spec), never in the deterministic workflow body."""
+    inside run_skill_spec), never in the deterministic workflow body."""
     from services.runtime.perf import table_transport
     if table_transport.is_table_ref(value):
         return table_transport.resolve_ref(value)
@@ -263,22 +267,19 @@ def _records_to_frame(value: Any) -> Any:
         if not value:
             return pd.DataFrame()
         if all(isinstance(row, dict) for row in value):
-            return pd.DataFrame(value)
+            return pd.DataFrame(table_transport.inline_cell_tables(value))
     return value
 
 
 def _collapse_to_frame(value: Any) -> Any:
     """Collapse a ``list[DataFrame]`` (or ``list[dict]`` records) into ONE DataFrame
-    for a single-frame operation.
-
-    A spec input declared ``file[]`` coerces to a ``list[DataFrame]`` (one per file),
-    and a fan-in / multi-file fixture resolves the same way. Single-frame ops
-    (transform / detect / report / aggregate / derive / pivot / filter / narrative)
-    take exactly one DataFrame, so a list reaches them as "expects a DataFrame, got
-    list". Concatenate the frames (the natural "all files together" semantics);
-    unwrap a single-element list; pass a records list through ``_records_to_frame``.
-    Anything that is already a DataFrame — or any shape we don't recognise — passes
-    through untouched (the op still fail-closes on a genuinely bad value)."""
+    for a single-frame operation. A ``file[]`` input / fan-in resolves to a list (one
+    per file); single-frame ops (transform / detect / report / aggregate / derive /
+    pivot / filter / narrative) take exactly one DataFrame. Concatenate the frames;
+    unwrap a single-element list; pass a records list through ``_records_to_frame``. A
+    ``None`` part (a map row that produced nothing) is ``PartsMissing``, named (MAP-6).
+    Any other shape passes through (the op still fail-closes on a genuinely bad value)."""
+    from services.runtime.operations.merge import PartsMissing
     from services.runtime.perf import table_transport
     if table_transport.is_table_ref(value):
         return table_transport.resolve_ref(value)
@@ -289,6 +290,8 @@ def _collapse_to_frame(value: Any) -> Any:
 
     if isinstance(value, pd.DataFrame) or not isinstance(value, list) or not value:
         return value
+    if any(v is None for v in value):  # never collapse around a hole: fail closed
+        raise PartsMissing(len(value), sum(v is not None for v in value))
     # Resolve any spilled/enveloped leaves FIRST so a list of refs/envelopes becomes
     # frames — never let the ``all(dict)`` branch below mis-read a ref/envelope dict
     # as a records row (which would build a frame whose COLUMNS are the dict's
@@ -369,32 +372,14 @@ def _coerce_table_inputs(spec: dict, inputs: dict[str, Any]) -> dict[str, Any]:
 
 @dataclass
 class RunResult:
-    """Outcome of executing an agent spec."""
+    """Outcome of executing a skill spec."""
 
     outputs: dict[str, Any]  # spec output name -> value (primary outputs)
     op_outputs: dict[str, Any]  # op_id -> value (every operation's result)
     warnings: list[str] = field(default_factory=list)
     # Per-operation execution trace (op_id, kind, result summary) — surfaced as the
-    # run-detail per-agent "Log" tab so a user can see WHAT each agent step did.
+    # run-detail per-skill "Log" tab so a user can see WHAT each skill step did.
     trace: list[dict[str, Any]] = field(default_factory=list)
-
-
-def _op_trace_summary(output: Any) -> str:
-    """A short, safe description of an op's result for the Log trace (no heavy
-    serialization): row count for a frame/list, key count for a dict, else type."""
-    try:
-        shape = getattr(output, "shape", None)
-        if shape is not None and len(shape) >= 1:
-            return f"{shape[0]} dòng"
-        if isinstance(output, (list, tuple)):
-            return f"{len(output)} mục"
-        if isinstance(output, dict):
-            return f"{len(output)} khoá"
-        if isinstance(output, str):
-            return f"{len(output)} ký tự"
-        return type(output).__name__
-    except Exception:  # noqa: BLE001 - a trace summary must never break a run
-        return "?"
 
 
 class Interpreter:
@@ -404,7 +389,7 @@ class Interpreter:
         # code-gen is explicitly enabled in settings (post-pen-test).
         self.sandbox: SandboxRunner = sandbox or get_sandbox()
 
-    async def run_agent_spec(
+    async def run_skill_spec(
         self,
         spec: dict,
         inputs: dict[str, Any],
@@ -414,13 +399,13 @@ class Interpreter:
         validate: bool = True,
     ) -> RunResult:
         if validate:
-            result = validate_agent_spec(spec)
+            result = validate_skill_spec(spec)
             if not result.ok:
                 raise InterpreterError(
-                    "invalid agent_spec: " + "; ".join(str(e) for e in result.errors)
+                    "invalid skill_spec: " + "; ".join(str(e) for e in result.errors)
                 )
 
-        # Wave 2: an agent with an `iteration` block runs its operations once per
+        # Wave 2: a skill with an `iteration` block runs its operations once per
         # item (e.g. per entity), fanning out `<output>__<item>` and reporting
         # per-item status. Validated once above; inner runs skip re-validation.
         if spec.get("iteration"):
@@ -459,7 +444,13 @@ class Interpreter:
         # Bind op column refs to the REAL input columns before executing (RC-1/RC-2): a portal
         # team's column names were guessed by the intake LLM with no sample to ground against,
         # so resolve them here — the ONE shared interpreter seam, so trial == run.
-        operations = _ground_operations(spec.get("operations", []), namespace)
+        # AD-13: an op whose primary table input is untyped-empty (0 rows, 0 columns) is not run
+        # nor grounded — "no data in, no data out" (specs/empty_passthrough.py).
+        all_ops = spec.get("operations", [])
+        passthrough = plan_empty_passthrough(spec, all_ops, namespace)
+        grounded = iter(_ground_operations([o for o in all_ops if o["id"] not in passthrough],
+                                           namespace))
+        operations = [o if o["id"] in passthrough else next(grounded) for o in all_ops]
         # B1: substitute user-supplied SCALAR run-params (${name}) into op params, at the
         # SAME seam as column grounding so trial == run. Identity no-op for a spec with no
         # declared scalar user-params (every existing workflow today).
@@ -481,6 +472,15 @@ class Interpreter:
             kind = op["kind"]
             ctx.extra["_current_op_id"] = op_id
 
+            if op_id in passthrough:
+                if EMPTY_INPUT_WARNING not in ctx.extra["warnings"]:
+                    ctx.extra["warnings"].append(EMPTY_INPUT_WARNING)
+                output = empty_output()
+                op_outputs[op_id] = namespace[op_id] = namespace[f"{op_id}.output"] = output
+                lineage_by_ref[op_id] = lineage_by_ref[f"{op_id}.output"] = ColumnLineage()
+                op_trace.append({"op_id": op_id, "kind": kind, "input_ref": op.get("input_ref"),
+                                 "result": _op_trace_summary(output), "note": EMPTY_INPUT_NOTE})
+                continue
             data = self._resolve_data(op, namespace)
             require_accepted_content(kind, data, op_id=op_id)
             # Expose the live blackboard (declared inputs + every prior op output,
@@ -721,7 +721,7 @@ class Interpreter:
     def _map_outputs(self, spec: dict, op_outputs: dict[str, Any]) -> dict[str, Any]:
         """Map declared spec outputs to produced values.
 
-        The primary output is the LAST operation's result (the agent's terminal
+        The primary output is the LAST operation's result (the skill's terminal
         product). If a declared output name matches an operation id, that op's
         output is used; otherwise outputs[0] maps to the last op.
         """

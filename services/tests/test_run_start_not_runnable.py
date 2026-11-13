@@ -46,8 +46,7 @@ def _seed_workflow(store, wf_id: str, definition: dict, *, tenant_id: str) -> No
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
             "definition_json, status, created_by, created_at, updated_at, published_at, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (wf_id, definition.get("name", "WF"), "", "1.0.0", "", "finance.tax_lead",
-             store._json(definition), "active", "finance.lead", ts, ts, ts, tenant_id),
+            (wf_id, definition.get("name", "WF"), "", "1.0.0", "", "finance.tax_lead", store._json(definition), "published", "finance.lead", ts, ts, ts, tenant_id),
         )
 
 
@@ -55,11 +54,11 @@ def _seed_workflow(store, wf_id: str, definition: dict, *, tenant_id: str) -> No
 def app_client(pg_store):
     """Fresh app on a real cloned-cluster PostgreSQL DB with dev-auth enabled."""
     with MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         # No Temporal host → the in-process dev path; require_temporal off → dev fallback.
-        mp.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
-        mp.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+        mp.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
+        mp.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)

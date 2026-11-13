@@ -278,12 +278,12 @@ def test_an_infrastructure_refusal_increments_its_own_counter():
     from services.runtime.session_probe_metrics import record_infra_refusal
 
     before = REGISTRY.get_sample_value(
-        "agentops_session_gate_infra_refusals_total",
+        "agentos_session_gate_infra_refusals_total",
         {"lane": "interactive", "reason": "POOL_UNAVAILABLE"},
     ) or 0.0
     record_infra_refusal("interactive", "POOL_UNAVAILABLE")
     after = REGISTRY.get_sample_value(
-        "agentops_session_gate_infra_refusals_total",
+        "agentos_session_gate_infra_refusals_total",
         {"lane": "interactive", "reason": "POOL_UNAVAILABLE"},
     )
     assert after == before + 1.0

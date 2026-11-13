@@ -43,7 +43,7 @@ from prometheus_client import Counter
 
 from ._intake_sampling import SAMPLE_ALLOWED_EXTENSIONS, SAMPLE_MAX_FILE_SIZE
 
-logger = logging.getLogger("agentops.api.routes_intake")
+logger = logging.getLogger("agentos.api.routes_intake")
 
 # Informational only — detection is by extension (see is_zip_name), NOT these bytes,
 # because .xlsx/.xlsm are themselves PK-zip containers (RZ-06).
@@ -69,7 +69,7 @@ _JUNK_DIR_PREFIXES = ("__macosx/",)
 # Observability (§4.1): count zip rejections by reason on the hostile archive surface so
 # an attack (repeated namelist-bomb / encrypted probes) is visible on /metrics.
 INTAKE_ZIP_REJECTED = Counter(
-    "agentops_intake_zip_rejected_total",
+    "agentos_intake_zip_rejected_total",
     "Intake sample .zip uploads rejected during extraction, labelled by reason.",
     ["reason"],
 )

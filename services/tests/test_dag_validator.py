@@ -30,11 +30,11 @@ def _two_node_graph(src="a", tgt="b"):
     }
 
 
-def _producer_spec(agent_id="a", out_schema=None):
+def _producer_spec(skill_id="a", out_schema=None):
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": "Producer",
-        "archetype": "transform",
+        "skill_type": "transform",
         "inputs": [{"name": "raw", "type": "file[]", "source": "user"}],
         "outputs": [{"name": "clean", "type": "table", "schema": out_schema or {
             "txn_id": "string", "amount": "decimal(18,2)",
@@ -43,12 +43,12 @@ def _producer_spec(agent_id="a", out_schema=None):
     }
 
 
-def _consumer_spec(agent_id="b", required_inputs=None):
+def _consumer_spec(skill_id="b", required_inputs=None):
     inputs = required_inputs or [{"name": "txn_id", "type": "string", "source": "pipeline"}]
     return {
-        "agent_id": agent_id,
+        "skill_id": skill_id,
         "name": "Consumer",
-        "archetype": "report",
+        "skill_type": "report",
         "inputs": inputs,
         "outputs": [{"name": "out", "type": "table"}],
         "operations": [{"id": "op_0", "kind": "report",
@@ -111,11 +111,11 @@ def test_type_mismatch_fails_with_cast_suggestion():
 
 # ── 2b. Fan-in: a consumer may source columns from different producers ──────
 
-def _bare_producer(agent_id, schema):
+def _bare_producer(skill_id, schema):
     return {
-        "agent_id": agent_id, "name": "P", "archetype": "transform",
+        "skill_id": skill_id, "name": "P", "skill_type": "transform",
         "inputs": [{"name": "raw", "type": "file[]", "source": "user"}],
-        "outputs": [{"name": f"{agent_id}_out", "type": "table", "schema": schema}],
+        "outputs": [{"name": f"{skill_id}_out", "type": "table", "schema": schema}],
         "operations": [{"id": "op_0", "kind": "transform", "input_ref": "raw", "params": {}}],
     }
 
@@ -219,7 +219,7 @@ def test_undeclared_schema_is_noop():
     # cannot be type-checked → passes (fail-open only where contract is absent).
     graph = _two_node_graph("a", "b")
     producer = {
-        "agent_id": "a", "name": "P", "archetype": "transform",
+        "skill_id": "a", "name": "P", "skill_type": "transform",
         "inputs": [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": [{"name": "a_out", "type": "table"}],  # no schema
         "operations": [{"id": "op_0", "kind": "transform", "input_ref": "raw", "params": {}}],
@@ -231,10 +231,10 @@ def test_undeclared_schema_is_noop():
 
 # ── 4b. strict_outputs (Item B / R-B2): close the untyped fail-open ──────────
 
-def _untyped_producer(agent_id="a"):
+def _untyped_producer(skill_id="a"):
     """A spec-bearing producer whose output carries NO per-column schema."""
     return {
-        "agent_id": agent_id, "name": "P", "archetype": "transform",
+        "skill_id": skill_id, "name": "P", "skill_type": "transform",
         "inputs": [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": [{"name": "a_out", "type": "table"}],  # no schema → untyped contract
         "operations": [{"id": "op_0", "kind": "transform", "input_ref": "raw", "params": {}}],
@@ -243,7 +243,7 @@ def _untyped_producer(agent_id="a"):
 
 def test_strict_outputs_untyped_producer_into_consumer_is_error():
     # strict_outputs=True: a consumer fed by a spec-bearing producer that declares
-    # NO per-column output schema is an untyped cross-agent contract → a hard
+    # NO per-column output schema is an untyped cross-skill contract → a hard
     # ERR_UNTYPED_OUTPUT with a concrete remediation suggestion.
     graph = _two_node_graph("a", "b")
     producer = _untyped_producer("a")
@@ -297,7 +297,7 @@ def test_strict_outputs_typed_producer_still_catches_real_mismatch():
 
 def test_strict_outputs_no_pipeline_inputs_is_noop():
     # strict mode only bites a consumer that REQUIRES pipeline inputs. A consumer
-    # whose inputs are all user-sourced has no cross-agent contract → no error even
+    # whose inputs are all user-sourced has no cross-skill contract → no error even
     # when the producer is untyped.
     graph = _two_node_graph("a", "b")
     producer = _untyped_producer("a")
@@ -323,7 +323,7 @@ def test_user_sourced_input_not_required_from_upstream():
 def test_dangling_input_ref_fails():
     graph = {"nodes": [{"id": "a", "data": {"label": "a"}}], "edges": []}
     spec = {
-        "agent_id": "a", "name": "P", "archetype": "transform",
+        "skill_id": "a", "name": "P", "skill_type": "transform",
         "inputs": [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": [{"name": "a_out", "type": "table"}],
         "operations": [
@@ -340,7 +340,7 @@ def test_op_output_ref_resolves():
     # input_ref '<op_id>.output' must resolve against the producing op id.
     graph = {"nodes": [{"id": "a", "data": {"label": "a"}}], "edges": []}
     spec = {
-        "agent_id": "a", "name": "P", "archetype": "transform",
+        "skill_id": "a", "name": "P", "skill_type": "transform",
         "inputs": [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": [{"name": "a_out", "type": "table"}],
         "operations": [
@@ -358,7 +358,7 @@ def test_list_input_ref_is_flattened_not_crashed():
     # (unhashable → TypeError). All listed refs are own inputs → no dangling error.
     graph = {"nodes": [{"id": "a", "data": {"label": "a"}}], "edges": []}
     spec = {
-        "agent_id": "a", "name": "P", "archetype": "transform",
+        "skill_id": "a", "name": "P", "skill_type": "transform",
         "inputs": [{"name": "bi", "type": "table", "source": "user"},
                    {"name": "cqt", "type": "table", "source": "user"}],
         "outputs": [{"name": "a_out", "type": "table"}],
@@ -375,7 +375,7 @@ def test_list_input_ref_with_dangling_element_is_caught():
     # One element of a list input_ref that resolves to nothing must still be flagged.
     graph = {"nodes": [{"id": "a", "data": {"label": "a"}}], "edges": []}
     spec = {
-        "agent_id": "a", "name": "P", "archetype": "transform",
+        "skill_id": "a", "name": "P", "skill_type": "transform",
         "inputs": [{"name": "bi", "type": "table", "source": "user"}],
         "outputs": [{"name": "a_out", "type": "table"}],
         "operations": [
@@ -390,9 +390,9 @@ def test_list_input_ref_with_dangling_element_is_caught():
 
 # ── 6. Realistic specs via the mock generator (no-spec contract path) ───────
 
-def _mock_spec(agent_id):
+def _mock_spec(skill_id):
     os.environ["LLM_MOCK"] = "1"
-    from services.runtime.ai.spec_generator import generate_agent_specs
+    from services.runtime.ai.spec_generator import generate_skill_specs
     analysis = {
         "domain_detected": "finance", "confidence": 0.9,
         "data_sources": [{"name": "cqt_files", "type": "file", "description": "CQT"}],
@@ -402,14 +402,14 @@ def _mock_spec(agent_id):
             "mode": "concat", "expected_parts": 2, "dedupe_key": ["txn_id"],
             "dedupe_strategy": "keep_first"}}],
     }
-    proposal = {"agents": [{"id": agent_id, "name": "An Khoa", "archetype": "transform"}]}
-    out = generate_agent_specs(analysis, proposal, mock=True)
-    return out["data"]["agent_specs"][0]
+    proposal = {"skills": [{"id": skill_id, "name": "An Khoa", "skill_type": "transform"}]}
+    out = generate_skill_specs(analysis, proposal, mock=True)
+    return out["data"]["skill_specs"][0]
 
 
 def test_mock_generated_specs_untyped_outputs_pass():
     # Mock specs carry untyped outputs (no per-column schema) + user-sourced
-    # inputs → no cross-agent contract to violate → DAG passes.
+    # inputs → no cross-skill contract to violate → DAG passes.
     spec = _mock_spec("an_khoa")
     graph = {
         "nodes": [{"id": "an_khoa", "data": {"label": "An Khoa"}}],
@@ -427,7 +427,7 @@ class _SessStore:
         self._specs = specs
 
     def get(self, sid):
-        return {"analysis": self._analysis, "agent_specs": self._specs}
+        return {"analysis": self._analysis, "skill_specs": self._specs}
 
 
 def test_activate_flow_returns_graph_invalid_on_schema_mismatch(monkeypatch):
@@ -480,7 +480,7 @@ def test_activate_flow_orphan_edge_blocked_before_build(monkeypatch):
 
 
 def test_activate_flow_strict_outputs_blocks_untyped_contract(monkeypatch):
-    # Item B / R-B2 end-to-end: with the strict flag ON, an untyped cross-agent
+    # Item B / R-B2 end-to-end: with the strict flag ON, an untyped cross-skill
     # contract (producer with no per-column schema feeding a pipeline-input
     # consumer) is rejected as GRAPH_INVALID at activate time — not a 500.
     from services.runtime.ai import activate_flow
@@ -495,7 +495,7 @@ def test_activate_flow_strict_outputs_blocks_untyped_contract(monkeypatch):
         "services.api.teams_session_store.get_teams_session_store",
         lambda: _SessStore(analysis, specs),
     )
-    monkeypatch.setenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", "true")
+    monkeypatch.setenv("AGENTOS_STRICT_OUTPUT_SCHEMA", "true")
 
     result = activate_flow.activate_workflow(
         session_id="s1", current_graph=graph, schedule_nl="mỗi ngày 9h",
@@ -509,8 +509,12 @@ def test_activate_flow_strict_outputs_blocks_untyped_contract(monkeypatch):
 
 def test_activate_flow_strict_outputs_default_off_allows_untyped(monkeypatch):
     # DEFAULT (flag unset) → the SAME untyped graph activates cleanly (fail-open
-    # preserved). Uses a recording store so the write path runs without a real DB.
+    # preserved). Uses THE shared recording store double (``test_activate_flow``) so the
+    # write path — including the publish door's cursor — runs without a real DB. A
+    # private double here drifted when the publish door (258bcd1f) started writing
+    # through ``conn.cursor()`` (GitLab #1599).
     from services.runtime.ai import activate_flow
+    from services.tests.test_activate_flow import _RecordingStore
 
     specs = [
         _untyped_producer("a"),
@@ -522,34 +526,9 @@ def test_activate_flow_strict_outputs_default_off_allows_untyped(monkeypatch):
         "services.api.teams_session_store.get_teams_session_store",
         lambda: _SessStore(analysis, specs),
     )
-    monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
+    monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
 
-    class _RecStore:
-        def __init__(self):
-            self.calls = []
-
-        def _now(self):
-            return "2026-06-06T00:00:00+00:00"
-
-        def _json(self, v):
-            import json
-            return json.dumps(v)
-
-        def _conn(self):
-            store = self
-
-            class _Ctx:
-                def __enter__(self_):
-                    return object()
-
-                def __exit__(self_, *a):
-                    return False
-            return _Ctx()
-
-        def _exec(self, conn, sql, params):
-            self.calls.append((sql, params))
-
-    store = _RecStore()
+    store = _RecordingStore()
     result = activate_flow.activate_workflow(
         session_id="s1", current_graph=graph, schedule_nl="mỗi ngày 9h",
         department_scope=[], notify_on=[], supervisor="boss", store=store,

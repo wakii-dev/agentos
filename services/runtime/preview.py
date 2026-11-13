@@ -11,7 +11,7 @@ import pandas as pd
 from services.runtime.csv_io import read_csv_robust, read_excel_robust
 from services.runtime.text_utils import alnum_key_vi
 
-logger = logging.getLogger("agentops.runtime.preview")
+logger = logging.getLogger("agentos.runtime.preview")
 
 
 CQT_TARGET_COLUMNS = [

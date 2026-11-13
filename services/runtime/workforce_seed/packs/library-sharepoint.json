@@ -1,0 +1,111 @@
+{
+  "pack_id": "library-sharepoint",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L — HR): SharePoint (M365 công ty).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Read only (L0); personal data in the answer stays in the workflow (no log, redacted before any model).",
+    "Contract test: services/tests/test_wl_hr_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_sharepoint_list_rows",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "sharepoint",
+      "tools": [
+        "list_rows"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "site",
+          "description": "Site SharePoint",
+          "required": true
+        },
+        {
+          "name": "list",
+          "description": "Tên danh sách",
+          "required": true
+        },
+        {
+          "name": "since",
+          "description": "Từ thời điểm (ISO 8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_sharepoint_list_rows",
+        "name": "Đọc danh sách SharePoint",
+        "skill_type": "fetch",
+        "mission": "Đọc các dòng mới của một danh sách SharePoint từ một thời điểm qua MCP (trả ref tệp dòng + ref các tệp đính kèm) — chỉ đọc; dữ liệu cá nhân ở lại trong quy trình, che trước khi tới mô hình.",
+        "inputs": [
+          {
+            "name": "site",
+            "type": "string",
+            "required": true,
+            "description": "Site SharePoint"
+          },
+          {
+            "name": "list",
+            "type": "string",
+            "required": true,
+            "description": "Tên danh sách"
+          },
+          {
+            "name": "since",
+            "type": "string",
+            "required": true,
+            "description": "Từ thời điểm (ISO 8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "rows_ref",
+            "type": "string"
+          },
+          {
+            "name": "count",
+            "type": "integer"
+          },
+          {
+            "name": "cv_file_refs",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_list_rows",
+            "kind": "fetch",
+            "description": "Đọc các dòng mới của một danh sách SharePoint từ một thời điểm qua MCP (trả ref tệp dòng + ref các tệp đính kèm) — chỉ đọc; dữ liệu cá nhân ở lại trong quy trình, che trước khi tới mô hình.",
+            "params": {
+              "source": "mcp",
+              "server": "sharepoint",
+              "tool": "list_rows",
+              "idempotency": "none",
+              "arguments": {
+                "site": "${site}",
+                "list": "${list}",
+                "since": "${since}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:sharepoint.list_rows"
+        }
+      }
+    }
+  ]
+}

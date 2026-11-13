@@ -1,6 +1,6 @@
 """Tests for the stable-path structural spec diff.
 
-Covers ``spec_diff`` / ``is_empty`` (spec: llm-agent-edit-spec-reproposal R-02).
+Covers ``spec_diff`` / ``is_empty`` (spec: llm-worker-edit-spec-reproposal R-02).
 Pure + deterministic — no I/O.
 """
 from __future__ import annotations
@@ -10,9 +10,9 @@ import copy
 from services.runtime.ai.spec_diff import is_empty, spec_diff
 
 SPEC = {
-    "agent_id": "an_khang_001",
+    "skill_id": "an_khang_001",
     "name": "An Khang",
-    "archetype": "fetch",
+    "skill_type": "fetch",
     "version": 1,
     "mission": "Tải dữ liệu CQT.",
     "inputs": [{"name": "src", "type": "string"}],

@@ -31,7 +31,7 @@ asker may still see it).
 FAIL-SAFE (ADR-0031, like :mod:`services.runtime.cache`): Redis unavailable or any
 Redis fault ⇒ behave as a miss, never raise — a cache outage must not take a turn
 down. ``kind=exact|semantic`` and ``result=hit|miss|stale|acl_miss|error`` are
-reported on ``agentops_answer_cache_total``.
+reported on ``agentos_answer_cache_total``.
 """
 from __future__ import annotations
 
@@ -46,8 +46,9 @@ from prometheus_client import Counter
 
 from services.runtime import cache as _cache
 from services.runtime import redis_keys as rk
+from services.runtime.knowledge.kb_acl_predicates import chunk_servable
 
-logger = logging.getLogger("agentops.runtime.ai.answer_cache")
+logger = logging.getLogger("agentos.runtime.ai.answer_cache")
 
 #: Mirrors the central answer-cache schema version (:mod:`redis_keys`) so ONE number
 #: governs the whole feature: a bump there both rotates the Redis keyspace (old keys
@@ -63,7 +64,7 @@ _INDEX_TTL_BUFFER = rk.ANSWER_INDEX_TTL_BUFFER_S
 
 # ── metric (lives in THIS module per task; NOT services/runtime/ai/metrics.py) ──
 ANSWER_CACHE_TOTAL = Counter(
-    "agentops_answer_cache_total",
+    "agentos_answer_cache_total",
     "Verified-answer cache lookups by result and match kind",
     ["result", "kind"],  # result: hit|miss|stale|acl_miss|error · kind: exact|semantic
 )
@@ -250,7 +251,7 @@ def fetch_chunk_versions(conn: Any, tenant_id: str,
             "FROM kb_chunk c JOIN kb_document d ON d.id = c.document_id "
             "JOIN kb_collection col ON col.id = d.collection_id "
             "WHERE c.id = ANY(%(ids)s::bigint[]) AND col.tenant_id = %(t)s "
-            "  AND d.status = 'ready'",
+            "  AND d.status = 'ready' AND " + chunk_servable("c"),
             {"ids": ids, "t": tenant_id},
         )
         return [CitedChunk(int(r["chunk_id"]), int(r["document_id"]),
@@ -271,7 +272,9 @@ def _versions_current(conn: Any, tenant_id: str,
             "       md5(coalesce(c.text, '')) AS chunk_hash, d.status AS status "
             "FROM kb_chunk c JOIN kb_document d ON d.id = c.document_id "
             "JOIN kb_collection col ON col.id = d.collection_id "
-            "WHERE c.id = ANY(%(ids)s::bigint[]) AND col.tenant_id = %(t)s",
+            "WHERE c.id = ANY(%(ids)s::bigint[]) AND col.tenant_id = %(t)s "
+            # an ETL-retired chunk counts as gone ⇒ the entry is stale (AD-S4-3)
+            "  AND " + chunk_servable("c"),
             {"ids": ids, "t": tenant_id},
         )
         cur_map = {int(r["chunk_id"]): (int(r["doc_version"]),

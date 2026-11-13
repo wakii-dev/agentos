@@ -5,18 +5,18 @@ sentinel (P0-5 / MR-D).
 Fix under proof
 ---------------
 Temporal activities run AT-LEAST-ONCE: the side-effects of attempt 1 can commit
-(the ``agent_invocations`` row is written ``succeeded`` with the fetch output)
+(the ``worker_invocations`` row is written ``succeeded`` with the fetch output)
 and then the activity can still CRASH before its result is acked → Temporal
 retries. The OLD cache returned a ``{_cached:True}`` sentinel on the retry —
 SILENTLY DROPPING the real fetched data, so a downstream reconciliation operated
-on nothing. The fix (``AgentRuntime._check_cached_invocation``) persists the REAL
+on nothing. The fix (``WorkerRuntime._check_cached_invocation``) persists the REAL
 output to ``output_json`` and, on a same-invocation_id retry, deserializes and
 returns THAT — the actual prior data.
 
 What this proves AT RUNTIME
 ---------------------------
 A real Temporal activity (on a time-skipping ``WorkflowEnvironment``) calls the
-REAL ``AgentRuntime.invoke`` (which persists ``output_json``) and then RAISES —
+REAL ``WorkerRuntime.invoke`` (which persists ``output_json``) and then RAISES —
 mimicking the side-effect-committed-but-ack-lost crash. Temporal RETRIES the
 activity. On the retry the SAME invocation_id hits ``_check_cached_invocation``,
 which returns the REAL persisted fetch payload — asserted from the activity's
@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import pytest
 
-from .conftest import run_proof_worker, seed_agents, seed_workflow
+from .conftest import run_proof_worker, seed_workers, seed_workflow
 
 pytestmark = pytest.mark.integration
 
@@ -39,8 +39,8 @@ _REAL_FETCH_OUTPUT = {"rows": [{"invoice": "A-1", "amount": 1000},
 
 
 class _FetchHandler:
-    """A ClassAdapter handler standing in for a live fetch agent — returns a real
-    (non-empty) payload so AgentRuntime persists it to ``output_json``."""
+    """A ClassAdapter handler standing in for a live fetch worker — returns a real
+    (non-empty) payload so WorkerRuntime persists it to ``output_json``."""
 
     async def execute(self, spec, ctx, inputs) -> dict:
         return dict(_REAL_FETCH_OUTPUT)
@@ -74,11 +74,11 @@ async def test_proof_cache_crash_returns_real_output_on_retry(
     2 returns the REAL persisted output via the MR-D cache (never a sentinel)."""
     from temporalio import activity
 
-    from services.runtime.agents.runtime import AgentContext, AgentRuntime
-    from services.runtime.agents.registry import AgentSpec, Capability
+    from services.runtime.workers.runtime import WorkerContext, WorkerRuntime
+    from services.runtime.workers.registry import Worker, Capability
 
     seed_workflow(proof_store, "wf-cache")  # runs.workflow_id FK parent (PG-enforced)
-    seed_agents(proof_store, ["proof_fetch_agent"])  # agent_invocations FK parent
+    seed_workers(proof_store, ["proof_fetch_worker"])  # worker_invocations FK parent
     run_id = proof_store.create_run(
         workflow_id="wf-cache", workflow_version="1.0.0",
         inputs={"chain": "fptshop"}, workspace="/tmp/proof-cache",
@@ -88,21 +88,21 @@ async def test_proof_cache_crash_returns_real_output_on_retry(
 
     @activity.defn(name="fetch_then_crash")
     async def _fetch_then_crash(payload: dict) -> dict:
-        # The Temporal attempt drives the crash-once behaviour; the AgentRuntime
+        # The Temporal attempt drives the crash-once behaviour; the WorkerRuntime
         # invocation uses a FIXED ctx.attempt so the cache key is STABLE across the
         # crash + retry (the at-least-once same-invocation_id replay this fix
         # targets).
         info_attempt = activity.info().attempt
         attempts.append(info_attempt)
 
-        spec = AgentSpec(
-            agent_id="proof_fetch_agent", display_name="An Proof",
+        spec = Worker(
+            worker_id="proof_fetch_worker", display_name="An Proof",
             capabilities=[Capability(name="fetch.proof")],
             owner_role="finance.operator", risk_level="normal")
-        ctx = AgentContext(
+        ctx = WorkerContext(
             run_id=run_id, task_id="fetch_step", attempt=1,
             tenant_id="fptshop", workspace="/tmp/proof-cache")
-        rt = AgentRuntime(store=proof_store)
+        rt = WorkerRuntime(store=proof_store)
         result = await rt.invoke(
             spec, ctx,
             {"_adapter_type": "class", "_handler_class": _FetchHandler})
@@ -111,7 +111,7 @@ async def test_proof_cache_crash_returns_real_output_on_retry(
             # Side-effect (output_json) is now COMMITTED; crash before the ack so
             # Temporal retries — the at-least-once hazard.
             raise RuntimeError("simulated at-least-once crash AFTER persist")
-        # Attempt 2: AgentRuntime returned the cache hit — surface it.
+        # Attempt 2: WorkerRuntime returned the cache hit — surface it.
         return {"status": result.status, "outputs": result.outputs,
                 "invocation_id": result.invocation_id}
 
@@ -143,7 +143,7 @@ async def test_proof_cache_crash_returns_real_output_on_retry(
     with proof_store._conn() as c:
         row = proof_store._fetchone(
             c,
-            "SELECT status, output_json FROM agent_invocations "
+            "SELECT status, output_json FROM worker_invocations "
             "WHERE run_id=? AND task_id='fetch_step'",
             (run_id,))
     r = dict(row)

@@ -5,12 +5,12 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/deploy/rollback-prod.sh [--dry-run] [--revision-api N] [--revision-worker N] [--revision-ui N]
 
-Rolls back HO AgentOps Helm releases. Without explicit revisions, Helm rolls
+Rolls back HO AgentOS Helm releases. Without explicit revisions, Helm rolls
 back each release to the previous revision. Run smoke-prod.sh after rollback.
 USAGE
 }
 
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentops}"
+APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
 DRY_RUN="${DRY_RUN:-0}"
 REVISION_API=""
 REVISION_WORKER=""
@@ -46,13 +46,13 @@ rollback_one() {
 }
 
 echo "G9 rollback gate: confirm database/object-store rollback plan before running this script."
-rollback_one agentops-ui "$REVISION_UI"
-rollback_one agentops-worker "$REVISION_WORKER"
-rollback_one agentops-api "$REVISION_API"
+rollback_one agentos-ui "$REVISION_UI"
+rollback_one agentos-worker "$REVISION_WORKER"
+rollback_one agentos-api "$REVISION_API"
 
 if [ "$DRY_RUN" != "1" ]; then
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-api --timeout=5m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-worker --timeout=5m
-  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentops-ui --timeout=5m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-api --timeout=5m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-worker --timeout=5m
+  kubectl -n "$APP_NAMESPACE" rollout status deployment/agentos-ui --timeout=5m
   echo "Rollback complete. Run scripts/deploy/smoke-prod.sh before handoff."
 fi

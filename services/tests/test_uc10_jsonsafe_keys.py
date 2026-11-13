@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 
-from services.runtime.specs.run_agent_spec_exec import jsonsafe_outputs
+from services.runtime.specs.run_skill_spec_exec import jsonsafe_outputs
 
 
 def test_jsonsafe_coerces_type_object_keys():

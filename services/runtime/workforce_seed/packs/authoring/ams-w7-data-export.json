@@ -1,0 +1,323 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w7-data-export.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w7-data-export.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W7 'Xuất dữ liệu' — FINISHED pack = drafts/ams-w7-data-export.json + authoring/ams-w7-data-export.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "PILOT: SR-06.1 (fptshop + long_chau), SR-07.1 (long_chau) request 'published' (seed lands 'tested' until the owner binds credentials). SR-08.1 declares 'tested' (installed, never promoted by seed — Stage 3).",
+      "Delivery: export → access-controlled expiring signed link in the mail body; the file is never attached to the mail or the ticket (no evidence attachment, generator G-a). Approver roles (approver-executor-split R-9): ams.approver = AMS, who records the TBP/BOD confirmation of a personal-data template (was the finance.approver stand-in, R-18); platform.admin = owner dữ liệu (the final approval, unchanged — a different role from the first one).",
+      "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16).",
+      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16)."
+    ],
+    "pack_version": "1.0.0",
+    "requested_by": "khoipd",
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_ams_sr_06_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "sales_data",
+        "ticket"
+      ],
+      "data_purpose": "Xuất dữ liệu chuỗi theo mẫu đã được TBP/BOD và owner dữ liệu duyệt, giao cho người yêu cầu bằng link có kiểm quyền và có hạn (không đính kèm file); dữ liệu xuất không đi qua LLM (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_06_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "name": "attachment_id"
+        },
+        {
+          "advanced": false,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        {
+          "advanced": false,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "xuất data chuỗi ICT theo template excel",
+          "export dữ liệu chuỗi ICT tháng trước",
+          "nhờ AMS xuất data chuỗi ICT theo file mẫu đính kèm",
+          "cần export data của chuỗi ICT để làm báo cáo",
+          "xin xuất dữ liệu ICT theo template, TBP đã confirm",
+          "hỗ trợ xuất data chuỗi ICT kỳ tháng 9",
+          "trích xuất dữ liệu bán hàng chuỗi ICT theo mẫu excel",
+          "ticket xuất data chuỗi ICT có template đính kèm"
+        ],
+        "negative_examples": [
+          "xuất data chuỗi Vaccine theo template excel",
+          "export dữ liệu chuỗi Nhà thuốc theo mẫu",
+          "phân quyền IAM cho user mới",
+          "đơn hàng ICT bị thiếu phiếu thu"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01a_jira_get_issue": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s01b_jira_get_attachment": {
+          "params": {
+            "attachment_id": "${attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s03_approval": {
+          "approver_role": "platform.admin"
+        },
+        "s04a_export_by_template": {
+          "params": {
+            "approval_ref": "agentos-run:${run_id}",
+            "chain": "ict",
+            "period": "${period}",
+            "template_ref": "jira:${issue_key}/attachment/${s01b_jira_get_attachment.attachment_id}"
+          }
+        },
+        "s04b_send_mail": {
+          "params": {
+            "body_ref": "${s04a_export_by_template.signed_link}",
+            "subject": "[AMS] Dữ liệu chuỗi ICT theo ticket ${issue_key} đã sẵn sàng",
+            "to": [
+              "${requester_email}"
+            ]
+          }
+        },
+        "s05a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã xuất dữ liệu chuỗi ICT kỳ ${period} theo template đã duyệt (duyệt TBP/BOD: ${s02_approval.status}; duyệt cuối: ${s03_approval.status}); ${s04a_export_by_template.row_count} dòng. Link tải có kiểm quyền, có hạn đã gửi cho người yêu cầu qua thư ${s04b_send_mail.message_id}. File không đính kèm vào ticket vì có dữ liệu cá nhân.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.6"
+    },
+    "wf_ams_sr_07_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "sales_data",
+        "ticket"
+      ],
+      "data_purpose": "Xuất dữ liệu chuỗi theo mẫu đã được TBP/BOD và owner dữ liệu duyệt, giao cho người yêu cầu bằng link có kiểm quyền và có hạn (không đính kèm file); dữ liệu xuất không đi qua LLM (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_07_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "name": "attachment_id"
+        },
+        {
+          "advanced": false,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        {
+          "advanced": false,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "xuất data chuỗi Vaccine theo template excel",
+          "export dữ liệu chuỗi tiêm chủng tháng trước",
+          "nhờ AMS xuất data chuỗi Vaccine theo file mẫu đính kèm",
+          "cần export data của chuỗi Vaccine để làm báo cáo",
+          "xin xuất dữ liệu Vaccine theo template, BOD đã duyệt",
+          "hỗ trợ xuất data chuỗi Vaccine kỳ tháng 9",
+          "trích xuất dữ liệu trung tâm tiêm chủng theo mẫu excel",
+          "ticket xuất data chuỗi Vaccine có template đính kèm"
+        ],
+        "negative_examples": [
+          "xuất data chuỗi ICT theo template excel",
+          "export dữ liệu chuỗi Nhà thuốc theo mẫu",
+          "cập nhật mũi tiêm cho khách hàng",
+          "lỗi đẩy mũi tiêm lên cổng TCQG"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01a_jira_get_issue": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s01b_jira_get_attachment": {
+          "params": {
+            "attachment_id": "${attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s03_approval": {
+          "approver_role": "platform.admin"
+        },
+        "s04a_export_by_template": {
+          "params": {
+            "approval_ref": "agentos-run:${run_id}",
+            "chain": "vaccine",
+            "period": "${period}",
+            "template_ref": "jira:${issue_key}/attachment/${s01b_jira_get_attachment.attachment_id}"
+          }
+        },
+        "s04b_send_mail": {
+          "params": {
+            "body_ref": "${s04a_export_by_template.signed_link}",
+            "subject": "[AMS] Dữ liệu chuỗi Vaccine theo ticket ${issue_key} đã sẵn sàng",
+            "to": [
+              "${requester_email}"
+            ]
+          }
+        },
+        "s05a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã xuất dữ liệu chuỗi Vaccine kỳ ${period} theo template đã duyệt (duyệt TBP/BOD: ${s02_approval.status}; duyệt cuối: ${s03_approval.status}); ${s04a_export_by_template.row_count} dòng. Link tải có kiểm quyền, có hạn đã gửi cho người yêu cầu qua thư ${s04b_send_mail.message_id}. File không đính kèm vào ticket vì có dữ liệu cá nhân.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.6"
+    },
+    "wf_ams_sr_08_1": {
+      "data_classes": [
+        "customer_personal_data",
+        "sales_data",
+        "ticket"
+      ],
+      "data_purpose": "Xuất dữ liệu chuỗi theo mẫu đã được TBP/BOD và owner dữ liệu duyệt, giao cho người yêu cầu bằng link có kiểm quyền và có hạn (không đính kèm file); dữ liệu xuất không đi qua LLM (Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_08_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "name": "attachment_id"
+        },
+        {
+          "advanced": false,
+          "label": "Kỳ cần xuất (YYYY-MM)",
+          "name": "period",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+        },
+        {
+          "advanced": false,
+          "label": "Thư công ty của người yêu cầu (nhận link)",
+          "name": "requester_email",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "xuất data chuỗi Nhà thuốc theo template excel",
+          "export dữ liệu nhà thuốc Long Châu tháng trước",
+          "nhờ AMS xuất data chuỗi Nhà thuốc theo file mẫu đính kèm",
+          "cần export data liên quan chuỗi Nhà thuốc để làm báo cáo",
+          "xin xuất dữ liệu Nhà thuốc theo template, TBP đã confirm",
+          "hỗ trợ xuất data chuỗi Nhà thuốc kỳ tháng 9",
+          "trích xuất dữ liệu bán hàng nhà thuốc theo mẫu excel",
+          "ticket xuất data chuỗi Nhà thuốc có template đính kèm"
+        ],
+        "negative_examples": [
+          "xuất data chuỗi ICT theo template excel",
+          "xuất data chuỗi Vaccine theo template excel",
+          "phân quyền IAM cho dược sĩ mới"
+        ]
+      },
+      "steps": {
+        "s01a_jira_get_issue": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s01b_jira_get_attachment": {
+          "params": {
+            "attachment_id": "${attachment_id}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s03_approval": {
+          "approver_role": "platform.admin"
+        },
+        "s04a_export_by_template": {
+          "params": {
+            "approval_ref": "agentos-run:${run_id}",
+            "chain": "pharmacy",
+            "period": "${period}",
+            "template_ref": "jira:${issue_key}/attachment/${s01b_jira_get_attachment.attachment_id}"
+          }
+        },
+        "s04b_send_mail": {
+          "params": {
+            "body_ref": "${s04a_export_by_template.signed_link}",
+            "subject": "[AMS] Dữ liệu chuỗi Nhà thuốc theo ticket ${issue_key} đã sẵn sàng",
+            "to": [
+              "${requester_email}"
+            ]
+          }
+        },
+        "s05a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã xuất dữ liệu chuỗi Nhà thuốc kỳ ${period} theo template đã duyệt (duyệt TBP/BOD: ${s02_approval.status}; duyệt cuối: ${s03_approval.status}); ${s04a_export_by_template.row_count} dòng. Link tải có kiểm quyền, có hạn đã gửi cho người yêu cầu qua thư ${s04b_send_mail.message_id}. File không đính kèm vào ticket vì có dữ liệu cá nhân.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.6",
+      "status": "published"
+    }
+  }
+}

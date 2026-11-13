@@ -5,6 +5,7 @@ from typing import Any
 
 from ._intake_definition import dry_run_row_cap, resolve_definition
 from ._intake_dry_run import run_dry_run
+from ._intake_derive_operand_types import text_arithmetic_derives, text_arithmetic_issues
 from ._intake_join_uniqueness import non_unique_join_key_issues, non_unique_join_keys
 from ._source_sample_resolver import (
     SourceSampleResolutionError, bind_persisted_samples, load_persisted_samples,
@@ -38,6 +39,10 @@ def dry_run_persisted_samples(
             "issues": non_unique_join_key_issues(duplicates),
             "join_key_duplicates": duplicates,
         }
+    text_math = text_arithmetic_derives(definition, bound.frames_by_source)  # TD-0207
+    if text_math:
+        return {"ok": False, "issues": text_arithmetic_issues(text_math),
+                "text_arithmetic": text_math}
     result = run_dry_run(
         definition, bound.raw_files, expected=expected, golden_keys=golden_keys,
         golden_tolerance=golden_tolerance, frames=bound.frames_by_source,

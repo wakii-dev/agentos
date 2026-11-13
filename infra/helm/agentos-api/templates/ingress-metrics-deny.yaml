@@ -1,0 +1,59 @@
+{{- if and .Values.ingress.enabled .Values.ingress.blockMetrics }}
+# Deny /metrics from the outside world.
+#
+# WHY A SECOND INGRESS: the main ingress routes `/api(/|$)(.*)` → `/$2`, which
+# necessarily includes `/api/metrics` → `/metrics`. /metrics is an inventory of
+# this service (route names, tenant labels, queue depths) and is unauthenticated
+# by design so in-cluster probes/scrapers can read it — so it must not be
+# reachable through the public ingress. v2 shipped only a TODO comment here; this
+# is the enforcement.
+#
+# HOW, without snippet annotations (disabled since ingress-nginx 1.9 /
+# CVE-2021-25742, and left disabled in infra/helm/bootstrap/values/ingress.values.eks.yaml):
+#   * `denylist-source-range: 0.0.0.0/0` renders `deny` inside THIS ingress's
+#     location blocks only — per-ingress annotations override the global setting
+#     (ingress-nginx annotations.md, "Denylist source range").
+#   * pathType Exact renders `location = /api/metrics`, which in nginx beats every
+#     regex location regardless of ordering — so it cannot lose a race with the
+#     main `/api(...)` location.
+#   * the extra ImplementationSpecific regex catches `/api/metrics/` and
+#     `/api/metrics/anything` (FastAPI would 307-redirect the trailing-slash form,
+#     so leaving it open would leak via a followed redirect). Its path string is
+#     longer than the main catch-all, which is how ingress-nginx orders regex
+#     locations, so it also wins.
+#
+# Result: 403 from the edge, while in-cluster scrapers still reach
+# http://{release}:{port}/metrics directly. Verify:
+#   curl -sk --resolve agentos.test:8443:127.0.0.1 -o /dev/null -w '%{http_code}\n' \
+#     https://agentos.test:8443/api/metrics        # → 403
+#   kubectl exec deploy/{release} -- curl -sf localhost:8000/metrics | head -1   # → still works
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-metrics-deny
+  annotations:
+    nginx.ingress.kubernetes.io/denylist-source-range: "0.0.0.0/0"
+    nginx.ingress.kubernetes.io/use-regex: "true"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http:
+        paths:
+          # Exact → `location = /api/metrics` (absolute precedence in nginx).
+          - path: /api/metrics
+            pathType: Exact
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port:
+                  number: {{ .Values.service.port }}
+          # Regex → covers /api/metrics/ and /api/metrics/<anything>.
+          - path: /api/metrics(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}

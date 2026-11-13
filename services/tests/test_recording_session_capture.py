@@ -6,8 +6,8 @@ teaching — so its test-run replayed UN-authenticated, died at the first post-l
 selector, never earned a green ``test_result``, and the Mode-B fetch was forever
 "Mô phỏng". Fix (``routes_recording.recording_start``): wire an ``on_captured``
 callback that, on ``success_pattern`` match, persists the captured state to the vault
-+ binds it to the agent + stamps ``session_ref`` on the active recording (so
-``recording_stop`` writes a real ref). Generic — works for ANY ``fetch`` agent.
++ binds it to the worker + stamps ``session_ref`` on the active recording (so
+``recording_stop`` writes a real ref). Generic — works for ANY ``fetch`` worker.
 
 The conftest harness is PG-only (a live ``postgresql://`` DSN via
 ``AGENTOPS_TEST_PG_URL``); without it the ``pg_store`` fixture skips.
@@ -27,8 +27,8 @@ def client(pg_store):
     """Boot the API against a real cloned-cluster PostgreSQL DB + in-memory vault.
     Resets the vault singleton + the in-process active-recordings map per test."""
     env = {
-        "AGENTOPS_DB_URL": pg_store.dsn,
-        "AGENTOPS_DEV_AUTH": "1",
+        "AGENTOS_DB_URL": pg_store.dsn,
+        "AGENTOS_DEV_AUTH": "1",
         "AGENTOPS_VAULT_KEY": "",
         "LLM_MOCK": "1",
     }
@@ -56,27 +56,27 @@ def client(pg_store):
     importlib.reload(__import__("services.api.app", fromlist=["app"]))
 
 
-def _seed_agent(routes, agent_id: str) -> None:
+def _seed_worker(routes, worker_id: str) -> None:
     store = routes._get_store()
     with store._conn() as con:
         store._exec(
             con,
-            "INSERT INTO agents (agent_id, archetype, status, config_json) "
-            "VALUES (%s,'fetch','active','{}') ON CONFLICT (agent_id) DO NOTHING",
-            (agent_id,),
+            "INSERT INTO workers (worker_id, status, config_json, tenant_id) "
+            "VALUES (%s,'active','{}', 'frt') ON CONFLICT (worker_id) DO NOTHING",
+            (worker_id,),
         )
 
 
 class TestOnCapturedPersistsSession:
     """The on_captured callback wired by recording_start must persist the captured login
-    state to the vault, bind it to the agent, and stamp session_ref on the active recording
+    state to the vault, bind it to the worker, and stamp session_ref on the active recording
     — so recording_stop writes a real session_ref."""
 
     @pytest.mark.asyncio
     async def test_on_captured_persists_binds_and_stamps_session_ref(self, client):
         routes = client["routes"]
-        agent_id = "an_fetch_a1"
-        _seed_agent(routes, agent_id)
+        worker_id = "an_fetch_a1"
+        _seed_worker(routes, worker_id)
 
         captured_cb: dict = {}
 
@@ -107,7 +107,7 @@ class TestOnCapturedPersistsSession:
              patch("services.runtime.recording_engine.BrowserRecorder", _FakeRecorder), \
              patch("services.runtime.browser_pool_client.pool_endpoint", return_value=None):
             resp = client["client"].post(
-                f"/v1/agents/{agent_id}/recordings/start",
+                f"/skills/{worker_id}/recordings/start",
                 json={"target_url": "https://portal.example.test/login",
                       "success_pattern": "dashboard"},
                 headers=client["headers"],
@@ -131,8 +131,8 @@ class TestOnCapturedPersistsSession:
         assert blob, "captured login session must be persisted to the vault"
         assert json.loads(blob.decode())["cookies"][0]["name"] == "SESS"
 
-        # 2) The session is bound to the agent (so runtime/replay can read it).
-        assert agent_id in vault.bound_agents(session_id)
+        # 2) The session is bound to the worker (so runtime/replay can read it).
+        assert worker_id in vault.bound_workers(session_id)
 
         # 3) The active recording carries the captured session_ref → recording_stop
         #    will write a real session_ref (not NULL).
@@ -144,8 +144,8 @@ class TestOnCapturedPersistsSession:
         """When the caller reuses an explicit session_ref, recording_start must NOT wire
         an auto-capture callback (the session is used as-is, no re-capture)."""
         routes = client["routes"]
-        agent_id = "an_fetch_a2"
-        _seed_agent(routes, agent_id)
+        worker_id = "an_fetch_a2"
+        _seed_worker(routes, worker_id)
         # Seed + bind an existing captured session so the session_ref read path is happy.
         vault = routes._get_vault()
         vault.put("sess_existing_a2", json.dumps({"cookies": [], "origins": []}).encode(),
@@ -175,7 +175,7 @@ class TestOnCapturedPersistsSession:
              patch("services.runtime.recording_engine.BrowserRecorder", _FakeRecorder), \
              patch("services.runtime.browser_pool_client.pool_endpoint", return_value=None):
             resp = client["client"].post(
-                f"/v1/agents/{agent_id}/recordings/start",
+                f"/skills/{worker_id}/recordings/start",
                 json={"target_url": "https://portal.example.test/login",
                       "success_pattern": "dashboard",
                       "session_ref": "sess_existing_a2"},

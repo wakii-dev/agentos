@@ -1,6 +1,6 @@
-"""Usecase 1 — Retail price intelligence (the REFERENCE >=10-agent golden team).
+"""Usecase 1 — Retail price intelligence (the REFERENCE >=10-skill golden team).
 
-A self-contained, deterministic real-life usecase: a TEAM of 12 agents ingests two
+A self-contained, deterministic real-life usecase: a TEAM of 12 skills ingests two
 slightly-dirty product-price feeds, MANIPULATES them (drop blank rows, cast,
 concat-merge the two sources, derive a currency-normalized VND price, dedupe a
 SKU that appears in both feeds, derive a price band), COMPARES them (reconcile the
@@ -10,7 +10,7 @@ category), and REPORTS. The whole team runs end-to-end through the in-process
 Executor (NO LLM, NO web, NO Anthropic key) and the golden asserts the FINAL
 report values are correct.
 
-SINGLE SOURCE OF TRUTH (AC-4): the team's ``AGENT_SPECS`` + ``GRAPH`` are defined
+SINGLE SOURCE OF TRUTH (AC-4): the team's ``SKILL_SPECS`` + ``GRAPH`` are defined
 ONCE in the runtime module ``services.runtime.ai.builtin_usecase_teams`` (so the
 LIVE system can seed the very same team as an activatable workflow — see that
 module's ``seed_usecase_teams``) and are RE-EXPORTED here. This golden layers the
@@ -41,7 +41,7 @@ break the NO-LLM contract. This team uses ``detect_price_spike`` — do NOT rena
 
 PIPING CONTRACT (see _harness): a consumer input ``name`` must EQUAL its producer
 output ``name`` (the executor flattens step outputs into ctx.vars by name). Every
-cross-agent name below is unique + matched.
+cross-skill name below is unique + matched.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ from __future__ import annotations
 from services.runtime.ai.builtin_usecase_teams import (
     ANOMALY_RATIO,
     USD_TO_VND,
-    USECASE1_AGENT_SPECS as AGENT_SPECS,
+    USECASE1_SKILL_SPECS as SKILL_SPECS,
     USECASE1_GRAPH as GRAPH,
 )
 
@@ -141,16 +141,16 @@ def _assert(outputs: dict) -> None:
 
 GOLDEN = UsecaseGolden(
     id="usecase1_price_intel",
-    description="Retail price intelligence: 12-agent team ingests two dirty price "
+    description="Retail price intelligence: 12-skill team ingests two dirty price "
     "feeds, normalizes currency, dedupes, aggregates by category, reconciles vs "
     "baseline, detects anomalies, compares period-over-period, scores, reports.",
-    agent_specs=AGENT_SPECS,
+    skill_specs=SKILL_SPECS,
     graph=GRAPH,
     inputs={},  # one-click: ALL data arrives via embedded fetch snapshots (no upload)
     assert_fn=_assert,
-    min_agents=12,
+    min_skills=12,
     fetch_snapshots=_fetch_snapshots(),
 )
 
 # Re-exported so callers/tests can keep importing them from this module unchanged.
-__all__ = ["AGENT_SPECS", "GRAPH", "GOLDEN", "USD_TO_VND", "ANOMALY_RATIO"]
+__all__ = ["SKILL_SPECS", "GRAPH", "GOLDEN", "USD_TO_VND", "ANOMALY_RATIO"]

@@ -1,0 +1,205 @@
+{
+  "pack_id": "e2e-external-zone",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "SYNTHETIC pack of the `external` E2E lane (scripts/e2e/external_e2e.py, spec mcp-external-gateway T-12).",
+    "Two processes through the EXTERNAL MCP gateway on the in-zone vendor mock: read → approval → public reply (acme-social), approval → direct message (zalo-oa)."
+  ],
+  "deployment": {
+    "kind": "tenant"
+  },
+  "requested_by": "e2e.lane",
+  "built_by": "e2e.lane",
+  "worker": {
+    "worker_id": "wk_e2e_external",
+    "display_name": "An Vùng Ngoài",
+    "owner_sub": "finance.lead",
+    "delegation_level": 3,
+    "version": "1.0.0"
+  },
+  "mcp_servers": [
+    {
+      "server_key": "acme-social",
+      "token_strategy": "skill_owner_secret",
+      "allow_tools": [
+        "list_mentions",
+        "reply_mention"
+      ]
+    },
+    {
+      "server_key": "zalo-oa",
+      "token_strategy": "skill_owner_secret",
+      "allow_tools": [
+        "list_followers",
+        "send_cs_message"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "wf_e2e_ext_reply",
+      "name": "E2E vùng ngoài: trả lời lượt nhắc Acme",
+      "version": "1.0.0",
+      "status": "published",
+      "source_ref": "e2e:external-lane",
+      "data_purpose": "Kiểm thử E2E cổng MCP ngoài: đọc lượt nhắc mẫu rồi trả lời công khai sau khi duyệt",
+      "data_classes": [
+        "marketing_public"
+      ],
+      "intent": {
+        "examples": [
+          "trả lời lượt nhắc acme mẫu",
+          "kiểm thử cổng ngoài acme",
+          "đọc lượt nhắc rồi trả lời",
+          "e2e vùng ngoài trả lời",
+          "trả lời công khai lượt nhắc mẫu",
+          "luồng kiểm thử acme social",
+          "phản hồi lượt nhắc thương hiệu mẫu",
+          "e2e acme social"
+        ],
+        "negative_examples": [
+          "xoá lượt nhắc",
+          "chặn người dùng",
+          "đăng bài mới"
+        ]
+      },
+      "definition": {
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "inputs": [
+          {
+            "name": "mention_id",
+            "type": "string",
+            "label": "Mã lượt nhắc"
+          },
+          {
+            "name": "reply_text",
+            "type": "string",
+            "label": "Nội dung trả lời"
+          }
+        ],
+        "steps": [
+          {
+            "id": "read_mentions",
+            "type": "ai_generated",
+            "title": "Đọc lượt nhắc",
+            "depends_on": [],
+            "skill_ref": {
+              "skill_id": "mcp_acme_social_list_mentions",
+              "version": "1.0.0"
+            },
+            "params": {
+              "limit": 5
+            }
+          },
+          {
+            "id": "lead_approval",
+            "type": "approval",
+            "title": "Trưởng nhóm duyệt nội dung gửi ra ngoài",
+            "depends_on": [
+              "read_mentions"
+            ],
+            "approver_role": "finance.approver",
+            "payload": {
+              "summary": "Trả lời công khai lượt nhắc ${mention_id}"
+            },
+            "guard": "True"
+          },
+          {
+            "id": "reply_mention",
+            "type": "ai_generated",
+            "title": "Trả lời công khai",
+            "depends_on": [
+              "lead_approval"
+            ],
+            "skill_ref": {
+              "skill_id": "mcp_acme_social_reply_mention",
+              "version": "1.0.0"
+            },
+            "params": {
+              "mention_id": "${mention_id}",
+              "text": "${reply_text}"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "wf_e2e_ext_dm",
+      "name": "E2E vùng ngoài: gửi tin tư vấn Zalo OA",
+      "version": "1.0.0",
+      "status": "published",
+      "source_ref": "e2e:external-lane",
+      "data_purpose": "Kiểm thử E2E cổng MCP ngoài: gửi một tin trực tiếp mẫu sau khi duyệt",
+      "data_classes": [
+        "marketing_public"
+      ],
+      "intent": {
+        "examples": [
+          "gửi tin tư vấn zalo mẫu",
+          "kiểm thử cổng ngoài zalo",
+          "nhắn tin oa mẫu",
+          "e2e vùng ngoài nhắn tin",
+          "gửi tin trực tiếp mẫu",
+          "luồng kiểm thử zalo oa",
+          "tư vấn khách qua oa mẫu",
+          "e2e zalo oa"
+        ],
+        "negative_examples": [
+          "chặn người theo dõi",
+          "xoá tin nhắn",
+          "gửi hàng loạt"
+        ]
+      },
+      "definition": {
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "inputs": [
+          {
+            "name": "user_id",
+            "type": "string",
+            "label": "Mã người dùng Zalo"
+          },
+          {
+            "name": "dm_text",
+            "type": "string",
+            "label": "Nội dung tin"
+          }
+        ],
+        "steps": [
+          {
+            "id": "lead_approval",
+            "type": "approval",
+            "title": "Trưởng nhóm duyệt nội dung gửi ra ngoài",
+            "depends_on": [],
+            "approver_role": "finance.approver",
+            "payload": {
+              "summary": "Gửi tin tư vấn tới ${user_id}"
+            },
+            "guard": "True"
+          },
+          {
+            "id": "send_message",
+            "type": "ai_generated",
+            "title": "Gửi tin tư vấn",
+            "depends_on": [
+              "lead_approval"
+            ],
+            "skill_ref": {
+              "skill_id": "mcp_zalo_oa_send_cs_message",
+              "version": "1.0.0"
+            },
+            "params": {
+              "user_id": "${user_id}",
+              "text": "${dm_text}"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "intent_labels": [
+    "workflow:wf_e2e_ext_reply",
+    "workflow:wf_e2e_ext_dm"
+  ],
+  "tenant_id": "fptshop"
+}

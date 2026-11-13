@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import random
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import httpx
@@ -27,15 +27,13 @@ _TIER_MAP: dict[str, str] = {
     "vision": get_llm_model("vision"),
 }
 
-_VALID_TIERS = ("light", "standard", "heavy", "vision", "guard")
+_VALID_TIERS = ("light", "standard", "heavy", "vision", "guard", "faq")  # faq: ADR-0084 opt-in
 
-# Provider id the gateway dispatches on (mirrors config_infra). anthropic is the
-# default heavy tier; openai_compat serves ollama (local) + vLLM (deploy).
+# Provider id the gateway dispatches on (mirrors config_infra): openai_compat = ollama/vLLM.
 _LLM_PROVIDER_OPENAI_COMPAT = "openai_compat"
-
-# Per-feature default tier lives in a sibling data module (keeps this file inside
-# the 500-LOC budget); re-exported as _FEATURE_TIER for back-compat (tests import it).
-from .llm_feature_tier import FEATURE_TIER as _FEATURE_TIER  # noqa: E402
+from .llm_feature_tier import (  # noqa: E402  (tier data; _FEATURE_TIER kept for tests)
+    FEATURE_TIER as _FEATURE_TIER, check_opt_in_route as _check_opt_in_route,
+    opt_in_tier as _opt_in_tier)
 
 def _resolve_tier(feature: str, model_tier: str, tenant_id: str | None = None) -> str:
     """Resolve the routing TIER name ('light'|'standard'|'heavy') for a call.
@@ -66,12 +64,13 @@ def _resolve_model(feature: str, model_tier: str, tenant_id: str | None = None) 
 
 
 def _feature_tier_for(feature: str, default_tier: str, tenant_id: str | None) -> str:
-    """Per-tenant feature→tier override (``tenant_config['llm.feature_tier.<f>']``)
-    → the code map default. Lazy-imported so the config accessor (which touches the
-    store) stays out of llm_service's import path; any error → the code default."""
+    """Per-tenant dedicated-tier opt-in (ADR-0084, read fail-loud) → ``tenant_config``
+    override ``llm.feature_tier.<f>`` → the code default (override read error → default)."""
     real_tenant = tenant_id if tenant_id and tenant_id != "__default__" else None
     if real_tenant is None:
         return default_tier
+    if dedicated := _opt_in_tier(feature, real_tenant):
+        return dedicated
     try:
         from services.api.config import llm_feature_tier
         return llm_feature_tier(feature, default_tier, real_tenant)
@@ -115,9 +114,7 @@ class LLMResponse:
     provider: str = ""
 
 
-# ── Retry logic ─────────────────────────────────────────────────────────────
-
-_MAX_RETRIES = 3
+_MAX_RETRIES = 3  # ── retry logic
 _RETRYABLE_STATUSES = {429, 500, 502, 503, 504}
 
 
@@ -223,20 +220,22 @@ class LLMService:
         self, *, tier_cfg: dict, system_prompt: str, user_prompt: str,
         history: list[dict[str, Any]] | None, max_tokens: int,
         tools: list | None, tool_choice: dict | None, temperature: float | None,
-        images: list[str] | None = None,
+        images: list[str] | None = None, response_format: dict | None = None,
     ) -> tuple[str, dict, Any]:
         """The OpenAI-compatible path (ollama / vLLM) via httpx. The endpoint auth
         (if any) comes from the tier config's ``api_key`` — NEVER the anthropic key.
         ``images`` (Stage-4 vision) are delivered per the tier's ``image_mode``.
 
-        TD-0310: ``response_format`` is DROPPED (ollama 501); the tolerant parser in
+        ``response_format`` is sent only as ``json_schema`` to a tier with that capability
+        (ADR-0092); otherwise DROPPED (TD-0310, ollama 501) and the tolerant parser in
         ``llm_structured_fallback`` recovers JSON. ``tier_cfg["timeout"]`` = per-call read timeout."""
         from .llm_openai_compat import invoke_openai_compat
+        from .llm_structured_fallback import wire_response_format
         return invoke_openai_compat(
             base_url=tier_cfg["base_url"], model=tier_cfg["model"],
             api_key=tier_cfg.get("api_key") or None,
             system_prompt=system_prompt, user_prompt=user_prompt, history=history,
-            max_tokens=max_tokens, response_format=None,
+            max_tokens=max_tokens, response_format=wire_response_format(tier_cfg, response_format),
             tools=tools, tool_choice=tool_choice, temperature=temperature,
             images=images, image_mode=tier_cfg.get("image_mode", "auto"),
             extra_body=tier_cfg.get("extra_body") or None, timeout=tier_cfg.get("timeout"),
@@ -272,11 +271,15 @@ class LLMService:
         # dispatch (anthropic vs openai_compat) is driven purely by config so a
         # deploy swaps ollama ↔ vLLM ↔ Anthropic with no code change.
         _tier, tier_cfg = _resolve_tier_config(feature, model_tier, tenant_id)
+        _check_opt_in_route(_tier, model_tier, metadata)  # ADR-0084: before anything is sent
+        from .llm_data_class_guard import check_call  # GOV2: personal data ⇒ self-hosted tier
+        check_call(_tier, feature)
         model, provider = tier_cfg["model"], tier_cfg["provider"]
         tier_cfg = {**tier_cfg, "timeout": timeout} if timeout else tier_cfg  # openai_compat only
         _check_breaker(tenant_id)
         with llm_slot(feature):  # TD-0313: cap concurrent LLM calls (keeps /health responsive)
             t0 = time.time()
+            deadline = t0 + timeout if timeout else None  # TD-0349: timeout = whole-call budget
             last_exc: Exception | None = None
             for attempt in range(_MAX_RETRIES):
                 try:
@@ -285,7 +288,7 @@ class LLMService:
                             tier_cfg=tier_cfg, system_prompt=system_prompt, user_prompt=user_prompt,
                             history=history, max_tokens=max_tokens,
                             tools=tools, tool_choice=tool_choice, temperature=temperature,
-                            images=images,
+                            images=images, response_format=response_format,
                         )
                     else:
                         text, usage, raw = self._invoke_anthropic(
@@ -298,16 +301,14 @@ class LLMService:
 
                     _record_success(tenant_id)
                     _bump_metric(feature, model, "ok")
-                    # Cost + token observability for EVERY call (this is the single door
-                    # to the model — text and tool, anthropic and openai_compat callers
-                    # all pass through here, so cost/log is centralised once, universally).
+                    # Cost + token observability for EVERY call (the single door to the model).
                     cost_usd = estimate_cost_usd(model, usage, provider=provider)
                     _observe_call(feature, tenant_id, model, usage, cost_usd, latency_ms)
 
                     self._audit(
                         feature=feature, model=model, model_tier=model_tier,
                         usage=usage, latency_ms=int(latency_ms), status="success", cost_usd=cost_usd,
-                        idempotency_key=idempotency_key, metadata=metadata,
+                        idempotency_key=idempotency_key, metadata={**(metadata or {}), "provider": provider},
                     )
 
                     return LLMResponse(
@@ -324,8 +325,12 @@ class LLMService:
                     last_exc = exc
                     if not _is_retryable(exc):
                         break
-                    if attempt < _MAX_RETRIES - 1:
-                        time.sleep(min(2 ** attempt * 0.5, 4.0) + random.uniform(0, 0.5))
+                    pause = min(2 ** attempt * 0.5, 4.0) + random.uniform(0, 0.5)
+                    left = None if deadline is None else deadline - time.time() - pause
+                    if attempt >= _MAX_RETRIES - 1 or (left is not None and left <= 0):
+                        break  # no retry may outlive the caller's ``timeout``
+                    time.sleep(pause)
+                    tier_cfg = tier_cfg if left is None else {**tier_cfg, "timeout": left}
 
             # All retries exhausted or non-retryable
             _record_failure(tenant_id)
@@ -339,7 +344,7 @@ class LLMService:
                 usage={}, latency_ms=int(latency_ms),
                 status="circuit_open" if is_breaker else "failure",
                 error_code=error_code, fallback=False,
-                idempotency_key=idempotency_key, metadata=metadata,
+                idempotency_key=idempotency_key, metadata={**(metadata or {}), "provider": provider},
             )
 
             raise LLMUnavailableError(f"LLM unavailable after {_MAX_RETRIES} attempts: {last_exc}") from last_exc
@@ -355,52 +360,32 @@ class LLMService:
         model_tier: str = "auto",
         cache_static: bool = True,
         metadata: dict | None = None,
-        max_tokens: int = 4096,
+        max_tokens: int = 4096, temperature: float | None = None,  # None = endpoint default
+        json_schema_output: bool = False,
     ) -> LLMResponse:
         """Complete with forced tool_use — returns parsed tool input in LLMResponse.tool_input.
 
-        Wraps self.complete() and extracts tool_calls[0].input from raw_response.
         TD-0310: on openai_compat a forced tool_choice is best-effort (a large schema
         often returns an empty turn), so for that provider an empty ``tool_input`` is
         recovered deterministically — JSON from the content, then one schema-in-prompt
         retry — WITHOUT routing to Anthropic (ADR-0057). anthropic always emits the tool.
+        ADR-0092: ``json_schema_output=True`` (caller opt-in) on a tier whose endpoint
+        enforces JSON schemas sends the single tool's schema as ``response_format`` instead
+        (``llm_structured_fallback.complete_json_schema``); any other tier is unchanged.
         """
-        resp = self.complete(
-            feature=feature,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            tools=tools,
-            tool_choice=tool_choice,
-            model_tier=model_tier,
-            cache_static=cache_static,
-            metadata=metadata,
-            max_tokens=max_tokens,
-        )
+        from .llm_structured_fallback import complete_json_schema, tool_path_input
 
-        from .llm_structured_fallback import extract_tool_input, recover_tool_input
-
-        # Extract tool_input from raw_response — anthropic (content blocks) OR
-        # openai_compat (the helper stashes a parsed dict under raw["tool_input"]).
-        tool_input = extract_tool_input(resp.raw_response)
-        if not tool_input and resp.provider == _LLM_PROVIDER_OPENAI_COMPAT:
-            tool_input = recover_tool_input(
-                self, feature=feature, system_prompt=system_prompt, user_prompt=user_prompt,
-                tools=tools, model_tier=model_tier, cache_static=cache_static,
-                metadata=metadata, max_tokens=max_tokens, first_text=resp.text,
-            )
-
-        # Return augmented response with tool_input
-        return LLMResponse(
-            text=resp.text,
-            model=resp.model,
-            usage=resp.usage,
-            latency_ms=resp.latency_ms,
-            fallback=resp.fallback,
-            raw_response=resp.raw_response,
-            tool_input=tool_input,
-            cost_usd=resp.cost_usd,
-            provider=resp.provider,
-        )
+        call = dict(feature=feature, system_prompt=system_prompt, user_prompt=user_prompt,
+                    model_tier=model_tier, cache_static=cache_static, metadata=metadata,
+                    max_tokens=max_tokens)
+        if json_schema_output:
+            constrained = complete_json_schema(self, tools=tools, temperature=temperature, **call)
+            if constrained is not None:
+                return constrained
+            from .llm_openai_compat import inline_tool_refs
+            tools = inline_tool_refs(tools)  # opt-in callers' model reads the fields (rc1)
+        resp = self.complete(tools=tools, tool_choice=tool_choice, temperature=temperature, **call)
+        return replace(resp, tool_input=tool_path_input(self, resp, tools=tools, **call))
 
     def complete_stream(
         self,
@@ -416,6 +401,7 @@ class LLMService:
         metadata: dict | None = None,
         history: list[dict[str, Any]] | None = None,
         max_tokens: int = 4096,
+        temperature: float | None = None,
         mock: bool | None = None,
         mock_text: str | None = None,
     ):
@@ -448,7 +434,7 @@ class LLMService:
             idempotency_key=idempotency_key,
             metadata=metadata,
             history=history,
-            max_tokens=max_tokens,
+            max_tokens=max_tokens, temperature=temperature,
         )
 
     def _audit(

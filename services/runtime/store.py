@@ -1,6 +1,6 @@
 """Persistence for runs / approvals / audit events.
 
-PostgreSQL only via psycopg (sync). AGENTOPS_DB_URL must be set.
+PostgreSQL only via psycopg (sync). AGENTOS_DB_URL must be set.
 A non-postgresql:// URL RAISES — tests run on real PostgreSQL (see
 ``services/tests/conftest.py``).
 """
@@ -18,8 +18,11 @@ from zoneinfo import ZoneInfo
 
 import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
+from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
+from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
+from .tools.approval_preview import strip_server_only as _server_only
 
-logger = logging.getLogger("agentops.runtime.store")
+logger = logging.getLogger("agentos.runtime.store")
 
 
 _TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -79,9 +82,9 @@ _TERMINAL_STATUSES = ("approved", "rejected")
 
 # Run lifecycle terminal states — once a run reaches one of these its DB row must
 # NOT be clobbered to a DIFFERENT terminal state (MR-F / Hazard-2: a cancelled run
-# must stay cancelled even if the workflow's CancelledError-driven except later
-# tries to write failed).
-_RUN_TERMINAL_STATUSES = ("succeeded", "failed", "cancelled")
+# must stay cancelled even if a later except writes failed). ``degraded`` (F-2: skipped the
+# asked-for step) and ``partially_failed`` (map collect) are terminal — else the reaper rewrites.
+_RUN_TERMINAL_STATUSES = ("succeeded", "partially_failed", "failed", "cancelled", "degraded")
 
 
 def compute_decision(signatures: list[dict], required: int, status: str,
@@ -159,7 +162,7 @@ def Store(db_url: str | Any | None = None) -> "PgStore":
         scheme = target.split(":", 1)[0] if ":" in target else target
         raise RuntimeError(
             f"Store requires a postgresql:// URL (PostgreSQL-only; SQLite removed). "
-            f"Got '{scheme}://...'. Set AGENTOPS_DB_URL to a postgresql:// DSN."
+            f"Got '{scheme}://...'. Set AGENTOS_DB_URL to a postgresql:// DSN."
         )
     return PgStore(target)
 
@@ -180,7 +183,7 @@ class PgStore:
         self.dsn = db_url
         if not self.dsn or not self.dsn.startswith(("postgresql://", "postgres://")):
             raise RuntimeError(
-                "AGENTOPS_DB_URL must be a postgresql:// URL. "
+                "AGENTOS_DB_URL must be a postgresql:// URL. "
                 "Format: postgresql://<user>:<password>@<host>:5432/<database>"
             )
         # ONE schema apply per process per DSN — see ``migrations._apply_guard``.
@@ -290,59 +293,57 @@ class PgStore:
 
     # ── Runs ────────────────────────────────────────────────────────────
     def create_run(self, workflow_id: str, workflow_version: str, inputs: dict[str, Any],
-                   workspace: str, initiator: str | None = None) -> str:
+                   workspace: str, initiator: str | None = None,
+                   workflow_version_id: str | None = None) -> str:
+        # R-21/T-26: the ONLY non-test writer of ``runs`` → EVERY run is pinned HERE, at
+        # one generic path (§0 inv.3). Rules + fallbacks: ``workflow_versions/store.py``.
         run_id = f"run_{uuid.uuid4().hex[:16]}"
-        # Phase-1 schema invariant: stamp the tenant (chain) into the dedicated
-        # ``tenant_id`` column at write time so the run can be SQL-scoped before
-        # LIMIT (the column existed since value_metrics but was never written —
-        # the "dead column"). The server-authoritative tenant lives in
-        # ``inputs["chain"]`` (overwritten in routes_runs.start_run); absent →
-        # '' (legacy, visible to all per ``_run_visible_to``). Bound as TEXT.
-        tenant_id = inputs.get("chain") or ""
+        tenant_id = inputs.get("chain") or ""   # server-authoritative chain; '' = legacy
         with self._conn() as c:
+            ver_id, ver = _pin(c.cursor(), workflow_id, workflow_version, workflow_version_id)
             self._exec(
                 c,
-                "INSERT INTO runs (run_id, workflow_id, workflow_version, status, started_at, "
-                "inputs_json, workspace, initiator, tenant_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (run_id, workflow_id, workflow_version, "running", self._now(),
-                 self._json(inputs), workspace, initiator, tenant_id),
+                "INSERT INTO runs (run_id, workflow_id, workflow_version, workflow_version_id,"
+                " status, started_at, inputs_json, workspace, initiator, tenant_id, worker_id)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,"  # the owning worker AT START (one
+                " (SELECT worker_id FROM workflows WHERE id = %s))",  # answer, every door)
+                (run_id, workflow_id, ver, ver_id, "running", self._now(),
+                 self._json(inputs), workspace, initiator, tenant_id, workflow_id),
             )
-        self.audit(run_id=run_id, actor=initiator, event_type="run.created",
-                   payload={"workflow_id": workflow_id, "version": workflow_version})
+        self.audit(run_id=run_id, actor=initiator, event_type="run.created", payload={
+            "workflow_id": workflow_id, "version": ver, "workflow_version_id": ver_id})
         return run_id
 
     def set_run_status(self, run_id: str, status: str, outputs: dict | None = None,
                        error: str | None = None) -> None:
-        """Update run lifecycle status — guarded so a TERMINAL status is never
-        clobbered to a DIFFERENT terminal status (MR-F / Hazard-2).
-
-        Root cause: a cancelled run's ``RunWorkflow`` body propagates the
-        Temporal ``CancelledError`` up to the run-level ``except``, which calls
-        ``set_run_status(run_id, "failed", ...)``. The old UNCONDITIONAL UPDATE
-        then OVERWROTE the DB row the cancel route had already set to
-        ``cancelled`` → the operator's cancel was silently downgraded to a
-        ``failed``. The guard below makes the write a NO-OP when the row is
-        already terminal (``succeeded``/``failed``/``cancelled``) and the new
-        status differs — so ``cancelled`` survives a late ``failed`` write, and
-        any terminal→terminal downgrade is rejected at the data layer (single
-        write path, both engines). An identical-status rewrite (idempotent retry)
-        and any transition OUT of a non-terminal status still pass. The audit
-        event is emitted only when the row actually changed."""
+        """Update run status; a TERMINAL row is never clobbered to a DIFFERENT terminal
+        status (MR-F / Hazard-2: a late ``failed`` must not downgrade ``cancelled``) — the
+        UPDATE is then a no-op. Audited only when the row changed; ``succeeded`` also
+        writes ``outcome``; any terminal change closes the run's login waits (#1616)."""
         finished = self._now() if status in _RUN_TERMINAL_STATUSES else None
         with self._conn() as c:
             cur = self._exec(
                 c,
                 "UPDATE runs SET status=%s, finished_at=%s, outputs_json=%s, error=%s "
-                "WHERE run_id=%s AND (status NOT IN ('succeeded','failed','cancelled') "
+                "WHERE run_id=%s AND (status NOT IN ('succeeded','partially_failed','failed','cancelled','degraded') "
                 "OR status=%s)",
                 (status, finished,
                  self._json(outputs) if outputs is not None else None,
                  error, run_id, status),
             )
             changed = (cur.rowcount or 0) > 0
+            if changed and status == "succeeded":  # AD-S5-4: completed | rejected
+                from .run_outcome import record_outcome
+                record_outcome(self, c, run_id, outputs)
         if changed:
             self.audit(run_id=run_id, event_type=f"run.{status}",
                        payload={"error": error} if error else {})
+            if finished:  # the status write already landed; a lingering notice is
+                try:      # resolvable (pending_login_waits skips finished runs)
+                    from .session_resume import close_login_waits
+                    close_login_waits(self, run_id, status)
+                except Exception as exc:  # noqa: BLE001 — never undo the status write
+                    logger.warning("closing login waits of run %s failed: %s", run_id, exc)
 
     def reap_stale_runs(self, *, stale_seconds: int) -> int:
         """Backstop sweep: fail runs stuck in a NON-terminal status way past any
@@ -359,7 +360,7 @@ class PgStore:
             rows = self._fetchall(
                 c,
                 "SELECT run_id FROM runs "
-                "WHERE status NOT IN ('succeeded','failed','cancelled') "
+                "WHERE status NOT IN ('succeeded','partially_failed','failed','cancelled','degraded') "
                 "AND started_at IS NOT NULL AND started_at < %s",
                 (cutoff,),
             )
@@ -376,7 +377,8 @@ class PgStore:
 
     def get_run(self, run_id: str) -> dict | None:
         with self._conn() as c:
-            row = self._fetchone(c, "SELECT * FROM runs WHERE run_id=%s", (run_id,))
+            row = self._fetchone(c, "SELECT r.*, w.name AS workflow_name FROM runs r LEFT JOIN "
+                                 "workflows w ON r.workflow_id = w.id WHERE r.run_id=%s", (run_id,))
         return self._row(row, json_cols=["inputs_json", "outputs_json"])
 
     def _run_tenant(self, run_id: str) -> str | None:
@@ -420,9 +422,11 @@ class PgStore:
         if tenant_id is not None:
             clauses.append("(r.tenant_id = ? OR r.tenant_id IS NULL OR r.tenant_id = '')")
             params.append(tenant_id)
-        if initiator is not None:
-            clauses.append("r.initiator = ?")
-            params.append(initiator)
+        if initiator is not None:  # + unattended runs of their workflows (``run_owner``)
+            from .run_owner import NON_PERSON_INITIATORS as idle
+            clauses.append("(r.initiator = ? OR (COALESCE(TRIM(r.initiator), '') = ANY(?) AND "
+                           "COALESCE(NULLIF(w.owner_sub, ''), w.created_by) = ?))")
+            params += [initiator, sorted(idle), initiator]
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         # LEFT JOIN workflows so the list carries the human-readable workflow NAME
         # (single source of truth — the same name shown on the Workflows catalog +
@@ -435,8 +439,8 @@ class PgStore:
         rows, total = paginate_query(
             self, select_cols="r.*, w.name AS workflow_name, w.created_by AS workflow_created_by",
             from_where=f"FROM runs r LEFT JOIN workflows w ON r.workflow_id = w.id{where}",
-            order_by="ORDER BY r.started_at DESC", page=page, page_size=page_size,
-            params=params)
+            order_by="ORDER BY r.started_at DESC", tiebreak="r.run_id DESC", page=page,
+            page_size=page_size, params=params)
         items = [self._row(r, json_cols=["inputs_json", "outputs_json"]) for r in rows]
         return items, total
 
@@ -483,11 +487,11 @@ class PgStore:
         with self._conn() as c:
             cur = self._exec(
                 c,
-                "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at) "
-                "VALUES (%s,%s,%s,%s,%s) "
+                "INSERT INTO run_steps (run_id, step_id, step_type, status, started_at, tenant_id) "
+                f"VALUES (%s,%s,%s,%s,%s,{_tsql('runs', 'run_id')}) "  # TD-1207: the run's tenant
                 "ON CONFLICT (run_id, step_id) DO UPDATE SET step_type = EXCLUDED.step_type "
                 "RETURNING id, (xmax = 0) AS inserted",
-                (run_id, step_id, step_type, "running", self._now()),
+                (run_id, step_id, step_type, "running", self._now(), *_tparams(None, run_id)),
             )
             row = cur.fetchone()
             sid = row["id"]
@@ -504,7 +508,7 @@ class PgStore:
                       error: str | None = None, inputs: dict | None = None,
                       log: list | dict | None = None) -> None:
         # ONE cohesive per-step record: the RESOLVED inputs (the ${ref} values
-        # pulled from the run blackboard = upstream agents' outputs), the outputs,
+        # pulled from the run blackboard = upstream workers' outputs), the outputs,
         # and the per-op execution trace are written together in this single UPDATE
         # so a run_steps row IS the complete record of the step (resolve inputs ←
         # upstream → run → write {inputs, outputs, log}). inputs/log are nullable —
@@ -535,16 +539,14 @@ class PgStore:
     # ── Approvals ───────────────────────────────────────────────────────
     def create_approval(self, run_id: str, step_id: str, approver_role: str | None,
                         payload: dict, *, required_approvers: int = 1,
-                        escalated: bool = False, amount: float | None = None) -> str:
-        # Stamp the tenant from the parent run's chain at write time (hard
-        # isolation boundary for the /inbox read). Absent run-tenant → NULL
-        # (legacy/untagged, visible to all). Bound as TEXT. See
-        # ``migrations/approvals_tenant.py``.
+                        escalated: bool = False, amount: float | None = None,
+                        assigned_sub: str | None = None) -> str:
+        # Stamp the tenant from the parent run's chain at write time (hard isolation
+        # boundary for the /inbox read; NULL = legacy, visible to all; ``migrations/
+        # approvals_tenant.py``). ``assigned_sub`` (ams-w1 R-9): the ONE decider.
         #
-        # Quorum/escalation (governance-policy enforcement): the keyword-only
-        # params default to the legacy single-approver/non-escalated behavior so
-        # every existing positional caller is unchanged. ``required_approvers`` is
-        # floored at 1 (a 0/negative would make the approval unresolvable).
+        # Quorum/escalation: keyword-only params default to the legacy single-approver
+        # behaviour (positional callers unchanged); ``required_approvers`` floored at 1.
         approval_id = f"appr_{uuid.uuid4().hex[:16]}"
         tenant_id = self._run_tenant(run_id)
         required = max(1, int(required_approvers))
@@ -561,12 +563,12 @@ class PgStore:
                 c,
                 "INSERT INTO approvals (approval_id, run_id, step_id, approver_role, status, "
                 "payload_json, created_at, tenant_id, required_approvers, escalated, amount, "
-                "signatures_json) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                "signatures_json, assigned_sub) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
                 "ON CONFLICT (run_id, step_id) WHERE status='pending' DO NOTHING "
                 "RETURNING approval_id",
                 (approval_id, run_id, step_id, approver_role, "pending",
                  self._json(payload), self._now(), tenant_id,
-                 required, bool(escalated), amount, self._json([])),
+                 required, bool(escalated), amount, self._json([]), assigned_sub or None),
             )
             inserted = cur.fetchone()
         if inserted is None:
@@ -589,7 +591,8 @@ class PgStore:
         self.audit(run_id=run_id, event_type="approval.created",
                    payload={"approval_id": approval_id, "step_id": step_id,
                             "role": approver_role, "required_approvers": required,
-                            "escalated": bool(escalated), "amount": amount})
+                            "escalated": bool(escalated), "amount": amount,
+                            "assigned_sub": assigned_sub or None})
         return approval_id
 
     def find_open_approval(self, run_id: str, step_id: str,
@@ -804,8 +807,8 @@ class PgStore:
         required = max(1, int(row.get("required_approvers") or 1))
         approvals = len(_distinct_approvers(sigs))
         row["signatures"] = sigs
-        row["required"] = required
-        row["required_approvers"] = required
+        row["required"] = row["required_approvers"] = required
+        _server_only(row)  # R-6 file refs never leave the server
         row["approvals"] = approvals
         row["escalated"] = bool(row.get("escalated") or False)
         amt = row.get("amount")
@@ -821,13 +824,12 @@ class PgStore:
             self._exec(
                 c,
                 "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at, tenant_id) "
-                "VALUES (%s,%s,%s,%s,%s,%s)",
-                (run_id, actor, event_type, self._json(payload or {}), self._now(), tenant_id or ""),
+                f"VALUES (%s,%s,%s,%s,%s,{_tsql('runs', 'run_id')})",  # explicit → run's → head office
+                (run_id, actor, event_type, self._json(payload or {}), self._now(), *_tparams(tenant_id, run_id)),
             )
+        from services.api.run_frames import RunFrameInvalid, publish_run_event
         try:
-            from services.api.sse_bus import (
-                TOPIC_APPROVALS_GLOBAL, TOPIC_RUNS_GLOBAL, sse_bus, topic_run_events,
-            )
+            from services.api.sse_bus import TOPIC_APPROVALS_GLOBAL, TOPIC_RUNS_GLOBAL, sse_bus
             data = dict(payload or {})
             if actor:
                 data.setdefault("actor", actor)
@@ -838,28 +840,26 @@ class PgStore:
             # is already gated at subscribe time (require_run_access) but we tag it
             # too for consistency + defense-in-depth on Last-Event-ID replay.
             sse_tenant = tenant_id or (self._run_tenant(run_id) if run_id else None)
-            if run_id:
-                data.setdefault("run_id", run_id)
-                sse_bus.publish_sync(topic_run_events(run_id), event_type, data,
-                                     run_id=run_id, tenant=sse_tenant)
+            if run_id:  # map_item / awaiting_login / run_result: contract-checked frame
+                data = publish_run_event(run_id, event_type, data, tenant=sse_tenant)
             if event_type.startswith("run."):
                 sse_bus.publish_sync(TOPIC_RUNS_GLOBAL, event_type, data,
                                      run_id=run_id, tenant=sse_tenant)
             elif event_type.startswith("approval."):
                 sse_bus.publish_sync(TOPIC_APPROVALS_GLOBAL, event_type, data,
                                      run_id=run_id, tenant=sse_tenant)
+        except RunFrameInvalid:
+            raise  # an emitter bug: fail loud (the audit row is already committed)
         except Exception as exc:
-            # SSE fan-out is best-effort (the audit row already committed); log so
-            # a broken bus is observable instead of silently dropping events.
+            # SSE fan-out is best-effort; log so a broken bus is observable.
             logger.debug("audit SSE publish failed (event=%s): %s", event_type, exc)
 
     def list_audit(self, run_id: str | None = None, page: int = 1,
                    page_size: int = 20, tenant_id: str | None = None) -> tuple[list[dict], int]:
         """Paginated list of audit events newest-first → ``(items, total)``.
 
-        Tenant scope (hard isolation): when ``tenant_id`` is given (a non-admin
-        reader), return ONLY that tenant's events plus un-stamped global/system
-        events (``tenant_id=''`` — login, etc.), never another tenant's. The
+        Tenant scope (hard isolation): when ``tenant_id`` is given (a non-admin reader),
+        return ONLY that tenant's events (TD-1207: no '' rows; system ones are the head office's). The
         ``run_id`` + tenant predicates are baked into ``from_where`` so they scope
         BOTH the COUNT (``total``) and the page query. ``tenant_id=None`` (admin)
         returns all."""
@@ -870,12 +870,12 @@ class PgStore:
             clauses.append("run_id=?")
             params.append(run_id)
         if tenant_id is not None:
-            clauses.append("(tenant_id=? OR tenant_id='')")
+            clauses.append("tenant_id=?")
             params.append(tenant_id)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         rows, total = paginate_query(
             self, select_cols="*", from_where=f"FROM audit_events{where}",
-            order_by="ORDER BY id DESC", page=page, page_size=page_size, params=params)
+            order_by="ORDER BY id DESC", tiebreak="id DESC", page=page, page_size=page_size, params=params)
         items = [self._row(r, json_cols=["payload_json"]) for r in rows]
         return items, total
 

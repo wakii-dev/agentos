@@ -7,7 +7,7 @@ from typing import Any
 def omit_redundant_document_steps(
     sources: list[Any], transforms: list[Any], outputs: list[Any],
 ) -> tuple[list[Any], list[Any]]:
-    """Collapse the one-document normalize/text-output shape to its fetch agent."""
+    """Collapse the one-document normalize/text-output shape to its fetch skill."""
     document_inputs = [
         source for source in sources
         if isinstance(source, dict) and source.get("role") != "output"

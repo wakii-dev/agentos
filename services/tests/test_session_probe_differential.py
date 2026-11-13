@@ -168,7 +168,7 @@ async def test_cap_then_anonymous_bounced_to_login_is_alive():
 
 @pytest.mark.asyncio
 async def test_differential_log_redacts_both_settled_urls(caplog):
-    caplog.set_level(logging.INFO, logger="agentops.runtime.session_probe")
+    caplog.set_level(logging.INFO, logger="agentos.runtime.session_probe")
     session_url = (
         "https://userinfo-secret@portal.example.test/report?query-secret=1#fragment-secret"
     )

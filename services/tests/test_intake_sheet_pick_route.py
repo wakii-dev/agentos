@@ -17,6 +17,8 @@ stores. Only a request-level test can tell those two apart.
 
 from __future__ import annotations
 
+import pytest
+
 from services.tests._excel_multisheet_fixtures import DIRECTORY_HEADER, overtime_workbook
 
 # Fixtures (+ the session helper) reused from the intake route suite — importing a fixture
@@ -29,13 +31,17 @@ from services.tests.test_routes_intake import (  # noqa: F401 - pytest fixtures 
     flag_on,
 )
 
+# The upload route stores the sample bytes via ``put_source_sample`` and the sheet pick
+# re-reads them (checksum-verified) — in-memory MinIO seam, unit lane (TD-0327).
+pytestmark = pytest.mark.usefixtures("object_store")
+
 SLOT = "intake:Tăng ca"
 WORKBOOK_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _upload(client, auth_headers, session_id: str, content: bytes) -> dict:
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns",
+        f"/teach/{session_id}/intake/sample-columns",
         files={"file": ("tang_ca.xlsx", content, WORKBOOK_MIME)},
         data={"slot_id": SLOT},
         headers=auth_headers,
@@ -70,7 +76,7 @@ def test_picking_a_sheet_restores_that_sheets_row_sample_without_reupload(
     _upload(client, auth_headers, session_id, overtime_workbook())
 
     picked = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns/sheet",
+        f"/teach/{session_id}/intake/sample-columns/sheet",
         data={"slot_id": SLOT, "sheet": "Danh bạ", "filename": "tang_ca.xlsx"},
         headers=auth_headers,
     )
@@ -91,7 +97,7 @@ def test_picking_an_absent_sheet_is_a_400_naming_what_exists(client, auth_header
     _upload(client, auth_headers, session_id, overtime_workbook())
 
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns/sheet",
+        f"/teach/{session_id}/intake/sample-columns/sheet",
         data={"slot_id": SLOT, "sheet": "Không có sheet này", "filename": "tang_ca.xlsx"},
         headers=auth_headers,
     )
@@ -108,7 +114,7 @@ def test_picking_SEVERAL_sheets_via_repeated_field(client, auth_headers, flag_on
     _upload(client, auth_headers, session_id, overtime_workbook())
 
     resp = client.post(
-        f"/v1/teams/{session_id}/intake/sample-columns/sheet",
+        f"/teach/{session_id}/intake/sample-columns/sheet",
         data={"slot_id": SLOT, "sheets": ["Danh bạ", "Tăng ca Tháng 8"],
               "filename": "tang_ca.xlsx"},
         headers=auth_headers,

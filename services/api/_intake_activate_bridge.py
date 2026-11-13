@@ -4,7 +4,7 @@ analyze→propose→activate path consumes — so an intake-built team is DIRECT
 deterministically-built definition.
 
 Root cause this fixes: ``POST /intake/confirm`` persisted only ``intake_spec.definition``,
-but ``POST /activate`` reads ``current_graph`` + ``agent_specs`` + ``team_proposal`` (none
+but ``POST /activate`` reads ``current_graph`` + ``skill_specs`` + ``team_proposal`` (none
 of which the intake flow set). An intake team could be dry-run (logic proven on a sample)
 but never activated AS BUILT — ``activate`` 409'd ``NO_GRAPH``, and the FE ``onBuilt`` fell
 through to ``propose`` which re-ran the LLM and threw away the carefully-built definition.
@@ -13,8 +13,8 @@ through to ``propose`` which re-ran the LLM and threw away the carefully-built d
 runner consumes; here we extend it to ALSO persist the three activate inputs:
 
   * ``current_graph``    — nodes (id + type + label) + edges, matched to specs by id;
-  * ``agent_specs``      — the flat SoT list ``activate`` pairs with graph nodes;
-  * ``team_proposal``    — agents carrying ``config_draft.recording_id`` so a taught
+  * ``skill_specs``      — the flat SoT list ``activate`` pairs with graph nodes;
+  * ``team_proposal``    — skills carrying ``config_draft.recording_id`` so a taught
                            browser recording propagates into the published workflow;
 
 plus ``proposal_input_hash`` (so the cached-propose short-circuit returns THIS graph
@@ -30,13 +30,13 @@ from typing import Any
 from ._intake_dry_run import definition_to_proposal_and_graph
 
 
-def _recording_id_of(agent_spec: dict) -> str | None:
-    """The ``recording_id`` of an agent's browser-recording fetch op, if any.
+def _recording_id_of(skill_spec: dict) -> str | None:
+    """The ``recording_id`` of a skill's browser-recording fetch op, if any.
 
-    Carried onto ``team_proposal.agents[].config_draft.recording_id`` so ``activate``
+    Carried onto ``team_proposal.skills[].config_draft.recording_id`` so ``activate``
     (which reads config_draft, not the spec op) propagates a taught recording — and so a
     later teach that rewrites config_draft is the single place the real id lives."""
-    for op in agent_spec.get("operations") or []:
+    for op in skill_spec.get("operations") or []:
         if isinstance(op, dict) and op.get("kind") == "fetch":
             rid = (op.get("params") or {}).get("recording_id")
             if rid:
@@ -69,28 +69,28 @@ def session_blobs_from_definition(
 ) -> dict[str, Any]:
     """Return the ``store.update`` kwargs that make ``definition`` directly activatable.
 
-    Only spec-backed steps (``config.agent_spec`` with an ``agent_id``) become agents —
+    Only spec-backed steps (``config.skill_spec`` with an ``skill_id``) become skills —
     a ``noop``/``approval`` step has no op-chain to run. The graph is rebuilt from each
     step's ``depends_on`` (done inside ``definition_to_proposal_and_graph``)."""
     proposal, graph = definition_to_proposal_and_graph(definition)
-    activity_archetype = {"dataset_store": "dataset_sink", "dataset_read": "dataset_source"}
+    activity_skill_type = {"dataset_store": "dataset_sink", "dataset_read": "dataset_source"}
 
-    agent_specs: list[dict] = []
-    proposal_agents: list[dict] = []
-    for a in proposal.get("agents") or []:
-        spec = a.get("agent_spec")
-        if not isinstance(spec, dict) or not spec.get("agent_id"):
+    skill_specs: list[dict] = []
+    proposal_skills: list[dict] = []
+    for a in proposal.get("skills") or []:
+        spec = a.get("skill_spec")
+        if not isinstance(spec, dict) or not spec.get("skill_id"):
             continue
-        agent_specs.append(spec)
+        skill_specs.append(spec)
         config_draft: dict[str, Any] = {}
         rid = _recording_id_of(spec)
         if rid:
             config_draft["recording_id"] = rid
-        proposal_agents.append({
+        proposal_skills.append({
             "id": a.get("id"),
             "name": a.get("name") or a.get("id"),
-            "archetype": spec.get("archetype") or "transform",
-            "agent_spec": spec,
+            "skill_type": spec.get("skill_type") or "transform",
+            "skill_spec": spec,
             "config_draft": config_draft,
         })
 
@@ -100,12 +100,12 @@ def session_blobs_from_definition(
     for step in definition.get("steps") or []:
         if not isinstance(step, dict) or step.get("type") != "activity":
             continue
-        archetype = activity_archetype.get(str(step.get("activity") or ""))
-        if not archetype:
+        skill_type = activity_skill_type.get(str(step.get("activity") or ""))
+        if not skill_type:
             continue
         sid = step.get("id")
-        proposal_agents.append({
-            "id": sid, "name": step.get("title") or sid, "archetype": archetype,
+        proposal_skills.append({
+            "id": sid, "name": step.get("title") or sid, "skill_type": skill_type,
             "activity_backed": True, "activity": step.get("activity"),
             "config_draft": dict(step.get("config") or {}),
         })
@@ -114,13 +114,13 @@ def session_blobs_from_definition(
         for index, step in enumerate(definition.get("steps") or [])
         if isinstance(step, dict)
     }
-    proposal_agents.sort(key=lambda agent: step_order.get(agent.get("id"), len(step_order)))
+    proposal_skills.sort(key=lambda skill: step_order.get(skill.get("id"), len(step_order)))
 
     # FE graph render wants a label + type per node; activate matches nodes→specs by id,
     # so the node only NEEDS an id — type/label are additive for the canvas + relabel.
-    spec_by_id = {s.get("agent_id"): s for s in agent_specs}
-    name_by_id = {a["id"]: a.get("name") or a["id"] for a in proposal_agents}
-    activity_cards = {a.get("id"): a for a in proposal_agents if a.get("activity_backed")}
+    spec_by_id = {s.get("skill_id"): s for s in skill_specs}
+    name_by_id = {a["id"]: a.get("name") or a["id"] for a in proposal_skills}
+    activity_cards = {a.get("id"): a for a in proposal_skills if a.get("activity_backed")}
     nodes = []
     edges: list[dict[str, Any]] = []
     for step in definition.get("steps") or []:
@@ -129,16 +129,16 @@ def session_blobs_from_definition(
         nid = step["id"]
         spec = spec_by_id.get(nid) or {}
         card = activity_cards.get(nid) or {}
-        archetype = card.get("archetype") or spec.get("archetype") or "transform"
+        skill_type = card.get("skill_type") or spec.get("skill_type") or "transform"
         label = card.get("name") or name_by_id.get(nid, step.get("title") or nid)
-        data: dict[str, Any] = {"label": label, "title": label, "stepType": archetype}
+        data: dict[str, Any] = {"label": label, "title": label, "stepType": skill_type}
         gate = _gate_node_data(step)
         if gate:
-            # A HITL/policy gate has no agent spec: without its own kind it would fall back
+            # A HITL/policy gate has no skill spec: without its own kind it would fall back
             # to "transform" and activate would compile it to a NOOP — silently dropping the
             # approval (and its guard) from the published workflow.
             data.update(gate)
-            archetype = gate["stepType"]
+            skill_type = gate["stepType"]
         if card:
             data.update({
                 "config": dict(step.get("config") or {}),
@@ -148,16 +148,16 @@ def session_blobs_from_definition(
             })
             if isinstance(step.get("provenance"), dict):
                 data["provenance"] = dict(step["provenance"])
-        nodes.append({"id": nid, "type": archetype, "data": data})
+        nodes.append({"id": nid, "type": skill_type, "data": data})
         edges.extend({"source": dep, "target": nid} for dep in (step.get("depends_on") or []))
     current_graph = {"nodes": nodes, "edges": edges, "parallel_groups": []}
     team_proposal = {
-        "agents": proposal_agents,
+        "skills": proposal_skills,
         "new_types_needed": [],
         "orchestration": {"edges": edges, "parallel_groups": []},
         # Convergence flag (teams-wizard-coherence P2a): an intake-built team is
         # deterministically composed from the user's CONFIRMED canonical op-chain
-        # (op→agent, role-named via resolve_persona), so it is AUTHORITATIVE. /propose
+        # (op→skill, role-named via resolve_persona), so it is AUTHORITATIVE. /propose
         # reads this to return the team AS-BUILT and NEVER overwrite it with an LLM
         # propose_team result — regardless of proposal_input_hash drift (the reported
         # overwrite bug). See services.api.routes_teams.propose.
@@ -165,7 +165,7 @@ def session_blobs_from_definition(
     }
     return {
         "current_graph": current_graph,
-        "agent_specs": agent_specs,
+        "skill_specs": skill_specs,
         "team_proposal": team_proposal,
         # A freshly built team has NO trial verdict yet — reset it so an old green can never
         # satisfy the publish gate. TD-0030: the store's trial-verdict invariant

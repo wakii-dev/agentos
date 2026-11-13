@@ -49,7 +49,7 @@ _COLS = (
     "title",
     "description",
     "status",
-    "assigned_agent_id",
+    "assigned_worker_id",
     "creator_role",
     "priority",
     "due_at",
@@ -85,7 +85,7 @@ def _serialise_row(row: Any) -> dict[str, Any]:
     elif payload is None:
         d["payload"] = {}
     # uuid / datetime → str (psycopg returns UUID / datetime objects).
-    for k in ("id", "parent_task_id", "assigned_agent_id"):
+    for k in ("id", "parent_task_id", "assigned_worker_id"):
         if d.get(k) is not None and not isinstance(d[k], str):
             d[k] = str(d[k])
     for k in ("due_at", "created_at", "updated_at", "completed_at"):
@@ -104,7 +104,7 @@ def create_task(
     title: str,
     description: str = "",
     creator_role: str = "",
-    assigned_agent_id: str | None = None,
+    assigned_worker_id: str | None = None,
     parent_task_id: str | None = None,
     priority: int = 0,
     due_at: str | None = None,
@@ -113,7 +113,7 @@ def create_task(
 ) -> dict[str, Any]:
     """Insert a new task row. Returns the freshly-fetched row as a dict.
 
-    ``assigned_agent_id`` (when not None) MUST exist in ``agents.agent_id``
+    ``assigned_worker_id`` (when not None) MUST exist in ``workers.worker_id``
     or the FK constraint will raise. Callers should validate before invoking.
     ``tenant_id`` (JWT chain claim) stamps the owning tenant — the hard
     multi-tenant boundary. Routes MUST pass it; defaults None for back-compat.
@@ -128,12 +128,12 @@ def create_task(
             c,
             "INSERT INTO tasks "
             "(id, parent_task_id, title, description, status, "
-            " assigned_agent_id, creator_role, priority, due_at, "
+            " assigned_worker_id, creator_role, priority, due_at, "
             " payload, created_at, updated_at, completed_at, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 tid, parent_task_id, title, description, "pending",
-                assigned_agent_id, creator_role, int(priority), due_at,
+                assigned_worker_id, creator_role, int(priority), due_at,
                 store._json(payload), now, now, None,
                 str(tenant_id) if tenant_id is not None else None,
             ),
@@ -165,7 +165,7 @@ def list_tasks(
     store: Any,
     *,
     status: str | None = None,
-    assigned_agent_id: str | None = None,
+    assigned_worker_id: str | None = None,
     creator_role: str | None = None,
     page: int = 1,
     page_size: int = 20,
@@ -197,9 +197,9 @@ def list_tasks(
     if status is not None:
         where.append("status = ?")
         params.append(status)
-    if assigned_agent_id is not None:
-        where.append("assigned_agent_id = ?")
-        params.append(assigned_agent_id)
+    if assigned_worker_id is not None:
+        where.append("assigned_worker_id = ?")
+        params.append(assigned_worker_id)
     if creator_role is not None:
         where.append("creator_role = ?")
         params.append(creator_role)
@@ -234,7 +234,7 @@ def list_tasks(
         "filters_applied": {
             k: v for k, v in (
                 ("status", status),
-                ("assigned_agent_id", assigned_agent_id),
+                ("assigned_worker_id", assigned_worker_id),
                 ("creator_role", creator_role),
             ) if v is not None
         },
@@ -251,7 +251,7 @@ def update_task(
     title: str | None = None,
     description: str | None = None,
     status: str | None = None,
-    assigned_agent_id: str | None = None,
+    assigned_worker_id: str | None = None,
     priority: int | None = None,
     due_at: str | None = None,
     payload: dict[str, Any] | None = None,
@@ -259,7 +259,7 @@ def update_task(
     """PATCH-style update. Only the supplied fields are touched.
 
     ``None`` means "do not change". To explicitly clear ``due_at`` /
-    ``assigned_agent_id``, callers must use the dedicated wrappers (not
+    ``assigned_worker_id``, callers must use the dedicated wrappers (not
     supported through this generic patch — keeps the API simple for the v1
     Inbox).
     """
@@ -285,9 +285,9 @@ def update_task(
         if status == "completed" and existing.get("completed_at") is None:
             sets.append("completed_at = ?")
             params.append(_now_iso())
-    if assigned_agent_id is not None:
-        sets.append("assigned_agent_id = ?")
-        params.append(assigned_agent_id)
+    if assigned_worker_id is not None:
+        sets.append("assigned_worker_id = ?")
+        params.append(assigned_worker_id)
     if priority is not None:
         sets.append("priority = ?")
         params.append(int(priority))
@@ -319,9 +319,9 @@ def update_task(
 
 
 def claim_task(
-    store: Any, task_id: str, agent_id: str,
+    store: Any, task_id: str, worker_id: str,
 ) -> dict[str, Any] | None:
-    """Atomically transition ``pending → claimed`` for one agent.
+    """Atomically transition ``pending → claimed`` for one worker.
 
     Returns the post-claim row on success, ``None`` if the task does not
     exist. Raises :class:`ValueError` if the task is already claimed or in a
@@ -334,10 +334,10 @@ def claim_task(
         raise ValueError(
             f"task {task_id} is in status '{existing['status']}', cannot claim"
         )
-    if existing.get("assigned_agent_id") and existing["assigned_agent_id"] != agent_id:
+    if existing.get("assigned_worker_id") and existing["assigned_worker_id"] != worker_id:
         raise ValueError(
             f"task {task_id} is already assigned to "
-            f"'{existing['assigned_agent_id']}'"
+            f"'{existing['assigned_worker_id']}'"
         )
     now = _now_iso()
     with store._conn() as c:
@@ -345,10 +345,10 @@ def claim_task(
         # Returns rowcount=0 if someone else won the race.
         cur = store._exec(
             c,
-            "UPDATE tasks SET status = ?, assigned_agent_id = ?, updated_at = ? "
+            "UPDATE tasks SET status = ?, assigned_worker_id = ?, updated_at = ? "
             "WHERE id = ? AND status = 'pending' "
-            "AND (assigned_agent_id IS NULL OR assigned_agent_id = ?)",
-            ("claimed", agent_id, now, task_id, agent_id),
+            "AND (assigned_worker_id IS NULL OR assigned_worker_id = ?)",
+            ("claimed", worker_id, now, task_id, worker_id),
         )
         if cur.rowcount == 0:
             raise ValueError(
@@ -364,7 +364,7 @@ def complete_task(
     store: Any,
     task_id: str,
     *,
-    agent_id: str,
+    worker_id: str,
     role: str = "contributor",
     action: str = "complete",
     evidence_uri: str | None = None,
@@ -401,11 +401,11 @@ def complete_task(
         store._exec(
             c,
             "INSERT INTO contributions "
-            "(run_id, step_id, invocation_id, task_id, agent_id, role, "
+            "(run_id, step_id, invocation_id, task_id, worker_id, role, "
             " action, evidence_uri, payload, decided_at, tenant_id) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                None, None, None, task_id, agent_id, role,
+                None, None, None, task_id, worker_id, role,
                 action, evidence_uri, store._json(payload), now,
                 existing.get("tenant_id"),
             ),
@@ -446,7 +446,7 @@ def list_contributions_for_task(
     with store._conn() as c:
         rows = store._fetchall(
             c,
-            "SELECT id, run_id, step_id, invocation_id, task_id, agent_id, "
+            "SELECT id, run_id, step_id, invocation_id, task_id, worker_id, "
             "       role, action, evidence_uri, payload, decided_at "
             "FROM contributions WHERE task_id = ? "
             "ORDER BY decided_at ASC, id ASC",
@@ -466,7 +466,7 @@ def list_contributions_for_task(
                 d["payload"] = {}
         elif pl is None:
             d["payload"] = {}
-        for k in ("task_id", "agent_id"):
+        for k in ("task_id", "worker_id"):
             if d.get(k) is not None and not isinstance(d[k], str):
                 d[k] = str(d[k])
         v = d.get("decided_at")

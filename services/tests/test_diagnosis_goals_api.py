@@ -11,7 +11,11 @@ from unittest.mock import patch
 
 import pytest
 
-_BASE = datetime(2026, 5, 10, 8, 0, 0, tzinfo=timezone.utc)
+# Seeded INSIDE the trailing windows the endpoints read (``window_days=90`` →
+# ``bottleneck_service._trailing_window`` = [now-90d, now)). A fixed calendar date fell
+# out of that window on 2026-08-08 and every ranking/evidence test went red by the
+# wall clock (#1611); ten days back keeps the data in-window on any day.
+_BASE = (datetime.now(timezone.utc) - timedelta(days=10)).replace(microsecond=0)
 
 
 def _seed_run(store, *, run_id, tenant, started, domain="finance"):

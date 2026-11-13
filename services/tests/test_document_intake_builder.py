@@ -26,7 +26,7 @@ def test_document_upload_builds_fetch_not_tabular_merge():
     result = build_from_mapped(intake, mapped, tenant_id="fptshop", name="Đọc tài liệu")
     assert result["ok"] is True, result.get("issues")
     assert len(result["definition"]["steps"]) == 1
-    spec = result["definition"]["steps"][0]["config"]["agent_spec"]
+    spec = result["definition"]["steps"][0]["config"]["skill_spec"]
     assert spec["inputs"][0]["type"] == "document"
     assert spec["outputs"][0]["type"] == "document"
     assert spec["operations"] == [{

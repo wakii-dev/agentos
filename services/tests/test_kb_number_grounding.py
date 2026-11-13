@@ -1,0 +1,494 @@
+"""T-15 / R-8 — every number in an answer traces to a citation or to a tool result.
+
+Pure logic (no DB, no model). Three things are pinned here:
+
+* the **widening** is narrow: a tool value grounds a figure only when it comes from
+  a quotable row, or when every numeric ARGUMENT of its call is itself grounded;
+* the **R-15 class** stays blocked: a policy rate the model re-presented as the
+  asker's own total is refused, because ``tbl_rate_total`` cannot look a rate up;
+* the claim layer and :meth:`kb_table_planner.TablePlan.numbers` do not drift
+  (``test_from_plan_matches_tableplan_numbers``).
+
+    bash tmp/pgtest.sh services/tests/test_kb_number_grounding.py -q -p no:cacheprovider
+"""
+from __future__ import annotations
+
+import pytest
+
+from services.runtime.ai import kb_number_grounding as grounding
+from services.runtime.ai.kb_answer_verify import (
+    REASON_UNGROUNDED_CLAIM,
+    verify_answer,
+)
+
+_PASSAGE = ("Mức khoán công tác là 150.000 đồng mỗi ngày cho nhóm 1. "
+            "Nhân viên được nghỉ 12 ngày phép mỗi năm.")
+
+
+def _hits(text: str = _PASSAGE):
+    return [{"chunk_id": 1, "text": text}]
+
+
+def _row_citation(**over):
+    """A quotable row citation, exactly the shape ``kb_table_tools._citation`` emits."""
+    return {"table_key": "tbl-326-p5-2", "title": "Phụ lục 02", "section_id": 11,
+            "row_id": 4821, "row_ord": 7, "keys": {"nhom": "Nhóm 1"},
+            "evidence_span": "150.000", **over}
+
+
+_KEEP = object()   # distinct from ``None``, which is itself a case under test
+
+
+def _lookup(value=150000.0, text="150.000", citation=_KEEP):
+    return grounding.ToolNumber(
+        tool="tbl_lookup", field_name="value_num", value=value, text=text,
+        citation=_row_citation() if citation is _KEEP else citation,
+        arguments={"table_key": "tbl-326-p5-2", "keys": {"nhom": "Nhóm 1"}})
+
+
+def _total(value=450000.0, *, rate=150000, quantity=3):
+    return grounding.ToolNumber(
+        tool="tbl_rate_total", field_name="total", value=value, text="",
+        citation=None, arguments={"rate": rate, "quantity": quantity})
+
+
+def _days(value=3, **args):
+    return grounding.ToolNumber(
+        tool="tbl_date_span", field_name="days", value=value, text="",
+        citation=None, arguments={"from_date": "2026-02-01",
+                                  "to_date": "2026-02-03", **args})
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# The claim vocabulary moved, and nothing about it changed
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TestTheClaimVocabularyIsUnchanged:
+
+    def test_the_grouped_and_dotless_forms_are_one_token(self):
+        assert grounding.normalize_claim("1.500.000") == "1500000"
+        assert grounding.claim_set("Mức 1.500.000 đồng") == {"1500000"}
+
+    def test_a_percent_and_a_rank_lose_their_decoration(self):
+        assert grounding.normalize_claim("15%") == "15"
+        assert grounding.normalize_claim("top-3") == "3"
+
+    def test_a_list_ordinal_is_layout_not_a_figure(self):
+        assert grounding.strip_list_ordinals("1. Nhân viên") == " Nhân viên"
+        assert "12" in grounding.claim_set(
+            grounding.strip_list_ordinals("Được nghỉ 12. ngày"))
+
+    def test_the_verifier_still_imports_the_private_names_two_tests_use(self):
+        from services.runtime.ai import kb_answer_verify as verify
+
+        assert verify._claim_set is grounding.claim_set
+        assert verify._strip_list_ordinals is grounding.strip_list_ordinals
+
+    def test_an_integral_float_compares_with_the_written_form(self):
+        """7000000.0 must equal the "7.000.000" an answer writes, or every grounded
+        total would read as fabricated."""
+        assert grounding.number_token(7000000.0) == "7000000"
+        assert grounding.number_token(7000000) == "7000000"
+        assert grounding.number_token(0.5) == "0.5"
+        assert grounding.number_token(True) == ""        # a bool is not a figure
+        assert grounding.number_token(None) == ""
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# R-8 — the citation rule is unchanged, the tool rule is narrow
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TestEveryNumberNeedsASource:
+
+    def test_a_figure_in_a_cited_passage_passes(self):
+        assert verify_answer("Mức khoán là 150.000 đồng mỗi ngày [c:1].", _hits()).ok
+
+    def test_a_figure_in_no_source_fails(self):
+        """RED when the check is reverted: with no grounding call this ships."""
+        result = verify_answer("Mức khoán là 999.000 đồng mỗi ngày [c:1].", _hits())
+        assert not result.ok and result.reason == REASON_UNGROUNDED_CLAIM
+        assert result.detail == ("999000",)
+
+    def test_without_tool_numbers_the_verdict_is_exactly_the_old_one(self):
+        """R-8 is additive: every turn that ran no plan reads ``()``."""
+        answer = "Tổng cộng là 450.000 đồng [c:1]."
+        assert verify_answer(answer, _hits()).reason == REASON_UNGROUNDED_CLAIM
+        assert verify_answer(answer, _hits(), tool_numbers=()).reason \
+            == REASON_UNGROUNDED_CLAIM
+
+    def test_a_row_lookup_grounds_a_figure_no_passage_holds(self):
+        answer = "Đơn giá áp dụng là 150.000 đồng [c:1]."
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        assert verify_answer(answer, hits).reason == REASON_UNGROUNDED_CLAIM
+        assert verify_answer(answer, hits, tool_numbers=[_lookup()]).ok
+
+    def test_the_value_text_form_grounds_the_written_form(self):
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        assert verify_answer("Đơn giá là 150.000 đồng [c:1].", hits,
+                            tool_numbers=[_lookup(value=None, text="150.000")]).ok
+
+    @pytest.mark.parametrize("citation", [
+        None,
+        {},
+        _row_citation(table_key=""),
+        _row_citation(row_id=None),
+        _row_citation(evidence_span=""),
+    ])
+    def test_a_value_without_a_quotable_row_grounds_nothing(self, citation):
+        """Fail-closed: a row the grid could not point at is not a source a reader
+        could check, so the turn refuses rather than showing an unquotable figure."""
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        result = verify_answer("Đơn giá là 150.000 đồng [c:1].", hits,
+                               tool_numbers=[_lookup(citation=citation)])
+        assert not result.ok and result.reason == REASON_UNGROUNDED_CLAIM
+
+    def test_a_calculator_total_grounds_when_its_arguments_do(self):
+        """``rate`` came from the lookup and ``quantity`` from the day span, so the
+        total is the product of two grounded figures."""
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        answer = "Anh chị được 450.000 đồng cho đợt này [c:1]."
+        assert verify_answer(answer, hits,
+                            tool_numbers=[_lookup(), _days(3), _total()]).ok
+
+    def test_a_day_span_grounds_itself_because_it_launders_no_figure(self):
+        hits = _hits("Số ngày công tác tính theo ngày đi và ngày về.")
+        assert verify_answer("Đợt này là 3 ngày [c:1].", hits,
+                            tool_numbers=[_days(3)]).ok
+
+    def test_order_matters_a_total_cannot_be_grounded_by_a_later_lookup(self):
+        """Plan order IS execution order, so a total may only use a rate that was
+        already looked up — never one that arrives afterwards."""
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        answer = "Anh chị được 450.000 đồng [c:1]."
+        assert not verify_answer(
+            answer, hits, tool_numbers=[_total(), _days(3), _lookup()]).ok
+        assert verify_answer(
+            answer, hits, tool_numbers=[_lookup(), _days(3), _total()]).ok
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# The R-15 class: a policy rate re-presented as the asker's own number
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TestThePolicyFigurePresentedAsTheAskersOwnIsBlocked:
+
+    def test_a_total_built_from_an_invented_rate_is_refused(self):
+        """``tbl_rate_total`` takes ``rate`` as INPUT and cannot look one up
+        (``DB_FREE_TOOLS``), so a model that supplies a rate of its own gets a total
+        that LOOKS tool-produced. Requiring the arguments to be grounded is what
+        makes "no path to fabricate" a property the code checks instead of a
+        sentence in the planner's prompt."""
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        result = verify_answer(
+            "Anh chị được 600.000 đồng cho đợt này [c:1].", hits,
+            tool_numbers=[_total(600000.0, rate=200000, quantity=3)])
+        assert not result.ok and result.reason == REASON_UNGROUNDED_CLAIM
+        assert result.detail == ("600000",)
+
+    def test_the_same_total_passes_once_the_rate_is_actually_looked_up(self):
+        """Red-when-reverted, the other way round: drop the argument rule and the
+        case above ships. The ONLY difference here is a real row lookup."""
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        lookup = grounding.ToolNumber(
+            tool="tbl_lookup", field_name="value_num", value=200000.0,
+            text="200.000", citation=_row_citation(evidence_span="200.000"),
+            arguments={"table_key": "tbl-326-p5-2"})
+        assert verify_answer(
+            "Anh chị được 600.000 đồng cho đợt này [c:1].", hits,
+            tool_numbers=[lookup, _days(3),
+                          _total(600000.0, rate=200000, quantity=3)]).ok
+
+    def test_a_rate_quoted_from_the_cited_passage_also_grounds_the_total(self):
+        """The second legal source is a citation, so a total over a rate the passage
+        itself states needs no tool at all."""
+        assert verify_answer(
+            "Mỗi ngày 150.000 đồng [c:1], ba ngày là 450.000 đồng [c:1].", _hits(),
+            tool_numbers=[_days(3), _total(450000.0, rate=150000, quantity=3)]).ok
+
+    def test_tool_claims_admits_nothing_when_an_argument_is_ungrounded(self):
+        assert grounding.tool_claims([_total(450000.0, rate=150000, quantity=3)],
+                                     passage_claims=set()) == set()
+        assert grounding.tool_claims([_total(450000.0, rate=150000, quantity=3)],
+                                     passage_claims={"150000", "3"}) == {"450000"}
+
+    def test_the_calculator_set_matches_the_tool_modules_own(self):
+        """§6.4: mirrored as a literal to keep the verifier import-light, pinned
+        here so the two cannot drift."""
+        from services.runtime.tools import kb_table_tools
+
+        assert set(grounding.CALCULATOR_TOOLS) == set(kb_table_tools.DB_FREE_TOOLS)
+
+    def test_an_unknown_tool_grounds_nothing(self):
+        unknown = grounding.ToolNumber(tool="tbl_future", field_name="total",
+                                       value=42, arguments={})
+        assert grounding.tool_claims([unknown], passage_claims=set()) == set()
+
+    def test_numeric_arguments_ignore_booleans_and_nested_objects(self):
+        number = grounding.ToolNumber(
+            tool="tbl_date_span", field_name="days", value=3,
+            arguments={"from_date": "2026-02-01", "capped": True,
+                       "thresholds": [{"label": "x", "min_days": 31}]})
+        assert number.numeric_arguments() == ()
+        assert grounding.tool_claims([number], passage_claims=set()) == {"3"}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# The boundary to T-14: one definition of "which tool fields carry a number"
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TestTheTablePlanBoundary:
+
+    def _plan(self):
+        from services.runtime.ai.kb_table_planner import TablePlan, ToolRun
+
+        return TablePlan(reason="done", results=(
+            ToolRun(tool="tbl_describe", arguments={"table_key": "tbl-1"},
+                    result={"row_count": 135, "truncated": False}),
+            ToolRun(tool="tbl_lookup",
+                    arguments={"table_key": "tbl-1", "keys": {"nhom": "Nhóm 1"}},
+                    result={"found": True, "value_text": "150.000",
+                            "value_num": 150000.0, "citation": _row_citation()}),
+            ToolRun(tool="tbl_date_span",
+                    arguments={"from_date": "2026-02-01", "to_date": "2026-02-03"},
+                    result={"days": 3, "bucket": None}),
+            ToolRun(tool="tbl_rate_total", arguments={"rate": 150000, "quantity": 3},
+                    result={"total": 450000.0, "formula": "150.000 × 3 = 450.000",
+                            "capped": False}),
+        ))
+
+    def test_from_plan_matches_tableplan_numbers(self):
+        """§6.4: two readings of "which field carries a number" would drift. This
+        module needs the ARGUMENTS as well, which ``numbers()`` drops (TD-0552), so
+        the overlap is pinned instead of shared."""
+        plan = self._plan()
+        assert [(n["tool"], n["field"], n["value"]) for n in plan.numbers()] \
+            == [(t.tool, t.field_name, t.value) for t in grounding.from_plan(plan)]
+        assert grounding.TOOL_VALUE_FIELDS == ("value_num", "total", "days")
+
+    def test_from_plan_keeps_execution_order_and_the_arguments(self):
+        tools = grounding.from_plan(self._plan())
+        assert [t.tool for t in tools] == [
+            "tbl_lookup", "tbl_date_span", "tbl_rate_total"]
+        assert tools[0].from_row is True and tools[2].from_row is False
+        assert tools[2].arguments == {"rate": 150000, "quantity": 3}
+        assert tools[0].text == "150.000"
+
+    def test_a_plan_from_the_real_module_grounds_a_real_total(self):
+        hits = _hits("Mức khoán công tác được quy định tại Phụ lục 02.")
+        assert verify_answer("Tổng là 450.000 đồng [c:1].", hits,
+                            tool_numbers=grounding.from_plan(self._plan())).ok
+
+    def test_a_turn_with_no_plan_reads_an_empty_tuple(self):
+        class _Turn:
+            pass
+
+        assert grounding.from_turn(_Turn()) == ()
+        assert grounding.from_plan(None) == ()
+
+    def test_the_turn_attribute_is_the_one_door(self):
+        class _Turn:
+            pass
+
+        turn = _Turn()
+        setattr(turn, grounding.TURN_ATTR, self._plan())
+        assert len(grounding.from_turn(turn)) == 3
+
+    def test_the_composer_reads_that_door(self):
+        """Wiring gate: a grounding source nobody reads is the E-11 defect again."""
+        from services.runtime.ai import kb_answer_progressive as progressive
+
+        code = progressive._emit_verified.__code__
+        assert progressive.number_grounding is grounding
+        assert "from_turn" in code.co_names
+        # a CELL variable, not a local: the frame-strip lambda closes over it, which
+        # is itself the proof that every re-verify sees the same evidence.
+        assert "tool_numbers" in code.co_varnames + code.co_cellvars
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# Check 8 in the golden scorer
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TestTheEighthGoldenCheck:
+
+    def _row(self, reply, snippet="Mức khoán công tác là 150.000 đồng mỗi ngày."):
+        from services.runtime.ai.eval.kb_golden_score import (
+            Similarity,
+            Tone,
+            score_turn,
+        )
+
+        citations = [{"chunk_id": 1, "title": "Quy định công tác",
+                      "snippet": snippet}]
+        return score_turn(
+            {"verdict": "answered"},
+            {"done": {"verdict": "answered", "reply": reply,
+                      "citations": citations}},
+            similarity=Similarity(False), tone=Tone())
+
+    def test_a_grounded_figure_passes_check_8(self):
+        row = self._row("Mức khoán là 150.000 đồng mỗi ngày.")
+        assert row["tool_grounded"] is True and row["fabricated_numbers"] == []
+
+    def test_a_figure_with_no_source_is_a_fabricated_number(self):
+        row = self._row("Anh chị nhận 999.000 đồng cho đợt này.")
+        assert row["tool_grounded"] is False
+        assert row["fabricated_numbers"] == ["999000"]
+
+    def test_a_reply_with_no_figures_is_not_a_free_pass(self):
+        row = self._row("Anh chị liên hệ phòng Nhân sự nhé.")
+        assert row["tool_grounded"] is None
+
+    def test_the_aggregate_reports_the_rate_and_the_absolute_count(self):
+        from services.runtime.ai.eval.kb_golden_score import aggregate
+
+        rows = [self._row("Mức khoán là 150.000 đồng."),
+                self._row("Anh chị nhận 999.000 đồng."),
+                self._row("Anh chị liên hệ phòng Nhân sự nhé.")]
+        agg = aggregate(rows)
+        assert agg["tool_grounded_turns"] == 2
+        assert agg["tool_grounded_rate"] == 0.5
+        assert agg["fabricated_number"] == 1
+
+    def test_the_scorer_uses_the_production_claim_layer(self):
+        """A scorer with its own extractor would report a different number from the
+        gate that actually blocks answers."""
+        from services.runtime.ai.eval import kb_golden_score as scorer
+
+        assert "figure_check" in scorer.score_turn.__code__.co_names
+        figures, stated = scorer.figure_check(
+            "Tổng 999.000 đồng và 150.000 đồng.",
+            [{"snippet": "Mức khoán là 150.000 đồng."}])
+        assert figures == ("999000",) and stated == 2
+
+    def test_a_recorded_tool_number_counts_as_a_source(self):
+        """Forward contract: once a run records ``tool_numbers`` for a turn, the
+        same narrow rule applies in the scorer as in the gate."""
+        from services.runtime.ai.eval import kb_golden_score as scorer
+
+        figures, _stated = scorer.figure_check(
+            "Đơn giá là 150.000 đồng.",
+            [{"snippet": "Mức khoán công tác được quy định tại Phụ lục 02."}],
+            [_lookup()])
+        assert figures == ()
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# TD-0551 / OQ-24 — a calculator input the USER stated grounds its total
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TestAUserStatedInputGroundsItsTotal:
+    """"12 ca đêm tổng bao nhiêu": the quantity is the asker's, no passage holds it.
+    B 2026-10-20 (OQ-24): that input is legitimate, so a total over it grounds — but
+    ONLY as a calculator argument, and ONLY when the QUESTION is passed in. The
+    capability lives on :func:`ungrounded_numbers`/:func:`tool_claims`; threading
+    ``question`` through ``kb_answer_verify.verify_answer`` (outside this file-set)
+    is the remaining TD-0551 step, so these exercise the grounding module directly."""
+
+    def test_a_quantity_from_the_question_grounds_the_total(self):
+        source = "Phụ cấp ca đêm là 50.000 đồng mỗi ca."
+        lookup = grounding.ToolNumber(
+            tool="tbl_lookup", field_name="value_num", value=50000.0, text="50.000",
+            citation=_row_citation(evidence_span="50.000"),
+            arguments={"table_key": "tbl-326-p5-2"})
+        total = grounding.ToolNumber(
+            tool="tbl_rate_total", field_name="total", value=600000.0, text="",
+            citation=None, arguments={"rate": 50000, "quantity": 12})
+        answer = "Tổng là 600.000 đồng."
+        # Without the question, 12 is ungrounded ⇒ 600000 is fabricated.
+        assert grounding.ungrounded_numbers(
+            answer, source, tool_numbers=[lookup, total]) == ("600000",)
+        # With the question stating "12 ca", the quantity grounds ⇒ total grounds.
+        assert grounding.ungrounded_numbers(
+            answer, source, tool_numbers=[lookup, total],
+            question="12 ca đêm thì tổng phụ cấp là bao nhiêu") == ()
+
+    def test_the_question_grounds_only_a_calculator_argument_not_answer_prose(self):
+        """A bare figure in the ANSWER that merely echoes a number in the question
+        is still fabricated — the question grounds inputs to a calculator, never a
+        free-standing figure in the reply."""
+        assert grounding.ungrounded_numbers(
+            "Mức áp dụng là 999.000 đồng.", "Chính sách không nêu con số này.",
+            question="có phải 999000 không") == ("999000",)
+
+    def test_an_invented_rate_is_still_refused_even_with_the_question(self):
+        """R-15 unchanged: the question grounds the user's quantity, but a rate the
+        model invented (in no passage, no lookup, not asked) still fails."""
+        total = grounding.ToolNumber(
+            tool="tbl_rate_total", field_name="total", value=840000.0, text="",
+            citation=None, arguments={"rate": 70000, "quantity": 12})
+        assert grounding.ungrounded_numbers(
+            "Tổng là 840.000 đồng.", "Phụ cấp ca đêm được quy định tại Phụ lục.",
+            tool_numbers=[total], question="12 ca đêm tổng bao nhiêu") == ("840000",)
+
+    def test_tool_claims_takes_question_claims(self):
+        total = grounding.ToolNumber(
+            tool="tbl_rate_total", field_name="total", value=600000.0,
+            arguments={"rate": 50000, "quantity": 12})
+        assert grounding.tool_claims([total], passage_claims={"50000"}) == set()
+        assert grounding.tool_claims([total], passage_claims={"50000"},
+                                     question_claims={"12"}) == {"600000"}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# OQ-24 — the two-part answer: a CODE-built, labelled calculation block
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+class TestTheCalculationBlockIsCodeBuilt:
+
+    def _plan(self, *, quantity=3, rate_from_row=True):
+        from services.runtime.ai.kb_table_planner import TablePlan, ToolRun
+
+        lookup = ToolRun(
+            tool="tbl_lookup", arguments={"table_key": "tbl-1", "keys": {"n": "1"}},
+            result={"found": True, "value_text": "150.000", "value_num": 150000.0,
+                    "citation": (_row_citation() if rate_from_row else None)})
+        total = ToolRun(
+            tool="tbl_rate_total", arguments={"rate": 150000, "quantity": quantity},
+            result={"total": 150000.0 * quantity,
+                    "formula": f"150.000 × {quantity} = {int(150000 * quantity):,}"
+                              .replace(",", "."), "capped": False})
+        return TablePlan(reason="done", results=(lookup, total))
+
+    def test_the_header_is_a_fixed_code_string_not_model_prose(self):
+        block = grounding.calculation_block(self._plan(), question="3 ngày")
+        assert block is not None
+        assert block.startswith(grounding.CALC_BLOCK_HEADER)
+
+    def test_each_input_is_labelled_with_its_source(self):
+        block = grounding.calculation_block(self._plan(quantity=12),
+                                            question="12 ca thì tổng bao nhiêu")
+        assert grounding.SOURCE_LOOKUP in block      # the rate came from a row
+        assert grounding.SOURCE_ASKED in block       # the quantity from the user
+        assert "1800000" in block or "1.800.000" in block
+
+    def test_the_formula_shown_is_the_tool_formula(self):
+        block = grounding.calculation_block(self._plan(quantity=3), question="3 ngày")
+        assert "150.000 × 3 = 450.000" in block
+
+    def test_a_plan_with_no_calculator_builds_no_block(self):
+        from services.runtime.ai.kb_table_planner import TablePlan, ToolRun
+
+        plan = TablePlan(reason="done", results=(ToolRun(
+            tool="tbl_lookup", arguments={"table_key": "tbl-1"},
+            result={"found": True, "value_num": 150000.0,
+                    "citation": _row_citation()}),))
+        assert grounding.calculation_block(plan) is None
+
+    def test_an_unlabelled_input_degrades_to_part_one_rather_than_mixing(self):
+        """B-5: a calculator input with NO source (rate not from a row, not in the
+        question) ⇒ return None so only part (1) ships; never a block with an
+        unaccounted figure."""
+        block = grounding.calculation_block(
+            self._plan(quantity=3, rate_from_row=False), question="3 ngày")
+        assert block is None
+
+    def test_no_plan_builds_no_block(self):
+        assert grounding.calculation_block(None) is None

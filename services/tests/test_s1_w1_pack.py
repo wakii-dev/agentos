@@ -1,0 +1,602 @@
+"""Factory Stage 1 — W1 "Điều phối ticket AMS" pack: lint, author params, golden (offline).
+
+No DB. The pack is judged by the platform's own tools: ``scripts/pack_lint.py`` (the lint),
+the library binder + interpreter (``contract_trial.bind_usage`` + ``case_trial``) for the
+author's business params (missing-info checks, masterdata lookup), and the B-golden runner +
+scorer against the shared pack-driven fake engine (``_golden_fake_engine``). Known platform gaps are
+PINNED by name so they flip red the day they are closed (stage-1 W1 handoff, G-1..G-6).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+PACK_PATH = ROOT / "services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
+GOLDEN = ROOT / "services/tests/fixtures/workflow_golden"
+WORKFLOWS = ("wf_ams_w1_01", "wf_ams_w1_02", "wf_ams_w1_03", "wf_ams_w1_04")
+TENANT = "long_chau"
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+
+
+def _pack() -> dict:
+    return json.loads(PACK_PATH.read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def ctx():
+    from _pack_lint_context import build_context
+
+    return build_context()
+
+
+def _findings(pack: dict, ctx) -> list:
+    from pack_lint import lint_pack
+
+    return lint_pack(pack, ctx)
+
+
+def _step(pack: dict, wf: str, sid: str) -> dict:
+    workflow = next(w for w in pack["workflows"] if w["id"] == wf)
+    return next(s for s in workflow["definition"]["steps"] if s["id"] == sid)
+
+
+def _entry(ctx, step: dict) -> dict:
+    ref = step["skill_ref"]
+    return ctx.library[(ref["skill_id"], ref["version"])]
+
+
+# ── lint ─────────────────────────────────────────────────────────────────────
+
+
+def test_the_only_lint_finding_is_the_rai_checklist(ctx):
+    """Everything the author and the generator own is clean (S1d: cross-worker targets,
+    data-flow bindings, handoff input contracts); A's RAI (L3) is the signed record
+    docs/governance/rai/ams-w1-ticket-coordination.json (T-14)."""
+    found = _findings(_pack(), ctx)
+    assert [f.check for f in found] == [], [f.as_dict() for f in found]
+
+
+def test_a_left_author_marker_is_a_finding(ctx):
+    pack = _pack()
+    _step(pack, "wf_ams_w1_04", "s02_narrative")["params"]["instruction"] = "TODO_AUTHOR"
+    assert "todo" in {f.check for f in _findings(pack, ctx)}
+
+
+def test_the_pack_keeps_the_generator_structure():
+    """Promotion only fills author values: ids, order, skill refs equal the draft."""
+    draft = json.loads((PACK_PATH.parent / "drafts" / PACK_PATH.name).read_text("utf-8"))
+
+    def shape(p):
+        return [(w["id"], [(s["id"], s["type"], s.get("skill_ref"), s.get("depends_on"))
+                           for s in w["definition"]["steps"]]) for w in p["workflows"]]
+
+    assert shape(_pack()) == shape(draft)
+
+
+def _table(pack: dict, name: str) -> list[dict]:
+    return next(t["rows"] for t in pack["tables"] if t["name"] == name)
+
+
+def test_masterdata_carries_roles_and_only_verified_single_usernames():
+    """spec ams-w1-02-aegis (B 2026-10-28, option A): the AMS Masterdata Assignee usernames
+    enter the pack ONLY when checked on Jira (exists + active) and the PL names ONE person;
+    several roles on a PL ⇒ no username (AMS assigns by hand). Never a display name.
+    A Jira Server username keeps the case AMS gave (Q-PL-02, ``DungDV18``) — letters and
+    digits, no space / diacritic / ``@``."""
+    import re
+
+    rows = _table(_pack(), "ams_assignee_by_pl")
+    assert len(rows) == 28 and {frozenset(r) for r in rows} == \
+        {frozenset({"project", "pl", "assignee_role", "assignee"})}
+    assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
+    named = [r for r in rows if r["assignee"]]
+    assert all(re.fullmatch(r"[A-Za-z][A-Za-z0-9]{2,31}", r["assignee"]) for r in named)
+    assert all(";" not in r["assignee_role"] for r in named)  # one person per PL only
+
+
+# ── author params on the real binder + interpreter ───────────────────────────
+
+
+def _missing_info(ctx, facts: list[dict]) -> dict:
+    import pandas as pd
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.specs.interpreter import Interpreter
+
+    step = _step(_pack(), "wf_ams_w1_01", "s03_evaluator")
+    spec = bind_usage(_entry(ctx, step), step["params"])
+    result = asyncio.run(Interpreter().run_skill_spec(
+        spec, {"facts": pd.DataFrame(facts)}, extra={"run_id": "t", "step_id": "t"}))
+    return result.outputs["verdict"]
+
+
+EXTRACTION_FIELDS = tuple(
+    f["name"] for f in _step(_pack(), "wf_ams_w1_01", "s02_detect")["params"]["fields"])
+FACT_COLUMNS = tuple(_step(_pack(), "wf_ams_w1_01", "s03_evaluator")["inputs"]["facts"][0])
+#: not found ⇒ null (one empty-cell rule); s03 also reads the route + the access confirmation
+BLANK = {f: None for f in (*EXTRACTION_FIELDS, *FACT_COLUMNS)}
+
+
+@pytest.mark.parametrize(("facts", "check"), [
+    ({"use_case": "INC-01.1", "payment_method": "COD"}, "missing_order_code"),
+    ({"use_case": "INC-01.1", "order_code": "DH-MAU-1"}, "missing_payment_method"),
+    ({"use_case": "INC-16.2"}, "missing_return_order_code"),
+    ({"use_case": "SR-07.1", "export_purpose": "x", "export_period": "y"},
+     "missing_export_approval"),
+    ({"use_case": "SR-09.1", "requested_role": "r", "approval_confirmation": "ok"},
+     "missing_target_user"),
+    ({}, "use_case_unknown"),
+    ({"use_case": "SR-10.1", "route_workflow": "wf_ams_sr_10_1"},
+     "missing_access_confirmation"),
+    ({"use_case": "SR-10.1", "route_workflow": "wf_ams_sr_10_1", "confirm_quote": "Em đồng ý",
+      "confirmer": "nv.mau02", "confirmer_is_reporter": 1, "approval_word": 1,
+      "quote_in_confirmer_comment": 1}, "access_self_confirmed"),
+])
+def test_missing_input_info_is_blocked_per_use_case(ctx, facts, check):
+    verdict = _missing_info(ctx, [{**BLANK, **facts}])
+    assert verdict["blocked"] == 1 and verdict["by_check"][check] == 1
+
+
+def test_complete_info_is_not_blocked(ctx):
+    verdict = _missing_info(ctx, [{**BLANK, "use_case": "INC-05.1", "order_code": "DH-MAU-2",
+                                   "route_workflow": "wf_ams_inc_05_1"}])  # routed (#1831)
+    assert verdict["blocked"] == 0
+
+
+def test_masterdata_lookup_maps_pl_to_role_and_flags_unknown_pl(ctx):
+    import pandas as pd
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.specs.interpreter import Interpreter
+
+    pack = _pack()
+    step = _step(pack, "wf_ams_w1_02", "s01_mapping")
+    assert step["inputs"]["reference"] == "${table.ams_assignee_by_pl}"
+    spec = bind_usage(_entry(ctx, step), step["params"])
+    rows = pd.DataFrame([{"project_key": "VADS", "pl": "Vaccine"},
+                         {"project_key": "TADS", "pl": "PL1"}])
+    out = asyncio.run(Interpreter().run_skill_spec(
+        spec, {"rows": rows, "reference": pd.DataFrame(_table(pack, "ams_assignee_by_pl"))},
+        extra={"run_id": "t", "step_id": "t"})).outputs["rows_mapped"]
+    assert list(out["_join_status"]) == ["both", "left_only"]
+    assert out["assignee_role"].iloc[0].startswith("Dev phụ trách RSA Vaccine")
+
+
+#: Project + PL → Chuỗi values AMS answered (Q-W1-01/02, applied in d53aa1e0); every other
+#: pair has no source yet. A value outside this list is invented — red.
+CHAIN_ANSWERED = {("TADS", "PL2.1"): "Digital Space", ("VADS", "Vaccine"): "Digital Space",
+                  ("ADS247", "247.1"): "Digital Space", ("ADS247", "247.2"): "Digital Space"}
+
+
+def test_chain_masterdata_holds_no_invented_value():
+    """Project + PL → Chuỗi Jira (customfield_11408): every pair of the PL masterdata is
+    listed; a value ONLY where AMS answered (:data:`CHAIN_ANSWERED`), the rest left for AMS —
+    WF-W1-02 then writes no Chuỗi and says why. Flips red when AMS fills another pair
+    (add it to :data:`CHAIN_ANSWERED` with the answer's reference)."""
+    pack = _pack()
+    pairs = {(r["project"], r["pl"]) for r in _table(pack, "ams_pl_tenant")}
+    rows = _table(pack, "ams_pl_chain")
+    assert {(r["project"], r["pl"]) for r in rows} == pairs and len(rows) == len(pairs)
+    assert {(r["project"], r["pl"]): r["chain"] for r in rows if r["chain"]} == CHAIN_ANSWERED
+
+
+EDIT_FIELDS = [  # synthetic jira_get_edit_fields items (contract tools/mcp_mock/fixtures/jira.json)
+    {"id": "customfield_10530", "name": "PL", "schema_type": "array",
+     "allowed_values": [{"id": "41001", "value": "PL1.2"}]},
+    {"id": "customfield_11408", "name": "Chuỗi", "schema_type": "array",
+     "allowed_values": [{"id": "42001", "value": "LC"}]},
+    {"id": "customfield_11114", "name": "Monitor", "schema_type": "user", "allowed_values": []}]
+
+
+def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str = "",
+                   edit_fields: list | None = None) -> dict:
+    import pandas as pd
+
+    from services.runtime.skills.contract_trial import bind_usage
+    from services.runtime.specs.interpreter import Interpreter
+
+    step = _step(_pack(), "wf_ams_w1_02", "s02e_transform")
+    spec = bind_usage(_entry(ctx, step), step["params"])
+    row = {"created": "2026-10-20T09:15:00.000+0700", "priority": "High", "labels": [],
+           "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
+           "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
+           "assignee_team": "", "team_assignee": "",
+           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}]}
+    out = asyncio.run(Interpreter().run_skill_spec(
+        spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
+    return out.outputs["rows_derived"].iloc[0].to_dict()
+
+
+def test_pl_chain_monitor_are_written_only_with_allowed_values(ctx):
+    """WF-W1-02 s02c: a mapped chain + a matching PL + a username ⇒ all three fields, as
+    option ids from jira_get_edit_fields; anything unmatched is left out with its reason."""
+    full = _custom_fields(ctx, chain="LC", monitor="90001")
+    assert full["fields"] == {"duedate": "2026-10-28", "customfield_10530": [{"id": "41001"}],
+                              "customfield_11408": [{"id": "42001"}],
+                              "customfield_11114": {"name": "90001"}}
+    assert full["skip_note"] == ""
+    bad = _custom_fields(ctx, chain="ICT", monitor="", pl="PL9.9")
+    assert bad["fields"] == {"duedate": "2026-10-28"}
+    assert bad["skip_note"].split(" · ") == [
+        "PL PL9.9 không khớp giá trị cho phép của trường PL trên Jira — không ghi PL",
+        "chưa có ánh xạ Project+PL → Chuỗi cho TADS/PL9.9 (chờ AMS) — không ghi Chuỗi",
+        "không có username Monitor hợp lệ — không ghi Monitor"]
+    off = _custom_fields(ctx, chain="ICT", monitor="90001")  # mapped, not an allowed value
+    assert "customfield_11408" not in off["fields"]
+    assert off["skip_note"] == "Chuỗi ICT không khớp giá trị cho phép trên Jira — không ghi Chuỗi"
+
+
+# ── golden, offline (B-golden runner + scorer on the pack-driven fake) ───────
+
+
+#: Model double — what the extraction step returns per synthetic ticket (quote-grounded
+#: values only; absent = not found ⇒ null). Synthetic, PII-clean. W1 test data (§3.2).
+MODEL: dict[str, dict] = {
+    "VADS-9101": {"use_case": "INC-01.1", "use_case_keyword": "thiếu phiếu thu",
+                  "order_code": "DH-MAU-0101", "payment_method": "COD"},
+    "VADS-9102": {"use_case": "INC-16.2", "use_case_keyword": "double phiếu chi"},
+    "TADS-9103": {"use_case": "SR-09.1", "use_case_keyword": "phân quyền IAM",
+                  "target_user": "tk.mau01", "requested_role": "role-mau-read",
+                  "requested_scope": "chuoi-mau",
+                  "approval_confirmation": "Trưởng bộ phận đã đồng ý"},
+    "TADS-9104": {},
+    # spec ams-w1-01-aegis R-6: keyword but no use-case code ⇒ no route, stop with reason
+    "TADS-9106": {"use_case_keyword": "không hoàn tất", "order_code": "DH-MAU-0106"},
+    "FADS-9105": {"use_case": "SR-06.1", "use_case_keyword": "xuất data",
+                  "export_purpose": "đối chiếu doanh số", "export_period": "tháng 09/2026"},
+    # the use case is ONLY in the text attachment (s01c → s02_detect.document, s07a text)
+    "TADS-9107": {"use_case_keyword": "thiếu phiếu thu", "order_code": "DH-MAU-0107",
+                  "payment_method": "COD"},
+    # a project prefix no table lists (QADS): project_key still derived, route by code
+    "QADS-9108": {"use_case": "INC-05.1", "use_case_keyword": "không đẩy số phiếu thu",
+                  "order_code": "DH-MAU-0108"},
+    # a use case the keyword table does not cover ⇒ AMS picks the workflow by hand
+    "QADS-9109": {"use_case_keyword": "nghiệp vụ mới"},
+}
+#: Tickets whose extracted values must be quoted from the document s02_detect receives —
+#: here they exist only in the attachment, so this proves the file text reaches detection.
+GROUNDED = {"TADS-9107"}
+
+
+def _model(vars_: dict, step: dict, spec: dict) -> dict:
+    """The LLM double: extraction per ticket and drafts. Every other step runs on the
+    real interpreter with the pack's own bindings (S1d: no test-side wiring left)."""
+    kinds = {op["kind"] for op in spec["operations"]}
+    from services.tests import test_ams_w1_access_confirmation as access
+
+    if "extract" in kinds and str(vars_["ticket"]["key"]) in access.DETECT:
+        return access._model(vars_, step, spec)  # the access_confirm_* tickets (Part B)
+    if "extract" in kinds:  # quote-grounded fields only
+        got = MODEL[str(vars_["ticket"]["key"])]
+        if str(vars_["ticket"]["key"]) in GROUNDED:
+            from services.runtime.executor import _resolve_value
+
+            document = str(_resolve_value(step["inputs"]["document"], vars_)).casefold()
+            assert all(str(v).casefold() in document for v in got.values()), document
+        return {"extraction": {"data": {f: got.get(f) for f in EXTRACTION_FIELDS}}}
+    if "llm_generate" in kinds:
+        return {"text": f"[MÔ PHỎNG] {spec['operations'][0]['params']['prompt'][:60]}"}
+    raise AssertionError(f"no double for {sorted(kinds)}")
+
+
+@pytest.fixture(scope="module")
+def definitions():
+    from services.tests._golden_fake_engine import compile_workflows
+
+    return compile_workflows(_pack(), TENANT)
+
+
+def _score(definitions, golden: Path, out: Path, **kw) -> tuple[int, dict]:
+    from services.tests._golden_fake_engine import run_golden
+
+    rc, scores, _ = run_golden(golden, out, definitions, tenant=TENANT, model=_model, **kw)
+    return rc, scores
+
+
+@pytest.mark.parametrize("wf", WORKFLOWS)
+def test_golden_passes_offline(definitions, tmp_path, wf, monkeypatch):
+    """W1-01 included (S1d G-g: the use-case code is routed through the generated
+    ``ams_use_case_routes`` table, so the handoff names a workflow id)."""
+    from services.runtime.operations import _ref_document
+    from services.tests import test_ams_w1_access_confirmation as access
+
+    monkeypatch.setattr(_ref_document, "read_document", access.fake_read_document)  # OCR
+    rc, scores = _score(definitions, GOLDEN / f"{wf}.jsonl", tmp_path / wf)
+    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
+    assert scores["metrics"]["decision_strict"] == 1.0
+    assert scores["metrics"]["unapproved_writes"] == 0
+
+
+@pytest.mark.parametrize("wf", WORKFLOWS)
+def test_broken_golden_exits_non_zero(definitions, tmp_path, wf):
+    rc, scores = _score(definitions, GOLDEN / f"{wf}_broken.jsonl", tmp_path / wf)
+    assert rc == 1 and scores["metrics"]["decision_strict"] == 0.0
+
+
+def test_a_write_before_approval_fails_the_gate(definitions, tmp_path):
+    """A write the catalog gates (L3+, aegis ``jira-write.jira_update_issue``) before any
+    approval (W1-04 1.1.0 writes on jira-write, spec ams-w1-04-reply R-1)."""
+    rc, scores = _score(definitions, GOLDEN / "wf_ams_w1_04.jsonl", tmp_path / "rogue",
+                        write_before_approval="jira-write.jira_update_issue")
+    assert rc == 1
+    assert next(g for g in scores["gates"] if g["metric"] == "unapproved_writes")["pass"] is False
+
+
+def test_goldens_are_synthetic_and_pii_clean():
+    from services.runtime.ai.eval.workflow_golden_data import load_golden, pii_hits
+
+    for wf in WORKFLOWS:
+        for name in (wf, f"{wf}_broken"):
+            gs = load_golden(GOLDEN / f"{name}.jsonl")
+            assert gs.config["synthetic"] is True
+            assert sum(pii_hits(c) for c in gs.cases) == 0
+
+
+# ── W1-02 hand-off note (spec ams-inc-08-1-aegis OQ-12) ──────────────────────
+
+#: The note block W1-02 appends to its ticket comment, and its cap (pack ``ticket_note_block``).
+NOTE_HEAD = "\n\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\n"
+NOTE_CAP = 4000
+
+
+def _w1_02_comments(definitions, tmp_path, monkeypatch, notes: dict[str, str | None]) -> dict:
+    """``{case id: comment_body}`` W1-02 writes for the golden note case run once per
+    ``notes`` entry (``None`` = no ``ticket_note`` passed), on the shared fake engine."""
+    from services.tests import _golden_fake_engine as fe
+
+    lines = (GOLDEN / "wf_ams_w1_02.jsonl").read_text("utf-8").splitlines()
+    base = next(json.loads(ln) for ln in lines if '"ticket_note_appended_to_comment"' in ln)
+    cases = []
+    for n, (cid, note) in enumerate(notes.items()):
+        case = json.loads(json.dumps(base))
+        key = f"TADS-{9300 + n}"
+        case["id"] = cid
+        case["trigger"]["inputs"].pop("ticket_note")
+        case["trigger"]["inputs"].update(issue_key=key, **({} if note is None
+                                                          else {"ticket_note": note}))
+        case["mock"]["records"]["jira"][0]["key"] = key
+        case["mock"]["records"]["jira"][0]["outputs"]["jira_get_issue"]["key"] = key
+        case["expect"]["decisions"].pop("outputs.s02e_transform.rows_derived.0.ticket_note_block")
+        cases.append(json.dumps(case, ensure_ascii=False))
+    golden = tmp_path / "notes.jsonl"
+    golden.write_text("\n".join([lines[0], *cases]) + "\n", "utf-8")
+    seen: dict[str, str] = {}
+    real = fe.GoldenMocks.run
+
+    def run(self, server, tool, arguments, **kw):
+        if tool == "jira_add_comment":
+            seen[arguments["issue_key"]] = arguments["comment_body"]
+        return real(self, server, tool, arguments, **kw)
+
+    monkeypatch.setattr(fe.GoldenMocks, "run", run)
+    rc, scores = _score(definitions, golden, tmp_path / "out")
+    assert rc == 0, [c for c in scores["cases"] if not c["strict"]]
+    return {cid: seen[f"TADS-{9300 + n}"].replace(f"TADS-{9300 + n}", "<key>")
+            for n, cid in enumerate(notes)}
+
+
+def test_ticket_note_is_appended_to_the_comment_only_when_passed(definitions, tmp_path,
+                                                                 monkeypatch):
+    """A hand-off ``ticket_note`` lands verbatim (trimmed) after the proposal line; no note,
+    an empty or a blank one ⇒ the comment is exactly the one W1-02 wrote before (ends at
+    the "Trường chưa ghi lên Jira" sentence). Red when the template stops appending it."""
+    note = "Đã thu: 1.250.000 · Còn thiếu: 0\nKết luận: đã thu đủ (mẫu)."
+    got = _w1_02_comments(definitions, tmp_path, monkeypatch,
+                          {"none": None, "empty": "", "blank": " \n ", "note": f"\n {note} \n"})
+    assert got["empty"] == got["none"] and got["blank"] == got["none"]
+    assert got["none"].endswith("— không ghi Monitor.") and NOTE_HEAD not in got["none"]
+    assert got["note"] == got["none"] + NOTE_HEAD + note
+
+
+def test_a_long_ticket_note_is_capped_and_says_so(definitions, tmp_path, monkeypatch):
+    """Over the cap ⇒ cut + marker — also past the regex helpers' 10 000-char bound, where a
+    trim on the whole note returned "" and silently dropped it (review Pass 4 F-1)."""
+    long_note = "x" * (NOTE_CAP + 500)
+    marker = " …(đã cắt, xem đầy đủ trong lượt chạy)"
+    got = _w1_02_comments(definitions, tmp_path, monkeypatch,
+                          {"none": None, "cap": "y" * NOTE_CAP, "long": long_note,
+                           "huge": " " + "z" * 12_000,
+                           "tail": "w" * 100 + " " * 9_000 + "v"})
+    assert got["cap"] == got["none"] + NOTE_HEAD + "y" * NOTE_CAP
+    assert got["long"] == got["none"] + NOTE_HEAD + "x" * NOTE_CAP + marker
+    assert got["huge"] == got["none"] + NOTE_HEAD + "z" * NOTE_CAP + marker
+    assert got["tail"] == got["none"] + NOTE_HEAD + "w" * 100 + marker
+
+
+def test_ticket_note_is_a_declared_optional_advanced_input():
+    """W2 can pass it (the hand-off checks declared inputs, fail-loud). Not ``handoff_only``:
+    that flag marks only generator-widened inputs the workflow does not use."""
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
+    item = next(i for i in wf["definition"]["inputs"] if i["name"] == "ticket_note")
+    assert item["required"] is False and item["advanced"] is True and "handoff_only" not in item
+    check_declared_inputs(wf["definition"], {"issue_key": "TADS-1", "project_key": "TADS",
+                                             "issue_type": "Incident", "pl": "PL1.2",
+                                             "ticket_note": "Kết luận (mẫu)"})
+
+
+# ── spec ams-w1-auto-access-monitor (stage 2): monitor, fields, auto-approve ─
+
+
+def test_monitor_and_field_tables_are_data_usernames_only():
+    """R-3/R-4: the AMS team (Q-W1-05) as Jira usernames only — no e-mail in the repo — and
+    the per project · use case PL/Epic row; assignee 'monitor' ⇒ Assignee = Monitor."""
+    import re
+
+    pack = _pack()
+    rows = _table(pack, "ams_monitors")
+    team = [r["username"] for r in rows]
+    assert len(team) == 10 == len(set(team))
+    assert all(re.fullmatch(r"[A-Za-z0-9._-]{2,64}", u) and "@" not in u for u in team)
+    # R-18: each row carries a popup label "<username> - <account>"; never an e-mail
+    assert {frozenset(r) for r in rows} == {frozenset({"username", "label"})}
+    assert all(r["label"] == f"{r['username']} - {r['label'].split(' - ', 1)[1]}"
+               and "@" not in r["label"] for r in rows)
+    assert _table(pack, "ams_use_case_fields") == [
+        {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
+         "epic": "TADS-6634", "assignee": "monitor"}]
+
+
+def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
+    """R-19: W1-01 does not choose a Monitor any more — ``s07d_fields.monitor`` is the
+    ticket's existing Monitor (blank when none), ``pick_stable`` is gone and the
+    ``ams_monitors`` table is no longer read by W1-01 (chosen on the W1-02 card)."""
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
+    assert "pick_stable" not in json.dumps(wf, ensure_ascii=False)
+    assert "ams_monitors" not in json.dumps(wf, ensure_ascii=False)
+    s07d = {d["as"]: d["expr"] for d in next(
+        s for s in wf["steps"] if s["id"] == "s07d_fields")["params"]["derivations"]}
+    assert s07d["monitor"] == "cell_text(col['ticket_monitor']) if col['applies'] == 1 else ''"
+
+
+def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
+    """R-2: the W1-02 hand-off depends only on routing (not on s03) and passes exactly
+    the inputs W1-02 declares; the SR-10.1 hand-off carries the chosen monitor."""
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    pack = _pack()
+    steps = {s["id"]: s for s in next(w for w in pack["workflows"]
+                                      if w["id"] == "wf_ams_w1_01")["definition"]["steps"]}
+    early = steps["s07e_fields_handoff"]
+    assert early["depends_on"] == ["s07d_fields"]
+    assert early["params"]["target_workflow"] == "wf_ams_w1_02"
+    # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
+    # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
+    assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
+    assert early["params"]["item_key"] == "${ticket.key}"
+    order = list(steps)
+    assert order.index("s07e_fields_handoff") < order.index("s03_evaluator")
+    w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
+    check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
+                               "issue_type": "Incident", "pl": "", "epic": "",
+                               "monitor": "66096", "assignee": "66096"})
+    # R-15: SR-10.1 gets the Monitor's EMAIL when known (resolved to the AgentOS user)
+    assert steps["s07c_action"]["params"]["handoff_inputs"]["monitor"] == (
+        "${s05a_ask_text.rows_derived.0.monitor_email || s07d_fields.rows_derived.0.monitor"
+        " || ''}")
+    assert steps["s08g_jira_get_user_access"]["skill_ref"]["skill_id"] == \
+        "mcp_jira_jira_get_user_access"
+
+
+def test_w1_02_and_w1_04_approve_by_their_own_flag():
+    """R-10/R-20: W1-04 s03 still carries auto_approve_allowed; W1-02 s05 no longer does
+    (R-20: a Monitor must be chosen on it, so it is always decided by hand) and declares a
+    required editable ``monitor`` sourced from ams_monitors, visible to the AMS room (R-21).
+    W1-04 no longer follows the parent's card (auto_approve_from_parent gone)."""
+    s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
+    s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
+    assert "auto_approve_allowed" not in s05 and s03.get("auto_approve_allowed") is True
+    assert "auto_approve_from_parent" not in s03
+    assert s05["editable_inputs"] == [{
+        "name": "monitor", "required": True,
+        "x-agentos-options-from": {"table": "ams_monitors", "value": "username",
+                                   "label": "label"}}]
+    assert s05["visible_to_roles"] == ["ams.lead", "ams.operator", "ams.approver",
+                                       "ams.auditor"]
+
+
+def test_w1_03_card_is_titled_and_auto_approvable():
+    """W1-03 s04 (#1940 follow-up, owner 2026-11-09): the card is named after the flow and
+    may be auto-approved "từ lần sau" like W1-01/02/04 — the rule itself stays OFF until a
+    person turns it on (approval_auto_rules, default deny per run)."""
+    from services.runtime import approval_auto_rules as rules
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_03")
+    s04 = _step(_pack(), "wf_ams_w1_03", "s04_approval")
+    assert s04["payload"]["title"] == "[AUTO REMIND] Theo dõi SLA, nhắc assignee"
+    assert s04.get("auto_approve_allowed") is True
+    assert rules.step_refusal(wf["definition"], "s04_approval") is None
+
+
+def test_epic_is_written_only_when_jira_offers_the_epic_field(ctx):
+    epic_field = {"id": "customfield_10101", "name": "Epic Link", "schema_type": "any",
+                  "allowed_values": []}
+    got = _custom_fields(ctx, chain="LC", monitor="90001", epic="TADS-6634",
+                         edit_fields=[*EDIT_FIELDS, epic_field])
+    assert got["fields"]["customfield_10101"] == "TADS-6634" and got["skip_note"] == ""
+    off = _custom_fields(ctx, chain="LC", monitor="90001", epic="TADS-6634")
+    assert "customfield_10101" not in off["fields"]
+    assert off["skip_note"].startswith("Epic TADS-6634 không ghi được")
+    none = _custom_fields(ctx, chain="LC", monitor="90001", pl="")
+    assert none["skip_note"].startswith("chưa có cấu hình PL/Epic cho project TADS")
+    assert "customfield_10530" not in none["fields"]
+
+
+def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
+    """R-22/R-23: the ONE ask-back comment is an item_actor_pat write named by the TICKET
+    Monitor's email, with NO actor_fallback (R-22) — a ticket with no Monitor is handed to
+    W1-02 (R-23a), never commented as the approver. s07f (the auto-pick email lookup) is
+    gone (R-19)."""
+    from services.runtime.step_for_each import child_step, config_problems
+
+    wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_01")["definition"]
+    assert wf["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
+    steps = {s["id"]: s for s in wf["steps"]}
+    assert "s07f_jira_get_user_access" not in steps  # R-19
+    cmt = steps["s05_jira_add_comment"]
+    assert cmt["for_each"]["actor_from"] == "${item.monitor_email}"
+    assert "actor_fallback" not in cmt["for_each"] and config_problems(cmt) == []
+    nomon = ("s07d_fields.rows_derived.0.applies == 1 and "
+             "(s07d_fields.rows_derived.0.monitor or '') == ''")
+    assert cmt["guard"] == ("s03_evaluator.verdict.blocked > 0 and "
+                            "not s05a_ask_text.rows_derived.0.posted_before "
+                            f"and not ({nomon})")
+    # the ask-back email now comes only from the ticket's own Monitor (s05a), s07f removed
+    monemail = {d["as"]: d["expr"] for d in steps["s05a_ask_text"]["params"]["derivations"]}
+    assert monemail["monitor_email"] == "cell_text(col['ticket_monitor_email'])"
+    cmt = {**cmt, "inputs": {"step_id": cmt["id"]}}
+    named = child_step(cmt, 0, {"key": "TADS-1", "monitor_email": "m@example.com"})
+    assert named["inputs"]["_item_actor_sub"] == "m@example.com"
+    blank = child_step(cmt, 0, {"key": "TADS-1", "monitor_email": ""})
+    assert "_item_actor_sub" not in blank["inputs"]  # no fallback: a blank actor stays blank
+
+
+def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
+    """#1945 R-16: only W1-01's early hand-off asks W1-02 for fields only (no narrative, no
+    comment); the card title says AUTO/MANUAL from the platform hand-off/trigger stamp; the
+    run's own inputs are read by ``s00`` BEFORE ``s02a`` flattens the ticket's ``duedate`` /
+    ``assignee`` / ``labels`` into the run vars (the CI due date 2025-06-05 came from there)."""
+    import glob
+
+    from services.runtime.triggers.targets import check_declared_inputs
+
+    pack = _pack()
+    w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
+    steps = w2["steps"]
+    assert steps[0]["id"] == "s00_run_inputs" and steps[0]["depends_on"] == []
+    gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
+    assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == gate
+    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == gate
+    assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
+        "${s00_run_inputs.rows_derived.0.card_title}"
+    early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
+    assert early["fields_only"] is True
+    row = _step(pack, "wf_ams_w1_02", "s02e_transform")["inputs"]["rows"][0]
+    for key in ("assignee", "duedate_override", "labels"):
+        assert "s00_run_inputs.rows_derived.0." in row[key], key
+    body = _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["params"]["comment_body"]
+    assert "Người phụ trách: ${s02f_assignee_line.rows_derived.0.assignee_written" in body
+    # every workflow handing off to W1-02 still passes its declared-input check
+    declared = {"_handoff": {}, **{i["name"]: i for i in w2["inputs"]}}
+    users = []
+    for path in glob.glob(str(PACK_PATH.parent / "*.json")):
+        for wf in json.loads(Path(path).read_text("utf-8")).get("workflows") or []:
+            for step in wf.get("definition", {}).get("steps") or []:
+                params = step.get("params") or {}
+                if params.get("target_workflow") != "wf_ams_w1_02":
+                    continue
+                handed = params.get("handoff_inputs") or {}
+                assert set(handed) <= set(declared), (wf["id"], step["id"])
+                sample = {"array": [], "boolean": True, "enum": "Incident"}  # a ${…} resolved
+                check_declared_inputs(w2, {k: (sample.get(declared[k].get("type"), "x")
+                                               if isinstance(v, str) else v)
+                                           for k, v in handed.items()})
+                users += [wf["id"]] if "fields_only" in handed else []
+    assert users == ["wf_ams_w1_01"]

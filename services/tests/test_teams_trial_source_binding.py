@@ -9,10 +9,10 @@ from services.api._teams_trial_binding import bind_recording_sources_into_graph
 from services.api._teams_contract import _build_definition_for_validation
 
 
-def _fetch_card(agent_id: str, recording_id: str) -> dict:
+def _fetch_card(skill_id: str, recording_id: str) -> dict:
     return {
-        "id": agent_id,
-        "agent_spec": {
+        "id": skill_id,
+        "skill_spec": {
             "operations": [{
                 "kind": "fetch",
                 "params": {
@@ -43,7 +43,7 @@ class _SourceStore:
 
 
 def test_recording_source_system_is_bound_to_direct_dataset_sink():
-    team = {"agents": [
+    team = {"skills": [
         _fetch_card("fetch_orders", "rec_orders"),
         {"id": "dataset_sink_0", "config_draft": {"portal": "Tên hiển thị"}},
     ]}
@@ -61,12 +61,12 @@ def test_recording_source_system_is_bound_to_direct_dataset_sink():
     bind_recording_sources_into_graph(team, graph, store=store, tenant_id="tenant-a")
 
     assert graph["nodes"][1]["data"]["config"]["portal"] == "portal_orders"
-    assert team["agents"][1]["config_draft"]["portal"] == "portal_orders"
+    assert team["skills"][1]["config_draft"]["portal"] == "portal_orders"
     assert store.lookups == [("rec_orders", "tenant-a", "tenant-a")]
 
 
 def test_ambiguous_recording_sources_do_not_guess_dataset_portal():
-    team = {"agents": [
+    team = {"skills": [
         _fetch_card("fetch_a", "rec_a"),
         _fetch_card("fetch_b", "rec_b"),
         {"id": "dataset_sink_0", "config_draft": {"portal": "original"}},
@@ -92,11 +92,11 @@ def test_ambiguous_recording_sources_do_not_guess_dataset_portal():
     )
 
     assert graph["nodes"][2]["data"]["config"]["portal"] == "original"
-    assert team["agents"][2]["config_draft"]["portal"] == "original"
+    assert team["skills"][2]["config_draft"]["portal"] == "original"
 
 
 def test_two_fetches_on_same_portal_are_still_ambiguous():
-    team = {"agents": [
+    team = {"skills": [
         _fetch_card("fetch_a", "rec_a"),
         _fetch_card("fetch_b", "rec_b"),
         {"id": "dataset_sink_0", "config_draft": {"portal": "original"}},
@@ -122,11 +122,11 @@ def test_two_fetches_on_same_portal_are_still_ambiguous():
     )
 
     assert graph["nodes"][2]["data"]["config"]["portal"] == "original"
-    assert team["agents"][2]["config_draft"]["portal"] == "original"
+    assert team["skills"][2]["config_draft"]["portal"] == "original"
 
 
 def test_unresolved_second_fetch_keeps_sink_unchanged():
-    team = {"agents": [
+    team = {"skills": [
         _fetch_card("fetch_bound", "rec_bound"),
         _fetch_card("fetch_unbound", "rec_unbound"),
         {"id": "dataset_sink_0", "config_draft": {"portal": "original"}},
@@ -152,11 +152,11 @@ def test_unresolved_second_fetch_keeps_sink_unchanged():
     )
 
     assert graph["nodes"][2]["data"]["config"]["portal"] == "original"
-    assert team["agents"][2]["config_draft"]["portal"] == "original"
+    assert team["skills"][2]["config_draft"]["portal"] == "original"
 
 
 def test_publish_boundary_rejects_ambiguous_recording_source():
-    team = {"agents": [
+    team = {"skills": [
         _fetch_card("fetch_a", "rec_a"),
         _fetch_card("fetch_b", "rec_b"),
     ]}
@@ -183,7 +183,7 @@ def test_publish_boundary_rejects_ambiguous_recording_source():
 
 
 def test_publish_boundary_rejects_recording_without_canonical_source():
-    team = {"agents": [_fetch_card("fetch_a", "rec_a")]}
+    team = {"skills": [_fetch_card("fetch_a", "rec_a")]}
     graph = {
         "nodes": [
             {"id": "fetch_a", "data": {}},
@@ -202,7 +202,7 @@ def test_publish_boundary_rejects_recording_without_canonical_source():
 
 
 def test_publish_boundary_rejects_untaught_recording_source():
-    team = {"agents": [_fetch_card("fetch_a", "rec_pending_fetch_a")]}
+    team = {"skills": [_fetch_card("fetch_a", "rec_pending_fetch_a")]}
     graph = {
         "nodes": [
             {"id": "fetch_a", "data": {}},
@@ -249,7 +249,7 @@ def test_definition_boundary_binds_canonical_source_before_compile(monkeypatch):
 
     definition, issues = _build_definition_for_validation({
         "session_id": "ts-a", "name": "Team", "current_graph": graph,
-        "team_proposal": {"agents": []}, "agent_specs": [],
+        "team_proposal": {"skills": []}, "skill_specs": [],
     }, "tenant-a", source_store=object())
 
     assert issues == []

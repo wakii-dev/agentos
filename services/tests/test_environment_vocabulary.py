@@ -1,9 +1,9 @@
 """One deployment-environment vocabulary for every security decision (TD-0126 / TD-0110).
 
-A 2026-07-27 audit found ``AGENTOPS_ENVIRONMENT`` classified by two independent tuples:
+A 2026-07-27 audit found ``AGENTOS_ENVIRONMENT`` classified by two independent tuples:
 the dev-auth fail-safe blocked ``("production", "staging")`` while the browser TLS policy
 treated ``("production", "prod")`` as production. The measured consequence was
-``AGENTOPS_ENVIRONMENT=prod`` refusing the TLS bypass (correct) while leaving
+``AGENTOS_ENVIRONMENT=prod`` refusing the TLS bypass (correct) while leaving
 ``DEV_AUTH=True`` (a P0 shape — dev auth in a production-like environment). Nothing was
 exposed because all nine Helm values files say ``production``, but a typo or a new tier was
 one edit away.
@@ -92,8 +92,8 @@ def test_the_tls_column_of_the_table_is_actually_asserted(value, expected, _dev,
     isolation reason as the dev-auth guard."""
     env = dict(
         os.environ,
-        AGENTOPS_ENVIRONMENT=value,
-        AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS="true",
+        AGENTOS_ENVIRONMENT=value,
+        AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS="true",
     )
     result = subprocess.run(
         [sys.executable, "-c",
@@ -145,8 +145,8 @@ def test_the_tls_decision_matches_the_table(monkeypatch, value, expected, _dev, 
     """
     from services.runtime.browser_context_opts import apply_tls_opts, resolve_tls_policy
 
-    monkeypatch.setenv("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", "true")  # worst case: asked for
-    monkeypatch.setenv("AGENTOPS_ENVIRONMENT", value)
+    monkeypatch.setenv("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", "true")  # worst case: asked for
+    monkeypatch.setenv("AGENTOS_ENVIRONMENT", value)
     assert resolve_tls_policy().bypass is tls
     # The kwargs the caller actually receives, not just the decision object.
     assert apply_tls_opts().get("ignore_https_errors", False) is tls
@@ -161,11 +161,11 @@ def _guard_in_a_fresh_process(environment: str | None, dev_auth: str = "1") -> s
     (a store singleton and a patched writer held the stale instance). Isolation belongs in a
     process boundary, not in sys.modules surgery.
     """
-    env = dict(os.environ, AGENTOPS_DEV_AUTH=dev_auth)
+    env = dict(os.environ, AGENTOS_DEV_AUTH=dev_auth)
     if environment is None:
-        env.pop("AGENTOPS_ENVIRONMENT", None)
+        env.pop("AGENTOS_ENVIRONMENT", None)
     else:
-        env["AGENTOPS_ENVIRONMENT"] = environment
+        env["AGENTOS_ENVIRONMENT"] = environment
     result = subprocess.run(
         [sys.executable, "-c", "import services.api.config as c; print(c.DEV_AUTH)"],
         capture_output=True, text=True, env=env, cwd=str(ROOT),
@@ -189,7 +189,7 @@ def test_the_pure_rule_matches_the_table():
 
 def test_an_unset_variable_keeps_local_development_working():
     """Denying an unset variable would be "safer" in the abstract and would break every local
-    login, because nothing in the local flow sets AGENTOPS_ENVIRONMENT."""
+    login, because nothing in the local flow sets AGENTOS_ENVIRONMENT."""
     assert resolve_dev_auth(True, None) is True
     assert _guard_in_a_fresh_process(None) == "True"
 
@@ -235,7 +235,7 @@ def test_settings_environment_default_is_untouched():
 def test_fallback_environment_is_also_normalised():
     """The pydantic-missing ``_Fallback`` mirrors the same strip+lower (read at import
     time), verified in a fresh process so the env is set BEFORE the class body runs."""
-    env = dict(os.environ, AGENTOPS_ENVIRONMENT=" PROD ")
+    env = dict(os.environ, AGENTOS_ENVIRONMENT=" PROD ")
     result = subprocess.run(
         [sys.executable, "-c",
          "import services.api.config_fallback as f; print(f._Fallback().environment)"],

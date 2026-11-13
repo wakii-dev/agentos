@@ -18,10 +18,10 @@ from services.runtime.runtime_session_client import RuntimeSessionError
 
 
 FAKE_SESSION_DICT = {"cookies": [{"name": "jwt", "value": "tok123"}]}
-# Map every test session key to a per-portal fetch agent, as routes_runs injects
+# Map every test session key to a per-portal fetch worker, as routes_runs injects
 # at run-start. The activities read sessions via the service-principal endpoint
 # (mocked here) — they no longer touch the vault.
-_AGENT_MAP = {
+_WORKER_MAP = {
     "cqt-sess": "automation_cqt_browser",
     "bi-sess": "automation_bi_browser",
     "einv-sess": "automation_einvoice_browser",
@@ -48,8 +48,8 @@ def _s3_endpoint_reachable(timeout: float = 2.0) -> bool:
     and skips cleanly elsewhere.
     """
     endpoint = os.environ.get(
-        "AGENTOPS_S3_ENDPOINT",
-        "http://minio.ho-agentops-infra.svc.cluster.local:9000",
+        "AGENTOS_S3_ENDPOINT",
+        "http://minio.ho-agentos-infra.svc.cluster.local:9000",
     )
     parsed = urlparse(endpoint)
     host = parsed.hostname or ""
@@ -71,7 +71,7 @@ def ctx(tmp_path):
     return {
         "workspace": str(tmp_path / "ws"),
         "store": None,
-        "inputs": {"_session_agent_map": dict(_AGENT_MAP), "_run_chain": "fptshop"},
+        "inputs": {"_session_worker_map": dict(_WORKER_MAP), "_run_chain": "fptshop"},
     }
 
 
@@ -103,29 +103,32 @@ async def test_fetch_tax_sources_cqt(ctx, tmp_path):
 # ── R-03 cutover: sessions read via service principal, not the vault ─────────
 
 @pytest.mark.asyncio
-async def test_read_session_state_uses_bound_agent(ctx):
-    """_read_session_state resolves the bound agent from the run's agent map and
-    calls the runtime endpoint with (key, agent_id) — never the vault."""
+async def test_read_session_state_uses_bound_worker(ctx):
+    """_read_session_state resolves the bound worker from the run's worker map and
+    calls the runtime endpoint with (key, worker_id) — never the vault."""
     with patch("services.runtime.runtime_session_client.fetch_session",
                return_value={"session": FAKE_SESSION_DICT}) as fs:
         state = await _read_session_state(ctx, "cqt-sess")
     assert state == FAKE_SESSION_DICT
-    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop")
+    # BYOT O-5: the read also names WHO the run acts for (4th arg). These ctxs name
+    # nobody, so it is None — and the API then refuses to hand over anybody's session.
+    # The positive case (an identity IS threaded) is pinned in test_tb_byot_resume.
+    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop", None)
 
 
 @pytest.mark.asyncio
 async def test_read_session_state_temporal_nested_inputs():
-    """Temporal AgentRuntime path: the run inputs (and thus the agent map) reach
+    """Temporal WorkerRuntime path: the run inputs (and thus the worker map) reach
     the activity nested under ``_inputs`` (worker._wrapped → ActivityAdapter),
     NOT at the top level. _read_session_state must still find the binding."""
     temporal_ctx = {
         "workspace": "/tmp/x",
         "run_id": "run-1",
         # Mirrors the worker-merged payload: step inputs at the top level plus
-        # the full run inputs (carrying the agent map) under "_inputs".
+        # the full run inputs (carrying the worker map) under "_inputs".
         "inputs": {
             "cqt_session_key": "cqt-sess",
-            "_inputs": {"_session_agent_map": dict(_AGENT_MAP), "_run_chain": "fptshop"},
+            "_inputs": {"_session_worker_map": dict(_WORKER_MAP), "_run_chain": "fptshop"},
             "_activity_name": "fetch_cqt_sources",
             "_adapter_type": "activity",
         },
@@ -134,18 +137,18 @@ async def test_read_session_state_temporal_nested_inputs():
                return_value={"session": FAKE_SESSION_DICT}) as fs:
         state = await _read_session_state(temporal_ctx, "cqt-sess")
     assert state == FAKE_SESSION_DICT
-    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop")
+    fs.assert_called_once_with("cqt-sess", "automation_cqt_browser", "fptshop", None)
 
 
 @pytest.mark.asyncio
 async def test_read_session_state_no_binding_raises(ctx):
-    """A session with no bound agent (run-start binding missing) fails fast.
+    """A session with no bound worker (run-start binding missing) fails fast.
 
     Now a typed ``SessionNotBoundError`` (⊂ ``OperationError``) so Temporal marks it
     ``non_retryable`` and the run fails in seconds instead of retry-storming for
     minutes — same fast-fail the recording-fetch path got."""
     from services.runtime.operations.base import SessionNotBoundError
-    with pytest.raises(SessionNotBoundError, match="no bound fetch agent"):
+    with pytest.raises(SessionNotBoundError, match="no bound fetch worker"):
         await _read_session_state(ctx, "unmapped-sess")
 
 
@@ -172,7 +175,7 @@ async def test_bi_reads_via_service_principal(ctx, tmp_path):
             date_range={"from": "01/01/2024", "to": "31/01/2024"},
             bi_session_key="bi-sess", workspace_dir=str(ws),
         )
-    fs.assert_called_once_with("bi-sess", "automation_bi_browser", "fptshop")
+    fs.assert_called_once_with("bi-sess", "automation_bi_browser", "fptshop", None)
     assert result["bi_file"] is not None
 
 

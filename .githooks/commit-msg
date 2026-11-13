@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# .githooks/commit-msg — the commit must reference its issue (rules G10; spec
+# rules-global-gitlab-tracker R-4). pre-commit cannot see the message, so the rule that
+# replaced gate [H]'s "tracker.md staged with today's date" lives here.
+# Logic: scripts/check-commit-ref.sh. Skip once: AGENTOS_STATUS_SKIP="<reason>".
+# bash 3.2 safe.
+set -u
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+exec bash "$REPO_ROOT/scripts/check-commit-ref.sh" "$1"

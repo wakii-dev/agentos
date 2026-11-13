@@ -1,0 +1,284 @@
+"""The ``x-agentos-derive`` declaration grammar (spec access-request-chat-self-service
+R-4, R-5, R-21) — pure, no I/O. Parsed at seed / admin time (``pack_checks``,
+``intent_admin_settings``) and per turn (:mod:`.slot_derive`), by this ONE parser.
+
+Harness component: **Validation** — a malformed declaration fails loud
+(:class:`DeriveSpecError`) instead of deriving a wrong value. The turn-time passes
+are :func:`.slot_derive.prepare` (links) and :func:`.slot_derive.prepare_from_slots`.
+
+The contract is DATA on a workflow ``definition.inputs`` item (code knows no use case)::
+
+    "x-agentos-derive": {
+      "from_url":  {"hosts_config": "<name>",          # intent.derive_hosts.<name>
+                    "path":  ["/browse/{value}-{_}", "/display/{value}/"],  # optional
+                    "query": "<param>"},                # optional: value = ?param=…
+      "from_tool": [{"server": "<server_key>", "tool": "<read tool>",   # optional,
+                     "args": {"<arg>": "{query.pageId}"},              # in order
+                     "take": "/space",                  # JSON pointer, one ``*`` allowed
+                     "verify": false}],                 # true: value must be IN take
+      "from_slot": {"slot": "<input>",                  # optional (R-21)
+                    "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-"}}
+
+* ``from_url`` — the link must be ``http(s)`` on a host the tenant allows
+  (:func:`.config.derive_hosts`). Each ``path`` template is matched from the start of
+  the link's path; ``{value}`` is the slot value, any other ``{name}`` binds a part
+  (``{_}`` = ignored), and a template that does not end in ``/`` must end on a ``/``,
+  ``?``, ``#`` or the end. The first matching template wins; ``query`` names a query
+  parameter giving the value when no template matched.
+* ``from_tool`` — each step runs only when every placeholder of its ``args`` is bound
+  (``{value}``, a path ``{name}``, ``{query.<param>}``), through the one MCP call door
+  (``mcp_client_hub.call_tool``) as the requester, and only when the tenant's policy
+  says the tool is a no-approval read (same rule as ``x-agentos-options-from``). A plain
+  step's ``take`` must give exactly one value (it becomes ``{value}``); a ``verify``
+  step keeps the value only when ``take`` lists it (the system's spelling is kept).
+* R-21 — ``from_slot`` (value = the ``value`` group of the pattern on another input's
+  value) and the ``{slot.<input>}`` placeholder in ``from_tool.args`` read from the
+  values the turn already has. They run in a SECOND pass (:func:`prepare_from_slots`)
+  AFTER :func:`.slots.fill`, so a code typed in the sentence or read from a link is a
+  source; ``from_url`` is then optional. A step's placeholders come from ONE source (link
+  parts or ``{slot.x}`` + ``{value}``); one tier only — a source that is itself read
+  from an input is refused (grammar + seed check: :mod:`.slot_derive_spec`).
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any, Mapping, Sequence
+
+#: The input keyword (an ``x-agentos-*`` contract key).
+DERIVE_KEY = "x-agentos-derive"
+_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
+_PLACEHOLDER = re.compile(r"\{(" + _NAME + r"(?:\." + _NAME + r")?)\}")
+#: ``{slot.<input>}`` — a placeholder bound from another input of the same workflow (R-21).
+SLOT_PREFIX = "slot."
+
+
+class DeriveSpecError(ValueError):
+    """A malformed ``x-agentos-derive`` declaration (fail-loud at seed and turn time)."""
+
+
+@dataclass(frozen=True)
+class ToolStep:
+    server: str
+    tool: str
+    args: tuple[tuple[str, str], ...]
+    take: str
+    verify: bool = False
+
+
+@dataclass(frozen=True)
+class FromSlot:
+    slot: str
+    pattern: re.Pattern[str]
+
+
+@dataclass(frozen=True)
+class Derive:
+    hosts_config: str = ""  # "" = no ``from_url`` (the link pass reads nothing)
+    paths: tuple[re.Pattern[str], ...] = ()
+    query: str = ""
+    steps: tuple[ToolStep, ...] = ()  # link steps (first pass)
+    from_slot: FromSlot | None = None  # R-21 (second pass: slot_derive.prepare_from_slots)
+    slot_steps: tuple[ToolStep, ...] = ()
+
+    @property
+    def sources(self) -> tuple[str, ...]:
+        """The inputs this declaration reads a value from (R-21), in order."""
+        names = [self.from_slot.slot] if self.from_slot else []
+        names += [n[len(SLOT_PREFIX):] for s in self.slot_steps
+                  for n in sorted(_placeholders(s)) if n.startswith(SLOT_PREFIX)]
+        return tuple(dict.fromkeys(names))
+
+    @property
+    def all_steps(self) -> tuple[ToolStep, ...]:
+        return self.steps + self.slot_steps
+
+
+def _path_rx(template: str) -> tuple[re.Pattern[str], set[str]]:
+    if not isinstance(template, str) or not template.startswith("/"):
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_url.path phải bắt đầu bằng '/'.")
+    out, names, at = "^", set(), 0
+    for match in re.finditer(r"\{(" + _NAME + r")\}", template):
+        out += re.escape(template[at:match.start()])
+        name, at = match.group(1), match.end()
+        if name == "_":
+            out += r"[^/?#]+?"
+        elif name in names:
+            raise DeriveSpecError(f"{DERIVE_KEY}: {{{name}}} lặp lại trong {template!r}.")
+        else:
+            names.add(name)
+            out += rf"(?P<{name}>[^/?#]+?)"
+    tail = template[at:]
+    out += re.escape(tail) + ("" if tail.endswith("/") else r"(?=[/?#]|$)")
+    if not names:
+        raise DeriveSpecError(f"{DERIVE_KEY}: {template!r} không lấy được phần nào.")
+    return re.compile(out), names
+
+
+def _step(raw: Any) -> ToolStep:
+    if not isinstance(raw, Mapping):
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_tool phải là đối tượng.")
+    missing = [k for k in ("server", "tool", "take") if not isinstance(raw.get(k), str)
+               or not raw.get(k)]
+    if missing:
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_tool thiếu {', '.join(missing)}.")
+    if not str(raw["take"]).startswith("/"):
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_tool.take phải là JSON pointer (/…).")
+    args = raw.get("args") or {}
+    if not isinstance(args, Mapping) or not all(isinstance(v, str) for v in args.values()):
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_tool.args phải là {{tên: chuỗi}}.")
+    return ToolStep(str(raw["server"]), str(raw["tool"]),
+                    tuple((str(k), v) for k, v in args.items()), str(raw["take"]),
+                    raw.get("verify") is True)
+
+
+def _placeholders(step: ToolStep) -> set[str]:
+    return {n for _, t in step.args for n in _PLACEHOLDER.findall(t)}
+
+
+def _from_slot(raw: Any) -> FromSlot:
+    """R-21: ``{"slot": "<input>", "pattern": "<regex with (?P<value>…)>"}``."""
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("slot"), str) \
+            or not re.fullmatch(_NAME, raw["slot"]) or not isinstance(raw.get("pattern"), str):
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_slot phải là {{slot, pattern}}.")
+    try:
+        rx = re.compile(raw["pattern"])
+    except re.error as exc:
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_slot.pattern sai: {exc}.") from exc
+    if "value" not in rx.groupindex:
+        raise DeriveSpecError(f"{DERIVE_KEY}.from_slot.pattern thiếu nhóm (?P<value>…).")
+    return FromSlot(raw["slot"], rx)
+
+
+def _split_steps(raw_steps: Sequence[Any], *, link: set[str] | None, from_slot: bool
+                 ) -> tuple[list[ToolStep], list[ToolStep]]:
+    """``(link steps, slot steps)``. A step naming ``{slot.x}`` is a slot step (it may
+    also name ``{value}``); one naming a link part is a link step; mixing the two, a
+    ``{value}``-only step when BOTH sources are declared, or a name neither source
+    binds (the login, …) is refused — never a guess which pass runs it."""
+    link_steps: list[ToolStep] = []
+    slot_steps: list[ToolStep] = []
+    for raw in raw_steps:
+        step = _step(raw)
+        names = _placeholders(step)
+        slot_names = {n for n in names if n.startswith(SLOT_PREFIX)}
+        others = names - slot_names - {"value"}
+        if slot_names and others:
+            raise DeriveSpecError(f"{DERIVE_KEY}: một bước không lấy cả từ link lẫn từ ô.")
+        for name in others:
+            if link is None or (name not in link and not name.startswith("query.")):
+                raise DeriveSpecError(f"{DERIVE_KEY}: {{{name}}} không lấy từ link.")
+        if slot_names or (from_slot and link is None):
+            slot_steps.append(step)
+        elif link is not None and (others or not from_slot):
+            link_steps.append(step)
+        else:
+            raise DeriveSpecError(f"{DERIVE_KEY}: bước {step.tool} không rõ lấy {{value}} "
+                                  "từ link hay từ ô.")
+    return link_steps, slot_steps
+
+
+def _check_slot_value(slot_steps: Sequence[ToolStep], has_value: bool) -> None:
+    """A slot step naming ``{value}`` (or a ``verify`` step) needs a value set before it:
+    by ``from_slot`` or an earlier slot step — else it can never run (refused)."""
+    for step in slot_steps:
+        if not has_value and ("value" in _placeholders(step) or step.verify):
+            raise DeriveSpecError(f"{DERIVE_KEY}: bước {step.tool} cần {{value}} nhưng "
+                                  "chưa có from_slot hay bước nào trước nó cho giá trị.")
+        has_value = True
+
+
+def parse(raw: Any) -> Derive:
+    """The declaration, or :class:`DeriveSpecError` naming what is wrong."""
+    if not isinstance(raw, Mapping):
+        raise DeriveSpecError(f"{DERIVE_KEY} phải là đối tượng.")
+    url, hosts, compiled, query, link = raw.get("from_url"), "", [], "", None
+    if url is not None:
+        if not isinstance(url, Mapping):
+            raise DeriveSpecError(f"{DERIVE_KEY}.from_url phải là đối tượng.")
+        hosts = url.get("hosts_config")
+        if not isinstance(hosts, str) or not hosts:
+            raise DeriveSpecError(f"{DERIVE_KEY}.from_url thiếu hosts_config.")
+        templates = url.get("path") or ()
+        templates = [templates] if isinstance(templates, str) else list(templates)
+        compiled = [_path_rx(t) for t in templates]
+        link = {"value"}.union(*(names for _, names in compiled))
+        query = url.get("query") or ""
+        if not isinstance(query, str):
+            raise DeriveSpecError(f"{DERIVE_KEY}.from_url.query phải là chuỗi.")
+    from_slot = _from_slot(raw["from_slot"]) if raw.get("from_slot") is not None else None
+    steps = raw.get("from_tool") or ()
+    steps = [steps] if isinstance(steps, Mapping) else list(steps)
+    link_steps, slot_steps = _split_steps(steps, link=link, from_slot=from_slot is not None)
+    _check_slot_value(slot_steps, from_slot is not None)
+    if url is not None and not compiled and not query and not link_steps:
+        raise DeriveSpecError(f"{DERIVE_KEY} không khai cách lấy giá trị nào từ link.")
+    if url is None and from_slot is None and not slot_steps:
+        raise DeriveSpecError(f"{DERIVE_KEY} không khai cách lấy giá trị nào "
+                              "(from_url, from_slot hoặc {slot.<ô>}).")
+    return Derive(hosts, tuple(rx for rx, _ in compiled), query, tuple(link_steps),
+                  from_slot, tuple(slot_steps))
+
+
+# ── the reason a person reads when a value could not be read (wording, R-21 review) ──
+#: Kinds of failure: not readable with the person's account / the system does not know
+#: the value (or gave no usable answer) / anything else (try later).
+READ_ACCOUNT, READ_LOOKUP, READ_LATER = "account", "lookup", "later"
+#: ``McpCallError.reason`` values that mean "not with this person's account" (a missing
+#: or expired personal access token is ``auth``; ``no_credential_headers`` is mapped to
+#: ``policy`` by the call paths today, listed so a raise site that keeps it is covered).
+_ACCOUNT_REASONS = frozenset({"auth", "not_permitted", "sso_required", "sso_relogin",
+                              "no_credential_headers"})
+
+
+def failure_kind(exc: BaseException) -> str:
+    """The :data:`READ_*` kind of a read fault, by its bounded ``reason`` (generic —
+    never by tool): account ⇒ :data:`READ_ACCOUNT`; ``schema`` (the tool's input
+    refused the value) ⇒ :data:`READ_LOOKUP`; anything else ⇒ :data:`READ_LATER`."""
+    reason = getattr(exc, "reason", "")
+    if reason in _ACCOUNT_REASONS:
+        return READ_ACCOUNT
+    return READ_LOOKUP if reason == "schema" else READ_LATER
+
+
+def ask_reason(kind: str, *, source: str, title: str) -> str:
+    """Short, plain words for the person (no system text — that goes to the log only).
+    ``source`` is already quoted (``«FADS-1»``) or a phrase (``link anh chị gửi``)."""
+    if kind == READ_ACCOUNT:
+        return (f"Em chưa đọc được {source} bằng tài khoản của anh chị nên chưa biết "
+                f"«{title}» — anh chị nhập giúp em. (Lưu kết nối ở «Kết nối của tôi» thì "
+                "lần sau em tự điền.)")
+    if kind == READ_LOOKUP:
+        return f"Em không tra được {source} nên chưa biết «{title}» — anh chị nhập giúp em."
+    return (f"Em chưa đọc được {source} lúc này nên chưa biết «{title}» — anh chị nhập "
+            "giúp em.")
+
+
+def slot_based(derive: Derive) -> bool:
+    """The declaration reads another input's value (R-21: the second pass)."""
+    return derive.from_slot is not None or bool(derive.slot_steps)
+
+
+def check_slot_sources(inputs: Sequence[Any]) -> None:
+    """Every input a declaration reads from (``from_slot.slot``, ``{slot.<name>}``) is
+    an input of the SAME workflow, not itself read from another input (one tier, no
+    chain, no loop) — else :class:`DeriveSpecError`. A login is never an input name a
+    declaration can reach here (QĐ-1): only ``definition.inputs`` names are accepted."""
+    items = [i for i in inputs if isinstance(i, Mapping)]
+    names = {str(i.get("name") or i.get("key") or "") for i in items}
+    parsed = {str(i.get("name") or i.get("key") or ""): parse(i[DERIVE_KEY])
+              for i in items if DERIVE_KEY in i}
+    from_slots = {n for n, d in parsed.items() if slot_based(d)}
+    for name, derive in parsed.items():
+        for source in derive.sources:
+            if source not in names:
+                raise DeriveSpecError(f"{DERIVE_KEY} của «{name}»: «{source}» không phải "
+                                      "đầu vào của quy trình.")
+            if source in from_slots:
+                raise DeriveSpecError(f"{DERIVE_KEY} của «{name}»: «{source}» cũng suy từ "
+                                      "ô khác (không suy dây chuyền).")
+
+
+__all__ = ["DERIVE_KEY", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "SLOT_PREFIX", "Derive",
+           "DeriveSpecError", "FromSlot", "ToolStep", "ask_reason", "check_slot_sources",
+           "failure_kind", "parse", "slot_based"]

@@ -1,0 +1,64 @@
+{
+  "server_key": "bapp",
+  "display_name": "Bapp (nguồn ứng viên nội bộ) (mock)",
+  "_comment": "SYNTHETIC. Contract of the bapp MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/bapp/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "export_candidates",
+      "description": "Xuất danh sách ứng viên từ Bapp từ một thời điểm (trả MinIO ref).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "since"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "rows_ref",
+          "count",
+          "cv_file_refs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "rows_ref": {
+            "format": "agentos-object-ref", "x-agentos-download-tool": "download_file", "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "cv_file_refs": {
+            "type": "array",
+            "items": {
+              "format": "agentos-object-ref", "x-agentos-download-tool": "download_file", "type": "string"
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "rows_ref": "minio://mock/tenants/{tenant}/mcp/bapp/candidates-mock.csv",
+          "count": 2,
+          "cv_file_refs": [
+            "minio://mock/tenants/{tenant}/mcp/bapp/cv-mock-01.pdf"
+          ]
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    },
+    {"name": "download_file", "description": "Tải tệp mà một công cụ của hệ thống này trả về dưới dạng tham chiếu (ref): nội dung base64, kiểu tệp, kích thước. Chỉ đọc.", "effects": "read", "delegation_level": "L0", "idempotency": "none", "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": true}, "serves_files": true, "input_schema": {"type": "object", "required": ["ref"], "additionalProperties": false, "properties": {"ref": {"type": "string", "minLength": 1, "maxLength": 1024}}}, "output_schema": {"type": "object", "required": ["content_base64", "content_type", "size_bytes"], "additionalProperties": false, "properties": {"content_base64": {"type": "string"}, "content_type": {"type": "string", "minLength": 1}, "size_bytes": {"type": "integer", "minimum": 0}}}, "fixtures": {"default": {"content_base64": "", "content_type": "text/plain", "size_bytes": 0}}, "fixture_by_argument": null, "fixture_overrides": {}}
+  ]
+}

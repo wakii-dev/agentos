@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 AUTHORIZATION_GRANTS_KEY = "_authorization_grants"
 RAW_DATASET_READ_PERMISSION = "datasets.raw_read"
-RAW_DATASET_GRANT_ISSUER = "agentops.authorization_boundary"
+RAW_DATASET_GRANT_ISSUER = "agentos.authorization_boundary"
 RAW_DATASET_GRANT_VERSION = 1
 _RAW_DATASET_GRANT_FIELDS = frozenset({
     "version", "issuer", "permission", "actor", "role", "tenant_id",
@@ -51,7 +51,7 @@ def requires_raw_dataset_read(value: Any) -> bool:
         if isinstance(data, dict) and data.get("_activity") == "dataset_read":
             return True
         if any(value.get(k) == "dataset_source" for k in
-               ("archetype", "agent_type", "step_type", "stepType")):
+               ("skill_type", "skill_type", "step_type", "stepType")):
             return True
         return any(requires_raw_dataset_read(v) for v in value.values())
     if isinstance(value, (list, tuple)):
@@ -60,22 +60,37 @@ def requires_raw_dataset_read(value: Any) -> bool:
 
 
 def _current_identity(username: str) -> tuple[set[str], str] | None:
-    from services.runtime.keycloak_client import get_keycloak_admin_client
-    client = get_keycloak_admin_client()
-    users = [u for u in client.list_users(search=username)
-             if u.get("username") == username and u.get("enabled", False)]
-    if len(users) != 1 or not users[0].get("id"):
+    """``(roles, tenant)`` of ``username`` now; ``None`` when the directory holds no such
+    enabled user. Raises ``DirectoryUnavailableError`` when it cannot answer.
+
+    ``roles`` = realm roles ∪ the AgentOS app roles on the audience client — the SAME
+    places sign-in reads (``auth_claims._extract_roles``: ``realm_access`` +
+    ``resource_access[<audience>]``), through the one app-role reader
+    (``api._admin_users_roles``). Realm-only missed client roles of the shared ain-*
+    realm, so a person holding ``agentos-api``/``ams.approver`` was refused (#1974)."""
+    from services.api._admin_users_roles import read_app_roles, resolve_namespaces
+    from services.runtime.keycloak_client import (
+        directory_errors, find_enabled_user, get_keycloak_admin_client)
+    user = find_enabled_user(username)
+    if user is None or not user.get("id"):
         return None
-    user = users[0]
-    roles = {str(r.get("name")) for r in client.get_user_realm_roles(user["id"])
-             if r.get("name")}
+    with directory_errors():
+        client = get_keycloak_admin_client()
+        realm_roles = client.get_user_realm_roles(user["id"])
+        app_roles = read_app_roles(client, user["id"], resolve_namespaces(client))
+    roles = {str(r.get("name")) for r in realm_roles if r.get("name")} | set(app_roles)
     chain = (user.get("attributes") or {}).get("chain")
     tenant = str(chain[0] if isinstance(chain, list) and chain else chain or "")
     return roles, tenant
 
 
 def scheduled_actor_has_raw_dataset_access(*, grant: Any, tenant_id: str | None) -> bool:
-    """Validate the server stamp, then re-resolve its actor on every firing."""
+    """Validate the server stamp, then re-resolve its actor on every firing.
+
+    A directory that cannot answer (``DirectoryUnavailableError``: admin client not
+    configured / Keycloak not reachable) is RAISED, not turned into a deny — the
+    firing then fails as a deployment fault instead of "lacks authorization"."""
+    from services.runtime.keycloak_client import DirectoryUnavailableError
     if not isinstance(grant, dict) or frozenset(grant) != _RAW_DATASET_GRANT_FIELDS:
         return False
     if (grant.get("version") != RAW_DATASET_GRANT_VERSION
@@ -96,6 +111,10 @@ def scheduled_actor_has_raw_dataset_access(*, grant: Any, tenant_id: str | None)
         from services.runtime.rbac_permissions_store import get_roles
         role = grant.get("role")
         return bool(role in roles and role in get_roles(RAW_DATASET_READ_PERMISSION))
+    except DirectoryUnavailableError:
+        logger.error("scheduled_actor_has_raw_dataset_access: user directory unavailable "
+                     "for actor=%r tenant=%r", actor, tenant_id)
+        raise
     except Exception:
         # Fail-closed (deny) on any infra error, but never silently: an unlogged deny
         # blinds ops to Keycloak / RBAC-store outages during scheduled firings.

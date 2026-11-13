@@ -1,6 +1,6 @@
-"""Agent-spec path editing for chat directives (G5).
+"""Skill-spec path editing for chat directives (G5).
 
-Lets a chat directive edit a *generated agent_spec* (not just a graph node's
+Lets a chat directive edit a *generated skill_spec* (not just a graph node's
 ``config_draft``). The ``update_config`` operation's ``path`` addresses a key
 inside the spec, with list items addressable by **numeric index** or by **id**:
 
@@ -9,7 +9,7 @@ inside the spec, with list items addressable by **numeric index** or by **id**:
     acceptance_criteria[AC-3].expect         # list item by criterion id
     inputs[0].constraint                     # list item by numeric index
 
-Edits are applied to a deep copy, then re-validated with ``validate_agent_spec``
+Edits are applied to a deep copy, then re-validated with ``validate_skill_spec``
 (fail-closed): an edit that makes the spec invalid is REJECTED — the broken spec
 is never returned or persisted. Pure functions, no I/O, no LLM calls.
 """
@@ -29,7 +29,7 @@ _INT_RE = re.compile(r"-?\d+")
 
 
 class SpecPathError(ValueError):
-    """Raised when an agent_spec path cannot be resolved against the spec."""
+    """Raised when a skill_spec path cannot be resolved against the spec."""
 
 
 _MISSING = object()
@@ -63,7 +63,7 @@ def _tokenize_spec_path(path: str) -> list[str | int]:
 
 
 # The id field used to address a list item depends on the list. For the known
-# agent_spec collections we know the id key; otherwise we fall back to id/name.
+# skill_spec collections we know the id key; otherwise we fall back to id/name.
 _LIST_ID_KEYS: dict[str, str] = {
     "inputs": "name",
     "outputs": "name",
@@ -137,12 +137,12 @@ def _set_spec_path(spec: dict, tokens: list[str | int], value: Any) -> Any:
 
 
 def apply_spec_operations(spec: dict, operations: list[dict]) -> tuple[dict, list[dict], list[str]]:
-    """Apply ``update_config`` operations to a copy of an agent_spec, fail-closed.
+    """Apply ``update_config`` operations to a copy of a skill_spec, fail-closed.
 
     Each operation must be ``{type: "update_config", path: "<spec path>", value}``
     where ``path`` addresses a key inside the spec (list items by index or id).
 
-    After all edits the result is re-validated with ``validate_agent_spec``. If
+    After all edits the result is re-validated with ``validate_skill_spec``. If
     the result is invalid, the edit is REJECTED: returns the ORIGINAL spec
     unchanged plus the validator error strings. A broken spec is never returned.
 
@@ -172,9 +172,9 @@ def apply_spec_operations(spec: dict, operations: list[dict]) -> tuple[dict, lis
 
     # Fail-closed re-validation. Imported here to avoid a heavy import at module
     # load and a circular dependency through services.runtime.specs.
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
-    result = validate_agent_spec(new_spec)
+    result = validate_skill_spec(new_spec)
     if not result.ok:
         return spec, [], [str(e) for e in result.errors]
     return new_spec, changes, []

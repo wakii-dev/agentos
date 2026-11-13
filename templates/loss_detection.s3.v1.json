@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v2.json",
+  "$schema": "https://ho-agentos/dsl/v2.json",
   "id": "loss_detection.s3.v1",
   "name": "Loss Detection — Anomaly Scan",
   "description": "Detect operational leakage: inventory shrinkage, cash discrepancies, vendor anomalies across retail locations.",

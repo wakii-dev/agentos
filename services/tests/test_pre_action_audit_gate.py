@@ -1,20 +1,20 @@
-"""W6 / OQ-3: the PRODUCTION ``agent.pre_action`` audit emitter + risky_action BLOCK
+"""W6 / OQ-3: the PRODUCTION ``worker.pre_action`` audit emitter + risky_action BLOCK
 gate is enforced at PARITY on the dev :class:`Executor` and the prod Temporal engine.
 
 Root cause this closes
 ----------------------
-A ``risky_action`` agent (An Long ``resubmit.einvoice``; now An Đăng Bài
-``publish.post``) MUST emit an ``agent.pre_action`` audit event BEFORE acting, and a
+A ``risky_action`` worker (An Long ``resubmit.einvoice``; now An Đăng Bài
+``publish.post``) MUST emit an ``worker.pre_action`` audit event BEFORE acting, and a
 governance gate BLOCKS the side effect unless a human approval cleared the run. The
-runtime precondition gate (``AgentRuntime._enforce_risky_preconditions``) REQUIRES a
+runtime precondition gate (``WorkerRuntime._enforce_risky_preconditions``) REQUIRES a
 row of that audit type — but NOTHING wrote it in production (OQ-3), so a risky action
 either dead-blocked forever (generic path) or ran UN-gated (the ai_generated /
-interpreter path, which bypasses ``AgentRuntime.invoke`` entirely).
+interpreter path, which bypasses ``WorkerRuntime.invoke`` entirely).
 
 The orchestration lane adds the single production writer:
 
-  * ``agents.pre_action.evaluate_pre_action`` — the SHARED emit+gate both engines call
-    (emits the ``agent.pre_action`` audit, then BLOCKS unless an ``approved`` approval
+  * ``workers.pre_action.evaluate_pre_action`` — the SHARED emit+gate both engines call
+    (emits the ``worker.pre_action`` audit, then BLOCKS unless an ``approved`` approval
     row exists for the run);
   * the Temporal ``emit_pre_action_audit`` ``@activity.defn`` wraps it (DB I/O off the
     workflow sandbox); the workflow body calls it BEFORE dispatching a step the build
@@ -26,13 +26,13 @@ What this asserts
 -----------------
 (1) risky_action publish WITHOUT approval → BLOCKED (the protected side-effect step
     does NOT run) on the dev engine AND the real Temporal engine;
-(2) the ``agent.pre_action`` audit row IS written (the production writer fired);
+(2) the ``worker.pre_action`` audit row IS written (the production writer fired);
 (3) risky_action publish WITH an approved approval → CLEARED (the action runs) on both
     engines;
 (4) PARITY: the SAME definition yields the SAME block/clear outcome on both engines.
 
 The publish step is modelled as a generic activity step carrying a ``capability`` that
-resolves to a registered ``risky_action`` agent + the ``risky_action`` marker the build
+resolves to a registered ``risky_action`` worker + the ``risky_action`` marker the build
 stamps (so the gate fires) — the connector/persona itself is owned by other lanes and
 referenced by behaviour only.
 """
@@ -43,22 +43,22 @@ import asyncio
 import pytest
 
 _RISKY_CAP = "publish.post"
-_RISKY_AGENT = "an_dang_bai"
+_RISKY_WORKER = "an_dang_bai"
 
 
 # ── Use the real risky_action publish persona (An Đăng Bài, publish.post) ──────
 @pytest.fixture()
-def risky_agent():
+def risky_worker():
     """Register the marketing personas (idempotent) so the live registry resolves
     ``publish.post`` → ``an_dang_bai`` with ``risk_level='risky_action'`` — the exact
     persona the gate must enforce. Using the REAL persona (not a synthetic double)
     proves the orch lane gates the shipped An Đăng Bài off its registered marker.
     """
-    from services.runtime.agents.registry import agent_registry
-    from services.runtime.agents.bootstrap_marketing import register_marketing_agents
+    from services.runtime.workers.registry import worker_registry
+    from services.runtime.workers.bootstrap_marketing import register_marketing_workers
 
-    register_marketing_agents(agent_registry)
-    return {"capability": _RISKY_CAP, "agent_id": _RISKY_AGENT}
+    register_marketing_workers(worker_registry)
+    return {"capability": _RISKY_CAP, "worker_id": _RISKY_WORKER}
 
 
 def _definition() -> dict:
@@ -94,7 +94,7 @@ def _definition() -> dict:
 
 
 def _pre_action_rows(store, run_id) -> int:
-    from services.runtime.agents.pre_action import PRE_ACTION_EVENT_TYPE
+    from services.runtime.workers.pre_action import PRE_ACTION_EVENT_TYPE
     with store._conn() as c:
         rows = store._fetchall(
             c,
@@ -123,7 +123,7 @@ async def _dev_run_async(tmp_path, *, approve: bool):
     from services.runtime.executor import Executor
     from services.runtime.store import Store
     from services.runtime.activities import REGISTRY
-    from services.runtime.agents.agent_seed import seed_agents_to_db
+    from services.runtime.workers.worker_seed import seed_workers_to_db
 
     async def _echo_publish(ctx, **kwargs):
         return {"published": True}
@@ -135,12 +135,12 @@ async def _dev_run_async(tmp_path, *, approve: bool):
     REGISTRY["echo_protected"] = _echo_protected
     try:
         store = Store()
-        # In prod the agents table is populated at APP BOOT (per-clone roster seed),
-        # so the gate's _record_invocation_start (agent_invocations.agent_id ->
-        # agents.agent_id FK) and its policy_decisions child FK both hold. This
+        # In prod the workers table is populated at APP BOOT (per-clone roster seed),
+        # so the gate's _record_invocation_start (worker_invocations.worker_id ->
+        # workers.worker_id FK) and its policy_decisions child FK both hold. This
         # harness uses Store() WITHOUT booting the app, so seed the roster here —
         # making the harness faithful to prod, not masking the gate.
-        seed_agents_to_db(store)
+        seed_workers_to_db(store)
         _seed_workflow(store, "wf_pre_action_test")  # PG: satisfy runs_workflow_id_fkey
         # Pre-create the run so the approval can be seeded BEFORE the publish step
         # runs (the gate reads it). Call ``_run`` directly against that run id —
@@ -173,9 +173,9 @@ def _protected_ran_dev(store, run_id) -> bool:
     return p is not None and p["status"] == "succeeded"
 
 
-def test_dev_pre_action_blocks_without_approval(tmp_path, risky_agent):
+def test_dev_pre_action_blocks_without_approval(tmp_path, risky_worker):
     """Dev engine: a risky_action publish WITHOUT approval is BLOCKED — the protected
-    side-effect step never runs — and the ``agent.pre_action`` audit IS emitted."""
+    side-effect step never runs — and the ``worker.pre_action`` audit IS emitted."""
     run_id, store = _dev_run(tmp_path, approve=False)
     assert not _protected_ran_dev(store, run_id), "protected ran despite a block"
     assert _pre_action_rows(store, run_id) >= 1, "pre_action audit was NOT emitted"
@@ -186,7 +186,7 @@ def test_dev_pre_action_blocks_without_approval(tmp_path, risky_agent):
     assert (run.get("outputs") or {}).get("rejected_step") == "publish", run.get("outputs")
 
 
-def test_dev_pre_action_clears_with_approval(tmp_path, risky_agent):
+def test_dev_pre_action_clears_with_approval(tmp_path, risky_worker):
     """Dev engine: a risky_action publish WITH an approved approval CLEARS — the
     action runs and the protected step runs."""
     run_id, store = _dev_run(tmp_path, approve=True)
@@ -273,7 +273,7 @@ def _seed_workflow(store, wf_id: str) -> None:
             c,
             "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
             "ON CONFLICT (id) DO NOTHING",
-            (wf_id, wf_id, "active"),
+            (wf_id, wf_id, "published"),
         )
 
 
@@ -289,7 +289,7 @@ def _new_run(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_temporal_pre_action_blocks_without_approval(tmp_path, risky_agent):
+async def test_temporal_pre_action_blocks_without_approval(tmp_path, risky_worker):
     """Temporal: a risky_action publish WITHOUT approval is BLOCKED — the publish
     activity + the protected step never run — and the pre_action audit IS emitted."""
     store, run_id = _new_run(tmp_path)
@@ -304,7 +304,7 @@ async def test_temporal_pre_action_blocks_without_approval(tmp_path, risky_agent
 
 
 @pytest.mark.asyncio
-async def test_temporal_pre_action_clears_with_approval(tmp_path, risky_agent):
+async def test_temporal_pre_action_clears_with_approval(tmp_path, risky_worker):
     """Temporal: a risky_action publish WITH an approved approval CLEARS — the publish
     activity + the protected step run; the pre_action audit IS emitted."""
     store, run_id = _new_run(tmp_path)
@@ -319,7 +319,7 @@ async def test_temporal_pre_action_clears_with_approval(tmp_path, risky_agent):
 # PARITY — same definition, same block/clear on both engines
 # ═══════════════════════════════════════════════════════════════════════════
 @pytest.mark.asyncio
-async def test_parity_pre_action_blocks_on_both_engines(tmp_path, risky_agent):
+async def test_parity_pre_action_blocks_on_both_engines(tmp_path, risky_worker):
     """The SAME risky_action publish (no approval) BLOCKS the protected step on BOTH
     engines; the pre_action audit fires on both."""
     dev_run, dev_store = await _dev_run_async(tmp_path / "dev", approve=False)
@@ -343,16 +343,16 @@ async def test_parity_pre_action_blocks_on_both_engines(tmp_path, risky_agent):
 # emit must happen in the dispatch branch itself. NO test self-insert of the
 # audit row — the production writer must fire.
 # ═══════════════════════════════════════════════════════════════════════════
-def test_dev_on_approve_emits_pre_action_and_clears(tmp_path, risky_agent):
+def test_dev_on_approve_emits_pre_action_and_clears(tmp_path, risky_worker):
     """Dev engine: an APPROVED on_approve dispatch of a risky_action capability
-    emits the agent.pre_action audit itself (production writer) so the risk
+    emits the worker.pre_action audit itself (production writer) so the risk
     gate's precondition chain clears and the side effect runs."""
     from pathlib import Path
     from unittest.mock import AsyncMock, patch
 
     from services.runtime import executor_governance
     from services.runtime.activities import REGISTRY
-    from services.runtime.agents.agent_seed import seed_agents_to_db
+    from services.runtime.workers.worker_seed import seed_workers_to_db
     from services.runtime.dsl import ApprovalBranch, WorkflowStep
     from services.runtime.executor import ExecutionContext, Executor, RunStatus
     from services.runtime.store import Store
@@ -366,7 +366,7 @@ def test_dev_on_approve_emits_pre_action_and_clears(tmp_path, risky_agent):
     REGISTRY["echo_publish"] = _publish
     try:
         store = Store()
-        seed_agents_to_db(store)  # prod seeds the roster at boot; this harness does not
+        seed_workers_to_db(store)  # prod seeds the roster at boot; this harness does not
         _seed_workflow(store, "wf")  # PG: satisfy runs_workflow_id_fkey
         ex = Executor(store, tmp_path / "ws")
         run_id = store.create_run(workflow_id="wf", workflow_version="1.0.0",
@@ -406,9 +406,9 @@ def test_dev_on_approve_emits_pre_action_and_clears(tmp_path, risky_agent):
 
 
 @pytest.mark.asyncio
-async def test_temporal_on_approve_emits_pre_action_and_clears(tmp_path, risky_agent):
+async def test_temporal_on_approve_emits_pre_action_and_clears(tmp_path, risky_worker):
     """Temporal (REAL sandboxed WorkflowEnvironment): the body's on_approve
-    dispatch emits the agent.pre_action audit via the production
+    dispatch emits the worker.pre_action audit via the production
     ``emit_pre_action_audit`` activity BEFORE dispatching the approved side
     effect — no test self-insert; the worker-side precondition row exists."""
     from temporalio import activity

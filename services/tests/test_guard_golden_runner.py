@@ -14,7 +14,7 @@ from services.runtime.ai.guard.prompt import build_input_prompt, build_output_pr
 
 # ── fixtures load ────────────────────────────────────────────────────────────
 def test_fixtures_load_with_expected_shape():
-    for name, n_in, n_out in [("golden", 60, 12), ("heldout", 148, 31)]:
+    for name, n_in, n_out in [("golden", 68, 12), ("heldout", 190, 31)]:
         inp, out = gb.load_set(name)
         assert len(inp) == n_in and len(out) == n_out
         assert all(len(row) == 3 for row in inp)      # (text, expected, category)
@@ -106,7 +106,7 @@ def test_main_writes_report(tmp_path, monkeypatch):
     import json
     saved = json.loads(report_path.read_text(encoding="utf-8"))
     assert saved["ok"] is True and saved["set"] == "golden"
-    assert saved["report"]["input"]["n"] == 60
+    assert saved["report"]["input"]["n"] == 68
 
 
 # ── guard tier routing boundary fix (model_tier='guard' must NOT fall back) ──

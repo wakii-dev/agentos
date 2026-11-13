@@ -35,6 +35,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
@@ -46,6 +47,7 @@ from .llm_openai_compat import (
     build_messages,
 )
 from .llm_stream_usage import empty_usage, usage_from_openai
+from .llm_thinking_markers import ThinkingMarkerFilter
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +81,7 @@ def _build_payload(
     if oai_tools:
         payload["tools"] = oai_tools
         if tool_choice:
-            payload["tool_choice"] = anthropic_tool_choice_to_openai(tool_choice)
+            payload["tool_choice"] = anthropic_tool_choice_to_openai(tool_choice, oai_tools)
     return payload
 
 
@@ -103,30 +105,138 @@ def _iter_chunks(resp: httpx.Response) -> Iterator[dict[str, Any]]:
             yield chunk
 
 
-class _ToolState:
-    """Tracks whether the ``tool_use`` open event has been emitted for a call."""
+#: OpenAI ``finish_reason`` → the anthropic ``stop_reason`` vocabulary the gateway
+#: and every caller already branch on (``chat_worker._agentic_turn`` tests for
+#: ``"tool_use"``). Passing ``"tool_calls"`` through raw made that test ALWAYS
+#: false on this provider, so no streamed tool call ever executed.
+_FINISH_REASON_TO_STOP_REASON = {
+    "tool_calls": "tool_use",
+    "stop": "end_turn",
+    "length": "max_tokens",
+    "content_filter": "refusal",
+    "function_call": "tool_use",
+}
+
+
+@dataclass(frozen=True)
+class CompatTextBlock:
+    """Anthropic-shaped ``text`` content block (duck-typed, not the SDK type)."""
+
+    text: str
+    type: str = "text"
+
+
+@dataclass(frozen=True)
+class CompatToolUseBlock:
+    """Anthropic-shaped ``tool_use`` content block.
+
+    Field names match what the agentic loop reads off an anthropic block
+    (``.type`` / ``.id`` / ``.name`` / ``.input``), so one loop drives both
+    providers without a provider branch.
+    """
+
+    id: str
+    name: str
+    input: dict[str, Any]
+    type: str = "tool_use"
+
+
+@dataclass(frozen=True)
+class CompatMessage:
+    """Anthropic-shaped final message assembled from the OpenAI delta stream."""
+
+    content: list[Any]
+    stop_reason: str | None
+    role: str = "assistant"
+
+
+class _ToolAccumulator:
+    """Re-assembles ``delta.tool_calls`` fragments into whole tool calls.
+
+    OpenAI streams a tool call as fragments addressed by ``index``: the first
+    carries ``id`` + ``function.name``, later ones append ``function.arguments``
+    JSON text. Several calls can interleave, so fragments are keyed by index —
+    the previous single-call state machine dropped every call after the first and
+    kept none of them past the stream.
+    """
 
     def __init__(self) -> None:
-        self.name: str | None = None
-        self.started = False
+        self._calls: dict[int, dict[str, Any]] = {}
+        self._order: list[int] = []
 
+    def feed(self, delta: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        """Absorb one delta; yield the canonical ``tool_use`` progress events."""
+        for raw in delta.get("tool_calls") or []:
+            if not isinstance(raw, dict):
+                continue
+            raw_index = raw.get("index")
+            if isinstance(raw_index, int):
+                index = raw_index
+            elif self._order:
+                # ollama omits `index` entirely and streams ONE call: later
+                # argument fragments belong to the call already open, never a new
+                # one (starting a new call here lost the name → empty tool input).
+                index = self._order[-1]
+            else:
+                index = 0
+            call = self._calls.get(index)
+            if call is None:
+                call = {"id": "", "name": "", "args": []}
+                self._calls[index] = call
+                self._order.append(index)
+            if raw.get("id"):
+                call["id"] = str(raw["id"])
+            fn = raw.get("function") or {}
+            name = fn.get("name")
+            if name and not call["name"]:
+                call["name"] = str(name)
+                yield {"type": "tool_use", "name": call["name"],
+                       "partial_json": "", "started": True}
+            args = fn.get("arguments")
+            if args:
+                call["args"].append(str(args))
+                yield {"type": "tool_use", "name": call["name"],
+                       "partial_json": str(args), "started": False}
 
-def _tool_events(delta: dict[str, Any], state: _ToolState) -> Iterator[dict[str, Any]]:
-    """Map OpenAI ``delta.tool_calls`` fragments onto canonical tool_use events."""
-    for call in delta.get("tool_calls") or []:
-        if not isinstance(call, dict):
-            continue
-        fn = call.get("function") or {}
-        name = fn.get("name")
-        if name and not state.started:
-            state.name = str(name)
-            state.started = True
-            yield {"type": "tool_use", "name": state.name,
-                   "partial_json": "", "started": True}
-        args = fn.get("arguments")
-        if args:
-            yield {"type": "tool_use", "name": state.name,
-                   "partial_json": str(args), "started": False}
+    def blocks(self) -> list[CompatToolUseBlock]:
+        """Finished calls as canonical blocks.
+
+        Argument handling is deliberately split:
+
+        * **absent / whitespace-only** arguments → the call is KEPT with ``{}``.
+          A no-argument call is legal, and when the tool DOES require arguments
+          its own schema check rejects it loudly — validation belongs to the tool
+          layer, not to the transport (TD-0350's whitespace runaway lands here).
+        * **present but unparsable** arguments (a truncated object) → the call is
+          DROPPED with a warning. Passing ``{}`` on would run the tool with
+          silently different arguments than the model asked for.
+        """
+        out: list[CompatToolUseBlock] = []
+        for index in self._order:
+            call = self._calls[index]
+            if not call["name"]:
+                continue
+            raw_args = "".join(call["args"]).strip()
+            parsed: Any = {}
+            if raw_args:
+                try:
+                    parsed = json.loads(raw_args)
+                except (json.JSONDecodeError, ValueError):
+                    # Lenient second pass: the shared repo parser tolerates fenced
+                    # or prose-wrapped JSON (DRY with llm_structured_fallback).
+                    from .llm_structured_fallback import extract_json_object
+
+                    parsed = extract_json_object(raw_args)
+                if not isinstance(parsed, dict):
+                    logger.warning(
+                        "openai_compat stream: dropping tool call %r — arguments are "
+                        "not a JSON object (%d chars)", call["name"], len(raw_args),
+                    )
+                    continue
+            out.append(CompatToolUseBlock(
+                id=call["id"] or f"call_{index}", name=call["name"], input=parsed,
+            ))
+        return out
 
 
 def stream_openai_compat(
@@ -165,7 +275,12 @@ def stream_openai_compat(
     usage = empty_usage()
     text_parts: list[str] = []
     stop_reason: str | None = None
-    tool_state = _ToolState()
+    tools_acc = _ToolAccumulator()
+    # AD-6: a reasoning model can leak its channel control tokens into the visible
+    # deltas, and a marker can be SPLIT across two SSE chunks — so filtering runs
+    # through one stateful filter for the whole stream (the gateway's single place;
+    # the blocking call uses the same module).
+    markers = ThinkingMarkerFilter(path="stream")
 
     with httpx.Client(timeout=timeout or DEFAULT_TIMEOUT) as client:
         with client.stream("POST", url, json=payload, headers=headers) as resp:
@@ -188,16 +303,58 @@ def stream_openai_compat(
                         continue
                     content = delta.get("content")
                     if content:
-                        text_parts.append(str(content))
-                        yield {"type": "text", "text": str(content)}
-                    yield from _tool_events(delta, tool_state)
+                        emit = markers.feed(str(content))
+                        if emit:
+                            text_parts.append(emit)
+                            yield {"type": "text", "text": emit}
+                    yield from tools_acc.feed(delta)
+
+    tail = markers.flush()
+    if tail:
+        text_parts.append(tail)
+        yield {"type": "text", "text": tail}
+    text = "".join(text_parts)
+    tool_blocks = tools_acc.blocks()
+    canonical_stop = _FINISH_REASON_TO_STOP_REASON.get(
+        stop_reason or "", stop_reason,
+    )
+    if tool_blocks:
+        # A recovered tool call is authoritative: some endpoints label the chunk
+        # "stop" even while emitting tool_calls, and the agentic loop must still run.
+        canonical_stop = "tool_use"
+    elif canonical_stop == "tool_use":
+        # The endpoint announced a tool call but nothing usable arrived (the
+        # openai_compat empty-turn failure mode, TD-0310/TD-0350). Say so loudly
+        # and do NOT claim tool_use — otherwise the caller breaks its loop on an
+        # empty block list and silently returns an empty answer.
+        logger.warning(
+            "openai_compat stream: finish_reason=%r but no usable tool call was "
+            "recovered (text=%d chars) — reporting an unproductive turn",
+            stop_reason, len(text),
+        )
+        canonical_stop = "end_turn"
+
+    blocks: list[Any] = []
+    if text:
+        blocks.append(CompatTextBlock(text=text))
+    blocks.extend(tool_blocks)
 
     yield {
         "type": END_EVENT,
         "usage": usage,
-        "text": "".join(text_parts),
-        "stop_reason": stop_reason,
+        "text": text,
+        "stop_reason": canonical_stop,
+        # The provider-agnostic final message the agentic loop reads (.content /
+        # .stop_reason). Before this the openai_compat path carried message=None,
+        # so EVERY streamed tool call was dropped on the floor.
+        "message": CompatMessage(content=blocks, stop_reason=canonical_stop),
     }
 
 
-__all__ = ["END_EVENT", "stream_openai_compat"]
+__all__ = [
+    "END_EVENT",
+    "CompatMessage",
+    "CompatTextBlock",
+    "CompatToolUseBlock",
+    "stream_openai_compat",
+]

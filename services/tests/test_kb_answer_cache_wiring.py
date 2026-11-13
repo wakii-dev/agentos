@@ -310,6 +310,35 @@ def test_repeat_question_served_from_cache(pg_conn, fake, monkeypatch):
     assert second["conversation_id"] != first["conversation_id"]
 
 
+# ── R-9: the STORED body is the display text that was actually shown ──────────
+def test_the_cached_body_is_address_normalised(pg_conn, fake, monkeypatch):
+    """R-9 (B 2026-10-18): the entry stores the frame-less DISPLAY text — the text
+    the employee was shown and the output guard judged — so its reader-address
+    words are already Tím's.
+
+    Why it has its own test: the rendered reply is normalised either way, because
+    ``emit_hit``/``wrap_reply`` run the address pass too (it is idempotent). The
+    ARTIFACT is what would silently diverge. Red when the ``kb_address`` call at
+    the final display site in ``kb_answer_progressive`` is removed: the stored
+    body keeps the source's "Bạn …" while every rendered reply says "Anh chị …",
+    so the cache would no longer hold what was served.
+    """
+    _scope_id, _doc, chunk = _leave_fixture(pg_conn)
+    ScriptedComposerLLM(
+        [f"Bạn được nghỉ 12 ngày phép mỗi năm [c:{chunk}]."]).install(monkeypatch)
+
+    first = _done(_turn(pg_conn, QUESTION, conversation_id=_conversation(pg_conn)))
+    assert first["tier"] == kb_answer.TIER_COMPOSER and first["verdict"] == "answered"
+
+    entry = ac.get(pg_conn, tenant_id=TENANT, question=QUESTION, scope_id=None,
+                   groups=GROUPS, roles=ROLES)
+    assert entry is not None
+    assert entry.body == "Anh chị được nghỉ 12 ngày phép mỗi năm.", entry.body
+    assert "Bạn được nghỉ" not in entry.body
+    # The stored artifact IS the body of the reply that was served (no drift).
+    assert kb_tone.split_frame(first["reply"])[1].strip() == entry.body
+
+
 # ── G1: the FRAME belongs to the asking conversation, never to the cache entry ──
 def test_cache_hit_wears_the_asking_threads_own_frame(pg_conn, fake, monkeypatch):
     """kb-dialog-quality G1, the defect B hit on ``kbc_0403855f64a1``: every
@@ -349,6 +378,12 @@ def test_cache_hit_wears_the_asking_threads_own_frame(pg_conn, fake, monkeypatch
     assert entry.body.startswith("Nhân viên được nghỉ 12 ngày")
 
     # Y: answers something else first (so Y has greeted), then asks X's question.
+    # R-2 (``kb-harness-hardening``, OQ-1): Y's second turn is now a follow-up inside
+    # an established thread, so it does NOT read the cache — it composes on the
+    # thread's own evidence (the gate + the #16 regression live in
+    # ``test_kb_followup_cache.py``). The G1 property under test is unchanged and
+    # still asserted below: the frame is a function of the CONVERSATION, so an
+    # already-greeted thread is not greeted again.
     y = _conversation(pg_conn)
     y_first = _done(_turn(pg_conn, OTHER_QUESTION, conversation_id=y))
     assert y_first["verdict"] == "answered"
@@ -357,21 +392,19 @@ def test_cache_hit_wears_the_asking_threads_own_frame(pg_conn, fake, monkeypatch
 
     y_events = _turn(pg_conn, QUESTION, conversation_id=y)
     y_hit = _done(y_events)
-    assert y_hit["tier"] == kb_answer.TIER_CACHE
-    assert len(llm.calls) == 2, "Y's repeat of X's question hit the cache"
+    assert y_hit["tier"] == kb_answer.TIER_COMPOSER, "an anchored follow-up used the cache"
+    assert len(llm.calls) == 3, "Y's follow-up must reach the composer (R-2)"
     assert not y_hit["reply"].startswith(openers), "an already-greeted thread re-greeted"
     assert not y_hit["reply"].startswith("\n")      # no blank lead-in either
     assert y_hit["reply"].startswith("Nhân viên được nghỉ 12 ngày")
     assert not (set(_frame_lines(y_hit["reply"])) & set(y_used)), "frame line reused in Y"
-    # Same contract as a fresh T2 answer: one delta + done, and they agree.
-    assert [e["event"] for e in y_events] == ["delta", "done"]
-    assert y_events[0]["data"]["text"] == y_hit["reply"]
+    assert y_events[-1]["event"] == "done"
 
     # Z: a fresh thread served from the SAME entry still gets its greeting.
     z = _done(_turn(pg_conn, QUESTION, conversation_id=_conversation(pg_conn)))
     assert z["tier"] == kb_answer.TIER_CACHE
     assert z["reply"].startswith(openers), "a fresh thread's cache hit must open"
-    assert len(llm.calls) == 2, "no composer call for either cache hit"
+    assert len(llm.calls) == 3, "no composer call for Z's cache hit"
     # Same answer, different frame: the body is what was stored (``split_frame``
     # keeps the blank separator lines the wrapper adds, hence the strip).
     assert kb_tone.split_frame(z["reply"])[1].strip() == entry.body

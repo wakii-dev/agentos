@@ -38,7 +38,7 @@ def _run(store):
         c.execute(
             "INSERT INTO workflows (id, name, status) VALUES (%s, %s, %s) "
             "ON CONFLICT (id) DO NOTHING",
-            ("wf.test", "wf.test", "active"),
+            ("wf.test", "wf.test", "published"),
         )
     return store.create_run(workflow_id="wf.test", workflow_version="1.0.0",
                             inputs={}, workspace="/tmp/t", initiator="tester")
@@ -122,11 +122,12 @@ async def test_record_approval_step_autoskip_retry_no_duplicate(pg_store, tmp_pa
                                     "Auto", True)
     r2 = await record_approval_step(run, "skip_step", "finance.approver",
                                     "Auto", True)
-    assert r1["approval_id"] == r2["approval_id"]
-    all_appr = store.list_approvals(run_id=run)
-    for_step = [a for a in all_appr if a["step_id"] == "skip_step"]
-    assert len(for_step) == 1, f"expected one approval, got {len(for_step)}"
-    assert for_step[0]["status"] == "approved"
+    # mcp-aegis-jira-confluence R-5: a skipped approval is NOT a decision — no approvals
+    # row (never "approved by system"), one skipped step row on retry.
+    assert r1["approval_id"] is None and r2["approval_id"] is None
+    assert [a for a in store.list_approvals(run_id=run) if a["step_id"] == "skip_step"] == []
+    steps = [s for s in store.list_steps(run) if s["step_id"] == "skip_step"]
+    assert [s["status"] for s in steps] == ["skipped"]
 
 
 # ── P1-8: record_governed_approval_step idempotency (the PRODUCTION path) ────
@@ -217,12 +218,13 @@ async def test_record_governed_approval_step_autoskip_retry_no_duplicate(
         run, "skip_step", "finance.approver", "Skip", True, None, {})
     r2 = await record_governed_approval_step(
         run, "skip_step", "finance.approver", "Skip", True, None, {})
-    assert r1["approval_id"] == r2["approval_id"], "retry must reuse the approval"
-    assert r1["auto_skip"] is True
-    for_step = [a for a in store.list_approvals(run_id=run)
-                if a["step_id"] == "skip_step"]
-    assert len(for_step) == 1, f"expected one approval, got {len(for_step)}"
-    assert for_step[0]["status"] == "approved"
+    assert r1["auto_skip"] is True and r1["approval_id"] is None
+    # R-5: no approvals row (never "approved by system"); the step is skipped + audited
+    assert [a for a in store.list_approvals(run_id=run) if a["step_id"] == "skip_step"] == []
+    steps = [s for s in store.list_steps(run) if s["step_id"] == "skip_step"]
+    assert [s["status"] for s in steps] == ["skipped"]
+    events = [e for e in store.list_audit_for_run(run) if e["event_type"] == "approval.skipped"]
+    assert events, "the skip is audited as skipped"
 
 
 # ── P1-8 (P2): approvals partial-UNIQUE rejects a duplicate PENDING at the DB ─
@@ -628,9 +630,9 @@ async def test_cancel_run_stays_cancelled_not_failed(pg_store, tmp_path):
 async def test_cancel_run_stays_cancelled_integration(pg_store, tmp_path, temporal_env):
     """RUNNABLE cancel proof (MR-L / P3-1) — the SAME end-to-end cancel scenario on
     a REAL ``WorkflowEnvironment`` from the ``temporal_env`` fixture (a live
-    Temporal service via ``AGENTOPS_TEMPORAL_HOST`` in CI, else a local dev server,
+    Temporal service via ``AGENTOS_TEMPORAL_HOST`` in CI, else a local dev server,
     else honest skip). The dedicated ``temporal-cancel-e2e`` CI job points
-    ``AGENTOPS_TEMPORAL_HOST`` at a Temporal service so this proof actually RUNS —
+    ``AGENTOS_TEMPORAL_HOST`` at a Temporal service so this proof actually RUNS —
     the pipeline goes RED if a cancelled run ends ``failed`` instead of
     ``cancelled``, instead of the time-skipping path silently skipping offline."""
     store = _store(pg_store, "cancel_e2e_integration.db")

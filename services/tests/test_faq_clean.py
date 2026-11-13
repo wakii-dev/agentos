@@ -7,8 +7,10 @@ Two layers, mirroring ``test_kb_faq_gate.py``:
   and the contiguity invariant that keeps R-24 ("the answer is a verbatim extract")
   true after cleaning;
 * the real publish path and the backfill CLI on Postgres (``pg_conn``) — a dirty
-  sheet row publishes clean, a "Bạn…" answer publishes DEMOTED (``needs_review``, so
-  ``kb_answer_router._FAQ_SQL`` skips it), and the backfill is idempotent.
+  sheet row publishes clean, a "Bạn…" answer publishes SERVABLE with its tone finding
+  only observed (R-2, spec kb-golden-90: ``needs_review`` means "do not serve", and a
+  stiff voice is not a reason to withdraw a verbatim-correct answer — the serving proof
+  lives in ``test_kb_tone_observe_only.py``), and the backfill is idempotent.
 
 Every test is red when the fix is reverted: the strings are the real artefacts
 counted in the kind database (281 published rows carrying "- TRẢ LỜI: ", 83 carrying
@@ -21,6 +23,8 @@ import pytest
 
 from services.runtime.knowledge import faq_clean, faq_gen, faq_publish, faq_store
 from services.runtime.knowledge.ingest import KnowledgeIngestor
+
+from ._kb_faq_support import as_hr, file_under_hr
 
 TENANT = "fptshop"
 COLL = "policy"
@@ -320,14 +324,13 @@ def test_spans_are_never_all_dropped():
     assert spans == ["Trân trọng."] and removed == []
 
 
-# ── the pronoun decision (demote, never rewrite) ────────────────────────────
+# ── the pronoun decision (observe, never rewrite — R-2) ────────────────────
 
 
-def test_banned_pronoun_demotes_instead_of_rewriting():
+def test_banned_pronoun_is_observed_instead_of_rewritten():
     body = "Bạn cần truy cập trang dichvucong để cập nhật số CCCD."
     result = faq_clean.clean_faq_answer(f"- TRẢ LỜI: {body}")
     assert result.text == body, "the fact sentence must survive byte-for-byte"
-    assert faq_clean.needs_t1_demotion(result.text)
     assert faq_clean.pronoun_issues(result.text) == ["wrong_pronoun:bạn"]
 
 
@@ -336,8 +339,8 @@ def test_banned_pronoun_demotes_instead_of_rewriting():
     # kb_tone.PRONOUN_EXCEPTIONS: "bạn đời" is a spouse, not an address
     "Chế độ áp dụng cho bạn đời của người lao động.",
 ])
-def test_clean_bodies_are_not_demoted(body):
-    assert not faq_clean.needs_t1_demotion(body)
+def test_clean_bodies_have_no_tone_finding(body):
+    assert faq_clean.pronoun_issues(body) == []
 
 
 # ── the real publish path on Postgres ───────────────────────────────────────
@@ -360,6 +363,9 @@ def _ingest(conn, *, markdown=SHEET_DOC, code="HRQA-2026-001", scope_ids=None,
     result = KnowledgeIngestor(conn, TENANT).ingest_document(
         collection_name=COLL, markdown=markdown, title=title, doc_code=code,
         scope_ids=scope_ids, audience=[{"kind": "all"}])
+    # v2 R-25: a document belongs to a category with an owning department, else no one
+    # may act on its FAQ — file it the way every FAQ suite does.
+    file_under_hr(conn, int(result["document_id"]))
     conn.commit()
     return int(result["document_id"])
 
@@ -379,7 +385,34 @@ def _derive(conn, document_id: int, **kwargs):
     report = faq_publish.publish_derived(conn, TENANT, document_id, proposals,
                                          actor="test", **kwargs)
     conn.commit()
+    _release(conn, report.published_faq_ids)
     return proposals, report
+
+
+def _release(conn, faq_ids) -> None:
+    """R-19: the gate now ADMITS into the approval chain; walk it to ``published``.
+
+    Each step is taken by the role its ``kb_approval_stage`` row names and the loop
+    length comes from the chain, so a 2-level chain works unchanged (the chain is data).
+    The chain itself is covered by ``test_kb_faq_approval.py``.
+    """
+    from services.runtime.knowledge import faq_approval
+
+    chain = faq_approval.load_chain(conn, TENANT)
+    for faq_id in list(faq_ids or ()):
+        for _ in range(len(chain) + 1):
+            row = faq_store.get_faq(conn, TENANT, faq_id)
+            stage = faq_approval.pending_stage(chain, row)
+            if stage is None:
+                break
+            if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
+                faq_approval.approve_document(
+                    conn, TENANT, int(row["source_document_id"]), actor="test",
+                    roles=as_hr(stage.role), stage_key=stage.stage_key)
+            else:
+                faq_approval.approve(conn, TENANT, faq_id, actor="test",
+                                     roles=as_hr(stage.role))
+    conn.commit()
 
 
 def _published(conn):
@@ -427,23 +460,22 @@ def test_published_answers_are_still_verbatim_in_the_source(pg_conn):
             assert span.strip() in source, "span is no longer a contiguous extract"
 
 
-def test_a_pronoun_answer_publishes_demoted_out_of_t1(pg_conn):
+def test_a_pronoun_answer_publishes_servable(pg_conn):
+    """R-2: the tone finding does not reach ``needs_review`` (nothing is withdrawn)."""
     doc = _ingest(pg_conn, scope_ids=[_scope(pg_conn)])
     _derive(pg_conn, doc)
     rows = {row["question"]: row for row in _published(pg_conn)}
     dirty = [r for r in rows.values() if "Bạn" in r["answer"]]
     clean = [r for r in rows.values() if "Bạn" not in r["answer"]]
     assert dirty and clean, f"need both cases, got {[r['answer'][:40] for r in rows.values()]}"
-    for row in dirty:
+    for row in dirty + clean:
         assert row["status"] == "published", "the answer is kept, not thrown away"
-        assert row["needs_review"] is True
-        assert row["needs_review_reason"] == faq_clean.REASON_TONE_PRONOUN
-    for row in clean:
         assert row["needs_review"] is False
+        assert row["needs_review_reason"] is None
 
 
-def test_the_demotion_flag_is_the_one_the_router_filters_on(pg_conn):
-    """Boundary check: the flag we set is the flag the serving SQL honours.
+def test_the_serving_flag_is_never_set_for_tone(pg_conn):
+    """Boundary check: the flag the serving SQL honours is NOT the tone signal.
 
     Asserted against ``kb_answer_router._FAQ_SQL`` itself (read-only) so this cannot
     silently rot if the router's T1 predicate is ever changed.
@@ -461,7 +493,8 @@ def test_the_demotion_flag_is_the_one_the_router_filters_on(pg_conn):
             "AND status = 'published' AND NOT needs_review", (TENANT, doc))
         servable = [r["answer"] for r in cur.fetchall()]
     assert servable, "the clean answer must still be servable"
-    assert not any("Bạn" in a for a in servable), "a 'Bạn…' answer reached T1"
+    assert any("Bạn" in a for a in servable), (
+        "R-2: a verbatim-correct 'Bạn…' answer must stay in T1 — tone is observed only")
 
 
 def test_rerunning_the_publish_gate_is_still_idempotent(pg_conn):
@@ -490,7 +523,7 @@ def _legacy_row(conn, *, answer: str, question: str, document_id: int,
     return faq_id
 
 
-def test_backfill_cleans_demotes_and_is_idempotent(pg_conn):
+def test_backfill_cleans_observes_and_is_idempotent(pg_conn):
     doc = _ingest(pg_conn, scope_ids=[_scope(pg_conn)])
     section_id = int(_published_section(pg_conn, doc))
     dirty = _legacy_row(
@@ -507,25 +540,25 @@ def test_backfill_cleans_demotes_and_is_idempotent(pg_conn):
     pg_conn.rollback()
     assert report.cleaned >= 1
     assert report.by_class.get(faq_clean.CLASS_LABEL, 0) >= 1
-    assert report.demoted >= 1
+    assert report.tone_observed >= 1
     assert faq_store.get_faq(pg_conn, TENANT, dirty)["answer"].startswith("- TRẢ LỜI")
 
-    # 2. apply cleans the body, keeps the fact, and demotes it from T1
+    # 2. apply cleans the body, keeps the fact, and leaves the row IN T1 (R-2)
     applied = faq_clean.clean_published_faqs(pg_conn, TENANT, apply=True)
     pg_conn.commit()
     assert applied.cleaned >= 1
     row = faq_store.get_faq(pg_conn, TENANT, dirty)
     assert row["answer"] == "Bạn cần truy cập trang dichvucong để cập nhật số CCCD."
     assert row["answer_spans"] == [row["answer"]]
-    assert row["status"] == "published" and row["needs_review"] is True
-    assert row["needs_review_reason"] == faq_clean.REASON_TONE_PRONOUN
+    assert row["status"] == "published" and row["needs_review"] is False
+    assert row["needs_review_reason"] is None
     # an already-clean row is untouched (no revision churn)
     assert faq_store.get_faq(pg_conn, TENANT, tidy)["needs_review"] is False
 
-    # 3. a second run changes nothing
+    # 3. a second run changes nothing (the finding is still REPORTED, never written)
     again = faq_clean.clean_published_faqs(pg_conn, TENANT, apply=True)
     pg_conn.commit()
-    assert again.cleaned == 0 and again.demoted == 0 and again.undemoted == 0
+    assert again.cleaned == 0 and again.tone_observed >= 1
 
 
 def test_backfill_strips_a_legacy_salutation_and_keeps_the_fact(pg_conn):

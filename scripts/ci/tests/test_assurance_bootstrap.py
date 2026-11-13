@@ -42,7 +42,7 @@ def _prepare_assurance_repo(repo: Path, *, object_format: str | None = None) -> 
         destination = repo / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(ROOT / relative, destination)
-    initial = repo / "services" / "ui" / "src" / "App.tsx"
+    initial = repo / "services" / "ui-v2" / "src" / "App.tsx"
     initial.parent.mkdir(parents=True, exist_ok=True)
     initial.write_text("export const value = 1;\n", encoding="utf-8")
     init_command = ["git", "init", "-q"]
@@ -199,7 +199,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         return commit
 
     def test_known_range_emits_recomputable_hash_and_blob_evidence(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 2;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 2;\n")
         process = self.run_bootstrap()
         self.assertEqual(process.returncode, 0, process.stderr)
         payload = self.evidence()
@@ -214,7 +214,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertTrue(json.loads(verification.stdout)["ok"])
 
     def test_mr_push_and_manual_sources_select_their_explicit_base(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 3;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 3;\n")
         for source in ("merge_request_event", "push", "web"):
             output = f"evidence-{source}.json"
             with self.subTest(source=source):
@@ -229,7 +229,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
                 self.assertEqual(resolved["base_source"], expected)
 
     def test_zero_base_is_rejected_and_sanitized_failure_is_written(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx")
+        self.change_and_commit("services/ui-v2/src/App.tsx")
         process = self.run_bootstrap(base="0" * 40)
         self.assertEqual(process.returncode, 2)
         payload = self.evidence()
@@ -254,14 +254,14 @@ class BootstrapIntegrationTests(unittest.TestCase):
     def test_rename_is_deterministic_delete_add_and_unions_both_classes(self) -> None:
         destination = self.repo / "services" / "api" / "app.py"
         destination.parent.mkdir(parents=True, exist_ok=True)
-        (self.repo / "services" / "ui" / "src" / "App.tsx").rename(destination)
+        (self.repo / "services" / "ui-v2" / "src" / "App.tsx").rename(destination)
         self.commit("rename across canonical classes")
         process = self.run_bootstrap()
         self.assertEqual(process.returncode, 0, process.stderr)
         payload = self.evidence()
         self.assertEqual(
             payload["range"]["diff"]["changed_paths"],
-            ["services/api/app.py", "services/ui/src/App.tsx"],
+            ["services/api/app.py", "services/ui-v2/src/App.tsx"],
         )
         self.assertEqual(
             payload["selection"]["selected_path_classes"],
@@ -269,13 +269,13 @@ class BootstrapIntegrationTests(unittest.TestCase):
         )
 
     def test_deleted_known_path_remains_classified(self) -> None:
-        (self.repo / "services" / "ui" / "src" / "App.tsx").unlink()
+        (self.repo / "services" / "ui-v2" / "src" / "App.tsx").unlink()
         self.commit("delete known path")
         process = self.run_bootstrap()
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertEqual(
             self.evidence()["range"]["diff"]["changed_paths"],
-            ["services/ui/src/App.tsx"],
+            ["services/ui-v2/src/App.tsx"],
         )
 
     @unittest.skipIf(
@@ -287,7 +287,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         "refusal is exercised on POSIX/Linux CI (the gating environment).",
     )
     def test_control_character_filename_fails_safely(self) -> None:
-        self.commit_path_via_object_db(b"services/ui/src/odd\nname.tsx")
+        self.commit_path_via_object_db(b"services/ui-v2/src/odd\nname.tsx")
         process = self.run_bootstrap()
         self.assertEqual(process.returncode, 2)
         payload = self.evidence()
@@ -295,7 +295,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertIn("control or format character", payload["error"]["message"])
 
     def test_non_utf8_filename_fails_safely(self) -> None:
-        self.commit_path_via_object_db(b"services/ui/src/invalid-\xff.tsx")
+        self.commit_path_via_object_db(b"services/ui-v2/src/invalid-\xff.tsx")
         process = self.run_bootstrap()
         self.assertEqual(process.returncode, 2)
         payload = self.evidence()
@@ -303,7 +303,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertIn("not valid UTF-8", payload["error"]["message"])
 
     def test_symlinked_immutable_input_fails_before_range_selection(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 4;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 4;\n")
         manifest = self.repo / "scripts/ci/assurance-manifest.json"
         target = self.repo / "manifest-copy.json"
         target.write_bytes(manifest.read_bytes())
@@ -320,7 +320,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertIn("regular file", payload["error"]["message"])
 
     def test_tampered_immutable_input_breaks_evidence_verification(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 4;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 4;\n")
         self.assertEqual(self.run_bootstrap().returncode, 0)
         manifest = self.repo / "scripts" / "ci" / "assurance-manifest.json"
         manifest.write_text(manifest.read_text(encoding="utf-8") + "\n", encoding="utf-8")
@@ -355,7 +355,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertIn("--no-textconv", template["range"]["diff"]["command"])
 
     def test_symlinked_immutable_input_parent_fails_before_range_selection(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 4;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 4;\n")
         contract_directory = self.repo / "scripts" / "ci"
         target = self.repo / "ci-contract-real"
         contract_directory.rename(target)
@@ -372,7 +372,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertIn("traverses a symlink", payload["error"]["message"])
 
     def test_artifact_leaf_symlink_is_rejected_without_touching_target(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 5;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 5;\n")
         target = self.repo / "outside-target.json"
         target.write_text("sentinel\n", encoding="utf-8")
         link = self.repo / "ci-bootstrap-evidence.json"
@@ -386,7 +386,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertEqual(target.read_text(encoding="utf-8"), "sentinel\n")
 
     def test_artifact_directory_and_contract_output_paths_fail_cleanly(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 6;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 6;\n")
         directory = self.repo / "blocked-output.json"
         directory.mkdir()
         directory_result = self.run_bootstrap(output="blocked-output.json")
@@ -403,7 +403,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
         self.assertIn("repository-relative", windows_result.stderr)
 
     def test_shallow_clone_with_missing_base_fails_closed_without_fetch(self) -> None:
-        self.change_and_commit("services/ui/src/App.tsx", "export const value = 7;\n")
+        self.change_and_commit("services/ui-v2/src/App.tsx", "export const value = 7;\n")
         with tempfile.TemporaryDirectory() as directory:
             clone = Path(directory) / "shallow"
             cloned = subprocess.run(
@@ -468,7 +468,7 @@ class BootstrapIntegrationTests(unittest.TestCase):
             git("add", "-A")
             git("commit", "-q", "-m", "initial")
             base = git("rev-parse", "HEAD")
-            changed = repo / "services/ui/src/App.tsx"
+            changed = repo / "services/ui-v2/src/App.tsx"
             changed.write_text("export const value = 2;\n", encoding="utf-8")
             git("add", "-A")
             git("commit", "-q", "-m", "sha256 change")

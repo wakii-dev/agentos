@@ -1,0 +1,1287 @@
+{
+  "_comment": [
+    "SR-10.1 1.20.3 (spec ams-w1-auto-access-monitor R-17, #1946, OQ-6 B 2026-11-09): the card's jira_group suggestions follow the project typed on the card — suggested_from with each: jira_list_project_roles(${jira_project}) minus admin roles → jira_get_project_role per role (keep_items: group actors only, minus jira-administrators, at the hub), unioned; static suggested stays the fallback.",
+    "AUTHORING overlay of drafts/ams-w6-access-config-admin.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w6-access-config-admin.json; never edit the finished pack.",
+    "SR-10.1 1.21.0 (spec mcp-aegis-jira-confluence R-25, #1994): an account synced from LDAP exists on Confluence before its first login (s02f found) but Confluence user search does not find it, so AMS cannot grant it. s02h_confluence_find_user (aegis confluence_find_user, CQL type=user, read on the owner's connection like s02f/s02g) runs when space_key is set; every Confluence account test is now (s02f found AND s02h size). size 0 ⇒ the Confluence part is left out with its own reason + recheck; Jira is untouched. The Tailieu read moves from s02h to s02i (generator order: SR-10.1#2 tools). Pack hand-edited to match the generator (template workbook not available).",
+    "SR-10.1 1.21.1 (#2019): confluence_find_user 1.0.1 binds its MCP argument straight to the input cql (contract trial); the step builds the CQL.",
+    "SR-10.1 1.21.2 (#2020): the CQL find-user skill is a NEW skill_id mcp_confluence_confluence_find_user_by_cql (R-20: 1.0.0 of the old id was installed with input username; changing the contract needs a new id)."
+  ],
+  "pack": {
+    "_comment": [
+      "W6 'Quản trị truy cập & cấu hình' — FINISHED pack = drafts/ams-w6-access-config-admin.json + authoring/ams-w6-access-config-admin.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "1.0.0 = SR-09.1 only (unchanged, byte-identical in 1.1.0). 1.1.0 (factory Stage 3) adds INC-17.1/17.2, SR-05.1, SR-10.1, SR-12.1, SR-17.1 — every system step maps since Wave L (library-epayment/uservices/dsms/doc-library/outside/mrp, jira-confluence 1.3.0).",
+      "Approver roles (approver-executor-split R-9): ams.approver = AMS xác nhận, and AMS records the trưởng bộ phận / owner hệ thống confirmation on the card (was the finance.approver stand-in, R-18 / OQ-W67-2); platform.admin = người cập nhật tài liệu phân quyền (SR-09.1 human task, unchanged). Every L3 write (FIM ticket, DSMS shop/warehouses, Jira/Confluence/Tailieu group) runs only after an approval whose guard is 'True'. No evidence attachment (generator G-a); the result goes back to WF-W1-04.",
+      "Input names come from the generator config workflow_inputs.phrases (S3i-gen closed W6 IR-1); labels/notes are authored here.",
+      "SR-10.1 1.2.0 (spec mcp-aegis-jira-confluence R-1/R-4): Jira/Confluence through the five aegis servers (ADR-0095) with each person's own PAT — read + comment = the runner (runner_pat), grants after the AMS approval = the approver (approver_pat); one connection per system (credential_system jira | confluence). Jira grant by PROJECT ROLE (role id looked up by name, jira_list_project_roles → entry_link_id), Confluence by group, Tailieu stays doc-library. A target account missing on a requested system ⇒ no grant, no comment, run 'Dừng có lý do'. jira-confluence stays for every other workflow.",
+      "SR-10.1 1.3.x (spec mcp-aegis-jira-confluence R-5/R-6/R-13/R-15/R-16): the AMS approval's guard = 'account found on every requested system (aegis 404 of a user lookup = absent, x-agentos-absent-on) and, for Jira, the role found' — false ⇒ the approval is SKIPPED (no phiếu, no grant) and the run stops 'Dừng có lý do' naming the account or the role (+ the roles the project has); every grant's guard is 'X and <that guard>' (mcp_gate: implied). Group is required only with a Space (required_with); an empty or unknown Jira role stops before the approval listing the project's roles. The approval card shows who, which system/project/role/space/group and the groups they already have. 1.3.1 = the approval card names an empty field ('không yêu cầu') instead of quoting it (1.3.0 was published on kind only). 1.3.2 = the Confluence account test reads the contract's presence field (s02d.found, x-agentos-presence) instead of a non-empty group list, so an existing account with no group is no longer read as missing.",
+      "SR-10.1 1.6.0 (spec mcp-aegis-jira-confluence R-19/R-20, owner 2026-10-27 after the CI test): Jira can be granted by GROUP (jira-admin.jira_add_user_to_group — broad, a group already permissioned on many projects) AND/OR by PROJECT ROLE (unchanged); either, both or neither on one form, both ⇒ one approval, both writes after it. The approval's guard adds 'something is requested' (jira_group or jira_project or space_key or doc_group) and 'not already in the requested Jira group' — a pointless or duplicate request stops 'Dừng có lý do' with NO phiếu; every write's guard is 'X and <that guard>' (mcp_gate: implied).",
+      "SR-10.1 1.6.0 (spec mcp-aegis-jira-confluence R-21, owner 2026-10-27): after the writes the workflow READS BACK every grant with the aegis read tools (generated from the bindings row SR-10.1#4: jira.jira_get_project_role + its library follow-up entry_by_name, jira.jira_get_user_access, confluence.confluence_get_user_groups), each guarded like the write it checks. The ticket comment runs only when every requested grant was seen; a grant that was accepted but is not visible ends the run 'Dừng có lý do' per system (cases on the comment step), with no ticket or the same read-back is required for a no-ticket run to end 'Hoàn thành' (unless). Tailieu is not read back (not connected). The read-backs use the runner's PAT (the pack sets the PAT per SERVER: jira/confluence = runner_pat).",
+      "SR-10.1 1.9.0 (spec access-request-chat-self-service T-8; CI had 1.7.0 published, the dropped table branch 1.8.0 — R-16): chat self-service. Inputs read from a pasted link (x-agentos-derive: jira_project from reqs links, space_key from confluence links — ?spaceKey, /display, /spaces, a ?pageId page read via aegis — verified with confluence_list_spaces; access_request = the ticket/project/space key or page title, hosts_config 'atlassian'); a pasted business ticket never fills issue_key (OQ-7); the Confluence group is no longer required_with the space (AMS picks it on the card). Jira group SUGGESTIONS = the groups standing in the target project's roles (#2 binding 'after': entry_link_ids minus admin roles → mcp_jira_jira_get_project_role_groups per role, for_each max 50, people dropped at the hub). One suggestion and no typed group ⇒ that group is granted; several/none ⇒ AMS chooses on the card (editable_inputs, R-10, suggested = the candidates). Each system is checked on its own (R-7): a system whose account is missing is left out of the phiếu and its write, the chat says why at once (degrade_when_skipped on s04a Jira / s04c Confluence); already in the group ⇒ no phiếu for Jira, run Hoàn thành (R-9). The phiếu names requester + grantee + the original request + candidates with their role (R-11). Result told to the requester on FPT Chat (s05b_notify, #5 binding 'notify', R-13). Read-back R-21 unchanged.",
+      "SR-10.1 1.9.2 (spec access-request-chat-self-service T-19, review Pass 2 P1 R-13): s05b_notify on_failure 'report' — a definite FPT Chat failure (no recipient, directory unavailable, a refused send on the last attempt) is reported (notify_sends row failed, audit notify.send.failed, metric outcome 'reported', receipt status 'failed') instead of failing a run whose grants are done.",
+      "SR-10.1 1.9.3 (spec access-request-chat-self-service T-20, owner option A, ADR-0099): every READ (s01 ticket, s02a/s02b/s02e/s02f before the approval, read-backs s04e/s04g/s04h) runs on the OWNER's connection (servers jira + confluence = skill_owner_secret, bound per usage like Tailieu; mcp_credential_gate refuses publish until bound) — the requester needs NO PAT; every grant keeps approver_pat (jira-admin, confluence-admin), the AMS-ticket comment keeps runner_pat (jira-write). The role-group suggestion steps (s02d/s02e) and the s04a cases test s02b.items (every contract has it) instead of the presence key found, which a catalog row older than its contract lacks (kind: s02d skipped silently ⇒ no suggestions). The 'Kết nối của tôi' chip after a confirm is gone (no PAT needed to start); the guide card still comes with a run waiting for a missing PAT (awaiting_login).",
+      "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16). SR-10.1 keeps OQ-7: its issue_key is the access-request ticket, so the link derive is removed (\"x-agentos-derive\": null — the finish drops null keys); project_key / issue_type still derive from the key typed for that ticket.",
+      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
+      "SR-10.1 1.19.1 (approver-executor-split R-1/R-6, #1837): approver ≠ executor — the grants (jira-admin, confluence-admin) run on the workflow OWNER's connection (skill_owner_secret, bound per usage; mcp_credential_gate refuses publish until bound), so the AMS approver needs no admin PAT; the AMS-ticket comment keeps the approver's PAT (jira-write = approver_pat, as built since #1745). Above 1.19.0 of #1835 (R-16)."
+    ],
+    "pack_version": "1.1.0",
+    "requested_by": "khoipd",
+    "worker": {
+      "owner_sub": "khoipd"
+    },
+    "mcp_servers": {
+      "jira": {
+        "token_strategy": "skill_owner_secret",
+        "credential_system": "jira",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
+        "display_name": "Jira"
+      },
+      "jira-write": {
+        "token_strategy": "approver_pat",
+        "credential_system": "jira",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-jira-write.agentos.svc.cluster.local:8000/mcp/jira-write"
+      },
+      "jira-admin": {
+        "token_strategy": "skill_owner_secret",
+        "credential_system": "jira",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-jira-admin.agentos.svc.cluster.local:8000/mcp/jira-admin"
+      },
+      "confluence": {
+        "token_strategy": "skill_owner_secret",
+        "credential_system": "confluence",
+        "credential_headers": [
+          "X-Confluence-Token"
+        ],
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-confluence.agentos.svc.cluster.local:8000/mcp/confluence",
+        "display_name": "Confluence"
+      },
+      "confluence-admin": {
+        "token_strategy": "skill_owner_secret",
+        "credential_system": "confluence",
+        "credential_headers": [
+          "X-Confluence-Token"
+        ],
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-confluence-admin.agentos.svc.cluster.local:8000/mcp/confluence-admin"
+      },
+      "dsms-master-data": {
+        "token_strategy": "user",
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-dsms-master-data.agentos.svc.cluster.local:8000/mcp/dsms-master-data"
+      },
+      "dsms-shop-read": {
+        "token_strategy": "user",
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-dsms-shop-read.agentos.svc.cluster.local:8000/mcp/dsms-shop-read"
+      },
+      "dsms-shop-write": {
+        "token_strategy": "user",
+        "transport": "aegis",
+        "base_url": "http://mcp-mock-dsms-shop-write.agentos.svc.cluster.local:8000/mcp/dsms-shop-write"
+      }
+    }
+  },
+  "workflows": {
+    "wf_ams_inc_17_1": {
+      "status": "published",
+      "data_classes": [
+        "user_account",
+        "org_unit"
+      ],
+      "data_purpose": "Kiểm tra phòng ban của user đã có Manager phê duyệt trên ePayment và log ticket FIM khi đã có; chỉ đọc đúng phòng ban/tài khoản trên ticket (tối thiểu hoá, Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_17_1.jsonl",
+      "inputs": [
+        {
+          "name": "department",
+          "label": "Phòng ban",
+          "note": "Cụm 'Phòng ban' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases)."
+        },
+        {
+          "name": "username",
+          "label": "Tên/mã user",
+          "note": "Cụm 'Tên/mã user' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+          "max_length": 128
+        }
+      ],
+      "intent": {
+        "examples": [
+          "ePayment báo không tìm thấy Manager phê duyệt",
+          "em không trình duyệt được trên ePayment vì không có manager phê duyệt",
+          "phòng ban của em trên ePayment chưa có Manager duyệt",
+          "ePayment không ra người phê duyệt cho phiếu của em",
+          "lỗi ePayment không tìm thấy quản lý phê duyệt",
+          "nhờ AMS kiểm tra manager phê duyệt của phòng ban trên ePayment",
+          "đề nghị thanh toán bị kẹt vì ePayment không có manager",
+          "ePayment thiếu Manager phê duyệt, cần log ticket FIM"
+        ],
+        "negative_examples": [
+          "ePayment không tìm thấy đơn vị phê duyệt, chưa vào group mail",
+          "phân quyền IAM cho user mới",
+          "phân quyền Confluence space cho user mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn"
+        ]
+      },
+      "steps": {
+        "s01_get_approver": {
+          "params": {
+            "department": "${department}",
+            "username": "${username}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s03_create_fim_ticket": {
+          "guard": "s01_get_approver.manager_username",
+          "degrade_when_skipped": {
+            "reason": "Phòng ban chưa có Manager phê duyệt trên ePayment — em chưa log ticket FIM; anh/chị vui lòng báo user liên hệ KTHO để được định nghĩa Manager."
+          },
+          "params": {
+            "summary": "ePayment – không tìm thấy Manager phê duyệt (${issue_key})",
+            "user": "${username}",
+            "department": "${department}",
+            "reason": "User ${username} (phòng ban ${department}) báo ePayment không tìm thấy Manager phê duyệt. Trên ePayment phòng ban đã định nghĩa Manager '${s01_get_approver.manager_username}' — nhờ FIM kiểm tra luồng phê duyệt. Ticket gốc: ${issue_key}."
+          }
+        },
+        "s04a_jira_add_comment": {
+          "params": {
+            "issue_key": "${issue_key}",
+            "comment_body": "Kết quả kiểm tra ePayment cho phòng ban ${department}: Manager được định nghĩa '${s01_get_approver.manager_username}'. Ticket FIM: ${s03_create_fim_ticket.ticket_id?} ${s03_create_fim_ticket.url?}. Nếu chưa có Manager (chưa có ticket FIM), user vui lòng liên hệ KTHO để được định nghĩa Manager phê duyệt."
+          }
+        },
+        "s04b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.6"
+    },
+    "wf_ams_inc_17_2": {
+      "status": "published",
+      "data_classes": [
+        "user_account",
+        "group_membership"
+      ],
+      "data_purpose": "Kiểm tra user đã thuộc group mail phân quyền phê duyệt (FLC@) trên ePayment và log ticket FIM khi đã thuộc; chỉ đọc nhóm mail của đúng user trên ticket (tối thiểu hoá, Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_17_2.jsonl",
+      "inputs": [
+        {
+          "name": "user_email",
+          "label": "Email user",
+          "note": "Cụm 'Email user' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+          "max_length": 128
+        },
+        {
+          "name": "approval_group_mail",
+          "type": "string",
+          "required": true,
+          "advanced": false,
+          "max_length": 128,
+          "label": "Group mail phân quyền phê duyệt (FLC@…)",
+          "note": "Template INC-17.2 chỉ nêu 'group mail FLC@' — địa chỉ đầy đủ do AMS khai (OQ-W6-3); khi biết sẽ chuyển thành tham số tenant."
+        }
+      ],
+      "intent": {
+        "examples": [
+          "ePayment báo không tìm thấy đơn vị phê duyệt",
+          "em trình phiếu ePayment thì báo không có đơn vị phê duyệt",
+          "ePayment không nhận đơn vị duyệt của em, chắc chưa vào group mail FLC",
+          "kiểm tra giúp em đã được add group mail FLC@ chưa để duyệt ePayment",
+          "lỗi ePayment không tìm thấy đơn vị phê duyệt cho tài khoản mới",
+          "user mới không có đơn vị phê duyệt trên ePayment",
+          "ePayment không tìm được đơn vị duyệt, nhờ AMS check group mail",
+          "không chọn được đơn vị phê duyệt trên ePayment"
+        ],
+        "negative_examples": [
+          "ePayment báo không tìm thấy Manager phê duyệt của phòng ban",
+          "phân quyền IAM cho user mới",
+          "cấp quyền project Jira cho nhân viên mới",
+          "xuất data chuỗi ICT theo template excel"
+        ]
+      },
+      "steps": {
+        "s01_list_user_groups": {
+          "params": {
+            "username": "${user_email}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s03_create_fim_ticket": {
+          "guard": "approval_group_mail in s01_list_user_groups.group_mails",
+          "degrade_when_skipped": {
+            "reason": "User chưa thuộc group mail phân quyền phê duyệt — em chưa log ticket FIM; anh/chị vui lòng báo user liên hệ HR để được add vào group mail phân quyền."
+          },
+          "params": {
+            "summary": "ePayment – không tìm thấy đơn vị phê duyệt (${issue_key})",
+            "user": "${user_email}",
+            "department": "FLC",
+            "reason": "User ${user_email} đã thuộc group mail ${approval_group_mail} nhưng ePayment vẫn báo không tìm thấy đơn vị phê duyệt — nhờ FIM kiểm tra. Ticket gốc: ${issue_key}."
+          }
+        },
+        "s04a_jira_add_comment": {
+          "params": {
+            "issue_key": "${issue_key}",
+            "comment_body": "Kết quả kiểm tra group mail của ${user_email}: ${s01_list_user_groups.group_mails} (cần: ${approval_group_mail}). Ticket FIM: ${s03_create_fim_ticket.ticket_id?} ${s03_create_fim_ticket.url?}. Nếu user chưa thuộc group mail phân quyền (chưa có ticket FIM), user vui lòng liên hệ HR để được add vào group mail."
+          }
+        },
+        "s04b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.6"
+    },
+    "wf_ams_sr_05_1": {
+      "status": "published",
+      "data_classes": [
+        "shop_master_data"
+      ],
+      "data_purpose": "Tạo/cập nhật shop và bản ghi kho (9 kho con) trên DSMS Long Châu theo thông tin KSNH trên ticket, sau khi AMS xác nhận và chỉ khi mã shop khớp đúng; không xử lý dữ liệu cá nhân.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_05_1.jsonl",
+      "inputs": [
+        {
+          "name": "shop_info",
+          "label": "Thông tin shop từ KSNH",
+          "note": "Ngữ cảnh: đối tượng thông tin shop (tên, không phải mã DSMS) do W1 trích từ ticket/tệp KSNH. Không dùng để ghi: DSMS nhận MÃ, xem shop_value (spec ams-dsms-aegis AD-3).",
+          "type": "object"
+        },
+        {
+          "name": "shop_value",
+          "type": "object",
+          "required": true,
+          "label": "Giá trị shop đã mã hoá (DSMS)",
+          "note": "Đối tượng các trường của template Shop trên DSMS (khoá = tên trường, trường tham chiếu nhận MÃ), do người chuẩn bị theo thông tin KSNH; AMS kiểm khi duyệt. Có đủ 20 trường bắt buộc (code, name, status, shopType, nameOnBill, shopScope, legalEntity, address, province, district, ward, region, area, regionInsurance, provinceInside, regulatedProvince, regulatedWard, regulatedAddress, wareHouseHO, wareHouseHOMRP) và code bằng shop_code. Bắt buộc: thiếu thì workflow báo lỗi ngay từ đầu vào, không chạy tiếp (AD-14)."
+        },
+        {
+          "name": "shop_code",
+          "type": "string",
+          "required": true,
+          "advanced": false,
+          "max_length": 64,
+          "label": "Mã shop",
+          "note": "Mã shop trong thông tin KSNH (nhà thuốc 8xxxx, vaccine/xét nghiệm 58xxx).",
+          "pattern": "^(8[0-9]{4}|58[0-9]{3})$"
+        },
+        {
+          "name": "connector_code",
+          "type": "string",
+          "required": true,
+          "advanced": false,
+          "max_length": 64,
+          "label": "Mã kết nối kho",
+          "note": "Quy tắc template SR-05.1 bước 4.2.3: nhà thuốc bỏ chữ số đầu 8 thay bằng L (81287 → L1287); vaccine bỏ 58 thay bằng VX (58187 → VX187). AMS kiểm khi duyệt."
+        }
+      ],
+      "intent": {
+        "examples": [
+          "tạo shop mới trên DSMS theo thông tin KSNH",
+          "nhờ AMS tạo kho cho shop mới mở",
+          "tạo shop và kho cửa hàng cho mã shop mới",
+          "KSNH gửi thông tin shop mới, cần tạo trên DSMS",
+          "shop tạo tạm để nhập hàng, cần cập nhật đủ thông tin trên DSMS",
+          "tạo 9 kho con cho shop nhà thuốc mới",
+          "mở shop vaccine mới, cần tạo shop và kho trên DSMS",
+          "cập nhật thông tin shop trên DSMS theo yêu cầu ticket"
+        ],
+        "negative_examples": [
+          "hỗ trợ thay đổi khu vực của shop",
+          "phân quyền IAM cho user mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "xuất data chuỗi nhà thuốc theo template excel"
+        ]
+      },
+      "steps": {
+        "s01a_jira_get_issue": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s01b_jira_get_attachment": {
+          "guard": "s01a_jira_get_issue.attachments.0.id",
+          "params": {
+            "issue_key": "${issue_key}",
+            "attachment_id": "${s01a_jira_get_issue.attachments.0.id}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s04a_find_dsms_shop": {
+          "params": {
+            "search_text": "${shop_code}"
+          }
+        },
+        "s04b_get_dsms_shop": {
+          "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code",
+          "params": {
+            "shop_id": "${s04a_find_dsms_shop.items.0.id}"
+          }
+        },
+        "s04c_update_dsms_shop": {
+          "guard": "s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+          "params": {
+            "shop_id": "${s04a_find_dsms_shop.items.0.id}",
+            "modify_description": "${issue_key}: cập nhật shop ${shop_code} theo yêu cầu KSNH (AMS đã duyệt)",
+            "value": "${shop_value}"
+          }
+        },
+        "s05_create_dsms_shop": {
+          "guard": "s04a_find_dsms_shop.total == 0 and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+          "params": {
+            "value": "${shop_value}"
+          }
+        },
+        "s06a_find_dsms_warehouse": {
+          "guard": "(s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id",
+          "params": {
+            "search_text": "${shop_code}"
+          }
+        },
+        "s06b_create_dsms_warehouse": {
+          "guard": "s06a_find_dsms_warehouse.total == 0 and ((s04a_find_dsms_shop.total == 1 and s04a_find_dsms_shop.items.0.code == shop_code) or s05_create_dsms_shop.id) and shop_value.code == shop_code and shop_value.name != None and shop_value.name != '' and shop_value.status != None and shop_value.shopType.0 != None and shop_value.nameOnBill != None and shop_value.nameOnBill != '' and shop_value.shopScope != None and shop_value.shopScope != '' and shop_value.legalEntity != None and shop_value.legalEntity != '' and shop_value.address != None and shop_value.address != '' and shop_value.province != None and shop_value.province != '' and shop_value.district != None and shop_value.district != '' and shop_value.ward != None and shop_value.ward != '' and shop_value.region != None and shop_value.region != '' and shop_value.area != None and shop_value.area != '' and shop_value.regionInsurance != None and shop_value.regionInsurance != '' and shop_value.provinceInside != None and shop_value.provinceInside != '' and shop_value.regulatedProvince != None and shop_value.regulatedProvince != '' and shop_value.regulatedWard != None and shop_value.regulatedWard != '' and shop_value.regulatedAddress != None and shop_value.regulatedAddress != '' and shop_value.wareHouseHO != None and shop_value.wareHouseHO != '' and shop_value.wareHouseHOMRP != None and shop_value.wareHouseHOMRP != ''",
+          "params": {
+            "value": {
+              "code": "${shop_code}",
+              "name": "${connector_code}",
+              "status": true,
+              "warehouseSubtype": [
+                "010",
+                "020",
+                "030",
+                "040",
+                "050",
+                "060",
+                "073",
+                "077",
+                "090"
+              ]
+            }
+          }
+        },
+        "s06c_result": {
+          "inputs": {
+            "rows": [
+              {
+                "shop_code": "${shop_code}",
+                "connector_code": "${connector_code}",
+                "value_code": "${shop_value.code?}",
+                "shop_name": "${s04b_get_dsms_shop.name?}",
+                "find_total": "${s04a_find_dsms_shop.total?}",
+                "find_code": "${s04a_find_dsms_shop.items.0.code?}",
+                "upd_id": "${s04c_update_dsms_shop.id?}",
+                "new_id": "${s05_create_dsms_shop.id?}",
+                "wh_total": "${s06a_find_dsms_warehouse.total?}",
+                "wh_code": "${s06a_find_dsms_warehouse.items.0.code?}",
+                "wh_new_id": "${s06b_create_dsms_warehouse.id?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "found_exact",
+                "expr": "1 if find_total == 1 and find_code == shop_code else 0"
+              },
+              {
+                "as": "absent",
+                "expr": "1 if find_total == 0 else 0"
+              },
+              {
+                "as": "shop_state",
+                "expr": "'updated' if cell_text(upd_id) else ('created' if cell_text(new_id) else ('unclear' if not (found_exact or absent) else ('value_mismatch' if cell_text(value_code) != shop_code else 'not_written')))"
+              },
+              {
+                "as": "wh_state",
+                "expr": "'created' if cell_text(wh_new_id) else ('exists' if wh_total == 1 and wh_code == shop_code else ('unclear' if wh_total not in (0, None, '') else ('waiting' if not (found_exact or cell_text(new_id)) else 'not_written')))"
+              },
+              {
+                "as": "shop_text",
+                "expr": "('Đã cập nhật shop ' + shop_code if shop_state == 'updated' else ('Đã tạo shop mới ' + shop_code if shop_state == 'created' else ('Không ghi shop: kết quả tra mã ' + shop_code + ' không rõ ràng (có shop khác khớp một phần hoặc nhiều dòng), AMS kiểm tay trên DSMS' if shop_state == 'unclear' else ('Không ghi shop: code trong shop_value (' + cell_text(value_code) + ') khác mã shop ' + shop_code if shop_state == 'value_mismatch' else ('Không ghi shop: shop_value thiếu trường bắt buộc của template Shop (20 trường), AMS kiểm lại' if shop_state == 'not_written' else 'Không ghi shop')))))"
+              },
+              {
+                "as": "wh_text",
+                "expr": "('Đã tạo bản ghi kho (mã kết nối ' + connector_code + ', 9 kho con 010, 020, 030, 040, 050, 060, 073, 077, 090)' if wh_state == 'created' else ('Shop đã có bản ghi kho, không tạo lại' if wh_state == 'exists' else ('Không tạo kho: kết quả tra kho không rõ ràng, AMS kiểm tay trên DSMS' if wh_state == 'unclear' else ('Không tạo kho vì chưa có shop' if wh_state == 'waiting' else 'Không tạo kho')))) "
+              },
+              {
+                "as": "reply",
+                "expr": "shop_text + '. ' + wh_text + '. AMS kiểm lại trên DSMS rồi chụp ảnh shop và kho đính kèm ticket.'"
+              }
+            ]
+          }
+        },
+        "s08a_jira_add_comment": {
+          "params": {
+            "issue_key": "${issue_key}",
+            "comment_body": "${s06c_result.rows_derived.0.reply}"
+          }
+        },
+        "s08b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "tenants": [
+        "long_chau"
+      ]
+    },
+    "wf_ams_sr_09_1": {
+      "data_classes": [
+        "user_account",
+        "access_rights"
+      ],
+      "data_purpose": "Cấp quyền IAM theo ticket hỗ trợ sau khi trưởng bộ phận/owner hệ thống duyệt; chỉ đọc vai trò hiện có của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_09_1.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "name": "issue_key"
+        },
+        {
+          "advanced": false,
+          "max_length": 128,
+          "name": "username"
+        },
+        {
+          "advanced": false,
+          "label": "Vai trò IAM cần cấp",
+          "max_length": 128,
+          "name": "role"
+        },
+        {
+          "advanced": false,
+          "label": "Phạm vi cấp quyền",
+          "max_length": 256,
+          "name": "scope",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "phân quyền IAM cho user mới",
+          "cấp role trên IAM cho nhân viên",
+          "xin thêm permission IAM cho tài khoản của em",
+          "user cần được cấp quyền trên hệ thống IAM",
+          "nhờ AMS add role IAM giúp em",
+          "ticket phân quyền IAM đã có trưởng bộ phận xác nhận",
+          "cập nhật role và permission trên IAM cho user",
+          "mở quyền IAM cho bạn mới vào team",
+          "kiểm tra role hiện tại rồi cấp thêm quyền IAM",
+          "yêu cầu phân quyền IAM theo xác nhận của owner hệ thống"
+        ],
+        "negative_examples": [
+          "phân quyền Confluence space cho user mới",
+          "cấp quyền project Jira cho nhân viên mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "ePayment không tìm thấy manager phê duyệt",
+          "xuất data chuỗi ICT theo template excel"
+        ]
+      },
+      "status": "published",
+      "steps": {
+        "s01_get_user_permissions": {
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s03_human_task": {
+          "approver_role": "platform.admin",
+          "degrade_when_skipped": {
+            "reason": "Bước cập nhật tài liệu phân quyền chưa được người thực hiện xác nhận nên em chưa cấp quyền IAM."
+          },
+          "guard": "True"
+        },
+        "s04_grant_permission": {
+          "params": {
+            "role": "${role}",
+            "scope": "${scope}",
+            "username": "${username}"
+          }
+        },
+        "s05a_jira_add_comment": {
+          "params": {
+            "comment_body": "Đã cấp quyền IAM '${role}' (phạm vi ${scope}) cho tài khoản ${username} sau khi trưởng bộ phận/owner hệ thống duyệt và tài liệu phân quyền được cập nhật. Mã audit IAM: ${s04_grant_permission.audit_ref}. Vai trò trước khi cấp: ${s01_get_user_permissions.roles}.",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.1.6"
+    },
+    "wf_ams_sr_10_1": {
+      "status": "published",
+      "data_classes": [
+        "user_account",
+        "access_rights"
+      ],
+      "data_purpose": "Add user vào group của space/project Confluence, Jira hoặc Tailieu theo ticket — hoặc do AMS chủ động cấp, không ticket — sau khi một AMS khác xác nhận; chỉ đọc trạng thái và group của đúng tài khoản được yêu cầu (tối thiểu hoá, Nghị định 13/2023).",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_10_1.jsonl",
+      "inputs": [
+        {
+          "name": "issue_key",
+          "required": false,
+          "label": "Mã ticket Jira (để trống khi AMS chủ động cấp)",
+          "note": "Ticket XIN QUYỀN — kết quả được bình luận vào đây. AMS chủ động cấp hoặc xin qua chat (không có ticket xin quyền) thì để trống: hệ thống bỏ qua bước đọc ticket và bước bình luận (spec mcp-aegis-jira-confluence R-18). Link ticket nghiệp vụ người dùng dán trong chat (vd TADS-65703) là ĐÍCH cần quyền, không bao giờ điền ô này (spec access-request-chat-self-service OQ-7).",
+          "pattern": null,
+          "x-agentos-pattern-reason": null,
+          "x-agentos-derive": null
+        },
+        {
+          "name": "project_key",
+          "required": false,
+          "required_with": [
+            "issue_key"
+          ],
+          "note": "Project của chính ticket. Bắt buộc khi có 'Mã ticket Jira'."
+        },
+        {
+          "name": "issue_type",
+          "required": false,
+          "required_with": [
+            "issue_key"
+          ],
+          "note": "Loại của chính ticket. Bắt buộc khi có 'Mã ticket Jira'."
+        },
+        {
+          "name": "username",
+          "label": "Tài khoản Jira/Confluence (FRT: mã số, vd 31184 · FSO: username, vd DatNM11)",
+          "note": "Tên đăng nhập Jira/Confluence của người được cấp, do người dùng gõ (không tự điền từ phiên đăng nhập): nhân viên FRT dùng mã số, nhân sự FSO onsite dùng username. Hệ thống tra trên Jira/Confluence, không đoán loại tài khoản; chỉ đọc trạng thái và group của ĐÚNG tài khoản này. Chỉ chữ, số, dấu chấm, gạch dưới, gạch ngang (tối đa 64 ký tự) — email bị từ chối ngay trên form, kèm câu x-agentos-pattern-reason.",
+          "max_length": 128,
+          "pattern": "^[A-Za-z0-9._-]{1,64}$",
+          "x-agentos-pattern-reason": "Nhập mã số (FRT) hoặc username (FSO), không phải email."
+        },
+        {
+          "name": "access_request",
+          "label": "Link/space/project cần phân quyền",
+          "note": "Việc cần quyền, bằng lời hoặc link. Dán link Jira/Confluence trong chat thì ô này được suy ra từ link (mã ticket/project, mã space hoặc tên trang) — spec access-request-chat-self-service R-2/R-4.",
+          "max_length": 512,
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "atlassian",
+              "path": [
+                "/browse/{value}",
+                "/projects/{value}",
+                "/display/{value}",
+                "/spaces/{value}"
+              ],
+              "query": "spaceKey"
+            },
+            "from_tool": [
+              {
+                "server": "confluence",
+                "tool": "confluence_get_page",
+                "args": {
+                  "page_id": "{query.pageId}"
+                },
+                "take": "/title"
+              }
+            ]
+          }
+        },
+        {
+          "name": "request_reason",
+          "type": "string",
+          "required": true,
+          "advanced": false,
+          "max_length": 1000,
+          "label": "Lý do / căn cứ (vd: anh A đã đồng ý miệng, chưa có ticket)",
+          "note": "Vì sao cần quyền và ai đã đồng ý — chữ tự do, bắt buộc (spec access-request-chat-self-service R-20). Hiện nguyên văn trên phiếu duyệt để AMS tự xét; không phải ô AMS sửa trên phiếu. Đi theo ticket (chuyển giao từ WF-W1-01) thì căn cứ là chính ticket đó."
+        },
+        {
+          "name": "reference",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 1000,
+          "label": "Ticket hoặc link tham chiếu (tuỳ chọn)",
+          "note": "Mã ticket, link Jira/Confluence hay bất kỳ link nào làm căn cứ — chỉ để AMS bấm mở xem (link http(s) bấm được trên phiếu). Hệ thống KHÔNG đọc và KHÔNG bình luận lên ô này (spec access-request-chat-self-service R-20/OQ-7) — khác 'Mã ticket Jira' (ticket xin quyền, nơi nhận bình luận kết quả). Trong chat ô này không được hỏi và không được suy ra: nhập ở form đầy đủ (Chạy quy trình)."
+        },
+        {
+          "name": "group",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 255,
+          "label": "Group cần add (Confluence)",
+          "note": "Group Confluence người được cấp sẽ vào. Người xin không phải biết: để trống thì AMS chọn trên phiếu duyệt từ danh sách group Confluence (không có công cụ nào nối space với group — spec access-request-chat-self-service R-6). AMS duyệt mà chưa chọn ⇒ không cấp Confluence, lượt chạy nêu lý do.",
+          "required_with": [],
+          "handoff_carried": true
+        },
+        {
+          "name": "space_key",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 64,
+          "label": "Space Confluence cần phân quyền",
+          "note": "Space Confluence cần quyền. Dán link Confluence trong chat thì suy ra từ link (?spaceKey=…, /display/<space>/…, /spaces/<space>/…, hoặc trang ?pageId=… đọc qua aegis). Space có thật hay không được kiểm TRONG quy trình (bước s02g_confluence_list_spaces, kết nối đọc của chủ quy trình): không thấy ⇒ phần Confluence không gửi đi duyệt, lượt chạy nêu lý do.",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "confluence",
+              "path": [
+                "/display/{value}",
+                "/spaces/{value}"
+              ],
+              "query": "spaceKey"
+            },
+            "from_tool": [
+              {
+                "server": "confluence",
+                "tool": "confluence_get_page",
+                "args": {
+                  "page_id": "{query.pageId}"
+                },
+                "take": "/space"
+              }
+            ]
+          }
+        },
+        {
+          "name": "jira_group",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 255,
+          "label": "Group Jira cần add",
+          "note": "Cấp quyền Jira theo GROUP. Để trống: hệ thống gợi ý các group đang đứng trong vai trò của 'Project Jira cần cấp quyền' (đọc qua aegis); đúng MỘT group gợi ý ⇒ cấp group đó, nhiều hoặc không có ⇒ AMS chọn trên phiếu (ngoài danh sách gợi ý vẫn được, có cờ). Người đó đã thuộc group ⇒ không gửi phiếu cho phần Jira (đã có quyền)."
+        },
+        {
+          "name": "jira_project",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 32,
+          "label": "Project Jira cần cấp quyền",
+          "note": "Project Jira cần quyền (đích): mã project, vd TADS — khác 'Project Jira' của chính ticket xin quyền. Dán link Jira trong chat thì suy ra từ link (/browse/<KEY>-<n>, /projects/<KEY>). Group gợi ý lấy từ vai trò của project này.",
+          "x-agentos-derive": {
+            "from_url": {
+              "hosts_config": "jira",
+              "path": [
+                "/browse/{value}-{_}",
+                "/projects/{value}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "jira_role",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 128,
+          "label": "Vai trò trong project Jira (vd: Users, Developers)",
+          "note": "Tên vai trò đúng như trên Jira, đi cùng 'Project Jira cần cấp quyền'; hệ thống tra id vai trò theo tên. Không bắt buộc: để trống thì AMS chọn group (hoặc gõ vai trò) trên phiếu. Tên không có trong project ⇒ phần Jira không gửi, câu báo liệt kê vai trò có sẵn."
+        },
+        {
+          "name": "doc_group",
+          "type": "string",
+          "required": false,
+          "advanced": false,
+          "max_length": 128,
+          "label": "Group Tailieu cần add",
+          "note": "Chỉ khi ticket yêu cầu quyền Tailieu."
+        },
+        {
+          "name": "monitor",
+          "type": "string",
+          "required": false,
+          "advanced": true,
+          "max_length": 128,
+          "label": "Người Monitor (tài khoản Jira)",
+          "note": "Tài khoản Jira của người Monitor ticket (= tài khoản AgentOS). WF-W1-01 điền khi lấy ticket; khi có thì CHỈ người này thấy và duyệt phiếu. Để trống (xin qua chat, AMS chủ động cấp) thì phiếu vào hộp duyệt chung của vai trò ams.approver."
+        }
+      ],
+      "intent": {
+        "examples": [
+          "phân quyền Confluence space cho user mới",
+          "add group cho user để xem space trên Confluence",
+          "add user vào group của space Confluence",
+          "nhờ AMS mở quyền tailieu cho bạn mới",
+          "user cần quyền vào space tài liệu của team trên Confluence",
+          "xin quyền truy cập space tài liệu trên Confluence",
+          "phân quyền Confluence và tailieu cho thành viên mới của team",
+          "cấp quyền thư viện tailieu cho user",
+          "cấp quyền Jira project cho mã nhân viên theo vai trò Developers",
+          "AMS chủ động thêm nhân viên vào group Confluence",
+          "em cần quyền xem link Jira này",
+          "xin quyền vào trang Confluence của team",
+          "cho em vào link Jira này",
+          "xin quyền xem ticket Jira của project khác",
+          "em cần quyền vào project Jira để xem ticket",
+          "cho em quyền xem trang Confluence này",
+          "phân quyền Jira cho em vào project",
+          "xin quyền vào space Confluence theo link"
+        ],
+        "negative_examples": [
+          "phân quyền IAM cho user mới",
+          "ePayment không tìm thấy Manager phê duyệt",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "tạo shop mới trên DSMS theo thông tin KSNH"
+        ]
+      },
+      "steps": {
+        "s01_jira_get_issue": {
+          "params": {
+            "issue_key": "${issue_key}"
+          },
+          "guard": "issue_key"
+        },
+        "s02a_jira_get_user_access": {
+          "guard": "(jira_group or jira_project)",
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s02b_jira_list_project_roles": {
+          "guard": "jira_project",
+          "params": {
+            "project_key": "${jira_project}"
+          }
+        },
+        "s02c_role_id": {
+          "guard": "jira_project",
+          "inputs": {
+            "key": "${jira_role?}"
+          }
+        },
+        "s02d_role_ids": {
+          "guard": "jira_project and s02a_jira_get_user_access.name and s02b_jira_list_project_roles.items",
+          "inputs": {
+            "entries": "${s02b_jira_list_project_roles.items}"
+          },
+          "params": {
+            "exclude": [
+              "Administrators",
+              "Project Administrator",
+              "Project Administrators"
+            ]
+          }
+        },
+        "s02e_role_groups": {
+          "guard": "jira_project and s02a_jira_get_user_access.name and s02b_jira_list_project_roles.items",
+          "params": {
+            "project_key": "${jira_project}",
+            "role_id": "${project_role.id}",
+            "exclude_groups": [
+              "jira-administrators"
+            ]
+          },
+          "for_each": {
+            "over": "${s02d_role_ids.kept}",
+            "as": "project_role",
+            "max_items": 50,
+            "gather": {
+              "candidates": "actors",
+              "groups": "actors.*.group"
+            }
+          }
+        },
+        "s02f_confluence_get_user_groups": {
+          "guard": "space_key",
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s03_approval": {
+          "approver_role": "ams.approver",
+          "approver_from": "${monitor?}",
+          "guard": "(((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "payload": {
+            "title": "Cấp quyền Jira/Confluence/Tailieu cho tài khoản ${username}",
+            "summary": "Người xin (đăng nhập Portal): ${initiator} · Người được cấp (tài khoản đã gõ): ${username}, tên trên Jira: ${s02a_jira_get_user_access.display_name || '—'} — hai tên khác nhau là xin hộ. Yêu cầu gốc: ${access_request}. Lý do / căn cứ: ${request_reason}. Tham chiếu (người xin tự ghi, hệ thống không đọc): ${reference || 'không có'}. Ticket xin quyền: ${issue_key || 'không có (xin qua chat hoặc AMS chủ động cấp)'}.",
+            "why": "Jira — project đích: ${jira_project || 'không yêu cầu'}; group gợi ý (đang đứng trong vai trò «${s02e_role_groups.candidates.*.role}» của project đó trên Jira): «${s02e_role_groups.groups}»; group sẽ cấp: ${jira_group || 'chưa chọn'} (để trống mà chỉ có đúng một group gợi ý thì hệ thống cấp group đó; AMS có thể chọn group ngoài danh sách gợi ý — phiếu gắn cờ «ngoài danh sách đề xuất»); vai trò project: ${jira_role || '—'}. Confluence: space ${space_key || 'không yêu cầu'}, group ${group || 'AMS chọn'}. Tailieu: group ${doc_group || 'không yêu cầu'}. Tài khoản đang có — Jira: ${s02a_jira_get_user_access.name || 'không có hoặc không yêu cầu'}, group ${s02a_jira_get_user_access.groups || '—'}; Confluence: group ${s02f_confluence_get_user_groups.items || '—'}. Hệ thống nào được xin mà tài khoản chưa có (chưa đăng nhập lần đầu) thì không nằm trong phiếu này và không được cấp; phần Jira mà người đó đã có quyền cũng vậy. Yêu cầu chưa nêu hệ thống nào (chỉ có «Yêu cầu gốc») thì AMS đọc yêu cầu và chọn project/group Jira hoặc space/group Confluence ở phần sửa bên dưới; duyệt mà không chọn gì ⇒ không cấp gì, lượt chạy nêu lý do."
+          },
+          "editable_inputs": [
+            {
+              "name": "jira_group",
+              "x-agentos-options-from": {
+                "server": "jira",
+                "tool": "jira_list_groups",
+                "items": "/groups",
+                "value": ".",
+                "label": ".",
+                "search": "query"
+              },
+              "suggested": "${s02e_role_groups.groups}",
+              "suggested_from": {
+                "server": "jira",
+                "tool": "jira_list_project_roles",
+                "items": "/items",
+                "value": "value",
+                "label": "key",
+                "arguments": {
+                  "project_key": "${jira_project}"
+                },
+                "each": {
+                  "as": "project_role",
+                  "exclude": [
+                    "Administrators",
+                    "Project Administrator",
+                    "Project Administrators"
+                  ],
+                  "derive": {
+                    "id": "regex_extract(col['value'], '[0-9]+$')"
+                  },
+                  "tool": "jira_get_project_role",
+                  "items": "/actors",
+                  "value": "group",
+                  "label": "group",
+                  "hint": {
+                    "field": "role",
+                    "format": "vai trò {value}"
+                  },
+                  "arguments": {
+                    "project_key": "${jira_project}",
+                    "role_id": "${project_role.id}"
+                  },
+                  "keep_items": {
+                    "field": "actors",
+                    "where": {
+                      "type": [
+                        "atlassian-group-role-actor"
+                      ]
+                    },
+                    "drop": {
+                      "name": [
+                        "jira-administrators"
+                      ]
+                    },
+                    "select": {
+                      "group": "name",
+                      "role": "/name"
+                    }
+                  },
+                  "max": 50
+                }
+              }
+            },
+            "jira_project",
+            "jira_role",
+            {
+              "name": "space_key",
+              "x-agentos-options-from": {
+                "server": "confluence",
+                "tool": "confluence_list_spaces",
+                "items": "/spaces",
+                "value": "key",
+                "label": "name",
+                "search": "space_key"
+              }
+            },
+            {
+              "name": "group",
+              "x-agentos-options-from": {
+                "server": "confluence",
+                "tool": "confluence_list_groups",
+                "items": "/groups",
+                "value": ".",
+                "label": "."
+              }
+            },
+            "doc_group"
+          ]
+        },
+        "s04a_jira_add_user_to_project_role": {
+          "guard": "jira_project and jira_role and s02c_role_id.matched.0.id and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "params": {
+            "project_key": "${jira_project}",
+            "role_id": "${s02c_role_id.matched.0.id}",
+            "username": "${username}"
+          },
+          "degrade_when_skipped": {
+            "reason": "Chưa cấp quyền Jira.",
+            "unless": "not (jira_group or jira_project) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)",
+            "cases": [
+              {
+                "when": "(jira_group or jira_project) and not s02a_jira_get_user_access.name",
+                "reason": "Không tìm thấy tài khoản ${username} trên Jira. Người này cần đăng nhập Jira (https://reqs.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                "recheck": true
+              },
+              {
+                "when": "jira_project and s02a_jira_get_user_access.name and s02b_jira_list_project_roles.items and jira_role and not s02c_role_id.matched.0.id",
+                "reason": "Project ${jira_project} không có vai trò '${jira_role}'. Các vai trò có sẵn: ${s02b_jira_list_project_roles.items.*.key}."
+              },
+              {
+                "when": "jira_project and s02a_jira_get_user_access.name and not s02b_jira_list_project_roles.items and jira_role",
+                "reason": "Không đọc được vai trò của project ${jira_project} trên Jira (không có project này, hoặc kết nối tra cứu của AMS chưa xem được nó) nên chưa tra được vai trò '${jira_role}' — phần Jira chưa gửi đi duyệt."
+              },
+              {
+                "when": "jira_role and not jira_project and s02a_jira_get_user_access.name",
+                "reason": "Vai trò Jira '${jira_role}' cần đi cùng project Jira."
+              }
+            ]
+          }
+        },
+        "s04b_jira_add_user_to_group": {
+          "guard": "(jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "params": {
+            "group": "${jira_group || s02e_role_groups.groups.0 || '—'}",
+            "username": "${username}"
+          }
+        },
+        "s04c_confluence_add_user_to_group": {
+          "guard": "space_key and group and (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "params": {
+            "username": "${username}",
+            "group": "${group}"
+          },
+          "degrade_when_skipped": {
+            "reason": "Chưa cấp quyền Confluence.",
+            "unless": "not space_key or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size))",
+            "cases": [
+              {
+                "when": "space_key and not s02g_confluence_list_spaces.spaces.0",
+                "reason": "Không thấy space Confluence «${space_key}» (không có space này, hoặc kết nối tra cứu của AMS chưa xem được nó) — phần Confluence chưa gửi đi duyệt."
+              },
+              {
+                "when": "space_key and not s02f_confluence_get_user_groups.found",
+                "reason": "Không tìm thấy tài khoản ${username} trên Confluence. Người này cần đăng nhập Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                "recheck": true
+              },
+              {
+                "when": "space_key and s02f_confluence_get_user_groups.found and not s02h_confluence_find_user.size",
+                "reason": "Tài khoản ${username} có trên Confluence nhưng chưa đăng nhập Confluence lần nào nên AMS chưa tìm thấy để cấp quyền. Người này cần đăng nhập Confluence (https://confluence.frt.vn) một lần rồi bấm «Em đăng nhập rồi, kiểm lại».",
+                "recheck": true
+              }
+            ]
+          }
+        },
+        "s04d_grant_user_access": {
+          "guard": "doc_group and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "params": {
+            "username": "${username}",
+            "group": "${doc_group}"
+          }
+        },
+        "s04e_jira_get_project_role": {
+          "guard": "jira_project and jira_role and s02c_role_id.matched.0.id and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "params": {
+            "project_key": "${jira_project}",
+            "role_id": "${s02c_role_id.matched.0.id}"
+          }
+        },
+        "s04f_role_actor": {
+          "guard": "jira_project and jira_role and s02c_role_id.matched.0.id and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "inputs": {
+            "name": "${username}"
+          }
+        },
+        "s04g_jira_get_user_access": {
+          "guard": "(jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s04h_confluence_get_user_groups": {
+          "guard": "space_key and group and (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group)))",
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s05a_jira_add_comment": {
+          "guard": "issue_key and (jira_group or jira_project or space_key or doc_group) and (not (jira_group or jira_project) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not space_key or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size))) and (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and (not ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) or (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))))) and (not (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or (group and group in s04h_confluence_get_user_groups.items))",
+          "degrade_when_skipped": {
+            "reason": "Chưa cấp quyền nào: yêu cầu chưa nêu group Jira, project Jira, space Confluence hay group Tailieu.",
+            "unless": "((jira_group or jira_project) or space_key or doc_group) and (not (((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) or ((not issue_key or not ((not (jira_group or jira_project) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and not jira_role and s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups)) and (not space_key or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size))))) and (not ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or ((not jira_role or s04f_role_actor.matched.0.name) and (not (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) or (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) or (s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) in s04g_jira_get_user_access.groups)) and (jira_role or (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))))) and (not (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or (group and group in s04h_confluence_get_user_groups.items))))",
+            "cases": [
+              {
+                "when": "(((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and not (jira_group or jira_project or space_key or doc_group)",
+                "reason": "AMS đã duyệt nhưng chưa chọn hệ thống nào (project/group Jira, space Confluence hay group Tailieu) — chưa cấp gì."
+              },
+              {
+                "when": "(((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and ((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and not jira_role and not (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1))",
+                "reason": "AMS đã duyệt nhưng chưa chọn group hay vai trò Jira cho project ${jira_project} — chưa cấp gì trên Jira."
+              },
+              {
+                "when": "(((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) or (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) or doc_group or (access_request and not (jira_group or jira_project or space_key or doc_group))) and (space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) and not group",
+                "reason": "AMS đã duyệt nhưng chưa chọn group Confluence cho space ${space_key} — chưa cấp quyền Confluence."
+              },
+              {
+                "when": "((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and jira_role and s04e_jira_get_project_role.name and not s04f_role_actor.matched.0.name",
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy vai trò '${jira_role}' của project ${jira_project} trên Jira; nhờ AMS kiểm trực tiếp."
+              },
+              {
+                "when": "((jira_group or jira_project) and s02a_jira_get_user_access.name and (not jira_role or s02c_role_id.matched.0.id) and (jira_role or not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups))) and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and not (s02a_jira_get_user_access.name and (jira_group or (jira_group == None and s02e_role_groups.groups.0 and not s02e_role_groups.groups.1)) and (jira_group || s02e_role_groups.groups.0) in s02a_jira_get_user_access.groups) and s04g_jira_get_user_access.found and (jira_group || s02e_role_groups.groups.0) not in s04g_jira_get_user_access.groups",
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${jira_group || s02e_role_groups.groups.0 || '—'}' trên Jira; nhờ AMS kiểm trực tiếp."
+              },
+              {
+                "when": "(space_key and s02g_confluence_list_spaces.spaces.0 and (s02f_confluence_get_user_groups.found and s02h_confluence_find_user.size)) and group and s04h_confluence_get_user_groups.found and group not in s04h_confluence_get_user_groups.items",
+                "reason": "Đã gửi lệnh cấp quyền nhưng chưa thấy group '${group}' trên Confluence; nhờ AMS kiểm trực tiếp."
+              }
+            ]
+          },
+          "params": {
+            "issue_key": "${issue_key}",
+            "comment_body": "Đã phân quyền cho ${username} theo yêu cầu (${access_request}) sau khi AMS xác nhận — Jira: group '${jira_group || s02e_role_groups.groups.0 || '—'}', project ${jira_project || '—'}, vai trò '${s04a_jira_add_user_to_project_role.name || '—'}'; Confluence: space ${space_key || '—'}, group '${group || '—'}'; Tailieu: group '${doc_group || '—'}', mã audit ${s04d_grant_user_access.audit_ref || '—'}."
+          }
+        },
+        "s05b_notify": {
+          "config": {
+            "on_failure": "report"
+          }
+        },
+        "s05c_handoff": {
+          "omit": true
+        },
+        "s02i_get_user_access": {
+          "guard": "doc_group",
+          "params": {
+            "username": "${username}"
+          }
+        },
+        "s02g_confluence_list_spaces": {
+          "guard": "space_key",
+          "params": {
+            "space_key": "${space_key}"
+          }
+        },
+        "s02h_confluence_find_user": {
+          "guard": "space_key",
+          "params": {
+            "cql": "type=user and user=\"${username}\""
+          }
+        }
+      },
+      "version": "1.21.2"
+    },
+    "wf_ams_sr_12_1": {
+      "status": "published",
+      "data_classes": [
+        "supplier_account",
+        "purchase_order"
+      ],
+      "data_purpose": "Đối chiếu nhóm quyền/nhãn của account NCC trên Outside với ngành/loại/nhãn của SKU trong PO trên MRP để AMS kết luận; chỉ đọc, không ghi hệ thống nguồn.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_12_1.jsonl",
+      "inputs": [
+        {
+          "name": "supplier_code",
+          "label": "Account NCC",
+          "note": "Cụm 'Account NCC' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+          "max_length": 64
+        },
+        {
+          "name": "po_no",
+          "label": "Mã PO",
+          "note": "Cụm 'Mã PO' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+          "max_length": 64
+        },
+        {
+          "name": "sku",
+          "label": "SKU",
+          "note": "Danh sách SKU trong PO mà NCC không thấy (tên input do generator sinh, chờ cụm 'SKU' vào config workflow_inputs.phrases).",
+          "type": "array"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "nhà cung cấp không xem được PO trên Outside",
+          "NCC báo không thấy đơn mua hàng, kiểm tra quyền nhãn giúp",
+          "account NCC trên Outside thiếu quyền nhãn hàng của PO",
+          "kiểm tra nhóm quyền NCC và nhãn SKU trong PO MRP",
+          "NCC không thấy PO mới tạo trên cổng Outside",
+          "PO đã duyệt nhưng NCC không xem được, nghi chưa phân quyền nhãn",
+          "nhờ AMS check quyền ngành loại nhãn của NCC trên Outside"
+        ],
+        "negative_examples": [
+          "phân quyền IAM cho user mới",
+          "phân quyền Confluence space cho user mới",
+          "ePayment không tìm thấy Manager phê duyệt",
+          "tạo shop mới trên DSMS theo thông tin KSNH"
+        ]
+      },
+      "steps": {
+        "s01_get_supplier_account": {
+          "params": {
+            "supplier_code": "${supplier_code}"
+          }
+        },
+        "s02_classify_skus": {
+          "params": {
+            "po_no": "${po_no}",
+            "sku": "${sku}"
+          }
+        },
+        "s03a_jira_add_comment": {
+          "params": {
+            "issue_key": "${issue_key}",
+            "comment_body": "Kết quả kiểm tra PO ${po_no} cho NCC ${supplier_code}: account Outside '${s01_get_supplier_account.account}', nhóm quyền ${s01_get_supplier_account.permission_groups}, nhãn được phân quyền ${s01_get_supplier_account.brands}. Ngành/loại/nhãn SKU trong PO (MRP): ${s02_classify_skus.items}. AMS đối chiếu nhãn SKU có nằm trong quyền của NCC rồi xử lý phân quyền nhãn nếu thiếu."
+          }
+        },
+        "s03b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.6",
+      "approver_role": "ams.approver"
+    },
+    "wf_ams_sr_17_1": {
+      "status": "published",
+      "data_classes": [
+        "shop_master_data"
+      ],
+      "data_purpose": "Kiểm tra khu vực mới có chứa tỉnh thành của shop trên DSMS Long Châu để AMS thay đổi khu vực; chỉ đọc (tra shop theo mã khớp đúng, đọc danh mục Vùng miền), không xử lý dữ liệu cá nhân.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_17_1.jsonl",
+      "inputs": [
+        {
+          "name": "shop_code",
+          "label": "Mã shop",
+          "note": "Cụm 'Mã shop' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+          "max_length": 64
+        },
+        {
+          "name": "new_region",
+          "label": "Khu vực mới",
+          "note": "Cụm 'Khu vực mới' của template (tên input do generator sinh, chờ cụm này vào config workflow_inputs.phrases).",
+          "max_length": 128
+        }
+      ],
+      "intent": {
+        "examples": [
+          "hỗ trợ thay đổi khu vực của shop",
+          "chuyển shop sang khu vực mới trên DSMS",
+          "shop đổi khu vực quản lý, nhờ AMS kiểm tra",
+          "kiểm tra khu vực mới có tỉnh thành của shop không",
+          "cập nhật khu vực cho shop theo tỉnh thành",
+          "đổi vùng khu vực của cửa hàng trên DSMS",
+          "shop bị sai khu vực, cần chuyển sang khu vực khác",
+          "nhờ check tỉnh thành của shop thuộc khu vực nào trên DSMS"
+        ],
+        "negative_examples": [
+          "tạo shop mới trên DSMS theo thông tin KSNH",
+          "phân quyền IAM cho user mới",
+          "NCC chưa thấy được PO do chưa được phân quyền nhãn",
+          "xuất data chuỗi vaccine theo template excel"
+        ]
+      },
+      "steps": {
+        "s01a_find_dsms_shop": {
+          "params": {
+            "search_text": "${shop_code}"
+          }
+        },
+        "s01b_get_dsms_shop": {
+          "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+          "params": {
+            "shop_id": "${s01a_find_dsms_shop.items.0.id}"
+          }
+        },
+        "s01c_get_dsms_master_data": {
+          "guard": "s01a_find_dsms_shop.total == 1 and s01a_find_dsms_shop.items.0.code == shop_code",
+          "params": {
+            "tenant_name": "flc",
+            "template_code": "Region"
+          }
+        },
+        "s01d_region_check": {
+          "inputs": {
+            "rows": [
+              {
+                "shop_code": "${shop_code}",
+                "new_region": "${new_region}",
+                "find_total": "${s01a_find_dsms_shop.total?}",
+                "find_code": "${s01a_find_dsms_shop.items.0.code?}",
+                "shop_name": "${s01b_get_dsms_shop.name?}",
+                "shop_province": "${s01b_get_dsms_shop.province?}",
+                "shop_reg_province": "${s01b_get_dsms_shop.regulatedProvince?}",
+                "regions": "${s01c_get_dsms_master_data.items?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "shop_found",
+                "expr": "1 if find_total == 1 and find_code == shop_code else 0"
+              },
+              {
+                "as": "region_name",
+                "expr": "first_text([r['name'] for r in (regions or []) if r['name'] == new_region or r['code'] == new_region])"
+              },
+              {
+                "as": "region_found",
+                "expr": "1 if region_name else 0"
+              },
+              {
+                "as": "match_old",
+                "expr": "sum([1 for r in (regions or []) if r['name'] == region_name and 'province' in r for p in r['province'] if p['code'] == shop_province])"
+              },
+              {
+                "as": "match_new",
+                "expr": "sum([1 for r in (regions or []) if r['name'] == region_name and 'regulatedProvince' in r for p in r['regulatedProvince'] if p['code'] == shop_reg_province])"
+              },
+              {
+                "as": "region_provinces",
+                "expr": "join_text([p['name'] for r in (regions or []) if r['name'] == region_name and 'province' in r for p in r['province']], sep=', ')"
+              },
+              {
+                "as": "verdict",
+                "expr": "'shop_not_found' if not shop_found else ('region_not_found' if not region_found else ('province_unknown' if not cell_text(shop_province) else ('region_contains_province' if match_old > 0 else 'region_mismatch')))"
+              },
+              {
+                "as": "reply",
+                "expr": "('Không tìm thấy shop ' + shop_code + ' trên DSMS (tra theo mã, khớp đúng mã) nên chưa kiểm được khu vực. AMS kiểm lại mã shop trong yêu cầu.' if verdict == 'shop_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') có mã tỉnh ' + cell_text(shop_province) + '. DSMS không có khu vực nào có tên hoặc mã “' + new_region + '” trong danh mục Vùng miền. AMS kiểm lại tên khu vực.' if verdict == 'region_not_found' else ('Shop ' + shop_code + ' (' + cell_text(shop_name) + ') chưa có mã tỉnh trên DSMS nên chưa kiểm được khu vực “' + region_name + '”. AMS bổ sung tỉnh thành của shop trên DSMS rồi kiểm lại.' if verdict == 'province_unknown' else ('Khu vực “' + region_name + '”' + (' CÓ chứa' if verdict == 'region_contains_province' else ' KHÔNG chứa') + ' tỉnh của shop ' + shop_code + ' (mã tỉnh ' + cell_text(shop_province) + '). Các tỉnh của khu vực: ' + region_provinces + '. Theo đơn vị hành chính mới (regulatedProvince): ' + ('khớp' if match_new > 0 else 'không khớp') + '. ' + ('AMS thực hiện thay đổi khu vực.' if verdict == 'region_contains_province' else 'AMS xác nhận lại khu vực hoặc tỉnh thành của shop với người yêu cầu.')))))"
+              }
+            ]
+          }
+        },
+        "s02a_jira_add_comment": {
+          "params": {
+            "issue_key": "${issue_key}",
+            "comment_body": "${s01d_region_check.rows_derived.0.reply}"
+          }
+        },
+        "s02b_handoff": {
+          "params": {
+            "handoff_inputs": {
+              "issue_key": "${issue_key}"
+            }
+          }
+        }
+      },
+      "version": "1.2.0",
+      "tenants": [
+        "long_chau"
+      ]
+    }
+  }
+}

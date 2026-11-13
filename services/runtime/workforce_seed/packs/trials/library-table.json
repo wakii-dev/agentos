@@ -1,0 +1,1898 @@
+{
+  "_comment": [
+    "Contract cases of library-table (factory Stage 1): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data."
+  ],
+  "cases": [
+    {
+      "skill_id": "table_lookup",
+      "version": "1.0.0",
+      "params": {
+        "left_on": [
+          "decision"
+        ],
+        "right_on": [
+          "code"
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "decision": "refund"
+          },
+          {
+            "ref": "B",
+            "decision": "other"
+          }
+        ],
+        "reference": [
+          {
+            "code": "refund",
+            "label": "Payment",
+            "assignee": "nv.mau"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "label": "Payment",
+            "assignee": "nv.mau",
+            "_join_status": "both"
+          },
+          {
+            "ref": "B",
+            "label": null,
+            "assignee": null,
+            "_join_status": "left_only"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "left_on": "decision",
+            "right_on": [
+              "code"
+            ]
+          },
+          "match": "operations/0/params/left_on"
+        },
+        {
+          "params": {
+            "right_on": [
+              "code"
+            ]
+          },
+          "match": "operations/0/params/left_on"
+        }
+      ]
+    },
+    {
+      "skill_id": "column_derive",
+      "version": "1.0.0",
+      "params": {
+        "derivations": [
+          {
+            "as": "sla_hours",
+            "expr": "4 if col['priority'] == 'High' else 24"
+          },
+          {
+            "as": "due",
+            "expr": "dt_add(col['created'], hours=col['sla_hours'])"
+          }
+        ],
+        "column_formats": {
+          "created": "yyyy-MM-dd HH:mm:ss"
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "priority": "High",
+            "created": "2026-10-01 08:00:00"
+          },
+          {
+            "ref": "B",
+            "priority": "Low",
+            "created": "2026-10-01 08:00:00"
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "ref": "A",
+            "sla_hours": 4,
+            "due": "2026-10-01T12:00:00"
+          },
+          {
+            "ref": "B",
+            "sla_hours": 24,
+            "due": "2026-10-02T08:00:00"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "derivations": [
+              {
+                "as": "x"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        }
+      ]
+    },
+    {
+      "skill_id": "column_derive",
+      "version": "1.0.1",
+      "params": {
+        "derivations": [
+          {
+            "as": "sla_hours",
+            "expr": "4 if col['priority'] == 'High' else 24"
+          },
+          {
+            "as": "due",
+            "expr": "dt_add(col['created'], hours=col['sla_hours'])"
+          }
+        ],
+        "column_formats": {
+          "created": "yyyy-MM-dd HH:mm:ss"
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "priority": "High",
+            "created": "2026-10-01 08:00:00"
+          },
+          {
+            "ref": "B",
+            "priority": "Low",
+            "created": "2026-10-01 08:00:00"
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "ref": "A",
+            "sla_hours": 4,
+            "due": "2026-10-01T12:00:00"
+          },
+          {
+            "ref": "B",
+            "sla_hours": 24,
+            "due": "2026-10-02T08:00:00"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "derivations": [
+              {
+                "as": "x"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        }
+      ]
+    },
+    {
+      "skill_id": "column_derive",
+      "version": "1.1.0",
+      "params": {
+        "derivations": [
+          {
+            "op": "replace_by_table",
+            "as": "dia_chi",
+            "column": "dia_chi",
+            "table": "replacements",
+            "from": "tu",
+            "to": "thanh"
+          }
+        ],
+        "column_formats": {}
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "dia_chi": "Số 1 Phường Hoà Bình, Tỉnh Mẫu A"
+          },
+          {
+            "ref": "B",
+            "dia_chi": "Thành phố Mẫu B"
+          },
+          {
+            "ref": "C",
+            "dia_chi": "Mẫu B"
+          },
+          {
+            "ref": "D",
+            "dia_chi": "Phường Hoàng Mai"
+          },
+          {
+            "ref": "E",
+            "dia_chi": null
+          }
+        ],
+        "replacements": [
+          {
+            "tu": "Hoà",
+            "thanh": "Hòa"
+          },
+          {
+            "tu": "Tỉnh Mẫu A",
+            "thanh": "Tỉnh Mẫu C"
+          },
+          {
+            "tu": "Mẫu B",
+            "thanh": "Thành phố Mẫu B"
+          }
+        ]
+      },
+      "expect": {
+        "rows_derived": [
+          {
+            "ref": "A",
+            "dia_chi": "Số 1 Phường Hòa Bình, Tỉnh Mẫu C"
+          },
+          {
+            "ref": "B",
+            "dia_chi": "Thành phố Mẫu B"
+          },
+          {
+            "ref": "C",
+            "dia_chi": "Thành phố Mẫu B"
+          },
+          {
+            "ref": "D",
+            "dia_chi": "Phường Hoàng Mai"
+          },
+          {
+            "ref": "E",
+            "dia_chi": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "derivations": [
+              {
+                "op": "replace_by_table",
+                "as": "x",
+                "column": "dia_chi"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        },
+        {
+          "params": {
+            "derivations": [
+              {
+                "as": "x"
+              }
+            ],
+            "column_formats": {}
+          },
+          "match": "operations/0/params/derivations/0"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_union",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "first": [
+          {
+            "method": "cash",
+            "_match": "match"
+          }
+        ],
+        "second": [
+          {
+            "type": "thu",
+            "_match": "mismatch"
+          },
+          {
+            "type": "chi",
+            "_match": "missing_right"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "method": "cash",
+            "_match": "match"
+          },
+          {
+            "type": "thu",
+            "_match": "mismatch"
+          },
+          {
+            "type": "chi",
+            "_match": "missing_right"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "file": [
+          {
+            "line": "D-1",
+            "employee_id": "NV-MOCK-0001",
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null,
+            "period": "2026-10",
+            "item": "phu_cap",
+            "amount": 300000
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "line": "D-1",
+            "amount": 500000
+          },
+          {
+            "line": "D-2",
+            "employee_id": null
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.1.0",
+      "params": {
+        "sheet": "Bảng mẫu",
+        "required_columns": [
+          "Mã kho",
+          "Mã vùng"
+        ],
+        "text_columns": [
+          "Mã kho",
+          "Mã chức danh"
+        ],
+        "unique_key": "Mã kho"
+      },
+      "inputs": {
+        "file": [
+          {
+            "Mã kho": 10001,
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": 10002.0,
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "Mã kho": "10001",
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": "10002",
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "required_columns": "Mã kho"
+          },
+          "match": "required_columns"
+        },
+        {
+          "params": {
+            "sheet": ""
+          },
+          "match": "operations/0/params/sheet"
+        }
+      ]
+    },
+    {
+      "skill_id": "uploaded_table_intake",
+      "version": "1.2.0",
+      "params": {
+        "sheet": "Bảng mẫu",
+        "required_columns": [
+          "Mã kho",
+          "Mã vùng"
+        ],
+        "text_columns": [
+          "Mã kho",
+          "Mã chức danh"
+        ],
+        "unique_key_columns": [
+          "Mã kho",
+          "Mã chức danh"
+        ],
+        "max_rows": 5
+      },
+      "inputs": {
+        "file": [
+          {
+            "Mã kho": 10001,
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": null,
+            "Mã vùng": " "
+          },
+          {
+            "Mã kho": 10002.0,
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "Mã kho": "10001",
+            "Mã chức danh": "00791",
+            "Mã vùng": "QH-MAU-1"
+          },
+          {
+            "Mã kho": "10002",
+            "Mã chức danh": "00792",
+            "Mã vùng": "QH-MAU-2"
+          },
+          {
+            "Mã kho": null,
+            "Mã chức danh": "00793",
+            "Mã vùng": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "required_columns": "Mã kho"
+          },
+          "match": "required_columns"
+        },
+        {
+          "params": {
+            "sheet": ""
+          },
+          "match": "operations/0/params/sheet"
+        },
+        {
+          "params": {
+            "unique_key_columns": [
+              "Mã kho"
+            ]
+          },
+          "match": "operations/0/params/unique_key_columns"
+        },
+        {
+          "params": {
+            "max_rows": 0
+          },
+          "match": "operations/0/params/max_rows"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_columns_select",
+      "version": "1.0.0",
+      "params": {
+        "columns": [
+          {
+            "field": "employee_id",
+            "as": "Mã NV"
+          },
+          {
+            "field": "change_type",
+            "as": "Loại biến động"
+          },
+          {
+            "field": "effective_date",
+            "as": "Từ ngày"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "employee_id": "NV-MOCK-0001",
+            "full_name": "Nhân Viên Mẫu Một",
+            "change_type": "new_hire",
+            "effective_date": "2026-10-01"
+          }
+        ]
+      },
+      "expect": {
+        "rows_templated": [
+          {
+            "Mã NV": "NV-MOCK-0001",
+            "Loại biến động": "new_hire",
+            "Từ ngày": "2026-10-01"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": "employee_id"
+          },
+          "match": "operations/0/params/rules/0/columns"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_columns_select",
+      "version": "1.0.1",
+      "params": {
+        "columns": [
+          {
+            "field": "employee_id",
+            "as": "Mã NV"
+          },
+          {
+            "field": "change_type",
+            "as": "Loại biến động"
+          },
+          {
+            "field": "effective_date",
+            "as": "Từ ngày"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "employee_id": "NV-MOCK-0001",
+            "full_name": "Nhân Viên Mẫu Một",
+            "change_type": "new_hire",
+            "effective_date": "2026-10-01"
+          }
+        ]
+      },
+      "expect": {
+        "rows_templated": [
+          {
+            "Mã NV": "NV-MOCK-0001",
+            "Loại biến động": "new_hire",
+            "Từ ngày": "2026-10-01"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": "employee_id"
+          },
+          "match": "operations/0/params/rules/0/columns"
+        }
+      ]
+    },
+    {
+      "skill_id": "ref_table_read",
+      "version": "1.0.0",
+      "params": {
+        "columns": [
+          "ma_nv",
+          "tong_luong"
+        ]
+      },
+      "objects": {
+        "minio://mock/tenants/trial/mcp/payroll/2026-10-mock.csv": {
+          "text": "ma_nv,ky,tong_luong\nNV-MOCK-0001,2026-10,15000000\nNV-MOCK-0002,2026-10,12500000\n"
+        }
+      },
+      "inputs": {
+        "ref": "minio://mock/tenants/trial/mcp/payroll/2026-10-mock.csv"
+      },
+      "expect": {
+        "rows": [
+          {
+            "ma_nv": "NV-MOCK-0001",
+            "ky": "2026-10",
+            "tong_luong": 15000000
+          },
+          {
+            "ma_nv": "NV-MOCK-0002",
+            "ky": "2026-10",
+            "tong_luong": 12500000
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": []
+          },
+          "match": "operations/0/params/columns"
+        },
+        {
+          "params": {
+            "columns": [
+              "ma_nv"
+            ],
+            "max_rows": 500000
+          },
+          "match": "operations/0/params/max_rows"
+        }
+      ]
+    },
+    {
+      "skill_id": "interval_continuity",
+      "version": "1.0.0",
+      "params": {
+        "keys": [
+          "type"
+        ],
+        "start_field": "from",
+        "end_field": "to"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "type": "sick",
+            "from": "2026-10-05",
+            "to": "2026-10-06"
+          },
+          {
+            "type": "sick",
+            "from": "2026-10-07",
+            "to": "2026-10-09"
+          },
+          {
+            "type": "annual",
+            "from": "2026-10-01",
+            "to": "2026-10-02"
+          },
+          {
+            "type": "annual",
+            "from": "2026-10-06",
+            "to": "2026-10-06"
+          }
+        ]
+      },
+      "expect": {
+        "continuity": [
+          {
+            "type": "sick",
+            "intervals": 2,
+            "first_start": "2026-10-05",
+            "last_end": "2026-10-09",
+            "covered_days": 5,
+            "continuous": true,
+            "gap_count": 0,
+            "gap_days": 0,
+            "gaps": []
+          },
+          {
+            "type": "annual",
+            "intervals": 2,
+            "first_start": "2026-10-01",
+            "last_end": "2026-10-06",
+            "covered_days": 3,
+            "continuous": false,
+            "gap_count": 1,
+            "gap_days": 3,
+            "gaps": [
+              {
+                "after": "2026-10-02",
+                "before": "2026-10-06",
+                "days": 3
+              }
+            ]
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "keys": [
+              "type"
+            ],
+            "start_field": "from",
+            "end_field": ""
+          },
+          "match": "operations/0/params/end_field"
+        },
+        {
+          "params": {
+            "keys": [
+              "type"
+            ],
+            "start_field": "from",
+            "end_field": "to",
+            "allowed_gap_days": -1
+          },
+          "match": "operations/0/params/allowed_gap_days"
+        }
+      ]
+    },
+    {
+      "skill_id": "entry_link_id",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "entries": [
+          {
+            "key": "Administrators",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10002"
+          },
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10001"
+          }
+        ],
+        "key": "Developers"
+      },
+      "expect": {
+        "matched": [
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10001",
+            "id": "10001"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "entry_by_name",
+      "version": "1.0.0",
+      "params": {},
+      "inputs": {
+        "entries": [
+          {
+            "type": "atlassian-user-role-actor",
+            "name": "90002",
+            "display_name": "Nhân viên Mẫu 02"
+          },
+          {
+            "type": "atlassian-group-role-actor",
+            "name": "tads-developers",
+            "display_name": "tads-developers"
+          }
+        ],
+        "name": "90002"
+      },
+      "expect": {
+        "matched": [
+          {
+            "type": "atlassian-user-role-actor",
+            "name": "90002",
+            "display_name": "Nhân viên Mẫu 02"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "entry_link_ids",
+      "version": "1.0.0",
+      "params": {
+        "exclude": [
+          "Administrators"
+        ]
+      },
+      "inputs": {
+        "entries": [
+          {
+            "key": "Administrators",
+            "value": "https://jira.mock.test/rest/api/2/project/10317/role/10002"
+          },
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/10317/role/10001"
+          },
+          {
+            "key": "Project Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10200"
+          }
+        ]
+      },
+      "expect": {
+        "kept": [
+          {
+            "key": "Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/10317/role/10001",
+            "id": "10001"
+          },
+          {
+            "key": "Project Developers",
+            "value": "https://jira.mock.test/rest/api/2/project/MOCK/role/10200",
+            "id": "10200"
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "comment_staleness",
+      "version": "1.1.0",
+      "params": {
+        "bot_username": "bot.mau"
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Loi dong bo",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.a",
+                "created": "2026-10-02T10:00:00+07:00",
+                "body": "cảm ơn"
+              },
+              {
+                "author": "bot.mau",
+                "created": "2026-10-02T11:00:00+07:00",
+                "body": "[~nv.a] Ticket AMS-1 da hon 24 gio chua co trao doi moi."
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Sai so lieu",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.m",
+                "created": "2026-10-03T08:00:00+07:00",
+                "body": "Dang xu ly, se cap nhat sau"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-1",
+            "branch": 1,
+            "mention_usernames": [
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 49.0
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "comment_staleness",
+      "version": "1.2.0",
+      "params": {
+        "bot_username": "bot.mau"
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Loi dong bo",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-02T08:00:00+07:00",
+                "body": "Nhờ [~nv.a] lấy confirm của TBP giúp nhé"
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Sai so lieu",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.m",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "ok đã rõ"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-1",
+            "branch": 1,
+            "mention_usernames": [
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 25.0
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "comment_staleness",
+      "version": "1.3.0",
+      "params": {
+        "bot_username": "bot.mau"
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Loi dong bo",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.a",
+                "created": "2026-10-02T10:00:00+07:00",
+                "body": "cảm ơn"
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Sai so lieu",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-02T08:00:00+07:00",
+                "body": "Nhờ [~nv.a] lấy confirm của TBP giúp nhé"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-2",
+            "branch": 1,
+            "mention_usernames": [
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 25.0
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "comment_staleness",
+      "version": "1.4.1",
+      "params": {
+        "bot_username": "bot.mau",
+        "awaiting_requester_patterns": [
+          "vui lòng cung cấp ảnh"
+        ],
+        "asker_usernames": [
+          "bot.mau",
+          "monitor"
+        ]
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Cho khach gui anh",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Khach da tra loi bang comment",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              },
+              {
+                "author": "nv.r",
+                "created": "2026-10-02T08:00:00+07:00",
+                "body": "em da gui lai roi"
+              }
+            ]
+          },
+          {
+            "key": "AMS-3",
+            "summary": "[AI TEST] Khach da tra loi bang dinh kem",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "1",
+                "filename": "ck.png",
+                "author": "nv.r",
+                "created": "2026-10-02T09:00:00+07:00"
+              }
+            ]
+          },
+          {
+            "key": "AMS-4",
+            "summary": "[AI TEST] Dinh kem khong ro nguoi dang",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T07:00:00+07:00",
+                "body": "don khong ve shop"
+              },
+              {
+                "author": "bot.mau",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ],
+            "attachments": [
+              {
+                "id": "2",
+                "filename": "anh.png"
+              }
+            ]
+          },
+          {
+            "key": "AMS-5",
+            "summary": "[AI TEST] Nguoi xin khong thuoc asker",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.a",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "Vui lòng cung cấp ảnh chuyển khoản để em kiểm tra"
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-2",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 25.0
+          },
+          {
+            "key": "AMS-3",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 50.0
+          },
+          {
+            "key": "AMS-4",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 50.0
+          },
+          {
+            "key": "AMS-5",
+            "branch": 4,
+            "mention_usernames": [
+              "nv.m",
+              "nv.a"
+            ],
+            "last_comment_author": "nv.a",
+            "last_comment_hours": 49.0
+          }
+        ]
+      }
+    },
+    {
+      "skill_id": "table_totals",
+      "version": "1.0.0",
+      "params": {
+        "aggregations": [
+          {
+            "field": "code",
+            "func": "count",
+            "as": "codes"
+          },
+          {
+            "field": "paid",
+            "func": "sum",
+            "as": "paid_total"
+          },
+          {
+            "field": "owing",
+            "func": "sum",
+            "as": "owing_total"
+          },
+          {
+            "field": "owing",
+            "func": "count",
+            "as": "owing_known"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "A",
+            "paid": 1000,
+            "owing": 0
+          },
+          {
+            "code": "B",
+            "paid": 0,
+            "owing": 2500
+          },
+          {
+            "code": "C",
+            "paid": null,
+            "owing": null
+          }
+        ]
+      },
+      "expect": {
+        "totals": [
+          {
+            "codes": 3,
+            "paid_total": 1000,
+            "owing_total": 2500,
+            "owing_known": 2
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "aggregations": "paid"
+          },
+          "match": "operations/0/params/aggregations"
+        }
+      ]
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.0.0",
+      "params": {
+        "left_method": "method",
+        "left_path": "path",
+        "right_method": "verb",
+        "right_template": "pattern"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "method": "get",
+            "path": "/v1/item/123?x=1"
+          },
+          {
+            "ref": "B",
+            "method": "POST",
+            "path": "/v1/other"
+          }
+        ],
+        "catalog": [
+          {
+            "verb": "GET",
+            "pattern": "/v1/item/{code}",
+            "owner": "team-a"
+          },
+          {
+            "verb": "*",
+            "pattern": "/v1/item/{code}/sub",
+            "owner": "team-b"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "owner": "team-a",
+            "_join_status": "both",
+            "_path_vars": {
+              "code": "123"
+            }
+          },
+          {
+            "ref": "B",
+            "owner": null,
+            "_join_status": "left_only",
+            "_path_vars": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "left_method": "method",
+            "left_path": "",
+            "right_method": "verb",
+            "right_template": "pattern"
+          },
+          "match": "operations/0/params/left_path"
+        }
+      ]
+    },
+    {
+      "skill_id": "path_template_lookup",
+      "version": "1.1.0",
+      "params": {
+        "left_method": "method",
+        "left_path": "path",
+        "right_method": "verb",
+        "right_template": "pattern",
+        "ignore_case": true
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ref": "A",
+            "method": "get",
+            "path": "/V1/Item/123?x=1"
+          },
+          {
+            "ref": "B",
+            "method": "POST",
+            "path": "/v1/other"
+          }
+        ],
+        "catalog": [
+          {
+            "verb": "GET",
+            "pattern": "/v1/item/{code}",
+            "owner": "team-a"
+          },
+          {
+            "verb": "*",
+            "pattern": "/v1/item/{code}/sub",
+            "owner": "team-b"
+          }
+        ]
+      },
+      "expect": {
+        "rows_mapped": [
+          {
+            "ref": "A",
+            "owner": "team-a",
+            "_join_status": "both",
+            "_path_vars": {
+              "code": "123"
+            }
+          },
+          {
+            "ref": "B",
+            "owner": null,
+            "_join_status": "left_only",
+            "_path_vars": null
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "left_method": "method",
+            "left_path": "",
+            "right_method": "verb",
+            "right_template": "pattern"
+          },
+          "match": "operations/0/params/left_path"
+        }
+      ]
+    },
+    {
+      "skill_id": "prior_run_table",
+      "version": "1.0.0",
+      "params": {
+        "step": "s04c_timeline"
+      },
+      "inputs": {
+        "anchor": "00000TEST00000001"
+      },
+      "fetch_data": {
+        "read_saved": [
+          {
+            "id": "mock-log-0001",
+            "ts": "2026-11-03T02:15:04.120Z",
+            "action_vi": "Đặt đơn hàng",
+            "employee_code": "NV000123",
+            "_saved_run_id": "run_mock_001",
+            "_saved_finished_at": "2026-11-04T03:00:00+00:00"
+          }
+        ]
+      },
+      "expect": {
+        "rows": [
+          {
+            "id": "mock-log-0001",
+            "employee_code": "NV000123",
+            "_saved_run_id": "run_mock_001",
+            "_saved_finished_at": "2026-11-04T03:00:00+00:00"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "step": "s04c_timeline",
+            "max_age_days": "seven"
+          },
+          "match": "max_age_days"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_sort",
+      "version": "1.0.0",
+      "params": {
+        "by": [
+          {
+            "field": "n",
+            "order": "desc"
+          }
+        ],
+        "group_first_seen": "g"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          },
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          }
+        ]
+      },
+      "expect": {
+        "rows_sorted": [
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "by": "n"
+          },
+          "match": "operations/0/params/rules/0/by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_sort",
+      "version": "1.0.1",
+      "params": {
+        "by": [
+          {
+            "field": "n",
+            "order": "desc"
+          }
+        ],
+        "group_first_seen": "g"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          },
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          }
+        ]
+      },
+      "expect": {
+        "rows_sorted": [
+          {
+            "g": "x",
+            "n": 5,
+            "k": "r"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "p"
+          },
+          {
+            "g": "x",
+            "n": 2,
+            "k": "t"
+          },
+          {
+            "g": "y",
+            "n": 3,
+            "k": "s"
+          },
+          {
+            "g": "y",
+            "n": null,
+            "k": "q"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "by": "n"
+          },
+          "match": "operations/0/params/rules/0/by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.0",
+      "params": {
+        "group_by": [
+          "g"
+        ],
+        "aggregations": [
+          {
+            "field": "k",
+            "func": "count",
+            "as": "n"
+          },
+          {
+            "field": "v",
+            "func": "first",
+            "as": "v_first"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "k": "a",
+            "v": null
+          },
+          {
+            "g": "y",
+            "k": "b",
+            "v": "p"
+          },
+          {
+            "g": "x",
+            "k": "c",
+            "v": "q"
+          },
+          {
+            "g": "x",
+            "k": "d",
+            "v": "r"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "g": "x",
+            "n": 3,
+            "v_first": "q"
+          },
+          {
+            "g": "y",
+            "n": 1,
+            "v_first": "p"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": "g",
+            "aggregations": [
+              {
+                "field": "k",
+                "func": "count",
+                "as": "n"
+              }
+            ]
+          },
+          "match": "operations/0/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_group_summary",
+      "version": "1.0.1",
+      "params": {
+        "group_by": [
+          "g"
+        ],
+        "aggregations": [
+          {
+            "field": "k",
+            "func": "count",
+            "as": "n"
+          },
+          {
+            "field": "v",
+            "func": "first",
+            "as": "v_first"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "g": "x",
+            "k": "a",
+            "v": null
+          },
+          {
+            "g": "y",
+            "k": "b",
+            "v": "p"
+          },
+          {
+            "g": "x",
+            "k": "c",
+            "v": "q"
+          },
+          {
+            "g": "x",
+            "k": "d",
+            "v": "r"
+          }
+        ]
+      },
+      "expect": {
+        "summary": [
+          {
+            "g": "x",
+            "n": 3,
+            "v_first": "q"
+          },
+          {
+            "g": "y",
+            "n": 1,
+            "v_first": "p"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "group_by": "g",
+            "aggregations": [
+              {
+                "field": "k",
+                "func": "count",
+                "as": "n"
+              }
+            ]
+          },
+          "match": "operations/0/params/group_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_unnest",
+      "version": "1.0.0",
+      "params": {
+        "column": "items",
+        "carry": [
+          "key"
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "key": "K1",
+            "note": "x",
+            "items": [
+              {
+                "code": "c1",
+                "amount": 10
+              },
+              {
+                "code": "c2"
+              }
+            ]
+          },
+          {
+            "key": "K2",
+            "note": "y",
+            "items": []
+          },
+          {
+            "key": "K3",
+            "note": "z",
+            "items": [
+              {
+                "code": "c3",
+                "amount": 5
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "rows_unnested": [
+          {
+            "key": "K1",
+            "code": "c1",
+            "amount": 10
+          },
+          {
+            "key": "K1",
+            "code": "c2",
+            "amount": null
+          },
+          {
+            "key": "K3",
+            "code": "c3",
+            "amount": 5
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "column": "items",
+            "carry": "key"
+          },
+          "match": "param 'carry' must be a array"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_row_window",
+      "version": "1.0.0",
+      "params": {
+        "match_column": "code",
+        "before": 2,
+        "after": 1,
+        "fill_other_side": true,
+        "flag_column": "main",
+        "row_number_column": "no"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "99001000000000000001502",
+            "at": "2026-11-05T03:00:00Z"
+          },
+          {
+            "code": "99001000000000000001501",
+            "at": "2026-11-04T03:00:00Z"
+          },
+          {
+            "code": "VC-1",
+            "at": "2026-11-03T03:00:00Z"
+          },
+          {
+            "code": "99001000000000000001500",
+            "at": "2026-11-02T03:00:00Z"
+          },
+          {
+            "code": "X-9",
+            "at": "2026-11-01T03:00:00Z"
+          }
+        ],
+        "match_value": "99001000000000000001501",
+        "nearest_value": ""
+      },
+      "expect": {
+        "rows_window": [
+          {
+            "code": "99001000000000000001502",
+            "main": "",
+            "no": 1
+          },
+          {
+            "code": "99001000000000000001501",
+            "main": "x",
+            "no": 2
+          },
+          {
+            "code": "VC-1",
+            "main": "",
+            "no": 3
+          },
+          {
+            "code": "99001000000000000001500",
+            "main": "",
+            "no": 4
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "match_column": "code",
+            "before": "two",
+            "after": 1
+          },
+          "match": "rules/0/before"
+        }
+      ]
+    }
+  ]
+}

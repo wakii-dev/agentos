@@ -1,0 +1,44 @@
+{
+  "version": "2026-10-29.1",
+  "owner": "Security component (ai/redactor) — business vocabulary of the deterministic recognisers. Removing an entry un-masks a class of personal data: measure on services/tests/fixtures/redaction_heldout first.",
+  "employee_code": {
+    "note": "Employee codes are a letter prefix + digits ('NV0099999'). Prefixes are matched case-insensitively, with an optional '-' or '_' before the digits.",
+    "prefixes": ["NV", "MNV", "MSNV"],
+    "min_digits": 4,
+    "max_digits": 10
+  },
+  "role_mailboxes": {
+    "note": "Local parts of SHARED role mailboxes ('hr@…', 'tuyendung@…'): a company contact point, not a person's address, so it stays. Same list as eval/kb_golden_sanitise.ROLE_MAILBOX_LOCALS. Whole local part, case-insensitive; 'hr.mau@…' is personal and masks.",
+    "locals": ["hr", "hcns", "nhansu", "tuyendung", "recruitment", "cskh", "support", "helpdesk",
+               "it", "admin", "info", "contact", "ketoan", "accounting", "noreply", "no-reply"]
+  },
+  "contextual_ids": {
+    "note": "A number is masked as <category> when one of its keywords (folded: no diacritics, lower case, whole words) occurs in the same clause within window_chars BEFORE it. 'value' is 'digits' (a digit run with single space/dot/dash separators, digit count in [min_digits, max_digits]) or 'passport' (one letter + 7 digits).",
+    "window_chars": 48,
+    "rules": [
+      {"category": "ACCOUNT", "value": "digits", "min_digits": 8, "max_digits": 19,
+       "keywords": ["tai khoan", "so tai khoan", "stk", "so tk", "tk ngan hang", "account", "acc"]},
+      {"category": "NATID", "value": "digits", "min_digits": 9, "max_digits": 12,
+       "keywords": ["cmnd", "cccd", "chung minh", "can cuoc", "dinh danh", "id card"]},
+      {"category": "TAXID", "value": "digits", "min_digits": 10, "max_digits": 13,
+       "keywords": ["ma so thue", "mst", "tax code"]},
+      {"category": "PASSPORT", "value": "passport", "min_digits": 7, "max_digits": 7,
+       "keywords": ["ho chieu", "passport"]}
+    ]
+  },
+  "name_markers": {
+    "note": "Vietnamese middle-name words. A LOWER-CASE name ('nguyễn văn thử', 'tran van mau') is recognised only as family name + one of these + 1-2 given-name words; lower-case prose is everywhere, so the marker is the name signal.",
+    "markers": ["văn", "thị"]
+  },
+  "lowercase_name_blockers": {
+    "note": "marker + next word pairs that are ordinary words, not a name ('ngày mai thị trường': 'mai' is also a family name). Compared WITH diacritics (lower case): 'văn thư' (clerk) blocks, 'văn thử' (a given name) does not. A pair typed without diacritics is ambiguous and never blocks — it masks (the safe direction).",
+    "pairs": ["văn bản", "văn phòng", "văn hóa", "văn hoá", "văn kiện", "văn thư", "văn học",
+              "thị trường", "thị xã", "thị trấn", "thị thực", "thị lực", "thị phần",
+              "thị hiếu", "thị sát", "thị giác", "thị chính"]
+  },
+  "lowercase_name_stopwords": {
+    "note": "Function words that end a lower-case name run: the optional SECOND given-name word is never one of these (the first one is always taken).",
+    "words": ["a", "anh", "bi", "cho", "chi", "co", "cua", "da", "duoc", "em", "hay", "hoi",
+              "khong", "la", "muon", "nhe", "o", "oi", "roi", "thi", "va", "ve", "voi", "xin"]
+  }
+}

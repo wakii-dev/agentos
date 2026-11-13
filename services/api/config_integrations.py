@@ -24,44 +24,44 @@ import os
 
 
 def get_bi_base_url(default: str = "https://bi.fptshop.com.vn") -> str:
-    """BI portal base URL (``AGENTOPS_BI_BASE_URL``)."""
-    return os.environ.get("AGENTOPS_BI_BASE_URL", default)
+    """BI portal base URL (``AGENTOS_BI_BASE_URL``)."""
+    return os.environ.get("AGENTOS_BI_BASE_URL", default)
 
 
 def get_bi_report_path(default: str = "/MIS/FAF/FAF001.aspx") -> str:
-    """BI FAF report path (``AGENTOPS_BI_REPORT_PATH``)."""
-    return os.environ.get("AGENTOPS_BI_REPORT_PATH", default)
+    """BI FAF report path (``AGENTOS_BI_REPORT_PATH``)."""
+    return os.environ.get("AGENTOS_BI_REPORT_PATH", default)
 
 
 def get_bi_export_timeout_ms(default: int = 3600000) -> int:
-    """BI export wait ceiling in ms (``AGENTOPS_BI_EXPORT_TIMEOUT_MS``)."""
-    return int(os.environ.get("AGENTOPS_BI_EXPORT_TIMEOUT_MS", str(default)))
+    """BI export wait ceiling in ms (``AGENTOS_BI_EXPORT_TIMEOUT_MS``)."""
+    return int(os.environ.get("AGENTOS_BI_EXPORT_TIMEOUT_MS", str(default)))
 
 
 def get_fptshop_bi_url(
     default: str = "https://bi.fptshop.com.vn/MIS/FAF/FAF001.aspx",
 ) -> str:
-    """FPTShop BI report URL (``AGENTOPS_FPTSHOP_BI_URL``)."""
-    return os.environ.get("AGENTOPS_FPTSHOP_BI_URL", default)
+    """FPTShop BI report URL (``AGENTOS_FPTSHOP_BI_URL``)."""
+    return os.environ.get("AGENTOS_FPTSHOP_BI_URL", default)
 
 
 def get_longchau_bi_url(
     default: str = "https://bi.longchau.com.vn/MIS/FAF/FAF001.aspx",
 ) -> str:
-    """Long Châu BI report URL (``AGENTOPS_LONGCHAU_BI_URL``)."""
-    return os.environ.get("AGENTOPS_LONGCHAU_BI_URL", default)
+    """Long Châu BI report URL (``AGENTOS_LONGCHAU_BI_URL``)."""
+    return os.environ.get("AGENTOS_LONGCHAU_BI_URL", default)
 
 
 def get_cqt_base_url(default: str = "https://hoadondientu.gdt.gov.vn") -> str:
-    """Tax authority (CQT) portal base URL (``AGENTOPS_CQT_BASE_URL``). NOTE: the
+    """Tax authority (CQT) portal base URL (``AGENTOS_CQT_BASE_URL``). NOTE: the
     chain configs historically defaulted with a trailing slash — they pass their
     own ``default`` so this accessor preserves each caller's exact prior literal."""
-    return os.environ.get("AGENTOPS_CQT_BASE_URL", default)
+    return os.environ.get("AGENTOS_CQT_BASE_URL", default)
 
 
 def get_einvoice_portal_origin(default: str = "https://einvoice-app.frt.vn") -> str:
-    """E-invoice portal origin (``AGENTOPS_EINVOICE_PORTAL_ORIGIN``)."""
-    return os.environ.get("AGENTOPS_EINVOICE_PORTAL_ORIGIN", default)
+    """E-invoice portal origin (``AGENTOS_EINVOICE_PORTAL_ORIGIN``)."""
+    return os.environ.get("AGENTOS_EINVOICE_PORTAL_ORIGIN", default)
 
 
 # ── Per-tenant integration URLs (sot-closeout A1, §3 Part A) ─────────────────
@@ -109,3 +109,167 @@ def get_cqt_base_url_for_tenant(
 def get_einvoice_portal_origin_for_tenant(tenant_id: str | None = None) -> str:
     """E-invoice portal origin, tenant_config-overridable (``integration.einvoice_portal_url``)."""
     return _integration_url("einvoice_portal", get_einvoice_portal_origin(), tenant_id)
+
+
+# ── MCP gateway (spec mcp-enablement R-3 / R-11, ADR-0061) ───────────────────
+# AgentOS knows ONE MCP endpoint: the agentgateway federated backend. No default
+# URL on purpose — an unset gateway is a configuration error the hub reports
+# (fail-loud), never a silent fall back to a per-server ``base_url``.
+
+#: Wire paths the hub may use. ``legacy_http`` = the pre-gateway ``POST
+#: {base_url}/tools/{tool}``; it exists ONLY for the migration window (R-3:
+#: "bỏ POST /tools/{tool} sau khi chuyển xong") and is removed with it.
+MCP_TRANSPORTS: tuple[str, ...] = ("gateway", "legacy_http")
+
+
+def get_mcp_gateway_url() -> str:
+    """The MCP gateway endpoint (``AGENTOS_MCP_GATEWAY_URL``), e.g.
+    ``http://agentos-mcp-gateway.agentos.svc.cluster.local/mcp``. Empty = not set."""
+    return os.environ.get("AGENTOS_MCP_GATEWAY_URL", "").strip()
+
+
+def get_mcp_external_gateway_url() -> str:
+    """The EXTERNAL MCP gateway endpoint (``AGENTOS_MCP_EXTERNAL_GATEWAY_URL``, spec
+    mcp-external-gateway R-1/R-8), e.g. ``http://agentos-mcp-external-gateway.agentos-
+    external.svc.cluster.local/mcp``. Empty = not set: a ``zone=external`` call then
+    fails loud — never a fall back to the internal gateway."""
+    return os.environ.get("AGENTOS_MCP_EXTERNAL_GATEWAY_URL", "").strip()
+
+
+def get_mcp_aegis_base_url() -> str | None:
+    """Base of the FRT AI gateway (aegis) for ``transport='aegis'`` servers
+    (``AGENTOS_MCP_AEGIS_BASE_URL``, spec mcp-aegis-inside R-6), e.g.
+    ``https://ci-aegis.frt.local``. The seed writes ``<base>/mcp/<server_key>``. Unset =
+    the pack's own value (the kind mock). Trailing ``/`` stripped."""
+    value = os.environ.get("AGENTOS_MCP_AEGIS_BASE_URL", "").strip().rstrip("/")
+    return value or None
+
+
+def get_ticket_browse_url() -> str:
+    """Ticket page template with ``{key}`` (``AGENTOS_TICKET_BROWSE_URL``), for the link on
+    an approval card. Unset = the card shows the key without a link."""
+    return os.environ.get("AGENTOS_TICKET_BROWSE_URL", "").strip()
+
+
+def get_mcp_http_internal_suffixes() -> tuple[str, ...]:
+    """Extra host suffixes an MCP ``base_url`` may reach over plain ``http``
+    (``AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES``, comma-separated, ADR-0097), e.g.
+    ``.frt.local`` on CI where aegis is served over http. Empty (default) = only
+    ``*.svc.cluster.local``. Each entry must start with ``.`` and name at least two
+    labels (``.frt.local``, not ``.local``) — a malformed entry raises (fail loud)."""
+    raw = os.environ.get("AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES", "")
+    out: list[str] = []
+    for item in raw.split(","):
+        suffix = item.strip().lower().rstrip(".")
+        if not suffix:
+            continue
+        labels = suffix.lstrip(".").split(".")
+        if not suffix.startswith(".") or len(labels) < 2 or not all(labels):
+            raise ValueError(
+                f"AGENTOS_MCP_HTTP_INTERNAL_SUFFIXES entry {item.strip()!r} must look like "
+                "'.frt.local' (leading dot, at least two labels)")
+        out.append(suffix)
+    return tuple(out)
+
+
+def get_mcp_ca_bundle() -> str:
+    """CA bundle (PEM path) the MCP wire trusts for TLS (``AGENTOS_MCP_CA_BUNDLE``,
+    spec mcp-aegis-inside R-10) — e.g. the internal CA behind ``ci-aegis.frt.local``,
+    mounted from a Secret/ConfigMap. Empty = the system default trust store. There is
+    no "skip verify" setting by design."""
+    return os.environ.get("AGENTOS_MCP_CA_BUNDLE", "").strip()
+
+
+def get_mcp_transport() -> str:
+    """Which wire path the MCP hub uses (``AGENTOS_MCP_TRANSPORT``).
+
+    Default ``legacy_http`` until every environment runs the gateway (migration
+    switch). An unknown value raises — a typo must not silently pick a path."""
+    value = os.environ.get("AGENTOS_MCP_TRANSPORT", "legacy_http").strip().lower()
+    if value not in MCP_TRANSPORTS:
+        raise ValueError(
+            f"AGENTOS_MCP_TRANSPORT={value!r} is not one of {MCP_TRANSPORTS}")
+    return value
+
+
+#: FRT environments a company system can have (B 2026-10-25). Kind calls ``ci``.
+PLATFORM_ENVIRONMENTS: tuple[str, ...] = ("ci", "uat", "prod")
+
+
+def get_portal_public_url() -> str:
+    """Public https origin of THIS deployment's Portal (``AGENTOS_PORTAL_PUBLIC_URL``, e.g.
+    ``https://agentos.test:8443``) — the base of the vendor OAuth redirect URI registered
+    at each vendor (spec mcp-external-gateway T-8). Empty = not set: the "Kết nối" flow
+    then refuses (CONFIGURATION_REQUIRED), never guesses a host from the request."""
+    return os.environ.get("AGENTOS_PORTAL_PUBLIC_URL", "").strip().rstrip("/")
+
+
+def get_platform_environment() -> str:
+    """Which FRT environment THIS deployment belongs to (``AGENTOS_PLATFORM_ENVIRONMENT``):
+    ``ci`` | ``uat`` | ``prod``. It picks each MCP server's active row in the endpoint
+    registry (``tools/mcp_endpoints``). Missing or unknown ⇒ raise — never a silent
+    default (a missing setting defaulting to ``prod`` would point a test cluster at
+    production systems). Kind overlay sets ``ci``."""
+    value = os.environ.get("AGENTOS_PLATFORM_ENVIRONMENT", "").strip().lower()
+    if value not in PLATFORM_ENVIRONMENTS:
+        raise ValueError(
+            "AGENTOS_PLATFORM_ENVIRONMENT must be one of "
+            f"{PLATFORM_ENVIRONMENTS} (got {value!r}); set it in the deployment overlay")
+    return value
+
+
+# ── Keycloak identity-provider brokers (SSO seed; spec v3-sso-login R-2/R-8) ──
+# Moved VERBATIM from ``config_infra`` (TD-1333) so that owner keeps its 400-LOC
+# headroom for Package 4A; ``config_infra`` re-exports both names.
+
+#: Shape of a Keycloak identity-provider alias. It travels in ``kc_idp_hint`` and in the
+#: ``/broker/<alias>/…`` path, so it is pinned to URL-safe characters (spec v3-sso-login R-8).
+IDP_ALIAS_PATTERN = r"^[a-z0-9][a-z0-9._-]{0,63}$"
+
+_IDP_SEED_REQUIRED = ("alias", "label")
+#: ``key`` is accepted (and dropped) so the v2 value of the same env var still parses.
+_IDP_SEED_ALLOWED = frozenset(_IDP_SEED_REQUIRED + ("key",))
+
+
+def get_keycloak_idp_aliases() -> list[dict[str, str]]:
+    """Seed list of SSO identity providers (``AGENTOS_KEYCLOAK_IDP_ALIASES``,
+    spec v3-sso-login R-2/R-8): a JSON list of ``{"alias", "label"}`` objects, e.g.
+    ``[{"alias": "frt-identity", "label": "FPTShop"},
+    {"alias": "frt-identity-lc", "label": "Long Châu"}]`` (the v2 shape with an extra
+    ``key`` field is accepted; ``key`` is ignored).
+
+    SEED ONLY: the platform store (``runtime.sso_provider_store``) serves this list until
+    an admin saves the first change; after that the DB row is the source of truth.
+
+    Unset/blank ⇒ ``[]``. Invalid JSON, a non-list, an entry that is not an object of
+    non-empty strings ``alias`` + ``label`` (+ optional ``key``), an alias outside
+    :data:`IDP_ALIAS_PATTERN` or a duplicate alias ⇒ ``ValueError`` — fail loud:
+    ``routes_auth`` calls this at import, so the API refuses to boot."""
+    import json
+    import re
+
+    raw = os.environ.get("AGENTOS_KEYCLOAK_IDP_ALIASES", "").strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except ValueError as exc:
+        raise ValueError(f"AGENTOS_KEYCLOAK_IDP_ALIASES is not valid JSON: {exc}") from None
+    if not isinstance(data, list):
+        raise ValueError("AGENTOS_KEYCLOAK_IDP_ALIASES must be a JSON list")
+    out: list[dict[str, str]] = []
+    for i, entry in enumerate(data):
+        if (not isinstance(entry, dict) or not set(entry) <= _IDP_SEED_ALLOWED
+                or not all(isinstance(entry.get(f), str) and entry[f].strip()
+                           for f in _IDP_SEED_REQUIRED)):
+            raise ValueError(f"AGENTOS_KEYCLOAK_IDP_ALIASES[{i}] must be an object with "
+                             "non-empty string fields alias, label (optional key)")
+        alias = entry["alias"].strip()
+        if not re.match(IDP_ALIAS_PATTERN, alias):
+            raise ValueError(f"AGENTOS_KEYCLOAK_IDP_ALIASES[{i}].alias {alias!r} does not "
+                             f"match {IDP_ALIAS_PATTERN}")
+        out.append({"alias": alias, "label": entry["label"].strip()})
+    aliases = [p["alias"] for p in out]
+    if len(aliases) != len(set(aliases)):
+        raise ValueError("AGENTOS_KEYCLOAK_IDP_ALIASES has a duplicate alias")
+    return out

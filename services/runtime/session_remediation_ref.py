@@ -34,7 +34,7 @@ import psycopg
 from .log_redaction import redacted_cause
 from .session_run_outcome import REMEDIABLE_ACTIONS, RecommendedAction
 
-logger = logging.getLogger("agentops.runtime.session_remediation_ref")
+logger = logging.getLogger("agentos.runtime.session_remediation_ref")
 
 
 def pending_remediation_id(

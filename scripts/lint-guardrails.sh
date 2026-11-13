@@ -13,6 +13,10 @@
 #   • os.environ/os.getenv outside the config allowlist in a staged .py = BLOCK.
 #   • CORS wildcard / sqlite / unsanitized file.filename in a staged file = BLOCK.
 #   • bare `except Exception:` = WARN.
+#   • raw psycopg.connect( outside db_pool = BLOCK when a file's count grows past
+#     scripts/.raw-psycopg-baseline.tsv (hold-or-shrink ratchet — TD-0274).
+#   • .rs files join the size ratchet; their LOC excludes the #[cfg(test)] item
+#     (scripts/rs-code-loc.awk — TD-0518).
 #
 # Exit 1 on any BLOCK (ERRORS>0). Prints the "FAILED" token the hook greps for.
 #
@@ -34,17 +38,43 @@ pass() { echo -e "${GREEN}  PASS${NC}: $1"; }
 # Config allowlist — env access permitted only in these modules.
 is_config_file() {
   case "$1" in
-    *config.py|*config_flags.py|*config_flags_extra.py|*config_tunables.py|*config_infra.py|*config_llm.py|*config_integrations.py|*config_fallback.py) return 0 ;;
+    *config.py|*config_flags.py|*config_flags_extra.py|*config_tunables.py|*config_infra.py|*config_llm.py|*config_integrations.py|*config_fallback.py|*config_run_limits.py) return 0 ;;
     *conftest.py|*conftest*) return 0 ;;
   esac
   return 1
 }
 
 SIZE_BASELINE="scripts/.code-health-size-baseline.tsv"
+RS_LOC_AWK="scripts/rs-code-loc.awk"
+RAW_PG_BASELINE="scripts/.raw-psycopg-baseline.tsv"
 
 is_test_file() {
   case "$1" in
-    */tests/*|*/test_*|*.test.ts|*.test.tsx|*.spec.ts|*.spec.tsx|*/e2e/*) return 0 ;;
+    */tests/*|*/test_*|*.test.ts|*.test.tsx|*.spec.ts|*.spec.tsx|*/e2e/*|*_tests.rs) return 0 ;;
+  esac
+  return 1
+}
+
+# Machine-generated output: its size is decided by the generator, not by a person,
+# and its drift already has a dedicated gate (`make contracts-check` regenerates and
+# diffs). A ratchet baseline would be WRONG here — generated output is allowed to grow
+# when the contract grows, so a baseline would turn every new endpoint into a red gate.
+is_generated_file() {
+  case "$1" in
+    contracts/generated/*|*/contracts/generated/*) return 0 ;;
+    *.gen.ts|*.gen.tsx|*_gen.py|*.generated.ts|*.generated.d.ts) return 0 ;;
+  esac
+  return 1
+}
+
+# Third-party / tooling trees that are not this repo's source: vendored deps and the
+# task-local virtualenvs (e.g. scripts/contracts/.venv from the codegen toolchain).
+# Scanning them produced ~150 phantom size BLOCKs in whole-repo mode, which made the
+# gate permanently red and therefore useless as a signal for real files.
+is_vendor_path() {
+  case "$1" in
+    */node_modules/*|*/.venv/*|*/__pycache__/*|*/.pytest_cache/*|*/.ruff_cache/*) return 0 ;;
+    */dist/*|*/build/*|*/target/*|*.min.js|*.min.css|*.map) return 0 ;;
   esac
   return 1
 }
@@ -62,10 +92,21 @@ baseline_loc_for() {
   awk -F '\t' -v path="$1" '$1 == path { print $3; found=1; exit } END { if (!found) exit 1 }' "$SIZE_BASELINE"
 }
 
+# LOC the size ratchet measures. Rust keeps unit tests in the same file, so a .rs
+# file counts its code only (everything except the #[cfg(test)] item) — TD-0518.
+code_loc_for() {
+  case "$1" in
+    *.rs) awk -f "$RS_LOC_AWK" "$1" ;;
+    *)    wc -l < "$1" | tr -d ' ' ;;
+  esac
+}
+
 check_file_size() {
   file="$1"
   [ -f "$file" ] || return 0
-  lines=$(wc -l < "$file" | tr -d ' ')
+  is_generated_file "$file" && return 0
+  is_vendor_path "$file" && return 0
+  lines=$(code_loc_for "$file")
   budget=$(size_budget_for "$file")
   [ "$lines" -le "$budget" ] && return 0
   baseline=$(baseline_loc_for "$file" 2>/dev/null || true)
@@ -75,6 +116,69 @@ check_file_size() {
   else
     fail "$file ($lines LOC > $budget budget; no legacy baseline)"
   fi
+  return 1
+}
+
+
+# ── T-20 legacy-name gate (R-2b) ─────────────────────────────────────────────
+# 0 v2 identifiers left in services/ + apps/, and 0 SQL renames in the migration
+# tree. Token list / allowlist / excluded trees all come from contracts/naming-map.json
+# (ONE source) via scripts/legacy_name_gate.py — see that file's docstring for the
+# `naming-ignore` escape hatch.
+# Interpreter comes from the shared resolver (TD-1501): a bare `python3` hit the
+# WindowsApps alias stub under git-bash and blocked every commit on Windows.
+. "$(dirname "${BASH_SOURCE[0]}")/lib/repo-python.sh"
+naming_gate() {
+  if ! gate_py="$(repo_python)"; then
+    fail "legacy name gate: no runnable Python interpreter (.venv/bin/python, .venv/Scripts/python.exe, python3, python)"
+    return 1
+  fi
+  gate_out="$("$gate_py" scripts/legacy_name_gate.py "$@" 2>&1)" && gate_rc=0 || gate_rc=$?
+  if [ "$gate_rc" -eq 0 ]; then
+    pass "No v2 identifiers in services/ + apps/; no SQL rename in migrations"
+    return 0
+  fi
+  while IFS= read -r line; do
+    [ -n "$line" ] && fail "legacy name: $line"
+  done <<EOF
+$gate_out
+EOF
+}
+
+# ── Raw psycopg.connect ratchet (TD-0274) ─────────────────────────────────────
+# Connections that bypass services/runtime/db_pool.py get none of its session
+# safety (idle_in_transaction_session_timeout / statement_timeout). The legacy
+# sites are frozen in $RAW_PG_BASELINE (path<TAB>count); a file may only shrink.
+# Allowed outright: the pool itself, the migration runner, offline eval tools.
+# Docstring/comment mentions (``psycopg.connect(`` / # …) are not calls.
+is_raw_pg_allowed() {
+  case "$1" in
+    */runtime/db_pool.py|*/runtime/migrate.py|*/ai/eval/*) return 0 ;;
+    */tests/*|*/test_*.py|test_*.py|scripts/*) return 0 ;;
+  esac
+  return 1
+}
+
+raw_pg_count() {
+  n="$(grep -E 'psycopg\.connect\(' "$1" 2>/dev/null \
+    | grep -vE '^[[:space:]]*#|`psycopg\.connect|# guardrail-ignore' | grep -c . || true)"
+  echo "${n:-0}"
+}
+
+raw_pg_baseline_for() {
+  [ -f "$RAW_PG_BASELINE" ] || { echo 0; return; }
+  awk -F '\t' -v path="$1" '$1 == path { print $2; found=1; exit } END { if (!found) print 0 }' "$RAW_PG_BASELINE"
+}
+
+# Returns 1 (and calls fail) when a file has more raw connects than its baseline.
+check_raw_pg() {
+  file="$1"
+  [ -f "$file" ] || return 0
+  is_raw_pg_allowed "$file" && return 0
+  cur="$(raw_pg_count "$file")"
+  base="$(raw_pg_baseline_for "$file")"
+  [ "$cur" -le "$base" ] && return 0
+  fail "raw psycopg.connect( outside db_pool: $file has $cur (baseline $base) — use services/runtime/db_pool.py"
   return 1
 }
 
@@ -99,11 +203,11 @@ if [ "$MODE" = "staged" ]; then
   # All staged source files (added/copied/modified/renamed) for size rules. R MUST
   # be included for parity with secret-scan.sh: a `git mv a.py b.py` + edit is
   # classified R and would otherwise skip every content guardrail.
-  STAGED_SOURCE="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(py|ts|tsx)$' || true)"
+  STAGED_SOURCE="$(git diff --cached --name-only --diff-filter=ACMR | grep -E '\.(py|ts|tsx|rs)$' || true)"
   STAGED_PY="$(printf '%s\n' "$STAGED_SOURCE" | grep -E '\.py$' || true)"
 
   if [ -z "$STAGED_SOURCE" ]; then
-    pass "No staged .py/.ts/.tsx files — code-health gate skipped."
+    pass "No staged .py/.ts/.tsx/.rs files — code-health gate skipped."
     echo ""
     echo "═══════════════════════════════"
     echo -e "${GREEN}ALL CLEAN${NC}"
@@ -251,7 +355,8 @@ EOF
   while IFS= read -r file; do
     [ -z "$file" ] && continue
     [ -f "$file" ] || continue
-    case "$file" in */csv_io.py|*/tests/*|*test_*) continue ;; esac
+    # csv_io = one public module + its private helpers (_csv_io_*.py, split for §6.2).
+    case "$file" in */csv_io.py|*/_csv_io_*.py|*/tests/*|*test_*) continue ;; esac
     hits="$(grep -nE 'pd\.read_csv\(|pd\.read_excel\(|pandas\.read_csv\(|pandas\.read_excel\(' "$file" | grep -v '# guardrail-ignore' || true)"
     if [ -n "$hits" ]; then
       printf '%s\n' "$hits" | while IFS= read -r h; do echo -e "${RED}BLOCKED${NC}: raw pandas reader outside csv_io — use csv_io.read_csv_robust / the shared excel helper (or '# guardrail-ignore: <reason>'): $file:$h"; done
@@ -283,6 +388,23 @@ $STAGED_PY
 EOF
   [ "$boot_found" -gt 0 ] && WARNINGS=$((WARNINGS + boot_found)) || pass "Boot DB connects guarded (D-2)"
 
+  # ── 8b. Raw psycopg.connect ratchet (TD-0274) = BLOCK on growth ────────────
+  echo "── DB Connections via db_pool ──"
+  rawpg_found=0
+  while IFS= read -r file; do
+    [ -z "$file" ] && continue
+    check_raw_pg "$file" || rawpg_found=$((rawpg_found + 1))
+  done <<EOF
+$STAGED_PY
+EOF
+  [ "$rawpg_found" -eq 0 ] && pass "No new raw psycopg.connect( outside db_pool"
+
+  # ── 9. T-20 legacy-name gate (staged scope) ────────────────────────────────
+  echo "── Legacy Names (T-20) ──"
+  # No file list: the gate resolves the staged set itself (ACMR), so a staged
+  # .yaml/.json/.sh — which STAGED_SOURCE deliberately filters out — is still gated.
+  naming_gate --staged
+
   echo ""
   echo "═══════════════════════════════"
   if [ "$ERRORS" -gt 0 ]; then
@@ -306,7 +428,10 @@ echo "── File Size ──"
 oversized=0
 while IFS= read -r file; do
   if ! check_file_size "$file"; then oversized=$((oversized + 1)); fi
-done < <(find services/ scripts/ -type f \( -name "*.py" -o -name "*.ts" -o -name "*.tsx" \) -not -path "*/__pycache__/*" -not -path "*/node_modules/*")
+done < <(find services/ scripts/ -type f \( -name "*.py" -o -name "*.ts" -o -name "*.tsx" \) \
+         -not -path "*/__pycache__/*" -not -path "*/node_modules/*" -not -path "*/.venv/*" \
+         -not -path "*/dist/*" -not -path "*/build/*"
+         find services/ apps/ -type f -name "*.rs" -not -path "*/target/*" -not -path "*/node_modules/*")
 [ "$oversized" -eq 0 ] && pass "All source files are within budget or legacy ceiling"
 
 # ── 2. Config scatter (os.environ.get outside config.py) ─────────────────────
@@ -357,12 +482,12 @@ bare_except=$(grep -rn "except Exception.*:\s*$" services/ --include="*.py" \
   | grep -v "# guardrail-ignore" \
   || true)
 if [ -n "$bare_except" ]; then
-  bare_except_first=$(printf '%s\n' "$bare_except" | head -10)
-  while IFS= read -r line; do
-    warn "bare except Exception: $line"
-  done <<EOF
-$bare_except_first
-EOF
+  # Print the EXACT total first (TD-0560): the list is truncated for readability,
+  # but the count is the net-new yardstick and must not be.
+  bare_total=$(printf '%s\n' "$bare_except" | grep -c .)
+  echo -e "${YELLOW}WARNING${NC}: bare except Exception: ${bare_total} total (first 10 listed)"
+  printf '%s\n' "$bare_except" | head -10 | sed 's/^/    /'
+  WARNINGS=$((WARNINGS + bare_total))
 else
   pass "No bare except Exception in production code"
 fi
@@ -433,6 +558,19 @@ EOF
 else
   pass "No hardcoded secrets detected"
 fi
+
+# ── 7b. Raw psycopg.connect ratchet (TD-0274) ────────────────────────────────
+echo "── DB Connections via db_pool ──"
+rawpg_found=0
+while IFS= read -r file; do
+  [ -z "$file" ] && continue
+  check_raw_pg "$file" || rawpg_found=$((rawpg_found + 1))
+done < <(grep -rlE 'psycopg\.connect\(' services/ --include="*.py" | grep -v __pycache__)
+[ "$rawpg_found" -eq 0 ] && pass "No raw psycopg.connect( growth outside db_pool ($RAW_PG_BASELINE)"
+
+# ── 8. T-20 legacy-name gate (whole repo) ────────────────────────────────────
+echo "── Legacy Names (T-20) ──"
+naming_gate
 
 # ── Summary ──────────────────────────────────────────────────────────────────
 echo ""

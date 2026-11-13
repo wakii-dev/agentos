@@ -15,14 +15,15 @@ logger = logging.getLogger(__name__)
 
 
 def _get_conn():
-    """Get a psycopg connection to AGENTOPS_DB_URL, or None if not set/not postgres."""
+    """Get a psycopg connection to AGENTOS_DB_URL, or None if not set/not postgres."""
     from services.api.config import get_db_url
     url = get_db_url()
     if not url or not url.startswith(("postgresql://", "postgres://")):
         return None
-    import psycopg
     from psycopg.rows import dict_row
-    return psycopg.connect(url, row_factory=dict_row)
+
+    from services.runtime.db_pool import direct_connect
+    return direct_connect(url, row_factory=dict_row)
 
 
 def _load_template_from_db(event_type: str) -> str | None:

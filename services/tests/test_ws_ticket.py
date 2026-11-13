@@ -26,7 +26,7 @@ def _principal() -> Principal:
         roles=["finance.tax_lead", "finance.operator"],
         groups=["finance.tax_lead"],
         kind="human",
-        agent_id=None,
+        worker_id=None,
         tenant_id="fptshop",
     )
 
@@ -41,7 +41,7 @@ def _stable_key(monkeypatch):
 
 def test_mint_verify_roundtrip_preserves_principal():
     p = _principal()
-    scope = "rec:agent_x:rec_123"
+    scope = "rec:worker_x:rec_123"
     ticket = mint_ws_ticket(p, scope=scope)
     assert isinstance(ticket, str) and ticket.count(".") == 1
 
@@ -53,28 +53,28 @@ def test_mint_verify_roundtrip_preserves_principal():
     assert got.roles == p.roles
     assert got.groups == p.groups
     assert got.kind == p.kind
-    assert got.agent_id == p.agent_id
+    assert got.worker_id == p.worker_id
     assert got.tenant_id == p.tenant_id
 
 
 def test_service_principal_fields_roundtrip():
-    # A service (agent-runtime) principal carries kind='service' + agent_id + no tenant.
+    # A service (worker-runtime) principal carries kind='service' + worker_id + no tenant.
     p = Principal(
         username="svc", email="", name="", roles=[], groups=[],
-        kind="service", agent_id="an_fetch_1", tenant_id=None,
+        kind="service", worker_id="an_fetch_1", tenant_id=None,
     )
     ticket = mint_ws_ticket(p, scope="sess:sess_1")
     got = verify_ws_ticket(ticket, scope="sess:sess_1")
     assert got is not None
     assert got.kind == "service"
-    assert got.agent_id == "an_fetch_1"
+    assert got.worker_id == "an_fetch_1"
     assert got.tenant_id is None
     assert got.roles == []
 
 
 def test_wrong_scope_returns_none():
-    ticket = mint_ws_ticket(_principal(), scope="rec:agent_x:rec_123")
-    assert verify_ws_ticket(ticket, scope="rec:agent_x:rec_999") is None
+    ticket = mint_ws_ticket(_principal(), scope="rec:worker_x:rec_123")
+    assert verify_ws_ticket(ticket, scope="rec:worker_x:rec_999") is None
     assert verify_ws_ticket(ticket, scope="sess:rec_123") is None
 
 
@@ -152,7 +152,7 @@ def test_validly_signed_but_type_malformed_payload_is_clean_miss():
     def _signed(extra: dict) -> str:
         payload = {
             "v": 1, "sub": "u", "kind": "human", "tenant": "fptshop",
-            "email": "", "name": "", "agent_id": None,
+            "email": "", "name": "", "worker_id": None,
             "roles": [], "groups": [],
             "scope": "rec:a:b", "iat": now, "exp": now + 60,
             **extra,

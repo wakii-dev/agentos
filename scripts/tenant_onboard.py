@@ -29,9 +29,9 @@ def onboard_tenant(
     config_rows = [
         ("rate_limit.default", str(rate_limit), False),
         ("rate_limit.runs", str(rate_limit // 3), False),
-        ("namespace", f"agentops-{tenant_id}", False),
-        ("kms_key_alias", f"alias/agentops-{tenant_id}", False),
-        ("minio_bucket", f"agentops-{tenant_id}-artifacts", False),
+        ("namespace", f"agentos-{tenant_id}", False),
+        ("kms_key_alias", f"alias/agentos-{tenant_id}", False),
+        ("minio_bucket", f"agentos-{tenant_id}-artifacts", False),
         ("vector_namespace", tenant_id, False),
         ("display_name", display_name, False),
         ("domain", domain, False),
@@ -41,12 +41,12 @@ def onboard_tenant(
 
     if dry_run:
         actions.append(f"[DRY RUN] Would insert {len(config_rows)} config rows for {tenant_id}")
-        actions.append(f"[DRY RUN] Would create KMS key alias/agentops-{tenant_id}")
-        actions.append(f"[DRY RUN] Would create MinIO bucket agentops-{tenant_id}-artifacts")
+        actions.append(f"[DRY RUN] Would create KMS key alias/agentos-{tenant_id}")
+        actions.append(f"[DRY RUN] Would create MinIO bucket agentos-{tenant_id}-artifacts")
         if dedicated_namespace:
-            actions.append(f"[DRY RUN] Would create K8s namespace agentops-{tenant_id}")
+            actions.append(f"[DRY RUN] Would create K8s namespace agentos-{tenant_id}")
     else:
-        db_url = os.environ.get("AGENTOPS_DB_URL", "")
+        db_url = os.environ.get("AGENTOS_DB_URL", "")  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
         if db_url.startswith(("postgresql://", "postgres://")):
             import psycopg
             with psycopg.connect(db_url) as conn:
@@ -61,18 +61,18 @@ def onboard_tenant(
                         )
                     # Audit event
                     cur.execute(
-                        "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at) "
-                        "VALUES (%s, %s, %s, %s, %s)",
+                        "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at, "
+                        "tenant_id) VALUES (%s, %s, %s, %s, %s, %s)",
                         (None, "system", "tenant.onboarded",
-                         json.dumps({"tenant_id": tenant_id, "domain": domain}), now),
+                         json.dumps({"tenant_id": tenant_id, "domain": domain}), now, tenant_id),
                     )
                 conn.commit()
             actions.append(f"Inserted {len(config_rows)} config rows")
         else:
             actions.append("[SKIP] No PostgreSQL URL — config rows not inserted")
 
-        actions.append(f"KMS key: alias/agentops-{tenant_id} (create manually or via IaC)")
-        actions.append(f"MinIO bucket: agentops-{tenant_id}-artifacts (create manually or via IaC)")
+        actions.append(f"KMS key: alias/agentos-{tenant_id} (create manually or via IaC)")
+        actions.append(f"MinIO bucket: agentos-{tenant_id}-artifacts (create manually or via IaC)")
 
         if dedicated_namespace:
             actions.append(f"K8s namespace: apply infra/k8s/tenant-namespace-template.yaml with TENANT_ID={tenant_id}")

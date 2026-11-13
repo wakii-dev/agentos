@@ -1,0 +1,72 @@
+{
+  "server_key": "uservices",
+  "display_name": "Uservices (ticket FIM) (mock)",
+  "_comment": "SYNTHETIC. Contract of the uservices MCP server (spec mcp-enabler R-2/T-2): the generic mock (tools/mcp_mock) serves tools/list + canned answers from THIS file; the real type-2 server copies it as servers/uservices/catalog.json. effects/delegation_level follow docs/specs/_tools/dwf_catalog.py. No real names, phones, codes or orders.",
+  "tools": [
+    {
+      "name": "create_fim_ticket",
+      "description": "Tạo ticket FIM trên Uservices cho một người dùng (ghi, cần duyệt).",
+      "effects": "write",
+      "delegation_level": "L3",
+      "idempotency": "run_step",
+      "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": true},
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "summary",
+          "user",
+          "department",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "user": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "department": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ticket_id",
+          "url"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "ticket_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "ticket_id": "FIM-MOCK-0001",
+          "url": "http://mcp-mock.agentos.svc.cluster.local:8000/uservices/tickets/FIM-MOCK-0001"
+        }
+      },
+      "fixture_by_argument": null,
+      "fixture_overrides": {}
+    }
+  ]
+}

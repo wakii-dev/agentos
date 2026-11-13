@@ -5,7 +5,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from services.runtime.agent_types import get_config_schema
+from services.runtime.skill_types import get_config_schema
 
 # ── Exceptions ───────────────────────────────────────────────────────────────
 
@@ -16,18 +16,18 @@ class BridgeError(Exception):
 
 # ── Per-node config validation ───────────────────────────────────────────────
 
-_AGENT_TYPE_VALIDATORS: dict[str, Draft202012Validator] = {}
+_SKILL_TYPE_VALIDATORS: dict[str, Draft202012Validator] = {}
 
 
-def _get_validator(agent_type_id: str) -> Draft202012Validator:
-    if agent_type_id not in _AGENT_TYPE_VALIDATORS:
-        schema = get_config_schema(agent_type_id)  # raises KeyError if unknown
-        _AGENT_TYPE_VALIDATORS[agent_type_id] = Draft202012Validator(schema)
-    return _AGENT_TYPE_VALIDATORS[agent_type_id]
+def _get_validator(skill_type_id: str) -> Draft202012Validator:
+    if skill_type_id not in _SKILL_TYPE_VALIDATORS:
+        schema = get_config_schema(skill_type_id)  # raises KeyError if unknown
+        _SKILL_TYPE_VALIDATORS[skill_type_id] = Draft202012Validator(schema)
+    return _SKILL_TYPE_VALIDATORS[skill_type_id]
 
 
 def validate_node_config(node: dict) -> list[dict]:
-    """Validate node.data against agent_type config_schema."""
+    """Validate node.data against skill_type config_schema."""
     node_id = node.get("id", "?")
     type_id = node.get("type") or (node.get("data") or {}).get("stepType")
     if not type_id:
@@ -35,7 +35,7 @@ def validate_node_config(node: dict) -> list[dict]:
     try:
         validator = _get_validator(type_id)
     except KeyError:
-        return [{"path": f"$.nodes[{node_id}].type", "message": f"unknown agent type: {type_id}", "kind": "config_schema"}]
+        return [{"path": f"$.nodes[{node_id}].type", "message": f"unknown skill type: {type_id}", "kind": "config_schema"}]
 
     data = node.get("data") or {}
     config_candidate = {k: v for k, v in data.items() if k not in ("label", "stepType") and not k.startswith("_")}

@@ -54,7 +54,7 @@ temporalio>=0    # essentially "anything" → workflow contract drift
 
 ### 2.1 Dependency injection (`Depends(...)`)
 
-Mọi endpoint nhạy cảm phải declare auth qua `Depends(current_principal)` hoặc `Depends(require_role(...))`. Source-of-truth: [`services/api/auth.py:173-242`](../../services/api/auth.py).
+Mọi endpoint nhạy cảm phải declare auth qua `Depends(current_principal)` hoặc `Depends(require_permission("<key>"))`. Source-of-truth: [`services/api/auth.py:173-242`](../../services/api/auth.py).
 
 ✅ Correct — Bearer-gated endpoint:
 ```python
@@ -87,7 +87,7 @@ async def get_inbox() -> list[dict]:
     ...
 ```
 
-**Rule:** Mọi route mutate state PHẢI có `require_role(...)`. Read-only routes có thể dùng `current_principal` only. Routes hoàn toàn thiếu auth = blocked by `scripts/check-be-auth.mjs` (CI gate) — allowlist is empty (Wave 1 P4 closed all 9 historical gaps; see ADR-0006 §Gap closure 2026-05-20).
+**Rule:** Mọi route mutate state PHẢI có `require_permission("<key>")`. Read-only routes có thể dùng `current_principal` only. Routes hoàn toàn thiếu auth = blocked by `scripts/check-be-auth.mjs` (CI gate) — allowlist is empty (Wave 1 P4 closed all 9 historical gaps; see ADR-0006 §Gap closure 2026-05-20).
 
 ### 2.2 Response models / Pydantic v2
 
@@ -423,7 +423,9 @@ From [`services/api/auth.py:23-52`](../../services/api/auth.py):
 
 **Rule:** Closed set. Adding a role requires an ADR (extend ADR-0006). FE role names PHẢI exactly match these strings (current FE gap with `admin.platform` reverse-ordered username vs `platform.admin` role — see ADR-0006 §Identified Gaps [P1]).
 
-### 5.2 `require_role` pattern
+### 5.2 `require_permission` pattern
+
+> Lưu ý: các ví dụ `require_role` bên dưới là mã lịch sử v2; hàm đã bị xoá (TD-1008).
 
 ✅ Correct — real endpoint:
 ```python
@@ -454,7 +456,7 @@ async def cancel(run_id: str, request: Request):
         raise HTTPException(403)
 ```
 
-**Rule:** Only `Depends(require_role(...))` for HTTP gating. WebSocket auth (where `Depends` unavailable) uses `principal.has_any(["..."])` after manual decode — pattern at [`services/api/app.py:742-755`](../../services/api/app.py); the role allowlist MUST mirror the closest HTTP endpoint.
+**Rule:** Only `Depends(require_permission("<key>"))` for HTTP gating. WebSocket auth (where `Depends` unavailable) uses `principal.has_any(["..."])` after manual decode — pattern at [`services/api/app.py:742-755`](../../services/api/app.py); the role allowlist MUST mirror the closest HTTP endpoint.
 
 ### 5.3 Download token query (`?t=`) pattern
 
@@ -1007,13 +1009,13 @@ def auto_approve_governance(monkeypatch):
 
 | Anti-pattern | Severity | Fix | Enforcement |
 |--------------|----------|-----|-------------|
-| Endpoint mutating state without `require_role(...)` | P0 | Add `Depends(require_role(...))` per ADR-0006 matrix | Code review + new `test_rbac_matrix.py` (per ADR-0006 §Tests) |
+| Endpoint mutating state without `require_permission("<key>")` | P0 | Add `Depends(require_permission("<key>"))` per ADR-0006 matrix | Code review + new `test_rbac_matrix.py` (per ADR-0006 §Tests) |
 | `?t=` query token accepted on non-download endpoint or SSE stream | P0 | Use `current_principal` only; remove `current_principal_or_token` | Code review; SSE explicit ban per ADR-0005 |
 | Top-level `import boto3` in `services/runtime/activities/*.py` | P0 | Lazy-import inside function (see `_s3.py:18`) | Temporal worker fails to load → CI catches |
 | ~~4 endpoints missing `Depends(current_principal)`~~ — **CLOSED 2026-05-20 (Wave 1 Stream A, commit `ed5c516`)**; allowlist `scripts/.be-checks-allowlist.json` now empty | (historical) | n/a — guard now `scripts/check-be-auth.mjs` CI gate | `check-be-auth.mjs` blocks regression |
 | ~~`agentops-api/templates/deployment.yaml` missing `securityContext`~~ — **CLOSED 2026-05-20 (Wave 1 Stream E, commit `ca94d0a`)**; Pod + container `securityContext` shipped (runAsNonRoot, drop ALL, readOnlyRootFilesystem) | (historical) | n/a — review §8.4 example before any new chart | Helm template / pre-deploy review |
 | ~~Hardcoded `minioadmin12345` in `agentops-api/values.yaml`~~ — **CLOSED 2026-05-20 (Wave 1 Stream E, commits `ca94d0a` + `0572b9d`)**; secret pulled via ESO `ExternalSecret` (external-secrets.io/v1) at `templates/externalsecret-minio.yaml` | (historical) | n/a — never reintroduce plaintext creds in any `values.yaml` | secret-scanner pre-commit |
-| Manual JWT decode + role check in handler body (bypasses `current_principal` verification) | P1 | Use `Depends(require_role(...))` | Code review |
+| Manual JWT decode + role check in handler body (bypasses `current_principal` verification) | P1 | Use `Depends(require_permission("<key>"))` | Code review |
 | `print()` for runtime info in production paths | P2 | Use `logger.info(...)` from module-level `getLogger("agentops.<area>")` | grep gate in CI |
 | Top-level `from temporalio import activity` then `@activity.defn` at module level in `activities/*.py` | P2 | Register via `@register("name")` in REGISTRY; wrap in `worker.py` | Worker fails to start sandbox check |
 | `typing.Optional[X]` in new code (mixed style in repo) | P3 | Use `X \| None` (PEP 604) | Code review; align with `app.py:421-427` style |

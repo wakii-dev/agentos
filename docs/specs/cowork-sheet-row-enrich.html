@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cowork sheet row enrich</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork — Tự dạy kỹ năng đọc web &amp; cập nhật bảng tính theo từng dòng</h1>
+  <div class="sub">Spec slug <code>cowork-sheet-row-enrich</code> · Owner <code>(B điền)</code> · Born 2026-10-24 · Nhánh <code>feat/datnm11/cowork-social-engagement-automation</code> (tách từ <code>ci</code> @ <code>7093f7d0</code>) · Ca kiểm thử dẫn đường <b>TC-FB</b>: cập nhật chỉ số tương tác bài Facebook trong <code>List - Social post.xlsx</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 7 — Chạy ngầm khi đọc trang (đề xuất, chờ duyệt):</b> B test TikTok trên app thật: kết quả đúng nhưng <b>bong bóng tải file .html nhảy lên mỗi dòng</b> và <b>dải vàng "đang gỡ lỗi"</b> cản việc khác. B chọn <b>A + B2</b>: (A) cửa sổ job <b>thu nhỏ</b>; (B2) extension <b>gửi trang cho app Cowork qua kênh native theo mảnh</b> thay vì tải file qua Chrome Downloads — hết bong bóng, hết file tạm trong Downloads, server không đổi. Dải vàng: chỉ bỏ được nếu job chỉ-đọc không dùng <code>chrome.debugger</code> — trái ADR-0059 A7 + cần quyền đọc trang ⇒ OQ-21, không làm trong Rev 7. Thêm R-17…R-19, O1c, T-30…T-34, H12. <b>B duyệt 2026-10-25</b>; OQ-21: giữ dải vàng (không bỏ <code>chrome.debugger</code>, ADR-0059 A7 giữ nguyên).</td></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 6 — O1b đọc trang TikTok (đề xuất, chờ duyệt):</b> spike trên 3 link B gửi: bộ đọc O1 đọc đúng lượt xem/thích/comment/share chỉ bằng một hồ sơ JSON (không sửa code). Hai khoảng trống làm ở tầng chung, dùng lại cho mọi trang: (1) <b>trường chữ</b> (tiêu đề = caption TikTok; sau này tiêu đề báo, tên trang FB); (2) <b>số do nguồn làm tròn</b> — TikTok trả <code>17000</code> khi màn hình hiện "17K" mà bộ đọc gắn cờ chính xác ⇒ sai âm thầm. Thêm R-14…R-16, O1b, T-20…T-24, OQ-16…OQ-18. Nhánh <code>feat/datnm11/page-reader-tiktok</code> = <code>ci</code> + 2 commit O1 (giữ SHA) để merge sau !41 không conflict. <b>B duyệt 2026-10-25</b> (OQ-16/17/18 theo đề xuất). Rủi ro mới: mạng công ty khi bật VPN chặn <code>tiktok.com</code> (curl + Chromium timeout; tắt VPN thì vào được) ⇒ người dùng chạy Cowork sau VPN sẽ gặp lỗi mở trang — E2E T-24 đo + câu báo lỗi đời thường; quyết định chính sách mạng là việc của IT (ngoài phạm vi).</td></tr>
+      <tr><td>2026-10-24</td><td>Rev 1: Discovery + 10 trạng thái + OQ-1…OQ-4 + Tasks O1 "Thả file → hiểu file".</td></tr>
+      <tr><td>2026-10-24</td><td>Rev 2: UX non-tech (U1–U8), năng lực "Kỹ năng đọc web" P1–P9, S0 feasibility spike, O1 end-to-end.</td></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 3 — B chốt OQ-6/8/9/10 + điều khoản FB:</b> (1) <b>Người dùng cuối tự dạy</b> — bỏ vai "người dạy kỹ năng"; nền tảng chỉ cung cấp khung + test chứng minh chạy được. AI dựng quy trình từ mô tả và <b>chỉ rõ bước nào cần người dùng dạy, dạy thế nào</b> ⇒ thêm <b>Bản kế hoạch việc</b> (mỗi bước gắn nhãn "Em tự làm / Anh chị dạy em 1 lần / Cần anh chị cho phép") + <b>Chế độ hướng dẫn dạy</b> trong Cowork (checklist sống, tự gán tham số, tự thử 2 dòng khác). (2) <b>Phân loại quyền 4 bậc</b> (tham chiếu Claude in Chrome / Claude Cowork). (3) <b>≥200 link/lượt</b>, chạy nền trong tab riêng, ngắt khi Facebook chặn. (4) Bản sao tải về mỗi lượt (OQ-9). (5) Thử thật trên 3 link file mẫu cho E2E. Discovery bổ sung (§Context, D-1…D-9) tìm ra 4 chặn cứng: recording đọc số bị xếp nhầm là "ghi", map không nhận bước đọc-lại, Cowork không cho dạy/không thấy bước chưa dạy, "Ask" chỉ degrade.</td></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 5 — O1 đóng (B xác nhận app thật OK):</b> Stage 4 (cửa sổ Chrome riêng · nghỉ 2–4 s theo hồ sơ đọc · gộp link trùng · ngắt mạch sau K=3 dòng lỗi liên tiếp, dừng phần còn lại rồi đề nghị «Thử lại các dòng lỗi» thay cho "tạm dừng và hỏi" · pace đo từ lúc bắt đầu dòng này tới dòng sau theo từng trang) + 4b (thẻ khôi phục cho lượt chạy dài). Sửa sau test app thật: (1) kích hoạt đi qua cửa <code>POST /teach/{id}/activate</code>, tự chọn/tạo nhân viên số cá nhân "An Trợ Lý &lt;tên&gt;" (B); (2) <b>Facebook đã đăng nhập</b>: extension ghi URL cuối vào dòng đầu file chụp (đóng TD-1912), hồ sơ đọc thêm <code>page_values</code> (storyID, duy nhất ⇒ không đọc nhầm bài trên feed) + đường dẫn số khi đăng nhập; (3) tab Máy này có "Trang web Cowork được phép đọc" + Thu hồi (R-5); (4) regression <code>/v2/setup/uploads</code> 500/400 (Portal Dạy việc) do <code>Form()</code> default khi gọi endpoint như hàm — sửa + test. E2E SR-1…SR-4.</td></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 4.2 — sau E2E + senior review pass 1:</b> R-3/R-4 chuyển O3 (OQ-14 A: trang có hồ sơ đọc ⇒ bước đọc gắn nhãn "Em tự làm/Cần cho phép", nhãn "dạy" chỉ xuất hiện khi chưa có hồ sơ — lệch so với mẫu 4 bước ban đầu, có chủ đích). R-10 hoãn (B) ⇒ TD-1925 P1. B chốt "chạy trong cửa sổ Chrome riêng" thuộc O1 ⇒ Stage 4 (cửa sổ riêng, nghỉ 2–4 s theo hồ sơ, gộp link trùng, ngắt mạch sau 3 dòng lỗi liên tiếp, Thử lại các dòng lỗi). E2E lane <code>sheet_row_enrich</code> 32/32 (orchestrator chạy lại, EXIT=0). Nợ ghi TD-1907…TD-1930.</td></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 4.1 — B: nguyên tắc giao diện Cowork</b> (khung chat thống nhất, không chọn chế độ trước; Intent Gateway tự chọn năng lực; thẻ tương tác qua typed contract + component registry, không cho LLM sinh UI; desktop-first, work sidebar không phải màn quản trị kỹ thuật; người dùng luôn biết AI hiểu gì · đang làm gì · cần cho phép gì · xong chưa · kết quả ở đâu). Thêm §Requirements "Nguyên tắc giao diện Cowork" + §Design "Registry thẻ". O1 dùng 9/12 thẻ; thêm 3 kind hợp đồng mới cho O1: <code>sheet_preview</code>, <code>permission_request</code>, <code>error_recovery</code>. Lượt đính kèm đi qua Intent Gateway (ADR-0064), không rẽ nhánh riêng.</td></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 4 — sau S0 (B chốt OQ-14/15):</b> S0 chứng minh dạy Alt+bấm không đọc được số FB tin cậy (selector vị trí, số làm tròn, đọc nhầm bài) còn <b>dữ liệu trang lấy trong trình duyệt + trích xuất ở server</b> cho số chính xác gắn đúng bài (2346/4/19 khớp spike). P3 ⇒ <b>Đọc trang (page reader)</b>: job thiết bị không cần bản ghi — <code>navigate ${url}</code> + <code>capture_page</code> (tải HTML trang lên presigned PUT như artifact tải về); server trích xuất bằng <b>hồ sơ đọc data-driven</b> (JSON: host, mẫu ID, đường dẫn giá trị, kiểu số) rồi xác minh + ghi bản sao. Trang có hồ sơ ⇒ bước đọc gắn nhãn "Em đã biết cách đọc trang này"; trang chưa có ⇒ dạy (B, O3). Nhánh row-fetch chỉ tham khảo, viết lại trên nhánh này. Chưa đo phiên đã đăng nhập (để sau).</td></tr>
+      <tr><td>2026-10-25</td><td><b>Rev 3.1 — B chốt:</b> OQ-11 tự dạy trên trang mới, quyền đọc Q1 cho mọi trang http/https (FB, TikTok, YouTube, Google…); OQ-12 chỉ cá nhân; OQ-7 đã sửa drift <code>CLAUDE.md</code>/<code>rules.md</code>. Thêm OQ-13 (bài công khai — S0 đo cả có/không đăng nhập). <span class="gate">CHỜ <code>approve spec cowork-sheet-row-enrich</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vấn đề</h3>
+    <p>Nhân viên marketing (non-tech) giữ file Excel liệt kê link bài Facebook và mở từng bài để chép số reaction / bình luận / chia sẻ. Mục tiêu: <b>chính họ</b> mô tả việc trong chat Cowork, được AI dựng quy trình, <b>tự dạy Cowork</b> phần thao tác trên Facebook (một lần), chạy cho cả file (≥200 link), nhận bản sao đã điền số, và để nó lặp lại mỗi sáng.</p>
+
+    <h3>File mẫu thật</h3>
+    <p><code>tmp/uc01-spike/user-machine/List - Social post.xlsx</code> — 1 sheet, header dòng 1, 3 bài; cột: STT · <b>Link</b> (3 dạng <code>/reel/&lt;id&gt;</code>, <code>/share/p/…</code>, <code>/share/v/…</code>, có hyperlink) · Mô tả · Thời gian đăng · <b>Thời gian cập nhật thông tin</b> · <b>Lượt reaction · Lượt comment · Lượt chia sẻ</b> (đã có số cũ) · <b>Ghi chú cập nhật</b>. Dòng 3 có ca thật "page giới hạn bình luận ⇒ giữ nguyên" (lỗi mức ô). Spike <code>tmp/uc01-spike/update_engagement.py</code> (gitignored, không ship) = đáp án tham chiếu + nguồn luật xác minh.</p>
+
+    <h3>Định vị (§0 / §3)</h3>
+    <ul>
+      <li>Năng lực nền tảng: <b>người dùng tự dạy một kỹ năng đọc web</b> (bản ghi trình duyệt có tham số link → các trường có tên) và <b>áp nó cho từng dòng của bảng tính</b>. Facebook là ca kiểm thử; cấm tên production chứa <code>facebook</code>/<code>engagement</code>/<code>social</code>.</li>
+      <li>Không dựng luồng dạy thứ hai: dùng nguyên server Dạy việc (<code>/teach/from-requirement</code> → propose → bước thiết bị <code>rec_pending_*</code> → ghi qua <code>rai-cowork://record</code> → param schema <code>iterate</code> → <code>replay_test</code> → readiness → activate). Cowork tái dùng component ui-v2 qua alias (<code>apps/cowork/vite.config.ts:10-11</code>).</li>
+      <li>"UC-01" trong SDD = <i>Khám phá catalog</i> ⇒ spec dùng mã <b>TC-FB</b>.</li>
+    </ul>
+
+    <h3>Discovery — ĐÃ CÓ (kiểm trên code 2026-10-24/25)</h3>
+    <table>
+      <tr><th>Năng lực</th><th>Bằng chứng</th></tr>
+      <tr><td>Chat Cowork <code>POST /chat</code>, thẻ <code>clarify, next_steps, form, confirm, run_status, approval, held, run_result</code></td><td><code>routes_chat_gateway.py:86-131,330</code>; <code>ai/chat_card_schema.py:50</code></td></tr>
+      <tr><td>Broker file host + kéo-thả (chỉ tab Dạy việc)</td><td><code>src-tauri/src/files.rs:32-39</code>; <code>ipc_teach.rs:27-60</code></td></tr>
+      <tr><td>Đọc Excel bền; ghi bản sao workbook</td><td><code>csv_io.py:347,680</code>; <code>report_delivery/template_writer.py:62</code></td></tr>
+      <tr><td>Bước thiết bị trong bản nháp: op <code>fetch</code>/<code>tool_call</code> + <code>access_method="device_recording"</code>; <b>chưa dạy</b> = <code>recording_id="rec_pending_&lt;skill_id&gt;"</code>; <code>config_draft.proposed_effect</code> read/write</td><td><code>ai/_device_source.py:14-17,149-170</code>; <code>specs/fetch_sources.py:67-76</code>; <code>process_ir/compile_dag.py:263-266</code></td></tr>
+      <tr><td>Ghi bản ghi gắn vào bước theo <code>step_key</code>; link sâu <code>rai-cowork://record?teach_session_id&amp;step_key&amp;start_url&amp;label</code>; Alt+bấm để đọc lại giá trị</td><td><code>ui-v2/…/deviceStepApi.ts:52-82</code>; <code>ipc_links.rs:116</code>; <code>recordRequest.ts:75-90</code>; <code>TeachDeviceRecordBox.tsx:26-43</code></td></tr>
+      <tr><td>Đánh dấu giá trị là tham số (cả URL của navigate), chế độ <code>fixed|runtime|relative|iterate</code> — <b>chỉ ở Portal</b></td><td><code>StepTeachCells.tsx:17-21</code>; <code>recording-param-schema.schema.json:100-105</code>; <code>ParamSchemaRow.tsx:17</code></td></tr>
+      <tr><td>Chạy thử từng bước <code>replay_test</code> (dừng trước điểm cam kết, không bao giờ gửi)</td><td><code>job_kinds.rs:8</code>; <code>replay-job.ts:10-11</code></td></tr>
+      <tr><td>Readiness checklist Portal (gồm "Bước X chưa chạy thử")</td><td><code>ui-v2/…/teachDraftModel.ts:366-443</code></td></tr>
+      <tr><td>Xác nhận ghi trên máy (<code>Decision::Confirm</code>, cửa sổ native, có "duyệt thường trực")</td><td><code>enforcer.rs:167</code>; <code>write_confirm.rs</code>; <code>devices/write_approvals.py:208-226</code>; <code>write_approvals_standing.py</code></td></tr>
+      <tr><td>Map fan-out; <code>login_policy=shared</code> dùng profile Chrome của chính người dùng (giữ phiên Facebook)</td><td><code>map_step.py:58-63,347-371</code>; <code>TeachParamSetTable.tsx:25-27</code></td></tr>
+      <tr><td>Lịch Temporal + probe phiên; frame <code>map_item</code></td><td><code>routes_workflows_schedule.py</code>; <code>session_scheduled_gate.py</code>; <code>run_frames.py:22</code></td></tr>
+    </table>
+
+    <h3>Discovery — CHẶN / THIẾU</h3>
+    <table>
+      <tr><th>ID</th><th>Gap</th><th>Bằng chứng</th></tr>
+      <tr><td>D-1</td><td><b>Bản ghi chỉ đọc số bị xếp là "ghi"</b>: <code>read</code> chỉ khi có tải file và KHÔNG có <code>read_text</code> ⇒ recording đọc reaction = <code>write</code> ⇒ L3 + xác nhận mỗi lần. Sai bậc quyền cho đúng loại việc chỉ đọc.</td><td><code>cowork-extension/src/record-report.ts:109-118</code>; <code>devices/recording_effect.py:36-38</code></td></tr>
+      <tr><td>D-2</td><td><b>Map không nhận bước đọc-lại</b>: thân map phải là bước tải file; job có <code>expect</code> bị từ chối. <code>MAX_ROWS=50</code> (API <code>max_length=50</code>, OpenAPI <code>maxItems:50</code>); <code>on_item_error</code> chỉ <code>fail</code>; dòng chỉ từ param set nhập tay, không từ cột của file chạy.</td><td><code>map_step.py:58,231,289-294</code>; <code>routes_workflow_param_sets.py:45-46</code></td></tr>
+      <tr><td>D-3</td><td><b>Cowork không cho dạy</b>: nút ghi + đánh dấu tham số chỉ ở Portal; Cowork <b>ẩn</b> bước chưa ghi (<code>TeachDeviceSteps</code> trả <code>null</code> khi chưa có bản ghi); thẻ bản nháp Cowork không có nhãn "cần dạy"; readiness Cowork không kiểm bản ghi.</td><td><code>apps/cowork/src/ui/TeachDeviceSteps.tsx:28-38</code>; <code>TeachDraftCard.tsx:121-136</code>; <code>TeachActivateCard.tsx:231</code></td></tr>
+      <tr><td>D-4</td><td><b>Activate không chặn bước chưa dạy</b>: <code>rec_pending_*</code> qua được activate, chỉ vỡ lúc chạy (<code>recording_missing</code>) ⇒ silent-until-run.</td><td><code>routes_teams_activate.py:227-277</code>; <code>device_step.py:139-142</code></td></tr>
+      <tr><td>D-5</td><td><b>"Ask" chỉ degrade</b>, không có UI hỏi người dùng.</td><td><code>job_kinds.rs:184-191</code>; <code>enforcer.rs:236-255</code></td></tr>
+      <tr><td>D-6</td><td><b>Không có quyền theo trang của từng người</b>: origin lấy từ <code>portal_catalog</code> của tenant; catalog trống ⇒ <code>allowlist_miss</code>. Trang mới người dùng tự dạy ⇒ bị chặn.</td><td><code>devices/enrolment.py:119-145</code></td></tr>
+      <tr><td>D-7</td><td><b>Replay chạy trên tab đang mở của người dùng</b> ⇒ 200 link (~40 phút) chiếm Chrome, người dùng bấm lung tung là hỏng.</td><td><code>cowork-extension/src/cdp.ts:191-199</code></td></tr>
+      <tr><td>D-8</td><td><code>navigate.url</code> không thay <code>${param}</code> (replay); host kiểm <code>payload.origin</code> chứ không kiểm URL sau thay.</td><td><code>replay.ts:275</code>; <code>jobs.rs:568-578</code></td></tr>
+      <tr><td>D-9</td><td>Chat không đính kèm file; không có thẻ kế hoạch có nhãn bước; không ghi kết quả vào đúng ô; không chuẩn hoá/xác minh số.</td><td><code>ChatPanel.tsx:26-50</code>; <code>template_writer.py:62</code></td></tr>
+    </table>
+
+    <h3>Ranh giới kiến trúc ràng buộc</h3>
+    <ul>
+      <li>Máy chỉ mở trang + đọc chữ; parse số, xác minh, ghi Excel chạy <b>server</b> (ADR-0059/0066).</li>
+      <li>Điều phối chỉ ở Temporal; không LLM trong vòng trình duyệt; plan phải biên dịch deterministic (ADR-0064). LLM chỉ dùng để <b>dựng bản nháp</b> từ mô tả (đường teach compose có sẵn, qua <code>ai/gateway</code> + guard).</li>
+      <li>SoT = PG/MinIO/Temporal; policy pack server ký; quyết định duyệt qua cửa sổ native host; Cowork là client mỏng.</li>
+    </ul>
+
+    <h3>Tham chiếu sản phẩm (Claude in Chrome / Claude Cowork)</h3>
+    <ul>
+      <li>Claude in Chrome: quyền theo <b>từng trang</b> (Cho phép trang này · Chỉ lần này · Từ chối), xem/thu hồi trong "Site Permissions"; kể cả khi đã "luôn cho phép", vẫn hỏi riêng trước mua hàng/xoá dữ liệu/đổi quyền/tạo tài khoản; một số việc bị chặn hẳn. (<a href="https://support.claude.com/en/articles/12902446">permissions guide</a>, <a href="https://support.claude.com/en/articles/12902428-use-claude-in-chrome-safely">use safely</a>)</li>
+      <li>Claude Cowork: phân tích yêu cầu ⇒ <b>lập kế hoạch</b>, chia việc con; người dùng xem tiến độ, can thiệp được; truy cập chỉ thư mục/trang người dùng cấp; xoá luôn hỏi. (<a href="https://support.claude.com/articles/13345190">support</a>)</li>
+      <li>Áp dụng: kế hoạch hiển thị trước · quyền theo trang + nhớ · hành động rủi ro hỏi riêng · danh sách cấm cứng · người dùng xem/dừng được.</li>
+    </ul>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <h3>Nguyên tắc trải nghiệm (non-tech)</h3>
+    <table>
+      <tr><th>#</th><th>Nguyên tắc</th></tr>
+      <tr><td>U1</td><td><b>Kế hoạch trước, bằng lời đời thường</b>: mọi việc hiện thành 3–6 bước, mỗi bước 1 dòng + 1 nhãn: <span class="ok">Em tự làm</span> · <b>Anh chị dạy em 1 lần</b> · <b>Cần anh chị cho phép</b>.</td></tr>
+      <tr><td>U2</td><td><b>Dạy = làm mẫu 1 lần</b>, có người hướng dẫn: Cowork mở sẵn trang, nói từng việc cần làm, đánh dấu ✓ khi làm xong, không cần hiểu "tham số/selector".</td></tr>
+      <tr><td>U3</td><td><b>Hệ thống tự đoán, người dùng xác nhận</b>: cột nào là link, số nào vào cột nào, link nào thay đổi mỗi dòng — đều suy ra từ file + bản ghi; chỉ hỏi khi mơ hồ, bằng nút.</td></tr>
+      <tr><td>U4</td><td><b>Tự thử để chắc chắn</b>: sau khi dạy, Cowork tự chạy 2 dòng khác và so với số cũ trong file; chỉ hỏi người dùng khi thấy lạ.</td></tr>
+      <tr><td>U5</td><td><b>Không bao giờ ghi số chưa chắc</b>; giữ số cũ + nói vì sao, ngay trong file.</td></tr>
+      <tr><td>U6</td><td><b>Hỏi quyền đúng lúc, đúng mức</b> (bậc Q0–Q3), nói rõ sẽ làm gì và KHÔNG làm gì; nhớ khi được phép nhớ.</td></tr>
+      <tr><td>U7</td><td><b>Chạy dài thì chạy nền</b>: ước lượng thời gian, tab riêng, tiếp tục làm việc khác, báo khi xong.</td></tr>
+      <tr><td>U8</td><td><b>Hỏng thì chỉ cách sửa</b>: "Facebook đổi giao diện, anh chị dạy lại bước 2 giúp em (~1 phút)" + nút "Dạy lại".</td></tr>
+    </table>
+
+    <h3>Nguyên tắc giao diện Cowork (B 2026-10-25)</h3>
+    <ul>
+      <li><b>Giao diện thích ứng theo ý định, không bắt người dùng thích ứng theo giao diện.</b> Một khung chat thống nhất: hỏi đáp, thả file (Excel/PDF/Word), làm việc trên file, dạy việc, chạy lại, đặt lịch, xem tiến độ/kết quả. <b>Không</b> chọn chế độ Chat/Agent/Skill/Workflow trước khi nhập; "Hỏi đáp / Dạy việc / Chạy việc" chỉ là shortcut gợi ý.</li>
+      <li><b>Intent Gateway của AgentOS tự xác định ý định</b> và chọn năng lực (ADR-0064); AI chủ động đề xuất chuyển hỏi đáp → thực thi, hoặc đang làm → dạy việc.</li>
+      <li><b>Thẻ tương tác qua typed contract + component registry</b> (<code>chat-card.schema.json</code> → <code>cards.ts</code> → component tin cậy); không để LLM sinh mã UI. Tái dùng design system hiện tại (token ui-v2, ChatBubble, CardView…); cải tiến hơn xây lại; giữ visual identity RAI Cowork.</li>
+      <li><b>Giữ mọi tab đã có</b> (Hộp việc · Máy này · Dạy việc · Lượt chạy) — <b>không bỏ, không thay</b>; phát triển từng bước, thêm vào (B 2026-10-25).</li>
+      <li><b>Desktop-first</b>, work sidebar điều chỉnh được (Hộp việc / Lượt chạy …) nhưng <b>không</b> thành màn quản trị kỹ thuật (không id, mã lỗi, JSON ngoài "Chi tiết").</li>
+      <li>Tham khảo điểm mạnh (không sao chép): hội thoại tối giản + file/kết quả trực quan (ChatGPT) · việc nhiều bước + tương tác file/máy (Claude Cowork) · trạng thái việc rõ, mật độ hợp lý (Linear) · trình bày bảng/tài liệu dễ đọc (Notion).</li>
+      <li><b>Người dùng luôn biết</b>: AI hiểu yêu cầu thành việc gì (TaskPlan) · đang làm gì (TaskProgress) · cần cho phép gì (PermissionRequest/Approval) · xong chưa (TaskResult/ErrorRecovery) · kết quả ở đâu (nút Tải/Mở file + Lượt chạy).</li>
+    </ul>
+
+    <h3>Phân loại quyền (OQ-8)</h3>
+    <table>
+      <tr><th>Bậc</th><th>Khi nào</th><th>Hỏi thế nào</th><th>Cơ chế (có / cần)</th></tr>
+      <tr><td><b>Q0 — Tự làm</b></td><td>Đọc file người dùng đã đính kèm; tính toán/xác minh trên server; tạo bản sao kết quả</td><td>Không hỏi; hiện trong kế hoạch</td><td>có</td></tr>
+      <tr><td><b>Q1 — Hỏi 1 lần theo trang</b></td><td>Mở &amp; <b>đọc</b> trang trên Chrome của người dùng bằng bản ghi <b>chỉ đọc</b> (navigate / wait / hover / read_text / bấm mở rộng không đổi dữ liệu)</td><td>"Cho phép Cowork <b>đọc</b> facebook.com trên Chrome của anh chị?" [Cho phép trang này] [Chỉ lần này] [Không]; nhớ theo người×trang; thu hồi ở "Máy này"</td><td>cần: D-1 (xếp đúng read), D-5/D-6 (grant theo người×origin, Ask có UI)</td></tr>
+      <tr><td><b>Q2 — Hỏi mỗi lượt trước khi làm</b></td><td>Bản ghi <b>thay đổi</b> bên ngoài: gửi form, đăng, thích, bình luận, tải lên, xoá</td><td>Cửa sổ duyệt native với tóm tắt "Em sắp <i>gửi</i> … trên …"; lượt theo lịch ⇒ dừng chờ trong Hộp việc</td><td>có (<code>Decision::Confirm</code>); duyệt thường trực mặc định <b>tắt</b> cho người dùng tự dạy</td></tr>
+      <tr><td><b>Q3 — Không bao giờ</b></td><td>Gõ mật khẩu/OTP thay người dùng; thanh toán/chuyển tiền; đổi mật khẩu/cài đặt bảo mật; tạo tài khoản; vượt captcha/kiểm tra bot</td><td>Từ chối + giải thích; người dùng tự làm</td><td>một phần (login detection); cần danh sách chặn generic ở recorder + enforcer</td></tr>
+    </table>
+    <p class="muted">Phân loại là deterministic theo nội dung bản ghi (bước + dấu <code>submits</code> + điểm cam kết <code>write_commit_point.py</code>), không theo lời AI. Lệch giữa <code>proposed_effect</code> của bản nháp và loại của bản ghi thật ⇒ lấy bậc <b>cao hơn</b> (fail-closed) và báo người dùng.</p>
+
+    <h3>Requirements</h3>
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Outcome</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Đính kèm + hiểu bảng tính</b> trong chat (nút + kéo-thả, broker host, MinIO + bản ghi sở hữu user×hội thoại; profile deterministic: sheet, header, số dòng, cột link + host, cột số/ trống).</td><td>File mẫu ⇒ "3 bài, cột Link 3/3 facebook.com, 3 cột số có sẵn". Chéo user/hội thoại ⇒ 404. File hỏng/.xlsm/rỗng ⇒ câu đời thường.</td><td>O1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Bản kế hoạch việc</b> (thẻ <code>work_plan</code>) dựng từ mô tả + file qua đường teach compose có sẵn: bước = 1 dòng lời đời thường + nhãn (Em tự làm / Anh chị dạy em 1 lần / Cần anh chị cho phép, bậc Q) + nút hành động của bước. Nhãn suy ra deterministic từ bản nháp (<code>rec_pending_*</code>, effect, op kind) — không do LLM tự nói.</td><td>File mẫu + câu "cập nhật lượt reaction, comment, share cho các link" ⇒ 4 bước: ① Em đọc file (Em tự làm) ② Mở từng link và đọc 3 số (Anh chị dạy em 1 lần · Q1) ③ Em kiểm tra số (Em tự làm) ④ Em ghi vào bản sao file (Em tự làm). Không có bước thiết bị ⇒ không có nhãn dạy. Test nhãn đỏ-khi-gỡ.</td><td>O1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Chế độ hướng dẫn dạy trong Cowork</b>: từ nút "Dạy em" của bước ⇒ Cowork mở tab ghi tại link dòng 1; panel hướng dẫn hiện checklist sinh từ <b>cột đích</b> của file (☐ Lượt reaction ☐ Lượt comment ☐ Lượt chia sẻ); mỗi lần Alt+bấm vào một số ⇒ hỏi "Số này là…?" bằng nút tên cột (đoán sẵn theo thứ tự) ⇒ ✓; đủ ⇒ "Xong". Tự gán URL navigate = tham số <code>iterate</code> nối cột Link (vì giá trị trùng ô dòng 1). Gắn bản ghi vào bước theo <code>step_key</code> có sẵn.</td><td>Ghi trên link dòng 1 ⇒ bản ghi có 1 navigate (tham số <code>url</code> ← cột Link) + 3 <code>read_text</code> tên <code>luot_reaction</code>… nhãn = tên cột. Thiếu một số ⇒ không cho "Xong", nói còn thiếu số nào. Vitest + extension test.</td><td>O3 (OQ-14: trang có hồ sơ đọc không cần dạy)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Tự thử sau khi dạy</b>: chạy <code>replay_test</code> trên 2 dòng khác (dòng 2–3) với profile của người dùng; so với số cũ trong file bằng luật xác minh (R-7); khớp hợp lý ⇒ "Em đã thử 2 bài khác, số hợp lý ✓"; lạ ⇒ hiện số + link để người dùng nhìn và bấm Đúng / Sai (Sai ⇒ "Dạy lại").</td><td>File mẫu ⇒ 2/2 hợp lý (hoặc nêu đúng ô lạ). Không chạy thử ⇒ không cho kích hoạt.</td><td>O3 (OQ-14)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Phân loại + hỏi quyền theo Q0–Q3</b>: sửa xếp loại bản ghi (<code>read_text</code> không kèm điền/gửi/điểm cam kết ⇒ <code>read</code>) cả ở extension lẫn server; grant Q1 theo người×origin cho <b>mọi origin http/https</b> (OQ-11; lưu server, ký vào policy pack, cộng thêm vào allowlist từ <code>portal_catalog</code>), <code>Decision::Ask</code> ⇒ cửa sổ native hỏi thay vì degrade; Q2 dùng <code>Decision::Confirm</code>; Q3 chặn ở recorder + enforcer.</td><td>Bản ghi FB ⇒ <code>read</code>, Q1, hỏi 1 lần, lượt 2 không hỏi; thu hồi ⇒ lượt sau hỏi lại. Bản ghi có submit ⇒ Q2 mỗi lượt. Bước gõ mật khẩu ⇒ Q3 từ chối. Test enforcer + pytest + vitest đỏ-khi-gỡ.</td><td>O1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Chạy từng dòng ở quy mô ≥200</b>: map nhận thân là bước <b>đọc-lại</b> (<code>expect: result</code>) và dòng lấy từ cột của file đầu vào của lượt chạy; trần mặc định 500 (cấu hình); <code>login_policy=shared</code> mặc định cho kỹ năng tự dạy; gộp link trùng; nghỉ 2–4 s; <code>navigate ${url}</code> + host kiểm origin trên URL sau thay; chạy trong <b>tab/cửa sổ riêng</b> do Cowork mở (không chiếm tab người dùng); ngắt mạch khi 3 dòng liên tiếp gặp đăng nhập/checkpoint ⇒ tạm dừng, hỏi người dùng.</td><td>Bộ 200 link giả (trang tĩnh nội bộ) ⇒ 200 kết quả, người dùng mở tab khác không ảnh hưởng; link ngoài origin ⇒ dòng đó ❌; checkpoint giả ⇒ lượt tạm dừng sau 3 dòng.</td><td>O1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Xác minh deterministic (server)</b>: parse số hiển thị vi/en ("2.346", "1,3K", "2,4 triệu"; "1.234" không đơn vị ⇒ mơ hồ, không đoán); đúng thực thể (trang đích không login/checkpoint, không rời origin); sanity giảm &gt;20% khi cũ ≥50 ⇒ nghi ngờ; thiếu ⇒ giữ cũ + lý do. Luật lấy từ spike.</td><td>Bảng chân trị đỏ-khi-gỡ từng luật; dòng 3 file mẫu: comment ⚠ giữ nguyên.</td><td>O1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Bản sao kết quả tải về mỗi lượt</b> (OQ-9): ghi đúng ô (cột đích + thời gian + ghi chú; tạo cột ghi chú nếu thiếu), giữ định dạng/sheet khác, số làm tròn ⇒ <code>~1,3K</code>; thẻ kết quả: "cũ → mới" + [Tải bản đã cập nhật] [Mở file].</td><td>So ô-by-ô: chỉ E/F/G/H/I đổi. Lượt chạy tay xem "cũ → mới" trước khi tải.</td><td>O1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Lỗi một phần</b>: <code>on_item_error=collect</code>, trạng thái <code>partially_failed</code>, "Thử lại các bài lỗi".</td><td>1 link chết trong 3 ⇒ 2 ✅ + 1 ❌, lượt không dừng.</td><td>O1</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Kích hoạt chỉ khi đã dạy + đã thử</b>: server activate từ chối <code>rec_pending_*</code> và bước thiết bị chưa có <code>replay_test</code> pass mới (fail-loud thay vì vỡ lúc chạy); Cowork hiện checklist "Còn: dạy bước 2 · thử bước 2" dùng chung model readiness của Portal.</td><td>Activate với bước chưa dạy ⇒ 409 kèm danh sách; UI chỉ ra đúng bước.</td><td>Hoãn — TD-1925 (B 2026-10-25)</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Lặp lại 1 chạm</b>: sau lượt thành công ⇒ "Lặp lại mỗi sáng?" [8:00 thứ 2–6] [Giờ khác] [Không]; quy trình lưu ngầm, tên tự đặt; input = file đã lưu server (OQ-3); mỗi lượt một bản sao; báo tóm tắt + link tải.</td><td>Máy tắt ⇒ chạy khi mở máy; phiên FB chết ⇒ "Đăng nhập Facebook rồi bấm Tiếp tục".</td><td>O2</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-12</td><td><b>Hỏng thì chỉ cách sửa</b>: ≥50% dòng của một lượt <code>element_not_found</code> ⇒ thẻ "Facebook có thể đã đổi giao diện — dạy lại bước 2 (~1 phút)" [Dạy lại] (mở lại R-3 trên dòng lỗi đầu tiên, version mới, lượt cũ giữ version cũ).</td><td>Test ngưỡng; một thẻ mỗi kỹ năng mỗi ngày.</td><td>O3</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-13</td><td><b>Bằng chứng nền tảng</b>: một kỹ năng đọc web thứ 2 trên trang khác do người dùng tự dạy chạy qua đúng R-1…R-10, không sửa code.</td><td>E2E kỹ năng thứ 2 xanh.</td><td>O3</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-14</td><td><b>Hồ sơ đọc TikTok</b> <code>tiktok-video.json</code> (dữ liệu, không code): host <code>tiktok.com</code>; ID video từ <code>/video/(\d+)</code> + <code>og:url</code>; anchor = object có <code>id</code> = ID video và có <code>statsV2</code> (khối <code>__UNIVERSAL_DATA_FOR_REHYDRATION__</code>, chỉ video đích — không lẫn video gợi ý); trường <code>views</code> · <code>likes</code> · <code>comments</code> · <code>shares</code> · <code>title</code> kèm bí danh cột tiếng Việt/Anh; nhịp nghỉ + cửa sổ riêng như FB.</td><td>3 link B gửi ⇒ đúng ID, số khớp màn hình (bảng Verification); trang lỗi/video gỡ ⇒ dòng <code>failed</code> có lý do, không số. File có cột "Lượt xem/Thích/Bình luận/Chia sẻ/Tiêu đề" ⇒ tự ghép cột không hỏi.</td><td>O1b</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>Trường chữ</b> trong hồ sơ đọc (<code>"kind": "text"</code>, mặc định vẫn là số): bộ đọc trả chuỗi đã chuẩn hoá (NFC, gộp khoảng trắng, giới hạn độ dài, cắt có dấu <code>…</code> + cờ); khung dữ liệu giữ cột chữ kiểu chuỗi; bước ghi ô ghi chữ <b>không qua luật số</b> (không kiểm giảm bất thường, không định dạng ~K) và <b>chặn công thức</b> (ô bắt đầu <code>= + - @</code> tab/CR ⇒ thêm <code>'</code>).</td><td>Tiêu đề 3 video ghi đúng nguyên văn caption (emoji, hashtag giữ). Chữ <code>=HYPERLINK(...)</code> ⇒ ô là chữ, không thành công thức. Hồ sơ khai <code>kind</code> lạ ⇒ lỗi khi nạp. Test đỏ-khi-gỡ từng luật.</td><td>O1b</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>Số do nguồn làm tròn</b>: hồ sơ khai ngưỡng (<code>"rounded_from": N</code> trên giá trị) — giá trị ≥ N ⇒ <code>approx=true</code> dù dữ liệu là số nguyên; ghi ô theo luật số xấp xỉ có sẵn (R-8: <code>~17K</code> + ghi chú "trang chỉ hiện số làm tròn"). Ngưỡng TikTok đo ở T-20, không đoán.</td><td>Video 2 (17000 / màn hình "17K") ⇒ ô <code>~17K</code> có ghi chú; video 1, 3 (số nhỏ) ⇒ chính xác. Thiếu khai báo ⇒ hành vi cũ (FB không đổi). Test đỏ-khi-gỡ.</td><td>O1b</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Cửa sổ job thu nhỏ</b> (A): job <code>tab: "dedicated"</code> mở cửa sổ ở trạng thái <code>minimized</code> (không bao giờ lấy focus); trình duyệt không cho tạo thẳng ⇒ tạo không focus rồi thu nhỏ ngay; vẫn đóng khi job kết thúc như hiện nay.</td><td>Chạy 5 link TikTok + 3 link FB trên app thật trong khi người dùng gõ ở cửa sổ khác: không cửa sổ nào hiện lên, không mất focus; số đọc được <b>giống hệt</b> lần chạy cửa sổ thường (so từng ô). Test extension đỏ-khi-gỡ.</td><td>O1c</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-18</td><td><b>Gửi trang qua kênh native</b> (B2): bước <code>capture_page</code> không tải file nữa — extension đọc trang (dòng đầu URL cuối + <code>outerHTML</code>, như cũ), cắt thành các mảnh ≤ 1 MiB/khung, gửi <code>replay.chunk</code>, rồi <code>replay.done</code> kèm <code>capture{filename, bytes, sha256, chunks}</code>; host ghép, kiểm (đủ mảnh, đúng thứ tự, đúng độ dài + sha256, ≤ 12 MiB), ghi vào thư mục được cấp quyền rồi tải lên URL ký sẵn như cũ. Bước <code>download</code> (tải file thật) giữ nguyên đường cũ.</td><td>Chạy thật: Chrome không hiện bong bóng tải file, thư mục Downloads không có file <code>page*.html</code>; server nhận đúng <code>result_ref</code> (sha256 khớp); trang 11 MiB đi được, 13 MiB ⇒ dòng lỗi <code>capture_too_large</code>; mảnh thiếu/sai thứ tự/sai sha ⇒ job lỗi có lý do, kênh không đứt. Test Rust + extension đỏ-khi-gỡ.</td><td>O1c</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td><b>Trang không mở được thì nói đúng là không mở được</b> (B 2026-10-25, phát hiện khi test app thật: VPN chặn tiktok.com ⇒ Chrome dừng ở trang lỗi <code>chrome-error://</code>, bước chụp vẫn "thành công", dòng bị báo nhầm "trang không có dữ liệu (bị chặn hoặc yêu cầu đăng nhập)"). Bước <code>capture_page</code> (cả đường mảnh lẫn đường tải file) thấy trang đang ở trang lỗi mạng của trình duyệt ⇒ bước thất bại <code>page_unreachable</code>, KHÔNG tải trang lỗi lên; mã đi nguyên vẹn qua host tới lý do của dòng; ghi chú: "không mở được trang (mạng/VPN chặn hoặc trang không phản hồi)".</td><td>Link tới host không trả lời (vd <code>http://10.255.255.1/</code> hoặc cổng đóng) ⇒ dòng ❌ với đúng câu trên, không có <code>result_ref</code>; trang thường vẫn chụp như cũ. Test extension + host + server đỏ-khi-gỡ; ngắt mạch 3 dòng vẫn áp dụng.</td><td>O1c</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-19</td><td><b>Lệch phiên bản an toàn</b>: host mới báo năng lực trong <code>replay.start</code> (<code>capture: "native"</code>); extension chỉ gửi theo mảnh khi thấy cờ này, không thấy ⇒ tải file như cũ; host mới vẫn nhận báo cáo <code>download</code> từ extension cũ. Không bao giờ để job "thành công mà không có trang".</td><td>4 tổ hợp (host cũ/mới × extension cũ/mới) đều đọc được trang; test hợp đồng hai phía (<code>tests/native_bridge.rs</code>).</td><td>O1c</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Hành trình lần đầu (một hội thoại)</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">① Mô tả + thả file</span><span class="d">"cập nhật reaction, comment, share cho các link"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">② Bản kế hoạch</span><span class="d">4 bước, 1 bước "Anh chị dạy em"</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">③ Dạy 1 lần</span><span class="d">~1 phút, checklist 3 số</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">④ Em tự thử</span><span class="d">2 bài khác, so số cũ</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode"><span class="t">⑤ Cho phép đọc trang</span><span class="d">Q1, chỉ lần đầu</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">⑥ Chạy cả file</span><span class="d">tab riêng, chạy nền</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">⑦ Cũ → mới + Tải bản sao</span><span class="d">lỗi từng dòng có lý do</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">⑧ Lặp lại mỗi sáng</span><span class="d">1 chạm</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Người dùng làm</span><span class="l-ok">Kết quả</span></div>
+    </div>
+    <p class="muted">Lần sau (đã có kỹ năng): thả file ⇒ kế hoạch toàn "Em tự làm" ⇒ [Chạy] ⇒ kết quả. Theo lịch: 0 chạm.</p>
+
+    <h3>Thẻ "Bản kế hoạch việc" (mẫu lời thoại)</h3>
+    <table>
+      <tr><th>#</th><th>Bước</th><th>Nhãn</th><th>Nút</th></tr>
+      <tr><td>1</td><td>Em đọc file <i>List - Social post.xlsx</i>: 3 bài, cột <b>Link</b></td><td><span class="ok">Em tự làm</span></td><td>—</td></tr>
+      <tr><td>2</td><td>Mở từng link trên Chrome và đọc <b>Lượt reaction, Lượt comment, Lượt chia sẻ</b></td><td><b>Anh chị dạy em 1 lần</b> (~1 phút) · <b>Cần cho phép đọc facebook.com</b></td><td>[Dạy em]</td></tr>
+      <tr><td>3</td><td>Em kiểm tra số (đúng bài, số làm tròn, giảm bất thường)</td><td><span class="ok">Em tự làm</span></td><td>—</td></tr>
+      <tr><td>4</td><td>Em ghi số mới vào <b>bản sao</b> file, kèm ghi chú từng dòng</td><td><span class="ok">Em tự làm</span></td><td>—</td></tr>
+    </table>
+    <p class="muted">Chân thẻ: "Còn 1 việc trước khi chạy: dạy bước 2." Nút [Chạy] mờ cho tới khi readiness đạt (R-10). "Sửa kế hoạch" ⇒ nói bằng chat (đường refine có sẵn).</p>
+
+    <h3>Chế độ hướng dẫn dạy (R-3)</h3>
+    <table>
+      <tr><th>Lúc</th><th>Cowork nói / làm</th><th>Cơ chế</th></tr>
+      <tr><td>Bắt đầu</td><td>"Em mở bài đầu tiên trong file. Anh chị đăng nhập Facebook nếu cần, rồi <b>giữ Alt và bấm vào từng con số</b>." Mở tab ghi tại link dòng 1.</td><td><code>record_start</code> với <code>start_url</code> = ô Link dòng 1 (có sẵn tham số link sâu)</td></tr>
+      <tr><td>Mỗi Alt+bấm</td><td>Hiện số vừa đọc "2.346" + "Số này là:" [Lượt reaction] [Lượt comment] [Lượt chia sẻ] (đoán sẵn) ⇒ ✓ trong checklist</td><td><code>read_text</code> (có) + đặt <code>result_field</code> theo cột (mới; thay <code>result_N</code>)</td></tr>
+      <tr><td>Đăng nhập</td><td>Phần đăng nhập không được ghi lại; "Em sẽ dùng phiên đăng nhập của anh chị."</td><td><code>__login_phase_end</code> (có) + <code>login_policy=shared</code></td></tr>
+      <tr><td>Xong</td><td>"Em hiểu rồi: mở link ở cột <b>Link</b>, đọc 3 số. Em thử 2 bài khác nhé…"</td><td>Tự đặt <code>iterate</code> cho URL navigate (giá trị trùng ô) — đường param schema có sẵn; ⇒ R-4</td></tr>
+      <tr><td>Chặn</td><td>Bấm "Thích"/"Gửi" khi đang dạy việc chỉ đọc ⇒ "Bước này chỉ cần đọc số, em bỏ thao tác vừa rồi nhé?" [Bỏ] [Giữ — việc này cần thay đổi trên trang]</td><td>Phân loại D-1 sống trong recorder; Giữ ⇒ bậc Q2</td></tr>
+    </table>
+
+    <h3>10 trạng thái UI</h3>
+    <table>
+      <tr><th>Trạng thái</th><th>Người dùng thấy</th><th>Dữ liệu / event</th></tr>
+      <tr><td><b>Empty</b></td><td>Tím chào + vùng thả lớn "Thả file Excel và nói em cần làm gì" + chip kỹ năng đã có của chính họ</td><td><code>next_steps</code></td></tr>
+      <tr><td><b>File uploaded</b></td><td>Chip "List - Social post.xlsx · 6 KB" (gỡ được)</td><td>IPC <code>chat_attach</code> → <code>attachment_id</code></td></tr>
+      <tr><td><b>File analyzed</b></td><td>Dòng tóm tắt trong kế hoạch bước 1 (không thêm thẻ riêng)</td><td>profile → <code>work_plan.file</code></td></tr>
+      <tr><td><b>Planning</b></td><td>Thẻ <code>work_plan</code> (trên); chưa có kỹ năng ⇒ có bước "Anh chị dạy em"; đã có ⇒ [Chạy]</td><td><code>work_plan</code> + <code>teach_session_id</code></td></tr>
+      <tr><td><b>Permission required</b></td><td>Q1: hộp "Cho phép đọc facebook.com…"; Q2: cửa sổ duyệt native; đăng nhập: "Đăng nhập Facebook rồi bấm Tiếp tục"; Q3: "Việc này anh chị cần tự làm"</td><td><code>Decision::Ask</code> (nối mới) · <code>Decision::Confirm</code> · <code>awaiting_login</code></td></tr>
+      <tr><td><b>Executing</b></td><td>"Đang đọc bài 37/200 · còn khoảng 28 phút · chạy trong cửa sổ Chrome riêng, anh chị cứ làm việc khác" [Tạm dừng] [Dừng]</td><td><code>run_status</code> + <code>map_item</code></td></tr>
+      <tr><td><b>Completed</b></td><td>"200/200 bài có số mới" + 5 dòng thay đổi lớn nhất + [Tải bản đã cập nhật] [Mở file]</td><td><code>run_result</code> + <code>diff[]</code> + artifact</td></tr>
+      <tr><td><b>Partially failed</b></td><td>"196/200 có số mới · 4 bài không đọc được (xem lý do)" — lý do đời thường; ô giữ số cũ + ghi chú; [Thử lại 4 bài]</td><td><code>partially_failed</code>, ghi chú từng dòng</td></tr>
+      <tr><td><b>Workflow saved</b></td><td>"Em đã nhớ việc <i>Cập nhật chỉ số – List - Social post</i>" (ngầm khi kích hoạt)</td><td>activate có sẵn</td></tr>
+      <tr><td><b>Scheduled</b></td><td>"Đã hẹn 8:00 thứ 2–6. Máy tắt thì em làm khi anh chị mở máy. Sáng mai em gửi bản mới ở đây."</td><td><code>TeachScheduleSpec</code> + probe</td></tr>
+    </table>
+
+    <h3>Registry thẻ (component ↔ kind hợp đồng)</h3>
+    <table>
+      <tr><th>Component (UI)</th><th>Kind hợp đồng</th><th>Hiện trạng</th><th>O1?</th></tr>
+      <tr><td>KnowledgeAnswerCard</td><td>text + <code>citation</code> + <code>next_steps</code></td><td>có</td><td>giữ nguyên</td></tr>
+      <tr><td>FileAttachmentCard</td><td>message <code>attachment</code> (bong bóng người dùng: tên, cỡ, loại)</td><td>D2 đang làm</td><td>✅</td></tr>
+      <tr><td>ExcelPreviewCard</td><td><b><code>sheet_preview</code> (mới)</b> {attachment_id, filename, sheet, sheets[], row_count, columns[{name, kind, filled}], link_column?, sample_rows[≤5]}</td><td>mới</td><td>✅</td></tr>
+      <tr><td>TaskPlanCard</td><td><code>work_plan</code></td><td>Stage 0 xong</td><td>✅</td></tr>
+      <tr><td>TaskProgressCard</td><td><code>run_status</code> + frame <code>map_item</code> (x/N)</td><td>có (thêm đếm dòng)</td><td>✅</td></tr>
+      <tr><td>PermissionRequestCard</td><td><b><code>permission_request</code> (mới)</b> {request_id, level Q1/Q2, origin, scope "read", reason} — nút mở cửa sổ duyệt native (quyết định vẫn ở host, ADR-0059)</td><td>mới</td><td>✅</td></tr>
+      <tr><td>ApprovalCard</td><td><code>approval</code> / <code>held</code></td><td>có</td><td>giữ nguyên</td></tr>
+      <tr><td>WorkflowDraftCard</td><td>(O1: <code>work_plan</code> + readiness đóng vai bản nháp)</td><td>TeachDraftCard ở tab Dạy việc</td><td>O3 (thêm lối dạy trong chat; <b>giữ</b> tab Dạy việc)</td></tr>
+      <tr><td>WorkflowRunCard</td><td><code>run_status</code> (liên kết Lượt chạy)</td><td>có</td><td>giữ nguyên</td></tr>
+      <tr><td>ScheduleCard</td><td>(O2)</td><td>lịch có ở Kích hoạt</td><td>O2</td></tr>
+      <tr><td>TaskResultCard</td><td><code>run_result</code> + <code>diff</code> + <code>summary</code></td><td>Stage 0 xong</td><td>✅</td></tr>
+      <tr><td>ErrorRecoveryCard</td><td><b><code>error_recovery</code> (mới)</b> {run_id?, title, reason_text, failed_rows?, actions[{id, label, kind: retry_failed|open_login|reteach|dismiss}]}</td><td>mới</td><td>✅</td></tr>
+    </table>
+    <p class="muted">Lượt <code>attachment</code> (+ câu kèm theo) đi qua Intent Gateway: ý định "đọc trang theo từng dòng" khi bảng có cột link khớp hồ sơ đọc và câu nói về các cột đích; ý định khác (hỏi về file…) không bị ép vào luồng này. Không thêm "chế độ".</p>
+
+    <h3>Thay đổi theo tầng (generic)</h3>
+    <div class="diagram">
+      <div class="layers">
+        <div class="layer"><span class="label">Cowork</span><div class="nodes">
+          <div class="node"><span class="t">Đính kèm chat</span><span class="d">composer + broker</span></div>
+          <div class="node"><span class="t">Thẻ work_plan</span><span class="d">nhãn bước + readiness (model chung ui-v2)</span></div>
+          <div class="node"><span class="t">Hướng dẫn dạy</span><span class="d">checklist từ cột đích</span></div>
+          <div class="node"><span class="t">Hộp hỏi quyền Q1</span><span class="d">cửa sổ native</span></div></div></div>
+        <div class="layer"><span class="label">Server</span><div class="nodes">
+          <div class="node"><span class="t">Profile bảng</span><span class="d">csv_io</span></div>
+          <div class="node"><span class="t">Nhãn bước</span><span class="d">từ bản nháp teach</span></div>
+          <div class="node"><span class="t">Grant Q1</span><span class="d">người×origin → pack</span></div>
+          <div class="node"><span class="t">Map đọc-lại</span><span class="d">rows từ file, ≥200, collect</span></div>
+          <div class="node"><span class="t">Xác minh số</span><span class="d">luật spike</span></div>
+          <div class="node"><span class="t">Ghi theo ô</span><span class="d">template_writer</span></div>
+          <div class="node"><span class="t">Activate gate</span><span class="d">chặn rec_pending</span></div></div></div>
+        <div class="layer"><span class="label">Máy</span><div class="nodes">
+          <div class="node"><span class="t">Recorder</span><span class="d">xếp loại read/write đúng, đặt tên trường</span></div>
+          <div class="node"><span class="t">Replay</span><span class="d">navigate ${url}, tab riêng</span></div>
+          <div class="node"><span class="t">Enforcer</span><span class="d">origin sau thay, Ask → hỏi</span></div></div></div>
+      </div>
+    </div>
+
+    <h3>Hợp đồng ở biên chính</h3>
+    <table>
+      <tr><th>Biên</th><th>Shape</th><th>Hai phía</th></tr>
+      <tr><td>webview ↔ host</td><td><code>chat_attach({token, conversation_id}) → {attachment_id, filename, bytes}</code>; <code>site_grant_decide_native</code> (cửa sổ approval, như <code>approvals_decide_native</code>)</td><td><code>apps/cowork/src/ipc.ts</code> ↔ <code>src-tauri/src/ipc_chat_attach.rs</code>, <code>lib.rs</code></td></tr>
+      <tr><td>client ↔ <code>/chat</code></td><td>message <code>{kind:"attachment", attachment_id}</code>; thẻ <code>work_plan {file{name,rows,link_column,hosts[]}, teach_session_id, steps[{step_key,text,badge: self|teach|permission, permission_level: Q0..Q3, origin?, action?}], readiness{ok, missing[]}}</code>; <code>run_result.diff[]</code></td><td><code>api.ts</code>/<code>cards.ts</code> ↔ <code>routes_chat_gateway.py</code> + <code>ai/chat_attachment_turn.py</code> + <code>chat_card_schema.py</code></td></tr>
+      <tr><td>recorder ↔ server</td><td><code>read_text.result_field</code> = tên do người dùng chọn; effect phân loại mới (cùng luật ở <code>record-report.ts</code> và <code>recording_effect.py</code>, test chéo)</td><td>extension ↔ <code>devices/recording_effect.py</code></td></tr>
+      <tr><td>server ↔ extension</td><td><code>dynamic_params</code> thay vào <code>navigate.url</code>; job mang <code>tab: "dedicated"</code></td><td><code>edge_dispatch.py</code> ↔ <code>jobs.rs</code>/<code>enforcer.rs</code> ↔ <code>replay.ts</code>/<code>cdp.ts</code>; <code>RECORDED_STEP_SCHEMA</code> + <code>edge-job.schema.json</code></td></tr>
+      <tr><td>map ↔ nguồn dòng</td><td><code>map.rows_from = {input: "&lt;file input&gt;", column}</code>; thân cho phép <code>expect: result</code>; <code>collect</code> trả bảng</td><td><code>map_step.py</code> ↔ <code>workflow.py</code> ↔ ADR-0090 amendment</td></tr>
+      <tr><td>DB</td><td><code>chat_attachments</code>; <code>device_site_grants</code> (tenant, user_sub, origin, scope read, granted_at, revoked_at) — idempotent, RLS, soft-delete</td><td>migrations ↔ store</td></tr>
+    </table>
+
+    <h3>Canonical path (không mở đường thứ hai)</h3>
+    <ul>
+      <li>Dựng bản nháp: <code>/teach/from-requirement</code> + propose (có). Nhãn bước suy từ <code>rec_pending_*</code> / <code>config_draft.proposed_effect</code>.</li>
+      <li>Ghi + gắn bản ghi: <code>rai-cowork://record</code> / <code>record_start</code> / binding theo <code>step_key</code> (có). Tham số: <code>recording-param-schema</code> <code>iterate</code> (có).</li>
+      <li>Readiness: <b>chuyển</b> <code>activationReadiness</code> của ui-v2 thành model dùng chung cho cả Portal và Cowork (alias), + gate server.</li>
+      <li>Duyệt: cửa sổ <code>approval</code> native + <code>write_confirm*</code> (có); Q1 thêm vào cùng cửa sổ.</li>
+      <li>Upload: <code>POST /uploads</code> (nhánh <code>conversation_id</code>). Đọc: <code>csv_io</code>. Ghi: <code>template_writer</code>. Lặp: <code>map_step</code>. Lịch: <code>routes_workflows_schedule.py</code>.</li>
+      <li><code>routes_chat_gateway.py</code> 395/400 LOC ⇒ logic mới ở <code>ai/chat_attachment_turn.py</code>.</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Luồng chạy TC-FB không dùng LLM; LLM chỉ ở bước dựng bản nháp (đường có sẵn).</li>
+      <li>Nhãn bước và bậc quyền deterministic; lệch ⇒ lấy bậc cao hơn.</li>
+      <li>Luật xác minh lấy từ spike (MAX_DROP 20%, MIN_OLD 50, <code>~1,3K</code>, đóng dấu thời gian khi có ≥1 số).</li>
+      <li>Trần map mặc định 500, cấu hình qua settings (OQ-6 "200, có thể hơn").</li>
+      <li>Duyệt thường trực Q2 mặc định tắt cho kỹ năng tự dạy.</li>
+      <li><b>O1b:</b> ngưỡng TikTok <code>rounded_from: 10000</code> cho cả 4 số. Đo 13 video: chưa có mẫu 10K–100K, nên chọn hướng an toàn (chỉ có thể gắn ⚠ thừa, không bao giờ ghi số tròn như số chính xác).</li>
+      <li><b>O1b:</b> trường chữ không đi qua luật số. Lý do <code>missing</code>/<code>unparsed</code> của trường chữ có câu riêng ("trang không hiển thị nội dung này"), câu của số giữ nguyên nên ghi chú FB không đổi.</li>
+      <li><b>O1c:</b> nhận diện "không mở được trang" chỉ bằng scheme <code>chrome-error:</code> (Chromium dùng cho mọi <code>net::ERR_*</code>); trang <code>about:blank</code>/<code>file:</code>/<code>data:</code> vẫn chụp như cũ.</li>
+      <li><b>O1c:</b> chưa nâng version app/extension trong nhánh này; khi phát hành nâng cả hai — lệch phiên bản đã an toàn (R-19).</li>
+      <li><b>O1b:</b> tiêu đề bị cắt được đánh dấu bằng chính ký tự <code>…</code> ở cuối ô (không thêm cờ/ghi chú riêng) — người dùng thấy ngay trong ô; R-15 "+ cờ" hiểu là dấu này.</li>
+      <li><b>O1b:</b> <code>kind</code> lạ trong <code>set[]</code> ⇒ lỗi (fail-loud); giá trị chữ không phải chuỗi ⇒ coi như thiếu.</li>
+    </ul>
+
+    <h3>Technology verification (Context7)</h3>
+    <table>
+      <tr><th>Library</th><th>Version used</th><th>Latest</th><th>Status</th></tr>
+      <tr><td>openpyxl / pandas</td><td><code>&gt;=3.1</code> / <code>&gt;=2.2,&lt;3</code></td><td>—</td><td><span class="muted">unverified (Context7 không có trong phiên; không thêm dep)</span></td></tr>
+      <tr><td>reqwest · tauri</td><td>0.13.5 · 2.12.4</td><td>—</td><td><span class="muted">unverified</span></td></tr>
+      <tr><td>react · vitest · @playwright/test</td><td>19.3.0 · 5.0.5 · 1.64.1</td><td>—</td><td><span class="muted">unverified</span></td></tr>
+      <tr><td>Chrome APIs (<code>chrome.windows.create</code>, <code>chrome.debugger</code>)</td><td>MV3, min Chrome 136</td><td>—</td><td><span class="muted">unverified</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <h3>Thứ tự outcome (chỉ làm cái đầu tiên chưa đạt)</h3>
+    <table>
+      <tr><th>#</th><th>Outcome đo được</th><th>Exit</th></tr>
+      <tr><td><b>S0</b></td><td>Extension đọc đúng 3 số trên 3 link file mẫu trong Chrome đã đăng nhập (feasibility, worktree tạm, không merge)</td><td>Bảng bằng chứng 3×3 so đáp án spike: chính xác / làm tròn-có-cờ / không đọc được; selector bền qua 3 dạng link. Không đạt ⇒ dừng, đổi thiết kế đọc (vd <code>aria-label</code>) trước O1.</td></tr>
+      <tr><td><b>O1</b></td><td>Người dùng mô tả + thả file mẫu ⇒ thấy kế hoạch ⇒ tự dạy ⇒ tự thử ⇒ cho phép ⇒ chạy ⇒ tải bản sao có số đúng (3 link thật) — và cùng luồng chạy 200 link giả</td><td>E2E kind + app Tauri thật + Chrome đăng nhập FB; R-1…R-10 ✅</td></tr>
+      <tr><td><b>O1b</b></td><td>Cùng luồng O1 cho link <b>TikTok</b>: thả file có cột link TikTok ⇒ chạy ⇒ bản sao có lượt xem/thích/comment/share + tiêu đề đúng, số lớn gắn ⚠ xấp xỉ — không thêm code theo trang</td><td>E2E kind + app Cowork thật trên 3 link B gửi + video cỡ vừa; R-14…R-16 ✅; lane FB O1 vẫn xanh</td></tr>
+      <tr><td><b>O1c</b></td><td>Chạy ngầm: người dùng làm việc khác trong lúc Cowork đọc 200 trang — không cửa sổ nhảy lên, không bong bóng tải file, số liệu giống hệt</td><td>App Cowork + extension thật trên FB + TikTok; R-17…R-19 ✅; lane O1/O1b vẫn xanh</td></tr>
+      <tr><td>O2</td><td>Lặp lại mỗi sáng không cần người</td><td>2 lượt theo lịch liên tiếp, 1 lượt máy tắt rồi mở</td></tr>
+      <tr><td>O3</td><td>Hỏng thì dạy lại; kỹ năng thứ 2</td><td>R-12, R-13</td></tr>
+    </table>
+
+    <h3>Tasks O1 (DAG — file các agent cùng stage không trùng)</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Files</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>S0</td><td>Spike FB thật: ghi trên link dòng 1 (3 <code>read_text</code>), replay 3 link, bảng bằng chứng → <code>docs/_handoff/cowork-sheet-row-enrich-s0.md</code>.</td><td>worktree tạm + handoff</td><td>—</td><td>✅ 2026-10-25 — đường đọc chữ giao diện <b>không đạt</b>; đường dữ liệu trang + trích xuất server <b>đạt</b> (chưa đăng nhập). Chờ B chọn thiết kế P3 (OQ-14) + nhánh nền (OQ-15).</td></tr>
+      <tr><td colspan="5"><b>Stage 1</b> (song song)</td></tr>
+      <tr><td>T-1</td><td>Đính kèm server: <code>chat_attachments</code> + nhánh <code>conversation_id</code> trong <code>/uploads</code> + profile bảng + pytest PG</td><td><code>migrations/…</code>, <code>chat_attachments_store.py</code>, <code>routes_uploads.py</code>, <code>sheet_profile.py</code>, tests</td><td>S0</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Xác minh số (R-7) + ghi theo ô (R-8) + bảng chân trị + test ô-by-ô file mẫu</td><td><code>value_verify.py</code>, <code>report_delivery/template_writer.py</code>, tests</td><td>S0</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Phân loại quyền (R-5 phần recorder/server): luật read/write mới ở cả hai phía + danh sách Q3 + test chéo</td><td><code>cowork-extension/src/record-report.ts</code>, <code>record.ts</code>, <code>devices/recording_effect.py</code>, tests</td><td>S0</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>Replay: <code>navigate ${url}</code>, tab/cửa sổ riêng, ngắt mạch checkpoint; schema bước + job</td><td><code>cowork-extension/src/{replay,steps,cdp}.ts</code>, <code>skill_types/_schemas.py</code>, <code>contracts/schemas/edge-job.schema.json</code>, tests</td><td>S0</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Card <code>work_plan</code> + <code>run_result.diff</code> trong <code>chat_card_schema.py</code> + regenerate contracts</td><td><code>chat_card_schema.py</code>, <code>contracts/…</code>, tests</td><td>—</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Stage 2</b></td></tr>
+      <tr><td>T-6</td><td>Map: thân đọc-lại, <code>rows_from</code> file input, trần 500 cấu hình, <code>collect</code>, <code>partially_failed</code>, <code>shared</code> mặc định cho kỹ năng tự dạy + ADR-0090 amendment</td><td><code>map_step.py</code>, <code>workflow.py</code>, <code>routes_workflow_param_sets.py</code>, OpenAPI, ADR, tests</td><td>T-4</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>Host: enforcer kiểm origin URL sau thay; <code>Decision::Ask</code> ⇒ cửa sổ hỏi Q1; grant người×origin vào pack; server <code>device_site_grants</code> + route grant</td><td><code>src-tauri/src/{enforcer,jobs,job_kinds}.rs</code>, <code>capabilities/approval.json</code>, <code>routes_device_grants.py</code>, <code>devices/enrolment.py</code>, migration, tests</td><td>T-3,T-4</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>Nhãn bước + readiness: model readiness dùng chung (ui-v2) + gate activate server chặn <code>rec_pending_*</code>/chưa thử</td><td><code>ui-v2/src/components/teach/teachDraftModel.ts</code> (tách module chung), <code>routes_teams_activate.py</code>, tests</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Stage 3</b></td></tr>
+      <tr><td>T-9</td><td>Chat turn: <code>attachment</code> + mô tả ⇒ teach compose ⇒ <code>work_plan</code>; [Chạy] ⇒ run (map → xác minh → ghi) ⇒ diff + artifact</td><td><code>routes_chat_gateway.py</code>, <code>ai/chat_attachment_turn.py</code>, tests</td><td>T-1,2,5,6,8</td><td>⬜</td></tr>
+      <tr><td>T-10</td><td>Cowork UI: vùng thả + chip, thẻ <code>work_plan</code>, chế độ hướng dẫn dạy (checklist từ cột, đặt tên trường, tự <code>iterate</code>), tự thử 2 dòng, tiến độ chạy nền, kết quả/partial, hỏi quyền Q1; IPC; vitest; user guide VN/EN</td><td><code>apps/cowork/src/ui/*</code>, <code>src/{api,ipc,cards}.ts</code>, <code>src-tauri/src/ipc_chat_attach.rs</code>, <code>lib.rs</code>, <code>docs/guide/*</code></td><td>T-5,T-7,T-8</td><td>⬜</td></tr>
+      <tr><td colspan="5"><b>Stage 4</b></td></tr>
+      <tr><td>T-11</td><td>E2E: <code>deploy-fast.sh api worker</code> → Playwright Cowork (luồng đầy đủ trên file mẫu) + app Tauri thật + Chrome đăng nhập FB (3 link thật) + 200 link giả trên trang tĩnh nội bộ; ảnh chụp đọc qua sub-agent</td><td><code>apps/cowork/e2e/sheet-row-enrich.spec.ts</code>, fixture 200 dòng</td><td>T-9,T-10</td><td>⬜</td></tr>
+      <tr><td>T-12</td><td>Review §8 → scan §9 → tracker/TECHDEBT/handoff</td><td>docs</td><td>T-11</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+    <h3>Tasks O1b — TikTok (DAG; nhánh <code>feat/datnm11/page-reader-tiktok</code>)</h3>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Files</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-20</td><td>Đo ngưỡng làm tròn TikTok: 8–10 video công khai cỡ 1K–1M (xem/thích), so số trong dữ liệu trang với số đầy đủ (trang chủ kênh / màn hình) ⇒ chốt <code>rounded_from</code> cho từng trường → handoff</td><td><code>docs/_handoff/cowork-sheet-row-enrich-o1b-t20.md</code></td><td>—</td><td>✅ 2026-10-25 — 13 video: mọi số ≥100K tròn tới hàng trăm, 17000 hiện "17K"; số &lt;10K khớp màn hình ⇒ <code>rounded_from: 10000</code> (an toàn: chỉ có thể gắn ⚠ thừa). Kênh <code>/@…</code> hiện captcha khi chưa đăng nhập; trang video 13/13 không. <code>…-o1b-t20.md</code></td></tr>
+      <tr><td colspan="5"><b>Stage 1</b> (song song — file không trùng)</td></tr>
+      <tr><td>T-21</td><td>Bộ đọc: <code>kind: text</code> (R-15) + <code>rounded_from</code> (R-16) — engine + kiểm hồ sơ khi nạp + khung dữ liệu (cột chữ kiểu chuỗi) + pytest đỏ-khi-gỡ</td><td><code>page_readers/engine.py</code>, <code>page_readers/__init__.py</code>, <code>page_readers/frame.py</code>, <code>tests/test_page_readers.py</code>, <code>tests/test_page_readers_frame.py</code></td><td>T-20</td><td>✅ 2026-10-25 — <code>kind: text</code> + <code>max_chars</code>, <code>rounded_from</code>; hồ sơ sai ⇒ lỗi khi nạp; 168 test reader/frame (+45), mỗi luật đỏ-khi-gỡ</td></tr>
+      <tr><td>T-22</td><td>Ghi ô chữ: nhánh chữ trong bước ghi theo dòng (không luật số, chặn công thức) + ghép cột chữ trong kế hoạch đọc trang + test ô-by-ô</td><td><code>report_delivery/template_update.py</code>, <code>ai/page_read_plan_sheet.py</code>, <code>tests/test_template_update.py</code>, <code>tests/test_page_read_plan.py</code></td><td>hợp đồng T-21 (cột chữ = <code>object</code>)</td><td>✅ 2026-10-25 — ghi ô chữ (chặn công thức, không luật số), ghi chú lý do riêng cho chữ (số giữ nguyên câu cũ), <code>set[].kind</code> trong 2 schema + hợp đồng thẻ <code>diff[].new</code> chữ (schema + codegen + Cowork); 548 pytest + 48 vitest</td></tr>
+      <tr><td colspan="5"><b>Stage 2</b></td></tr>
+      <tr><td>T-23</td><td>Hồ sơ <code>tiktok-video.json</code> (R-14) + fixture trang chụp tổng hợp (không dữ liệu thật) + test đọc 3 dạng (số nhỏ, số làm tròn, trang lỗi)</td><td><code>page_readers/profiles/tiktok-video.json</code>, <code>tests/fixtures/page_readers/tiktok-*.html</code>, <code>tests/test_page_readers.py</code> (sau T-21)</td><td>T-21, T-22</td><td>✅ 2026-10-25 — hồ sơ <code>tiktok-video.json</code> (chỉ dữ liệu, không sửa engine) + 6 fixture tổng hợp (có video mồi khác ID) + 20 test; E2E SR-5 15/15 qua ingress với 3 video thật (tiêu đề chữ, 17000 ⇒ <code>~17,0K</code> + ghi chú); lane FB SR-1…SR-4 vẫn xanh</td></tr>
+      <tr><td colspan="5"><b>Stage 3</b></td></tr>
+      <tr><td>T-24</td><td>E2E: lane <code>sheet_row_enrich</code> thêm trường hợp TikTok (fixture) + chạy tay app Cowork thật trên 3 link B gửi; lane FB giữ xanh; senior review; tracker + user guide</td><td><code>scripts/e2e/sheet_row_enrich_e2e.py</code>, <code>docs/project/tracker.*</code>, <code>docs/guide/*</code></td><td>T-23</td><td>✅ 2026-10-25 — SR-5 15/15 (sau review, deploy lại); lane FB SR-1 16/16 + SR-2…SR-4 xanh; <b>B chạy app Cowork thật trên TikTok: kết quả đúng</b>; tracker + user guide (VN/EN) cập nhật. Phản hồi B: chạy chưa "ngầm" (bong bóng tải file, dải vàng gỡ lỗi) ⇒ Rev 7 riêng</td></tr>
+    </table>
+    <h3>Tasks O1c — chạy ngầm (DAG; nhánh <code>feat/datnm11/cowork-background-page-read</code>)</h3>
+    <p>Hợp đồng chung <b>H12</b> (ghi ở <code>docs/_handoff/cowork-sheet-row-enrich-o1c.md</code> trước Stage 1): <code>replay.start.capture = "native"</code>; <code>replay.chunk {index, total, data}</code> với <code>data</code> = base64 của ≤ 700 KiB byte trang (khung JSON &lt; 1 MiB); <code>replay.done.capture {filename, bytes, sha256, chunks}</code>; trần 12 MiB; mảnh gắn đúng request id của job.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Files</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-30</td><td>Đo cửa sổ thu nhỏ: cùng 5 link TikTok + 3 link FB (đã/chưa đăng nhập) chụp ở cửa sổ thường vs <code>minimized</code> ⇒ so số đọc được + thời gian; xác nhận <code>Page.loadEventFired</code> vẫn đến</td><td><code>docs/_handoff/cowork-sheet-row-enrich-o1c-t30.md</code></td><td>—</td><td>✅ 2026-10-25 — FB 3 link: thường vs thu nhỏ cho số giống hệt (chỉ lệch 1 reaction do bài tăng thật), tốc độ như nhau; TikTok đo trên app thật (cửa sổ thu nhỏ của extension) — 5/5 video đọc đúng như lần cửa sổ thường</td></tr>
+      <tr><td colspan="5"><b>Stage 1</b> (song song — file không trùng)</td></tr>
+      <tr><td>T-31</td><td>Extension: cửa sổ <code>minimized</code> (R-17); <code>capture_page</code> gửi theo mảnh khi <code>capture: "native"</code>, giữ đường tải file khi không có cờ (R-18/R-19); <code>toWellFormed()</code> trước khi mã hoá; test</td><td><code>apps/cowork-extension/src/{cdp,capture,replay,replay-job,native,host-input}.ts</code> + tests</td><td>H12, T-30</td><td>✅ 2026-10-25 — cửa sổ <code>minimized</code> (+ dự phòng); <code>capture: "native"</code> ⇒ mảnh ≤ 700 KiB (khung ≈ 956 KB), đọc trang theo đoạn không cắt đôi emoji, sha256 ở service worker; không cờ ⇒ tải file như cũ; 317 vitest (+26)</td></tr>
+      <tr><td>T-32</td><td>Host Rust: nhận <code>replay.chunk</code> (bộ ghép theo request, giới hạn, đúng thứ tự, kiểm sha256; khung lớn/lỗi không làm đứt kênh), <code>ExtensionOutcome</code> mới ghi qua <code>resolve_write</code> rồi dùng lại đuôi <code>read_granted → put_bytes → result_ref</code>; gửi <code>capture: "native"</code>; vẫn nhận <code>download</code>; danh sách loại tin nhắn hai phía + <code>tests/native_bridge.rs</code></td><td><code>apps/cowork/src-tauri/src/{native,bridge,jobs,job_kinds,browser_job}.rs</code>, <code>jobs/*</code>, <code>tests/native_bridge.rs</code></td><td>H12</td><td>✅ 2026-10-25 — bộ ghép mảnh ở bridge theo request id (mảnh lạc ⇒ bỏ qua + đếm; mảnh lỗi không làm đứt kênh), kiểm thứ tự/trần 12 MiB/sha256, ghi qua <code>resolve_write</code> rồi dùng chung đuôi tải lên; job có <code>capture_page</code> nhận <code>capture: "native"</code>; 539 cargo test, clippy sạch</td></tr>
+      <tr><td>T-35</td><td>R-20: phát hiện trang lỗi mạng ở bước chụp (extension), mã <code>page_unreachable</code> đi qua bộ lọc lý do của host, server ánh xạ tới lý do dòng + câu ghi chú; test 3 phía</td><td><code>apps/cowork-extension/src/{capture,capture-native,artifact}.ts</code>, host bộ lọc lý do, <code>report_delivery/template_update.py</code> (+ nơi ánh xạ lỗi job → lý do dòng), tests</td><td>T-31, T-32</td><td>✅ 2026-10-25 — <code>chrome-error:</code> ⇒ <code>step_&lt;n&gt;_page_unreachable</code>, không tải trang lỗi lên; mã đi nguyên qua host; ghi chú "không mở được trang (mạng/VPN chặn hoặc trang không phản hồi)"; vitest 319, cargo xanh, pytest 102; worker đã deploy</td></tr>
+      <tr><td colspan="5"><b>Stage 2</b></td></tr>
+      <tr><td>T-33</td><td>E2E extension (<code>e2e/browser-e2e.mjs</code> Scenario C) trên host thật: trang lớn, mảnh lỗi, lệch phiên bản; lane <code>sheet_row_enrich</code> SR-1/SR-5 vẫn xanh</td><td><code>apps/cowork-extension/e2e/*</code></td><td>T-31, T-32</td><td>✅ 2026-10-25 — E2E Chromium thật 84/84: Scenario D (trang 2,5 MB, 4 mảnh, ranh giới cắt giữa emoji vẫn nguyên, sha256 khớp, 0 file tải về, cửa sổ <code>minimized</code> rồi đóng) + Scenario E (cổng đóng ⇒ <code>page_unreachable</code>, 0 mảnh) + Scenario C (đường tải file cũ)</td></tr>
+      <tr><td>T-34</td><td>B chạy app Cowork thật (FB + TikTok, 200 dòng giả + link thật) trong lúc làm việc khác; senior review; tracker + user guide; nâng version app + extension</td><td><code>docs/*</code>, version files</td><td>T-33</td><td>✅ 2026-10-25 — <b>B chạy app thật: TikTok + FB OK</b>; server: 8 job (5 TikTok + 3 FB) thành công 1,7–6,5 s/trang, trang 0,5–3,8 MB đi qua kênh native (FB 3,8 MB = 6 mảnh), 0 file <code>page*.html</code> trong Downloads; senior review 0 P0/P1 (2 P2 đã vá); tracker + user guide. Version app/extension chưa nâng — nâng cùng nhau khi phát hành (R-19 đảm bảo lệch phiên bản vẫn chạy)</td></tr>
+    </table>
+    <h3>Tiến độ thực thi (DAG trong <code>docs/_handoff/cowork-sheet-row-enrich.md</code>)</h3>
+    <table>
+      <tr><th>Stage</th><th>Nội dung</th><th>Cổng (orchestrator chạy lại)</th><th>Status</th></tr>
+      <tr><td>0 · C0</td><td><code>capture_page</code> schema, DDL <code>chat_attachments</code>/<code>device_site_grants</code>, thẻ <code>work_plan</code>, <code>run_result.diff</code>, phase <code>partially_failed</code></td><td>104 + 60 pytest; Cowork tsc + 14 vitest</td><td>✅</td></tr>
+      <tr><td>1 · A</td><td>Extension: <code>capture_page</code>, luật read/write (H2 đã sửa giữ click+download), capture-only bỏ chặn login</td><td>270 vitest, typecheck, lint; E2E harness 63/63 (agent)</td><td>✅</td></tr>
+      <tr><td>1 · B</td><td>Hồ sơ đọc trang + khung 1 dòng</td><td>113 pytest</td><td>✅</td></tr>
+      <tr><td>1 · C</td><td>Hồ sơ bảng tính + ghi theo dòng (<code>update_by_key</code>)</td><td>108 pytest</td><td>✅</td></tr>
+      <tr><td>1 · D1</td><td>Đính kèm chat server</td><td>217 pytest</td><td>✅</td></tr>
+      <tr><td>1 · D2</td><td>Đính kèm chat Cowork</td><td>agent: cargo 44+20, vitest 263, clippy sạch (orchestrator chưa chạy lại)</td><td>✅</td></tr>
+      <tr><td>1 · E</td><td>Map theo cột file, trần 500, collect, <code>partially_failed</code>, ADR-0090 amendment</td><td>73 pytest</td><td>✅</td></tr>
+      <tr><td>1 · F1</td><td>Quyền đọc theo người, origin sau thay (chỉ navigate có tham số), <code>capture_page</code> → download_target</td><td>339 pytest</td><td>✅</td></tr>
+      <tr><td>2a · C2</td><td>Hợp đồng lần 2 (3 thẻ, <code>read_origins</code>, schema op, OpenAPI)</td><td>—</td><td>🔄</td></tr>
+      <tr><td>2b · H / F2 / I</td><td>Ghép luồng + Intent Gateway · host Rust · UI Cowork</td><td>H1 204 · H2 102 · F2 cargo 65+20+9, clippy · I vitest 74 + ui-v2 33</td><td>✅</td></tr>
+      <tr><td>2c · R</td><td>Kết quả lượt chạy dài, IR schema, readiness thư mục tải về, test tích hợp thật /uploads→/chat→grant→run</td><td>173 pytest; Cowork 40 vitest</td><td>✅</td></tr>
+      <tr><td>3</td><td>E2E kind qua ingress (SR-1 3 link thật · SR-2 200 dòng · SR-3 an toàn)</td><td>32/32, EXIT=0 (chạy lại)</td><td>✅</td></tr>
+      <tr><td>Review 1</td><td>Senior review: 0 P0, 3 P1 đã vá (ReDoS, partially_failed chưa là kết thúc, nút đăng nhập cụt)</td><td>INCOMPLETE: R-6/R-9 thiếu</td><td>✅</td></tr>
+      <tr><td>4 / 4b</td><td>R-6 (cửa sổ riêng, nghỉ, gộp trùng, ngắt mạch) + R-9 (thử lại dòng lỗi, cả lượt dài) + TD-1907</td><td>server 249 · client ext 285 + cargo 83 · 4b 137 pytest + 55 vitest; SR-4 21/21</td><td>✅</td></tr>
+      <tr><td>Review 2</td><td>0 P0; P1 chip thử lại treo event loop — đã vá</td><td>447 pytest · 309 vitest · cargo 476</td><td>✅</td></tr>
+      <tr><td>Test app thật</td><td>Owner fix · backfill fix · Facebook đã đăng nhập (URL cuối + storyID) · thu hồi quyền ở Máy này · regression upload Portal</td><td>B: Cowork OK; trang chụp thật đọc 4732/—/171 · 45629/474/~1600; Portal upload 200 qua ingress</td><td>✅</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>S0: bảng 3 link × 3 số so đáp án spike (file mẫu 2026-10-20: 2346/4/19 · 4385/—/164 · 37485/391/~1,3K; số thật hôm chạy có thể tăng — so theo luật R-7).</li>
+      <li>Unit: pytest PG (<code>AGENTOPS_TEST_PG_URL</code>), vitest Cowork/extension/ui-v2, <code>cargo test</code> — số liệu thật vào handoff.</li>
+      <li>O1 E2E: luồng đầy đủ trên file mẫu (3 link thật) + 200 link giả; so ô-by-ô ngoài E–I không đổi; Q1 hỏi 1 lần; bản ghi có submit ⇒ Q2; link ngoài origin ⇒ chặn; checkpoint giả ⇒ tạm dừng; activate với bước chưa dạy ⇒ 409.</li>
+      <li>Đo trải nghiệm: lần đầu ≤ 6 chạm ngoài phần dạy; dạy ≤ 2 phút; lần sau 1 chạm; không mã lỗi kỹ thuật ngoài "Chi tiết". Thử với 1 nhân viên non-tech thật (quan sát, không hướng dẫn) — <span class="tag">HUMAN</span>.</li>
+      <li><b>O1b (TikTok):</b> so từng ô với số TikTok hiện trên màn hình cùng lúc chụp. Spike 2026-10-25 (Chromium thật, chưa đăng nhập, <code>outerHTML</code> như <code>capture_page</code>, bộ đọc O1 không sửa): …3281 ⇒ 479 xem · 13 thích · 2 comment · 0 share (màn hình 13 · 2 · "Chia sẻ") ✅; …0292 ⇒ 418600 · 17000 · 571 · 1119 (màn hình <b>17K</b> · 571 · 1119) ⚠ thích/xem bị làm tròn tại nguồn; …9633 ⇒ 1229 · 22 · 2 · 2 (màn hình 22 · 2 · 2) ✅. Sau O1b: …0292 phải ghi <code>~17K</code>/<code>~419K</code> có ghi chú, không ghi 17000 như số thật. Lane FB O1 chạy lại không đổi kết quả.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Nguồn chỉ số FB</td><td>Trình duyệt người dùng (bản ghi + <code>read_text</code>)</td><td>2026-10-24 (B)</td></tr>
+      <tr><td>OQ-2</td><td>Một số dòng lỗi</td><td>Ghi lỗi từng dòng, chạy tiếp</td><td>2026-10-24 (B)</td></tr>
+      <tr><td>OQ-3</td><td>File input khi theo lịch</td><td>File đã lưu trên server</td><td>2026-10-24 (B)</td></tr>
+      <tr><td>OQ-4</td><td>Slice đầu</td><td>S0 rồi O1 end-to-end (xác nhận khi approve)</td><td>2026-10-25</td></tr>
+      <tr><td>OQ-5</td><td>Mục tiêu nền tảng + điều khoản FB</td><td>Kỹ năng extension tái sử dụng được là năng lực nền tảng. Điều khoản FB: <b>thử trước 3 link file mẫu</b> để đi E2E; xem lại trước khi dùng production.</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-6</td><td>Số dòng/lượt</td><td><b>≥200</b>, có thể hơn ⇒ trần mặc định 500, cấu hình</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-7</td><td>Sửa drift <code>CLAUDE.md</code>/<code>rules.md</code></td><td><b>Đã sửa 2026-10-25</b> (B yêu cầu): <code>agent_types</code>(14) → <code>skill_types</code>(17, <code>test_skill_types_registry.py</code>); <code>agents/</code> → <code>workers/</code> (<code>SkillFamily</code>, <code>_SKILL_TYPE_TO_FAMILY</code>, <code>delegation_hint.py</code>, <code>governance_worker.py</code>, <code>router.py</code>); <code>_agent_factory.op_to_agent</code> → <code>_skill_factory.op_to_skill</code>; <code>generate_agent_specs</code> → <code>generate_skill_specs</code>. Mọi đường dẫn mới đã kiểm tồn tại.</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-8</td><td>Phân biệt việc cần xin quyền</td><td><b>Phải phân biệt; chỉ chạy khi người dùng chấp nhận</b> ⇒ bậc Q0–Q3</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-9</td><td>Kết quả</td><td><b>Bản sao tải về mỗi lượt</b></td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-10</td><td>Ai dạy kỹ năng</td><td><b>Người dùng cuối tự dạy</b>; nền tảng cung cấp khung + test; AI chỉ rõ bước cần dạy và cách dạy</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-11</td><td>Trang mới do người dùng tự dạy (D-6: origin hôm nay chỉ từ <code>portal_catalog</code> của tenant)</td><td><b>Người dùng tự dạy được trên trang mới; quyền ĐỌC (Q1) cho mọi trang http/https</b> (Facebook, TikTok, YouTube, Google…), người dùng tự cấp theo từng trang. Đa số link trong file là bài <b>công khai</b> của page công ty. Q2 (thay đổi trên trang) vẫn hỏi mỗi lượt; Q3 vẫn cấm.</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-12</td><td>Chia sẻ kỹ năng tự dạy</td><td><b>Bản hiện tại chỉ dùng cá nhân</b> (không chia sẻ/catalog tenant)</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-14</td><td><b>Thiết kế P3 sau S0</b>: (A) dữ liệu trang + trích xuất server bằng hồ sơ đọc; (B) sửa dạy Alt+bấm</td><td><b>A trước (O1), B sau (O3)</b></td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-15</td><td><b>Nhánh nền</b> so với <code>feat/v3-row-fetch-writeback-ci</code></td><td><b>Chỉ tham khảo; tự viết lại trên nhánh này</b> (không merge, không xếp chồng)</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-13</td><td>Bài công khai có thể đọc khi chưa đăng nhập. S0 đo cả 2 trường hợp (đã/chưa đăng nhập Facebook) để chọn mặc định <code>login_policy</code> và lời nhắc đăng nhập (chỉ nhắc khi trang thật sự đòi).</td><td>B xác nhận hướng đo; kết quả do S0 trả lời</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-16</td><td>"Tiêu đề" TikTok = toàn văn caption (gồm hashtag) hay cắt bỏ hashtag cuối?</td><td><b>Toàn văn caption</b>, tối đa 500 ký tự, cắt có <code>…</code></td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-17</td><td>Lấy thêm <b>lượt lưu</b> (collect) và ngày đăng? Dữ liệu có sẵn trong trang</td><td><b>Chỉ 5 trường</b> (xem, thích, comment, share, tiêu đề); lượt lưu thêm khi cần (dữ liệu); ngày đăng để sau</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-18</td><td>Số lớn bị TikTok làm tròn: ghi <code>~17K</code> + ghi chú (như FB), hay để trống vì không có số chính xác?</td><td><b>Ghi <code>~17K</code> + ghi chú</b> (nhất quán R-8)</td><td>2026-10-25 (B)</td></tr>
+      <tr><td>OQ-19</td><td>Ô chữ bắt đầu bằng <code>= + - @</code> đang ghi kèm dấu <code>'</code> hiện trong ô (chặn công thức). Đổi sang <code>quotePrefix</code> (an toàn tương đương, Excel giấu dấu)?</td><td><i>Đề xuất:</i> đổi (cần B)</td><td>chờ B</td></tr>
+      <tr><td>OQ-20</td><td>E2E SR-5 lưu link công khai của kênh cá nhân <code>@vutruthienhaa</code> (mẫu duy nhất có số làm tròn). Giữ hay thay bằng video FPT Shop &gt;10K lượt thích?</td><td><i>Đề xuất:</i> thay khi có video FPT Shop đủ lớn</td><td>chờ B</td></tr>
+      <tr><td>OQ-21</td><td><b>Dải vàng "đang gỡ lỗi"</b>: job chỉ đọc trang có bỏ <code>chrome.debugger</code> (dùng <code>chrome.tabs</code> + <code>chrome.scripting</code>) để hết dải vàng? Cần quyền <code>scripting</code> + quyền đọc trang (host permission) ⇒ cảnh báo khi cài, bản Web Store bị tắt tới khi người dùng chấp nhận lại; trái ADR-0059 A7 (dải vàng là tín hiệu "máy đang được điều khiển") ⇒ cần ADR mới.</td><td><b>Không bỏ dải vàng</b> — giữ <code>chrome.debugger</code> + ADR-0059 A7</td><td>2026-10-25 (B)</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>ADR-0059, 0064, 0066, 0067, 0090 (<code>docs/roadmap/decisions/</code>); <code>docs/adr/adr-map-step-fan-out.html</code></li>
+      <li><code>docs/specs/v3-device-execution.html</code>; <code>docs/specs/teach-recorded-workflow-e2e.html</code>; <code>docs/specs/cowork-teach-ux-3.html</code>; <code>docs/specs/teach-compose-v2.html</code></li>
+      <li><code>apps/cowork/README.md</code>; <code>apps/cowork-extension/README.md</code></li>
+      <li>Spike (gitignored): <code>tmp/uc01-spike/update_engagement.py</code>; file mẫu <code>tmp/uc01-spike/user-machine/List - Social post.xlsx</code></li>
+      <li>Claude in Chrome — <a href="https://support.claude.com/en/articles/12902446">Permissions guide</a>, <a href="https://support.claude.com/en/articles/12902428-use-claude-in-chrome-safely">Use safely</a>; Claude Cowork — <a href="https://support.claude.com/articles/13345190">Support</a></li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-24</h3>
+    <p>Chưa review. Discovery do 4 sub-agent + orchestrator kiểm lại: <code>map_step.py:58,231</code>, <code>replay.ts:270-276</code>, <code>live_adapter.py:87</code>, <code>routes_uploads.py:109-218</code>, <code>routes_chat_gateway.py:86-131</code>, <code>chat_card_schema.py:50</code>, <code>files.rs:32-39</code>, <code>skill_types/__init__.py:308</code>; file mẫu đọc bằng openpyxl.</p>
+    <h3>S0 — 2026-10-25</h3>
+    <p><b>Lỗi:</b> selector <code>read_text</code> do recorder sinh (css vị trí + xpath, không kiểm duy nhất, không neo mốc) chỉ đọc đúng 1/3 số kể cả trên chính trang dạy, 0/3 trên dạng trang khác; đọc nhầm chữ "Xem thêm từ…" (silent-wrong). <b>Gốc:</b> recorder (<code>cowork-extension/src/record.ts::selectorsFor</code>, <code>withText=false</code>) + không có tự kiểm lúc dạy. <b>Vì sao trước giờ không bắt được:</b> <code>read_text</code> mới dùng cho biểu mẫu nội bộ có id/label ổn định. Đường thay thế đo được: dữ liệu trang + engine trích xuất data-driven — 2346/4/19 khớp spike. Chi tiết: <code>docs/_handoff/cowork-sheet-row-enrich-s0.md</code>.</p>
+    <h3>Pass 2 + sự cố deploy — 2026-10-25</h3>
+    <p>Review 2: 0 P0; 1 P1 đã vá (chip "Thử lại" bấm đôi treo event loop API — khoá advisory chạy chặn trên loop ⇒ chuyển phần chặn sang <code>asyncio.to_thread</code>, test đồng thời). R-6/R-9 code + test ✅; SR-4 trên cụm: gộp trùng 12 dòng → 7 job, ngắt mạch sau 3 dòng lỗi (dòng 9–12 không gửi), job mang <code>tab</code>/<code>pace</code>.</p>
+    <p><b>Lỗi:</b> deploy <code>api</code> kẹt <code>Init:CrashLoopBackOff</code> (<code>migrate-db</code>: <code>dict(row)</code> trên tuple). <b>Gốc (2 tầng):</b> (1) <code>page_read_plan.start</code> gọi thẳng hàm trong <code>routes_teams_activate.activate</code>, bỏ qua cửa kích hoạt DUY NHẤT <code>POST /teach/{id}/activate</code> (bắt buộc nhân viên số chủ, ADR-0058) ⇒ quy trình published vô chủ; (2) <code>workflow_owner_backfill.backfill</code> (có từ trước) đọc tuple như dict — chỉ nổ khi có quy trình vô chủ. <b>Vì sao không bắt được:</b> test unit dùng kết nối dict-row; hai vòng review không đối chiếu đường kích hoạt với docstring "một cửa" của <code>routes_teach.py</code>; E2E chạy trên image cũ nên migration không chạy lại. <b>Sửa:</b> (2) đọc cột theo tên cho cả tuple/dict + test đỏ-khi-gỡ; (1) theo quyết định B — tự chọn nhân viên số cá nhân của người dùng (tạo nếu chưa có), đi qua cửa kích hoạt chuẩn.</p>
+    <h3>Test app thật — 2026-10-25</h3>
+    <p><b>Lỗi 1:</b> 2/3 link (share/p, share/v) không đọc được khi Chrome <i>đã đăng nhập</i> Facebook — <code>post_id_not_found</code>. <b>Gốc:</b> máy không gửi URL cuối (TD-1912) + khi đăng nhập không có <code>og:url</code>; trang post là hộp thoại trên news feed (có bài mồi), ID bài chính chỉ suy được từ <code>storyID</code>; đường dẫn số khác khi đăng nhập. <b>Vì sao không bắt được:</b> S0/E2E chỉ chạy chưa đăng nhập (OQ-13 đo đăng nhập "để sau"). <b>Sửa (lần 1, tầng generic):</b> dòng <code>&lt;!--cowork:captured-url …--&gt;</code> ở byte 0 do extension ghi; <code>target_id.page_values</code> (giải mã + duy nhất, &gt;1 ⇒ <code>id_ambiguous</code>); hồ sơ thêm đường dẫn khi đăng nhập. Kiểm trên trang chụp thật: 4732/—/171 · 45629/474/~1600. B xác nhận Cowork OK.</p>
+    <p><b>Lỗi 2:</b> Portal Dạy việc tải Excel 500/400. <b>Gốc:</b> <code>routes_v2_setup.v2_upload</code> gọi <code>routes_uploads.upload</code> như hàm thường ⇒ <code>conversation_id</code> mới thêm nhận object <code>Form(default=None)</code> (truthy) ⇒ rơi vào nhánh chat. <b>Vì sao không bắt được:</b> test chỉ gọi <code>/uploads</code> qua HTTP. <b>Sửa:</b> nhánh chat chỉ khi <code>isinstance(conversation_id, str)</code> + caller truyền <code>None</code> + test qua <code>/v2/setup/uploads</code> (đỏ khi gỡ).</p>
+    <p><b>Ghi chú môi trường:</b> E2E lần 3 37/50 vì app Cowork thật cùng tài khoản nhận job của lane (đúng thiết kế: job đi tới máy online bất kỳ của người dùng) — chạy lại khi tắt app thật.</p>
+    <h3>Pass 0b — 2026-10-25</h3>
+    <p>Discovery bổ sung (teach + quyền) do 1 sub-agent; orchestrator kiểm lại trực tiếp: <code>record-report.ts:109-118</code> (read_text ⇒ write), <code>map_step.py:285-294</code> (thân map phải tải file, từ chối <code>expect</code>), <code>job_kinds.rs:184-191</code> (Ask ⇒ degrade), <code>TeachDeviceSteps.tsx:28-38</code> (ẩn bước chưa ghi), <code>enrolment.py:119-145</code> (origin từ catalog tenant), <code>cdp.ts:191-199</code> (tab đang mở).</p>
+    <h3>Spike O1b TikTok — 2026-10-25</h3>
+    <p>3 link B gửi, mở bằng Chromium thật (chưa đăng nhập) và lưu <code>outerHTML</code> như <code>capture_page</code>; chạy <code>page_readers.engine.read_page</code> nguyên trạng với hồ sơ nháp. Trang có 11 khối <code>application/json</code>; dữ liệu video ở <code>__UNIVERSAL_DATA_FOR_REHYDRATION__ → webapp.video-detail.itemInfo.itemStruct</code> (<code>id</code>, <code>statsV2.{playCount,diggCount,commentCount,shareCount,collectCount}</code> dạng chuỗi số, <code>desc</code>). Đúng ID cả 3. <b>Lỗi tìm thấy:</b> video lớn có <code>diggCount=17000</code> trong khi màn hình "17K" — bộ đọc trả <code>approx=False</code> ⇒ sẽ ghi sai âm thầm. <b>Gốc:</b> luật số chỉ suy "xấp xỉ" từ chữ hiển thị (<code>1,3K</code>); nguồn trả số nguyên đã làm tròn thì không có dấu hiệu nào ⇒ phải để hồ sơ khai (R-16). Hồ sơ nháp thiếu <code>meta_property</code> (bắt buộc khi nạp) — bản thật thêm <code>og:url</code>. Chưa đo: chạy 200 link liên tục có bị chặn/captcha không (T-24).</p>
+    <h3>Pass 1 (O1b) — 2026-10-25</h3>
+    <p>Senior review (sub-agent, model cao nhất): 0 P0. <b>P1 đã vá:</b> caption có ký tự điều khiển C0 (<code>\u0000</code>, <code>\u001b</code>…) lọt <code>parse_text</code> (<code>\s</code> không phủ) ⇒ openpyxl <code>IllegalCharacterError</code> ⇒ mất cả bản sao. <b>Gốc:</b> chuẩn hoá chữ chỉ gộp khoảng trắng; <b>vì sao chưa bắt:</b> fixture không có ký tự điều khiển. Sửa ở gốc (engine gộp mọi ký tự điều khiển thành khoảng trắng) + chặn ở biên (writer bỏ ký tự openpyxl không giữ được trước khi kiểm công thức); 3 test đỏ-khi-gỡ. P2 đã vá: tiêu đề cũ dài tràn ô trong thẻ Cowork. P2 cho B: dấu <code>'</code> chặn công thức hiện ra trong ô (phương án <code>quotePrefix</code> không lộ dấu — chờ B). P2 có sẵn ⇒ TD-1934. Kiểm hai phía mọi biên (hồ sơ↔validator↔engine, frame↔writer, set[].kind↔2 schema↔writer, diff.new↔schema↔OpenAPI↔Cowork↔Rust): khớp; <code>cargo check</code> edge-gateway + cowork OK. Sau vá: 507 pytest, 31 vitest, SR-5 15/15 sau deploy lại. Báo cáo: <code>docs/_handoff/cowork-sheet-row-enrich-o1b-review-pass1.md</code>.</p>
+    <h3>Pass 1 (O1c) + test app thật — 2026-10-25</h3>
+    <p>Senior review: 0 P0/P1; vá 2 P2 (bộ đệm trang còn lại khi job bị huỷ giữa chừng ⇒ guard xoá đúng 1 lần; test chốt luồng có bước xác nhận đi đường tải file). <b>Lỗi khi B test:</b> TikTok "lỗi" — <b>Gốc:</b> máy không tới được tiktok.com (VPN), Chrome dừng ở trang lỗi mạng, bước chụp vẫn "thành công" ⇒ dòng báo nhầm "trang không có dữ liệu"; <b>vì sao chưa bắt:</b> không có ca trang lỗi mạng trong E2E ⇒ R-20/T-35 (sửa ở bước chụp, chung cho mọi trang). <b>Lỗi khác (có sẵn trên <code>ci</code>):</b> đóng cửa sổ "cho phép" bằng ✕ ⇒ <code>window_missing:approval</code> tới khi mở lại app ⇒ TD-1936. Sau đó B chạy lại: TikTok + FB OK. Báo cáo: <code>docs/_handoff/cowork-sheet-row-enrich-o1c-review-pass1.md</code>, <code>…-o1c-t35.md</code>.</p>
+    <h3>Discovery Rev 7 — 2026-10-25</h3>
+    <p>1 sub-agent đọc code (chỉ đọc). Hiện trạng <code>capture_page</code>:
+      <ul>
+        <li>Extension: <code>Runtime.evaluate</code> dựng Blob (dòng đầu URL cuối + <code>outerHTML</code>, ≤ 12 MiB), bấm <code>&lt;a download&gt;</code> ⇒ Chrome Downloads + bong bóng (<code>capture.ts:44-90</code>); bộ theo dõi tải file chỉ nhận lượt tải tạo trong job (<code>downloads.ts:96-126</code>); <code>replay.done.download{id,path,bytes}</code>.</li>
+        <li>Host: <code>accept_downloaded</code> (chuẩn hoá đường dẫn, trong thư mục Downloads, file thường, đúng kích thước — <code>downloads.rs:123-146</code>) ⇒ <code>resolve_write</code> vào thư mục được cấp ⇒ <code>read_granted</code> ⇒ <code>put_bytes</code> lên URL ký sẵn ⇒ <code>result_ref{object_key, sha256, bytes}</code> (<code>browser_job.rs:205-268</code>).</li>
+        <li>Server: kiểm khoá + sha256 + kích thước (<code>devices/artifacts.py:157-186</code>) ⇒ <b>không cần đổi</b> nếu host tải cùng nội dung.</li>
+      </ul>
+    Ràng buộc:
+      <ul>
+        <li>Khung native giới hạn <b>1 MiB cả hai chiều</b> (<code>native.rs:58-61</code>); khung quá lớn làm <b>đứt kênh</b> (<code>bridge.rs:446-467</code>) ⇒ phải gửi theo mảnh.</li>
+        <li>URL ký sẵn không bao giờ vào extension (<code>native_bridge.rs:257</code>) ⇒ giữ.</li>
+        <li>Không có chỗ nào trong job đọc trang đưa cửa sổ lên trước; job chỉ dùng <code>Page.navigate</code> / <code>Page.loadEventFired</code> / <code>Runtime.evaluate</code> ⇒ thu nhỏ cửa sổ nhiều khả năng không ảnh hưởng (đo ở T-30).</li>
+        <li>Dải vàng là chủ đích ADR-0059 A7 (<code>cdp.ts:14-18</code>) ⇒ OQ-21.</li>
+      </ul>
+    Chưa kiểm: trần 64 MiB extension→host của Chrome; ảnh hưởng thu nhỏ cửa sổ tới trang đăng nhập FB; Edge.</p>
+  </section>
+
+</div>
+</body>
+</html>

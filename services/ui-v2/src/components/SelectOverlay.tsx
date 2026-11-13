@@ -19,7 +19,7 @@ export function SelectOverlay({
     <ul
       data-testid="select-overlay"
       role="listbox"
-      className="absolute z-20 max-h-48 overflow-y-auto rounded-md border border-line bg-card text-sm shadow-lg"
+      className="absolute z-20 max-h-48 scrollbar-ui overflow-y-auto rounded-md border border-line bg-card text-sm shadow-lg"
       style={{
         left: `${(overlay.rect.x / W) * 100}%`,
         top: `${((overlay.rect.y + overlay.rect.height) / H) * 100}%`,

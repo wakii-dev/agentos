@@ -14,7 +14,7 @@ from typing import Any
 
 from services.runtime.finetuning.dataset_builder import DatasetConfig, build_dataset
 
-logger = logging.getLogger("agentops.finetuning.continuous_learning")
+logger = logging.getLogger("agentos.finetuning.continuous_learning")
 
 
 class RetrainStatus(str, Enum):

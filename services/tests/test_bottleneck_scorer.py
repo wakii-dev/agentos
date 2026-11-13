@@ -46,17 +46,17 @@ def test_aggregate_gates_percentiles_and_pending():
 # ── R-03 escalation density ──────────────────────────────────────────────────
 def test_aggregate_escalations_density_and_reasons():
     rows = [
-        {"policy_name": "p", "agent_id": "ag1", "effect": "escalate",
+        {"policy_name": "p", "worker_id": "ag1", "effect": "escalate",
          "reason": "low confidence", "run_id": "r1", "invocation_id": "i1", "step_id": "s"},
-        {"policy_name": "p", "agent_id": "ag1", "effect": "allow",
+        {"policy_name": "p", "worker_id": "ag1", "effect": "allow",
          "reason": "", "run_id": "r2", "invocation_id": "i2", "step_id": "s"},
-        {"policy_name": "p", "agent_id": "ag1", "effect": "require_human",
+        {"policy_name": "p", "worker_id": "ag1", "effect": "require_human",
          "reason": "amount over threshold", "run_id": "r3", "invocation_id": "i3", "step_id": "s"},
     ]
     out = aggregate_escalations(rows)
     assert len(out) == 1
     a = out[0]
-    assert a.kind == "agent"
+    assert a.kind == "worker"
     assert abs(a.escalation_density - (2 / 3)) < 1e-9
     assert a.sample_n == 3
     assert "low confidence" in a.top_reasons
@@ -66,12 +66,12 @@ def test_aggregate_escalations_density_and_reasons():
 def test_aggregate_retries_groups_by_correlation():
     rows = [
         # group 1: max attempt 2 → retried
-        {"agent_id": "ag", "step_id": "s1", "run_id": "r1", "correlation_id": "c1",
+        {"worker_id": "ag", "step_id": "s1", "run_id": "r1", "correlation_id": "c1",
          "attempt": 1, "error_code": "TIMEOUT"},
-        {"agent_id": "ag", "step_id": "s1", "run_id": "r1", "correlation_id": "c1",
+        {"worker_id": "ag", "step_id": "s1", "run_id": "r1", "correlation_id": "c1",
          "attempt": 2, "error_code": "TIMEOUT"},
         # group 2: single attempt → not retried
-        {"agent_id": "ag", "step_id": "s1", "run_id": "r2", "correlation_id": "c2",
+        {"worker_id": "ag", "step_id": "s1", "run_id": "r2", "correlation_id": "c2",
          "attempt": 1, "error_code": ""},
     ]
     out = aggregate_retries(rows)
@@ -100,9 +100,9 @@ def test_aggregate_blocked_blast_radius():
 # ── R-04 handoff friction ─────────────────────────────────────────────────────
 def test_aggregate_handoffs_failure_rate():
     rows = [
-        {"from_agent_id": "a", "to_agent_id": "b", "status": "failed",
+        {"from_worker_id": "a", "to_worker_id": "b", "status": "failed",
          "created_at": None, "run_id": "r1"},
-        {"from_agent_id": "a", "to_agent_id": "b", "status": "completed",
+        {"from_worker_id": "a", "to_worker_id": "b", "status": "completed",
          "created_at": None, "run_id": "r2"},
     ]
     out = aggregate_handoffs(rows)
@@ -118,7 +118,7 @@ def test_rank_is_deterministic_and_flags_low_confidence():
                       p95_wait_ms=1000.0, sample_n=10),
         BottleneckRow(kind="gate", ref="g_high", label="g_high",
                       p95_wait_ms=9000.0, sample_n=2),  # thin sample
-        BottleneckRow(kind="agent", ref="ag", label="ag",
+        BottleneckRow(kind="worker", ref="ag", label="ag",
                       escalation_density=0.9, sample_n=20),
     ]
     ranked = rank_bottlenecks(rows, weights=DEFAULT_WEIGHTS, min_sample=5)

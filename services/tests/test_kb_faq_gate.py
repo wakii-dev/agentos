@@ -162,7 +162,38 @@ def _derive(conn, document_id: int, **kwargs):
     report = faq_publish.publish_derived(conn, TENANT, document_id, proposals,
                                          actor="test", **kwargs)
     conn.commit()
+    _release(conn, report.published_faq_ids)
     return proposals, report
+
+
+def _release(conn, faq_ids) -> None:
+    """R-19: the gate now ADMITS into the approval chain; walk it to ``published``.
+
+    Each step is taken by the role its ``kb_approval_stage`` row names and the loop
+    length comes from the chain, so a 2-level chain works unchanged (the chain is data).
+    The chain itself is covered by ``test_kb_faq_approval.py``.
+    """
+    from services.runtime.knowledge import faq_approval
+
+    from services.tests._kb_faq_support import as_hr, file_under_hr
+
+    chain = faq_approval.load_chain(conn, TENANT)
+    for faq_id in list(faq_ids or ()):
+        # v2 R-25: the reviewer acts in the document's department (filed under hr)
+        file_under_hr(conn, int(faq_store.get_faq(conn, TENANT, faq_id)["source_document_id"]))
+        for _ in range(len(chain) + 1):
+            row = faq_store.get_faq(conn, TENANT, faq_id)
+            stage = faq_approval.pending_stage(chain, row)
+            if stage is None:
+                break
+            if stage.granularity == faq_approval.GRANULARITY_PER_DOCUMENT:
+                faq_approval.approve_document(
+                    conn, TENANT, int(row["source_document_id"]), actor="test",
+                    roles=as_hr(stage.role), stage_key=stage.stage_key)
+            else:
+                faq_approval.approve(conn, TENANT, faq_id, actor="test",
+                                     roles=as_hr(stage.role))
+    conn.commit()
 
 
 def _log(conn, decision: str | None = None):

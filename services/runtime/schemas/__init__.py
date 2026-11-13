@@ -1,4 +1,4 @@
-"""Schema Registry — versioned Pydantic models for agent I/O contracts.
+"""Schema Registry — versioned Pydantic models for worker I/O contracts.
 
 SCHEMA_REGISTRY maps ref strings (e.g. 'tax.transform_cqt.input.v1') to
 Pydantic BaseModel classes. The @schema decorator auto-registers on import.

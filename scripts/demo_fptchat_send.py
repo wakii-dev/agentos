@@ -2,9 +2,9 @@
 """Demo: send a test message to FPT Chat user/group.
 
 Usage:
-  export AGENTOPS_FPTCHAT_ENABLED=true
-  export AGENTOPS_FPTCHAT_BASE_URL='https://api-chat.fpt.com/bot-external-api/ext-bot'
-  export AGENTOPS_FPTCHAT_BOT_TOKEN='<bot:token>'
+  export AGENTOS_FPTCHAT_ENABLED=true
+  export AGENTOS_FPTCHAT_BASE_URL='https://api-chat.fpt.com/bot-external-api/ext-bot'
+  export AGENTOS_FPTCHAT_BOT_TOKEN='<bot:token>'
   python scripts/demo_fptchat_send.py --recipient khoipd@fpt.com --text 'Hello'
 """
 import argparse

@@ -36,7 +36,7 @@ def pg_conn():
     from services.runtime.migrations.guard_tables import apply_postgres
 
     admin_dsn, base = _split_dsn(_PG_URL or "")
-    dbname = f"agentops_test_guard_{uuid.uuid4().hex[:12]}"
+    dbname = f"agentos_test_guard_{uuid.uuid4().hex[:12]}"
     admin = psycopg.connect(admin_dsn, autocommit=True)
     try:
         admin.execute(f'CREATE DATABASE "{dbname}"')

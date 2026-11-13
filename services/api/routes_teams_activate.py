@@ -1,4 +1,10 @@
-"""Team contract-validate + activate — POST /v1/teams/{session_id}/validate|activate.
+"""Team contract-validate + the shared activate implementation.
+
+Public surface of this router: ``POST /teach/{session_id}/validate``. The
+``activate`` coroutine below is the ONE implementation of the activate phase but
+has **no route of its own** — O-7 keeps a single public activate door at
+``POST /teach/{session_id}/activate`` (``routes_teach.py``) so a published
+workflow always gets an owner (ADR-0058). See the comment above ``ActivateBody``.
 
 Split out of routes_teams.py (code-health 400-LOC guardrail). The front-door
 contract validator (R-04 / RC-4) + the activate phase with its publish gate
@@ -24,9 +30,12 @@ from pydantic import BaseModel
 from .auth import Principal, current_principal
 from .error_models import ValidationIssue
 from .errors import canonical_errors, safe_issue_code, workflow_problem
+from ._activate_device_readiness import device_readiness_contract_issues
+from ._intake_activate_sample_gate import sample_data_contract_issues
 from ._teams_contract import (
     _contract_issues_for_session,
     _summarize_contract_issues,
+    open_rule_questions,
 )
 from ._teams_gates import (
     _publish_gate_enabled,
@@ -40,7 +49,7 @@ from ._teams_helpers import (
     _record_audit,
 )
 
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 
 # ── 6b. Front-door contract validator (R-04 / RC-4) ─────────────────────────
@@ -64,10 +73,36 @@ async def validate_contract(session_id: str, p: Principal = Depends(current_prin
     issues, definition = _contract_issues_for_session(
         sess, tenant_id, source_store=source_store,
     )
+    issues += await asyncio.to_thread(
+        sample_data_contract_issues, sess, tenant_id, session_id, definition)
+    issues += await asyncio.to_thread(
+        device_readiness_contract_issues, sess, tenant_id, session_id, source_store)
     return {"ok": True, "data": _summarize_contract_issues(issues, definition)}
 
 
-# ── 7. POST /{session_id}/activate ─────────────────────────────────────────
+# ── 7. activate — SHARED IMPLEMENTATION, no public route of its own ─────────
+#
+# O-7 (spec v3-stage3-unblock.html): there is exactly ONE public activate door,
+# ``POST /teach/{session_id}/activate`` (``routes_teach.py``), because a published
+# workflow must have an owner (``workflows.worker_id``, ADR-0058) and only that
+# route requires ``worker_id``. So ``activate`` below carries NO route decorator:
+# registering it on this router would re-open an owner-less door at the very same
+# path and shadow ``routes_teach``'s. It stays the single implementation of every
+# gate (field validation · publish gate · contract validator · schedule · audit)
+# and is called by ``routes_teach.activate_taught_workflow`` and by the Portal-v2
+# compose facade ``POST /v2/setup/teach/{sid}/activate``.
+
+
+class ScheduleSpecIn(BaseModel):
+    """Structured schedule from the Cowork wizard (cowork-teach-activate-wizard R-4):
+    frequency + weekday/day-of-month + time. ``day_of_month`` accepts an int (1–28) or
+    ``"first"`` / ``"last"`` (the real last day of the month). Additive beside the NL
+    ``schedule`` string; the cron is built deterministically by ``schedule_spec_to_cron``."""
+    freq: Literal["daily", "weekly", "monthly"]
+    time: str
+    day_of_week: int | None = None
+    day_of_month: int | str | None = None
+
 
 class ActivateBody(BaseModel):
     schedule: str = ""
@@ -78,9 +113,25 @@ class ActivateBody(BaseModel):
     # R-4 (Issue 4): run mode — 'auto' runs on the parsed schedule; 'manual' is
     # run-on-demand only (no schedule required, no Temporal schedule registered).
     schedule_mode: Literal["auto", "manual"] = "auto"
+    # B-2: IANA zone of the schedule (e.g. "Asia/Ho_Chi_Minh"); empty = the tenant's
+    # zone. An explicit zone drives next_run, workflow_schedules.timezone and Temporal.
+    timezone: str = ""
+    # cowork-teach-activate-wizard R-4: a STRUCTURED schedule choice (freq/day/time)
+    # from the Cowork wizard, additive beside `schedule` (NL). When present + auto mode,
+    # the cron is built deterministically (`schedule_spec_to_cron`) instead of parsing NL.
+    schedule_spec: ScheduleSpecIn | None = None
 
 
-@router.post("/{session_id}/activate")
+def _is_iana_zone(name: str) -> bool:
+    """True when ``name`` is a zone ``zoneinfo`` can load (IANA key, e.g. ``UTC``)."""
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # OSError: a directory key ("America")
+        return False
+    return True
+
+
 @canonical_errors("VALIDATION_ERROR", "WORKFLOW_CONTRACT_INVALID", "DEPENDENCY_UNAVAILABLE", "INVALID_SCHEDULE", "PERMISSION_DENIED")
 async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(current_principal)) -> dict:
     tenant_id = _get_tenant_id(p)
@@ -94,15 +145,19 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
     # the schedule is required ONLY for auto mode — a manual workflow runs on demand
     # and needs no schedule. workflow_name is always required.
     field_errors: dict[str, str] = {}
-    if body.schedule_mode == "auto" and not body.schedule:
+    if body.schedule_mode == "auto" and not body.schedule and body.schedule_spec is None:
         field_errors["schedule"] = "required"
     if not body.workflow_name.strip():
         field_errors["workflow_name"] = "required"
+    if body.timezone.strip() and not _is_iana_zone(body.timezone.strip()):
+        field_errors["timezone"] = "invalid"
     if field_errors:
         issues = [ValidationIssue(
-            code="REQUIRED_FIELD", detail="Trường này là bắt buộc.", pointer=f"/{field}",
+            code="REQUIRED_FIELD" if why == "required" else "INVALID_FIELD",
+            detail="Trường này là bắt buộc." if why == "required" else "Giá trị không hợp lệ.",
+            pointer=f"/{field}",
             location={"scope": "team_creation", "phase": "activate", "resource_id": session_id, "field": field},
-        ) for field in field_errors]
+        ) for field, why in field_errors.items()]
         raise workflow_problem(
             "VALIDATION_ERROR", detail="Thông tin kích hoạt chưa đầy đủ.",
             detail_en="Activation information is incomplete.",
@@ -130,6 +185,13 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
     contract_issues, contract_definition = _contract_issues_for_session(
         sess, tenant_id, source_store=source_store,
     )
+    # TD-0205/TD-0207: join-key uniqueness + text-arithmetic on the persisted samples —
+    # always on (NOT the opt-in publish gate); blocks via the contract gate below.
+    contract_issues += await asyncio.to_thread(
+        sample_data_contract_issues, sess, tenant_id, session_id, contract_definition)
+    # TD-1925: a machine step must replay a real, test-passed recording (as a real run needs).
+    contract_issues += await asyncio.to_thread(
+        device_readiness_contract_issues, sess, tenant_id, session_id, source_store)
 
     from ._dataset_read_access import raw_dataset_grant
     dataset_grant = raw_dataset_grant(p, contract_definition)
@@ -150,9 +212,9 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
             # Map gate reason to a user-safe detail and resolution.
             if error_code == "TRIAL_REAL_NOT_GREEN":
                 _detail = "Lần chạy thử thật (Mode B) chưa đạt xanh hoặc còn tác nhân giả lập."
-                _detail_en = "The real trial run (Mode B) has not passed or still has simulated agents."
+                _detail_en = "The real trial run (Mode B) has not passed or still has simulated skills."
                 _res = "Chạy lại thử thật (Mode B) cho đến khi mọi tác nhân đều xanh thật."
-                _res_en = "Run the real trial (Mode B) again until all agents pass without simulation."
+                _res_en = "Run the real trial (Mode B) again until all skills pass without simulation."
             elif error_code == "TRIAL_MODE_A_NOT_GREEN":
                 _detail = "Chạy thử mẫu (Mode A) chưa đạt — cần xanh trước khi chạy thử thật."
                 _detail_en = "The sample trial run (Mode A) has not passed — it must pass before running the real trial."
@@ -203,6 +265,31 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
             step_task_en="Configure and activate the workflow.", resource_id=session_id, errors=issues,
         )
 
+    # R-10 / REV3-7: a rule the composer held back as a question is a step NOT built — a
+    # missing node. Always on (like the contract gate): activation waits until the person
+    # answers it; notes and a map's list question never block (``open_rule_questions``).
+    # The graph too (teach-compose-v2 D-6): a pending node holds even without its own card.
+    held = open_rule_questions(sess.get("team_proposal"), current_graph)
+    if held:
+        raise workflow_problem(
+            "WORKFLOW_CONTRACT_INVALID",
+            detail=f"Còn {len(held)} câu hỏi về quy tắc chưa trả lời — bước đó chưa được dựng.",
+            detail_en=f"{len(held)} rule question(s) are still open — those steps are not built.",
+            resolution="Trả lời các câu hỏi trong phần “Hệ thống đã hiểu” rồi kích hoạt lại.",
+            resolution_en="Answer the open questions, then activate again.",
+            scope="team_creation", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
+            step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
+            step_task_en="Configure and activate the workflow.", resource_id=session_id,
+            errors=[ValidationIssue(
+                code="OPEN_RULE_QUESTION",
+                detail=str(card.get("question") or "Câu hỏi về quy tắc chưa trả lời."),
+                pointer="/team_proposal/rule_questions",
+            ) for card in held],
+            extensions={"reason": "open_questions", "open_questions": [
+                {"op_index": card.get("op_index"), "kind": card.get("kind"),
+                 "question": card.get("question")} for card in held]},
+        )
+
     _emit_sse(session_id, "phase_start", {"phase": "activate", "session_id": session_id})
 
     from services.runtime.ai.activate_flow import activate_workflow
@@ -215,12 +302,35 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
         workflow_name=body.workflow_name.strip(),
         created_by=p.username,
         authorization_grants={"datasets.raw_read": dataset_grant} if dataset_grant else {},
-        schedule_mode=body.schedule_mode,
+        schedule_mode=body.schedule_mode, schedule_timezone=body.timezone.strip(),
         store=_app_store,
+        schedule_spec=body.schedule_spec.model_dump() if body.schedule_spec else None,
+        # The proposal the contract gate bound above (recordings resolved) — so the
+        # published definition is the validated one, not the stored pre-binding snapshot.
+        team_proposal=sess.get("team_proposal"),
     )
 
     if not result.get("ok"):
         err = result.get("error", "ACTIVATE_FAILED")
+        # mcp-enablement R-5: a write into a company system with no approval step in
+        # front of it → 422 naming the step (the ``ERR_MCP_*`` reason from tools/mcp_gate).
+        if err.startswith("GRAPH_INVALID: ERR_MCP_"):
+            reason = err.removeprefix("GRAPH_INVALID: ")
+            approval = reason.startswith("ERR_MCP_APPROVAL_REQUIRED")
+            raise workflow_problem(
+                "WORKFLOW_CONTRACT_INVALID",
+                detail=("Bước ghi vào hệ thống công ty phải có một bước duyệt đứng trước nó."
+                        if approval else
+                        "Một bước gọi công cụ của hệ thống công ty chưa hợp lệ."),
+                detail_en=reason,
+                resolution="Thêm bước duyệt trước bước ghi (hoặc đổi bước đó sang chỉ đọc).",
+                resolution_en="Add an approval step before the write step (or make it read-only).",
+                scope="team_graph", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
+                step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
+                step_task_en="Configure and activate the workflow.", resource_id=session_id,
+                errors=[ValidationIssue(code=reason.split(":", 1)[0], detail=reason,
+                                        pointer="/graph")],
+            )
         # GRAPH_INVALID from activate_flow → 422 (validation class)
         if err.startswith("GRAPH_INVALID"):
             raise workflow_problem(
@@ -232,20 +342,20 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
                 step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
                 step_task_en="Configure and activate the workflow.", resource_id=session_id,
             )
-        # NEEDS_SPEC: an editor-added node has no executable agent_spec yet → 422
+        # NEEDS_SPEC: an editor-added node has no executable skill_spec yet → 422
         # (validation class). Blocks the silent-noop activation the FE warning
         # alone can't cover (resumed session / direct API call).
         if err.startswith("NEEDS_SPEC") or err.startswith("NOT_RUNNABLE"):
             raise workflow_problem(
                 "WORKFLOW_CONTRACT_INVALID", detail="Một hoặc nhiều tác nhân chưa có đặc tả thực thi hợp lệ.",
-                detail_en="One or more agents do not have a valid executable specification.",
+                detail_en="One or more skills do not have a valid executable specification.",
                 resolution="Hoàn tất đặc tả cho các tác nhân được thêm vào rồi kích hoạt lại.",
-                resolution_en="Complete specifications for the added agents before activating again.",
-                scope="agent_spec", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
+                resolution_en="Complete specifications for the added skills before activating again.",
+                scope="skill_spec", phase="activate", phase_label="Kích hoạt", phase_label_en="Activate",
                 step_name="Bước 5", step_name_en="Step 5", step_task="Thiết lập và kích hoạt quy trình.",
                 step_task_en="Configure and activate the workflow.", resource_id=session_id,
             )
-        # NOT_RUNNABLE: the final definition has no executable steps (agent_specs
+        # NOT_RUNNABLE: the final definition has no executable steps (skill_specs
         # absent → bare graph) → 422 (validation class). Fail loud instead of
         # persisting a stepless workflow that would silently no-op on run.
         # INVALID_SCHEDULE → 422 (validation class)
@@ -281,7 +391,8 @@ async def activate(session_id: str, body: ActivateBody, p: Principal = Depends(c
             step_task_en="Configure and activate the workflow.", resource_id=session_id,
         )
 
-    store.update(session_id, activation=result["data"], status="activated", phase="activate")
+    store.update(session_id, activation=result["data"], activation_pending=None,
+                 status="activated", phase="activate")
     _emit_sse(session_id, "phase_complete", {"phase": "activate", "session_id": session_id})
     _record_audit(tenant_id, session_id, p, "activate", "activate", after_state=result["data"])
 

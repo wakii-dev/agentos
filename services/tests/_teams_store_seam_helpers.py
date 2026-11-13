@@ -30,7 +30,7 @@ def pg_dsn() -> str:
 
     dsn = get_db_url()
     if not dsn.startswith(("postgresql://", "postgres://")):
-        pytest.fail("PG-only characterization: AGENTOPS_DB_URL must be a postgresql:// DSN")
+        pytest.fail("PG-only characterization: AGENTOS_DB_URL must be a postgresql:// DSN")
     return dsn
 
 

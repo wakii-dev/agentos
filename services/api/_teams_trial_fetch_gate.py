@@ -6,8 +6,8 @@ from services.runtime.ai.trial_fetch_inputs import TrialFetchInputMissing
 
 def missing_fetch_input_verdict(exc: TrialFetchInputMissing) -> dict:
     message = (
-        f'Agent "{exc.agent_name}" yêu cầu URL thử nghiệm nhưng chưa được cấu hình. '
-        "Vui lòng nhập và lưu URL tại nguồn dữ liệu của agent trước khi chạy thử."
+        f'Worker "{exc.skill_name}" yêu cầu URL thử nghiệm nhưng chưa được cấu hình. '
+        "Vui lòng nhập và lưu URL tại nguồn dữ liệu của skill trước khi chạy thử."
     )
     return {
         "overall_status": "not_ready", "not_ready": True,
@@ -15,7 +15,7 @@ def missing_fetch_input_verdict(exc: TrialFetchInputMissing) -> dict:
         "any_simulated": False, "results": [],
         "blocking": [{
             "code": "FETCH_TEST_INPUT_MISSING", "severity": "error",
-            "where": f"agent.{exc.agent_id}.fetch.{exc.op_id}",
+            "where": f"skill.{exc.skill_id}.fetch.{exc.op_id}",
             "message": message, "input_name": exc.input_name,
         }],
     }

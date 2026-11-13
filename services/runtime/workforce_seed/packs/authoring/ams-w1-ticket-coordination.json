@@ -1,0 +1,2031 @@
+{
+  "_comment": [
+    "AUTHORING overlay of drafts/ams-w1-ticket-coordination.json (factory S1d): ONLY authored values — owner, params, bindings, guards, approver roles, intent, golden, triggers, inputs, deploy status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w1-ticket-coordination.json; never edit the finished pack."
+  ],
+  "pack": {
+    "_comment": [
+      "W1 'Điều phối ticket AMS' — FINISHED pack = drafts/ams-w1-ticket-coordination.json + authoring/ams-w1-ticket-coordination.json, merged by scripts/pack_from_template.py --finish (never hand-edited).",
+      "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
+      "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
+      "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
+      "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits)."
+    ],
+    "requested_by": "KhoiPD@fpt.com",
+    "tables": [
+      {
+        "columns": [
+          {
+            "name": "assignee",
+            "type": "string"
+          },
+          {
+            "name": "assignee_role",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "string"
+          },
+          {
+            "name": "project",
+            "type": "string"
+          }
+        ],
+        "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động, chỉ PL một người) + vai trò (masterdata AMS)",
+        "name": "ams_assignee_by_pl",
+        "rows": [
+          {
+            "assignee_role": "Dev phụ trách Shipment, RSA Offline, Payment – TADS",
+            "pl": "PL1.1",
+            "project": "TADS",
+            "assignee": "DungDV18"
+          },
+          {
+            "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
+            "pl": "PL1.2",
+            "project": "TADS",
+            "assignee": "DungDV18"
+          },
+          {
+            "assignee_role": "Dev phụ trách Web/App KHLC (chuỗi DS) – TADS",
+            "pl": "PL2.1",
+            "project": "TADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Dev phụ trách Promotion, Callcenter, BApp/PTT – TADS",
+            "pl": "PL2.2",
+            "project": "TADS",
+            "assignee": "DungDV18"
+          },
+          {
+            "assignee_role": "Dev phụ trách Loyalty, OmniSupport, Notification, Core customer – TADS",
+            "pl": "PL2.3",
+            "project": "TADS",
+            "assignee": "viethq3"
+          },
+          {
+            "assignee_role": "Dev phụ trách ESM/EHO – TADS",
+            "pl": "PL5.1",
+            "project": "TADS",
+            "assignee": "AnNTV1"
+          },
+          {
+            "assignee_role": "Dev phụ trách IMS (tồn kho) – TADS",
+            "pl": "PL5.2",
+            "project": "TADS",
+            "assignee": "AnNTV1"
+          },
+          {
+            "assignee_role": "Dev phụ trách PIM – TADS",
+            "pl": "PL5.3",
+            "project": "TADS",
+            "assignee": "trantnn"
+          },
+          {
+            "assignee_role": "Dev phụ trách RWA, POMS MRP – TADS",
+            "pl": "WMS",
+            "project": "TADS",
+            "assignee": "TaiMT3"
+          },
+          {
+            "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, EDUX, One App, DSMS) – TADS",
+            "pl": "BO1",
+            "project": "TADS",
+            "assignee": "linhnh15"
+          },
+          {
+            "assignee_role": "Dev phụ trách Inside, SSO, IAM – TADS",
+            "pl": "BO2",
+            "project": "TADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Phụ trách Data (Bravo, BCQ, giá vốn, phiếu thu/chi…) – TADS",
+            "pl": "Data",
+            "project": "TADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Phụ trách Report/BI/MRP cũ (Goric) – TADS",
+            "pl": "GORIC",
+            "project": "TADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion, Callcenter – FADS",
+            "pl": "ICT1",
+            "project": "FADS",
+            "assignee": "VanLTB8"
+          },
+          {
+            "assignee_role": "Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS",
+            "pl": "ICT2.1",
+            "project": "FADS",
+            "assignee": "doannt19"
+          },
+          {
+            "assignee_role": "Dev phụ trách Loyalty, Noti, PTT – FADS",
+            "pl": "ICT2.2",
+            "project": "FADS",
+            "assignee": "viethq3"
+          },
+          {
+            "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
+            "pl": "ICT5",
+            "project": "FADS",
+            "assignee": "VanLTB8"
+          },
+          {
+            "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, Oneapp, DSMS) – FADS",
+            "pl": "BO1",
+            "project": "FADS",
+            "assignee": "linhnh15"
+          },
+          {
+            "assignee_role": "Dev phụ trách Inside, SSO, IAM – FADS",
+            "pl": "BO2",
+            "project": "FADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Phụ trách Data (Report, BI, MRP, Outside) – FADS",
+            "pl": "Data",
+            "project": "FADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
+            "pl": "PL8. Hệ thống khác",
+            "project": "FADS",
+            "assignee": "linhnh15"
+          },
+          {
+            "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS; Dev phụ trách Web/App (chuỗi DS) – VADS; Dev phụ trách Callcenter/Omni Vaccine – VADS; Dev phụ trách PTT/BApp – VADS",
+            "pl": "Vaccine",
+            "project": "VADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Phụ trách Data vaccine/Report (Goric) – VADS",
+            "pl": "GORIC",
+            "project": "VADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Phụ trách Data (Bravo, BCQ, giá vốn) – VADS",
+            "pl": "Data",
+            "project": "VADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Dev phụ trách LAB – LADS",
+            "pl": "LAB",
+            "project": "LADS",
+            "assignee": "thuanbtm"
+          },
+          {
+            "assignee_role": "Phụ trách Bravo, BCQ, giá vốn (Goric) – LADS",
+            "pl": "GORIC",
+            "project": "LADS",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Dev phụ trách LC247 trên app KHLC – ADS247",
+            "pl": "247.1",
+            "project": "ADS247",
+            "assignee": ""
+          },
+          {
+            "assignee_role": "Dev phụ trách Portal LC247 – ADS247",
+            "pl": "247.2",
+            "project": "ADS247",
+            "assignee": ""
+          }
+        ],
+        "version": "1.2.0"
+      },
+      {
+        "columns": [
+          {
+            "name": "pl",
+            "type": "string"
+          },
+          {
+            "name": "project",
+            "type": "string"
+          },
+          {
+            "name": "tenant",
+            "type": "string"
+          }
+        ],
+        "description": "Project + PL → chuỗi",
+        "name": "ams_pl_tenant",
+        "rows": [
+          {
+            "pl": "PL1.1",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "PL1.2",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "PL2.1",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "PL2.2",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "PL2.3",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "PL5.1",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "PL5.2",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "PL5.3",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "WMS",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "BO1",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "BO2",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "Data",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "GORIC",
+            "project": "TADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "ICT1",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "PL8. Hệ thống khác",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "ICT2.1",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "ICT2.2",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "ICT5",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "BO1",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "BO2",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "Data",
+            "project": "FADS",
+            "tenant": "fptshop"
+          },
+          {
+            "pl": "Vaccine",
+            "project": "VADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "GORIC",
+            "project": "VADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "LAB",
+            "project": "LADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "GORIC",
+            "project": "LADS",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "247.1",
+            "project": "ADS247",
+            "tenant": "long_chau"
+          },
+          {
+            "pl": "247.2",
+            "project": "ADS247",
+            "tenant": "long_chau"
+          }
+        ],
+        "version": "1.1.0"
+      },
+      {
+        "columns": [
+          {
+            "name": "chain",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "string"
+          },
+          {
+            "name": "project",
+            "type": "string"
+          }
+        ],
+        "description": "Project + PL → giá trị trường Chuỗi trên Jira (customfield_11408: ICT/LC/Vaccine/BO/IT/Data/Healthcare/Digital Space — KHÁC cột tenant của ams_pl_tenant). Ô trống = chưa có ánh xạ (chờ AMS) ⇒ WF-W1-02 không ghi Chuỗi, nêu lý do.",
+        "name": "ams_pl_chain",
+        "rows": [
+          {
+            "chain": "",
+            "pl": "PL1.1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL1.2",
+            "project": "TADS"
+          },
+          {
+            "chain": "Digital Space",
+            "pl": "PL2.1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL2.2",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL2.3",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL5.1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL5.2",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL5.3",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "WMS",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO1",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO2",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "Data",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "GORIC",
+            "project": "TADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT1",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "PL8. Hệ thống khác",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT2.1",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT2.2",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "ICT5",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO1",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "BO2",
+            "project": "FADS"
+          },
+          {
+            "chain": "",
+            "pl": "Data",
+            "project": "FADS"
+          },
+          {
+            "chain": "Digital Space",
+            "pl": "Vaccine",
+            "project": "VADS"
+          },
+          {
+            "chain": "",
+            "pl": "GORIC",
+            "project": "VADS"
+          },
+          {
+            "chain": "",
+            "pl": "LAB",
+            "project": "LADS"
+          },
+          {
+            "chain": "",
+            "pl": "GORIC",
+            "project": "LADS"
+          },
+          {
+            "chain": "Digital Space",
+            "pl": "247.1",
+            "project": "ADS247"
+          },
+          {
+            "chain": "Digital Space",
+            "pl": "247.2",
+            "project": "ADS247"
+          }
+        ],
+        "version": "1.1.0"
+      },
+      {
+        "name": "ams_team_pic",
+        "version": "1.0.0",
+        "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
+        "columns": [
+          {
+            "name": "project",
+            "type": "string"
+          },
+          {
+            "name": "team",
+            "type": "string"
+          },
+          {
+            "name": "assignee",
+            "type": "string"
+          },
+          {
+            "name": "assignee_role",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "project": "FADS",
+            "team": "ict",
+            "assignee": "VanLTB8",
+            "assignee_role": "SM team ICT"
+          },
+          {
+            "project": "FADS",
+            "team": "payment",
+            "assignee": "KhiemHT",
+            "assignee_role": "SM team Payment"
+          }
+        ]
+      }
+    ],
+    "mcp_servers": {
+      "jira": {
+        "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "display_name": "Jira",
+        "token_strategy": "skill_owner_secret",
+        "transport": "aegis"
+      },
+      "jira-write": {
+        "base_url": "http://mcp-mock-jira-write.agentos.svc.cluster.local:8000/mcp/jira-write",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "token_strategy": "approver_pat",
+        "transport": "aegis"
+      },
+      "jira-files": {
+        "base_url": "http://mcp-mock-jira-files.agentos.svc.cluster.local:8000/mcp/jira-files",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "display_name": "Jira — tệp đính kèm",
+        "token_strategy": "skill_owner_secret",
+        "transport": "aegis"
+      },
+      "jira-files-write": {
+        "base_url": "http://mcp-mock-jira-files-write.agentos.svc.cluster.local:8000/mcp/jira-files-write",
+        "credential_headers": [
+          "X-Jira-Token"
+        ],
+        "credential_system": "jira",
+        "display_name": "Jira — đính kèm tệp",
+        "token_strategy": "approver_pat",
+        "transport": "aegis"
+      }
+    },
+    "tenant_params": {
+      "fptshop": {
+        "ams_projects": "FADS",
+        "ams_scan_since": "2026-01-01"
+      },
+      "long_chau": {
+        "ams_projects": "TADS, VADS, LADS, ADS247",
+        "ams_scan_since": "2026-01-01"
+      }
+    },
+    "worker": {
+      "owner_sub": "khoipd"
+    }
+  },
+  "workflows": {
+    "wf_ams_w1_01": {
+      "data_classes": [
+        "ticket_content",
+        "internal_account"
+      ],
+      "data_purpose": "Tiếp nhận và phân loại ticket hỗ trợ AMS (nội dung ticket, mã đơn, tài khoản nghiệp vụ) để hỏi lại requester và chuyển đúng quy trình xử lý.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Ticket Jira",
+          "name": "ticket",
+          "note": "Một ticket do bộ quét Jira đưa vào (key, summary, status, priority, duedate, updated, assignee, reporter).",
+          "required": true,
+          "type": "object"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "phân loại giúp em ticket AMS mới",
+          "tiếp nhận ticket Jira vừa tạo",
+          "đọc ticket mới và xem thuộc use case nào",
+          "kiểm tra ticket này đã đủ thông tin chưa",
+          "ticket mới chưa rõ yêu cầu, hỏi lại requester giúp em",
+          "chuẩn hoá tiêu đề và mô tả ticket mới",
+          "nhận diện use case cho ticket thiếu phiếu thu Bravo",
+          "ticket xin xuất data chuỗi ICT, phân loại giúp",
+          "ticket phân quyền IAM mới vào, xử lý tiếp nhận",
+          "xem ticket double phiếu chi thuộc nghiệp vụ nào"
+        ],
+        "negative_examples": [
+          "gắn PL, Epic, Assignee cho ticket đã phân loại",
+          "ticket nào sắp quá hạn xử lý",
+          "comment kết quả xử lý cho requester",
+          "kiểm tra phiếu thu đơn hàng trên Bravo"
+        ]
+      },
+      "steps": {
+        "s01a_jira_get_issue": {
+          "params": {
+            "issue_key": "${ticket.key}"
+          }
+        },
+        "s01b_jira_search": {
+          "params": {
+            "jql": "reporter = \"${s01a_jira_get_issue.reporter}\" AND statusCategory != Done ORDER BY created DESC"
+          }
+        },
+        "s01c_jira_get_attachment": {
+          "guard": "s01a_jira_get_issue.attachments.0.mime_type in ['text/plain', 'text/csv', 'text/markdown', 'text/html', 'text/xml', 'application/json', 'application/xml']",
+          "degrade_when_skipped": {
+            "reason": "Tệp đính kèm của ticket không phải văn bản (ảnh/PDF…) — chưa đọc nội dung tệp, nhận diện theo tiêu đề + mô tả; AMS xem tệp khi duyệt.",
+            "unless": "not s01a_jira_get_issue.attachments.0.id"
+          },
+          "params": {
+            "attachment_id": "${s01a_jira_get_issue.attachments.0.id}"
+          }
+        },
+        "s02_detect": {
+          "inputs": {
+            "document": "${s01a_jira_get_issue.summary}\n${s01a_jira_get_issue.description}\n${s01c_jira_get_attachment.text || ''}"
+          },
+          "params": {
+            "fields": [
+              {
+                "instruction": "Mã use case AMS (vd INC-01.1, SR-09.1) nếu ticket ghi nguyên văn; không có thì để trống",
+                "name": "use_case",
+                "type": "string"
+              },
+              {
+                "instruction": "Từ khoá nhận diện use case xuất hiện nguyên văn trong tiêu đề/mô tả (vd thiếu phiếu thu, double phiếu chi, xuất data, phân quyền IAM)",
+                "name": "use_case_keyword",
+                "type": "string"
+              },
+              {
+                "instruction": "Mã đơn hàng được nhắc trong ticket",
+                "name": "order_code",
+                "type": "string"
+              },
+              {
+                "instruction": "Mã đơn trả hàng được nhắc trong ticket",
+                "name": "return_order_code",
+                "type": "string"
+              },
+              {
+                "instruction": "Hình thức thanh toán được nhắc (COD, chuyển khoản, thẻ, ví điện tử, voucher)",
+                "name": "payment_method",
+                "type": "string"
+              },
+              {
+                "instruction": "Mục đích xuất dữ liệu",
+                "name": "export_purpose",
+                "type": "string"
+              },
+              {
+                "instruction": "Khoảng thời gian cần xuất dữ liệu",
+                "name": "export_period",
+                "type": "string"
+              },
+              {
+                "instruction": "Câu xác nhận/phê duyệt của TBP, BOD, trưởng bộ phận hoặc owner hệ thống có trong ticket",
+                "name": "approval_confirmation",
+                "type": "string"
+              },
+              {
+                "instruction": "Tài khoản cần phân quyền",
+                "name": "target_user",
+                "type": "string"
+              },
+              {
+                "instruction": "Quyền/role được yêu cầu",
+                "name": "requested_role",
+                "type": "string"
+              },
+              {
+                "instruction": "Thư công ty của người yêu cầu nhận dữ liệu nếu ticket ghi nguyên văn",
+                "name": "requester_email",
+                "type": "string"
+              },
+              {
+                "instruction": "Phạm vi cấp quyền (hệ thống/chuỗi/cửa hàng) nếu ticket ghi nguyên văn",
+                "name": "requested_scope",
+                "type": "string"
+              },
+              {
+                "name": "access_request",
+                "type": "string",
+                "instruction": "Link/space/project cần phân quyền được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "approval_group_mail",
+                "type": "string",
+                "instruction": "Group mail phân quyền phê duyệt (FLC@…) được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "channel",
+                "type": "string",
+                "instruction": "Kênh nhận tin được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "connector_code",
+                "type": "string",
+                "instruction": "Mã kết nối kho được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "customer_code",
+                "type": "string",
+                "instruction": "Mã KH đúng (nhận mã TCQG) được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "customer_code_other",
+                "type": "string",
+                "instruction": "Mã KH còn lại được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "customer_phone",
+                "type": "string",
+                "instruction": "SĐT KH được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "date_from",
+                "type": "date",
+                "instruction": "Từ ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "date_to",
+                "type": "date",
+                "instruction": "Đến ngày kiểm tra tin PTT được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "department",
+                "type": "string",
+                "instruction": "Phòng ban được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "dose_id",
+                "type": "string",
+                "instruction": "Mã mũi tiêm cần xoá được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "dose_info",
+                "type": "string",
+                "instruction": "Thông tin mũi tiêm cần cập nhật được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "group",
+                "type": "string",
+                "instruction": "Group cần add (Confluence) được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "message_content",
+                "type": "string",
+                "instruction": "Nội dung tin được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "message_date",
+                "type": "string",
+                "instruction": "Ngày nhận tin (YYYY-MM-DD) được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "new_region",
+                "type": "string",
+                "instruction": "Khu vực mới được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "po_no",
+                "type": "string",
+                "instruction": "Mã PO được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "promotion_code",
+                "type": "string",
+                "instruction": "Mã chương trình khuyến mãi voucher ORCA được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "shop_account",
+                "type": "string",
+                "instruction": "Account shop (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "shop_address",
+                "type": "string",
+                "instruction": "Địa chỉ (theo ticket) được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "shop_code",
+                "type": "string",
+                "instruction": "Mã shop được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "shop_info",
+                "type": "string",
+                "instruction": "Thông tin shop từ KSNH được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "sku",
+                "type": "string",
+                "instruction": "SKU được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "supplier_code",
+                "type": "string",
+                "instruction": "Account NCC được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "tcqg_code",
+                "type": "string",
+                "instruction": "Mã TCQG được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "user_email",
+                "type": "string",
+                "instruction": "Email user được nhắc nguyên văn trong ticket; không có thì để trống"
+              },
+              {
+                "name": "voucher_code",
+                "type": "string",
+                "instruction": "Mã voucher được nhắc nguyên văn trong ticket; không có thì để trống"
+              }
+            ]
+          }
+        },
+        "s03_evaluator": {
+          "inputs": {
+            "facts": [
+              {
+                "approval_confirmation": "${s02_detect.extraction.data.approval_confirmation?}",
+                "export_period": "${s02_detect.extraction.data.export_period?}",
+                "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
+                "order_code": "${s02_detect.extraction.data.order_code?}",
+                "payment_method": "${s02_detect.extraction.data.payment_method?}",
+                "requested_role": "${s02_detect.extraction.data.requested_role?}",
+                "requested_scope": "${s02_detect.extraction.data.requested_scope?}",
+                "requester_email": "${s02_detect.extraction.data.requester_email?}",
+                "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
+                "target_user": "${s02_detect.extraction.data.target_user?}",
+                "use_case": "${s02_detect.extraction.data.use_case?}",
+                "use_case_keyword": "${s02_detect.extraction.data.use_case_keyword?}"
+              }
+            ]
+          },
+          "params": {
+            "checks": [
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "==",
+                    "value": ""
+                  },
+                  {
+                    "column": "use_case_keyword",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "use_case_unknown",
+                "match": "all",
+                "reason": "chưa nhận diện được use case",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "INC-01.1, INC-05.1, INC-16.1"
+                  },
+                  {
+                    "column": "order_code",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_order_code",
+                "match": "all",
+                "reason": "thiếu mã đơn hàng",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "INC-01.1"
+                  },
+                  {
+                    "column": "payment_method",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_payment_method",
+                "match": "all",
+                "reason": "thiếu hình thức thanh toán",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "INC-16.2"
+                  },
+                  {
+                    "column": "return_order_code",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_return_order_code",
+                "match": "all",
+                "reason": "thiếu mã đơn trả hàng",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-06.1, SR-07.1, SR-08.1"
+                  },
+                  {
+                    "column": "export_purpose",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_export_purpose",
+                "match": "all",
+                "reason": "thiếu mục đích xuất dữ liệu",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-06.1, SR-07.1, SR-08.1"
+                  },
+                  {
+                    "column": "export_period",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_export_period",
+                "match": "all",
+                "reason": "thiếu thời gian cần xuất",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-06.1, SR-07.1, SR-08.1"
+                  },
+                  {
+                    "column": "approval_confirmation",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_export_approval",
+                "match": "all",
+                "reason": "thiếu xác nhận TBP/BOD",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-09.1"
+                  },
+                  {
+                    "column": "target_user",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_target_user",
+                "match": "all",
+                "reason": "thiếu user cần phân quyền",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-09.1"
+                  },
+                  {
+                    "column": "requested_role",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_requested_role",
+                "match": "all",
+                "reason": "thiếu quyền/role yêu cầu",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-09.1"
+                  },
+                  {
+                    "column": "approval_confirmation",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_access_approval",
+                "match": "all",
+                "reason": "thiếu xác nhận trưởng bộ phận/owner hệ thống",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-06.1, SR-07.1, SR-08.1"
+                  },
+                  {
+                    "column": "requester_email",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_requester_email",
+                "match": "all",
+                "reason": "thiếu thư công ty của người nhận dữ liệu",
+                "severity": "error"
+              },
+              {
+                "conditions": [
+                  {
+                    "column": "use_case",
+                    "op": "in",
+                    "value": "SR-09.1"
+                  },
+                  {
+                    "column": "requested_scope",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "id": "missing_requested_scope",
+                "match": "all",
+                "reason": "thiếu phạm vi cấp quyền",
+                "severity": "error"
+              }
+            ]
+          }
+        },
+        "s04_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s05_jira_add_comment": {
+          "guard": "s03_evaluator.verdict.blocked > 0",
+          "params": {
+            "comment_body": "AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.",
+            "issue_key": "${ticket.key}"
+          }
+        },
+        "s06_jira_update_issue": {
+          "params": {
+            "fields": {
+              "summary": "[${s02_detect.extraction.data.use_case_keyword}] ${s01a_jira_get_issue.summary}"
+            },
+            "issue_key": "${ticket.key}"
+          }
+        },
+        "s07a_project_key": {
+          "guard": "s03_evaluator.verdict.blocked == 0",
+          "inputs": {
+            "rows": [
+              {
+                "key": "${ticket.key}",
+                "use_case_code": "${s02_detect.extraction.data.use_case || ''}",
+                "text": "${s01a_jira_get_issue.summary} ${s01a_jira_get_issue.description} ${s01c_jira_get_attachment.text || ''}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "project_key",
+                "expr": "regex_extract(col['key'], '^([A-Z][A-Z0-9_]*)-[0-9]+$', 1)"
+              },
+              {
+                "as": "kw_0",
+                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)thanh\\\\ toán\\\\ online', '(?i)chuyển\\\\ khoản', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)ghi\\\\ nhận\\\\ tiền', '(?i)isPayment'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_1",
+                "expr": "sum([1 for k in ['(?i)TTOL', '(?i)chuyển\\\\ khoản\\\\ \\\\+\\\\ voucher', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)voucher\\\\ used/unused'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_2",
+                "expr": "sum([1 for k in ['(?i)Đơn\\\\ hàng\\\\ của\\\\ bạn\\\\ có\\\\ đính\\\\ kèm\\\\ danh\\\\ sách\\\\ voucher', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_3",
+                "expr": "sum([1 for k in ['(?i)đã\\\\ được\\\\ ghi\\\\ nhận\\\\ thanh\\\\ toán\\\\ bằng\\\\ Phương\\\\ thức\\\\ đã\\\\ chọn', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)isPayment'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_4",
+                "expr": "sum([1 for k in ['(?i)voucher\\\\ ORCA', '(?i)không\\\\ nhận\\\\ voucher', '(?i)đủ\\\\ điều\\\\ kiện', '(?i)PTT', '(?i)tin\\\\ nhắn'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_5",
+                "expr": "sum([1 for k in ['(?i)Pay_Core\\\\.0090x', '(?i)hoàn\\\\ tất\\\\ đơn', '(?i)isPayment'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_6",
+                "expr": "sum([1 for k in ['(?i)Thanh\\\\ toán\\\\ không\\\\ thành\\\\ công!\\\\ Vui\\\\ lòng\\\\ thử\\\\ lại', '(?i)hoàn\\\\ tất\\\\ đơn'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_7",
+                "expr": "sum([1 for k in ['(?i)Fsell', '(?i)hoàn\\\\ điểm', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm', '(?i)Outbound'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_8",
+                "expr": "sum([1 for k in ['(?i)Fsell', '(?i)điểm\\\\ bị\\\\ book', '(?i)đơn\\\\ huỷ', '(?i)voucher\\\\ đổi\\\\ điểm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_9",
+                "expr": "sum([1 for k in ['(?i)không\\\\ map\\\\ tiền', '(?i)không\\\\ đẩy\\\\ đơn', '(?i)isPayment', '(?i)RSA\\\\ Ecom'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_10",
+                "expr": "sum([1 for k in ['(?i)kiểm\\\\ tra\\\\ đơn\\\\ hàng', '(?i)log\\\\ thao\\\\ tác', '(?i)thời\\\\ gian\\\\ tạo/hoàn\\\\ tất', '(?i)khuyến\\\\ mãi', '(?i)hoá\\\\ đơn\\\\ điện\\\\ tử'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_11",
+                "expr": "sum([1 for k in ['(?i)INC', '(?i)điểm\\\\ thưởng', '(?i)incentive\\\\ nhân\\\\ viên'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_12",
+                "expr": "sum([1 for k in ['(?i)SMS', '(?i)ZNS', '(?i)OTP', '(?i)không\\\\ nhận\\\\ tin\\\\ nhắn'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_13",
+                "expr": "sum([1 for k in ['(?i)thiếu\\\\ phiếu\\\\ thu', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ', '(?i)COD', '(?i)chuyển\\\\ khoản', '(?i)thẻ', '(?i)ví\\\\ điện\\\\ tử', '(?i)voucher'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_14",
+                "expr": "sum([1 for k in ['(?i)phiếu\\\\ thu', '(?i)phiếu\\\\ chi', '(?i)Bravo', '(?i)không\\\\ đẩy', '(?i)báo\\\\ cáo\\\\ quỹ', '(?i)Vaccine'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_15",
+                "expr": "sum([1 for k in ['(?i)thu\\\\ hộ', '(?i)thẻ\\\\ nạp', '(?i)topup', '(?i)nộp\\\\ tiền\\\\ ngân\\\\ hàng', '(?i)Đang\\\\ xử\\\\ lý', '(?i)SIM/eSIM\\\\ du\\\\ lịch', '(?i)chưa\\\\ trả\\\\ kết\\\\ quả'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_16",
+                "expr": "sum([1 for k in ['(?i)double\\\\ phiếu\\\\ thu', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_17",
+                "expr": "sum([1 for k in ['(?i)double\\\\ phiếu\\\\ chi', '(?i)trả\\\\ hàng', '(?i)Bravo', '(?i)báo\\\\ cáo\\\\ quỹ'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_18",
+                "expr": "sum([1 for k in ['(?i)huỷ\\\\ cọc', '(?i)không\\\\ chi\\\\ tiền', '(?i)AR'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_19",
+                "expr": "sum([1 for k in ['(?i)boltech', '(?i)bảo\\\\ hành', '(?i)trả\\\\ hàng', '(?i)Hủy\\\\ hợp\\\\ đồng\\\\ boltech\\\\ thất\\\\ bại'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_20",
+                "expr": "sum([1 for k in ['(?i)lệch\\\\ trạng\\\\ thái\\\\ đơn', '(?i)RSA', '(?i)POS'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_21",
+                "expr": "sum([1 for k in ['(?i)mã\\\\ TCQG', '(?i)tiêm\\\\ chủng\\\\ quốc\\\\ gia', '(?i)cập\\\\ nhật\\\\ profile', '(?i)gỡ\\\\ mã'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_22",
+                "expr": "sum([1 for k in ['(?i)inactive\\\\ khách\\\\ hàng', '(?i)gộp\\\\ mã\\\\ KH'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_23",
+                "expr": "sum([1 for k in ['(?i)ẩn\\\\ lịch\\\\ sử\\\\ mua\\\\ hàng', '(?i)xoá\\\\ lịch\\\\ sử', '(?i)khiếu\\\\ nại', '(?i)SĐT'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_24",
+                "expr": "sum([1 for k in ['(?i)xoá\\\\ tài\\\\ khoản\\\\ gia\\\\ đình', '(?i)family', '(?i)huỷ\\\\ tài\\\\ khoản'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_25",
+                "expr": "sum([1 for k in ['(?i)Lỗi\\\\ đẩy\\\\ tiêm\\\\ TCQG', '(?i)đẩy\\\\ mũi\\\\ tiêm', '(?i)cổng\\\\ TCQG'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_26",
+                "expr": "sum([1 for k in ['(?i)kiểm\\\\ tra\\\\ thông\\\\ tin\\\\ KH', '(?i)mã\\\\ LCV', '(?i)lịch\\\\ sử\\\\ tiêm', '(?i)lịch\\\\ hẹn\\\\ tiêm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_27",
+                "expr": "sum([1 for k in ['(?i)lịch\\\\ nhắc\\\\ hẹn', '(?i)ZNS', '(?i)SMS', '(?i)cuộc\\\\ gọi'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_28",
+                "expr": "sum([1 for k in ['(?i)account\\\\ tiêm\\\\ chủng\\\\ quốc\\\\ gia', '(?i)account\\\\ shop', '(?i)TCQG'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_29",
+                "expr": "sum([1 for k in ['(?i)cập\\\\ nhật\\\\ mũi\\\\ tiêm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_30",
+                "expr": "sum([1 for k in ['(?i)xoá\\\\ lịch\\\\ sử\\\\ mũi\\\\ tiêm'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_31",
+                "expr": "sum([1 for k in ['(?i)Yêu\\\\ cầu\\\\ không\\\\ hợp\\\\ lệ', '(?i)đồng\\\\ bộ\\\\ mũi\\\\ tiêm', '(?i)cổng\\\\ TCQG'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_32",
+                "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ Manager\\\\ phê\\\\ duyệt', '(?i)phân\\\\ quyền', '(?i)FIM'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_33",
+                "expr": "sum([1 for k in ['(?i)ePayment', '(?i)không\\\\ tìm\\\\ thấy\\\\ đơn\\\\ vị\\\\ phê\\\\ duyệt', '(?i)group\\\\ mail\\\\ FLC@'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_34",
+                "expr": "sum([1 for k in ['(?i)tạo\\\\ shop', '(?i)tạo\\\\ kho', '(?i)DSMS', '(?i)mã\\\\ shop', '(?i)KSNH'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_35",
+                "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ IAM', '(?i)role', '(?i)permission'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_36",
+                "expr": "sum([1 for k in ['(?i)phân\\\\ quyền\\\\ Confluence', '(?i)Jira', '(?i)tailieu', '(?i)space', '(?i)project'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_37",
+                "expr": "sum([1 for k in ['(?i)NCC', '(?i)PO', '(?i)phân\\\\ quyền\\\\ nhãn', '(?i)Outside', '(?i)MRP'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_38",
+                "expr": "sum([1 for k in ['(?i)thay\\\\ đổi\\\\ khu\\\\ vực', '(?i)tỉnh\\\\ thành', '(?i)shop', '(?i)DSMS'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_39",
+                "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ ICT', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_40",
+                "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ Vaccine', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_41",
+                "expr": "sum([1 for k in ['(?i)xuất\\\\ data', '(?i)export', '(?i)chuỗi\\\\ Nhà\\\\ thuốc', '(?i)template\\\\ excel'] if regex_match(col['text'], k)])"
+              },
+              {
+                "as": "kw_scores",
+                "expr": "[['INC-03.1', col['kw_0']], ['INC-03.2', col['kw_1']], ['INC-07.1', col['kw_2']], ['INC-08.1', col['kw_3']], ['INC-10.1', col['kw_4']], ['INC-11.1', col['kw_5']], ['INC-14.1', col['kw_6']], ['INC-15.1', col['kw_7']], ['INC-15.2', col['kw_8']], ['INC-20.1', col['kw_9']], ['SR-02.1', col['kw_10']], ['SR-03.1', col['kw_11']], ['SR-13.1', col['kw_12']], ['INC-01.1', col['kw_13']], ['INC-05.1', col['kw_14']], ['INC-12.1', col['kw_15']], ['INC-16.1', col['kw_16']], ['INC-16.2', col['kw_17']], ['INC-19.1', col['kw_18']], ['INC-09.1', col['kw_19']], ['INC-18.1', col['kw_20']], ['SR-01.1', col['kw_21']], ['SR-01.2', col['kw_22']], ['SR-04.1', col['kw_23']], ['SR-04.2', col['kw_24']], ['SR-11.1', col['kw_25']], ['SR-14.1', col['kw_26']], ['SR-15.1', col['kw_27']], ['SR-16.1', col['kw_28']], ['SR-18.1', col['kw_29']], ['SR-18.2', col['kw_30']], ['SR-19.1', col['kw_31']], ['INC-17.1', col['kw_32']], ['INC-17.2', col['kw_33']], ['SR-05.1', col['kw_34']], ['SR-09.1', col['kw_35']], ['SR-10.1', col['kw_36']], ['SR-12.1', col['kw_37']], ['SR-17.1', col['kw_38']], ['SR-06.1', col['kw_39']], ['SR-07.1', col['kw_40']], ['SR-08.1', col['kw_41']]]"
+              },
+              {
+                "as": "kw_top",
+                "expr": "max([p[1] for p in col['kw_scores']])"
+              },
+              {
+                "as": "kw_hits",
+                "expr": "[p[0] for p in col['kw_scores'] if p[1] == col['kw_top']]"
+              },
+              {
+                "as": "use_case",
+                "expr": "col['use_case_code'] or (col['kw_hits'][0] if col['kw_top'] > 0 and len(col['kw_hits']) == 1 else '')"
+              }
+            ]
+          }
+        },
+        "s07b_route": {
+          "guard": "s03_evaluator.verdict.blocked == 0",
+          "inputs": {
+            "rows": [
+              {
+                "use_case": "${s07a_project_key.rows_derived.0.use_case || ''}"
+              }
+            ]
+          }
+        },
+        "s07c_action": {
+          "degrade_when_skipped": {
+            "reason": "Chưa chuyển sang quy trình xử lý.",
+            "cases": [
+              {
+                "when": "s03_evaluator.verdict.blocked > 0",
+                "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case."
+              },
+              {
+                "when": "not s07b_route.rows_mapped.0.workflow_id",
+                "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (không ghi mã use case, từ khoá không chỉ ra đúng một quy trình) — AMS chọn quy trình và chạy tay."
+              }
+            ]
+          },
+          "guard": "s03_evaluator.verdict.blocked == 0 and s07b_route.rows_mapped.0.workflow_id",
+          "params": {
+            "allowed_targets": [
+              "wf_ams_inc_01_1",
+              "wf_ams_inc_05_1",
+              "wf_ams_inc_16_1",
+              "wf_ams_inc_16_2",
+              "wf_ams_sr_06_1",
+              "wf_ams_sr_07_1",
+              "wf_ams_sr_08_1",
+              "wf_ams_sr_09_1"
+            ],
+            "handoff_inputs": {
+              "export_purpose": "${s02_detect.extraction.data.export_purpose?}",
+              "issue_key": "${ticket.key}",
+              "issue_type": "${s01a_jira_get_issue.issuetype}",
+              "order_code": "${s02_detect.extraction.data.order_code?}",
+              "payment_method": "${s02_detect.extraction.data.payment_method?}",
+              "period": "${s02_detect.extraction.data.export_period?}",
+              "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+              "request_reason": "Theo ticket ${ticket.key}: ${s01a_jira_get_issue.summary}",
+              "requester_email": "${s02_detect.extraction.data.requester_email?}",
+              "return_order_code": "${s02_detect.extraction.data.return_order_code?}",
+              "role": "${s02_detect.extraction.data.requested_role?}",
+              "scope": "${s02_detect.extraction.data.requested_scope?}",
+              "username": "${s02_detect.extraction.data.target_user?}",
+              "attachment_id": "${s01a_jira_get_issue.attachments.0.id?}",
+              "jira_project": "${s07a_project_key.rows_derived.0.ticket_project}",
+              "jira_role": "${s07a_project_key.rows_derived.0.ticket_role}",
+              "monitor": "${s07d_fields.rows_derived.0.monitor || ''}"
+            }
+          },
+          "derive": {
+            "allowed_targets": "published_routes",
+            "handoff_inputs": "${s02_detect.extraction.data.{name}?}"
+          }
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        },
+        {
+          "interval_s": 180,
+          "kind": "ticket",
+          "query": "project in (${tenant.ams_projects}) AND statusCategory = \"To Do\" ORDER BY created ASC",
+          "server": "jira",
+          "tool": "jira_search"
+        }
+      ],
+      "version": "1.19.2",
+      "status": "published"
+    },
+    "wf_ams_w1_02": {
+      "data_classes": [
+        "ticket_content",
+        "order",
+        "payment"
+      ],
+      "data_purpose": "Đọc ticket (ngày tạo, priority, trạng thái), gắn hạn xử lý, người phụ trách, label theo masterdata và tóm tắt yêu cầu để chuyển ticket cho team dự án.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_02.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Mã ticket",
+          "name": "issue_key",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Project Jira",
+          "name": "project_key",
+          "required": true,
+          "type": "string",
+          "note": "Mã project Jira (tiền tố mã ticket, vd TADS). Không giới hạn danh sách: project mới chưa có masterdata ⇒ không gắn người phụ trách / chuỗi, nêu lý do."
+        },
+        {
+          "advanced": false,
+          "label": "Loại ticket",
+          "name": "issue_type",
+          "required": true,
+          "type": "enum",
+          "values": [
+            "Incident",
+            "Support Request"
+          ]
+        },
+        {
+          "advanced": false,
+          "label": "PL đã kết luận",
+          "name": "pl",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "default": [],
+          "label": "Label đề xuất",
+          "name": "labels",
+          "required": false,
+          "type": "array"
+        },
+        {
+          "label": "Due date",
+          "name": "duedate",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": false,
+          "label": "Monitor (username Jira)",
+          "name": "monitor",
+          "note": "Username Jira người monitor ticket; trống ⇒ không ghi trường Monitor.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "advanced": true,
+          "label": "Tóm tắt kết quả kiểm tra",
+          "name": "ticket_note",
+          "note": "Văn bản thuần do quy trình chuyển giao (W2…) truyền vào; có ⇒ ghi thêm vào comment ticket sau phần đề xuất (tối đa 4000 ký tự, dài hơn bị cắt và ghi rõ). Không ảnh hưởng PL / label / trường Jira. Trống ⇒ comment như cũ.",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "assignee_team",
+          "type": "string",
+          "label": "Đội phụ trách",
+          "required": false,
+          "advanced": true,
+          "handoff_only": true,
+          "note": "Mã đội do quy trình chuyển giao truyền vào; có ⇒ người phụ trách lấy theo Project + đội ở bảng ams_team_pic, không dùng người của PL. Thiếu dòng hoặc thiếu người ⇒ không gán, comment nêu lý do. Trống ⇒ như cũ (theo PL)."
+        },
+        {
+          "name": "evidence_ref",
+          "type": "string",
+          "label": "Ảnh bằng chứng",
+          "required": false,
+          "advanced": true,
+          "handoff_only": true,
+          "note": "Tham chiếu tệp của nền tảng do quy trình chuyển giao truyền vào; có ⇒ đính kèm lên ticket sau khi duyệt, trước mọi ghi khác. Trống ⇒ như cũ."
+        },
+        {
+          "name": "evidence_filename",
+          "type": "string",
+          "label": "Tên tệp ảnh bằng chứng",
+          "required": false,
+          "advanced": true,
+          "handoff_only": true,
+          "note": "Tên tệp đính kèm, cố định theo lượt; ticket đã có tệp cùng tên ⇒ không đính kèm lại. Bắt buộc khi có ảnh bằng chứng: thiếu ⇒ bước đính kèm lỗi, không ghi gì khác."
+        }
+      ],
+      "intent": {
+        "examples": [
+          "gắn 7 trường monitor cho ticket",
+          "gắn PL, Epic link, Assignee theo masterdata",
+          "chuyển ticket sang team dự án xử lý",
+          "tính due date theo priority cho ticket",
+          "gắn monitor, chuỗi và label cho ticket",
+          "tóm tắt yêu cầu và bằng chứng gửi team dự án",
+          "cập nhật trường monitor lên Jira rồi chuyển trạng thái",
+          "ticket đã có kết luận PL Data, chuyển team giúp em"
+        ],
+        "negative_examples": [
+          "phân loại ticket mới vào",
+          "nhắc assignee ticket quá hạn",
+          "phản hồi kết quả cho requester",
+          "hỏi lại requester vì ticket thiếu thông tin"
+        ]
+      },
+      "steps": {
+        "s01_mapping": {
+          "inputs": {
+            "reference": "${table.ams_assignee_by_pl}",
+            "rows": [
+              {
+                "issue_key": "${issue_key}",
+                "pl": "${pl}",
+                "project_key": "${project_key}"
+              }
+            ]
+          },
+          "params": {
+            "left_on": [
+              "project_key",
+              "pl"
+            ],
+            "right_on": [
+              "project",
+              "pl"
+            ]
+          },
+          "guard": "not assignee_team"
+        },
+        "s02a_jira_get_issue": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02b_jira_get_edit_fields": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02c_team_pic": {
+          "guard": "assignee_team",
+          "inputs": {
+            "reference": "${table.ams_team_pic}",
+            "rows": [
+              {
+                "issue_key": "${issue_key}",
+                "project_key": "${project_key}",
+                "team": "${assignee_team}"
+              }
+            ]
+          },
+          "params": {
+            "left_on": [
+              "project_key",
+              "team"
+            ],
+            "right_on": [
+              "project",
+              "team"
+            ]
+          }
+        },
+        "s02d_evidence_check": {
+          "guard": "evidence_ref",
+          "inputs": {
+            "rows": [
+              {
+                "evidence_filename": "${evidence_filename || ''}",
+                "ticket_attachments": "${s02a_jira_get_issue.attachments?}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {},
+            "derivations": [
+              {
+                "as": "evidence_attached",
+                "expr": "bool(col['evidence_filename']) and cell_text(col['evidence_filename']) in [cell_text(map_value('filename', a, '')) for a in (col['ticket_attachments'] or []) if a]"
+              }
+            ]
+          }
+        },
+        "s02e_transform": {
+          "inputs": {
+            "rows": [
+              {
+                "created": "${s02a_jira_get_issue.created}",
+                "priority": "${s02a_jira_get_issue.priority || ''}",
+                "labels": "${labels?}",
+                "assignee": "${s01_mapping.rows_mapped.0.assignee || ''}",
+                "duedate_override": "${duedate || ''}",
+                "pl": "${pl}",
+                "project_key": "${project_key}",
+                "monitor": "${monitor || ''}",
+                "edit_fields": "${s02b_jira_get_edit_fields.items}",
+                "chain_map": "${table.ams_pl_chain}",
+                "ticket_note": "${ticket_note || ''}",
+                "assignee_team": "${assignee_team || ''}",
+                "team_assignee": "${s02c_team_pic.rows_mapped.0.assignee || ''}"
+              }
+            ]
+          },
+          "params": {
+            "column_formats": {
+              "created": "%Y-%m-%dT%H:%M:%S.%f%z"
+            },
+            "derivations": [
+              {
+                "as": "sla_days",
+                "expr": "map_value(col['priority'], {'Critical': 0, 'High': 7, 'Medium': 14, 'Low': 20})"
+              },
+              {
+                "as": "base_date",
+                "expr": "dt_add_days(col['created'], col['sla_days'])"
+              },
+              {
+                "as": "train_days",
+                "expr": "(((3 - dt_weekday(col['base_date'])) % 7) or 1) if col['priority'] in ['High', 'Medium', 'Low'] else 0"
+              },
+              {
+                "as": "due_date_rule",
+                "expr": "dt_text(dt_add_days(col['base_date'], col['train_days']), 'yyyy-MM-dd')"
+              },
+              {
+                "as": "due_date",
+                "expr": "col['duedate_override'] or col['due_date_rule']"
+              },
+              {
+                "as": "ef",
+                "expr": "dict([[map_value('id', f, ''), f] for f in (col['edit_fields'] or []) if f])"
+              },
+              {
+                "as": "pl_option",
+                "expr": "([v for v in (map_value('allowed_values', map_value('customfield_10530', col['ef'], {}), []) or []) if col['pl'] and cell_text(map_value('value', v, '')) == cell_text(col['pl'])] or [None])[0]"
+              },
+              {
+                "as": "chain_value",
+                "expr": "([cell_text(map_value('chain', r, '')) for r in (col['chain_map'] or []) if map_value('project', r, '') == col['project_key'] and map_value('pl', r, '') == col['pl'] and cell_text(map_value('chain', r, ''))] or [''])[0]"
+              },
+              {
+                "as": "chain_option",
+                "expr": "([v for v in (map_value('allowed_values', map_value('customfield_11408', col['ef'], {}), []) or []) if col['chain_value'] and cell_text(map_value('value', v, '')) == cell_text(col['chain_value'])] or [None])[0]"
+              },
+              {
+                "as": "monitor_ok",
+                "expr": "bool(col['monitor']) and bool(regex_match(col['monitor'], '^[A-Za-z0-9._-]{2,64}$')) and 'customfield_11114' in col['ef']"
+              },
+              {
+                "as": "note_pl",
+                "expr": "'' if bool(col['pl_option']) else 'PL ' + cell_text(col['pl']) + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL'"
+              },
+              {
+                "as": "note_chain",
+                "expr": "('' if bool(col['chain_option']) else 'Chuỗi ' + col['chain_value'] + ' không khớp giá trị cho phép trên Jira — không ghi Chuỗi') if bool(col['chain_value']) else 'chưa có ánh xạ Project+PL → Chuỗi cho ' + cell_text(col['project_key']) + '/' + cell_text(col['pl']) + ' (chờ AMS) — không ghi Chuỗi'"
+              },
+              {
+                "as": "note_monitor",
+                "expr": "'' if bool(col['monitor_ok']) else 'không có username Monitor hợp lệ — không ghi Monitor'"
+              },
+              {
+                "as": "team_given",
+                "expr": "bool(col['assignee_team'])"
+              },
+              {
+                "as": "team_key",
+                "expr": "regex_extract(cell_text(col['assignee_team']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+              },
+              {
+                "as": "team_person",
+                "expr": "regex_extract(cell_text(col['team_assignee']), '^\\\\s*(\\\\S+)\\\\s*$', 1) or None"
+              },
+              {
+                "as": "note_team",
+                "expr": "('chưa có người phụ trách đội ' + col['team_key'] + ' của ' + cell_text(col['project_key']) + ' trong Bảng tra cứu — không gán Người phụ trách') if col['team_given'] and not col['team_person'] else ''"
+              },
+              {
+                "as": "skip_note",
+                "expr": "regex_extract((col['note_pl'] + ' · ' if bool(col['note_pl']) else '') + (col['note_chain'] + ' · ' if bool(col['note_chain']) else '') + (col['note_team'] + ' · ' if bool(col['note_team']) else '') + col['note_monitor'], '^(.*?)(?: · )?$', 1)"
+              },
+              {
+                "as": "fields",
+                "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee']} if col['assignee'] and not col['team_given'] else None))], ['customfield_10530', ([({'id': map_value('id', col['pl_option'], None)} if map_value('id', col['pl_option'], None) else {'value': map_value('value', col['pl_option'], None)})] if bool(col['pl_option']) else None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+              },
+              {
+                "as": "note_text",
+                "expr": "regex_extract(cell_text(col['ticket_note'])[:9000], '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+              },
+              {
+                "as": "ticket_note_block",
+                "expr": "('\\n\\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
+              }
+            ]
+          }
+        },
+        "s03_mapping": {
+          "inputs": {
+            "reference": "${table.ams_pl_tenant}",
+            "rows": [
+              {
+                "issue_key": "${issue_key}",
+                "pl": "${pl}",
+                "project_key": "${project_key}"
+              }
+            ]
+          },
+          "params": {
+            "left_on": [
+              "project_key",
+              "pl"
+            ],
+            "right_on": [
+              "project",
+              "pl"
+            ]
+          }
+        },
+        "s04_narrative": {
+          "inputs": {
+            "context": {
+              "issue_key": "${issue_key}",
+              "summary": "${s02a_jira_get_issue.summary}",
+              "description": "${s02a_jira_get_issue.description}",
+              "pl": "${pl}",
+              "labels": "${labels?}",
+              "assignee": "${s01_mapping.rows_mapped?}",
+              "due": "${s02e_transform.rows_derived}",
+              "scope": "${s03_mapping.rows_mapped}"
+            }
+          },
+          "params": {
+            "instruction": "Tóm tắt yêu cầu của ticket cho team dự án: vấn đề, dữ liệu đã kiểm và bằng chứng, kết luận PL/Label, việc cần team dự án làm."
+          }
+        },
+        "s05_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s06a_jira_add_attachment": {
+          "title": "Đính kèm ảnh bằng chứng lên ticket (6.1)",
+          "guard": "evidence_ref and not s02d_evidence_check.rows_derived.0.evidence_attached",
+          "params": {
+            "issue_key": "${issue_key}",
+            "filename": "${evidence_filename}",
+            "mime": "image/png",
+            "file_ref": "${evidence_ref}"
+          }
+        },
+        "s06b_jira_add_comment": {
+          "params": {
+            "issue_key": "${issue_key}",
+            "comment_body": "${s04_narrative.text}\n\nĐề xuất của nhân viên số AgentOS — PL: ${pl} · Chuỗi: ${s03_mapping.rows_mapped.0.tenant || 'chưa có trong masterdata'} · Hạn xử lý: ${s02e_transform.rows_derived.0.due_date || 'chưa tính được'} · Người phụ trách: ${s01_mapping.rows_mapped.0.assignee || s02e_transform.rows_derived.0.team_person || 'AMS chọn'} (${s01_mapping.rows_mapped.0.assignee_role || s02c_team_pic.rows_mapped.0.assignee_role || 'chưa có trong masterdata'}) · Epic: AMS gắn. · Trường chưa ghi lên Jira: ${s02e_transform.rows_derived.0.skip_note || 'không'}.${s02e_transform.rows_derived.0.ticket_note_block || ''}"
+          }
+        },
+        "s06c_jira_update_issue": {
+          "guard": "s02e_transform.rows_derived.0.fields",
+          "degrade_when_skipped": {
+            "reason": "Không có trường nào để ghi lên Jira (priority ngoài luật hạn, PL chưa có người phụ trách, không có label, PL/Chuỗi/Monitor không có giá trị hợp lệ) — AMS cập nhật trên Jira."
+          },
+          "params": {
+            "issue_key": "${issue_key}",
+            "fields": "${s02e_transform.rows_derived.0.fields}"
+          }
+        },
+        "s07a_jira_get_transitions": {
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s07b_transition": {
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
+          "inputs": {
+            "name": "1. Confirm"
+          }
+        },
+        "s07c_jira_transition": {
+          "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s07b_transition.matched.0.id",
+          "degrade_when_skipped": {
+            "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
+            "cases": [
+              {
+                "when": "s02a_jira_get_issue.status not in ['0. OPEN', '8. Re-Open']",
+                "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái."
+              },
+              {
+                "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s07b_transition.matched.0.id",
+                "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira."
+              }
+            ]
+          },
+          "params": {
+            "issue_key": "${issue_key}",
+            "transition_id": "${s07b_transition.matched.0.id}"
+          }
+        }
+      },
+      "status": "published",
+      "version": "1.7.1"
+    },
+    "wf_ams_w1_03": {
+      "data_classes": [
+        "ticket_metadata"
+      ],
+      "data_purpose": "Theo dõi hạn xử lý ticket AMS (mã, tóm tắt, hạn, người được giao) và nhắc người được giao qua comment Jira và tin nhắn FPTChat.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_03.jsonl",
+      "intent": {
+        "examples": [
+          "quét ticket sắp đến hạn",
+          "ticket nào đã quá due date",
+          "nhắc assignee các ticket quá hạn",
+          "theo dõi SLA ticket AMS",
+          "ping assignee ticket chưa xử lý",
+          "liệt kê ticket sắp hết hạn xử lý hôm nay",
+          "follow ticket đang chờ team dự án",
+          "comment nhắc tiến độ ticket trễ hạn"
+        ],
+        "negative_examples": [
+          "tính due date theo priority cho ticket mới",
+          "phân loại ticket mới vào",
+          "comment kết quả cho requester",
+          "gắn assignee theo masterdata"
+        ]
+      },
+      "steps": {
+        "s01_jira_search": {
+          "params": {
+            "jql": "project in (${tenant.ams_projects}) AND statusCategory != Done AND assignee is not EMPTY AND duedate >= -30d AND duedate <= endOfDay() ORDER BY duedate ASC",
+            "max_results": 50
+          }
+        },
+        "s02_approval": {
+          "approver_role": "ams.approver",
+          "guard": "s01_jira_search.total > 0"
+        },
+        "s03_jira_add_comment": {
+          "guard": "s01_jira_search.total > 0",
+          "for_each": {
+            "max_items": 50,
+            "on_item_error": "continue",
+            "over": "${s01_jira_search.issues}"
+          },
+          "params": {
+            "issue_key": "${item.key}",
+            "comment_body": "[~${item.assignee_name}] Nhắc hạn xử lý: ticket ${item.key} đến hạn ${item.duedate}. Nhờ anh/chị cập nhật tiến độ trên ticket."
+          }
+        },
+        "s04_notify": {
+          "guard": "s01_jira_search.total > 0",
+          "inputs": {
+            "items": "${s01_jira_search.issues}"
+          },
+          "config": {
+            "channel": "fptchat",
+            "digest": {
+              "recipient_field": "assignee_email",
+              "title": "Nhắc hạn xử lý: anh/chị có {count} ticket AMS đến hạn hoặc quá hạn",
+              "line": "• {key} — {summary} (hạn {duedate})",
+              "max_recipients": 50
+            }
+          }
+        }
+      },
+      "triggers": [
+        {
+          "kind": "chat"
+        },
+        {
+          "cron": "0 8-17 * * 1-6",
+          "kind": "schedule",
+          "time_zone": "Asia/Ho_Chi_Minh"
+        }
+      ],
+      "status": "published",
+      "version": "1.6.2"
+    },
+    "wf_ams_w1_04": {
+      "data_classes": [
+        "ticket_content"
+      ],
+      "data_purpose": "Đọc ticket (tiêu đề, mô tả, comment kết quả xử lý), soạn và ghi phản hồi cho requester, rồi chuyển ticket tới 3. Testing.",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_04.jsonl",
+      "inputs": [
+        {
+          "advanced": false,
+          "label": "Mã ticket",
+          "name": "issue_key",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "intent": {
+        "examples": [
+          "phản hồi kết quả xử lý cho requester",
+          "comment kết quả lên ticket cho người yêu cầu",
+          "team dự án xử lý xong, báo lại requester",
+          "soạn phản hồi đóng ticket cho user",
+          "đọc kết quả xử lý của team dự án và trả lời requester",
+          "gửi kết quả cho người tạo ticket",
+          "báo requester ticket đã được xử lý",
+          "viết comment phản hồi cuối cho ticket"
+        ],
+        "negative_examples": [
+          "hỏi lại requester vì thiếu mã đơn",
+          "nhắc assignee ticket quá hạn",
+          "chuyển ticket sang team dự án",
+          "đóng ticket giúp em"
+        ]
+      },
+      "steps": {
+        "s01_jira_get_issue": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s02_narrative": {
+          "inputs": {
+            "context": {
+              "issue_key": "${issue_key}",
+              "summary": "${s01_jira_get_issue.summary}",
+              "description": "${s01_jira_get_issue.description}",
+              "status": "${s01_jira_get_issue.status}",
+              "comments": "${s01_jira_get_issue.comments}"
+            }
+          },
+          "params": {
+            "instruction": "Soạn phản hồi cho requester từ kết quả xử lý trên ticket (mô tả và các comment của team dự án / AMS): kết quả, nguyên nhân nếu có, việc requester cần làm tiếp. Chỉ dùng thông tin có trong ticket; chưa có kết quả thì nói rõ là chưa có kết quả, không suy đoán."
+          }
+        },
+        "s03_approval": {
+          "approver_role": "ams.approver"
+        },
+        "s04_jira_add_comment": {
+          "params": {
+            "comment_body": "${s02_narrative.text}",
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05a_jira_get_transitions": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s05b_transition": {
+          "inputs": {
+            "name": "1. Confirm"
+          }
+        },
+        "s05c_jira_transition": {
+          "guard": "s05b_transition.matched.0.id",
+          "params": {
+            "issue_key": "${issue_key}",
+            "transition_id": "${s05b_transition.matched.0.id}"
+          }
+        },
+        "s06a_jira_get_transitions": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s06b_transition": {
+          "inputs": {
+            "name": "2. In Progress"
+          }
+        },
+        "s06c_jira_transition": {
+          "guard": "s06b_transition.matched.0.id",
+          "params": {
+            "issue_key": "${issue_key}",
+            "transition_id": "${s06b_transition.matched.0.id}"
+          }
+        },
+        "s07a_jira_get_transitions": {
+          "params": {
+            "issue_key": "${issue_key}"
+          }
+        },
+        "s07b_transition": {
+          "inputs": {
+            "name": "3. Testing"
+          }
+        },
+        "s07c_jira_transition": {
+          "guard": "s07b_transition.matched.0.id",
+          "params": {
+            "issue_key": "${issue_key}",
+            "transition_id": "${s07b_transition.matched.0.id}"
+          },
+          "degrade_when_skipped": {
+            "reason": "Chưa chuyển được ticket tới 3. Testing — AMS chuyển trạng thái trên Jira.",
+            "unless": "s01_jira_get_issue.status in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed']",
+            "cases": [
+              {
+                "when": "s01_jira_get_issue.status not in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed'] and not s07b_transition.matched.0.id",
+                "reason": "Ticket (trạng thái lúc đọc: ${s01_jira_get_issue.status}) không có bước chuyển '3. Testing' sau các vòng chuyển — AMS chuyển trạng thái trên Jira."
+              }
+            ]
+          }
+        }
+      },
+      "status": "published",
+      "version": "1.5.2"
+    }
+  }
+}

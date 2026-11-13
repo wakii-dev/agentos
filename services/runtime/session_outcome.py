@@ -1,6 +1,6 @@
 """The keyed session-liveness producer — ``session_key → ProbeOutcome``.
 
-Harness component: **Validation** (+ **AgentOps** for the metrics/status write-back).
+Harness component: **Validation** (+ **AgentOS** for the metrics/status write-back).
 This is the ONE place a caller asks "can this login session be used right now?"; the
 probe route, the run gate, the interactive/scheduled/trial gates and the workers all
 resolve through it, so no consumer can invent its own liveness rule.
@@ -54,7 +54,7 @@ from .session_probe_types import (
     make_outcome,
 )
 
-logger = logging.getLogger("agentops.runtime.session_outcome")
+logger = logging.getLogger("agentos.runtime.session_outcome")
 
 _CAPTURED_STATUS = "captured"
 
@@ -355,7 +355,7 @@ async def probe_session_outcomes(
                     make_outcome(
                         key,
                         reason=ProbeReason.PROBE_UNAVAILABLE,
-                        target_source=TargetSource.NONE,
+                        target_source=_target_source_of(_ctx.target_source),
                         evidence_kind=EvidenceKind.INFRA,
                     ),
                     tenant_id=tenant_id,

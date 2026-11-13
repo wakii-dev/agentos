@@ -31,7 +31,8 @@ CONSERVATIVE BY DESIGN — the risk is a false-block, so every narrowing is deli
   * fires ONLY on the both-``match=any`` over-count case (the De Morgan dual A=all→B=any
     and the disjoint all/all case do NOT over-count, so they are not flagged).
 
-Leaf module: imports ONLY the stdlib (re/logging). It does NOT import
+Leaf module: imports the stdlib plus the stdlib-only executor composer
+``operations/_conditions`` (for the ONE empty-cell rule). It does NOT import
 ``contract_validator`` / ``spec_workflow`` / ``activate_flow`` (which import THIS), so the
 dependency edge is one-way + cycle-free — same shape as ``group_key_reconcile``.
 """
@@ -42,7 +43,9 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-logger = logging.getLogger("agentops.runtime.ai.filter_complement_check")
+from services.runtime.operations._conditions import ORDERING_OPS, is_empty_cell_test
+
+logger = logging.getLogger("agentos.runtime.ai.filter_complement_check")
 
 #: Structural op negation — an INVOLUTION (``NEG_OP[NEG_OP[x]] == x``). Keyed on the
 #: executor's structured-condition op vocabulary (``operations/_conditions.MULTI_COND_OPS``)
@@ -80,6 +83,13 @@ _REF_RE = re.compile(r"\$\{\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\}")
 #: and its presence makes an op a non-simple filter we do not pair.
 _ROW_FILTER_RULE_TYPES = frozenset({"keep_rows", "drop_rows"})
 
+#: Canonical value of an ``==``/``!=`` condition that tests "cell is empty" under the
+#: executor's ONE empty-cell rule (``operations/_conditions.is_empty_cell_test``): absent /
+#: ``None`` / ``""`` / ``''`` / ``'null'`` are the SAME condition there, so they must be the
+#: same here. Distinct from every literal ``_canon_value`` can return, so a literal text
+#: (e.g. ``'None'``) never pairs with an empty-cell test the executor treats differently.
+_EMPTY_CELL = "\x00empty-cell"
+
 
 def negate_op(op: Any) -> str | None:
     """The structural negation of a condition op, or ``None`` when the op has no clean
@@ -106,7 +116,10 @@ def _canon_value(value: Any) -> str:
         return str(int(f)) if f.is_integer() else repr(f)
     s = str(value).strip()
     low = s.casefold()
-    if low in ("null", "none", "nan"):
+    # Only ``null`` is the engine's null literal (``quote_filter_value``); the texts
+    # ``None``/``nan`` are compared as literal text by both executors (TD-1973), so they
+    # must not pair with a null test here.
+    if low == "null":
         return "null"
     if low in ("true", "false"):
         return low
@@ -128,7 +141,13 @@ def _canon_condition(cond: Any) -> tuple[str, str, str] | None:
     op = str(cond.get("op") or "").strip().lower()
     if not column or not op:
         return None
-    return (column, op, _canon_value(cond.get("value")))
+    value = cond.get("value")
+    if is_empty_cell_test(op, value):
+        return (column, op, _EMPTY_CELL)
+    if op in ORDERING_OPS and (value is None or not str(value).strip()):
+        # Ordering comparator with no value = the đối-soát 0 in ``compose_one`` (one rule).
+        return (column, op, "0")
+    return (column, op, _canon_value(value))
 
 
 def _condition_set(conditions: Any) -> frozenset[tuple[str, str, str]] | None:
@@ -225,12 +244,12 @@ def _producer_identity(
     the input is ambiguous, so an exotic wiring can never cause a false-block.
 
     Resolution order:
-      * ``op.input_ref`` head → if it is a DECLARED agent input, follow the step's wiring
-        (``step.inputs[name]`` ``${producer}``) to the producer head (so two agents whose
+      * ``op.input_ref`` head → if it is a DECLARED skill input, follow the step's wiring
+        (``step.inputs[name]`` ``${producer}``) to the producer head (so two skills whose
         differently-named inputs are wired to the SAME producer still match); an unwired
         declared input falls back to its own name;
-      * an ``input_ref`` head that is one of THIS agent's own op ids → an intra-agent
-        intermediate, namespaced by step so it never collides with another agent's op id;
+      * an ``input_ref`` head that is one of THIS skill's own op ids → an intra-skill
+        intermediate, namespaced by step so it never collides with another skill's op id;
       * any other ``input_ref`` head → a direct producer/prior ref, used as-is;
       * NO ``input_ref`` → resolve via a SOLE declared input's wiring, else a SOLE
         ``depends_on``; otherwise ``None`` (ambiguous)."""
@@ -311,11 +330,11 @@ def _single_keep_rows_rule(op: dict, kind: str) -> dict | None:
 
 
 def _pairable_filters_in_step(step: Any) -> list[FilterBranch]:
-    """Every pairable ``keep_rows`` filter branch in ONE built step (its agent_spec's ops).
+    """Every pairable ``keep_rows`` filter branch in ONE built step (its skill_spec's ops).
     Pure; tolerant of malformed shapes (contributes nothing)."""
     if not isinstance(step, dict):
         return []
-    spec = (step.get("config") or {}).get("agent_spec")
+    spec = (step.get("config") or {}).get("skill_spec")
     if not isinstance(spec, dict):
         return []
     operations = spec.get("operations")
@@ -403,7 +422,7 @@ def find_complement_overlaps(steps: Any) -> list[dict[str, Any]]:
 
 # ── Humanized message + contract-gate wiring ─────────────────────────────────────
 
-#: FRIENDLY Vietnamese line (no op-param names / ``${refs}`` / ``<op>.output`` / agent ids)
+#: FRIENDLY Vietnamese line (no op-param names / ``${refs}`` / ``<op>.output`` / skill ids)
 #: that NAMES the two overlapping steps so an accountant can locate + fix them. The
 #: complement (valid/compute) branch must switch from "bất kỳ điều kiện" (OR) to "tất cả
 #: điều kiện" (AND). Generic — independent of which branch is which (we cannot, and need

@@ -3,12 +3,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 node_modules/
-services/ui/dist/
-services/ui/node_modules/
-# Also match a symlink form of the same path (a trailing-slash rule only matches
-# real directories, so a `services/ui/node_modules -> …` symlink used for local FE
-# tooling would otherwise be committable by a blanket `git add`).
-services/ui/node_modules
 .DS_Store
 *.egg-info/
 build/
@@ -16,11 +10,7 @@ dist/
 .agent-status.md
 docs/verification/demo_e2e_result.json
 public/
-# Stage 6 (2026-05-25): allow PWA static assets that live under
-# services/ui/public/ — the broad `public/` rule above accidentally
-# caught them and kept icon-512-maskable.png out of the build artifacts.
-!services/ui/public/
-!services/ui/public/**
+!apps/living-enterprise/public/
 
 # Agent / IDE metadata
 .claude/
@@ -30,6 +20,11 @@ public/
 
 # Runtime / cache directories (agent type proposals JSON store, finetuning artifacts)
 data/
+# …except the external MCP zone chart's committed data copy (TD-2080; written only by
+# scripts/sync_external_gateway_chart_data.py, drift-checked by test_ext_chart_data.py)
+!infra/helm/agentos-mcp-external-gateway/data/
+# …and the CI→EKS data-mirror CLIs (code, not data — spec dev-env-eks R-10)
+!scripts/data/
 
 # Local Helm overrides — contain secrets, never commit
 infra/helm/**/values.local.yaml
@@ -56,7 +51,7 @@ sample_data/Đối soát sổ phụ ngân hàng.docx
 # Fine-tuning training data (generated)
 data/finetuning/
 
-# Vite dev cache (services/ui/.vite/ + workspace root .vite/)
+# Vite dev cache (any app tree .vite/ + workspace root .vite/)
 .vite/
 **/.vite/
 
@@ -67,8 +62,13 @@ sqlite:
 
 # Helm chart secret overrides — real values, NEVER commit.
 # Copy infra/helm/<chart>/secret.yaml.example → secret.yaml and fill in.
-# Auto-loaded by scripts/deploy.sh + scripts/deploy-fast.sh (helm upgrade -f secret.yaml).
+# (dev EKS: deploy-fast.sh --helm loads tmp/dev-eks/secrets/agentos-<svc>.secret.yaml instead,
+#  written by install-all.sh from the env's bootstrap Secret.)
 infra/helm/**/secret.yaml
+# …but a chart TEMPLATE named secret.yaml holds no value (it renders from values /
+# lookup) and must ship: without it the agentos-bff Deployment's envFrom secretRef
+# points at a Secret nothing creates.
+!infra/helm/*/templates/secret.yaml
 
 # ── §6: REAL customer PII / financial datasets under docs/requirements/af/ ──────────
 # AF dropped real production data (BaoCaoQuy = ~19.6k real payment rows w/ names/phones/
@@ -96,6 +96,10 @@ qa_bakeoff_report*.json
 # External copyrighted reference PDFs (keep local, do NOT commit)
 docs/vision/references/
 .env
+# Env/credential files and folders of any environment (rules §9.8); templates stay tracked.
+.env.*
+!.env.example
+!*.env.example
 
 # ── Secrets & certificate material (rules.md §9.8) ────────────────
 # Added by MR!394 Package 4B.0: this repository now carries a certificate-evidence
@@ -110,6 +114,11 @@ docs/vision/references/
 *.p12
 *.pfx
 *.jks
+# Credential files by conventional name (TD-0276); committed samples keep the .example suffix.
+secrets.yaml
+id_rsa*
+!secrets.yaml.example
+!id_rsa*.example
 *.kdbx
 *.gpg
 *.asc
@@ -177,3 +186,6 @@ credential/
 
 # Local doc drops shared by teammates (binary archives, not repo content)
 member-doc/
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+/.ci-tools/

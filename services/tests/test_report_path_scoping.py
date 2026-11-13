@@ -1,7 +1,7 @@
 """R-10 (teams-unified-flow Lane G1) — ``report`` output PATH is scoped by step.
 
 The executor materializes a ``ReportArtifact`` to an object key. Under the parallel
-frontier, two co-ready sibling agents that each emit a ``report`` with the SAME
+frontier, two co-ready sibling workers that each emit a ``report`` with the SAME
 ``filename`` (the common default ``report.csv``) would RACE to the same key and
 clobber one another. R-10 fixes this by scoping the STORAGE KEY per step
 (``make_report_key`` → ``runs/{run_id}/{step}/{base}``) — while the artifact's
@@ -43,34 +43,34 @@ def _df() -> pd.DataFrame:
 
 # 1. The op is pure: filename is the user's logical name, never scoped (any ctx).
 def test_execute_keeps_logical_filename():
-    art = _run({"filename": "cqt_report.csv"}, _df(), {"run_id": "r", "step_id": "agent_A"})
+    art = _run({"filename": "cqt_report.csv"}, _df(), {"run_id": "r", "step_id": "worker_A"})
     assert art.filename == "cqt_report.csv"
 
 
 def test_execute_logical_filename_independent_of_step():
-    a = _run({"filename": "report.csv"}, _df(), {"run_id": "r", "step_id": "agent_A"})
-    b = _run({"filename": "report.csv"}, _df(), {"run_id": "r", "step_id": "agent_B"})
+    a = _run({"filename": "report.csv"}, _df(), {"run_id": "r", "step_id": "worker_A"})
+    b = _run({"filename": "report.csv"}, _df(), {"run_id": "r", "step_id": "worker_B"})
     # Same spec → same logical filename on every path (execute/activate parity).
     assert a.filename == b.filename == "report.csv"
 
 
 def test_no_filename_is_left_none():
-    art = _run({}, _df(), {"run_id": "r", "step_id": "agent_A"})
+    art = _run({}, _df(), {"run_id": "r", "step_id": "worker_A"})
     assert art.filename is None
 
 
 # 2-3. The collision-free scoping lives in the storage KEY, not the filename.
 def test_make_report_key_scopes_by_step():
-    assert make_report_key("run1", "agent_A", "result.csv") == "runs/run1/agent_A/result.csv"
+    assert make_report_key("run1", "worker_A", "result.csv") == "runs/run1/worker_A/result.csv"
 
 
 def test_parallel_siblings_same_filename_get_distinct_keys():
-    a = make_report_key("r", "agent_A", "report.csv")
-    b = make_report_key("r", "agent_B", "report.csv")
+    a = make_report_key("r", "worker_A", "report.csv")
+    b = make_report_key("r", "worker_B", "report.csv")
     # The whole point: same intended filename, distinct object keys → no clobber.
     assert a != b
-    assert a == "runs/r/agent_A/report.csv"
-    assert b == "runs/r/agent_B/report.csv"
+    assert a == "runs/r/worker_A/report.csv"
+    assert b == "runs/r/worker_B/report.csv"
 
 
 # 4. Path-traversal-safe: only the final step-id segment is used.

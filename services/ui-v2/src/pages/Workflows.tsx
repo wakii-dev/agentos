@@ -1,31 +1,99 @@
-import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { api } from "@/lib/api";
-import { Card, PageHeader, Spinner, EmptyState, ErrorNote, Badge } from "@/components/ui";
+import { navLabel, TEACH_PATH } from "@/lib/nav";
+import { Button, Card, PageHeader, Spinner, EmptyState, ErrorNote, Badge } from "@/components/ui";
 import { fmtDateTime } from "@/lib/format";
 import { runStatusLabel, workflowStatusLabel } from "@/lib/labels";
 import { ArrowRight, CalendarClock, Layers3 } from "lucide-react";
+import { SearchBox } from "@/components/SearchBox";
+import { WorkflowFilters } from "@/components/workflows/WorkflowFilters";
+import { useWorkflowList } from "@/components/workflows/useWorkflowList";
+import { defineMessages, t } from "@/lib/i18n";
+import { enumTitle } from "@/lib/enumLabel";
+import { workflowDisplayName } from "@/lib/workflowName";
+
+const MSG = defineMessages({
+  title: { id: "work.workflows.list.title", defaultMessage: "Chạy quy trình", description: "Tiêu đề trang danh sách quy trình để chạy" },
+  desc: { id: "work.workflows.list.desc", defaultMessage: "Các quy trình của bạn. Mở một quy trình để xem cách hoạt động và chạy.", description: "Mô tả trang danh sách quy trình" },
+  loadError: { id: "work.workflows.list.load-error", defaultMessage: "Không tải được danh sách quy trình.", description: "Lỗi tải danh sách quy trình" },
+  emptyTitle: { id: "work.workflows.list.empty-title", defaultMessage: "Chưa có quy trình nào", description: "Tiêu đề khi chưa có quy trình" },
+  emptyHint: { id: "work.workflows.list.empty-hint", defaultMessage: "Sang tab “{tab}” để dựng cái đầu tiên.", description: "Gợi ý khi chưa có quy trình; {tab} = tên tab Dạy việc" },
+  auto: { id: "work.workflows.list.auto", defaultMessage: "Tự động", description: "Huy hiệu quy trình chạy theo lịch tự động" },
+  lastRun: { id: "work.workflows.list.last-run", defaultMessage: "Chạy gần nhất: {at}", description: "Thời điểm ca làm gần nhất kết thúc; {at} = ngày giờ đã định dạng" },
+  steps: { id: "work.workflows.list.steps", defaultMessage: "{n, plural, other {# bước xử lý}}", description: "Số bước xử lý của quy trình; {n} = số bước (plural)" },
+  loadMore: { id: "work.workflows.list.load-more", defaultMessage: "Xem thêm", description: "Nút tải trang quy trình kế tiếp" },
+  loadingMore: { id: "work.workflows.list.loading-more", defaultMessage: "Đang tải…", description: "Nút xem thêm khi đang tải" },
+  loadMoreError: { id: "work.workflows.list.load-more-error", defaultMessage: "Không tải thêm được quy trình. Thử lại.", description: "Lỗi khi tải trang kế tiếp; các quy trình đã tải vẫn giữ nguyên" },
+  showing: { id: "work.workflows.list.showing", defaultMessage: "Đang hiện {n} / {total} quy trình", description: "Số quy trình đang hiện trên tổng số; {n} = đã tải, {total} = tổng theo máy chủ" },
+  searchLabel: { id: "work.workflows.list.search-label", defaultMessage: "Tìm quy trình", description: "Nhãn ô tìm quy trình" },
+  searchPlaceholder: { id: "work.workflows.list.search-placeholder", defaultMessage: "Tìm theo tên hoặc mô tả quy trình…", description: "Placeholder ô tìm quy trình (máy chủ tìm theo tên và mô tả)" },
+  count: { id: "work.workflows.list.count", defaultMessage: "{n, plural, other {# quy trình}}", description: "Số quy trình theo tổng của máy chủ; {n} = tổng" },
+  countMatching: { id: "work.workflows.list.count-matching", defaultMessage: "{n, plural, other {# quy trình}} khớp “{q}”", description: "Số quy trình khớp từ khoá tìm; {n} = tổng khớp, {q} = từ khoá" },
+  noMatchTitle: { id: "work.workflows.list.no-match-title", defaultMessage: "Không có quy trình nào khớp “{q}”", description: "Tiêu đề khi tìm không ra quy trình; {q} = từ khoá" },
+  countFiltered: { id: "work.workflows.list.count-filtered", defaultMessage: "{n, plural, other {# quy trình}} khớp bộ lọc", description: "Số quy trình khớp bộ lọc đang bật; {n} = tổng khớp" },
+  noFilterTitle: { id: "work.workflows.list.no-filter-title", defaultMessage: "Không có quy trình nào khớp bộ lọc", description: "Tiêu đề khi bộ lọc không ra quy trình" },
+  noFilterHint: { id: "work.workflows.list.no-filter-hint", defaultMessage: "Thử bỏ bớt bộ lọc, hoặc xoá bộ lọc để xem tất cả quy trình.", description: "Gợi ý khi bộ lọc không ra quy trình" },
+  showAll: { id: "work.workflows.list.show-all", defaultMessage: "Xem tất cả quy trình", description: "Nút xoá cả bộ lọc lẫn từ khoá khi không có quy trình nào khớp" },
+  noMatchHint: { id: "work.workflows.list.no-match-hint", defaultMessage: "Thử từ khoá ngắn hơn, hoặc xoá tìm kiếm để xem tất cả quy trình.", description: "Gợi ý khi tìm không ra quy trình" },
+  clearSearch: { id: "work.workflows.list.clear-search", defaultMessage: "Xoá tìm kiếm", description: "Nút xoá từ khoá khi tìm không ra" },
+  retry: { id: "work.workflows.list.retry", defaultMessage: "Thử lại", description: "Nút tải lại danh sách quy trình khi lỗi" },
+  details: { id: "work.workflows.list.details", defaultMessage: "Xem chi tiết", description: "Liên kết mở chi tiết quy trình" },
+});
 
 export function WorkflowsPage() {
-  const { data, isLoading, error } = useQuery({
-    queryKey: ["workflows"],
-    queryFn: () => api.listWorkflows({ page_size: 100 }),
-  });
+  const {
+    q, term, setTerm, filters, departments, department, activeKeys, deptProblem, catalogFailed,
+    list, items, total, setFilter, clearSearch, clearFilters, clearAll, dropDept, retryDepartments,
+  } = useWorkflowList();
+  const filtered = activeKeys.length > 0;
 
   return (
     <div className="ao-rise">
       <PageHeader
-        title="Chạy quy trình"
-        desc="Các quy trình của bạn. Mở một quy trình để xem cách hoạt động và chạy."
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
       />
-      {isLoading && <Spinner />}
-      {error && <ErrorNote message="Không tải được danh sách quy trình." />}
-      {data && data.items.length === 0 && (
-        <EmptyState title="Chưa có quy trình nào" hint="Sang tab Tạo quy trình để dựng cái đầu tiên." />
+      <SearchBox
+        className="mb-4 max-w-xl"
+        label={t(MSG.searchLabel)}
+        value={term}
+        onChange={setTerm}
+        placeholder={t(MSG.searchPlaceholder)}
+      />
+      <WorkflowFilters
+        filters={filters} departments={departments} department={department} activeKeys={activeKeys}
+        deptProblem={deptProblem} catalogFailed={catalogFailed} onRetryDepartments={retryDepartments} onDropDept={dropDept}
+        onChange={setFilter} onClear={clearFilters}
+      />
+      {deptProblem === null && (<>
+      {list.data && (
+        <p className="mb-4 text-sm text-muted" role="status" aria-live="polite">
+          {filtered ? t(MSG.countFiltered, { n: total }) : q ? t(MSG.countMatching, { n: total, q }) : t(MSG.count, { n: total })}
+        </p>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {data?.items.map((w) => {
+      {list.isPending && !list.isError && <Spinner />}
+      {list.isError && !list.data && (
+        <div className="flex flex-col items-start gap-3">
+          <ErrorNote message={t(MSG.loadError)} />
+          <Button variant="ghost" onClick={() => void list.refetch()}>{t(MSG.retry)}</Button>
+        </div>
+      )}
+      {list.data && items.length === 0 && (filtered ? (
+        <div className="flex flex-col items-center gap-4">
+          <EmptyState title={t(MSG.noFilterTitle)} hint={t(MSG.noFilterHint)} />
+          <Button variant="ghost" onClick={clearAll}>{t(MSG.showAll)}</Button>
+        </div>
+      ) : q ? (
+        <div className="flex flex-col items-center gap-4">
+          <EmptyState title={t(MSG.noMatchTitle, { q })} hint={t(MSG.noMatchHint)} />
+          <Button variant="ghost" onClick={clearSearch}>{t(MSG.clearSearch)}</Button>
+        </div>
+      ) : (
+        <EmptyState title={t(MSG.emptyTitle)} hint={t(MSG.emptyHint, { tab: navLabel(TEACH_PATH) })} />
+      ))}
+      <div className="grid gap-4 md:grid-cols-2" aria-busy={list.isPlaceholderData}>
+        {items.map((w) => {
           const last = w.last_run ? runStatusLabel(w.last_run.status) : null;
+          const name = workflowDisplayName(w.name, w.id);
           return (
             <Link key={w.id} to={`/workflows/${w.id}`} className="block">
               <Card className="neon-hover group h-full p-6 hover:-translate-y-1 hover:border-accent/45 hover:shadow-[var(--shadow-card-hover)]">
@@ -36,20 +104,20 @@ export function WorkflowsPage() {
                   </div>
                   <div className="mt-5">
                     <div className="flex items-center gap-2">
-                      <h2 className="text-lg font-semibold tracking-tight text-ink">{w.name}</h2>
-                      <Badge className="bg-line-soft text-muted">{workflowStatusLabel(w.status)}</Badge>
+                      <h2 className="text-lg font-semibold tracking-tight text-ink" data-i18n={name.isUserContent ? "user-content" : undefined}>{name.text}</h2>
+                      <Badge className="bg-line-soft text-muted" title={enumTitle(w.status)}>{workflowStatusLabel(w.status)}</Badge>
                       {w.scheduled && (
-                        <Badge className="bg-status-info-bg text-status-info">Tự động</Badge>
+                        <Badge className="bg-status-info-bg text-status-info">{t(MSG.auto)}</Badge>
                       )}
                     </div>
-                    {w.description && <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted">{w.description}</p>}
+                    {w.description && <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted" data-i18n="user-content">{w.description}</p>}
                   </div>
                 <div className="mt-auto flex items-end justify-between gap-4 border-t border-line-soft pt-4 text-xs text-muted">
                   <div className="space-y-1.5">
-                    {w.last_run?.finished_at && <span className="flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5"/>Chạy gần nhất: {fmtDateTime(w.last_run.finished_at)}</span>}
-                    {w.step_count != null && <span className="block">{w.step_count} bước xử lý</span>}
+                    {w.last_run?.finished_at && <span className="flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5"/>{t(MSG.lastRun, { at: fmtDateTime(w.last_run.finished_at) })}</span>}
+                    {w.step_count != null && <span className="block">{t(MSG.steps, { n: w.step_count })}</span>}
                   </div>
-                  <span className="inline-flex items-center gap-1 font-semibold text-accent">Xem chi tiết <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5"/></span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-accent">{t(MSG.details)} <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5"/></span>
                 </div>
                 </div>
               </Card>
@@ -57,6 +125,20 @@ export function WorkflowsPage() {
           );
         })}
       </div>
+      {items.length > 0 && (
+        <div className="mt-6 flex flex-col items-center gap-3">
+          {list.isFetchNextPageError && <ErrorNote message={t(MSG.loadMoreError)} />}
+          <div className="flex items-center justify-center gap-3">
+            {list.hasNextPage && (
+              <Button variant="ghost" disabled={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
+                {list.isFetchingNextPage ? t(MSG.loadingMore) : t(MSG.loadMore)}
+              </Button>
+            )}
+            <span className="text-xs text-muted">{t(MSG.showing, { n: items.length, total: Math.max(total, items.length) })}</span>
+          </div>
+        </div>
+      )}
+      </>)}
     </div>
   );
 }

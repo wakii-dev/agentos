@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Comprehensive end-to-end regression for the invoice-reconciliation flow.
 
-Reproduces a full "accountant" run against a live AgentOps cluster, end to end:
+Reproduces a full "accountant" run against a live AgentOS cluster, end to end:
 
     login → upload requirement (.docx) → analyze → propose team
-          → assert per-agent SOURCE SCOPING + multi-source reconcile
+          → assert per-skill SOURCE SCOPING + multi-source reconcile
           → chat-edit a spec via directive → approve
           → trial (contract execution through the interpreter)
           → [--live] replay the CQT + BI recordings for a DATE RANGE (download only)
@@ -14,7 +14,7 @@ It exists to catch REGRESSIONS in the bugs fixed on branch
 ``fix/multi-source-reconcile-scoping``:
 
   • multi-source reconcile collapse (left_ref == right_ref)
-  • every agent inheriting ALL sources (incl. generated outputs)
+  • every skill inheriting ALL sources (incl. generated outputs)
   • unnormalized join key → false "missing" invoices
 
 Run it after any change to the spec generator / team composer / reconcile op to
@@ -34,8 +34,8 @@ Usage
     # also drive the live portal recordings for a date range (download only):
     .venv/bin/python scripts/e2e/comprehensive_reconciliation_e2e.py --live \
         --date-from 27/05/2026 --date-to 03/06/2026 \
-        --cqt-agent agent_01_fetch_cqt --cqt-recording rec_1366b2d78df2 \
-        --bi-agent  agent_02_fetch_bi  --bi-recording  rec_a2c7951a8b60
+        --cqt-skill skill_01_fetch_cqt --cqt-recording rec_1366b2d78df2 \
+        --bi-skill  skill_02_fetch_bi  --bi-recording  rec_a2c7951a8b60
 
 Exit code is non-zero if any phase assertion fails (CI-friendly).
 
@@ -83,7 +83,7 @@ def run_offline(ph: Phases) -> None:
 
     sys.path.insert(0, str(REPO))
     from services.runtime.specs.interpreter import Interpreter
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
     print("\n── OFFLINE: reconcile engine + key_normalize ──")
 
@@ -98,15 +98,15 @@ def run_offline(ph: Phases) -> None:
                   "compare_fields": ["TT"], "tolerance": 0, "on_mismatch": "flag"}
         if key_normalize:
             params["key_normalize"] = key_normalize
-        spec = {"agent_id": "an_thao", "name": "An Thảo", "archetype": "reconcile",
+        spec = {"skill_id": "an_thao", "name": "An Thảo", "skill_type": "reconcile",
                 "version": 1,
                 "inputs": [{"name": "cqt", "type": "table"}, {"name": "bi", "type": "table"}],
                 "outputs": [{"name": "kq", "type": "table"}],
                 "operations": [{"id": "op_0_reconcile", "kind": "reconcile", "params": params}],
                 "acceptance_criteria": [{"id": "AC-schema", "kind": "output_schema", "expect": "ok"}],
                 "provenance": {"source_br": []}}
-        ph.check(f"spec valid (key_normalize={bool(key_normalize)})", validate_agent_spec(spec).ok)
-        out = asyncio.run(Interpreter().run_agent_spec(spec, {"cqt": left, "bi": right})).outputs["kq"]
+        ph.check(f"spec valid (key_normalize={bool(key_normalize)})", validate_skill_spec(spec).ok)
+        out = asyncio.run(Interpreter().run_skill_spec(spec, {"cqt": left, "bi": right})).outputs["kq"]
         return out["_match"].value_counts().to_dict()
 
     raw = reconcile(None)
@@ -146,7 +146,7 @@ def run_live(ph: Phases, args) -> None:
     # 2. upload requirement → analysis
     doc = (REPO / args.doc) if not Path(args.doc).is_absolute() else Path(args.doc)
     with open(doc, "rb") as f:
-        r = api("POST", "/api/v1/teams/from-requirement",
+        r = api("POST", "/api/teach/from-requirement",
                 files={"file": (doc.name, f,
                                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
                 data={"name": f"E2E regression {int(time.time())}"})
@@ -160,14 +160,14 @@ def run_live(ph: Phases, args) -> None:
     if not sid:
         return
 
-    # 3. propose → assert per-agent source scoping + multi-source reconcile
-    r = api("POST", f"/api/v1/teams/{sid}/propose")
+    # 3. propose → assert per-skill source scoping + multi-source reconcile
+    r = api("POST", f"/api/teach/{sid}/propose")
     data = r.json().get("data", {}) if r.ok else {}
-    agents = data.get("agents", [])
-    ph.check("propose team", bool(agents), f"{len(agents)} agents")
+    skills = data.get("skills", [])
+    ph.check("propose team", bool(skills), f"{len(skills)} skills")
 
-    specs = [(a, a.get("agent_spec")) for a in agents if a.get("agent_spec")]
-    # No agent input may be a pipeline-generated output ("sinh ra tự động …").
+    specs = [(a, a.get("skill_spec")) for a in skills if a.get("skill_spec")]
+    # No skill input may be a pipeline-generated output ("sinh ra tự động …").
     gen_markers = ("sinh ra", "tự động trong quá trình", "phase 3")
     gen_names = {
         (sd.get("name") or "").lower()
@@ -186,16 +186,16 @@ def run_live(ph: Phases, args) -> None:
             p = o.get("params", {})
             if p.get("left_ref") == p.get("right_ref"):
                 recon_ok = False
-        # an upload/transform agent should be scoped to ONE source (not all of them)
-        role = (a.get("archetype") or "").lower()
+        # an upload/transform skill should be scoped to ONE source (not all of them)
+        role = (a.get("skill_type") or "").lower()
         if role in ("transform", "form_upload", "upload", "fetch") and len(spec.get("inputs", [])) > 2:
             overscoped.append((a.get("id"), len(spec.get("inputs", []))))
     ph.check("no generated-output source leaked as an input", not leaked, str(leaked[:3]))
     ph.check("reconcile uses two DISTINCT refs (no self-reconcile)", recon_ok)
-    ph.check("single-source agents not over-scoped", not overscoped, str(overscoped[:3]))
+    ph.check("single-source skills not over-scoped", not overscoped, str(overscoped[:3]))
 
     # 4. directive chat-edit → approve
-    r = api("POST", f"/api/v1/teams/{sid}/directive",
+    r = api("POST", f"/api/teach/{sid}/directive",
             json={"directive": "Thêm một bước chuẩn hóa mã hóa đơn trước khi đối soát "
                                "để tránh lệch khóa do số 0 đứng đầu.", "scope": "graph"})
     d = r.json().get("data", {}) if r.ok else {}
@@ -203,16 +203,16 @@ def run_live(ph: Phases, args) -> None:
     ph.check("directive parsed (preview)", bool(did) and not d.get("validation_errors"),
              str(d.get("interpretation", ""))[:60])
     if did:
-        r = api("POST", f"/api/v1/teams/{sid}/directive/approve", json={"directive_id": did})
+        r = api("POST", f"/api/teach/{sid}/directive/approve", json={"directive_id": did})
         ph.check("directive approved + applied", r.ok and r.json().get("data", {}).get("applied"))
 
-    # 5. trial — the reconcile agent must execute (not error)
-    r = api("POST", f"/api/v1/teams/{sid}/trial", json={})
+    # 5. trial — the reconcile skill must execute (not error)
+    r = api("POST", f"/api/teach/{sid}/trial", json={})
     tdata = r.json().get("data", {}) if r.ok else {}
     results = tdata.get("results", [])
-    recon_res = [x for x in results if "reconcile" in (x.get("agent_id") or "")]
+    recon_res = [x for x in results if "reconcile" in (x.get("skill_id") or "")]
     ph.check("trial ran", bool(results), f"overall={tdata.get('overall_status')}")
-    ph.check("reconcile agent did not error in trial",
+    ph.check("reconcile skill did not error in trial",
              all(x.get("status") in ("pass", "warning") for x in recon_res), str(recon_res[:1]))
 
     # 6/7. optional live portal fetch + reconcile for the date range
@@ -226,8 +226,8 @@ def _live_fetch_and_reconcile(ph: Phases, api, args) -> None:
 
     import pandas as pd
 
-    def fetch(agent, recording, label):
-        r = api("POST", f"/api/v1/agents/{agent}/recordings/{recording}/test-run",
+    def fetch(skill, recording, label):
+        r = api("POST", f"/api/skills/{skill}/recordings/{recording}/test-run",
                 json={"dynamic_params": {"date_from": args.date_from, "date_to": args.date_to}},
                 timeout=300)
         body = r.json() if r.ok else {}
@@ -243,17 +243,22 @@ def _live_fetch_and_reconcile(ph: Phases, api, args) -> None:
             fr = api("GET", url, timeout=120)
             if fr.ok:
                 raw = fr.content
+                # One file reader (D-1): same parser the runtime uses, so the
+                # E2E sees exactly what a run would see (TD-0367).
+                if str(REPO) not in sys.path:
+                    sys.path.insert(0, str(REPO))
+                from services.runtime.csv_io import read_csv_robust, read_excel_robust
                 try:
-                    frames.append(pd.read_excel(io.BytesIO(raw)))
+                    frames.append(read_excel_robust(io.BytesIO(raw)))
                 except Exception:
                     try:
-                        frames.append(pd.read_csv(io.BytesIO(raw)))
+                        frames.append(read_csv_robust(io.BytesIO(raw)))
                     except Exception:
                         pass
         return frames
 
-    cqt = fetch(args.cqt_agent, args.cqt_recording, "CQT")
-    bi = fetch(args.bi_agent, args.bi_recording, "BI")
+    cqt = fetch(args.cqt_skill, args.cqt_recording, "CQT")
+    bi = fetch(args.bi_skill, args.bi_recording, "BI")
     ph.check("downloaded at least one CQT + one BI file", bool(cqt) and bool(bi),
              f"cqt_files={len(cqt)} bi_files={len(bi)}")
     # The reconcile itself is covered by the offline core; downstream column
@@ -270,9 +275,9 @@ def main() -> int:
     ap.add_argument("--live", action="store_true", help="also replay portal recordings (download only)")
     ap.add_argument("--date-from", default="27/05/2026")
     ap.add_argument("--date-to", default="03/06/2026")
-    ap.add_argument("--cqt-agent", default="agent_01_fetch_cqt")
+    ap.add_argument("--cqt-skill", default="skill_01_fetch_cqt")
     ap.add_argument("--cqt-recording", default="")
-    ap.add_argument("--bi-agent", default="agent_02_fetch_bi")
+    ap.add_argument("--bi-skill", default="skill_02_fetch_bi")
     ap.add_argument("--bi-recording", default="")
     args = ap.parse_args()
 

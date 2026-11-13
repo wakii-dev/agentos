@@ -63,9 +63,9 @@ def validate_graph(graph: dict) -> list[str]:
     # Orphan-node detection (R-03): a node with 0 incoming AND 0 outgoing edges
     # cannot hand off work and cannot receive it — it is dead weight the runtime
     # would silently no-op. validate_graph previously checked only edge endpoints +
-    # cycles, so an add_agent without an insert_after (RC-2) minted a 0-in/0-out node
+    # cycles, so an add_skill without an insert_after (RC-2) minted a 0-in/0-out node
     # that passed validation and then never ran. Flag it here so approve/activate
-    # reject it loudly. A LEGITIMATE single-node graph (one source-and-sink agent) is
+    # reject it loudly. A LEGITIMATE single-node graph (one source-and-sink skill) is
     # not an orphan — skip the check when there is exactly one node. Only checked when
     # there are no endpoint errors so a dangling edge isn't double-counted as both a
     # missing-endpoint AND an orphan.
@@ -89,20 +89,20 @@ def validate_graph(graph: dict) -> list[str]:
 
 
 def _apply_reorder(graph: dict, op: dict) -> list[dict]:
-    """Reorder agent: remove from current position, insert after new_position_after."""
-    agent_id = op["agent_id"]
+    """Reorder skill: remove from current position, insert after new_position_after."""
+    skill_id = op["skill_id"]
     after_id = op.get("new_position_after")
     changes: list[dict] = []
     edges = graph["edges"]
 
-    # Find incoming/outgoing edges for agent_id
-    incoming = [e for e in edges if e["target"] == agent_id]
-    outgoing = [e for e in edges if e["source"] == agent_id]
+    # Find incoming/outgoing edges for skill_id
+    incoming = [e for e in edges if e["target"] == skill_id]
+    outgoing = [e for e in edges if e["source"] == skill_id]
 
-    # Remove all edges involving agent_id
+    # Remove all edges involving skill_id
     for e in incoming + outgoing:
         changes.append({"type": "edge_remove", "before": e, "after": None})
-    graph["edges"] = [e for e in edges if e["source"] != agent_id and e["target"] != agent_id]
+    graph["edges"] = [e for e in edges if e["source"] != skill_id and e["target"] != skill_id]
 
     # Bridge the gap left behind (connect predecessors to successors)
     for inc in incoming:
@@ -111,7 +111,7 @@ def _apply_reorder(graph: dict, op: dict) -> list[dict]:
             graph["edges"].append(bridge)
             changes.append({"type": "edge_add", "before": None, "after": bridge})
 
-    # Insert after after_id: find outgoing edges of after_id, splice agent in
+    # Insert after after_id: find outgoing edges of after_id, splice skill in
     if after_id:
         after_outgoing = [e for e in graph["edges"] if e["source"] == after_id]
         # Remove those edges
@@ -119,14 +119,14 @@ def _apply_reorder(graph: dict, op: dict) -> list[dict]:
             changes.append({"type": "edge_remove", "before": e, "after": None})
         graph["edges"] = [e for e in graph["edges"] if not (e["source"] == after_id and e in after_outgoing)]
 
-        # Add edge from after_id -> agent_id
-        new_in = {"id": f"e_{after_id}_{agent_id}", "source": after_id, "target": agent_id}
+        # Add edge from after_id -> skill_id
+        new_in = {"id": f"e_{after_id}_{skill_id}", "source": after_id, "target": skill_id}
         graph["edges"].append(new_in)
         changes.append({"type": "edge_add", "before": None, "after": new_in})
 
-        # Add edges from agent_id -> each original target of after_id
+        # Add edges from skill_id -> each original target of after_id
         for e in after_outgoing:
-            new_out = {"id": f"e_{agent_id}_{e['target']}", "source": agent_id, "target": e["target"]}
+            new_out = {"id": f"e_{skill_id}_{e['target']}", "source": skill_id, "target": e["target"]}
             graph["edges"].append(new_out)
             changes.append({"type": "edge_add", "before": None, "after": new_out})
 
@@ -152,15 +152,15 @@ def _coerce_position(raw: Any) -> dict | None:
     return {"x": float(x), "y": float(y)}
 
 
-def _apply_add_agent(graph: dict, op: dict) -> list[dict]:
-    """Add a new agent node and wire it after insert_after.
+def _apply_add_skill(graph: dict, op: dict) -> list[dict]:
+    """Add a new skill node and wire it after insert_after.
 
-    Honours an optional ``agent.position`` (the interactive editor passes the
+    Honours an optional ``skill.position`` (the interactive editor passes the
     screen-to-flow drop coordinate); otherwise the legacy default {100,100}.
     """
-    agent_def = op["agent"]
-    agent_name = agent_def.get("name") or agent_def.get("id", "unnamed_agent")
-    agent_id = agent_def.get("id") or agent_name.lower().replace(" ", "_")
+    skill_def = op["skill"]
+    skill_name = skill_def.get("name") or skill_def.get("id", "unnamed_skill")
+    skill_id = skill_def.get("id") or skill_name.lower().replace(" ", "_")
     insert_after = op.get("insert_after")
     changes: list[dict] = []
 
@@ -168,7 +168,7 @@ def _apply_add_agent(graph: dict, op: dict) -> list[dict]:
     # ``insert_after`` — historically that left the new node with 0 incoming AND
     # 0 outgoing edges (an ORPHAN the user "chẳng hiểu làm gì tiếp được"). Default
     # it to the CURRENT last graph node (captured BEFORE we append the new one) so a
-    # new agent is NEVER edge-less: it is appended to the tail of the flow, wired in
+    # new skill is NEVER edge-less: it is appended to the tail of the flow, wired in
     # after the existing terminal node. A genuinely empty graph (no prior nodes) is
     # the only case left without a wiring — then the new node legitimately stands
     # alone (single-node graph, which validate_graph does not flag as an orphan).
@@ -179,26 +179,26 @@ def _apply_add_agent(graph: dict, op: dict) -> list[dict]:
             last_id = last.get("id") if isinstance(last, dict) else None
             # Never self-wire (a re-add of an id that's somehow already last) and
             # never wire to a node that won't exist; last_id is a real existing node.
-            if last_id and last_id != agent_id:
+            if last_id and last_id != skill_id:
                 insert_after = last_id
 
-    archetype = agent_def.get("archetype", "transform")
+    skill_type = skill_def.get("skill_type", "transform")
     node_data: dict[str, Any] = {
-        "label": agent_name,
-        "stepType": archetype,
-        "title": agent_name,
-        "config": agent_def.get("config", {}),
+        "label": skill_name,
+        "stepType": skill_type,
+        "title": skill_name,
+        "config": skill_def.get("config", {}),
     }
     # A node added in the interactive editor has a proposal card but no executable
-    # agent_spec yet — flag it so activate surfaces it (build_workflow_definition
+    # skill_spec yet — flag it so activate surfaces it (build_workflow_definition
     # would otherwise compile it as a silent noop). Caller (editor) sets this.
-    if agent_def.get("needs_spec"):
+    if skill_def.get("needs_spec"):
         node_data["needs_spec"] = True
 
     new_node = {
-        "id": agent_id,
-        "type": archetype,
-        "position": _coerce_position(agent_def.get("position")) or {"x": 100, "y": 100},
+        "id": skill_id,
+        "type": skill_type,
+        "position": _coerce_position(skill_def.get("position")) or {"x": 100, "y": 100},
         "data": node_data,
     }
     graph["nodes"].append(new_node)
@@ -212,37 +212,37 @@ def _apply_add_agent(graph: dict, op: dict) -> list[dict]:
         graph["edges"] = [e for e in graph["edges"] if e not in after_outgoing]
 
         # insert_after -> new_node
-        edge_in = {"id": f"e_{insert_after}_{agent_id}", "source": insert_after, "target": agent_id}
+        edge_in = {"id": f"e_{insert_after}_{skill_id}", "source": insert_after, "target": skill_id}
         graph["edges"].append(edge_in)
         changes.append({"type": "edge_add", "before": None, "after": edge_in})
 
         # new_node -> each original target
         for e in after_outgoing:
-            edge_out = {"id": f"e_{agent_id}_{e['target']}", "source": agent_id, "target": e["target"]}
+            edge_out = {"id": f"e_{skill_id}_{e['target']}", "source": skill_id, "target": e["target"]}
             graph["edges"].append(edge_out)
             changes.append({"type": "edge_add", "before": None, "after": edge_out})
 
     return changes
 
 
-def _apply_remove_agent(graph: dict, op: dict) -> list[dict]:
-    """Remove agent. If reconnect=True, bridge incoming->outgoing edges."""
-    agent_id = op["agent_id"]
+def _apply_remove_skill(graph: dict, op: dict) -> list[dict]:
+    """Remove skill. If reconnect=True, bridge incoming->outgoing edges."""
+    skill_id = op["skill_id"]
     reconnect = op.get("reconnect", True)
     changes: list[dict] = []
 
     # Remove node
-    node = next((n for n in graph["nodes"] if n["id"] == agent_id), None)
+    node = next((n for n in graph["nodes"] if n["id"] == skill_id), None)
     if node:
-        graph["nodes"] = [n for n in graph["nodes"] if n["id"] != agent_id]
+        graph["nodes"] = [n for n in graph["nodes"] if n["id"] != skill_id]
         changes.append({"type": "node_remove", "before": node, "after": None})
 
-    incoming = [e for e in graph["edges"] if e["target"] == agent_id]
-    outgoing = [e for e in graph["edges"] if e["source"] == agent_id]
+    incoming = [e for e in graph["edges"] if e["target"] == skill_id]
+    outgoing = [e for e in graph["edges"] if e["source"] == skill_id]
 
     for e in incoming + outgoing:
         changes.append({"type": "edge_remove", "before": e, "after": None})
-    graph["edges"] = [e for e in graph["edges"] if e["source"] != agent_id and e["target"] != agent_id]
+    graph["edges"] = [e for e in graph["edges"] if e["source"] != skill_id and e["target"] != skill_id]
 
     if reconnect:
         for inc in incoming:
@@ -255,22 +255,22 @@ def _apply_remove_agent(graph: dict, op: dict) -> list[dict]:
 
 
 def _apply_update_config(graph: dict, op: dict) -> list[dict]:
-    """Update an agent node's config. Accepts two operation shapes:
+    """Update a skill node's config. Accepts two operation shapes:
 
-    * **path-set** — ``{agent_id, path: "a.b.c", value: <any>}`` sets a single
+    * **path-set** — ``{skill_id, path: "a.b.c", value: <any>}`` sets a single
       dot-path key.
-    * **bulk-merge** — ``{agent_id, value: {<config dict>}}`` (no ``path``) merges
+    * **bulk-merge** — ``{skill_id, value: {<config dict>}}`` (no ``path``) merges
       the dict into the node config. This is what the LLM directive parser emits
-      for "make this agent do X" instructions; previously the missing ``path``
+      for "make this skill do X" instructions; previously the missing ``path``
       raised KeyError and the operation was silently skipped (a no-op), so config
       directives appeared to do nothing.
     """
-    agent_id = op["agent_id"]
+    skill_id = op["skill_id"]
     path = op.get("path")
     value = op.get("value")
     changes: list[dict] = []
 
-    node = next((n for n in graph["nodes"] if n["id"] == agent_id), None)
+    node = next((n for n in graph["nodes"] if n["id"] == skill_id), None)
     if not node:
         return changes
 
@@ -294,13 +294,13 @@ def _apply_update_config(graph: dict, op: dict) -> list[dict]:
     after_config = copy.deepcopy(node["data"]["config"])
     if after_config == before_config:
         return changes
-    changes.append({"type": "config_update", "before": {"agent_id": agent_id, "config": before_config}, "after": {"agent_id": agent_id, "config": after_config}})
+    changes.append({"type": "config_update", "before": {"skill_id": skill_id, "config": before_config}, "after": {"skill_id": skill_id, "config": after_config}})
     return changes
 
 
 def _apply_add_branch(graph: dict, op: dict) -> list[dict]:
-    """Add a conditional branch from an agent."""
-    from_id = op.get("from_agent_id", "")
+    """Add a conditional branch from a skill."""
+    from_id = op.get("from_skill_id", "")
     true_target = op.get("true_target", "")
     false_target = op.get("false_target", "")
     condition = op.get("condition", "")
@@ -348,22 +348,22 @@ def _apply_set_position(graph: dict, op: dict) -> list[dict]:
     """Set a node's canvas position. Touches NO edges → validate_graph always passes.
 
     Used by the interactive editor's drag-to-reposition (persisted on drag stop).
-    No-op (empty changes) when the agent_id is unknown or the position payload is
+    No-op (empty changes) when the skill_id is unknown or the position payload is
     malformed, so a stale drag against a just-removed node never raises.
     """
-    agent_id = op.get("agent_id")
+    skill_id = op.get("skill_id")
     pos = _coerce_position({"x": op.get("x"), "y": op.get("y")})
-    if not agent_id or pos is None:
+    if not skill_id or pos is None:
         return []
-    node = next((n for n in graph["nodes"] if n.get("id") == agent_id), None)
+    node = next((n for n in graph["nodes"] if n.get("id") == skill_id), None)
     if not node:
         return []
     before = node.get("position")
     if before == pos:
         return []
     node["position"] = pos
-    return [{"type": "position_update", "before": {"agent_id": agent_id, "position": before},
-             "after": {"agent_id": agent_id, "position": pos}}]
+    return [{"type": "position_update", "before": {"skill_id": skill_id, "position": before},
+             "after": {"skill_id": skill_id, "position": pos}}]
 
 
 def _apply_add_edge(graph: dict, op: dict) -> list[dict]:
@@ -413,8 +413,8 @@ def _apply_remove_edge(graph: dict, op: dict) -> list[dict]:
 
 _APPLIERS: dict[str, Any] = {
     "reorder": _apply_reorder,
-    "add_agent": _apply_add_agent,
-    "remove_agent": _apply_remove_agent,
+    "add_skill": _apply_add_skill,
+    "remove_skill": _apply_remove_skill,
     "update_config": _apply_update_config,
     "add_branch": _apply_add_branch,
     "update_schedule": _apply_update_schedule,
@@ -448,7 +448,7 @@ def _prune_orphan_nodes(graph: dict, changes: list[dict]) -> None:
     """Drop nodes with 0 incoming AND 0 outgoing edges (R-02/R-03), parallel to
     ``_prune_orphan_edges``.
 
-    The defence-in-depth twin of the ``_apply_add_agent`` ``insert_after`` default:
+    The defence-in-depth twin of the ``_apply_add_skill`` ``insert_after`` default:
     even after that fix, an operation sequence can still strand a node (e.g. a
     ``remove_edge`` that severs the only link to an interior node, or an LLM emitting
     a bare node with no wiring on an empty-then-grown graph). An orphan node makes
@@ -458,7 +458,7 @@ def _prune_orphan_nodes(graph: dict, changes: list[dict]) -> None:
     orphan-EDGE'd graph). Pruned nodes are recorded as ``node_remove`` changes with
     ``reason:"orphan"`` so the repair is transparent.
 
-    Skipped for a single-node graph: one source-and-sink agent is a LEGITIMATE flow
+    Skipped for a single-node graph: one source-and-sink skill is a LEGITIMATE flow
     (it has no edges by nature), not an orphan — mirrors ``validate_graph``'s
     ``len(nodes) > 1`` guard so the two agree. Runs AFTER ``_prune_orphan_edges`` so
     "incident" reflects the already-repaired edge set.
@@ -525,18 +525,18 @@ def decompose_node(graph: dict, old_id: str, new_nodes: list[dict]) -> dict:
     """Replace one node with N new nodes, fanning out the original's edges (Wave 3).
 
     Every predecessor of ``old_id`` is wired to EACH new node, and every new node is
-    wired to EACH successor — so the N per-entity agents sit in the original's place
+    wired to EACH successor — so the N per-entity skills sit in the original's place
     with its upstream/downstream preserved. Acyclicity is preserved (the new nodes
     only inherit the original's in/out edges). Returns a deep copy; the caller
     validates with ``validate_graph``.
 
-    Anti-orphan fallback (R-02/R-03, parallel to ``_apply_add_agent``'s
+    Anti-orphan fallback (R-02/R-03, parallel to ``_apply_add_skill``'s
     insert_after-defaults-to-last policy): when ``old_id`` has NO predecessors AND NO
     successors (it was absent — a spec/graph desync — or already isolated) but the
     graph has OTHER surviving nodes, the copies would otherwise be stranded
     0-in/0-out (the very orphan the guard rejects). Instead anchor them after the
     current LAST surviving node so the decompose yields a WIRED graph rather than
-    orphans, exactly as a no-anchor add_agent appends to the tail. With no surviving
+    orphans, exactly as a no-anchor add_skill appends to the tail. With no surviving
     node at all (the decomposed node WAS the whole graph) the copies legitimately
     stand alone — validate_graph does not flag a graph that is only the new copies if
     they chain (see below) and never flags a single node.

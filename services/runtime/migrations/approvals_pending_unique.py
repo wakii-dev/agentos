@@ -2,7 +2,8 @@
 data-layer idempotency key for the duplicate-PENDING-approval half of P1-8.
 
 MR-F / P1-8 (P2 hardening). ``step_started`` is made idempotent at the schema
-level by ``run_steps_unique`` (UNIQUE(run_id, step_id) → UPSERT). The
+level by ``run_steps``'s own ``uq_run_steps`` UNIQUE(run_id, step_id) → UPSERT
+(declared inline by ``agentos_core``). The
 duplicate-pending-approval half, however, was enforced ONLY by the best-effort
 ``find_open_approval()`` pre-check inside the ``record_*_approval_step``
 activities — a classic read-then-write TOCTOU: two CONCURRENT attempts of the
@@ -32,7 +33,7 @@ per (run_id, step_id) (the canonical first-attempt row, by ``created_at`` then
 ``approval_id``) and DELETING the later pending phantoms — then creates the
 partial UNIQUE index. A phantom pending approval was never acted upon (no
 signature, never signalled the run), so deleting it is safe and mirrors the
-``run_steps_unique`` dedup precedent; it also avoids touching ``approvals.status``
+``run_steps`` dedup precedent; it also avoids touching ``approvals.status``
 with an out-of-vocabulary value that the later ``chk_approvals_status`` CHECK
 (``pending``/``approved``/``rejected``) would reject. Both steps are guarded so a
 re-run is a no-op and a hiccup never breaks boot.
@@ -42,7 +43,7 @@ from __future__ import annotations
 POSTGRES_DDL = [
     # 1. Collapse pre-existing duplicate PENDING approvals (keep the oldest per
     #    step, delete the later phantoms). A phantom pending approval was never
-    #    signed/signalled, so deleting it is safe (mirrors run_steps_unique) and
+    #    signed/signalled, so deleting it is safe and
     #    avoids an out-of-vocabulary status the chk_approvals_status CHECK rejects.
     #    Guarded → self-heals a dirty DB without breaking boot.
     """

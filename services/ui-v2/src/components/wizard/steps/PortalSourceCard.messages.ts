@@ -1,0 +1,32 @@
+/** Chữ giao diện của `PortalSourceCard` (spec ui-i18n-en) — tách riêng để giữ file .tsx trong budget. */
+import { defineMessages } from "@/lib/i18n";
+
+export const PORTAL_SOURCE_MSG = defineMessages({
+  portalBadge: { id: "teach.portal-source-card.portal-badge", defaultMessage: "Portal", description: "Nhãn nguồn dữ liệu lấy từ cổng web (bản ghi thao tác)" },
+  timeout: { id: "teach.portal-source-card.timeout", defaultMessage: "Hết thời gian chờ tải về.", description: "Lỗi khi chờ tải dữ liệu từ cổng quá thời gian" },
+  reading: { id: "teach.portal-source-card.reading", defaultMessage: "Đang đọc bản ghi…", description: "Spinner khi đang đọc thao tác đã dạy" },
+  readError: { id: "teach.portal-source-card.read-error", defaultMessage: "Không đọc được bản ghi.", description: "Lỗi đọc thao tác đã dạy" },
+  params: { id: "teach.portal-source-card.params", defaultMessage: "Tham số động", description: "Tiêu đề khối tham số động của thao tác đã dạy" },
+  modeFor: { id: "teach.portal-source-card.mode-for", defaultMessage: "Cách nhập {key}", description: "aria-label ô chọn cách nhập tham số {key}" },
+  modeRuntime: { id: "teach.portal-source-card.mode-runtime", defaultMessage: "Hỏi lúc chạy", description: "Cách nhập tham số: hỏi khi chạy" },
+  modeFixed: { id: "teach.portal-source-card.mode-fixed", defaultMessage: "Cố định", description: "Cách nhập tham số: giá trị cố định" },
+  modeRelative: { id: "teach.portal-source-card.mode-relative", defaultMessage: "Tự động (tương đối)", description: "Cách nhập tham số: mốc thời gian tương đối" },
+  fixedFor: { id: "teach.portal-source-card.fixed-for", defaultMessage: "Giá trị cố định {key}", description: "aria-label ô giá trị cố định của tham số {key}" },
+  fixedPlaceholder: { id: "teach.portal-source-card.fixed-placeholder", defaultMessage: "giá trị", description: "Gợi ý ô giá trị cố định" },
+  relativeFor: { id: "teach.portal-source-card.relative-for", defaultMessage: "Mốc tương đối {key}", description: "aria-label ô chọn mốc tương đối của tham số {key}" },
+  testFor: { id: "teach.portal-source-card.test-for", defaultMessage: "Giá trị chạy thử {key}", description: "aria-label ô giá trị chạy thử của tham số {key}" },
+  testPlaceholder: { id: "teach.portal-source-card.test-placeholder", defaultMessage: "giá trị chạy thử", description: "Gợi ý ô giá trị chạy thử" },
+  saving: { id: "teach.portal-source-card.saving", defaultMessage: "Đang lưu…", description: "Nút khi đang lưu cấu hình tham số" },
+  saved: { id: "teach.portal-source-card.saved", defaultMessage: "Đã lưu cấu hình ✓", description: "Nút sau khi lưu cấu hình tham số" },
+  save: { id: "teach.portal-source-card.save", defaultMessage: "Lưu cấu hình tham số", description: "Nút lưu cấu hình tham số động" },
+  fetching: { id: "teach.portal-source-card.fetching", defaultMessage: "Đang tải về…", description: "Nút khi đang chạy thử tải dữ liệu" },
+  refetch: { id: "teach.portal-source-card.refetch", defaultMessage: "Tải lại", description: "Nút tải lại dữ liệu từ cổng" },
+  fetch: { id: "teach.portal-source-card.fetch", defaultMessage: "Chạy thử tải dữ liệu về →", description: "Nút chạy thử tải dữ liệu từ cổng" },
+  reteach: { id: "teach.portal-source-card.reteach", defaultMessage: "Dạy lại thao tác", description: "Nút mở lại studio để dạy lại thao tác" },
+  loggingIn: { id: "teach.portal-source-card.logging-in", defaultMessage: "Đang đăng nhập & tải báo cáo…", description: "Spinner khi đang đăng nhập cổng và tải báo cáo" },
+  failReteach: { id: "teach.portal-source-card.fail-reteach", defaultMessage: "Không tải được dữ liệu — cổng có thể đã đổi giao diện hoặc phiên đăng nhập đã khác. Hãy bấm <b>Dạy lại thao tác</b> rồi thử tải lại.", description: "Lỗi tải dữ liệu, có nút dạy lại; <b> = tên nút in đậm" },
+  failRetry: { id: "teach.portal-source-card.fail-retry", defaultMessage: "Không tải được dữ liệu — cổng có thể đã đổi giao diện hoặc phiên đăng nhập đã khác. Hãy thử tải lại.", description: "Lỗi tải dữ liệu, không có nút dạy lại" },
+  techDetail: { id: "teach.portal-source-card.tech-detail", defaultMessage: "Chi tiết kỹ thuật", description: "Tiêu đề mục mở rộng chi tiết lỗi kỹ thuật" },
+  compatible: { id: "teach.portal-source-card.compatible", defaultMessage: "✓ Dữ liệu từ portal tương thích với file mẫu bạn đã cung cấp.", description: "Dữ liệu tải từ cổng khớp cột file mẫu" },
+  incompatible: { id: "teach.portal-source-card.incompatible", defaultMessage: "⚠ Cột từ portal KHÔNG khớp file mẫu. Thiếu: {missing}. Hãy quay lại bước 1 up lại file mẫu đúng cho cổng này.", description: "Cột từ cổng không khớp file mẫu; {missing} = danh sách cột thiếu" },
+});

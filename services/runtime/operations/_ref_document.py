@@ -1,0 +1,264 @@
+"""``read_ref`` (document) — attachment refs (PDF / image / Office) → ONE text document with
+page / region anchors. The text half of ``document_text_extract`` (factory S2b, P1 debt).
+
+Reuse, never a second path (rules §13.1):
+
+* bytes — ``object_refs.read_ref_bytes`` (the one object-store door, size-capped);
+* PDF text layer + "which page has no usable text" — ``knowledge.pdf_pages``
+  (``inspect_pdf_pages`` / ``thin_text_pages``, the KB per-page observation);
+* OCR — ``knowledge.pdf_ocr.ocr_pdf_to_markdown`` (render → page image → presigned url →
+  ``LLMService`` vision tier, image-deliverability guard, page cap, metrics). The page images
+  land under ``tenants/<t>/workflow-ocr/<run_id>/`` (``workflow_ocr.page_key``, never the KB
+  prefix), expire after the tenant's retention, and each OCR is audited ``workflow.ocr``.
+  An image attachment is wrapped into a one-page PDF (PyMuPDF) and goes the same way;
+* DOCX / HTML / Markdown — ``document_content.materialize_document``.
+
+Rules that differ from KB ingest, on purpose: a chứng từ is read for FIELDS, so EVERY page
+without a usable text layer is OCR'd (KB keeps a serviceable document on its text layer and
+only flags picture pages — an availability concern a workflow step does not have); a page
+whose OCR text is short is kept and listed in ``metadata.ocr_low_text_pages`` (the field
+step below demotes what it cannot verify, and the document goes to a person — R-8).
+
+Security: page images cannot be redacted, so OCR runs only when the ``vision`` tier is the
+self-hosted provider (ADR-0057; anything else ⇒ refuse, never a silent external call). The
+TEXT is redacted, fail-closed, by the ``extract`` op before the field model sees it (the
+definition that consumes this document). A trial never calls a model: OCR pages come back
+empty and are recorded in ``_llm_simulated``. Nothing here logs text or keys.
+
+Output: a ``DocumentEnvelope`` (``document_transport.make_envelope``)::
+
+    text      "<!-- attachment: 1 -->\\n<!-- page: 1 -->\\n…"   (KB page-marker format)
+    metadata  {"format": "attachments",
+               "attachments": [{index, filename, media_type, pages, sha256, ocr_pages[]}],
+               "anchors": [{attachment, page, start, end, source}],  # source: text_layer|ocr|simulated
+               "ocr_low_text_pages": [{attachment, page}]}
+
+``start``/``end`` are character offsets of the page's text inside ``text`` (a region a
+reviewer can highlight; ``extract`` derives per-field offsets against the same text).
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+from typing import Any
+
+from .base import OpContext, OperationError
+
+logger = logging.getLogger(__name__)
+
+KIND = "read_ref"
+MAX_FILES_DEFAULT = 10
+MAX_FILES_CEILING = 50
+_MEDIA = {  # mime → (family, materialize format id)
+    "application/pdf": ("pdf", "pdf"),
+    "image/png": ("image", "png"),
+    "image/jpeg": ("image", "jpeg"),
+    "image/jpg": ("image", "jpeg"),
+    "text/markdown": ("office", "markdown"),
+    "text/html": ("office", "html"),
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ("office", "docx"),
+}
+_EXT = {".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg", ".md": "text/markdown", ".html": "text/html",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document"}
+_MAGIC = {"pdf": (b"%PDF",), "png": (b"\x89PNG",), "jpeg": (b"\xff\xd8\xff",)}
+
+
+def _attachments(data: Any) -> list[tuple[str, str]]:
+    """``[(ref, mime)]`` from a ref string / ``{ref, mime}`` / a list of them / a frame."""
+    import pandas as pd
+
+    if isinstance(data, pd.DataFrame):
+        if "ref" not in data.columns:
+            raise OperationError("read_ref (document): bảng tệp đính kèm thiếu cột 'ref'",
+                                 kind=KIND)
+        data = data.to_dict("records")
+    items = data if isinstance(data, list) else [data]
+    out = []
+    for item in items:
+        if isinstance(item, str):
+            out.append((item, ""))
+        elif isinstance(item, dict) and isinstance(item.get("ref"), str):
+            mime = item.get("mime") or item.get("mime_type") or ""
+            out.append((item["ref"], str(mime) if isinstance(mime, str) else ""))
+        else:
+            raise OperationError("read_ref (document): mỗi tệp phải là chuỗi tham chiếu "
+                                 "hoặc {ref, mime}", kind=KIND)
+    if not out:
+        raise OperationError("read_ref (document): không có tệp đính kèm nào", kind=KIND)
+    return out
+
+
+def _media(ref: str, mime: str) -> tuple[str, str, str]:
+    from services.runtime.object_refs import filename_of
+
+    name = filename_of(ref)
+    media = mime.split(";", 1)[0].strip().lower()
+    if media not in _MEDIA:
+        ext = "." + name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        media = _EXT.get(ext, "")
+    if media not in _MEDIA:
+        raise OperationError("read_ref (document): loại tệp không hỗ trợ "
+                             "(pdf, png, jpeg, docx, html, md)", kind=KIND)
+    family, fmt = _MEDIA[media]
+    return name, media, (family if family != "image" else f"image:{fmt}")
+
+
+def _check_magic(body: bytes, fmt: str) -> None:
+    signatures = _MAGIC.get(fmt)
+    if signatures and not body.startswith(signatures):
+        raise OperationError(f"read_ref (document): nội dung tệp không phải {fmt}", kind=KIND)
+
+
+def _image_to_pdf(body: bytes, fmt: str) -> bytes:
+    try:
+        import pymupdf
+
+        image = pymupdf.open(stream=body, filetype=fmt)
+        try:
+            return bytes(image.convert_to_pdf())
+        finally:
+            image.close()
+    except Exception as exc:  # noqa: BLE001 — a broken image is OUR loud error
+        raise OperationError(f"read_ref (document): không mở được ảnh "
+                             f"({type(exc).__name__})", kind=KIND) from exc
+
+
+def _require_self_hosted_vision() -> None:
+    from services.api.config_llm import tier_is_self_hosted  # the ONE classification (GOV2)
+
+    if not tier_is_self_hosted("vision"):
+        raise OperationError("read_ref (document): OCR chỉ chạy trên tier vision tự host "
+                             "(ảnh chứng từ không redact được) — tier vision hiện không "
+                             "phải nhà cung cấp tự host", kind=KIND)
+
+
+def _split_pages(markdown: str) -> dict[int, str]:
+    """``{page: text}`` of OCR markdown in the ``<!-- page: N -->`` format pdf_ocr emits."""
+    out: dict[int, str] = {}
+    current = None
+    for line in markdown.split("\n"):
+        stripped = line.strip()
+        if stripped.startswith("<!-- page:") and stripped.endswith("-->"):
+            current = int(stripped[len("<!-- page:"):-3].strip())
+            out[current] = ""
+        elif current is not None:
+            out[current] = (out[current] + "\n" + line) if out[current] else line
+    return {k: v.strip() for k, v in out.items()}
+
+
+def _pdf_pages(body: bytes, name: str, ctx: OpContext, tenant: str) -> list[tuple[int, str, str]]:
+    """``[(page, text, source)]`` of one PDF: text layer, OCR for the thin pages."""
+    from services.runtime.knowledge import pdf_ocr
+    from services.runtime.knowledge.pdf_pages import inspect_pdf_pages, thin_text_pages
+
+    pages = inspect_pdf_pages(body, name)
+    if not pages:
+        raise OperationError("read_ref (document): không mở được tệp PDF", kind=KIND)
+    thin = thin_text_pages(pages)
+    ocr: dict[int, str] = {}
+    source = "ocr"
+    if thin and ctx.extra.get("trial"):
+        ctx.extra.setdefault("_llm_simulated", []).append(
+            ctx.extra.get("_current_op_id") or KIND)
+        source = "simulated"
+    elif thin:
+        _require_self_hosted_vision()
+        if not tenant:
+            raise OperationError("read_ref (document): thiếu tenant — ảnh trang OCR phải "
+                                 "nằm dưới tiền tố của tenant (fail-closed)", kind=KIND)
+        from services.runtime import workflow_ocr
+
+        run_id = str(ctx.extra.get("run_id") or "unscoped")
+        try:
+            result = pdf_ocr.ocr_pdf_to_markdown(
+                body, filename=name, tenant_id=tenant, page_count=len(thin), pages=thin,
+                page_key=lambda digest, n: workflow_ocr.page_key(tenant, run_id, digest, n))
+        except pdf_ocr.OcrPageCapExceeded as exc:
+            raise OperationError(f"read_ref (document): {exc.page_count} trang cần OCR, "
+                                 f"vượt giới hạn {exc.cap}", kind=KIND) from exc
+        except pdf_ocr.OcrUnavailable as exc:
+            raise OperationError(f"read_ref (document): OCR không chạy được ({exc.reason})",
+                                 kind=KIND) from exc
+        ocr = _split_pages(result.markdown)
+        workflow_ocr.audit_ocr(ctx.extra.get("store"), tenant_id=tenant,
+                               run_id=ctx.extra.get("run_id"), pages=len(thin))
+    return [(p.number, ocr.get(p.number, "") if p.number in thin else p.text,
+             source if p.number in thin else "text_layer") for p in pages]
+
+
+def _office_pages(body: bytes, name: str, fmt: str, ctx: OpContext) -> list[tuple[int, str, str]]:
+    from services.runtime.document_content import materialize_document
+    from services.runtime.document_transport import resolve_document
+
+    envelope = materialize_document(body, format_id=fmt, filename=name,
+                                    store=ctx.extra.get("document_store"))
+    return [(1, resolve_document(envelope, store=ctx.extra.get("document_store")),
+             "text_layer")]
+
+
+def read_document(data: Any, params: dict, ctx: OpContext) -> dict:
+    from services.api.config import settings
+    from services.runtime.document_transport import make_envelope
+    from services.runtime.knowledge.pdf_pages import MIN_PDF_CHARS_PER_PAGE
+    from services.runtime.object_refs import read_ref_bytes
+
+    from .read_ref import MAX_REF_BYTES, _int_param
+
+    max_files = _int_param(params, "max_files", MAX_FILES_DEFAULT, MAX_FILES_CEILING)
+    items = _attachments(data)
+    if len(items) > max_files:
+        raise OperationError(f"read_ref (document): {len(items)} tệp, vượt giới hạn "
+                             f"{max_files}", kind=KIND)
+    tenant = str(ctx.extra.get("tenant_id") or ctx.extra.get("tenant_of") or "")
+    blocks: list[str] = []
+    length = 0
+    anchors, described, low = [], [], []
+
+    def emit(text: str) -> int:
+        nonlocal length
+        if blocks:
+            length += 1  # the "\n" joiner
+        start = length
+        blocks.append(text)
+        length += len(text)
+        return start
+
+    for index, (ref, mime) in enumerate(items, start=1):
+        name, media, family = _media(ref, mime)
+        body = read_ref_bytes(ref, max_bytes=MAX_REF_BYTES, extra=ctx.extra, kind=KIND)
+        if family == "pdf":
+            _check_magic(body, "pdf")
+            pages = _pdf_pages(body, name, ctx, tenant)
+        elif family.startswith("image:"):
+            fmt = family.split(":", 1)[1]
+            _check_magic(body, fmt)
+            pages = _pdf_pages(_image_to_pdf(body, fmt), name, ctx, tenant)
+        else:
+            pages = _office_pages(body, name, _MEDIA[media][1], ctx)
+        emit(f"<!-- attachment: {index} -->")
+        for number, text, source in pages:
+            emit(f"<!-- page: {number} -->")
+            start = emit(text) if text else length
+            anchors.append({"attachment": index, "page": number, "start": start,
+                            "end": start + len(text), "source": source})
+            if source == "ocr" and len(text) < MIN_PDF_CHARS_PER_PAGE:
+                low.append({"attachment": index, "page": number})
+        described.append({"index": index, "filename": name, "media_type": media,
+                          "pages": len(pages), "sha256": hashlib.sha256(body).hexdigest(),
+                          "ocr_pages": [p for p, _t, s in pages if s != "text_layer"]})
+    text = "\n".join(blocks)
+    if not any(a["end"] > a["start"] for a in anchors) and not ctx.extra.get("trial"):
+        raise OperationError("read_ref (document): không đọc được chữ nào từ tệp đính kèm "
+                             "— cần người kiểm chứng từ", kind=KIND)
+    logger.info("read_ref document: %d file(s), %d page(s), %d OCR'd", len(described),
+                len(anchors), sum(len(d["ocr_pages"]) for d in described))
+    metadata = {"format": "attachments", "attachments": described, "anchors": anchors,
+                "ocr_low_text_pages": low}
+    return make_envelope(text, metadata, inline_max_bytes=settings.doc_inline_max_bytes,
+                         store=ctx.extra.get("document_store"),
+                         run_id=str(ctx.extra.get("run_id") or "unscoped"),
+                         step_id=str(ctx.extra.get("step_id") or KIND))
+
+
+__all__ = ["MAX_FILES_CEILING", "MAX_FILES_DEFAULT", "read_document"]

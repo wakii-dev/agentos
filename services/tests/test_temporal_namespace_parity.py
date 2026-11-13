@@ -28,7 +28,7 @@ def test_api_client_connects_on_configured_namespace(monkeypatch):
     import temporalio.client as tc
 
     monkeypatch.setattr(tc, "Client", _FakeClient)
-    monkeypatch.setenv("AGENTOPS_TEMPORAL_HOST", "temporal.example.test:7233")
+    monkeypatch.setenv("AGENTOS_TEMPORAL_HOST", "temporal.example.test:7233")
     # Reset the module-level singleton so connect() actually runs.
     monkeypatch.setattr(app, "_temporal_client", None, raising=False)
 

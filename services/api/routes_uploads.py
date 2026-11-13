@@ -4,6 +4,7 @@ Extracted from app.py (P7a, mechanical behavior-preserving move).
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import asyncio
 from pathlib import Path
@@ -22,10 +23,18 @@ from ._source_sample_storage import (
     SourceSampleStorageError, delete_source_sample_objects, put_source_sample,
 )
 from ._source_sample_writer import persist_uploaded_sample
+from ._upload_read import read_bounded
 
-logger = logging.getLogger("agentops.api.uploads")
+logger = logging.getLogger("agentos.api.uploads")
 
 router = APIRouter(tags=["uploads"])
+
+#: What a chat attachment may be (spec cowork-sheet-row-enrich H8): a spreadsheet the
+#: turn reads rows from. Anything else is refused before a byte is stored.
+CHAT_ATTACHMENT_SUFFIXES = frozenset({".xlsx", ".xls", ".csv"})
+#: Same bound as ``ChatBody.conversation_id`` — a longer id could never be named by a
+#: ``/chat`` turn, so the record would be unreachable.
+MAX_CONVERSATION_ID_CHARS = 64
 
 
 class ObjectStoreWriteError(Exception):
@@ -105,12 +114,67 @@ def _bind_team_upload(
     store.update(session_id, **patch)
 
 
+def _object_store_unavailable(exc: Exception | str) -> HTTPException:
+    return HTTPException(
+        502,
+        {"error": "OBJECT_STORE_UNAVAILABLE",
+         "detail": "Không lưu được tệp lên kho lưu trữ — vui lòng thử tải lại. "
+                   f"({exc})"})
+
+
+async def _upload_chat_attachment(
+    file: UploadFile, *, safe_name: str, conversation_id: str, p: Principal,
+) -> dict:
+    """``conversation_id`` branch (H8): MinIO ONLY + an ownership record.
+
+    No local ``UPLOAD_DIR`` write — the attachment is read by a run (worker pod),
+    never by the API pod. Object storage NOT configured is the same 502 as a failed
+    write: a chat attachment without a durable object is a doomed reference. The
+    record is written only after the object exists, so a 502 leaves no row."""
+    from ..runtime import chat_attachments_store
+
+    if Path(safe_name).suffix.lower() not in CHAT_ATTACHMENT_SUFFIXES:
+        raise HTTPException(400, {"error": "SAMPLE_UNSUPPORTED_FORMAT"})
+    conversation_id = conversation_id.strip()
+    if not conversation_id or len(conversation_id) > MAX_CONVERSATION_ID_CHARS:
+        raise HTTPException(400, "invalid conversation_id")
+    tenant = tenant_of(p)  # fail-closed: no tenant ⇒ 403, nothing stored
+    content = await read_bounded(file, SAMPLE_MAX_FILE_SIZE)
+    sha256 = hashlib.sha256(content).hexdigest()
+    upload_id = f"up_{uuid4().hex[:16]}"
+    try:
+        key = _store_upload_to_object_store(
+            key_prefix=f"tenants/{tenant}/uploads/{upload_id}/", safe_name=safe_name,
+            content=content, content_type=file.content_type)
+    except ObjectStoreWriteError as exc:
+        raise _object_store_unavailable(exc) from exc
+    if key is None:
+        raise _object_store_unavailable("object storage is not configured")
+
+    def _record() -> str:
+        with _get_store()._conn() as conn:  # noqa: SLF001 — the canonical pooled door
+            return chat_attachments_store.create(
+                conn, tenant_id=tenant, user_sub=p.username,
+                conversation_id=conversation_id, object_key=key, filename=safe_name,
+                size_bytes=len(content), sha256=sha256)
+
+    attachment_id = await asyncio.to_thread(_record)
+    _get_store().audit(actor=p.username, event_type="upload.created",
+                       payload={"upload_id": upload_id, "name": safe_name,
+                                "size": len(content), "key": key,
+                                "attachment_id": attachment_id,
+                                "conversation_id": conversation_id})
+    return {"upload_id": upload_id, "filename": safe_name, "path": "", "key": key,
+            "size": len(content), "attachment_id": attachment_id}
+
+
 @router.post("/uploads")
 async def upload(
     file: UploadFile = File(...),
     session_id: str | None = Form(default=None),
     input_name: str | None = Form(default=None),
     content_kind: str | None = Form(default=None),
+    conversation_id: str | None = Form(default=None),
     p: Principal = Depends(require_permission("uploads.create")),
 ) -> dict:
     name = file.filename
@@ -119,6 +183,13 @@ async def upload(
     safe_name = Path(name).name
     if not safe_name or safe_name == ".." or safe_name.startswith("."):
         raise HTTPException(400, "invalid filename")
+    # ``isinstance``, not ``is not None``: a caller that invokes this endpoint as a plain
+    # function (``routes_v2_setup.v2_upload``) gets the ``Form(...)`` default object here.
+    if isinstance(conversation_id, str):
+        if session_id:
+            raise HTTPException(400, "conversation_id and session_id are exclusive")
+        return await _upload_chat_attachment(
+            file, safe_name=safe_name, conversation_id=conversation_id, p=p)
     if session_id and content_kind == "document" and input_name:
         if Path(safe_name).suffix.lower() not in {
             ".pdf", ".docx", ".html", ".htm", ".md", ".markdown",
@@ -167,10 +238,12 @@ async def upload(
             "source_samples": public_source_samples(spec),
             "source_sample_revision": spec["source_sample_revision"],
         }
+    # Bounded BEFORE anything is created on disk: an oversize upload is a 413
+    # with no empty folder left behind (TD-0721).
+    content = await read_bounded(file, SAMPLE_MAX_FILE_SIZE)
     upload_id = f"up_{uuid4().hex[:16]}"
     folder = UPLOAD_DIR / p.username / upload_id
     folder.mkdir(parents=True, exist_ok=True)
-    content = await file.read()
     # Local write is kept for the API-pod preview / intake-sampling read path.
     (folder / safe_name).write_bytes(content)
 
@@ -228,20 +301,20 @@ async def preview_uploads(req: UploadPreviewRequest,
         raise HTTPException(400, "cqt_files is required")
     if not req.bi_file:
         raise HTTPException(400, "bi_file is required")
-    from ..runtime.agents.router import AgentRouter, AgentUnavailableError
-    from ..runtime.agents.registry import agent_registry
-    if not agent_registry.lookup("ai_mapping_agent"):
+    from ..runtime.workers.router import WorkerRouter, WorkerUnavailableError
+    from ..runtime.workers.registry import worker_registry
+    if not worker_registry.lookup("ai_mapping_worker"):
         # Registry not yet populated (DB seed/load deferred or failed at boot) —
         # re-run the DB-backed seed-then-load with hardcode fallback (B2 SoT).
-        from ..runtime.agents.agent_seed import seed_and_load_registry
-        seed_and_load_registry(_get_store(), agent_registry)
-    router = AgentRouter(agent_registry)
+        from ..runtime.workers.worker_seed import seed_and_load_registry
+        seed_and_load_registry(_get_store(), worker_registry)
+    router = WorkerRouter(worker_registry)
     fallback_info: dict | None = None
     try:
-        router.select("map.columns", context={"candidate_agents": ["ai_mapping_agent", "heuristic_mapping_agent"]})
+        router.select("map.columns", context={"candidate_workers": ["ai_mapping_worker", "heuristic_mapping_worker"]})
         fallback_info = router.last_fallback_info
-    except AgentUnavailableError:
-        fallback_info = {"ai_unavailable": True, "fallback_agent_id": "heuristic_mapping_agent", "notification_sent": False}
+    except WorkerUnavailableError:
+        fallback_info = {"ai_unavailable": True, "fallback_worker_id": "heuristic_mapping_worker", "notification_sent": False}
     try:
         result = build_upload_preview(cqt_files=req.cqt_files, bi_file=req.bi_file,
                                        column_map=req.column_map, row_limit=min(max(req.row_limit, 1), 50))
@@ -249,7 +322,7 @@ async def preview_uploads(req: UploadPreviewRequest,
         raise HTTPException(400, f"preview failed: {exc}")
     if fallback_info:
         result["ai_unavailable"] = fallback_info.get("ai_unavailable", False)
-        result["fallback_agent_id"] = fallback_info.get("fallback_agent_id", "")
+        result["fallback_worker_id"] = fallback_info.get("fallback_worker_id", "")
         result["notification_sent"] = fallback_info.get("notification_sent", False)
     _get_store().audit(actor=p.username, event_type="upload.previewed",
                  payload={"cqt_count": len(req.cqt_files), "bi_file": req.bi_file})

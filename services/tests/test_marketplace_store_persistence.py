@@ -45,7 +45,7 @@ def _uid(label: str) -> str:
 def _listing(lid=None, **kw):
     base = {
         "id": lid or _uid("lst-default"), "publisher_id": "finance.lead", "pack_id": "pack-1",
-        "version": "1.0.0", "name": "Tax Agent", "description": "desc",
+        "version": "1.0.0", "name": "Tax Worker", "description": "desc",
         "vertical": "finance", "region_code": "vn", "pricing_model": "free",
         "price": 0, "status": "published", "ratings_avg": 0, "ratings_count": 0,
         "install_count": 0, "fpt_verified": False,
@@ -60,7 +60,7 @@ def test_listing_persists(market_store):
     market_store.create_listing(_listing(_uid("l1")))
     got = market_store.get_listing(_uid("l1"))
     assert got is not None
-    assert got["name"] == "Tax Agent"
+    assert got["name"] == "Tax Worker"
     assert got["status"] == "published"
 
 
@@ -73,8 +73,8 @@ def test_list_listings_filters(market_store):
 
 
 def test_search_filter(market_store):
-    market_store.create_listing(_listing(_uid("l1"), name="Tax Agent"))
-    market_store.create_listing(_listing(_uid("l2"), name="HR Agent"))
+    market_store.create_listing(_listing(_uid("l1"), name="Tax Worker"))
+    market_store.create_listing(_listing(_uid("l2"), name="HR Worker"))
     assert {r["id"] for r in market_store.list_listings(search="tax")} == {_uid("l1")}
 
 
@@ -122,7 +122,7 @@ def test_set_verified(market_store):
 
 
 def test_get_store_selects_pg_backend(monkeypatch):
-    monkeypatch.setenv("AGENTOPS_DB_URL", "postgresql://x:y@h/db")
+    monkeypatch.setenv("AGENTOS_DB_URL", "postgresql://x:y@h/db")
     marketplace_store.reset_store()
     try:
         assert isinstance(marketplace_store.get_store(), _PgMarketplaceStore)
@@ -131,7 +131,7 @@ def test_get_store_selects_pg_backend(monkeypatch):
 
 
 def test_get_store_selects_inmemory_without_pg(monkeypatch):
-    monkeypatch.delenv("AGENTOPS_DB_URL", raising=False)
+    monkeypatch.delenv("AGENTOS_DB_URL", raising=False)
     marketplace_store.reset_store()
     try:
         assert isinstance(marketplace_store.get_store(),

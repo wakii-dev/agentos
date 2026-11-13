@@ -80,7 +80,7 @@ class TestTenantConfigStore:
 class TestResolutionPrecedence:
     def test_unset_falls_to_default(self, monkeypatch, pg_store):
         from services.api import config
-        monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
+        monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
         # No tenant_id and no env → Settings default (False).
         assert config.strict_output_schema() is False
         # A tenant with no override also falls through to default.
@@ -90,16 +90,16 @@ class TestResolutionPrecedence:
 
     def test_env_used_when_no_override(self, monkeypatch, pg_store):
         from services.api import config
-        monkeypatch.setenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", "true")
+        monkeypatch.setenv("AGENTOS_STRICT_OUTPUT_SCHEMA", "true")
         assert config.strict_output_schema() is True
-        monkeypatch.setenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", "false")
+        monkeypatch.setenv("AGENTOS_STRICT_OUTPUT_SCHEMA", "false")
         assert config.strict_output_schema() is False
 
     def test_tenant_override_wins_over_env(self, monkeypatch, pg_store):
         from services.api import config
         store = pg_store
         # env says false, but a per-tenant override says true → override wins.
-        monkeypatch.setenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", "false")
+        monkeypatch.setenv("AGENTOS_STRICT_OUTPUT_SCHEMA", "false")
         tenant_config_store.set_value(store, "T", _FLAG, "true")
         monkeypatch.setattr("services.api.app.get_store", lambda: store)
         assert config.strict_output_schema(tenant_id="T") is True
@@ -107,7 +107,7 @@ class TestResolutionPrecedence:
     def test_tenant_isolation(self, monkeypatch, pg_store):
         from services.api import config
         store = pg_store
-        monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
+        monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
         tenant_config_store.set_value(store, "T", _FLAG, "true")
         monkeypatch.setattr("services.api.app.get_store", lambda: store)
         # T overridden → True; T2 (no override) → env/default → False.
@@ -116,7 +116,7 @@ class TestResolutionPrecedence:
 
     def test_override_db_error_falls_through(self, monkeypatch):
         from services.api import config
-        monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
+        monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
 
         def _boom():
             raise RuntimeError("store unavailable")
@@ -162,7 +162,7 @@ def _clear_flag_rows():
 
 class TestAdminFlagsRoutes:
     def test_get_lists_flags_with_source(self, client, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
+        monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
         resp = client.get("/admin/tenant-flags?tenant_id=fptshop", headers=_hdr(_ADMIN))
         assert resp.status_code == 200
         body = resp.json()
@@ -195,7 +195,7 @@ class TestAdminFlagsRoutes:
         assert resp.status_code in (401, 403)
 
     def test_put_sets_flag_and_get_reflects_tenant_source(self, client, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
+        monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
         resp = client.put(
             "/admin/tenant-flags",
             json={"tenant_id": "fptshop", "flag_key": _FLAG, "enabled": True},
@@ -211,7 +211,7 @@ class TestAdminFlagsRoutes:
         assert f["source"] == "tenant"
 
     def test_put_stores_text_bool_and_is_isolated(self, client, monkeypatch):
-        monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
+        monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
         client.put("/admin/tenant-flags",
                    json={"tenant_id": "long_chau", "flag_key": _FLAG, "enabled": True},
                    headers=_hdr(_ADMIN))
@@ -267,15 +267,15 @@ class TestDefaultOffUnchanged:
         """An untyped team still activates (fail-open) when no tenant has the flag
         set and no env override — proving the default behavior is unchanged.
 
-        "Untyped" = the agent_specs carry no typed output schema, so the strict
-        cross-agent contract check is the thing under test. The team MUST still
-        carry agent_specs so it compiles to a RUNNABLE definition (the R-2
+        "Untyped" = the skill_specs carry no typed output schema, so the strict
+        cross-skill contract check is the thing under test. The team MUST still
+        carry skill_specs so it compiles to a RUNNABLE definition (the R-2
         NOT_RUNNABLE gate rejects a stepless bare graph) — spec presence is
         orthogonal to the strict-output-schema flag (which only acts when specs
         exist). Supply specs matching the graph nodes via a mocked session store."""
         monkeypatch.setenv("LLM_MOCK", "1")
-        monkeypatch.delenv("AGENTOPS_STRICT_OUTPUT_SCHEMA", raising=False)
-        monkeypatch.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
+        monkeypatch.delenv("AGENTOS_STRICT_OUTPUT_SCHEMA", raising=False)
+        monkeypatch.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
         from services.runtime.ai import activate_flow
         from services.tests.test_activate_flow import (
             _valid_graph, _RecordingStore, _default_session_specs,
@@ -283,7 +283,7 @@ class TestDefaultOffUnchanged:
 
         class _SessStore:
             def get(self, sid):
-                return {"analysis": {}, "agent_specs": _default_session_specs()}
+                return {"analysis": {}, "skill_specs": _default_session_specs()}
 
         monkeypatch.setattr(
             "services.api.teams_session_store.get_teams_session_store",
@@ -295,3 +295,70 @@ class TestDefaultOffUnchanged:
             tenant_id="fptshop", store=_RecordingStore(),
         )
         assert r["ok"] is True
+
+
+# ── TD-0221: every per-tenant override a resolver reads is admin-settable ────
+
+def test_put_intake_from_example_reaches_its_resolver(client, monkeypatch):
+    from services.api.config_flags import intake_from_example_enabled
+
+    monkeypatch.delenv("AGENTOS_INTAKE_FROM_EXAMPLE", raising=False)
+    assert intake_from_example_enabled(tenant_id="fptshop") is False
+    resp = client.put(
+        "/admin/tenant-flags",
+        json={"tenant_id": "fptshop", "flag_key": "intake.from_example", "enabled": True},
+        headers=_hdr(_ADMIN),
+    )
+    assert resp.status_code == 200 and resp.json()["source"] == "tenant"
+    assert intake_from_example_enabled(tenant_id="fptshop") is True
+    assert intake_from_example_enabled(tenant_id="long_chau") is False
+
+
+def test_put_rerun_worker_reaches_its_resolver(client, monkeypatch):
+    """TD-0619: the admin page writes the registry key ``ff.rerun_worker``; the resolver
+    must read THAT key (it used to read ``ff.rerun_skill`` — a silent no-op write)."""
+    from services.api.config_flags import ff_rerun_skill_enabled
+
+    monkeypatch.delenv("FF_RERUN_SKILL", raising=False)
+    assert ff_rerun_skill_enabled(tenant_id="fptshop") is False
+    resp = client.put(
+        "/admin/tenant-flags",
+        json={"tenant_id": "fptshop", "flag_key": "ff.rerun_worker", "enabled": True},
+        headers=_hdr(_ADMIN),
+    )
+    assert resp.status_code == 200 and resp.json()["source"] == "tenant"
+    assert ff_rerun_skill_enabled(tenant_id="fptshop") is True
+    assert ff_rerun_skill_enabled(tenant_id="long_chau") is False
+
+
+def test_rerun_legacy_key_still_resolves_but_registry_key_wins(pg_store, monkeypatch, caplog):
+    from services.api.config_flags import ff_rerun_skill_enabled
+    from services.runtime import tenant_config_store
+
+    monkeypatch.delenv("FF_RERUN_SKILL", raising=False)
+    monkeypatch.setattr("services.api.app.get_store", lambda: pg_store)
+    tenant_config_store.set_value(pg_store, "T", "ff.rerun_skill", "true")
+    with caplog.at_level("WARNING", logger="agentos.config"):
+        assert ff_rerun_skill_enabled(tenant_id="T") is True
+    assert "legacy key ff.rerun_skill" in caplog.text
+    tenant_config_store.set_value(pg_store, "T", "ff.rerun_worker", "false")
+    assert ff_rerun_skill_enabled(tenant_id="T") is False
+
+
+#: Override keys a resolver reads that are NOT (yet) in the admin registry. A ratchet:
+#: this set may only SHRINK. Open (owner decision, TD-0619): ``kb.faq_autogen``;
+#: ``rbac.parameterized`` is deliberately not tenant-editable from the admin page.
+_UNREGISTERED_OVERRIDE_KEYS = {"rbac.parameterized", "kb.faq_autogen"}
+
+
+def test_resolver_override_keys_are_registered_flags():
+    import re
+    from pathlib import Path
+
+    api = Path(__file__).resolve().parents[1] / "api"
+    read = set()
+    for path in api.glob("config_flags*.py"):
+        read |= set(re.findall(r'_tenant_flag_override\(\s*"([^"]+)"', path.read_text()))
+    registered = {f.key for f in FEATURE_FLAGS}
+    assert "intake.from_example" in read
+    assert read - registered == _UNREGISTERED_OVERRIDE_KEYS

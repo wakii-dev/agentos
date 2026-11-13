@@ -8,7 +8,7 @@ observable (code-health: "every external API call MUST have latency + error
 metric").
 """
 try:
-    from prometheus_client import Counter, Histogram
+    from prometheus_client import Counter, Gauge, Histogram
     _HAS_PROM = True
 except ImportError:  # pragma: no cover - prometheus_client is a runtime dep
     _HAS_PROM = False
@@ -24,20 +24,26 @@ except ImportError:  # pragma: no cover - prometheus_client is a runtime dep
         def inc(self, *_a, **_k):
             pass
 
+        def set(self, *_a, **_k):
+            pass
+
     def Counter(*_a, **_k):  # type: ignore[misc]
         return _NoopMetric()
 
     def Histogram(*_a, **_k):  # type: ignore[misc]
         return _NoopMetric()
 
+    def Gauge(*_a, **_k):  # type: ignore[misc]
+        return _NoopMetric()
+
 
 EXTERNAL_CALLS = Counter(
-    "agentops_external_calls_total",
+    "agentos_external_calls_total",
     "External infra API calls",
     ["service", "operation", "status"],  # status: ok | error
 )
 EXTERNAL_LATENCY = Histogram(
-    "agentops_external_latency_seconds",
+    "agentos_external_latency_seconds",
     "External infra call latency (seconds)",
     ["service", "operation"],
     buckets=[0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
@@ -49,7 +55,7 @@ EXTERNAL_LATENCY = Histogram(
 # an in-process ~1.3GB Chromium launch (the OOM source at low RAM). A rising count
 # means the pool is wedged/unreachable — page it, don't let it ride as steady state.
 BROWSER_POOL_FALLBACK = Counter(
-    "agentops_browser_pool_fallback_total",
+    "agentos_browser_pool_fallback_total",
     "In-process Chromium launches after a browser-server pool connect failure "
     "(OOM-risk degrade path; rising count = pool wedged/unreachable)",
     ["reason"],  # reason: connect_failed
@@ -64,9 +70,25 @@ BROWSER_POOL_FALLBACK = Counter(
 # deploy overlay) and ``stripped_caller_option`` > 0 means a call site tried to set the
 # option itself — both are configuration defects that would otherwise only show in logs.
 BROWSER_TLS_POLICY = Counter(
-    "agentops_browser_tls_policy_total",
+    "agentos_browser_tls_policy_total",
     "Browser TLS certificate-validation decisions by reason (ci_explicit = validation "
     "DISABLED for that context; flag_off/refused_* = validation ON)",
     ["reason"],  # reason: flag_off | ci_explicit | refused_production |
     #                     refused_unknown_environment | stripped_caller_option
+)
+
+# Log Center shipping (spec agentos-log-center-shipping, #1865). ``outcome``: shipped |
+# dropped_overflow (bounded queue full — the app never waits) | dropped_error (batch given
+# up after retries / non-retryable HTTP) | rejected (Elasticsearch refused the item).
+LOG_CENTER_RECORDS = Counter(
+    "agentos_log_center_records_total",
+    "Log records handled by the Log Center shipper, by outcome",
+    ["outcome"],
+)
+# 1 on the current state: disabled | misconfigured (enabled but URL/credential missing or
+# invalid — shipping stays OFF, alert on it) | active.
+LOG_CENTER_STATE = Gauge(
+    "agentos_log_center_state",
+    "Log Center shipping state (1 = current)",
+    ["state"],
 )

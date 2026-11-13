@@ -26,12 +26,14 @@ from services.runtime.ai.spec_inputs import (
     resolve_pending_recording_ops,
     strip_recording_fetch_step_inputs,
 )
+from services.runtime.run_param_check import recording_steps_loader as _recording_steps_loader
 from services.runtime.text_utils import slugify_vi
 
-from ._dataset_read_access import assert_workflow_definition_mutable, stamp_raw_dataset_grant
-from .auth import Principal, current_principal, tenant_of
-from .errors import canonical_errors
-logger = logging.getLogger("agentops.api.routes_workflows")
+from ._dataset_read_access import stamp_raw_dataset_grant
+from ._lifecycle_permissions import require_lifecycle_permission
+from ._workflow_owner import assign_workflow_owner  # noqa: F401 — O-3 shared-verb identity (test_workflow_owner_assign)
+from .auth import Principal, tenant_of
+logger = logging.getLogger("agentos.api.routes_workflows")
 router = APIRouter(prefix="/workflows", tags=["workflows"])
 def _get_store():
     from .app import get_store
@@ -49,10 +51,6 @@ class WorkflowCreateBody(BaseModel):
     definition: dict = {}
 
 
-class WorkflowUpdateBody(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    definition: dict | None = None
 # ── Endpoints ────────────────────────────────────────────────────────────────
 
 @router.get("")
@@ -63,7 +61,7 @@ async def list_workflows(
     created_after: str | None = Query(None, description="ISO cutoff; only workflows created on/after"),
     trigger: str | None = Query(None, description="'manual' | 'scheduled' — filter by run trigger"),
     sort: str | None = Query(None, description="name_asc | name_desc (else recency)"),
-    p: Principal = Depends(current_principal),
+    p: Principal = Depends(require_lifecycle_permission("workflow.read")),
 ) -> dict:
     """List the CALLER'S tenant's non-archived workflows (paginated + filtered).
 
@@ -126,7 +124,7 @@ async def list_workflows(
                     "based_on, created_by, created_at, updated_at, published_at, "
                     "input_count, step_count",
         from_where=from_where,
-        order_by=order_by,
+        order_by=order_by, tiebreak="id DESC",  # unique key ⇒ stable pages (#1647)
         page=page, page_size=page_size, params=params)
     items = [store._row(r) or {} for r in rows]
     # Surface ``is_scheduled`` per item (an ENABLED auto schedule exists) so the /templates
@@ -166,41 +164,13 @@ def _workflow_definition(result: dict) -> dict:
     return raw if isinstance(raw, dict) else {}
 
 
-def _recording_steps_loader(store, tenant_id: str):
-    """A tenant-scoped ``(recording_id, agent_id) -> recorded_steps | None`` loader for
-    ``enrich_inputs_with_recording_params``. Reads the ``agent_recordings`` row in the
-    CALLER'S tenant so a recording's runtime params surface on the run form. Returns
-    None on any miss (pending/absent recording, cross-tenant, malformed) so enrichment
-    fail-opens — the replay still fail-closes on a genuinely missing value at run."""
-    def _load(recording_id, agent_id):
-        if not recording_id:
-            return None
-        with store._conn() as c:
-            row = store._fetchone(
-                c,
-                "SELECT recorded_steps FROM agent_recordings "
-                "WHERE id=%s AND tenant_id=%s",
-                (recording_id, tenant_id),
-            )
-        if not row:
-            return None
-        steps = dict(row).get("recorded_steps")
-        if isinstance(steps, str):
-            try:
-                steps = json.loads(steps)
-            except (json.JSONDecodeError, TypeError):
-                return None
-        return steps if isinstance(steps, list) else None
-    return _load
-
-
 def _recording_bindings_for_session(session_id, tenant_id: str) -> dict[str, str]:
-    """BUG-v3: ``{agent → real recording id}`` for a published workflow's originating
+    """BUG-v3: ``{skill → real recording id}`` for a published workflow's originating
     teams session (its ``activated_by_session``) → the session's ``team_proposal`` →
-    each agent's ``config_draft.recording_id``.
+    each skill's ``config_draft.recording_id``.
 
     A published team-built workflow's spec op may still carry the ``rec_pending`` sentinel
-    even though the originating session's proposal agent was taught a real recording (the
+    even though the originating session's proposal skill was taught a real recording (the
     binding lives in ``config_draft.recording_id``, never re-written into the spec at build
     time for already-published rows). This loads that real binding so the read path can
     resolve the served definition (``resolve_pending_recording_ops`` stays I/O-free —
@@ -219,14 +189,14 @@ def _recording_bindings_for_session(session_id, tenant_id: str) -> dict[str, str
             return {}
         tp = sess.get("team_proposal") or {}
         # The session's team_proposal is a snapshot frozen at PROPOSE time — a recording
-        # taught afterwards is written to agents.config_json, NOT back into the snapshot, so
+        # taught afterwards is written to skills.config_json, NOT back into the snapshot, so
         # the raw stored config_draft lacks the real recording_id. Hydrate it from the
-        # authoritative agents.config_json first (same read-time reconciliation the teams API
+        # authoritative skills.config_json first (same read-time reconciliation the teams API
         # does), THEN extract the binding — otherwise we'd resolve nothing for an
         # already-published workflow whose recording was taught after activation.
         from services.api.routes_teams import _hydrate_recording_bindings
         _hydrate_recording_bindings(tp)
-        return recording_bindings_from_proposal(tp.get("agents"))
+        return recording_bindings_from_proposal(tp.get("skills"))
     except Exception:  # noqa: BLE001 — read-path resolution is best-effort, fail-open
         logger.warning(
             "recording-binding read-path resolution failed for session %s", session_id,
@@ -256,7 +226,10 @@ def _load_owned_workflow(store, wf_id: str, tenant_id: str, *, json_cols=None,
 
 
 @router.get("/{wf_id}")
-async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
+async def get_workflow(
+    wf_id: str,
+    p: Principal = Depends(require_lifecycle_permission("workflow.read")),
+) -> dict:
     store = _get_store()
     result = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"], is_admin=p.is_admin)
     if not result:
@@ -273,7 +246,7 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
     _stored_defn = _defn
     _defn = ensure_document_url_run_inputs(_defn)
     # BUG-v3: an ALREADY-PUBLISHED team-built workflow may carry a recording-fetch op
-    # still holding the rec_pending sentinel even though the originating session's agent
+    # still holding the rec_pending sentinel even though the originating session's skill
     # was taught a real recording (config_draft.recording_id). Resolve the served
     # definition against that binding (via activated_by_session, TENANT-SCOPED) BEFORE
     # deriving inputs + the pending list, so no FALSE "cần dạy" banner shows. Fail-open —
@@ -320,12 +293,12 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
     # Surface the RUN-LEVEL inputs the run form must collect. Prefer the definition's
     # explicit ``inputs`` (builtin templates declare them); for a legacy team-built
     # workflow whose top-level ``inputs`` was never populated, DERIVE them from the
-    # steps so an upload-source fetch agent's file input (and dates/enums) render +
+    # steps so an upload-source fetch skill's file input (and dates/enums) render +
     # are required — instead of "no parameters needed" followed by a run-time
     # "missing input" failure. Set at the top level (RunNew reads ``inputs`` first).
     _declared = _defn.get("inputs")
     _inputs = _declared if _declared else derive_run_inputs_from_definition(_defn)
-    # BUG-v2: a browser-recording FETCH agent composed by teams/new wrongly minted a
+    # BUG-v2: a browser-recording FETCH skill composed by teams/new wrongly minted a
     # user-upload input (a "table" named after the source description) and pointed the
     # recording op's input_ref at it — e.g. wf_fc501dcd01c5's
     # inputs=[{name:"h_th_ng_bi_fptshop",type:"table",source:"user"}]. A recording fetch's
@@ -352,14 +325,14 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
     # Upload input render-type fix: the intake builder types a single-file upload
     # source ``table`` (runtime frame shape) — which the run form (RunNew) drew as a
     # TEXT FIELD instead of a FileDrop (a folder correctly became ``file[]``). Cross-
-    # reference the embedded agent_specs and coerce any ``source:"upload"`` run input's
+    # reference the embedded skill_specs and coerce any ``source:"upload"`` run input's
     # type to ``file``/``file[]`` (+ stamp ``source``) so the form renders the upload
     # affordance. Fixes an ALREADY-STORED definition without re-activation; the
-    # agent_spec type (runtime coercion) is left untouched. Pure + fail-open.
+    # skill_spec type (runtime coercion) is left untouched. Pure + fail-open.
     result["inputs"] = normalize_upload_input_types(_defn, result["inputs"])
     # BUG-v2: surface which steps carry an UNTAUGHT recording (recording_id starts
     # "rec_pending") so RunNew can show "cần dạy" + a "Dạy" link. Contract:
-    # pending_recordings = [{step_id, agent_id, recording_id}].
+    # pending_recordings = [{step_id, skill_id, recording_id}].
     result["pending_recordings"] = pending_recordings_from_definition(_defn)
     # R-4 (Issue 4): is_scheduled = an ENABLED auto schedule row exists. A manual
     # (or paused/disabled) workflow is FALSE → the UI shows "Chỉ chạy thủ công"
@@ -377,7 +350,10 @@ async def get_workflow(wf_id: str, p: Principal = Depends(current_principal)) ->
 
 
 @router.post("")
-async def create_workflow(body: WorkflowCreateBody, p: Principal = Depends(current_principal)) -> dict:
+async def create_workflow(
+    body: WorkflowCreateBody,
+    p: Principal = Depends(require_lifecycle_permission("workflow.create")),
+) -> dict:
     store = _get_store()
     if len(body.name) > 200:
         from .errors import workflow_problem
@@ -399,148 +375,27 @@ async def create_workflow(body: WorkflowCreateBody, p: Principal = Depends(curre
     with store._conn() as c:
         store._exec(c,
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
-            "definition_json, status, created_by, created_at, updated_at, tenant_id) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+            "definition_json, status, created_by, created_at, updated_at, tenant_id, "
+            "owner_sub, visibility) "
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
             (wf_id, body.name, body.description, "1.0.0", body.domain,
              body.owner_role, store._json(definition), "draft", p.username, now, now,
-             tenant_id))
+             tenant_id,
+             # R-22: ownership is the PRIMARY mutation control on the lifecycle verbs
+             # (_workflows_lifecycle_state.can_write). Stamping it here is what makes
+             # "only the owner may deprecate/transfer this" true for new rows; rows
+             # created before this task fall back to created_by (see that module).
+             p.username, "personal"))
     return {"id": wf_id, "name": body.name, "status": "draft"}
 
 
-@router.put("/{wf_id}")
-async def update_workflow(wf_id: str, body: WorkflowUpdateBody,
-                          p: Principal = Depends(current_principal)) -> dict:
-    store = _get_store()
-    with store._conn() as c:
-        row = store._fetchone(c, "SELECT id FROM workflows WHERE id=%s AND tenant_id=%s",
-                              (wf_id, tenant_of(p)))
-    if not row:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy quy trình {wf_id}",
-            detail_en=f"Workflow {wf_id} not found",
-            resolution="Kiểm tra lại mã quy trình hoặc tải lại danh sách quy trình.",
-            resolution_en="Check the workflow ID or reload the workflow list.",
-            scope="workflow", resource_id=wf_id,
-        )
-    sets, params = [], []
-    if body.name is not None:
-        sets.append("name=%s")
-        params.append(body.name)
-    if body.description is not None:
-        sets.append("description=%s")
-        params.append(body.description)
-    if body.definition is not None:
-        sets.append("definition_json=%s")
-        params.append(store._json(stamp_raw_dataset_grant(p, body.definition)))
-    if not sets:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "VALIDATION_ERROR",
-            detail="Không có trường nào để cập nhật",
-            detail_en="No fields to update",
-            resolution="Cung cấp ít nhất một trường để cập nhật.",
-            resolution_en="Provide at least one field to update.",
-            scope="workflow",
-        )
-    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-    sets.append("updated_at=%s")
-    params.append(now)
-    params.append(wf_id)
-    sql = f"UPDATE workflows SET {', '.join(sets)} WHERE id=%s"
-    with store._conn() as c:
-        if body.definition is not None:
-            locked = store._fetchone(
-                c, "SELECT id, status, EXISTS (SELECT 1 FROM workflow_schedules s WHERE "
-                "s.workflow_id=workflows.id AND s.enabled=TRUE) AS has_enabled_schedule "
-                "FROM workflows WHERE id=%s AND tenant_id=%s FOR UPDATE",
-                (wf_id, tenant_of(p)))
-            assert_workflow_definition_mutable(store._row(locked), wf_id)
-        store._exec(c, sql, tuple(params))
-    return {"id": wf_id, "updated": True}
+def _assert_owned(store, wf_id: str, tenant_id: str, *, is_admin: bool = False) -> None:
+    """404 unless the workflow is visible under the ONE ownership policy of
+    ``_load_owned_workflow`` (tenant match; ``is_admin`` = platform.admin cross-tenant READ).
 
-
-@router.post("/{wf_id}/clone")
-async def clone_workflow(wf_id: str, body: dict, p: Principal = Depends(current_principal)) -> dict:
-    """Clone a workflow with a new name and ID — within the caller's tenant."""
-    store = _get_store()
-    tenant_id = tenant_of(p)
-    source = _load_owned_workflow(store, wf_id, tenant_id, json_cols=["definition_json"])
-    if not source:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy quy trình {wf_id}",
-            detail_en=f"Workflow {wf_id} not found",
-            resolution="Kiểm tra lại mã quy trình hoặc tải lại danh sách quy trình.",
-            resolution_en="Check the workflow ID or reload the workflow list.",
-            scope="workflow", resource_id=wf_id,
-        )
-    new_name = (body.get("name") or f"{source.get('name', '')} (copy)").strip()
-    if len(new_name) > 200:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "VALIDATION_ERROR",
-            detail="Tên quy trình quá dài (tối đa 200 ký tự)",
-            detail_en="Workflow name too long (max 200 characters)",
-            resolution="Rút ngắn tên quy trình xuống tối đa 200 ký tự.",
-            resolution_en="Shorten the workflow name to at most 200 characters.",
-            scope="workflow", field="name",
-        )
-    safe_slug = slugify_vi(new_name)[:60]  # BUG #1: accent-aware (see create_workflow)
-    domain = source.get("domain", "custom")
-    new_id = f"{domain}.{safe_slug}_{uuid4().hex[:6]}"
-    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-    definition = stamp_raw_dataset_grant(p, source.get("definition", source.get("definition_json", {})))
-    with store._conn() as c:
-        store._exec(c,
-            "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
-            "definition_json, status, based_on, created_by, created_at, updated_at, tenant_id) "
-            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-            (new_id, new_name, source.get("description", ""), "1.0.0",
-             domain, source.get("owner_role", ""), store._json(definition), "draft",
-             wf_id, p.username, now, now, tenant_id))
-    return {"id": new_id, "name": new_name}
-@router.post("/{wf_id}/publish")
-@canonical_errors("WORKFLOW_NOT_FOUND", "PERMISSION_DENIED")
-async def publish_workflow(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
-    store = _get_store()
-    wf = _load_owned_workflow(store, wf_id, tenant_of(p), json_cols=["definition_json"])
-    if not wf:
-        from .errors import workflow_problem
-        raise workflow_problem(
-            "WORKFLOW_NOT_FOUND",
-            detail=f"Không tìm thấy quy trình {wf_id}",
-            detail_en=f"Workflow {wf_id} not found",
-            resolution="Kiểm tra lại mã quy trình hoặc tải lại danh sách quy trình.",
-            resolution_en="Check the workflow ID or reload the workflow list.",
-            scope="workflow", resource_id=wf_id,
-        )
-    definition = stamp_raw_dataset_grant(p, wf.get("definition", wf.get("definition_json", {})))
-    now = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh"))
-    version = wf.get("version", "1.0.0")
-    ver_id = f"wfv_{uuid4().hex[:12]}"
-    with store._conn() as c:
-        store._exec(c, "UPDATE workflows SET status='active', definition_json=%s, "
-                     "published_at=%s, updated_at=%s WHERE id=%s",
-                     (store._json(definition), now, now, wf_id))
-        store._exec(c,
-            "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, published_by, published_at) "
-            "VALUES (%s,%s,%s,%s,%s,%s)",
-            (ver_id, wf_id, version, store._json(definition), p.username, now))
-    return {"id": wf_id, "status": "active", "version_id": ver_id}
-
-def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
-    """404 unless the workflow exists AND belongs to ``tenant_id``.
-
-    Used by sub-resource endpoints (versions, schedule, delete) so a caller can
-    only touch sub-resources of a workflow their tenant owns — no cross-tenant
-    read/write, no existence leak. ``tenant_id`` is bound as TEXT."""
-    with store._conn() as c:
-        row = store._fetchone(
-            c, "SELECT id FROM workflows WHERE id=%s AND tenant_id=%s", (wf_id, tenant_id))
-    if not row:
+    Used by sub-resource endpoints (versions, schedule, delete). Only READ endpoints pass
+    ``is_admin`` (#1643: list/detail/schedule must agree); mutations stay tenant-scoped."""
+    if not _load_owned_workflow(store, wf_id, tenant_id, is_admin=is_admin):
         from .errors import workflow_problem
         raise workflow_problem(
             "WORKFLOW_NOT_FOUND",
@@ -552,27 +407,32 @@ def _assert_owned(store, wf_id: str, tenant_id: str) -> None:
         )
 
 
-@router.get("/{wf_id}/versions")
-async def list_workflow_versions(wf_id: str, p: Principal = Depends(current_principal)) -> list[dict]:
-    store = _get_store()
-    _assert_owned(store, wf_id, tenant_of(p))
-    with store._conn() as c:
-        rows = store._fetchall(
-            c, "SELECT * FROM workflow_versions WHERE workflow_id=%s ORDER BY published_at DESC",
-            (wf_id,))
-    return [store._row(r, json_cols=["definition_json"]) or {} for r in rows]
+# T-28: the lifecycle verbs (versions get/diff/restore, deprecate, archive,
+# unarchive, transfer, clone, DELETE) live in ONE module because they are ONE state
+# machine — and this file sits at its legacy LOC ceiling. Mounted into THIS router
+# so they register under the same /workflows prefix with no app.py edit; the three
+# handlers moved out of this file are re-exported below so
+# ``routes_workflows.<symbol>`` keeps resolving for existing callers/tests.
+from ._workflows_lifecycle_routes import (  # noqa: E402
+    router as _lifecycle_router,
+    clone_workflow, delete_workflow, list_workflow_versions,  # noqa: F401
+    ArchiveBody, DeprecateBody, RestoreBody, TransferBody, UnarchiveBody,  # noqa: F401
+    archive_workflow_route, deprecate_workflow_route, diff_workflow_versions,  # noqa: F401
+    get_workflow_version, restore_workflow_version, transfer_workflow_route,  # noqa: F401
+    unarchive_workflow_route,  # noqa: F401
+)
 
+router.include_router(_lifecycle_router)
 
-@router.delete("/{wf_id}")
-async def delete_workflow(wf_id: str, p: Principal = Depends(current_principal)) -> dict:
-    """Soft-delete via the shared lifecycle service: archive the workflow, cancel +
-    remove its Temporal schedules, and deactivate the originating team session if it
-    still exists. Delegating to :func:`archive_workflow` keeps this symmetric with
-    the /teams delete and fixes the KeyError-500 when the session was already gone
-    (the old inline ``session_store.update`` raised on a missing session)."""
-    from ._workflow_lifecycle import archive_workflow
-    await archive_workflow(wf_id, tenant_id=tenant_of(p))
-    return {"id": wf_id, "status": "archived"}
+# TD-2057: POST /{wf_id}/publish lives in ``_workflows_publish`` (X1 ``?tenant=``).
+from ._workflows_publish import router as _publish_router, publish_workflow  # noqa: E402,F401
+router.include_router(_publish_router)
+
+# TD-0555: PUT /{wf_id} lives in ``_workflows_update`` (owner bound AFTER the gate).
+from ._workflows_update import (  # noqa: E402
+    router as _update_router, WorkflowUpdateBody, update_workflow,  # noqa: F401
+)
+router.include_router(_update_router)
 
 
 from .routes_workflows_schedule import (  # noqa: F401,E402 — re-exported after the TD-0041 schedule split so services.api.routes_workflows.<symbol> keeps resolving

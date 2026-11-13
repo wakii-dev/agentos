@@ -28,9 +28,9 @@ _ROWS = pd.DataFrame({
 
 def _team():
     spec = {
-        "agent_id": "report_output", "name": "An Long", "archetype": "report",
+        "skill_id": "report_output", "name": "An Long", "skill_type": "report",
         "mission": "Biểu mẫu", "version": 1,
-        "inputs": [{"name": "valid_rows", "type": "table", "source": "agent"}],
+        "inputs": [{"name": "valid_rows", "type": "table", "source": "skill"}],
         "outputs": [{"name": "report_file", "type": "table"}],
         "operations": [{
             "id": "report_file", "kind": "report", "input_ref": "valid_rows",
@@ -41,8 +41,8 @@ def _team():
         }],
         "acceptance_criteria": [],
     }
-    team = {"agents": [{"id": "report_output", "name": "An Long", "archetype": "report",
-                        "agent_spec": spec}]}
+    team = {"skills": [{"id": "report_output", "name": "An Long", "skill_type": "report",
+                        "skill_spec": spec}]}
     graph = {"nodes": [{"id": "report_output", "type": "report"}], "edges": []}
     return team, graph
 
@@ -89,7 +89,7 @@ def test_prepare_fixtures_returns_bound_template_files(monkeypatch):
         lambda specs: {},
     )
     upload_spec = {
-        "agent_id": "tang_ca_thang", "archetype": "form_upload",
+        "skill_id": "tang_ca_thang", "skill_type": "form_upload",
         "inputs": [{"name": "tang_ca_thang_upload", "type": "table", "source": "upload"}],
     }
     sess = {"intake_spec": {"intake": {}}}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 
 class OperationError(Exception):
-    """An operation failed in a way that must stop the agent (fail-closed)."""
+    """An operation failed in a way that must stop the worker (fail-closed)."""
 
     def __init__(self, message: str, *, op_id: str | None = None, kind: str | None = None) -> None:
         self.op_id = op_id

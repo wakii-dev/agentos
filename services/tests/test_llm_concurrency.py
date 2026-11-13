@@ -150,20 +150,17 @@ def test_stream_rejects_when_pool_full_before_first_event():
     """The streaming door holds a slot for the whole stream; a full pool raises
     LLMUnavailableError before any event is yielded (retry-before-first-token)."""
     llm_concurrency.reset(max_concurrency=1, wait_s=0.1)
-    release = threading.Event()
+    release, holding = threading.Event(), threading.Event()
 
     def _hold():
         with llm_concurrency.llm_slot("kb_answer"):  # occupy the only slot
+            holding.set()  # signalled only once the slot is HELD — no timing poll
             release.wait(5)
 
     holder = threading.Thread(target=_hold)
     holder.start()
     try:
-        # wait until the slot is actually held
-        for _ in range(200):
-            if llm_concurrency.current_inflight() == 1:
-                break
-            time.sleep(0.01)
+        assert holding.wait(5), "holder never acquired the slot"
         assert llm_concurrency.current_inflight() == 1
         svc = LLMService(api_key="test-key")
         with pytest.raises(LLMUnavailableError):
@@ -230,11 +227,11 @@ def test_health_async_stays_responsive_while_slow_calls_hold_the_pool():
 def _wait_count(feature: str) -> float:
     """Observation count on the wait histogram for ``feature`` (0 if never seen)."""
     return REGISTRY.get_sample_value(
-        "agentops_llm_concurrency_wait_seconds_count", {"feature": feature}) or 0.0
+        "agentos_llm_concurrency_wait_seconds_count", {"feature": feature}) or 0.0
 
 
 def test_slot_observes_wait_on_the_histogram_on_acquire():
-    """Every acquire records one observation on agentops_llm_concurrency_wait_seconds
+    """Every acquire records one observation on agentos_llm_concurrency_wait_seconds
     — so the SLO dashboard can show how long calls queue for an LLM slot (the
     observability TD-0313 left open)."""
     llm_concurrency.reset(max_concurrency=2, wait_s=1.0)

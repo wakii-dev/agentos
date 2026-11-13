@@ -1,0 +1,5 @@
+# Pinned Python codegen toolchain for contracts/ (T-34 / R-38 / ADR-0067).
+# Build-time only — NOT part of services/requirements.txt.
+# Versions verified 2026-10-15 via `pip index versions` + PyPI JSON API.
+datamodel-code-generator==0.83.0
+pydantic==2.14.1

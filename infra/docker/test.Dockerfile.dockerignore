@@ -1,0 +1,21 @@
+# test.Dockerfile.dockerignore — build context of the pytest image (BuildKit uses this file
+# instead of the root .dockerignore, which drops services/tests from every service image).
+# The context is already a git-visible staging copy (scripts/lib/test-eks.sh); this only trims
+# weight the suite never reads and re-states the secret patterns as a second net.
+qa-lab
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.venv
+.git
+tmp
+**/.env*
+!**/.env*.example
+**/*.pem
+**/*.key
+**/*.p12
+infra/helm/*/secret.yaml
+infra/helm/**/values.local.yaml
+
+# CI job-local tool binaries (scripts/ci/ci-tools.sh)
+.ci-tools

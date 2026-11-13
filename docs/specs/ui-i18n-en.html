@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Portal tiếng Anh (i18n EN)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 130px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 14px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Portal tiếng Anh (i18n EN)</h1>
+  <div class="sub">Spec slug <code>ui-i18n-en</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-31 · Issue #1485 (tracker T-37) · Nhánh <code>feat/1485-ui-i18n-en</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-31 (Rev 2b)</td><td>Build-time compile xong (1c32aa19): bundle chính + catalog vi = 445,6 KB gzip (+66,4 so với 379,2; trước Rev 2 là 542,7). <b>R-10 ❌</b>, không nới ngưỡng. B chọn <i>"1 nhé"</i>: merge i18n trước, R-10 đóng ở #1624 (tách bundle theo trang + catalog theo nhóm trang), đo bằng cùng phép đo.</td></tr>
+      <tr><td>2026-10-31 (Rev 2)</td><td>Review Pass 1: bundle chính +163,5 KB gzip, vượt R-10. B: <i>"làm tử tế em, ko compromise"</i> → <i>"ok"</i>: giữ cách viết nguồn (id đọc được + <code>defaultMessage</code> vi + <code>description</code>), tối ưu ở bước build — bỏ <code>description</code>/<code>defaultMessage</code> khỏi bundle, id băm ngắn lúc build (<code>overrideIdFn</code>), biên dịch sẵn catalog vi + en sang AST, vi nạp lúc mở trang, en khi chọn. <b>R-10 đổi:</b> tổng tải lúc mở trang (bundle chính + catalog vi) tăng ≤ 25 KB gzip so với trước i18n; vượt thì báo số thật, không nới. Tách bundle theo trang = issue/MR riêng ngay sau.</td></tr>
+      <tr><td>2026-10-31</td><td>Stage 2 xong: T-6..T-10, 5.519 id vi = en, chuỗi cứng 5.688 → 0 (handoff <code>docs/_handoff/ui-i18n-en-stage-2-done.md</code>).</td></tr>
+      <tr><td>2026-10-31</td><td>B duyệt (<code>approve spec ui-i18n-en</code>). Stage 1 xong: T-1..T-5 (handoff <code>docs/_handoff/ui-i18n-en-stage-1-done.md</code>).</td></tr>
+      <tr><td>2026-10-31</td><td>Bản nháp đầu. <span class="gate">CHỜ <code>approve spec ui-i18n-en</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Triệu chứng.</b> Người dùng chọn <i>English</i> ở trang Cài đặt nhưng Portal vẫn hiện tiếng Việt, kể cả sau khi tải lại trang.</p>
+    <p><b>Nguyên nhân gốc (đã đọc code trên <code>ci</code> f236e9c3).</b></p>
+    <ul>
+      <li><code>services/ui-v2</code> <b>chưa có lớp i18n</b>. Mọi chữ giao diện được viết cứng bằng tiếng Việt: <b>4.957 chuỗi</b> trong <b>390 file</b> (đếm chuỗi literal có dấu tiếng Việt, đã bỏ comment và file test). Nhiều nhất ở <code>components/kb</code> (1.183), <code>components/admin</code> (463), <code>components/teach</code> (398), <code>components/wizard</code> (317), <code>pages/admin</code> (297), cùng các bảng nhãn <code>lib/*Labels.ts</code>.</li>
+      <li>Ô "Ngôn ngữ nội dung" (<code>pages/Settings.tsx:66-73</code>) chỉ ghi <code>agentos-v3.locale</code> vào localStorage. Giá trị này chỉ đi vào header <code>Accept-Language</code> (<code>lib/http.ts:157</code>, <code>lib/sse.ts:96</code>), nên chỉ đổi phần chữ do backend trả về: tiêu đề lỗi RFC-9457 (<code>error_handlers._language</code>), <code>label_en</code> của loại kỹ năng, builder v3.</li>
+      <li>Câu "tải lại trang để áp dụng cho toàn bộ nội dung" <b>sai</b>: tải lại cũng không đổi được giao diện.</li>
+      <li>Convention <code>docs/conventions/frontend-architecture.md</code> §8 đã quy định dùng <code>react-intl</code> với <code>src/i18n/vi.json</code> và <code>en.json</code>, nhưng chưa có dòng code nào làm theo. Rules §3.7 cũng ghi rõ luật "i18n <code>en</code> == <code>vi</code> cân bằng" sẽ áp lại khi <code>ui-v2</code> có i18n.</li>
+    </ul>
+    <p><b>Thành phần harness.</b> Context (chữ hiển thị là dữ liệu: bộ chữ theo ngôn ngữ, không viết cứng) và Validation (cổng tất định: đủ khoá, đúng biến, không còn chuỗi cứng, lane EN không lọt tiếng Việt). Không có LLM nào ở runtime.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>Chọn English ở Cài đặt thì toàn bộ chữ giao diện của Portal đổi sang tiếng Anh <b>ngay</b>, không cần tải lại, và giữ nguyên sau khi tải lại.</td><td>Vitest: đổi ngôn ngữ thì AppShell, nav và trang đang mở hiện chữ EN. Lane Playwright <code>i18n-en</code> đạt (R-6).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Chữ do máy chủ trả về đổi theo: đổi ngôn ngữ thì làm mới các query đang có để gọi lại với <code>Accept-Language</code> mới.</td><td>Test: <code>setLocale("en")</code> gọi <code>queryClient.invalidateQueries()</code>; một lỗi RFC-9457 hiện <code>title_en</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Ngày giờ, số và thời lượng định dạng theo ngôn ngữ đang chọn (hiện cố định <code>vi-VN</code>, 19 chỗ).</td><td>Unit test <code>lib/format.ts</code> cho cả <code>vi</code> và <code>en</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Mọi chữ hiển thị lấy từ bộ chữ. Tiếng Việt là bản gốc (<code>defaultMessage</code>), tiếng Anh là bản dịch đầy đủ.</td><td>Cổng <code>check:i18n</code> trong <code>check:fe</code>: (a) <code>vi.json</code> khớp kết quả trích xuất; (b) <code>en</code> đủ khoá, không thừa khoá, cùng cấu trúc ICU; (c) số chuỗi cứng mỗi file chỉ được giữ hoặc giảm, cuối dự án về <b>0</b>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Từ ngữ tiếng Anh theo bảng thuật ngữ <code>digital-workforce-glossary.md</code> (Nhân viên số = Digital worker, Ca làm = Shift, Pháp nhân = Legal entity…).</td><td>Test: bản EN không dùng các từ cấm (vd "Agent" cho nhân viên số, "Run" cho ca làm), và mỗi thuật ngữ trong bảng dùng đúng một cách dịch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Kiểm tra E2E thật: ở chế độ EN, đi qua mọi trang trong <code>NAV_ITEMS</code> mà tài khoản test thấy, không còn chữ tiếng Việt nào ngoài vùng dữ liệu người dùng.</td><td>Lane Playwright <code>i18n-en</code> chạy trên EKS qua ingress thật: 0 chuỗi có dấu tiếng Việt ngoài các vùng gắn <code>data-i18n="user-content"</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Không ảnh hưởng người dùng tiếng Việt: mặc định vẫn <code>vi</code>, chữ tiếng Việt giữ nguyên từng ký tự, test hiện có không phải sửa.</td><td>Vitest và mọi lane Playwright cũ xanh như trước; <code>vi.json</code> giữ đúng chuỗi cũ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><code>&lt;html lang&gt;</code> đổi theo ngôn ngữ (cho trình đọc màn hình và trình duyệt).</td><td>Test: <code>document.documentElement.lang</code> = locale.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td><td>Tài liệu: convention §8 khớp với cách làm thật (có ADR); user guide VN/EN có mục đổi ngôn ngữ; sửa câu "tải lại trang" sai.</td><td>Diff có ADR-0100, <code>frontend-architecture.md</code> §8, <code>user-guide.html</code> và <code>agentops-user-guide.html</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-10</td><td>Người dùng tiếng Việt không tải thêm đáng kể: tổng dung lượng tải lúc mở trang (bundle chính + catalog vi) tăng ≤ 25 KB gzip so với trước i18n; catalog en chỉ tải khi chọn English. Nguồn vẫn đọc được (id rõ nghĩa, <code>defaultMessage</code>, <code>description</code>); tối ưu làm ở bước build (Rev 2).</td><td>Build: ghi số đo trước/sau của (bundle chính + catalog vi) và chunk en; bundle không chứa <code>description</code>, <code>defaultMessage</code> hay id dạng đọc được.</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+    <p><b>Ngoài phạm vi:</b></p>
+    <ul>
+      <li>Nội dung do người dùng hoặc tài liệu tạo ra: văn bản KB, câu trả lời Hỏi đáp, tên quy trình, dữ liệu bảng.</li>
+      <li>Lời của model trong chat.</li>
+      <li>Giao diện đăng nhập Keycloak.</li>
+      <li>Ứng dụng Cowork (Tauri) và extension MV3.</li>
+      <li>Chữ tiếng Việt do backend sinh mà chưa có biến thể EN. Phần này sẽ được kiểm kê ở T-9 rồi mở issue riêng, không sửa trong spec này.</li>
+    </ul>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">Lúc build / commit</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Code</span><span class="d"><code>t({id, defaultMessage: "tiếng Việt", description})</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">formatjs extract</span><span class="d">sinh <code>src/i18n/vi.json</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">src/i18n/en/&lt;area&gt;.json</span><span class="d">bản dịch theo nhóm trang</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">check:i18n</span><span class="d">đủ khoá · ICU · ratchet · thuật ngữ</span></div>
+      </div>
+      <div class="flabel">Lúc chạy</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">Cài đặt → English</span><span class="d"><code>setLocale("en")</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">lib/i18n.ts</span><span class="d">tải chunk <code>en</code> · <code>createIntl</code> · lưu localStorage · <code>html lang</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Root vẽ lại</span><span class="d"><code>useLocale()</code> (useSyncExternalStore)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">TanStack Query</span><span class="d">invalidate ⇒ gọi lại với <code>Accept-Language: en</code></span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Có sẵn, sửa</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Quyết định</h3>
+    <ol>
+      <li><b>Thư viện: FormatJS</b>, theo convention §8: <code>@formatjs/intl</code> (lõi, có <code>createIntl</code>) và <code>@formatjs/cli</code> (extract/compile/verify). Dùng chuẩn ICU MessageFormat cho số nhiều và biến. Không dùng i18next hay Lingui, vì không có lý do lệch convention.</li>
+      <li><b>Một bộ dịch dùng chung, không dùng <code>&lt;IntlProvider&gt;</code> và <code>useIntl()</code>.</b>
+        <ul>
+          <li><code>src/lib/i18n.ts</code> giữ một instance <code>createIntl</code> và xuất <code>t(descriptor, values?)</code>, <code>useLocale()</code>, <code>setLocale()</code>, <code>currentLocale()</code>.</li>
+          <li>Lý do 1: các bảng nhãn ngoài React (<code>lib/*Labels.ts</code>, <code>NAV_ITEMS</code>, thông báo lỗi trong <code>lib/*Api.ts</code>) không gọi được hook.</li>
+          <li>Lý do 2: 141 file test vitest render component trực tiếp, không có provider. Bộ dịch dùng chung mặc định <code>vi</code> nên các test này chạy nguyên trạng (R-7).</li>
+          <li>Đây là chỗ lệch convention §8 (<code>useIntl</code>), nên ghi <b>ADR-0100</b> và sửa §8 trong cùng thay đổi.</li>
+        </ul></li>
+      <li><b>Khoá đặt tay, theo nhóm trang:</b> <code>&lt;area&gt;.&lt;screen&gt;.&lt;name&gt;</code>, vd <code>kb.faq.publish</code>, <code>nav.runs</code>. <code>defaultMessage</code> là chuỗi tiếng Việt hiện có, giữ đúng từng ký tự. Có <code>description</code> ngắn để người dịch hiểu ngữ cảnh. Không dùng id băm, để reviewer đọc được và diff bản dịch ổn định.</li>
+      <li><b>Bảng hằng số giữ descriptor, không giữ chuỗi.</b> <code>NavItem.label</code> và các bảng nhãn đổi kiểu sang <code>MessageDescriptor</code>, được dịch lúc render (<code>t(item.label)</code>). Như vậy đổi ngôn ngữ mà không cần nạp lại module.</li>
+      <li><b>Bộ chữ.</b>
+        <ul>
+          <li><code>src/i18n/vi.json</code> là file sinh tự động (extract, không sửa tay).</li>
+          <li>Bản dịch tách theo nhóm: <code>src/i18n/en/&lt;area&gt;.json</code>, để các agent làm song song không sửa chung file.</li>
+          <li>Một <code>import()</code> động gộp các file EN thành chunk riêng (R-10).</li>
+        </ul></li>
+      <li><b>Định dạng ngày và số.</b> <code>lib/format.ts</code> dùng <code>currentLocale()</code>: <code>vi</code> → <code>vi-VN</code>, <code>en</code> → <code>en-GB</code>. Chọn <code>en-GB</code> để vẫn hiện ngày/tháng/năm, tránh người Việt đọc nhầm kiểu Mỹ (OQ-4).</li>
+      <li><b>Lưu lựa chọn.</b> Vẫn dùng key <code>agentos-v3.locale</code> trong localStorage như hiện nay. Không thêm cột trên server (OQ-2). Ô ở Cài đặt đổi tên thành "Ngôn ngữ"; câu "tải lại trang" bỏ đi vì giờ đổi ngay.</li>
+      <li><b>Cổng <code>check:i18n</code></b> (<code>scripts/check-fe-i18n.mjs</code>, theo mẫu <code>check-fe-tokens.mjs</code>), gắn vào <code>check:fe</code> và pre-commit:
+        <ul>
+          <li>(a) Extract rồi so với <code>vi.json</code> đã commit.</li>
+          <li>(b) <code>formatjs verify --source-locale vi --missing-keys --extra-keys --structural-equality</code> trên bản EN đã gộp.</li>
+          <li>(c) Ratchet: số chuỗi literal có dấu tiếng Việt mỗi file chỉ được giữ hoặc giảm (baseline <code>scripts/.fe-i18n-baseline.tsv</code>); file mới phải bằng 0.</li>
+          <li>(d) Kiểm thuật ngữ theo glossary (R-5).</li>
+        </ul>
+        Dữ liệu mẫu được miễn có lý do, bằng comment <code>i18n-ignore</code> giống <code>guardrail-ignore</code>.</li>
+      <li><b>ESLint.</b> Bật <code>formatjs/enforce-description</code> và <code>formatjs/enforce-placeholders</code> ngay. <code>formatjs/no-literal-string-in-jsx</code> bật mức <code>error</code> khi ratchet về 0 (T-12). Trước đó ratchet (c) là cổng chính, vì pre-commit eslint chạy theo diff và sẽ chặn mọi file cũ vừa chạm vào.</li>
+      <li><b>Bản dịch EN.</b> M soạn sẵn theo từng nhóm, bám glossary, lưu tĩnh trong repo (không gọi LLM lúc chạy). Một agent độc lập đối chiếu bản EN với glossary và ngữ cảnh. B/team duyệt một mẫu (OQ-1).</li>
+      <li><b>Vùng dữ liệu người dùng.</b> Component hiển thị nội dung người dùng hoặc tài liệu (câu trả lời KB, tên quy trình, ô bảng) gắn <code>data-i18n="user-content"</code>. Lane <code>i18n-en</code> bỏ qua các vùng này.</li>
+    </ol>
+
+    <h3>IA</h3>
+    <p>Không thêm trang, tab hay mục nav nào. Chỉ sửa ô ngôn ngữ ở <code>/settings</code> (nhóm cá nhân, ai đăng nhập cũng thấy).</p>
+
+    <h3>Hợp đồng ở biên</h3>
+    <table>
+      <tr><th>Biên</th><th>Thay đổi</th></tr>
+      <tr><td>FE → API/BFF (<code>Accept-Language</code>)</td><td>Không đổi format (<code>vi</code>/<code>en</code>). Sau khi đổi ngôn ngữ, query được làm mới. Backend <code>error_handlers._language</code> đã nhận <code>en*</code>.</td></tr>
+      <tr><td><code>NavItem.label</code> → AppShell, trang Giới thiệu chung</td><td>Đổi từ <code>string</code> sang <code>MessageDescriptor</code>. Sửa cả hai phía trong T-3.</td></tr>
+      <tr><td>Bảng nhãn <code>lib/*Labels.ts</code> → component</td><td>Trả <code>MessageDescriptor</code> hoặc hàm gọi <code>t()</code>. Sửa phía dùng trong cùng task của nhóm đó.</td></tr>
+      <tr><td>Selector Playwright cũ (548 chỗ <code>getByText</code>/<code>getByRole</code> tiếng Việt)</td><td>Không đổi, vì lane cũ chạy ở <code>vi</code> và chuỗi tiếng Việt giữ nguyên (R-7).</td></tr>
+    </table>
+
+    <h3>Technology verification (Context7 + <code>npm view</code>, 2026-10-31)</h3>
+    <table>
+      <tr><th>Library</th><th>Version dùng</th><th>Latest</th><th>Ghi chú</th></tr>
+      <tr><td><code>@formatjs/intl</code></td><td>6.1.4</td><td>6.1.4</td><td><span class="ok">OK</span> <code>createIntl</code> + <code>createIntlCache</code></td></tr>
+      <tr><td><code>@formatjs/cli</code></td><td>6.16.36</td><td>6.16.36</td><td><span class="ok">OK</span> <code>extract --additional-function-names t</code>, <code>compile</code>, <code>verify --structural-equality</code> (Context7 /formatjs/formatjs)</td></tr>
+      <tr><td><code>eslint-plugin-formatjs</code></td><td>8.1.2</td><td>8.1.2</td><td><span class="ok">OK</span> peer eslint 9 (repo dùng ^9.27)</td></tr>
+      <tr><td><code>react-intl</code> (tham khảo)</td><td>—</td><td>12.1.6</td><td>Convention ghi "v7", đã cũ. Không cài, vì dùng lõi <code>@formatjs/intl</code> (ADR-0100). Sửa dòng này trong §8.</td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><code>NavItem.label</code> giữ là getter trả <code>t(message)</code>, thêm field <code>message</code>: <code>TaskActionCard.tsx</code> đọc <code>.label</code> như chuỗi, đổi kiểu sẽ hiện <code>[object Object]</code> âm thầm.</li>
+      <li>Câu "thiếu quyền" dùng chung: <code>lib/http.ts::noPermissionMessage()</code> (id <code>shell.http.noPermission</code>); hằng <code>NO_PERMISSION_MESSAGE</code> chỉ còn là bản vi để test so sánh. Stage 2 đổi chỗ dùng trong nhóm mình sang hàm.</li>
+      <li>Luật đếm chuỗi cứng tính cả thuộc tính JSX + template ⇒ baseline 5.688 chuỗi / 381 file (spec đếm 4.957 vì chỉ tính literal thường).</li>
+      <li>Exit gate stage 2 không dùng bước (a) "vi.json khớp extract" (agent không ghi vi.json); orchestrator chạy <code>npm run i18n:extract</code> sau khi gộp.</li>
+          <li>Rà bản EN độc lập (T-11): 452/5.529 chuỗi sửa (36 sai nghĩa, 75 thuật ngữ, 133 tự nhiên, 208 nhất quán); luật cấm danh từ "run" sửa để không chặn động từ "runs" (<code>scripts/fe-i18n-rules.json</code>). Chi tiết <code>docs/_handoff/ui-i18n-en-stage-3-review.md</code>.</li>
+      <li>6 bộ đếm thiếu số nhiều ⇒ vi thêm <code>{n, plural, other {…}}</code> (hiển thị tiếng Việt không đổi), EN có <code>one/other</code>.</li>
+      <li>Sửa lỗi copy tiếng Việt <code>teach.understanding-table.sample-title</code>: nhắc nút "Kiểm chứng toàn bộ" không tồn tại ⇒ đổi thành tên nút thật "Kiểm chứng trên dữ liệu thật".</li>
+      <li>Giữ nguyên, chờ B xác nhận: "Văn bản thay thế" = văn bản cũ bị thay (EN "Document to replace"); "đội" ở 2 câu cũ giữ "team"; "Đơn vị" ở 2 câu = "unit"; Marketplace "Đơn vị của bạn" = "your organisation".</li>
+</ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <p><b>DAG.</b> Stage 1 (một agent) dựng nền. Stage 2 gồm 5 agent song song, mỗi agent một nhóm file, không trùng nhau. Mỗi agent ghi <code>src/i18n/en/&lt;area&gt;.json</code> của riêng mình và <b>không</b> commit <code>vi.json</code>; orchestrator sinh lại <code>vi.json</code> và baseline sau khi gộp. Stage 3 là kiểm tra cuối.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Stage</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td><code>lib/i18n.ts</code> (<code>t</code>, <code>useLocale</code>, <code>setLocale</code>, lazy <code>en</code>, <code>html lang</code>, invalidate query); root dùng <code>useLocale</code>; <code>authToken.locale()</code> đọc từ đây (một nguồn).</td><td>1</td><td>—</td><td>✅ stage 1</td></tr>
+      <tr><td>T-2</td><td><code>lib/format.ts</code> theo locale; 19 chỗ <code>toLocale*</code>/<code>Intl</code> đi qua <code>format.ts</code>.</td><td>1</td><td>T-1</td><td>✅ stage 1</td></tr>
+      <tr><td>T-3</td><td>Chuyển nhóm khung: <code>AppShell</code>, <code>lib/nav.ts</code>, <code>components/ui</code>, <code>pages/Settings.tsx</code> (đổi ngay, bỏ câu sai), <code>pages/Login.tsx</code>, <code>pages/Overview.tsx</code>; tạo <code>en/shell.json</code>.</td><td>1</td><td>T-1</td><td>✅ stage 1</td></tr>
+      <tr><td>T-4</td><td><code>scripts/check-fe-i18n.mjs</code> + baseline + <code>npm run check:i18n</code> trong <code>check:fe</code> + bước pre-commit; script <code>i18n:extract</code>; ESLint formatjs (2 rule); test của script trong <code>src/test/checkFeScripts.test.ts</code>.</td><td>1</td><td>T-1</td><td>✅ stage 1</td></tr>
+      <tr><td>T-5</td><td>ADR-0100 + sửa <code>frontend-architecture.md</code> §8 và bảng §14; rules §3.7 (luật cân bằng en==vi áp lại, kèm lệnh).</td><td>1</td><td>—</td><td>✅ stage 1</td></tr>
+      <tr><td>T-6</td><td>Nhóm <b>kb</b>: <code>components/kb</code>, <code>pages/Kb*</code>, <code>lib/kb*Labels.ts</code>, <code>lib/kb*Api.ts</code> → <code>en/kb.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-7</td><td>Nhóm <b>admin</b>: <code>components/admin</code>, <code>pages/admin</code>, <code>lib/admin*Api.ts</code>, <code>components/guard</code>, <code>lib/auditApi.ts</code> → <code>en/admin.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-8</td><td>Nhóm <b>teach</b>: <code>components/{teach,wizard,recording}</code>, <code>pages/TeamCreate.tsx</code>, <code>lib/teach*</code>, <code>lib/recording*</code> → <code>en/teach.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-9</td><td>Nhóm <b>work</b>: <code>components/{workforce,runs,workflows,approvals,devices,sessions,connections}</code> và các page tương ứng, cùng <code>lib</code> API của chúng → <code>en/work.json</code>. Kiểm kê chữ backend chưa có EN và mở issue.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-10</td><td>Nhóm <b>misc</b>: <code>components/{insights,templates,trust,…}</code> và phần còn lại (theo baseline, file nào chưa thuộc nhóm nào) → <code>en/misc.json</code>.</td><td>2</td><td>T-1..T-4</td><td>✅ stage 2</td></tr>
+      <tr><td>T-11</td><td>Gộp: sinh lại <code>vi.json</code> và baseline; agent độc lập rà bản EN theo glossary; lane Playwright <code>i18n-en</code> (<code>e2e/i18n-en.spec.ts</code>, thêm vào <code>playwright.config.ts</code> và <code>e2e-local.sh</code>).</td><td>3</td><td>T-6..T-10</td><td>✅ (lane chạy EKS ở T-13)</td></tr>
+      <tr><td>T-12</td><td>Ratchet về 0 ⇒ bật <code>no-literal-string-in-jsx</code> mức <code>error</code>; user guide VN/EN; tracker T-37 và #1485.</td><td>3</td><td>T-11</td><td>✅</td></tr>
+      <tr><td>T-13</td><td>Merge vào <code>ci</code> (tự deploy EKS) → chạy <code>i18n-en</code>, <code>parity</code>, <code>kb</code>, <code>teach</code> trên EKS → senior review → scan → MR <code>Closes #1485</code>.</td><td>3</td><td>T-12</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Cách kiểm</th></tr>
+      <tr><td>R-1, R-8</td><td>Vitest <code>lib/i18n.test.ts</code> + <code>Settings.test.tsx</code>: đổi locale thì chữ nav đổi ngay và <code>html lang</code> đổi; tải lại vẫn giữ.</td></tr>
+      <tr><td>R-2</td><td>Vitest: spy <code>invalidateQueries</code>. Trên EKS: một lỗi 4xx hiện <code>title_en</code>.</td></tr>
+      <tr><td>R-3</td><td><code>lib/format.test.ts</code> cho <code>vi</code> và <code>en</code>.</td></tr>
+      <tr><td>R-4, R-5</td><td><code>npm run check:i18n</code> exit 0. Test của script đỏ khi thiếu khoá, sai biến ICU, chuỗi cứng tăng, hoặc dùng từ cấm.</td></tr>
+      <tr><td>R-6</td><td><code>e2e-local.sh --target eks --in-cluster --only i18n_en</code>: 0 chuỗi tiếng Việt lọt ra ngoài vùng <code>user-content</code> trên mọi trang nav.</td></tr>
+      <tr><td>R-7</td><td><code>npm run check:fe &amp;&amp; npm run test</code> xanh, không sửa assertion cũ. Lane <code>parity</code>, <code>kb</code>, <code>teach</code> trên EKS xanh như trước.</td></tr>
+      <tr><td>R-10</td><td><code>vite build</code>: ghi kích thước bundle chính (gzip) trước và sau, cùng tên chunk EN.</td></tr>
+    </table>
+    <p><b>Số đo đầu ra:</b> chuỗi cứng tiếng Việt từ 4.957 về 0; số chuỗi tiếng Việt lọt ra ở lane <code>i18n-en</code> = 0; số khoá <code>vi</code> = số khoá <code>en</code>.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Đề xuất (mặc định nếu B không đổi)</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Ai duyệt câu chữ tiếng Anh?</td><td>M soạn theo glossary, agent độc lập rà; B/team đọc mẫu khoảng 50 chuỗi trên các màn chính trước khi merge.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Lưu ngôn ngữ trên server theo user (đi theo người qua nhiều máy)?</td><td>Chưa. Vẫn localStorage như hiện nay; mở issue riêng nếu cần.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Người dùng mới: mặc định <code>vi</code> hay theo ngôn ngữ trình duyệt?</td><td>Luôn <code>vi</code>.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>Định dạng ngày ở EN?</td><td><code>en-GB</code> (dd/MM/yyyy, 24 giờ).</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Có thêm nút đổi ngôn ngữ ở thanh trên / trang đăng nhập?</td><td>Không. Chỉ ở Cài đặt, giữ IA như cũ.</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td>Cowork (Tauri) và extension có cần EN không?</td><td>Ngoài phạm vi, mở issue riêng.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/conventions/frontend-architecture.md</code> §8 (i18n), §14</li>
+      <li><code>docs/conventions/digital-workforce-glossary.md</code> §2 (bảng thuật ngữ vi/en), ADR-0058</li>
+      <li><code>.kiro/steering/rules.md</code> §3.7 (luật i18n cân bằng), §13.1 (convention lệch cần ADR)</li>
+      <li><code>services/api/error_handlers.py::_language</code> (backend đã theo <code>Accept-Language</code>)</li>
+      <li><code>scripts/check-fe-tokens.mjs</code> (mẫu ratchet)</li>
+      <li>FormatJS docs: CLI extract/compile/verify, eslint-plugin-formatjs (Context7 <code>/formatjs/formatjs</code>)</li>
+      <li>Issue #1485 (tracker T-37)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-31</h3>
+    <p>Senior review (G8) toàn diff nhánh so với <code>origin/ci</code> (483 file). Hạ tầng đọc đủ; màn đã chuyển kiểm bằng script (AST) + lấy mẫu. Chi tiết: <code>docs/_handoff/ui-i18n-en-review-pass1.md</code>.</p>
+    <p><strong>Kiểm bằng script.</strong> (a) Không có <code>t()</code>/<code>tNode()</code> (kể cả hàm bọc gọi bắc cầu, callback <code>.map</code>/IIFE) chạy ở top-level module — mọi bảng nhãn dùng getter / descriptor. (b) 5.529 id, 0 thiếu <code>description</code>; EN 5.529 = vi. (c) 6.007 literal tiếng Việt ở <code>origin/ci</code> (399 file sửa): 29 không còn nguyên văn, đều có lý do — đổi có chủ ý (R-1 "Trợ lý" → "Nhân viên số" ×2, câu nút mẫu <code>sample-title</code>, câu "tải lại trang" + nhãn ô ngôn ngữ ở Cài đặt), bọc ICU số nhiều (×5), <code>&amp;amp;</code> JSX, trích dẫn ICU <code>'&lt;hãng&gt;'</code> ở <code>VendorProfileForm</code> (đã format thử: hiện y hệt bản cũ), regex/NL gửi engine (giữ nguyên, <code>i18n-ignore</code>), và 8 thông báo lỗi lập trình (<code>throw new Error</code>) chuyển sang tiếng Anh — không hiện cho người dùng (<code>formatApiError</code> chỉ đọc <code>ApiError</code>). (d) <code>check:i18n</code> OK, 0 chuỗi cứng. (e) <code>data-i18n="user-content"</code> có ở 122 file; thiếu ở 5 vùng dữ liệu ⇒ đã gắn.</p>
+    <p><strong>Phát hiện.</strong></p>
+    <ul>
+      <li><strong>[P1] R-10 không đạt (mở, cần B).</strong> <code>vite build</code>: bundle chính 379,2 → 542,7 kB gzip (<strong>+163,5 kB</strong>, ngưỡng ≤ 25). Chunk EN riêng 92,4 kB gzip (đúng ý "vi không tải EN"). Số +18,8 kB trong ADR là số sau stage 1. Nguyên nhân: mỗi descriptor mang id + <code>description</code> (≈45 kB gzip) + khung object. Thử bỏ <code>description</code> lúc build (<code>@formatjs/unplugin</code> 1.2.15): 490,0 kB, vẫn +110,8 kB ⇒ không vá trong review (thêm thư viện + vẫn không đạt). B chọn: nới ngưỡng R-10, hoặc mở việc tối ưu (bỏ <code>description</code> lúc build, id ngắn). ADR-0100 đã sửa số đo.</li>
+      <li><strong>[P2] Thiếu test biên (đã vá).</strong> Chưa có test cho header <code>Accept-Language</code> của <code>http.call</code>/<code>streamSse</code> sau khi đổi ngôn ngữ, và cho đường tải chunk EN lỗi ⇒ thêm <code>src/lib/i18n.boundary.test.ts</code> (2 test: vi→en ở cả hai đường; import lỗi ⇒ <code>setLocale</code> ném, ở lại vi, không ghi storage, <code>initLocale</code> không ném).</li>
+      <li><strong>[P3] Vùng dữ liệu chưa gắn <code>user-content</code> (đã vá).</strong> Tên tài liệu ở <code>QualityDocumentList</code>, tên phòng ban / miền / tên miền thông báo (<code>DepartmentsPanel</code>, <code>DomainsPanel</code>, <code>TenantDomainsPanel</code>), câu hỏi + trả lời FAQ trong <code>FaqHistoryDialog</code> — lane i18n-en sẽ báo nhầm.</li>
+      <li><strong>[P3] Bản EN còn chữ tiếng Việt (đã vá).</strong> <code>work.workforce.create.name-*</code> dùng "An Kế" ⇒ "Minh Anh" (ví dụ tên, không dấu). "Tím" / "Long Châu" là tên riêng, đã có trong allowlist của lane.</li>
+      <li><strong>[P3] Ghi nhận, không sửa.</strong> Đổi ngôn ngữ dựng lại cả <code>App</code> (key theo locale) ⇒ state chưa lưu ở màn đang mở mất — chỉ đổi được ở Cài đặt nên chấp nhận. <code>#</code> trong ICU plural định dạng số theo locale (1.234 ở vi) — với số đếm nhỏ không đổi hiển thị. Chữ backend chưa có EN (<code>message_vi</code>…) có thể làm lane EKS (T-13) đỏ — đúng phạm vi đã loại trừ, xử lý theo issue T-9.</li>
+    </ul>
+    <p><strong>Freshness</strong> (<code>npm view</code> 2026-10-31): <code>@formatjs/intl</code> 6.1.4, <code>@formatjs/cli</code> 6.16.36, <code>eslint-plugin-formatjs</code> 8.1.2 (peer eslint 9 || 10) — cả ba đúng bản mới nhất, pin chính xác. <strong>Biên:</strong> <code>Accept-Language</code> <code>vi</code>/<code>en</code> ↔ <code>error_handlers._language</code> (<code>startswith("en")</code>) khớp, BFF chuyển tiếp header (không nằm trong <code>STRIPPED_REQUEST_HEADERS</code>); khoá <code>agentos-v3.locale</code> không đổi; <code>NavItem.label</code> là getter, <code>TaskActionCard</code> đọc <code>t(item.message)</code>; export của <code>lib/labels.ts</code> giữ chữ ký. Test cũ: 9 file đổi cơ học (hằng → <code>t(descriptor)</code>) + Settings đổi có chủ ý theo R-1 — không nới assertion.</p>
+    <p><strong>Kết quả chạy lại:</strong> <code>check:fe</code> exit 0 (check:i18n 5.529/5.529, 0 literal); vitest 211 file / 1.963 test xanh; <code>check:e2e</code> exit 0; <code>check-fe-i18n --selftest</code> 14/14; Playwright <code>i18n-en-selftest</code> 5/5; <code>lint-guardrails.sh</code> size PASS.</p>
+    <p><strong>Verdict: INCOMPLETE</strong> — code sạch P0, còn 1 P1 (R-10, chờ B quyết ngưỡng/hướng) và T-13 (lane i18n-en, parity, kb, teach trên EKS) chưa chạy.</p>
+  </section>
+
+</div>
+</body>
+</html>

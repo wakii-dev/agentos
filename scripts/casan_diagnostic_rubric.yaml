@@ -25,10 +25,10 @@ axes:
     questions: 5
     description: "Data catalog, quality, lineage, PII protection, knowledge base"
 
-  - name: "Agent & Tool"
+  - name: "Worker & Tool"
     weight: 1.0
     questions: 5
-    description: "Agent registry, tool framework, memory, multi-agent, eval"
+    description: "Worker registry, tool framework, memory, multi-worker, eval"
 
   - name: Orchestration
     weight: 1.0

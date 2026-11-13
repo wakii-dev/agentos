@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Overnight debt burndown</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cowork — ghi thao tác tin cậy (tab mới, cầu nối tự lành)</h1>
+  <h1>Đợt qua đêm — dọn sổ nợ + E2E onboarding xanh</h1>
+  <div class="sub">Spec slug <code>overnight-debt-burndown</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-20 · Nhánh <code>feat/v3-tax-recon-onboarding</code> (tiếp nối) + nhánh dọn nợ theo vùng</div>
+
+  <h2>Changelog</h2>
+  <section class="card"><table>
+    <tr><th>Date</th><th>Change</th></tr>
+    <tr><td>2026-10-20</td><td>B yêu cầu: gom toàn bộ nợ kỹ thuật, làm xuyên đêm, E2E luồng onboarding quy trình xanh, đưa luôn scope còn dở liên quan. <span class="lock">B duyệt 2026-10-20</span></td></tr>
+  </table></section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p>Sổ nợ <code>docs/techdebt/TECHDEBT.md</code> (đếm 2026-10-20): <b>610 dòng</b>, đang mở <b>≈370</b> (Open 360 + In-progress 10), Deferred 15. Phân theo mức: <b>P1 36</b> · P2 181 · P3 153. Vùng nhiều nhất: test 50 · runtime 45 · api 42 · runtime/ai 35 · infra 22 · <code>ui</code> 20 (cây FE v1 đã xoá — TD-0407).</p>
+    <p>Bài học từ tracker hôm nay: <b>ô trạng thái lạc hậu so với code</b>. Nhiều dòng "Open" có thể đã được sửa, hoặc trỏ vào code đã xoá. Vì vậy bước đầu tiên là <b>kiểm từng dòng với code</b>, không sửa mù.</p>
+    <p>Phần không làm được từ repo này (cần DevOps / hạ tầng / B):</p>
+    <ul>
+      <li>secret plaintext trên cụm CI cũ: TD-0001, 0167, 0261, 0289;</li>
+      <li>CA nội bộ cho Chromium: TD-0054;</li>
+      <li>GPU prod: TD-0306;</li>
+      <li>nâng PG: TD-0232;</li>
+      <li>Vault, Jenkins, mạng, Ingress CI: TD-0611.</li>
+    </ul>
+    <p>Các dòng này được giữ Open và ghi rõ người sở hữu.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+    <tr><td>R-1</td><td><b>Mọi dòng nợ đang mở được kiểm với code</b> và có kết luận</td><td>mỗi dòng ≈370 có một trong 4 kết luận:
+      <ul>
+        <li><b>Done</b>: đã sửa, kèm bằng chứng file:dòng hoặc test;</li>
+        <li><b>Obsolete</b>: code đã xoá hoặc thuộc v2, kèm bằng chứng;</li>
+        <li><b>Fix-now</b>: sửa được trong repo;</li>
+        <li><b>External</b>: cần người hoặc hệ thống ngoài, ghi rõ ai.</li>
+      </ul>
+      Sổ nợ cập nhật trạng thái theo kết luận.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-2</td><td><b>Sửa toàn bộ P1 Fix-now</b>, ở tầng generic (§13.3)</td><td>mỗi dòng có test đỏ-khi-gỡ; Done kèm commit</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-3</td><td><b>E2E onboarding quy trình xanh qua ingress</b> (dạy bằng chat → bước máy → chạy từ chat → báo cáo)</td><td>Phải đạt:
+      <ul>
+        <li><code>device_recon</code> xanh;</li>
+        <li>golden intent strict ≥ 0.95 và false-run 0 trên <b>tenant sạch</b>, đo lại trên bộ held-out mới do agent độc lập viết;</li>
+        <li>TD-0613 (lane dọn dữ liệu), TD-0614 (tên gần trùng ⇒ hỏi lại), I-2 (job của run đã huỷ không gửi xuống máy), TD-0596/0601/0605 (vòng đời job máy) Done;</li>
+        <li>lane <code>kb</code> 15/15.</li>
+      </ul></td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-4</td><td><b>P2/P3 Fix-now: sửa theo lô từng vùng</b> trong thời gian còn lại</td><td>từng lô có test + hồi quy xanh; dòng nào không kịp vẫn có kết luận R-1</td><td><span class="pill p2">Should</span></td></tr>
+    <tr><td>R-5</td><td><b>Không tụt hồi quy</b></td><td>
+      <ul>
+        <li>cuối đợt chạy toàn bộ lane: <code>make e2e-local-quick</code> + teach + kb + device_recon + intent_chat + Chrome extension lane;</li>
+        <li>pytest PG theo cụm;</li>
+        <li>FE <code>check:fe</code> + vitest;</li>
+        <li>cargo (gateway + Cowork).</li>
+      </ul>
+      So danh sách đỏ với baseline sạch, không thêm đỏ mới.</td><td><span class="pill p1">Must</span></td></tr>
+    <tr><td>R-6</td><td><b>Bảng trạng thái khớp code sáng mai</b></td><td><code>tracker.md/html</code>, <code>architecture-status.html</code>, spec §Tasks, TECHDEBT đồng bộ trong cùng commit (cổng [H])</td><td><span class="pill p1">Must</span></td></tr>
+  </table></section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>DAG</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode act"><span class="t">S0 Kiểm sổ nợ</span><span class="d">6 agent đọc-only chia theo vùng ⇒ Done / Obsolete / Fix-now / External</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode act"><span class="t">S1 Sửa P1 + onboarding</span><span class="d">agent theo vùng, file không trùng; TD-0613/0614, I-2, vòng đời job máy, intent 4 câu</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">S2 Lô P2/P3</span><span class="d">gom theo vùng, sửa ở tầng generic</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode good"><span class="t">S3 Hồi quy + golden</span><span class="d">deploy kind ⇒ mọi lane ⇒ golden intent held-out mới</span></div>
+      <span class="farrow">→</span>
+      <div class="fnode"><span class="t">S4 Review ⇒ scan ⇒ commit</span><span class="d">senior review ⇒ quét bảo mật ⇒ commit theo vùng ⇒ báo cáo sáng</span></div>
+    </div></div>
+    <h3>Luật chạy</h3>
+    <ul>
+      <li>Mỗi agent khai trước danh sách file sẽ sửa. Hai agent trùng file thì không chạy song song (§2).</li>
+      <li>Mỗi lỗi đi theo §13.3: tái hiện ⇒ gom đủ mẫu ⇒ tìm gốc theo tầng ⇒ sửa một lần ⇒ đo lại toàn bộ. Cùng một chỗ sửa lần 2 vẫn chưa đạt thì dừng, ghi lại vào báo cáo sáng, không vá tiếp.</li>
+      <li>Test PG chỉ chạy trên cổng <b>5434</b> (kind-agentos). <b>Cổng 5433 là PG v2, cấm dùng.</b> Mọi lệnh kubectl đều có <code>--context kind-agentos</code>, không bao giờ đụng <code>*agentops*</code>.</li>
+      <li>Không sửa cụm CI và repo DevOps trong đợt này: các việc đó đã có MR và tài liệu riêng.</li>
+      <li>Không thêm tính năng ngoài các dòng nợ hoặc yêu cầu ở trên. Gặp việc cần B quyết thì ghi Open Question và đi tiếp phần khác.</li>
+    </ul>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Dòng nợ thuộc cây <code>services/ui</code> đã xoá (TD-0407) ⇒ Obsolete, kèm bằng chứng đường dẫn không còn.</li>
+      <li>Câu intent "trạng thái" không nêu tên ⇒ thẻ các lần chạy gần nhất của người hỏi. Lệnh gõ không dấu ⇒ chuẩn hoá dấu ở tầng router. Đây là quyết định an toàn, chỉ đọc.</li>
+    </ul>
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện mới. Nếu một dòng nợ đòi nâng phiên bản thì verify bản ổn định mới nhất trước khi sửa và ghi lại; nâng có breaking ⇒ chuyển thành External hoặc Open Question.</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+    <tr><td>T-1</td><td>S0: kiểm toàn bộ dòng nợ mở với code ⇒ bảng kết luận (handoff), cập nhật sổ</td><td>M</td><td>—</td><td>✅</td></tr>
+    <tr><td>T-2</td><td>S1: sửa P1 Fix-now theo vùng</td><td>M</td><td>T-1</td><td>✅</td></tr>
+    <tr><td>T-3</td><td>S1: onboarding xanh: TD-0613, TD-0614, I-2, TD-0596/0601/0605, 4 câu intent, lane kb</td><td>M</td><td>—</td><td>✅</td></tr>
+    <tr><td>T-4</td><td>S2: lô P2/P3 Fix-now theo vùng</td><td>M</td><td>T-1, T-2</td><td>✅</td></tr>
+    <tr><td>T-5</td><td>S3: deploy kind + toàn bộ lane + golden intent held-out mới (agent độc lập) trên tenant sạch</td><td>M</td><td>T-2…T-4</td><td>✅</td></tr>
+    <tr><td>T-6</td><td>S4: senior review ⇒ quét bảo mật ⇒ commit theo vùng ⇒ đồng bộ bảng trạng thái ⇒ báo cáo sáng</td><td>M</td><td>T-5</td><td>✅</td></tr>
+  </table></section>
+
+  <h2>Verification</h2>
+  <section class="card"><ul>
+    <li><b>R-1:</b> lệnh đếm sổ nợ trước và sau. Mọi dòng mở đều có kết luận, và Done hay Obsolete đều kèm bằng chứng.</li>
+    <li><b>R-2, R-4:</b> pytest, vitest và cargo của vùng; test mới đỏ khi gỡ bản sửa.</li>
+    <li><b>R-3, R-5:</b> output thật của lane qua ingress, có ghi thời gian, dán vào báo cáo sáng.</li>
+    <li><b>R-6:</b> cổng [H] cho qua; <code>git diff</code> sạch.</li>
+  </ul></section>
+
+  <h2>Open Questions</h2>
+  <section class="card"><table>
+    <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+    <tr><td>OQ-1</td><td>Commit qua đêm: commit cục bộ theo vùng (không push), sáng B xem rồi push + MR — hay push + mở MR luôn?</td><td><b>B chốt: commit theo vùng, push nhánh, mở MR (chưa merge)</b></td><td>2026-10-20</td></tr>
+    <tr><td>OQ-2</td><td>Dòng External: giữ Open với người sở hữu ghi rõ (đề nghị) hay chuyển Deferred?</td><td><b>B chốt: giữ Open + owner</b></td><td>2026-10-20</td></tr>
+  </table></section>
+
+  <h2>References</h2>
+  <section class="card"><ul>
+    <li><code>docs/techdebt/TECHDEBT.md</code> · <code>docs/project/tracker.md</code> · <code>docs/specs/tax-reconciliation-onboarding.html</code> · handoff <code>tax-reconciliation-onboarding-stage-3-done.md</code></li>
+    <li>rules §1, §2, §10, §13</li>
+  </ul></section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-10-21</h3>
+    <p>Senior review (§8) của diff <code>ee9bba1^..HEAD</code>, ưu tiên mã bảo mật và đổi hành vi. Verdict: <b>0 P0, 0 P1</b>; 2 P2 + 2 P3 đã vá (3 kèm test đỏ-khi-gỡ, 1 chỉ docstring); 4 mục đề xuất ledger.</p>
+    <ul>
+      <li><b>[P2] vá</b> — <code>services/api/_run_start_service.py</code> <code>assert_input_object_keys_in_tenant</code>: run input dạng TableRef (<code>{__kind__: agentos.table_ref/v1, uri: runs/…/spill/…}</code>) do client gửi lọt cổng TD-0198 (worker coi TableRef là "đã materialize", không kiểm tenant; <code>resolve_ref</code> còn <code>read_pickle</code>). Nay 403 ở request. Test: <code>test_object_key_scope.py::test_run_start_refuses_a_client_supplied_table_ref</code>.</li>
+      <li><b>[P2] vá</b> — <code>services/api/routes_auth.py</code>: khoá throttle login là username thô (độ dài không giới hạn) ⇒ chuỗi tuỳ ý của kẻ tấn công thành key Redis / bộ đếm fallback mỗi request. Nay băm SHA-256 (helper chung <code>_ident_digest</code> với refresh). Test: <code>test_auth_login_throttle.py::test_quota_key_never_carries_the_raw_username</code>.</li>
+      <li><b>[P3] vá</b> — <code>services/api/auth_internal.py</code>: <code>compare_digest</code> trên <code>str</code> không-ASCII ném TypeError ⇒ 500 thay vì 401. Nay so bytes UTF-8. Test: <code>test_auth_edge_token.py::test_non_ascii_bearer_is_a_401_not_a_500</code>.</li>
+      <li><b>[P3] vá</b> — <code>services/api/_ws_ticket.py</code>: docstring còn nói FE "lùi về <code>?token=</code>" sau khi TD-0148 đã gỡ đường JWT.</li>
+      <li><b>Đã soát, không thấy lỗi:</b> object_key_scope + mọi call site; WS ticket-only (sessions, recording, owner proxy); BFF <code>normalizedCorePath</code> (dot-segment, backslash, percent); throttle chỉ bỏ qua khi DEV_AUTH (chỉ tier development); <code>db_bulk_insert</code> không log giá trị hàng; xlsx <code>_CappedStream</code>; <code>cell_safety</code> ở renderer, template, artifact streamer; template cap; vòng đời edge job (<code>jobs_transitions</code>, <code>edge_dispatch</code>, <code>_edge_outcome</code>); tách <code>workflow.py</code> (so AST: thân hàm giống hệt, không import bất định mới); <code>_workflows_update</code> thứ tự gate → commit → bind; door refine/directive/undo qua <code>mutate_draft</code>; migration sentinel idempotent; <code>_LazySettings</code>; hạ TS 7.0.2 → 5.9.3 hợp lệ (typescript-eslint 8.71.2 peer <code>typescript &lt;6.1.0</code>, đã <code>npm view</code>); test bị xoá đều là đổi tên/chuyển chỗ hoặc theo mã đã xoá (audit_core_fk, JWT WS) — không nới assertion.</li>
+      <li><b>Boundary:</b> edge token api ↔ gateway cùng biến <code>AGENTOS_EDGE_INTERNAL_TOKEN</code> (config.rs ↔ config_infra ↔ helm <code>secretKeyRef agentos-edge-gateway-secret</code>, optional ⇒ 401 fail-closed); <code>/kb/chat</code> chỉ đổi định dạng lỗi phía FE; device-recording <code>target_url</code> giữ <code>max_length</code> + scheme http(s) (đã chạy pydantic).</li>
+      <li><b>Đề xuất ledger (chưa ghi):</b> (a) P2 worker <code>materialize_upload_inputs</code> vẫn bỏ qua TableRef không kiểm run/tenant — cổng có thẩm quyền nên ở worker; (b) P2 bucket toàn route login 6000 rpm cho phép một kẻ tấn công khoá đăng nhập của mọi người trong một phút; (c) P2 <code>runs.status='degraded'</code> mang 2 nghĩa (đang chờ người / kết thúc lệch) ⇒ job của run kết thúc <code>degraded</code> không được settle; (d) P3 gateway và API chấp nhận placeholder <code>REPLACE-ME-INTERNAL-TOKEN</code> như secret thật.</li>
+      <li><b>Test:</b> pytest 802 passed / 1 skipped (nhóm file liên quan, PG :5434, <code>-n 0</code>); ui-v2 <code>check:fe</code> sạch + vitest 632/632; bff <code>npm run check</code> 144/144; edge-gateway <code>cargo test</code> 80 passed.</li>
+    </ul>
+  </section>
+</div>
+</body>
+</html>

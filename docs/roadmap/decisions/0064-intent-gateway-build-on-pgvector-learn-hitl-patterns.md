@@ -1,10 +1,10 @@
 # ADR-0064 — Cổng ý định: BUILD router kNN trên pgvector + JobPlan typed + policy gate deny→ask→allow; ADOPT mẫu approval Temporal; LEARN Goose / OpenAI Agents SDK / Google ADK / UiPath / n8n / Claude Code; không ADOPT thư viện router
 
 **Status:** Proposed — chờ B duyệt cùng `approve spec v3-digital-workforce`
-**Date:** 2026-10-14
-**Decider:** KhoiPD (B)
+**Date:** 2026-10-14 (vòng 3)
+**Decider:** KhoiPD (B — Builder, CTO)
 **Author (M):** agent (Claude Code) · nghiên cứu bởi sub-agent (verified docs/releases 2026-10-14)
-**Approver (A):** ⬜ chờ
+**Approver (A):** **KhoiPD (CTO)** — ⬜ chờ ký **Responsible AI Checklist** (`docs/governance/responsible-ai-checklist.md`) trước merge; miễn RAI phải ghi trong một ADR riêng (rules §11).
 **BMAD Delegation Level:** **L3** (cổng này quyết việc gì được chạy/ghi thay người dùng)
 **Affected pillars / streams:** Pillar 04 (`services/runtime/ai/intent/`, `kb_answer_router.py`, `chat_agent.py`, `workflow.py` approval) · Pillar 06 (policy gate, HITL `human_tasks`)
 **Related plan(s):** spec R-14, T-15 · kiến trúc §7 (D7), §9–§10 · ADR-0048 (cascade), 0049/0063 (decision tier), 0053 (5 bước), 0058
@@ -28,6 +28,40 @@ Hôm nay `kb_answer_router.py` chỉ có 5 nhãn KB, chat không kích hoạt đ
 6. **Yêu cầu duyệt là dữ liệu có cấu trúc** (ADK `request_confirmation{hint, payload-schema}`; OpenAI `ToolApprovalItem`): một inbox duyệt duy nhất (`human_tasks`) cho mọi bề mặt (Portal, overlay Cowork, chip chat, FPT Chat); duyệt lồng nhau (A2A, sub-run) **nổi lên inbox cha**; quyết định sticky theo định danh tool trong phạm vi run; **guardrail chạy trước khi người thấy yêu cầu duyệt** (không làm phiền người với thứ policy sẽ chặn).
 7. **Task duyệt theo mẫu UiPath Action Center**: catalog (loại việc), trạng thái `Unassigned → Pending → Completed` (không đảo), priority, **chính sách phân công là dữ liệu** (theo quản lý của agent, round-robin, theo tải), reminder/SLA; kênh gửi-và-chờ **trừu tượng hoá kênh** (n8n): cùng một request_id dù trả lời qua Portal, Cowork hay FPT Chat; hai tầng "đậu" (ngắn: Redis, dài: PG) như n8n.
 8. **Đo**: golden ý định per-tenant, strict accuracy + confusion matrix + ECE; runner exit≠0 dưới ngưỡng; mọi câu đã xác nhận quay về `intent_example` (học bằng dữ liệu, không prompt — §0).
+
+## Cập nhật quyết định (B, 2026-10-14 — vòng 3)
+
+### 9. Bốn chế độ làm việc (kiểu Claude) — user chọn, nhưng CHỈ dưới trần policy của admin
+
+| Chế độ | L0–L1 | L2 (ghi **đảo ngược được**) | L3+ (**không** đảo ngược) |
+|---|---|---|---|
+| **Hỏi trước** | hỏi | hỏi | hỏi |
+| **Lập kế hoạch** | chạy | trình kế hoạch, chờ OK | trình kế hoạch, chờ OK |
+| **Tự chạy an toàn** | chạy | chạy | hỏi |
+| **Autonomous** | chạy | chạy | **hỏi** — trừ khi **admin tenant mở trần** cho bộ phận/quy trình đó ⇒ chạy, **có Undo 30 s** trước khi gửi đi |
+
+Luật (MUST):
+- Chế độ của user là **trần dưới**: `hiệu lực = min(chế độ user, trần policy admin)`. Không có chế độ nào cho user tự nâng quyền; **policy gate deny → ask → allow, first-match vẫn thắng** (Decision §4) — chế độ chỉ có thể làm **chặt hơn**, không bao giờ lỏng hơn.
+- **Undo 30 s** là một **cổng giữ (hold) xác định** trước hiệu ứng ra ngoài (gửi mail, nộp tờ khai, ghi hệ thống công ty): job vào trạng thái `held` 30 s, user bấm Undo ⇒ `cancelled`, không gửi; hết 30 s ⇒ gửi. Áp dụng khi và chỉ khi admin đã mở trần cho L3+ ở Autonomous. Hiệu ứng **không thể giữ** (đã gửi, không hoàn tác được) thì không được dùng Undo thay cho duyệt.
+- **Mọi L3+ ghi audit** (ai mở trần, chế độ nào, user nào, run nào, có Undo hay không, kết quả).
+- Chế độ là **dữ liệu** (per tenant / bộ phận / quy trình / user), không hardcode; đọc qua policy store, policy hỏng ⇒ **fail-closed** (Decision §4).
+
+### 10. Sửa sự thật + ràng buộc khác
+
+- **`JobPlan.kind` KHÔNG có `agentic`** (board review §8 dòng 14): B loại Agent Loop Core (OQ-5) ⇒ mọi plan phải **biên dịch xác định** được; việc không biên dịch được ⇒ `clarify` hoặc **human task**, không có nhánh "để model tự chạy".
+- **Khi T1 chưa có endpoint vLLM ⇒ `clarify-only`** (ADR-0063 vòng 3): T0 kNN + hỏi lại có lựa chọn; **không** đoán bằng ngưỡng xác suất chưa hiệu chỉnh. Ngưỡng **per-intent** chỉ được đặt **sau bake-off đầu** (fit từ golden, lưu Settings).
+- **Confirm đã học là owner-scoped**: một câu user xác nhận chỉ trở thành ví dụ cho **chủ sở hữu** đó; **thăng lên tenant-wide bằng job định kỳ có re-eval** (đo lại trên golden/held-out trước khi thăng), không thăng tức thời theo một lần xác nhận.
+- **Golden ý định ≥ 300 câu**: **synthetic do một sub-agent độc lập sinh** (không thấy policy/prompt/ngưỡng), B/nghiệp vụ **duyệt mẫu 30 câu**; fixture tracked, PII-clean.
+- **Retention/partition** (board review §8 dòng 40): `intent_event` (và các bảng ghi nhiều khác) MUST **partition theo tháng + DETACH** theo khuôn `services/runtime/migrations/domain_period_dataset.py`, chạy cùng cron `services/runtime/memory/maintenance.py`.
+
+## Cập nhật (B, 2026-10-25 — ADR-0094)
+
+- **S3 (decision tier) chỉ chạy khi tenant bật `intent.decision_enabled`** (mặc định tắt) **và** tier đã triển khai. Tắt ⇒ Stage A + clarify tự quyết; đây là route mặc định (R-0).
+  - Router không bao giờ gọi LLM tổng quát (ADR-0094).
+- **S4 điền tham số trước khi compile.** Thứ tự: giá trị người gọi → giá trị code đọc được từ câu (`intent/slots.py`: ngày tương đối theo `tenant_timezone`, kỳ, mã theo `pattern`, enum, số, chữ trong ngoặc kép).
+  - Sau đó **chỉ khi** khoá `intent.slot_model_fill` bật: IR-7 tier `light` (`intent/slot_model.py`), kiểm schema + giá trị phải có trong câu.
+  - Hai cách đọc ⇒ hỏi lại, không đoán.
+  - Thẻ xác nhận đánh dấu giá trị máy đọc từ câu chat.
 
 ## Consequences
 
@@ -54,15 +88,20 @@ Hôm nay `kb_answer_router.py` chỉ có 5 nhãn KB, chat không kích hoạt đ
 ## Implementation Tasks
 
 ### Backend
-- `services/runtime/ai/intent/{router,plan,dispatch}.py` (mới); migration `intent_example` (đổi từ `kb_intent_example`, + `owner_sub`); ngưỡng → `config_tunables.py`.
-- `services/runtime/workflow.py` — approval signal theo mẫu Temporal (`request_id`, timeout, escalate, Update+validator); `human_inbox.py`/`human_tasks` + catalog/priority/assignment policy (dữ liệu).
-- `services/runtime/ai/chat_agent.py` — bỏ `CHAT_TOOLS` tĩnh, lấy tool từ registry qua Cổng ý định.
-- Contract test: mọi bề mặt hội thoại đăng ký phải đi qua Cổng ý định + guard (mở rộng `test_guard_surfaces.py`).
+- `services/runtime/ai/intent/{router,plan,dispatch}.py` (mới); migration `intent_example` (+ `owner_sub`) + `intent_event` (**partition tháng**, khuôn `services/runtime/migrations/domain_period_dataset.py`); ngưỡng → `services/api/config_tunables.py` (hiện có).
+- `services/runtime/workflow.py` (hiện có) — approval signal theo mẫu Temporal (`request_id`, timeout, escalate, Update+validator) + **cổng giữ Undo 30 s** cho L3+ ở chế độ Autonomous đã mở trần; `human_inbox.py` (mới) / `human_tasks` + catalog/priority/assignment policy (dữ liệu).
+- `services/runtime/ai/chat_agent.py` (hiện có) — bỏ `CHAT_TOOLS` tĩnh, lấy tool từ registry qua Cổng ý định.
+- **Chế độ làm việc là dữ liệu**: bảng/policy `work_mode` (per tenant/bộ phận/quy trình/user) + `hiệu lực = min(user, trần admin)`; đọc qua policy store, fail-closed.
+- Contract test: mọi bề mặt hội thoại đăng ký phải đi qua Cổng ý định + guard (mở rộng `services/tests/test_guard_surfaces.py`).
 
 ### Eval
-- `eval/intent_bakeoff.py` (ADR-0063) + confusion matrix; golden VN ≥300 câu.
+- `services/runtime/ai/eval/intent_bakeoff.py` (ADR-0063) + confusion matrix; golden VN ≥ 300 câu **synthetic do sub-agent độc lập sinh**, B duyệt mẫu 30 câu.
+
+### Tests
+- Đỏ-khi-gỡ: user chọn Autonomous mà admin không mở trần ⇒ L3+ vẫn **hỏi**; Undo trong 30 s ⇒ **0 lời gọi ra ngoài**; `JobPlan.kind = 'agentic'` ⇒ schema từ chối; policy store hỏng ⇒ fail-closed.
 
 ## References
 
 - Báo cáo nghiên cứu lane E (2026-10-14): Temporal approval pattern docs; OpenAI Agents SDK HITL/guardrails docs (0.23.1); ADK confirmation/callbacks (2.12.0); Goose releases 1.54.0; UiPath Action Center release notes 2026; n8n Wait node docs + LICENSE.md; Claude Code permissions docs; semantic-router PyPI (yanked 0.1.7–0.1.14).
-- ADR-0048, 0049, 0053, 0058, 0063 · spec R-14 · kiến trúc §7.
+- SoT quyết định: `docs/_handoff/v3-digital-workforce-decisions-2026-10-14.md` §6, §8 · Board review `docs/architecture/v3-digital-workforce-board-review.html` §8 dòng 14, 40
+- ADR-0048, 0049, 0053, 0058, **0063** · spec R-14 · kiến trúc §7.

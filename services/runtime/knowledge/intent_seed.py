@@ -30,11 +30,23 @@ Two sources of examples:
 
 Embeddings use ``kind='query'`` — the router embeds the user's question the same way,
 and e5 similarity is only meaningful when both sides carry the same instruction prefix.
+
+**Two vectors per row** since spec kb-harness-wave-3 R-15 (closes TD-0468/TD-0475):
+``embedding`` of the example as written (accented) and ``embedding_folded`` of
+``kb_scope.fold(text)``, which is what the DB's GENERATED ``text_folded`` column
+mirrors (``migrations/kb_intent_folded``). A question typed without diacritics is then
+scored folded-against-folded instead of across two surfaces. The upsert is
+``ON CONFLICT … DO UPDATE SET embedding_folded = EXCLUDED.embedding_folded WHERE
+embedding_folded IS NULL``, so the pass is still idempotent (0 rows on a complete
+tenant) and an already-seeded corpus grows its folded vectors on the next ingest
+instead of needing a one-off script.
 """
 from __future__ import annotations
 
 import logging
 from typing import Any, Iterable, Sequence
+
+from services.runtime.knowledge.kb_acl_predicates import row_active
 
 logger = logging.getLogger(__name__)
 
@@ -111,9 +123,16 @@ SEED_EXAMPLES: dict[str, tuple[str, ...]] = {
 }
 
 _INSERT_SQL = """
-    INSERT INTO kb_intent_example (tenant_id, intent, text, origin, embedding)
-    VALUES (%(tenant)s, %(intent)s, %(text)s, %(origin)s, %(vec)s::vector)
-    ON CONFLICT (tenant_id, intent, text) DO NOTHING
+    INSERT INTO kb_intent_example
+           (tenant_id, intent, text, origin, embedding, embedding_folded)
+    VALUES (%(tenant)s, %(intent)s, %(text)s, %(origin)s,
+            %(vec)s::vector, %(vec_folded)s::vector)
+    ON CONFLICT (tenant_id, intent, text) DO UPDATE
+       SET embedding_folded = COALESCE(kb_intent_example.embedding_folded,
+                                       EXCLUDED.embedding_folded),
+           status = 'active'
+     WHERE kb_intent_example.embedding_folded IS NULL
+        OR kb_intent_example.status <> 'active'
 """
 
 
@@ -127,18 +146,28 @@ def _vector_literal(vector: Sequence[float]) -> str:
     return "[" + ",".join(str(float(v)) for v in vector) + "]"
 
 
-def _missing(conn: Any, tenant_id: str, pairs: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
-    """Which ``(intent, text)`` pairs the tenant does not have yet.
+def _pending(conn: Any, tenant_id: str,
+             pairs: Sequence[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Which ``(intent, text)`` pairs still need writing for this tenant.
 
-    Checked BEFORE embedding so a re-run of an already-seeded tenant costs one SELECT
-    instead of an embedding batch (this runs on every ingest).
+    A pair is pending when the row is ABSENT **or** when it predates R-15 and carries
+    no ``embedding_folded`` — the second case is the backfill: every ingest re-asserts
+    the seed set, so an existing corpus grows its folded vectors without a one-off
+    script. (A row missing the ACCENTED ``embedding`` is not this module's job: the
+    one owner of "rebuild a vector column" is ``knowledge/reembed``, which rebuilds
+    NULL vectors too — a second backfill path here would be a second rule.)
+
+    Checked BEFORE embedding so a re-run of an already-complete tenant costs one
+    SELECT instead of an embedding batch (this runs on every ingest).
     """
     if not pairs:
         return []
     with conn.cursor() as cur:
         cur.execute(
             "SELECT intent, text FROM kb_intent_example "
-            "WHERE tenant_id = %s AND (intent, text) IN "
+            "WHERE tenant_id = %s AND embedding_folded IS NOT NULL "
+            f"  AND {row_active('kb_intent_example')} "
+            "  AND (intent, text) IN "
             "      (SELECT * FROM unnest(%s::text[], %s::text[]))",
             (tenant_id, [p[0] for p in pairs], [p[1] for p in pairs]))
         have = {(str(r["intent"]), str(r["text"])) for r in cur.fetchall()}
@@ -147,14 +176,23 @@ def _missing(conn: Any, tenant_id: str, pairs: Sequence[tuple[str, str]]) -> lis
 
 def _insert_examples(conn: Any, tenant_id: str, pairs: Sequence[tuple[str, str]],
                      origin: str) -> int:
-    """Embed + insert the given pairs. Returns how many rows were added."""
+    """Embed + insert the given pairs on BOTH surfaces. Returns rows written.
+
+    Each example is embedded twice: as written (accented, → ``embedding``) and folded
+    through :func:`services.runtime.ai.kb_scope.fold` (→ ``embedding_folded``), which
+    is the SAME folder the GENERATED ``text_folded`` column mirrors in SQL and the
+    router folds a question with. One provider call for both surfaces.
+    """
+    from services.runtime.ai.kb_scope import fold
+
     from .ingest import _embed_batch
 
-    todo = _missing(conn, tenant_id, pairs)
+    todo = _pending(conn, tenant_id, pairs)
     if not todo:
         return 0
+    texts = [text for _intent, text in todo]
     try:
-        vectors = _embed_batch([text for _intent, text in todo], kind="query")
+        vectors = _embed_batch(texts + [fold(t) for t in texts], kind="query")
     except (RuntimeError, ValueError, OSError) as exc:
         # No embedding ⇒ no usable example (the router filters embedding IS NOT NULL).
         # Skip rather than insert dead rows; the next ingest retries.
@@ -163,10 +201,11 @@ def _insert_examples(conn: Any, tenant_id: str, pairs: Sequence[tuple[str, str]]
         return 0
     added = 0
     with conn.cursor() as cur:
-        for (intent, text), vector in zip(todo, vectors):
+        for i, (intent, text) in enumerate(todo):
             cur.execute(_INSERT_SQL, {
                 "tenant": tenant_id, "intent": intent, "text": text,
-                "origin": origin, "vec": _vector_literal(vector)})
+                "origin": origin, "vec": _vector_literal(vectors[i]),
+                "vec_folded": _vector_literal(vectors[len(todo) + i])})
             added += cur.rowcount or 0
     return added
 
@@ -175,7 +214,9 @@ def ensure_intent_seed(conn: Any, tenant_id: str,
                        examples: dict[str, Iterable[str]] | None = None) -> int:
     """Insert the hand-written seed set for ``tenant_id``. Idempotent.
 
-    Returns the number of rows actually added (0 on a warm tenant). Caller commits.
+    Returns the number of rows WRITTEN — inserted, or back-filled with the folded
+    vector they predate (0 on a tenant whose seed set is already complete on both
+    surfaces). Caller commits.
     """
     valid = _valid_intents()
     pairs: list[tuple[str, str]] = []

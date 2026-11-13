@@ -41,7 +41,11 @@ persona's voice.
 
 The terminal :class:`kb_answer_cache.ComposeOutcome` is produced only AFTER the
 whole-answer verifier has run (cross-sentence checks, as today), so the cache
-(R-1) still stores a fully-certified answer. Lives in its own module because
+(R-1) still stores a fully-certified answer. Between the two, the R-10
+missing-condition audit (:mod:`kb_condition_audit`) may append one cited sentence
+the answer left out — it re-runs this same verifier and the same output guard
+before returning, so the invariant above is unchanged and a failed audit leaves
+the certified answer byte-for-byte as it was. Lives in its own module because
 :mod:`kb_answer_stages` is at the 500-LOC guardrail.
 """
 from __future__ import annotations
@@ -51,10 +55,17 @@ from collections.abc import Iterator
 from typing import Any
 
 from . import kb_answer_cache as cache_mod
+from . import kb_answer_partial as partial_mod
 from . import kb_answer_prompt as copy
 from . import kb_answer_store as store
+from . import kb_cell_coords as cell_coords
+from . import kb_condition_audit as condition_audit
+from . import kb_display
+from . import kb_number_grounding as number_grounding
 from . import kb_persona
 from . import kb_tone
+from . import kb_turn_outcome as turn_outcome
+from . import kb_verify_salvage as salvage
 from .gateway import LeftoverSentinelError, stream_unredact
 from .guard import SURFACE_KB_CHAT, check_output
 from .injection_defense import defended_prompt
@@ -64,12 +75,11 @@ from .kb_answer_verify import (
     REASON_UNKNOWN_CITATION,
     count_content_sentences,
     stable_boundary,
-    to_display_text,
     verify_answer,
 )
 from .llm_service import LLMService
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer")
 
 #: ``event: progress`` is UI chrome — a neutral status line, NOT the persona's
 #: voice (labelled on the FE in ``kbLabels``). ``searching`` is carried by the
@@ -149,6 +159,7 @@ def stream_compose(turn, hits, *, resolution, mock):
         },
         history=history or None,
         max_tokens=copy.MAX_TOKENS,
+        temperature=copy.TEMPERATURE,
         mock=True if mock else None,
         mock_text=mock_answer(hits) if mock else None,
     )
@@ -173,6 +184,25 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
     markdown flattened) is what ships, and only once verified AND guarded (R-5)."""
     question = turn.search_question
     batch_size = _batch_size()
+    # R-8: the figures the R-6 tools grounded for THIS turn, read ONCE so the
+    # streamed prefix verifier, the whole-answer verifier, the salvage's re-verify
+    # and the audit's re-verify all judge against the SAME evidence — a later pass
+    # seeing fewer tool numbers would refuse an answer an earlier one certified.
+    # ``()`` until the planner has a production call site (then one ``setattr`` on
+    # ``kb_number_grounding.TURN_ATTR`` feeds it), which is why R-8 changed no
+    # existing verdict.
+    tool_numbers = number_grounding.from_turn(turn)
+    # R-3 backstop: a legacy workbook passage still carries "### <sheet> · dòng 12",
+    # so a grounded answer may copy that coordinate. The row LABELS of this turn's
+    # evidence are known before the first token, which is what lets the scrub run
+    # on every streamed prefix as well as on the final body.
+    coord_labels = cell_coords.labels_from_hits(hits)
+    # Both display-production sites below call the ONE gate
+    # (:func:`kb_display.display_body`, R-10): markers/markdown out, coordinates
+    # named (R-3), reader addressed as "anh chị" (R-9), punctuation normalised. It
+    # is pure, idempotent and prefix-stable at a sentence boundary — which is
+    # exactly what the preview/``done.reply`` byte-identity needs, and why the batch
+    # slice off ``emitted_display`` holds.
     # ONE policy decides both frame lines (kb_persona.frame_for): usually there is
     # no opener at all, and an empty opener must never ship as a blank delta —
     # hence the ``and opener`` guard at the emission site below.
@@ -205,15 +235,21 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
                     # Evidence-based abstain (contract token) — no delta ever shipped.
                     return cache_mod.ComposeOutcome(
                         cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
+            # R-10: the partial-answer gap marker is never verified nor shown as
+            # model text — the body without it is what every check below judges.
+            body = partial_mod.body_of(raw, final=done)
             # Advance the verified cut over any newly-stable unit (R-6 per sentence).
-            cut = stable_boundary(raw, final=done)
+            cut = stable_boundary(body, final=done)
             if cut > verified_cut:
-                res = verify_answer(raw[:cut], hits)
+                res = verify_answer(body[:cut], hits, question=question,
+                                    tool_numbers=tool_numbers)
                 if res.ok:
                     verified_cut = cut
                 elif res.reason in _TERMINAL_PREFIX_REASONS:
                     # Cannot be repaired by text still to come (a marker naming a
                     # chunk outside this turn's evidence, an unrestorable sentinel).
+                    turn_outcome.park_verification(
+                        turn, reason=res.reason, offences=res.offending)
                     logger.warning("kb turn %s: stream verify failed (%s) detail=%s",
                                    turn.turn_id, res.reason, res.detail)
                     return cache_mod.ComposeOutcome(
@@ -224,9 +260,10 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
                 # verifies; the whole-answer verifier below is the terminal judge.
             # Ship a batch once enough verified sentences are pending (or at end).
             if verified_cut > emitted_cut:
-                pending = count_content_sentences(raw[emitted_cut:verified_cut])
+                pending = count_content_sentences(body[emitted_cut:verified_cut])
                 if pending >= batch_size or done:
-                    full_display = to_display_text(raw[:verified_cut])
+                    full_display = kb_display.display_body(
+                        body[:verified_cut], coord_labels=coord_labels)
                     batch_display = full_display[len(emitted_display):]
                     if batch_display.strip():
                         if not checking_sent:
@@ -262,31 +299,97 @@ def _emit_verified(turn, hits, stream, *, mock, prior_replies):
         return cache_mod.ComposeOutcome(
             cache_mod.VERIFY_FAILED, reason=REASON_LEFTOVER_SENTINEL)
 
-    answer = raw.strip()
-    if not answer:
+    part = partial_mod.split(raw, question=question)
+    answer = part.body
+    if not answer or (part.gap is not None and not count_content_sentences(answer)):
+        # A gap marker with nothing answered is the binary abstain (backlog row kept).
         return cache_mod.ComposeOutcome(cache_mod.NO_ANSWER, reason=_REASON_NO_ANSWER)
     # Whole-answer verifier (cross-sentence) runs at the end as today — and gives
     # the authoritative cited ids for the citations list + cache write.
-    result = verify_answer(answer, hits)
+    result = verify_answer(answer, hits, question=question, tool_numbers=tool_numbers)
     if not result.ok:
-        logger.warning("kb turn %s: verify failed (%s) detail=%s",
-                       turn.turn_id, result.reason, result.detail)
-        return cache_mod.ComposeOutcome(cache_mod.VERIFY_FAILED, reason=result.reason)
+        # R-7: one unprovable claim must not discard an answer whose OTHER
+        # sentences are each proven (E-17: 10 of 17 verify_failed turns; wave 3:
+        # 14 of 25 unsalvageable). The verifier is NOT relaxed — the offending
+        # sentence is dropped only when the claim graph says nothing survives that
+        # depends on it, and the SAME verifier re-runs on the remainder, which is
+        # shown only if it passes in full. ``question`` is rule (e) ("does the
+        # remainder still answer what was asked?") and ``tool_numbers`` keeps the
+        # re-verify on the same evidence. Everything already streamed is a verified
+        # prefix, so a salvaged body can only be SHORTER than what the user has
+        # seen; the ``done`` frame is authoritative and the FE replaces streamed
+        # text from it whenever the body differs (OQ-11 (a)).
+        rescue = salvage.salvage(answer, hits, result, question=question,
+                                 tool_numbers=tool_numbers)
+        if not rescue.ok:
+            # R-7 (4): the refusal and its ``kb_unanswered`` backlog row are
+            # unchanged; what is NEW is that the turn records WHY in structure, so
+            # the conjunction set can finally be measured on real turns
+            # (:func:`kb_turn_outcome.park_verification` — no answer text, no PII).
+            turn_outcome.park_verification(
+                turn, reason=result.reason, offences=result.offending,
+                outcome=rescue.outcome, shadow=rescue.shadow_outcome)
+            logger.warning("kb turn %s: verify failed (%s) detail=%s salvage=%s",
+                           turn.turn_id, result.reason, result.detail,
+                           rescue.outcome)
+            return cache_mod.ComposeOutcome(
+                cache_mod.VERIFY_FAILED, reason=result.reason)
+        logger.info("kb turn %s: pruned answer, dropped %d sentence(s) (%s)",
+                    turn.turn_id, len(rescue.dropped), rescue.outcome)
+        answer, result = rescue.text, rescue.result
+    # R-10: the frame is CODE's to write, not the model's. When this thread is
+    # getting an opener and the model wrote its own frame-shaped line in front of
+    # the answer, the reply would greet twice (the dialog gate's
+    # ``conversations_with_multiple_openers``). The line is removed and the SAME
+    # verifier re-proves what is left — it cannot pass a reduced check — and a
+    # failure keeps the certified text byte-for-byte (:func:`kb_display.frame_strip`).
+    # Done HERE and not in the stream: the heuristic needs to see that a body
+    # follows the line, which an early prefix cannot show, and ``display_body``
+    # must stay prefix-stable. So ``done.reply`` can be SHORTER than the preview on
+    # an answered turn — sanctioned by OQ-11 (a), and the FE replaces the whole
+    # bubble from ``done.reply`` (``useKbChat``), never patches it.
+    unframed = kb_display.frame_strip(
+        answer, adding_opener=bool(opener),
+        verify=lambda text: verify_answer(text, hits, tool_numbers=tool_numbers))
+    if unframed.line:
+        logger.info("kb turn %s: dropped a model-written frame line (%r)",
+                    turn.turn_id, unframed.line[:60])
+        answer, result = unframed.text, unframed.result or result
+    # R-10: the answer is now PROVEN grounded — which says nothing about what it
+    # left OUT. One bounded audit over its own cited passages may append a missing
+    # condition, but only as an ordinary cited sentence that has passed this same
+    # verifier AND the output guard (:mod:`kb_condition_audit` does both before it
+    # returns), so §4.6 holds: ``delta`` is text already cleared for release. Any
+    # failure returns ``None`` and the certified answer ships untouched.
+    audit = condition_audit.augment(
+        turn, hits, answer=answer, result=result,
+        coord_labels=coord_labels, mock=mock)
+    if audit is not None:
+        yield _delta(audit.delta)
+        answer, result = audit.answer, audit.result
+    # R-10: a PARTIAL answer says plainly what the passages do not cover — persona
+    # copy appended by code AFTER verification (the phrase was proven fact-free).
+    gap_line = part.gap_line()
+    if gap_line:
+        yield _delta("\n\n" + gap_line)
     if closer:
         yield _delta("\n\n" + closer)
 
-    # Persona frame added by CODE (closed list), never by the model (R-6/R-32); the
-    # final display is byte-identical to the held path's, so done.reply == streamed.
-    # Same ``prior_replies`` as the streamed frame above ⇒ the same frame decision.
-    # ``body`` (pre-wrap) travels on the outcome because the CACHE may only store
-    # the frame-less text — the frame belongs to this conversation, not to the
-    # answer (G1, kb_answer_cache.cache_write). Not re-split from ``display``: one
-    # value, computed once, so the two can never drift.
-    body = to_display_text(answer)
-    display = kb_persona.wrap_reply(
+    # The persona frame is added by CODE (closed list), never by the model
+    # (R-6/R-32), through the ONE display door (R-10) — which also drops a curated
+    # line the model echoed before the frame goes on. Same ``prior_replies`` as the
+    # streamed frame above ⇒ the same frame decision. ``body`` (pre-wrap) travels on
+    # the outcome because the CACHE may only store the frame-less text — the frame
+    # belongs to this conversation, not to the answer (G1,
+    # kb_answer_cache.cache_write). Not re-split from ``display``: one value,
+    # computed once, so the two can never drift.
+    body = kb_display.display_body(answer, coord_labels=coord_labels)
+    body = f"{body}\n\n{gap_line}" if gap_line else body
+    display = kb_display.display_reply(
         body, turn_id=turn.turn_id, question=question, prior_replies=prior_replies)
     by_id = {int(h["chunk_id"]): h for h in hits if h.get("chunk_id") is not None}
-    citations = [citation_from_hit(by_id[cid]) for cid in result.cited_ids if cid in by_id]
+    citations = [citation_from_hit(by_id[cid], query=question)
+                 for cid in result.cited_ids if cid in by_id]
     contact = store.owner_contact_for(
         turn.conn, turn.tenant_id, [c["document_id"] for c in citations])
     # R-32 persona observability: the answer is PROVEN grounded, so a stiff voice

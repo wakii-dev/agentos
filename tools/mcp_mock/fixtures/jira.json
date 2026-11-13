@@ -1,0 +1,1648 @@
+{
+  "server_key": "jira",
+  "display_name": "Jira — đọc (aegis, mock)",
+  "_comment": "SYNTHETIC. Mocks the aegis (Higress) MCP server 'jira' (spec mcp-aegis-jira-confluence R-2/R-7). Tool names, descriptions and input names/required are copied from the aegis Nacos definition read 2026-10-26; constraints (pattern/length) are the platform's, same as jira-confluence.json. The wire publishes NO annotations and NO outputSchema; results are text JSON (a JSON array for list tools — the hub normalises it to {\"items\": [...]}). output_schema is the PLATFORM contract derived from the Nacos responseTemplate; effects/level are set by the platform. Missing X-Jira-Token ⇒ HTTP 403 forbidden client_pat_missing on every /mcp request incl. tools/list (as aegis). Usernames are NUMERIC employee codes (probe 2026-10-27): 90001/90002 exist, 90099 does NOT exist upstream — aegis answers the REAL tool error (isError + 'call failed, status: 404, response: …', probe 2026-10-27, OQ-3); the read contracts declare x-agentos-absent-on [404] so the hub reads it as the absent answer. R-21 (spec mcp-aegis-jira-confluence, 2026-10-27): a READ tool declares `reflects` — the writes of the SAME platform run (X-AgentOS-Run) it shows afterwards, across servers (a grant made on jira-admin / confluence-admin is seen by the next read of jira / confluence in that run, so a verifying workflow can confirm it); a WRITE tool declares `unreflected_modes` — fixture modes under which the write is accepted (answered, counted, ledgered) but NEVER visible to a later read: the 'written but not visible' branch. Nothing is reflected across runs or without a run. Spec access-request-chat-self-service R-6 / T-13 (live probe 2026-10-28): + the list tools jira_list_groups / jira_list_projects (read, L0); jira_list_project_roles is answered per project_key and jira_get_project_role per role_id with TADS-like data (Project Developers = 4 group actors + people; Administrators = jira-administrators + people) plus MAUUSR (no group actor) and MAUONE (one group); fixture_filter narrows a list by an argument as the real system does (answers.apply_filter). T-14 (same spec): jira_list_project_roles declares x-agentos-absent-on [404] + presence 'found' (unknown project = the real aegis 404 tool error; mock key NOPE).",
+  "credential_headers": [
+    "X-Jira-Token"
+  ],
+  "tools": [
+    {
+      "name": "jira_search",
+      "records": {
+        "list": "issues",
+        "filter_argument": "jql",
+        "filter_pattern": "project\\s+in\\s*\\(([^)]*)\\)",
+        "field": "project"
+      },
+      "description": "Tìm issue Jira bằng JQL, ví dụ project = AMS AND status = \"In Progress\" ORDER BY updated DESC. Trả tối đa max_results issue với mã, tiêu đề, trạng thái, độ ưu tiên, người xử lý (tên hiển thị, username để @mention, email), người tạo, hạn, lần sửa cuối.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "jql"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "jql": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "Câu JQL"
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Số issue tối đa (mặc định Jira: 50)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "issues"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "issues": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "priority": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "assignee": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "assignee_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "assignee_email": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reporter": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "duedate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "__empty__": {
+          "total": 0,
+          "issues": []
+        },
+        "default": {
+          "total": 2,
+          "issues": [
+            {
+              "key": "TADS-9001",
+              "summary": "Xin cấp quyền Jira/Confluence cho nhân viên mới (mẫu)",
+              "status": "Open",
+              "priority": "Medium",
+              "assignee": "Nhân viên Mẫu 02",
+              "assignee_name": "nhanvienmau02",
+              "assignee_email": "nhanvienmau02@example.com",
+              "reporter": "Trưởng nhóm Mẫu",
+              "updated": "2026-10-20T09:15:00.000+0700",
+              "duedate": "2026-11-17"
+            },
+            {
+              "key": "TADS-9002",
+              "summary": "Xin cấp quyền Confluence (mẫu)",
+              "status": "In Progress",
+              "priority": "Medium",
+              "assignee": "Nhân viên Mẫu 03",
+              "assignee_name": "nhanvienmau03",
+              "assignee_email": "nhanvienmau03@example.com",
+              "reporter": "Trưởng nhóm Mẫu",
+              "updated": "2026-10-20T09:15:00.000+0700",
+              "duedate": "2026-11-17"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "jira_get_issue",
+      "records": {
+        "by_argument": "issue_key",
+        "field": "key"
+      },
+      "description": "Đọc một issue Jira theo mã (ví dụ AMS-123): tiêu đề, mô tả, trạng thái, người xử lý, các comment, danh sách file đính kèm (chỉ tên và id) và issue liên kết.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}-[1-9][0-9]{0,9}$",
+            "description": "Mã issue, ví dụ AMS-123"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issuetype": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "priority": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assignee_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reporter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reporter_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "monitor_email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pl": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "created": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duedate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "labels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "comments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "body": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "attachments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "filename": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "mime_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "size": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "author": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "author_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "links": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "inward": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "outward": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "key": "TADS-9001",
+          "summary": "Xin cấp quyền Jira/Confluence cho nhân viên mới (mẫu)",
+          "issuetype": "Service Request",
+          "status": "Open",
+          "priority": "Medium",
+          "assignee": "Nhân viên Mẫu 02",
+          "reporter": "Trưởng nhóm Mẫu",
+          "created": "2026-10-20T09:15:00.000+0700",
+          "updated": "2026-10-20T09:15:00.000+0700",
+          "duedate": "2026-11-17",
+          "labels": [
+            "onboarding"
+          ],
+          "description": "Nhờ AMS cấp quyền cho 90001: Jira project TADS (vai trò Developers), Confluence group tads-space-readers.",
+          "comments": [
+            {
+              "author": "Trưởng nhóm Mẫu",
+              "created": "2026-10-20T09:15:00.000+0700",
+              "body": "Nhân viên mới bắt đầu ngày 17/11 (mẫu).",
+              "author_name": "truongnhommau"
+            }
+          ],
+          "attachments": [
+            {
+              "id": "10001",
+              "filename": "danh-sach-mau.xlsx",
+              "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "size": 2048,
+              "author": "Trưởng nhóm Mẫu",
+              "author_name": "truongnhommau",
+              "created": "2026-10-20T09:15:00.000+0700"
+            }
+          ],
+          "links": [],
+          "assignee_name": "nhanvienmau02",
+          "reporter_name": "truongnhommau",
+          "monitor": "Giám sát Mẫu",
+          "monitor_name": "giamsatmau",
+          "monitor_email": "giamsatmau@example.com",
+          "pl": [
+            "PL8. Hệ thống khác"
+          ]
+        }
+      }
+    },
+    {
+      "name": "jira_list_issue_types",
+      "description": "Liệt kê loại issue người dùng được tạo trong một project (id và tên), dùng trước jira_list_create_fields.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "project_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+            "description": "Mã project, ví dụ AMS"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "id": "10001",
+            "name": "Task"
+          },
+          {
+            "id": "10002",
+            "name": "Service Request"
+          }
+        ]
+      }
+    },
+    {
+      "name": "jira_list_create_fields",
+      "description": "Các trường phải hoặc có thể điền khi tạo issue loại này trong project (id trường, tên, bắt buộc hay không).",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_key",
+          "issue_type_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "project_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+            "description": "Mã project"
+          },
+          "issue_type_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,9}$",
+            "description": "Id loại issue"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "required": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "id": "summary",
+            "name": "Summary",
+            "required": true
+          },
+          {
+            "id": "description",
+            "name": "Description",
+            "required": false
+          },
+          {
+            "id": "duedate",
+            "name": "Due Date",
+            "required": false
+          }
+        ]
+      }
+    },
+    {
+      "name": "jira_get_transitions",
+      "description": "Các bước chuyển trạng thái người dùng được làm trên issue lúc này (id, tên, trạng thái đích), dùng trước jira_transition.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}-[1-9][0-9]{0,9}$",
+            "description": "Mã issue"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "to": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "301",
+            "name": "Cancelled",
+            "to": "10. Cancelled"
+          },
+          {
+            "id": "161",
+            "name": "1. Confirm",
+            "to": "1. Confirm"
+          }
+        ],
+        "__no_confirm__": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "301",
+            "name": "Cancelled",
+            "to": "10. Cancelled"
+          }
+        ]
+      },
+      "_comment": "SYNTHETIC. Per-status answers by issue_key (fixture_overrides, spec ams-w1-04-reply T-1, workflow 0. OPEN → 1. CONFIRM → 2. IN PROGRESS → 3. TESTING → 9. CLOSED / 8. RE-OPEN): default = an OPEN ticket (1. Confirm id 161, W1-02); TADS-9412 = CONFIRM; TADS-9413 = IN PROGRESS; TADS-9414 = TESTING. reflects: after a jira-write.jira_transition of the SAME run on the same issue the mock also offers the forward steps 2. In Progress (171) and 3. Testing (181) — an approximation (the mock cannot replace the list by the new status), enough for a workflow that re-reads after each forward step; it never removes a step.",
+      "fixture_by_argument": "issue_key",
+      "fixture_overrides": {
+        "TADS-9412": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "301",
+            "name": "Cancelled",
+            "to": "10. Cancelled"
+          },
+          {
+            "id": "171",
+            "name": "2. In Progress",
+            "to": "2. In Progress"
+          }
+        ],
+        "TADS-9413": [
+          {
+            "id": "81",
+            "name": "8. Pending",
+            "to": "0. Pending"
+          },
+          {
+            "id": "181",
+            "name": "3. Testing",
+            "to": "3. Testing"
+          }
+        ],
+        "TADS-9414": [
+          {
+            "id": "191",
+            "name": "9. Closed",
+            "to": "9. Closed"
+          },
+          {
+            "id": "201",
+            "name": "8. Re-Open",
+            "to": "8. Re-Open"
+          }
+        ]
+      },
+      "reflects": [
+        {
+          "write": "jira-write.jira_transition",
+          "match": {
+            "issue_key": "issue_key"
+          },
+          "append": {
+            "items": {
+              "id": "171",
+              "name": "2. In Progress",
+              "to": "2. In Progress"
+            }
+          }
+        },
+        {
+          "write": "jira-write.jira_transition",
+          "match": {
+            "issue_key": "issue_key"
+          },
+          "append": {
+            "items": {
+              "id": "181",
+              "name": "3. Testing",
+              "to": "3. Testing"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "jira_get_edit_fields",
+      "records": {
+        "by_argument": "issue_key",
+        "field": "key"
+      },
+      "description": "Các trường sửa được trên issue lúc này: id trường (vd customfield_10530), tên, kiểu (schema_type) và giá trị cho phép (allowed_values[{id, value}]) — dùng trước jira_update_issue để chỉ ghi giá trị hợp lệ.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "issue_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issue_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}-[1-9][0-9]{0,9}$",
+            "description": "Mã issue"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "schema_type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "allowed_values": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": [
+          {
+            "id": "duedate",
+            "name": "Due Date",
+            "schema_type": "date",
+            "allowed_values": []
+          },
+          {
+            "id": "labels",
+            "name": "Labels",
+            "schema_type": "array",
+            "allowed_values": []
+          },
+          {
+            "id": "assignee",
+            "name": "Assignee",
+            "schema_type": "user",
+            "allowed_values": []
+          },
+          {
+            "id": "customfield_10530",
+            "name": "PL",
+            "schema_type": "array",
+            "allowed_values": [
+              {
+                "id": "31001",
+                "value": "PL1.1"
+              },
+              {
+                "id": "31002",
+                "value": "PL1.2"
+              },
+              {
+                "id": "31003",
+                "value": "PL2.1"
+              },
+              {
+                "id": "31004",
+                "value": "PL2.2"
+              },
+              {
+                "id": "31005",
+                "value": "PL2.3"
+              },
+              {
+                "id": "31006",
+                "value": "PL5.1"
+              },
+              {
+                "id": "31007",
+                "value": "PL5.2"
+              },
+              {
+                "id": "31008",
+                "value": "PL5.3"
+              },
+              {
+                "id": "31009",
+                "value": "WMS"
+              },
+              {
+                "id": "31010",
+                "value": "BO1"
+              },
+              {
+                "id": "31011",
+                "value": "BO2"
+              },
+              {
+                "id": "31012",
+                "value": "Data"
+              },
+              {
+                "id": "31013",
+                "value": "Groric"
+              },
+              {
+                "id": "31014",
+                "value": "Goric"
+              },
+              {
+                "id": "31015",
+                "value": "ICT1"
+              },
+              {
+                "id": "31016",
+                "value": "Hệ thống khác"
+              },
+              {
+                "id": "31017",
+                "value": "ICT2.1"
+              },
+              {
+                "id": "31018",
+                "value": "ICT2.2"
+              },
+              {
+                "id": "31019",
+                "value": "ICT5"
+              },
+              {
+                "id": "31020",
+                "value": "Vaccine"
+              },
+              {
+                "id": "31021",
+                "value": "LAB"
+              },
+              {
+                "id": "31022",
+                "value": "PL 247.1"
+              },
+              {
+                "id": "31023",
+                "value": "PL 247.2"
+              }
+            ]
+          },
+          {
+            "id": "customfield_11408",
+            "name": "Chuỗi",
+            "schema_type": "array",
+            "allowed_values": [
+              {
+                "id": "32001",
+                "value": "ICT"
+              },
+              {
+                "id": "32002",
+                "value": "LC"
+              },
+              {
+                "id": "32003",
+                "value": "Vaccine"
+              },
+              {
+                "id": "32004",
+                "value": "BO"
+              },
+              {
+                "id": "32005",
+                "value": "IT"
+              },
+              {
+                "id": "32006",
+                "value": "Data"
+              },
+              {
+                "id": "32007",
+                "value": "Healthcare"
+              },
+              {
+                "id": "32008",
+                "value": "Digital Space"
+              }
+            ]
+          },
+          {
+            "id": "customfield_11114",
+            "name": "Monitor",
+            "schema_type": "user",
+            "allowed_values": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "jira_get_user_access",
+      "description": "Tài khoản Jira của một người theo username: tên hiển thị, email, còn hoạt động không, lần đăng nhập gần nhất (rỗng = chưa đăng nhập lần nào), các group đang thuộc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "username"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._@-]{1,128}$",
+            "description": "Username Jira"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_login": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Jira lastLoginTime — rỗng khi tài khoản chưa đăng nhập Jira lần nào."
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Tài khoản có trên hệ thống không (false chỉ ở câu trả lời 'không có', x-agentos-absent-on)."
+          }
+        },
+        "x-agentos-absent-on": [
+          404
+        ],
+        "x-agentos-presence": "found",
+        "x-agentos-note": "Probe 2026-10-27: an existing user answers {name, display_name, active, groups[]}; an unknown one is the tool error 'call failed, status: 404' (Jira: The user named 'x' does not exist) ⇒ absent = {}. A found-but-empty answer and the absent one are told apart by x-agentos-presence: 'found' is true on every answer and false only on the absent one (review 2026-10-27)."
+      },
+      "fixtures": {
+        "default": {
+          "name": "90001",
+          "display_name": "Nhân viên Mẫu 01",
+          "email": "nv90001@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
+          "active": true,
+          "groups": [
+            "jira-software-users",
+            "tads-members"
+          ]
+        }
+      },
+      "fixture_by_argument": "username",
+      "fixture_overrides": {
+        "90002": {
+          "name": "90002",
+          "display_name": "Nhân viên Mẫu 02",
+          "email": "nv90002@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
+          "active": true,
+          "groups": [
+            "jira-software-users",
+            "tads-members"
+          ]
+        },
+        "90099": {
+          "$tool_error": "call failed, status: 404, response: {\"errorMessages\":[\"The user named '90099' does not exist\"],\"errors\":{}}"
+        },
+        "90005": {
+          "name": "90005",
+          "display_name": "Nhân viên Mẫu 05",
+          "email": "nv90005@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
+          "active": true,
+          "groups": [
+            "jira-software-users"
+          ]
+        },
+        "90006": {
+          "name": "90006",
+          "display_name": "Nhân viên Mẫu 06",
+          "email": "nv90006@example.com",
+          "last_login": "2026-11-01T09:00:00+0700",
+          "active": true,
+          "groups": [
+            "jira-software-users",
+            "mau-trien-khai"
+          ]
+        },
+        "MauFSO01": {
+          "name": "MauFSO01",
+          "display_name": "Nhân sự FSO Mẫu 01",
+          "active": true,
+          "groups": [
+            "jira-software-users"
+          ],
+          "last_login": "2026-11-01T09:00:00+0700"
+        },
+        "90008": {
+          "name": "90008",
+          "display_name": "Nhân viên Mẫu 08 (chưa đăng nhập Jira)",
+          "email": "nv90008@example.com",
+          "last_login": "",
+          "active": true,
+          "groups": [
+            "tads-members"
+          ]
+        }
+      },
+      "reflects": [
+        {
+          "write": "jira-admin.jira_add_user_to_group",
+          "match": {
+            "username": "username"
+          },
+          "append": {
+            "groups": "${group}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "jira_list_project_roles",
+      "description": "Các vai trò của một project Jira (tên vai trò và đường dẫn có id vai trò ở cuối), dùng trước jira_add_user_to_project_role.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_key"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "project_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+            "description": "Mã project, ví dụ AMS"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "x-agentos-entries": true,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key",
+                "value"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "Tên vai trò"
+                },
+                "value": {
+                  "type": "string",
+                  "description": "Liên kết vai trò, kết thúc bằng id"
+                }
+              }
+            }
+          },
+          "found": {
+            "type": "boolean",
+            "description": "Project có trên hệ thống không (false chỉ ở câu trả lời 'không có', x-agentos-absent-on)."
+          }
+        },
+        "x-agentos-absent-on": [
+          404
+        ],
+        "x-agentos-presence": "found",
+        "x-agentos-note": "Live 2026-10-28 (spec access-request-chat-self-service §Context): aegis returns the raw Jira body {role name: \".../project/<pid>/role/<rid>\"}; the hub reads it as items [{key, value}] (x-agentos-entries, mcp_wire.contract_view). Mock: answered per project_key — default = the TADS-like map (Administrators 10002, Developers 10001, Project Developers 10200, Users 10000); MAUUSR = roles with people only (no group actor); MAUONE = one role with ONE group. Jira role ids are global, the mock keys jira_get_project_role by role_id only, so MAUUSR/MAUONE use role ids of their own (10300/10301/10310). The mock URL carries the project KEY, live carries the numeric project id; only the trailing role id is read. Unknown project (live probe 2026-10-28): aegis answers the tool error 'call failed, status: 404, response: {\"errorMessages\":[\"No project could be found with key 'X'.\"],...}' ⇒ x-agentos-absent-on [404]: the absent answer is {items: [], found: false}, every other answer found = true (x-agentos-presence), so a step tells 'no such project' from 'a project without roles' (spec access-request-chat-self-service R-6, T-14). Mock: NOPE is the unknown project."
+      },
+      "fixtures": {
+        "default": {
+          "Administrators": "https://jira.mock.test/rest/api/2/project/TADS/role/10002",
+          "Developers": "https://jira.mock.test/rest/api/2/project/TADS/role/10001",
+          "Project Developers": "https://jira.mock.test/rest/api/2/project/TADS/role/10200",
+          "Users": "https://jira.mock.test/rest/api/2/project/TADS/role/10000"
+        }
+      },
+      "fixture_by_argument": "project_key",
+      "fixture_overrides": {
+        "MAUUSR": {
+          "Project Members": "https://jira.mock.test/rest/api/2/project/MAUUSR/role/10300",
+          "Viewers": "https://jira.mock.test/rest/api/2/project/MAUUSR/role/10301"
+        },
+        "MAUONE": {
+          "Implementers": "https://jira.mock.test/rest/api/2/project/MAUONE/role/10310"
+        },
+        "NOPE": {
+          "$tool_error": "call failed, status: 404, response: {\"errorMessages\":[\"No project could be found with key 'NOPE'.\"],\"errors\":{}}"
+        }
+      }
+    },
+    {
+      "name": "jira_get_project_role",
+      "description": "Ai đang có một vai trò trong project (người dùng và group). Dùng để kiểm lại sau khi cấp quyền.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "project_key",
+          "role_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "project_key": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{0,31}$",
+            "description": "Mã project"
+          },
+          "role_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,9}$",
+            "description": "Id vai trò"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "actors": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "display_name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-agentos-note": "Live 2026-10-28: {id, name, actors[{name, display_name, type}]}, people AND groups; type = atlassian-group-role-actor (group) / atlassian-user-role-actor (person). TADS live: Project Developers (10200) = 4 groups + people, Administrators (10002) = jira-administrators + people, the other roles empty or people only. Mock (synthetic people): answered per role_id — default = Developers 10001 (people only; the 1.6.0 read-back role), overrides 10200/10002/10000 (TADS), 10300/10301 (MAUUSR, no group), 10310 (MAUONE, one group)."
+      },
+      "fixtures": {
+        "default": {
+          "id": 10001,
+          "name": "Developers",
+          "actors": [
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90002",
+              "display_name": "Nhân viên Mẫu 02"
+            }
+          ]
+        }
+      },
+      "reflects": [
+        {
+          "write": "jira-admin.jira_add_user_to_project_role",
+          "match": {
+            "project_key": "project_key",
+            "role_id": "role_id"
+          },
+          "append": {
+            "actors": {
+              "type": "atlassian-user-role-actor",
+              "name": "${username}",
+              "display_name": null
+            }
+          }
+        }
+      ],
+      "fixture_by_argument": "role_id",
+      "fixture_overrides": {
+        "10200": {
+          "id": 10200,
+          "name": "Project Developers",
+          "actors": [
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "bo-fptshop",
+              "display_name": "bo-fptshop"
+            },
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "bo-ketoan-longchau",
+              "display_name": "bo-ketoan-longchau"
+            },
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "bo-longchau",
+              "display_name": "bo-longchau"
+            },
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "DX all team",
+              "display_name": "DX all team"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90011",
+              "display_name": "Nhân viên Mẫu 11"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90012",
+              "display_name": "Nhân viên Mẫu 12"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90013",
+              "display_name": "Nhân viên Mẫu 13"
+            }
+          ]
+        },
+        "10002": {
+          "id": 10002,
+          "name": "Administrators",
+          "actors": [
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "jira-administrators",
+              "display_name": "jira-administrators"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90021",
+              "display_name": "Quản trị Mẫu 01"
+            }
+          ]
+        },
+        "10000": {
+          "id": 10000,
+          "name": "Users",
+          "actors": []
+        },
+        "10300": {
+          "id": 10300,
+          "name": "Project Members",
+          "actors": [
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90031",
+              "display_name": "Nhân viên Mẫu 31"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90032",
+              "display_name": "Nhân viên Mẫu 32"
+            }
+          ]
+        },
+        "10301": {
+          "id": 10301,
+          "name": "Viewers",
+          "actors": []
+        },
+        "10310": {
+          "id": 10310,
+          "name": "Implementers",
+          "actors": [
+            {
+              "type": "atlassian-group-role-actor",
+              "name": "mau-trien-khai",
+              "display_name": "mau-trien-khai"
+            },
+            {
+              "type": "atlassian-user-role-actor",
+              "name": "90041",
+              "display_name": "Nhân viên Mẫu 41"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "jira_list_groups",
+      "description": "Tìm group Jira theo tên (query khớp một phần tên, không phân biệt hoa thường). Trả tổng số group khớp và danh sách tên group.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Chuỗi tìm trong tên group (trống ⇒ mọi group)"
+          },
+          "max_results": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Số group tối đa"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "groups"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "x-agentos-note": "Live 2026-10-28: {total:int, groups:[str]}; 194 groups, query=\"bo\" ⇒ 9. Mock: fixture_filter substring on query (case-insensitive), total follows the result; max_results is not applied."
+      },
+      "fixtures": {
+        "default": {
+          "total": 15,
+          "groups": [
+            "jira-administrators",
+            "jira-software-users",
+            "tads-members",
+            "dx-members",
+            "DX all team",
+            "mau-trien-khai",
+            "bo-fptshop",
+            "bo-longchau",
+            "bo-ketoan-longchau",
+            "bo-ketoan-fptshop",
+            "bo-mau-hanh-chinh",
+            "bo-mau-kho",
+            "bo-mau-mua-hang",
+            "bo-mau-nhan-su",
+            "bo-mau-tai-chinh"
+          ]
+        }
+      },
+      "fixture_filter": {
+        "argument": "query",
+        "list": "groups",
+        "match": "substring"
+      }
+    },
+    {
+      "name": "jira_list_projects",
+      "description": "Liệt kê các project Jira người dùng thấy được: id, mã, tên, loại project, đã lưu trữ chưa.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "input_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "key"
+              ],
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "archived": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "x-agentos-note": "Live 2026-10-28: a JSON ARRAY of {id, key, name, type, archived} (327 projects); the hub normalises it to {items: [...]} (mcp_wire.tool_output)."
+      },
+      "fixtures": {
+        "default": [
+          {
+            "id": "10500",
+            "key": "TADS",
+            "name": "Dự án mẫu TADS",
+            "type": "software",
+            "archived": false
+          },
+          {
+            "id": "10400",
+            "key": "AMS",
+            "name": "Hỗ trợ ứng dụng (mẫu)",
+            "type": "software",
+            "archived": false
+          },
+          {
+            "id": "10600",
+            "key": "MAUUSR",
+            "name": "Dự án mẫu chỉ có người trong vai trò",
+            "type": "business",
+            "archived": false
+          },
+          {
+            "id": "10610",
+            "key": "MAUONE",
+            "name": "Dự án mẫu một group",
+            "type": "software",
+            "archived": false
+          },
+          {
+            "id": "10620",
+            "key": "MAUCU",
+            "name": "Dự án mẫu đã lưu trữ",
+            "type": "software",
+            "archived": true
+          }
+        ]
+      }
+    }
+  ],
+  "wire": {
+    "mcp_path": "/mcp/jira",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  }
+}

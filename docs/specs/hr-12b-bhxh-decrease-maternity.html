@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WF-HR-12b — Giảm BHXH do nghỉ thai sản</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 960px; margin: 0 auto; }
+  h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--err); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 118px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.ext { border-style: dashed; border-color: var(--warn); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-accent::before { background: var(--accent); }
+  .stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 16px 0; }
+  .stage { background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .stage .t { font-weight: 700; display: block; margin-bottom: 6px; }
+  .stage .lane { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
+  .stage.ext { border-style: dashed; border-color: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>WF-HR-12b — Giảm BHXH do nghỉ thai sản</h1>
+  <div class="sub">Spec slug <code>hr-12b-bhxh-decrease-maternity</code> · B: HR QHLĐ-BHXH · M: AgentOS · Born 2026-11-02 · Spec gốc: <code>hr-12-bhxh-decrease-resigned</code> (HR-12a v2.3)</div>
+
+  <!-- ═════════════════════════ CHANGELOG ═════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-12</td><td><b>v4 — cột AB (Phương án) mặc định TS</b> (HR qua B, issue #2003; B duyệt cùng lượt yêu cầu). Mọi dòng 12b có AB = <code>TS</code> (thai sản), thay cho GH/GL theo tỷ lệ đóng; 12a giữ GH/GL. AE (tỷ lệ) vẫn theo mã Inside; tỷ lệ lạ vẫn để AE trống + lý do "Tỷ lệ đóng chưa xác định được" (check <code>ty_le_ngoai_danh_muc</code> của 12b đọc cột <code>ty_le</code> thay vì <code>phuong_an</code>). Workflow 1.2.0 → 1.3.0. Thêm R-10, T-9; đóng lại OQ-1.</td></tr>
+      <tr><td>2026-11-10</td><td><b>v3 — cột AA (HLDenThang) theo mốc ngày 15 của Z</b> (HR qua B, issue #1981, cùng luật với 12a R-24). Ngày của Z (= <code>maternityLeaveDate</code>) từ 1 đến 14 ⇒ AA = tháng của Z; từ 15 đến cuối tháng ⇒ AA = tháng sau. Thay câu "nghỉ 31/12 ⇒ AA = 12/2026 (không sang năm sau)" của R-2: B chốt 2026-11-10 là sang 01 năm sau. Z, AD, AG không đổi. Thêm R-9, T-8; sửa R-2 và dòng AA ở bảng "Khác với HR-12a". Workflow 12b 1.1.0 → 1.2.0. <span class="gate">CHỜ <code>approve spec hr-12b-bhxh-decrease-maternity</code> (v3)</span></td></tr>
+      <tr><td>2026-11-02</td><td><b>B duyệt</b> (<code>approve spec hr-12b-bhxh-decrease-maternity</code>), OQ-1 và OQ-2 theo mặc định. B thêm cùng lượt: ô Từ ngày / Đến ngày của form chạy dùng ô chọn ngày (R-8, T-7), áp cho cả HR-12a và HR-12b. Issue #1753.</td></tr>
+      <tr><td>2026-11-02</td><td>Bản nháp đầu. B: "Giảm BHXH như 12a nhưng có 2 điểm khác: ngày nghỉ thai sản không +1 như lastDay; cột AG = 2". Nguồn: tool aegis mới <code>lc-inside-hr.getMaternityLeaveEmployees</code>. <span class="gate">CHỜ <code>approve spec hr-12b-bhxh-decrease-maternity</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ CONTEXT ═════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Hiện trạng (đã kiểm 2026-11-02)</h3>
+    <ul>
+      <li><b>HR-12a đang chạy trên CI</b> (pack <code>hr-bhxh-decrease</code> 2.3.0, MR !257, workflow <code>wf_hr_bhxh_decrease</code>). File quy đổi chuẩn và mẫu D02-LT đã lưu sẵn cho cả <code>long_chau</code> và <code>fptshop</code>.</li>
+      <li><b>aegis đã có tool thai sản.</b> Repo aegis <code>origin/main</code>, commit <code>61ba24b</code> ("lc-inside-hr getMaternityLeaveEmployees"), thêm vào server <code>lc-inside-hr</code> tool <code>getMaternityLeaveEmployees(fromDate, toDate)</code> (bắt buộc cả hai, <code>YYYY-MM-DD</code>). Tool gọi <code>GET /api/inside/v2/employee-working-info/get-list-maternity-leave-employees</code> bằng token lc-sso của người chạy, giống <code>getResignedEmployees</code>.</li>
+      <li><b>Hợp đồng dữ liệu:</b> <code>EmployeeMaternityDto</code> có đúng 18 trường như <code>EmployeeQuitDto</code> của 12a, chỉ thay <code>lastDay</code> bằng <code>maternityLeaveDate</code> (chuỗi <code>dd/MM/yyyy</code>, nullable). Vỏ response vẫn là <code>{totalEmployee, data[]}</code>.</li>
+      <li><b>Danh mục MCP của AgentOS CI chưa có tool này.</b> <code>GET /admin/mcp/servers</code> trên ci-agentos.frt.vn cho thấy <code>lc-inside-hr</code> chỉ có <code>getResignedEmployees</code>, <code>allow_tools = [getResignedEmployees]</code>, <code>source = seed</code>.</li>
+      <li><b>Chưa kiểm:</b> bản aegis đang chạy trên CI đã có commit <code>61ba24b</code> chưa, và một lần gọi thật trả về dữ liệu gì. Việc này nằm ở T-6.</li>
+    </ul>
+    <h3>Phạm vi</h3>
+    <table>
+      <tr><th>Trong phạm vi</th><th>Ngoài phạm vi</th></tr>
+      <tr><td>Một workflow mới trong cùng pack <code>hr-bhxh-decrease</code>, dùng lại toàn bộ luật của HR-12a v2.3, khác đúng 2 điểm B nêu. Mock, golden, tài liệu, chạy thật trên CI.</td>
+          <td>Báo tăng khi đi làm lại sau thai sản. Ốm đau, nghỉ không lương (luật 14 ngày). Sửa luật của HR-12a. Lỗi danh sách rỗng chung của 12a (đề xuất riêng, chưa duyệt).</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ REQUIREMENTS ═════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Nguồn dữ liệu.</b> Bước đầu gọi aegis <code>lc-inside-hr.getMaternityLeaveEmployees(fromDate, toDate)</code>: L0, chỉ đọc, token của người chạy, cùng server với 12a. Mock fixture giả có cùng hợp đồng 18 trường (<code>maternityLeaveDate</code>; có cả <code>""</code> và <code>null</code>).</td>
+          <td>Tool có trong <code>allow_tools</code> của pack, fixture <code>lc-inside-hr.json</code>, skill thư viện mới. Tài liệu MCP sinh lại, test doc và test catalog aegis xanh.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Điểm khác 1 — ngày không +1.</b> Z (Kết thúc đóng) = <code>maternityLeaveDate</code>, giữ nguyên ngày. AA theo R-9 (v3; trước v3 là tháng của Z). AD (Ngày ký QĐ) = Z. Đầu vào vẫn là hai ô ngày <code>from_date</code> / <code>to_date</code>, lọc theo ngày nghỉ thai sản. Mặc định kỳ tháng N là 01/N đến ngày cuối tháng N.</td>
+          <td>Golden có ca biên: nghỉ 31/10 ⇒ Z = 31/10/2026 (không +1), AA = 11/2026 (R-9); nghỉ 01/11 ⇒ Z = 01/11/2026, AA = 11/2026; nghỉ 31/12 ⇒ Z = 31/12/2026, AA = 01/2027 (R-9, v3).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Điểm khác 2 — AG = 2.</b> Cột AG (Lý do, CT21) cố định <code>2</code>.</td>
+          <td>Golden: mọi dòng có AG = 2.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Còn lại giống HR-12a v2.3.</b> Gồm file quy đổi 3 sheet (vùng và Mã vùng theo <code>wardCode</code>, chức danh theo mã, chuẩn hoá tỉnh rồi phường), bảng tỷ lệ đóng (32 ⇒ GH, 0,5 ⇒ GL, khác ⇒ trống + lý do), các luật kiểm dòng và lý do ở AJ, điền mẫu D02-LT bằng marker, HR duyệt. Câu lỗi ngày đổi thành "Không đọc được ngày nghỉ thai sản (maternityLeaveDate)".</td>
+          <td>Golden có lại các ca lỗi của 12a: thiếu số sổ, thiếu lương, không tra được mã phường, tỷ lệ chưa xác định, chức danh không có trong bảng. Dòng lỗi không bị bỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Tên và ý định.</b> Tên hiển thị "HR-12b - Giảm BHXH do nghỉ thai sản", id <code>wf_hr_bhxh_decrease_maternity</code>, trigger chỉ <code>chat</code>. Câu hỏi về thai sản vào 12b, câu hỏi về nghỉ việc vào 12a.</td>
+          <td>Golden ý định: ví dụ thai sản của 12b không khớp 12a và ngược lại (negative examples hai chiều).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Dữ liệu nhạy cảm.</b> Tình trạng thai sản là dữ liệu sức khoẻ theo Nghị định 13/2023. Workflow khai <code>data_classes</code> thêm <code>health_data</code>. Không có bước LLM, dữ liệu không vào mô hình.</td>
+          <td>Pack lint xanh; test pack kiểm không có bước LLM.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>File lưu sẵn.</b> Sau khi deploy, mẫu D02-LT và file quy đổi chuẩn được lưu cho 12b ở cả hai tenant, để lượt chạy chỉ cần nhập hai ngày.</td>
+          <td><code>GET /workflows/wf_hr_bhxh_decrease_maternity.&lt;tenant&gt;/stored-templates</code> có <code>bhxh_template</code> và <code>bhxh_mapping</code>.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-8</td><td><b>Ô chọn ngày.</b> <code>from_date</code> / <code>to_date</code> của HR-12a và HR-12b khai <code>"type": "date"</code>, nên form chạy (<code>TypedRunField</code>) vẽ ô chọn ngày <code>DatePicker</code> có sẵn (hiện dd/MM/yyyy, gửi ISO <code>yyyy-MM-dd</code>). Không có code giao diện mới. Nhãn bỏ chữ "YYYY-MM-DD". Workflow 12a lên 2.3.1 (định nghĩa đã phát hành không được sửa).</td>
+          <td>Test pack: cả 2 workflow có <code>type: date</code>; giá trị gửi đi vẫn là <code>YYYY-MM-DD</code> nên bước s01 và golden không đổi. Trên CI: form chạy hiện ô lịch.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>AA (HLDenThang) theo mốc ngày 15 của Z (v3, HR 2026-11-10).</b> Cùng luật với 12a R-24: ngày của Z 1–14 ⇒ AA = tháng/năm của Z; 15 đến cuối tháng ⇒ tháng sau, tháng 12 sang 01 năm sau. <code>maternityLeaveDate</code> trống hoặc không đọc được ⇒ AA trống (lý do <code>ngay_nghi_khong_doc_duoc</code> giữ nguyên).</td>
+          <td>Golden ca biên: nghỉ 14/10 ⇒ AA 10/2026; nghỉ 15/10 ⇒ AA 11/2026; nghỉ 31/10 ⇒ AA 11/2026; nghỉ 31/12 ⇒ AA 01/2027; ngày trống ⇒ AA trống, dòng vẫn có. Test so bước chung với 12a vẫn xanh (s05 khác 12a đúng ở cột ngày nguồn).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>AB (Phương án) = TS (v4, HR 2026-11-12, #2003).</b> Mọi dòng 12b có AB = <code>TS</code>, không phụ thuộc tỷ lệ đóng (12a vẫn GH / GL). AE vẫn là tỷ lệ tra từ mã Inside (32 / 0,5); mã tỷ lệ lạ ⇒ AE trống + lý do "Tỷ lệ đóng chưa xác định được" ở cột ghi chú, dòng vẫn có (check đọc cột <code>ty_le</code>).</td>
+          <td>Golden: mọi dòng AB = TS; NV-MOCK-0318 (99PT) AE trống, ghi chú có "Tỷ lệ đóng chưa xác định được". Test so bước chung với 12a: 12b khác đúng ở biểu thức <code>phuong_an</code> và điều kiện check <code>ty_le_ngoai_danh_muc</code>.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ DESIGN ═════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode good"><span class="t">s01 Inside thai sản</span><span class="d">aegis getMaternityLeaveEmployees</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s02–s04</span><span class="d">đọc file quy đổi, tra chức danh / tỷ lệ / vùng, chuẩn hoá địa chỉ</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">s05 Tính cột</span><span class="d">Z = maternityLeaveDate · AG = 2</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s06–s08</span><span class="d">kiểm dòng, chọn trường, điền D02-LT</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s09 HR duyệt</span><span class="d">HR tự nộp</span></div>
+      </div>
+      <div class="legend"><span class="l-ok">Mới</span><span class="l-accent">Khác 12a</span></div>
+    </div>
+
+    <h3>Khác với HR-12a (toàn bộ, không có điểm nào khác)</h3>
+    <table>
+      <tr><th>Chỗ</th><th>HR-12a</th><th>HR-12b</th><th>Căn cứ</th></tr>
+      <tr><td>s01 tool</td><td><code>getResignedEmployees</code></td><td><code>getMaternityLeaveEmployees</code></td><td>R-1</td></tr>
+      <tr><td>Cột ngày nguồn</td><td><code>lastDay</code></td><td><code>maternityLeaveDate</code></td><td>DTO aegis</td></tr>
+      <tr><td>Z <code>ket_thuc_dong</code></td><td><code>dt_add_days(lastDay, 1)</code></td><td><code>dt_text(maternityLeaveDate, 'dd/MM/yyyy')</code></td><td>R-2 (B)</td></tr>
+      <tr><td>AA <code>den_thang</code></td><td>mốc ngày 15 của Z = lastDay + 1 (12a R-24)</td><td>cùng biểu thức, đọc từ <code>maternityLeaveDate</code> (Z không +1)</td><td>R-9 (v3)</td></tr>
+      <tr><td>AG <code>ly_do</code></td><td><code>1</code></td><td><code>2</code></td><td>R-3 (B)</td></tr>
+      <tr><td>Lý do lỗi ngày</td><td>"…ngày làm việc cuối (lastDay)"</td><td>"…ngày nghỉ thai sản (maternityLeaveDate)"</td><td>R-4</td></tr>
+      <tr><td>Nhãn ô ngày</td><td>"ngày làm việc cuối"</td><td>"ngày nghỉ thai sản", gợi ý kỳ 01/N → cuối tháng N</td><td>R-2</td></tr>
+      <tr><td><code>data_classes</code></td><td>personal + social_insurance</td><td>thêm <code>health_data</code></td><td>R-6</td></tr>
+    </table>
+
+    <h3>Quyết định thiết kế</h3>
+    <ul>
+      <li><b>Workflow thứ hai trong cùng pack</b>, không tạo pack riêng. Hai pack cùng khai server <code>lc-inside-hr</code> không ghi đè <code>allow_tools</code> của nhau: <code>workforce_seed/writers.py::_seed_servers</code> gộp (union) <code>allow_tools</code> của các pack (sửa 2026-11-07, spec hr-16 T-9; ban đầu spec ghi nhầm là ghi đè). Tiền lệ một pack nhiều workflow: <code>hr-h6-social-insurance.json</code> (2), <code>hr-h7</code>, <code>hr-h8</code>. Pack lên 2.4.0. Workflow 12a lên 2.3.1 chỉ vì R-8 (2 ô ngày đổi kiểu <code>date</code>); các bước của 12a không đổi.</li>
+      <li><b>Không có code mới.</b> Mọi bước dùng skill đã có (<code>uploaded_table_intake@1.1.0</code>, <code>table_lookup</code>, <code>column_derive</code>, <code>row_rule_check@1.2.0</code>, <code>template_columns_select</code>, <code>template_report_fill</code>). Phần khác chỉ là dữ liệu pack và một skill fetch thư viện mới theo mẫu <code>mcp_lc_inside_hr_get_resigned_employees</code>.</li>
+      <li><b>Không gộp 12a và 12b vào một workflow có ô chọn loại.</b> Cách đó cần bước rẽ nhánh theo đầu vào và làm golden của 12a đổi. Hai workflow riêng giữ 12a đứng yên. Đổi lại, các bước s02–s08 bị lặp trong JSON pack; khi HR đổi luật chung thì phải sửa ở hai chỗ. Test pack sẽ so hai workflow và báo lỗi nếu các bước giống nhau bị lệch ngoài 4 chỗ ở bảng trên.</li>
+      <li><b>Worker:</b> một pack chỉ có một worker. Tên hiện tại "An Giảm BHXH Nghỉ Việc" không còn đúng khi worker làm cả thai sản. Đổi thành "An Giảm BHXH" (OQ-2, B duyệt 2026-11-02).</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>Chỉ Long Châu</b> (B 2026-11-02): pack khai <code>deployment.workflow_tenants.wf_hr_bhxh_decrease_maternity = ["long_chau"]</code> (cơ chế có sẵn, <code>pack_v2.workflow_scope</code>); 12a vẫn ở cả 2 tenant. File mẫu + quy đổi của 12b chỉ lưu ở <code>long_chau</code>.</li>
+      <li><code>library-inside.json</code> chỉ thêm skill <code>mcp_lc_inside_hr_get_maternity_leave_employees@1.0.0</code>, không nâng <code>pack_version</code>: skill mới không đổi định nghĩa skill đã có, loader chỉ từ chối khi định nghĩa cũ đổi mà giữ version.</li>
+      <li>Id golden 12b có tiền tố <code>hbm_</code> (12a là <code>hb_</code>); dữ liệu giả <code>NV-MOCK-03xx</code>, tên "Mock TS", không lấy dữ liệu HR thật.</li>
+      <li>Tên file kết quả 12b: <code>d02-lt-decrease-maternity.xlsx</code>, để HR phân biệt với file 12a khi tải cả hai.</li>
+      <li>Test 12b ở file riêng <code>test_hr_bhxh_decrease_maternity_pack.py</code> vì file test 12a đã sát budget 800 dòng.</li>
+    </ul>
+
+    <h3>Vị trí và file</h3>
+    <table>
+      <tr><th>Harness</th><th>File</th><th>Mẫu</th></tr>
+      <tr><td>Tool (2)</td><td><code>tools/mcp_mock/fixtures/lc-inside-hr.json</code>, <code>services/runtime/workforce_seed/packs/library-inside.json</code>, <code>docs/integrations/*</code> sinh lại</td><td>tool <code>getResignedEmployees</code> cùng file</td></tr>
+      <tr><td>Orchestration (7)</td><td><code>services/runtime/workforce_seed/packs/hr-bhxh-decrease.json</code></td><td>workflow <code>wf_hr_bhxh_decrease</code> cùng file</td></tr>
+      <tr><td>Validation (3)</td><td><code>services/tests/fixtures/workflow_golden/wf_hr_bhxh_decrease_maternity.jsonl</code> (mới), <code>services/tests/test_hr_bhxh_decrease_maternity_pack.py</code> (mới, vì test 12a đã 762/800 dòng), <code>services/tests/test_mcp_catalog_aegis.py</code>, <code>services/tests/fixtures/intent_golden/*</code></td><td><code>test_hr_bhxh_decrease_pack.py</code></td></tr>
+      <tr><td>Docs</td><td><code>docs/guide/user-guide.html</code>, <code>docs/guide/agentops-user-guide.html</code>, phạm vi trong spec 12a</td><td>callout 12a</td></tr>
+    </table>
+    <p class="muted">Danh sách file sẽ được grep lại ở T-1 trước khi sửa (vd <code>test_mcp_catalog_aegis.py</code> đang khẳng định <code>lc-inside-hr</code> chỉ có một tool, phải sửa cùng fixture).</p>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện. Skill dùng lại đúng version 12a v2.3 đang chạy trên CI.</td><td>—</td><td><span class="ok">OK</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ TASKS ═════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <div class="stages">
+      <div class="stage"><span class="t">Stage 1</span><div class="lane"><b>A</b> T-1, T-2: tool + mock + thư viện</div></div>
+      <div class="stage"><span class="t">Stage 2</span><div class="lane"><b>B</b> T-3, T-4: pack + golden + test</div></div>
+      <div class="stage"><span class="t">Stage 3</span><div class="lane">T-5 tài liệu · review · scan · MR</div></div>
+      <div class="stage ext"><span class="t">Stage 4 (CI)</span><div class="lane">T-6 build, refresh danh mục, lưu file, chạy thật</div></div>
+    </div>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Depends</th><th>Exit gate</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Thêm <code>getMaternityLeaveEmployees</code> vào fixture mock <code>lc-inside-hr</code> (dữ liệu giả, khoá theo <code>fromDate</code>, gồm ca biên tháng/năm và ca lỗi), sửa <code>test_mcp_catalog_aegis.py</code>, sinh lại tài liệu MCP</td><td>—</td><td><code>pytest services/tests/test_mcp_catalog_aegis.py</code> + test doc MCP xanh</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Skill thư viện <code>mcp_lc_inside_hr_get_maternity_leave_employees@1.0.0</code></td><td>—</td><td>pack lint xanh</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Pack 2.4.0: thêm tool vào <code>allow_tools</code>, workflow <code>wf_hr_bhxh_decrease_maternity</code> 1.0.0, negative examples hai chiều, tên worker theo OQ-2</td><td>T-2</td><td>pack lint + <code>wf_readiness.py --workflow wf_hr_bhxh_decrease_maternity</code></td><td>✅</td></tr>
+      <tr><td>T-4</td><td>Golden + test pack (R-2…R-6), test so các bước chung với 12a</td><td>T-1, T-3</td><td>test pack mới + test 12a xanh</td><td>✅</td></tr>
+      <tr><td>T-5</td><td>Hướng dẫn VN/EN, sửa phạm vi spec 12a, review G8, scan G9, MR vào <code>ci</code></td><td>T-4</td><td>review 0 P0–P1, scan sạch</td><td>🔄</td></tr>
+      <tr><td>T-7</td><td>R-8: đổi kiểu 2 ô ngày của 12a (2.3.1) và 12b sang <code>date</code></td><td>T-3</td><td>test pack 12a + 12b xanh</td><td>✅</td></tr>
+      <tr><td>T-6</td><td>CI: build api + worker; kiểm aegis CI có tool mới; refresh danh mục MCP (thao tác quản trị, hỏi trước); lưu mẫu + file quy đổi cho 12b ở long_chau; chạy thật một kỳ</td><td>T-5 merge</td><td>run <code>succeeded</code>, file D02-LT có Z không +1 và AG = 2</td><td>⬜</td></tr>
+      <tr><td>T-8</td><td>v3 (R-9, #1981): đổi biểu thức <code>den_thang</code> ở s05 của fragment 12b, workflow 1.2.0; sinh lại pack; golden <code>wf_hr_12b{,_broken}.jsonl</code> sửa AA + thêm ca biên ngày 14 / 15 / 31/12; test pack ghim version + ca biên. Làm cùng nhánh với 12a T-23.</td><td>—</td><td>Golden 12b strict 1.0, broken exit 1; test pack 12a + 12b trên EKS không có test đỏ mới so với <code>origin/ci</code></td><td>🔄 code + golden + test xong; pytest EKS chưa chạy (B bỏ qua 2026-11-10)</td></tr>
+      <tr><td>T-9</td><td>v4 (R-10, #2003): s05 <code>phuong_an = 'TS'</code>, check <code>ty_le_ngoai_danh_muc</code> đọc <code>ty_le</code>; workflow 1.3.0; sinh lại pack; golden 12b AB = TS; test pack ghim version, TS mọi dòng, lý do tỷ lệ lạ; hướng dẫn VN/EN</td><td>—</td><td>Golden 12b strict 1.0, broken exit 1; golden 12a không đổi; test so bước 12a ↔ 12b xanh; không test đỏ mới so với <code>origin/ci</code></td><td>🔄 code + golden + test + hướng dẫn xong. Offline (<code>pytest --noconftest</code>, test pack 12a/12b + <code>test_s1d_finish</code>): 97 passed; 4 đỏ ở pack ams và 3 lỗi thiếu fixture conftest (PG), đều có sẵn trên <code>origin/ci</code>; pack HR = <code>--finish</code> mới (kiểm riêng). Chưa chạy pytest EKS, chưa chạy thật trên CI</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═════════════════════════ VERIFICATION ═════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <table>
+      <tr><th>R</th><th>Cách kiểm</th></tr>
+      <tr><td>R-1</td><td>Test catalog aegis + test doc MCP. Trên CI: danh mục có tool sau refresh; response thật đủ 18 trường.</td></tr>
+      <tr><td>R-2, R-3</td><td>Golden ca biên 31/10, 01/11, 31/12; AG = 2 mọi dòng. Trên CI: so một dòng trong file kết quả với ngày nghỉ trên Inside.</td></tr>
+      <tr><td>R-4</td><td>Golden các ca lỗi; test so bước chung với 12a.</td></tr>
+      <tr><td>R-5</td><td>Golden ý định hai chiều.</td></tr>
+      <tr><td>R-6</td><td>Pack lint; test không có bước LLM.</td></tr>
+      <tr><td>R-7</td><td>API stored-templates trên CI cho 2 tenant.</td></tr>
+      <tr><td>R-8</td><td>Test pack (kiểu ô); trên CI mở form chạy 12a và 12b, thấy nút lịch.</td></tr>
+      <tr><td>R-10</td><td>Golden 12b mọi dòng AB = TS; ca 99PT có AE trống + lý do; test so bước 12a ↔ 12b. Trên CI: file kết quả 12b cột AB toàn TS.</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ OPEN QUESTIONS ═════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Mặc định nếu B không đổi</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Cột AB (Phương án) cho thai sản vẫn theo tỷ lệ đóng như 12a (32 ⇒ GH, 0,5 ⇒ GL)? Hay HR dùng một mã phương án riêng cho thai sản?</td><td>Giữ như 12a — B duyệt theo mặc định. <b>Đổi 2026-11-12 (v4, #2003):</b> AB = TS cho mọi dòng 12b (R-10).</td><td>2026-11-02</td></tr>
+      <tr><td>OQ-2</td><td>Đổi tên worker "An Giảm BHXH Nghỉ Việc" thành "An Giảm BHXH" vì worker làm cả hai việc?</td><td>Đổi thành "An Giảm BHXH" — B duyệt theo mặc định</td><td>2026-11-02</td></tr>
+    </table>
+  </section>
+
+  <!-- ═════════════════════════ REFERENCES ═════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/hr-12-bhxh-decrease-resigned.html</code> — HR-12a v2.3, luật gốc</li>
+      <li>aegis <code>kong-routes/apis/lc-inside-hr/{tools.yaml,openapi.yaml}</code>, commit <code>61ba24b</code></li>
+      <li>ADR-0095 (gọi Inside qua aegis)</li>
+    </ul>
+  </section>
+
+  <!-- ═════════════════════════ REVIEWER LOG ═════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-12</h3>
+    <p>#2003 (v4): HR yêu cầu "cột 27" của 12b mặc định TS; B chốt đó là cột AB (Phương án, cột 28 theo chữ Excel; cột 27 = AA là tháng). Bỏ biểu thức GH/GL của 12b; check tỷ lệ lạ chuyển sang đọc <code>ty_le</code> để không mất lỗi khi AB luôn có giá trị (luật ô trống của <code>detect</code> coi null và chuỗi rỗng như nhau).</p>
+  </section>
+</div>
+</body>
+</html>

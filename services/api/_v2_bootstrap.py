@@ -40,9 +40,25 @@ def include_tail_routers(app) -> None:
     app.include_router(routes_guard.router)
     app.include_router(routes_runs_reconciliation.router)
     app.include_router(routes_runs_questions.router)
+    # spec kb-learning-loop R-4: conflict re-evaluation (here for the app.py LOC budget).
+    from . import routes_kb_conflict_reconcile
+
+    app.include_router(routes_kb_conflict_reconcile.router)
+    # spec kb-learning-loop R-3: regression cases + nightly replay runs.
+    from . import routes_kb_regression
+
+    app.include_router(routes_kb_regression.router)
     # Engine routes backing the compose-only Portal-v2 recording facade.
     app.include_router(routes_recording_columns.router)
     app.include_router(routes_recording_params.router)
+    # spec teach-recorded-workflow-e2e: param sets, notify recipients, run summary, teach events.
+    from ._teach_recorded_routers import include_teach_recorded_routers
+
+    include_teach_recorded_routers(app)
+    # spec platform-feedback T-4 (AD-2): "Báo lỗi & góp ý" /feedback* — here for the app.py LOC budget.
+    from . import routes_feedback
+
+    app.include_router(routes_feedback.router)
     # Portal v2 BFF facade (/v2/*) — compose-only over the engine routers.
     app.include_router(routes_v2_workflows.router)
     app.include_router(routes_v2_runs.router)

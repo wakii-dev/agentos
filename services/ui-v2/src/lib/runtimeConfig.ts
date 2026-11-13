@@ -37,7 +37,7 @@ export function getWsBase(): string {
 
 /**
  * Dựng URL ws(s):// tuyệt đối cho một route WS backend. `routePath` là path SAU
- * prefix api-base (vd "/v2/setup/agents/x/recordings/y/stream"). Host/scheme lấy từ
+ * prefix api-base (vd "/v2/setup/skills/x/recordings/y/stream"). Host/scheme lấy từ
  * wsBase — KHÔNG từ location.host — để split-domain deploy nối đúng service.
  */
 export function buildWsUrl(routePath: string): string {

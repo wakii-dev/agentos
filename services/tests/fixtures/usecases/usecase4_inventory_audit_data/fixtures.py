@@ -44,7 +44,7 @@ from services.runtime.ai.builtin_usecase4_data import (
     USECASE4_SOURCE_B_RECORDS,
 )
 from services.runtime.ai.builtin_usecase4_team import DEFAULT_MOVEMENT_TYPE
-from services.runtime.specs.run_agent_spec_exec import records_to_frame
+from services.runtime.specs.run_skill_spec_exec import records_to_frame
 
 
 def source_a_df() -> pd.DataFrame:

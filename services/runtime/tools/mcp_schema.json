@@ -7,8 +7,8 @@
   "properties": {
     "name": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*$",
-      "description": "Unique tool identifier (snake_case, optionally dot-namespaced e.g. knowledge.search)"
+      "pattern": "^([a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)*|mcp:[a-z][a-z0-9-]*\\.[A-Za-z0-9][A-Za-z0-9_.-]*)$",
+      "description": "Unique tool identifier: snake_case, optionally dot-namespaced (knowledge.search); or an MCP gateway tool mcp:<server>.<tool> (spec mcp-enablement R-2)"
     },
     "description": {
       "type": "string",

@@ -5,7 +5,7 @@ The teams/new wizard has TWO entry-modes: a *structured intake* (the constrained
 extractor fills ``intake.transforms[]``) and the *classic analysis* (the job
 analyzer fills ``analysis.detailed_operations[]``). Locked decision Q1 (no-branch):
 both entry-modes are normalized to the SAME canonical op-chain **at ingestion**, so
-everything downstream (distribute-to-agents, naming, provenance, wiring) sees ONE
+everything downstream (distribute-to-skills, naming, provenance, wiring) sees ONE
 shape and there is never an ``if intake else classic`` fork rippling through the
 pipeline. This module is that single shape + the two pure normalizers.
 
@@ -30,7 +30,7 @@ is the classic lane's (``team_compose.compose_team_from_analysis`` builds + cons
 P6b). So BOTH lanes literally build + consume the SAME :class:`CanonicalOpChain` — the
 true one canonical model. The chain-coherence/fan-in normalization (reconcile-as-head,
 merge-prepend, single-source reconcile-drop) lives HERE (the canonical-model home), so the
-composer only maps each canonical op → an agent (op→agent) + synthesizes buildable params.
+composer only maps each canonical op → a skill (op→skill) + synthesizes buildable params.
 """
 from __future__ import annotations
 
@@ -50,9 +50,9 @@ ENTRY_MODE_ANALYSIS = "analysis"
 #    HOME for the chain-coherence rules; moved here from ``team_compose`` so BOTH lanes
 #    literally build + consume the dataclass). The chain-coherence/fan-in normalization
 #    lives in :func:`analysis_to_chain` (n_sources given); ``team_compose`` only maps each
-#    canonical kind → an agent archetype (its ``_ARCHETYPE_FOR_KIND`` keys mirror this set).
-#: The transformation op kinds the canonical op-chain may carry (fetch → a SOURCE agent,
-#: report → a deliverable REPORT agent — neither is a transform-chain op).
+#    canonical kind → a skill_type (its ``_SKILL_TYPE_FOR_KIND`` keys mirror this set).
+#: The transformation op kinds the canonical op-chain may carry (fetch → a SOURCE skill,
+#: report → a deliverable REPORT skill — neither is a transform-chain op).
 CHAIN_OP_KINDS: frozenset[str] = frozenset({"merge", "aggregate", "transform", "reconcile", "detect"})
 
 #: op kinds that FAN IN ≥2 inputs (combine multiple sources). A coherent chain needs exactly
@@ -206,7 +206,8 @@ def detailed_op_for_kind(analysis: dict[str, Any], kind: str) -> dict[str, Any]:
     return {}
 
 
-def _normalize_analysis_kinds(analysis: dict[str, Any], *, n_sources: int) -> list[str]:
+def _normalize_analysis_kinds(analysis: dict[str, Any], *, n_sources: int,
+                              sketched: bool | None = None) -> list[str]:
     """The ORDERED, COHERENT transformation op-chain kinds for this analysis (P6b — this
     chain-coherence logic was RELOCATED from the classic composer into work_chain, the
     canonical-model home, so both lanes build + consume the one dataclass).
@@ -219,35 +220,47 @@ def _normalize_analysis_kinds(analysis: dict[str, Any], *, n_sources: int) -> li
       * a ``reconcile`` is the fan-in (it reads the two sources) — it is moved to the HEAD
         and any ``merge`` is dropped (the reconcile already combines the two sources); a
         reconcile is dropped entirely when there are <2 sources (nothing to reconcile);
-      * else, with ≥2 sources and no fan-in, a leading ``merge`` is prepended so every
-        source feeds the pipeline;
-      * never empty — a lone ``transform`` (clean) is the floor.
+      * a ``merge`` is moved to the HEAD (a single-input op sketched before it would read
+        one source only); with ≥2 sources and no fan-in, a leading ``merge`` is prepended
+        so every source feeds the pipeline; with ONE source every fan-in kind is dropped
+        (nothing to combine — a map's collector already concatenated its items);
+      * the default chain is derived only when the analysis sketched NO operation at
+        all; a sketch whose rules all live elsewhere composes an empty chain.
     """
-    detailed = [
-        _as_str(d.get("kind")).strip().lower()
-        for d in (analysis.get("detailed_operations") or [])
-        if isinstance(d, dict)
-    ]
-    kinds = [k for k in detailed if k in CHAIN_OP_KINDS]
-    if not kinds:
+    ops = [d for d in (analysis.get("detailed_operations") or []) if isinstance(d, dict)]
+    if sketched is None:
+        sketched = bool(ops)
+    kinds = [k for k in (_as_str(d.get("kind")).strip().lower() for d in ops)
+             if k in CHAIN_OP_KINDS]
+    if not sketched:
+        # No op sketch at all (a legacy / thin analysis): derive a default from the job shape.
         kinds = ["reconcile", "detect"] if (is_reconciliation(analysis) and n_sources >= 2) \
             else ["transform", "detect"]
 
     if n_sources < 2:
-        kinds = [k for k in kinds if k != "reconcile"]  # cannot reconcile a single source
+        # One stream: there is nothing to fan in — a reconcile has no second side and a
+        # merge of one input is a no-op (a map's own collector already combined its items).
+        kinds = [k for k in kinds if k not in FAN_IN_KINDS]
 
     if "reconcile" in kinds and n_sources >= 2:
         # reconcile is THE fan-in: head the chain with it, drop any merge (redundant).
         rest = [k for k in kinds if k not in ("reconcile", "merge")]
         kinds = ["reconcile"] + rest
-    elif n_sources >= 2 and not any(k in FAN_IN_KINDS for k in kinds):
+    elif "merge" in kinds and n_sources >= 2:
+        # The fan-in must HEAD the chain: a single-input op sketched before it has no
+        # combined data to read yet (it would read source 0 only and orphan the rest).
+        kinds = ["merge"] + [k for k in kinds if k != "merge"]
+    elif n_sources >= 2:
         kinds = ["merge"] + kinds  # fan the sources in before the single-input ops
 
-    return kinds or ["transform"]
+    # An analysis that sketched its operations and needs no transformation (every rule
+    # already sits on a source branch, or was held back as a question) composes an EMPTY
+    # chain — the deliverable reads the stream as it is; nothing is invented to fill it.
+    return kinds if (kinds or sketched) else ["transform"]
 
 
 def analysis_to_chain(
-    analysis: dict[str, Any], *, n_sources: int | None = None
+    analysis: dict[str, Any], *, n_sources: int | None = None, sketched: bool | None = None,
 ) -> CanonicalOpChain:
     """Normalize classic-analysis ``detailed_operations[]`` → a :class:`CanonicalOpChain`.
 
@@ -302,7 +315,10 @@ def analysis_to_chain(
     # Coherent normalized chain (the classic composer's ingestion normalizer). Each kind's
     # description + params_sketch come from the matching detailed-op (or empty when the kind
     # was synthesized — e.g. a default reconcile/detect or a prepended merge head).
-    for idx, kind in enumerate(_normalize_analysis_kinds(analysis, n_sources=n_sources)):
+    # ``sketched`` — whether the ORIGINAL analysis sketched operations (the composer may
+    # have moved them all onto source branches or held them as questions first).
+    for idx, kind in enumerate(_normalize_analysis_kinds(analysis, n_sources=n_sources,
+                                                         sketched=sketched)):
         dop = detailed_op_for_kind(analysis, kind)
         ops.append(
             CanonicalOp(
@@ -375,7 +391,7 @@ def source_br_for_op(op: dict[str, Any], analysis: dict[str, Any]) -> list[str]:
     return matched
 
 
-def attach_op_source_br(agent_specs: list[Any], analysis: dict[str, Any] | None) -> None:
+def attach_op_source_br(skill_specs: list[Any], analysis: dict[str, Any] | None) -> None:
     """Stamp each executable op's ``source_br`` by inheriting the analyzer's rule
     attribution for that op KIND (``detailed_operations[].source_br``).
 
@@ -391,9 +407,9 @@ def attach_op_source_br(agent_specs: list[Any], analysis: dict[str, Any] | None)
     In-place, idempotent, deterministic: only fills an op that has NO ``source_br`` yet
     (never overwrites an already-attributed op), and no-ops when ``analysis`` carries no
     op attribution. Match is by op ``kind`` (the same key ``detailed_op_for_kind`` uses)."""
-    if not isinstance(analysis, dict) or not isinstance(agent_specs, list):
+    if not isinstance(analysis, dict) or not isinstance(skill_specs, list):
         return
-    for spec in agent_specs:
+    for spec in skill_specs:
         if not isinstance(spec, dict):
             continue
         for op in spec.get("operations") or []:

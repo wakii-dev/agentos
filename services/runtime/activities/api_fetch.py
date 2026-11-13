@@ -33,7 +33,7 @@ import socket
 from typing import Any
 from urllib.parse import urlparse
 
-logger = logging.getLogger("agentops.runtime.api_fetch")
+logger = logging.getLogger("agentos.runtime.api_fetch")
 
 API_FETCH_TIMEOUT_DEFAULT = 30          # seconds (schema caps 1..120)
 API_FETCH_MAX_BYTES = 64 * 1024 * 1024  # 64 MB data-response cap (== sample upload cap)
@@ -138,7 +138,7 @@ def ssrf_check_internal_url(raw_url: str) -> str:
     service) which by definition does not resolve to a public address.
 
     This is NOT reachable from user input: the caller must have matched the host
-    against an explicit env allowlist (``AGENTOPS_KB_CONNECTOR_TRUSTED_HOSTS``)
+    against an explicit env allowlist (``AGENTOS_KB_CONNECTOR_TRUSTED_HOSTS``)
     first, and that allowlist is empty by default — fail-closed.
     """
     if not raw_url or not isinstance(raw_url, str):
@@ -204,7 +204,7 @@ def _config_variant(auth: dict) -> str:
 
 
 async def _acquire_oauth2_token(
-    auth: dict, *, tenant_id: str, op_ref: str, agent_id: str, vault: Any,
+    auth: dict, *, tenant_id: str, op_ref: str, worker_id: str, vault: Any,
     force_refresh: bool = False,
 ) -> str:
     """OAuth2 client-credentials: reuse a cached token (keyed by config variant) unless
@@ -213,7 +213,7 @@ async def _acquire_oauth2_token(
 
     from ..api_credentials import cache_access_token, load_api_secret, load_cached_token
 
-    access = {"caller_kind": "service", "caller_agent_id": agent_id}
+    access = {"caller_kind": "service", "caller_worker_id": worker_id}
     variant = _config_variant(auth)
     if not force_refresh:
         cached = load_cached_token(vault, tenant_id=tenant_id, op_ref=op_ref, variant=variant, **access)
@@ -238,12 +238,12 @@ async def _acquire_oauth2_token(
     payload = json.loads(content.decode("utf-8"))
     ttl = int(payload.get("expires_in") or 3600) - _OAUTH_REFRESH_BUFFER
     cache_access_token(vault, tenant_id=tenant_id, op_ref=op_ref, token=token,
-                       ttl_seconds=max(1, ttl), agent_id=agent_id, variant=variant)
+                       ttl_seconds=max(1, ttl), worker_id=worker_id, variant=variant)
     return token
 
 
 async def _acquire_login_token(
-    auth: dict, *, tenant_id: str, op_ref: str, agent_id: str, vault: Any,
+    auth: dict, *, tenant_id: str, op_ref: str, worker_id: str, vault: Any,
     force_refresh: bool = False,
 ) -> str:
     """login_exchange: reuse a cached token unless ``force_refresh``, else POST
@@ -253,7 +253,7 @@ async def _acquire_login_token(
 
     from ..api_credentials import cache_access_token, load_api_secret, load_cached_token
 
-    access = {"caller_kind": "service", "caller_agent_id": agent_id}
+    access = {"caller_kind": "service", "caller_worker_id": worker_id}
     variant = _config_variant(auth)
     if not force_refresh:
         cached = load_cached_token(vault, tenant_id=tenant_id, op_ref=op_ref, variant=variant, **access)
@@ -274,12 +274,12 @@ async def _acquire_login_token(
         raise ApiFetchError(
             f"Không tìm thấy token tại '{auth.get('token_json_path')}' trong response đăng nhập.")
     cache_access_token(vault, tenant_id=tenant_id, op_ref=op_ref, token=token,
-                       ttl_seconds=3600 - _OAUTH_REFRESH_BUFFER, agent_id=agent_id, variant=variant)
+                       ttl_seconds=3600 - _OAUTH_REFRESH_BUFFER, worker_id=worker_id, variant=variant)
     return token
 
 
 async def _build_auth(
-    auth: dict | None, *, tenant_id: str, op_ref: str, agent_id: str, vault: Any,
+    auth: dict | None, *, tenant_id: str, op_ref: str, worker_id: str, vault: Any,
     force_refresh: bool = False,
 ) -> tuple[dict[str, str], Any]:
     """Return ``(extra_headers, httpx_auth)`` for the configured auth type. The raw secret
@@ -292,7 +292,7 @@ async def _build_auth(
     if vault is None:
         raise ApiFetchError("Không có vault để đọc thông tin xác thực.")
     from ..api_credentials import load_api_secret
-    access = {"caller_kind": "service", "caller_agent_id": agent_id}
+    access = {"caller_kind": "service", "caller_worker_id": worker_id}
 
     if atype == "bearer":
         token = load_api_secret(vault, tenant_id=tenant_id, op_ref=op_ref, kind="token", **access)
@@ -315,11 +315,11 @@ async def _build_auth(
         return {}, httpx.BasicAuth(auth.get("username") or "", password)
     if atype == "oauth2_client_credentials":
         token = await _acquire_oauth2_token(
-            auth, tenant_id=tenant_id, op_ref=op_ref, agent_id=agent_id, vault=vault, force_refresh=force_refresh)
+            auth, tenant_id=tenant_id, op_ref=op_ref, worker_id=worker_id, vault=vault, force_refresh=force_refresh)
         return {"Authorization": f"Bearer {token}"}, None
     if atype == "login_exchange":
         token = await _acquire_login_token(
-            auth, tenant_id=tenant_id, op_ref=op_ref, agent_id=agent_id, vault=vault, force_refresh=force_refresh)
+            auth, tenant_id=tenant_id, op_ref=op_ref, worker_id=worker_id, vault=vault, force_refresh=force_refresh)
         return {"Authorization": f"Bearer {token}"}, None
     raise ApiFetchError(f"Kiểu xác thực không hỗ trợ: {atype!r}")
 
@@ -379,7 +379,7 @@ def _parse_to_frame(content: bytes, *, response_format: str, record_path: str | 
 
 
 async def fetch_api_to_frame(
-    params: dict, *, tenant_id: str, agent_id: str, op_id: str, vault: Any = None,
+    params: dict, *, tenant_id: str, worker_id: str, op_id: str, vault: Any = None,
 ):
     """Execute the api fetch described by a fetch op's ``params`` → a DataFrame.
 
@@ -393,7 +393,7 @@ async def fetch_api_to_frame(
     url = (params.get("url") or "").strip()
     method = (params.get("method") or "GET").upper()
     timeout = int(params.get("timeout_seconds") or API_FETCH_TIMEOUT_DEFAULT)
-    op_ref = _op_ref(agent_id, op_id)
+    op_ref = _op_ref(worker_id, op_id)
     auth_cfg = params.get("auth") or {}
     base_headers = params.get("headers") or {}
     query = params.get("query") or None
@@ -402,7 +402,7 @@ async def fetch_api_to_frame(
 
     async def _attempt(force_refresh: bool) -> tuple[int, bytes]:
         extra_headers, httpx_auth = await _build_auth(
-            auth_cfg, tenant_id=tenant_id, op_ref=op_ref, agent_id=agent_id,
+            auth_cfg, tenant_id=tenant_id, op_ref=op_ref, worker_id=worker_id,
             vault=vault, force_refresh=force_refresh)
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
             return await _pinned_request(
@@ -425,13 +425,13 @@ async def fetch_api_to_frame(
 
 
 async def resolve_api_fetch_data(
-    agent_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
+    skill_spec: dict, fetch: dict | None, *, run_id, task_id, inputs: dict, store,
     tenant_id: str | None = None,
 ) -> dict:
-    """Run every ``source=="api"`` fetch op in ``agent_spec`` and inject the fetched rows
+    """Run every ``source=="api"`` fetch op in ``skill_spec`` and inject the fetched rows
     as the op's ``fetch_data[op_id]`` frame. No-op unless the spec carries such an op; an
     op already supplied (a trial fixture) is left untouched (fail-closed mock at trial)."""
-    ops = (agent_spec or {}).get("operations") or []
+    ops = (skill_spec or {}).get("operations") or []
     api_ops = [
         op for op in ops
         if op.get("kind") == "fetch" and (op.get("params") or {}).get("source") == "api"
@@ -439,7 +439,7 @@ async def resolve_api_fetch_data(
     if not api_ops:
         return dict(fetch or {})
 
-    agent_id = (agent_spec or {}).get("agent_id") or "agent"
+    worker_id = (skill_spec or {}).get("skill_id") or "skill"
     tid = tenant_id
     if not tid and run_id:
         try:
@@ -460,7 +460,7 @@ async def resolve_api_fetch_data(
             continue  # already supplied (fixture snapshot in a trial)
         frame = await fetch_api_to_frame(
             dict(op.get("params") or {}), tenant_id=tid or "__legacy__",
-            agent_id=agent_id, op_id=op_id, vault=vault)
+            worker_id=worker_id, op_id=op_id, vault=vault)
         if frame is None or len(frame) == 0:
             raise ApiFetchError(
                 f"API fetch {op_id!r} không trả dòng nào — từ chối tạo bảng rỗng.")

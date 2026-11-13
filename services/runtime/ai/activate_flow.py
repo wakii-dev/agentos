@@ -11,9 +11,10 @@ import logging
 from datetime import datetime, timedelta
 from uuid import uuid4
 
+from ..tenant_stamp import inherited_tenant_params, inherited_tenant_sql
 from .schedule_parser import parse_schedule
 
-logger = logging.getLogger("agentops.ai.activate_flow")
+logger = logging.getLogger("agentos.ai.activate_flow")
 
 
 def _resolve_schedule_tz(parsed_tz: str | None, tenant_id: str | None) -> str:
@@ -34,52 +35,31 @@ def _resolve_schedule_tz(parsed_tz: str | None, tenant_id: str | None) -> str:
     return tenant_timezone(tenant_id)
 
 
-def compute_next_run(cron: str, time_zone: str = "Asia/Ho_Chi_Minh") -> str:
-    """Compute next run from cron, evaluated in ``time_zone`` (default Asia/Ho_Chi_Minh).
+def compute_next_run(
+    cron: str, time_zone: str = "Asia/Ho_Chi_Minh", *, now: datetime | None = None
+) -> str:
+    """Compute the next run from ``cron``, evaluated in ``time_zone``.
 
-    FIXED (UTC-drift display bug): this previously hardcoded
-    ``datetime.now(timezone.utc)`` regardless of the schedule's own resolved
-    timezone. Every other tier (``parse_schedule``, ``_resolve_schedule_tz``,
-    the Temporal ``ScheduleSpec``) already evaluates/fires in the schedule's zone
-    (default Asia/Ho_Chi_Minh) — only this DISPLAY field (``next_run`` persisted
-    on ``workflows``) was out of sync, so e.g. "hàng ngày lúc 16h56" showed
-    ``next_run="...T16:56:00+00:00"`` (UTC) even though the actual Temporal cron
-    fired correctly at 16:56 local time. Root cause: missing timezone parameter
-    on this heuristic, not a Temporal/execution bug. Caller now threads the SAME
-    ``schedule_tz`` used for the Temporal registration into this function so the
-    display value and the real fire time agree.
+    Uses ``croniter`` — the SAME engine that resolves the cron at fire time — so
+    the persisted/displayed ``next_run`` agrees with when Temporal actually fires,
+    for EVERY field (minute step, hour, day-of-month incl. the last-day ``L`` from
+    structured monthly schedules, and day-of-week). A previous hand-rolled
+    heuristic split the cron but discarded the day-of-month/day-of-week fields, so
+    ``0 8 L * *`` and weekly/monthly crons showed a wrong next_run even though the
+    Temporal cron fired correctly (silent-wrong display). Delegating to croniter
+    removes that whole class of drift. Falls back to "+1h" only if croniter cannot
+    parse the expression, matching the old defensive behaviour. ``now`` is an
+    injection point for deterministic tests; production passes nothing.
     """
     from zoneinfo import ZoneInfo
 
-    now = datetime.now(ZoneInfo(time_zone))
-    parts = cron.split()
-    if len(parts) != 5:
-        return (now + timedelta(hours=1)).isoformat()
+    from croniter import croniter
 
-    minute_f, hour_f, _dom, _mon, _dow = parts
-
-    if minute_f.startswith("*/"):
-        mins = int(minute_f[2:])
-        next_t = now.replace(second=0, microsecond=0) + timedelta(minutes=mins)
-        return next_t.isoformat()
-
-    if hour_f == "*" and minute_f.isdigit():
-        mi = int(minute_f)
-        next_t = now.replace(minute=mi, second=0, microsecond=0)
-        if next_t <= now:
-            next_t += timedelta(hours=1)
-        return next_t.isoformat()
-
+    base = now or datetime.now(ZoneInfo(time_zone))
     try:
-        h = int(hour_f) if hour_f.isdigit() else 9
-        mi = int(minute_f) if minute_f.isdigit() else 0
-    except ValueError:
-        return (now + timedelta(hours=1)).isoformat()
-
-    next_t = now.replace(hour=h, minute=mi, second=0, microsecond=0)
-    if next_t <= now:
-        next_t += timedelta(days=1)
-    return next_t.isoformat()
+        return croniter(cron, base).get_next(datetime).isoformat()
+    except (ValueError, KeyError):
+        return (base + timedelta(hours=1)).isoformat()
 
 
 def _create_temporal_schedule(
@@ -154,23 +134,23 @@ def _create_temporal_schedule(
 
 def _unresolved_capabilities(definition: dict) -> list[tuple[str, str]]:
     """P1-1-residual: the ``(step_id, capability)`` of every step in a built definition
-    that DECLARES a ``capability`` which resolves NO registered agent. Empty for an
+    that DECLARES a ``capability`` which resolves NO registered skill. Empty for an
     ai_generated team (its steps carry no capability) and for a well-configured
     template. A non-empty result means the step would fail closed at runtime, so
     activation must reject it up-front."""
     steps = definition.get("steps") if isinstance(definition, dict) else None
     if not steps:
         return []
-    from services.runtime.agents.bootstrap_finance import register_finance_agents
-    from services.runtime.agents.registry import agent_registry
-    if not agent_registry.list_all():
-        register_finance_agents(agent_registry)
+    from services.runtime.workers.bootstrap_finance import register_finance_workers
+    from services.runtime.workers.registry import worker_registry
+    if not worker_registry.list_all():
+        register_finance_workers(worker_registry)
     out: list[tuple[str, str]] = []
     for step in steps:
         if not isinstance(step, dict):
             continue
         cap = step.get("capability")
-        if cap and not agent_registry.find_by_capability(cap):
+        if cap and not worker_registry.find_by_capability(cap):
             out.append((str(step.get("id") or "?"), str(cap)))
     return out
 
@@ -207,15 +187,15 @@ def _invalid_guards(definition: dict) -> list[tuple[str, str]]:
     return out
 
 
-def _invalid_spec_expressions(agent_specs: object) -> list[tuple[str, object]]:
+def _invalid_spec_expressions(skill_specs: object) -> list[tuple[str, object]]:
     """Static expression-vocabulary findings used by the activate fail-closed gate."""
     from services.runtime.specs.validator import validate_expression_fields
 
-    if not isinstance(agent_specs, list):
+    if not isinstance(skill_specs, list):
         return []
     return [
         (str(spec.get("id") or spec.get("name") or "?"), finding)
-        for spec in agent_specs if isinstance(spec, dict)
+        for spec in skill_specs if isinstance(spec, dict)
         for finding in validate_expression_fields(spec)
     ]
 
@@ -231,9 +211,9 @@ def activate_workflow(
     workflow_name: str = "",
     tenant_id: str = "",
     created_by: str = "",
-    authorization_grants: dict | None = None,
-    schedule_mode: str = "auto",
-    store=None,
+    authorization_grants: dict | None = None, schedule_timezone: str = "",
+    schedule_mode: str = "auto", store=None, team_proposal: dict | None = None,
+    schedule_spec: dict | None = None,
 ) -> dict:
     """Activate a workflow from a team creation session.
     Persists to workflows + workflow_versions + workflow_schedules through a
@@ -248,27 +228,38 @@ def activate_workflow(
       empty string ''), no next_run, enabled=FALSE, NO Temporal schedule, and the
       TEMPORAL_UNAVAILABLE fail-loud branch does NOT apply (a manual workflow has
       no schedule to register). The workflow still lists + is triggerable via
-      POST /v1/runs.
+      POST /runs.
     Returns: {ok, data: {workflow_id, status, cron, next_run, department_scope, supervisor, temporal_schedule_id, schedule_mode}, error?}
     """
     is_manual = schedule_mode == "manual"
 
     # 1. Parse schedule — only auto mode has a schedule to parse. Manual stores an
     #    empty cron (the column is NOT NULL → '' sentinel) and never reaches Temporal.
+    sched: dict = {}
     if is_manual:
         cron = ""
+    elif schedule_spec:
+        # Structured choice from the Cowork wizard (freq/day/time) — exact, never
+        # guessed. Build the cron deterministically; a malformed spec is a 422.
+        from .schedule_parser import ScheduleSpecError, schedule_spec_to_cron
+        try:
+            cron = schedule_spec_to_cron(schedule_spec)
+        except ScheduleSpecError:
+            return {"ok": False, "error": "INVALID_SCHEDULE", "data": None}
+        logger.info("activate schedule cron built from structured spec: %s", cron)
     else:
         sched = parse_schedule(schedule_nl)
         if not sched["ok"]:
             return {"ok": False, "error": "INVALID_SCHEDULE", "data": None}
         cron = sched["cron"]
+        logger.info("activate schedule cron parsed from natural language: %s", cron)
 
     # ADDED: resolve the effective schedule timezone HERE (was previously resolved
     # much later, right before the Temporal call) so the SAME zone drives both the
     # next_run display value below AND the Temporal ScheduleSpec/DB row further
     # down — a single source of truth instead of two independent resolutions that
-    # could silently diverge.
-    schedule_tz = _resolve_schedule_tz(None if is_manual else sched.get("timezone"), tenant_id)
+    # could silently diverge. An explicit ``schedule_timezone`` (B-2) wins outright.
+    schedule_tz = schedule_timezone or _resolve_schedule_tz(None if is_manual else sched.get("timezone"), tenant_id)
 
     # 2. department_scope is optional (spec R-02 requires only schedule; the FE
     # treats it as optional alongside notify_on/supervisor). Empty = no
@@ -288,10 +279,10 @@ def activate_workflow(
     # evaluated in schedule_tz (FIXED — was UTC regardless of the resolved zone).
     next_run = None if is_manual else compute_next_run(cron, schedule_tz)
 
-    # Derive name/domain + agent_specs from session data if available
+    # Derive name/domain + skill_specs from session data if available
     name = f"Workflow {workflow_id}"
     domain = ""
-    agent_specs = None
+    skill_specs = None
     recording_bindings: dict[str, str] = {}
     try:
         from services.api.teams_session_store import get_teams_session_store
@@ -304,7 +295,7 @@ def activate_workflow(
             # auto-detected domain. Persisted via PATCH /{session_id} {domain} and
             # validated there against the active Domain SoT, so it is a trusted slug.
             domain = sess.get("domain_override") or analysis.get("domain_detected") or ""
-            agent_specs = sess.get("agent_specs")
+            skill_specs = sess.get("skill_specs")
             # D1 (group-key silent-drop, GENERIC): the session's intake_spec is the
             # COLUMN-RESOLVED source of truth. If an aggregate op's group_by was DROPPED
             # (empty) — the analysis/propose lane missed the key, or a stale edit cleared it —
@@ -315,46 +306,44 @@ def activate_workflow(
             # silently emit one global-sum row.
             _intake_spec = sess.get("intake_spec")
             _intake = _intake_spec.get("intake") if isinstance(_intake_spec, dict) else None
-            if agent_specs and isinstance(_intake, dict):
+            if skill_specs and isinstance(_intake, dict):
                 from .group_key_reconcile import reconcile_group_by_from_intake
-                agent_specs, _restored = reconcile_group_by_from_intake(agent_specs, _intake)
+                skill_specs, _restored = reconcile_group_by_from_intake(skill_specs, _intake)
                 if _restored:
                     logger.info(
                         "Activation (session %s): auto-reconciled aggregate group_by from the "
-                        "intake SoT for %d agent(s): %s",
+                        "intake SoT for %d skill(s): %s",
                         session_id,
                         len(_restored),
                         _restored,
                     )
-            # BUG-v3: a taught agent carries its real recording id in
-            # team_proposal.agents[].config_draft.recording_id, but its agent_spec op
-            # still holds the rec_pending sentinel. Build the {agent → real recording id}
-            # map here so build_workflow_definition stores the taught recording in the
-            # published definition (forward fix; the read path back-fills already-published
-            # workflows). Pure + fail-open — no binding leaves the sentinel untouched.
+            # BUG-v3: the {skill → real recording id} map from config_draft.recording_id
+            # so the published definition stores the taught recording, not rec_pending.
+            # ``team_proposal`` = the proposal the contract gate already BOUND (step-keyed
+            # recordings, R-4); the stored snapshot predates recordings made after propose.
             from .spec_inputs import recording_bindings_from_proposal
-            recording_bindings = recording_bindings_from_proposal(
-                (sess.get("team_proposal") or {}).get("agents")
-            )
+            proposal = team_proposal if isinstance(team_proposal, dict) else (
+                sess.get("team_proposal") or {})
+            recording_bindings = recording_bindings_from_proposal(proposal.get("skills"))
     except Exception:
         pass
 
     # Add-node spec-gap gate: a node added in the interactive editor carries
-    # data.needs_spec=true but no executable agent_spec — build_workflow_definition
+    # data.needs_spec=true but no executable skill_spec — build_workflow_definition
     # would compile it to a SILENT noop, so activation would silently no-op. BLOCK
     # at activate (the UI warning can't cover a resumed session or a direct API
     # call). Clears the moment a matching spec exists (e.g. after training).
     from .spec_workflow import find_unspecified_nodes
-    unspecified = find_unspecified_nodes(current_graph, agent_specs)
+    unspecified = find_unspecified_nodes(current_graph, skill_specs)
     if unspecified:
         return {"ok": False, "error": f"NEEDS_SPEC: {', '.join(unspecified)}", "data": None}
 
-    # Spec-DAG type check: when the session carries agent_specs, verify the data
-    # flow across agents (output schema of A covers what B consumes for each edge
+    # Spec-DAG type check: when the session carries skill_specs, verify the data
+    # flow across skills (output schema of A covers what B consumes for each edge
     # A->B) BEFORE compiling the runnable definition. Catches schema-mismatch /
     # orphan-edge / dangling-ref as a GRAPH_INVALID (not a 500). No specs → no-op.
-    if agent_specs:
-        expr_findings = _invalid_spec_expressions(agent_specs)
+    if skill_specs:
+        expr_findings = _invalid_spec_expressions(skill_specs)
         if expr_findings:
             details = "; ".join(f"{sid}:{finding.path}: {finding.message}" for sid, finding in expr_findings)
             return {
@@ -363,30 +352,30 @@ def activate_workflow(
                 "data": None,
             }
         from services.runtime.specs.dag_validator import validate_spec_dag
-        # Item B / R-B2: enforce TYPED cross-agent contracts only when the config
+        # Item B / R-B2: enforce TYPED cross-skill contracts only when the config
         # flag is on (default OFF → fail-open preserved, existing untyped teams pass).
         from services.api.config import strict_output_schema
         dag_result = validate_spec_dag(
             current_graph,
-            agent_specs,
+            skill_specs,
             strict_outputs=strict_output_schema(tenant_id=tenant_id),
         )
         if not dag_result["ok"]:
             details = "; ".join(err["detail"] for err in dag_result["errors"])
             return {"ok": False, "error": f"GRAPH_INVALID: {details}", "data": None}
 
-    # R-05/P2: when the session carries generated agent_specs, persist a RUNNABLE
+    # R-05/P2: when the session carries generated skill_specs, persist a RUNNABLE
     # WorkflowDefinition (ai_generated steps that execute via the interpreter)
     # instead of the bare graph — graph keys are preserved for display. Without
     # specs we keep the legacy graph blob (backward-compat).
     definition = current_graph
     trust_summary: dict | None = None
-    if agent_specs:
+    if skill_specs:
         from .spec_workflow import build_workflow_definition
         try:
             definition = build_workflow_definition(
                 current_graph,
-                agent_specs,
+                skill_specs,
                 workflow_id=workflow_id,
                 name=name,
                 domain=domain,
@@ -398,7 +387,7 @@ def activate_workflow(
             return {"ok": False, "error": f"GRAPH_INVALID: {exc}", "data": None}
 
         # P1-1-residual (activate-time gate, PRIMARY): a step that DECLARES a
-        # ``capability`` which resolves NO registered agent can never be risk-gated,
+        # ``capability`` which resolves NO registered skill can never be risk-gated,
         # so it must NOT activate — otherwise it would fail closed at runtime (the
         # risk_gate / worker backstops). Catch it loudly here. ai_generated steps carry
         # no capability (this is a no-op for them); it guards any capability-bearing
@@ -409,7 +398,7 @@ def activate_workflow(
             return {
                 "ok": False,
                 "error": f"GRAPH_INVALID: ERR_CAPABILITY_UNRESOLVED "
-                f"(declared capabilities resolve no registered agent: {details})",
+                f"(declared capabilities resolve no registered skill: {details})",
                 "data": None,
             }
 
@@ -425,43 +414,42 @@ def activate_workflow(
                 "data": None,
             }
 
-        # I-trust (spec persona-inherits-archetype R-9): roll the agents' execution_mode
+        # I-trust (spec persona-inherits-skill_type R-9): roll the skills' execution_mode
         # facets up to a FLOW-level trust summary — ADVISORY (surfaced, never blocking).
-        # A flow whose every agent is deterministic is byte-reproducible ("100% chính
+        # A flow whose every skill is deterministic is byte-reproducible ("100% chính
         # xác", auto-runnable, no LLM-HITL); any LLM step flips determinism and flags a
         # recommended approval (HITL) gate. Drives the FE trust badge + cost expectation.
-        from services.runtime.agent_types import flow_execution_summary
+        from services.runtime.skill_types import flow_execution_summary
         trust_summary = flow_execution_summary(
-            [(s.get("archetype") or "", s.get("config")) for s in agent_specs]
+            [(s.get("skill_type") or "", s.get("config")) for s in skill_specs]
         )
         if trust_summary.get("needs_llm_hitl"):
             logger.info(
                 "Workflow %s: %d LLM step(s), determinism=%s — recommend an approval "
                 "(HITL) gate before trusting output (I-trust advisory)",
-                workflow_id,
-                trust_summary["llm_agents"],
+                workflow_id, trust_summary["llm_skills"],
                 trust_summary["determinism"],
             )
 
-    # R-2 fail-loud gate: a runnable WorkflowDefinition is the only thing that has
-    # an executable ``steps`` list. If we reach here without specs the definition is
-    # the BARE GRAPH (nodes/edges, NO steps) — Temporal/the executor would iterate an
-    # empty steps list and report "succeeded" with zero work (the silent fake-success
-    # the user reported). Refuse to persist such a stepless workflow; surface
-    # NOT_RUNNABLE so the caller (re)generates the team specs first. A real
-    # WorkflowDefinition always carries a non-empty ``steps`` list.
+    # R-2 fail-loud gate: without specs the definition is the BARE GRAPH (no ``steps``)
+    # — the executor would report "succeeded" with zero work (the silent fake-success).
+    # Refuse to persist it; NOT_RUNNABLE tells the caller to (re)generate the specs.
     if not definition.get("steps"):
         logger.warning(
             "Activation refused for session %s: workflow definition has no "
-            "executable steps (agent_specs absent → bare graph). Not persisting.",
+            "executable steps (skill_specs absent → bare graph). Not persisting.",
             session_id,
         )
         return {
             "ok": False,
-            "error": "NOT_RUNNABLE: workflow has no executable agent steps — "
+            "error": "NOT_RUNNABLE: workflow has no executable skill steps — "
             "(re)generate the team specs before activating",
             "data": None,
         }
+    # mcp R-5: an MCP write with no approval ancestor never activates (tenant catalog).
+    from services.runtime.tools.mcp_gate import activation_block_reason
+    if mcp_block := activation_block_reason(definition, tenant_id=tenant_id, store=store):
+        return {"ok": False, "error": f"GRAPH_INVALID: {mcp_block}", "data": None}
 
     if authorization_grants:
         definition["_authorization_grants"] = dict(authorization_grants)
@@ -478,8 +466,8 @@ def activate_workflow(
         store._exec(
             conn,
             "INSERT INTO workflows (id, name, description, version, domain, owner_role, "
-            "definition_json, status, created_by, created_at, updated_at, published_at, tenant_id, activated_by_session) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "definition_json, status, created_by, created_at, updated_at, published_at, tenant_id, activated_by_session, "
+            "owner_sub) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 workflow_id,
                 name,
@@ -488,10 +476,11 @@ def activate_workflow(
                 domain,
                 supervisor,
                 store._json(definition),
-                "active",
+                "tested",  # → 'published' only via set_published below (registry R-2)
+
                 # created_by = the actual creator, from the caller's JWT (``p.username``).
                 # ``supervisor`` is the hand-entered "người giám sát" (may be blank or a
-                # different person) → it must NOT double as created_by, or the agent-reuse
+                # different person) → it must NOT double as created_by, or the skill-reuse
                 # ``user`` scope never matches (TD-0018). Fall back to supervisor only for
                 # callers that don't pass created_by (tests / legacy).
                 created_by or supervisor,
@@ -500,14 +489,19 @@ def activate_workflow(
                 ts,
                 tenant_id or None,
                 session_id or None,
+                # #1597: the teacher OWNS the row (as POST /workflows, R-22) — the owner-
+                # credential path falls back to it when the worker has no owner (G0 inv. 4).
+                created_by or "",  # NOT NULL DEFAULT ''
             ),
         )
-        store._exec(
-            conn,
-            "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, published_by, published_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (ver_id, workflow_id, "1.0.0", store._json(definition), supervisor, ts),
+        store._exec(conn,  # TD-1207: version + schedule inherit the workflow's tenant (never '')
+            "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, published_by, published_at, "
+            f"tenant_id) VALUES (?, ?, ?, ?, ?, ?, {inherited_tenant_sql('workflows', 'id')})",
+            (ver_id, workflow_id, "1.0.0", store._json(definition), supervisor, ts, *inherited_tenant_params(tenant_id, workflow_id)),
         )
+        from ._activate_publish import publish_or_hold  # #1585: resolvable refusal ⇒ held
+        held = publish_or_hold(conn, workflow_id, tenant_id=tenant_id or None, published_at=ts,
+                               actor=created_by or supervisor)
         # enabled is a real Python bool (True only for auto) — never bind an int
         # into the BOOLEAN column (psycopg has no implicit int→bool cast).
         # schedule_tz was already resolved above (single source of truth shared
@@ -515,27 +509,27 @@ def activate_workflow(
         store._exec(
             conn,
             "INSERT INTO workflow_schedules (id, workflow_id, cron_expression, timezone, enabled, "
-            "schedule_mode, default_inputs, created_by, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "schedule_mode, default_inputs, created_by, created_at, tenant_id) "
+            f"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {inherited_tenant_sql('workflows', 'id')})",
             (
                 sched_id,
                 workflow_id,
                 cron,
                 schedule_tz,
-                schedule_mode == "auto",
+                schedule_mode == "auto" and held is None,  # held ⇒ schedule off (#1585)
                 schedule_mode,
                 store._json({"department_scope": department_scope, "notify_on": notify_on}),
-                supervisor,
-                ts,
+                # creator = who a firing ACTS FOR (RUNNER_SQL): the caller, not the supervisor text
+                created_by or supervisor, ts, *inherited_tenant_params(tenant_id, workflow_id),
             ),
         )
 
     # 4b. D4: snapshot workflow-scoped session bindings at activation time.
-    # Each taught recording agent's login session is persisted to the scoped table
+    # Each taught recording skill's login session is persisted to the scoped table
     # as a SAFETY NET fallback. The primary resolution at run-start is recording-first
-    # (recording_id → agent_recordings.session_ref), which is inherently per-workflow.
+    # (recording_id → skill_recordings.session_ref), which is inherently per-workflow.
     # This snapshot is priority 2 — used when recording's session_ref is NULL/revoked.
-    # Best-effort — failure falls back to legacy session_agent_binding at run.
+    # Best-effort — failure falls back to legacy session_worker_binding at run.
     if recording_bindings and workflow_id and tenant_id:
         try:
             from services.runtime.workflow_session_bindings import snapshot_bindings_on_activate
@@ -558,7 +552,9 @@ def activate_workflow(
 
     # 5. Temporal schedule. Manual mode has NO schedule to register — skip the
     #    Temporal call AND the fail-loud branch entirely (there is nothing that
-    #    "would never fire"; the workflow is triggered on demand via POST /v1/runs).
+    #    "would never fire"; the workflow is triggered on demand via POST /runs).
+    if held is not None:  # committed at ``tested`` — the owner resolves it on this row
+        raise held
     temporal_schedule_id = None
     if not is_manual:
         # Auto mode (graceful in dev — never fails the request; fail-loud in prod).
@@ -567,7 +563,7 @@ def activate_workflow(
         # Schedule. If Temporal is unavailable (host unset OR connect failed →
         # ``_create_temporal_schedule`` returns None) the schedule will NEVER fire —
         # a silent durability failure identical to the create_schedule endpoint. In
-        # prod (AGENTOPS_REQUIRE_TEMPORAL) fail loud so the operator sees the outage
+        # prod (AGENTOS_REQUIRE_TEMPORAL) fail loud so the operator sees the outage
         # instead of a dead DB schedule.
         # default_inputs mirrors what is persisted on the workflow_schedules row
         # ({department_scope, notify_on}); the bootstrap stamps the tenant from the
@@ -587,7 +583,7 @@ def activate_workflow(
             if get_require_temporal():
                 logger.error(
                     "Activation refused for workflow %s: durable engine (Temporal) "
-                    "unavailable and AGENTOPS_REQUIRE_TEMPORAL is set — the schedule "
+                    "unavailable and AGENTOS_REQUIRE_TEMPORAL is set — the schedule "
                     "would never fire",
                     workflow_id,
                 )
@@ -633,7 +629,7 @@ def activate_workflow(
             "temporal_schedule_id": temporal_schedule_id,
             "schedule_mode": schedule_mode,
             # I-trust (R-9): flow determinism + whether an LLM-HITL gate is recommended.
-            # None for legacy bare-graph activations (no agent_specs).
+            # None for legacy bare-graph activations (no skill_specs).
             "trust": trust_summary,
         },
     }
@@ -651,7 +647,7 @@ def get_activated_workflow(workflow_id: str, store=None) -> dict | None:
         with store._conn() as conn:
             row = store._fetchone(
                 conn,
-                "SELECT * FROM workflows WHERE id = ? AND status = 'active'",
+                "SELECT * FROM workflows WHERE id = ? AND status = 'published'",
                 (workflow_id,),
             )
         if not row:

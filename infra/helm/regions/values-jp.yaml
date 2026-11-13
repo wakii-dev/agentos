@@ -1,5 +1,5 @@
 # Region: Japan (Tokyo) — Asia-Pacific
-# Usage: helm upgrade agentops-api infra/helm/agentops-api -f infra/helm/regions/values-jp.yaml
+# Usage: helm upgrade agentos-api infra/helm/agentos-api -f infra/helm/regions/values-jp.yaml
 region:
   code: jp
   name: Japan (Tokyo)
@@ -11,53 +11,68 @@ region:
     - singapore-pdpa
 
 image:
-  repository: asia-northeast1-docker.pkg.dev/agentops-prod/agentops/agentops-api
+  repository: asia-northeast1-docker.pkg.dev/agentos-prod/agentos/agentos-api
   tag: latest
   pullPolicy: IfNotPresent
 
-# ┌──────────────────────────────────────────────────────────────────┐
-# │ HARD CONSTRAINT: API replicaCount MUST be 1.                        │
-# │ services/api/sse_bus.py is an in-process pub-sub bus — multi-replica│
-# │ silently drops SSE events (runs/approvals/inbox live updates) for   │
-# │ clients pinned to a different replica. Do NOT raise until a         │
-# │ cross-replica bus (Postgres LISTEN/NOTIFY or Redis pub-sub) ships.  │
-# │ Tracking: architecture-board-review-2026-06 gating #2 (SRE P0).     │
-# └──────────────────────────────────────────────────────────────────┘
+# ── API replicas / HPA — the "in-process SSE" pin is RETIRED (2026-10-20, TD-0356) ──
+# The banner removed from this file claimed "replicaCount MUST be 1 because
+# services/api/sse_bus.py is an in-process pub-sub bus". That reason is GONE: every event
+# is mirrored onto a per-stream Redis pub/sub channel (services/api/sse_bus_redis.py), so an
+# event published on pod A reaches a subscriber on pod B (same treatment as the 5 per-env
+# overlays, TD-0338 — full rationale in infra/helm/values-on-prem.yaml).
+#
+# This region still runs ONE api pod — NOT because of SSE, but because the safe-scale gate
+# is still open. Authoritative conditions: docs/devops-deployment/kb-selfhost-deploy-runbook.md
+# STEP 5.4 (mirrored in production-deployment-runbook.md §2.4):
+#   1. AGENTOS_SSE_BUS_MODE=redis (fail-loud; `auto` degrades silently) → set on flip.
+#   2. Redis HA live + REDIS_URL / AGENTOS_REDIS_PUBSUB_URL on api AND worker
+#      → NOT MET: this overlay only names a Sentinel endpoint (AGENTOS_REDIS_URL,
+#        redis-sentinel-jp…:26379) and TD-0344 (Open): the SSE pub/sub client is NOT
+#        Sentinel-aware, so fan-out would not survive a failover.
+#   3. TD-0320 (parking-conn SIGSEGV under concurrency) deployed + TD-0315 committed.
+# Gate verdict while any condition is open: hpa.enabled=false + replicaCount=1.
+#
+# FLIP IN ONE CHANGE when the gate closes (never half of it):
+#   hpa.enabled: true            (min/max below are pre-staged at the chart story 2/10)
+#   env.AGENTOS_SSE_BUS_MODE: "redis"  + REDIS_URL/_PUBSUB_URL → the HA endpoint
+#   and budget maxReplicas × AGENTOS_DB_POOL_MAX_SIZE (20) < Postgres max_connections
+#   (production-deployment-runbook.md §2.5).
 replicaCount: 1
 
 env:
-  AGENTOPS_REGION: "jp"
-  AGENTOPS_DATA_RESIDENCY: "japan"
-  AGENTOPS_DB_URL: "postgresql://agentops:INJECT-VIA-SECRET@postgres-jp.agentops.svc.cluster.local:5432/agentops"
-  AGENTOPS_TEMPORAL_HOST: "temporal-frontend-jp.agentops.svc.cluster.local:7233"
-  AGENTOPS_TEMPORAL_NAMESPACE: "agentops-jp"
-  AGENTOPS_S3_ENDPOINT: "https://minio-jp.agentops.svc.cluster.local:9000"
-  AGENTOPS_S3_BUCKET: "agentops-artifacts-jp"
-  AGENTOPS_REDIS_URL: "redis://redis-sentinel-jp.agentops.svc.cluster.local:26379/0"
-  AGENTOPS_KMS_REGION: "asia-northeast1"
-  AGENTOPS_KMS_KEY_ID: "alias/agentops-jp-master"
-  AGENTOPS_ENVIRONMENT: "production"
+  AGENTOS_REGION: "jp"
+  AGENTOS_DATA_RESIDENCY: "japan"
+  AGENTOS_DB_URL: "postgresql://agentos:INJECT-VIA-SECRET@postgres-jp.agentos.svc.cluster.local:5432/agentos"
+  AGENTOS_TEMPORAL_HOST: "temporal-frontend-jp.agentos.svc.cluster.local:7233"
+  AGENTOS_TEMPORAL_NAMESPACE: "agentos-jp"
+  AGENTOS_S3_ENDPOINT: "https://minio-jp.agentos.svc.cluster.local:9000"
+  AGENTOS_S3_BUCKET: "agentos-artifacts-jp"
+  AGENTOS_REDIS_URL: "redis://redis-sentinel-jp.agentos.svc.cluster.local:26379/0"
+  AGENTOS_KMS_REGION: "asia-northeast1"
+  AGENTOS_KMS_KEY_ID: "alias/agentos-jp-master"
+  AGENTOS_ENVIRONMENT: "production"
   # PROD must fail loud if Temporal is unreachable — no non-durable in-process
   # fallback (services/api/config.get_require_temporal). Base chart default is
   # false so dev/local keeps the fallback; only prod overlays flip this true.
-  AGENTOPS_REQUIRE_TEMPORAL: "true"
+  AGENTOS_REQUIRE_TEMPORAL: "true"
   # Company Keycloak (non-secret URLs/identifiers). CI overrides issuer/jwks per env.
-  AGENTOPS_KEYCLOAK_ISSUER: "https://<company-keycloak>/realms/agentops"
-  AGENTOPS_KEYCLOAK_JWKS_URL: "https://<company-keycloak>/realms/agentops/protocol/openid-connect/certs"
-  AGENTOPS_KEYCLOAK_AUDIENCE: "agentops-api"
+  AGENTOS_KEYCLOAK_ISSUER: "https://<company-keycloak>/realms/agentos"
+  AGENTOS_KEYCLOAK_JWKS_URL: "https://<company-keycloak>/realms/agentos/protocol/openid-connect/certs"
+  AGENTOS_KEYCLOAK_AUDIENCE: "agentos-api"
 
 ingress:
   enabled: true
   className: nginx
-  host: api.agentops.jp
+  host: api.agentos.jp
   tls:
     enabled: true
-    secretName: agentops-jp-tls
+    secretName: agentos-jp-tls
 
 edgeCache:
   enabled: true
   provider: cloudflare
-  zone: agentops.jp
+  zone: agentos.jp
   ttlSeconds: 300
   bypassPaths:
     - /api/v1/runs
@@ -72,28 +87,27 @@ resources:
     cpu: 1000m
     memory: 2Gi
 
-# Autoscaling DISABLED: an HPA would override the pinned replicaCount=1 and
-# scale the API past the SSE single-replica invariant (see replicaCount note
-# above). Re-enable only after the cross-replica SSE bus ships.
+# Env descriptor from ADR-0037 — NOT consumed by any chart in infra/helm (no template
+# reads .Values.autoscaling). Kept so the overlay still describes the topology; the
+# OPERATIVE switch for the api chart is `hpa:` below.
 autoscaling:
   enabled: false
-  minReplicas: 1
-  maxReplicas: 1
-  targetCPUUtilization: 70
 
-# Defense-in-depth: the API chart HPA template reads .Values.hpa.* — keep it
-# pinned off so no HorizontalPodAutoscaler ever targets the API.
+# Operative switch: agentos-api/templates/{hpa,deployment}.yaml read .Values.hpa.*.
+# enabled:false = the single-pod pin above (STEP 5.4 gate). min/max are PRE-STAGED to the
+# base-chart story so closing the gate is ONE flag flip (enabled:true ⇒ min 2 / max 10) —
+# the old `minReplicas: 1 / maxReplicas: 1` shape would give a non-scaling HPA on flip.
 hpa:
   enabled: false
-  minReplicas: 1
-  maxReplicas: 1
+  minReplicas: 2
+  maxReplicas: 10
 
 # Secret delivery (2026-07-27, TD-0133): the app charts now FAIL the render while
-# `secrets.AGENTOPS_DB_URL` is still the `REPLACE-ME…` placeholder, because the Secret is
+# `secrets.AGENTOS_DB_URL` is still the `REPLACE-ME…` placeholder, because the Secret is
 # listed after the ConfigMap in envFrom — the placeholder would win and every /teams/*
 # request would 500 on pods that report Ready. This overlay is a DEPLOYED topology, where
 # the real DSN arrives from the secret manager (External Secrets Operator), so it states
 # exactly that. Supply the real value with `-f secret.yaml` or
 # `--set externalSecrets.useExternalSecrets=true`.
 secrets:
-  AGENTOPS_DB_URL: "__SET_BY_SECRET_MANAGER__"
+  AGENTOS_DB_URL: "__SET_BY_SECRET_MANAGER__"

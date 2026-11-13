@@ -1,0 +1,12 @@
+# agentos-mcps — one owner group per system (GitLab CODEOWNERS syntax).
+# The SDK, the conformance checker and CI belong to Platform; a system folder belongs
+# to the Connector engineer who owns that system.
+[platform]
+/sdk/            @agentos/platform
+/conformance/    @agentos/platform
+/gateway/        @agentos/platform
+/.gitlab-ci.yml  @agentos/platform
+
+[systems]
+/servers/example-hr/   @agentos/connector-example-hr
+/servers/jira-confluence/   @agentos/connector-jira-confluence

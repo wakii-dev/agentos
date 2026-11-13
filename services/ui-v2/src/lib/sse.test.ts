@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseSseFrame, streamSse, type SseEvent } from "@/lib/sse";
+import { BASE } from "@/lib/http";
 
 const enc = new TextEncoder();
 
@@ -71,18 +72,25 @@ describe("streamSse", () => {
     expect((events[0].data as { summary_vi: string }).summary_vi).toBe("Tìm trong kho văn bản");
   });
 
-  it("gửi POST kèm bearer + Accept text/event-stream", async () => {
-    localStorage.setItem("agentops-v2.token", "tok_1");
+  it("gửi POST qua BFF kèm cookie + header CSRF, KHÔNG có Authorization", async () => {
+    // Cookie CSRF do BFF phát (JS đọc được); phiên thật nằm ở cookie HttpOnly
+    // mà test không thấy — đúng như trình duyệt (ADR-0068 §3).
+    document.cookie = "agentos_csrf=csrf_1";
     const fetchMock = vi.fn(async () => fakeResponse(streamOf(['event: done\ndata: {}\n\n'])));
     vi.stubGlobal("fetch", fetchMock);
     await streamSse("/kb/chat", { body: { message: "hỏi" }, onEvent: () => undefined });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("/api/kb/chat");
+    const headers = init.headers as Record<string, string>;
+    expect(url).toBe(`${BASE}/kb/chat`);
     expect(init.method).toBe("POST");
-    expect((init.headers as Record<string, string>).Accept).toBe("text/event-stream");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok_1");
+    expect(headers.Accept).toBe("text/event-stream");
+    expect(headers["X-CSRF-Token"]).toBe("csrf_1");
+    // Đỏ-khi-gỡ: token KHÔNG còn ở trình duyệt nên không được có header này.
+    expect(headers.Authorization).toBeUndefined();
+    // Cookie phải được gửi, nếu không BFF không biết phiên nào.
+    expect(init.credentials).toBe("include");
     expect(init.body).toBe(JSON.stringify({ message: "hỏi" }));
-    localStorage.removeItem("agentops-v2.token");
+    document.cookie = "agentos_csrf=; Max-Age=0";
   });
 
   it("abort dừng sạch: không đẩy frame sau khi hủy và không ném lỗi", async () => {

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+data:
+{{- range $k, $v := .Values.env }}
+  {{ $k }}: {{ $v | quote }}
+{{- end }}
+  # Granian worker PROCESSES per pod (R-37 / T-39, ADR-0067 §2.6). The image
+  # entrypoint sets no --workers, so this env var is the only control; granian reads
+  # it natively (`--workers … [env var: GRANIAN_WORKERS; default: 1]`, verified on
+  # granian 2.8.4). Rendered outside the `.Values.env` range for the same reason as
+  # the pool knobs: an overlay that replaces `env` wholesale must not silently drop
+  # the server's process count.
+  GRANIAN_WORKERS: {{ .Values.granian.workers | quote }}
+  # psycopg connection-pool knobs (chart defaults = code defaults). Defined
+  # outside the `.Values.env` range so they survive overlays that replace `env`.
+  AGENTOS_DB_POOL_ENABLED: {{ .Values.dbPool.enabled | quote }}
+  AGENTOS_DB_POOL_MAX_SIZE: {{ .Values.dbPool.maxSize | quote }}
+  AGENTOS_DB_POOL_TIMEOUT_S: {{ .Values.dbPool.timeoutS | quote }}
+  # Browser-server pool (spec browser-record-multiuser-isolation). The endpoint is
+  # the in-cluster pool Service (agentos-worker chart, same namespace). The flag is
+  # OPT-IN (default OFF, R-7) — record/replay stay in-process until it's turned on,
+  # then browsers run on the pool so N users record concurrently.
+  AGENTOS_RECORDING_ISOLATION_ENABLED: {{ .Values.recording.isolationEnabled | quote }}
+  AGENTOS_BROWSER_POOL_WS_ENDPOINT: {{ .Values.recording.poolWsEndpoint | quote }}

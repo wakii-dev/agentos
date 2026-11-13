@@ -7,7 +7,7 @@
 #     -f infra/helm/postgres/pgvector.base.values.yaml \
 #     -f infra/helm/postgres/values-<env>.yaml
 #
-# The image = Bitnami PG 16.4 + pgvector v0.8.2, built from
+# The image = Bitnami PG 16.4 + pgvector v0.8.7, built from
 # infra/postgres/pgvector.Dockerfile. Push it to the env's registry (the overlay
 # sets image.registry) and pin by @sha256 digest in production.
 #
@@ -18,23 +18,23 @@
 
 image:
   # registry is set per-env in the overlay (matches that env's app-image registry)
-  repository: agentops/postgresql-pgvector
-  tag: "16.4-pgvector0.8.2"   # prod: pin by @sha256 digest
+  repository: agentos/postgresql-pgvector
+  tag: "16.4-pgvector0.8.7"   # prod: pin by @sha256 digest
   pullPolicy: IfNotPresent
 
 auth:
-  username: agentops
-  database: agentops
+  username: agentos
+  database: agentos
   # Passwords MUST come from a pre-created secret — never inline in prod.
-  existingSecret: agentops-postgres-secret
+  existingSecret: agentos-postgres-secret
   secretKeys:
     adminPasswordKey: postgres-password
     userPasswordKey: password
 
 primary:
   # pgvector is NOT a trusted extension → CREATE EXTENSION needs superuser. The
-  # app user (agentops) cannot create it, so on a FRESH init we create it here as
-  # the postgres superuser (runs once, against the agentops DB). The knowledge-
+  # app user (agentos) cannot create it, so on a FRESH init we create it here as
+  # the postgres superuser (runs once, against the agentos DB). The knowledge-
   # layer migration's `CREATE EXTENSION IF NOT EXISTS vector` then no-ops as the
   # app user.
   initdb:

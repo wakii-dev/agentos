@@ -16,8 +16,9 @@ Harness-first (§2): the model is NOT trusted to behave. It is wrapped on both s
                       (``get_llm_tier_config``) — nothing is hardcoded
 **Validation**        :func:`validate_rewrite`, fully deterministic: the rewrite
                       may not introduce a number/date or a business-unit alias
-                      that is absent from question + history, must be non-empty
-                      and shorter than :data:`MAX_REWRITE_CHARS`
+                      that is absent from question + history, may not merely
+                      ECHO an earlier question of the thread (R-9), and must be
+                      non-empty and shorter than :data:`MAX_REWRITE_CHARS`
 **Governance**        an invalid rewrite, or the model's own "not sure" token,
                       becomes a ``needs_clarify`` ask-back (R-31) — never a guess
 ====================  =========================================================
@@ -35,7 +36,9 @@ Degradation ladder, fail-loud-or-resolvable:
 * provider down / breaker open ⇒ ``error``, the RAW question is used — that is the
   pre-R-29 behaviour, not a guess, and the evidence gate + verifier still hold;
 * model unsure or validation rejected ⇒ ``invalid``/``unsure`` ⇒ ask the user to
-  restate (:attr:`Rewrite.needs_clarify`).
+  restate (:attr:`Rewrite.needs_clarify`);
+* model answered with an EARLIER question of the thread ⇒ ``swap_rejected``, the
+  RAW question is searched — a discarded hypothesis, not an ask-back (R-9, #36).
 """
 from __future__ import annotations
 
@@ -48,11 +51,13 @@ from typing import Any, Sequence
 from prometheus_client import Counter, Histogram
 
 from . import kb_rewrite_cache as rwcache
+from . import kb_anaphora as anaphora
+from . import kb_rewrite_standalone as standalone
 from . import kb_scope as scope_mod
 from .injection_defense import defended_prompt
 from .llm_service import LLMService
 
-logger = logging.getLogger("agentops.runtime.ai.kb_rewrite")
+logger = logging.getLogger("agentos.runtime.ai.kb_rewrite")
 
 #: Feature key for ``ai_invocations`` / cost attribution — separate from
 #: ``kb_answer`` so the rewrite's share of KB spend is measurable on its own.
@@ -86,9 +91,15 @@ OUTCOME_GATED = "gated"
 #: Served from the rewrite cache (T-6) — the returned ``Rewrite`` keeps its original
 #: ``applied``/``unchanged`` outcome for the cascade; this label only tags the metric.
 OUTCOME_CACHE_HIT = "cache_hit"
+#: The rewrite was a COPY of an earlier question (R-9, #36) ⇒ discarded and the RAW
+#: question is used. NOT an ask-back (unlike :data:`OUTCOME_INVALID`): nothing about
+#: the employee's question is unclear, the model's hypothesis is. Also the KPI —
+#: ``question_swap_rate`` is this label's share, and its threshold is ZERO.
+OUTCOME_SWAP_REJECTED = "swap_rejected"
 OUTCOMES = (
     OUTCOME_SKIPPED, OUTCOME_UNCHANGED, OUTCOME_APPLIED, OUTCOME_INVALID,
     OUTCOME_UNSURE, OUTCOME_ERROR, OUTCOME_GATED, OUTCOME_CACHE_HIT,
+    OUTCOME_SWAP_REJECTED,
 )
 
 #: Deterministic rejection reasons (logged + carried in ``Rewrite.detail``).
@@ -96,51 +107,35 @@ REASON_EMPTY = "rewrite_empty"
 REASON_TOO_LONG = "rewrite_too_long"
 REASON_NEW_NUMBER = "rewrite_added_number"
 REASON_NEW_SCOPE = "rewrite_added_scope_alias"
+#: R-9 — the rewrite REPLACED the question (:func:`kb_anaphora.question_swapped`).
+REASON_REWRITE_QUESTION_SWAP = "rewrite_question_swap"
 #: ``Rewrite.detail`` marker: resolved by the deterministic unit switch, no model.
 DETAIL_UNIT_SWITCH = "unit_switch"
 #: A question this short that names another unit is treated as a bare switch.
 SWITCH_MAX_WORDS = 7
 
-# ── deterministic "is this already standalone?" gate (T-6, R-6) ──────────────
+# ── deterministic "is this already standalone?" gate (T-6, R-6; R-9 wave 3) ──
 #: A follow-up that resolves nothing against the thread does not need the rewrite
-#: model — sent anyway it comes back UNCHANGED (measured 308/1632 reached turns on
-#: golden 20261011). The gate SKIPS the call only when the question carries NONE of
-#: the markers below AND is substantial, so it can never skip a real follow-up
-#: (measured: 0/1318 applied rewrites on that golden lacked a marker). Matching is
-#: on folded text (:func:`kb_scope.fold`), so diacritics/casing do not matter.
-GATE_MIN_WORDS = 5
-#: Anaphoric OPENERS ("Vậy còn…", "Thế nếu…", "Còn…") — the thread supplies the
-#: subject, so the question is not self-contained.
-_GATE_LEAD = re.compile(
-    r"^(vay con|the con|vay thi|the thi|vay neu|the neu|neu vay|vay nen|the nen|"
-    r"ngoai ra|voi lai|con lai|vay|the|con|roi)\b")
-#: Trailing ELLIPSIS ("… thì sao?", "… thì thế nào?") — the predicate is implied.
-_GATE_TRAIL = re.compile(
-    r"(thi sao|thi the nao|thi tinh sao|thi lam sao|thi nhu the nao|ra sao)\s*[?.!]*$")
-#: DEMONSTRATIVES / bare pronouns referring back into the thread. ``nhu the`` and
-#: ``nhu vay`` are anaphoric ("like that"), but the interrogative ``nhu the nao``
-#: ("how") is self-contained, so it is explicitly excluded by the negative
-#: look-ahead — otherwise every "… như thế nào?" question would look like a
-#: follow-up and never be gated.
-_GATE_DEICTIC = re.compile(
-    r"\b(cai (do|nay|kia|tren|ay)|truong hop (do|nay|tren|ay)|dieu (do|nay|ay)|"
-    r"viec (do|nay|ay)|muc (do|nay|ay)|phan (do|nay|ay)|loai (do|nay|ay)|"
-    r"cho (do|nay|ay)|ben (do|nay|ay)|o (do|day)|nhu vay|nhu the(?! nao)|"
-    r"tuong tu|cung vay|cung the|no|ho|chung)\b")
+#: model — sent anyway it returns UNCHANGED (308/1632 reached turns, golden
+#: 20261011) or WORSE, as the PREVIOUS question (#36). R-9 made the rule STRUCTURAL
+#: (:func:`kb_anaphora.self_contained`, which also owns the vocabulary): no
+#: anaphoric marker and a subject left over. ``GATE_MIN_WORDS = 5`` is gone —
+#: "tôi muốn nghỉ phép" is complete at four words, and not gating it sent it in.
+_GATE_LEAD, _GATE_TRAIL, _GATE_DEICTIC = anaphora.LEAD, anaphora.TRAIL, anaphora.DEICTIC
 
 REWRITE_LATENCY = Histogram(
-    "agentops_kb_rewrite_seconds",
+    "agentos_kb_rewrite_seconds",
     "Latency of the KB follow-up rewrite stage, by outcome",
     ["outcome"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
 )
 REWRITE_TOTAL = Counter(
-    "agentops_kb_rewrite_total",
+    "agentos_kb_rewrite_total",
     "KB follow-up rewrite stage outcomes",
     ["outcome"],
 )
 REWRITE_ERRORS = Counter(
-    "agentops_kb_rewrite_errors_total",
+    "agentos_kb_rewrite_errors_total",
     "Errors raised while rewriting a KB follow-up, by exception class",
     ["code"],
 )
@@ -159,20 +154,14 @@ def _record(outcome: str, elapsed: float) -> None:
 
 def is_standalone_question(question: str) -> bool:
     """``True`` ⇒ the question is already self-contained, so the rewrite model can
-    be SKIPPED (it would resolve nothing and return the question unchanged).
+    be SKIPPED (it would resolve nothing — or return a DIFFERENT question, #36).
 
-    Deterministic and conservative: fires ONLY when the question has no anaphoric
-    opener, no trailing ellipsis and no demonstrative/pronoun reference, and is
-    substantial (``>= GATE_MIN_WORDS`` words so a terse "còn cái kia?" is never
-    skipped). A false negative only costs one avoidable model call; a false
-    positive would silently use the raw follow-up — which is why the marker set is
-    tuned so that NO real follow-up in the golden set passes the gate.
+    One rule, one home: :func:`kb_anaphora.self_contained` (no anaphoric frame +
+    a subject of at least ``MIN_SUBJECT_TOKENS`` tokens, on folded text). A false
+    negative costs one avoidable model call; the subject floor is what stops a
+    bare "Vaccine?" — which the thread really does complete — from being gated.
     """
-    folded = scope_mod.fold(question)
-    if len(folded.split()) < GATE_MIN_WORDS:
-        return False
-    return not (_GATE_LEAD.search(folded) or _GATE_TRAIL.search(folded)
-                or _GATE_DEICTIC.search(folded))
+    return anaphora.self_contained(question)
 
 
 # ── prompt contract ──────────────────────────────────────────────────────────
@@ -251,12 +240,20 @@ def validate_rewrite(
     question: str,
     history_text: str,
     scopes: Sequence[scope_mod.ScopeRow],
+    prior_user_turns: Sequence[str] = (),
 ) -> tuple[str, ...]:
     """Reasons the rewrite must be REJECTED; empty tuple = accepted.
 
     The source of truth is ``question + history_text`` — everything the employee
     and the assistant actually said. A number or a unit name outside that set was
     invented by the model and would silently retarget retrieval.
+
+    ``prior_user_turns`` are the employee's EARLIER questions, one string each
+    (:func:`kb_anaphora.prior_user_questions`; the joined ``history_text`` cannot
+    answer "is this candidate one of them?"). Given them, the R-9 novelty rule also
+    rejects a candidate that merely echoes one of those questions — a rewrite is
+    ADDITIVE context, never a substitution. Omitted ⇒ that one rule cannot run, so
+    every production call site passes it and a test asserts they do.
     """
     text = (rewritten or "").strip()
     if not text:
@@ -269,6 +266,9 @@ def validate_rewrite(
         reasons.append(REASON_NEW_NUMBER)
     if scope_ids_in(text, scopes) - scope_ids_in(source, scopes):
         reasons.append(REASON_NEW_SCOPE)
+    if anaphora.question_swapped(text, question=question,
+                                 prior_user_turns=list(prior_user_turns)):
+        reasons.append(REASON_REWRITE_QUESTION_SWAP)
     return tuple(reasons)
 
 
@@ -322,7 +322,7 @@ def _complete(
         user_prompt=user_prompt,
         model_tier=REWRITE_TIER,
         metadata=metadata,
-        max_tokens=MAX_TOKENS,
+        max_tokens=MAX_TOKENS, temperature=standalone.TEMPERATURE,
     )
     return response.text or ""
 
@@ -340,7 +340,7 @@ def _unit_switch(
         return None
     history_text = "\n".join(str(r.get("content") or "") for r in history)
     if validate_rewrite(candidate, question=question, history_text=history_text,
-                        scopes=scopes):
+                        scopes=scopes, prior_user_turns=anaphora.prior_user_questions(history)):
         return None
     logger.info("kb turn %s: follow-up resolved by unit switch", turn_id)
     _record(OUTCOME_APPLIED, time.perf_counter() - started)
@@ -449,10 +449,11 @@ def rewrite_question(
         _record(OUTCOME_UNSURE, time.perf_counter() - started)
         return Rewrite(question=question, outcome=OUTCOME_UNSURE)
 
-    candidate = _first_line(raw)
+    candidate = standalone.repair(_first_line(raw))
     history_text = "\n".join(str(r.get("content") or "") for r in history)
     reasons = validate_rewrite(
-        candidate, question=question, history_text=history_text, scopes=scopes)
+        candidate, question=question, history_text=history_text, scopes=scopes,
+        prior_user_turns=anaphora.prior_user_questions(history))
     if reasons:
         # COUNT only: the offending text is user/model content and must not reach
         # a log line (R-10 / ADR-0050 §5).
@@ -460,6 +461,13 @@ def rewrite_question(
         switched = _unit_switch(question, history, scopes, turn_id=turn_id, started=started)
         if switched is not None:
             return switched
+        if reasons == (REASON_REWRITE_QUESTION_SWAP,):
+            # R-9: the question was never unclear — the model's answer was. Search
+            # it AS TYPED (what happened before R-29 existed); the evidence gate
+            # and the verifier are unchanged, so the worst case is a refusal.
+            _record(OUTCOME_SWAP_REJECTED, time.perf_counter() - started)
+            return Rewrite(question=question, outcome=OUTCOME_SWAP_REJECTED,
+                           detail=reasons)
         _record(OUTCOME_INVALID, time.perf_counter() - started)
         return Rewrite(question=question, outcome=OUTCOME_INVALID, detail=reasons)
 
@@ -479,11 +487,12 @@ def rewrite_question(
 
 
 __all__ = [
-    "DETAIL_UNIT_SWITCH", "GATE_MIN_WORDS", "MAX_REWRITE_CHARS", "MAX_TOKENS",
+    "DETAIL_UNIT_SWITCH", "MAX_REWRITE_CHARS", "MAX_TOKENS",
     "NOT_SURE_TOKEN", "OUTCOMES", "OUTCOME_APPLIED", "OUTCOME_CACHE_HIT",
     "OUTCOME_ERROR", "OUTCOME_GATED", "OUTCOME_INVALID", "OUTCOME_SKIPPED",
-    "OUTCOME_UNCHANGED", "OUTCOME_UNSURE", "REASON_EMPTY", "REASON_NEW_NUMBER",
-    "REASON_NEW_SCOPE", "REASON_TOO_LONG", "REWRITE_ERRORS",
+    "OUTCOME_SWAP_REJECTED", "OUTCOME_UNCHANGED", "OUTCOME_UNSURE",
+    "REASON_EMPTY", "REASON_NEW_NUMBER", "REASON_NEW_SCOPE",
+    "REASON_REWRITE_QUESTION_SWAP", "REASON_TOO_LONG", "REWRITE_ERRORS",
     "REWRITE_FEATURE", "REWRITE_LATENCY", "REWRITE_TIER", "REWRITE_TOTAL",
     "SYSTEM_PROMPT", "Rewrite", "build_prompt", "is_standalone_question",
     "numbers_in", "rewrite_question", "scope_ids_in", "validate_rewrite",

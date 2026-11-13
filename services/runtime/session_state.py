@@ -44,3 +44,48 @@ def has_state(storage_state: dict | None) -> bool:
     if not isinstance(storage_state, dict):
         return False
     return bool(storage_state.get("cookies") or storage_state.get("origins"))
+
+
+def normalize_captured_session(payload: Any) -> dict:
+    """The capture body (``POST /sessions/{id}/capture`` ``cookies``) as the dict the vault
+    stores — or :class:`ValueError` naming why it cannot be stored (GitLab #1615).
+
+    Every reader of a session blob (``session_vault.decode_session_blob`` → this module's
+    :func:`extract_storage_state`, the TTL derivation, the liveness probe) understands a
+    JSON OBJECT only. Accepted shapes:
+
+    * a Playwright ``storage_state`` / session payload object (``{cookies, origins}``,
+      optionally nested under ``storage_state`` or carrying ``jwt``/``sessionStorage``) —
+      stored as-is once its list fields are proven to be lists;
+    * a bare cookie list (Playwright ``context.cookies()``) — normalised to
+      ``{"cookies": [...], "origins": []}``, which is exactly what it means;
+    * either of the above serialised as a JSON string.
+
+    Anything else (a number, ``null``, a non-JSON string, a list of non-objects, a
+    ``cookies`` field that is not a list) used to be stored verbatim and then decoded to
+    ``{}`` — the session read ``captured`` while every run start refused it with a 409 no
+    user action could clear (silent-wrong at the boundary, rules §0 inv. 4). Refusing it
+    here makes the capture itself fail loud instead.
+    """
+    import json
+
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except (json.JSONDecodeError, TypeError):
+            raise ValueError("not JSON: expected a storage_state object or a cookie list") from None
+    if isinstance(payload, list):
+        payload = {"cookies": payload, "origins": []}
+    if not isinstance(payload, dict):
+        raise ValueError(f"expected a storage_state object or a cookie list, got "
+                         f"{type(payload).__name__}")
+    inner = payload.get("storage_state", payload)
+    if not isinstance(inner, dict):
+        raise ValueError("storage_state must be an object")
+    for field in ("cookies", "origins"):
+        value = inner.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, list) or not all(isinstance(x, dict) for x in value):
+            raise ValueError(f"{field} must be a list of objects")
+    return payload

@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Xưởng nhân viên số (Digital Worker Factory)</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  h4 { font-size: 14px; margin: 18px 0 6px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; overflow-x: auto; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  table.compact { font-size: 12px; }
+  table.compact td, table.compact th { padding: 4px 6px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .new { font-size: 11px; font-weight: 700; color: var(--ok); border: 1px solid var(--ok); border-radius: 6px; padding: 0 5px; }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-warn::before { background: var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Xưởng nhân viên số — dựng sẵn nhân viên số cho AMS và HR</h1>
+  <div class="sub">Spec slug <code>digital-worker-factory</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-10-24 · Spec đi kèm: <code>docs/specs/mcp-enabler.html</code> (mọi connector nội bộ + credential theo skill)</div>
+
+  <!-- ═══════════════════════════ CHANGELOG ═══════════════════════════ -->
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-10-26</td><td>R-5 sửa theo spec <code>mcp-external-gateway</code> (T-14): hãng có API chính thức ⇒ gateway MCP ngoài (vùng <code>agentos-external</code>); trang không có API ⇒ Cowork như cũ; hệ thống nội bộ FRT ⇒ aegis (ADR-0095). W4 INC-04.1/04.2 (Facebook): đường gateway ngoài đã có (hồ sơ <code>meta-pages</code>); còn chờ chuyển pack sang <code>meta-pages.list_comments</code> (TD-2067) + Ban công nghệ cấp app Meta.</td></tr>
+      <tr><td>2026-10-25</td><td>Stage 3 — quản trị (slice S3i-gov). (1) <b>DPIA HR v1.2</b> (<code>docs/governance/dpia/hr-pilot-2026-10.md</code>, khoipd ký 2026-10-25): thêm dữ liệu tuyển dụng / CV (H1, H2 — mục đích, cơ sở pháp lý NĐ 13, tối thiểu hoá, hạn lưu 30 ngày khớp RAI H2, chỉ LLM tự host, người duyệt, không tự loại, nghĩa vụ thông báo ứng viên = khoảng trống dữ liệu của HR), hợp đồng lao động (H5), hỗ trợ CBNV gồm dữ liệu trẻ em từ giấy khai sinh — đúng 2 trường (H7 HR-10), phân tích nhân sự chỉ số tổng hợp, nhóm tối thiểu 5 (H8); dữ liệu thật vẫn chờ điều kiện §9. (2) Intent golden: HR-05 (reset mật khẩu / Authen) gắn <code>kb:default</code> thay <code>workflow:wf_hr_05</code>; <code>wf_hr_05</code> rời <code>factory_scenario.json</code>. (3) §Tasks Stage 3 + Stage 4 cập nhật trạng thái theo worker sau tích hợp 3i (published 34 → 42). (4) Danh sách câu hỏi dữ liệu nghiệp vụ gộp: <code>docs/integrations/open-questions-hr-ams.md</code>.</td></tr>
+      <tr><td>2026-10-25</td><td>Quản trị (slice GOV). B (chat, nguyên văn): <i>"khoipd full quyền cả tổ chức, CTO incharge, đại diện BOD ký hết các yêu cầu"</i>. Theo đó khoipd (KhoiPD@fpt.com) là owner + approver (A) + maintainer thư viện skill (đã có) và ký mọi duyệt cấp BOD. Đã ký: (1) <b>RAI checklist AIMS-RAI-001</b> cho W1, W6, W7, H4, H6 — kho chuẩn <code>docs/governance/rai/&lt;pack_id&gt;.json</code> (đóng pack_lint OQ-L1); <code>scripts/pack_lint.py</code> đọc mặc định, <code>--rai-checklist</code> vẫn là override; record chỉ phủ đúng <code>pack_version</code> đã ký, có người ký + ngày + mức L; mục chưa có bằng chứng ghi <code>conditional</code> kèm điều kiện, không phải pass (H4 là L1 — record tự nguyện); (2) <b>W7: duyệt mức BOD cố định</b> cho mọi template (template có dữ liệu cá nhân KH ⇒ luôn BOD; không làm duyệt động TBP/BOD) — chấp nhận; (3) <b>DPIA NĐ 13 HR pilot</b> <code>docs/governance/dpia/hr-pilot-2026-10.md</code> (đóng OQ-7: ảnh chứng từ OCR 30 ngày mặc định, người ký khoipd); (4) <b>ADR-0093</b> Accepted. T-14/T-22: phần ký đã xong; còn lại là các mục dữ liệu thật / CI (xem §Tasks).</td></tr>
+      <tr><td>2026-10-24</td><td>Soát binding vòng 2 (agent độc lập, 296 dòng skill): 55 điểm (13 P1). Sửa ở tầng chung: (1) <b>luật duyệt trước khi ghi</b> — template tự chèn 1 bước duyệt AMS trên AgentOS trước bước "Agent sau duyệt" đầu tiên của mỗi workflow (11 workflow), W1-01/W1-04 thêm bước AMS xác nhận theo Quy trình chuẩn; generator <code>check_approvals</code> dừng khi tool ghi L3/L4 hoặc bước "sau duyệt" không có bước duyệt trước trong cùng workflow; (2) thông báo theo mẫu (<code>jira_add_comment</code>, <code>add_attachment</code>, <code>send_mail</code>, <code>send_employee_message</code>, <code>jira_create_issue</code>) = L2 — có PII thì workflow phải có duyệt; (3) Label ở workflow use case chỉ là đề xuất, ghi ở WF-W1-02 sau duyệt; (4) bổ sung bước thực hiện còn thiếu: SR-01.1/.2 cập nhật mã TCQG / inactive mã KH (<code>update_customer</code>), HR-10 import người phụ thuộc sau HR duyệt (<code>import_dependents</code>), WF-W1-02 chuyển ticket sang team (<code>jira_transition</code>); (5) 20 lỗ hổng hợp đồng tool được bổ sung trường (assignee, author comment, SĐT/mã KH trên đơn, trường shop DSMS, hồ sơ CBNV/BHXH, tên con đầy đủ có phạm vi, lỗi theo dòng khi import, file CV…); (6) generator dừng khi binding mồ côi (dòng template đã đổi/xoá).</td></tr>
+      <tr><td>2026-10-24</td><td>B đổi quyết định (Pass 1): (1) <b>không gọi MCP server AI Context Engine lúc chạy</b> — code Jira/JQL, Confluence, AMS tool, mẫu BYOT/consent, phân quyền tool được <b>port/copy</b> từ AIN vào server MCP riêng của AgentOS <code>jira-confluence</code> (đăng ký qua gateway AgentOS, theo khung mock/thật chung của <code>mcp-enabler</code>); AgentOS không có phụ thuộc runtime vào AI Context Engine; (2) owner worker, người duyệt, maintainer thư viện skill, approver, driver: <b>tạm dùng tài khoản của B</b> (pilot), gán lại sau — đã gỡ khỏi Open Questions.</td></tr>
+      <tr><td>2026-10-24</td><td>B trả lời OQ: (1) pilot dùng tài khoản của B — PAT của B là credential owner cho mọi worker, vẫn gắn theo từng lượt dùng skill; (2) HR là chức năng HO dùng chung của FRT, triển khai ở CẢ <code>fptshop</code> và <code>long_chau</code> từ một pack — tổng quát thành "worker dịch vụ dùng chung HO" (một định nghĩa, N instance theo tenant); (3) ánh xạ tenant AMS và danh sách project Jira đã chuẩn. Thêm tham chiếu spec <code>capability-registry-orchestrator</code> (registry là nơi xưởng publish vào).</td></tr>
+      <tr><td>2026-10-24</td><td>Bản nháp đầu. Ghi các quyết định của B ngày 2026-10-24: phạm vi toàn bộ AMS + HR, làm dần theo ưu tiên; connector mock trước, thật sau; chạy bằng chat, lịch và ticket; B tạm làm owner mọi worker trong pilot; hệ thống nội bộ đi qua MCP, hệ thống ngoài đi qua Cowork extension; danh sách MCP tách sang spec <code>mcp-enabler</code>; credential gắn theo từng <b>lượt dùng skill</b> gọi MCP, do owner worker đăng ký (PAT) — <code>token_strategy="skill_owner_secret"</code>; <b>một đội builder</b> dựng worker, trọng tâm là <b>tái dùng skill</b>: định nghĩa skill dùng chung làm một lần trong thư viện, workflow chỉ tham chiếu <code>skill_id@version</code>. <span class="gate">Chờ <code>approve spec digital-worker-factory</code></span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ CONTEXT ═══════════════════════════ -->
+  <h2>Context</h2>
+  <section class="card">
+    <h3>Vì sao cần một "xưởng"</h3>
+    <p>AMS (vận hành ứng dụng, 5 project Jira) và HR (TA, Tiền lương, QHLĐ, HRBP) đã mô tả xong use case theo template v02, kèm bảng tách <b>Worker → Workflow → Skill</b>: AMS có 7 worker, 53 workflow, 206 skill; HR có 8 worker, 15 workflow, 84 skill (đếm bằng script ở Phụ lục A). Giao các use case này qua "Dạy việc" (tự dạy bằng chat) thì không đạt:</p>
+    <ul>
+      <li>Teach-compose v2 dừng ở vòng sửa 2 với golden 0.290 và held-out 0.167. Gốc chung: quy tắc (cột nào, chiều lọc, so cái gì với cái gì) vẫn do model <b>suy ra từ câu chữ tự do</b>. (Handoff <code>teach-compose-v2-stop-round2.md</code>.)</li>
+      <li>Show-me baseline k2 còn thấp hơn: golden 0.145, held-out 0.000. Phần lớn bản nháp bị lớp kiểm chặn vì spec thiếu. (Handoff <code>showme-baseline-k2.md</code>.)</li>
+    </ul>
+    <p>Kết luận của B: với use case đã viết sẵn quy trình, <b>đội nền tảng viết luật tường minh</b>. Mỗi use case thành một pack dữ liệu: worker, workflow, skill, tool, intent và golden. Pack được kiểm tự động, chạy E2E trên kind, rồi nạp vào registry của tenant. Người dùng chỉ gọi worker từ chat trong RAI Cowork, hoặc worker tự chạy theo lịch hay khi có ticket mới. "Dạy việc" vẫn tồn tại cho việc người dùng tự dạy, nhưng <b>không phải đường giao</b> của spec này.</p>
+    <p>Harness (§0): xưởng là increment của component <b>Context</b> (intent và luật do người viết, grounding bằng dữ liệu tool), <b>Tool</b> (MCP registry), <b>Validation</b> (lint pack, golden từng workflow), <b>Governance</b> (chế độ đề xuất, bước duyệt, delegation) và <b>Orchestration</b> (lịch, ticket, chuyển giao giữa workflow). Không có luồng nào chạy ngoài 7 component.</p>
+
+    <h3>Đã có trên <code>origin/ci</code> (đã kiểm 2026-10-24, HEAD <code>7093f7d0</code>)</h3>
+    <table>
+      <tr><th>Năng lực</th><th>Ở đâu</th><th>Ghi chú</th></tr>
+      <tr><td>Định dạng pack worker (dữ liệu)</td><td><code>services/runtime/workforce_seed/loader.py::seed_worker_pack</code>; mẫu <code>packs/hr-leave-request.json</code>, <code>packs/device-sample.json</code>; CLI <code>scripts/seed_worker_pack.py</code></td><td>Ghi worker → mcp_servers → mcp_server_tools → workflows → workflow_versions trong 1 transaction; idempotent theo hash; chạy gate <code>tools/mcp_gate.assert_mcp_gate</code> lúc seed. <b>Chỉ 1 workflow mỗi pack</b> (<code>_REQUIRED_TOP_LEVEL</code> có <code>workflow</code>). Trường <code>intent_labels</code> trong pack <b>không được loader đọc</b> (grep: 0 nơi dùng).</td></tr>
+      <tr><td>Skill bước MCP</td><td><code>ai/mcp_step.compile_mcp_steps</code>; op <code>fetch</code> + <code>source="mcp"</code> (đọc), op <code>tool_call</code> của skill <code>action</code> (ghi, ADR-0073)</td><td>Một compiler duy nhất ra bước <code>mcp_call</code>.</td></tr>
+      <tr><td>Cửa chat duy nhất</td><td><code>services/api/routes_chat_gateway.py</code> <code>POST /chat</code>: intent.route, confirm cần quyền <code>runs.trigger</code></td><td>Cowork: <code>apps/cowork/src/ui/ChatPanel.tsx</code>, <code>useCoworkChat.ts</code>.</td></tr>
+      <tr><td>Intent gateway (nhãn mở)</td><td><code>services/runtime/intent/</code>: <code>labels.py</code> (<code>workflow:&lt;id&gt;</code>, <code>status:&lt;id&gt;</code>…), <code>router.py</code> (kNN pgvector), <code>examples.py</code>, <code>events.upsert_example</code> (writer duy nhất của <code>intent_example</code>), <code>context.allowed_labels</code> (RBAC)</td><td>Ví dụ của workflow hiện chỉ <b>sinh từ tên + mô tả</b> bằng template (<code>workflow_example_texts</code>).</td></tr>
+      <tr><td>Chạy run</td><td><code>services/api/routes_runs.py</code> (<code>POST /runs</code>, <code>GET /runs/{id}</code>, cancel, rerun skill); <code>intent/dispatch.start_run</code></td><td>—</td></tr>
+      <tr><td>Lịch chạy</td><td><code>routes_workflows_schedule.py</code> (<code>POST/PUT/DELETE /{wf_id}/schedule</code>), <code>temporal_schedule.build_scheduled_run_schedule</code>, <code>ai/activate_flow._create_temporal_schedule</code>, activity <code>workflow.create_scheduled_run</code> + <code>ScheduledRunWorkflow</code></td><td>Run theo lịch đứng tên người tạo lịch (<code>schedule_identity.apply_schedule_identity</code>).</td></tr>
+      <tr><td>Cổng MCP + catalog</td><td><code>infra/helm/agentos-mcp-gateway</code> (agentgateway v1.6.0); <code>tools/mcp_client_hub.py</code>, <code>mcp_catalog_sync.py</code>, <code>mcp_policy.py</code>, <code>mcp_gate.py</code>, <code>mcp_user_token.py</code>, <code>service_grants.py</code></td><td>Chi tiết + kế hoạch connector: <code>mcp-enabler</code>.</td></tr>
+      <tr><td>Mock MCP theo fixture</td><td><code>tools/mcp_mock/</code> (thư mục <code>tools/</code> ở gốc repo, khác <code>services/runtime/tools/</code>) (fixture <code>inside.json</code>, <code>ssc.json</code>), <code>infra/kind/mcp-mocks.yaml</code></td><td>Một image, chọn server bằng <code>--server</code>.</td></tr>
+      <tr><td>Bước máy người dùng (record/replay)</td><td><code>activities/edge_dispatch.py</code>, <code>ai/device_step.py</code>, <code>services/edge-gateway</code>, <code>apps/cowork-extension</code></td><td>Đường cho hệ thống ngoài.</td></tr>
+      <tr><td>Thư viện skill (định nghĩa dùng chung, ADR-0058: skill là node, N–N giữa workflow)</td><td>bảng <code>skills</code> (<code>owner_sub</code>, <code>status</code>, <code>current_version_id</code>, <code>replaced_by</code>) + <code>skill_versions</code> (<code>spec_json</code>, <code>definition_hash</code>, <code>gate_signature</code>); <code>skills/versioning.py</code> (<code>infer_bump</code>: patch = tham số, minor = thêm tương thích, major = đổi hợp đồng I/O); <code>skills/store.py</code> (<code>create_version</code>, <code>mark_tested</code>); <code>skills/dependents.py</code> (ai pin skill nào, đọc <code>workflow_versions.skill_refs</code> + <code>upgrade_proposals</code>, không tự nâng); route <code>routes_skills.py</code>, <code>routes_skills_lifecycle.py</code></td><td>Workflow tham chiếu skill dạng <code>skill_id@version</code> theo thiết kế. <b>Nhưng</b>: bước trong pack/definition hiện <b>nhúng nguyên <code>skill_spec</code></b>; không có bước nào tham chiếu <code>skill_id@version</code>; không writer nào suy ra <code>skill_refs</code> lúc publish (chỉ restore chép lại — <code>_workflows_lifecycle_routes.py</code>) ⇒ phân tích tác động hiện luôn rỗng.</td></tr>
+      <tr><td>Skill type</td><td><code>services/runtime/skill_types/__init__.py</code> (15) + <code>dataset_source</code>/<code>dataset_sink</code></td><td>Mọi skill type trong 2 template đều đã đăng ký (Phụ lục A).</td></tr>
+      <tr><td>Governance</td><td>bước <code>approval</code>; <code>workers/delegation_hint.requires_human_approval</code> (≥ L3); <code>docs/governance/responsible-ai-checklist.md</code> + <code>ai/responsible_ai_check.validate_checklist</code>; gửi tin <code>activities/notify_send.py</code> (FPT Chat)</td><td>—</td></tr>
+      <tr><td>Audit / chi phí</td><td><code>ai_invocations</code> (<code>migrations_ai.py</code>, <code>ai/audit.py</code>); <code>audit_events</code></td><td>—</td></tr>
+    </table>
+
+    <h3>Chưa có</h3>
+    <ul>
+      <li><b>Connector thật</b> cho Jira, RSA, BCQ… (tất cả nằm trong <code>mcp-enabler</code>). Hiện chỉ có mock Inside/SSC.</li>
+      <li><b>Trigger theo ticket</b>: không có cơ chế quét Jira/SSC theo watermark và khử trùng; không có webhook vào.</li>
+      <li><b>Chuyển giao giữa workflow</b> (AMS-61): <code>start_child_workflow</code> chỉ dùng cho lịch (<code>workflow.py</code> ~dòng 2188); chưa có skill khởi chạy workflow khác kèm dữ liệu.</li>
+      <li><b>Bộ công cụ xưởng</b>: không có bộ sinh pack từ template (AMS-60), không có lint/validate pack ngoài loader, pack chỉ chứa 1 workflow, không có JSON Schema của pack trong <code>contracts/schemas/</code>.</li>
+      <li><b>Tham chiếu thư viện skill từ workflow</b>: bước chưa thể trỏ <code>skill_id@version</code> + tham số riêng; <code>skill_refs</code> không được ghi lúc publish.</li>
+      <li><b>Golden theo từng workflow</b>: chỉ có golden KB, guard và golden 2 (xin nghỉ phép, <code>scripts/golden2-leave.sh</code>).</li>
+      <li><b>Credential theo worker</b>: <code>token_strategy</code> chỉ có <code>user</code> và <code>client_credentials</code> (<code>mcp_schema_ddl.TOKEN_STRATEGIES</code>); run theo lịch/ticket không có token người dùng. Thiết kế ở <code>mcp-enabler</code>.</li>
+    </ul>
+    <p class="muted">Không lẫn với "domain pack" (<code>scripts/verify_domain_pack.py</code>, <code>infra/domain_packs</code>): đó là gói vai trò/compliance, không phải pack worker. Spec này chỉ mở rộng pack worker.</p>
+  </section>
+
+  <!-- ═══════════════════════════ REQUIREMENTS ═══════════════════════════ -->
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Pipeline xưởng một chiều</b>: template xlsx → spec worker (sheet là SoT) → pack → lint → E2E kind → registry CI → chat / lịch / ticket.</td><td>Một lệnh mỗi bước (Design §Toolchain). Pack chỉ được nạp lên CI khi lint xanh, golden đạt ngưỡng R-8 và lane E2E kind xanh. Kết quả mỗi bước ghi vào handoff stage.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Một định dạng pack</b>: mở rộng pack seed hiện có (<code>workforce_seed</code>). Không có định dạng thứ hai. Pack v2 hỗ trợ nhiều workflow, ví dụ intent, trigger, golden, owner và kết nối cần thiết.</td><td>JSON Schema <code>contracts/schemas/worker-pack.schema.json</code> <span class="new">mới</span>. Pack v1 (<code>hr-leave-request</code>, <code>device-sample</code>) vẫn nạp được, test hiện có xanh. <code>seed_worker_pack</code> nạp <code>workflows[]</code> trong cùng 1 transaction, idempotent theo hash từng workflow.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Không per-case</b> (§3.2): tên use case chỉ xuất hiện trong pack (dữ liệu) và fixture; loader, generator, lint, runner không biết use case nào.</td><td><code>grep -rniE "\bams\b|\bhr_|lệch quỹ|\bINC-[0-9]|\bSR-[0-9]" services/runtime/workforce_seed/*.py scripts/pack_*.py</code> = 0 dòng production (có <code>\b</code> để không khớp nhầm <code>params</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Connector qua MCP, mock trước</b>: mọi hệ thống nội bộ được gọi qua một MCP server trong <code>mcp-enabler</code>; mock dùng đúng hợp đồng của API thật dự kiến. Hệ thống ngoài đi qua Cowork extension (R-5).</td><td>Mỗi tool mà pack dùng đều có trong fixture hợp đồng của mcp-enabler. Lint fail nếu pack gọi tool không tồn tại hoặc sai schema. Đổi mock → thật chỉ đổi <code>base_url</code>/credential, không sửa pack (tiêu chí swap ở mcp-enabler).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>Hệ thống ngoài: hãng có API chính thức ⇒ gateway MCP ngoài; trang không có API ⇒ skill trên máy người dùng.</b> Hãng có API chính thức (Meta, TikTok Shop, Zalo OA…) đi qua <code>agentos-mcp-external-gateway</code> (vùng <code>agentos-external</code>, spec <code>docs/specs/mcp-external-gateway.html</code>). Trang ngoài không có API (portal NVC, web FPTShop khi chưa có MCP…) đi qua đường device/edge có sẵn (<code>edge_dispatch</code>, Cowork extension). Hệ thống nội bộ FRT không thuộc R-5: gọi MCP qua aegis (ADR-0095, <code>docs/roadmap/decisions/0095-frt-internal-mcp-via-aegis.md</code>). Danh sách ở Design §Hệ thống ngoài.</td><td>Bước dùng hãng có API là tool MCP có <code>zone: external</code>; ghi ra hãng sàn L3, qua egress guard + duyệt gắn hash (spec gateway ngoài R-6/R-7). Bước dùng trang không API có <code>placement=device</code>; thao tác ghi trên trang ngoài đi qua cùng gate <code>mcp_gate</code> (R-8 của gate hiện có). Không mở connector HTTP riêng tới hãng/trang ngoài.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Ba cách chạy</b>: (a) chat từ Cowork qua <code>POST /chat</code>; (b) lịch; (c) trigger theo ticket (quét Jira/SSC theo watermark, sau này webhook).</td><td>(a) câu nói người dùng → đúng <code>workflow:&lt;id&gt;</code> → confirm → run. (b) lịch bắn đúng múi giờ tenant. (c) ticket mới trong mock được nhận đúng 1 lần (khử trùng theo <code>issue_key</code> + <code>updated</code>), không bỏ sót khi worker restart.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Intent do người viết</b>: mỗi workflow trong pack có nhãn, ≥ 8 câu ví dụ dương, ≥ 3 câu ví dụ âm (dễ nhầm với workflow khác). Loader ghi qua <code>intent.events.upsert_example</code> (<code>origin='seed'</code>, <code>source_ref='pack:&lt;pack_id&gt;'</code>).</td><td>Routing top-1 trên bộ ví dụ của chính pack ≥ 0.95; trên held-out (agent độc lập viết, §7.3) ≥ 0.90; route nhầm sang workflow có ghi = 0 (<code>wrong_route_effectful</code>, cùng ngưỡng golden router của <code>capability-registry-orchestrator</code> R-12). Chạy qua ingress.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Golden từng workflow</b>: mỗi workflow có bộ case (ticket/dữ liệu mock + kết quả mong đợi) và ngưỡng nhận. Runner chạy qua ingress kind, chấm tất định.</td><td>Ngưỡng mặc định (B có thể nâng theo workflow): quyết định nghiệp vụ (PL, Label, Assignee, kết luận khớp/lệch) strict ≥ 0.90; 0 lời gọi tool ghi khi chưa có duyệt; 100% kết luận có bằng chứng (dữ liệu tool hoặc ảnh); 0 lỗi 5xx. Pilot AMS: 20–30 ticket đã đóng mỗi use case (AMS-50). HR: OCR từng trường bắt buộc ≥ 0.95, dưới ngưỡng chuyển người; bắt lỗi file C&B recall ≥ 0.80 (HRB-12). Runner exit ≠ 0 khi trượt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td><b>Chế độ đề xuất (suggest-mode)</b>: trong pilot, mọi ghi vào hệ thống (Jira, RSA, DSMS, IAM, eContract…) đi sau một bước <code>approval</code> của người phụ trách. Worker soạn sẵn đề xuất (PL, Label, Assignee, comment nháp, thay đổi dữ liệu); người bấm xác nhận mới ghi.</td><td>Gate <code>assert_mcp_gate</code> chứng minh lúc seed và publish rằng mọi bước ghi có approval tổ tiên. Tắt suggest-mode cho một workflow chỉ bằng pack version mới, B ký.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-10</td><td><b>Delegation theo worker</b> lấy từ template (Design §Governance). <b>Level hiệu lực</b> = max(level template, level cao nhất của tool ghi mà worker gọi) — tool ghi có floor L3 (catalog) nên worker có ghi luôn là L3+. Worker L3+ cần RAI checklist hoàn tất (hoặc ADR miễn của B) trước khi nạp lên CI.</td><td>Lint tính level hiệu lực từ pack + fixture hợp đồng; <code>validate_checklist</code> pass cho mọi worker L3+ hiệu lực trong pack. Thiếu ⇒ lệnh nạp CI từ chối.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-11</td><td><b>Bước người làm</b>: các bước template ghi "Người (agent chuẩn bị)" (xoá lịch sử KH, huỷ tài khoản gia đình, đẩy TCQG, nộp BHXH…) không bao giờ do agent ghi. Agent chỉ chuẩn bị dữ liệu và hướng dẫn.</td><td>Tool tương ứng không nằm trong <code>allow_tools</code> của server khi gắn vào pack. Lint fail nếu pack gọi tool đó.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-12</td><td><b>Chuyển giao giữa workflow</b> (AMS-61): một skill khởi chạy workflow khác (vd W1 phân loại → workflow use case → W1 ghi kết quả) và truyền dữ liệu đã kiểm schema.</td><td>Run con có <code>parent_run_id</code>, cùng tenant, cùng người đứng tên; kiểm quyền chạy workflow đích; input kiểm theo <code>inputs</code> của workflow đích (fail-loud); idempotent theo (run cha, bước, khoá mục); giới hạn độ sâu 3.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-13</td><td><b>Credential theo lượt dùng skill</b> (B quyết 2026-10-24): mỗi lượt dùng skill gọi MCP trong một workflow gắn đúng một credential của owner worker cho server đó (<code>skill_owner_secret</code>). Định nghĩa skill dùng chung không mang credential. Áp cho chat, lịch và ticket. Thiết kế + yêu cầu chi tiết: <code>mcp-enabler</code> R-6/R-7.</td><td>Trước publish/activate và trước mỗi run, mọi skill MCP trong DAG có binding còn hạn. Seed pack chưa có binding ⇒ workflow nằm ở <code>status=tested</code> (không route, không chạy); chỉ lên <code>published</code> qua cửa publish có cổng sẵn sàng sau khi owner gắn credential (pilot: PAT của B). Thiếu ⇒ fail-closed, nêu đúng skill + hệ thống: "Kỹ năng 'Tra ticket Jira' của quy trình Y chưa có kết nối Jira — chủ sở hữu cần đăng ký". Audit ghi <code>skill_id</code>, server, requester và <code>acting_as = owner</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-14</td><td><b>Tenancy + worker dịch vụ dùng chung HO</b>: một pack nạp được vào nhiều tenant (<code>tenant_id</code> override có sẵn). AMS (B xác nhận 2026-10-24): FADS → <code>fptshop</code>; TADS, VADS, LADS, ADS247 → <code>long_chau</code>; project Jira như template. HR là chức năng HO dùng chung (B 2026-10-24): <b>một định nghĩa pack, N instance theo tenant</b> (<code>fptshop</code> + <code>long_chau</code>); pack khai <code>deployment: {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}</code> <span class="new">mới</span>. Mỗi instance có dữ liệu tenant, quyền, credential binding và intent riêng.</td><td>Một lệnh nạp pack HO tạo đúng N instance; run, audit, intent example, credential đều mang <code>tenant_id</code> (RLS); không đọc dữ liệu chéo tenant (test RLS); đổi pack ⇒ mọi instance lên cùng version (hoặc nêu rõ instance nào giữ pin).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-15</td><td><b>PII + Nghị định 13/2023 cho HR</b> (và dữ liệu KH của AMS W5/W7): tối thiểu hoá dữ liệu trong output tool, redact trước LLM, ảnh chứng từ có hạn lưu, mục đích xử lý ghi trong pack, DPIA trước khi chạy dữ liệu thật (HRB-20).</td><td>Mỗi workflow có <code>data_purpose</code> + <code>data_classes</code> trong pack. Redact fail-closed (<code>ai/redactor.py</code>). Ảnh chứng từ trong MinIO có lifecycle ≤ 30 ngày (B chốt). Không PII trong log/metric (scan log lane E2E). Chỉ chạy dữ liệu thật khi DPIA được ký.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-16</td><td><b>EU AI Act — sàng lọc CV là rủi ro cao</b> (Phụ lục III, mục 4): H2 chỉ gợi ý; HR duyệt shortlist bắt buộc; không tự loại ứng viên; giải thích từng tiêu chí; kiểm thiên lệch; lưu log.</td><td>Workflow WF-HR-04 không có bước ghi nào trước approval; output có điểm + lý do theo tiêu chí JD; golden có phép đo chênh lệch tỉ lệ qua theo giới/độ tuổi/vùng (ngưỡng B chốt); RAI checklist bắt buộc (không miễn).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-17</td><td><b>Quan sát, chi phí, audit</b>: mỗi run ghi worker, workflow, trigger (chat/schedule/ticket/handoff), người yêu cầu, danh tính hành động; mỗi lời gọi LLM ghi <code>ai_invocations</code> (token cả khi self-host); tỉ lệ người sửa đề xuất theo use case (AMS-51).</td><td>Metric <code>agentos_factory_runs_total{worker,workflow,trigger,outcome}</code> và <code>agentos_factory_suggestions_total{workflow,decision=accepted|edited|rejected}</code> <span class="new">mới</span>. Một truy vấn ra số ticket agent xử lý và thời gian tiết kiệm theo use case.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-19</td><td><b>Thư viện skill hai lớp</b> (trọng tâm, B 2026-10-24): (1) <b>định nghĩa</b> skill dùng chung — hợp đồng I/O có kiểu, skill type, MCP server + tool (nếu có), yêu cầu credential, delegation level, test hợp đồng/golden, semver, owner = đội thư viện skill, trạng thái draft/published/deprecated — làm <b>một lần</b>; (2) <b>lượt dùng</b> trong workflow — tham chiếu <code>skill_id@version</code>, thêm tham số riêng (mẫu JQL, trường, khoá, ngưỡng) và binding credential.</td><td>Mọi bước của pack v2 là <code>skill_ref</code> + <code>params</code> (bước nhúng <code>skill_spec</code> chỉ còn cho pack v1). Publish ghi <code>workflow_versions.skill_refs</code>; <code>dependents</code> trả đúng danh sách workflow/worker dùng "Jira-search@1". Số định nghĩa ≤ 120 cho toàn bộ 290 dòng skill (bảng Design §Thư viện). Một định nghĩa có cùng <code>skill_id</code>@version + <code>definition_hash</code> ở mọi tenant nạp nó (test so hash giữa <code>fptshop</code> và <code>long_chau</code>).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-20</td><td><b>Quản trị thư viện</b>: semver (đổi phá vỡ ⇒ major mới, lượt dùng cũ giữ pin bản cũ); phân tích tác động; test hợp đồng chạy với mock và sau đó MCP thật; luồng deprecate; publish phải qua review của owner thư viện; builder chỉ đề xuất định nghĩa mới khi không có cái nào khớp.</td><td><code>infer_bump</code> = major ⇒ publish tạo <code>skill_id</code> major mới, không đổi pin cũ; deprecate ⇒ <code>upgrade_proposals</code> cho mọi owner workflow dùng nó, chặn lượt dùng MỚI, lượt dùng cũ vẫn chạy; publish định nghĩa cần 1 phê duyệt role <code>skill.library.maintainer</code> <span class="new">mới</span>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-21</td><td><b>Toolchain ưu tiên tái dùng</b>: bộ sinh pack ánh xạ mỗi dòng template sang định nghĩa có sẵn trước (theo hệ thống + thao tác); dòng không ánh xạ được gắn "cần skill mới"; lint từ chối bước nhúng trùng một định nghĩa đã có.</td><td>Báo cáo sinh pack liệt kê: số dòng đã ánh xạ, số dòng "cần skill mới". Lint: bước có <code>skill_spec</code> nhúng mà op-chain (gate_signature) trùng một định nghĩa published ⇒ đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-22</td><td><b>Vai trò đội</b> (BMAD): tiếp nhận yêu cầu (B/đại diện team nghiệp vụ), builder workflow (M + người), maintainer thư viện skill (người, review publish định nghĩa), approver (A, RAI checklist L3+), driver (D, nạp CI + giám sát).</td><td>Mỗi pack ghi <code>requested_by</code>, <code>built_by</code>; mỗi định nghĩa ghi <code>owner</code> = đội thư viện; role Keycloak tương ứng tồn tại trong realm (pilot: B giữ mọi role).</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-18</td><td><b>Owner tạm thời</b>: B (<code>KhoiPD@fpt.com</code>) là owner mọi worker trong pilot, và <b>credential của B</b> (PAT Jira…) là credential gắn vào mọi lượt dùng skill MCP trong pilot (B 2026-10-24); mọi role duyệt/maintainer/approver/driver cũng dùng tài khoản của B (pilot); gán lại theo team sau — không còn là Open Question.</td><td>Pack có <code>worker.owner_sub</code>. Đổi owner = pack version mới hoặc màn admin; credential cũ bị vô hiệu (mcp-enabler R-6).</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ DESIGN ═══════════════════════════ -->
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Kiến trúc</h3>
+    <svg viewBox="0 0 1000 470" width="100%" role="img" aria-label="Sơ đồ xưởng nhân viên số">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker>
+      </defs>
+      <style>
+        .bx{fill:var(--code-bg);stroke:var(--line);stroke-width:1.2}
+        .bn{fill:var(--code-bg);stroke:var(--ok);stroke-width:1.6}
+        .bc{fill:var(--code-bg);stroke:var(--accent);stroke-width:1.6}
+        .t{fill:var(--ink);font-size:13px;font-weight:600}
+        .d{fill:var(--muted);font-size:11px}
+        .ln{stroke:var(--muted);stroke-width:1.3;fill:none}
+        .lab{fill:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
+      </style>
+      <text x="10" y="18" class="lab">Xưởng (đội nền tảng, offline)</text>
+      <rect x="10" y="28" width="150" height="62" rx="10" class="bx"/><text x="22" y="52" class="t">Template xlsx</text><text x="22" y="70" class="d">Worker-Workflow-Skill</text><text x="22" y="84" class="d">(SoT, AMS + HR)</text>
+      <rect x="190" y="28" width="150" height="62" rx="10" class="bn"/><text x="202" y="52" class="t">pack_from_template</text><text x="202" y="70" class="d">sinh khung pack</text><text x="202" y="84" class="d">(AMS-60)</text>
+      <rect x="370" y="28" width="150" height="62" rx="10" class="bc"/><text x="382" y="52" class="t">Pack v2 (JSON)</text><text x="382" y="70" class="d">worker · workflows[] ·</text><text x="382" y="84" class="d">intent · trigger · golden</text>
+      <rect x="550" y="28" width="130" height="62" rx="10" class="bn"/><text x="562" y="52" class="t">pack_lint</text><text x="562" y="70" class="d">schema · gate ·</text><text x="562" y="84" class="d">tool hợp đồng</text>
+      <rect x="710" y="28" width="130" height="62" rx="10" class="bn"/><text x="722" y="52" class="t">workflow golden</text><text x="722" y="70" class="d">qua ingress kind</text><text x="722" y="84" class="d">exit≠0 khi trượt</text>
+      <rect x="870" y="28" width="120" height="62" rx="10" class="bc"/><text x="882" y="52" class="t">seed_worker_pack</text><text x="882" y="70" class="d">kind → CI</text><text x="882" y="84" class="d">(theo tenant)</text>
+      <path d="M160 59 H188" class="ln" marker-end="url(#ar)"/><path d="M340 59 H368" class="ln" marker-end="url(#ar)"/><path d="M520 59 H548" class="ln" marker-end="url(#ar)"/><path d="M680 59 H708" class="ln" marker-end="url(#ar)"/><path d="M840 59 H868" class="ln" marker-end="url(#ar)"/>
+
+      <text x="10" y="132" class="lab">Kích hoạt</text>
+      <rect x="10" y="142" width="170" height="56" rx="10" class="bx"/><text x="22" y="165" class="t">Chat trong Cowork</text><text x="22" y="183" class="d">ChatPanel → POST /chat</text>
+      <rect x="10" y="210" width="170" height="56" rx="10" class="bx"/><text x="22" y="233" class="t">Lịch (Temporal)</text><text x="22" y="251" class="d">vd lệch quỹ 08:00 hằng ngày</text>
+      <rect x="10" y="278" width="170" height="56" rx="10" class="bn"/><text x="22" y="301" class="t">Ticket trigger</text><text x="22" y="319" class="d">quét Jira/SSC theo watermark</text>
+
+      <rect x="220" y="142" width="200" height="80" rx="10" class="bc"/><text x="232" y="166" class="t">Intent gateway</text><text x="232" y="184" class="d">kNN trên ví dụ do pack viết</text><text x="232" y="200" class="d">allowed_labels (RBAC)</text><text x="232" y="214" class="d">confirm cần runs.trigger</text>
+      <path d="M180 170 H218" class="ln" marker-end="url(#ar)"/>
+
+      <rect x="460" y="142" width="250" height="192" rx="12" class="bx"/>
+      <text x="472" y="164" class="t">Run (Temporal RunWorkflow)</text>
+      <rect x="474" y="174" width="222" height="34" rx="8" class="bx"/><text x="484" y="196" class="d">fetch / detect / reconcile (đọc qua MCP)</text>
+      <rect x="474" y="214" width="222" height="34" rx="8" class="bc"/><text x="484" y="236" class="d">approval — chế độ đề xuất (người xác nhận)</text>
+      <rect x="474" y="254" width="222" height="34" rx="8" class="bx"/><text x="484" y="276" class="d">action tool_call (ghi) · notify</text>
+      <rect x="474" y="294" width="222" height="30" rx="8" class="bn"/><text x="484" y="314" class="d">handoff → workflow khác (AMS-61)</text>
+      <path d="M420 182 H458" class="ln" marker-end="url(#ar)"/>
+      <path d="M180 238 C 320 238, 330 250, 458 250" class="ln" marker-end="url(#ar)"/>
+      <path d="M180 306 C 320 306, 330 300, 458 300" class="ln" marker-end="url(#ar)"/>
+      <path d="M585 334 C 585 360, 300 380, 300 334 L 300 310 C 300 300, 400 300, 458 312" class="ln" marker-end="url(#ar)"/>
+
+      <rect x="750" y="142" width="240" height="84" rx="12" class="bc"/><text x="762" y="164" class="t">MCP gateway + catalog</text><text x="762" y="182" class="d">allow_tools · delegation · gate</text><text x="762" y="198" class="d">credential gắn theo skill</text><text x="762" y="214" class="d">→ mock trước, thật sau (mcp-enabler)</text>
+      <rect x="750" y="240" width="240" height="56" rx="12" class="bx"/><text x="762" y="262" class="t">Edge gateway → Cowork extension</text><text x="762" y="280" class="d">hệ thống NGOÀI (record/replay)</text>
+      <path d="M696 191 H748" class="ln" marker-end="url(#ar)"/>
+      <path d="M696 271 C 720 271, 720 268, 748 268" class="ln" marker-end="url(#ar)"/>
+
+      <rect x="460" y="360" width="530" height="60" rx="12" class="bx"/><text x="472" y="384" class="t">Quan sát + audit</text><text x="472" y="402" class="d">ai_invocations · audit_events (requester + acting_as) · agentos_factory_* · tỉ lệ sửa đề xuất</text>
+      <path d="M585 334 V 358" class="ln" marker-end="url(#ar)"/>
+      <path d="M930 90 V 140" class="ln" marker-end="url(#ar)"/>
+      <text x="938" y="120" class="d">registry</text>
+    </svg>
+    <div class="legend"><span class="l-accent">Có sẵn, mở rộng</span><span class="l-ok">Mới</span></div>
+
+    <h3>Định dạng pack v2 — mở rộng pack seed, không có định dạng thứ hai</h3>
+    <p>Giữ nguyên mọi khoá hiện có (<code>pack_id</code>, <code>pack_version</code>, <code>tenant_id</code>, <code>worker</code>, <code>mcp_servers</code>, <code>manager_overrides</code>, <code>workflow</code>). Thêm khoá mới; pack chỉ có <code>workflow</code> (v1) vẫn hợp lệ. Định nghĩa skill dùng chung sống trong thư viện (<code>skills</code>/<code>skill_versions</code>), nạp bằng <b>pack thư viện</b> <code>packs/library-&lt;system&gt;.json</code> (khoá <code>skills[]</code> <span class="new">mới</span>, cùng schema, cùng loader) — pack worker chỉ tham chiếu. Bước trong <code>definition.steps</code> giữ nguyên shape của <code>spec_workflow.build_workflow_definition</code> (skill <code>ai_generated</code> + <code>skill_spec</code>, <code>approval</code>, <code>guard</code>, <code>degrade_when_skipped</code>).</p>
+<pre>{
+  "pack_id": "ams-w3-finance-reconciliation", "pack_version": "2.0.0", "schema": 2,     // schema mới
+  "tenant_id": "long_chau",
+  "worker": { ...như v1..., "owner_sub": "&lt;keycloak sub của owner&gt;" },              // mới (cột workers.owner_sub đã có)
+  "mcp_servers": [ ...chỉ khai server_key + allow_tools; schema tool lấy từ fixture hợp đồng mcp-enabler... ],
+  "workflows": [                                                                          // mới (thay cho "workflow" đơn)
+    { "id": "wf_ams_inc_01_1", "name": "...", "version": "1.0.0", "status": "published",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-01.1",                        // truy vết về template
+      "data_purpose": "...", "data_classes": ["order", "payment"],                         // R-15
+      "intent": { "examples": ["..."], "negative_examples": ["..."] },                     // R-7
+      "triggers": [ { "kind": "chat" },
+                    { "kind": "handoff", "from": "wf_ams_w1_01" } ],                       // R-6, R-12
+      "golden": "golden/ams/inc-01-1.jsonl",                                               // R-8 (đường dẫn fixture test)
+      "definition": { "steps": [ { "id": "read_ticket", "type": "ai_generated",
+          "skill_ref": { "skill_id": "sk_jira_get_issue", "version": "1.2.0" },             // mới: lượt dùng → định nghĩa thư viện
+          "params": { "issue_key": "${ticket.key}" },                                        // mới: tham số riêng của lượt dùng
+          "depends_on": [] } ] } } ],
+  // Định nghĩa (thư viện, KHÔNG nằm trong pack worker): skill_versions.spec_json
+  //   { "skill_type": "fetch", "mcp_server": "jira-confluence", "tools": ["jira_get_issue"],// mới: khai server + tool
+  //     "credential": "required", "inputs": [...], "outputs": [...], "operations": [...] }
+  "intent_labels": ["workflow:wf_ams_inc_01_1"]                                            // nay được loader đọc
+}</pre>
+    <ul>
+      <li><b>Loader</b> (<code>seed_worker_pack</code>): lặp <code>workflows[]</code> qua đúng <code>_seed_workflow</code> hiện có (1 transaction). Pack <b>không bao giờ mang secret</b>: skill MCP chỉ khai <code>credential: required</code>; owner gắn credential vào từng skill sau khi seed, rồi ghi ví dụ intent qua <code>intent.events.upsert_example</code> (<code>origin='seed'</code>, <code>source_ref='pack:&lt;pack_id&gt;'</code>) và tạo lịch qua <code>temporal_schedule.build_scheduled_run_schedule</code> (đường có sẵn) cho trigger <code>schedule</code>. Ví dụ sinh tự động (<code>refresh_workflow_examples</code>) vẫn chạy song song.</li>
+      <li><b>Lúc nạp</b>: loader giải <code>skill_ref</code> → <code>skill_versions.spec_json</code> (phải <code>published</code>), áp <code>params</code> (chỉ được ghi đè tham số định nghĩa khai là tham số — không đổi op-chain), compile như bước nhúng hiện nay, và truyền <code>skill_refs</code> cho <code>publish_version</code> (tham số đã có, hiện loader không truyền — <span class="new">mới</span> là phần suy ra). Thiếu/deprecated ⇒ <code>PackValidationError</code>.</li>
+      <li><b>Seed và cổng credential</b>: <code>seed_worker_pack</code> ghi version qua <code>publish_version</code> (writer duy nhất, gate <code>mcp_gate</code> như hiện nay) nhưng đặt <code>workflows.status='tested'</code> khi DAG còn lượt dùng MCP chưa có binding; promotion sang <code>published</code> chỉ qua helper <code>workflow_versions.set_published</code> (mới, writer duy nhất của trạng thái published — registry R-2) có <code>assert_bindings_ready</code> (mcp-enabler R-7) và refresh ví dụ intent. Không có đường seed nào đẩy thẳng workflow chưa sẵn sàng lên <code>published</code>.</li>
+      <li><b>Schema</b>: <code>contracts/schemas/worker-pack.schema.json</code> <span class="new">mới</span>; <code>make contracts-gen</code> sinh type. Loader và lint dùng chung schema này.</li>
+      <li><b>Tên file pack</b>: <code>services/runtime/workforce_seed/packs/&lt;team&gt;-&lt;worker&gt;-&lt;slug&gt;.json</code>, tiếng Anh kebab (vd <code>ams-w3-finance-reconciliation.json</code>, <code>hr-h6-social-insurance.json</code>). Pack là dữ liệu nên được mang tên use case (như <code>hr-leave-request</code>); code thì không (R-3).</li>
+      <li><b>Một pack = một worker</b>, nhiều workflow. 15 pack cho 15 worker.</li>
+    </ul>
+
+    <h3>Thư viện skill — hai lớp, làm một lần, dùng nhiều nơi</h3>
+    <svg viewBox="0 0 1000 200" width="100%" role="img" aria-label="Định nghĩa skill dùng chung và lượt dùng trong workflow">
+      <style>.b1{fill:var(--code-bg);stroke:var(--accent);stroke-width:1.6}.b2{fill:var(--code-bg);stroke:var(--ok);stroke-width:1.6}.tt{fill:var(--ink);font-size:13px;font-weight:600}.dd{fill:var(--muted);font-size:11px}.ll{stroke:var(--muted);stroke-width:1.2;fill:none}</style>
+      <rect x="10" y="10" width="300" height="180" rx="12" class="b1"/>
+      <text x="22" y="34" class="tt">Định nghĩa (thư viện, đội maintainer)</text>
+      <text x="22" y="56" class="dd">sk_jira_search@1 · sk_jira_add_comment@1</text>
+      <text x="22" y="74" class="dd">sk_rsa_get_order@1 · sk_fund_lines@1</text>
+      <text x="22" y="92" class="dd">sk_reconcile_by_key@1 · sk_notify_fptchat@1</text>
+      <text x="22" y="118" class="dd">I/O có kiểu · server + tool · credential: required</text>
+      <text x="22" y="136" class="dd">semver · test hợp đồng (mock → thật) · status</text>
+      <text x="22" y="154" class="dd">KHÔNG mang credential, KHÔNG mang tham số riêng</text>
+      <rect x="400" y="10" width="270" height="80" rx="12" class="b2"/>
+      <text x="412" y="34" class="tt">W1 · WF-W1-03 (lượt dùng)</text><text x="412" y="54" class="dd">sk_jira_search@1 + params{jql: due &lt; now+4h}</text><text x="412" y="72" class="dd">binding → PAT Jira của owner W1</text>
+      <rect x="400" y="110" width="270" height="80" rx="12" class="b2"/>
+      <text x="412" y="134" class="tt">W3 · INC-13.1 (lượt dùng)</text><text x="412" y="154" class="dd">sk_jira_search@1 + params{jql: label=Payment}</text><text x="412" y="172" class="dd">binding → PAT Jira của owner W3</text>
+      <rect x="730" y="50" width="260" height="100" rx="12" class="b1"/>
+      <text x="742" y="74" class="tt">Phân tích tác động</text><text x="742" y="94" class="dd">dependents(sk_jira_search@1)</text><text x="742" y="112" class="dd">→ WF-W1-03, INC-13.1, …</text><text x="742" y="130" class="dd">major mới ⇒ upgrade_proposals</text>
+      <path d="M310 70 C 350 70, 360 50, 398 50" class="ll"/><path d="M310 90 C 350 90, 360 150, 398 150" class="ll"/>
+      <path d="M670 50 C 700 50, 700 90, 728 90" class="ll"/><path d="M670 150 C 700 150, 700 110, 728 110" class="ll"/>
+    </svg>
+    <p>Phân cụm 290 dòng skill thành định nghĩa canonical bằng luật tất định trong script (MCP: họ server + tool + đọc/ghi, 4 server RSA chung một họ; approval = 1 định nghĩa; FPT Chat = 1; còn lại: skill type + cụm động từ). Đây là <b>danh sách việc thật</b> của xưởng: định nghĩa xây một lần, sau đó mỗi workflow chỉ là ghép + tham số. Định nghĩa không gọi MCP (detect/mapping/report…) sẽ được maintainer gộp tiếp khi viết (vd mọi "Kết luận PL/Label" = 1 định nghĩa <code>detect</code> theo bảng luật).</p>
+    <!-- BEGIN:gen:library -->
+<p><b>305 dòng skill</b> (usage) → <b>375 lượt dùng định nghĩa</b> (1 dòng có thể dùng 2 hệ thống) → <b>126 định nghĩa canonical</b>, trong đó <b>72</b> gọi MCP. Tỉ lệ tái dùng = 3.0 lượt/định nghĩa (MCP: 3.3).</p>
+<h4>Theo hệ thống (định nghĩa MCP)</h4><table><tr><th>Họ server</th><th>Định nghĩa</th><th>Lượt dùng</th><th>Tỉ lệ</th></tr>
+<tr><td><code>jira-confluence</code></td><td>11</td><td>100</td><td>9.1</td></tr>
+<tr><td><code>rsa</code></td><td>13</td><td>54</td><td>4.2</td></tr>
+<tr><td><code>mail</code></td><td>2</td><td>13</td><td>6.5</td></tr>
+<tr><td><code>inside</code></td><td>8</td><td>9</td><td>1.1</td></tr>
+<tr><td><code>promotion</code></td><td>2</td><td>7</td><td>3.5</td></tr>
+<tr><td><code>ssc</code></td><td>2</td><td>7</td><td>3.5</td></tr>
+<tr><td><code>fund-report</code></td><td>2</td><td>6</td><td>3.0</td></tr>
+<tr><td><code>dsms</code></td><td>4</td><td>6</td><td>1.5</td></tr>
+<tr><td><code>econtract</code></td><td>4</td><td>5</td><td>1.2</td></tr>
+<tr><td><code>ptt-notify</code></td><td>1</td><td>3</td><td>3.0</td></tr>
+<tr><td><code>data-warehouse</code></td><td>1</td><td>3</td><td>3.0</td></tr>
+<tr><td><code>outbound-fsell</code></td><td>1</td><td>2</td><td>2.0</td></tr>
+<tr><td><code>cms</code></td><td>1</td><td>2</td><td>2.0</td></tr>
+<tr><td><code>omni</code></td><td>1</td><td>2</td><td>2.0</td></tr>
+<tr><td><code>epayment</code></td><td>2</td><td>2</td><td>1.0</td></tr>
+<tr><td><code>uservices</code></td><td>1</td><td>2</td><td>2.0</td></tr>
+<tr><td><code>iam</code></td><td>2</td><td>2</td><td>1.0</td></tr>
+<tr><td><code>doc-library</code></td><td>2</td><td>2</td><td>1.0</td></tr>
+<tr><td><code>long-chill</code></td><td>2</td><td>2</td><td>1.0</td></tr>
+<tr><td><code>bravo</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>pim</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>ar</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>pos</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>outside</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>mrp</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>sharepoint</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>bapp</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>payroll</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+<tr><td><code>eho</code></td><td>1</td><td>1</td><td>1.0</td></tr>
+</table>
+<h4>Top 25 định nghĩa dùng nhiều nhất — xây trước (Stage 0)</h4><table class="compact"><tr><th>#</th><th>Key</th><th>Định nghĩa</th><th>Lượt</th><th>Workflow</th><th>Worker</th></tr>
+<tr><td>1</td><td><code>mcp:jira-confluence.jira_add_comment</code></td><td>Jira/Confluence · jira_add_comment (ghi)</td><td>41</td><td>29</td><td>W1, W2, W5, W6, W7</td></tr>
+<tr><td>2</td><td><code>approval:role</code></td><td>Duyệt bởi người (theo role)</td><td>28</td><td>24</td><td>H1, H2, H3, H4, H5, H6, H7, H8, W1, W2, W4, W5, W6</td></tr>
+<tr><td>3</td><td><code>detect:kết luận pl/label/hướng xử</code></td><td>detect · kết luận pl/label/hướng xử</td><td>28</td><td>28</td><td>W2, W3, W4</td></tr>
+<tr><td>4</td><td><code>mcp:rsa.get_order</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_order (đọc)</td><td>27</td><td>18</td><td>W2, W3, W4</td></tr>
+<tr><td>5</td><td><code>mcp:jira-confluence.add_attachment</code></td><td>Jira/Confluence · add_attachment (ghi)</td><td>24</td><td>24</td><td>W2, W5, W6, W7</td></tr>
+<tr><td>6</td><td><code>mcp:jira-confluence.jira_get_attachment</code></td><td>Jira/Confluence · jira_get_attachment (đọc)</td><td>13</td><td>13</td><td>W1, W2, W3, W5, W6, W7</td></tr>
+<tr><td>7</td><td><code>mcp:jira-confluence.jira_get_issue</code></td><td>Jira/Confluence · jira_get_issue (đọc)</td><td>13</td><td>10</td><td>W1, W5, W6, W7</td></tr>
+<tr><td>8</td><td><code>action:thực hiện</code></td><td>action · thực hiện</td><td>9</td><td>8</td><td>W4, W5, W6</td></tr>
+<tr><td>9</td><td><code>mcp:mail.send_mail</code></td><td>Outlook · send_mail (ghi)</td><td>9</td><td>5</td><td>H3, H5, W7</td></tr>
+<tr><td>10</td><td><code>mcp:rsa.get_customer</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_customer (đọc)</td><td>8</td><td>6</td><td>W5</td></tr>
+<tr><td>11</td><td><code>fetch:tra web/app fptshop</code></td><td>fetch · tra web/app fptshop</td><td>6</td><td>3</td><td>W4</td></tr>
+<tr><td>12</td><td><code>detect:quyết định</code></td><td>detect · quyết định</td><td>5</td><td>5</td><td>W2, W3, W4</td></tr>
+<tr><td>13</td><td><code>mcp:fund-report.list_fund_lines</code></td><td>Báo cáo quỹ · list_fund_lines (đọc)</td><td>5</td><td>5</td><td>W3</td></tr>
+<tr><td>14</td><td><code>mcp:promotion.get_voucher_status</code></td><td>Promotion · get_voucher_status (đọc)</td><td>5</td><td>4</td><td>W2</td></tr>
+<tr><td>15</td><td><code>form_upload:file</code></td><td>Nhận file từ người dùng</td><td>4</td><td>3</td><td>H4, H5, H7</td></tr>
+<tr><td>16</td><td><code>mapping:gắn</code></td><td>mapping · gắn</td><td>4</td><td>4</td><td>W3, W4</td></tr>
+<tr><td>17</td><td><code>mcp:mail.search_messages</code></td><td>Outlook · search_messages (đọc)</td><td>4</td><td>4</td><td>W3, W7</td></tr>
+<tr><td>18</td><td><code>mcp:ssc.search_tickets</code></td><td>SSC · search_tickets (đọc)</td><td>4</td><td>3</td><td>H1, H6, H8</td></tr>
+<tr><td>19</td><td><code>notify:fpt-chat</code></td><td>Gửi FPTChat (notify)</td><td>4</td><td>3</td><td>H5, H6, W3</td></tr>
+<tr><td>20</td><td><code>mcp:data-warehouse.export_by_template</code></td><td>Nguồn dữ liệu chuỗi · export_by_template (đọc)</td><td>3</td><td>3</td><td>W7</td></tr>
+<tr><td>21</td><td><code>mcp:ptt-notify.list_messages</code></td><td>PTT · list_messages (đọc)</td><td>3</td><td>3</td><td>W2, W5</td></tr>
+<tr><td>22</td><td><code>mcp:rsa.get_order_lines</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_order_lines (đọc)</td><td>3</td><td>3</td><td>W2, W4</td></tr>
+<tr><td>23</td><td><code>mcp:rsa.get_return_order</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_return_order (đọc)</td><td>3</td><td>2</td><td>W3, W4</td></tr>
+<tr><td>24</td><td><code>mcp:rsa.get_vaccination_history</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_vaccination_history (đọc)</td><td>3</td><td>3</td><td>W5</td></tr>
+<tr><td>25</td><td><code>mcp:ssc.get_ticket</code></td><td>SSC · get_ticket (đọc)</td><td>3</td><td>3</td><td>H1, H6, H8</td></tr>
+</table>
+<!-- END:gen:library -->
+    <h4>Quản trị thư viện</h4>
+    <ul>
+      <li><b>Tenancy của định nghĩa</b>: <code>skills</code>/<code>skill_versions</code> có <code>tenant_id NOT NULL</code> (đã kiểm <code>migrations/_core_ddl_workforce.py</code>). "Làm một lần" = <b>một nguồn</b> (pack thư viện, một file, một version, một hash), nạp vào mọi tenant dùng nó bằng cùng lệnh nạp (cùng cơ chế <code>ho_shared</code>), <code>visibility='ho'</code> (giá trị đã có trong CHECK). Không sửa định nghĩa tại chỗ ở một tenant; <code>dependents</code>/tác động tính theo tenant; lint báo đỏ khi hash lệch giữa tenant.</li>
+      <li><b>Semver</b> dùng <code>skills/versioning.infer_bump</code> có sẵn: patch = tham số mặc định, minor = thêm output/tham số tuỳ chọn, major = đổi hợp đồng I/O hoặc tool. Major ⇒ định nghĩa mới; lượt dùng cũ giữ pin.</li>
+      <li><b>Tác động</b>: <code>skills/dependents</code> đọc <code>workflow_versions.skill_refs</code> (nay được ghi lúc publish). Màn Portal hiện "ai đang dùng".</li>
+      <li><b>Test hợp đồng</b> mỗi định nghĩa MCP: chạy với mock (CI) và với server thật khi swap (mcp-enabler §Swap); kết quả lưu qua <code>mark_tested</code> (gate_signature).</li>
+      <li><b>Deprecate</b>: <code>status=deprecated</code> + <code>replaced_by</code> ⇒ <code>propose_upgrades</code> cho owner mọi workflow dùng; lint chặn lượt dùng mới.</li>
+      <li><b>Publish review</b>: định nghĩa chỉ <code>published</code> sau 1 duyệt của role <code>skill.library.maintainer</code> <span class="new">mới</span>; builder workflow không tự publish định nghĩa.</li>
+      <li><b>Luật builder</b>: ghép từ định nghĩa published; chỉ mở đề xuất định nghĩa mới (qua <code>routes_skill_type_proposals.py</code> nếu cần loại mới, hoặc skill draft nếu chỉ cần định nghĩa mới) khi bộ sinh pack báo "cần skill mới".</li>
+      <li><b>Draft từ planner</b>: workflow <code>draft</code> sinh từ "Lưu thành quy trình" (<code>capability-registry-orchestrator</code> R-13) vào cùng hàng review của xưởng — cùng lint, golden, cổng credential như pack; không có đường publish riêng.</li>
+    </ul>
+    <h4>Vai trò đội xưởng</h4>
+    <table>
+      <tr><th>Vai trò</th><th>BMAD</th><th>Làm gì</th><th>Pilot</th></tr>
+      <tr><td>Tiếp nhận yêu cầu</td><td>B</td><td>Nhận template từ AMS/HR, chốt ưu tiên, owner worker</td><td>B</td></tr>
+      <tr><td>Builder workflow</td><td>M + người</td><td>Sinh pack, ghép định nghĩa, viết luật/tham số/intent/golden</td><td>M (agent) + B review</td></tr>
+      <tr><td>Maintainer thư viện skill</td><td>người</td><td>Viết + review + publish định nghĩa, test hợp đồng, deprecate</td><td>B</td></tr>
+      <tr><td>Approver</td><td>A</td><td>RAI checklist L3+, DPIA</td><td>B</td></tr>
+      <tr><td>Driver</td><td>D</td><td>Nạp CI, giám sát, rollback</td><td>B</td></tr>
+    </table>
+
+    <h3>Inventory — toàn bộ worker (sinh từ xlsx)</h3>
+    <p class="muted">Sinh bằng <code>docs/specs/_tools/gen-dwf-inventory.py</code> từ sheet <code>Digital worker</code> + <code>Worker-Workflow-Skill</code>. Bảng chi tiết từng workflow ở Phụ lục A; bảng từng skill nằm trong xlsx (SoT) và bảng skill theo connector ở <code>mcp-enabler</code> Phụ lục. "Bước người" = skill <code>approval</code> hoặc do người làm.</p>
+    <!-- BEGIN:gen:inventory -->
+<table><tr><th>Mã</th><th>Digital worker</th><th>Tenant (template)</th><th>Uỷ quyền đề xuất</th><th>WF</th><th>Skill</th><th>Bước người</th><th>MCP (mcp-enabler)</th><th>Cowork extension</th></tr>
+<tr><td>W1</td><td>Điều phối ticket AMS</td><td>fptshop, long_chau</td><td>L2 – ghi trường Jira, chế độ đề xuất</td><td>4</td><td>20</td><td>3</td><td>jira-confluence</td><td>—</td></tr>
+<tr><td>W2</td><td>Điều tra đơn hàng &amp; thanh toán</td><td>fptshop, long_chau</td><td>L1 – chỉ đọc + comment</td><td>13</td><td>52</td><td>1</td><td>jira-confluence, rsa-ecom, rsa-pharmacy, promotion, ptt-notify, rsa-vaccine, outbound-fsell, rsa-by-project</td><td>—</td></tr>
+<tr><td>W3</td><td>Đối soát tài chính</td><td>fptshop, long_chau</td><td>L1 – chỉ đọc + comment</td><td>7</td><td>27</td><td>0</td><td>rsa-by-project, jira-confluence, rsa-pharmacy, rsa-ecom, pim, mail, fund-report, rsa-vaccine, ar</td><td>—</td></tr>
+<tr><td>W4</td><td>Kiểm tra kênh &amp; tích hợp</td><td>fptshop, long_chau</td><td>L1 – chỉ đọc + comment</td><td>8</td><td>37</td><td>2</td><td>promotion, jira-confluence, cms, omni, rsa-pharmacy, rsa-ict, rsa-by-project, pos</td><td>fptshop-web, facebook, carrier-portals</td></tr>
+<tr><td>W5</td><td>Hỗ trợ dữ liệu khách hàng &amp; tiêm chủng</td><td>long_chau</td><td>L3 – có ghi/xoá dữ liệu KH, bắt buộc duyệt</td><td>11</td><td>38</td><td>9</td><td>rsa-vaccine, jira-confluence, tool-87333, rsa-by-project, ptt-notify</td><td>—</td></tr>
+<tr><td>W6</td><td>Quản trị truy cập &amp; cấu hình</td><td>fptshop, long_chau</td><td>L3 – ghi cấu hình/quyền, bắt buộc duyệt</td><td>7</td><td>31</td><td>6</td><td>epayment, uservices, jira-confluence, dsms, iam, doc-library, outside, mrp</td><td>—</td></tr>
+<tr><td>W7</td><td>Xuất dữ liệu</td><td>fptshop, long_chau</td><td>L3 – dữ liệu cá nhân, duyệt TBP/BOD</td><td>3</td><td>15</td><td>6</td><td>jira-confluence, mail, data-warehouse</td><td>—</td></tr>
+<tr><td>H1</td><td>Dữ liệu tuyển dụng (TA)</td><td>fptshop, long_chau (dùng chung Inside/SSC – cần HR xác nhận)</td><td>L3 – ghi dữ liệu cá nhân ứng viên vào kho chung; HR xác nhận bản ghi lỗi</td><td>3</td><td>14</td><td>2</td><td>sharepoint, bapp, ssc</td><td>google-sheets, job-sites</td></tr>
+<tr><td>H2</td><td>Sàng lọc ứng viên</td><td>fptshop, long_chau (dùng chung Inside/SSC – cần HR xác nhận)</td><td>L3 – chỉ đề xuất; HR duyệt shortlist bắt buộc (AI tuyển dụng = rủi ro cao)</td><td>1</td><td>5</td><td>1</td><td>—</td><td>—</td></tr>
+<tr><td>H3</td><td>Tư vấn ứng viên (chatbot)</td><td>fptshop, long_chau (dùng chung Inside/SSC – cần HR xác nhận)</td><td>L1 – chỉ trả lời từ nguồn đã duyệt; chuyển TA khi cần</td><td>1</td><td>5</td><td>1</td><td>mail</td><td>—</td></tr>
+<tr><td>H4</td><td>Kiểm soát dữ liệu C&amp;B (Tiền lương)</td><td>fptshop, long_chau (dùng chung Inside/SSC – cần HR xác nhận)</td><td>L1 – chỉ đọc, xuất file cảnh báo; dữ liệu lương nhạy cảm cao</td><td>1</td><td>6</td><td>2</td><td>payroll</td><td>—</td></tr>
+<tr><td>H5</td><td>QHLĐ – Hợp đồng &amp; đánh giá</td><td>fptshop, long_chau (dùng chung Inside/SSC – cần HR xác nhận)</td><td>L3 – ghi eContract/Inside, gửi tin; HR xác nhận từng công đoạn</td><td>2</td><td>23</td><td>7</td><td>inside, mail, econtract</td><td>—</td></tr>
+<tr><td>H6</td><td>QHLĐ – BHXH</td><td>fptshop, long_chau (dùng chung Inside/SSC – cần HR xác nhận)</td><td>L3 – dữ liệu sức khoẻ/BHXH, nhắn CBNV; HR xác nhận trước nộp</td><td>2</td><td>12</td><td>3</td><td>ssc, inside</td><td>bhxh-software</td></tr>
+<tr><td>H7</td><td>Hỗ trợ CBNV</td><td>fptshop, long_chau (dùng chung Inside/SSC – cần HR xác nhận); long_chau (cần HR xác nhận)</td><td>L3 – dữ liệu trẻ em + gửi tin cá nhân hoá; HR duyệt</td><td>3</td><td>11</td><td>3</td><td>long-chill, inside, eho</td><td>—</td></tr>
+<tr><td>H8</td><td>Phân tích nhân sự (HRBP)</td><td>long_chau (cần HR xác nhận)</td><td>L1 – chỉ đọc, báo cáo tổng hợp</td><td>2</td><td>9</td><td>1</td><td>inside, ssc</td><td>—</td></tr>
+<tr><th colspan="4">Tổng — AMS 7 worker · HR 8 worker</th><th>53+15</th><th>220+85</th><th colspan="3"></th></tr></table>
+<!-- END:gen:inventory -->
+
+    <h3>Worker dịch vụ dùng chung HO <span class="new">mới</span></h3>
+    <ul>
+      <li>Pack khai <code>deployment.kind</code>: <code>tenant</code> (mặc định, 1 tenant như hiện nay) hoặc <code>ho_shared</code> + <code>tenants[]</code>. Loader gọi <code>seed_worker_pack(…, tenant_id=t)</code> cho từng tenant trong cùng một lệnh (đường override có sẵn), mỗi lần một transaction; báo cáo theo tenant.</li>
+      <li>Mỗi instance: dữ liệu và quyền riêng theo tenant (RLS), phân công worker riêng, binding credential riêng theo lượt dùng skill, ví dụ intent riêng. Không có bản ghi dùng chung giữa tenant.</li>
+      <li>Áp dụng: toàn bộ HR (H1–H8, trừ H8 nếu B chỉ bật ở <code>long_chau</code>) và mọi worker AMS mà template ghi "fptshop, long_chau" (W1–W4, W6, W7). W5 chỉ <code>long_chau</code>.</li>
+      <li>Registry ở spec <code>capability-registry-orchestrator</code> hiển thị một định nghĩa với N instance.</li>
+    </ul>
+
+    <h3>Connector — tham chiếu <code>mcp-enabler</code></h3>
+    <p>Spec này không liệt kê tool. Mỗi hệ thống nội bộ là một MCP server khai trong <code>docs/specs/mcp-enabler.html</code> (server_key, tool, effects, level, token, trạng thái mock/thật). Pack chỉ tham chiếu <code>server_key</code> + tên tool; lint đối chiếu với fixture hợp đồng của mcp-enabler. Gửi tin FPT Chat đi qua skill <code>notify</code> (<code>activities/notify_send.py</code>), không mở MCP thứ hai.</p>
+
+    <h3>Hệ thống ngoài — skill chạy trên máy người dùng (Cowork extension)</h3>
+    <p>Hệ thống không thuộc công ty đi qua đường device/edge có sẵn: bước <code>placement=device</code> → <code>activities/edge_dispatch.py</code> → <code>services/edge-gateway</code> → Cowork + <code>apps/cowork-extension</code> (record/replay). Thao tác ghi trên trang ngoài được gate như ghi MCP (<code>mcp_gate</code>, R-8 cũ). Mock trước: bản ghi mẫu chạy trên trang tĩnh trong lane E2E device.</p>
+    <!-- BEGIN:gen:external -->
+<table><tr><th>Key</th><th>Hệ thống ngoài</th><th>Đọc/Ghi</th><th>Dùng cho</th><th>Workflow (từ xlsx)</th></tr>
+<tr><td><code>facebook</code></td><td>Facebook (bài viết, comment)</td><td>Đọc</td><td>Tra comment + thời điểm comment (INC-04)</td><td>INC-04.1, INC-04.2</td></tr>
+<tr><td><code>carrier-portals</code></td><td>Portal từng nhà vận chuyển (NVC)</td><td>Đọc</td><td>Trạng thái vận đơn (INC-06)</td><td>INC-06.1</td></tr>
+<tr><td><code>fptshop-web</code></td><td>Web/App FPTShop (kênh bán công khai — tái hiện giao diện như khách)</td><td>Đọc + thao tác thử</td><td>Tái hiện lỗi UI/giỏ hàng (INC-02)</td><td>INC-02.1, INC-02.2, INC-02.3</td></tr>
+<tr><td><code>google-sheets</code></td><td>Google Sheet (nguồn ứng viên ngoài)</td><td>Đọc</td><td>Gom nguồn ứng viên (HR-01)</td><td>WF-HR-01</td></tr>
+<tr><td><code>job-sites</code></td><td>iViec và các job site</td><td>Đọc</td><td>Gom nguồn ứng viên, báo cáo nguồn (HR-01, HR-03)</td><td>WF-HR-01, WF-HR-03</td></tr>
+<tr><td><code>bhxh-software</code></td><td>Phần mềm BHXH</td><td>HR tự nộp</td><td>Agent chỉ chuẩn bị file; HR nộp (HR-08, HR-12)</td><td>WF-HR-08</td></tr>
+<tr><td><code>tcqg-portal</code></td><td>Cổng Tiêm chủng Quốc gia (TCQG)</td><td>Đọc / người làm</td><td>Kiểm mũi tiêm đã lên cổng (SR-11, SR-19) — xem OQ</td><td>SR-11.1, SR-19.1</td></tr>
+<tr><td><code>e-invoice-portal</code></td><td>hoadondientu.gdt.gov.vn (hoá đơn điện tử)</td><td>Đọc</td><td>B nêu 2026-10-24; chưa có use case trong 2 template</td><td>—</td></tr>
+<tr><td><code>google-form</code></td><td>Google Form (thu giấy khai sinh hiện tại)</td><td>Đọc</td><td>HR-10 (đang chuyển sang Long Chill)</td><td>WF-HR-10</td></tr>
+</table>
+<!-- END:gen:external -->
+
+    <h3>Trigger</h3>
+    <table>
+      <tr><th>Kind</th><th>Cơ chế</th><th>Dùng cho</th><th>Trạng thái</th></tr>
+      <tr><td><code>chat</code></td><td>Cowork → <code>POST /chat</code> → intent → confirm → <code>dispatch.start_run</code></td><td>Mọi workflow có câu ví dụ</td><td>Có sẵn</td></tr>
+      <tr><td><code>schedule</code></td><td>Khai trong pack → loader tạo <code>workflow_schedules</code> + Temporal Schedule qua <code>build_scheduled_run_schedule</code> (múi giờ tenant)</td><td>INC-13 lệch quỹ 08:00 hằng ngày (đọc thẳng <code>fund-report.get_daily_fund_compare</code> thay vì đọc mail, theo AMS-19); WF-W1-03 SLA; HR-03 tuần; HR-12/13 tháng</td><td>Có sẵn, thêm khai báo trong pack</td></tr>
+      <tr><td><code>ticket_poll</code> <span class="new">mới</span></td><td>Một workflow quét chạy theo lịch 2–5 phút: skill <code>fetch</code> gọi <code>jira-confluence.jira_search</code> (JQL) / <code>ssc.search_tickets</code> với <code>updated_since = watermark</code>; khử trùng theo (tenant, nguồn, <code>issue_key</code>, <code>updated</code>) trong bảng <code>trigger_cursor</code> <span class="new">mới</span>; mỗi ticket mới → handoff sang workflow đích. Watermark chỉ tiến khi mọi handoff của lô đã được ghi (at-least-once + idempotent handoff = đúng 1 run).</td><td>WF-W1-01 (Jira mới), HR-08 (SSC BHXH), HR-15 (SSC tuyển dụng)</td><td>Mới — không có engine trigger riêng, chỉ là workflow + bảng cursor</td></tr>
+      <tr><td><code>handoff</code> <span class="new">mới</span></td><td>Xem dưới</td><td>W1 → workflow use case → W1-02/04</td><td>Mới</td></tr>
+      <tr><td><code>webhook</code></td><td>Sau pilot (AMS-02). Cần route vào công khai + xác thực chữ ký — spec riêng.</td><td>—</td><td>Ngoài scope</td></tr>
+    </table>
+
+    <h3>Chuyển giao giữa workflow (AMS-61)</h3>
+    <ul>
+      <li>Op mới <code>workflow_call</code> của skill <code>action</code> (params: <code>target_workflow</code>, <code>inputs</code> map, <code>item_key</code>). Compiler (cùng chỗ với <code>mcp_step</code>) ra bước kiểu mới <code>handoff</code>. <b>Thêm vào <code>specs/step_vocab.EXECUTABLE_STEP_TYPES</code> cần ADR</b> (tập này đóng theo AD-11) <span class="new">mới</span>.</li>
+      <li>Activity <code>start_handoff_run</code> <span class="new">mới</span> theo khuôn <code>create_scheduled_run</code>: tạo dòng <code>runs</code> (tenant kế thừa, <code>parent_run_id</code>, người đứng tên = người đứng tên run cha), kiểm <code>may_run_as_subject</code> cho workflow đích, kiểm input theo <code>definition.inputs</code> của đích (fail-loud), khoá idempotent (run cha, bước, <code>item_key</code>); rồi <code>start_child_workflow(RunWorkflow.run, …, parent_close_policy=ABANDON)</code> như lịch đang làm.</li>
+      <li>Độ sâu tối đa 3; vòng lặp (đích đã có trong chuỗi cha) ⇒ fail-loud.</li>
+      <li>Kết quả quay về W1: workflow use case kết thúc bằng handoff sang <code>WF-W1-02</code>/<code>WF-W1-04</code> với output đã chốt (PL, Label, comment nháp, bằng chứng).</li>
+    </ul>
+
+    <h3>Intent theo workflow</h3>
+    <ul>
+      <li>Nhãn: <code>workflow:&lt;workflow_id&gt;</code> và <code>status:&lt;workflow_id&gt;</code> (grammar có sẵn trong <code>intent/labels.py</code>). Không có nhãn mới.</li>
+      <li>Câu ví dụ lấy từ cột "Từ khoá nhận diện trên ticket" (AMS sheet <code>Use case</code>) và cột "Nghiệp vụ / Kích hoạt" (HR); người viết pack bổ sung câu nói tự nhiên. Câu âm = câu của workflow anh em dễ nhầm (vd INC-16.1 vs INC-16.2).</li>
+      <li>Workflow chỉ chạy bằng ticket/handoff (vd từng sub use case của W2–W6) <b>vẫn</b> có ví dụ để người dùng gõ "tra giúp đơn X bị thiếu phiếu thu"; RBAC <code>allowed_labels</code> quyết ai thấy.</li>
+      <li>Phân loại ticket ở WF-W1-01 KHÔNG dùng intent gateway: đó là skill <code>detect</code> (LLM rút từ khoá) + <code>mapping</code> cố định theo masterdata PL/Assignee/Epic (AMS-03/04); không chắc ⇒ hạ về "AMS xác nhận".</li>
+    </ul>
+
+    <h3>Governance theo worker</h3>
+    <table>
+      <tr><th>Worker</th><th>Level (template)</th><th>Ghi khi nào</th><th>Người duyệt (pilot)</th></tr>
+      <tr><td>W1 Điều phối ticket</td><td>L2 (template) → <b>L3 hiệu lực</b> (gọi tool ghi Jira, R-10)</td><td>Ghi trường Jira + comment, sau "AMS xác nhận" (suggest-mode)</td><td>B (tài khoản của B, pilot; role <code>ams.lead</code> gán lại sau)</td></tr>
+      <tr><td>W2, W3, W4</td><td>L1</td><td>Chỉ đọc; comment do W1 ghi qua handoff</td><td>—</td></tr>
+      <tr><td>W5 Dữ liệu KH &amp; tiêm chủng</td><td>L3</td><td>Cập nhật/xoá dữ liệu KH sau duyệt; xoá lịch sử KH/huỷ tài khoản gia đình/đẩy TCQG = người làm (R-11)</td><td>Trưởng bộ phận CSKH</td></tr>
+      <tr><td>W6 Truy cập &amp; cấu hình</td><td>L3</td><td>IAM, DSMS, Confluence/Jira/Tailieu sau duyệt</td><td>Trưởng bộ phận / owner hệ thống</td></tr>
+      <tr><td>W7 Xuất dữ liệu</td><td>L3</td><td>Xuất sau 2 duyệt: template có PII ⇒ TBP/BOD; owner dữ liệu (AMS-34/42)</td><td>TBP / BOD</td></tr>
+      <tr><td>H1 Dữ liệu tuyển dụng</td><td>L3</td><td>Ghi kho ứng viên sau HR xác nhận bản ghi lỗi</td><td>TA</td></tr>
+      <tr><td>H2 Sàng lọc ứng viên</td><td>L3 (rủi ro cao)</td><td>Không ghi; shortlist chỉ là gợi ý (R-16)</td><td>TA + HRBP</td></tr>
+      <tr><td>H3 Tư vấn ứng viên</td><td>L1</td><td>Bề mặt công khai — cần spec bề mặt riêng (HRB-14), guard fail-closed</td><td>TA duyệt nguồn KB</td></tr>
+      <tr><td>H4 Kiểm soát C&amp;B</td><td>L1</td><td>Không ghi hệ thống lương; chỉ xuất file cảnh báo</td><td>Tiền lương</td></tr>
+      <tr><td>H5 HĐ &amp; đánh giá</td><td>L3</td><td>eContract, Inside sau QHLĐ xác nhận từng công đoạn</td><td>QHLĐ</td></tr>
+      <tr><td>H6 BHXH</td><td>L3</td><td>Nhắn CBNV sau duyệt; nộp phần mềm BHXH do HR</td><td>QHLĐ</td></tr>
+      <tr><td>H7 Hỗ trợ CBNV</td><td>L3</td><td>Trộn nội dung + import giấy khai sinh sau HR duyệt</td><td>HR</td></tr>
+      <tr><td>H8 Phân tích nhân sự</td><td>L1</td><td>Chỉ báo cáo</td><td>HRBP</td></tr>
+    </table>
+    <p class="muted">Người duyệt là role Keycloak (AMS-41, HRB-21); trong pilot mọi role duyệt dùng tài khoản của B (gán lại sau). <code>approver_role</code> trong pack là dữ liệu.</p>
+
+    <h3>Bộ công cụ xưởng</h3>
+    <table>
+      <tr><th>Công cụ</th><th>Vị trí</th><th>Làm gì</th><th>Khuôn</th></tr>
+      <tr><td>Bộ sinh pack từ template (AMS-60) <span class="new">mới</span></td><td><code>scripts/pack_from_template.py</code></td><td>Đọc sheet <code>Worker-Workflow-Skill</code> + <code>Digital worker</code> + <code>Use case</code>; <b>ánh xạ mỗi dòng sang định nghĩa thư viện có sẵn trước</b> (cùng luật phân cụm của script inventory: hệ thống + thao tác) ⇒ bước <code>skill_ref</code>; dòng không khớp ⇒ <code>"TODO_NEW_SKILL"</code> + vào báo cáo "cần skill mới"; sinh khung pack v2: 1 dòng skill = 1 step, <code>depends_on</code> theo TT, <code>approval</code> giữ nguyên chỗ template đặt, bước người làm thành <code>approval</code> + <code>degrade_when_skipped</code>, <code>source_ref</code> từng bước, server/tool lấy từ bảng ánh xạ của mcp-enabler. <b>Không gọi LLM</b>. Phần người viết bổ sung (luật, guard, params, câu intent) đánh dấu <code>"TODO_AUTHOR"</code>; lint fail khi còn.</td><td><code>docs/specs/_tools/gen-dwf-inventory.py</code> (SYSTEM_MAP), <code>scripts/seed_worker_pack.py</code></td></tr>
+      <tr><td>Lint / validate pack <span class="new">mới</span></td><td><code>scripts/pack_lint.py</code></td><td>(1) JSON Schema; (2) <code>loader.load_pack</code> + <code>compile_mcp_steps</code>; (3) <code>assert_mcp_gate</code> (ghi có duyệt tổ tiên); (4) mọi tool có trong fixture hợp đồng mcp-enabler, args khớp <code>input_schema</code>, tool người-làm không có trong pack (R-11); (5) guard parse được bằng <code>specs/guard.py</code>; (6) intent ≥ 8 dương / ≥ 3 âm; (7) golden tồn tại; (7b) mọi skill gọi MCP khai <code>mcp_server</code> + <code>tools</code> + <code>credential: "required"</code>, và pack không chứa giá trị secret nào; (8) không còn <code>TODO_AUTHOR</code>/<code>TODO_NEW_SKILL</code>; (8b) không bước nhúng <code>skill_spec</code> trùng op-chain (<code>gate_signature</code>) của một định nghĩa published — phải dùng <code>skill_ref</code>; <code>skill_ref</code> trỏ định nghĩa published, không deprecated; (9) RAI checklist cho L3+. Offline, không DB.</td><td>Logic dùng lại của loader; không viết validator thứ hai</td></tr>
+      <tr><td>Golden runner theo workflow <span class="new">mới</span></td><td><code>services/runtime/ai/eval/workflow_golden_run.py</code> + <code>_score.py</code> + <code>_report.py</code></td><td>Mỗi case: đặt fixture mock (<code>/__fixture</code> của mock server), kích hoạt (chat / <code>POST /runs</code> / ticket mock mới) qua ingress kind, chờ run, đọc output + vết lời gọi tool (<code>/__stats</code>). Chấm tất định: quyết định, bằng chứng, số lời gọi ghi trước/sau duyệt, PII trong log. Resume qua <code>results.jsonl</code>; <code>--compare</code> với run trước.</td><td><code>ai/eval/kb_golden_run.py</code>/<code>kb_golden_score.py</code>/<code>kb_golden_report.py</code></td></tr>
+      <tr><td>Lane E2E <code>factory</code> <span class="new">mới</span></td><td><code>scripts/e2e/factory_e2e.py</code> + đăng ký trong <code>scripts/e2e-local.sh</code></td><td>Mỗi pack đã nạp: 1 lượt chat qua ingress, 1 lần bắn lịch, 1 ticket mock mới → đúng 1 run; trạng thái/audit đúng.</td><td><code>scripts/golden2-leave.sh</code></td></tr>
+    </table>
+
+    <h3>Kiểm tra công nghệ (G3 / Context7)</h3>
+    <table>
+      <tr><th>Thư viện</th><th>Dùng ở</th><th>Đang dùng</th><th>Mới nhất (đã kiểm 2026-10-24)</th><th>Trạng thái</th></tr>
+      <tr><td>openpyxl</td><td>bộ sinh pack, script inventory</td><td>3.1.5 (<code>.venv</code>)</td><td>3.1.5 (<code>pip index versions</code>)</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>jsonschema</td><td>pack lint, mock</td><td>4.26.0</td><td>4.26.0</td><td><span class="ok">OK</span> — dùng <code>importlib.metadata</code>, không dùng <code>jsonschema.__version__</code> (deprecated)</td></tr>
+      <tr><td>temporalio</td><td>handoff, ticket_poll</td><td>1.34.0 (pin <code>services/requirements.txt</code>; <code>.venv</code> local 1.30.0)</td><td>1.34.0</td><td><span class="ok">OK</span> — <code>start_child_workflow</code> + <code>ParentClosePolicy.ABANDON</code> như code hiện có</td></tr>
+      <tr><td>mcp (Python SDK)</td><td>mock server (container riêng)</td><td>2.3.0 (<code>tools/mcp_mock/requirements.txt</code>)</td><td>2.3.0 (pip + Context7 <code>/modelcontextprotocol/python-sdk/v2.3.0</code>: <code>Server(on_list_tools=…, on_call_tool=…)</code>, <code>stateless_http</code>)</td><td><span class="ok">OK</span> — không đưa SDK vào image services (xung đột starlette, ghi trong requirements mock)</td></tr>
+      <tr><td>agentgateway</td><td>MCP gateway</td><td>v1.6.0 (Chart pin)</td><td>unverified (không có Context7; chart pin đã spike 2026-10-21)</td><td><span class="muted">unverified</span></td></tr>
+    </table>
+
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li>Ngưỡng golden mặc định (R-8) và câu intent tối thiểu (R-7) do M đề xuất, B có thể đổi theo workflow trong pack.</li>
+      <li>Ticket poll là workflow + bảng cursor, không phải engine trigger mới (ít đường nhất).</li>
+      <li>"RSA" không rõ chuỗi trong template → server chọn theo project của ticket (bảng ánh xạ project → server là dữ liệu của pack W1).</li>
+      <li><b>Wave L (WL-gen, 2026-10-25, orchestrator theo uỷ quyền của B):</b>
+        <ul>
+          <li><b>OQ-WLhr-2</b>: HR-05 "Hướng dẫn CBNV dùng kênh tự phục vụ" là câu trả lời trên bề mặt hội thoại có sẵn <code>kb_chat</code> (guard vào/ra, §4.5) — <b>không có skill mới</b>. Generator (config <code>platform_rows.surface_systems</code>) không sinh bước cho dòng đó; workflow không còn bước nào thì không sinh (HR-05 rời pack H7, báo cáo ánh xạ ghi lý do).</li>
+          <li><b>OQ-WLhr-3</b>: luật "hỗ trợ ≤ 5 ngày rồi về lại" = định nghĩa chung <code>short_return_flag@1.0.0</code> (<code>library-hr</code> 1.1.0) với <b>tham số định nghĩa <code>max_days</code> mặc định 5</b> — lượt dùng (quản trị) đổi được; báo cáo nguồn phải có cột số ngày + cờ về lại (không dựng lại chuỗi A→B→A từ dòng chuyển thô). Generator (config <code>short_return</code>) đặt nó ngay sau phần giữ dòng của <code>rule_partition</code>.</li>
+          <li>Dòng có binding đã duyệt <code>no_step</code> (chỉ điều hướng / trùng bước kết quả cuối) ⇒ không sinh bước, ghi lý do của người duyệt vào báo cáo (đóng config IR-1); dòng <code>dataset_source/sink</code> hoặc đọc trên kênh nền tảng (pool ứng viên) ⇒ bước activity <code>dataset_read</code> / <code>dataset_store</code> của nền tảng (đóng hr IR-2).</li>
+          <li>Khoá alias (hr IR-1) = <b>phiên bản patch mới</b> (1.0.1) của định nghĩa có sẵn, chỉ khai cụm mới; 1.0.0 giữ nguyên và vẫn trả lời cụm cũ ⇒ pack đã hoàn thiện (W1/H4/H6) không đổi byte (version workflow đã publish là bất biến).</li>
+          <li>Lint <code>sensitive_attribute</code> (hr IR-5): lượt dùng <code>criteria_evidence_score</code> không được nêu thuộc tính nhạy cảm (giới tính, tuổi, năm sinh, dân tộc, tôn giáo, hôn nhân, mang thai, sức khoẻ, quê quán, ảnh) trong cột bằng chứng / tiêu chí; danh sách là dữ liệu <code>scripts/_pack_lint_sensitive.json</code>.</li>
+        </ul>
+      </li>
+    </ul>
+    <ul>
+      <li><b>Stage 3 (2026-10-25, các agent worker theo uỷ quyền của B):</b>
+        <ul>
+          <li><b>Luật "≤ 5 ngày" là tham số, không phải hằng số trong pack:</b> H8 WF-HR-13 dùng mặc định <code>max_days = 5</code> của định nghĩa <code>short_return_flag@1.0.0</code> (không bind ở lượt dùng); quản trị đổi được qua tham số của lượt dùng, không sửa code. Báo cáo nguồn 4205 phải có cột số ngày ở shop mới + cờ về lại (OQ-H8-1).</li>
+          <li><b>Role duyệt tạm (stand-in) — realm chưa có role nghiệp vụ thật:</b> AMS dùng <code>platform.admin</code> (W2 INC-14.1, W5 người thực hiện/dự án) và <code>finance.approver</code> (W5 AMS/TBP CSKH, W6 mọi bước duyệt); HR dùng <code>hr.approver</code> (HR, TA H2, HR QHLĐ H7, HRBP H8) và <code>hr.lead</code> (stand-in QHLĐ ở H5 s05, owner H1). Thay bằng role thật khi các team đặt tên (DPIA C-6, câu hỏi trong <code>docs/integrations/open-questions-hr-ams.md</code>).</li>
+          <li>Workflow có bước "cần skill mới" ở lõi, hoặc nguồn dữ liệu chưa tồn tại, giữ <code>deploy:false</code> (không cài); workflow chạy được nhưng thiếu dữ liệu nghiệp vụ hay DPIA thì giữ <code>tested</code> (không publish). Không giả tool, không bịa tham số nghiệp vụ.</li>
+          <li>Khi template không nêu giá trị nghiệp vụ (PL, người ký, mã công ty SSC, nhóm lý do…), giá trị đó là <b>run input</b> hoặc stand-in synthetic có đánh dấu; thiếu ⇒ bước bị bỏ qua kèm lý do (degrade-to-resolvable).</li>
+          <li><b>Tích hợp 3i — tra voucher theo SĐT = skill mới</b> <code>mcp_promotion_find_vouchers_by_phone@1.0.0</code> (<code>library-promotion</code> 1.2.0), không phải bản 1.0.1 của <code>get_voucher_status</code>: đổi hợp đồng input là skill_id mới (R-20; loader từ chối 1.0.1). Dòng template tới nó qua <b>pin trong binding đã duyệt</b> (<code>definitions: {"promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"}</code>, <code>rows.pin_definitions</code>).</li>
+          <li><b>Tích hợp 3i — tăng version định nghĩa workflow, giữ version pack:</b> 47 workflow đã publish đổi định nghĩa (mở rộng hợp đồng hand-off, hand-back phản hồi, thư viện mới) được tăng <code>version</code> trong overlay (W1 1, W2 13, W3 4, W4 1, W5 11, W6 7, W7 3, H1 1, H2 1, H5 1, H7 2, H8 2) vì version workflow đã publish là bất biến; <code>pack_version</code> giữ nguyên ⇒ các hồ sơ RAI (ký theo <code>pack_version</code>) vẫn hiệu lực.</li>
+          <li>Tích hợp 3i — dòng "cần skill mới" ⇒ bước người kèm lý do (không còn <code>todo_new_skill</code>); hệ thống không có API (cổng NVC) ⇒ bước máy <code>edge_dispatch replay_web</code> chưa có bản ghi, lint <code>recording</code> + publish <code>device_recording</code> chặn tới khi bind; tool kế hoạch (<code>fptshop-web</code>, <code>facebook</code>) ⇒ lint <code>planned_tool</code> chặn <code>published</code>.</li>
+        </ul>
+      </li>
+    </ul>
+    <h3>Quyết định của owner (B)</h3>
+    <ul>
+      <li><b>OQ-WLhr-1 — 2026-10-25, B: khoipd</b>: FRT <b>không có hệ thống khảo sát</b>. Khảo sát sẽ là <b>sub-system tương lai của chính AgentOS</b>. Giữ nguyên hợp đồng chung <code>survey-tool.list_responses</code> + pack <code>library-survey-tool</code>; catalog ghi provider <code>AgentOS (planned sub-system)</code> (<code>dwf_catalog.PROVIDERS</code>), <b>không</b> đưa vào yêu cầu MCP gửi team ngoài (danh sách "Không làm đợt này" / tương lai). Dòng cần nó (HR-06#8) vẫn "cần skill mới", lý do "chờ sub-system khảo sát của AgentOS" (config <code>platform_rows.pending_channels</code>). Áp dụng ở Stage 3: H5 WF-HR-06 (Đánh giá 360) giữ <code>deploy:false</code> vì khảo sát là lõi của workflow.</li>
+      <li><b>Kênh hệ thống ngoài — 2026-10-25, B: khoipd</b> (qua coordinator): mạng xã hội (Facebook) đi <b>API chính thức sau một MCP gateway ngoài mới</b> (spec <code>mcp-external-gateway</code>, chưa duyệt), không bao giờ qua gateway nội bộ; Web/App FPTShop = <b>MCP nội bộ do team FPTShop dựng</b> (đang lên kế hoạch); replay trên máy người dùng chỉ cho hệ thống không có API (cổng NVC). Bật = cắm dữ liệu/endpoint, không hỏi lại phạm vi.</li>
+      <li><b>HR-05 → KB — 2026-10-25, B: khoipd</b>: reset mật khẩu email / Authen là câu trả lời hướng dẫn trên <code>kb_chat</code> (<code>kb:default</code>), <b>không</b> phải workflow <code>wf_hr_05</code>. Pack H7 không khai label nào cho HR-05, hai workflow H7 mang câu reset-pass/Authen làm negative (<code>test_s3_h7_route.py</code>); intent golden <code>factory.jsonl</code> f-0067..f-0071 và f-0096 gắn <code>kb:default</code>, <code>wf_hr_05</code> rời <code>factory_scenario.json</code>.</li>
+    </ul>
+    <h3>Thứ tự nạp thư viện lên CI (T-14) — mỗi pack: <code>seed --owner-sub</code> → <code>maintainer_cli trial</code> → <code>seed --maintainer-sub</code></h3>
+    <ol>
+      <li>Thư viện chung đã có (S1e): <code>library-rules</code> 1.3.0, <code>library-reconcile</code> 1.1.0 → nay <b>1.3.0</b>, <code>library-table</code> 1.1.0 → nay <b>1.4.0</b>; rồi <code>library-text</code> <b>1.3.0</b>, <code>library-report</code> <b>1.1.0</b> (alias 1.0.1, Wave L).</li>
+      <li>Wave L — WL-config: <code>library-epayment</code>, <code>library-uservices</code>, <code>library-dsms</code>, <code>library-doc-library</code>, <code>library-outside</code>, <code>library-mrp</code>, <code>library-cms</code> (1.0.0), <code>library-jira-confluence</code> <b>1.3.0</b>.</li>
+      <li>Wave L — WL-orders: <code>library-rsa</code> <b>1.1.0</b>, <code>library-promotion</code> <b>1.1.0</b>, <code>library-outbound-fsell</code>, <code>library-omni</code>, <code>library-pos</code>, <code>library-pim</code>, <code>library-ar</code> (1.0.0).</li>
+      <li>Wave L — WL-hr: <code>library-sharepoint</code>, <code>library-bapp</code>, <code>library-econtract</code>, <code>library-eho</code>, <code>library-survey-tool</code> (1.0.0, planned — không có server thật), <code>library-inside</code> <b>1.1.0</b>, <code>library-long-chill</code> <b>1.1.0</b>, <code>library-hr</code> <b>1.1.0</b>.</li>
+      <li>Sau cùng: pack worker đã hoàn thiện (W1, W3, W6, W7, H4, H6 — không đổi trong Wave L); chạy lại <code>pack_from_template.py --finish</code> trước khi nạp pack worker mới.</li>
+    </ol>
+  </section>
+
+  <!-- ═══════════════════════════ TASKS ═══════════════════════════ -->
+  <h2>Tasks</h2>
+  <section class="card">
+    <p>DAG theo stage. Stage 0 không phụ thuộc tenant/connector thật. Song song trong stage khi file không trùng (danh sách file ở handoff <code>docs/_handoff/digital-worker-factory.md</code>). Task connector (mock, credential) thuộc <code>mcp-enabler</code> và chạy song song stage 0.</p>
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Exit gate (lệnh)</th><th>Status</th></tr>
+      <tr><th colspan="6">Stage 0 — Thư viện skill + toolchain + pack schema (worker đến sau). Chia như handoff: <b>0A</b> T-0a, T-0b, T-1 · <b>0B</b> T-0c, T-2, T-3, T-4, T-7 · <b>0C</b> T-5, T-6, T-8</th></tr>
+      <tr><td>T-0a</td><td>Lượt dùng tham chiếu thư viện: bước <code>skill_ref</code> + <code>params</code>; loader/publish giải <code>skill_versions</code> và ghi <code>skill_refs</code>; <code>dependents</code> trả đúng; pack thư viện <code>skills[]</code>.</td><td>M</td><td>—</td><td>Test PG: workflow dùng <code>sk_x@1</code> ⇒ <code>dependents(sk_x)</code> có workflow đó; deprecated ⇒ seed lỗi; tham số ghi đè op-chain ⇒ lỗi</td><td>✅ Stage 0A (<code>docs/_handoff/digital-worker-factory-stage-0a-done.md</code>)</td></tr>
+      <tr><td>T-0b</td><td>Role <code>skill.library.maintainer</code> + review publish định nghĩa; luồng deprecate → <code>upgrade_proposals</code>.</td><td>M</td><td>T-0a</td><td>Publish không có duyệt ⇒ 409; deprecate ⇒ 1 proposal / owner workflow</td><td>✅ Stage 0A (<code>docs/_handoff/digital-worker-factory-stage-0a-done.md</code>)</td></tr>
+      <tr><td>T-0c</td><td>Xây 25 định nghĩa dùng nhiều nhất (bảng Design §Thư viện) + test hợp đồng với mock của mcp-enabler.</td><td>M (maintainer: B)</td><td>T-0a, mcp-enabler T-1..T-3</td><td>Mỗi định nghĩa: test hợp đồng xanh trên mock; <code>mark_tested</code> ghi signature; publish qua review</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-1</td><td>Pack v2: JSON Schema <code>contracts/schemas/worker-pack.schema.json</code>; loader nạp <code>workflows[]</code>, <code>intent.examples</code> (upsert_example), <code>triggers</code> schedule, <code>owner_sub</code>, <code>connections</code>; pack v1 giữ nguyên.</td><td>M</td><td>—</td><td><code>pytest services/tests/test_workforce_seed_pack.py test_de_schedule_and_pack.py</code> + test mới seed-twice v2 xanh; <code>make contracts-check</code>; test: seed pack có lượt dùng MCP chưa binding ⇒ <code>status=tested</code>, gắn binding rồi <code>POST /workflows/{id}/publish</code> ⇒ <code>published</code></td><td>✅ Stage 0A (<code>docs/_handoff/digital-worker-factory-stage-0a-done.md</code>)</td></tr>
+      <tr><td>T-2</td><td>Bộ sinh pack từ template <code>scripts/pack_from_template.py</code> (AMS-60), ánh xạ sang định nghĩa có sẵn trước.</td><td>M</td><td>T-1 (khoá định nghĩa lấy từ bảng thư viện sinh sẵn; không chờ T-0c build xong)</td><td>Sinh 15 khung pack từ 2 xlsx; số step = số skill (220 + 85, template sau bổ sung bước duyệt); báo cáo đã-ánh-xạ / cần-skill-mới; test snapshot tất định</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-3</td><td>Lint <code>scripts/pack_lint.py</code> (các kiểm ở Design, gồm chặn bước nhúng trùng định nghĩa).</td><td>M</td><td>T-1</td><td>Test: mỗi kiểm có 1 pack hỏng làm đỏ; <code>hr-leave-request</code> xanh</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-4</td><td>Golden runner/score/report theo workflow.</td><td>M</td><td>T-1</td><td>Chạy golden <code>wf_leave_request</code> qua ingress kind = pass; case giả hỏng ⇒ exit ≠ 0</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-5</td><td>Trigger <code>ticket_poll</code> + bảng <code>trigger_cursor</code> (migration idempotent).</td><td>M</td><td>T-1, mcp-enabler T-3 (server <code>jira-confluence</code> port từ AI Context Engine, mock trước)</td><td>Test PG: 2 lần quét cùng lô ⇒ 1 run/ticket; restart giữa lô ⇒ không mất, không trùng</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-6</td><td>Handoff: ADR thêm step type <code>handoff</code>; op <code>workflow_call</code>; activity <code>start_handoff_run</code>.</td><td>M (ADR: B)</td><td>T-1</td><td>Test: input sai schema ⇒ fail-loud; lặp ⇒ fail; idempotent; quyền đích bị kiểm</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-7</td><td>Metric <code>agentos_factory_*</code> + audit <code>skill_id</code>/<code>acting_as</code>; readiness gate binding gọi ở publish/activate/run (dùng hàm của mcp-enabler T-6).</td><td>M</td><td>mcp-enabler T-5</td><td><code>/metrics</code> có series; audit row có requester + acting_as</td><td>✅ Stage 0B/0C/R1 (<code>docs/_handoff/digital-worker-factory-stage-0bc-done.md</code>)</td></tr>
+      <tr><td>T-8</td><td>Lane E2E <code>factory</code> trong <code>e2e-local.sh</code>.</td><td>M</td><td>T-4, T-5</td><td><code>bash scripts/e2e-local.sh --only factory</code> xanh với pack mẫu</td><td>✅ lane <code>factory</code> trong <code>e2e-local.sh</code> (E2E-1 13/13, E2E-2 14/14)</td></tr>
+      <tr><th colspan="6">Stage 1 — AMS pilot (INC-01/05/16, INC-13, SR-06/07/08) — đọc handoff stage 0</th></tr>
+      <tr><td>T-10</td><td>Pack W1 (4 workflow: tiếp nhận + ticket_poll, gắn trường, SLA, phản hồi) + masterdata PL/Assignee/Epic (AMS-03) dạng dữ liệu.</td><td>M</td><td>Stage 0, Jira qua server <code>jira-confluence</code> (mcp-enabler §Port/copy từ AIN)</td><td>lint xanh; golden phân loại strict ≥ 0.90 trên ticket đã đóng (AMS-50)</td><td>🟡 pack + overlay + golden synthetic xanh offline; E2E-3 kind ✅ (E2E-3)</td></tr>
+      <tr><td>T-11</td><td>Pack W3: INC-01.1, INC-05.1, INC-16.1, INC-16.2 (đối chiếu RSA ↔ BCQ ↔ Bravo).</td><td>M</td><td>T-10, mock <code>rsa-*</code>, <code>fund-report</code>, <code>bravo</code></td><td>lint + golden R-8 + lane factory</td><td>🟡 pack + golden xanh (gồm đối chiếu 3 nguồn INC-05.1, dòng trùng INC-16.1); E2E-3 kind ✅ (8 ticket → 8 run, 0 chéo tenant, 0 ghi L3 trước duyệt); S4: published, thêm duyệt TD-2035</td></tr>
+      <tr><td>T-12</td><td>W3 INC-13.1 lệch quỹ theo lịch 08:00 + báo FPT Chat (notify) + gắn label.</td><td>M</td><td>T-11</td><td>Lịch bắn trên kind; 0 lệch ⇒ không tạo ticket; có lệch ⇒ 1 tin + 1 đề xuất</td><td>🟡 lịch 08:00 + tạo ticket + Label Payment, golden xanh offline; E2E-3 kind ✅ (8 ticket → 8 run, 0 chéo tenant, 0 ghi L3 trước duyệt); S4: published, thêm duyệt TD-2035</td></tr>
+      <tr><td>T-13</td><td>Pack W7: SR-06.1, SR-07.1, SR-08.1 (kiểm PII template → 2 duyệt → xuất).</td><td>M</td><td>T-10, mock <code>data-warehouse</code>, <code>mail</code></td><td>Template có CCCD ⇒ bắt buộc duyệt BOD; không duyệt ⇒ 0 lời gọi xuất</td><td>🟡 SR-06.1/07.1 xong (2 duyệt, link có kiểm quyền); SR-08.1 published (S4: sửa phạm vi tenant theo workflow G-3); E2E-3 kind ✅ (8 ticket → 8 run, 0 chéo tenant, 0 ghi L3 trước duyệt); S4: published, thêm duyệt TD-2035</td></tr>
+      <tr><td>T-14</td><td>RAI checklist W7 (L3) + nạp pilot lên CI theo tenant (B duyệt).</td><td>B / D</td><td>T-10..T-13</td><td><code>validate_checklist</code> pass; <code>seed_worker_pack</code> trên CI; smoke chat CI</td><td>🟡 RAI ký 2026-10-25 (khoipd) cho W1/W6/W7 — <code>docs/governance/rai/</code>, <code>validate_checklist</code> pass, <code>pack_lint</code> 0 finding <code>rai</code>; W7 duyệt BOD cố định chấp nhận. Còn: golden trên ticket thật (OQ-6, strict ≥ 0.90), tier LLM tự host trên CI (TD-0306/0307), header tenant qua agentgateway, role <code>ams.*</code> thật, baseline hiệu năng, runbook tắt workflow; <code>seed_worker_pack</code> + smoke chat trên CI (D)</td></tr>
+      <tr><th colspan="6">Stage 2 — HR quick wins (HR-02, HR-08, HR-12) — worker HO dùng chung, nạp vào cả 2 tenant; cần DPIA</th></tr>
+      <tr><td>T-20</td><td>Pack H4: WF-HR-02 kiểm file tay C&amp;B (luật lỗi từ Phòng Tiền lương — HRB-12).</td><td>M</td><td>Stage 0, mock <code>payroll</code></td><td>Recall ≥ 0.80 trên file mẫu ẩn danh; không ghi hệ thống lương</td><td>🟡 pack + bảng luật synthetic (recall 0.882); chờ danh mục luật thật của Tiền lương; S2c ✅ (trigger SSC theo tenant, OCR định tuyến); published</td></tr>
+      <tr><td>T-21</td><td>Pack H6: WF-HR-08 (ticket SSC BHXH: OCR chứng từ ↔ Inside, ticket_poll SSC) + WF-HR-12 (tăng/giảm BHXH theo tháng).</td><td>M</td><td>Stage 0, mock <code>ssc</code>, <code>inside</code> (mở rộng)</td><td>OCR trường bắt buộc ≥ 0.95; nộp BHXH là bước người</td><td>🟡 pack WF-HR-08/12 + golden xanh offline; S2c ✅ (trigger SSC theo tenant, OCR định tuyến); published</td></tr>
+      <tr><td>T-22</td><td>DPIA NĐ 13 (HRB-20) + RAI checklist H6 + nạp CI.</td><td>B / A</td><td>T-20, T-21</td><td>DPIA ký; checklist pass</td><td>🟡 DPIA ký 2026-10-25 (<code>docs/governance/dpia/hr-pilot-2026-10.md</code>); RAI H6 (L3) + H4 (L1, tự nguyện) ký cho pack 1.0.0, <code>validate_checklist</code> pass. Còn trước dữ liệu thật (DPIA §9): tier LLM tự host trên CI (C-1), mẫu thật ẩn danh để đo lại (C-2), hạn lưu file tải lên + kết quả (C-3), header tenant (C-4), Pháp chế xác nhận cơ sở pháp lý (C-5), role duyệt thật (C-6); nạp CI (D)</td></tr>
+      <tr><th colspan="6">Stage 3 — AMS còn lại (theo ưu tiên pilot trong template). Sau tích hợp 3i (2026-10-25): <b>published 34 → 42</b> trên toàn xưởng; <code>pack_from_template --check</code> rc 0, <code>pack_lint</code> 55/55 pack 0 finding, 1899 test xanh (<code>docs/_handoff/digital-worker-factory-stage-3i-gen.md</code>)</th></tr>
+      <tr><td>T-30</td><td>W2 Điều tra đơn hàng &amp; thanh toán (13 workflow).</td><td>M</td><td>Stage 1</td><td>lint + golden mỗi workflow</td><td>✅ 13/13 published (12 cài theo tenant + SR-02.1, SR-13.1 cả 2 tenant). INC-10.1/15.1/15.2 tra voucher theo SĐT qua skill mới <code>mcp_promotion_find_vouchers_by_phone@1.0.0</code>. Lint 0 finding, golden + broken xanh offline. Handoff <code>-stage-3-w2.md</code>, <code>-stage-3i-gen.md</code>.</td></tr>
+      <tr><td>T-31</td><td>W4 Kênh &amp; tích hợp (8 workflow, có Cowork extension: Facebook, NVC, Web FPTShop).</td><td>M</td><td>Stage 1</td><td>như trên + lane device</td><td>🟡 8 workflow: <b>2 published</b>, <b>6 tested</b> có lý do (INC-02.1/02.2/02.3: chờ MCP Web/App FPTShop — team FPTShop, đang lên kế hoạch; INC-04.1/04.2: gateway ngoài đã có (hồ sơ <code>meta-pages</code>, lane kind <code>external</code> 35/35) — chờ chuyển pack sang <code>meta-pages.list_comments</code> (TD-2067) + Ban công nghệ cấp app Meta; INC-06.1: chờ bản ghi luồng cổng NVC — bước Cowork <code>edge_dispatch replay_web</code>, publish bị chặn <code>device_recording</code>). Handoff <code>-stage-3-w4.md</code>, <code>-stage-3i-gen.md</code>.</td></tr>
+      <tr><td>T-32</td><td>W5 Dữ liệu KH &amp; tiêm chủng (11 workflow, L3, bước người).</td><td>M</td><td>Stage 1</td><td>như trên + RAI</td><td>✅ 11/11 published (long_chau), SR-01.1 có bước ghi thứ hai (gỡ mã TCQG khỏi mã KH sai). RAI ký khoipd 2026-10-25. Handoff <code>-stage-3-w5.md</code>, <code>-stage-3i-gen.md</code>.</td></tr>
+      <tr><td>T-33</td><td>W6 Truy cập &amp; cấu hình (7 workflow, L3).</td><td>M</td><td>Stage 1</td><td>như trên + RAI</td><td>✅ 7/7 published (pack 1.1.0; golden thêm nhánh không có Manager, shop mới). RAI ký lại cho 1.1.0. Giới hạn: SR-10.1 chưa tự cấp quyền project Jira (TD-2025). Handoff <code>-stage-3-w6.md</code>, <code>-stage-3i-gen.md</code>.</td></tr>
+      <tr><th colspan="6">Stage 4 — HR còn lại</th></tr>
+      <tr><td>T-40</td><td>H1, H5, H7, H8.</td><td>M</td><td>Stage 2</td><td>lint + golden + DPIA</td><td>🟡 <b>H8</b> ✅ <code>wf_hr_13</code>, <code>wf_hr_14</code> published (nhóm &lt; 5 bị ẩn, <code>min_group_size</code> mặc định 5). <b>H7</b>: <code>wf_hr_10</code> published (OCR giấy khai sinh đúng 2 trường), <code>wf_hr_11</code> tested (chờ định dạng nạp EHO); HR-05 → KB. <b>H5</b>: <code>wf_hr_07</code> published; WF-HR-06 chưa triển khai (thiếu dữ liệu HR + sub-system khảo sát). <b>H1</b>: <code>wf_hr_15</code> tested (HR chưa định nghĩa SLA), WF-HR-01/03 chưa triển khai (pool ứng viên, cơ sở pháp lý blacklist). RAI H1/H5/H7 ký; H8 L1. DPIA v1.2 phủ H1/H5/H7/H8. Handoff <code>-stage-3-h{1,5,7,8}.md</code>, <code>-stage-3i-gen.md</code>.</td></tr>
+      <tr><td>T-41</td><td>H2 sàng lọc CV (rủi ro cao): golden thiên lệch + RAI không miễn.</td><td>M / A</td><td>Stage 2</td><td>R-16</td><td>🟡 <code>wf_hr_04</code> <b>tested</b>: chấm theo tiêu chí + đo 4/5 mỗi lượt (nhóm nhỏ ⇒ <code>khong_du_mau</code>, <code>group_pass_rate@1.1.0</code>), HR duyệt mọi shortlist, không tự loại; RAI ký không miễn. Chưa publish vì thiếu dữ liệu HR: pool ứng viên, tiêu chí JD, định nghĩa nhóm đo, lời thông báo ứng viên (DPIA v1.2 C-7..C-9). Handoff <code>-stage-3-h2.md</code>, <code>-stage-3i-gen.md</code>.</td></tr>
+      <tr><td>T-42</td><td>H3 chatbot ứng viên: chờ spec bề mặt công khai riêng (HRB-14).</td><td>B</td><td>spec riêng</td><td>—</td><td>⬜</td></tr>
+      <tr><th colspan="6">Stage cuối mỗi batch</th></tr>
+      <tr><td>T-90</td><td>E2E kind (lane factory + golden) → senior review (§8) → scan (§9) → B test → commit → MR vào <code>ci</code>.</td><td>M</td><td>batch</td><td>Review 0 P0–P1; scan CLEAN</td><td>🟡 senior review Pass 2 ✅ (0 P0–P1); E2E-4 kind: golden 46/54 + chuỗi thật + lane xanh (<code>docs/_handoff/digital-worker-factory-e2e-4.md</code>); S5 sửa 4 điểm thiết kế + OOM; E2E-4b ✅ golden 53/54 qua ingress (HR-08 OCR ảnh: kiểm trên CI), 13/13 lane, soak bộ nhớ đạt (<code>docs/_handoff/digital-worker-factory-e2e-4b.md</code>); còn MR → CI</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <!-- ═══════════════════════════ VERIFICATION ═══════════════════════════ -->
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li><b>R-1, R-6a</b>: chat thật từ Cowork ChatPanel (máy test M7, tài khoản test CI) → <code>/bff</code> → <code>POST /chat</code> → confirm → run trên kind, rồi lặp lại trên CI. Lane tự động <code>factory</code> gọi <code>/chat</code> qua ingress với JWT Keycloak như <code>golden2-leave.sh</code>.</li>
+      <li><b>R-6b</b>: lịch INC-13 đặt chạy sau 2 phút trên kind; kiểm 1 run, đúng múi giờ.</li>
+      <li><b>R-6c</b>: thêm ticket vào fixture Jira (mock theo <code>catalog.json</code> của server <code>jira-confluence</code>); trong 5 phút có đúng 1 run WF-W1-01 và 1 handoff; quét lại không tạo run mới.</li>
+      <li><b>R-2, R-3, R-11</b>: <code>pytest</code> loader v1 + v2; grep R-3 = 0; lint trên pack có tool người làm = đỏ.</li>
+      <li><b>R-4</b>: <code>services/tests/test_mcp_mock_contract.py</code> mở rộng cho mọi server mock; đổi <code>base_url</code> sang server thật không đổi pack (kiểm khi có server thật đầu tiên).</li>
+      <li><b>R-7</b>: runner routing qua ingress trên ví dụ pack + held-out (agent độc lập viết); báo top-1 và route nhầm sang workflow ghi.</li>
+      <li><b>R-8</b>: <code>workflow_golden_run</code> + <code>_score</code> mỗi workflow; strict tách lenient; <code>--compare</code> với lần trước.</li>
+      <li><b>R-9, R-12</b>: <code>/__stats</code> của mock = 0 lời gọi ghi trước approval; run con có <code>parent_run_id</code> và cùng tenant.</li>
+      <li><b>R-13</b>: gỡ binding của một skill ⇒ publish/run bị chặn, câu báo nêu đúng skill + hệ thống; skill khác không mượn binding; audit có <code>skill_id</code> + <code>acting_as</code>.</li>
+      <li><b>R-14</b>: test RLS: run tenant <code>fptshop</code> không đọc được ví dụ intent/credential của <code>long_chau</code>.</li>
+      <li><b>R-15, R-16</b>: scan log lane = 0 PII; DPIA + RAI ký trước dữ liệu thật; golden thiên lệch cho H2.</li>
+      <li><b>R-19, R-20, R-21</b>: <code>dependents</code> sau khi nạp pilot liệt kê đúng workflow dùng <code>sk_jira_add_comment@1</code>; nâng major không đổi pin cũ; lint đỏ với bước nhúng trùng.</li>
+      <li><b>R-17</b>: truy vấn metric + audit sau lane.</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ OPEN QUESTIONS ═══════════════════════════ -->
+  <h2>Open Questions</h2>
+  <section class="card">
+    <p class="muted">Đã chốt, gỡ khỏi danh sách (2026-10-24): owner + mọi role duyệt / maintainer thư viện / approver / driver = <b>tài khoản của B</b> (pilot), gán lại theo team sau (OQ-1, OQ-11 cũ); tenant AMS FADS → <code>fptshop</code>, TADS/VADS/LADS/ADS247 → <code>long_chau</code> (OQ-2 cũ); HR = HO dùng chung ở cả 2 tenant (OQ-3 cũ, trừ câu H8); W1 ghi Jira bằng PAT của B (OQ-5 cũ); run không có người dùng PAT của owner theo lượt dùng skill (OQ-10 cũ). Jira/Confluence: port/copy code từ AI Context Engine, không gọi lúc chạy.</p>
+    <p>Khoảng trống <b>dữ liệu nghiệp vụ</b> của HR / AMS / Pháp chế (câu hỏi, workflow bị chặn, giá trị dùng tạm, team chủ) gộp ở <code>docs/integrations/open-questions-hr-ams.md</code>; bảng dưới chỉ giữ câu hỏi thiết kế / phạm vi.</p>
+    <table>
+      <tr><th>ID</th><th>Question (ưu tiên giảm dần)</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-6</td><td>Bộ ticket đã đóng làm golden pilot AMS (20–30 / use case, AMS-50): chọn ticket nào, ẩn danh thế nào? Giữ ngưỡng mặc định R-8?</td><td>Chặn T-10..T-13</td><td>—</td></tr>
+      <tr><td>OQ-7</td><td>Hạn lưu ảnh chứng từ HR (đề xuất ≤ 30 ngày) và người ký DPIA NĐ 13.</td><td>✅ Đã chốt: ảnh OCR <b>30 ngày mặc định</b> (<code>workflow.ocr.retention_days</code>, job xoá hằng ngày); người ký DPIA = khoipd (theo B 2026-10-25). DPIA: <code>docs/governance/dpia/hr-pilot-2026-10.md</code> — dữ liệu thật chỉ khi đạt §9 (C-1..C-6). <b>v1.2</b> (2026-10-25) mở rộng cho H1, H2, H5, H7, H8.</td><td>2026-10-25</td></tr>
+      <tr><td>OQ-4</td><td>Thông tin hệ thống thật (base URL, auth, API docs, tài khoản, rate limit, độ nhạy): checklist ở <code>mcp-enabler</code> OQ-1.</td><td>B cung cấp sau; mock tới khi có</td><td>2026-10-24</td></tr>
+      <tr><td>OQ-WLhr-1</td><td>Hệ thống khảo sát HR-06#7/#8?</td><td>✅ B (khoipd): FRT không có — sub-system tương lai của AgentOS; giữ hợp đồng chung, không gửi team ngoài (§Design "Quyết định của owner")</td><td>2026-10-25</td></tr>
+      <tr><td>OQ-WLhr-2</td><td>HR-05 là trả lời KB chat hay workflow?</td><td>✅ Orchestrator (uỷ quyền B): KB chat (<code>kb_chat</code>), không skill mới</td><td>2026-10-25</td></tr>
+      <tr><td>OQ-WLhr-3</td><td>Luật "hỗ trợ ≤ 5 ngày rồi về lại" HR-13?</td><td>✅ Orchestrator (uỷ quyền B): tham số định nghĩa <code>max_days</code> mặc định 5 (<code>short_return_flag</code>)</td><td>2026-10-25</td></tr>
+      <tr><td>OQ-3</td><td>H8 (báo cáo Dược) chỉ bật ở <code>long_chau</code>?</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-8</td><td>Cổng TCQG: hệ thống ngoài (Cowork extension) hay đọc qua tích hợp của RSA Vaccine? (= <code>mcp-enabler</code> OQ-6)</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-9</td><td>Web/App FPTShop (tái hiện lỗi UI như khách): Cowork extension như đề xuất, hay có API nội bộ? (= <code>mcp-enabler</code> OQ-6)</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- ═══════════════════════════ REFERENCES ═══════════════════════════ -->
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/capability-registry-orchestrator.html</code> — registry năng lực + router + planner; là nơi xưởng publish worker/workflow/skill vào.</li>
+      <li><code>docs/specs/mcp-enabler.html</code> — mọi MCP server, tool, mock, credential theo skill, port/copy code từ AI Context Engine (AIN).</li>
+      <li>Template: <code>tmp/ams/AMS-Top20-usecase-v02-template.xlsx</code>, <code>tmp/hr/HR-Workflow-AI-v02-template.xlsx</code> (local, không commit — có dữ liệu nội bộ). Backlog: <code>tmp/ams/AMS-backlog-agentos.html</code> (AMS-01..64), <code>tmp/hr/HR-backlog-agentos.html</code> (HRB-01..32).</li>
+      <li>ADR-0058 <code>docs/roadmap/decisions/0058-agent-is-digital-worker-skill-is-node.md</code>; ADR-0053 (MCP action + HITL); ADR-0061 (MCP gateway); ADR-0073 (action sở hữu <code>tool_call</code>).</li>
+      <li><code>services/runtime/workforce_seed/loader.py</code>, <code>packs/hr-leave-request.json</code>, <code>scripts/golden2-leave.sh</code>.</li>
+      <li><code>docs/governance/responsible-ai-checklist.md</code>; <code>services/runtime/workers/delegation_hint.py</code>.</li>
+      <li>Bài học: <code>docs/_handoff/teach-compose-v2-stop-round2.md</code>, <code>docs/_handoff/showme-baseline-k2.md</code> (đã có trên <code>origin/ci</code>).</li>
+    </ul>
+  </section>
+
+  <!-- ═══════════════════════════ APPENDIX ═══════════════════════════ -->
+  <h2>Phụ lục A — Workflow (sinh từ xlsx)</h2>
+  <section class="card">
+    <!-- BEGIN:gen:workflows -->
+<p class="muted">Skill type (cả 2 template): <code>fetch</code> 77 · <code>action</code> 52 · <code>detect</code> 42 · <code>approval</code> 37 · <code>reconcile</code> 21 · <code>notify</code> 19 · <code>report</code> 11 · <code>mapping</code> 8 · <code>transform</code> 8 · <code>evaluator</code> 6 · <code>narrative</code> 5 · <code>sentinel</code> 5 · <code>extractor</code> 4 · <code>form_upload</code> 4 · <code>dataset_source</code> 3 · <code>dataset_sink</code> 3</p>
+<table class="compact"><tr><th>Worker</th><th>Workflow ID</th><th>Workflow</th><th>Skill</th><th>Chuỗi skill type</th><th>MCP</th><th>Ext</th><th>Người</th></tr>
+<tr><td>W1</td><td><code>WF-W1-01</code></td><td>Tiếp nhận &amp; phân loại ticket (bước 1–3)</td><td>7</td><td class="muted">fetch → detect → evaluator → approval → notify → narrative → action</td><td>jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W1</td><td><code>WF-W1-02</code></td><td>Gắn trường monitor &amp; chuyển team dự án (bước 5)</td><td>7</td><td class="muted">mapping → transform → mapping → narrative → approval → action → action</td><td>jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W1</td><td><code>WF-W1-03</code></td><td>Theo dõi SLA &amp; nhắc assignee (bước 7)</td><td>2</td><td class="muted">sentinel → notify</td><td>jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W1</td><td><code>WF-W1-04</code></td><td>Phản hồi kết quả cho requester (bước 8)</td><td>4</td><td class="muted">fetch → narrative → approval → action</td><td>jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W2</td><td><code>INC-03.1</code></td><td>Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh to</td><td>6</td><td class="muted">notify → reconcile → reconcile → fetch → notify → detect</td><td>jira-confluence, rsa-ecom</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-03.2</code></td><td>Đơn hàng TTOL thành công không đẩy thẳng shop – Đơn hàng nguồn web/app khách hàng thanh to</td><td>6</td><td class="muted">notify → reconcile → reconcile → fetch → notify → detect</td><td>jira-confluence, rsa-ecom</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-07.1</code></td><td>Lỗi hoàn tất báo &quot;Đơn hàng của bạn có đính kèm danh sách voucher&quot;</td><td>3</td><td class="muted">reconcile → fetch → detect</td><td>rsa-pharmacy, promotion, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-08.1</code></td><td>Đơn hoàn tất báo &quot;Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, vui lòng </td><td>3</td><td class="muted">fetch → fetch → detect</td><td>rsa-pharmacy, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-10.1</code></td><td>Lỗi khách hàng đủ điều kiện nhưng không nhận được voucher ORCA</td><td>5</td><td class="muted">fetch → fetch → detect → detect → detect</td><td>rsa-pharmacy, promotion, ptt-notify, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-11.1</code></td><td>Lỗi hoàn tất báo lỗi &quot;Pay_Core.0090x&quot;</td><td>3</td><td class="muted">fetch → fetch → detect</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-14.1</code></td><td>Lỗi hoàn tất báo lỗi &quot;Thanh toán không thành công! Vui lòng thử lại&quot;</td><td>4</td><td class="muted">fetch → approval → action → detect</td><td>rsa-pharmacy, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W2</td><td><code>INC-15.1</code></td><td>Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn</td><td>4</td><td class="muted">fetch → fetch → fetch → detect</td><td>rsa-pharmacy, promotion, outbound-fsell, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-15.2</code></td><td>Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm bị book</td><td>4</td><td class="muted">fetch → fetch → fetch → detect</td><td>rsa-pharmacy, promotion, outbound-fsell, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>INC-20.1</code></td><td>Lỗi không map tiền, không đẩy đơn</td><td>6</td><td class="muted">notify → reconcile → reconcile → fetch → notify → detect</td><td>jira-confluence, rsa-ecom</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>SR-02.1</code></td><td>Hỗ trợ kiểm tra thông tin đơn hàng</td><td>2</td><td class="muted">fetch → detect</td><td>rsa-by-project, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>SR-03.1</code></td><td>Hỗ trợ kiểm tra INC của user</td><td>2</td><td class="muted">fetch → detect</td><td>rsa-by-project, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W2</td><td><code>SR-13.1</code></td><td>Kiểm tra SMS/ZNS/OTP</td><td>4</td><td class="muted">notify → fetch → detect → detect</td><td>jira-confluence, ptt-notify</td><td>—</td><td>0</td></tr>
+<tr><td>W3</td><td><code>INC-01.1</code></td><td>Đẩy thiếu phiếu thu qua Bravo</td><td>5</td><td class="muted">fetch → reconcile → detect → mapping → detect</td><td>rsa-by-project, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W3</td><td><code>INC-05.1</code></td><td>Không đẩy số phiếu thu/chi sang Bravo</td><td>4</td><td class="muted">fetch → fetch → mapping → detect</td><td>rsa-pharmacy, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W3</td><td><code>INC-12.1</code></td><td>Lỗi giao dịch thu hộ/ thẻ nạp đã thanh toán nhưng chưa trả kết quả cuối cùng</td><td>4</td><td class="muted">fetch → fetch → detect → detect</td><td>rsa-ecom, pim, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W3</td><td><code>INC-13.1</code></td><td>Lệch quỹ (Monitor)</td><td>4</td><td class="muted">sentinel → notify → mapping → detect</td><td>mail, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W3</td><td><code>INC-16.1</code></td><td>Truyền double phiếu thu/chi sang Bravo – Double phiếu thu sang Bravo</td><td>3</td><td class="muted">reconcile → reconcile → detect</td><td>rsa-pharmacy, fund-report, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W3</td><td><code>INC-16.2</code></td><td>Truyền double phiếu thu/chi sang Bravo – Double phiếu chi sang Bravo</td><td>4</td><td class="muted">reconcile → reconcile → detect → detect</td><td>rsa-vaccine, fund-report, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W3</td><td><code>INC-19.1</code></td><td>Đơn hàng hủy cọc không chi tiền</td><td>3</td><td class="muted">fetch → fetch → detect</td><td>rsa-by-project, ar, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W4</td><td><code>INC-02.1</code></td><td>Web/App FPTShop lỗi giao diện/thao tác – - Giỏ hàng/ thanh toán (Sai số tiền màn hình than</td><td>8</td><td class="muted">fetch → approval → action → fetch → fetch → fetch → fetch → detect</td><td>promotion, jira-confluence</td><td>fptshop-web</td><td>1</td></tr>
+<tr><td>W4</td><td><code>INC-02.2</code></td><td>Web/App FPTShop lỗi giao diện/thao tác – - Detail sản phẩm (Thiếu thông tin sản phẩm)</td><td>3</td><td class="muted">fetch → reconcile → detect</td><td>cms, jira-confluence</td><td>fptshop-web</td><td>0</td></tr>
+<tr><td>W4</td><td><code>INC-02.3</code></td><td>Web/App FPTShop lỗi giao diện/thao tác – - Lỗi UI thuần (padding, title, layout)</td><td>3</td><td class="muted">fetch → reconcile → detect</td><td>cms, jira-confluence</td><td>fptshop-web</td><td>0</td></tr>
+<tr><td>W4</td><td><code>INC-04.1</code></td><td>[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment trên Facebook không về Omni</td><td>5</td><td class="muted">fetch → fetch → detect → mapping → detect</td><td>omni, jira-confluence</td><td>facebook</td><td>0</td></tr>
+<tr><td>W4</td><td><code>INC-04.2</code></td><td>[OmniSupport] Lỗi không đồng bộ cmt từ Fb về Omni – Comment kéo về Omni trễ</td><td>5</td><td class="muted">fetch → fetch → detect → mapping → detect</td><td>omni, jira-confluence</td><td>facebook</td><td>0</td></tr>
+<tr><td>W4</td><td><code>INC-06.1</code></td><td>Lỗi lệch trạng thái giao hàng giữa ĐH và NVC</td><td>4</td><td class="muted">fetch → fetch → reconcile → detect</td><td>rsa-pharmacy, jira-confluence</td><td>carrier-portals</td><td>0</td></tr>
+<tr><td>W4</td><td><code>INC-09.1</code></td><td>Đơn mua bảo hành boltech, hoàn tất trả hàng báo lỗi &quot;Hủy hợp đồng boltech thất bại: Không </td><td>6</td><td class="muted">fetch → fetch → fetch → approval → action → detect</td><td>rsa-ict, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W4</td><td><code>INC-18.1</code></td><td>Lỗi lệch trạng thái đơn hàng RSA và POS</td><td>3</td><td class="muted">fetch → reconcile → detect</td><td>rsa-by-project, pos, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W5</td><td><code>SR-01.1</code></td><td>Hỗ trợ cập nhật thông tin khách hàng – Cập nhật/gỡ mã TCQG (Tiêm chủng Quốc gia) trên prof</td><td>6</td><td class="muted">fetch → reconcile → approval → action → action → action</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W5</td><td><code>SR-01.2</code></td><td>Hỗ trợ cập nhật thông tin khách hàng – Inactive Khách hàng</td><td>6</td><td class="muted">fetch → reconcile → approval → action → action → action</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W5</td><td><code>SR-04.1</code></td><td>Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Ẩn/xóa lịch sử mua hàng của khách hàn</td><td>4</td><td class="muted">notify → approval → action → action</td><td>jira-confluence, tool-87333</td><td>—</td><td>2</td></tr>
+<tr><td>W5</td><td><code>SR-04.2</code></td><td>Hỗ trợ cập nhật Số điện thoại Khiếu nại Khách hàng – Xóa tài khoản gia đình</td><td>4</td><td class="muted">notify → approval → action → action</td><td>jira-confluence, tool-87333</td><td>—</td><td>2</td></tr>
+<tr><td>W5</td><td><code>SR-11.1</code></td><td>Lỗi đẩy mũi tiêm lên cổng báo lỗi &quot;Lỗi đẩy tiêm TCQG&quot;</td><td>2</td><td class="muted">fetch → action</td><td>rsa-by-project, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W5</td><td><code>SR-14.1</code></td><td>Hỗ trợ kiểm tra thông tin KH</td><td>3</td><td class="muted">fetch → fetch → action</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W5</td><td><code>SR-15.1</code></td><td>Hỗ trợ kiểm tra thông tin ZNS/SMS</td><td>4</td><td class="muted">notify → fetch → fetch → action</td><td>jira-confluence, ptt-notify, rsa-vaccine</td><td>—</td><td>1</td></tr>
+<tr><td>W5</td><td><code>SR-16.1</code></td><td>Cập nhật Account tiêm chủng quốc gia</td><td>2</td><td class="muted">fetch → action</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W5</td><td><code>SR-18.1</code></td><td>Hỗ trợ cập nhật mũi tiêm – Cập nhật thông tin</td><td>2</td><td class="muted">fetch → action</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W5</td><td><code>SR-18.2</code></td><td>Hỗ trợ cập nhật mũi tiêm – Xoá lịch sử mũi tiêm</td><td>2</td><td class="muted">fetch → action</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W5</td><td><code>SR-19.1</code></td><td>Đồng bộ mũi tiêm lên Cổng TCQG báo lỗi &quot;Yêu cầu không hợp lệ&quot;</td><td>3</td><td class="muted">fetch → action → action</td><td>rsa-vaccine, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W6</td><td><code>INC-17.1</code></td><td>Epayment – Không tìm thấy Manager phê duyệt</td><td>4</td><td class="muted">fetch → approval → action → action</td><td>epayment, uservices, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W6</td><td><code>INC-17.2</code></td><td>Epayment – Không tìm thấy đơn vị phê duyệt</td><td>4</td><td class="muted">fetch → approval → action → action</td><td>epayment, uservices, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W6</td><td><code>SR-05.1</code></td><td>Tạo kho và shop</td><td>8</td><td class="muted">fetch → approval → action → action → action → action → action → action</td><td>dsms, jira-confluence</td><td>—</td><td>1</td></tr>
+<tr><td>W6</td><td><code>SR-09.1</code></td><td>Phân quyền IAM</td><td>5</td><td class="muted">fetch → approval → action → action → action</td><td>iam, jira-confluence</td><td>—</td><td>2</td></tr>
+<tr><td>W6</td><td><code>SR-10.1</code></td><td>Phân quyền Confluence, Jira, tailieu</td><td>5</td><td class="muted">fetch → fetch → approval → action → action</td><td>jira-confluence, doc-library</td><td>—</td><td>1</td></tr>
+<tr><td>W6</td><td><code>SR-12.1</code></td><td>NCC chưa thấy được PO do chưa được phân quyền nhãn</td><td>3</td><td class="muted">fetch → fetch → action</td><td>outside, mrp, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W6</td><td><code>SR-17.1</code></td><td>Hỗ trợ thay đổi khu vực</td><td>2</td><td class="muted">fetch → action</td><td>dsms, jira-confluence</td><td>—</td><td>0</td></tr>
+<tr><td>W7</td><td><code>SR-06.1</code></td><td>Hỗ trợ xuất data của chuỗi ICT</td><td>5</td><td class="muted">fetch → approval → approval → action → action</td><td>jira-confluence, mail, data-warehouse</td><td>—</td><td>2</td></tr>
+<tr><td>W7</td><td><code>SR-07.1</code></td><td>Hỗ trợ xuất data của chuỗi VACCINE</td><td>5</td><td class="muted">fetch → approval → approval → action → action</td><td>jira-confluence, mail, data-warehouse</td><td>—</td><td>2</td></tr>
+<tr><td>W7</td><td><code>SR-08.1</code></td><td>Hỗ trợ xuất data liên quan chuỗi Nhà thuốc</td><td>5</td><td class="muted">fetch → approval → approval → action → action</td><td>jira-confluence, mail, data-warehouse</td><td>—</td><td>2</td></tr>
+<tr><td>H1</td><td><code>WF-HR-01</code></td><td>Tuyển dụng</td><td>6</td><td class="muted">dataset_source → extractor → transform → detect → approval → dataset_sink</td><td>sharepoint, bapp</td><td>google-sheets, job-sites</td><td>1</td></tr>
+<tr><td>H1</td><td><code>WF-HR-03</code></td><td>TA Nguồn_Báo cáo nguồn dữ liệu và phân tích</td><td>4</td><td class="muted">dataset_source → detect → report → approval</td><td>—</td><td>job-sites</td><td>1</td></tr>
+<tr><td>H1</td><td><code>WF-HR-15</code></td><td>TA_Báo Cáo Headcount BO và cảnh báo SLA tuyển dụng</td><td>4</td><td class="muted">fetch → detect → sentinel → report</td><td>ssc</td><td>—</td><td>0</td></tr>
+<tr><td>H2</td><td><code>WF-HR-04</code></td><td>Tuyển dụng - xử lý hình ảnh và Sàng lọc CV</td><td>5</td><td class="muted">fetch → extractor → evaluator → report → approval</td><td>—</td><td>—</td><td>1</td></tr>
+<tr><td>H3</td><td><code>WF-HR-09</code></td><td>Tuyển dụng - Chatbot hỏi đáp ứng viên</td><td>5</td><td class="muted">approval → evaluator → narrative → evaluator → notify</td><td>mail</td><td>—</td><td>1</td></tr>
+<tr><td>H4</td><td><code>WF-HR-02</code></td><td>Nghiệp vụ đối chiếu tay các file excel: ví dụ C&amp;B_Đối chiếu data file tay với hệ thống</td><td>6</td><td class="muted">form_upload → evaluator → detect → reconcile → report → approval</td><td>payroll</td><td>—</td><td>2</td></tr>
+<tr><td>H5</td><td><code>WF-HR-06</code></td><td>Đánh giá bổ nhiệm 360</td><td>11</td><td class="muted">form_upload → form_upload → fetch → mapping → approval → notify → sentinel → fetch → transform → approval → report</td><td>inside, mail</td><td>—</td><td>4</td></tr>
+<tr><td>H5</td><td><code>WF-HR-07</code></td><td>Thực hiện chạy Hợp đồng thử việc, HĐ lao động với CBNV</td><td>12</td><td class="muted">fetch → transform → approval → action → approval → action → notify → sentinel → report → approval → action → notify</td><td>inside, econtract</td><td>—</td><td>3</td></tr>
+<tr><td>H6</td><td><code>WF-HR-08</code></td><td>Quy trình kiểm tra, xử lý ticket chế độ BHXH</td><td>8</td><td class="muted">fetch → extractor → reconcile → report → approval → notify → report → approval</td><td>ssc, inside</td><td>bhxh-software</td><td>2</td></tr>
+<tr><td>H6</td><td><code>WF-HR-12</code></td><td>Nghiệp vụ tăng/ giảm BHXH</td><td>4</td><td class="muted">fetch → transform → evaluator → approval</td><td>inside</td><td>—</td><td>1</td></tr>
+<tr><td>H7</td><td><code>WF-HR-05</code></td><td>Xử lý account email - Reset Pass / Authen</td><td>1</td><td class="muted">narrative</td><td>—</td><td>—</td><td>0</td></tr>
+<tr><td>H7</td><td><code>WF-HR-10</code></td><td>Thông tin Fsmall</td><td>6</td><td class="muted">extractor → reconcile → report → notify → approval → action</td><td>long-chill, inside</td><td>—</td><td>1</td></tr>
+<tr><td>H7</td><td><code>WF-HR-11</code></td><td>Noti EHO (mRSA/ FPT Chat)</td><td>4</td><td class="muted">form_upload → transform → approval → dataset_sink</td><td>eho</td><td>—</td><td>2</td></tr>
+<tr><td>H8</td><td><code>WF-HR-13</code></td><td>Báo cáo - Luân chuyển (Dược)</td><td>5</td><td class="muted">dataset_source → transform → transform → report → dataset_sink</td><td>inside</td><td>—</td><td>0</td></tr>
+<tr><td>H8</td><td><code>WF-HR-14</code></td><td>Báo cáo - Nghỉ việc (Dược)</td><td>4</td><td class="muted">fetch → detect → approval → report</td><td>ssc</td><td>—</td><td>1</td></tr>
+</table>
+<!-- END:gen:workflows -->
+  </section>
+
+  <h2>Phụ lục B — Toàn bộ định nghĩa skill canonical (sinh từ xlsx)</h2>
+  <section class="card">
+    <!-- BEGIN:gen:library-full -->
+<table class="compact"><tr><th>Key</th><th>Định nghĩa</th><th>Lượt</th><th>Workflow dùng</th></tr>
+<tr><td><code>mcp:jira-confluence.jira_add_comment</code></td><td>Jira/Confluence · jira_add_comment (ghi)</td><td>41</td><td class="muted">INC-03.1, INC-03.2, INC-17.1, INC-17.2, INC-20.1, SR-01.1, SR-01.2, SR-04.1, SR-04.2, SR-05.1, SR-06.1, SR-07.1, SR-08.1, SR-09.1, SR-10.1, SR-11.1, SR-12.1, SR-13.1, SR-14.1, SR-15.1, SR-16.1, SR-17.1, SR-18.1, SR-18.2, SR-19.1, WF-W1-01, WF-W1-02, WF-W1-03, WF-W1-04</td></tr>
+<tr><td><code>approval:role</code></td><td>Duyệt bởi người (theo role)</td><td>28</td><td class="muted">INC-02.1, INC-09.1, INC-14.1, INC-17.1, INC-17.2, SR-01.1, SR-01.2, SR-05.1, SR-10.1, WF-HR-01, WF-HR-02, WF-HR-03, WF-HR-04, WF-HR-06, WF-HR-07, WF-HR-08, WF-HR-09, WF-HR-10, WF-HR-11, WF-HR-12, WF-HR-14, WF-W1-01, WF-W1-02, WF-W1-04</td></tr>
+<tr><td><code>detect:kết luận pl/label/hướng xử</code></td><td>detect · kết luận pl/label/hướng xử</td><td>28</td><td class="muted">INC-01.1, INC-02.1, INC-02.2, INC-02.3, INC-03.1, INC-03.2, INC-04.1, INC-04.2, INC-05.1, INC-06.1, INC-07.1, INC-08.1, INC-09.1, INC-10.1, INC-11.1, INC-12.1, INC-13.1, INC-14.1, INC-15.1, INC-15.2, INC-16.1, INC-16.2, INC-18.1, INC-19.1, INC-20.1, SR-02.1, SR-03.1, SR-13.1</td></tr>
+<tr><td><code>mcp:rsa.get_order</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_order (đọc)</td><td>27</td><td class="muted">INC-01.1, INC-03.1, INC-03.2, INC-05.1, INC-06.1, INC-07.1, INC-08.1, INC-09.1, INC-10.1, INC-11.1, INC-14.1, INC-15.1, INC-15.2, INC-16.1, INC-18.1, INC-19.1, INC-20.1, SR-02.1</td></tr>
+<tr><td><code>mcp:jira-confluence.add_attachment</code></td><td>Jira/Confluence · add_attachment (ghi)</td><td>24</td><td class="muted">INC-03.1, INC-03.2, INC-17.1, INC-17.2, INC-20.1, SR-01.1, SR-01.2, SR-04.1, SR-04.2, SR-05.1, SR-06.1, SR-07.1, SR-08.1, SR-09.1, SR-10.1, SR-11.1, SR-12.1, SR-14.1, SR-15.1, SR-16.1, SR-17.1, SR-18.1, SR-18.2, SR-19.1</td></tr>
+<tr><td><code>mcp:jira-confluence.jira_get_attachment</code></td><td>Jira/Confluence · jira_get_attachment (đọc)</td><td>13</td><td class="muted">INC-03.1, INC-03.2, INC-05.1, INC-07.1, INC-12.1, INC-20.1, SR-01.1, SR-01.2, SR-05.1, SR-06.1, SR-07.1, SR-08.1, WF-W1-01</td></tr>
+<tr><td><code>mcp:jira-confluence.jira_get_issue</code></td><td>Jira/Confluence · jira_get_issue (đọc)</td><td>13</td><td class="muted">SR-04.1, SR-04.2, SR-05.1, SR-06.1, SR-07.1, SR-08.1, SR-09.1, SR-10.1, WF-W1-01, WF-W1-04</td></tr>
+<tr><td><code>action:thực hiện</code></td><td>action · thực hiện</td><td>9</td><td class="muted">INC-02.1, SR-01.1, SR-01.2, SR-04.1, SR-04.2, SR-05.1, SR-09.1, SR-19.1</td></tr>
+<tr><td><code>mcp:mail.send_mail</code></td><td>Outlook · send_mail (ghi)</td><td>9</td><td class="muted">SR-06.1, SR-07.1, SR-08.1, WF-HR-06, WF-HR-09</td></tr>
+<tr><td><code>mcp:rsa.get_customer</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_customer (đọc)</td><td>8</td><td class="muted">SR-01.1, SR-01.2, SR-11.1, SR-14.1, SR-18.1, SR-19.1</td></tr>
+<tr><td><code>fetch:tra web/app fptshop</code></td><td>fetch · tra web/app fptshop</td><td>6</td><td class="muted">INC-02.1, INC-02.2, INC-02.3</td></tr>
+<tr><td><code>detect:quyết định</code></td><td>detect · quyết định</td><td>5</td><td class="muted">INC-01.1, INC-04.1, INC-04.2, INC-16.2, SR-13.1</td></tr>
+<tr><td><code>mcp:fund-report.list_fund_lines</code></td><td>Báo cáo quỹ · list_fund_lines (đọc)</td><td>5</td><td class="muted">INC-01.1, INC-05.1, INC-16.1, INC-16.2, INC-19.1</td></tr>
+<tr><td><code>mcp:promotion.get_voucher_status</code></td><td>Promotion · get_voucher_status (đọc)</td><td>5</td><td class="muted">INC-07.1, INC-10.1, INC-15.1, INC-15.2</td></tr>
+<tr><td><code>form_upload:file</code></td><td>Nhận file từ người dùng</td><td>4</td><td class="muted">WF-HR-02, WF-HR-06, WF-HR-11</td></tr>
+<tr><td><code>mapping:gắn</code></td><td>mapping · gắn</td><td>4</td><td class="muted">INC-01.1, INC-04.1, INC-04.2, INC-05.1</td></tr>
+<tr><td><code>mcp:mail.search_messages</code></td><td>Outlook · search_messages (đọc)</td><td>4</td><td class="muted">INC-13.1, SR-06.1, SR-07.1, SR-08.1</td></tr>
+<tr><td><code>mcp:ssc.search_tickets</code></td><td>SSC · search_tickets (đọc)</td><td>4</td><td class="muted">WF-HR-08, WF-HR-14, WF-HR-15</td></tr>
+<tr><td><code>notify:fpt-chat</code></td><td>Gửi FPTChat (notify)</td><td>4</td><td class="muted">INC-13.1, WF-HR-07, WF-HR-08</td></tr>
+<tr><td><code>mcp:data-warehouse.export_by_template</code></td><td>Nguồn dữ liệu chuỗi · export_by_template (đọc)</td><td>3</td><td class="muted">SR-06.1, SR-07.1, SR-08.1</td></tr>
+<tr><td><code>mcp:ptt-notify.list_messages</code></td><td>PTT · list_messages (đọc)</td><td>3</td><td class="muted">INC-10.1, SR-13.1, SR-15.1</td></tr>
+<tr><td><code>mcp:rsa.get_order_lines</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_order_lines (đọc)</td><td>3</td><td class="muted">INC-09.1, SR-02.1, SR-03.1</td></tr>
+<tr><td><code>mcp:rsa.get_return_order</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_return_order (đọc)</td><td>3</td><td class="muted">INC-09.1, INC-16.2</td></tr>
+<tr><td><code>mcp:rsa.get_vaccination_history</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_vaccination_history (đọc)</td><td>3</td><td class="muted">SR-14.1, SR-18.2, SR-19.1</td></tr>
+<tr><td><code>mcp:ssc.get_ticket</code></td><td>SSC · get_ticket (đọc)</td><td>3</td><td class="muted">WF-HR-08, WF-HR-14, WF-HR-15</td></tr>
+<tr><td><code>extractor:ocr cv dạng ảnh</code></td><td>extractor · ocr cv dạng ảnh</td><td>2</td><td class="muted">WF-HR-01, WF-HR-04</td></tr>
+<tr><td><code>fetch:tra facebook</code></td><td>fetch · tra facebook</td><td>2</td><td class="muted">INC-04.1, INC-04.2</td></tr>
+<tr><td><code>mcp:cms.get_product_config</code></td><td>CMS FPTShop · get_product_config (đọc)</td><td>2</td><td class="muted">INC-02.2, INC-02.3</td></tr>
+<tr><td><code>mcp:dsms.get_shop</code></td><td>DSMS · get_shop (đọc)</td><td>2</td><td class="muted">SR-05.1</td></tr>
+<tr><td><code>mcp:dsms.upsert_shop</code></td><td>DSMS · upsert_shop (ghi)</td><td>2</td><td class="muted">SR-05.1</td></tr>
+<tr><td><code>mcp:econtract.list_signing_status</code></td><td>eContract · list_signing_status (đọc)</td><td>2</td><td class="muted">WF-HR-07</td></tr>
+<tr><td><code>mcp:inside.list_employee_changes</code></td><td>Inside · list_employee_changes (đọc)</td><td>2</td><td class="muted">WF-HR-07, WF-HR-12</td></tr>
+<tr><td><code>mcp:jira-confluence.jira_search</code></td><td>Jira/Confluence · jira_search (đọc)</td><td>2</td><td class="muted">WF-W1-01, WF-W1-03</td></tr>
+<tr><td><code>mcp:jira-confluence.jira_update_issue</code></td><td>Jira/Confluence · jira_update_issue (ghi)</td><td>2</td><td class="muted">WF-W1-01, WF-W1-02</td></tr>
+<tr><td><code>mcp:omni.search_comments</code></td><td>OmniSupport · search_comments (đọc)</td><td>2</td><td class="muted">INC-04.1, INC-04.2</td></tr>
+<tr><td><code>mcp:outbound-fsell.list_points_history</code></td><td>Outbound · list_points_history (đọc)</td><td>2</td><td class="muted">INC-15.1, INC-15.2</td></tr>
+<tr><td><code>mcp:promotion.get_promotion</code></td><td>Promotion · get_promotion (đọc)</td><td>2</td><td class="muted">INC-02.1, INC-10.1</td></tr>
+<tr><td><code>mcp:rsa.list_user_actions</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · list_user_actions (đọc)</td><td>2</td><td class="muted">SR-02.1, SR-14.1</td></tr>
+<tr><td><code>mcp:rsa.update_customer</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · update_customer (ghi)</td><td>2</td><td class="muted">SR-01.1, SR-01.2</td></tr>
+<tr><td><code>mcp:uservices.create_fim_ticket</code></td><td>Uservices · create_fim_ticket (ghi)</td><td>2</td><td class="muted">INC-17.1, INC-17.2</td></tr>
+<tr><td><code>action:chuyển sang workflow use</code></td><td>action · chuyển sang workflow use</td><td>1</td><td class="muted">WF-W1-01</td></tr>
+<tr><td><code>dataset_sink:ghi ứng viên vào</code></td><td>dataset_sink · ghi ứng viên vào</td><td>1</td><td class="muted">WF-HR-01</td></tr>
+<tr><td><code>dataset_sink:xuất ds luân chuyển</code></td><td>dataset_sink · xuất ds luân chuyển</td><td>1</td><td class="muted">WF-HR-13</td></tr>
+<tr><td><code>dataset_source:lấy dữ liệu nguồn</code></td><td>dataset_source · lấy dữ liệu nguồn</td><td>1</td><td class="muted">WF-HR-03</td></tr>
+<tr><td><code>detect:cảnh báo trùng +</code></td><td>detect · cảnh báo trùng +</td><td>1</td><td class="muted">WF-HR-03</td></tr>
+<tr><td><code>detect:nhận diện use case</code></td><td>detect · nhận diện use case</td><td>1</td><td class="muted">WF-W1-01</td></tr>
+<tr><td><code>detect:phát hiện dòng trùng</code></td><td>detect · phát hiện dòng trùng</td><td>1</td><td class="muted">WF-HR-02</td></tr>
+<tr><td><code>detect:phát hiện ứng viên</code></td><td>detect · phát hiện ứng viên</td><td>1</td><td class="muted">WF-HR-01</td></tr>
+<tr><td><code>detect:phân loại lý do</code></td><td>detect · phân loại lý do</td><td>1</td><td class="muted">WF-HR-14</td></tr>
+<tr><td><code>evaluator:chấm điểm cv theo</code></td><td>evaluator · chấm điểm cv theo</td><td>1</td><td class="muted">WF-HR-04</td></tr>
+<tr><td><code>evaluator:kiểm câu trả lời</code></td><td>evaluator · kiểm câu trả lời</td><td>1</td><td class="muted">WF-HR-09</td></tr>
+<tr><td><code>evaluator:kiểm tra câu hỏi</code></td><td>evaluator · kiểm tra câu hỏi</td><td>1</td><td class="muted">WF-HR-09</td></tr>
+<tr><td><code>evaluator:kiểm tra lỗi thông</code></td><td>evaluator · kiểm tra lỗi thông</td><td>1</td><td class="muted">WF-HR-02</td></tr>
+<tr><td><code>evaluator:kiểm tra trường bắt</code></td><td>evaluator · kiểm tra trường bắt</td><td>1</td><td class="muted">WF-HR-12</td></tr>
+<tr><td><code>evaluator:kiểm đủ thông tin</code></td><td>evaluator · kiểm đủ thông tin</td><td>1</td><td class="muted">WF-W1-01</td></tr>
+<tr><td><code>extractor:ocr chứng từ</code></td><td>extractor · ocr chứng từ</td><td>1</td><td class="muted">WF-HR-08</td></tr>
+<tr><td><code>fetch:lấy cv + jd</code></td><td>fetch · lấy cv + jd</td><td>1</td><td class="muted">WF-HR-04</td></tr>
+<tr><td><code>fetch:thu kết quả survey</code></td><td>fetch · thu kết quả survey</td><td>1</td><td class="muted">WF-HR-06</td></tr>
+<tr><td><code>fetch:tra rsa/ notify</code></td><td>fetch · tra rsa/ notify</td><td>1</td><td class="muted">SR-15.1</td></tr>
+<tr><td><code>mapping:gắn monitor, chuỗi, label</code></td><td>mapping · gắn monitor, chuỗi, label</td><td>1</td><td class="muted">WF-W1-02</td></tr>
+<tr><td><code>mapping:lập ds người đánh</code></td><td>mapping · lập ds người đánh</td><td>1</td><td class="muted">WF-HR-06</td></tr>
+<tr><td><code>mapping:ánh xạ pl /</code></td><td>mapping · ánh xạ pl /</td><td>1</td><td class="muted">WF-W1-02</td></tr>
+<tr><td><code>mcp:ar.get_deposit_refund</code></td><td>AR · get_deposit_refund (đọc)</td><td>1</td><td class="muted">INC-19.1</td></tr>
+<tr><td><code>mcp:bapp.export_candidates</code></td><td>Bapp · export_candidates (đọc)</td><td>1</td><td class="muted">WF-HR-01</td></tr>
+<tr><td><code>mcp:bravo.list_receipt_vouchers</code></td><td>Bravo · list_receipt_vouchers (đọc)</td><td>1</td><td class="muted">INC-05.1</td></tr>
+<tr><td><code>mcp:doc-library.get_user_access</code></td><td>Tailieu · get_user_access (đọc)</td><td>1</td><td class="muted">SR-10.1</td></tr>
+<tr><td><code>mcp:doc-library.grant_user_access</code></td><td>Tailieu · grant_user_access (ghi)</td><td>1</td><td class="muted">SR-10.1</td></tr>
+<tr><td><code>mcp:dsms.create_warehouses</code></td><td>DSMS · create_warehouses (ghi)</td><td>1</td><td class="muted">SR-05.1</td></tr>
+<tr><td><code>mcp:dsms.get_region</code></td><td>DSMS · get_region (đọc)</td><td>1</td><td class="muted">SR-17.1</td></tr>
+<tr><td><code>mcp:econtract.create_contract</code></td><td>eContract · create_contract (ghi)</td><td>1</td><td class="muted">WF-HR-07</td></tr>
+<tr><td><code>mcp:econtract.get_signed_file</code></td><td>eContract · get_signed_file (đọc)</td><td>1</td><td class="muted">WF-HR-07</td></tr>
+<tr><td><code>mcp:econtract.submit_contract_signing</code></td><td>eContract · submit_contract_signing (ghi)</td><td>1</td><td class="muted">WF-HR-07</td></tr>
+<tr><td><code>mcp:eho.upload_content</code></td><td>EHO · upload_content (ghi)</td><td>1</td><td class="muted">WF-HR-11</td></tr>
+<tr><td><code>mcp:epayment.get_approver</code></td><td>ePayment · get_approver (đọc)</td><td>1</td><td class="muted">INC-17.1</td></tr>
+<tr><td><code>mcp:epayment.list_user_groups</code></td><td>ePayment · list_user_groups (đọc)</td><td>1</td><td class="muted">INC-17.2</td></tr>
+<tr><td><code>mcp:fund-report.get_daily_fund_compare</code></td><td>Báo cáo quỹ · get_daily_fund_compare (đọc)</td><td>1</td><td class="muted">INC-13.1</td></tr>
+<tr><td><code>mcp:iam.get_user_permissions</code></td><td>IAM · get_user_permissions (đọc)</td><td>1</td><td class="muted">SR-09.1</td></tr>
+<tr><td><code>mcp:iam.grant_permission</code></td><td>IAM · grant_permission (ghi)</td><td>1</td><td class="muted">SR-09.1</td></tr>
+<tr><td><code>mcp:inside.attach_contract</code></td><td>Inside · attach_contract (ghi)</td><td>1</td><td class="muted">WF-HR-07</td></tr>
+<tr><td><code>mcp:inside.fetch_report</code></td><td>Inside · fetch_report (đọc)</td><td>1</td><td class="muted">WF-HR-13</td></tr>
+<tr><td><code>mcp:inside.get_dependents</code></td><td>Inside · get_dependents (đọc)</td><td>1</td><td class="muted">WF-HR-10</td></tr>
+<tr><td><code>mcp:inside.get_employee_relations</code></td><td>Inside · get_employee_relations (đọc)</td><td>1</td><td class="muted">WF-HR-06</td></tr>
+<tr><td><code>mcp:inside.get_headcount</code></td><td>Inside · get_headcount (đọc)</td><td>1</td><td class="muted">WF-HR-15</td></tr>
+<tr><td><code>mcp:inside.import_dependents</code></td><td>Inside · import_dependents (ghi)</td><td>1</td><td class="muted">WF-HR-10</td></tr>
+<tr><td><code>mcp:inside.list_leave_records</code></td><td>Inside · list_leave_records (đọc)</td><td>1</td><td class="muted">WF-HR-08</td></tr>
+<tr><td><code>mcp:jira-confluence.get_user_access</code></td><td>Jira/Confluence · get_user_access (đọc)</td><td>1</td><td class="muted">SR-10.1</td></tr>
+<tr><td><code>mcp:jira-confluence.grant_user_access</code></td><td>Jira/Confluence · grant_user_access (ghi)</td><td>1</td><td class="muted">SR-10.1</td></tr>
+<tr><td><code>mcp:jira-confluence.jira_create_issue</code></td><td>Jira/Confluence · jira_create_issue (ghi)</td><td>1</td><td class="muted">INC-13.1</td></tr>
+<tr><td><code>mcp:jira-confluence.jira_list_project_fields</code></td><td>Jira/Confluence · jira_list_project_fields (đọc)</td><td>1</td><td class="muted">WF-W1-02</td></tr>
+<tr><td><code>mcp:jira-confluence.jira_transition</code></td><td>Jira/Confluence · jira_transition (ghi)</td><td>1</td><td class="muted">WF-W1-02</td></tr>
+<tr><td><code>mcp:long-chill.list_uploads</code></td><td>Long Chill · list_uploads (đọc)</td><td>1</td><td class="muted">WF-HR-10</td></tr>
+<tr><td><code>mcp:long-chill.send_employee_message</code></td><td>Long Chill · send_employee_message (ghi)</td><td>1</td><td class="muted">WF-HR-10</td></tr>
+<tr><td><code>mcp:mrp.classify_skus</code></td><td>MRP · classify_skus (đọc)</td><td>1</td><td class="muted">SR-12.1</td></tr>
+<tr><td><code>mcp:outside.get_supplier_account</code></td><td>Outside · get_supplier_account (đọc)</td><td>1</td><td class="muted">SR-12.1</td></tr>
+<tr><td><code>mcp:payroll.list_payroll_rows</code></td><td>Hệ thống tiền lương · list_payroll_rows (đọc)</td><td>1</td><td class="muted">WF-HR-02</td></tr>
+<tr><td><code>mcp:pim.get_transaction</code></td><td>PIM · get_transaction (đọc)</td><td>1</td><td class="muted">INC-12.1</td></tr>
+<tr><td><code>mcp:pos.get_order</code></td><td>POS · get_order (đọc)</td><td>1</td><td class="muted">INC-18.1</td></tr>
+<tr><td><code>mcp:rsa.check_order_payment</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · check_order_payment (đọc)</td><td>1</td><td class="muted">INC-14.1</td></tr>
+<tr><td><code>mcp:rsa.check_return</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · check_return (đọc)</td><td>1</td><td class="muted">INC-09.1</td></tr>
+<tr><td><code>mcp:rsa.get_shop</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_shop (đọc)</td><td>1</td><td class="muted">SR-16.1</td></tr>
+<tr><td><code>mcp:rsa.get_voucher_state</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · get_voucher_state (đọc)</td><td>1</td><td class="muted">INC-03.2</td></tr>
+<tr><td><code>mcp:rsa.list_bill_payments</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · list_bill_payments (đọc)</td><td>1</td><td class="muted">INC-12.1</td></tr>
+<tr><td><code>mcp:rsa.list_calls</code></td><td>RSA (Thuốc/Vaccine/ICT/Ecom) · list_calls (đọc)</td><td>1</td><td class="muted">SR-15.1</td></tr>
+<tr><td><code>mcp:sharepoint.list_rows</code></td><td>SharePoint · list_rows (đọc)</td><td>1</td><td class="muted">WF-HR-01</td></tr>
+<tr><td><code>narrative:hướng dẫn cbnv dùng</code></td><td>narrative · hướng dẫn cbnv dùng</td><td>1</td><td class="muted">WF-HR-05</td></tr>
+<tr><td><code>narrative:soạn phản hồi cho</code></td><td>narrative · soạn phản hồi cho</td><td>1</td><td class="muted">WF-W1-04</td></tr>
+<tr><td><code>narrative:trả lời từ faq/chính</code></td><td>narrative · trả lời từ faq/chính</td><td>1</td><td class="muted">WF-HR-09</td></tr>
+<tr><td><code>narrative:tóm tắt yêu cầu</code></td><td>narrative · tóm tắt yêu cầu</td><td>1</td><td class="muted">WF-W1-02</td></tr>
+<tr><td><code>reconcile:đối chiếu</code></td><td>reconcile · đối chiếu</td><td>1</td><td class="muted">INC-06.1</td></tr>
+<tr><td><code>report:báo cáo kết quả</code></td><td>report · báo cáo kết quả</td><td>1</td><td class="muted">WF-HR-08</td></tr>
+<tr><td><code>report:báo cáo luân chuyển</code></td><td>report · báo cáo luân chuyển</td><td>1</td><td class="muted">WF-HR-13</td></tr>
+<tr><td><code>report:báo cáo nghỉ việc</code></td><td>report · báo cáo nghỉ việc</td><td>1</td><td class="muted">WF-HR-14</td></tr>
+<tr><td><code>report:báo cáo tình trạng</code></td><td>report · báo cáo tình trạng</td><td>1</td><td class="muted">WF-HR-03</td></tr>
+<tr><td><code>report:lập báo cáo theo</code></td><td>report · lập báo cáo theo</td><td>1</td><td class="muted">WF-HR-08</td></tr>
+<tr><td><code>report:xuất báo cáo kết</code></td><td>report · xuất báo cáo kết</td><td>1</td><td class="muted">WF-HR-06</td></tr>
+<tr><td><code>report:xuất ds hợp lệ/không</code></td><td>report · xuất ds hợp lệ/không</td><td>1</td><td class="muted">WF-HR-10</td></tr>
+<tr><td><code>report:xuất file kết quả</code></td><td>report · xuất file kết quả</td><td>1</td><td class="muted">WF-HR-02</td></tr>
+<tr><td><code>report:đề xuất shortlist</code></td><td>report · đề xuất shortlist</td><td>1</td><td class="muted">WF-HR-04</td></tr>
+<tr><td><code>transform:chuyển đổi sang template</code></td><td>transform · chuyển đổi sang template</td><td>1</td><td class="muted">WF-HR-12</td></tr>
+<tr><td><code>transform:chuẩn hoá email, sđt</code></td><td>transform · chuẩn hoá email, sđt</td><td>1</td><td class="muted">WF-HR-01</td></tr>
+<tr><td><code>transform:lập ds theo template</code></td><td>transform · lập ds theo template</td><td>1</td><td class="muted">WF-HR-07</td></tr>
+<tr><td><code>transform:lọc theo rule</code></td><td>transform · lọc theo rule</td><td>1</td><td class="muted">WF-HR-13</td></tr>
+<tr><td><code>transform:trộn nội dung cá</code></td><td>transform · trộn nội dung cá</td><td>1</td><td class="muted">WF-HR-11</td></tr>
+<tr><td><code>transform:tính due date theo</code></td><td>transform · tính due date theo</td><td>1</td><td class="muted">WF-W1-02</td></tr>
+<tr><td><code>transform:tính tần suất, tỷ</code></td><td>transform · tính tần suất, tỷ</td><td>1</td><td class="muted">WF-HR-13</td></tr>
+<tr><td><code>transform:tổng hợp điểm theo</code></td><td>transform · tổng hợp điểm theo</td><td>1</td><td class="muted">WF-HR-06</td></tr>
+</table>
+<!-- END:gen:library-full -->
+  </section>
+
+  <!-- ═══════════════════════════ REVIEWER LOG ═══════════════════════════ -->
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-10-24</h3>
+    <p class="muted">Chưa review.</p>
+    <h3>Pass 1 — 2026-10-24</h3>
+    <p>Reviewer: senior architect (M). Đọc 3 spec + handoff + generator; kiểm path/symbol trên <code>origin/ci</code> @ <code>7093f7d0</code> (grep/đọc code). B approved sau pass này.</p>
+    <table>
+      <tr><th>Sev</th><th>Finding</th><th>Fix</th></tr>
+      <tr><td>P1</td><td>Quyết định B đổi: không gọi AI Context Engine lúc chạy; owner/duyệt/maintainer = tài khoản B.</td><td>Server <code>ace</code> → <code>jira-confluence</code> (port/copy) trong generator + spec; OQ-1/OQ-11 gỡ; Changelog + bảng Governance.</td></tr>
+      <tr><td>P1</td><td>Seed pack = <code>publish_version</code> (loader.py:380) nhưng binding chỉ gắn được sau seed ⇒ cổng sẵn sàng "trước publish" mâu thuẫn với seed <code>published</code>.</td><td>Seed để <code>status=tested</code> khi thiếu binding; lên <code>published</code> chỉ qua <code>set_published</code> (mới) có cổng. R-13, Design loader, T-1 exit gate.</td></tr>
+      <tr><td>P1</td><td><code>skills</code>/<code>skill_versions</code> có <code>tenant_id NOT NULL</code> — "định nghĩa làm một lần" chưa nói cách sống ở 2 tenant.</td><td>Một nguồn (pack thư viện) nạp vào mọi tenant, cùng id/version/hash, <code>visibility='ho'</code>; test so hash (R-19, §Quản trị thư viện).</td></tr>
+      <tr><td>P1</td><td>W1 template L2 nhưng gọi tool ghi Jira (floor L3) ⇒ né RAI.</td><td>R-10: level hiệu lực = max(template, tool ghi); W1 = L3 hiệu lực.</td></tr>
+      <tr><td>P2</td><td>Grep R-3 <code>ams</code> khớp nhầm <code>params</code> ⇒ tiêu chí luôn đỏ.</td><td>Regex có <code>\b</code>.</td></tr>
+      <tr><td>P2</td><td>R-7 "route nhầm sang workflow ghi ≤ 0.01" lệch registry R-12 (<code>wrong_route_effectful</code> = 0).</td><td>Đồng bộ = 0.</td></tr>
+      <tr><td>P2</td><td>T-2 phụ thuộc T-0c trong cùng stage 0B; Stage 0 không khớp 0A/0B/0C của handoff.</td><td>T-2 chỉ phụ thuộc T-1 (khoá định nghĩa sinh sẵn); header Stage 0 ghi 0A/0B/0C.</td></tr>
+      <tr><td>P2</td><td>"Lưu thành quy trình" (registry R-13) chưa có chỗ vào review xưởng.</td><td>Thêm luật "Draft từ planner".</td></tr>
+      <tr><td>P3</td><td>Path handoff bài học trỏ worktree cũ; <code>tools/mcp_mock</code> dễ lẫn với <code>services/runtime/tools</code>.</td><td>Đã sửa.</td></tr>
+    </table>
+    <p class="muted">Còn P3 không sửa: thứ tự R-18 sau R-22; OQ đánh số không liên tục (giữ ID cũ để truy vết); Phụ lục nằm giữa References và Reviewer Log. Generator chạy lại 2 lần: byte-identical.</p>
+    <h3>Pass 2 — 2026-10-25</h3>
+    <p>Reviewer: senior architect (M), review code toàn nhánh <code>feat/digital-worker-factory-lib</code> @ <code>762156cd</code> so với <code>origin/ci</code> (878 file). Báo cáo đầy đủ: <code>docs/_handoff/digital-worker-factory-senior-review.md</code>. Chưa commit, chưa chạy kind.</p>
+    <table>
+      <tr><th>Sev</th><th>Finding</th><th>Fix</th></tr>
+      <tr><td>P0</td><td>R-9: cổng <code>assert_mcp_gate</code> coi mọi approval có guard là cổng; guard sai ⇒ engine tự duyệt (<code>system</code>) mà bước ghi vẫn chạy.</td><td>Approval chỉ tính khi guard = <code>True</code> hoặc trùng guard của bước ghi; <code>amount_expr</code> (tự duyệt dưới ngưỡng) không tính; lời gọi có quản trị trong <code>on_approve</code>/<code>on_reject</code> bị từ chối.</td></tr>
+      <tr><td>P1</td><td>Step inputs <code>tenant_id</code>/<code>_tenant_id</code> thắng chain của run ⇒ gọi server/credential tenant khác.</td><td>Cổng từ chối khoá nền tảng tự viết; <code>mcp_call</code> lấy tenant của run, khác ⇒ từ chối.</td></tr>
+      <tr><td>P1</td><td>R-13: <code>POST /runs</code> là cửa duy nhất không có cổng sẵn sàng credential.</td><td><code>assert_credentials_ready</code> trước khi tạo run (409).</td></tr>
+      <tr><td>P1</td><td>R-11: server chỉ người làm chỉ được lint nhận bằng chữ trong catalog.</td><td>Cờ <code>human_only</code> trong fixture; loader từ chối; lint đọc cùng cờ.</td></tr>
+      <tr><td>P1</td><td>R-15: <code>extract</code> mặc định không redact tài liệu tải lên (CV, giấy khai sinh).</td><td>Run khai dữ liệu cá nhân ⇒ luôn redact chặt.</td></tr>
+      <tr><td>P1</td><td>GOV2: chạy lại để sửa (<code>persist=False</code>) bỏ phạm vi data-class ⇒ không kiểm tier.</td><td>Luôn truyền store vào <code>run_scope</code>.</td></tr>
+      <tr><td>P1</td><td>8 data class trong pack Stage 3 chưa phân loại (test GOV2 đỏ sẵn ở HEAD).</td><td>Phân loại trong <code>data_classes.py</code>.</td></tr>
+      <tr><td>P1</td><td>R-16: một nhóm/thiếu nhóm đo đọc như "không chênh lệch"; thuộc tính nhạy cảm đổi tên ở bước trước bước chấm lọt lint.</td><td><code>group_pass_rate@1.2.0</code> (<code>khong_du_nhom</code>, <code>chua_gan_nhom</code>), H2 sinh lại; lint quét mọi bước nuôi bước chấm.</td></tr>
+      <tr><td>P1</td><td>R-6c: trang đầy của tool <code>updated_since</code> (thứ tự không biết) đẩy watermark qua ticket chưa trả ⇒ mất ticket.</td><td>Trang đầy, không có thứ tự ⇒ giữ watermark, audit <code>saturated</code>.</td></tr>
+      <tr><td>P1</td><td>R-12: khoá <code>_*</code> của bước chuyển giao đi thẳng vào run con (<code>_run_chain</code>, <code>_session_worker_map</code>).</td><td>Bỏ khoá <code>_*</code>/<code>chain</code> trước khi đóng dấu.</td></tr>
+      <tr><td>P2</td><td>Seed lại bật lại tool/server admin đã tắt; tool v1 thiếu effects ghi là <code>read</code>; target không tenant qua được cổng.</td><td>Sửa + test.</td></tr>
+    </table>
+    <p class="muted">20 P2/P3 còn lại ghi sổ: TD-2035..TD-2054 (TD-2035 cần B quyết: thông báo L2 có PII chưa có bước duyệt). Kết quả: 0 P0–P1 còn mở.</p>
+  </section>
+
+</div>
+</body>
+</html>

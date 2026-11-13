@@ -32,8 +32,14 @@ export interface Paginated<T> {
 }
 
 // ── Workflows ───────────────────────────────────────────────────────────────
+// Vốn từ `runs.status` của hợp đồng (`contracts/openapi/agentos-core.yaml` →
+// `RunStatus`) + `queued`/`success` là giá trị v2 còn sót trong dữ liệu ETL.
+// `| string` giữ lại vì hàng cũ có thể mang giá trị ngoài danh sách; cổng thật
+// cho "đã phủ hết vốn từ chưa" là `lib/labels.test.ts` (đọc client sinh ra).
 export type RunStatus =
-  | "queued" | "running" | "succeeded" | "success" | "failed" | "cancelled" | string;
+  | "pending" | "running" | "awaiting_approval" | "awaiting_login" | "degraded"
+  | "succeeded" | "partially_failed" | "failed" | "cancelled"
+  | "queued" | "success" | string;
 
 export interface RunBrief {
   run_id: string;
@@ -81,7 +87,30 @@ export interface WorkflowInput {
   label?: string;
   type?: string;
   required?: boolean;
+  /**
+   * Nguồn lựa chọn ngoài (tool đọc MCP, spec run-form-options-datepicker R-1). Có khoá này ⇒
+   * ô là dropdown nạp qua `GET /v2/workflows/{id}/input-options`; FE không đọc bên trong.
+   */
+  "x-agentos-options-from"?: unknown;
+  /**
+   * Lựa chọn ĐÃ nạp sẵn (thẻ form chat: `values` + `value_hints` do server dựng). Vẽ qua
+   * cùng nhánh select với ô có nguồn, không gọi API.
+   */
+  choices?: InputChoice[];
   [k: string]: unknown;
+}
+
+/** Một lựa chọn của ô form: `value` gửi lên run, `label` hiện, `hint` chỉ hiển thị (R-2). */
+export interface InputChoice {
+  value: string;
+  label: string;
+  hint: string | null;
+}
+
+/** `GET /v2/workflows/{id}/input-options` — chỉ input có `x-agentos-options-from` xuất hiện. */
+export interface WorkflowInputOptions {
+  /** `reason`: mã lỗi máy khi `error` có giá trị (`sso_required`, `timeout`, `source_invalid`…) — #1711. */
+  options: Record<string, { choices: InputChoice[]; error: string | null; reason?: string | null }>;
 }
 
 export interface WorkflowDetail {
@@ -95,9 +124,16 @@ export interface WorkflowDetail {
   steps: StepBrief[];
   presentation?: WorkflowPresentation | null;
   inputs: WorkflowInput[];
+  /** Bố cục form chạy khai trong định nghĩa (R-9); vắng ⇒ một cột như cũ. */
+  form?: WorkflowRunForm;
   required_sessions: unknown[];
   pending_recordings: unknown[];
   updated_at: string | null;
+}
+
+/** `definition.form` do server kiểm (`services/runtime/specs/run_form.py`): chỉ `columns` ∈ {1, 2}. */
+export interface WorkflowRunForm {
+  columns?: 1 | 2;
 }
 
 export interface WorkflowPresentation {
@@ -119,6 +155,14 @@ export interface StepStatus {
   finished_at: string | null;
   error: string | null;
 }
+export type RunOutcome = "completed" | "rejected";
+export interface RunOutcomeDetail {
+  approval_id: string | null;
+  step_id: string | null;
+  decided_by: string | null;
+  reason: string | null;
+  decided_at: string | null;
+}
 export interface RunDetail {
   run_id: string;
   workflow_id: string | null;
@@ -127,6 +171,9 @@ export interface RunDetail {
   started_at: string | null;
   finished_at: string | null;
   error: string | null;
+  /** AD-S5-4: kết quả nghiệp vụ của lượt `succeeded` — `rejected` = có người từ chối duyệt. */
+  outcome?: RunOutcome | null;
+  outcome_detail?: RunOutcomeDetail | null;
   steps: StepStatus[];
   artifacts: ArtifactBrief[];
   source_files: { name: string | null; size_bytes: number | null }[];
@@ -214,9 +261,13 @@ export interface SessionItem {
   expiry_unknown?: boolean;
   created_at?: string;
   revoked?: boolean;
-  bound_agents?: unknown[];
+  bound_workers?: unknown[];
   bound_workflows?: unknown[];
   bound_workflow_count?: number;
+  /** Người chụp / sở hữu phiên (`GET /sessions` trả `actor`). */
+  actor?: string | null;
+  /** Khoá kho phiên: `api_cred:…` / `social_token:…` = khoá máy, không phải phiên đăng nhập của người. */
+  key?: string | null;
 }
 
 // ── Setup wizard drafts ────────────────────────────────────────────────────────
@@ -258,7 +309,7 @@ export interface SessionRemediation {
 // ── Recording (T-11 — dạy portal) ─────────────────────────────────────────────
 export interface RecordingStartResponse {
   recording_id: string;
-  session_id?: string; // luồng agent cũ
+  session_id?: string; // luồng kỹ năng cũ
   source_key?: string; // luồng provisional (teach trước propose)
   ws_url: string; // /v2 path
 }
@@ -281,7 +332,7 @@ export interface RecordingStep {
 }
 export interface RecordingDetail {
   recording_id: string;
-  agent_id: string;
+  skill_id: string;
   version: number;
   status: string;
   recorded_steps: RecordingStep[];
@@ -376,7 +427,7 @@ export interface DryRunPreview {
 export interface DryRunData {
   ok?: boolean;
   overall_status?: string;
-  per_agent?: unknown[];
+  per_skill?: unknown[];
   issues?: unknown[];
   preview?: DryRunPreview;
   [k: string]: unknown;
@@ -387,3 +438,39 @@ export interface DryRunResponse {
 }
 
 export * from "./setupTypes";
+
+/** Một lần bắn đã xem trước: thời điểm + giá trị ngày tương đối đã giải tại lần đó. */
+export interface ScheduleFiring {
+  at: string;
+  resolved: Record<string, unknown>;
+}
+
+/**
+ * Kết quả `POST …/schedule/preview-dates` — bản sao tay của hợp đồng `SchedulePreview`
+ * (ui-v2 không import `contracts/generated/ts`; review MAP-11 đưa route vào hợp đồng).
+ * `resolved` / `next_fire` = lần bắn đầu (tương thích cũ); `firings` = `count` lần kế.
+ */
+export interface SchedulePreview {
+  resolved: Record<string, unknown>;
+  next_fire: string;
+  timezone: string;
+  firings: ScheduleFiring[];
+}
+
+/**
+ * Phần "so đầu ra" của phán quyết chạy thử (spec teach-unpivot-honest-build R-4) — bản sao
+ * tay của BE `trial_output_check.attach_output_check`. `output_check.status` =
+ * `match | mismatch | unknown`, `source` = `report | output_sample | null`; `output_preview`
+ * = vài dòng đầu của đầu ra cuối (≤ 5 dòng, mọi ô là chuỗi ≤ 200 ký tự, BE đã cắt).
+ */
+export interface TrialOutputWire {
+  output_check?: {
+    status?: string;
+    expected_columns?: string[];
+    actual_columns?: string[];
+    missing?: string[];
+    extra?: string[];
+    source?: string | null;
+  };
+  output_preview?: { columns?: string[]; rows?: string[][] };
+}

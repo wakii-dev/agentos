@@ -1,8 +1,8 @@
 """Server-side pagination for the Phase-1 list endpoints
-(GET /runs, GET /workflows, GET /v1/teams, GET /audit).
+(GET /runs, GET /workflows, GET /teach, GET /audit).
 
 Each endpoint returns the shared envelope ``{items, page, page_size, total}``
-(GET /v1/teams nests it under ``{ok, data, page, page_size, total}``). These
+(GET /teach nests it under ``{ok, data, page, page_size, total}``). These
 tests assert: the envelope shape, exact post-filter ``total``, the page-2 slice
 (no overlap with page 1), tenant scoping (a second tenant excluded from BOTH
 items AND total), the ``page_size`` clamp (0 → 422 via ge=1; >200 → 422 via
@@ -20,8 +20,8 @@ from fastapi.testclient import TestClient
 @pytest.fixture
 def app_mod(pg_store):
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -48,7 +48,7 @@ class TestRunsPagination:
         # runs.workflow_id → workflows.id FK is enforced on PG: seed the parent.
         with store._conn() as c:
             store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                        "ON CONFLICT (id) DO NOTHING", ("wf.x", "wf.x", "active"))
+                        "ON CONFLICT (id) DO NOTHING", ("wf.x", "wf.x", "published"))
         for i in range(n):
             store.create_run("wf.x", "1.0", {"chain": chain, "i": i}, "ws", "finance.lead")
 
@@ -183,13 +183,68 @@ class TestWorkflowsPagination:
         assert c.get("/workflows", params={"page_size": 0}).status_code == 422
         assert c.get("/workflows", params={"page_size": 201}).status_code == 422
 
+    def test_tied_sort_keys_page_deterministically_by_id(self, app_mod):
+        """#1647: rows sharing ``updated_at`` (or ``name``) must slice in a fixed order
+        (unique-key tiebreak ``id DESC``) — no row duplicated or skipped across pages.
+        Ids are inserted ASCENDING so heap/insert order is the opposite of the contract."""
+        from datetime import datetime, timezone
+        store = app_mod._store
+        tied = datetime(2099, 1, 1, tzinfo=timezone.utc)  # newer than every seed row
+        ids = [f"wf_1647_{ch}" for ch in "abcdefg"]
+        with store._conn() as c:
+            for wf_id in ids:
+                store._exec(c, "INSERT INTO workflows (id, name, status, tenant_id, created_at, "
+                            "updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                            (wf_id, "0000 tie 1647", "published", "fptshop", tied, tied))
+        client = _client_for(app_mod, "finance.lead")  # chain=fptshop
 
-# ── GET /v1/teams ────────────────────────────────────────────────────────────
+        def first_seven(**extra) -> list[str]:
+            got: list[str] = []
+            for page in (1, 2, 3):
+                body = client.get("/workflows", params={"page": page, "page_size": 3, **extra})
+                assert body.status_code == 200, body.text
+                got += [w["id"] for w in body.json()["items"]]
+            return got[:7]
+
+        assert first_seven() == sorted(ids, reverse=True)
+        # Same guarantee under an explicit sort whose key ties (equal names).
+        assert first_seven(sort="name_asc") == sorted(ids, reverse=True)
+
+    def test_paginate_query_appends_unique_tiebreak(self):
+        """The shared helper owns the tiebreak for EVERY caller (fail-loud if missing)."""
+        from contextlib import contextmanager
+        from services.runtime._store_base import paginate_query
+
+        class _Spy:
+            sql: list[str] = []
+
+            @contextmanager
+            def _conn(self):
+                yield None
+
+            def _fetchone(self, _c, sql, _params):
+                return {"n": 0}
+
+            def _fetchall(self, _c, sql, _params):
+                self.sql.append(sql)
+                return []
+
+        spy = _Spy()
+        common = dict(select_cols="*", from_where="FROM t", page=1, page_size=5)
+        paginate_query(spy, order_by="ORDER BY updated_at DESC", tiebreak="id DESC", **common)
+        paginate_query(spy, order_by="ORDER BY id DESC", tiebreak="id  DESC", **common)
+        assert "ORDER BY updated_at DESC, id DESC LIMIT" in spy.sql[0]
+        assert "ORDER BY id DESC LIMIT" in spy.sql[1]  # already unique-last → unchanged
+        with pytest.raises(ValueError):
+            paginate_query(spy, order_by="ORDER BY name ASC", tiebreak=" ", **common)
+
+
+# ── GET /teach ────────────────────────────────────────────────────────────
 
 
 class TestTeamsPagination:
     def test_nested_envelope_slice_and_tenant_scope(self, app_mod):
-        """GET /v1/teams keeps the {ok,...} wrapper but NESTS the paginated fields:
+        """GET /teach keeps the {ok,...} wrapper but NESTS the paginated fields:
         {ok:true, data:[...], page, page_size, total}. Drafts are per-owner within
         a tenant, so another user's drafts are excluded from BOTH data AND total."""
         from services.api import teams_session_store as tss
@@ -201,8 +256,8 @@ class TestTeamsPagination:
         for i in range(4):
             store.create_session("fptshop", owner="someone.else", name=f"theirs {i}")
         c = _client_for(app_mod, "finance.lead")
-        b1 = c.get("/v1/teams", params={"page": 1, "page_size": 4}).json()
-        b2 = c.get("/v1/teams", params={"page": 2, "page_size": 4}).json()
+        b1 = c.get("/teach", params={"page": 1, "page_size": 4}).json()
+        b2 = c.get("/teach", params={"page": 2, "page_size": 4}).json()
         assert b1["ok"] is True
         assert set(b1) >= {"ok", "data", "page", "page_size", "total"}
         assert b1["total"] == 6 and b2["total"] == 6  # other owner's 4 excluded
@@ -216,6 +271,6 @@ class TestTeamsPagination:
         from services.api import teams_session_store as tss
         tss.reset_store()
         c = _client_for(app_mod, "finance.lead")
-        assert c.get("/v1/teams", params={"page_size": 0}).status_code == 422
-        assert c.get("/v1/teams", params={"page_size": 201}).status_code == 422
+        assert c.get("/teach", params={"page_size": 0}).status_code == 422
+        assert c.get("/teach", params={"page_size": 201}).status_code == 422
         tss.reset_store()

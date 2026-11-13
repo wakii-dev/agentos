@@ -28,9 +28,12 @@ def test_multi_day_fetch_without_per_row_business_date_fails(monkeypatch):
         "coverage_mode": "run_input_range",
         "business_date_param": "as_of_date",
     }
+    # A real run always carries its non-default tenant (``vars.chain``); without it
+    # build_fetch_envelope fails closed on the tenant BEFORE the date rule is reached.
     with pytest.raises(ValueError, match="DATASET_BUSINESS_DATE_AMBIGUOUS"):
         asyncio.run(dataset_store_module.dataset_store(
-            {"run_id": "run-1", "task_id": "sink", "inputs": {}, "vars": {}},
+            {"run_id": "run-1", "task_id": "sink", "inputs": {},
+             "vars": {"chain": "tenant-a"}},
             _step_config=config, rows=[{"id": "A"}],
             fetch_receipt=_receipt("2026-09-01", "2026-09-03"),
         ))
@@ -65,7 +68,7 @@ def test_recording_fetch_receipt_reports_parameters_actually_sent_to_replay(monk
             return nullcontext(object())
 
         def _fetchone(self, _connection, sql, _params):
-            if "agent_recordings" in sql:
+            if "skill_recordings" in sql:
                 return {"recorded_steps": [
                     {"value": "{{runtime.date_from}}", "date_format": "yyyy-MM-dd"},
                     {"value": "{{runtime.date_to}}", "date_format": "yyyy-MM-dd"},
@@ -88,7 +91,7 @@ def test_recording_fetch_receipt_reports_parameters_actually_sent_to_replay(monk
     monkeypatch.setattr(
         artifact_data, "load_download_frame", lambda *_args, **_kwargs: pd.DataFrame([{"id": 1}]),
     )
-    spec = {"agent_id": "fetcher", "operations": [{
+    spec = {"skill_id": "fetcher", "operations": [{
         "id": "fetch", "kind": "fetch",
         "params": {
             "source": "recording", "access_method": "browser_recording",
@@ -98,7 +101,7 @@ def test_recording_fetch_receipt_reports_parameters_actually_sent_to_replay(monk
     }]}
     inputs = {
         "_run_chain": "tenant-a", "date_from": "2026-09-02", "date_to": "2026-09-03",
-        "_session_agent_map": {"portal": "fetcher"},
+        "_session_worker_map": {"portal": "fetcher"},
     }
     resolved = asyncio.run(recording_fetch.resolve_browser_recording_fetch_data(
         spec, {}, run_id="run-1", task_id="fetch", inputs=inputs, store=Store(),
@@ -107,6 +110,71 @@ def test_recording_fetch_receipt_reports_parameters_actually_sent_to_replay(monk
     assert receipt["date_params"] == {key: sent[key] for key in ("date_from", "date_to")}
     assert receipt["date_params"]["date_from"] == "2026-09-02"
     assert receipt["requested_date_params"]["date_from"] == "2026-09-02"
+
+
+def test_receipt_reports_saved_fixed_date_actually_sent_so_coverage_rejects_it(monkeypatch):
+    """#1619: a recording whose saved param schema pins ``date_from`` replays the pinned
+    date, not the run's. The receipt must say so (single source: the replay request) so
+    ``coverage_range`` refuses to certify the run's period — reverting the receipt to the
+    run inputs reports 09-02 as fetched and the coverage silently passes."""
+    import pandas as pd
+
+    from services.runtime.activities import recording_fetch
+    from services.runtime.activities.source_coverage import coverage_range
+    from services.runtime.specs import artifact_data
+
+    steps = [
+        {"value": "{{runtime.date_from}}", "date_format": "yyyy-MM-dd"},
+        {"value": "{{runtime.date_to}}", "date_format": "yyyy-MM-dd"},
+    ]
+
+    class Store:
+        def _conn(self):
+            return nullcontext(object())
+
+        def _fetchone(self, _connection, sql, _params):
+            if "dynamic_param_config" in sql:
+                return {"dynamic_param_config": [
+                    {"key": "date_from", "mode": "fixed", "value": "2026-09-01"},
+                ], "recorded_steps": steps}
+            if "skill_recordings" in sql:
+                return {"recorded_steps": steps}
+            return {"started_at": datetime(2026, 9, 4, tzinfo=timezone.utc)}
+
+        def _now(self):
+            return datetime(2026, 9, 4, tzinfo=timezone.utc)
+
+    sent = {}
+
+    async def replay(ctx, **kwargs):
+        job = recording_fetch._build_recording_job(
+            ctx, kwargs["session_key"], kwargs["recording_id"], kwargs.get("dynamic_params"),
+        )
+        sent.update(job.dynamic_params)
+        return {"evidence": {"downloads": [{"artifact_id": 1, "filename": "x.csv"}]}}
+
+    monkeypatch.setattr(recording_fetch, "fetch_via_recording", replay)
+    monkeypatch.setattr(
+        artifact_data, "load_download_frame", lambda *_args, **_kwargs: pd.DataFrame([{"id": 1}]),
+    )
+    spec = {"skill_id": "fetcher", "operations": [{
+        "id": "fetch", "kind": "fetch",
+        "params": {"source": "recording", "access_method": "browser_recording",
+                   "recording_id": "rec-1"},
+    }]}
+    inputs = {
+        "_run_chain": "tenant-a", "date_from": "2026-09-02", "date_to": "2026-09-03",
+        "_session_worker_map": {"portal": "fetcher"},
+    }
+    resolved = asyncio.run(recording_fetch.resolve_browser_recording_fetch_data(
+        spec, {}, run_id="run-1", task_id="fetch", inputs=inputs, store=Store(),
+    ))
+    receipt = resolved["fetch_receipts"]["fetch"]
+    assert sent["date_from"] == "2026-09-01"
+    assert receipt["date_params"] == {"date_from": "2026-09-01", "date_to": "2026-09-03"}
+    assert receipt["requested_date_params"]["date_from"] == "2026-09-02"
+    with pytest.raises(ValueError, match="SOURCE_DATE_MODE_MISMATCH"):
+        coverage_range({"coverage_mode": "run_input_range"}, receipt)
 
 
 def test_mode_b_replay_receives_trial_date_inputs(monkeypatch):
@@ -120,7 +188,7 @@ def test_mode_b_replay_receives_trial_date_inputs(monkeypatch):
         return {"fetch_data": {"fetch": [{"id": 1}]}}
 
     monkeypatch.setattr(recording_fetch, "resolve_browser_recording_fetch_data", resolve)
-    agent = {"agent_spec": {"agent_id": "fetcher", "operations": [{
+    skill = {"skill_spec": {"skill_id": "fetcher", "operations": [{
         "id": "fetch", "kind": "fetch",
         "params": {
             "source": "recording", "access_method": "browser_recording",
@@ -128,8 +196,8 @@ def test_mode_b_replay_receives_trial_date_inputs(monkeypatch):
         },
     }]}}
     data, failure = _replay_recording_fetch(
-        agent, run_id="trial-1", tenant_id="tenant-a",
-        session_agent_map={"portal": "fetcher"}, store=object(),
+        skill, run_id="trial-1", tenant_id="tenant-a",
+        session_worker_map={"portal": "fetcher"}, store=object(),
         runtime_inputs={"date_from": "2026-09-01", "date_to": "2026-09-03"},
     )
     assert failure is None

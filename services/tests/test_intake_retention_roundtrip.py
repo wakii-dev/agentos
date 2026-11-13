@@ -40,7 +40,7 @@ def _intake(mode: str = "write_then_read") -> dict:
     }
 
 
-def test_retention_intake_maps_both_activity_archetypes():
+def test_retention_intake_maps_both_activity_skill_types():
     intake = _intake()
     assert validate_intake(intake) == []
     mapped = map_intake(intake, tenant_id="fptshop").as_dict()
@@ -67,7 +67,7 @@ def test_builder_wires_fetch_sink_source_filter_wtd_report():
         "Mã yêu cầu", "Ngày yêu cầu", "Giá trị",
     ]
     assert by_id["dataset_sink_0"]["config"]["coverage_mode"] == "previous_day"
-    fetch = next(step for step in steps if step.get("config", {}).get("agent_spec", {}).get("archetype") == "fetch")
+    fetch = next(step for step in steps if step.get("config", {}).get("skill_spec", {}).get("skill_type") == "fetch")
     assert by_id["dataset_sink_0"]["depends_on"] == [fetch["id"]]
     assert by_id["dataset_source_0"]["activity"] == "dataset_read"
     assert by_id["dataset_source_0"]["depends_on"] == ["dataset_sink_0"]
@@ -96,8 +96,8 @@ def test_retention_activity_provenance_covers_legacy_append_then_fetch_rule():
     assert by_id["dataset_sink_0"]["provenance"] == expected
     assert by_id["dataset_source_0"]["provenance"] == expected
     specs = [
-        step["config"]["agent_spec"] for step in definition["steps"]
-        if (step.get("config") or {}).get("agent_spec")
+        step["config"]["skill_spec"] for step in definition["steps"]
+        if (step.get("config") or {}).get("skill_spec")
     ]
     coverage = evaluate_rule_coverage(analysis, specs, definition)
     assert coverage["status"] == "covered"
@@ -127,8 +127,8 @@ def test_write_then_read_provenance_covers_legacy_merge_append_rules():
     assert by_id["dataset_sink_0"]["provenance"] == expected
     assert by_id["dataset_source_0"]["provenance"] == expected
     specs = [
-        step["config"]["agent_spec"] for step in definition["steps"]
-        if (step.get("config") or {}).get("agent_spec")
+        step["config"]["skill_spec"] for step in definition["steps"]
+        if (step.get("config") or {}).get("skill_spec")
     ]
     coverage = evaluate_rule_coverage(analysis, specs, definition)
     assert coverage["status"] == "covered"
@@ -178,7 +178,7 @@ def test_activity_only_graph_rebuilds_for_current_draft_coverage():
         },
     }], "edges": []}
     definition, issues = _build_definition_for_validation({
-        "session_id": "s1", "name": "Read", "current_graph": graph, "agent_specs": [],
+        "session_id": "s1", "name": "Read", "current_graph": graph, "skill_specs": [],
     }, "tenant")
     assert issues == []
     assert definition is not None
@@ -191,8 +191,8 @@ def test_dry_run_retention_boundary_passes_sample_without_storage():
         tenant_id="fptshop", name="Retention",
     )["definition"]
     fetch = next(step for step in definition["steps"]
-                 if step.get("config", {}).get("agent_spec", {}).get("archetype") == "fetch")
-    output_name = fetch["config"]["agent_spec"]["outputs"][0]["name"]
+                 if step.get("config", {}).get("skill_spec", {}).get("skill_type") == "fetch")
+    output_name = fetch["config"]["skill_spec"]["outputs"][0]["name"]
     sample = object()
     blackboard = {output_name: sample}
     assert _seed_retention_preview(definition, blackboard) is True
@@ -252,12 +252,12 @@ def test_activation_bridge_preserves_activity_cards_and_nodes_in_topological_ord
         intake, mapped, tenant_id="fptshop", name="Retention", analysis=analysis,
     )["definition"]
     blobs = session_blobs_from_definition(definition, analysis_hash=None)
-    agents = blobs["team_proposal"]["agents"]
-    ids = [agent["id"] for agent in agents]
+    skills = blobs["team_proposal"]["skills"]
+    ids = [skill["id"] for skill in skills]
     assert ids.index("dataset_sink_0") < ids.index("dataset_source_0") < ids.index("report_output")
-    activity_agents = {agent["id"]: agent for agent in agents if agent.get("activity_backed")}
-    assert activity_agents["dataset_sink_0"]["archetype"] == "dataset_sink"
-    assert activity_agents["dataset_source_0"]["archetype"] == "dataset_source"
+    activity_skills = {skill["id"]: skill for skill in skills if skill.get("activity_backed")}
+    assert activity_skills["dataset_sink_0"]["skill_type"] == "dataset_sink"
+    assert activity_skills["dataset_source_0"]["skill_type"] == "dataset_source"
     nodes = {node["id"]: node for node in blobs["current_graph"]["nodes"]}
     assert nodes["dataset_sink_0"]["data"]["_activity"] == "dataset_store"
     assert nodes["dataset_source_0"]["data"]["config"]["period"] == "wtd"
@@ -265,16 +265,16 @@ def test_activation_bridge_preserves_activity_cards_and_nodes_in_topological_ord
     assert nodes["dataset_source_0"]["data"]["provenance"] == {"source_br": ["BR-STORE"]}
     assert nodes["dataset_sink_0"]["data"].get("needs_spec") is not True
     rebuilt = build_workflow_definition(
-        blobs["current_graph"], blobs["agent_specs"],
+        blobs["current_graph"], blobs["skill_specs"],
         workflow_id="wf-retention-rebuilt", name="Retention rebuilt",
     )
     rebuilt_by_id = {step["id"]: step for step in rebuilt["steps"]}
     assert rebuilt_by_id["dataset_sink_0"]["provenance"] == {"source_br": ["BR-STORE"]}
     assert rebuilt_by_id["dataset_source_0"]["provenance"] == {"source_br": ["BR-STORE"]}
     assert_membership_coherent(
-        blobs["current_graph"], blobs["agent_specs"], blobs["team_proposal"],
+        blobs["current_graph"], blobs["skill_specs"], blobs["team_proposal"],
     )
-    assert find_unspecified_nodes(blobs["current_graph"], blobs["agent_specs"]) == []
+    assert find_unspecified_nodes(blobs["current_graph"], blobs["skill_specs"]) == []
 
 
 def test_write_only_does_not_invent_dataset_read():

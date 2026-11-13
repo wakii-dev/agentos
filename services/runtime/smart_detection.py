@@ -1,6 +1,6 @@
 """Smart detection engine — auto-tags recording steps with phase boundaries and dynamic params.
 
-Stage 1 deliverable D5 — Agent Browser Recording (Phase B+C).
+Stage 1 deliverable D5 — Worker Browser Recording (Phase B+C).
 """
 from __future__ import annotations
 
@@ -168,13 +168,22 @@ def _dedup_date_fields(steps: list[dict]) -> list[dict]:
 def detect_phases(steps: list[dict]) -> list[dict]:
     """Analyze steps and add `tags` field + insert login phase boundary marker.
 
-    Returns a new list (does not mutate input).
+    Returns a new list (does not mutate input). IDEMPOTENT (TD-0217): re-detecting an
+    already-detected recording yields the same steps — a tag is added only when absent,
+    and incoming ``__login_phase_end`` markers are dropped and re-derived, so a re-run
+    never duplicates tags or stacks a second boundary.
     """
     result: list[dict] = []
     login_boundary_inserted = False
     had_sensitive_input = False
 
+    def _tag(step: dict, tag: str) -> None:
+        if tag not in step["tags"]:
+            step["tags"].append(tag)
+
     for step in steps:
+        if step.get("action") == "__login_phase_end":
+            continue  # re-derived below from the steps themselves
         s = {**step, "tags": list(step.get("tags", []))}
 
         action = s.get("action", "")
@@ -188,7 +197,7 @@ def detect_phases(steps: list[dict]) -> list[dict]:
             had_sensitive_input = True
             # OTP detection
             if _OTP_KEYWORDS.search(selector_text):
-                s["tags"].append("otp")
+                _tag(s, "otp")
 
         # Login boundary: the first navigate after sensitive input that lands on a
         # REAL app page — auth-flow callbacks (OIDC ``/signin-oidc?code=…``) are still
@@ -203,7 +212,7 @@ def detect_phases(steps: list[dict]) -> list[dict]:
 
         # Date field detection
         if action == "input" and not sensitive and any(p.search(value) for p in _DATE_PATTERNS):
-            s["tags"].append("date_field")
+            _tag(s, "date_field")
             s["dynamic"] = True
             # RD-3: capture the portal's date format from the literal so a resolved
             # relative date is rendered in the SAME format the field expects.
@@ -213,11 +222,11 @@ def detect_phases(steps: list[dict]) -> list[dict]:
 
         # Download detection
         if action == "download":
-            s["tags"].append("likely_download")
+            _tag(s, "likely_download")
         elif action == "click":
             click_text = s.get("description_auto", "") + " " + selector_text
             if _DOWNLOAD_KEYWORDS.search(click_text):
-                s["tags"].append("likely_download")
+                _tag(s, "likely_download")
 
         result.append(s)
 

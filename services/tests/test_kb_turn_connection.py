@@ -289,15 +289,17 @@ def test_guard_input_releases_pool_connection_during_model_call(monkeypatch, fak
 
     conn = _ParkingConn("postgresql://u:p@h:5432/db")
 
-    def fake_history(_conn, _tenant, _conversation):
-        _conn.cursor()  # the real history_for_model opens a cursor on turn.conn → leases
+    def fake_history(_conn, _tenant, _conversation, **_kw):
+        # The real transcript read (``store.list_messages`` behind the memoised
+        # ``kb_answer_stages.history_rows``, TD-0332) opens a cursor on turn.conn → leases.
+        _conn.cursor()
         return [
             {"role": "user", "content": "nghỉ phép năm bao nhiêu ngày"},
             {"role": "assistant", "content": "12 ngày phép mỗi năm"},
             {"role": "user", "content": "thế còn ngành kia thì sao"},  # this turn (dropped)
         ]
 
-    monkeypatch.setattr(kb_answer.store, "history_for_model", fake_history)
+    monkeypatch.setattr(kb_answer.store, "list_messages", fake_history)
 
     captured: dict = {}
 
@@ -326,11 +328,11 @@ def test_guard_input_releases_pool_connection_during_model_call(monkeypatch, fak
 
 def test_acquire_timeout_counter_increments_on_fallback(monkeypatch):
     """A pool-acquire failure in ``pooled_connection`` falls back to a direct connect
-    AND increments ``agentops_db_pool_acquire_timeout_total``."""
+    AND increments ``agentos_db_pool_acquire_timeout_total``."""
     import psycopg
     from prometheus_client import REGISTRY
 
-    name = "agentops_db_pool_acquire_timeout_total"
+    name = "agentos_db_pool_acquire_timeout_total"
     before = REGISTRY.get_sample_value(name) or 0.0
 
     class _BoomPool:
@@ -344,7 +346,7 @@ def test_acquire_timeout_counter_increments_on_fallback(monkeypatch):
         direct["n"] += 1
         yield _FakeConn()
 
-    monkeypatch.setenv("AGENTOPS_DB_POOL_ENABLED", "true")
+    monkeypatch.setenv("AGENTOS_DB_POOL_ENABLED", "true")
     monkeypatch.setattr(db_pool, "get_pool", lambda dsn: _BoomPool())
     monkeypatch.setattr(db_pool, "_direct_connection", fake_direct)
 
@@ -367,19 +369,19 @@ def test_pool_stats_collector_yields_live_gauges(monkeypatch):
         def get_stats(self):
             return {"pool_size": 5, "pool_available": 2, "requests_waiting": 3}
 
-    dsn = "postgresql://u:p@host:5432/agentops"
+    dsn = "postgresql://u:p@host:5432/agentos"
     monkeypatch.setitem(db_pool._pools, dsn, _StatsPool())
 
     families = {f.name: f for f in collector_cls().collect()}
     assert set(families) >= {
-        "agentops_db_pool_size", "agentops_db_pool_available",
-        "agentops_db_pool_in_use", "agentops_db_pool_requests_waiting",
+        "agentos_db_pool_size", "agentos_db_pool_available",
+        "agentos_db_pool_in_use", "agentos_db_pool_requests_waiting",
     }
 
     def _val(fam):
         return next(s.value for s in fam.samples if s.labels.get("pool") == db_pool._dsn_host(dsn))
 
-    assert _val(families["agentops_db_pool_size"]) == 5
-    assert _val(families["agentops_db_pool_available"]) == 2
-    assert _val(families["agentops_db_pool_in_use"]) == 3  # 5 - 2
-    assert _val(families["agentops_db_pool_requests_waiting"]) == 3
+    assert _val(families["agentos_db_pool_size"]) == 5
+    assert _val(families["agentos_db_pool_available"]) == 2
+    assert _val(families["agentos_db_pool_in_use"]) == 3  # 5 - 2
+    assert _val(families["agentos_db_pool_requests_waiting"]) == 3

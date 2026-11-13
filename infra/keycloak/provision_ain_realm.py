@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Provision AgentOps into the SHARED ain-* Keycloak realm — idempotent, NON-DESTRUCTIVE.
+"""Provision AgentOS into the SHARED ain-* Keycloak realm — desired state, NON-DESTRUCTIVE.
 
 Company standard = ONE shared realm (ain-dev / ain-prod), one account per user (SSO).
-AgentOps joins as CLIENTS in that realm (it must NOT create its own realm). This script
-ensures the AgentOps clients, client-roles, tenant groups, and token mappers exist —
-creating only what is missing, never deleting or overwriting other apps' objects.
+AgentOS joins as CLIENTS in that realm (it must NOT create its own realm). This script
+reconciles the AgentOS clients, client roles, tenant groups and token mappers towards the
+desired state below (spec v3-identity-access-layer R-2 / D-5, TD-0634). It only sends
+GET / POST / PUT — never DELETE — and never shrinks a list someone else extended.
 
 NOTE ON CONFIG-SCATTER GUARDRAIL: this is a STANDALONE OPS CLI, not app runtime code.
 Its inputs (Keycloak URL + MASTER-ADMIN credentials) are operator-supplied per run via
@@ -12,40 +13,37 @@ environment variables — they must NEVER live in services config.py. Hence the 
 below (centralized in the ``_env`` helper) carry the sanctioned ``guardrail-ignore``
 marker, not a hook bypass.
 
-WHAT IT ENSURES (all idempotent create-if-absent):
-  • clients:
-      agentops-web              public, PKCE(S256), standard flow  (the SPA / FE)
-      agentops-api              confidential resource server        (bearer audience)
-      agentops-runtime-fptshop  confidential + service account      (per-chain runtime)
-      agentops-runtime-long_chau  "                                  "
-    → the runtime service-accounts get realm-management:view-users (scoped) so the
-      runtime can resolve per-chain users (existing session-vault feature).
-  • client ROLES on agentops-api (app roles are CLIENT-scoped in the shared realm,
-    NOT realm roles — avoids colliding with other apps).
-  • groups: /chains/fptshop, /chains/long_chau  (the tenant = HARD isolation boundary).
-  • token mappers on agentops-web (its tokens are what the API validates):
-      - Group Membership → claim "groups" (full path) → app derives chain from
-        /chains/<x> (fail-closed, exactly-one; see services/api/auth.py::_derive_chain).
-      - Audience → adds aud=agentops-api so the resource server accepts the token.
-      - User Attribute "departments" (multivalued) → claim "departments" (KB scope hint;
-        the Inside IdP broker must import the SSO department codes into that attribute).
+DESIRED STATE:
+  • legacy clients (create-if-absent; an existing one is not re-shaped):
+      agentos-web, agentos-api, agentos-runtime-<chain>, agentos-admin
+  • v3 login clients (fully reconciled — ``_ain_realm_desired.py``):
+      agentos-bff   confidential, standard flow + direct access grants, redirect
+                    <web-origin>/bff/auth/callback, post-logout <web-origin>/login
+      rai-cowork    public + PKCE S256 (loopback redirect)
+      both: mappers groups (full path) · identity_provider session note · aud=agentos-api
+            · departments; full scope allowed; default client scopes (basic … roles).
+  • CLIENT roles on agentos-api = services.api.auth.VALID_ROLES − IMPLICIT_ROLES (the
+    implicit ``tenant.member`` is server-derived and never a Keycloak role).
+  • groups /chains/<chain>; mappers on agentos-web + runtime clients; agentos-admin
+    service account realm-management roles (+ optional secret from env).
 
-USERS: NOT touched. Assign real ain-* SSO users to a /chains/<x> group + the needed
-agentops-api client roles (via group role-mapping or per-user) at onboarding.
+USERS: NOT touched.
 
-CREDENTIALS: never hardcoded. Master-admin creds come from env (KC_ADMIN_USER /
-KC_ADMIN_PASS) or stdin ("user\\npass") — NEVER pass secrets on the CLI.
+CREDENTIALS: never hardcoded, never printed. Master-admin creds come from env
+(KC_ADMIN_USER / KC_ADMIN_PASS) or stdin ("user\\npass") — NEVER pass secrets on the CLI.
 
 USAGE:
-  python provision_ain_realm.py --plan          # offline plan (no KC, no creds)
-  KC_URL=... KC_ADMIN_USER=admin KC_ADMIN_PASS=... \\
-    python provision_ain_realm.py --realm ain-dev --dry-run   # GET only, no writes
-  KC_URL=... KC_ADMIN_USER=... KC_ADMIN_PASS=... \\
-    python provision_ain_realm.py --realm ain-dev --apply     # idempotent apply
+  python provision_ain_realm.py                       # offline desired state (no KC, no creds)
+  KC_URL=... python provision_ain_realm.py --plan --web-origin https://<portal>
+        # GET only; one line per item: "+ create" / "~ update" / "= ok"  (--dry-run = alias)
+  KC_URL=... python provision_ain_realm.py --apply --web-origin https://<portal>
+        # write; then re-plans and fails unless everything is "= ok"
+  Realm defaults to ain-dev; any other --realm X also needs --allow-realm X.
 """
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import sys
@@ -53,28 +51,18 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# ── Desired state (pure data — printable offline via --plan) ─────────────────
+import _ain_realm_desired as desired_state
 
-APP_ROLES = [
-    "finance.tax_lead", "finance.operator", "finance.approver", "finance.auditor",
-    "finance.bank_ops", "platform.admin", "workflow.publish",
-    "builder.finance", "builder.tax",
-    "hr.lead", "hr.operator", "hr.approver", "hr.auditor",
-    "legal.lead", "legal.operator", "legal.approver", "legal.auditor",
-    "ecommerce.lead", "ecommerce.operator", "ecommerce.approver", "ecommerce.auditor",
-    "marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher",
-    "marketing.analyst",
-]
-
+DEFAULT_REALM = "ain-dev"
 CHAINS = ["fptshop", "long_chau"]
 
-# realm-management client roles the agentops-admin service account must hold so the
+# realm-management client roles the agentos-admin service account must hold so the
 # API /admin/users feature can list/create users + manage role-mappings via the
 # Keycloak Admin REST API. Mirrors infra/keycloak/provision-keycloak.sh §5c.
 #  - view-realm   : read a REALM role definition (GET /roles/{name}) — ho-agentops model.
-#  - view-clients : read the agentops-api CLIENT + its roles (GET /clients,
+#  - view-clients : read the agentos-api CLIENT + its roles (GET /clients,
 #                   GET /clients/{id}/roles/{name}) — REQUIRED on the shared ain-* realm
-#                   where app roles are client-scoped on agentops-api (not realm roles).
+#                   where app roles are client-scoped on agentos-api (not realm roles).
 #  - query-clients: list/search clients (GET /clients?clientId=…).
 ADMIN_REALM_MGMT_ROLES = [
     "view-users", "manage-users", "query-users",
@@ -86,6 +74,42 @@ DEFAULT_WEB_URLS = [
     "https://agentops.test/*",
     "http://localhost:5173/*",
 ]
+_AUD = {"included.client.audience": "agentos-api", "access.token.claim": "true"}
+#: agentos-web mappers (v2 names kept; an equivalent mapper under another name counts).
+WEB_MAPPERS = [
+    {"name": "groups", "protocol": "openid-connect",
+     "protocolMapper": "oidc-group-membership-mapper",
+     "config": {"claim.name": "groups", "full.path": "true", "access.token.claim": "true",
+                "id.token.claim": "true", "userinfo.token.claim": "true"}},
+    {"name": "aud-agentos-api", "protocol": "openid-connect",
+     "protocolMapper": "oidc-audience-mapper", "config": dict(_AUD)},
+    # ADR-0054 §3 / spec kb-policy-chatbot R-20: SSO department codes -> claim
+    # "departments" (KB applicability hint only; absent claim degrades to "ask the user").
+    {"name": "departments", "protocol": "openid-connect",
+     "protocolMapper": "oidc-usermodel-attribute-mapper",
+     "config": {"user.attribute": "departments", "claim.name": "departments",
+                "jsonType.label": "String", "multivalued": "true",
+                "access.token.claim": "true", "id.token.claim": "false",
+                "userinfo.token.claim": "true"}},
+]
+
+
+def runtime_mappers(chain: str) -> list[dict]:
+    """Runtime service-account tokens need their OWN aud + chain claim (agentos-web's
+    mappers do not apply to them; ``_derive_chain`` needs the chain for services)."""
+    return [
+        {"name": "agentos-api-audience", "protocol": "openid-connect",
+         "protocolMapper": "oidc-audience-mapper",
+         "config": dict(_AUD, **{"id.token.claim": "false",
+                                 "introspection.token.claim": "true",
+                                 "userinfo.token.claim": "false"})},
+        {"name": "chain-claim", "protocol": "openid-connect",
+         "protocolMapper": "oidc-hardcoded-claim-mapper",
+         "config": {"claim.name": "chain", "claim.value": chain, "jsonType.label": "String",
+                    "access.token.claim": "true", "id.token.claim": "false",
+                    "introspection.token.claim": "true", "userinfo.token.claim": "false",
+                    "access.tokenResponse.claim": "false"}},
+    ]
 
 
 def _env(name: str, default: str = "") -> str:
@@ -93,103 +117,181 @@ def _env(name: str, default: str = "") -> str:
 
 
 def web_urls() -> list[str]:
-    raw = _env("AGENTOPS_WEB_URLS").strip()
+    raw = _env("AGENTOS_WEB_URLS").strip()
     return [u.strip() for u in raw.split(",") if u.strip()] or DEFAULT_WEB_URLS
 
 
 def desired_clients() -> list[dict]:
+    """Legacy clients — created when absent, never re-shaped (see module doc)."""
     urls = web_urls()
     origins = sorted({u.rsplit("/*", 1)[0] for u in urls})
     return [
-        {"clientId": "agentops-web", "publicClient": True, "standardFlowEnabled": True,
+        {"clientId": "agentos-web", "publicClient": True, "standardFlowEnabled": True,
          "directAccessGrantsEnabled": False, "serviceAccountsEnabled": False,
          "redirectUris": urls, "webOrigins": origins,
          "attributes": {"pkce.code.challenge.method": "S256"}},
-        {"clientId": "agentops-api", "publicClient": False, "bearerOnly": False,
+        {"clientId": "agentos-api", "publicClient": False, "bearerOnly": False,
          "standardFlowEnabled": False, "directAccessGrantsEnabled": False,
          "serviceAccountsEnabled": False},
-        {"clientId": "agentops-runtime-fptshop", "publicClient": False,
+        {"clientId": "agentos-runtime-fptshop", "publicClient": False,
          "standardFlowEnabled": False, "serviceAccountsEnabled": True},
-        {"clientId": "agentops-runtime-long_chau", "publicClient": False,
+        {"clientId": "agentos-runtime-long_chau", "publicClient": False,
          "standardFlowEnabled": False, "serviceAccountsEnabled": True},
         # Confidential service-account client the API uses to call the Keycloak Admin
-        # REST API for the /admin/users feature (list/create users, reconcile realm-role
-        # mappings). Its SA gets the realm-management roles below; its secret MUST equal
-        # the API env AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET (Vault) — set via
-        # KC_AGENTOPS_ADMIN_SECRET at apply time. Without this client the feature 401s.
-        {"clientId": "agentops-admin", "publicClient": False,
+        # REST API for the /admin/users feature. Its SA gets ADMIN_REALM_MGMT_ROLES; its
+        # secret MUST equal the API env AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET (Vault) —
+        # set via KC_AGENTOS_ADMIN_SECRET at apply time.
+        {"clientId": "agentos-admin", "publicClient": False,
          "standardFlowEnabled": False, "directAccessGrantsEnabled": False,
          "serviceAccountsEnabled": True},
     ]
 
 
-def plan() -> dict:
+def plan(origin: str = "") -> dict:
+    """Offline desired state (no Keycloak, no creds)."""
+    v3 = desired_state.v3_clients(origin or "<--web-origin>")
     return {
-        "clients": [c["clientId"] for c in desired_clients()],
-        "client_roles_on_agentops-api": APP_ROLES,
+        "clients": [c["clientId"] for c in desired_clients()]
+        + [s["client"]["clientId"] for s in v3],
+        "client_roles_on_agentos-api": desired_state.app_roles(),
         "groups": [f"/chains/{c}" for c in CHAINS],
-        "agentops-web_mappers": ["groups (Group Membership, full path)", "aud=agentops-api (Audience)",
-                                 "departments (User Attribute, multivalued)"],
-        "runtime_client_mappers": ["aud=agentops-api (Audience)", "chain=<chain> (hardcoded claim)"],
-        "runtime_sa_realm_mgmt_role": "view-users (per-chain runtime service accounts)",
-        "agentops-admin_sa_realm_mgmt_roles": ADMIN_REALM_MGMT_ROLES,
+        "agentos-web_mappers": [m["name"] for m in WEB_MAPPERS],
+        "runtime_client_mappers": [m["name"] for m in runtime_mappers("<chain>")],
+        "v3_clients": {s["client"]["clientId"]: {
+            "redirectUris": s["client"]["redirectUris"],
+            "attributes": s["client"].get("attributes", {}),
+            "fullScopeAllowed": s["client"]["fullScopeAllowed"],
+            "mappers": [m["name"] for m in s["mappers"]],
+            "scopes": {k: list(v) for k, v in s["scopes"].items()}} for s in v3},
+        "agentos-admin_sa_realm_mgmt_roles": ADMIN_REALM_MGMT_ROLES,
         "web_redirect_uris": web_urls(),
-        "note": "idempotent + non-destructive: create-if-absent only; users untouched.",
+        "note": "GET/POST/PUT only; additive; users untouched.",
     }
 
 
-# ── Keycloak Admin REST client (thin) ────────────────────────────────────────
+# ── Keycloak Admin REST client + reporter ────────────────────────────────────
+
+_ALLOWED_METHODS = frozenset({"GET", "POST", "PUT"})
+
+
+def _http(method: str, url: str, token: str, body=None):
+    """The one transport (tests replace it with an in-memory fake)."""
+    data = json.dumps(body).encode() if body is not None else None
+    r = urllib.request.Request(url, data=data, method=method,
+                               headers={"Authorization": f"Bearer {token}",
+                                        "Content-Type": "application/json"})
+    with urllib.request.urlopen(r, timeout=25) as resp:
+        raw = resp.read()
+        return json.loads(raw) if raw else {}
+
 
 class KC:
-    def __init__(self, base: str, realm: str, token: str, dry: bool):
+    """Admin REST for ONE realm + the ``+ create`` / ``~ update`` / ``= ok`` reporter.
+    ``dry`` ⇒ GET only. Paths are realm-relative unless they start with /admin/realms/."""
+
+    def __init__(self, base: str, realm: str, token: str, dry: bool, quiet: bool = False,
+                 renew=None):
         self.base = base.rstrip("/")
         self.realm = realm
         self.token = token
         self.dry = dry
+        self.quiet = quiet
+        self.renew = renew   # mints a fresh admin token (master admin-cli lives 60 s)
+        self.counts = {"+": 0, "~": 0, "=": 0}
+        self.failures: list[str] = []
 
-    def _req(self, method: str, path: str, body: dict | None = None):
-        url = f"{self.base}/admin/realms/{self.realm}{path}"
-        data = json.dumps(body).encode() if body is not None else None
-        r = urllib.request.Request(url, data=data, method=method,
-                                   headers={"Authorization": f"Bearer {self.token}",
-                                            "Content-Type": "application/json"})
-        with urllib.request.urlopen(r, timeout=25) as resp:
-            raw = resp.read()
-            return json.loads(raw) if raw else {}
+    def req(self, method: str, path: str, body=None):
+        if method not in _ALLOWED_METHODS:
+            raise RuntimeError(f"refusing HTTP {method}: this provisioner never removes")
+        if self.dry and method != "GET":
+            raise RuntimeError(f"refusing HTTP {method} in plan/dry-run mode")
+        prefix = "" if path.startswith("/admin/realms/") else f"/admin/realms/{self.realm}"
+        url = f"{self.base}{prefix}{path}"
+        try:
+            return _http(method, url, self.token, body)
+        except urllib.error.HTTPError as e:
+            # Expired admin token mid-run (plan + apply + verify outlive 60 s on a remote
+            # realm): renew ONCE and retry; a second 401 propagates (fail loud).
+            if e.code != 401 or self.renew is None:
+                raise
+            self.token = self.renew()
+            return _http(method, url, self.token, body)
 
     def get(self, path):
         try:
-            return self._req("GET", path)
+            return self.req("GET", path)
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 return None
             raise
 
-    def create(self, path, body, what):
-        if self.dry:
-            print(f"  [DRY] would CREATE {what}")
-            return
+    def find_client(self, client_id: str) -> dict | None:
+        hits = self.get("/clients?clientId=%s&search=false"
+                        % urllib.parse.quote(client_id)) or []
+        return next((c for c in hits if c.get("clientId") == client_id), None)
+
+    def _print(self, line: str) -> None:
+        if not self.quiet:
+            print(line)
+
+    def report(self, sym: str, what: str, detail: str = "") -> None:
+        self.counts[sym] += 1
+        verb = {"+": "create", "~": "update", "=": "ok"}[sym]
+        self._print(f"{sym} {verb:<6} {what}" + (f"  [{detail}]" if detail else ""))
+
+    def note(self, msg: str) -> None:
+        self._print(f"  note: {msg}")
+
+    def note_quiet(self, _msg: str) -> None:
+        return None
+
+    def fail(self, what: str, why: str) -> None:
+        self.failures.append(f"{what}: {why}")
+        self._print(f"! FAIL   {what}: {why}")
+
+    def _write(self, method: str, path: str, body, what: str) -> None:
         try:
-            self._req("POST", path, body)
-            print(f"  + created {what}")
+            self.req(method, path, body)
         except urllib.error.HTTPError as e:
-            if e.code == 409:
-                print(f"  = exists  {what}")
-            else:
-                print(f"  ! FAIL {what}: HTTP {e.code} {e.read()[:120]}")
+            if e.code == 409 and method == "POST":
+                return
+            self.fail(what, f"HTTP {e.code}")   # body not echoed: may carry representation
+
+    def create(self, path: str, body, what: str) -> None:
+        self.report("+", what)
+        if not self.dry:
+            self._write("POST", path, body, what)
+
+    def update(self, path: str, body, what: str, detail: str) -> None:
+        self.report("~", what, detail)
+        if not self.dry:
+            self._write("PUT", path, body, what)
+
+    def attach(self, path: str, what: str) -> None:
+        """A body-less PUT that links a sub-resource (e.g. a client's optional scope)."""
+        self.report("+", what)
+        if not self.dry:
+            self._write("PUT", path, None, what)
 
 
-def get_token(base: str) -> str:
+@functools.lru_cache(maxsize=1)
+def _credentials() -> tuple[str, str]:
+    """Read ONCE: stdin cannot be re-read when the token is renewed mid-run."""
     user = _env("KC_ADMIN_USER") or None
     pw = _env("KC_ADMIN_PASS") or None
     if not pw and not sys.stdin.isatty():
         lines = sys.stdin.read().splitlines()  # accept "user\npass" via stdin (no secrets in env/args)
         if len(lines) >= 2:
             user, pw = user or lines[0].strip(), lines[1].strip()
-    realm = _env("KC_ADMIN_REALM", "master")
-    client = _env("KC_ADMIN_CLIENT", "admin-cli")
     if not (user and pw):
         sys.exit("KC_ADMIN_USER / KC_ADMIN_PASS required (env or stdin 'user\\npass').")
+    return user, pw
+
+
+def get_token(base: str) -> str:
+    user, pw = _credentials()
+    realm = _env("KC_ADMIN_REALM", "master")
+    client = _env("KC_ADMIN_CLIENT", "admin-cli")
     data = urllib.parse.urlencode({"grant_type": "password", "client_id": client,
                                    "username": user, "password": pw}).encode()
     with urllib.request.urlopen(
@@ -198,235 +300,166 @@ def get_token(base: str) -> str:
         return json.load(r)["access_token"]
 
 
-def ensure(kc: KC):
-    print("clients:")
-    existing = {c["clientId"]: c for c in (kc.get("/clients") or [])}
+# ── Reconcile ────────────────────────────────────────────────────────────────
+
+def ensure(kc: KC, origin: str) -> None:
+    clients = {}
     for spec in desired_clients():
         cid = spec["clientId"]
-        if cid in existing:
-            print(f"  = exists  client {cid}")
+        clients[cid] = kc.find_client(cid)
+        if clients[cid]:
+            kc.report("=", f"client {cid}")
         else:
-            kc.create("/clients", {**spec, "enabled": True, "protocol": "openid-connect"}, f"client {cid}")
+            kc.create("/clients", {**spec, "enabled": True, "protocol": "openid-connect"},
+                      f"client {cid}")
+            clients[cid] = None if kc.dry else kc.find_client(cid)
 
-    print("client roles on agentops-api:")
-    api = {c["clientId"]: c for c in (kc.get("/clients") or [])}.get("agentops-api")
-    if not api:
-        print("  (agentops-api not present yet — re-run after clients created)" if kc.dry else "  ! agentops-api missing")
-    else:
-        cur = {r["name"] for r in (kc.get(f"/clients/{api['id']}/roles") or [])}
-        for role in APP_ROLES:
-            if role in cur:
-                print(f"  = exists  role {role}")
-            else:
-                kc.create(f"/clients/{api['id']}/roles", {"name": role}, f"client-role {role}")
-
-    print("groups:")
-    top = {g["name"]: g for g in (kc.get("/groups") or [])}
-    chains_parent = top.get("chains")
-    if not chains_parent:
-        kc.create("/groups", {"name": "chains"}, "group /chains")
-        chains_parent = {g["name"]: g for g in (kc.get("/groups") or [])}.get("chains")
-    if chains_parent:
-        kids = {g["name"] for g in (kc.get(f"/groups/{chains_parent['id']}/children") or [])}
-        for ch in CHAINS:
-            if ch in kids:
-                print(f"  = exists  group /chains/{ch}")
-            else:
-                kc.create(f"/groups/{chains_parent['id']}/children", {"name": ch}, f"group /chains/{ch}")
-
-    print("agentops-web mappers:")
-    web = {c["clientId"]: c for c in (kc.get("/clients") or [])}.get("agentops-web")
-    if web:
-        have = {m["name"] for m in (kc.get(f"/clients/{web['id']}/protocol-mappers/models") or [])}
-        if "groups" not in have:
-            kc.create(f"/clients/{web['id']}/protocol-mappers/models", {
-                "name": "groups", "protocol": "openid-connect",
-                "protocolMapper": "oidc-group-membership-mapper",
-                "config": {"claim.name": "groups", "full.path": "true",
-                           "access.token.claim": "true", "id.token.claim": "true",
-                           "userinfo.token.claim": "true"}}, "mapper groups")
+    api = clients.get("agentos-api")
+    cur = {r["name"] for r in (kc.get(f"/clients/{api['id']}/roles") or [])} if api else set()
+    for role in desired_state.app_roles():
+        if role in cur:
+            kc.report("=", f"role {role} on agentos-api")
+        elif api:
+            kc.create(f"/clients/{api['id']}/roles", {"name": role}, f"role {role} on agentos-api")
         else:
-            print("  = exists  mapper groups")
-        if "aud-agentops-api" not in have:
-            kc.create(f"/clients/{web['id']}/protocol-mappers/models", {
-                "name": "aud-agentops-api", "protocol": "openid-connect",
-                "protocolMapper": "oidc-audience-mapper",
-                "config": {"included.client.audience": "agentops-api",
-                           "access.token.claim": "true"}}, "mapper aud=agentops-api")
-        else:
-            print("  = exists  mapper aud-agentops-api")
-        # ADR-0054 §3 / spec kb-policy-chatbot R-20: SSO department codes (Inside, via the
-        # broker's attribute importer) -> claim "departments" (list). KB uses it ONLY as
-        # an applicability hint mapped through kb_scope.source_department_codes — never
-        # as a default filter, so an absent claim degrades to "ask the user".
-        if "departments" not in have:
-            kc.create(f"/clients/{web['id']}/protocol-mappers/models", {
-                "name": "departments", "protocol": "openid-connect",
-                "protocolMapper": "oidc-usermodel-attribute-mapper",
-                "config": {"user.attribute": "departments", "claim.name": "departments",
-                           "jsonType.label": "String", "multivalued": "true",
-                           "access.token.claim": "true", "id.token.claim": "false",
-                           "userinfo.token.claim": "true"}}, "mapper departments")
-        else:
-            print("  = exists  mapper departments")
-    else:
-        print("  (agentops-web not present yet)" if kc.dry else "  ! agentops-web missing")
+            kc.report("+", f"role {role} on agentos-api")
 
-    # Runtime service-account clients need their OWN token mappers: the API resource
-    # server rejects a client_credentials token unless it carries aud=agentops-api, and
-    # _derive_chain needs a chain claim to resolve the tenant. agentops-web's mappers do
-    # NOT apply to these clients — they must be set per runtime client, one per chain.
-    print("runtime-client mappers (aud=agentops-api + hardcoded chain claim):")
-    clients_by_id = {c["clientId"]: c for c in (kc.get("/clients") or [])}
+    ensure_groups(kc)
+    web = clients.get("agentos-web")
+    desired_state.reconcile_mappers(kc, web and web["id"], "agentos-web", WEB_MAPPERS)
     for ch in CHAINS:
-        rt = clients_by_id.get(f"agentops-runtime-{ch}")
-        if not rt:
-            print(f"  (agentops-runtime-{ch} not present yet)" if kc.dry
-                  else f"  ! agentops-runtime-{ch} missing")
-            continue
-        have = {m["name"] for m in (kc.get(f"/clients/{rt['id']}/protocol-mappers/models") or [])}
-        if "agentops-api-audience" not in have:
-            kc.create(f"/clients/{rt['id']}/protocol-mappers/models", {
-                "name": "agentops-api-audience", "protocol": "openid-connect",
-                "protocolMapper": "oidc-audience-mapper",
-                "config": {"included.client.audience": "agentops-api",
-                           "access.token.claim": "true", "id.token.claim": "false",
-                           "introspection.token.claim": "true",
-                           "userinfo.token.claim": "false"}},
-                f"mapper aud=agentops-api on agentops-runtime-{ch}")
+        rt = clients.get(f"agentos-runtime-{ch}")
+        desired_state.reconcile_mappers(kc, rt and rt["id"], f"agentos-runtime-{ch}",
+                                        runtime_mappers(ch))
+    for spec in desired_state.v3_clients(origin):
+        desired_state.reconcile_client(kc, spec)
+    set_admin_secret(kc, clients.get("agentos-admin"))
+    grant_admin_sa_roles(kc, clients.get("agentos-admin"))
+
+
+def _chains_parent(kc: KC) -> dict | None:
+    # Searched + paged explicitly: a shared realm has many groups and Keycloak pages
+    # /groups and /children by default (same query as _chain_groups.ensure_chain_groups).
+    return next((g for g in (kc.get("/groups?search=chains&max=500") or [])
+                 if g.get("name") == "chains" and g.get("path") == "/chains"), None)
+
+
+def ensure_groups(kc: KC) -> None:
+    parent = _chains_parent(kc)
+    if parent:
+        kc.report("=", "group /chains")
+    else:
+        kc.create("/groups", {"name": "chains"}, "group /chains")
+        parent = None if kc.dry else _chains_parent(kc)
+    kids = ({g["name"] for g in (kc.get(f"/groups/{parent['id']}/children?max=500") or [])}
+            if parent else set())
+    for ch in CHAINS:
+        what = f"group /chains/{ch}"
+        if ch in kids:
+            kc.report("=", what)
+        elif parent:
+            kc.create(f"/groups/{parent['id']}/children", {"name": ch}, what)
         else:
-            print(f"  = exists  mapper aud on agentops-runtime-{ch}")
-        if "chain-claim" not in have:
-            kc.create(f"/clients/{rt['id']}/protocol-mappers/models", {
-                "name": "chain-claim", "protocol": "openid-connect",
-                "protocolMapper": "oidc-hardcoded-claim-mapper",
-                "config": {"claim.name": "chain", "claim.value": ch,
-                           "jsonType.label": "String", "access.token.claim": "true",
-                           "id.token.claim": "false", "introspection.token.claim": "true",
-                           "userinfo.token.claim": "false",
-                           "access.tokenResponse.claim": "false"}},
-                f"mapper chain={ch} on agentops-runtime-{ch}")
-        else:
-            print(f"  = exists  mapper chain on agentops-runtime-{ch}")
-
-    set_admin_secret(kc)
-    grant_admin_sa_roles(kc)
-
-    print("\nNEXT (manual, by IAM): assign real SSO users to /chains/<x> + agentops-api "
-          "client roles; grant per-chain runtime service-accounts realm-management:view-users; "
-          "then point AgentOps at this realm (AGENTOPS_KEYCLOAK_ISSUER=.../realms/<realm>).")
+            kc.report("+", what)
 
 
-def set_admin_secret(kc: KC):
-    """Set the agentops-admin client secret from env KC_AGENTOPS_ADMIN_SECRET (never
-    on CLI/args). MUST equal the API env AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET (Vault)
-    so client-credentials auth succeeds. Unset → leave the client's existing secret
-    untouched (re-run safe), mirroring provision-keycloak.sh §5b."""
-    print("agentops-admin secret:")
-    secret = _env("KC_AGENTOPS_ADMIN_SECRET").strip()
+def set_admin_secret(kc: KC, admin: dict | None) -> None:
+    """Align the agentos-admin secret with env KC_AGENTOS_ADMIN_SECRET (never on CLI,
+    never printed). Unset → leave the existing secret untouched (re-run safe)."""
+    secret = _env("KC_AGENTOS_ADMIN_SECRET").strip()
     if not secret:
-        print("  = KC_AGENTOPS_ADMIN_SECRET unset -> leaving existing secret unchanged")
+        kc.note("KC_AGENTOS_ADMIN_SECRET unset -> agentos-admin secret left unchanged")
         return
-    admin = {c["clientId"]: c for c in (kc.get("/clients") or [])}.get("agentops-admin")
+    what = "secret of agentos-admin (value not printed)"
     if not admin:
-        print("  (agentops-admin not present yet)" if kc.dry else "  ! agentops-admin missing")
+        kc.report("+", what)
         return
-    if kc.dry:
-        print("  [DRY] would SET agentops-admin client secret")
+    current = (kc.get(f"/clients/{admin['id']}/client-secret") or {}).get("value")
+    if current == secret:
+        kc.report("=", what)
         return
-    full = kc.get(f"/clients/{admin['id']}") or admin
-    try:
-        kc._req("PUT", f"/clients/{admin['id']}", {**full, "secret": secret})
-        print("  + set agentops-admin client secret")
-    except urllib.error.HTTPError as e:
-        print(f"  ! FAIL set secret: HTTP {e.code} {e.read()[:120]}")
+    full = {k: v for k, v in (kc.get(f"/clients/{admin['id']}") or admin).items()
+            if k != "protocolMappers"}
+    kc.update(f"/clients/{admin['id']}", {**full, "secret": secret}, what, "aligned with env")
 
 
-def grant_admin_sa_roles(kc: KC):
-    """Grant the agentops-admin service account the realm-management roles the
-    /admin/users feature needs (ADMIN_REALM_MGMT_ROLES). Idempotent: only POSTs the
-    roles not already mapped. Mirrors provision-keycloak.sh §5c."""
-    print("agentops-admin service-account realm-management roles:")
-    clients = {c["clientId"]: c for c in (kc.get("/clients") or [])}
-    admin = clients.get("agentops-admin")
-    rm = clients.get("realm-management")
-    if not admin or not rm:
-        print("  (agentops-admin or realm-management not present yet)" if kc.dry
-              else "  ! agentops-admin or realm-management client missing")
+def grant_admin_sa_roles(kc: KC, admin: dict | None) -> None:
+    """Grant the agentos-admin service account ADMIN_REALM_MGMT_ROLES (additive)."""
+    rm = kc.find_client("realm-management")
+    sa = kc.get(f"/clients/{admin['id']}/service-account-user") if admin else None
+    if not (admin and rm and sa):
+        for name in ADMIN_REALM_MGMT_ROLES:
+            kc.report("+", f"agentos-admin SA role realm-management:{name}")
+        if admin and rm and not sa and not kc.dry:
+            kc.fail("agentos-admin service account", "missing (serviceAccountsEnabled?)")
         return
-    sa = kc.get(f"/clients/{admin['id']}/service-account-user")
-    if not sa:
-        print("  ! service-account user for agentops-admin missing (serviceAccountsEnabled?)")
-        return
-    have = {r["name"] for r in (kc.get(f"/users/{sa['id']}/role-mappings/clients/{rm['id']}") or [])}
+    path = f"/users/{sa['id']}/role-mappings/clients/{rm['id']}"
+    have = {r["name"] for r in (kc.get(path) or [])}
     rm_roles = {r["name"]: r for r in (kc.get(f"/clients/{rm['id']}/roles") or [])}
-    to_add = []
     for name in ADMIN_REALM_MGMT_ROLES:
+        what = f"agentos-admin SA role realm-management:{name}"
         if name in have:
-            print(f"  = exists  role {name}")
+            kc.report("=", what)
         elif name in rm_roles:
-            to_add.append({"id": rm_roles[name]["id"], "name": name})
+            kc.create(path, [{"id": rm_roles[name]["id"], "name": name}], what)
         else:
-            print(f"  ! realm-management role {name} not found")
-    if to_add:
-        kc.create(f"/users/{sa['id']}/role-mappings/clients/{rm['id']}", to_add,
-                  f"SA roles {[r['name'] for r in to_add]}")
+            kc.fail(what, "role not found on realm-management")
 
 
-def verify(kc: KC):
-    """Fail-CLOSED post-apply gate (apply mode only): the resources the API
-    /admin/users feature needs MUST exist, else exit non-zero. Mirrors the
-    verify() step in provision-keycloak.sh — ``ensure``/``create``/``set_admin_secret``/
-    ``grant_admin_sa_roles`` only PRINT ``! FAIL`` and continue, so without this a
-    silent create/grant failure would look like a successful apply (the exact
-    class of defect that left ain-dev without the agentops-admin client). Scope =
-    what THIS provisioner guarantees: every desired client present + the
-    agentops-admin service account holds all realm-management roles."""
-    print("verify (fail-closed):")
-    clients = {c["clientId"]: c for c in (kc.get("/clients") or [])}
-    missing_clients = [c["clientId"] for c in desired_clients() if c["clientId"] not in clients]
-    if missing_clients:
-        sys.exit(f"VERIFY FAIL: clients missing after apply: {missing_clients}")
-
-    admin = clients.get("agentops-admin")
-    rm = clients.get("realm-management")
-    if not admin or not rm:
-        sys.exit("VERIFY FAIL: agentops-admin or realm-management client missing")
-    sa = kc.get(f"/clients/{admin['id']}/service-account-user")
-    if not sa:
-        sys.exit("VERIFY FAIL: agentops-admin service-account user missing "
-                 "(serviceAccountsEnabled?)")
-    have = {r["name"] for r in (kc.get(f"/users/{sa['id']}/role-mappings/clients/{rm['id']}") or [])}
-    missing_roles = [r for r in ADMIN_REALM_MGMT_ROLES if r not in have]
-    if missing_roles:
-        sys.exit(f"VERIFY FAIL: agentops-admin service account missing "
-                 f"realm-management roles: {missing_roles}")
-    print(f"  OK — {len(clients)} clients present; agentops-admin SA holds "
-          f"{ADMIN_REALM_MGMT_ROLES}")
+def verify(kc: KC, origin: str) -> None:
+    """Fail-CLOSED post-apply gate: a fresh GET-only pass must find nothing to do."""
+    check = KC(kc.base, kc.realm, kc.token, dry=True, quiet=True, renew=kc.renew)
+    ensure(check, origin)
+    pending = check.counts["+"] + check.counts["~"]
+    if pending or check.failures:
+        sys.exit(f"VERIFY FAIL: {pending} item(s) still differ after apply; "
+                 f"failures={check.failures} — re-run --plan to see them")
+    print(f"verify OK — all {check.counts['=']} item(s) = ok")
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--realm", default=_env("KC_REALM", "ain-dev"))
+# ── CLI ──────────────────────────────────────────────────────────────────────
+
+def parse_args(argv=None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--realm", default=_env("KC_REALM", DEFAULT_REALM))
+    ap.add_argument("--allow-realm", default="",
+                    help=f"required (same value) for any realm other than {DEFAULT_REALM}")
     ap.add_argument("--url", default=_env("KC_URL"))
-    ap.add_argument("--plan", action="store_true", help="print desired plan offline (no KC, no creds)")
-    ap.add_argument("--dry-run", action="store_true", help="connect + show changes, NO writes")
-    ap.add_argument("--apply", action="store_true", help="apply idempotent changes")
-    a = ap.parse_args()
+    ap.add_argument("--web-origin", default=_env("WEB_ORIGIN"),
+                    help="Portal origin for agentos-bff redirects (env WEB_ORIGIN)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--plan", "--dry-run", dest="plan", action="store_true",
+                      help="connect, GET only, print + create / ~ update / = ok per item")
+    mode.add_argument("--apply", action="store_true", help="write, then verify")
+    return ap.parse_args(argv)
 
-    if a.plan or (not a.dry_run and not a.apply):
-        print(json.dumps(plan(), indent=2, ensure_ascii=False))
-        if not a.plan:
-            print("\n(use --dry-run or --apply with KC_URL + KC_ADMIN_USER/PASS to act)")
+
+def main(argv=None) -> None:
+    a = parse_args(argv)
+    if a.realm != DEFAULT_REALM and a.allow_realm != a.realm:
+        sys.exit(f"refusing realm {a.realm!r}: only {DEFAULT_REALM!r} by default — "
+                 f"pass --allow-realm {a.realm} to target it explicitly")
+    if not (a.plan or a.apply):
+        print(json.dumps(plan(a.web_origin), indent=2, ensure_ascii=False))
+        print("\n(use --plan or --apply with --url/KC_URL + --web-origin to act)")
         return
     if not a.url:
-        sys.exit("--url or KC_URL required for --dry-run/--apply")
-    token = get_token(a.url)
-    kc = KC(a.url, a.realm, token, dry=not a.apply)
-    print(f"== {'APPLY' if a.apply else 'DRY-RUN'} on realm '{a.realm}' @ {a.url} ==")
-    ensure(kc)
+        sys.exit("--url or KC_URL required for --plan/--apply")
+    try:
+        origin = desired_state.normalize_origin(a.web_origin)
+    except ValueError as exc:
+        sys.exit(f"--web-origin / WEB_ORIGIN: {exc}")
+    kc = KC(a.url, a.realm, get_token(a.url), dry=not a.apply,
+            renew=lambda: get_token(a.url))
+    print(f"== {'APPLY' if a.apply else 'PLAN'} on realm '{a.realm}' @ {a.url} ==")
+    ensure(kc, origin)
+    c = kc.counts
+    print(f"summary: {c['+']} create, {c['~']} update, {c['=']} ok, "
+          f"{len(kc.failures)} failed")
+    if kc.failures:
+        sys.exit(1)
     if a.apply:
-        verify(kc)
+        verify(kc, origin)
 
 
 if __name__ == "__main__":

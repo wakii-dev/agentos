@@ -4,9 +4,30 @@
  */
 import { useState } from "react";
 import { Button, Field, TextInput } from "@/components/ui";
+import { defineMessages, t } from "@/lib/i18n";
 import type { SessionItem } from "@/lib/types";
 import { isSessionExpired } from "./sessionsModel";
 import { Modal } from "./Modal";
+
+const MSG = defineMessages({
+  cancel: { id: "work.sessions.dialog.cancel", defaultMessage: "Hủy", description: "Nút huỷ trong hộp thoại thao tác phiên" },
+  renameTitle: { id: "work.sessions.dialog.rename-title", defaultMessage: "Đổi tên phiên", description: "Tiêu đề hộp thoại đổi tên phiên" },
+  save: { id: "work.sessions.dialog.save", defaultMessage: "Lưu", description: "Nút lưu tên phiên" },
+  nameLabel: { id: "work.sessions.dialog.name-label", defaultMessage: "Tên phiên", description: "Nhãn ô tên phiên" },
+  nameHint: { id: "work.sessions.dialog.name-hint", defaultMessage: "Tên gợi nhớ để phân biệt các phiên.", description: "Gợi ý dưới ô tên phiên" },
+  namePlaceholder: { id: "work.sessions.dialog.name-placeholder", defaultMessage: "Ví dụ: Cổng CQT HNI · sáng", description: "Ví dụ tên phiên trong ô nhập" },
+  transferTitle: { id: "work.sessions.dialog.transfer-title", defaultMessage: "Chuyển chủ phiên", description: "Tiêu đề hộp thoại chuyển chủ phiên" },
+  transfer: { id: "work.sessions.dialog.transfer", defaultMessage: "Chuyển", description: "Nút xác nhận chuyển chủ phiên" },
+  ownerLabel: { id: "work.sessions.dialog.owner-label", defaultMessage: "Chủ mới (username)", description: "Nhãn ô nhập username chủ mới" },
+  ownerHint: { id: "work.sessions.dialog.owner-hint", defaultMessage: "Quyền sở hữu phiên sẽ chuyển sang người dùng này.", description: "Gợi ý dưới ô chủ mới" },
+  ownerPlaceholder: { id: "work.sessions.dialog.owner-placeholder", defaultMessage: "vd: dieppnn", description: "Ví dụ username trong ô chủ mới" },
+  deleteTitle: { id: "work.sessions.dialog.delete-title", defaultMessage: "Xóa phiên", description: "Tiêu đề hộp thoại xoá phiên hết hạn" },
+  revokeTitle: { id: "work.sessions.dialog.revoke-title", defaultMessage: "Thu hồi phiên", description: "Tiêu đề hộp thoại thu hồi phiên" },
+  delete: { id: "work.sessions.dialog.delete", defaultMessage: "Xóa", description: "Nút xác nhận xoá phiên" },
+  revoke: { id: "work.sessions.dialog.revoke", defaultMessage: "Thu hồi", description: "Nút xác nhận thu hồi phiên" },
+  deleteBody: { id: "work.sessions.dialog.delete-body", defaultMessage: "Phiên đã hết hạn sẽ được dọn khỏi danh sách.", description: "Giải thích khi xoá phiên hết hạn" },
+  revokeBody: { id: "work.sessions.dialog.revoke-body", defaultMessage: "Thu hồi sẽ vô hiệu phiên đăng nhập và gỡ các ràng buộc đang dùng nó. Thao tác không thể hoàn tác.", description: "Cảnh báo khi thu hồi phiên" },
+});
 
 export function RenameSessionDialog({
   target,
@@ -38,24 +59,24 @@ export function RenameSessionDialog({
     <Modal
       open={!!target}
       onClose={onClose}
-      title="Đổi tên phiên"
+      title={t(MSG.renameTitle)}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={pending}>
-            Hủy
+            {t(MSG.cancel)}
           </Button>
           <Button onClick={submit} disabled={!value.trim() || pending}>
-            Lưu
+            {t(MSG.save)}
           </Button>
         </>
       }
     >
-      <Field label="Tên phiên" id="rename-session-input" hint="Tên gợi nhớ để phân biệt các phiên.">
+      <Field label={t(MSG.nameLabel)} id="rename-session-input" hint={t(MSG.nameHint)}>
         <TextInput
           id="rename-session-input"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="Ví dụ: Cổng CQT HNI · sáng"
+          placeholder={t(MSG.namePlaceholder)}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
           }}
@@ -95,28 +116,28 @@ export function TransferOwnerDialog({
     <Modal
       open={!!target}
       onClose={onClose}
-      title="Chuyển chủ phiên"
+      title={t(MSG.transferTitle)}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={pending}>
-            Hủy
+            {t(MSG.cancel)}
           </Button>
           <Button onClick={submit} disabled={!value.trim() || pending}>
-            Chuyển
+            {t(MSG.transfer)}
           </Button>
         </>
       }
     >
       <Field
-        label="Chủ mới (username)"
+        label={t(MSG.ownerLabel)}
         id="transfer-owner-input"
-        hint="Quyền sở hữu phiên sẽ chuyển sang người dùng này."
+        hint={t(MSG.ownerHint)}
       >
         <TextInput
           id="transfer-owner-input"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder="vd: dieppnn"
+          placeholder={t(MSG.ownerPlaceholder)}
           onKeyDown={(e) => {
             if (e.key === "Enter") submit();
           }}
@@ -144,22 +165,20 @@ export function RevokeSessionDialog({
     <Modal
       open={!!target}
       onClose={onClose}
-      title={expired ? "Xóa phiên" : "Thu hồi phiên"}
+      title={t(expired ? MSG.deleteTitle : MSG.revokeTitle)}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={pending}>
-            Hủy
+            {t(MSG.cancel)}
           </Button>
           <Button variant="danger" onClick={onConfirm} disabled={pending}>
-            {expired ? "Xóa" : "Thu hồi"}
+            {t(expired ? MSG.delete : MSG.revoke)}
           </Button>
         </>
       }
     >
       <p className="text-sm text-muted">
-        {expired
-          ? "Phiên đã hết hạn sẽ được dọn khỏi danh sách."
-          : "Thu hồi sẽ vô hiệu phiên đăng nhập và gỡ các ràng buộc đang dùng nó. Thao tác không thể hoàn tác."}
+        {t(expired ? MSG.deleteBody : MSG.revokeBody)}
       </p>
     </Modal>
   );

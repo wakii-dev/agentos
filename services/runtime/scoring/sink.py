@@ -20,7 +20,7 @@ from typing import Any
 
 from .report import OutputConfig, ScoreRow
 
-logger = logging.getLogger("agentops.scoring.sink")
+logger = logging.getLogger("agentos.scoring.sink")
 
 # Idempotency key for a score row: one canonical row per (run_id, conversation_id).
 _CONFLICT_COLS = ("run_id", "conversation_id")
@@ -134,7 +134,7 @@ def make_sink(cfg: OutputConfig, *, dsn: str | None = None) -> ScoreSink:
         logger.warning("qa_scores sink: no Postgres DSN in test mode — using in-memory sink")
         return MemoryScoreSink()
     raise RuntimeError(
-        "qa_scores sink=pg requires a postgresql:// DSN (AGENTOPS_DB_URL) outside test "
+        "qa_scores sink=pg requires a postgresql:// DSN (AGENTOS_DB_URL) outside test "
         f"mode — refusing to silently use an ephemeral in-memory sink. Got: {resolved!r}"
     )
 

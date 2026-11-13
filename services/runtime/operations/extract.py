@@ -45,9 +45,13 @@ def _metadata(ctx: OpContext, *, preflight_tokens: int, limit: int, redaction_re
         key: value
         for key, value in {
             "tenant_id": ctx.extra.get("tenant_id") or ctx.extra.get("tenant_of"),
+            # the M1 dataset gate (ai/dataset_gate.py) — same default as the canonical
+            # gateway.complete_text stamps; without it every extraction step of a pack
+            # run failed on kind (E2E-3: W1-01 "dataset_kind=None not in {...}")
+            "dataset_kind": ctx.extra.get("dataset_kind") or "synthetic",
             "run_id": ctx.extra.get("run_id"),
             "step_id": ctx.extra.get("step_id") or ctx.extra.get("_current_op_id"),
-            "agent_id": ctx.extra.get("agent_id"),
+            "worker_id": ctx.extra.get("worker_id"),
             "provider": ctx.extra.get("_extract_provider"),
             "preflight_input_tokens": preflight_tokens,
             "max_input_tokens": limit,
@@ -87,9 +91,16 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
     # bypasses nor overrides global/tenant strict/mask settings. Imports are OUTSIDE
     # the try so an import/deploy bug surfaces as itself, not mislabeled a PII failure.
     from services.runtime.ai.job_analyzer import apply_redaction
+    from services.runtime.ai.llm_data_class_guard import current_scope
     from services.runtime.ai.redactor import Redactor
+    from services.runtime.data_classes import personal_classes
+    # Factory R-15 / GOV2: a run that declares personal data (CV, giấy khai sinh…) is
+    # ALWAYS redacted strictly before the model — never the "UI disclaimer" skip.
+    bound = current_scope()
+    personal = bool(bound is not None and personal_classes(bound.classes))
     try:
-        redacted_source, redaction_report, token_map = apply_redaction(source, tenant_id)
+        redacted_source, redaction_report, token_map = apply_redaction(
+            source, tenant_id, force_strict=personal)
     except Exception as exc:
         # Fail CLOSED on ANY redaction execution failure: never send the document to the
         # LLM when the PII boundary is uncertain. The broad catch is a deliberate security
@@ -140,7 +151,7 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
             "data": {field["name"]: None for field in fields},
             "evidence": {field["name"]: {"source_span": None} for field in fields},
         }
-        return validate_extraction_result(redacted_source, empty, fields)
+        return validate_extraction_result(redacted_source, empty, fields, params.get("review"))
 
     metadata = _metadata(
         ctx, preflight_tokens=preflight, limit=limit, redaction_report=redaction_report
@@ -166,7 +177,8 @@ async def execute(params: dict, data: Any, ctx: OpContext) -> dict[str, Any]:
         raise OperationError("AI không trả tool output có cấu trúc.", kind="extract")
     # Phase C judges quote membership in the model-visible text. Only then do we
     # restore PII and derive optional display offsets against the original source.
-    validated = validate_extraction_result(redacted_source, response.tool_input, fields)
+    validated = validate_extraction_result(redacted_source, response.tool_input, fields,
+                                           params.get("review"))
     return _restore_and_derive_provenance(
         validated, redactor=Redactor(), token_map=token_map, source_text=source,
     )

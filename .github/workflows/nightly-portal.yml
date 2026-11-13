@@ -26,7 +26,7 @@ jobs:
         env:
           FRTAI_PORTAL_USER: ${{ secrets.FRTAI_PORTAL_USER }}
           FRTAI_PORTAL_PASS: ${{ secrets.FRTAI_PORTAL_PASS }}
-          AGENTOPS_BROWSER_LIVE: "1"
+          AGENTOS_BROWSER_LIVE: "1"
         continue-on-error: true
       - name: Alert on portal test failure
         if: steps.portal_test.outcome == 'failure'

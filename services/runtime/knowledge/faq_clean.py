@@ -25,11 +25,21 @@ here, so ``faq_clean.CLASS_LABEL`` / ``faq_clean.fold_label`` keep working for
 orchestration: which rules run where, the T1-demotion policy, the backfill, the CLI.
 
 It deliberately does NOT fix the pronoun: "Bạn" inside a fact sentence cannot be
-rewritten without breaking verbatimness, so such a row is **kept but demoted out of
-T1** (:func:`needs_t1_demotion`) and answered by the T2 composer in Tím's voice from
-the same source. The demotion reuses the EXISTING ``kb_faq.needs_review`` flag, which
-``kb_answer_router._FAQ_SQL`` already honours (``AND NOT f.needs_review``) — so no
-router change and no migration are needed.
+rewritten without breaking verbatimness. **R-2 (spec kb-golden-90): the finding is
+OBSERVED, never enforced** (:func:`observe_tone`) — it increments
+``agentos_kb_tone_violations_total`` and rides along in the gate journal's
+``reason_code``, and that is all.
+
+Until R-2 it set ``kb_faq.needs_review``, which ``kb_answer_router._FAQ_SQL`` filters
+(``AND NOT f.needs_review``), so a verbatim-correct answer was withdrawn from T1 over
+its wording: on the CI corpus 89 ``fptshop`` + 8 ``long_chau`` published rows carried
+``needs_review_reason = 'tone_pronoun'`` and 7 golden turns were answered "not in the
+knowledge base" while the approved answer sat in the table. That is the mistake
+``kb_faq_sql`` already refuses to make for ``needs_dup_review`` (R-11: a review flag
+invites HR to look, it does not withdraw a correct answer), and it contradicts
+rules.md §4.7, where tone lint is observe-only by construction — tone is a persona
+concern (the T2 composer re-voices the same source), correctness is the verifier's.
+Flags already in the table are cleared ONCE by :mod:`.faq_tone_unflag`.
 
 The ``python -m services.runtime.knowledge.faq_clean`` CLI backfills rows published
 before this gate existed (``--dry-run`` / ``--apply``), following
@@ -66,10 +76,17 @@ from .faq_clean_rules import (
 
 logger = logging.getLogger(__name__)
 
-#: ``needs_review_reason`` written when a cleaned answer still addresses the reader
-#: with a banned pronoun. A fixed constant — it reaches a Prometheus label through
+#: Journal ``reason_code`` for an answer that still addresses the reader with a banned
+#: pronoun. It is an OBSERVATION (R-2): it names the finding in ``kb_gate_log`` so a KB
+#: admin can see it, and is NEVER written to the serving-blocking ``needs_review``
+#: column. A fixed constant — it reaches a Prometheus label through
 #: ``faq_store.log_gate`` and must never carry free text (R-10 cardinality).
 REASON_TONE_PRONOUN = "tone_pronoun"
+
+#: Every ``needs_review_reason`` that is a TONE finding, i.e. one that must never keep
+#: an answer out of T1. The one vocabulary :mod:`.faq_tone_unflag` clears and the one
+#: place a future tone reason gets added.
+TONE_REASONS: frozenset[str] = frozenset({REASON_TONE_PRONOUN})
 
 
 @dataclass(frozen=True)
@@ -202,15 +219,28 @@ def pronoun_issues(text: str) -> list[str]:
             if kb_tone.issue_kind(issue) == kb_tone.KIND_WRONG_PRONOUN]
 
 
-def needs_t1_demotion(text: str) -> bool:
-    """True when ``text`` may not be served verbatim at T1 (banned pronoun).
+def observe_tone(text: str, *, faq_id: int | None = None) -> list[str]:
+    """RECORD the tone findings of a published answer — never act on them (R-2).
 
-    The answer stays published with its audit trail; ``kb_faq.needs_review`` pulls it
-    out of ``kb_answer_router._FAQ_SQL`` so the question degrades to the T2 composer,
-    which rewrites from the SAME source in Tím's voice (R-32) instead of reading the
-    sheet's "Bạn…" at the employee.
+    The ONE place a publish-time tone finding is registered, so "observe, do not
+    enforce" cannot be re-decided per call site. Returns the issues (``[]`` = clean) for
+    the caller's journal entry; the only side effects are the counter and a log line.
+
+    Reuses the existing persona series ``agentos_kb_tone_violations_total{kind}``
+    (:data:`services.runtime.ai.kb_tone.TONE_VIOLATIONS`) rather than minting a second
+    one: it already means "the voice slipped on an answer we served", which is exactly
+    what this is — the serve-time half of it is :func:`kb_tone.post_check`, equally
+    observe-only. ``kind`` is the bounded label, never the offending text (R-10).
     """
-    return bool(pronoun_issues(text))
+    from services.runtime.ai import kb_tone
+
+    issues = pronoun_issues(text)
+    for issue in issues:
+        kb_tone.TONE_VIOLATIONS.labels(kind=kb_tone.issue_kind(issue)).inc()
+    if issues:
+        logger.info("faq_clean: tone finding %s on faq %s — observed, the answer "
+                    "stays servable (R-2)", ",".join(issues), faq_id or "new")
+    return issues
 
 
 # ── backfill (rows published before this gate existed) ───────────────────────
@@ -224,8 +254,9 @@ class FaqCleanReport:
     applied: bool
     scanned: int = 0
     cleaned: int = 0
-    demoted: int = 0
-    undemoted: int = 0
+    #: Rows whose cleaned body still carries a banned pronoun. An OBSERVATION (R-2):
+    #: no row is pulled from T1 for it, which is why there is no "demoted" counter.
+    tone_observed: int = 0
     by_class: dict[str, int] = field(default_factory=dict)
     samples: list[dict[str, str]] = field(default_factory=list)
 
@@ -236,7 +267,7 @@ class FaqCleanReport:
     def as_dict(self) -> dict[str, Any]:
         return {"tenant": self.tenant, "applied": self.applied,
                 "scanned": self.scanned, "cleaned": self.cleaned,
-                "demoted": self.demoted, "undemoted": self.undemoted,
+                "tone_observed": self.tone_observed,
                 "by_class": dict(self.by_class), "samples": self.samples[:10]}
 
 
@@ -280,40 +311,28 @@ def clean_published_faqs(conn: Any, tenant_id: str, *, apply: bool = False,
             cleaned_spans, removed = [], list(result.removed)
             answer = result.text
         body_changed = bool(removed) and answer != str(row.get("answer") or "").strip()
-        demote = needs_t1_demotion(answer)
-        was_flagged = bool(row.get("needs_review"))
-        # Only OUR reason is reconsidered: a source_changed / manual flag set by the
-        # publish gate must never be cleared here (ADR-0055 §6b).
-        reason = str(row.get("needs_review_reason") or "")
-        may_touch_flag = (not was_flagged) or reason == REASON_TONE_PRONOUN
-        flag_changed = may_touch_flag and demote != was_flagged
-        if not body_changed and not flag_changed:
+        if observe_tone(answer, faq_id=faq_id):
+            report.tone_observed += 1
+        # R-2: this pass NEVER touches ``needs_review``. It used to set/clear the flag
+        # for its own tone reason; the flag now means "do not serve this" only, and the
+        # one-shot ``faq_tone_unflag`` owns clearing the legacy tone values. A
+        # ``source_changed`` / manual flag was never ours either (ADR-0055 §6b).
+        if not body_changed:
             continue
-        if body_changed:
-            report.cleaned += 1
-            report.note([removed_kind(r) for r in removed])
-            if len(report.samples) < 10:
-                report.samples.append({
-                    "id": str(faq_id), "removed": ", ".join(removed)[:200],
-                    "after": answer[:160],
-                })
-        if flag_changed:
-            if demote:
-                report.demoted += 1
-            else:
-                report.undemoted += 1
+        report.cleaned += 1
+        report.note([removed_kind(r) for r in removed])
+        if len(report.samples) < 10:
+            report.samples.append({
+                "id": str(faq_id), "removed": ", ".join(removed)[:200],
+                "after": answer[:160],
+            })
         if not apply:
             continue
         faq_store.add_revision(conn, tenant_id, faq_id, note="faq_clean backfill",
                                edited_by="faq_clean")
-        fields: dict[str, Any] = {"bump_revision": True}
-        if body_changed:
-            fields["answer"] = answer
-            if cleaned_spans:
-                fields["answer_spans"] = cleaned_spans
-        if flag_changed:
-            fields["needs_review"] = demote
-            fields["needs_review_reason"] = REASON_TONE_PRONOUN if demote else None
+        fields: dict[str, Any] = {"bump_revision": True, "answer": answer}
+        if cleaned_spans:
+            fields["answer_spans"] = cleaned_spans
         faq_store.update_faq(conn, tenant_id, faq_id, **fields)
     logger.info("faq_clean tenant=%s %s", tenant_id, report.as_dict())
     return report
@@ -337,7 +356,7 @@ def _resolve_dsn(cli_dsn: str | None) -> str:
 
     dsn = get_db_url()
     if not dsn:
-        raise SystemExit("faq_clean: no DSN (pass --dsn or set AGENTOPS_DB_URL)")
+        raise SystemExit("faq_clean: no DSN (pass --dsn or set AGENTOS_DB_URL)")
     return dsn
 
 
@@ -347,11 +366,11 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--dry-run", action="store_true", default=True,
                       help="report only, write nothing (default)")
     mode.add_argument("--apply", action="store_true",
-                      help="strip artefacts + set needs_review for banned pronouns")
+                      help="strip the artefacts (a tone finding is only observed, R-2)")
     parser.add_argument("--tenant", help="limit to one tenant (default: all in kb_faq)")
     parser.add_argument("--status", default="published",
                         help="FAQ status to clean (default: published)")
-    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOPS_DB_URL)")
+    parser.add_argument("--dsn", help="Postgres DSN (default: AGENTOS_DB_URL)")
     args = parser.parse_args(argv)
     apply = bool(args.apply)
 
@@ -379,9 +398,10 @@ __all__ = [
     "ANSWER_LABELS", "CLASS_LABEL", "CLASS_LEADIN", "CLASS_SALUTATION",
     "CLASS_SIGNOFF", "LEADIN_MARKERS", "LEADIN_SELF_REFS", "MAX_SALUTATION_WORDS",
     "MAX_SIGNOFF_WORDS", "REASON_TONE_PRONOUN", "SALUTATION_ADDRESSEES",
-    "SIGNOFF_MARKERS", "CleanResult", "FaqCleanReport", "clean_answer_spans",
-    "clean_faq_answer", "clean_proposal", "clean_published_faqs", "fold_label",
-    "main", "needs_t1_demotion", "pronoun_issues", "removed_kind", "salutation_span",
+    "SIGNOFF_MARKERS", "TONE_REASONS", "CleanResult", "FaqCleanReport",
+    "clean_answer_spans", "clean_faq_answer", "clean_proposal",
+    "clean_published_faqs", "fold_label", "main", "observe_tone", "pronoun_issues",
+    "removed_kind", "salutation_span",
 ]
 
 

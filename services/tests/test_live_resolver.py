@@ -24,7 +24,7 @@ def _live_spec(op_id: str, access_method: str | None) -> dict:
     params: dict = {"source": "live"}
     if access_method is not None:
         params["access_method"] = access_method
-    return {"agent_id": "ag", "operations": [{"id": op_id, "kind": "fetch", "params": params}]}
+    return {"skill_id": "ag", "operations": [{"id": op_id, "kind": "fetch", "params": params}]}
 
 
 @pytest.fixture
@@ -72,7 +72,7 @@ async def test_resolver_threads_generic_capability_rows(synthetic_generic_cap):
 async def test_resolver_skips_price_no_double_resolution():
     """Price has a DEDICATED resolver (generic_resolvable=False) → the generic resolver
     must NOT touch its op (no double-resolution, no activity invocation)."""
-    from services.runtime.agents.bootstrap_price_intel import (
+    from services.runtime.workers.bootstrap_price_intel import (
         COMPETITOR_PRICES_TABLE, FETCH_PRICES_SPEC)
 
     out = await resolve_live_fetch_data(

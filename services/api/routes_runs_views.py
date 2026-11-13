@@ -8,7 +8,7 @@ and tests import. The run lifecycle (start/list/get/cancel/rerun) stays in
 routes_runs.py; shared accessors (_get_store/_s3_client/_s3_presign_client) are
 imported from it.
 
-TD-0058 (P2): the read/reporting endpoints (contributions, agent-work graph, audit
+TD-0058 (P2): the read/reporting endpoints (contributions, worker-work graph, audit
 export) moved VERBATIM to ``routes_runs_reports`` (a second router app.py also
 includes) to bring this route file under the 400-LOC budget. The tenant-gate helpers
 stay HERE because tests monkeypatch ``routes_runs_views._get_store`` /
@@ -57,7 +57,7 @@ def _artifact_get_object_params(row: dict, path_or_key: str) -> dict:
         "ResponseContentDisposition": _content_disposition(filename),
     }
 
-logger = logging.getLogger("agentops.api.routes_runs_views")
+logger = logging.getLogger("agentos.api.routes_runs_views")
 
 router = APIRouter(tags=["runs"])
 
@@ -118,19 +118,58 @@ def _is_oversight_role(p: Principal) -> bool:
 def _run_owner_access(run: dict, p: Principal) -> bool:
     """Per-user run access (security fix — cross-user run leak). admin → any run (all
     tenants, for test/debug). Else: the run's tenant must match AND the caller must be
-    the run's INITIATOR — EXCEPT an oversight-class role (approver/auditor) may access
+    the run's OWNER — EXCEPT an oversight-class role (approver/auditor) may access
     any run in its tenant (to approve/audit a run it did not start). This blocks a
     co-tenant operator from opening or downloading another operator's run, while
     preserving the approval + audit flows. A legacy run with no chain is still gated by
-    ownership for a non-admin (no blanket visibility)."""
+    ownership for a non-admin (no blanket visibility).
+
+    Owner = ``services.runtime.run_owner.run_owner`` (review NE-2): the initiator for a
+    run a person started; the WORKFLOW owner for a scheduled / system / trial run — the
+    person ``notify_send`` sends the result to, so the link in that message opens."""
     if getattr(p, "is_admin", False):
         return True
     chain = _run_chain(run)
     if chain and getattr(p, "tenant_id", None) != chain:
         return False
-    if run.get("initiator") == getattr(p, "username", None):
+    username = getattr(p, "username", None)
+    if run.get("initiator") == username:
         return True
-    return _is_oversight_role(p)
+    if username and _workflow_owner_of_unattended_run(run) == username:
+        return True
+    return _is_oversight_role(p) or _holds_an_approval_role_of(run, p)
+
+
+def _holds_an_approval_role_of(run: dict, p: Principal) -> bool:
+    """The caller holds the ``approver_role`` of an approval of THIS run (same tenant —
+    checked above). A step's approver is named by role, and not every such role is
+    ``*.approver`` (HR ``hr.lead`` confirms the contract in wf_hr_07): without this the
+    assigned approver could not open the run to decide (E2E-4: 403 "run belongs to
+    another user"). The decide route still asserts the assignment itself."""
+    roles = {r for r in (getattr(p, "roles", []) or []) if isinstance(r, str)}
+    run_id = run.get("run_id")
+    if not roles or not run_id:
+        return False
+    store = _get_store()
+    with store._conn() as c:
+        row = store._fetchone(c, "SELECT 1 FROM approvals WHERE run_id=%s AND approver_role "
+                                 "= ANY(%s) LIMIT 1", (run_id, sorted(roles)))
+    return row is not None
+
+
+def _workflow_owner_of_unattended_run(run: dict) -> str:
+    """The owner of a run nobody started by hand (its workflow's owner), else ``""``.
+    Reads the workflow row only for such a run — a person's run never costs a query."""
+    from services.runtime.run_owner import is_person_initiator, run_owner
+
+    workflow_id = run.get("workflow_id")
+    if is_person_initiator(run) or not workflow_id:
+        return ""
+    store = _get_store()
+    with store._conn() as c:
+        row = store._fetchone(c, "SELECT owner_sub, created_by FROM workflows WHERE id=%s",
+                              (workflow_id,))
+    return run_owner(run, dict(row) if row else None)
 
 
 def _assert_run_tenant(store, run_id: str, p: Principal) -> None:

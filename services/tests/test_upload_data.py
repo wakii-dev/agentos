@@ -27,10 +27,10 @@ from services.runtime.specs.upload_data import (
 
 
 def _upload_spec(itype="table"):
-    """A form_upload-style agent: one source:"upload" input consumed by a concat merge —
+    """A form_upload-style worker: one source:"upload" input consumed by a concat merge —
     exactly the ingest shape the bug crashed on."""
     return {
-        "agent_id": "ingest", "name": "An Nhận Tệp", "archetype": "form_upload",
+        "skill_id": "ingest", "name": "An Nhận Tệp", "skill_type": "form_upload",
         "mission": "nhận tệp", "version": 1,
         "inputs": [{"name": "up", "type": itype, "source": "upload", "required": True}],
         "outputs": [{"name": "up_data", "type": "table"}],
@@ -40,9 +40,9 @@ def _upload_spec(itype="table"):
 
 
 def _fetch_upload_spec(itype="table"):
-    """A canonical fetch-upload agent: the op looks up the declared input by name."""
+    """A canonical fetch-upload worker: the op looks up the declared input by name."""
     return {
-        "agent_id": "ingest", "name": "An Nhận Tệp", "archetype": "form_upload",
+        "skill_id": "ingest", "name": "An Nhận Tệp", "skill_type": "form_upload",
         "mission": "nhận tệp", "version": 1,
         "inputs": [{"name": "up", "type": itype, "source": "upload", "required": True}],
         "outputs": [{"name": "up_data", "type": itype}],
@@ -167,13 +167,13 @@ class TestBridgeThroughInterpreter:
         materialized = materialize_upload_inputs(spec, {"up": upload_file})
         # BEFORE the fix, ``up`` was a str → merge raised "cannot interpret input of type
         # str". Now it is a DataFrame → merge (concat of one part) yields the table.
-        res = asyncio.run(Interpreter().run_agent_spec(spec, materialized))
+        res = asyncio.run(Interpreter().run_skill_spec(spec, materialized))
         out = res.outputs["up_data"]
         assert list(out.columns) == ["Tên", "Năm sinh"] and len(out) == 2
 
     def test_declared_table_upload_is_bound_for_fetch_without_changing_table_shape(self):
         frame = pd.DataFrame({"a": [1, 2]})
-        res = asyncio.run(Interpreter().run_agent_spec(_fetch_upload_spec(), {"up": frame}))
+        res = asyncio.run(Interpreter().run_skill_spec(_fetch_upload_spec(), {"up": frame}))
         assert res.outputs["up_data"] is frame
 
     def test_declared_document_upload_is_bound_for_fetch_as_markdown_envelope(self):
@@ -182,7 +182,7 @@ class TestBridgeThroughInterpreter:
         document = materialize_document(
             b"# Title\n\nBody", format_id="markdown", filename="sample.md",
         )
-        res = asyncio.run(Interpreter().run_agent_spec(
+        res = asyncio.run(Interpreter().run_skill_spec(
             _fetch_upload_spec("document"), {"up": document},
         ))
         assert res.outputs["up_data"] is document
@@ -191,7 +191,7 @@ class TestBridgeThroughInterpreter:
     def test_explicit_upload_fixture_keeps_precedence_over_declared_run_input(self):
         run_frame = pd.DataFrame({"origin": ["run"]})
         fixture_frame = pd.DataFrame({"origin": ["fixture"]})
-        res = asyncio.run(Interpreter().run_agent_spec(
+        res = asyncio.run(Interpreter().run_skill_spec(
             _fetch_upload_spec(), {"up": run_frame},
             extra={"uploads": {"up": fixture_frame}},
         ))
@@ -201,16 +201,16 @@ class TestBridgeThroughInterpreter:
         spec = _fetch_upload_spec()
         spec["inputs"][0]["source"] = "user"
         with pytest.raises(OperationError, match="no uploaded data"):
-            asyncio.run(Interpreter().run_agent_spec(
+            asyncio.run(Interpreter().run_skill_spec(
                 spec, {"up": pd.DataFrame({"a": [1]})},
             ))
 
 
 class TestProductionExecutorUploadBridge:
     def test_markdown_path_materializes_and_reaches_fetch_as_document(self, upload_document):
-        from services.runtime.specs.run_agent_spec_exec import execute_agent_spec_step
+        from services.runtime.specs.run_skill_spec_exec import execute_skill_spec_step
 
-        outputs = asyncio.run(execute_agent_spec_step(
+        outputs = asyncio.run(execute_skill_spec_step(
             _fetch_upload_spec("document"), {"up": upload_document},
             run_id="run_document", step_id="ingest", store=None, persist=False,
         ))
@@ -219,9 +219,9 @@ class TestProductionExecutorUploadBridge:
         assert outputs["up_data"]["text"] == "# Title\n\nBody"
 
     def test_csv_path_keeps_the_existing_table_fetch_behavior(self, upload_file):
-        from services.runtime.specs.run_agent_spec_exec import execute_agent_spec_step
+        from services.runtime.specs.run_skill_spec_exec import execute_skill_spec_step
 
-        outputs = asyncio.run(execute_agent_spec_step(
+        outputs = asyncio.run(execute_skill_spec_step(
             _fetch_upload_spec("table"), {"up": upload_file},
             run_id="run_table", step_id="ingest", store=None, persist=False,
         ))
@@ -239,7 +239,7 @@ class TestLocalPathFailsLoud:
         # NoSuchKey) and NOT be reconstructed/guessed.
         from services.runtime.specs.upload_data import _read_one_ref
         with pytest.raises(OperationError) as e:
-            _read_one_ref("/tmp/agentops/uploads/finance.lead/up_1/data.xlsx",
+            _read_one_ref("/tmp/agentos/uploads/finance.lead/up_1/data.xlsx",
                           store=None, input_name="f")
         assert "tải lại" in str(e.value)
 
@@ -254,7 +254,8 @@ class TestLocalPathFailsLoud:
             return pd.DataFrame({"a": [1]})
 
         monkeypatch.setattr(ad, "load_download_frame", fake)
-        out = _read_one_ref("tenants/fptshop/uploads/up_1/data.csv", store=None, input_name="f")
+        out = _read_one_ref("tenants/fptshop/uploads/up_1/data.csv", store=None, input_name="f",
+                            tenant_id="fptshop")
         assert isinstance(out, pd.DataFrame)
         assert seen["key"] == "tenants/fptshop/uploads/up_1/data.csv"
 

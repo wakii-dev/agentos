@@ -26,12 +26,12 @@ from services.runtime.ai.spec_workflow import (
 
 
 # ── Builders ────────────────────────────────────────────────────────────────────
-def _spec(agent_id, *, inputs=None, output="out", operations=None):
+def _spec(skill_id, *, inputs=None, output="out", operations=None):
     return {
-        "agent_id": agent_id,
-        "name": agent_id,
-        "archetype": "transform",
-        "mission": agent_id,
+        "skill_id": skill_id,
+        "name": skill_id,
+        "skill_type": "transform",
+        "mission": skill_id,
         "inputs": inputs or [],
         "outputs": [{"name": output, "type": "table"}],
         "operations": operations or [],
@@ -41,7 +41,7 @@ def _spec(agent_id, *, inputs=None, output="out", operations=None):
 
 def _step(sid, spec, *, depends_on=None, inputs=None):
     step = {"id": sid, "type": "ai_generated", "title": sid,
-            "inputs": inputs or {}, "config": {"agent_spec": spec}}
+            "inputs": inputs or {}, "config": {"skill_spec": spec}}
     if depends_on:
         step["depends_on"] = depends_on
     return step
@@ -71,7 +71,7 @@ class TestCleanDag:
         assert contract_validate(_clean_two_step_def()) == []
 
     def test_single_step_not_orphan(self):
-        # A lone source-and-sink agent is legitimate, never an orphan.
+        # A lone source-and-sink skill is legitimate, never an orphan.
         a = _spec("solo", inputs=[], output="result")
         d = {"steps": [_step("solo", a)], "inputs": []}
         assert contract_validate(d) == []
@@ -129,11 +129,11 @@ class TestOrphanNode:
 # ── MISSING_OP_PARAM ─────────────────────────────────────────────────────────────
 class TestMissingOpParam:
     def _single_op_def(self, op):
-        spec = _spec("agent", inputs=[{"name": "src", "type": "table"}], output="out",
+        spec = _spec("skill", inputs=[{"name": "src", "type": "table"}], output="out",
                      operations=[op])
         # Single step: it's source-and-sink, so no orphan/session noise — isolates the
         # op-param check. The declared input 'src' is a run input so refs resolve.
-        return {"steps": [_step("agent", spec, inputs={"src": "${src}"})],
+        return {"steps": [_step("skill", spec, inputs={"src": "${src}"})],
                 "inputs": [{"name": "src", "type": "table"}]}
 
     def test_merge_join_missing_join_key(self):
@@ -224,7 +224,7 @@ class TestMissingOpParam:
 # ── UNRESOLVED_REF ───────────────────────────────────────────────────────────────
 class TestUnresolvedRef:
     def test_op_input_ref_to_nothing_caught(self):
-        # 'b' op references 'ghost' which is neither a declared agent input nor a
+        # 'b' op references 'ghost' which is neither a declared skill input nor a
         # prior op output.
         a = _spec("a", inputs=[], output="raw")
         b = _spec("b", inputs=[{"name": "raw", "type": "table"}], output="final",
@@ -262,7 +262,7 @@ class TestUnresolvedRef:
         assert any(i["code"] == CODE_UNRESOLVED_REF for i in issues)
 
     def test_prior_op_output_resolves(self):
-        # An op whose input_ref names a PRIOR op's id resolves (same-agent blackboard).
+        # An op whose input_ref names a PRIOR op's id resolves (same-skill blackboard).
         a = _spec("a", inputs=[{"name": "src", "type": "table"}], output="out",
                   operations=[
                       {"id": "step1", "kind": "transform", "input_ref": "src", "params": {}},
@@ -405,7 +405,7 @@ class TestDanglingParamRef:
         return build_workflow_definition(graph, [spec], workflow_id="wf_d", name="d")
 
     def test_declared_param_ref_is_clean(self):
-        # ${nam_sinh} + the agent declares nam_sinh (source:user) → surfaced run-input → OK.
+        # ${nam_sinh} + the skill declares nam_sinh (source:user) → surfaced run-input → OK.
         d = self._filter("${nam_sinh}", inputs=[
             {"name": "raw", "type": "table"},
             {"name": "nam_sinh", "type": "int", "source": "user"}])
@@ -452,7 +452,7 @@ class TestBackCompatTemplates:
     def test_usecase_template_passes_contract(self, mod, pre):
         m = importlib.import_module(f"services.runtime.ai.{mod}")
         graph = getattr(m, f"{pre}_GRAPH")
-        specs = getattr(m, f"{pre}_AGENT_SPECS")
+        specs = getattr(m, f"{pre}_SKILL_SPECS")
         wid = getattr(m, f"{pre}_WORKFLOW_ID")
         d = build_workflow_definition(graph, specs, workflow_id=wid, name=pre, domain="finance")
         # Declare the sessions the team genuinely needs (the run form / trial binds
@@ -487,12 +487,12 @@ class TestRobustness:
 # ── Issue-1: every surfaced issue carries a FRIENDLY message + a TECHNICAL detail ──
 class TestFriendlyMessages:
     """Every issue row carries TWO message fields (Issue-1): ``message`` is FRIENDLY VI an
-    accountant reads (no op-params / ${refs} / <op>.output / agent ids); ``detail`` keeps
+    accountant reads (no op-params / ${refs} / <op>.output / skill ids); ``detail`` keeps
     the technical English devs need. The friendly text is derived deterministically from
     (code, param) so the two never drift."""
 
     # The set of tokens that must NEVER appear in a user-facing ``message``.
-    _LEAK_TOKENS = ("${", "<op>", ".output", "_ref", "op_", "agent_id", "input_ref")
+    _LEAK_TOKENS = ("${", "<op>", ".output", "_ref", "op_", "skill_id", "input_ref")
 
     def _all_issues(self) -> list[dict]:
         """One definition that trips MISSING_OP_PARAM + UNRESOLVED_REF + ORPHAN_NODE +

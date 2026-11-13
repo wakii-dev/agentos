@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v1.json",
+  "$schema": "https://ho-agentos/dsl/v1.json",
   "id": "bank.reconciliation.v1",
   "name": "Bank Reconciliation",
   "description": "Reconcile bank statement transactions against ERP/accounting ledger entries. Produces matched, unmatched_bank, and unmatched_erp reports.",

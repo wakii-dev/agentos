@@ -11,6 +11,11 @@ system, trailing whitespace, mixed case) don't surface as false "missing" rows.
 This is a recurring class of false discrepancy in invoice reconciliation (e.g. CQT
 ``1C26MSA05614175`` vs BI ``1C26MSA5614175`` — the SAME invoice), so the fix lives
 in the operation, not per-flow.
+
+Optional ``time_fields: {left, right}`` + ``time_window_seconds`` pair rows on the key AND
+``|left.time - right.time| <= window``, one-to-one, nearest time first (``_time_window_match``):
+a repeated key no longer multiplies the matched rows, and each matched row carries
+``_time_delta_seconds``. Absent ⇒ the plain key join above, unchanged.
 """
 
 from __future__ import annotations
@@ -27,6 +32,9 @@ from services.runtime.reconciliation.provenance import (
 from ._key_normalize import (  # noqa: E402
     KEY_NORMALIZERS as _KEY_NORMALIZERS,
     normalize_key_value as _normalize_key_value,
+)
+from ._time_window_match import (  # noqa: E402
+    TIME_DELTA_COLUMN, pair_ids, window_params, with_time_column,
 )
 
 
@@ -45,6 +53,18 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
     key = params.get("key")
     if not key:
         raise OperationError("reconcile requires key", kind="reconcile")
+    # An EMPTY side (an upstream list with no rows — e.g. a rejected return with no lines)
+    # carries no schema: it gets the declared key / compare columns, so every row of the
+    # other side lands in its ``missing_*`` bucket. A side WITH rows that lacks a key
+    # column is still a wrong binding and fails loud (factory S1d).
+    declared = list(key) + [f for f in params.get("compare_fields") or [] if f not in key]
+    left, right = (df.reindex(columns=list(df.columns) + [c for c in declared
+                                                           if c not in df.columns])
+                   if df.empty else df for df in (left, right))
+    window = window_params(params)
+    if window is not None:
+        left = with_time_column(left, window[0]["left"])
+        right = with_time_column(right, window[0]["right"])
     for name, df in (("left", left), ("right", right)):
         missing = [k for k in key if k not in df.columns]
         if missing:
@@ -66,15 +86,30 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             left[k] = left[k].map(lambda v: _normalize_key_value(v, key_normalize))
             right[k] = right[k].map(lambda v: _normalize_key_value(v, key_normalize))
 
-    marker_left = "__agentops_lineage_left"
-    marker_right = "__agentops_lineage_right"
+    marker_left = "__agentos_lineage_left"
+    marker_right = "__agentos_lineage_right"
     if marker_left in left.columns or marker_right in right.columns:
         raise OperationError("input uses a reserved provenance marker column", kind="reconcile")
     left_rows, right_rows = lineage_rows(left), lineage_rows(right)
     left, right = left.copy(), right.copy()
     left[marker_left] = range(len(left))
     right[marker_right] = range(len(right))
-    merged = left.merge(right, on=key, how="outer", suffixes=("_left", "_right"), indicator=True)
+    join_on, deltas = list(key), None
+    if window is not None:
+        pair = "__agentos_time_pair"
+        if pair in left.columns or pair in right.columns:
+            raise OperationError("input uses a reserved time-pair column", kind="reconcile")
+        left[pair], right[pair], deltas = pair_ids(left, right, list(key), *window)
+        join_on.append(pair)
+    merged = left.merge(right, on=join_on, how="outer", suffixes=("_left", "_right"),
+                        indicator=True)
+    if deltas is not None:
+        merged[TIME_DELTA_COLUMN] = [
+            deltas.get(int(p)) if m == "both" else None
+            for p, m in zip(merged[pair], merged["_merge"], strict=True)
+        ]
+        merged[TIME_DELTA_COLUMN] = merged[TIME_DELTA_COLUMN].astype("float64")
+        merged = merged.drop(columns=[pair])
     output_lineage = []
     for li, ri in merged[[marker_left, marker_right]].itertuples(index=False, name=None):
         contributors = []

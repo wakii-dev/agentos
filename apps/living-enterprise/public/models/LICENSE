@@ -1,0 +1,36 @@
+worker.glb
+==========
+
+Asset:   "Universal Animation Library" (Standard), by Quaternius (https://quaternius.com)
+Source:  https://opengameart.org/content/universal-animation-library
+         (author account "quaternius"; page licence: CC0)
+File:    https://opengameart.org/sites/default/files/universal_animation_librarystandard.zip
+         14,541,205 bytes, SHA-256 18FF1A7215F4852B320203E8AAF02A1578B5C8EEF9027FBAEDFCEDC7B85A3AC2
+         member used: Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard.glb (6,671,104 bytes)
+Fetched: 2026-11-08
+
+Licence: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication
+         https://creativecommons.org/publicdomain/zero/1.0/
+         Text of the download's own License.txt:
+
+         -------------------------------------------------------
+         License:
+         CC0 1.0 Universal (CC0 1.0)
+         Public Domain Dedication
+         https://creativecommons.org/publicdomain/zero/1.0/
+
+         ------------------------------------------------------
+         Models by @Quaternius
+         Consider supporting me on Patreon!
+
+         https://www.patreon.com/quaternius
+         -------------------------------------------------------
+
+Processing: the 46 animations were cut to the 6 that src/scene/humanRig.ts uses
+         (Walk_Loop, Idle_Loop, Idle_Talking_Loop, Sitting_Exit, Sitting_Idle_Loop,
+         Sitting_Talking_Loop), and the binary data only the dropped clips used was removed.
+         The binary data of the mesh, skin and kept clips is copied unchanged; the glTF JSON
+         keeps every node, mesh, material and skin as exported.
+         No code from the download was run. Steps to reproduce: README.md beside this file.
+Result:  worker.glb, 1,628,824 bytes,
+         SHA-256 CDD5641C73F84020AF378A490EE7B3D4B0586420327B32011F4C3F05BFCB5165

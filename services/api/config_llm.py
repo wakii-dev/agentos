@@ -21,7 +21,7 @@ import os
 # ``{provider, base_url, model}`` so the MODEL IS CHOSEN PURELY BY CONFIG — no
 # code change to swap ollama ↔ vLLM ↔ Anthropic. Two providers are supported:
 #   - ``anthropic``     : the Claude Messages API (SDK; base_url unused).
-#   - ``openai_compat`` : any OpenAI-compatible ``/v1/chat/completions`` endpoint,
+#   - ``openai_compat`` : any OpenAI-compatible ``/chat/completions`` endpoint,
 #                          which serves BOTH local ollama (http://localhost:11434/v1)
 #                          and a deployed vLLM server.
 # Per-tier env overrides (a deploy sets these via the helm ConfigMap):
@@ -105,6 +105,47 @@ _LLM_OPENAI_COMPAT_DEFAULT_BASE_URL = "http://localhost:11434/v1"
 # posture the decision tier takes for its endpoint.
 _LLM_NO_DEFAULT_BASE_URL_TIERS = frozenset({"guard"})
 
+# Tiers with NO code default at all (ADR-0084): provider and model MUST come from
+# ``LLM_PROVIDER_<TIER>`` / ``LLM_MODEL_<TIER>`` (+ ``LLM_BASE_URL_<TIER>`` for
+# openai_compat). ``faq`` is the per-tenant opt-in route of the ``kb_derive`` feature
+# (``llm_feature_tier.FEATURE_OPT_IN_TIER``); it may point at an external provider, so it
+# never inherits the Anthropic/localhost defaults of the shared tiers and a half-set
+# config fails loud (:class:`LLMTierNotConfiguredError`) instead of silently routing to
+# a provider nobody chose.
+_LLM_EXPLICIT_TIERS = frozenset({"faq"})
+
+
+class LLMTierNotConfiguredError(ValueError):
+    """An explicit-only tier (:data:`_LLM_EXPLICIT_TIERS`) is used but its env is missing
+    or inconsistent. A ``ValueError`` so a per-section caller (``faq_gen``) records it as
+    that section's error — loud in logs and the derive report, never a fallback."""
+
+
+def _explicit_tier_config(tier: str) -> dict:
+    """Resolve an explicit-only tier from env, raising on anything missing."""
+    t = tier.upper()
+    provider = (os.environ.get(f"LLM_PROVIDER_{t}") or "").strip().lower()
+    if provider not in _LLM_PROVIDERS:
+        raise LLMTierNotConfiguredError(
+            f"LLM tier '{tier}' needs LLM_PROVIDER_{t} in {list(_LLM_PROVIDERS)}")
+    model = (os.environ.get(f"LLM_MODEL_{t}") or "").strip()
+    if not model:
+        raise LLMTierNotConfiguredError(f"LLM tier '{tier}' needs LLM_MODEL_{t}")
+    base_url = (os.environ.get(f"LLM_BASE_URL_{t}") or "").strip()
+    if provider == _LLM_PROVIDER_OPENAI_COMPAT and not base_url:
+        raise LLMTierNotConfiguredError(f"LLM tier '{tier}' needs LLM_BASE_URL_{t}")
+    extra_body = get_llm_extra_body(tier)
+    if provider == _LLM_PROVIDER_ANTHROPIC and extra_body:
+        # The anthropic path has no such endpoint field: the knob would be ignored.
+        raise LLMTierNotConfiguredError(
+            f"LLM_EXTRA_BODY_{t} is openai_compat-only; unset it for provider anthropic")
+    image_mode = (os.environ.get(f"LLM_IMAGE_MODE_{t}") or _LLM_IMAGE_MODE_DEFAULT).strip().lower()
+    return {"provider": provider, "base_url": base_url, "model": model,
+            # openai_compat bearer only; the anthropic path reads Settings, never this.
+            "api_key": (os.environ.get(f"LLM_API_KEY_{t}") or "").strip(),
+            "image_mode": image_mode if image_mode in _LLM_IMAGE_MODES else _LLM_IMAGE_MODE_DEFAULT,
+            "extra_body": extra_body}
+
 # How the openai_compat path delivers image content to the endpoint, per tier:
 #   'auto'   — inline (fetch + base64 data URI) when the endpoint is a local ollama
 #              (which cannot fetch remote urls itself), else pass the url through
@@ -118,13 +159,18 @@ _LLM_IMAGE_MODES = ("auto", "inline", "url")
 
 
 def get_llm_tier_config(tier: str) -> dict[str, str]:
-    """Resolve the full ``{provider, base_url, model, api_key, image_mode}`` for an
+    """Resolve the full ``{provider, base_url, model, api_key, image_mode, extra_body,
+    structured_output}`` for an
     LLM routing ``tier`` ('light'|'standard'|'heavy'|'vision').
 
     Read at CALL time (deploy env / test monkeypatch picked up dynamically). The
     default model follows the resolved provider so a partial override (provider
     only) never yields a provider/model mismatch (e.g. anthropic + a qwen id).
-    ``image_mode`` (Stage-4) governs how the openai_compat path delivers images."""
+    ``image_mode`` (Stage-4) governs how the openai_compat path delivers images.
+    An explicit-only tier (``faq``, ADR-0084) has no defaults and raises
+    :class:`LLMTierNotConfiguredError` when its env is incomplete."""
+    if tier in _LLM_EXPLICIT_TIERS:
+        return _explicit_tier_config(tier)
     if tier not in _LLM_TIER_DEFAULT_PROVIDER:
         tier = "standard"
     t = tier.upper()
@@ -152,7 +198,36 @@ def get_llm_tier_config(tier: str) -> dict[str, str]:
         image_mode = _LLM_IMAGE_MODE_DEFAULT
     return {"provider": provider, "base_url": base_url, "model": model,
             "api_key": api_key, "image_mode": image_mode,
-            "extra_body": get_llm_extra_body(tier)}
+            "extra_body": get_llm_extra_body(tier),
+            "structured_output": _llm_structured_output(tier)}
+
+
+# Structured-output capability of a tier's openai_compat endpoint (spec teach-compose-v2
+# OQ-2, ADR-0092). ``none`` (default): the endpoint cannot be trusted with
+# ``response_format`` (ollama answers 501) — the gateway strips it and recovers JSON from a
+# forced tool call (TD-0310). ``json_schema``: the endpoint ENFORCES a JSON schema sent as
+# ``response_format: {"type": "json_schema", ...}`` (guided decoding — verified on the H100
+# vLLM 2026-10-23), so a caller that opts in gets schema-constrained output. Per tier,
+# because one deploy can mix endpoints; ``response_format`` itself stays gateway-owned
+# (``_EXTRA_BODY_RESERVED``) — this knob only says what the endpoint can do.
+_LLM_STRUCTURED_OUTPUT_NONE = "none"
+_LLM_STRUCTURED_OUTPUT_JSON_SCHEMA = "json_schema"
+_LLM_STRUCTURED_OUTPUT_MODES = (_LLM_STRUCTURED_OUTPUT_NONE, _LLM_STRUCTURED_OUTPUT_JSON_SCHEMA)
+
+
+def _llm_structured_output(tier: str) -> str:
+    """``LLM_STRUCTURED_OUTPUT_<TIER>`` → ``none`` | ``json_schema`` (blank ⇒ ``none``).
+
+    Fail-loud on any other value: a typo that silently meant ``none`` would leave a
+    deploy believing its output is schema-enforced when it is not."""
+    raw = (os.environ.get(f"LLM_STRUCTURED_OUTPUT_{tier.upper()}") or "").strip().lower()
+    if not raw:
+        return _LLM_STRUCTURED_OUTPUT_NONE
+    if raw not in _LLM_STRUCTURED_OUTPUT_MODES:
+        raise ValueError(
+            f"LLM_STRUCTURED_OUTPUT_{tier.upper()} must be one of "
+            f"{list(_LLM_STRUCTURED_OUTPUT_MODES)}, got {raw!r}")
+    return raw
 
 
 # Request fields the endpoint-specific knob may NOT override: they are owned by the
@@ -266,9 +341,9 @@ _IMAGE_FETCH_TIMEOUT_S_DEFAULT = 20.0
 
 
 def get_scoring_max_images(default: int = 6) -> int:
-    """Max images to extract per conversation (``AGENTOPS_SCORING_MAX_IMAGES``). A
+    """Max images to extract per conversation (``AGENTOS_SCORING_MAX_IMAGES``). A
     non-positive / unparseable value falls back to the default (never 0/negative)."""
-    raw = os.environ.get("AGENTOPS_SCORING_MAX_IMAGES")
+    raw = os.environ.get("AGENTOS_SCORING_MAX_IMAGES")
     if not raw:
         return default
     try:
@@ -280,18 +355,18 @@ def get_scoring_max_images(default: int = 6) -> int:
 
 def get_scoring_vision_enabled(default: bool = True) -> bool:
     """Whether the scoring judge routes image-bearing conversations to the vision
-    tier (``AGENTOPS_SCORING_VISION_ENABLED``; default on). Any of ``1/true/yes/on``
+    tier (``AGENTOS_SCORING_VISION_ENABLED``; default on). Any of ``1/true/yes/on``
     → True; ``0/false/no/off`` → False."""
-    raw = os.environ.get("AGENTOPS_SCORING_VISION_ENABLED")
+    raw = os.environ.get("AGENTOS_SCORING_VISION_ENABLED")
     if raw is None or not raw.strip():
         return default
     return raw.strip().lower() in ("1", "true", "yes", "on")
 
 
 def get_image_max_bytes(default: int = _IMAGE_MAX_BYTES_DEFAULT) -> int:
-    """Byte cap for a fetched image (``AGENTOPS_IMAGE_MAX_BYTES``); an oversize
+    """Byte cap for a fetched image (``AGENTOS_IMAGE_MAX_BYTES``); an oversize
     image is skipped (best-effort). Non-positive/unparseable → default."""
-    raw = os.environ.get("AGENTOPS_IMAGE_MAX_BYTES")
+    raw = os.environ.get("AGENTOS_IMAGE_MAX_BYTES")
     if not raw:
         return default
     try:
@@ -302,9 +377,9 @@ def get_image_max_bytes(default: int = _IMAGE_MAX_BYTES_DEFAULT) -> int:
 
 
 def get_image_fetch_timeout_s(default: float = _IMAGE_FETCH_TIMEOUT_S_DEFAULT) -> float:
-    """Per-image fetch timeout in seconds (``AGENTOPS_IMAGE_FETCH_TIMEOUT_S``).
+    """Per-image fetch timeout in seconds (``AGENTOS_IMAGE_FETCH_TIMEOUT_S``).
     Non-positive/unparseable → default."""
-    raw = os.environ.get("AGENTOPS_IMAGE_FETCH_TIMEOUT_S")
+    raw = os.environ.get("AGENTOS_IMAGE_FETCH_TIMEOUT_S")
     if not raw:
         return default
     try:
@@ -315,13 +390,13 @@ def get_image_fetch_timeout_s(default: float = _IMAGE_FETCH_TIMEOUT_S_DEFAULT) -
 
 
 def get_image_host_allowlist() -> list[str]:
-    """Allowed image-host SUFFIXES (``AGENTOPS_IMAGE_HOST_ALLOWLIST``, comma-sep).
+    """Allowed image-host SUFFIXES (``AGENTOS_IMAGE_HOST_ALLOWLIST``, comma-sep).
 
     SSRF guard: the image fetcher only downloads a url whose host ENDS WITH one of
     these suffixes. Default is the public FRT S3 domain (``.fptcloud.com``) so an
     untrusted conversation cannot point the server at an internal host. Lower-cased,
     stripped, non-empty entries only; an empty/unset env var uses the default."""
-    raw = os.environ.get("AGENTOPS_IMAGE_HOST_ALLOWLIST")
+    raw = os.environ.get("AGENTOS_IMAGE_HOST_ALLOWLIST")
     if not raw or not raw.strip():
         return [_IMAGE_HOST_ALLOWLIST_DEFAULT]
     out = [h.strip().lower() for h in raw.split(",") if h.strip()]
@@ -332,3 +407,61 @@ def get_llm_model(tier: str) -> str:
     """Resolve the concrete model id for an LLM routing ``tier`` — the ``model`` of
     :func:`get_llm_tier_config` (back-compat shim; provider/base_url also available)."""
     return get_llm_tier_config(tier)["model"]
+
+
+# ── Self-hosted classification (factory GOV2, rules §4.1 / ADR-0057) ─────────
+# THE one answer to "does a call on this tier stay inside the company?". A tier is
+# self-hosted only when its provider is ``openai_compat`` (Anthropic is always an outside
+# provider) AND its endpoint host is internal by the platform's own rule, decided from
+# config alone (no DNS lookup — deterministic, no network):
+#   * an IP literal that is loopback or private (RFC 1918 / ULA; link-local is NOT — it is
+#     the cloud metadata range, never an LLM);
+#   * ``localhost``, a single-label name (a k8s short Service name), or a name ending in
+#     ``.svc`` / ``.cluster.local`` / ``.localhost`` (in-cluster Services) or ``.test``
+#     (RFC 6761 reserved, never on the public internet — local kind / test doubles);
+#   * a host listed in ``LLM_SELF_HOSTED_HOSTS`` (comma-separated; an entry starting with
+#     ``.`` matches that suffix) — for a company endpoint with a public-looking DNS name.
+# Anything else (e.g. a marketplace / SaaS ``https://…`` host) is EXTERNAL. An explicit-only
+# tier (``faq``) whose env is incomplete is not self-hosted (never assumed). Consumers:
+# the data-class LLM guard (``runtime.ai.llm_data_class_guard``) and the workflow OCR gate.
+_INTERNAL_HOST_SUFFIXES = (".svc", ".cluster.local", ".localhost", ".test")
+
+
+def _self_hosted_hosts() -> tuple[str, ...]:
+    raw = os.environ.get("LLM_SELF_HOSTED_HOSTS") or ""
+    return tuple(h.strip().lower() for h in raw.split(",") if h.strip())
+
+
+def endpoint_is_internal(base_url: str) -> bool:
+    """``True`` when ``base_url``'s host is internal by the rule above."""
+    import ipaddress
+    from urllib.parse import urlsplit
+
+    try:
+        host = (urlsplit((base_url or "").strip()).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    if not host:
+        return False
+    for entry in _self_hosted_hosts():
+        if host == entry.lstrip(".") or (entry.startswith(".") and host.endswith(entry)):
+            return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return (host == "localhost" or "." not in host
+                or host.endswith(_INTERNAL_HOST_SUFFIXES))
+    mapped = getattr(ip, "ipv4_mapped", None)
+    ip = mapped or ip
+    return bool(ip.is_loopback or (ip.is_private and not ip.is_link_local))
+
+
+def tier_is_self_hosted(tier: str) -> bool:
+    """``True`` only when a call on ``tier`` is served by a company-internal endpoint
+    (``openai_compat`` + :func:`endpoint_is_internal`). Read at CALL time."""
+    try:
+        cfg = get_llm_tier_config(tier)
+    except LLMTierNotConfiguredError:
+        return False
+    return (cfg.get("provider") == _LLM_PROVIDER_OPENAI_COMPAT
+            and endpoint_is_internal(str(cfg.get("base_url") or "")))

@@ -19,10 +19,10 @@ The policy (Package 4A — this is the behaviour change over the 4P bridge)
 Disabling certificate validation is a security decision, so a flag alone is no longer
 enough. Two independent conditions must BOTH hold, and the answer is audited:
 
-* ``AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS`` is literally ``true`` (trimmed, lower-cased —
+* ``AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS`` is literally ``true`` (trimmed, lower-cased —
   ``1`` / ``yes`` / ``on`` deliberately do NOT count, so a typo in an environment file
   cannot silently disable certificate validation), AND
-* ``AGENTOPS_ENVIRONMENT`` is an approved NON-PROD bypass env (``ci`` or ``uat``).
+* ``AGENTOS_ENVIRONMENT`` is an approved NON-PROD bypass env (``ci`` or ``uat``).
 
 Every other combination refuses the bypass and keeps full validation:
 
@@ -31,8 +31,9 @@ flag                         environment       outcome
 ===========================  ================  ==========================================
 not ``true`` (incl. unset)   any               ``flag_off`` — validate (the default)
 ``true``                     ``ci`` / ``uat``  ``ci_explicit`` — bypass, audited WARNING
-``true``                     ``production``    ``refused_production`` — validate, ERROR
-``true``                     anything else     ``refused_unknown_environment`` — ERROR
+``true``                     production tier   ``refused_production`` — validate, ERROR
+``true``                     other known tier  ``refused_<tier>`` (``staging``/``development``)
+``true``                     unrecognised      ``refused_unknown_environment`` — ERROR
 ===========================  ================  ==========================================
 
 The approved set is ``config_infra.TLS_BYPASS_ENVIRONMENTS`` (``ci`` + ``uat``, NON-PROD only;
@@ -46,7 +47,7 @@ ERROR, both naming the environment and the reason and neither carrying a URL, a 
 key or any payload. Flag-off is the normal state and logs nothing. A call site that
 pre-set the option itself has it STRIPPED on a refusal, also at ERROR — the decision can
 only be tightened by routing through here, never loosened. Every decision (including the
-silent one) also increments ``agentops_browser_tls_policy_total{reason=…}`` so ops can
+silent one) also increments ``agentos_browser_tls_policy_total{reason=…}`` so ops can
 ALERT on "a context ran with certificate validation disabled", which a log line cannot.
 """
 from __future__ import annotations
@@ -58,6 +59,7 @@ from typing import Any
 from services.api.config import (
     PRODUCTION_ENVIRONMENTS as _PRODUCTION_ENVIRONMENTS,
     TLS_BYPASS_ENVIRONMENTS as _TLS_BYPASS_ENVIRONMENTS,
+    classify_environment,
     get_browser_ignore_https_errors,
     get_deploy_environment,
 )
@@ -78,6 +80,8 @@ PRODUCTION_ENVIRONMENTS: tuple[str, ...] = _PRODUCTION_ENVIRONMENTS
 REASON_FLAG_OFF = "flag_off"
 REASON_CI_EXPLICIT = "ci_explicit"
 REASON_REFUSED_PRODUCTION = "refused_production"
+REASON_REFUSED_STAGING = "refused_staging"
+REASON_REFUSED_DEVELOPMENT = "refused_development"
 REASON_REFUSED_UNKNOWN = "refused_unknown_environment"
 REASON_STRIPPED = "stripped_caller_option"
 
@@ -116,6 +120,15 @@ class TlsPolicy:
     flag_enabled: bool
 
 
+def _refusal_reason(environment: str) -> str:
+    """TD-0144: label a refusal by the environment's TIER (``classify_environment``, the
+    one vocabulary) so ``staging`` is not mislabelled "unknown". The label set stays closed
+    (one per tier); an unrecognised name keeps the historical ``refused_unknown_environment``.
+    """
+    tier = classify_environment(environment)
+    return REASON_REFUSED_UNKNOWN if tier == "unknown" else f"refused_{tier}"
+
+
 def resolve_tls_policy() -> TlsPolicy:
     """Decide whether this process may skip TLS certificate validation, and say why.
 
@@ -141,11 +154,7 @@ def resolve_tls_policy() -> TlsPolicy:
         _record_decision(REASON_CI_EXPLICIT)
         return TlsPolicy(True, REASON_CI_EXPLICIT, environment, True)
 
-    reason = (
-        REASON_REFUSED_PRODUCTION
-        if environment in PRODUCTION_ENVIRONMENTS
-        else REASON_REFUSED_UNKNOWN
-    )
+    reason = _refusal_reason(environment)
     logger.error(
         "browser TLS bypass REFUSED: the bridge flag is enabled but the environment is "
         "not an approved bypass environment (environment=%s reason=%s approved=%s) — "

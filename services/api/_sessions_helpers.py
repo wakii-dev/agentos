@@ -7,7 +7,7 @@ return shape is byte-identical to the pre-split version. ``routes_sessions``
 re-exports each name, so the historical import surface
 (``from services.api.routes_sessions import _jwt_ttl_seconds`` etc.) still works.
 
-The logger deliberately keeps the ORIGINAL ``agentops.api.routes_sessions`` name
+The logger deliberately keeps the ORIGINAL ``agentos.api.routes_sessions`` name
 so the emitted log stream (logger name included) is unchanged by the split.
 """
 from __future__ import annotations
@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from services.time_utils import utc_now_iso as _iso_now  # noqa: F401 — compatibility re-export
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 
 def _session_ttl_seconds(captured: Any) -> int | None:
@@ -72,6 +72,28 @@ def _session_ttl_seconds(captured: Any) -> int | None:
     return best
 
 
+def _captured_session_payload(cookies: Any, session_id: str) -> dict:
+    """The capture body as the dict the vault stores, or a 422 ``VALIDATION_ERROR`` (#1615).
+
+    Shapes + why: ``runtime.session_state.normalize_captured_session``. A body no session
+    reader can decode used to be stored as ``captured`` and then refused by every run start
+    with a 409 the user could not clear; it now fails at the capture that sent it."""
+    from services.runtime.session_state import normalize_captured_session
+
+    from .errors import workflow_problem
+    try:
+        return normalize_captured_session(cookies)
+    except ValueError as exc:
+        raise workflow_problem(
+            "VALIDATION_ERROR",
+            detail=f"Dữ liệu phiên đăng nhập không hợp lệ: {exc}.",
+            detail_en=f"The captured login data is invalid: {exc}.",
+            resolution="Gửi storage_state {cookies, origins} hoặc danh sách cookie.",
+            resolution_en="Send a storage_state {cookies, origins} object or a cookie list.",
+            scope="session", field="cookies", resource_id=session_id,
+        ) from None
+
+
 # Back-compat alias (was JWT-only); callers may still import the old name.
 _jwt_ttl_seconds = _session_ttl_seconds
 
@@ -113,7 +135,7 @@ def _default_session_name(source_system: str, entity: str | None = None, *,
     Format: ``{portal} · {context} · {dd/MM HH:mm}``
     - portal = portal_display_name nếu có, else labels dict, else source_system slug,
                else "Phiên đăng nhập" (KHÔNG bao giờ "unknown"/rỗng).
-    - context = context_label (team draft name / agent display_name) nếu có, else bỏ.
+    - context = context_label (team draft name / worker display_name) nếu có, else bỏ.
     - entity đặt sau portal khi có (ví dụ HNI/HCM/DAG).
     """
     # portal label: truyền vào > hardcoded labels > slug > fallback trung tính

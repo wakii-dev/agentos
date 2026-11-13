@@ -10,7 +10,7 @@ Split siblings (MR394 package 2A.1 — code-health 400-LOC route guardrail; no
 semantic change, identical paths/dependencies/envelopes):
   • ``routes_sessions_probe``    — POST /sessions/{id}/probe
   • ``routes_sessions_bindings`` — transfer-ownership · service-authorize (POST+DELETE)
-                                   · bind-agent · PATCH rename · inherit-from
+                                   · bind-worker · PATCH rename · inherit-from
   • ``routes_sessions_ws``       — WS /sessions/{id}/browser
   • ``_sessions_helpers``        — TTL / bound-workflow / default-name helpers
   • ``routes_tasks`` · ``routes_portal_catalog`` — earlier splits (human tasks, portals)
@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from .auth import Principal, require_permission, make_dev_token
+from .auth import Principal, require_permission
 from .config import DEV_AUTH
 from .errors import workflow_problem
 from ..runtime.session_identity import (
@@ -45,13 +45,15 @@ from ..runtime.session_identity import (
 )
 from ._sessions_helpers import (  # noqa: F401 — stable public import surface
     _bound_workflows,
+    _captured_session_payload,
     _default_session_name,
     _iso_now,
     _jwt_ttl_seconds,
     _session_ttl_seconds,
 )
+from ._sessions_owner import resolve_owned_session_meta
 
-logger = logging.getLogger("agentops.api.routes_sessions")
+logger = logging.getLogger("agentos.api.routes_sessions")
 
 router = APIRouter(tags=["sessions"])
 
@@ -194,10 +196,8 @@ async def session_start(
     if req.entity:
         meta["entity"] = req.entity
     persist_session_identity(vault, session_id, identity, tenant_id=tid, base_meta=meta)
-    token = make_dev_token(p.username) if DEV_AUTH else None
+    # No credential in the URL (TD-0148): the client mints ``POST …/browser-ticket``.
     browser_ws_url = f"ws://localhost:8000/api/sessions/{session_id}/browser"
-    if token:
-        browser_ws_url += f"?token={token}"
     return {"session_id": session_id, "name": meta["name"], "entity": req.entity,
             "target_url": req.target_url or source_system, "browser_ws_url": browser_ws_url}
 
@@ -209,16 +209,11 @@ async def session_capture(
 ) -> dict:
     vault = _get_vault()
     tid = _vault_tenant(p)
-    meta = vault._read_meta(session_id, tenant_id=tid)
-    if not meta:
-        raise workflow_problem(
-            "SESSION_NOT_FOUND",
-            detail="Không tìm thấy phiên đăng nhập.",
-            detail_en="Login session not found.",
-            resolution="Kiểm tra lại hoặc tải lại danh sách phiên đăng nhập.",
-            resolution_en="Check again or reload the login session list.",
-            scope="session", resource_id=session_id,
-        )
+    # O-4 (board finding B-1, red on HEAD): a capture OVERWRITES the stored credential
+    # blob, so it is owner-or-admin like every sibling write — same shared gate, same
+    # 404-before-403 ordering, hence a non-owner cannot read the refusal codes below as an
+    # oracle for someone else's session state.
+    meta = resolve_owned_session_meta(vault, session_id, p, tid)
     if meta.get("revoked"):
         raise workflow_problem(
             "RESOURCE_CONFLICT",
@@ -228,13 +223,9 @@ async def session_capture(
             resolution_en="Create a new login session and try again.",
             scope="session", resource_id=session_id,
         )
-    cookies = req.cookies
-    if isinstance(cookies, str):
-        try:
-            cookies = json.loads(cookies)
-        except (json.JSONDecodeError, TypeError):
-            pass
-    blob = json.dumps(cookies).encode() if not isinstance(cookies, bytes) else cookies
+    # #1615: only a body every session reader can decode is stored (else 422, fail loud).
+    cookies = _captured_session_payload(req.cookies, session_id)
+    blob = json.dumps(cookies).encode()
     # R-09/Q4: derive the session TTL from the captured token's real exp so the
     # pre-flight liveness check reflects when the portal session actually dies.
     ttl_seconds = _jwt_ttl_seconds(cookies)
@@ -255,7 +246,38 @@ async def session_capture(
     persist_session_identity(
         vault, session_id, identity, tenant_id=tid, base_meta=new_meta, status="captured"
     )
-    return {"status": "captured", "session_id": session_id}
+    # O-4: the audit names the CALLER (``p.username``), never the row's owner, so an admin
+    # capture on somebody's behalf stays reconstructable; ``session.captured`` is the event
+    # the portal's audit view already labels (ui-v2/src/lib/auditApi.ts), unemitted till now.
+    # Best-effort for the same reason as the resume hook below — the login succeeded and the
+    # blob is stored, so raising would discard it (convention: workers/ho_access audit).
+    try:
+        _get_store().audit(actor=p.username, event_type="session.captured",
+                           payload={"session_id": session_id, "session_owner": meta.get("actor")},
+                           tenant_id=tid)
+    except Exception as exc:  # noqa: BLE001 — audit must not undo a successful capture
+        logger.warning("sessions: capture audit write failed (%s)", exc)
+    resumed = await _resume_shifts_awaiting_login(
+        tenant_id=tid, actor=p.username,
+        source_system=meta.get("source_system") or "", session_key=session_id,
+        session_owner=meta.get("actor"),
+    )
+    return {"status": "captured", "session_id": session_id, "resumed_runs": resumed}
+
+
+async def _resume_shifts_awaiting_login(
+    *, tenant_id: str, actor: str, source_system: str, session_key: str,
+    session_owner: str | None = None,
+) -> list[str]:
+    """O-5: a capture is "đăng nhập xong" — un-park the shifts waiting for THIS
+    person on THIS portal. ``actor`` is the AUTHENTICATED caller, never the session row's
+    ``actor``: after O-4 the two still differ when an ADMIN captures on someone's behalf,
+    and resuming the OWNER's parked shifts off an admin's login is the unsafe reading (see
+    that module's docstring). Logic lives in ``routes_sessions_resume`` (§6.2); never fatal."""
+    from .routes_sessions_resume import resume_shifts_awaiting_login
+    return await resume_shifts_awaiting_login(
+        _get_store(), tenant_id=tenant_id, actor=actor,
+        source_system=source_system, session_key=session_key, session_owner=session_owner)
 
 
 @router.get("/sessions")
@@ -298,10 +320,10 @@ async def list_sessions(
             s["created_at"] = datetime.fromtimestamp(s["created_at"], tz=_tz).strftime("%Y-%m-%d %H:%M")
         if exp:
             s["expires_at"] = datetime.fromtimestamp(exp, tz=_tz).strftime("%Y-%m-%d %H:%M")
-        # R-10: surface bound agents so the UI can show session reuse.
+        # R-10: surface bound workers so the UI can show session reuse.
         skey = s.get("key") or s.get("session_id")
         if skey:
-            s["bound_agents"] = vault.bound_agents(skey)
+            s["bound_workers"] = vault.bound_workers(skey)
             # T6/R-05: workflow-level binding display (published scope, tenant-scoped).
             s["bound_workflows"] = _bound_workflows(_get_store(), skey, tid)
             s["bound_workflow_count"] = len(s["bound_workflows"])
@@ -316,16 +338,12 @@ async def get_session(
     vault = _get_vault()
     tid = _vault_tenant(p)
     # Owner-gate parity (session-name-continuity R-04): GET /sessions/{id} was the ONE
-    # session route resolving meta tenant-scoped WITHOUT the owner check that every other
-    # session endpoint (rename / inherit-from / bind / service-authorize) enforces via
-    # _authorize_owner_or_403. The R-04 resolver made this route the first FE caller for
+    # session route resolving meta tenant-scoped WITHOUT the owner check every other
+    # session endpoint enforces. The R-04 resolver made this route the first FE caller for
     # ARBITRARY outcome keys, so a tenant peer's session NAME could leak — undoing the
-    # MR394 2B redaction. Reuse the canonical gate: owner-or-admin else 404/403; a
-    # non-owned key then falls back to the bare key at the resolver (exactly the redaction
-    # intent), while the owner's OWN revoked session still resolves (KB2 preserved). Lazy
-    # import avoids the routes_sessions <-> routes_sessions_bindings circular top-level import.
-    from .routes_sessions_bindings import _authorize_owner_or_403
-    meta = _authorize_owner_or_403(vault, session_id, p, tid)
+    # MR394 2B redaction. A non-owned key now falls back to the bare key at the resolver
+    # (exactly the redaction intent); the owner's OWN revoked session still resolves (KB2).
+    meta = resolve_owned_session_meta(vault, session_id, p, tid)
     now = time.time()
     exp = meta.get("expires_at")
     # ``_read_meta`` yields ``expires_at`` as a Decimal (Postgres ``extract(epoch ...)``),
@@ -340,8 +358,8 @@ async def get_session(
     meta["key"] = session_id
     meta["ttl_remaining"] = max(0, int(exp - now)) if exp else None
     meta["status"] = "revoked" if meta.get("revoked") else ("expired" if (exp and now > exp) else meta.get("status", "active"))
-    # R-10: surface which agents this session is bound to (runtime reuse).
-    meta["bound_agents"] = vault.bound_agents(session_id)
+    # R-10: surface which workers this session is bound to (runtime reuse).
+    meta["bound_workers"] = vault.bound_workers(session_id)
     # T6/R-05: workflow-level binding display (published scope, tenant-scoped).
     meta["bound_workflows"] = _bound_workflows(_get_store(), session_id, tid)
     meta["bound_workflow_count"] = len(meta["bound_workflows"])

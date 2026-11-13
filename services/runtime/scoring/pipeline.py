@@ -20,7 +20,7 @@ pipeline with a MOCKED judge (no LLM), and ``sink`` can be injected for the same
 
 Composer note (architecture-conformance): this pipeline REUSES the generic scoring
 ops rather than minting a per-case builder. Wiring it as personas through the core
-``op_to_agent``/``team_compose`` path is a THIN follow-up (Stage-3); the runnable
+``op_to_skill``/``team_compose`` path is a THIN follow-up (Stage-3); the runnable
 pipeline + a discoverable capability descriptor are delivered here WITHOUT touching
 the core composer (so no risk to the composer invariants).
 """
@@ -37,7 +37,7 @@ from .report import GroupAggregate, OutputConfig, ScoreRow, aggregate_scores, bu
 from .rubric import RubricConfig
 from .sink import ScoreSink, make_sink
 
-logger = logging.getLogger("agentops.scoring.pipeline")
+logger = logging.getLogger("agentos.scoring.pipeline")
 
 
 @dataclass(frozen=True)
@@ -174,7 +174,7 @@ class ScoringPipeline:
 # ── Capability descriptor (config — discoverable, generic) ────────────────────
 # A lightweight, DATA descriptor so the platform can DISCOVER the QA-scoring
 # capability (its config schema + entrypoint) WITHOUT a per-case builder and WITHOUT
-# touching the core composer. Wiring it as personas via op_to_agent/team_compose is a
+# touching the core composer. Wiring it as personas via op_to_skill/team_compose is a
 # thin Stage-3 follow-up; this descriptor is the discovery seam in the meantime.
 CONVERSATION_QA_CAPABILITY: dict[str, Any] = {
     "id": "conversation_qa_scoring",

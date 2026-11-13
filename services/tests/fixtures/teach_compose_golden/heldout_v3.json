@@ -1,0 +1,8091 @@
+{
+ "_meta": {
+  "spec": "docs/specs/teach-compose-v2.html",
+  "task": "T-17b (R-25)",
+  "author": "independent author C (t17b) — not author A (cases_v2), B (heldout_v2) or A3 (cases_v3)",
+  "date": "2026-10-23",
+  "read": [
+   "spec R-17…R-25",
+   "spec D-27 (golden v3 format + simulated student)",
+   "teach_compose_golden/README.md (format only)"
+  ],
+  "not_read": [
+   "prompts",
+   "Process IR schema",
+   "scorer",
+   "any other case file",
+   "services/runtime/ai/**"
+  ],
+  "expectations_source": "derived from the rule written in each case description only; every expected row is computed by plain Python in the author's generator (no repo code, no pandas)",
+  "synthetic": "all names, codes, plates and emails are invented; every email uses @example.test; no real PII",
+  "conventions": {
+   "skills_order": "skills[] is listed in topological order; letter A = skills[0], B = skills[1], … — wiring and expected_edges use these letters (D-27 example style). A student should map letters by matching skills, not by assuming the composer's letters.",
+   "skill_kinds": "match.kind ∈ {source, clean, merge, reconcile, report, notify}: source = reading one sample file (R-17 counts Source as a skill); clean = one per-stream step (filter, derived column, normalise, dedupe, sort, aggregate); merge = join by key or row concat; reconcile = two-sided compare; report = Output; notify = Notification.",
+   "source_expected_output": "the sample file unchanged",
+   "notify_expected_output": "the frame the notification receives (pass-through); recipients beyond the owner are in notify_recipients",
+   "reconcile_output": "one row per key sorted by key: key, left value, right value, Chênh lệch = left − right (null when one side is missing), Kết quả ∈ {Khớp, Lệch, Thiếu bên trái, Thiếu bên phải}; Khớp ⇔ |Chênh lệch| ≤ tolerance stated in the description",
+   "aggregate_order": "aggregate outputs are sorted by group key here; per D-27/AD-T1B-4 aggregates compare without order, row steps keep order",
+   "rounding": "derived ratios round to 2 decimals (half-even as Python round) only where the description says so",
+   "budget": "budget.k = len(skills); N(case) = min(k + 4, 12) per D-27 / OQ-9 proposal; max k here is 6",
+   "answers": "empty: in v3 the scripted replies to Tím's questions are corrections[when='pending'] per skill (D-27 student step 2)",
+   "boundary_rows": "human notes naming the rows that sit exactly on a rule boundary; not scored",
+   "expected_edges": "the edges implied by `wiring`, written explicitly so the student can compare Tím's proposal without parsing"
+  },
+  "case_count": 24
+ },
+ "cases": [
+  {
+   "id": "hv3-01",
+   "domain": "nhân sự",
+   "title": "Danh sách nghỉ phép dài ngày đã duyệt",
+   "description": "Mỗi tuần tôi lấy file đơn nghỉ phép, chỉ giữ đơn có Trạng thái = 'Đã duyệt' và Số ngày từ 3 trở lên (3 ngày vẫn tính), rồi làm báo cáo gồm Mã NV, Họ tên, Số ngày, xếp Số ngày giảm dần.",
+   "samples": [
+    {
+     "file": "don_nghi_phep.xlsx",
+     "columns": [
+      "Mã đơn",
+      "Mã NV",
+      "Họ tên",
+      "Số ngày",
+      "Trạng thái"
+     ],
+     "rows": [
+      [
+       "NP-001",
+       "NV101",
+       "Trần Minh Khang",
+       3,
+       "Đã duyệt"
+      ],
+      [
+       "NP-002",
+       "NV102",
+       "Lê Thu Hà",
+       2.5,
+       "Đã duyệt"
+      ],
+      [
+       "NP-003",
+       "NV103",
+       "Phạm Quốc Bảo",
+       5,
+       "Chờ duyệt"
+      ],
+      [
+       "NP-004",
+       "NV104",
+       "Võ Ngọc Lan",
+       4,
+       "Đã duyệt"
+      ],
+      [
+       "NP-005",
+       "NV105",
+       "Đặng Hữu Tài",
+       3,
+       "Từ chối"
+      ],
+      [
+       "NP-006",
+       "NV106",
+       "Bùi Thanh Tâm",
+       7,
+       "Đã duyệt"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "NP-001: Số ngày = 3 đúng ngưỡng ⇒ giữ",
+    "NP-002: 2.5 < 3 ⇒ loại",
+    "NP-005: đủ 3 ngày nhưng Từ chối ⇒ loại"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "nghỉ phép",
+       "đơn"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã đơn",
+       "Mã NV",
+       "Họ tên",
+       "Số ngày",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "NP-001",
+        "NV101",
+        "Trần Minh Khang",
+        3,
+        "Đã duyệt"
+       ],
+       [
+        "NP-002",
+        "NV102",
+        "Lê Thu Hà",
+        2.5,
+        "Đã duyệt"
+       ],
+       [
+        "NP-003",
+        "NV103",
+        "Phạm Quốc Bảo",
+        5,
+        "Chờ duyệt"
+       ],
+       [
+        "NP-004",
+        "NV104",
+        "Võ Ngọc Lan",
+        4,
+        "Đã duyệt"
+       ],
+       [
+        "NP-005",
+        "NV105",
+        "Đặng Hữu Tài",
+        3,
+        "Từ chối"
+       ],
+       [
+        "NP-006",
+        "NV106",
+        "Bùi Thanh Tâm",
+        7,
+        "Đã duyệt"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file don_nghi_phep.xlsx, giữ đủ các cột: Mã đơn, Mã NV, Họ tên, Số ngày, Trạng thái."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file don_nghi_phep.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "duyệt",
+       "số ngày"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã đơn",
+       "Mã NV",
+       "Họ tên",
+       "Số ngày",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "NP-001",
+        "NV101",
+        "Trần Minh Khang",
+        3,
+        "Đã duyệt"
+       ],
+       [
+        "NP-004",
+        "NV104",
+        "Võ Ngọc Lan",
+        4,
+        "Đã duyệt"
+       ],
+       [
+        "NP-006",
+        "NV106",
+        "Bùi Thanh Tâm",
+        7,
+        "Đã duyệt"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Chỉ giữ đơn Trạng thái = 'Đã duyệt'; bỏ 'Chờ duyệt' và 'Từ chối'."
+      },
+      {
+       "when": "rows_missing",
+       "text": "Số ngày bằng đúng 3 vẫn giữ — điều kiện là Số ngày ≥ 3."
+      },
+      {
+       "when": "pending",
+       "text": "Ngưỡng là Số ngày ≥ 3, tính cả 3; cột trạng thái là 'Trạng thái'."
+      }
+     ],
+     "fallback": "Giữ dòng có Trạng thái đúng bằng 'Đã duyệt' VÀ Số ngày ≥ 3 (gồm 3), bỏ mọi dòng khác, giữ nguyên các cột."
+    },
+    {
+     "match": {
+      "kind": "report",
+      "keywords": [
+       "báo cáo"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Họ tên",
+       "Số ngày"
+      ],
+      "rows": [
+       [
+        "NV106",
+        "Bùi Thanh Tâm",
+        7
+       ],
+       [
+        "NV104",
+        "Võ Ngọc Lan",
+        4
+       ],
+       [
+        "NV101",
+        "Trần Minh Khang",
+        3
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Báo cáo chỉ có 3 cột: Mã NV, Họ tên, Số ngày."
+      },
+      {
+       "when": "values_wrong",
+       "text": "Xếp theo Số ngày giảm dần."
+      }
+     ],
+     "fallback": "Báo cáo lấy các dòng đã lọc, chỉ 3 cột Mã NV, Họ tên, Số ngày, xếp Số ngày từ lớn đến nhỏ."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: lọc chỉ giữ đơn Đã duyệt có Số ngày ≥ 3."
+    },
+    {
+     "kind": "report",
+     "text": "Thêm bước: báo cáo gồm Mã NV, Họ tên, Số ngày, xếp giảm dần theo Số ngày."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "ket_qua_nghi_phep.xlsx",
+    "columns": [
+     "Mã NV",
+     "Họ tên",
+     "Số ngày"
+    ],
+    "rows": [
+     [
+      "NV106",
+      "Bùi Thanh Tâm",
+      7
+     ],
+     [
+      "NV104",
+      "Võ Ngọc Lan",
+      4
+     ],
+     [
+      "NV101",
+      "Trần Minh Khang",
+      3
+     ]
+    ],
+    "keys": [
+     "Mã NV"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối chỉ gồm đơn Đã duyệt có Số ngày ≥ 3, 3 cột Mã NV, Họ tên, Số ngày, xếp Số ngày giảm dần.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-02",
+   "domain": "nhà thuốc / kho",
+   "title": "Lô thuốc sắp hết hạn",
+   "description": "Từ file tồn kho lô thuốc, tính cột 'Còn (ngày)' = Hạn dùng trừ Ngày kiểm kê (số ngày). Giữ lô có Còn (ngày) ≤ 30 (30 vẫn giữ, số âm là đã quá hạn cũng giữ) và Tồn > 0. Xuất danh sách Mã lô, Tên thuốc, Còn (ngày), Tồn.",
+   "samples": [
+    {
+     "file": "ton_kho_lo.xlsx",
+     "columns": [
+      "Mã lô",
+      "Tên thuốc",
+      "Hạn dùng",
+      "Ngày kiểm kê",
+      "Tồn"
+     ],
+     "rows": [
+      [
+       "L-2201",
+       "Viên bổ sung sắt",
+       "2026-12-01",
+       "2026-11-01",
+       40
+      ],
+      [
+       "L-2202",
+       "Siro ho thảo dược",
+       "2026-11-30",
+       "2026-11-01",
+       12
+      ],
+      [
+       "L-2203",
+       "Men tiêu hoá",
+       "2026-12-02",
+       "2026-11-01",
+       25
+      ],
+      [
+       "L-2204",
+       "Nước muối sinh lý",
+       "2026-11-10",
+       "2026-11-01",
+       0
+      ],
+      [
+       "L-2205",
+       "Băng cá nhân",
+       "2027-03-01",
+       "2026-11-01",
+       100
+      ],
+      [
+       "L-2206",
+       "Vitamin C sủi",
+       "2026-10-31",
+       "2026-11-01",
+       8
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "L-2201: còn đúng 30 ngày ⇒ giữ",
+    "L-2203: 31 ngày ⇒ loại",
+    "L-2204: Tồn = 0 ⇒ loại",
+    "L-2206: -1 (đã quá hạn) ⇒ giữ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "tồn kho",
+       "lô"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã lô",
+       "Tên thuốc",
+       "Hạn dùng",
+       "Ngày kiểm kê",
+       "Tồn"
+      ],
+      "rows": [
+       [
+        "L-2201",
+        "Viên bổ sung sắt",
+        "2026-12-01",
+        "2026-11-01",
+        40
+       ],
+       [
+        "L-2202",
+        "Siro ho thảo dược",
+        "2026-11-30",
+        "2026-11-01",
+        12
+       ],
+       [
+        "L-2203",
+        "Men tiêu hoá",
+        "2026-12-02",
+        "2026-11-01",
+        25
+       ],
+       [
+        "L-2204",
+        "Nước muối sinh lý",
+        "2026-11-10",
+        "2026-11-01",
+        0
+       ],
+       [
+        "L-2205",
+        "Băng cá nhân",
+        "2027-03-01",
+        "2026-11-01",
+        100
+       ],
+       [
+        "L-2206",
+        "Vitamin C sủi",
+        "2026-10-31",
+        "2026-11-01",
+        8
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file ton_kho_lo.xlsx, giữ đủ các cột: Mã lô, Tên thuốc, Hạn dùng, Ngày kiểm kê, Tồn."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file ton_kho_lo.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "còn",
+       "ngày",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã lô",
+       "Tên thuốc",
+       "Hạn dùng",
+       "Ngày kiểm kê",
+       "Tồn",
+       "Còn (ngày)"
+      ],
+      "rows": [
+       [
+        "L-2201",
+        "Viên bổ sung sắt",
+        "2026-12-01",
+        "2026-11-01",
+        40,
+        30
+       ],
+       [
+        "L-2202",
+        "Siro ho thảo dược",
+        "2026-11-30",
+        "2026-11-01",
+        12,
+        29
+       ],
+       [
+        "L-2203",
+        "Men tiêu hoá",
+        "2026-12-02",
+        "2026-11-01",
+        25,
+        31
+       ],
+       [
+        "L-2204",
+        "Nước muối sinh lý",
+        "2026-11-10",
+        "2026-11-01",
+        0,
+        9
+       ],
+       [
+        "L-2205",
+        "Băng cá nhân",
+        "2027-03-01",
+        "2026-11-01",
+        100,
+        120
+       ],
+       [
+        "L-2206",
+        "Vitamin C sủi",
+        "2026-10-31",
+        "2026-11-01",
+        8,
+        -1
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Thêm cột mới tên 'Còn (ngày)' = Hạn dùng − Ngày kiểm kê, tính bằng số ngày."
+      },
+      {
+       "when": "values_wrong",
+       "text": "Còn (ngày) là Hạn dùng trừ Ngày kiểm kê, không phải trừ ngày hôm nay."
+      }
+     ],
+     "fallback": "Thêm cột 'Còn (ngày)' bằng số ngày từ Ngày kiểm kê đến Hạn dùng (Hạn dùng − Ngày kiểm kê), không bỏ dòng nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "hết hạn",
+       "30"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã lô",
+       "Tên thuốc",
+       "Hạn dùng",
+       "Ngày kiểm kê",
+       "Tồn",
+       "Còn (ngày)"
+      ],
+      "rows": [
+       [
+        "L-2201",
+        "Viên bổ sung sắt",
+        "2026-12-01",
+        "2026-11-01",
+        40,
+        30
+       ],
+       [
+        "L-2202",
+        "Siro ho thảo dược",
+        "2026-11-30",
+        "2026-11-01",
+        12,
+        29
+       ],
+       [
+        "L-2206",
+        "Vitamin C sủi",
+        "2026-10-31",
+        "2026-11-01",
+        8,
+        -1
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "Còn đúng 30 ngày vẫn giữ, và lô đã quá hạn (số âm) cũng giữ."
+      },
+      {
+       "when": "rows_extra",
+       "text": "Bỏ lô có Tồn = 0; chỉ giữ Còn (ngày) ≤ 30."
+      }
+     ],
+     "fallback": "Giữ dòng có Còn (ngày) ≤ 30 (gồm 30 và số âm) VÀ Tồn > 0."
+    },
+    {
+     "match": {
+      "kind": "report",
+      "keywords": [
+       "danh sách",
+       "xuất"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã lô",
+       "Tên thuốc",
+       "Còn (ngày)",
+       "Tồn"
+      ],
+      "rows": [
+       [
+        "L-2201",
+        "Viên bổ sung sắt",
+        30,
+        40
+       ],
+       [
+        "L-2202",
+        "Siro ho thảo dược",
+        29,
+        12
+       ],
+       [
+        "L-2206",
+        "Vitamin C sủi",
+        -1,
+        8
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Chỉ xuất 4 cột: Mã lô, Tên thuốc, Còn (ngày), Tồn."
+      }
+     ],
+     "fallback": "Xuất các lô đã lọc với đúng 4 cột Mã lô, Tên thuốc, Còn (ngày), Tồn, giữ thứ tự như file."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Còn (ngày) = Hạn dùng − Ngày kiểm kê."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ lô có Còn (ngày) ≤ 30 và Tồn > 0."
+    },
+    {
+     "kind": "report",
+     "text": "Thêm bước: xuất Mã lô, Tên thuốc, Còn (ngày), Tồn."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C; C rồi D",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ]
+   ],
+   "expected_result": {
+    "file": "lo_sap_het_han.xlsx",
+    "columns": [
+     "Mã lô",
+     "Tên thuốc",
+     "Còn (ngày)",
+     "Tồn"
+    ],
+    "rows": [
+     [
+      "L-2201",
+      "Viên bổ sung sắt",
+      30,
+      40
+     ],
+     [
+      "L-2202",
+      "Siro ho thảo dược",
+      29,
+      12
+     ],
+     [
+      "L-2206",
+      "Vitamin C sủi",
+      -1,
+      8
+     ]
+    ],
+    "keys": [
+     "Mã lô"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là lô Tồn > 0 và Còn (ngày) = Hạn dùng − Ngày kiểm kê ≤ 30, cột Mã lô, Tên thuốc, Còn (ngày), Tồn.",
+   "budget": {
+    "k": 4
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-03",
+   "domain": "vận hành IT",
+   "title": "Ticket vượt SLA",
+   "description": "Tôi có file ticket tháng và bảng SLA theo mức Ưu tiên. Ghép SLA vào từng ticket theo cột Ưu tiên, giữ ticket có Giờ xử lý lớn hơn SLA (bằng SLA là vẫn đạt, không lấy). Báo cáo Mã ticket, Nhóm, Giờ xử lý, SLA (giờ).",
+   "samples": [
+    {
+     "file": "ticket_thang.xlsx",
+     "columns": [
+      "Mã ticket",
+      "Ưu tiên",
+      "Giờ xử lý",
+      "Nhóm"
+     ],
+     "rows": [
+      [
+       "TK-501",
+       "P1",
+       4,
+       "Mạng"
+      ],
+      [
+       "TK-502",
+       "P1",
+       4.5,
+       "Ứng dụng"
+      ],
+      [
+       "TK-503",
+       "P2",
+       8,
+       "Mạng"
+      ],
+      [
+       "TK-504",
+       "P2",
+       9,
+       "Phần cứng"
+      ],
+      [
+       "TK-505",
+       "P3",
+       30,
+       "Ứng dụng"
+      ],
+      [
+       "TK-506",
+       "P3",
+       24,
+       "Phần cứng"
+      ]
+     ]
+    },
+    {
+     "file": "bang_sla.xlsx",
+     "columns": [
+      "Ưu tiên",
+      "SLA (giờ)"
+     ],
+     "rows": [
+      [
+       "P1",
+       4
+      ],
+      [
+       "P2",
+       8
+      ],
+      [
+       "P3",
+       24
+      ],
+      [
+       "P4",
+       72
+      ],
+      [
+       "P5",
+       120
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "TK-501 và TK-503: Giờ xử lý = SLA ⇒ không vượt",
+    "TK-506: 24 = SLA P3 ⇒ không vượt",
+    "TK-502: 4.5 > 4 ⇒ vượt"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "ticket"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã ticket",
+       "Ưu tiên",
+       "Giờ xử lý",
+       "Nhóm"
+      ],
+      "rows": [
+       [
+        "TK-501",
+        "P1",
+        4,
+        "Mạng"
+       ],
+       [
+        "TK-502",
+        "P1",
+        4.5,
+        "Ứng dụng"
+       ],
+       [
+        "TK-503",
+        "P2",
+        8,
+        "Mạng"
+       ],
+       [
+        "TK-504",
+        "P2",
+        9,
+        "Phần cứng"
+       ],
+       [
+        "TK-505",
+        "P3",
+        30,
+        "Ứng dụng"
+       ],
+       [
+        "TK-506",
+        "P3",
+        24,
+        "Phần cứng"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file ticket_thang.xlsx, giữ đủ các cột: Mã ticket, Ưu tiên, Giờ xử lý, Nhóm."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file ticket_thang.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "SLA",
+       "bảng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Ưu tiên",
+       "SLA (giờ)"
+      ],
+      "rows": [
+       [
+        "P1",
+        4
+       ],
+       [
+        "P2",
+        8
+       ],
+       [
+        "P3",
+        24
+       ],
+       [
+        "P4",
+        72
+       ],
+       [
+        "P5",
+        120
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file bang_sla.xlsx, giữ đủ các cột: Ưu tiên, SLA (giờ)."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file bang_sla.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "merge",
+      "keywords": [
+       "ghép",
+       "SLA"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã ticket",
+       "Ưu tiên",
+       "Giờ xử lý",
+       "Nhóm",
+       "SLA (giờ)"
+      ],
+      "rows": [
+       [
+        "TK-501",
+        "P1",
+        4,
+        "Mạng",
+        4
+       ],
+       [
+        "TK-502",
+        "P1",
+        4.5,
+        "Ứng dụng",
+        4
+       ],
+       [
+        "TK-503",
+        "P2",
+        8,
+        "Mạng",
+        8
+       ],
+       [
+        "TK-504",
+        "P2",
+        9,
+        "Phần cứng",
+        8
+       ],
+       [
+        "TK-505",
+        "P3",
+        30,
+        "Ứng dụng",
+        24
+       ],
+       [
+        "TK-506",
+        "P3",
+        24,
+        "Phần cứng",
+        24
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "pending",
+       "text": "Ghép theo cột Ưu tiên, có ở cả hai file; giữ mọi ticket."
+      },
+      {
+       "when": "rows_extra",
+       "text": "Ghép kiểu giữ ticket làm gốc: mỗi ticket một dòng, không thêm dòng P4/P5 không có ticket."
+      }
+     ],
+     "fallback": "Ghép cột SLA (giờ) từ bảng SLA vào file ticket theo khoá Ưu tiên; mỗi ticket đúng một dòng."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "vượt",
+       "SLA",
+       "lọc"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã ticket",
+       "Ưu tiên",
+       "Giờ xử lý",
+       "Nhóm",
+       "SLA (giờ)"
+      ],
+      "rows": [
+       [
+        "TK-502",
+        "P1",
+        4.5,
+        "Ứng dụng",
+        4
+       ],
+       [
+        "TK-504",
+        "P2",
+        9,
+        "Phần cứng",
+        8
+       ],
+       [
+        "TK-505",
+        "P3",
+        30,
+        "Ứng dụng",
+        24
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Giờ xử lý bằng SLA là đạt, không lấy; chỉ giữ Giờ xử lý > SLA (giờ)."
+      }
+     ],
+     "fallback": "Giữ ticket có Giờ xử lý lớn hơn hẳn SLA (giờ); bằng nhau thì bỏ."
+    },
+    {
+     "match": {
+      "kind": "report",
+      "keywords": [
+       "báo cáo"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã ticket",
+       "Nhóm",
+       "Giờ xử lý",
+       "SLA (giờ)"
+      ],
+      "rows": [
+       [
+        "TK-502",
+        "Ứng dụng",
+        4.5,
+        4
+       ],
+       [
+        "TK-504",
+        "Phần cứng",
+        9,
+        8
+       ],
+       [
+        "TK-505",
+        "Ứng dụng",
+        30,
+        24
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Báo cáo 4 cột: Mã ticket, Nhóm, Giờ xử lý, SLA (giờ)."
+      }
+     ],
+     "fallback": "Báo cáo các ticket vượt SLA với 4 cột Mã ticket, Nhóm, Giờ xử lý, SLA (giờ)."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "merge",
+     "text": "Thêm bước: ghép SLA (giờ) vào ticket theo Ưu tiên."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ ticket có Giờ xử lý > SLA (giờ)."
+    },
+    {
+     "kind": "report",
+     "text": "Thêm bước: báo cáo Mã ticket, Nhóm, Giờ xử lý, SLA (giờ)."
+    }
+   ],
+   "wiring": "A và B song song; khi có A và B thì C ghép; C rồi D; D rồi E",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "B",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ],
+    [
+     "D",
+     "E"
+    ]
+   ],
+   "expected_result": {
+    "file": "ticket_vuot_sla.xlsx",
+    "columns": [
+     "Mã ticket",
+     "Nhóm",
+     "Giờ xử lý",
+     "SLA (giờ)"
+    ],
+    "rows": [
+     [
+      "TK-502",
+      "Ứng dụng",
+      4.5,
+      4
+     ],
+     [
+      "TK-504",
+      "Phần cứng",
+      9,
+      8
+     ],
+     [
+      "TK-505",
+      "Ứng dụng",
+      30,
+      24
+     ]
+    ],
+    "keys": [
+     "Mã ticket"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối chỉ có ticket Giờ xử lý > SLA của đúng mức Ưu tiên; bằng SLA thì không tính.",
+   "budget": {
+    "k": 5
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-04",
+   "domain": "mua hàng",
+   "title": "Đối soát đơn đặt hàng với phiếu nhập",
+   "description": "Đối soát file đơn đặt hàng (PO) với file phiếu nhập kho theo Số PO. So Số lượng đặt với Số lượng nhận, Chênh lệch = đặt − nhận, lệch tuyệt đối ≤ 2 đơn vị vẫn coi là Khớp. PO chỉ có ở một bên ghi Thiếu bên trái/Thiếu bên phải. Ra bảng Số PO, Số lượng đặt, Số lượng nhận, Chênh lệch, Kết quả.",
+   "samples": [
+    {
+     "file": "don_dat_hang.xlsx",
+     "columns": [
+      "Số PO",
+      "Nhà cung cấp",
+      "Số lượng đặt"
+     ],
+     "rows": [
+      [
+       "PO-71",
+       "Cty Giấy An Phú",
+       500
+      ],
+      [
+       "PO-72",
+       "Cty Mực In Sao Mai",
+       120
+      ],
+      [
+       "PO-73",
+       "Cty Bao Bì Việt",
+       300
+      ],
+      [
+       "PO-74",
+       "Cty Giấy An Phú",
+       80
+      ],
+      [
+       "PO-75",
+       "Cty Băng Keo Hoà Bình",
+       60
+      ]
+     ]
+    },
+    {
+     "file": "phieu_nhap.xlsx",
+     "columns": [
+      "Số PO",
+      "Ngày nhận",
+      "Số lượng nhận"
+     ],
+     "rows": [
+      [
+       "PO-71",
+       "2026-10-02",
+       500
+      ],
+      [
+       "PO-72",
+       "2026-10-03",
+       118
+      ],
+      [
+       "PO-73",
+       "2026-10-03",
+       297
+      ],
+      [
+       "PO-74",
+       "2026-10-05",
+       80
+      ],
+      [
+       "PO-76",
+       "2026-10-06",
+       40
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "PO-72: chênh 2 = dung sai ⇒ Khớp",
+    "PO-73: chênh 3 > 2 ⇒ Lệch",
+    "PO-75 chỉ có ở PO, PO-76 chỉ có ở phiếu nhập"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "đơn đặt",
+       "PO"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Số PO",
+       "Nhà cung cấp",
+       "Số lượng đặt"
+      ],
+      "rows": [
+       [
+        "PO-71",
+        "Cty Giấy An Phú",
+        500
+       ],
+       [
+        "PO-72",
+        "Cty Mực In Sao Mai",
+        120
+       ],
+       [
+        "PO-73",
+        "Cty Bao Bì Việt",
+        300
+       ],
+       [
+        "PO-74",
+        "Cty Giấy An Phú",
+        80
+       ],
+       [
+        "PO-75",
+        "Cty Băng Keo Hoà Bình",
+        60
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file don_dat_hang.xlsx, giữ đủ các cột: Số PO, Nhà cung cấp, Số lượng đặt."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file don_dat_hang.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "phiếu nhập",
+       "nhập kho"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Số PO",
+       "Ngày nhận",
+       "Số lượng nhận"
+      ],
+      "rows": [
+       [
+        "PO-71",
+        "2026-10-02",
+        500
+       ],
+       [
+        "PO-72",
+        "2026-10-03",
+        118
+       ],
+       [
+        "PO-73",
+        "2026-10-03",
+        297
+       ],
+       [
+        "PO-74",
+        "2026-10-05",
+        80
+       ],
+       [
+        "PO-76",
+        "2026-10-06",
+        40
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file phieu_nhap.xlsx, giữ đủ các cột: Số PO, Ngày nhận, Số lượng nhận."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file phieu_nhap.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "reconcile",
+      "keywords": [
+       "đối soát",
+       "PO"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Số PO",
+       "Số lượng đặt",
+       "Số lượng nhận",
+       "Chênh lệch",
+       "Kết quả"
+      ],
+      "rows": [
+       [
+        "PO-71",
+        500,
+        500,
+        0,
+        "Khớp"
+       ],
+       [
+        "PO-72",
+        120,
+        118,
+        2,
+        "Khớp"
+       ],
+       [
+        "PO-73",
+        300,
+        297,
+        3,
+        "Lệch"
+       ],
+       [
+        "PO-74",
+        80,
+        80,
+        0,
+        "Khớp"
+       ],
+       [
+        "PO-75",
+        60,
+        null,
+        null,
+        "Thiếu bên phải"
+       ],
+       [
+        "PO-76",
+        null,
+        40,
+        null,
+        "Thiếu bên trái"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "pending",
+       "text": "Khoá là Số PO; so Số lượng đặt (bên trái) với Số lượng nhận (bên phải); dung sai 2 đơn vị, tính cả 2."
+      },
+      {
+       "when": "values_wrong",
+       "text": "Chênh lệch = Số lượng đặt − Số lượng nhận; |chênh| ≤ 2 là Khớp."
+      },
+      {
+       "when": "rows_missing",
+       "text": "Giữ cả PO chỉ có một bên, ghi Thiếu bên trái hoặc Thiếu bên phải."
+      }
+     ],
+     "fallback": "Đối soát theo Số PO: trái = Số lượng đặt, phải = Số lượng nhận, Chênh lệch = trái − phải, |Chênh lệch| ≤ 2 là Khớp, lớn hơn là Lệch, chỉ một bên thì Thiếu bên trái/phải."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "reconcile",
+     "text": "Thêm bước: đối soát PO với phiếu nhập theo Số PO, dung sai 2."
+    }
+   ],
+   "wiring": "A và B song song; khi có A và B thì C đối soát",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "doi_soat_po.xlsx",
+    "columns": [
+     "Số PO",
+     "Số lượng đặt",
+     "Số lượng nhận",
+     "Chênh lệch",
+     "Kết quả"
+    ],
+    "rows": [
+     [
+      "PO-71",
+      500,
+      500,
+      0,
+      "Khớp"
+     ],
+     [
+      "PO-72",
+      120,
+      118,
+      2,
+      "Khớp"
+     ],
+     [
+      "PO-73",
+      300,
+      297,
+      3,
+      "Lệch"
+     ],
+     [
+      "PO-74",
+      80,
+      80,
+      0,
+      "Khớp"
+     ],
+     [
+      "PO-75",
+      60,
+      null,
+      null,
+      "Thiếu bên phải"
+     ],
+     [
+      "PO-76",
+      null,
+      40,
+      null,
+      "Thiếu bên trái"
+     ]
+    ],
+    "keys": [
+     "Số PO"
+    ]
+   },
+   "exam_fallback": "Bảng cuối có mọi Số PO của cả hai file; |đặt − nhận| ≤ 2 là Khớp, còn lại Lệch; một bên thì Thiếu bên trái/phải.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-05",
+   "domain": "đào tạo",
+   "title": "Thống kê điểm danh khoá học",
+   "description": "Từ file điểm danh, chỉ tính người có cột Có mặt là 'Có' (không phân biệt hoa thường; 'Vắng có phép' không tính). Đếm số người có mặt theo Phòng ban, ra bảng Phòng ban, Số người có mặt.",
+   "samples": [
+    {
+     "file": "diem_danh.xlsx",
+     "columns": [
+      "Mã NV",
+      "Phòng ban",
+      "Khoá học",
+      "Có mặt"
+     ],
+     "rows": [
+      [
+       "NV201",
+       "Kế toán",
+       "An toàn thông tin",
+       "Có"
+      ],
+      [
+       "NV202",
+       "Kế toán",
+       "An toàn thông tin",
+       "Không"
+      ],
+      [
+       "NV203",
+       "Kho vận",
+       "An toàn thông tin",
+       "Có"
+      ],
+      [
+       "NV204",
+       "Kho vận",
+       "An toàn thông tin",
+       "Có"
+      ],
+      [
+       "NV205",
+       "Bán hàng",
+       "An toàn thông tin",
+       "có"
+      ],
+      [
+       "NV206",
+       "Bán hàng",
+       "An toàn thông tin",
+       "Vắng có phép"
+      ],
+      [
+       "NV207",
+       "Kho vận",
+       "An toàn thông tin",
+       "Không"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "NV205: 'có' viết thường ⇒ vẫn tính",
+    "NV206: 'Vắng có phép' ⇒ không tính"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "điểm danh"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Phòng ban",
+       "Khoá học",
+       "Có mặt"
+      ],
+      "rows": [
+       [
+        "NV201",
+        "Kế toán",
+        "An toàn thông tin",
+        "Có"
+       ],
+       [
+        "NV202",
+        "Kế toán",
+        "An toàn thông tin",
+        "Không"
+       ],
+       [
+        "NV203",
+        "Kho vận",
+        "An toàn thông tin",
+        "Có"
+       ],
+       [
+        "NV204",
+        "Kho vận",
+        "An toàn thông tin",
+        "Có"
+       ],
+       [
+        "NV205",
+        "Bán hàng",
+        "An toàn thông tin",
+        "có"
+       ],
+       [
+        "NV206",
+        "Bán hàng",
+        "An toàn thông tin",
+        "Vắng có phép"
+       ],
+       [
+        "NV207",
+        "Kho vận",
+        "An toàn thông tin",
+        "Không"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file diem_danh.xlsx, giữ đủ các cột: Mã NV, Phòng ban, Khoá học, Có mặt."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file diem_danh.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "có mặt",
+       "lọc"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Phòng ban",
+       "Khoá học",
+       "Có mặt"
+      ],
+      "rows": [
+       [
+        "NV201",
+        "Kế toán",
+        "An toàn thông tin",
+        "Có"
+       ],
+       [
+        "NV203",
+        "Kho vận",
+        "An toàn thông tin",
+        "Có"
+       ],
+       [
+        "NV204",
+        "Kho vận",
+        "An toàn thông tin",
+        "Có"
+       ],
+       [
+        "NV205",
+        "Bán hàng",
+        "An toàn thông tin",
+        "có"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "'có' viết thường cũng là có mặt — so không phân biệt hoa thường."
+      },
+      {
+       "when": "rows_extra",
+       "text": "Chỉ giữ dòng Có mặt đúng bằng 'Có'; 'Không' và 'Vắng có phép' bỏ."
+      }
+     ],
+     "fallback": "Giữ dòng mà Có mặt, bỏ khoảng trắng và không phân biệt hoa thường, bằng 'có'; mọi giá trị khác bỏ."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "đếm",
+       "phòng ban"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Phòng ban",
+       "Số người có mặt"
+      ],
+      "rows": [
+       [
+        "Bán hàng",
+        1
+       ],
+       [
+        "Kho vận",
+        2
+       ],
+       [
+        "Kế toán",
+        1
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "kind_wrong",
+       "text": "Đây là bước gộp đếm theo Phòng ban, không phải lọc."
+      },
+      {
+       "when": "columns_wrong",
+       "text": "Bảng ra 2 cột: Phòng ban, Số người có mặt."
+      }
+     ],
+     "fallback": "Nhóm theo Phòng ban, đếm số dòng, đặt tên cột đếm là 'Số người có mặt'."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: chỉ giữ người Có mặt = 'Có' (không phân biệt hoa thường)."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: đếm số người có mặt theo Phòng ban."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "thong_ke_diem_danh.xlsx",
+    "columns": [
+     "Phòng ban",
+     "Số người có mặt"
+    ],
+    "rows": [
+     [
+      "Bán hàng",
+      1
+     ],
+     [
+      "Kho vận",
+      2
+     ],
+     [
+      "Kế toán",
+      1
+     ]
+    ],
+    "keys": [
+     "Phòng ban"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối đếm người có Có mặt = 'Có' (cả 'có' thường) theo từng Phòng ban; phòng không ai có mặt thì không có dòng.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-06",
+   "domain": "giao vận",
+   "title": "Vận đơn giao trễ và báo điều phối",
+   "description": "Từ file vận đơn, tính Trễ (ngày) = Ngày giao − Ngày hẹn. Giữ đơn Trễ (ngày) > 0 (giao đúng hẹn hoặc sớm thì bỏ). Gửi danh sách qua FPT Chat cho tôi và thêm dieu.phoi@example.test.",
+   "samples": [
+    {
+     "file": "van_don.xlsx",
+     "columns": [
+      "Mã vận đơn",
+      "Tuyến",
+      "Ngày hẹn",
+      "Ngày giao"
+     ],
+     "rows": [
+      [
+       "VD-901",
+       "HN-HP",
+       "2026-10-10",
+       "2026-10-10"
+      ],
+      [
+       "VD-902",
+       "HN-HP",
+       "2026-10-10",
+       "2026-10-11"
+      ],
+      [
+       "VD-903",
+       "HCM-CT",
+       "2026-10-12",
+       "2026-10-15"
+      ],
+      [
+       "VD-904",
+       "HCM-CT",
+       "2026-10-12",
+       "2026-10-11"
+      ],
+      [
+       "VD-905",
+       "DN-HUE",
+       "2026-10-14",
+       "2026-10-16"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "VD-901: trễ 0 ⇒ bỏ",
+    "VD-904: -1 (sớm) ⇒ bỏ",
+    "VD-902: trễ 1 ⇒ giữ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "vận đơn"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã vận đơn",
+       "Tuyến",
+       "Ngày hẹn",
+       "Ngày giao"
+      ],
+      "rows": [
+       [
+        "VD-901",
+        "HN-HP",
+        "2026-10-10",
+        "2026-10-10"
+       ],
+       [
+        "VD-902",
+        "HN-HP",
+        "2026-10-10",
+        "2026-10-11"
+       ],
+       [
+        "VD-903",
+        "HCM-CT",
+        "2026-10-12",
+        "2026-10-15"
+       ],
+       [
+        "VD-904",
+        "HCM-CT",
+        "2026-10-12",
+        "2026-10-11"
+       ],
+       [
+        "VD-905",
+        "DN-HUE",
+        "2026-10-14",
+        "2026-10-16"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file van_don.xlsx, giữ đủ các cột: Mã vận đơn, Tuyến, Ngày hẹn, Ngày giao."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file van_don.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "trễ",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã vận đơn",
+       "Tuyến",
+       "Ngày hẹn",
+       "Ngày giao",
+       "Trễ (ngày)"
+      ],
+      "rows": [
+       [
+        "VD-901",
+        "HN-HP",
+        "2026-10-10",
+        "2026-10-10",
+        0
+       ],
+       [
+        "VD-902",
+        "HN-HP",
+        "2026-10-10",
+        "2026-10-11",
+        1
+       ],
+       [
+        "VD-903",
+        "HCM-CT",
+        "2026-10-12",
+        "2026-10-15",
+        3
+       ],
+       [
+        "VD-904",
+        "HCM-CT",
+        "2026-10-12",
+        "2026-10-11",
+        -1
+       ],
+       [
+        "VD-905",
+        "DN-HUE",
+        "2026-10-14",
+        "2026-10-16",
+        2
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Trễ (ngày) = Ngày giao − Ngày hẹn, đơn vị ngày; giao sớm ra số âm."
+      }
+     ],
+     "fallback": "Thêm cột Trễ (ngày) = Ngày giao trừ Ngày hẹn theo ngày, không bỏ dòng."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "trễ"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã vận đơn",
+       "Tuyến",
+       "Ngày hẹn",
+       "Ngày giao",
+       "Trễ (ngày)"
+      ],
+      "rows": [
+       [
+        "VD-902",
+        "HN-HP",
+        "2026-10-10",
+        "2026-10-11",
+        1
+       ],
+       [
+        "VD-903",
+        "HCM-CT",
+        "2026-10-12",
+        "2026-10-15",
+        3
+       ],
+       [
+        "VD-905",
+        "DN-HUE",
+        "2026-10-14",
+        "2026-10-16",
+        2
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Chỉ giữ Trễ (ngày) > 0; trễ 0 hoặc âm là đúng hẹn, bỏ."
+      }
+     ],
+     "fallback": "Giữ đơn có Trễ (ngày) lớn hơn 0."
+    },
+    {
+     "match": {
+      "kind": "notify",
+      "keywords": [
+       "FPT Chat",
+       "gửi",
+       "báo"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã vận đơn",
+       "Tuyến",
+       "Ngày hẹn",
+       "Ngày giao",
+       "Trễ (ngày)"
+      ],
+      "rows": [
+       [
+        "VD-902",
+        "HN-HP",
+        "2026-10-10",
+        "2026-10-11",
+        1
+       ],
+       [
+        "VD-903",
+        "HCM-CT",
+        "2026-10-12",
+        "2026-10-15",
+        3
+       ],
+       [
+        "VD-905",
+        "DN-HUE",
+        "2026-10-14",
+        "2026-10-16",
+        2
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "pending",
+       "text": "Gửi qua FPT Chat cho tôi và thêm dieu.phoi@example.test, kèm danh sách đơn trễ."
+      }
+     ],
+     "fallback": "Sau khi lọc, gửi danh sách đơn trễ qua FPT Chat cho tôi và dieu.phoi@example.test."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Trễ (ngày) = Ngày giao − Ngày hẹn."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ đơn Trễ (ngày) > 0."
+    },
+    {
+     "kind": "notify",
+     "text": "Thêm bước: gửi danh sách qua FPT Chat cho tôi và dieu.phoi@example.test."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C; C rồi D",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ]
+   ],
+   "expected_result": {
+    "file": "don_giao_tre.xlsx",
+    "columns": [
+     "Mã vận đơn",
+     "Tuyến",
+     "Ngày hẹn",
+     "Ngày giao",
+     "Trễ (ngày)"
+    ],
+    "rows": [
+     [
+      "VD-902",
+      "HN-HP",
+      "2026-10-10",
+      "2026-10-11",
+      1
+     ],
+     [
+      "VD-903",
+      "HCM-CT",
+      "2026-10-12",
+      "2026-10-15",
+      3
+     ],
+     [
+      "VD-905",
+      "DN-HUE",
+      "2026-10-14",
+      "2026-10-16",
+      2
+     ]
+    ],
+    "keys": [
+     "Mã vận đơn"
+    ]
+   },
+   "notify_recipients": [
+    "dieu.phoi@example.test"
+   ],
+   "exam_fallback": "Kết quả cuối là các vận đơn có Ngày giao sau Ngày hẹn, kèm cột Trễ (ngày) dương.",
+   "budget": {
+    "k": 4
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-07",
+   "domain": "vận hành cửa hàng",
+   "title": "Cửa hàng tụt điểm đánh giá",
+   "description": "Có 2 file điểm đánh giá cửa hàng quý 3 và quý 4. Ghép theo Mã cửa hàng, tính Chênh = Điểm Q4 − Điểm Q3, giữ cửa hàng tụt từ 5 điểm trở lên (Chênh ≤ −5, đúng −5 vẫn lấy).",
+   "samples": [
+    {
+     "file": "danh_gia_q3.xlsx",
+     "columns": [
+      "Mã cửa hàng",
+      "Khu vực",
+      "Điểm Q3"
+     ],
+     "rows": [
+      [
+       "CH-01",
+       "Bắc",
+       88
+      ],
+      [
+       "CH-02",
+       "Bắc",
+       92
+      ],
+      [
+       "CH-03",
+       "Trung",
+       75
+      ],
+      [
+       "CH-04",
+       "Nam",
+       81
+      ],
+      [
+       "CH-05",
+       "Nam",
+       90
+      ]
+     ]
+    },
+    {
+     "file": "danh_gia_q4.xlsx",
+     "columns": [
+      "Mã cửa hàng",
+      "Điểm Q4"
+     ],
+     "rows": [
+      [
+       "CH-01",
+       83
+      ],
+      [
+       "CH-02",
+       88
+      ],
+      [
+       "CH-03",
+       79
+      ],
+      [
+       "CH-04",
+       70
+      ],
+      [
+       "CH-05",
+       90
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "CH-01: −5 ⇒ giữ",
+    "CH-02: −4 ⇒ bỏ",
+    "CH-05: 0 ⇒ bỏ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "quý 3",
+       "Q3"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã cửa hàng",
+       "Khu vực",
+       "Điểm Q3"
+      ],
+      "rows": [
+       [
+        "CH-01",
+        "Bắc",
+        88
+       ],
+       [
+        "CH-02",
+        "Bắc",
+        92
+       ],
+       [
+        "CH-03",
+        "Trung",
+        75
+       ],
+       [
+        "CH-04",
+        "Nam",
+        81
+       ],
+       [
+        "CH-05",
+        "Nam",
+        90
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file danh_gia_q3.xlsx, giữ đủ các cột: Mã cửa hàng, Khu vực, Điểm Q3."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file danh_gia_q3.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "quý 4",
+       "Q4"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã cửa hàng",
+       "Điểm Q4"
+      ],
+      "rows": [
+       [
+        "CH-01",
+        83
+       ],
+       [
+        "CH-02",
+        88
+       ],
+       [
+        "CH-03",
+        79
+       ],
+       [
+        "CH-04",
+        70
+       ],
+       [
+        "CH-05",
+        90
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file danh_gia_q4.xlsx, giữ đủ các cột: Mã cửa hàng, Điểm Q4."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file danh_gia_q4.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "merge",
+      "keywords": [
+       "ghép",
+       "cửa hàng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã cửa hàng",
+       "Khu vực",
+       "Điểm Q3",
+       "Điểm Q4"
+      ],
+      "rows": [
+       [
+        "CH-01",
+        "Bắc",
+        88,
+        83
+       ],
+       [
+        "CH-02",
+        "Bắc",
+        92,
+        88
+       ],
+       [
+        "CH-03",
+        "Trung",
+        75,
+        79
+       ],
+       [
+        "CH-04",
+        "Nam",
+        81,
+        70
+       ],
+       [
+        "CH-05",
+        "Nam",
+        90,
+        90
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "pending",
+       "text": "Ghép theo Mã cửa hàng; file Q3 là gốc."
+      }
+     ],
+     "fallback": "Ghép Điểm Q4 vào file Q3 theo Mã cửa hàng, mỗi cửa hàng một dòng."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "chênh",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã cửa hàng",
+       "Khu vực",
+       "Điểm Q3",
+       "Điểm Q4",
+       "Chênh"
+      ],
+      "rows": [
+       [
+        "CH-01",
+        "Bắc",
+        88,
+        83,
+        -5
+       ],
+       [
+        "CH-02",
+        "Bắc",
+        92,
+        88,
+        -4
+       ],
+       [
+        "CH-03",
+        "Trung",
+        75,
+        79,
+        4
+       ],
+       [
+        "CH-04",
+        "Nam",
+        81,
+        70,
+        -11
+       ],
+       [
+        "CH-05",
+        "Nam",
+        90,
+        90,
+        0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Chênh = Điểm Q4 − Điểm Q3 (quý sau trừ quý trước), tụt điểm ra số âm."
+      }
+     ],
+     "fallback": "Thêm cột Chênh = Điểm Q4 − Điểm Q3."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "tụt",
+       "lọc"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã cửa hàng",
+       "Khu vực",
+       "Điểm Q3",
+       "Điểm Q4",
+       "Chênh"
+      ],
+      "rows": [
+       [
+        "CH-01",
+        "Bắc",
+        88,
+        83,
+        -5
+       ],
+       [
+        "CH-04",
+        "Nam",
+        81,
+        70,
+        -11
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "Chênh đúng −5 vẫn lấy: điều kiện Chênh ≤ −5."
+      },
+      {
+       "when": "rows_extra",
+       "text": "Chỉ lấy cửa hàng tụt ≥ 5 điểm, tức Chênh ≤ −5."
+      }
+     ],
+     "fallback": "Giữ cửa hàng có Chênh ≤ −5 (gồm −5)."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "merge",
+     "text": "Thêm bước: ghép điểm Q4 vào Q3 theo Mã cửa hàng."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Chênh = Điểm Q4 − Điểm Q3."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ cửa hàng có Chênh ≤ −5."
+    }
+   ],
+   "wiring": "A và B song song; khi có A và B thì C ghép; C rồi D; D rồi E",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "B",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ],
+    [
+     "D",
+     "E"
+    ]
+   ],
+   "expected_result": {
+    "file": "cua_hang_tut_diem.xlsx",
+    "columns": [
+     "Mã cửa hàng",
+     "Khu vực",
+     "Điểm Q3",
+     "Điểm Q4",
+     "Chênh"
+    ],
+    "rows": [
+     [
+      "CH-01",
+      "Bắc",
+      88,
+      83,
+      -5
+     ],
+     [
+      "CH-04",
+      "Nam",
+      81,
+      70,
+      -11
+     ]
+    ],
+    "keys": [
+     "Mã cửa hàng"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối chỉ có cửa hàng Điểm Q4 − Điểm Q3 ≤ −5, có đủ cột Điểm Q3, Điểm Q4, Chênh.",
+   "budget": {
+    "k": 5
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-08",
+   "domain": "nhân sự / chấm công",
+   "title": "Nhân viên tăng ca vượt mức tháng",
+   "description": "Từ file giờ tăng ca theo tuần, cộng tổng Giờ tăng ca theo Mã NV, giữ người có tổng lớn hơn 40 giờ (đúng 40 là chưa vượt).",
+   "samples": [
+    {
+     "file": "tang_ca.xlsx",
+     "columns": [
+      "Mã NV",
+      "Tuần",
+      "Giờ tăng ca"
+     ],
+     "rows": [
+      [
+       "NV301",
+       "T40",
+       12
+      ],
+      [
+       "NV301",
+       "T41",
+       28
+      ],
+      [
+       "NV302",
+       "T40",
+       20
+      ],
+      [
+       "NV302",
+       "T41",
+       21
+      ],
+      [
+       "NV303",
+       "T40",
+       15
+      ],
+      [
+       "NV303",
+       "T41",
+       10
+      ],
+      [
+       "NV304",
+       "T40",
+       41
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "NV301: tổng 40 ⇒ không vượt",
+    "NV302: 41 ⇒ vượt",
+    "NV304: một dòng 41 ⇒ vượt"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "tăng ca"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Tuần",
+       "Giờ tăng ca"
+      ],
+      "rows": [
+       [
+        "NV301",
+        "T40",
+        12
+       ],
+       [
+        "NV301",
+        "T41",
+        28
+       ],
+       [
+        "NV302",
+        "T40",
+        20
+       ],
+       [
+        "NV302",
+        "T41",
+        21
+       ],
+       [
+        "NV303",
+        "T40",
+        15
+       ],
+       [
+        "NV303",
+        "T41",
+        10
+       ],
+       [
+        "NV304",
+        "T40",
+        41
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file tang_ca.xlsx, giữ đủ các cột: Mã NV, Tuần, Giờ tăng ca."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file tang_ca.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "tổng",
+       "cộng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Tổng giờ tăng ca"
+      ],
+      "rows": [
+       [
+        "NV301",
+        40
+       ],
+       [
+        "NV302",
+        41
+       ],
+       [
+        "NV303",
+        25
+       ],
+       [
+        "NV304",
+        41
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Cộng Giờ tăng ca theo Mã NV, cột ra tên 'Tổng giờ tăng ca'."
+      },
+      {
+       "when": "kind_wrong",
+       "text": "Bước này là cộng gộp theo Mã NV, không phải lọc."
+      }
+     ],
+     "fallback": "Nhóm theo Mã NV, cộng Giờ tăng ca, ra 2 cột Mã NV và Tổng giờ tăng ca."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "vượt",
+       "40"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Tổng giờ tăng ca"
+      ],
+      "rows": [
+       [
+        "NV302",
+        41
+       ],
+       [
+        "NV304",
+        41
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Đúng 40 giờ là chưa vượt; chỉ giữ Tổng giờ tăng ca > 40."
+      }
+     ],
+     "fallback": "Giữ người có Tổng giờ tăng ca lớn hơn hẳn 40."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: cộng Giờ tăng ca theo Mã NV."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ người có tổng > 40 giờ."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "tang_ca_vuot.xlsx",
+    "columns": [
+     "Mã NV",
+     "Tổng giờ tăng ca"
+    ],
+    "rows": [
+     [
+      "NV302",
+      41
+     ],
+     [
+      "NV304",
+      41
+     ]
+    ],
+    "keys": [
+     "Mã NV"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là Mã NV có tổng Giờ tăng ca cả tháng > 40; đúng 40 không có trong danh sách.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-09",
+   "domain": "bán lẻ / hàng trả",
+   "title": "Tổng hàng trả theo sản phẩm",
+   "description": "File phiếu trả hàng có Mã SP gõ lẫn hoa thường và dư khoảng trắng, và có phiếu bị nhập trùng. Chuẩn hoá Mã SP (bỏ khoảng trắng hai đầu, viết hoa), bỏ dòng trùng Mã phiếu (giữ dòng đầu), rồi cộng Số lượng theo Mã SP thành cột Tổng trả.",
+   "samples": [
+    {
+     "file": "phieu_tra.xlsx",
+     "columns": [
+      "Mã phiếu",
+      "Mã SP",
+      "Số lượng",
+      "Lý do"
+     ],
+     "rows": [
+      [
+       "TR-01",
+       "sp-100",
+       2,
+       "Lỗi"
+      ],
+      [
+       "TR-02",
+       " SP-100",
+       1,
+       "Đổi size"
+      ],
+      [
+       "TR-02",
+       " SP-100",
+       1,
+       "Đổi size"
+      ],
+      [
+       "TR-03",
+       "SP-200",
+       5,
+       "Lỗi"
+      ],
+      [
+       "TR-04",
+       "sp-200 ",
+       3,
+       "Lỗi"
+      ],
+      [
+       "TR-05",
+       "SP-300",
+       1,
+       "Hết nhu cầu"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "TR-02 nhập 2 lần ⇒ chỉ tính 1",
+    "'sp-100' và ' SP-100' là cùng mã",
+    "'sp-200 ' có khoảng trắng cuối"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "trả hàng",
+       "phiếu"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã phiếu",
+       "Mã SP",
+       "Số lượng",
+       "Lý do"
+      ],
+      "rows": [
+       [
+        "TR-01",
+        "sp-100",
+        2,
+        "Lỗi"
+       ],
+       [
+        "TR-02",
+        " SP-100",
+        1,
+        "Đổi size"
+       ],
+       [
+        "TR-02",
+        " SP-100",
+        1,
+        "Đổi size"
+       ],
+       [
+        "TR-03",
+        "SP-200",
+        5,
+        "Lỗi"
+       ],
+       [
+        "TR-04",
+        "sp-200 ",
+        3,
+        "Lỗi"
+       ],
+       [
+        "TR-05",
+        "SP-300",
+        1,
+        "Hết nhu cầu"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file phieu_tra.xlsx, giữ đủ các cột: Mã phiếu, Mã SP, Số lượng, Lý do."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file phieu_tra.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "chuẩn hoá",
+       "mã SP"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã phiếu",
+       "Mã SP",
+       "Số lượng",
+       "Lý do"
+      ],
+      "rows": [
+       [
+        "TR-01",
+        "SP-100",
+        2,
+        "Lỗi"
+       ],
+       [
+        "TR-02",
+        "SP-100",
+        1,
+        "Đổi size"
+       ],
+       [
+        "TR-02",
+        "SP-100",
+        1,
+        "Đổi size"
+       ],
+       [
+        "TR-03",
+        "SP-200",
+        5,
+        "Lỗi"
+       ],
+       [
+        "TR-04",
+        "SP-200",
+        3,
+        "Lỗi"
+       ],
+       [
+        "TR-05",
+        "SP-300",
+        1,
+        "Hết nhu cầu"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Mã SP bỏ khoảng trắng hai đầu và viết hoa toàn bộ, ví dụ ' sp-100' thành 'SP-100'."
+      }
+     ],
+     "fallback": "Sửa cột Mã SP: bỏ khoảng trắng đầu/cuối, đổi sang chữ hoa; không bỏ dòng."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "trùng",
+       "bỏ"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã phiếu",
+       "Mã SP",
+       "Số lượng",
+       "Lý do"
+      ],
+      "rows": [
+       [
+        "TR-01",
+        "SP-100",
+        2,
+        "Lỗi"
+       ],
+       [
+        "TR-02",
+        "SP-100",
+        1,
+        "Đổi size"
+       ],
+       [
+        "TR-03",
+        "SP-200",
+        5,
+        "Lỗi"
+       ],
+       [
+        "TR-04",
+        "SP-200",
+        3,
+        "Lỗi"
+       ],
+       [
+        "TR-05",
+        "SP-300",
+        1,
+        "Hết nhu cầu"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Bỏ dòng trùng theo Mã phiếu, giữ dòng xuất hiện đầu tiên."
+      },
+      {
+       "when": "rows_missing",
+       "text": "Chỉ coi là trùng khi Mã phiếu giống nhau; khác Mã phiếu thì giữ dù cùng Mã SP."
+      }
+     ],
+     "fallback": "Bỏ dòng có Mã phiếu đã xuất hiện ở trên, giữ dòng đầu."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "tổng",
+       "cộng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã SP",
+       "Tổng trả"
+      ],
+      "rows": [
+       [
+        "SP-100",
+        3
+       ],
+       [
+        "SP-200",
+        8
+       ],
+       [
+        "SP-300",
+        1
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Cộng Số lượng theo Mã SP, cột ra tên 'Tổng trả'."
+      }
+     ],
+     "fallback": "Nhóm theo Mã SP, cộng Số lượng thành cột Tổng trả."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: chuẩn hoá Mã SP (trim, viết hoa)."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: bỏ dòng trùng Mã phiếu."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: cộng Số lượng theo Mã SP thành Tổng trả."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C; C rồi D",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ]
+   ],
+   "expected_result": {
+    "file": "tong_hang_tra.xlsx",
+    "columns": [
+     "Mã SP",
+     "Tổng trả"
+    ],
+    "rows": [
+     [
+      "SP-100",
+      3
+     ],
+     [
+      "SP-200",
+      8
+     ],
+     [
+      "SP-300",
+      1
+     ]
+    ],
+    "keys": [
+     "Mã SP"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối: Mã SP đã chuẩn hoá, mỗi Mã phiếu chỉ tính một lần, Tổng trả = tổng Số lượng.",
+   "budget": {
+    "k": 4
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-10",
+   "domain": "chất lượng / nhà cung cấp",
+   "title": "Nhà cung cấp tỉ lệ lỗi cao",
+   "description": "Tính Tỉ lệ lỗi (%) = Số lỗi / Số nhận × 100, làm tròn 2 chữ số. Giữ nhà cung cấp có Tỉ lệ lỗi (%) từ 2 trở lên (đúng 2.00 vẫn lấy).",
+   "samples": [
+    {
+     "file": "chat_luong_ncc.xlsx",
+     "columns": [
+      "Nhà cung cấp",
+      "Số nhận",
+      "Số lỗi"
+     ],
+     "rows": [
+      [
+       "NCC Hưng Thịnh",
+       500,
+       10
+      ],
+      [
+       "NCC Minh Phát",
+       400,
+       7
+      ],
+      [
+       "NCC Đông Á",
+       250,
+       6
+      ],
+      [
+       "NCC Bình An",
+       1000,
+       19
+      ],
+      [
+       "NCC Tân Tiến",
+       200,
+       4
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "Hưng Thịnh và Tân Tiến: đúng 2.00 ⇒ giữ",
+    "Minh Phát 1.75, Bình An 1.9 ⇒ bỏ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "nhà cung cấp",
+       "chất lượng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Nhà cung cấp",
+       "Số nhận",
+       "Số lỗi"
+      ],
+      "rows": [
+       [
+        "NCC Hưng Thịnh",
+        500,
+        10
+       ],
+       [
+        "NCC Minh Phát",
+        400,
+        7
+       ],
+       [
+        "NCC Đông Á",
+        250,
+        6
+       ],
+       [
+        "NCC Bình An",
+        1000,
+        19
+       ],
+       [
+        "NCC Tân Tiến",
+        200,
+        4
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file chat_luong_ncc.xlsx, giữ đủ các cột: Nhà cung cấp, Số nhận, Số lỗi."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file chat_luong_ncc.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "tỉ lệ",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Nhà cung cấp",
+       "Số nhận",
+       "Số lỗi",
+       "Tỉ lệ lỗi (%)"
+      ],
+      "rows": [
+       [
+        "NCC Hưng Thịnh",
+        500,
+        10,
+        2.0
+       ],
+       [
+        "NCC Minh Phát",
+        400,
+        7,
+        1.75
+       ],
+       [
+        "NCC Đông Á",
+        250,
+        6,
+        2.4
+       ],
+       [
+        "NCC Bình An",
+        1000,
+        19,
+        1.9
+       ],
+       [
+        "NCC Tân Tiến",
+        200,
+        4,
+        2.0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Tỉ lệ lỗi (%) = Số lỗi chia Số nhận nhân 100, làm tròn 2 chữ số."
+      },
+      {
+       "when": "columns_wrong",
+       "text": "Cột mới tên đúng 'Tỉ lệ lỗi (%)'."
+      }
+     ],
+     "fallback": "Thêm cột Tỉ lệ lỗi (%) = Số lỗi / Số nhận × 100, làm tròn 2 chữ số thập phân."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "lỗi cao"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Nhà cung cấp",
+       "Số nhận",
+       "Số lỗi",
+       "Tỉ lệ lỗi (%)"
+      ],
+      "rows": [
+       [
+        "NCC Hưng Thịnh",
+        500,
+        10,
+        2.0
+       ],
+       [
+        "NCC Đông Á",
+        250,
+        6,
+        2.4
+       ],
+       [
+        "NCC Tân Tiến",
+        200,
+        4,
+        2.0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "Đúng 2.00 vẫn lấy: Tỉ lệ lỗi (%) ≥ 2."
+      }
+     ],
+     "fallback": "Giữ dòng có Tỉ lệ lỗi (%) ≥ 2."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Tỉ lệ lỗi (%) = Số lỗi / Số nhận × 100."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ nhà cung cấp có Tỉ lệ lỗi (%) ≥ 2."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "ncc_loi_cao.xlsx",
+    "columns": [
+     "Nhà cung cấp",
+     "Số nhận",
+     "Số lỗi",
+     "Tỉ lệ lỗi (%)"
+    ],
+    "rows": [
+     [
+      "NCC Hưng Thịnh",
+      500,
+      10,
+      2.0
+     ],
+     [
+      "NCC Đông Á",
+      250,
+      6,
+      2.4
+     ],
+     [
+      "NCC Tân Tiến",
+      200,
+      4,
+      2.0
+     ]
+    ],
+    "keys": [
+     "Nhà cung cấp"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là nhà cung cấp có Số lỗi/Số nhận×100 ≥ 2, kể cả đúng 2.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-11",
+   "domain": "đội xe",
+   "title": "Xe tiêu hao nhiên liệu cao",
+   "description": "Tính L/100km = Lít dầu / Km chạy × 100, làm tròn 2 chữ số; giữ xe có L/100km lớn hơn 12 (đúng 12 là bình thường).",
+   "samples": [
+    {
+     "file": "nhien_lieu_xe.xlsx",
+     "columns": [
+      "Biển số",
+      "Km chạy",
+      "Lít dầu"
+     ],
+     "rows": [
+      [
+       "29C-111.01",
+       1000,
+       120
+      ],
+      [
+       "29C-111.02",
+       800,
+       97.2
+      ],
+      [
+       "51D-222.03",
+       1500,
+       165
+      ],
+      [
+       "51D-222.04",
+       600,
+       72.6
+      ],
+      [
+       "43H-333.05",
+       2000,
+       230
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "29C-111.01: đúng 12.00 ⇒ bỏ",
+    "29C-111.02: 12.15 ⇒ giữ",
+    "51D-222.04: 12.1 ⇒ giữ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "nhiên liệu",
+       "xe"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Biển số",
+       "Km chạy",
+       "Lít dầu"
+      ],
+      "rows": [
+       [
+        "29C-111.01",
+        1000,
+        120
+       ],
+       [
+        "29C-111.02",
+        800,
+        97.2
+       ],
+       [
+        "51D-222.03",
+        1500,
+        165
+       ],
+       [
+        "51D-222.04",
+        600,
+        72.6
+       ],
+       [
+        "43H-333.05",
+        2000,
+        230
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file nhien_lieu_xe.xlsx, giữ đủ các cột: Biển số, Km chạy, Lít dầu."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file nhien_lieu_xe.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "L/100km",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Biển số",
+       "Km chạy",
+       "Lít dầu",
+       "L/100km"
+      ],
+      "rows": [
+       [
+        "29C-111.01",
+        1000,
+        120,
+        12.0
+       ],
+       [
+        "29C-111.02",
+        800,
+        97.2,
+        12.15
+       ],
+       [
+        "51D-222.03",
+        1500,
+        165,
+        11.0
+       ],
+       [
+        "51D-222.04",
+        600,
+        72.6,
+        12.1
+       ],
+       [
+        "43H-333.05",
+        2000,
+        230,
+        11.5
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "L/100km = Lít dầu chia Km chạy nhân 100, làm tròn 2 chữ số."
+      }
+     ],
+     "fallback": "Thêm cột L/100km = Lít dầu / Km chạy × 100, làm tròn 2 chữ số."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "cao"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Biển số",
+       "Km chạy",
+       "Lít dầu",
+       "L/100km"
+      ],
+      "rows": [
+       [
+        "29C-111.02",
+        800,
+        97.2,
+        12.15
+       ],
+       [
+        "51D-222.04",
+        600,
+        72.6,
+        12.1
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Đúng 12 là bình thường, chỉ giữ L/100km > 12."
+      }
+     ],
+     "fallback": "Giữ xe có L/100km lớn hơn hẳn 12."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính L/100km."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ xe có L/100km > 12."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "xe_ton_nhien_lieu.xlsx",
+    "columns": [
+     "Biển số",
+     "Km chạy",
+     "Lít dầu",
+     "L/100km"
+    ],
+    "rows": [
+     [
+      "29C-111.02",
+      800,
+      97.2,
+      12.15
+     ],
+     [
+      "51D-222.04",
+      600,
+      72.6,
+      12.1
+     ]
+    ],
+    "keys": [
+     "Biển số"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối chỉ có xe L/100km > 12, không có xe đúng 12.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-12",
+   "domain": "sự kiện",
+   "title": "Đếm người đăng ký sự kiện",
+   "description": "Có 2 danh sách đăng ký: online và tại chỗ, cùng cột. Gộp nối hai danh sách (online trước), bỏ trùng theo Email không phân biệt hoa thường (giữ dòng đầu), rồi đếm tổng số người thành một dòng 'Tổng người đăng ký'.",
+   "samples": [
+    {
+     "file": "dang_ky_online.xlsx",
+     "columns": [
+      "Email",
+      "Họ tên",
+      "Kênh"
+     ],
+     "rows": [
+      [
+       "an.nguyen@example.test",
+       "Nguyễn Hoài An",
+       "Online"
+      ],
+      [
+       "binh.tran@example.test",
+       "Trần Gia Bình",
+       "Online"
+      ],
+      [
+       "chi.le@example.test",
+       "Lê Mai Chi",
+       "Online"
+      ],
+      [
+       "dung.pham@example.test",
+       "Phạm Tiến Dũng",
+       "Online"
+      ],
+      [
+       "em.vo@example.test",
+       "Võ Thảo Em",
+       "Online"
+      ]
+     ]
+    },
+    {
+     "file": "dang_ky_tai_cho.xlsx",
+     "columns": [
+      "Email",
+      "Họ tên",
+      "Kênh"
+     ],
+     "rows": [
+      [
+       "Binh.Tran@example.test",
+       "Trần Gia Bình",
+       "Tại chỗ"
+      ],
+      [
+       "giang.do@example.test",
+       "Đỗ Hương Giang",
+       "Tại chỗ"
+      ],
+      [
+       "hai.bui@example.test",
+       "Bùi Văn Hải",
+       "Tại chỗ"
+      ],
+      [
+       "an.nguyen@example.test",
+       "Nguyễn Hoài An",
+       "Tại chỗ"
+      ],
+      [
+       "khoa.ly@example.test",
+       "Lý Đăng Khoa",
+       "Tại chỗ"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "Binh.Tran@ khác hoa thường ⇒ trùng",
+    "an.nguyen@ có ở cả hai ⇒ tính 1"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "online"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Họ tên",
+       "Kênh"
+      ],
+      "rows": [
+       [
+        "an.nguyen@example.test",
+        "Nguyễn Hoài An",
+        "Online"
+       ],
+       [
+        "binh.tran@example.test",
+        "Trần Gia Bình",
+        "Online"
+       ],
+       [
+        "chi.le@example.test",
+        "Lê Mai Chi",
+        "Online"
+       ],
+       [
+        "dung.pham@example.test",
+        "Phạm Tiến Dũng",
+        "Online"
+       ],
+       [
+        "em.vo@example.test",
+        "Võ Thảo Em",
+        "Online"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file dang_ky_online.xlsx, giữ đủ các cột: Email, Họ tên, Kênh."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file dang_ky_online.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "tại chỗ"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Họ tên",
+       "Kênh"
+      ],
+      "rows": [
+       [
+        "Binh.Tran@example.test",
+        "Trần Gia Bình",
+        "Tại chỗ"
+       ],
+       [
+        "giang.do@example.test",
+        "Đỗ Hương Giang",
+        "Tại chỗ"
+       ],
+       [
+        "hai.bui@example.test",
+        "Bùi Văn Hải",
+        "Tại chỗ"
+       ],
+       [
+        "an.nguyen@example.test",
+        "Nguyễn Hoài An",
+        "Tại chỗ"
+       ],
+       [
+        "khoa.ly@example.test",
+        "Lý Đăng Khoa",
+        "Tại chỗ"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file dang_ky_tai_cho.xlsx, giữ đủ các cột: Email, Họ tên, Kênh."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file dang_ky_tai_cho.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "merge",
+      "keywords": [
+       "gộp",
+       "nối"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Họ tên",
+       "Kênh"
+      ],
+      "rows": [
+       [
+        "an.nguyen@example.test",
+        "Nguyễn Hoài An",
+        "Online"
+       ],
+       [
+        "binh.tran@example.test",
+        "Trần Gia Bình",
+        "Online"
+       ],
+       [
+        "chi.le@example.test",
+        "Lê Mai Chi",
+        "Online"
+       ],
+       [
+        "dung.pham@example.test",
+        "Phạm Tiến Dũng",
+        "Online"
+       ],
+       [
+        "em.vo@example.test",
+        "Võ Thảo Em",
+        "Online"
+       ],
+       [
+        "Binh.Tran@example.test",
+        "Trần Gia Bình",
+        "Tại chỗ"
+       ],
+       [
+        "giang.do@example.test",
+        "Đỗ Hương Giang",
+        "Tại chỗ"
+       ],
+       [
+        "hai.bui@example.test",
+        "Bùi Văn Hải",
+        "Tại chỗ"
+       ],
+       [
+        "an.nguyen@example.test",
+        "Nguyễn Hoài An",
+        "Tại chỗ"
+       ],
+       [
+        "khoa.ly@example.test",
+        "Lý Đăng Khoa",
+        "Tại chỗ"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "kind_wrong",
+       "text": "Đây là nối dòng hai danh sách (chồng lên nhau), không phải ghép cột theo khoá."
+      },
+      {
+       "when": "values_wrong",
+       "text": "Online trước, tại chỗ sau."
+      }
+     ],
+     "fallback": "Nối dòng: toàn bộ danh sách online rồi đến toàn bộ danh sách tại chỗ, giữ 3 cột."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "trùng",
+       "email"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Họ tên",
+       "Kênh"
+      ],
+      "rows": [
+       [
+        "an.nguyen@example.test",
+        "Nguyễn Hoài An",
+        "Online"
+       ],
+       [
+        "binh.tran@example.test",
+        "Trần Gia Bình",
+        "Online"
+       ],
+       [
+        "chi.le@example.test",
+        "Lê Mai Chi",
+        "Online"
+       ],
+       [
+        "dung.pham@example.test",
+        "Phạm Tiến Dũng",
+        "Online"
+       ],
+       [
+        "em.vo@example.test",
+        "Võ Thảo Em",
+        "Online"
+       ],
+       [
+        "giang.do@example.test",
+        "Đỗ Hương Giang",
+        "Tại chỗ"
+       ],
+       [
+        "hai.bui@example.test",
+        "Bùi Văn Hải",
+        "Tại chỗ"
+       ],
+       [
+        "khoa.ly@example.test",
+        "Lý Đăng Khoa",
+        "Tại chỗ"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "So Email không phân biệt hoa thường; 'Binh.Tran@example.test' trùng 'binh.tran@example.test'."
+      }
+     ],
+     "fallback": "Bỏ dòng có Email (không phân biệt hoa thường) đã xuất hiện ở trên, giữ dòng đầu."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "đếm",
+       "tổng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chỉ tiêu",
+       "Giá trị"
+      ],
+      "rows": [
+       [
+        "Tổng người đăng ký",
+        8
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Ra một dòng: Chỉ tiêu = 'Tổng người đăng ký', Giá trị = số dòng."
+      }
+     ],
+     "fallback": "Đếm số dòng sau bỏ trùng, ra bảng 2 cột Chỉ tiêu, Giá trị với một dòng 'Tổng người đăng ký'."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "merge",
+     "text": "Thêm bước: nối danh sách online và tại chỗ."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: bỏ trùng theo Email không phân biệt hoa thường."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: đếm tổng số người đăng ký."
+    }
+   ],
+   "wiring": "A và B song song; khi có A và B thì C gộp; C rồi D; D rồi E",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "B",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ],
+    [
+     "D",
+     "E"
+    ]
+   ],
+   "expected_result": {
+    "file": "tong_dang_ky.xlsx",
+    "columns": [
+     "Chỉ tiêu",
+     "Giá trị"
+    ],
+    "rows": [
+     [
+      "Tổng người đăng ký",
+      8
+     ]
+    ],
+    "keys": [
+     "Chỉ tiêu"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là một dòng 'Tổng người đăng ký' = số Email khác nhau (không phân biệt hoa thường) của cả hai danh sách.",
+   "budget": {
+    "k": 5
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-13",
+   "domain": "chăm sóc khách hàng / tích điểm",
+   "title": "Đối soát điểm tích luỹ hệ thống và ứng dụng",
+   "description": "Đối soát điểm tích luỹ giữa hệ thống (bên trái) và ứng dụng (bên phải) theo Mã KH. Chênh lệch = Điểm hệ thống − Điểm ứng dụng, không có dung sai: lệch 1 điểm cũng là Lệch. Ra bảng Mã KH, Điểm hệ thống, Điểm ứng dụng, Chênh lệch, Kết quả (Khớp/Lệch/Thiếu bên trái/Thiếu bên phải).",
+   "samples": [
+    {
+     "file": "diem_he_thong.xlsx",
+     "columns": [
+      "Mã KH",
+      "Điểm hệ thống"
+     ],
+     "rows": [
+      [
+       "KH-001",
+       1200
+      ],
+      [
+       "KH-002",
+       350
+      ],
+      [
+       "KH-003",
+       0
+      ],
+      [
+       "KH-004",
+       980
+      ],
+      [
+       "KH-005",
+       45
+      ]
+     ]
+    },
+    {
+     "file": "diem_ung_dung.xlsx",
+     "columns": [
+      "Mã KH",
+      "Điểm ứng dụng"
+     ],
+     "rows": [
+      [
+       "KH-001",
+       1200
+      ],
+      [
+       "KH-002",
+       351
+      ],
+      [
+       "KH-003",
+       0
+      ],
+      [
+       "KH-005",
+       45
+      ],
+      [
+       "KH-006",
+       60
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "KH-002: lệch 1 ⇒ Lệch",
+    "KH-003: 0 = 0 ⇒ Khớp",
+    "KH-004 chỉ bên trái, KH-006 chỉ bên phải"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "hệ thống"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã KH",
+       "Điểm hệ thống"
+      ],
+      "rows": [
+       [
+        "KH-001",
+        1200
+       ],
+       [
+        "KH-002",
+        350
+       ],
+       [
+        "KH-003",
+        0
+       ],
+       [
+        "KH-004",
+        980
+       ],
+       [
+        "KH-005",
+        45
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file diem_he_thong.xlsx, giữ đủ các cột: Mã KH, Điểm hệ thống."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file diem_he_thong.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "ứng dụng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã KH",
+       "Điểm ứng dụng"
+      ],
+      "rows": [
+       [
+        "KH-001",
+        1200
+       ],
+       [
+        "KH-002",
+        351
+       ],
+       [
+        "KH-003",
+        0
+       ],
+       [
+        "KH-005",
+        45
+       ],
+       [
+        "KH-006",
+        60
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file diem_ung_dung.xlsx, giữ đủ các cột: Mã KH, Điểm ứng dụng."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file diem_ung_dung.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "reconcile",
+      "keywords": [
+       "đối soát",
+       "điểm"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã KH",
+       "Điểm hệ thống",
+       "Điểm ứng dụng",
+       "Chênh lệch",
+       "Kết quả"
+      ],
+      "rows": [
+       [
+        "KH-001",
+        1200,
+        1200,
+        0,
+        "Khớp"
+       ],
+       [
+        "KH-002",
+        350,
+        351,
+        -1,
+        "Lệch"
+       ],
+       [
+        "KH-003",
+        0,
+        0,
+        0,
+        "Khớp"
+       ],
+       [
+        "KH-004",
+        980,
+        null,
+        null,
+        "Thiếu bên phải"
+       ],
+       [
+        "KH-005",
+        45,
+        45,
+        0,
+        "Khớp"
+       ],
+       [
+        "KH-006",
+        null,
+        60,
+        null,
+        "Thiếu bên trái"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "pending",
+       "text": "Khoá Mã KH, dung sai 0; trái là Điểm hệ thống, phải là Điểm ứng dụng."
+      },
+      {
+       "when": "values_wrong",
+       "text": "Không có dung sai: lệch 1 điểm là Lệch."
+      }
+     ],
+     "fallback": "Đối soát theo Mã KH, Chênh lệch = Điểm hệ thống − Điểm ứng dụng, chỉ bằng 0 mới Khớp; một bên thì Thiếu bên trái/phải."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "reconcile",
+     "text": "Thêm bước: đối soát điểm theo Mã KH, dung sai 0."
+    }
+   ],
+   "wiring": "A và B song song; khi có A và B thì C đối soát",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "doi_soat_diem.xlsx",
+    "columns": [
+     "Mã KH",
+     "Điểm hệ thống",
+     "Điểm ứng dụng",
+     "Chênh lệch",
+     "Kết quả"
+    ],
+    "rows": [
+     [
+      "KH-001",
+      1200,
+      1200,
+      0,
+      "Khớp"
+     ],
+     [
+      "KH-002",
+      350,
+      351,
+      -1,
+      "Lệch"
+     ],
+     [
+      "KH-003",
+      0,
+      0,
+      0,
+      "Khớp"
+     ],
+     [
+      "KH-004",
+      980,
+      null,
+      null,
+      "Thiếu bên phải"
+     ],
+     [
+      "KH-005",
+      45,
+      45,
+      0,
+      "Khớp"
+     ],
+     [
+      "KH-006",
+      null,
+      60,
+      null,
+      "Thiếu bên trái"
+     ]
+    ],
+    "keys": [
+     "Mã KH"
+    ]
+   },
+   "exam_fallback": "Bảng cuối có mọi Mã KH của hai file; chỉ Chênh lệch = 0 là Khớp.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-14",
+   "domain": "tuyển dụng",
+   "title": "Danh sách ứng viên vào vòng cuối",
+   "description": "Giữ ứng viên có Điểm phỏng vấn từ 7 trở lên và Kinh nghiệm (năm) từ 2 trở lên (đều tính cả ngưỡng), rồi xếp Điểm phỏng vấn giảm dần.",
+   "samples": [
+    {
+     "file": "ung_vien.xlsx",
+     "columns": [
+      "Mã ứng viên",
+      "Vị trí",
+      "Điểm phỏng vấn",
+      "Kinh nghiệm (năm)"
+     ],
+     "rows": [
+      [
+       "UV-01",
+       "Kế toán",
+       7,
+       2
+      ],
+      [
+       "UV-02",
+       "Kế toán",
+       8.5,
+       1
+      ],
+      [
+       "UV-03",
+       "Kho",
+       6.9,
+       5
+      ],
+      [
+       "UV-04",
+       "Kho",
+       9,
+       3
+      ],
+      [
+       "UV-05",
+       "Bán hàng",
+       7.5,
+       2
+      ],
+      [
+       "UV-06",
+       "Bán hàng",
+       8,
+       0
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "UV-01: 7 điểm, 2 năm ⇒ giữ",
+    "UV-03: 6.9 ⇒ bỏ",
+    "UV-02: 1 năm ⇒ bỏ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "ứng viên"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã ứng viên",
+       "Vị trí",
+       "Điểm phỏng vấn",
+       "Kinh nghiệm (năm)"
+      ],
+      "rows": [
+       [
+        "UV-01",
+        "Kế toán",
+        7,
+        2
+       ],
+       [
+        "UV-02",
+        "Kế toán",
+        8.5,
+        1
+       ],
+       [
+        "UV-03",
+        "Kho",
+        6.9,
+        5
+       ],
+       [
+        "UV-04",
+        "Kho",
+        9,
+        3
+       ],
+       [
+        "UV-05",
+        "Bán hàng",
+        7.5,
+        2
+       ],
+       [
+        "UV-06",
+        "Bán hàng",
+        8,
+        0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file ung_vien.xlsx, giữ đủ các cột: Mã ứng viên, Vị trí, Điểm phỏng vấn, Kinh nghiệm (năm)."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file ung_vien.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "điểm",
+       "kinh nghiệm"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã ứng viên",
+       "Vị trí",
+       "Điểm phỏng vấn",
+       "Kinh nghiệm (năm)"
+      ],
+      "rows": [
+       [
+        "UV-01",
+        "Kế toán",
+        7,
+        2
+       ],
+       [
+        "UV-04",
+        "Kho",
+        9,
+        3
+       ],
+       [
+        "UV-05",
+        "Bán hàng",
+        7.5,
+        2
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "Cả hai ngưỡng đều tính bằng: Điểm phỏng vấn ≥ 7 và Kinh nghiệm (năm) ≥ 2."
+      },
+      {
+       "when": "rows_extra",
+       "text": "Phải thoả CẢ HAI điều kiện, không phải một trong hai."
+      }
+     ],
+     "fallback": "Giữ dòng có Điểm phỏng vấn ≥ 7 VÀ Kinh nghiệm (năm) ≥ 2."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "xếp",
+       "sắp"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã ứng viên",
+       "Vị trí",
+       "Điểm phỏng vấn",
+       "Kinh nghiệm (năm)"
+      ],
+      "rows": [
+       [
+        "UV-04",
+        "Kho",
+        9,
+        3
+       ],
+       [
+        "UV-05",
+        "Bán hàng",
+        7.5,
+        2
+       ],
+       [
+        "UV-01",
+        "Kế toán",
+        7,
+        2
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Xếp theo Điểm phỏng vấn giảm dần."
+      }
+     ],
+     "fallback": "Sắp xếp các dòng theo Điểm phỏng vấn từ cao xuống thấp."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ ứng viên Điểm phỏng vấn ≥ 7 và Kinh nghiệm ≥ 2 năm."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: xếp Điểm phỏng vấn giảm dần."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "vong_cuoi.xlsx",
+    "columns": [
+     "Mã ứng viên",
+     "Vị trí",
+     "Điểm phỏng vấn",
+     "Kinh nghiệm (năm)"
+    ],
+    "rows": [
+     [
+      "UV-04",
+      "Kho",
+      9,
+      3
+     ],
+     [
+      "UV-05",
+      "Bán hàng",
+      7.5,
+      2
+     ],
+     [
+      "UV-01",
+      "Kế toán",
+      7,
+      2
+     ]
+    ],
+    "keys": [
+     "Mã ứng viên"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là ứng viên có Điểm ≥ 7 và Kinh nghiệm ≥ 2 năm, xếp điểm giảm dần.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-15",
+   "domain": "bảo trì tài sản",
+   "title": "Tài sản đến hạn bảo trì",
+   "description": "Tính Ngày đến hạn = Bảo trì gần nhất + 180 ngày. Giữ tài sản có Ngày đến hạn ≤ Ngày kiểm tra (đến hạn đúng ngày kiểm tra cũng tính).",
+   "samples": [
+    {
+     "file": "tai_san.xlsx",
+     "columns": [
+      "Mã tài sản",
+      "Loại",
+      "Bảo trì gần nhất",
+      "Ngày kiểm tra"
+     ],
+     "rows": [
+      [
+       "TS-01",
+       "Máy lạnh",
+       "2026-04-15",
+       "2026-10-12"
+      ],
+      [
+       "TS-02",
+       "Máy lạnh",
+       "2026-04-16",
+       "2026-10-12"
+      ],
+      [
+       "TS-03",
+       "Máy phát",
+       "2026-03-01",
+       "2026-10-12"
+      ],
+      [
+       "TS-04",
+       "Thang máy",
+       "2026-09-01",
+       "2026-10-12"
+      ],
+      [
+       "TS-05",
+       "Máy phát",
+       "2026-04-14",
+       "2026-10-12"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "TS-01: đến hạn 2026-10-12 = ngày kiểm tra ⇒ giữ",
+    "TS-02: 2026-10-13 ⇒ bỏ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "tài sản"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã tài sản",
+       "Loại",
+       "Bảo trì gần nhất",
+       "Ngày kiểm tra"
+      ],
+      "rows": [
+       [
+        "TS-01",
+        "Máy lạnh",
+        "2026-04-15",
+        "2026-10-12"
+       ],
+       [
+        "TS-02",
+        "Máy lạnh",
+        "2026-04-16",
+        "2026-10-12"
+       ],
+       [
+        "TS-03",
+        "Máy phát",
+        "2026-03-01",
+        "2026-10-12"
+       ],
+       [
+        "TS-04",
+        "Thang máy",
+        "2026-09-01",
+        "2026-10-12"
+       ],
+       [
+        "TS-05",
+        "Máy phát",
+        "2026-04-14",
+        "2026-10-12"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file tai_san.xlsx, giữ đủ các cột: Mã tài sản, Loại, Bảo trì gần nhất, Ngày kiểm tra."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file tai_san.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "đến hạn",
+       "180"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã tài sản",
+       "Loại",
+       "Bảo trì gần nhất",
+       "Ngày kiểm tra",
+       "Ngày đến hạn"
+      ],
+      "rows": [
+       [
+        "TS-01",
+        "Máy lạnh",
+        "2026-04-15",
+        "2026-10-12",
+        "2026-10-12"
+       ],
+       [
+        "TS-02",
+        "Máy lạnh",
+        "2026-04-16",
+        "2026-10-12",
+        "2026-10-13"
+       ],
+       [
+        "TS-03",
+        "Máy phát",
+        "2026-03-01",
+        "2026-10-12",
+        "2026-08-28"
+       ],
+       [
+        "TS-04",
+        "Thang máy",
+        "2026-09-01",
+        "2026-10-12",
+        "2027-02-28"
+       ],
+       [
+        "TS-05",
+        "Máy phát",
+        "2026-04-14",
+        "2026-10-12",
+        "2026-10-11"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Ngày đến hạn = Bảo trì gần nhất cộng 180 ngày (ngày lịch)."
+      }
+     ],
+     "fallback": "Thêm cột Ngày đến hạn = Bảo trì gần nhất + 180 ngày."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "đến hạn"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã tài sản",
+       "Loại",
+       "Bảo trì gần nhất",
+       "Ngày kiểm tra",
+       "Ngày đến hạn"
+      ],
+      "rows": [
+       [
+        "TS-01",
+        "Máy lạnh",
+        "2026-04-15",
+        "2026-10-12",
+        "2026-10-12"
+       ],
+       [
+        "TS-03",
+        "Máy phát",
+        "2026-03-01",
+        "2026-10-12",
+        "2026-08-28"
+       ],
+       [
+        "TS-05",
+        "Máy phát",
+        "2026-04-14",
+        "2026-10-12",
+        "2026-10-11"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "Đến hạn đúng bằng Ngày kiểm tra vẫn lấy: Ngày đến hạn ≤ Ngày kiểm tra."
+      },
+      {
+       "when": "pending",
+       "text": "So với cột Ngày kiểm tra trên cùng dòng, không phải ngày hôm nay."
+      }
+     ],
+     "fallback": "Giữ dòng có Ngày đến hạn ≤ Ngày kiểm tra của chính dòng đó."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Ngày đến hạn = Bảo trì gần nhất + 180 ngày."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ tài sản có Ngày đến hạn ≤ Ngày kiểm tra."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "den_han_bao_tri.xlsx",
+    "columns": [
+     "Mã tài sản",
+     "Loại",
+     "Bảo trì gần nhất",
+     "Ngày kiểm tra",
+     "Ngày đến hạn"
+    ],
+    "rows": [
+     [
+      "TS-01",
+      "Máy lạnh",
+      "2026-04-15",
+      "2026-10-12",
+      "2026-10-12"
+     ],
+     [
+      "TS-03",
+      "Máy phát",
+      "2026-03-01",
+      "2026-10-12",
+      "2026-08-28"
+     ],
+     [
+      "TS-05",
+      "Máy phát",
+      "2026-04-14",
+      "2026-10-12",
+      "2026-10-11"
+     ]
+    ],
+    "keys": [
+     "Mã tài sản"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là tài sản có Bảo trì gần nhất + 180 ngày ≤ Ngày kiểm tra.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-16",
+   "domain": "marketing",
+   "title": "Chiến dịch voucher sắp hết ngân sách",
+   "description": "Cộng Giá trị voucher đã dùng theo Chiến dịch (cột Đã dùng), ghép Ngân sách từ file ngân sách theo Chiến dịch, tính Tỉ lệ dùng (%) = Đã dùng / Ngân sách × 100 làm tròn 2 chữ số, giữ chiến dịch có tỉ lệ từ 80 trở lên.",
+   "samples": [
+    {
+     "file": "voucher_da_dung.xlsx",
+     "columns": [
+      "Mã voucher",
+      "Chiến dịch",
+      "Giá trị"
+     ],
+     "rows": [
+      [
+       "V-01",
+       "Tựu trường",
+       300000
+      ],
+      [
+       "V-02",
+       "Tựu trường",
+       500000
+      ],
+      [
+       "V-03",
+       "Trung thu",
+       200000
+      ],
+      [
+       "V-04",
+       "Trung thu",
+       100000
+      ],
+      [
+       "V-05",
+       "Black Friday",
+       450000
+      ],
+      [
+       "V-06",
+       "Tựu trường",
+       0
+      ]
+     ]
+    },
+    {
+     "file": "ngan_sach.xlsx",
+     "columns": [
+      "Chiến dịch",
+      "Ngân sách"
+     ],
+     "rows": [
+      [
+       "Tựu trường",
+       1000000
+      ],
+      [
+       "Trung thu",
+       500000
+      ],
+      [
+       "Black Friday",
+       1000000
+      ],
+      [
+       "Tết",
+       2000000
+      ],
+      [
+       "Hè",
+       800000
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "Tựu trường: 800000/1000000 = 80.00 ⇒ giữ",
+    "Trung thu: 60 ⇒ bỏ",
+    "V-06 giá trị 0 vẫn cộng"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "voucher"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã voucher",
+       "Chiến dịch",
+       "Giá trị"
+      ],
+      "rows": [
+       [
+        "V-01",
+        "Tựu trường",
+        300000
+       ],
+       [
+        "V-02",
+        "Tựu trường",
+        500000
+       ],
+       [
+        "V-03",
+        "Trung thu",
+        200000
+       ],
+       [
+        "V-04",
+        "Trung thu",
+        100000
+       ],
+       [
+        "V-05",
+        "Black Friday",
+        450000
+       ],
+       [
+        "V-06",
+        "Tựu trường",
+        0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file voucher_da_dung.xlsx, giữ đủ các cột: Mã voucher, Chiến dịch, Giá trị."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file voucher_da_dung.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "ngân sách"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chiến dịch",
+       "Ngân sách"
+      ],
+      "rows": [
+       [
+        "Tựu trường",
+        1000000
+       ],
+       [
+        "Trung thu",
+        500000
+       ],
+       [
+        "Black Friday",
+        1000000
+       ],
+       [
+        "Tết",
+        2000000
+       ],
+       [
+        "Hè",
+        800000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file ngan_sach.xlsx, giữ đủ các cột: Chiến dịch, Ngân sách."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file ngan_sach.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "cộng",
+       "đã dùng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chiến dịch",
+       "Đã dùng"
+      ],
+      "rows": [
+       [
+        "Black Friday",
+        450000
+       ],
+       [
+        "Trung thu",
+        300000
+       ],
+       [
+        "Tựu trường",
+        800000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Cộng Giá trị theo Chiến dịch, cột ra tên 'Đã dùng'."
+      }
+     ],
+     "fallback": "Nhóm voucher theo Chiến dịch, cộng Giá trị thành cột Đã dùng."
+    },
+    {
+     "match": {
+      "kind": "merge",
+      "keywords": [
+       "ghép",
+       "ngân sách"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chiến dịch",
+       "Đã dùng",
+       "Ngân sách"
+      ],
+      "rows": [
+       [
+        "Black Friday",
+        450000,
+        1000000
+       ],
+       [
+        "Trung thu",
+        300000,
+        500000
+       ],
+       [
+        "Tựu trường",
+        800000,
+        1000000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Chỉ giữ chiến dịch có voucher đã dùng; không thêm dòng Tết, Hè."
+      },
+      {
+       "when": "pending",
+       "text": "Ghép theo cột Chiến dịch; bảng Đã dùng là gốc."
+      }
+     ],
+     "fallback": "Ghép Ngân sách vào bảng Đã dùng theo Chiến dịch, chỉ giữ chiến dịch có trong bảng Đã dùng."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "tỉ lệ",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chiến dịch",
+       "Đã dùng",
+       "Ngân sách",
+       "Tỉ lệ dùng (%)"
+      ],
+      "rows": [
+       [
+        "Black Friday",
+        450000,
+        1000000,
+        45.0
+       ],
+       [
+        "Trung thu",
+        300000,
+        500000,
+        60.0
+       ],
+       [
+        "Tựu trường",
+        800000,
+        1000000,
+        80.0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Tỉ lệ dùng (%) = Đã dùng / Ngân sách × 100, làm tròn 2 chữ số."
+      }
+     ],
+     "fallback": "Thêm cột Tỉ lệ dùng (%) = Đã dùng / Ngân sách × 100, làm tròn 2 chữ số."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "80"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chiến dịch",
+       "Đã dùng",
+       "Ngân sách",
+       "Tỉ lệ dùng (%)"
+      ],
+      "rows": [
+       [
+        "Tựu trường",
+        800000,
+        1000000,
+        80.0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "Đúng 80 vẫn lấy: Tỉ lệ dùng (%) ≥ 80."
+      }
+     ],
+     "fallback": "Giữ chiến dịch có Tỉ lệ dùng (%) ≥ 80."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: cộng Giá trị theo Chiến dịch thành Đã dùng."
+    },
+    {
+     "kind": "merge",
+     "text": "Thêm bước: ghép Ngân sách theo Chiến dịch."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Tỉ lệ dùng (%)."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ chiến dịch có Tỉ lệ dùng (%) ≥ 80."
+    }
+   ],
+   "wiring": "A rồi C; khi có C và B thì D ghép; D rồi E; E rồi F",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ],
+    [
+     "B",
+     "D"
+    ],
+    [
+     "D",
+     "E"
+    ],
+    [
+     "E",
+     "F"
+    ]
+   ],
+   "expected_result": {
+    "file": "chien_dich_gan_het.xlsx",
+    "columns": [
+     "Chiến dịch",
+     "Đã dùng",
+     "Ngân sách",
+     "Tỉ lệ dùng (%)"
+    ],
+    "rows": [
+     [
+      "Tựu trường",
+      800000,
+      1000000,
+      80.0
+     ]
+    ],
+    "keys": [
+     "Chiến dịch"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là chiến dịch có tổng voucher đã dùng / Ngân sách × 100 ≥ 80, có cột Đã dùng, Ngân sách, Tỉ lệ dùng (%).",
+   "budget": {
+    "k": 6
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-17",
+   "domain": "bảo hiểm nhân viên",
+   "title": "Hồ sơ bồi thường cần cấp trên duyệt",
+   "description": "Từ file hồ sơ bồi thường, giữ hồ sơ Trạng thái là 'Chờ duyệt' hoặc 'Bổ sung' và Số tiền lớn hơn 5.000.000 (đúng 5.000.000 thì không cần cấp trên). Gửi danh sách qua FPT Chat cho tôi và truong.phong@example.test.",
+   "samples": [
+    {
+     "file": "ho_so_boi_thuong.xlsx",
+     "columns": [
+      "Mã hồ sơ",
+      "Trạng thái",
+      "Số tiền"
+     ],
+     "rows": [
+      [
+       "BH-01",
+       "Chờ duyệt",
+       5000000
+      ],
+      [
+       "BH-02",
+       "Chờ duyệt",
+       5000001
+      ],
+      [
+       "BH-03",
+       "Bổ sung",
+       12000000
+      ],
+      [
+       "BH-04",
+       "Đã chi",
+       9000000
+      ],
+      [
+       "BH-05",
+       "Bổ sung",
+       4999999
+      ],
+      [
+       "BH-06",
+       "Chờ duyệt",
+       7500000
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "BH-01: đúng 5.000.000 ⇒ bỏ",
+    "BH-02: 5.000.001 ⇒ giữ",
+    "BH-04: Đã chi ⇒ bỏ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "bồi thường",
+       "hồ sơ"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã hồ sơ",
+       "Trạng thái",
+       "Số tiền"
+      ],
+      "rows": [
+       [
+        "BH-01",
+        "Chờ duyệt",
+        5000000
+       ],
+       [
+        "BH-02",
+        "Chờ duyệt",
+        5000001
+       ],
+       [
+        "BH-03",
+        "Bổ sung",
+        12000000
+       ],
+       [
+        "BH-04",
+        "Đã chi",
+        9000000
+       ],
+       [
+        "BH-05",
+        "Bổ sung",
+        4999999
+       ],
+       [
+        "BH-06",
+        "Chờ duyệt",
+        7500000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file ho_so_boi_thuong.xlsx, giữ đủ các cột: Mã hồ sơ, Trạng thái, Số tiền."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file ho_so_boi_thuong.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "duyệt",
+       "số tiền"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã hồ sơ",
+       "Trạng thái",
+       "Số tiền"
+      ],
+      "rows": [
+       [
+        "BH-02",
+        "Chờ duyệt",
+        5000001
+       ],
+       [
+        "BH-03",
+        "Bổ sung",
+        12000000
+       ],
+       [
+        "BH-06",
+        "Chờ duyệt",
+        7500000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Số tiền đúng 5.000.000 không lấy; chỉ Số tiền > 5.000.000, và bỏ 'Đã chi'."
+      },
+      {
+       "when": "rows_missing",
+       "text": "Trạng thái 'Bổ sung' cũng lấy, không chỉ 'Chờ duyệt'."
+      }
+     ],
+     "fallback": "Giữ dòng có Trạng thái là 'Chờ duyệt' hoặc 'Bổ sung' VÀ Số tiền > 5.000.000."
+    },
+    {
+     "match": {
+      "kind": "notify",
+      "keywords": [
+       "FPT Chat",
+       "gửi"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã hồ sơ",
+       "Trạng thái",
+       "Số tiền"
+      ],
+      "rows": [
+       [
+        "BH-02",
+        "Chờ duyệt",
+        5000001
+       ],
+       [
+        "BH-03",
+        "Bổ sung",
+        12000000
+       ],
+       [
+        "BH-06",
+        "Chờ duyệt",
+        7500000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "pending",
+       "text": "Gửi qua FPT Chat cho tôi và truong.phong@example.test."
+      }
+     ],
+     "fallback": "Gửi danh sách đã lọc qua FPT Chat cho tôi và truong.phong@example.test."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ hồ sơ Chờ duyệt/Bổ sung có Số tiền > 5.000.000."
+    },
+    {
+     "kind": "notify",
+     "text": "Thêm bước: gửi qua FPT Chat cho tôi và truong.phong@example.test."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "ho_so_can_duyet.xlsx",
+    "columns": [
+     "Mã hồ sơ",
+     "Trạng thái",
+     "Số tiền"
+    ],
+    "rows": [
+     [
+      "BH-02",
+      "Chờ duyệt",
+      5000001
+     ],
+     [
+      "BH-03",
+      "Bổ sung",
+      12000000
+     ],
+     [
+      "BH-06",
+      "Chờ duyệt",
+      7500000
+     ]
+    ],
+    "keys": [
+     "Mã hồ sơ"
+    ]
+   },
+   "notify_recipients": [
+    "truong.phong@example.test"
+   ],
+   "exam_fallback": "Kết quả cuối chỉ có hồ sơ Chờ duyệt hoặc Bổ sung với Số tiền > 5.000.000.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-18",
+   "domain": "cơ sở vật chất / năng lượng",
+   "title": "Chi nhánh dùng điện vượt định mức",
+   "description": "Cộng kWh theo Chi nhánh thành Tổng kWh (song song đọc file định mức), ghép Định mức theo Chi nhánh, tính Vượt = Tổng kWh − Định mức, giữ chi nhánh Vượt > 0 (bằng định mức là đạt).",
+   "samples": [
+    {
+     "file": "chi_so_dien.xlsx",
+     "columns": [
+      "Chi nhánh",
+      "Tháng",
+      "kWh"
+     ],
+     "rows": [
+      [
+       "Cầu Giấy",
+       "09",
+       1200
+      ],
+      [
+       "Cầu Giấy",
+       "10",
+       1300
+      ],
+      [
+       "Thủ Đức",
+       "09",
+       900
+      ],
+      [
+       "Thủ Đức",
+       "10",
+       1100
+      ],
+      [
+       "Hải Châu",
+       "10",
+       1500
+      ],
+      [
+       "Ninh Kiều",
+       "10",
+       700
+      ]
+     ]
+    },
+    {
+     "file": "dinh_muc.xlsx",
+     "columns": [
+      "Chi nhánh",
+      "Định mức"
+     ],
+     "rows": [
+      [
+       "Cầu Giấy",
+       2500
+      ],
+      [
+       "Thủ Đức",
+       2100
+      ],
+      [
+       "Hải Châu",
+       1400
+      ],
+      [
+       "Ninh Kiều",
+       700
+      ],
+      [
+       "Biên Hoà",
+       1000
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "Ninh Kiều: 700 = định mức ⇒ bỏ",
+    "Hải Châu: vượt 100 ⇒ giữ",
+    "Biên Hoà không có chỉ số ⇒ không có dòng"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "chỉ số điện",
+       "kWh"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chi nhánh",
+       "Tháng",
+       "kWh"
+      ],
+      "rows": [
+       [
+        "Cầu Giấy",
+        "09",
+        1200
+       ],
+       [
+        "Cầu Giấy",
+        "10",
+        1300
+       ],
+       [
+        "Thủ Đức",
+        "09",
+        900
+       ],
+       [
+        "Thủ Đức",
+        "10",
+        1100
+       ],
+       [
+        "Hải Châu",
+        "10",
+        1500
+       ],
+       [
+        "Ninh Kiều",
+        "10",
+        700
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file chi_so_dien.xlsx, giữ đủ các cột: Chi nhánh, Tháng, kWh."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file chi_so_dien.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "định mức"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chi nhánh",
+       "Định mức"
+      ],
+      "rows": [
+       [
+        "Cầu Giấy",
+        2500
+       ],
+       [
+        "Thủ Đức",
+        2100
+       ],
+       [
+        "Hải Châu",
+        1400
+       ],
+       [
+        "Ninh Kiều",
+        700
+       ],
+       [
+        "Biên Hoà",
+        1000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file dinh_muc.xlsx, giữ đủ các cột: Chi nhánh, Định mức."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file dinh_muc.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "tổng",
+       "kWh"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chi nhánh",
+       "Tổng kWh"
+      ],
+      "rows": [
+       [
+        "Cầu Giấy",
+        2500
+       ],
+       [
+        "Hải Châu",
+        1500
+       ],
+       [
+        "Ninh Kiều",
+        700
+       ],
+       [
+        "Thủ Đức",
+        2000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Cộng kWh theo Chi nhánh, cột ra tên 'Tổng kWh'."
+      }
+     ],
+     "fallback": "Nhóm theo Chi nhánh, cộng kWh thành Tổng kWh."
+    },
+    {
+     "match": {
+      "kind": "merge",
+      "keywords": [
+       "ghép",
+       "định mức"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chi nhánh",
+       "Tổng kWh",
+       "Định mức"
+      ],
+      "rows": [
+       [
+        "Cầu Giấy",
+        2500,
+        2500
+       ],
+       [
+        "Hải Châu",
+        1500,
+        1400
+       ],
+       [
+        "Ninh Kiều",
+        700,
+        700
+       ],
+       [
+        "Thủ Đức",
+        2000,
+        2100
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Bảng Tổng kWh là gốc; chi nhánh không có chỉ số (Biên Hoà) không đưa vào."
+      }
+     ],
+     "fallback": "Ghép Định mức vào bảng Tổng kWh theo Chi nhánh, giữ chi nhánh có trong bảng Tổng kWh."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "vượt",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chi nhánh",
+       "Tổng kWh",
+       "Định mức",
+       "Vượt"
+      ],
+      "rows": [
+       [
+        "Cầu Giấy",
+        2500,
+        2500,
+        0
+       ],
+       [
+        "Hải Châu",
+        1500,
+        1400,
+        100
+       ],
+       [
+        "Ninh Kiều",
+        700,
+        700,
+        0
+       ],
+       [
+        "Thủ Đức",
+        2000,
+        2100,
+        -100
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Vượt = Tổng kWh − Định mức."
+      }
+     ],
+     "fallback": "Thêm cột Vượt = Tổng kWh − Định mức."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "vượt"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Chi nhánh",
+       "Tổng kWh",
+       "Định mức",
+       "Vượt"
+      ],
+      "rows": [
+       [
+        "Hải Châu",
+        1500,
+        1400,
+        100
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Bằng định mức là đạt; chỉ giữ Vượt > 0."
+      }
+     ],
+     "fallback": "Giữ chi nhánh có Vượt lớn hơn 0."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: cộng kWh theo Chi nhánh."
+    },
+    {
+     "kind": "merge",
+     "text": "Thêm bước: ghép Định mức theo Chi nhánh."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Vượt = Tổng kWh − Định mức."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ chi nhánh có Vượt > 0."
+    }
+   ],
+   "wiring": "A rồi C; B và C song song; khi có B và C thì D ghép; D rồi E; E rồi F",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "B",
+     "D"
+    ],
+    [
+     "C",
+     "D"
+    ],
+    [
+     "D",
+     "E"
+    ],
+    [
+     "E",
+     "F"
+    ]
+   ],
+   "expected_result": {
+    "file": "chi_nhanh_vuot_dien.xlsx",
+    "columns": [
+     "Chi nhánh",
+     "Tổng kWh",
+     "Định mức",
+     "Vượt"
+    ],
+    "rows": [
+     [
+      "Hải Châu",
+      1500,
+      1400,
+      100
+     ]
+    ],
+    "keys": [
+     "Chi nhánh"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là chi nhánh có tổng kWh lớn hơn hẳn Định mức, kèm cột Vượt dương.",
+   "budget": {
+    "k": 6
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-19",
+   "domain": "IT / quản lý giấy phép",
+   "title": "Đối soát giấy phép phần mềm với nhân sự đang làm",
+   "description": "Từ file nhân sự, chỉ giữ người Trạng thái = 'Đang làm'; mỗi người cần đúng 1 giấy phép (cột Cần = 1). Đối soát với file giấy phép theo Email: bên trái Cần, bên phải Số giấy phép (đặt tên Đã cấp), Chênh lệch = Cần − Đã cấp, không dung sai. Ra Email, Cần, Đã cấp, Chênh lệch, Kết quả.",
+   "samples": [
+    {
+     "file": "nhan_su.xlsx",
+     "columns": [
+      "Email",
+      "Phòng ban",
+      "Trạng thái"
+     ],
+     "rows": [
+      [
+       "ha.ngo@example.test",
+       "Kế toán",
+       "Đang làm"
+      ],
+      [
+       "long.dinh@example.test",
+       "Kho vận",
+       "Đang làm"
+      ],
+      [
+       "mai.ta@example.test",
+       "Bán hàng",
+       "Đã nghỉ"
+      ],
+      [
+       "nam.cao@example.test",
+       "IT",
+       "Đang làm"
+      ],
+      [
+       "oanh.ha@example.test",
+       "Kế toán",
+       "Đang làm"
+      ],
+      [
+       "phuc.lam@example.test",
+       "IT",
+       "Đang làm"
+      ]
+     ]
+    },
+    {
+     "file": "giay_phep.xlsx",
+     "columns": [
+      "Email",
+      "Số giấy phép"
+     ],
+     "rows": [
+      [
+       "ha.ngo@example.test",
+       1
+      ],
+      [
+       "long.dinh@example.test",
+       1
+      ],
+      [
+       "mai.ta@example.test",
+       1
+      ],
+      [
+       "nam.cao@example.test",
+       2
+      ],
+      [
+       "quang.mac@example.test",
+       1
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "mai.ta đã nghỉ nhưng còn giấy phép ⇒ Thiếu bên trái",
+    "nam.cao 2 giấy phép ⇒ Lệch",
+    "oanh.ha, phuc.lam chưa cấp ⇒ Thiếu bên phải"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "nhân sự"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Phòng ban",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "ha.ngo@example.test",
+        "Kế toán",
+        "Đang làm"
+       ],
+       [
+        "long.dinh@example.test",
+        "Kho vận",
+        "Đang làm"
+       ],
+       [
+        "mai.ta@example.test",
+        "Bán hàng",
+        "Đã nghỉ"
+       ],
+       [
+        "nam.cao@example.test",
+        "IT",
+        "Đang làm"
+       ],
+       [
+        "oanh.ha@example.test",
+        "Kế toán",
+        "Đang làm"
+       ],
+       [
+        "phuc.lam@example.test",
+        "IT",
+        "Đang làm"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file nhan_su.xlsx, giữ đủ các cột: Email, Phòng ban, Trạng thái."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file nhan_su.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "giấy phép"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Số giấy phép"
+      ],
+      "rows": [
+       [
+        "ha.ngo@example.test",
+        1
+       ],
+       [
+        "long.dinh@example.test",
+        1
+       ],
+       [
+        "mai.ta@example.test",
+        1
+       ],
+       [
+        "nam.cao@example.test",
+        2
+       ],
+       [
+        "quang.mac@example.test",
+        1
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file giay_phep.xlsx, giữ đủ các cột: Email, Số giấy phép."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file giay_phep.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "đang làm",
+       "lọc"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Phòng ban",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "ha.ngo@example.test",
+        "Kế toán",
+        "Đang làm"
+       ],
+       [
+        "long.dinh@example.test",
+        "Kho vận",
+        "Đang làm"
+       ],
+       [
+        "nam.cao@example.test",
+        "IT",
+        "Đang làm"
+       ],
+       [
+        "oanh.ha@example.test",
+        "Kế toán",
+        "Đang làm"
+       ],
+       [
+        "phuc.lam@example.test",
+        "IT",
+        "Đang làm"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Bỏ người 'Đã nghỉ'; chỉ giữ Trạng thái = 'Đang làm'."
+      }
+     ],
+     "fallback": "Giữ dòng nhân sự có Trạng thái = 'Đang làm'."
+    },
+    {
+     "match": {
+      "kind": "reconcile",
+      "keywords": [
+       "đối soát",
+       "giấy phép"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Email",
+       "Cần",
+       "Đã cấp",
+       "Chênh lệch",
+       "Kết quả"
+      ],
+      "rows": [
+       [
+        "ha.ngo@example.test",
+        1,
+        1,
+        0,
+        "Khớp"
+       ],
+       [
+        "long.dinh@example.test",
+        1,
+        1,
+        0,
+        "Khớp"
+       ],
+       [
+        "mai.ta@example.test",
+        null,
+        1,
+        null,
+        "Thiếu bên trái"
+       ],
+       [
+        "nam.cao@example.test",
+        1,
+        2,
+        -1,
+        "Lệch"
+       ],
+       [
+        "oanh.ha@example.test",
+        1,
+        null,
+        null,
+        "Thiếu bên phải"
+       ],
+       [
+        "phuc.lam@example.test",
+        1,
+        null,
+        null,
+        "Thiếu bên phải"
+       ],
+       [
+        "quang.mac@example.test",
+        null,
+        1,
+        null,
+        "Thiếu bên trái"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "pending",
+       "text": "Khoá là Email; trái: Cần = 1 cho mỗi người đang làm; phải: Số giấy phép đổi tên Đã cấp; dung sai 0."
+      },
+      {
+       "when": "rows_missing",
+       "text": "Giữ cả người chỉ có ở một bên: Thiếu bên trái (có giấy phép nhưng không đang làm) và Thiếu bên phải (đang làm nhưng chưa cấp)."
+      }
+     ],
+     "fallback": "Đối soát theo Email: Cần = 1 với mỗi người đang làm, Đã cấp = Số giấy phép, Chênh lệch = Cần − Đã cấp, 0 là Khớp, khác 0 là Lệch, một bên thì Thiếu bên trái/phải."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: chỉ giữ nhân sự Đang làm."
+    },
+    {
+     "kind": "reconcile",
+     "text": "Thêm bước: đối soát Cần với Đã cấp theo Email."
+    }
+   ],
+   "wiring": "A rồi C; khi có C và B thì D đối soát",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ],
+    [
+     "B",
+     "D"
+    ]
+   ],
+   "expected_result": {
+    "file": "doi_soat_giay_phep.xlsx",
+    "columns": [
+     "Email",
+     "Cần",
+     "Đã cấp",
+     "Chênh lệch",
+     "Kết quả"
+    ],
+    "rows": [
+     [
+      "ha.ngo@example.test",
+      1,
+      1,
+      0,
+      "Khớp"
+     ],
+     [
+      "long.dinh@example.test",
+      1,
+      1,
+      0,
+      "Khớp"
+     ],
+     [
+      "mai.ta@example.test",
+      null,
+      1,
+      null,
+      "Thiếu bên trái"
+     ],
+     [
+      "nam.cao@example.test",
+      1,
+      2,
+      -1,
+      "Lệch"
+     ],
+     [
+      "oanh.ha@example.test",
+      1,
+      null,
+      null,
+      "Thiếu bên phải"
+     ],
+     [
+      "phuc.lam@example.test",
+      1,
+      null,
+      null,
+      "Thiếu bên phải"
+     ],
+     [
+      "quang.mac@example.test",
+      null,
+      1,
+      null,
+      "Thiếu bên trái"
+     ]
+    ],
+    "keys": [
+     "Email"
+    ]
+   },
+   "exam_fallback": "Bảng cuối có mọi Email của người đang làm và của file giấy phép; Cần = 1, Đã cấp = Số giấy phép, chỉ chênh 0 là Khớp.",
+   "budget": {
+    "k": 4
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-20",
+   "domain": "chăm sóc khách hàng",
+   "title": "Nhân viên có điểm hài lòng thấp",
+   "description": "Tính Điểm trung bình theo Nhân viên (làm tròn 2 chữ số), giữ người có Điểm trung bình dưới 4.0 (đúng 4.0 là đạt).",
+   "samples": [
+    {
+     "file": "khao_sat_csat.xlsx",
+     "columns": [
+      "Mã phiếu",
+      "Nhân viên",
+      "Điểm"
+     ],
+     "rows": [
+      [
+       "CS-01",
+       "NV Hồng",
+       4
+      ],
+      [
+       "CS-02",
+       "NV Hồng",
+       4
+      ],
+      [
+       "CS-03",
+       "NV Khôi",
+       3
+      ],
+      [
+       "CS-04",
+       "NV Khôi",
+       4
+      ],
+      [
+       "CS-05",
+       "NV Lâm",
+       5
+      ],
+      [
+       "CS-06",
+       "NV Lâm",
+       3
+      ],
+      [
+       "CS-07",
+       "NV Minh",
+       2
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "NV Hồng và NV Lâm: đúng 4.0 ⇒ bỏ",
+    "NV Khôi: 3.5 ⇒ giữ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "khảo sát",
+       "CSAT"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã phiếu",
+       "Nhân viên",
+       "Điểm"
+      ],
+      "rows": [
+       [
+        "CS-01",
+        "NV Hồng",
+        4
+       ],
+       [
+        "CS-02",
+        "NV Hồng",
+        4
+       ],
+       [
+        "CS-03",
+        "NV Khôi",
+        3
+       ],
+       [
+        "CS-04",
+        "NV Khôi",
+        4
+       ],
+       [
+        "CS-05",
+        "NV Lâm",
+        5
+       ],
+       [
+        "CS-06",
+        "NV Lâm",
+        3
+       ],
+       [
+        "CS-07",
+        "NV Minh",
+        2
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file khao_sat_csat.xlsx, giữ đủ các cột: Mã phiếu, Nhân viên, Điểm."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file khao_sat_csat.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "trung bình"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Nhân viên",
+       "Điểm trung bình"
+      ],
+      "rows": [
+       [
+        "NV Hồng",
+        4.0
+       ],
+       [
+        "NV Khôi",
+        3.5
+       ],
+       [
+        "NV Lâm",
+        4.0
+       ],
+       [
+        "NV Minh",
+        2.0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Trung bình cộng Điểm theo Nhân viên, làm tròn 2 chữ số."
+      },
+      {
+       "when": "columns_wrong",
+       "text": "Cột ra: Nhân viên, Điểm trung bình."
+      }
+     ],
+     "fallback": "Nhóm theo Nhân viên, lấy trung bình cộng Điểm, làm tròn 2 chữ số, cột tên Điểm trung bình."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "thấp"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Nhân viên",
+       "Điểm trung bình"
+      ],
+      "rows": [
+       [
+        "NV Khôi",
+        3.5
+       ],
+       [
+        "NV Minh",
+        2.0
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Đúng 4.0 là đạt; chỉ giữ Điểm trung bình < 4.0."
+      }
+     ],
+     "fallback": "Giữ người có Điểm trung bình nhỏ hơn hẳn 4.0."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Điểm trung bình theo Nhân viên."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ người có Điểm trung bình < 4.0."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "csat_thap.xlsx",
+    "columns": [
+     "Nhân viên",
+     "Điểm trung bình"
+    ],
+    "rows": [
+     [
+      "NV Khôi",
+      3.5
+     ],
+     [
+      "NV Minh",
+      2.0
+     ]
+    ],
+    "keys": [
+     "Nhân viên"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là nhân viên có trung bình Điểm < 4.0, đúng 4.0 không có.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-21",
+   "domain": "kho / kiểm kê",
+   "title": "Đối soát tồn kho với kiểm đếm",
+   "description": "File kiểm đếm ghi theo từng vị trí kệ nên một Mã SP có thể nhiều dòng: cộng Đếm được theo Mã SP thành Tổng đếm. Rồi đối soát với file tồn hệ thống theo Mã SP: Chênh lệch = Tồn hệ thống − Tổng đếm, |chênh| ≤ 2 là Khớp. Ra Mã SP, Tồn hệ thống, Tổng đếm, Chênh lệch, Kết quả.",
+   "samples": [
+    {
+     "file": "ton_he_thong.xlsx",
+     "columns": [
+      "Mã SP",
+      "Tồn hệ thống"
+     ],
+     "rows": [
+      [
+       "SP-10",
+       100
+      ],
+      [
+       "SP-11",
+       50
+      ],
+      [
+       "SP-12",
+       30
+      ],
+      [
+       "SP-13",
+       12
+      ],
+      [
+       "SP-14",
+       8
+      ]
+     ]
+    },
+    {
+     "file": "kiem_dem.xlsx",
+     "columns": [
+      "Mã SP",
+      "Vị trí",
+      "Đếm được"
+     ],
+     "rows": [
+      [
+       "SP-10",
+       "Kệ 1",
+       60
+      ],
+      [
+       "SP-10",
+       "Kệ 2",
+       38
+      ],
+      [
+       "SP-11",
+       "Kệ 3",
+       47
+      ],
+      [
+       "SP-12",
+       "Kệ 4",
+       30
+      ],
+      [
+       "SP-14",
+       "Kệ 5",
+       8
+      ],
+      [
+       "SP-15",
+       "Kệ 6",
+       5
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "SP-10: 100 vs 60+38=98, chênh 2 ⇒ Khớp",
+    "SP-11: chênh 3 ⇒ Lệch",
+    "SP-13 chỉ hệ thống, SP-15 chỉ kiểm đếm"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "tồn hệ thống"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã SP",
+       "Tồn hệ thống"
+      ],
+      "rows": [
+       [
+        "SP-10",
+        100
+       ],
+       [
+        "SP-11",
+        50
+       ],
+       [
+        "SP-12",
+        30
+       ],
+       [
+        "SP-13",
+        12
+       ],
+       [
+        "SP-14",
+        8
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file ton_he_thong.xlsx, giữ đủ các cột: Mã SP, Tồn hệ thống."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file ton_he_thong.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "kiểm đếm"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã SP",
+       "Vị trí",
+       "Đếm được"
+      ],
+      "rows": [
+       [
+        "SP-10",
+        "Kệ 1",
+        60
+       ],
+       [
+        "SP-10",
+        "Kệ 2",
+        38
+       ],
+       [
+        "SP-11",
+        "Kệ 3",
+        47
+       ],
+       [
+        "SP-12",
+        "Kệ 4",
+        30
+       ],
+       [
+        "SP-14",
+        "Kệ 5",
+        8
+       ],
+       [
+        "SP-15",
+        "Kệ 6",
+        5
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file kiem_dem.xlsx, giữ đủ các cột: Mã SP, Vị trí, Đếm được."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file kiem_dem.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "cộng",
+       "tổng đếm"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã SP",
+       "Tổng đếm"
+      ],
+      "rows": [
+       [
+        "SP-10",
+        98
+       ],
+       [
+        "SP-11",
+        47
+       ],
+       [
+        "SP-12",
+        30
+       ],
+       [
+        "SP-14",
+        8
+       ],
+       [
+        "SP-15",
+        5
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Một Mã SP nhiều kệ phải cộng lại thành một dòng Tổng đếm."
+      }
+     ],
+     "fallback": "Nhóm file kiểm đếm theo Mã SP, cộng Đếm được thành Tổng đếm."
+    },
+    {
+     "match": {
+      "kind": "reconcile",
+      "keywords": [
+       "đối soát",
+       "tồn"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã SP",
+       "Tồn hệ thống",
+       "Tổng đếm",
+       "Chênh lệch",
+       "Kết quả"
+      ],
+      "rows": [
+       [
+        "SP-10",
+        100,
+        98,
+        2,
+        "Khớp"
+       ],
+       [
+        "SP-11",
+        50,
+        47,
+        3,
+        "Lệch"
+       ],
+       [
+        "SP-12",
+        30,
+        30,
+        0,
+        "Khớp"
+       ],
+       [
+        "SP-13",
+        12,
+        null,
+        null,
+        "Thiếu bên phải"
+       ],
+       [
+        "SP-14",
+        8,
+        8,
+        0,
+        "Khớp"
+       ],
+       [
+        "SP-15",
+        null,
+        5,
+        null,
+        "Thiếu bên trái"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "So Tồn hệ thống với Tổng đếm (đã cộng các kệ), dung sai 2 tính cả 2."
+      },
+      {
+       "when": "pending",
+       "text": "Khoá Mã SP; trái là Tồn hệ thống, phải là Tổng đếm; |chênh| ≤ 2 là Khớp."
+      }
+     ],
+     "fallback": "Đối soát theo Mã SP: Chênh lệch = Tồn hệ thống − Tổng đếm, |Chênh lệch| ≤ 2 là Khớp, lớn hơn là Lệch, một bên thì Thiếu bên trái/phải."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: cộng Đếm được theo Mã SP thành Tổng đếm."
+    },
+    {
+     "kind": "reconcile",
+     "text": "Thêm bước: đối soát Tồn hệ thống với Tổng đếm, dung sai 2."
+    }
+   ],
+   "wiring": "B rồi C; khi có A và C thì D đối soát",
+   "expected_edges": [
+    [
+     "B",
+     "C"
+    ],
+    [
+     "A",
+     "D"
+    ],
+    [
+     "C",
+     "D"
+    ]
+   ],
+   "expected_result": {
+    "file": "doi_soat_kiem_ke.xlsx",
+    "columns": [
+     "Mã SP",
+     "Tồn hệ thống",
+     "Tổng đếm",
+     "Chênh lệch",
+     "Kết quả"
+    ],
+    "rows": [
+     [
+      "SP-10",
+      100,
+      98,
+      2,
+      "Khớp"
+     ],
+     [
+      "SP-11",
+      50,
+      47,
+      3,
+      "Lệch"
+     ],
+     [
+      "SP-12",
+      30,
+      30,
+      0,
+      "Khớp"
+     ],
+     [
+      "SP-13",
+      12,
+      null,
+      null,
+      "Thiếu bên phải"
+     ],
+     [
+      "SP-14",
+      8,
+      8,
+      0,
+      "Khớp"
+     ],
+     [
+      "SP-15",
+      null,
+      5,
+      null,
+      "Thiếu bên trái"
+     ]
+    ],
+    "keys": [
+     "Mã SP"
+    ]
+   },
+   "exam_fallback": "Bảng cuối: mỗi Mã SP một dòng, Tổng đếm là tổng các kệ, |Tồn hệ thống − Tổng đếm| ≤ 2 là Khớp.",
+   "budget": {
+    "k": 4
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-22",
+   "domain": "hành chính / căng tin",
+   "title": "Số suất ăn theo ngày và ca",
+   "description": "Bỏ dòng Đăng ký = 'Huỷ', rồi đếm số suất theo Ngày và Ca (hai cột nhóm), cột đếm tên Số suất.",
+   "samples": [
+    {
+     "file": "dang_ky_suat_an.xlsx",
+     "columns": [
+      "Mã NV",
+      "Ngày",
+      "Ca",
+      "Đăng ký"
+     ],
+     "rows": [
+      [
+       "NV1",
+       "2026-10-20",
+       "Trưa",
+       "Có"
+      ],
+      [
+       "NV2",
+       "2026-10-20",
+       "Trưa",
+       "Có"
+      ],
+      [
+       "NV3",
+       "2026-10-20",
+       "Tối",
+       "Có"
+      ],
+      [
+       "NV1",
+       "2026-10-21",
+       "Trưa",
+       "Huỷ"
+      ],
+      [
+       "NV2",
+       "2026-10-21",
+       "Trưa",
+       "Có"
+      ],
+      [
+       "NV3",
+       "2026-10-21",
+       "Tối",
+       "Có"
+      ],
+      [
+       "NV4",
+       "2026-10-21",
+       "Tối",
+       "Có"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "NV1 ngày 21 huỷ ⇒ không tính",
+    "nhóm theo cả Ngày lẫn Ca, không chỉ Ngày"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "suất ăn",
+       "đăng ký"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Ngày",
+       "Ca",
+       "Đăng ký"
+      ],
+      "rows": [
+       [
+        "NV1",
+        "2026-10-20",
+        "Trưa",
+        "Có"
+       ],
+       [
+        "NV2",
+        "2026-10-20",
+        "Trưa",
+        "Có"
+       ],
+       [
+        "NV3",
+        "2026-10-20",
+        "Tối",
+        "Có"
+       ],
+       [
+        "NV1",
+        "2026-10-21",
+        "Trưa",
+        "Huỷ"
+       ],
+       [
+        "NV2",
+        "2026-10-21",
+        "Trưa",
+        "Có"
+       ],
+       [
+        "NV3",
+        "2026-10-21",
+        "Tối",
+        "Có"
+       ],
+       [
+        "NV4",
+        "2026-10-21",
+        "Tối",
+        "Có"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file dang_ky_suat_an.xlsx, giữ đủ các cột: Mã NV, Ngày, Ca, Đăng ký."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file dang_ky_suat_an.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "huỷ",
+       "bỏ"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã NV",
+       "Ngày",
+       "Ca",
+       "Đăng ký"
+      ],
+      "rows": [
+       [
+        "NV1",
+        "2026-10-20",
+        "Trưa",
+        "Có"
+       ],
+       [
+        "NV2",
+        "2026-10-20",
+        "Trưa",
+        "Có"
+       ],
+       [
+        "NV3",
+        "2026-10-20",
+        "Tối",
+        "Có"
+       ],
+       [
+        "NV2",
+        "2026-10-21",
+        "Trưa",
+        "Có"
+       ],
+       [
+        "NV3",
+        "2026-10-21",
+        "Tối",
+        "Có"
+       ],
+       [
+        "NV4",
+        "2026-10-21",
+        "Tối",
+        "Có"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Bỏ dòng Đăng ký = 'Huỷ'."
+      }
+     ],
+     "fallback": "Bỏ các dòng có Đăng ký = 'Huỷ', giữ nguyên cột."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "đếm",
+       "suất"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Ngày",
+       "Ca",
+       "Số suất"
+      ],
+      "rows": [
+       [
+        "2026-10-20",
+        "Trưa",
+        2
+       ],
+       [
+        "2026-10-20",
+        "Tối",
+        1
+       ],
+       [
+        "2026-10-21",
+        "Trưa",
+        1
+       ],
+       [
+        "2026-10-21",
+        "Tối",
+        2
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Nhóm theo hai cột Ngày và Ca, cột đếm tên Số suất."
+      },
+      {
+       "when": "rows_missing",
+       "text": "Mỗi cặp Ngày + Ca một dòng; đừng gộp Trưa và Tối."
+      }
+     ],
+     "fallback": "Nhóm theo Ngày và Ca, đếm số dòng thành cột Số suất."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: bỏ đăng ký đã Huỷ."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: đếm Số suất theo Ngày và Ca."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ]
+   ],
+   "expected_result": {
+    "file": "so_suat_an.xlsx",
+    "columns": [
+     "Ngày",
+     "Ca",
+     "Số suất"
+    ],
+    "rows": [
+     [
+      "2026-10-20",
+      "Trưa",
+      2
+     ],
+     [
+      "2026-10-20",
+      "Tối",
+      1
+     ],
+     [
+      "2026-10-21",
+      "Trưa",
+      1
+     ],
+     [
+      "2026-10-21",
+      "Tối",
+      2
+     ]
+    ],
+    "keys": [
+     "Ngày",
+     "Ca"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối: mỗi cặp Ngày + Ca một dòng, Số suất = số đăng ký không bị Huỷ.",
+   "budget": {
+    "k": 3
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-23",
+   "domain": "bán hàng",
+   "title": "Doanh số theo nhóm hàng của hai miền",
+   "description": "Có file đơn miền Bắc và miền Nam cùng cột. Mỗi file bỏ đơn Trạng thái = 'Huỷ' riêng (hai bước làm song song), sau đó nối hai file (Bắc trước), rồi cộng Doanh số theo Nhóm hàng thành Tổng doanh số.",
+   "samples": [
+    {
+     "file": "don_mien_bac.xlsx",
+     "columns": [
+      "Mã đơn",
+      "Nhóm hàng",
+      "Doanh số",
+      "Trạng thái"
+     ],
+     "rows": [
+      [
+       "B-01",
+       "Điện thoại",
+       9000000,
+       "Hoàn tất"
+      ],
+      [
+       "B-02",
+       "Phụ kiện",
+       300000,
+       "Huỷ"
+      ],
+      [
+       "B-03",
+       "Phụ kiện",
+       450000,
+       "Hoàn tất"
+      ],
+      [
+       "B-04",
+       "Laptop",
+       18000000,
+       "Hoàn tất"
+      ],
+      [
+       "B-05",
+       "Điện thoại",
+       7000000,
+       "Huỷ"
+      ]
+     ]
+    },
+    {
+     "file": "don_mien_nam.xlsx",
+     "columns": [
+      "Mã đơn",
+      "Nhóm hàng",
+      "Doanh số",
+      "Trạng thái"
+     ],
+     "rows": [
+      [
+       "N-01",
+       "Điện thoại",
+       8000000,
+       "Hoàn tất"
+      ],
+      [
+       "N-02",
+       "Laptop",
+       15000000,
+       "Huỷ"
+      ],
+      [
+       "N-03",
+       "Phụ kiện",
+       250000,
+       "Hoàn tất"
+      ],
+      [
+       "N-04",
+       "Phụ kiện",
+       0,
+       "Hoàn tất"
+      ],
+      [
+       "N-05",
+       "Laptop",
+       21000000,
+       "Hoàn tất"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "N-04: doanh số 0 vẫn hoàn tất ⇒ giữ",
+    "B-02, B-05, N-02 Huỷ ⇒ bỏ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "miền Bắc"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã đơn",
+       "Nhóm hàng",
+       "Doanh số",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "B-01",
+        "Điện thoại",
+        9000000,
+        "Hoàn tất"
+       ],
+       [
+        "B-02",
+        "Phụ kiện",
+        300000,
+        "Huỷ"
+       ],
+       [
+        "B-03",
+        "Phụ kiện",
+        450000,
+        "Hoàn tất"
+       ],
+       [
+        "B-04",
+        "Laptop",
+        18000000,
+        "Hoàn tất"
+       ],
+       [
+        "B-05",
+        "Điện thoại",
+        7000000,
+        "Huỷ"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file don_mien_bac.xlsx, giữ đủ các cột: Mã đơn, Nhóm hàng, Doanh số, Trạng thái."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file don_mien_bac.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "miền Nam"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã đơn",
+       "Nhóm hàng",
+       "Doanh số",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "N-01",
+        "Điện thoại",
+        8000000,
+        "Hoàn tất"
+       ],
+       [
+        "N-02",
+        "Laptop",
+        15000000,
+        "Huỷ"
+       ],
+       [
+        "N-03",
+        "Phụ kiện",
+        250000,
+        "Hoàn tất"
+       ],
+       [
+        "N-04",
+        "Phụ kiện",
+        0,
+        "Hoàn tất"
+       ],
+       [
+        "N-05",
+        "Laptop",
+        21000000,
+        "Hoàn tất"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file don_mien_nam.xlsx, giữ đủ các cột: Mã đơn, Nhóm hàng, Doanh số, Trạng thái."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file don_mien_nam.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "bỏ huỷ",
+       "miền Bắc"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã đơn",
+       "Nhóm hàng",
+       "Doanh số",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "B-01",
+        "Điện thoại",
+        9000000,
+        "Hoàn tất"
+       ],
+       [
+        "B-03",
+        "Phụ kiện",
+        450000,
+        "Hoàn tất"
+       ],
+       [
+        "B-04",
+        "Laptop",
+        18000000,
+        "Hoàn tất"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Bỏ đơn Trạng thái = 'Huỷ' của miền Bắc."
+      }
+     ],
+     "fallback": "Trên file miền Bắc, bỏ dòng Trạng thái = 'Huỷ'."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "bỏ huỷ",
+       "miền Nam"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã đơn",
+       "Nhóm hàng",
+       "Doanh số",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "N-01",
+        "Điện thoại",
+        8000000,
+        "Hoàn tất"
+       ],
+       [
+        "N-03",
+        "Phụ kiện",
+        250000,
+        "Hoàn tất"
+       ],
+       [
+        "N-04",
+        "Phụ kiện",
+        0,
+        "Hoàn tất"
+       ],
+       [
+        "N-05",
+        "Laptop",
+        21000000,
+        "Hoàn tất"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_extra",
+       "text": "Bỏ đơn Trạng thái = 'Huỷ' của miền Nam; đơn doanh số 0 vẫn giữ."
+      }
+     ],
+     "fallback": "Trên file miền Nam, bỏ dòng Trạng thái = 'Huỷ'."
+    },
+    {
+     "match": {
+      "kind": "merge",
+      "keywords": [
+       "nối",
+       "gộp"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Mã đơn",
+       "Nhóm hàng",
+       "Doanh số",
+       "Trạng thái"
+      ],
+      "rows": [
+       [
+        "B-01",
+        "Điện thoại",
+        9000000,
+        "Hoàn tất"
+       ],
+       [
+        "B-03",
+        "Phụ kiện",
+        450000,
+        "Hoàn tất"
+       ],
+       [
+        "B-04",
+        "Laptop",
+        18000000,
+        "Hoàn tất"
+       ],
+       [
+        "N-01",
+        "Điện thoại",
+        8000000,
+        "Hoàn tất"
+       ],
+       [
+        "N-03",
+        "Phụ kiện",
+        250000,
+        "Hoàn tất"
+       ],
+       [
+        "N-04",
+        "Phụ kiện",
+        0,
+        "Hoàn tất"
+       ],
+       [
+        "N-05",
+        "Laptop",
+        21000000,
+        "Hoàn tất"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "kind_wrong",
+       "text": "Đây là nối dòng hai file (Bắc trước, Nam sau), không ghép cột."
+      }
+     ],
+     "fallback": "Nối dòng: các đơn miền Bắc đã lọc rồi các đơn miền Nam đã lọc."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "tổng",
+       "nhóm hàng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Nhóm hàng",
+       "Tổng doanh số"
+      ],
+      "rows": [
+       [
+        "Laptop",
+        39000000
+       ],
+       [
+        "Phụ kiện",
+        700000
+       ],
+       [
+        "Điện thoại",
+        17000000
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Cộng Doanh số theo Nhóm hàng, cột tên Tổng doanh số."
+      }
+     ],
+     "fallback": "Nhóm theo Nhóm hàng, cộng Doanh số thành Tổng doanh số."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: bỏ đơn Huỷ của miền Bắc."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: bỏ đơn Huỷ của miền Nam."
+    },
+    {
+     "kind": "merge",
+     "text": "Thêm bước: nối đơn miền Bắc và miền Nam."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: cộng Doanh số theo Nhóm hàng."
+    }
+   ],
+   "wiring": "A rồi C; B rồi D; C và D song song; khi có C và D thì E gộp; E rồi F",
+   "expected_edges": [
+    [
+     "A",
+     "C"
+    ],
+    [
+     "B",
+     "D"
+    ],
+    [
+     "C",
+     "E"
+    ],
+    [
+     "D",
+     "E"
+    ],
+    [
+     "E",
+     "F"
+    ]
+   ],
+   "expected_result": {
+    "file": "doanh_so_nhom_hang.xlsx",
+    "columns": [
+     "Nhóm hàng",
+     "Tổng doanh số"
+    ],
+    "rows": [
+     [
+      "Laptop",
+      39000000
+     ],
+     [
+      "Phụ kiện",
+      700000
+     ],
+     [
+      "Điện thoại",
+      17000000
+     ]
+    ],
+    "keys": [
+     "Nhóm hàng"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là tổng Doanh số theo Nhóm hàng của cả hai miền, không tính đơn Huỷ.",
+   "budget": {
+    "k": 6
+   },
+   "answers": []
+  },
+  {
+   "id": "hv3-24",
+   "domain": "pháp chế / hợp đồng",
+   "title": "Hợp đồng dịch vụ sắp hết hạn",
+   "description": "Tính Còn (ngày) = Ngày hết hạn − Ngày đối chiếu. Giữ hợp đồng còn từ 0 đến 60 ngày (cả 0 và 60 đều lấy; đã hết hạn tức số âm thì bỏ). Báo cáo Số hợp đồng, Đối tác, Còn (ngày), xếp Còn (ngày) tăng dần.",
+   "samples": [
+    {
+     "file": "hop_dong.xlsx",
+     "columns": [
+      "Số hợp đồng",
+      "Đối tác",
+      "Ngày hết hạn",
+      "Ngày đối chiếu"
+     ],
+     "rows": [
+      [
+       "HĐ-01",
+       "Cty Vệ Sinh Xanh",
+       "2026-12-21",
+       "2026-10-22"
+      ],
+      [
+       "HĐ-02",
+       "Cty Bảo Vệ An Tâm",
+       "2026-12-22",
+       "2026-10-22"
+      ],
+      [
+       "HĐ-03",
+       "Cty Cây Cảnh Lộc",
+       "2026-10-22",
+       "2026-10-22"
+      ],
+      [
+       "HĐ-04",
+       "Cty Nước Uống Sạch",
+       "2026-10-21",
+       "2026-10-22"
+      ],
+      [
+       "HĐ-05",
+       "Cty In Ấn Tâm Việt",
+       "2026-11-15",
+       "2026-10-22"
+      ]
+     ]
+    }
+   ],
+   "boundary_rows": [
+    "HĐ-01: 60 ⇒ giữ",
+    "HĐ-02: 61 ⇒ bỏ",
+    "HĐ-03: 0 ⇒ giữ",
+    "HĐ-04: −1 ⇒ bỏ"
+   ],
+   "skills": [
+    {
+     "match": {
+      "kind": "source",
+      "keywords": [
+       "hợp đồng"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Số hợp đồng",
+       "Đối tác",
+       "Ngày hết hạn",
+       "Ngày đối chiếu"
+      ],
+      "rows": [
+       [
+        "HĐ-01",
+        "Cty Vệ Sinh Xanh",
+        "2026-12-21",
+        "2026-10-22"
+       ],
+       [
+        "HĐ-02",
+        "Cty Bảo Vệ An Tâm",
+        "2026-12-22",
+        "2026-10-22"
+       ],
+       [
+        "HĐ-03",
+        "Cty Cây Cảnh Lộc",
+        "2026-10-22",
+        "2026-10-22"
+       ],
+       [
+        "HĐ-04",
+        "Cty Nước Uống Sạch",
+        "2026-10-21",
+        "2026-10-22"
+       ],
+       [
+        "HĐ-05",
+        "Cty In Ấn Tâm Việt",
+        "2026-11-15",
+        "2026-10-22"
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Đầu vào là nguyên file hop_dong.xlsx, giữ đủ các cột: Số hợp đồng, Đối tác, Ngày hết hạn, Ngày đối chiếu."
+      }
+     ],
+     "fallback": "Bước này chỉ đọc file hop_dong.xlsx như tôi tải lên, không lọc, không đổi cột nào."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "còn",
+       "tính"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Số hợp đồng",
+       "Đối tác",
+       "Ngày hết hạn",
+       "Ngày đối chiếu",
+       "Còn (ngày)"
+      ],
+      "rows": [
+       [
+        "HĐ-01",
+        "Cty Vệ Sinh Xanh",
+        "2026-12-21",
+        "2026-10-22",
+        60
+       ],
+       [
+        "HĐ-02",
+        "Cty Bảo Vệ An Tâm",
+        "2026-12-22",
+        "2026-10-22",
+        61
+       ],
+       [
+        "HĐ-03",
+        "Cty Cây Cảnh Lộc",
+        "2026-10-22",
+        "2026-10-22",
+        0
+       ],
+       [
+        "HĐ-04",
+        "Cty Nước Uống Sạch",
+        "2026-10-21",
+        "2026-10-22",
+        -1
+       ],
+       [
+        "HĐ-05",
+        "Cty In Ấn Tâm Việt",
+        "2026-11-15",
+        "2026-10-22",
+        24
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "values_wrong",
+       "text": "Còn (ngày) = Ngày hết hạn − Ngày đối chiếu, theo ngày."
+      }
+     ],
+     "fallback": "Thêm cột Còn (ngày) = Ngày hết hạn − Ngày đối chiếu."
+    },
+    {
+     "match": {
+      "kind": "clean",
+      "keywords": [
+       "lọc",
+       "60"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Số hợp đồng",
+       "Đối tác",
+       "Ngày hết hạn",
+       "Ngày đối chiếu",
+       "Còn (ngày)"
+      ],
+      "rows": [
+       [
+        "HĐ-01",
+        "Cty Vệ Sinh Xanh",
+        "2026-12-21",
+        "2026-10-22",
+        60
+       ],
+       [
+        "HĐ-03",
+        "Cty Cây Cảnh Lộc",
+        "2026-10-22",
+        "2026-10-22",
+        0
+       ],
+       [
+        "HĐ-05",
+        "Cty In Ấn Tâm Việt",
+        "2026-11-15",
+        "2026-10-22",
+        24
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "rows_missing",
+       "text": "Lấy cả 0 và 60: 0 ≤ Còn (ngày) ≤ 60."
+      },
+      {
+       "when": "rows_extra",
+       "text": "Bỏ hợp đồng đã hết hạn (Còn âm) và còn hơn 60 ngày."
+      }
+     ],
+     "fallback": "Giữ hợp đồng có Còn (ngày) từ 0 đến 60, gồm cả hai đầu."
+    },
+    {
+     "match": {
+      "kind": "report",
+      "keywords": [
+       "báo cáo"
+      ]
+     },
+     "expected_output": {
+      "columns": [
+       "Số hợp đồng",
+       "Đối tác",
+       "Còn (ngày)"
+      ],
+      "rows": [
+       [
+        "HĐ-03",
+        "Cty Cây Cảnh Lộc",
+        0
+       ],
+       [
+        "HĐ-05",
+        "Cty In Ấn Tâm Việt",
+        24
+       ],
+       [
+        "HĐ-01",
+        "Cty Vệ Sinh Xanh",
+        60
+       ]
+      ]
+     },
+     "corrections": [
+      {
+       "when": "columns_wrong",
+       "text": "Báo cáo 3 cột: Số hợp đồng, Đối tác, Còn (ngày)."
+      },
+      {
+       "when": "values_wrong",
+       "text": "Xếp Còn (ngày) tăng dần."
+      }
+     ],
+     "fallback": "Báo cáo Số hợp đồng, Đối tác, Còn (ngày), xếp Còn (ngày) từ nhỏ đến lớn."
+    }
+   ],
+   "add_missing": [
+    {
+     "kind": "clean",
+     "text": "Thêm bước: tính Còn (ngày)."
+    },
+    {
+     "kind": "clean",
+     "text": "Thêm bước: giữ hợp đồng có 0 ≤ Còn (ngày) ≤ 60."
+    },
+    {
+     "kind": "report",
+     "text": "Thêm bước: báo cáo Số hợp đồng, Đối tác, Còn (ngày) tăng dần."
+    }
+   ],
+   "wiring": "A rồi B; B rồi C; C rồi D",
+   "expected_edges": [
+    [
+     "A",
+     "B"
+    ],
+    [
+     "B",
+     "C"
+    ],
+    [
+     "C",
+     "D"
+    ]
+   ],
+   "expected_result": {
+    "file": "hop_dong_sap_het_han.xlsx",
+    "columns": [
+     "Số hợp đồng",
+     "Đối tác",
+     "Còn (ngày)"
+    ],
+    "rows": [
+     [
+      "HĐ-03",
+      "Cty Cây Cảnh Lộc",
+      0
+     ],
+     [
+      "HĐ-05",
+      "Cty In Ấn Tâm Việt",
+      24
+     ],
+     [
+      "HĐ-01",
+      "Cty Vệ Sinh Xanh",
+      60
+     ]
+    ],
+    "keys": [
+     "Số hợp đồng"
+    ]
+   },
+   "exam_fallback": "Kết quả cuối là hợp đồng có Ngày hết hạn − Ngày đối chiếu trong [0, 60], xếp tăng dần.",
+   "budget": {
+    "k": 4
+   },
+   "answers": []
+  }
+ ]
+}

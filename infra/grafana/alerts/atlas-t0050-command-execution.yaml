@@ -1,13 +1,16 @@
 # ATLAS Detection Rule: AML.T0050 — Command and Scripting Interpreter
 title: ATLAS T0050 - Command Execution Attempt
 id: atlas-t0050-command-execution
-status: production
+# status: draft (TD-0402, 2026-10-20) — no code in services/ or apps/ emits the event_type(s)
+# this rule selects (git grep -F <event_type> = 0 hits), so it can never fire. Promote back
+# to `production` only together with the emitter + a test that asserts the event shape.
+status: draft
 level: critical
-description: Detects agent attempts to execute shell commands or scripts
+description: Detects worker attempts to execute shell commands or scripts
 references:
   - https://atlas.mitre.org/techniques/AML.T0050
 logsource:
-  product: agentops
+  product: agentos
   service: prompt_guardrail
 detection:
   selection:
@@ -19,12 +22,12 @@ detection:
   condition: selection
 fields:
   - tenant_id
-  - agent_id
+  - worker_id
   - workflow_id
   - payload_hash
   - reason
 falsepositives:
-  - DevOps agents with legitimate shell access (verify delegation level)
+  - DevOps workers with legitimate shell access (verify delegation level)
 tags:
   - atlas.t0050
   - severity.critical

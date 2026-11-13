@@ -113,17 +113,17 @@ def erase_tenant_data(tenant_id: str, db_url: str, dry_run: bool = False) -> lis
             if not dry_run:
                 now = datetime.now(timezone.utc).isoformat()
                 cur.execute(
-                    "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at) "
-                    "VALUES (%s, %s, %s, %s, %s)",
+                    "INSERT INTO audit_events (run_id, actor, event_type, payload_json, created_at, "
+                    "tenant_id) VALUES (%s, %s, %s, %s, %s, %s)",
                     (None, "system", "tenant.offboarded",
-                     json.dumps({"tenant_id": tenant_id}), now),
+                     json.dumps({"tenant_id": tenant_id}), now, tenant_id),
                 )
 
         if not dry_run:
             conn.commit()
 
-    actions.append(f"KMS key: schedule deletion for alias/agentops-{tenant_id}")
-    actions.append(f"MinIO: delete bucket agentops-{tenant_id}-artifacts")
+    actions.append(f"KMS key: schedule deletion for alias/agentos-{tenant_id}")
+    actions.append(f"MinIO: delete bucket agentos-{tenant_id}-artifacts")
     actions.append(f"Vector store: delete namespace {tenant_id}")
 
     return actions
@@ -137,7 +137,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    db_url = os.environ.get("AGENTOPS_DB_URL", "")
+    db_url = os.environ.get("AGENTOS_DB_URL", "")  # guardrail-ignore: standalone operator CLI, runs outside the app (no Settings import) — TD-0366
 
     print(f"=== Exporting tenant data: {args.tenant_id} ===")
     manifest = export_tenant_data(args.tenant_id, args.export_path, db_url)

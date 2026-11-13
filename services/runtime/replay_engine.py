@@ -1,6 +1,6 @@
 """Replay engine — executes recorded browser steps against a live page.
 
-Stage 2 deliverable D2 — Agent Browser Recording (Phase A).
+Stage 2 deliverable D2 — Worker Browser Recording (Phase A).
 
 Selector strategy priority (tried in order):
     data-testid → aria-label → role-name → text → css
@@ -25,12 +25,8 @@ from .replay_settle import settle_after_state_change
 # every existing ``from services.runtime.replay_engine import ...`` (callers + tests)
 # keeps working UNCHANGED, and ``replay()`` below calls them exactly as before.
 from .replay.dates import (
-    _DATE_PARSE_FORMATS,
-    _DATE_RENDER_FORMATS,
-    _date_candidates,
-    _parse_date_flexible,
-    _set_date_value,
-)
+    _DATE_PARSE_FORMATS, _DATE_RENDER_FORMATS, _date_candidates, _parse_date_flexible,
+    _set_date_value)
 from .replay.diagnose import _diagnose_download_failure, _diagnose_hidden_target
 from .replay.resolve import (
     _MAX_RECOVERED_MATCHES,
@@ -42,10 +38,8 @@ from .replay.resolve import (
     _selector_still_specific,
 )
 from .replay.reveal import (
-    _reveal_collapsed_ancestors,
-    _reveal_lazy_menu_popups,
-    _reveal_menu_ancestors,
-)
+    _reveal_collapsed_ancestors, _reveal_lazy_menu_popups, _reveal_menu_ancestors)
+from .replay.screenshot import SCREENSHOT_ACTION, take_screenshot
 
 logger = logging.getLogger(__name__)
 
@@ -81,7 +75,7 @@ __all__ = [
 
 
 # --- Metrics (no-op safe) ---
-_meter = get_meter("ho-agentops.replay")
+_meter = get_meter("ho-agentos.replay")
 _replay_total = None
 _replay_step_duration = None
 if _meter:
@@ -95,7 +89,7 @@ if _meter:
 
 @dataclass
 class ReplayResult:
-    status: str  # 'success' | 'failed'
+    status: str  # 'success' | 'failed' (persisted as succeeded/failed — TD-0383)
     steps_completed: int = 0
     total_steps: int = 0
     downloads: list[dict] = field(default_factory=list)
@@ -201,7 +195,7 @@ async def _process_download(download, minio_writer, seq: int) -> dict:
         import os
         import tempfile
         from pathlib import Path as _P
-        tmp = _P(tempfile.gettempdir()) / f"agentops_dl_{seq}_{os.getpid()}_{filename}"
+        tmp = _P(tempfile.gettempdir()) / f"agentos_dl_{seq}_{os.getpid()}_{filename}"
         try:
             await download.save_as(str(tmp))   # streams from in-process OR pooled browser
             body = tmp.read_bytes()
@@ -227,7 +221,7 @@ async def replay(
     minio_writer=None,
     invocation_id: str | None = None,
     store=None,
-    agent_id: str | None = None,
+    worker_id: str | None = None,
     recording_id: str | None = None,
     tenant_id: str | None = None,
     session_key: str | None = None,
@@ -247,7 +241,7 @@ async def replay(
     as. Used only to KEY the typed session verdict when the portal bounces the replay to
     a login page, so the worker's audit row carries the same ``session_key`` +
     ``status``/``reason``/``evidence_kind`` the probe route and run gate emit. Absent →
-    the agent id is used as the correlation key (the verdict itself is unchanged)."""
+    the worker id is used as the correlation key (the verdict itself is unchanged)."""
     dynamic_params = dynamic_params or {}
     t0 = time.time()
     # The ``__login_phase_end`` step is a phase-boundary ANNOTATION inserted by
@@ -300,21 +294,21 @@ async def replay(
                 return d
         return None
 
-    # Create agent_invocations row at start. Phase-2a: stamp tenant_id directly —
+    # Create worker_invocations row at start. Phase-2a: stamp tenant_id directly —
     # this replay invocation has no run_id, so the run-via backfill can never
-    # resolve it; without a direct stamp the row would stay NULL-tenant forever.
-    # (Both live callers currently omit ``store=``, so this path is dormant, but
-    # the stamp keeps it correct if a caller ever wires the store in.)
-    if store and invocation_id and agent_id:
+    # resolve it; without a direct stamp the row would stay untagged forever. (Both
+    # live callers omit ``store=`` today, so this path is dormant.)
+    if store and invocation_id and worker_id:
         try:
             store.execute(
-                "INSERT INTO agent_invocations (invocation_id, agent_id, status, display_name_at_decision, started_at, tenant_id) "
+                "INSERT INTO worker_invocations (invocation_id, worker_id, status, display_name_at_decision, started_at, tenant_id) "
                 "VALUES (%s, %s, %s, %s, %s, %s)",
-                (invocation_id, agent_id, "running", "replay",
-                 datetime.now(timezone.utc), tenant_id or None),
+                # tenant_id is NOT NULL DEFAULT '' — '' (untagged), never explicit NULL.
+                (invocation_id, worker_id, "running", "replay",
+                 datetime.now(timezone.utc), tenant_id or ""),
             )
         except Exception:
-            logger.debug("agent_invocations INSERT skipped (table may not exist)")
+            logger.debug("worker_invocations INSERT skipped (table may not exist)")
 
     # Apply cookies
     if session_cookies:
@@ -404,7 +398,7 @@ async def replay(
                     # definition (no per-portal list).
                     from .session_probe import replay_bounce_outcome
                     _bounce = replay_bounce_outcome(
-                        session_key or agent_id or "unknown",
+                        session_key or worker_id or "unknown",
                         target_url=url, landed_url=current_page.url,
                     )
                     if _bounce is not None:
@@ -417,7 +411,7 @@ async def replay(
                             try:
                                 store.audit(
                                     event_type="recording.failure.session_expired",
-                                    payload={"agent_id": agent_id, "recording_id": recording_id,
+                                    payload={"worker_id": worker_id, "recording_id": recording_id,
                                              "step_seq": seq, "landed": current_page.url[:200],
                                              "session_key": _bounce.session_key,
                                              "probe_status": _bounce.status.value,
@@ -455,7 +449,7 @@ async def replay(
                             input_fields=step.get("input_fields", [{"name": "value", "label": "Value", "type": "text", "required": True}]),
                             timeout_seconds=task_timeout,
                             tenant_id=tenant_id or "",
-                            agent_id=agent_id or "",
+                            worker_id=worker_id or "",
                             recording_id=recording_id,
                             step_seq=seq,
                             store=store,
@@ -511,6 +505,10 @@ async def replay(
                             + await _diagnose_download_failure(current_page)
                         )
                     result.downloads.append(await _process_download(download, minio_writer, seq))
+                elif action == SCREENSHOT_ACTION:  # stored PNG ref (replay/screenshot.py)
+                    result.screenshots.append(await take_screenshot(
+                        current_page, step, minio_writer=minio_writer, timeout_ms=timeout_ms,
+                        taken=result.screenshots))
                 elif action == "hover":
                     # A reveal-hover the recorder captured (tags ['reveal']) to OPEN a
                     # hover-revealed submenu before the following click — the root-cause
@@ -618,12 +616,12 @@ async def replay(
                             try:
                                 store.audit(
                                     event_type=event_type,
-                                    payload={"agent_id": agent_id, "recording_id": recording_id,
+                                    payload={"worker_id": worker_id, "recording_id": recording_id,
                                              "step_seq": seq, "screenshot_url": screenshot_key or "",
                                              "reason": reason or ""},
                                 )
                                 with store._conn() as c:
-                                    store._exec(c, "UPDATE agent_recordings SET status='needs_rerecord' WHERE id=%s", (recording_id,))
+                                    store._exec(c, "UPDATE skill_recordings SET status='needs_rerecord' WHERE id=%s", (recording_id,))
                             except Exception:
                                 logger.debug("Failed to emit audit_event for selector failure")
                         raise SelectorNotFound(seq, screenshot_url=screenshot_key, reason=reason)
@@ -716,17 +714,17 @@ async def replay(
 
     # Record replay_total metric
     if _replay_total:
-        _replay_total.add(1, {"status": result.status, "agent_id": agent_id or ""})
+        _replay_total.add(1, {"status": result.status, "worker_id": worker_id or ""})
 
-    # Update agent_invocations row at end
-    if store and invocation_id and agent_id:
+    if store and invocation_id and worker_id:
         try:
             error_code = result.error[:200] if result.error else None
             store.execute(
-                "UPDATE agent_invocations SET status=%s, finished_at=%s, error_code=%s WHERE invocation_id=%s",
-                (result.status, datetime.now(timezone.utc), error_code, invocation_id),
+                "UPDATE worker_invocations SET status=%s, finished_at=%s, error_code=%s WHERE invocation_id=%s",
+                ("succeeded" if result.status == "success" else "failed",  # TD-0383 vocab
+                 datetime.now(timezone.utc), error_code, invocation_id),
             )
         except Exception:
-            logger.debug("agent_invocations UPDATE skipped")
+            logger.debug("worker_invocations UPDATE skipped")
 
     return result

@@ -61,17 +61,17 @@ async def test_proof_scheduled_run_two_firings_two_tenant_stamped_rows(
 
     fired_run_ids: list[str] = []
     async with run_proof_worker(
-        temporal_env, task_queue="agentops-default",
+        temporal_env, task_queue="agentos-default",
         workflows=[ScheduledRunWorkflow, RunWorkflow],
         # create_scheduled_run is the REAL activity (DB I/O → proof_store via
-        # AGENTOPS_DB_URL); load/set are minimal child-run activities.
+        # AGENTOS_DB_URL); load/set are minimal child-run activities.
         activities=[create_scheduled_run, _load, _srs],
     ):
         for i in range(2):
             out = await temporal_env.client.execute_workflow(
                 ScheduledRunWorkflow.run,
                 args=[wf_id, {"department_scope": "finance"}],
-                id=f"sched-boot-{i}", task_queue="agentops-default",
+                id=f"sched-boot-{i}", task_queue="agentos-default",
             )
             fired_run_ids.append(out["run_id"])
 

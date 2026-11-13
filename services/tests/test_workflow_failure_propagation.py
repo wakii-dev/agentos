@@ -2,8 +2,8 @@
 
 End-to-end on the real RunWorkflow body via a time-skipping
 ``WorkflowEnvironment``: when a step's activity raises a NON-retryable
-``ApplicationError`` (what ``worker._finalize_agent_result`` now raises for a
-ValueError-typed agent failure), the workflow body's ``except`` (workflow.py
+``ApplicationError`` (what ``worker._finalize_worker_result`` now raises for a
+ValueError-typed worker failure), the workflow body's ``except`` (workflow.py
 ~493) calls ``set_run_status(run_id, "failed", error=...)`` and re-raises so the
 workflow itself ends FAILED — instead of the pre-fix silent succeed-with-garbage.
 
@@ -37,10 +37,10 @@ async def test_failing_step_sets_run_status_failed():
 
     @activity.defn(name="fetch_cqt_sources")
     async def _fetch(payload: dict) -> dict:
-        # Mirror what worker._finalize_agent_result raises for a ValueError-typed
-        # agent failure: a non-retryable ApplicationError.
+        # Mirror what worker._finalize_worker_result raises for a ValueError-typed
+        # worker failure: a non-retryable ApplicationError.
         raise ApplicationError(
-            "ValueError: session sess_x has no bound fetch agent",
+            "ValueError: session sess_x has no bound fetch worker",
             type="ValueError", non_retryable=True)
 
     @activity.defn(name="set_run_status")
@@ -68,7 +68,7 @@ async def test_failing_step_sets_run_status_failed():
     # the SPECIFIC inner cause extracted from the Temporal cause chain via
     # ``workflow._describe_failure`` — NOT the opaque ``ActivityError`` wrapper
     # ("Activity task failed"). The inner ApplicationError(type="ValueError",
-    # message="...no bound fetch agent") must surface as "ValueError: <message>"
+    # message="...no bound fetch worker") must surface as "ValueError: <message>"
     # so the FE can map error -> {human message, call-to-action}.
     calls = captured.get("calls", [])
     failed = [c for c in calls if c["status"] == "failed"]
@@ -82,7 +82,7 @@ async def test_failing_step_sets_run_status_failed():
         f"run.error leaked the opaque wrapper string: {err!r}")
     # It carries the inner type + human-readable message.
     assert "ValueError" in err, f"expected inner type in run.error, got {err!r}"
-    assert "no bound fetch agent" in err, (
+    assert "no bound fetch worker" in err, (
         f"expected inner message in run.error, got {err!r}")
     # And NO succeeded status was recorded (no silent succeed-with-garbage — the
     # exact pre-fix bug this guards).
@@ -116,12 +116,12 @@ def test_describe_failure_extracts_inner_application_error():
     from services.runtime.workflow import _describe_failure
 
     inner = ApplicationError(
-        "session sess_x has no bound fetch agent",
+        "session sess_x has no bound fetch worker",
         type="ValueError", non_retryable=True)
     wrapper = _make_activity_error("Activity task failed", cause=inner)
 
     reason = _describe_failure(wrapper)
-    assert reason == "ValueError: session sess_x has no bound fetch agent", reason
+    assert reason == "ValueError: session sess_x has no bound fetch worker", reason
     assert "Activity task failed" not in reason
 
 
@@ -133,17 +133,17 @@ def test_describe_failure_not_runnable_guard():
     from services.runtime.workflow import _describe_failure
 
     guard = ApplicationError(
-        "NOT_RUNNABLE: workflow has no executable agent steps — "
+        "NOT_RUNNABLE: workflow has no executable worker steps — "
         "(re)generate the team specs before running",
         type="NOT_RUNNABLE", non_retryable=True)
     reason = _describe_failure(guard)
     assert reason.startswith("NOT_RUNNABLE:"), reason
     assert reason.count("NOT_RUNNABLE:") == 1, f"double-prefixed: {reason!r}"
-    assert "executable agent steps" in reason
+    assert "executable worker steps" in reason
 
 
 def test_describe_failure_permission_error():
-    """A PermissionError-typed agent failure surfaces type + message for the
+    """A PermissionError-typed worker failure surfaces type + message for the
     'Liên hệ hỗ trợ' CTA mapping on the FE."""
     from temporalio.exceptions import ApplicationError
     from services.runtime.workflow import _describe_failure
@@ -247,4 +247,67 @@ async def test_stepless_workflow_fails_loud_not_silent_success():
     assert failed[-1]["error"], "run.error must be populated on a stepless run"
     assert "NOT_RUNNABLE" in (failed[-1]["error"] or "")
     # And — critically — NO silent succeeded was recorded for the zero-work run.
+    assert not any(c["status"] == "succeeded" for c in calls)
+
+
+@pytest.mark.asyncio
+async def test_step_missing_id_fails_loud_not_keyerror_hang():
+    """TD-0579: a step MISSING its ``id`` must FAIL the run terminally with an
+    actionable ``INVALID_STEP`` error — NOT raise a bare ``KeyError`` in the
+    workflow body. A bare ``KeyError`` only fails the workflow TASK, so Temporal
+    retries it FOREVER and the run hangs in ``running`` with nobody notified
+    (observed: run_c6853208256b41b9 / run_27f69e50fff14f93 / run_7bba3cd03b5a46a3
+    looped ≥3h on ``services/runtime/workflow.py:_run_frontier`` ``sid = s["id"]``).
+    This asserts the terminal failure, which is the whole point of fail-loud.
+
+    RED-WHEN-REVERTED: remove the INVALID_STEP guard in ``RunWorkflow.run`` and the
+    body raises ``KeyError('id')`` instead — no ``WorkflowFailureError`` carrying
+    ``INVALID_STEP`` is surfaced and no ``failed`` status is recorded."""
+    from temporalio import activity
+    from temporalio.client import WorkflowFailureError
+    from temporalio.exceptions import ApplicationError
+    from temporalio.worker import Worker
+    try:
+        from temporalio.testing import WorkflowEnvironment
+    except Exception as exc:  # pragma: no cover - SDK guaranteed present
+        pytest.skip(f"temporalio testing unavailable: {exc}")
+
+    captured: dict = {}
+
+    @activity.defn(name="load_workflow_def")
+    async def _load(workflow_def_id: str) -> dict:
+        # A def whose single step is MISSING ``id`` — exactly the shape that pinned
+        # the three stuck runs (the frontier dereferences ``s["id"]``).
+        return {"id": workflow_def_id,
+                "steps": [{"type": "fetch", "activity": "fetch_cqt_sources",
+                           "inputs": {}}]}
+
+    @activity.defn(name="set_run_status")
+    async def _srs(run_id: str, status: str, outputs=None, error=None) -> dict:
+        captured.setdefault("calls", []).append(
+            {"run_id": run_id, "status": status, "error": error})
+        return {"run_id": run_id, "status": status}
+
+    try:
+        env = await WorkflowEnvironment.start_time_skipping()
+    except Exception as exc:  # pragma: no cover - offline / binary unavailable
+        pytest.skip(f"time-skipping Temporal test server unavailable: {exc}")
+
+    async with env:
+        async with Worker(env.client, task_queue="tq", workflows=[RunWorkflow],
+                          activities=[_load, _srs]):
+            with pytest.raises(WorkflowFailureError) as exc_info:
+                await env.client.execute_workflow(
+                    RunWorkflow.run, args=["run-badstep-1", "wf-badstep", {}],
+                    id="run-badstep-1", task_queue="tq")
+    assert isinstance(exc_info.value.cause, ApplicationError)
+    assert "INVALID_STEP" in str(exc_info.value.cause)
+
+    calls = captured.get("calls", [])
+    # Fail loud: the run is marked FAILED with the offending step index in error.
+    failed = [c for c in calls if c["status"] == "failed"]
+    assert failed, f"expected a set_run_status(failed) call, got {calls}"
+    assert "INVALID_STEP" in (failed[-1]["error"] or "")
+    assert "step[0]" in (failed[-1]["error"] or "")
+    # And NO silent succeeded for the never-runnable def.
     assert not any(c["status"] == "succeeded" for c in calls)

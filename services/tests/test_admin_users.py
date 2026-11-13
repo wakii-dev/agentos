@@ -39,6 +39,14 @@ class FakeAdminClient:
         self.users: dict[str, dict] = {}
         # Realm role catalog → RoleRep (id from name; deterministic).
         self._role_ids: dict[str, str] = {}
+        # Realm group catalog (path → GroupRep) + direct memberships (uid → {gid}).
+        self.groups: dict[str, dict] = {
+            path: {"id": f"gid-{path.strip('/').replace('/', '-')}", "name": path.rsplit("/", 1)[-1],
+                   "path": path}
+            for path in ("/chains", "/chains/fptshop", "/chains/long_chau",
+                         "/chains/fptshop/hq", "/finance.operator")
+        }
+        self.members: dict[str, set[str]] = {}
         self.seed()
 
     # ── seeding helpers ─────────────────────────────────────────────────────
@@ -64,7 +72,7 @@ class FakeAdminClient:
         self._add_user(
             username=ADMIN_USERNAME, email="admin@local", name="Platform Admin",
             chain="long_chau",
-            roles=["platform.admin", "default-roles-ho-agentops", "offline_access"])
+            roles=["platform.admin", "default-roles-ho-agentos", "offline_access"])
         # A fptshop user with an app-role + system roles.
         self._add_user(
             username="finance.lead", email="lead@local", name="Finance Lead",
@@ -90,6 +98,22 @@ class FakeAdminClient:
 
     def get_realm_role(self, name):
         return {"id": self._rid(name), "name": name}
+
+    def list_realm_roles(self):
+        names = sorted({n for u in self.users.values() for n in u["_roles"]})
+        return [{"id": self._rid(n), "name": n} for n in names]
+
+    def list_members(self, path, operation):
+        # users-in-role (#1547 bulk read): realm ``/roles/{r}/users`` only (no client).
+        role = path.rsplit("/", 2)[-2]
+        return [{"id": u["id"], "username": u["username"]}
+                for u in self.users.values() if role in u["_roles"]]
+
+    def get_client_uuid(self, client_id):
+        # This fake models REALM roles only: no audience client → the product's
+        # realm-only namespace (_admin_users_roles.resolve_namespaces), so the
+        # client-role calls are never reached.
+        return None
 
     def create_user(self, payload):
         if any(u["username"] == payload["username"] for u in self.users.values()):
@@ -121,6 +145,25 @@ class FakeAdminClient:
         names = {r["name"] for r in roles}
         self.users[uid]["_roles"] = [
             n for n in self.users[uid]["_roles"] if n not in names]
+
+    # groups (Keycloak: /group-by-path, /users/{id}/groups)
+    def get_group_by_path(self, path):
+        return self.groups.get(path)
+
+    def _group(self, gid):
+        return next(g for g in self.groups.values() if g["id"] == gid)
+
+    def get_user_groups(self, uid):
+        return [dict(self._group(gid)) for gid in sorted(self.members.get(uid, set()))]
+
+    def add_user_to_group(self, uid, gid):
+        self.members.setdefault(uid, set()).add(gid)
+
+    def remove_user_from_group(self, uid, gid):
+        self.members.get(uid, set()).discard(gid)
+
+    def group_paths(self, uid):
+        return sorted(self._group(gid)["path"] for gid in self.members.get(uid, set()))
 
 
 @pytest.fixture
@@ -333,7 +376,7 @@ def test_set_enabled_requires_admin(fake, admin_client):
 
 def test_503_when_admin_client_unavailable(monkeypatch, admin_client):
     def _raise():
-        raise RuntimeError("AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET is not set")
+        raise RuntimeError("AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET is not set")
     monkeypatch.setattr(kc_mod, "get_keycloak_admin_client", _raise)
     resp = admin_client.get("/admin/users", headers=_headers(ADMIN_USERNAME))
     assert resp.status_code == 503

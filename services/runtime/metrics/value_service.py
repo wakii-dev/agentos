@@ -23,7 +23,7 @@ from .value_compute import (
     _to_float,
 )
 
-logger = logging.getLogger("agentops.runtime.metrics.value")
+logger = logging.getLogger("agentos.runtime.metrics.value")
 
 # DB-layer errors we tolerate when an optional table is absent (pre-migration).
 # Narrowed from a bare ``except Exception`` so genuine bugs still surface (§4.1).
@@ -70,6 +70,13 @@ class CycleTime:
     reduction: float | None  # (baseline - p50) / baseline, None when no baseline
 
 
+#: Stable machine code (+ the legacy English text kept in ``warnings`` for old clients)
+#: of every value-metrics warning. Clients translate the CODE (``warning_codes``), never
+#: the text (#1676).
+WARNING_ASSUMPTIONS_NOT_CONFIGURED = "assumptions_not_configured"
+WARNING_TEXT = {WARNING_ASSUMPTIONS_NOT_CONFIGURED: "assumptions not configured"}
+
+
 @dataclass(frozen=True)
 class CostValue:
     cost_usd: float
@@ -80,7 +87,8 @@ class CostValue:
     net_value_usd: float | None
     roi_ratio: float | None
     assumptions: dict = field(default_factory=dict)
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)  # legacy text, one per code
+    warning_codes: list[str] = field(default_factory=list)
 
 
 # ── Assumptions (D1) ─────────────────────────────────────────────────────────
@@ -178,7 +186,7 @@ class ValueMetricsService:
                         domain: str | None = None) -> AutomationRate:
         """automation_rate = auto_completed_steps / decision_steps.
 
-        decision_steps = approval|agent steps + any step with an escalate/deny
+        decision_steps = approval|worker steps + any step with an escalate/deny
         policy decision. auto_completed = completed with no approval raised and
         no escalate/deny. An approved approval step is NOT auto.
         """
@@ -304,7 +312,7 @@ class ValueMetricsService:
                     tenant_id=tenant_id, window=window,
                     workflow_id=workflow_id, domain=domain)
 
-            warnings: list[str] = []
+            codes: list[str] = []
             hours_saved = value_usd = net_value = roi = None
             if assumptions.configured:
                 hours_saved = automation.auto_steps * assumptions.manual_minutes_per_step / 60.0
@@ -312,7 +320,7 @@ class ValueMetricsService:
                 net_value = value_usd - cost_usd
                 roi = (value_usd / cost_usd) if cost_usd > 0 else None
             else:
-                warnings.append("assumptions not configured")
+                codes.append(WARNING_ASSUMPTIONS_NOT_CONFIGURED)
 
             return CostValue(
                 cost_usd=round(cost_usd, 4),
@@ -323,7 +331,7 @@ class ValueMetricsService:
                 net_value_usd=round(net_value, 2) if net_value is not None else None,
                 roi_ratio=round(roi, 3) if roi is not None else None,
                 assumptions=assumptions.as_dict(),
-                warnings=warnings)
+                warnings=[WARNING_TEXT[c] for c in codes], warning_codes=codes)
 
     # ── Summary (R-08) ───────────────────────────────────────────────────
     def summary(self, *, tenant_id: str, window: value_queries.Window,
@@ -379,6 +387,7 @@ class ValueMetricsService:
             },
             "assumptions": cost.assumptions,
             "warnings": cost.warnings,
+            "warning_codes": cost.warning_codes,
         }
 
     # ── R-05 trend ───────────────────────────────────────────────────────

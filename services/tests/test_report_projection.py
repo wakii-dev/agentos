@@ -48,10 +48,36 @@ def test_row_number_counts_the_rows_actually_delivered():
     [{"as": "X", "from": "Mail", "value": "v"}],        # two sources
     [{"as": "X", "row_number": "1"}],                   # not an int
     [{"as": "X", "value": 1}, {"as": "X", "value": 2}],  # duplicate name
+    [{"as": "X", "value": "v", "map": {"v": "w"}}],     # wording without a copied column
+    [{"as": "X", "from": "Mail", "map": ["A1", "x"]}],  # wording that is not an object
 ])
 def test_malformed_or_unreadable_column_map_fails_loud(bad):
     with pytest.raises(OperationError):
         apply_column_map(_frame(), bad)
+
+
+def test_a_worded_copy_rewords_listed_values_only_and_leaves_the_source_as_is():
+    """``{as, from, map}`` (teach-compose-v2 AD-ORCH-3): a reconcile status worded at the
+    report — listed values reworded, others (and non-text cells) kept, the source column and
+    a plain copy (no ``map``, the v1 shape) untouched."""
+    frame = pd.DataFrame({"_match": ["match", "mismatch", "other", None]})
+    out = apply_column_map(frame, [
+        {"as": "Kết quả", "from": "_match", "map": {"match": "khớp", "mismatch": "lệch"}},
+        {"as": "Thô", "from": "_match"}])
+    assert list(out["Kết quả"])[:3] == ["khớp", "lệch", "other"] and out["Kết quả"][3] is None
+    assert list(out["Thô"])[:3] == ["match", "mismatch", "other"]
+    assert list(frame["_match"])[:2] == ["match", "mismatch"]
+
+
+def test_the_intake_projection_passes_the_wording_through_to_the_report():
+    from services.runtime.ai._intake_build_parts import _output_projection
+
+    names, cmap = _output_projection([
+        "Mã", {"name": "Kết quả", "from": "_match", "map": {"match": "khớp"}},
+        {"name": "STT", "row_number": 1}])
+    assert names == ["Mã", "Kết quả", "STT"]
+    assert cmap == [{"as": "Kết quả", "from": "_match", "map": {"match": "khớp"}},
+                    {"as": "STT", "row_number": 1}]
 
 
 @pytest.mark.parametrize("params", [
@@ -90,7 +116,7 @@ def test_builder_turns_output_column_objects_into_a_report_column_map():
     assert res.get("ok") is True, res.get("issues")
     steps = res["definition"]["steps"]
     rep = next(op for s in steps
-               for op in ((s.get("config") or {}).get("agent_spec") or {}).get("operations") or []
+               for op in ((s.get("config") or {}).get("skill_spec") or {}).get("operations") or []
                if op.get("kind") == "report")
     assert rep["params"]["columns"] == _COLS
     assert rep["params"]["column_map"] == _MAP

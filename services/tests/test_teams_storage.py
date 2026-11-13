@@ -7,7 +7,7 @@ from pathlib import Path
 @pytest.fixture
 def tmp_upload_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path))
-    monkeypatch.delenv("AGENTOPS_S3_ENDPOINT", raising=False)
+    monkeypatch.delenv("AGENTOS_S3_ENDPOINT", raising=False)
     return tmp_path
 
 
@@ -47,7 +47,7 @@ class TestTeamsFileStorageMinIOFallback:
     """Tests for graceful fallback when S3 endpoint is unreachable."""
 
     def test_unreachable_s3_falls_back_to_local(self, tmp_upload_dir, monkeypatch):
-        monkeypatch.setenv("AGENTOPS_S3_ENDPOINT", "http://127.0.0.1:19999")
+        monkeypatch.setenv("AGENTOS_S3_ENDPOINT", "http://127.0.0.1:19999")
         from services.api.teams_storage import TeamsFileStorage
         storage = TeamsFileStorage()
         # put should not raise — falls back to local
@@ -63,7 +63,7 @@ class TestTeamsFileStorageMinIOFallback:
         storage.put("tenant1", "sess1", "doc.pdf", b"local-data")
 
         # Now set S3 to unreachable — get should still find local file
-        monkeypatch.setenv("AGENTOPS_S3_ENDPOINT", "http://127.0.0.1:19999")
+        monkeypatch.setenv("AGENTOS_S3_ENDPOINT", "http://127.0.0.1:19999")
         storage2 = TeamsFileStorage()
         data = storage2.get("tenant1", "sess1", "doc.pdf")
         assert data == b"local-data"

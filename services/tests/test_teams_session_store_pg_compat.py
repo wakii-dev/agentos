@@ -36,7 +36,7 @@ OWNER = "finance.lead"
 # adding a key forces a conscious update of the compatibility matrix below.
 CURRENT_WRITER_KEYS = frozenset({
     "session_id", "tenant_id", "owner", "name", "status", "phase", "analysis",
-    "team_proposal", "current_graph", "agent_specs", "uploaded_file_path",
+    "team_proposal", "current_graph", "skill_specs", "uploaded_file_path",
     "uploaded_file_name", "uploaded_file_key", "uploaded_file_backend",
     "typed_description",
 })
@@ -60,7 +60,7 @@ def _pg_dsn() -> str:
     dsn = get_db_url()
     if not dsn.startswith(("postgresql://", "postgres://")):
         pytest.fail(
-            "PG-only characterization: AGENTOPS_DB_URL must be a postgresql:// DSN; "
+            "PG-only characterization: AGENTOS_DB_URL must be a postgresql:// DSN; "
             "this suite must never run against a non-PostgreSQL backend."
         )
     return dsn
@@ -153,7 +153,7 @@ class TestCurrentWriterKeySet:
         """Guards the matrix from becoming vacuous: the legacy blob must genuinely
         lack keys the current writer emits."""
         assert KEYS_ABSENT_FROM_LEGACY, "legacy fixture no longer misses any key"
-        assert {"owner", "typed_description", "agent_specs"} <= KEYS_ABSENT_FROM_LEGACY
+        assert {"owner", "typed_description", "skill_specs"} <= KEYS_ABSENT_FROM_LEGACY
 
 
 # ── direction 1: old row → new code ─────────────────────────────────────────
@@ -182,9 +182,9 @@ class TestLegacyRowReadByCurrentCode:
     def test_update_creates_absent_keys_and_preserves_the_rest(self):
         store = _store()
         sid = _seed_legacy_row()
-        store.update(sid, agent_specs=[{"agent_id": "a"}], typed_description="typed")
+        store.update(sid, skill_specs=[{"skill_id": "a"}], typed_description="typed")
         blob = store.get(sid)
-        assert blob["agent_specs"] == [{"agent_id": "a"}]
+        assert blob["skill_specs"] == [{"skill_id": "a"}]
         assert blob["typed_description"] == "typed"
         assert blob["analysis"] == {"summary": "legacy draft"}
         assert blob["status"] == "draft"
@@ -285,7 +285,7 @@ class TestForwardKeysToleratedByCurrentCode:
         sid = store.create_session(TENANT, owner=OWNER, name="n")
         patch = _forward_patch()
         _inject_forward_keys(sid, patch)
-        store.update(sid, phase="trial", agent_specs=[{"agent_id": "a"}])
+        store.update(sid, phase="trial", skill_specs=[{"skill_id": "a"}])
         blob = store.get(sid)
         assert blob["phase"] == "trial"
         for key, value in patch.items():
@@ -306,7 +306,7 @@ class TestForwardKeysToleratedByCurrentCode:
         store = _store()
         sid = store.create_session(TENANT, owner=OWNER, name="n")
         store.update(sid, trial_status={"latest": {"real_pass": True}},
-                     trial_results=[{"agent_id": "a"}])
+                     trial_results=[{"skill_id": "a"}])
         patch = _forward_patch()
         _inject_forward_keys(sid, patch)
         store.update(sid, trial_status={})
@@ -356,7 +356,7 @@ class TestDraftDetailRouteToleratesForwardKeys:
     @pytest.fixture(autouse=True)
     def _dev_auth(self, monkeypatch, tmp_path):
         monkeypatch.setenv("LLM_MOCK", "1")
-        monkeypatch.setenv("AGENTOPS_DEV_AUTH", "1")
+        monkeypatch.setenv("AGENTOS_DEV_AUTH", "1")
         monkeypatch.setenv("TEAMS_UPLOAD_DIR", str(tmp_path / "uploads"))
 
     def test_get_draft_detail_returns_200_for_a_row_with_forward_keys(self):
@@ -382,7 +382,7 @@ class TestDraftDetailRouteToleratesForwardKeys:
             assert login.status_code == 200, login.text
             headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
 
-            resp = client.get(f"/v1/teams/{sid}", headers=headers)
+            resp = client.get(f"/teach/{sid}", headers=headers)
             assert resp.status_code == 200, resp.text
             data = resp.json()["data"]
             assert data["session_id"] == sid
@@ -427,6 +427,10 @@ class TestNoSchemaChangeRequired:
                     ("team_sessions",),
                 )
                 columns = {r["column_name"] for r in cur.fetchall()}
-        assert columns == {"id", "tenant_id", "data", "created_at", "updated_at"}
+        # draft_version + last_event_seq: the two-door sync counters of spec
+        # teach-recorded-workflow-e2e D-13 (columns because they are bumped atomically
+        # by the write door; they are not trial lifecycle keys).
+        assert columns == {"id", "tenant_id", "data", "created_at", "updated_at",
+                           "draft_version", "last_event_seq"}
         for key in FORWARD_TRIAL_KEYS:
             assert key not in columns

@@ -8,7 +8,7 @@ Covers:
         — tenant-scoped, DISTINCT, cap behaviour, empty when no published binding exists
   R-05  PATCH rename persists to vault (SessionVault.rename round-trip)
 
-All route tests use AGENTOPS_DEV_AUTH=1 + TestClient (in-process, no network).
+All route tests use AGENTOS_DEV_AUTH=1 + TestClient (in-process, no network).
 bound_workflows tests need real PG (pg_store fixture) for workflow_session_bindings.
 
 Author: DiepPNNInside <dieppnn@fpt.com>
@@ -172,8 +172,8 @@ class TestRenameEndpoint:
         """Audit trail: session.renamed event recorded with old + new name."""
         store = pg_store
         env = {
-            "AGENTOPS_DB_URL": store.dsn,
-            "AGENTOPS_DEV_AUTH": "1",
+            "AGENTOS_DB_URL": store.dsn,
+            "AGENTOS_DEV_AUTH": "1",
             "AGENTOPS_VAULT_KEY": "",
         }
         with patch.dict(os.environ, env, clear=False):
@@ -250,21 +250,21 @@ def _seed_workflow(store, *, workflow_id: str, name: str, tenant: str = "fptshop
         store._exec(
             c,
             "INSERT INTO workflows (id, name, tenant_id, status) "
-            "VALUES (%s,%s,%s,'active') ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name",
+            "VALUES (%s,%s,%s,'published') ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name",
             (workflow_id, name, tenant),
         )
 
 
 def _seed_wsb(store, *, session_key: str, workflow_id: str,
-              agent_id: str = "agent_x", tenant: str = "fptshop") -> None:
+              worker_id: str = "worker_x", tenant: str = "fptshop") -> None:
     with store._conn() as c:
         store._exec(
             c,
             "INSERT INTO workflow_session_bindings "
-            "(tenant_id, workflow_id, agent_id, session_key, scope) "
+            "(tenant_id, workflow_id, worker_id, session_key, scope) "
             "VALUES (%s,%s,%s,%s,'published') "
             "ON CONFLICT DO NOTHING",
-            (tenant, workflow_id, agent_id, session_key),
+            (tenant, workflow_id, worker_id, session_key),
         )
 
 
@@ -288,13 +288,13 @@ class TestBoundWorkflowsAPI:
         assert result[0]["workflow_id"] == "wf_bw_alpha"
         assert result[0]["name"] == "Alpha Workflow"
 
-    def test_distinct_deduplicates_multiple_agents(self, pg_store):
-        """Two agent bindings to the same workflow → only ONE workflow row returned."""
+    def test_distinct_deduplicates_multiple_workers(self, pg_store):
+        """Two worker bindings to the same workflow → only ONE workflow row returned."""
         from services.api.routes_sessions import _bound_workflows
         _seed_session(pg_store, key="sess_bw2")
         _seed_workflow(pg_store, workflow_id="wf_bw_beta", name="Beta Workflow")
-        _seed_wsb(pg_store, session_key="sess_bw2", workflow_id="wf_bw_beta", agent_id="agent_1")
-        _seed_wsb(pg_store, session_key="sess_bw2", workflow_id="wf_bw_beta", agent_id="agent_2")
+        _seed_wsb(pg_store, session_key="sess_bw2", workflow_id="wf_bw_beta", worker_id="worker_1")
+        _seed_wsb(pg_store, session_key="sess_bw2", workflow_id="wf_bw_beta", worker_id="worker_2")
 
         result = _bound_workflows(pg_store, "sess_bw2", "fptshop")
         wf_ids = [r["workflow_id"] for r in result]
@@ -313,9 +313,9 @@ class TestBoundWorkflowsAPI:
             pg_store._exec(
                 c,
                 "INSERT INTO workflow_session_bindings "
-                "(tenant_id, workflow_id, agent_id, session_key, scope) "
+                "(tenant_id, workflow_id, worker_id, session_key, scope) "
                 "VALUES (%s,%s,%s,%s,'published') ON CONFLICT DO NOTHING",
-                ("longchau", "wf_bw_longchau", "agent_x", "sess_bw3_lc"),
+                ("longchau", "wf_bw_longchau", "worker_x", "sess_bw3_lc"),
             )
 
         result = _bound_workflows(pg_store, "sess_bw3", "fptshop")
@@ -330,7 +330,7 @@ class TestBoundWorkflowsAPI:
         for i in range(5):
             _seed_workflow(pg_store, workflow_id=f"wf_bw_cnt_{i}", name=f"Count WF {i}")
             _seed_wsb(pg_store, session_key="sess_bw4", workflow_id=f"wf_bw_cnt_{i}",
-                      agent_id=f"agent_cnt_{i}")
+                      worker_id=f"worker_cnt_{i}")
 
         result = _bound_workflows(pg_store, "sess_bw4", "fptshop")
         assert len(result) == 5

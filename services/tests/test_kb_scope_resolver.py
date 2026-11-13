@@ -321,11 +321,12 @@ PROBATION = _chunk(2, 200, score=0.0155, path="Điều 9. Nghỉ phép thử vi�
 
 def test_two_differing_sections_with_tied_scores_ask_back():
     options = kc.detect([OFFICIAL, PROBATION], question="nghỉ phép mấy ngày?")
-    assert [o.section_id for o in options] == [100, 200]
-    assert options[0].label.startswith("Điều 5")
+    assert [o.section_id for o in options] == [100, 200, kc.ESCAPE_SECTION_ID]
+    # R-3 (kb-clarify-intent-first): the label is the CASE, not the heading.
+    assert [o.label for o in options[:2]] == ["nhân viên chính thức", "thử việc"]
     assert options[0].document_title == "Nội quy lao động"
     assert options[0].as_option() == {
-        "section_id": 100, "label": "Điều 5. Nghỉ phép nhân viên chính thức",
+        "section_id": 100, "label": "nhân viên chính thức",
         "document_title": "Nội quy lao động",
     }
 
@@ -365,7 +366,7 @@ def test_an_unlabelled_preamble_is_never_offered_as_a_case():
     button needs a label, and "the document's intro" is not a case."""
     preamble = _chunk(9, 300, score=0.016, path="", text="Nội quy QĐ-2026-900.")
     options = kc.detect([OFFICIAL, PROBATION, preamble], question="nghỉ phép mấy ngày?")
-    assert [o.section_id for o in options] == [100, 200]
+    assert [o.section_id for o in options] == [100, 200, kc.ESCAPE_SECTION_ID]
 
 
 def test_the_human_heading_becomes_the_label_when_it_opens_the_section():
@@ -376,10 +377,14 @@ def test_the_human_heading_becomes_the_label_when_it_opens_the_section():
     rival = _chunk(2, 200, score=0.016, path="Điều 8",
                    text="Điều 8. Phụ cấp cho cộng tác viên\nCộng tác viên 150.000 đồng.")
     options = kc.detect([hit, rival], question="phụ cấp bao nhiêu?")
-    assert [o.label for o in options] == [
-        "Điều 4. Phụ cấp cho nhân sự chính thức",
-        "Điều 8. Phụ cấp cho cộng tác viên",
-    ]
+    assert [o.label for o in options[:2]] == ["nhân sự chính thức", "cộng tác viên"]
+
+
+def test_label_keeps_a_case_word_that_folds_like_a_structure_word():
+    """"thử" (probation) folds to "thu" exactly like the ordinal "thứ" — stripping
+    by the folded form cut "Nghỉ phép thử việc" down to "việc"."""
+    options = kc.detect([OFFICIAL, PROBATION], question="nghỉ phép mấy ngày?")
+    assert options[1].label == "thử việc"
 
 
 def test_hits_without_a_section_id_never_ask_back():
@@ -392,11 +397,14 @@ def test_options_are_capped():
              "hoc viec"]
     hits = [
         _chunk(i, 100 + i, score=0.016, path=f"Điều {i}. Trường hợp {case}",
-               text=f"Nội dung riêng của trường hợp {case}.")
+               text=f"Mức phụ cấp riêng của trường hợp {case}.")
         for i, case in enumerate(cases)
     ]
     options = kc.detect(hits, question="phụ cấp bao nhiêu?")
-    assert len(options) == kc.MAX_OPTIONS == 4
+    # R-4 (kb-clarify-intent-first): ≤ MAX_OPTIONS real cases + the escape button last.
+    real = [o for o in options if o.section_id != kc.ESCAPE_SECTION_ID]
+    assert len(real) == kc.MAX_OPTIONS == 4
+    assert options[-1].section_id == kc.ESCAPE_SECTION_ID
 
 
 def test_restrict_keeps_only_the_picked_section():

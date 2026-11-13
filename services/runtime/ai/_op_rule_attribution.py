@@ -89,11 +89,17 @@ def semantic_source_br(op: dict[str, Any], analysis: dict[str, Any]) -> list[str
         if not brs:
             continue
         dkind = _as_str(detailed.get("kind")).strip().lower()
+        produced = {_norm_semantic(c) for c in detailed.get("produces") or [] if c}
         text = _norm_semantic(detailed.get("description"))
-        if not text:
+        if not produced and not text:
             continue
         for tokens, kinds in probes:
-            if dkind in kinds and any(tok in text for tok in tokens):
+            if dkind not in kinds:
+                continue
+            # TD-0228: structured ``produces`` = EXACT column names; the prose substring
+            # test ("so" inside "so sanh") is only the fallback when it is absent.
+            hit = bool(tokens & produced) if produced else any(tok in text for tok in tokens)
+            if hit:
                 matched.update(brs)
                 break
     return sorted(matched)

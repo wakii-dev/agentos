@@ -24,7 +24,7 @@ function done(partial: Partial<KbDone>): KbDone {
     reply: "", verdict: "answered", tier: "T2", intent: "policy_question",
     scope: null, scope_options: [], citations: [], contact: "", turn_id: "kbt_1",
     conversation_id: CONVERSATION, message_id: "kbm_1",
-    standalone_question: null, clarify_options: [],
+    standalone_question: null, clarify_options: [], cards: [],
     ...partial,
   };
 }
@@ -299,7 +299,7 @@ describe("Hỏi đáp quy định — cần chọn phạm vi", () => {
 });
 
 describe("Hỏi đáp quy định — trích dẫn", () => {
-  it("hiện mã văn bản · tiêu đề · mục · hiệu lực và mở được bản gốc", async () => {
+  it("hiện mã văn bản · tiêu đề · mục gọn · hiệu lực và XEM được bản gốc (R-4/R-5)", async () => {
     vi.mocked(kbApi.chat).mockImplementation(streamFrames(() => [
       { event: "tool_call", data: { name: "knowledge.search", summary_vi: "Tìm trong kho văn bản" } },
       { event: "delta", data: { text: "Bạn được 12 ngày phép năm." } },
@@ -309,35 +309,41 @@ describe("Hỏi đáp quy định — trích dẫn", () => {
           reply: "Bạn được 12 ngày phép năm.", verdict: "answered",
           scope: { id: 13, label: "Long Châu · Vaccine" },
           citations: [{
+            // R-4: dòng "mục" hiện LÁ (`section_label`), không hiện cả thang mục.
             chunk_id: 812, document_id: 41, doc_code: "QĐ-2026-015",
             title: "Quy định nghỉ phép năm", section_path: "Điều 5 › Khoản 2",
-            page_from: 3, effective_from: "2026-01-01", snippet: "Nhân viên được 12 ngày…",
+            section_label: "Khoản 2", page_from: 3, effective_from: "2026-01-01",
+            snippet: "Nhân viên được 12 ngày…",
           }],
         }),
       },
     ]));
     const tab = { opener: {} as unknown, location: { replace: vi.fn() } };
     vi.stubGlobal("open", vi.fn(() => tab));
+    // R-5: người dùng thường + văn bản không bật allow_download ⇒ `download_url: null`.
     vi.mocked(kbApi.documentSource).mockResolvedValue({
-      document_id: 41, url: "https://minio.example/kb/qd.pdf?sig=x",
-      expires_in: 300, mime_type: "application/pdf", title: "Quy định nghỉ phép năm",
+      document_id: 41, url: "https://minio.example/kb/qd.pdf?sig=view",
+      view_url: "https://minio.example/kb/qd.pdf?sig=view", download_url: null, expires_in: 300,
+      mime_type: "application/pdf", title: "Quy định nghỉ phép năm",
+      doc_code: "QĐ-2026-015", external_url: null,
     });
 
     renderChat();
     ask();
 
     expect(await screen.findByText("QĐ-2026-015 · Quy định nghỉ phép năm")).toBeTruthy();
-    expect(screen.getByText("Điều 5 › Khoản 2 · trang 3 · hiệu lực từ 2026-01-01")).toBeTruthy();
+    expect(screen.getByText("Khoản 2")).toBeTruthy();
+    expect(screen.getByText("trang 3 · hiệu lực từ 2026-01-01")).toBeTruthy();
     expect(screen.getByText("Căn cứ (1)")).toBeTruthy();
-    // Câu trả lời đạt kiểm định ⇒ KHÔNG gắn nhãn từ chối.
-    expect(screen.queryByText("Không đủ căn cứ")).toBeNull();
+    expect(screen.queryByText("Không đủ căn cứ")).toBeNull();   // đạt kiểm định ⇒ không gắn nhãn từ chối
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Mở văn bản gốc" }));
+      fireEvent.click(screen.getByRole("button", { name: /^Xem văn bản gốc/ }));
     });
     expect(kbApi.documentSource).toHaveBeenCalledWith(41);
-    expect(tab.location.replace).toHaveBeenCalledWith("https://minio.example/kb/qd.pdf?sig=x");
+    expect(tab.location.replace).toHaveBeenCalledWith("https://minio.example/kb/qd.pdf?sig=view");
     expect(tab.opener).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Tải về văn bản/ })).toBeNull();
   });
 });
 
@@ -467,8 +473,9 @@ describe("Hỏi đáp quy định — id từ done (T-23)", () => {
     // Không còn tra hội thoại theo tiêu đề: id đến từ chính frame `done`.
     const useful = screen.getByRole("button", { name: "Hữu ích" });
     fireEvent.click(useful);
-    // useMutation gọi mutationFn ở microtask sau — chờ, không assert đồng bộ.
-    await waitFor(() => expect(kbApi.sendFeedback).toHaveBeenCalledWith("kbm_42", 1, ""));
+    // Chờ microtask của useMutation. 👍 gửi NGAY, không lý do (R-9: chỉ 👎 bắt buộc).
+    await waitFor(() =>
+      expect(kbApi.sendFeedback).toHaveBeenCalledWith("kbm_42", 1, { reason: null, note: "" }));
   });
 
   it("lượt tạm được dọn khi transcript đã có đúng dòng đó (không hiện hai lần)", async () => {
@@ -531,7 +538,7 @@ describe("Hỏi đáp quy định — persona Tím (R-32)", () => {
     });
   });
 
-  it("bóng chat của trợ lý mang tên + ảnh đại diện Tím", async () => {
+  it("bóng chat của nhân viên số mang tên + ảnh đại diện Tím", async () => {
     vi.mocked(kbApi.chat).mockImplementation(streamFrames(() => [
       { event: "done", data: done({ reply: "Bạn được 12 ngày phép." }) },
     ]));
@@ -664,8 +671,8 @@ describe("Hỏi đáp quy định — lịch sử hội thoại phân trang", ()
     // Trang cuối (`has_more: false`) ⇒ không còn nút.
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Xem thêm hội thoại" })).toBeNull());
-    // Trang 2 phải đi kèm con trỏ của trang 1 (keyset, không offset).
-    expect(vi.mocked(kbApi.listConversations).mock.calls[1][0]).toEqual({ cursor: "cursor-trang-2" });
+    // Trang 2 kèm con trỏ trang 1 (keyset). `q: null` = ô tìm rỗng (R-28); `qs()` bỏ null nên URL không có `?q=`.
+    expect(vi.mocked(kbApi.listConversations).mock.calls[1][0]).toEqual({ cursor: "cursor-trang-2", q: null });
   });
 
   it("không hiện nút khi chỉ có một trang", async () => {
@@ -715,7 +722,7 @@ describe("Hỏi đáp quy định — lịch sử hội thoại phân trang", ()
     // invalidateQueries trên cùng queryKey ⇒ trang đầu được nạp lại (cursor rỗng).
     expect(await screen.findByRole("button", { name: /Hội thoại vừa hỏi/ })).toBeTruthy();
     const refetch = vi.mocked(kbApi.listConversations).mock.calls.at(-1)?.[0];
-    expect(refetch).toEqual({ cursor: null });
+    expect(refetch).toEqual({ cursor: null, q: null });
   });
 });
 

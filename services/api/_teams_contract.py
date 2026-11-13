@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 
-logger = logging.getLogger("agentops.api.teams_contract")
+logger = logging.getLogger("agentos.api.teams_contract")
 
 # Codes that BLOCK publish/activate at the front-door gate. ORPHAN_NODE is filtered
 # to TRULY-disconnected nodes (0-in/0-out) by ``_hard_contract_issues`` below, mirroring
@@ -51,13 +51,17 @@ _HARD_CONTRACT_CODES = frozenset({
     "FETCH_SOURCE_COLUMNS_UNAVAILABLE",
     # teams-unified-flow R-05 (OQ-5, HARD no-silent gate): a synthesized no-op placeholder
     # op the user has not refined BLOCKS activate — promoting the old FE-only warning
-    # (AgentIOFlow) to a backend gate so readiness can never say "sẵn sàng" then run a
+    # (WorkerIOFlow) to a backend gate so readiness can never say "sẵn sàng" then run a
     # no-op. ``contract_validate`` emits it by default; an explicit logged override
     # (``allow_unrefined``) suppresses it at the source.
     "NEEDS_REFINEMENT",
     "BUSINESS_RULE_UNCOVERED", "BUSINESS_RULE_AMBIGUOUS",
     "UNSUPPORTED_REPORT_FORMAT",
     "SOURCE_BINDING_UNRESOLVED", "SOURCE_COVERAGE_UNDEFINED", "SOURCE_DATE_MODE_MISMATCH",
+    # TD-0205/TD-0207: the persisted samples prove the chain wrong (``_intake_activate_sample_gate``).
+    "JOIN_KEY_NOT_UNIQUE", "DERIVE_TEXT_ARITHMETIC", "SOURCE_SAMPLE_UNVERIFIED",
+    # TD-1925: a machine step a real run could not replay (``_activate_device_readiness``).
+    "DEVICE_STEP_NOT_RECORDED", "DEVICE_STEP_NOT_TESTED",
 })
 
 
@@ -96,7 +100,7 @@ def _build_definition_for_validation(
     sess: dict, tenant_id: str, *, source_store=None,
 ) -> tuple[dict | None, list[dict]]:
     """Build the candidate ``WorkflowDefinition`` for the session, mirroring the
-    activate path (graph + agent_specs + resolved recording bindings).
+    activate path (graph + skill_specs + resolved recording bindings).
 
     Returns ``(definition, build_issues)``. ``build_issues`` is non-empty when the
     build itself fails the structural contract gate (``build_workflow_definition``
@@ -108,7 +112,7 @@ def _build_definition_for_validation(
     exception that escapes to a 500."""
     current_graph = sess.get("current_graph")
     # Canonical source identity belongs to the taught recording's browser session,
-    # never to an agent/display label.  This definition boundary is shared by the
+    # never to a skill/display label.  This definition boundary is shared by the
     # readiness checklist, real trial gate and activation gate, so they all compile
     # the same source-bound candidate.
     try:
@@ -126,14 +130,14 @@ def _build_definition_for_validation(
             "where": "current_graph.dataset_sink.config.portal",
             "message": str(exc),
         }]
-    agent_specs = sess.get("agent_specs") or []
+    skill_specs = sess.get("skill_specs") or []
     nodes = current_graph.get("nodes") if isinstance(current_graph, dict) else []
     has_activity = any(
         isinstance(node, dict) and isinstance(node.get("data"), dict)
         and (node["data"].get("_activity") or node["data"].get("activity_backed"))
         for node in (nodes or [])
     )
-    if not current_graph or (not agent_specs and not has_activity):
+    if not current_graph or (not skill_specs and not has_activity):
         # No executable graph yet. Activity-backed graphs are executable without specs.
         return None, []
 
@@ -142,12 +146,13 @@ def _build_definition_for_validation(
     domain = sess.get("domain_override") or analysis.get("domain_detected") or ""
     from services.runtime.ai.spec_inputs import recording_bindings_from_proposal
     recording_bindings = recording_bindings_from_proposal(
-        (sess.get("team_proposal") or {}).get("agents")
+        (sess.get("team_proposal") or {}).get("skills")
     )
     from services.runtime.ai.spec_workflow import build_workflow_definition
+    from services.runtime.ai.trial_graph import server_subgraph  # pending nodes: D-6
     try:
         definition = build_workflow_definition(
-            current_graph, agent_specs,
+            server_subgraph(current_graph), skill_specs,
             workflow_id=f"validate_{sess.get('session_id') or 'preview'}",
             name=name, domain=domain, recording_bindings=recording_bindings,
         )
@@ -165,11 +170,11 @@ def _declared_sessions_for_definition(definition: dict, tenant_id: str) -> list[
     """The team's DECLARED / BOUND sessions for the contract validator's
     UNDECLARED_SESSION check (Phase 1 ``derive_required_sessions`` wired through).
 
-    A recording-fetch session counts as DECLARED only when the agent has a LIVE bound
+    A recording-fetch session counts as DECLARED only when the skill has a LIVE bound
     login session (``session_preflight.browser_recording_bindings``, tenant-scoped,
     skips revoked) — the SAME binding source the trial Mode B + the run-start preflight
     use, so the gate's view of "is this session bound" matches the run path's. Returns
-    the ``derive_required_sessions`` shape (matched by recording_id / agent_id). A
+    the ``derive_required_sessions`` shape (matched by recording_id / skill_id). A
     PENDING recording is excluded (still un-taught → the teach gate owns it, and the
     validator already skips pending). Fail-closed: a binding-lookup failure yields NO
     declared sessions, so every real recording-fetch is reported undeclared."""
@@ -179,18 +184,18 @@ def _declared_sessions_for_definition(definition: dict, tenant_id: str) -> list[
         return []
     try:
         # NOTE: services.api.app.get_store is the MAIN Store (sessions +
-        # session_agent_binding tables) — distinct from the teams SESSION store
+        # session_worker_binding tables) — distinct from the teams SESSION store
         # (services.api._teams_session.get_store) used by the route handlers.
         from services.api.app import get_store as _get_app_store
         from services.runtime.session_preflight import browser_recording_bindings
-        bound_agent_ids = set(
+        bound_skill_ids = set(
             browser_recording_bindings(_get_app_store(), definition, tenant_id).values()
         )
     except Exception:  # noqa: BLE001 - fail-closed: unknown binding state ⇒ undeclared
         logger.info("session-binding lookup failed during contract validation for tenant %s", tenant_id)
         return []
-    # A needed session is declared iff its agent has a live bound login session.
-    return [s for s in needed if s.get("agent_id") in bound_agent_ids]
+    # A needed session is declared iff its skill has a live bound login session.
+    return [s for s in needed if s.get("skill_id") in bound_skill_ids]
 
 
 def _session_known_columns(sess: dict) -> list[str] | None:
@@ -240,22 +245,22 @@ def _resolve_fetch_recording_ids(definition: dict, tenant_id: str, session_id: s
                 continue
             # Pending sentinel in the definition — recover the REAL recording from the
             # team session's draft-scope binding (what the trial actually replays).
-            agent_id = s.get("agent_id")
-            if not (session_id and agent_id):
+            skill_id = s.get("skill_id")
+            if not (session_id and skill_id):
                 continue
             try:
                 with store._conn() as c:  # noqa: SLF001 - same door the gate uses
                     row = store._fetchone(
                         c,
                         "SELECT recording_id FROM workflow_session_bindings "
-                        "WHERE team_session_id = %s AND agent_id = %s AND scope = 'draft' "
+                        "WHERE team_session_id = %s AND worker_id = %s AND scope = 'draft' "
                         "ORDER BY bound_at DESC LIMIT 1",
-                        (session_id, agent_id),
+                        (session_id, skill_id),
                     )
                 if row:
                     _add(dict(row).get("recording_id"))
             except Exception:  # noqa: BLE001 - a binding-lookup miss ⇒ no fetch cols for it
-                logger.debug("draft recording-binding lookup failed for agent %s", agent_id, exc_info=True)
+                logger.debug("draft recording-binding lookup failed for skill %s", skill_id, exc_info=True)
         return rec_ids
     except Exception:  # noqa: BLE001 - fail-open: unknown fetch recordings ⇒ gate as before
         logger.info("fetch-source recording-id resolution failed for tenant %s", tenant_id)
@@ -309,13 +314,13 @@ def _contract_issues_for_session(
         sess, tenant_id, source_store=source_store,
     )
     coverage = evaluate_rule_coverage(
-        sess.get("analysis"), sess.get("agent_specs"), definition,
+        sess.get("analysis"), sess.get("skill_specs"), definition,
     )
     coverage_issues = [
         {
             "code": "BUSINESS_RULE_UNCOVERED", "severity": "error",
             "where": "analysis.business_rules",
-            "message": f"Yêu cầu nghiệp vụ chưa được agent thực thi: {rule_id}",
+            "message": f"Yêu cầu nghiệp vụ chưa được skill thực thi: {rule_id}",
         }
         for rule_id in coverage["uncovered"]
     ] + [
@@ -343,8 +348,10 @@ def _contract_issues_for_session(
     source_coverage_issues = coverage_policy_issues(
         definition, source_store, tenant_id,
     ) if source_store is not None else []
+    from services.runtime.ai.sample_source_binding import source_columns_by_input
     issues = coverage_issues + output_issues + source_coverage_issues + build_issues + contract_validate(
         definition, required_sessions=declared, known_columns=known_columns,
+        source_columns=source_columns_by_input(sess.get("skill_specs"), sess) or None,
     )
     # Fail-LOUD with the RIGHT cause when a BOUND browser-recording fetch source exists but
     # its columns could NOT be loaded (no green test-run download / unreadable file). Without
@@ -383,6 +390,61 @@ def _contract_issues_for_session(
             "detail": "chain reads columns but no sample was validated before activate",
         }, *issues]
     return issues, definition
+
+
+def open_rule_questions(team_proposal: object, graph: object = None) -> list[dict]:
+    """The composer's ``rule_questions`` cards still waiting on the person (R-9 / R-10,
+    review REV3-7): a rule held back as a question is a step that was NOT built — a missing
+    node — so activation waits until the person answers it (chat → re-propose drops it).
+
+    Not waiting: a note (``blocking: false`` — the step was built, the card only says how
+    it was read) and a map's list question (the card names ``map_step_id``: the activation
+    form carries that list, and ``_teach_activation_extras`` refuses a map without rows —
+    ``rows_required``). The Portal readiness (``teachDraftModel.openRuleQuestions``) reads
+    the same rule, so the button and this gate never disagree.
+
+    teach-compose-v2 D-6: a ``pending`` card is ALWAYS open (a step not built; no
+    ``blocking: false`` can waive it), and every pending node of ``graph`` without its own
+    card counts too — the gate never depends on the card list alone."""
+    from services.runtime.ai.trial_graph import pending_nodes
+
+    cards = team_proposal.get("rule_questions") if isinstance(team_proposal, dict) else None
+    held = [card for card in cards if isinstance(card, dict) and (
+        card.get("kind") == "pending"
+        or (card.get("blocking") is not False and not card.get("map_step_id")))] \
+        if isinstance(cards, list) else []
+    asked = {card.get("element_id") for card in held if card.get("kind") == "pending"}
+    for pid, node in pending_nodes(graph).items():
+        if pid not in asked:
+            held.append({"op_index": None, "kind": "pending", "element_id": pid,
+                         "reason": node.get("reason"), "question": node.get("question")})
+    return held
+
+
+def lesson_exam_required(sess: object) -> dict | None:
+    """teach-compose-v2 R-23 / D-29: a v3 lesson activates only when its final exam passed on
+    the CURRENT ``ir_digest`` (``process_ir.loop.exam``). ``None`` = not a lesson, or passed;
+    else the ``EXAM_REQUIRED`` issue (any edit after the exam moves the digest ⇒ required
+    again). Never raises: a lesson whose state cannot be read is held, not activated."""
+    from services.runtime.ai.process_ir import version
+    from services.runtime.ai.process_ir.exam import ir_digest
+
+    if not isinstance(sess, dict) or not version.is_lesson(sess):
+        return None
+    state = sess.get("process_ir")
+    exam = ((state or {}).get("loop") or {}).get("exam") if isinstance(state, dict) else None
+    try:
+        current = ir_digest(state["ir"]) if isinstance(state, dict) else None
+    except Exception:  # noqa: BLE001 — unreadable IR ⇒ held with the named code, never activated
+        logger.warning("lesson %s: IR unreadable at the exam gate", sess.get("session_id"))
+        current = None
+    passed = isinstance(exam, dict) and exam.get("result") == "pass"
+    if passed and current is not None and exam.get("ir_digest") == current:
+        return None
+    return {"code": "EXAM_REQUIRED", "ir_digest": current,
+            "exam_ir_digest": exam.get("ir_digest") if isinstance(exam, dict) else None,
+            "message": "Quy trình chưa qua bài thi cuối trên bản hiện tại — chạy bài thi rồi "
+                       "kích hoạt lại."}
 
 
 def _summarize_contract_issues(issues: list[dict], definition: dict | None = None) -> dict:

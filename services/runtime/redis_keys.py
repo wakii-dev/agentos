@@ -41,14 +41,31 @@ import hashlib
 #: not the persona-wrapped reply. Every v2 entry carries the opener/closer of
 #: whatever conversation first composed it, so replaying one repeats a greeting in
 #: a thread that already had its own — those entries must never be read again.
-ANSWER_SCHEMA_VERSION = 3        # verified-answer cache (+ reverse index); was v2 (v1 pre-25k)
+#: v4 (kb-harness-wave-3 Stage 5 final): the stored body is now also free of a
+#: model-written ANNOUNCEMENT of the answer (:func:`kb_display.meta_lead_in`,
+#: removed at compose time where a verifier can re-prove what is left). A replay
+#: goes through the display door with NO verifier, so it may not guess — it can
+#: only serve what was stored, and 2 of the 79 live v3 entries open with exactly
+#: such a line. Without the rotation the fix would hold for a fresh compose and be
+#: silently undone on every cache hit for the whole TTL.
+#: v5 (kb-role-clarify-conflict-precision R-1/R-3): a question naming a case is now
+#: answered from THAT case only, and an unnamed multi-document case is asked back.
+#: v4 entries hold answers composed from the whole pool (CI 2026-10-29: "nhân viên
+#: bán thuốc" answered from the TVDVKH document) and a replay runs no verifier, so
+#: without the rotation the fix would be silently undone on every hit for the TTL.
+ANSWER_SCHEMA_VERSION = 5        # verified-answer cache (+ reverse index); was v4
 GUARD_SCHEMA_VERSION = 2         # guard verdict cache; was an implicit v1 (no schema tag)
-REWRITE_SCHEMA_VERSION = 2       # follow-up rewrite cache; was unversioned "kbrw:"
+#: v3 (kb-harness-wave-3 Stage 5 fix round 2): a stored rewrite is now the
+#: frame-REPAIRED resolved question (:mod:`kb_rewrite_standalone`) produced by a
+#: greedy call. Every v2 entry was written by the old contract — serving one would
+#: hand the grounding chain back the conversational frame the repair removes, for
+#: the whole TTL, so those entries must never be read again.
+REWRITE_SCHEMA_VERSION = 3       # follow-up rewrite cache; was v2 (unversioned "kbrw:" pre-25k)
 #: Bumped WITH the answer version: the semantic index does not store a reply, it
-#: stores POINTERS (lookup keys) to answer entries. A v2 pointer would survive its
-#: retired v2 entry and could still win the cosine race, shadowing a fresh v3
-#: entry (a miss, never a wrong answer — but a pointless one).
-SEMANTIC_SCHEMA_VERSION = 3      # answer-cache semantic index; was v2 (unversioned pre-25k)
+#: stores POINTERS (lookup keys) to answer entries. A pointer would survive its
+#: retired entry and could still win the cosine race, shadowing a fresh one (a
+#: miss, never a wrong answer — but a pointless one).
+SEMANTIC_SCHEMA_VERSION = 4      # answer-cache semantic index; was v3
 SINGLEFLIGHT_SCHEMA_VERSION = 1  # singleflight lock / result; was unversioned "sf:"
 
 # ── per-feature TTL defaults (seconds) ───────────────────────────────────────
@@ -63,6 +80,7 @@ SOT_DEFAULT_TTL_S = 300               # sot cache-aside default
 SOT_SECURITY_TTL_S = 30               # sot security namespaces (rbac/redaction/nist)
 SOT_VERSION_TTL_S = 30 * 24 * 3600    # sot namespace version counter GC backstop (see note)
 STM_TTL_FALLBACK_S = 3600             # short-term memory default (ADR-0031 serving tier)
+SCHEDULED_ALERT_SUPPRESSION_TTL_S = 3600  # scheduled-lane dead-session alert window (1 h)
 
 # ── bounded reverse index (R-17: "index ngược phải giới hạn kích thước") ─────
 #: Max members kept in a reverse-index SET (doc→answer-keys, scope→semantic-keys).
@@ -153,18 +171,30 @@ def answer_embedding_key(lookup_key: str) -> str:
 
 # ── guard verdict — purpose: CACHE (spec llm-guardrails R-3/R-4) ──────────────
 def guard_verdict_key(direction: str, surface: str, tenant_id: str | None,
-                      policy_version: int, *free_parts: str) -> str:
+                      policy_version: int, *free_parts: str,
+                      policy_fingerprint: str | None = None) -> str:
     """Guard verdict cache key:
-    ``guard:v<ver>:<tenant>:<direction>:<surface>:pv<policy_version>:<sha256(parts)>``.
+    ``guard:v<ver>:<tenant>:<direction>:<surface>:pv<policy_version>[:pf<fp>]:<sha256(parts)>``.
 
     ``free_parts`` are the normalised message (and, for a follow-up, the preceding
     context) — joined + hashed so a different context yields a different key (a
     verdict is never replayed under another situation), while no context reproduces
     the single-part key (backward-compatible hit). ``pv`` folds the live policy
-    version in so a policy edit rotates the verdict keyspace."""
+    version in so a policy edit rotates the verdict keyspace.
+
+    ``policy_fingerprint`` (R-38, TD-0577) folds in a hash of the EXACT behaviour the
+    verdict was computed under (the built policy system prompt — see
+    :func:`services.runtime.ai.guard.prompt.policy_fingerprint`). ``policy_version``
+    alone misses the two content changes that leave the version untouched: a fixture
+    edit (always ``version = 0``) and a prompt-BUILDER edit. Without this segment a
+    verdict cached under an older policy/prompt — e.g. the ``block/illegal`` for "số
+    CCCD của người phụ thuộc" decided BEFORE the dependents allow-example was added —
+    is replayed for the whole TTL. It is OPTIONAL and appended only when present, so
+    an unset fingerprint reproduces the pre-R-38 key (backward compatible)."""
     digest = sha("\x1f".join(free_parts))
+    pf = f":pf{_seg(policy_fingerprint)}" if policy_fingerprint else ""
     return _cap(f"guard:v{GUARD_SCHEMA_VERSION}:{_tenant(tenant_id)}:"
-                f"{_seg(direction)}:{_seg(surface)}:pv{int(policy_version)}:{digest}")
+                f"{_seg(direction)}:{_seg(surface)}:pv{int(policy_version)}{pf}:{digest}")
 
 
 # ── follow-up rewrite cache — purpose: CACHE (spec R-6) ───────────────────────
@@ -217,12 +247,23 @@ def sot_version_key(namespace: str) -> str:
     return f"sotver:{namespace}"
 
 
-# ── short-term agent memory — purpose: CACHE (ADR-0031 serving tier) ──────────
-def short_term_memory_key(tenant_id: str | None, agent_id: str, key: str) -> str:
+# ── short-term worker memory — purpose: CACHE (ADR-0031 serving tier) ──────────
+def short_term_memory_key(tenant_id: str | None, worker_id: str, key: str) -> str:
     """Short-term memory read/write-through entry:
-    ``stm:v1:<tenant>:<agent>:<sha256(key)>`` — one entry per (tenant, agent, key),
+    ``stm:v1:<tenant>:<worker>:<sha256(key)>`` — one entry per (tenant, worker, key),
     the user key hashed so an arbitrary memory key stays bounded."""
-    return _cap(f"stm:v1:{_tenant(tenant_id)}:{_seg(agent_id)}:{sha(key)}")
+    return _cap(f"stm:v1:{_tenant(tenant_id)}:{_seg(worker_id)}:{sha(key)}")
+
+
+# ── scheduled-lane alert suppression — purpose: CACHE (TD-0141) ────────────────
+def scheduled_alert_suppression_key(tenant_id: str | None, workflow_def_id: str,
+                                    session_key: str, reason: str) -> str:
+    """Shared "already alerted" marker for one (workflow, session, reason) refusal on
+    the Autopilot lane: ``schedalert:v1:<tenant>:sup:<sha256(wf, session, reason)>``.
+    Set NX with a TTL = the suppression window, so every worker pod shares ONE window.
+    The fingerprint is hashed (session keys never appear raw in the keyspace)."""
+    digest = sha("\x1f".join([workflow_def_id or "", session_key or "", reason or ""]))
+    return _cap(f"schedalert:v1:{_tenant(tenant_id)}:sup:{digest}")
 
 
 __all__ = [
@@ -236,4 +277,5 @@ __all__ = [
     "answer_semantic_index_key", "answer_embedding_key", "guard_verdict_key",
     "rewrite_key", "singleflight_lock_key", "singleflight_result_key",
     "sot_entry_key", "sot_version_key", "short_term_memory_key",
+    "SCHEDULED_ALERT_SUPPRESSION_TTL_S", "scheduled_alert_suppression_key",
 ]

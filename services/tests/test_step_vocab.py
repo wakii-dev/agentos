@@ -88,20 +88,26 @@ class TestSafetyNeverMisroutesGateOrApproval:
 
     def test_spec_backed_kinds_route_by_spec_presence(self):
         for kind in ("fetch", "transform", "reconcile", "mapping", "detect",
-                     "report", "narrative", "action", "notify", "sentinel",
+                     "report", "narrative", "action", "sentinel",
                      "evaluator"):
             assert map_designer_kind(kind, has_spec=True) == "ai_generated"
             assert map_designer_kind(kind, has_spec=False) == "noop"
 
+    def test_notify_is_an_activity_with_or_without_spec(self):
+        # teach-recorded-workflow-e2e D-12 / TD-0662: notify SENDS (notify_send), so
+        # it is activity-backed — a spec-less notify used to compile to noop.
+        for has_spec in (True, False):
+            assert map_designer_kind("notify", has_spec=has_spec) == "activity"
 
-def _spec(agent_id: str, *, inputs=None, outputs=None) -> dict:
+
+def _spec(skill_id: str, *, inputs=None, outputs=None) -> dict:
     return {
-        "agent_id": agent_id,
-        "name": agent_id.replace("_", " ").title(),
-        "archetype": "transform",
+        "skill_id": skill_id,
+        "name": skill_id.replace("_", " ").title(),
+        "skill_type": "transform",
         "inputs": inputs if inputs is not None else [],
         "outputs": outputs if outputs is not None else [
-            {"name": f"{agent_id}_out", "type": "table"}],
+            {"name": f"{skill_id}_out", "type": "table"}],
         "operations": [],
         "acceptance_criteria": [],
         "code_gen": {"escape_hatch": False, "custom_python": None},
@@ -202,7 +208,7 @@ class TestEmittedStepsAreExecutable:
         assert teams, "no usecase teams registered"
         for team in teams:
             defn = but.build_team_definition(
-                team["graph"], team["agent_specs"],
+                team["graph"], team["skill_specs"],
                 workflow_id=team["workflow_id"], name=team["name"],
                 domain=team["domain"], fetch_snapshots=team.get("fetch_snapshots") or {},
             )

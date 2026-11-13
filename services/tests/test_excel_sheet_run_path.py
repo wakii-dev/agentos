@@ -32,7 +32,7 @@ def upload_dir():
 
 def _spec(**facets):
     return {
-        "agent_id": "ingest", "name": "An", "archetype": "form_upload", "mission": "m",
+        "skill_id": "ingest", "name": "An", "skill_type": "form_upload", "mission": "m",
         "version": 1,
         "inputs": [{"name": "up", "type": "table", "source": "upload", "required": True, **facets}],
         "outputs": [{"name": "up_data", "type": "table"}],
@@ -46,7 +46,7 @@ def test_resolve_workbook_sheet_configured_pattern_and_legacy_warning(caplog):
         == "Tăng ca Tháng 9"
     with pytest.raises(SheetNotFoundError):
         resolve_workbook_sheet(content, sheet="Tăng ca Tháng 8")
-    with caplog.at_level(logging.WARNING, logger="agentops.runtime.excel_sheets"):
+    with caplog.at_level(logging.WARNING, logger="agentos.runtime.excel_sheets"):
         assert resolve_workbook_sheet(content, label="tang_ca.xlsx") == 0
     assert "tang_ca.xlsx" in caplog.text and "Danh bạ" in caplog.text
 

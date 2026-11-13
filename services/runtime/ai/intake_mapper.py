@@ -40,7 +40,7 @@ Map rules (R-02):
   whose op the live registry does NOT have (``primitive is None or primitive not in
   KNOWN_OP_KINDS``) — that honesty check is what keeps R-07 self-correcting.
 
-* each ``transform`` cluster → a sensible ``agent_type`` from the live catalog
+* each ``transform`` cluster → a sensible ``skill_type`` from the live catalog
   (``mapping``-by-op: merge/aggregate→``transform``, reconcile→``reconcile``).
 
 Every mapping carries a ``confidence`` (0..1) and a one-line **vi** rationale.
@@ -59,7 +59,7 @@ from typing import Any
 from ._intake_retention import map_outputs, map_retentions, order_mappings
 
 from .intake_schema import (
-    KNOWN_AGENT_TYPES,
+    KNOWN_SKILL_TYPES,
     KNOWN_OP_KINDS,
     TRANSFORM_OP_TO_PRIMITIVE,
     multi_source_join_issue,
@@ -89,21 +89,21 @@ _SOURCE_KIND_TO_PRIMITIVE: dict[str, tuple[str, str | None]] = {
 #: in future without touching the gate logic.
 _REFUSED_TRANSFORM_VERBS: frozenset[str] = frozenset()
 
-#: Run-time op kind → the agent-type that runs it (catalog SoT). Used to pick a
-#: sensible ``agent_type`` per transform cluster (R-02 "step → {agent-type}").
-_OP_KIND_TO_AGENT_TYPE: dict[str, str] = {
-    "merge": "transform",         # join/merge → a transform-archetype agent
-    "aggregate": "transform",     # group-by-sum → transform archetype
-    "transform": "transform",     # row/column rules → transform archetype
-    "derive_column": "transform", # add computed columns → transform archetype
-    "pivot": "transform",         # cross-tab → transform archetype
-    "unpivot": "transform",       # wide-to-long (pandas melt) → transform archetype
-    "reconcile": "reconcile",     # keyed-tolerant 3-bucket diff → reconcile archetype
-    "fetch": "fetch",
-    "detect": "detect",
+#: Run-time op kind → the skill-type that runs it (catalog SoT, R-02 "step → {skill-type}").
+_OP_KIND_TO_SKILL_TYPE: dict[str, str] = {
+    "merge": "transform",         # join/merge → a transform-skill_type skill
+    "aggregate": "transform",     # group-by-sum → transform skill_type
+    "transform": "transform",     # row/column rules → transform skill_type
+    "derive_column": "transform", # add computed columns → transform skill_type
+    "pivot": "transform",         # cross-tab → transform skill_type
+    "unpivot": "transform", "interval_continuity": "transform", "comment_staleness": "transform", "actor_readiness": "transform", "path_template_lookup": "transform",  # melt · date continuity · WF-W1-03 stale-ticket (#1751) · actor PAT readiness (ams-w1-03-monitor-pat-auto) · path template (ams-log-trace-worker T-2b)
+    "reconcile": "reconcile",     # keyed-tolerant 3-bucket diff → reconcile skill_type
+    "fetch": "fetch", "detect": "detect", "read_ref": "fetch",  # read_ref, interval_*: S2b
     "report": "report",
     "llm_generate": "narrative",
     "extract": "extractor",
+    "tool_call": "action",        # MCP write tool → action skill_type (ADR-0073)
+    "workflow_call": "action",    # hand off to another workflow → handoff step (ADR-0093)
 }
 
 # Confidence tiers (deterministic constants — no fuzzy scoring at authoring time).
@@ -239,10 +239,10 @@ def _map_source(index: int, source: dict[str, Any]) -> tuple[dict[str, Any], dic
         return (
             _mapped_entry(
                 element_ref=ref,
-                primitive_kind="agent_type",
+                primitive_kind="skill_type",
                 primitive="report",
                 confidence=_CONF_HIGH,
-                rationale=f"'{name}' là kết quả đầu ra → agent report xuất file, không phải nguồn đầu vào.",
+                rationale=f"'{name}' là kết quả đầu ra → kỹ năng report xuất file, không phải nguồn đầu vào.",
                 unknown=False,
             ),
             None,
@@ -380,16 +380,16 @@ def _map_transform(index: int, transform: dict[str, Any]) -> tuple[dict[str, Any
     )
 
 
-def _pick_cluster_agent_type(buildable_op_kinds: list[str]) -> str:
-    """Pick ONE sensible ``agent_type`` for the whole transform cluster (R-02).
+def _pick_cluster_skill_type(buildable_op_kinds: list[str]) -> str:
+    """Pick ONE sensible ``skill_type`` for the whole transform cluster (R-02).
 
     Heuristic, deterministic: if any op is ``reconcile`` the cluster is an
-    đối-soát and the ``reconcile`` archetype owns it; otherwise the generic
-    ``transform`` archetype runs the merge/aggregate/filter chain. Always returns
+    đối-soát and the ``reconcile`` skill_type owns it; otherwise the generic
+    ``transform`` skill_type runs the merge/aggregate/filter chain. Always returns
     an id that is actually registered (catalog SoT) — falls back to ``transform``.
     """
-    from ._intake_agent_type import pick_cluster_agent_type
-    return pick_cluster_agent_type(buildable_op_kinds, KNOWN_AGENT_TYPES)
+    from ._intake_skill_type import pick_cluster_skill_type
+    return pick_cluster_skill_type(buildable_op_kinds, KNOWN_SKILL_TYPES)
 
 
 def map_intake(intake: dict[str, Any], *, tenant_id: str) -> MappedProposal:
@@ -454,22 +454,22 @@ def map_intake(intake: dict[str, Any], *, tenant_id: str) -> MappedProposal:
         elif not entry["unknown"]:
             buildable_op_kinds.append(entry["primitive"])
 
-    # ── Agent-type per transform cluster (R-02 "step → {agent-type}") ──────────
-    # One representative agent_type for the buildable op-chain, so the user starts
-    # from a sensible archetype (overridable in the choice UX, R-03). Only emitted
+    # ── Skill-type per transform cluster (R-02 "step → {skill-type}") ──────────
+    # One representative skill_type for the buildable op-chain, so the user starts
+    # from a sensible skill_type (overridable in the choice UX, R-03). Only emitted
     # when at least one transform is buildable (an empty/all-refused chain has no
     # cluster to run).
     if buildable_op_kinds:
-        cluster_type = _pick_cluster_agent_type(buildable_op_kinds)
+        cluster_type = _pick_cluster_skill_type(buildable_op_kinds)
         mapped.append(
             _mapped_entry(
                 element_ref="transforms[*]",
-                primitive_kind="agent_type",
+                primitive_kind="skill_type",
                 primitive=cluster_type,
                 confidence=_CONF_GOOD,
                 rationale=(
                     f"Chuỗi biến đổi ({', '.join(buildable_op_kinds)}) "
-                    f"→ agent loại '{cluster_type}'."
+                    f"→ kỹ năng loại '{cluster_type}'."
                 ),
                 unknown=False,
             )
@@ -511,8 +511,8 @@ def map_intake(intake: dict[str, Any], *, tenant_id: str) -> MappedProposal:
         ok = False
         issues.append(param_issue)
     # Structured per-op issues (same gates, no drift) so the op-chain editor can COLOR the
-    # exact step that is incomplete + name its agent — the readiness names "An Uyên" but the
-    # editor showed no agent, so the user couldn't tell WHICH step to fix (teams-unified-flow).
+    # exact step that is incomplete + name its skill — the readiness names "An Uyên" but the
+    # editor showed no skill, so the user couldn't tell WHICH step to fix (teams-unified-flow).
     op_issues = transform_param_op_issues(intake, _mapped_view)
     readiness = {"ok": ok, "issues": issues, "op_issues": op_issues}
 

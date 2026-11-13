@@ -13,15 +13,15 @@ def test_backend_default():
     from services.runtime.perf.backend import get_backend
 
     with patch.dict(os.environ, {}, clear=True):
-        os.environ.pop("AGENTOPS_DF_BACKEND", None)
+        os.environ.pop("AGENTOS_DF_BACKEND", None)
         assert get_backend() == "pandas"
 
 
 def test_backend_env_override():
-    """AGENTOPS_DF_BACKEND=polars selects polars when available."""
+    """AGENTOS_DF_BACKEND=polars selects polars when available."""
     from services.runtime.perf.backend import _POLARS_AVAILABLE, get_backend
 
-    with patch.dict(os.environ, {"AGENTOPS_DF_BACKEND": "polars"}):
+    with patch.dict(os.environ, {"AGENTOS_DF_BACKEND": "polars"}):
         if _POLARS_AVAILABLE:
             assert get_backend() == "polars"
         else:
@@ -35,7 +35,7 @@ def test_polars_missing_fallback():
     original = mod._POLARS_AVAILABLE
     try:
         mod._POLARS_AVAILABLE = False
-        with patch.dict(os.environ, {"AGENTOPS_DF_BACKEND": "polars"}):
+        with patch.dict(os.environ, {"AGENTOS_DF_BACKEND": "polars"}):
             assert mod.get_backend() == "pandas"
     finally:
         mod._POLARS_AVAILABLE = original
@@ -64,7 +64,7 @@ def test_dual_write_parity():
         return pl.from_pandas(df_pd)
 
     guard = DualWriteGuard(pandas_fn, polars_fn)
-    with patch.dict(os.environ, {"AGENTOPS_DF_DUAL_WRITE": "1"}):
+    with patch.dict(os.environ, {"AGENTOS_DF_DUAL_WRITE": "1"}):
         result = guard.execute()
     assert isinstance(result, pd.DataFrame)
     assert len(result) == 100

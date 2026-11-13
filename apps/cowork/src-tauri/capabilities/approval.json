@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "cowork-approval",
+  "description": "Approval window (B-P0-5): host-owned, never loads remote content, and shares no capability with the main window. It holds EXACTLY the three decision commands — approvals-decide-native (a workflow approval), write-confirm-decide-native (spec mcp-enablement R-13: Xác nhận/Huỷ a form submit paused on this machine) and site-grant-decide-native (spec cowork-sheet-row-enrich Q1: allow Cowork to READ one site; the host posts the grant and answers only a question it asked itself) — and the row it shows is fetched by the host (ipc::approvals_review, ipc_write_confirm::write_confirm_review), not passed in by a webview, so a compromised main window can neither take the decision nor choose what the decider sees. The host re-checks the window label at runtime (ipc::assert_decision_window) as a second lock.",
+  "windows": ["approval"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-close",
+    "allow-approvals-decide-native",
+    "allow-write-confirm-decide-native",
+    "allow-site-grant-decide-native"
+  ]
+}

@@ -1,0 +1,814 @@
+{
+  "pack_id": "library-ict-log",
+  "pack_version": "1.1.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions for the FPTShop (RSA ICT) log reads served by aegis (spec ams-log-trace-worker R-5 / R-11 / R-17, AD-4 / AD-6 / AD-10, T-1): ict-log-read — Log Center (Elasticsearch ITBU), one tool per log source (rsa-v2, rsa-ecom, einvoice-integration, payment-gateway), the index fixed per tool at aegis.",
+    "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case; tool contract = tools/mcp_mock/fixtures/ict-log-read.json. Arguments phrase / from / to / size map 1:1 to the aegis arguments; the phrase pattern ^[A-Za-z0-9_-]{4,40}$ and size 1..100 are NOT checked by aegis (T-0) — AgentOS must check them before dialling (R-5).",
+    "Read only (L0); credential required = the runner's read-only ES key (client-apikey, AD-8). Output = outer fields only (id, index, ts, method, path, status, employee_code, trace_id, request_id, kind — optional logger family: NestLogger = inbound request, CoreService = outbound call, InternalException …; declared before aegis sends it, #1866): no body, header, customer name or phone reaches AgentOS (cut at aegis, AD-10).",
+    "Deployment ho_shared fptshop + long_chau like every library pack: inert in a tenant without the server row; the tenant → index scope is data (R-17).",
+    "Contract test: services/tests/test_ict_log_library_defs.py.",
+    "#1879 (1.1.0): search*ErrorLogs — câu báo lỗi của request thất bại, một định nghĩa mỗi nguồn, chỉ phrase / from / to (status >= 400, 20 dòng và trường trả về cố định ở aegis). Định nghĩa có on_tool_error = degrade: tool lỗi hoặc thiếu khoá ⇒ bước kết thúc với tool_error, không làm hỏng lượt chạy (tools/mcp_soft_read). redact_items che message + detail ngay ở hub (tools/mcp_redact_items), trước khi vào audit, lịch sử Temporal, output bước."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchRsaOrderLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "size",
+          "description": "Số dòng log tối đa (1–100)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_rsa_order_logs",
+        "name": "Tra log RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "required": false,
+            "description": "Số dòng log tối đa (1–100)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_rsa_order_logs",
+            "kind": "fetch",
+            "description": "Tra log HTTP của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchRsaOrderLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "size": "${size}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchRsaOrderLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_rsa_ecom_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchRsaEcomLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "size",
+          "description": "Số dòng log tối đa (1–100)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_rsa_ecom_logs",
+        "name": "Tra log RSA ICT online (đơn kênh thương mại điện tử) theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra log HTTP của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "required": false,
+            "description": "Số dòng log tối đa (1–100)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_rsa_ecom_logs",
+            "kind": "fetch",
+            "description": "Tra log HTTP của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchRsaEcomLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "size": "${size}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchRsaEcomLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_einvoice_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchEinvoiceLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "size",
+          "description": "Số dòng log tối đa (1–100)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_einvoice_logs",
+        "name": "Tra log tích hợp hoá đơn điện tử theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra log HTTP của tích hợp hoá đơn điện tử (nguồn einvoice-integration) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "required": false,
+            "description": "Số dòng log tối đa (1–100)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_einvoice_logs",
+            "kind": "fetch",
+            "description": "Tra log HTTP của tích hợp hoá đơn điện tử (nguồn einvoice-integration) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchEinvoiceLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "size": "${size}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchEinvoiceLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_payment_gateway_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchPaymentGatewayLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "size",
+          "description": "Số dòng log tối đa (1–100)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_payment_gateway_logs",
+        "name": "Tra log cổng thanh toán theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra log HTTP của cổng thanh toán (nguồn payment-gateway) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "required": false,
+            "description": "Số dòng log tối đa (1–100)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_payment_gateway_logs",
+            "kind": "fetch",
+            "description": "Tra log HTTP của cổng thanh toán (nguồn payment-gateway) theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id (không body); không có dòng ⇒ hits rỗng; truncated = true khi bị cắt theo size.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchPaymentGatewayLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "size": "${size}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchPaymentGatewayLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_rsa_order_error_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchRsaOrderErrorLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_rsa_order_error_logs",
+        "name": "Lấy câu báo lỗi của request thất bại trong log RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_rsa_order_error_logs",
+            "kind": "fetch",
+            "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchRsaOrderErrorLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}"
+              },
+              "on_tool_error": "degrade",
+              "redact_items": {
+                "field": "hits",
+                "keys": [
+                  "message",
+                  "detail"
+                ]
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchRsaOrderErrorLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_rsa_ecom_error_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchRsaEcomErrorLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_rsa_ecom_error_logs",
+        "name": "Lấy câu báo lỗi của request thất bại trong log RSA ICT online (đơn kênh thương mại điện tử) theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_rsa_ecom_error_logs",
+            "kind": "fetch",
+            "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchRsaEcomErrorLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}"
+              },
+              "on_tool_error": "degrade",
+              "redact_items": {
+                "field": "hits",
+                "keys": [
+                  "message",
+                  "detail"
+                ]
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchRsaEcomErrorLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_einvoice_error_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchEinvoiceErrorLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_einvoice_error_logs",
+        "name": "Lấy câu báo lỗi của request thất bại trong log tích hợp hoá đơn điện tử theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log tích hợp hoá đơn điện tử (nguồn einvoice-integration) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_einvoice_error_logs",
+            "kind": "fetch",
+            "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log tích hợp hoá đơn điện tử (nguồn einvoice-integration) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchEinvoiceErrorLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}"
+              },
+              "on_tool_error": "degrade",
+              "redact_items": {
+                "field": "hits",
+                "keys": [
+                  "message",
+                  "detail"
+                ]
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchEinvoiceErrorLogs"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_log_read_search_payment_gateway_error_logs",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-log-read",
+      "tools": [
+        "searchPaymentGatewayErrorLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_log_read_search_payment_gateway_error_logs",
+        "name": "Lấy câu báo lỗi của request thất bại trong log cổng thanh toán theo mốc tra (aegis)",
+        "skill_type": "fetch",
+        "mission": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log cổng thanh toán (nguồn payment-gateway) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+        "inputs": [
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search_payment_gateway_error_logs",
+            "kind": "fetch",
+            "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) trong log cổng thanh toán (nguồn payment-gateway) theo mốc tra trong khoảng thời gian from–to, qua aegis (ict-log-read) — chỉ đọc; tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); không có dòng ⇒ hits rỗng; tool lỗi ⇒ tool_error, lượt chạy vẫn tiếp tục.",
+            "params": {
+              "source": "mcp",
+              "server": "ict-log-read",
+              "tool": "searchPaymentGatewayErrorLogs",
+              "idempotency": "none",
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}"
+              },
+              "on_tool_error": "degrade",
+              "redact_items": {
+                "field": "hits",
+                "keys": [
+                  "message",
+                  "detail"
+                ]
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-log-read.searchPaymentGatewayErrorLogs"
+        }
+      }
+    }
+  ]
+}

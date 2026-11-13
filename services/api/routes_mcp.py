@@ -3,11 +3,11 @@
 Surfaces the orphaned :class:`ToolRegistry` over HTTP so the Workflow Builder can
 discover bindable tools:
 
-  - ``POST /v1/mcp`` — JSON-RPC 2.0 ``tools/list`` in MCP shape (spec 2025-11-25):
-    camelCase ``inputSchema``/``outputSchema``, optional ``title``, AgentOps-specific
+  - ``POST /mcp`` — JSON-RPC 2.0 ``tools/list`` in MCP shape (spec 2025-11-25):
+    camelCase ``inputSchema``/``outputSchema``, optional ``title``, AgentOS-specific
     ``risk_level``/``delegation_level``/``version`` carried under ``_meta``, and
     cursor pagination via ``nextCursor``.
-  - ``GET /v1/tools`` — REST mirror returning the same catalog (the raw snake_case
+  - ``GET /tools`` — REST mirror returning the same catalog (the raw snake_case
     descriptors) for simple FE consumption.
 
 Both are read-only and role-gated to authoring roles. The built-in tools are
@@ -39,7 +39,7 @@ def _to_mcp_tool(d: dict) -> dict:
     """Map an internal snake_case descriptor to an MCP Tool object.
 
     Required MCP fields: ``name``, ``inputSchema``. Optional: ``title``,
-    ``description``, ``outputSchema``, ``_meta``. AgentOps governance facets
+    ``description``, ``outputSchema``, ``_meta``. AgentOS governance facets
     (risk/delegation/version) ride in ``_meta`` so we stay MCP-compatible
     without polluting the standard shape."""
     return {
@@ -49,9 +49,9 @@ def _to_mcp_tool(d: dict) -> dict:
         "inputSchema": d.get("input_schema", {"type": "object"}),
         "outputSchema": d.get("output_schema", {"type": "object"}),
         "_meta": {
-            "agentops/risk_level": d.get("risk_level"),
-            "agentops/delegation_level": d.get("delegation_level"),
-            "agentops/version": d.get("version"),
+            "agentos/risk_level": d.get("risk_level"),
+            "agentos/delegation_level": d.get("delegation_level"),
+            "agentos/version": d.get("version"),
         },
     }
 
@@ -81,7 +81,7 @@ class JsonRpcRequest(BaseModel):
     params: dict | None = None
 
 
-@router.post("/v1/mcp")
+@router.post("/mcp")
 async def mcp_rpc(req: JsonRpcRequest, _p: Principal = Depends(require_permission("mcp.invoke"))) -> dict:
     """MCP JSON-RPC 2.0 endpoint. Currently implements ``tools/list``."""
     if req.jsonrpc != "2.0":
@@ -100,7 +100,7 @@ async def mcp_rpc(req: JsonRpcRequest, _p: Principal = Depends(require_permissio
     return {"jsonrpc": "2.0", "id": req.id, "result": result}
 
 
-@router.get("/v1/tools")
+@router.get("/tools")
 async def list_tools_rest(_p: Principal = Depends(require_permission("mcp.invoke"))) -> dict:
     """REST mirror of the tool catalog — raw descriptors for simple FE use."""
     tools = tool_catalog()

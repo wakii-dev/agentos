@@ -3,11 +3,11 @@
 Terminal op: selects ``columns`` (if given) from the input frame and returns a
 :class:`~services.runtime.operations.base.ReportArtifact`. It does NOT write
 bytes to disk/MinIO here (that is an action with I/O, done by the executor when
-the agent runs for real); the artifact keeps the frame so a trial can inspect it.
+the worker runs for real); the artifact keeps the frame so a trial can inspect it.
 
 R-10 (Lane G1) — SIDE-EFFECT PATH SCOPING under parallel. The executor
-materializes this artifact (``specs/run_agent_spec_exec.py::
-_materialize_report_artifacts``). When two PARALLEL sibling agents each emit a
+materializes this artifact (``specs/run_skill_spec_exec.py::
+_materialize_report_artifacts``). When two PARALLEL sibling workers each emit a
 ``report`` with the SAME ``filename`` (the common case — a default
 ``"report.csv"``), the frontier scheduler runs them concurrently and their uploads
 would RACE to the same object key, clobbering one. The collision-free key is built
@@ -20,21 +20,150 @@ writes are already ``invocation_id``-keyed and need no change.
 
 from __future__ import annotations
 
+import json
+import re
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
+from typing import Any
 
 import pandas as pd
 
 from services.runtime.report_delivery.capabilities import (
+    SPLIT_PLACEHOLDER,
+    DeliveryRequest,
     normalize_attachment_deliverable,
     normalize_deliverables,
+    normalize_output_filename,
 )
-from services.runtime.report_delivery.contracts import AttachmentDelivery
+from services.runtime.report_delivery.contracts import (
+    AttachmentDelivery,
+    CanonicalReport,
+    RenderedDelivery,
+)
 from services.runtime.report_delivery.renderers import render_delivery
 from services.runtime.report_delivery.resolvers import resolve_report_input
 from services.runtime.report_delivery.template_source import template_loader_from_context
 
-from ._report_projection import apply_column_map
+from ._report_projection import apply_column_map, normalize_column_map
 from .base import OpContext, OperationError, ReportArtifact, register
+
+
+#: Cap of files one ``split_by`` deliverable may produce (spec hr-16 G-2); over it ⇒ fail loud.
+REPORT_SPLIT_MAX_FILES = 500
+_UNSAFE_NAME_CHARS = re.compile(r"[^\w.\-]+")
+
+
+def _name_part(value: Any, column: str) -> str:
+    """A group's value as one safe file-name segment (no separators, no ``..``)."""
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = "" if value is None or bool(pd.isna(value)) else str(value).strip()
+    text = PurePosixPath(text.replace("\\", "/")).name
+    if text in {".", ".."}:
+        text = ""
+    text = re.sub(r"\.{2,}", "_", _UNSAFE_NAME_CHARS.sub("_", text)).strip(".")
+    if not text:
+        raise ValueError(f"split_by: column {column!r} has an empty value, no file name can be built")
+    return text
+
+
+def _memoized(loader):
+    """Read each template once for all the files of a split (the loader records a use)."""
+    cache: dict[str, bytes] = {}
+
+    def load(template: dict) -> bytes:
+        key = json.dumps(template, sort_keys=True, default=str)
+        if key not in cache:
+            cache[key] = loader(template)
+        return cache[key]
+
+    return load
+
+
+def _input_table(blackboard: dict, name: str, what: str) -> pd.DataFrame | None:
+    """A table input of the step by name (``None`` = not bound); not a table ⇒ fail loud."""
+    from ._rule_rows import RuleRowsError, table_records
+
+    value = blackboard.get(name)
+    if isinstance(value, pd.DataFrame) or value is None:
+        return value
+    try:
+        rows = table_records(value)
+    except RuleRowsError as exc:
+        raise ValueError(f"{what} {name!r} is not a table ({type(value).__name__})") from exc
+    if not all(isinstance(row, dict) for row in rows):
+        raise ValueError(f"{what} {name!r} is not a table of records")
+    return pd.DataFrame(rows)
+
+
+def _header_record(params: dict, blackboard: dict) -> dict[str, Any] | None:
+    """The ONE record ``params.header_table`` names (spec ams-inc-15-1-aegis R-11): the values
+    an image's info lines read (``from``). Unbound or no row ⇒ ``None`` (an info line reading
+    it then fails loud by name); two or more rows ⇒ fail loud, a header holds one value per
+    field."""
+    name = params.get("header_table")
+    if name is None:
+        return None
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("report 'header_table' must name a table input of the step")
+    frame = _input_table(blackboard, name.strip(), "report header_table")
+    if frame is None or not len(frame):
+        return None
+    if len(frame) > 1:
+        raise ValueError(f"report header_table {name!r} has {len(frame)} rows — a header "
+                         "takes exactly one")
+    return frame.to_dict(orient="records")[0]
+
+
+def _render_requested(report: CanonicalReport, request: DeliveryRequest, language: str, *,
+                      loader, warnings, diff, header=None) -> list[RenderedDelivery]:
+    """One delivery, or (``split_by``) one per distinct value of the column, in first-seen order."""
+    if not request.split_by:
+        return [render_delivery(report, request, language, template_loader=loader,
+                                warnings=warnings, diff=diff, header=header)]
+    column, frame = request.split_by, report.frame
+    names = [column, *dict.fromkeys(SPLIT_PLACEHOLDER.findall(request.filename or ""))]
+    if frame.shape == (0, 0):
+        # Untyped-empty (AD-13: the source answered with no rows at all, so no column was ever
+        # known): nothing to split, same outcome as a typed table with no rows below.
+        if warnings is not None:
+            warnings.append(f"split_by '{column}': bảng không có dòng nào nên không tạo file.")
+        return []
+    absent = [n for n in names if n not in frame.columns]
+    if absent:
+        raise ValueError(f"split_by: column(s) absent from the report table: {', '.join(absent)}")
+    groups = [g for _, g in frame.groupby(column, sort=False, dropna=False)]
+    if not groups:
+        if warnings is not None:
+            warnings.append(f"split_by '{column}': bảng không có dòng nào nên không tạo file.")
+        return []
+    if len(groups) > REPORT_SPLIT_MAX_FILES:
+        raise ValueError(f"split_by '{column}' gives {len(groups)} files, over the limit "
+                         f"{REPORT_SPLIT_MAX_FILES}")
+    drop: list[str] = []
+    if request.format == "docx" and request.template and loader is not None:
+        # The split / name columns need not be cells of the Word template (spec G-2).
+        from services.runtime.report_delivery.template_docx_marker import docx_marker_names
+
+        markers = set(docx_marker_names(loader(request.template),
+                                        str(request.template.get("input") or "tệp Word mẫu")))
+        drop = [n for n in names if n not in markers]
+    out: list[RenderedDelivery] = []
+    seen: set[str] = set()
+    for group in groups:
+        # The same normalisation as every other download name (extension aligned to the format,
+        # length bound), THEN the clash check — two values can normalise to one name, and a
+        # file system / zip may fold case.
+        filename = normalize_output_filename(request.format, SPLIT_PLACEHOLDER.sub(
+            lambda m: _name_part(group[m.group(1)].iloc[0], m.group(1)), request.filename or ""))
+        if filename.casefold() in seen:
+            raise ValueError(f"split_by '{column}': two groups give the same file name {filename!r}")
+        seen.add(filename.casefold())
+        part = replace(report, frame=group.drop(columns=drop).reset_index(drop=True))
+        out.append(render_delivery(part, replace(request, filename=filename, split_by=None),
+                                   language, template_loader=loader, warnings=warnings, diff=diff,
+                                   header=header))
+    return out
 
 
 def _safe_segment(value: str) -> str:
@@ -57,6 +186,37 @@ def make_report_key(run_id: str, step_scope: str, filename: str) -> str:
     base = PurePosixPath(filename).name or filename
     step = _safe_segment(step_scope)
     return f"runs/{run_id}/{step}/{base}"
+
+
+#: ``template.mode`` of a row-keyed copy (H7) — the mode whose report carries a diff.
+UPDATE_BY_KEY = "update_by_key"
+#: The one-row read status column (H4) a row summary counts.
+READ_STATUS = "__read_status"
+_READ_STATUSES = ("ok", "partial", "failed")
+
+
+@dataclass
+class RowUpdateReport(ReportArtifact):
+    """A report that wrote values INTO rows of the input workbook copy (``update_by_key``):
+    the per-cell ``diff`` (old → new, H7) and the per-row ``summary``
+    ``{ok, partial, failed, total}`` ride in the step outputs (``run_result.diff`` /
+    ``summary``, H10) through the one public projection."""
+
+    diff: tuple[dict[str, Any], ...] = ()
+    summary: dict[str, int] | None = None
+
+    def public_dict(self) -> dict[str, Any]:
+        return {**super().public_dict(), "diff": [dict(d) for d in self.diff],
+                "summary": dict(self.summary) if self.summary is not None else None}
+
+
+def row_summary(frame: pd.DataFrame) -> dict[str, int]:
+    """``{ok, partial, failed, total}`` of the rows' ``__read_status`` (a row with no
+    status — a table that is not a page read — counts as ``ok``)."""
+    statuses = (frame[READ_STATUS].astype(str).tolist() if READ_STATUS in frame.columns
+                else ["ok"] * len(frame))
+    counts = {k: sum(1 for s in statuses if s == k) for k in _READ_STATUSES}
+    return {**counts, "total": len(statuses)}
 
 
 @register("report", accepted_content_kinds=frozenset({"table", "structured_data", "binary"}))
@@ -99,14 +259,15 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
         report = resolve_report_input(data)
         columns = params.get("columns")
         if params.get("column_map"):
-            report = type(report)(report.kind, report.fields, report.data, report.validation,
-                                  apply_column_map(report.frame, params["column_map"]))
+            report = replace(
+                report, frame=apply_column_map(report.frame, params["column_map"]),
+                number_columns=frozenset(e["as"] for e in normalize_column_map(params["column_map"])
+                                         if e.get("number")))
         if columns:
             missing = [column for column in columns if column not in report.frame.columns]
             if missing:
                 raise ValueError(f"report columns absent: {missing}")
-            report = type(report)(report.kind, report.fields, report.data, report.validation,
-                                  report.frame[columns])
+            report = replace(report, frame=report.frame[columns])
         default = None
         if report.kind == "extraction" and "format" not in params and "deliverables" not in params:
             default = (
@@ -119,11 +280,27 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
         # from the run inputs/store on ctx.extra; its writer warnings join the run trace.
         extra = ctx.extra if isinstance(ctx.extra, dict) else {}
         loader = template_loader_from_context(extra) if any(r.template for r in requests) else None
-        warnings = extra.setdefault("warnings", []) if loader is not None else None
+        splitting = any(r.split_by for r in requests)
+        if loader is not None and splitting:
+            loader = _memoized(loader)
+        warnings = (extra.setdefault("warnings", [])
+                    if loader is not None or splitting else None)
+        keyed = any((r.template or {}).get("mode") == UPDATE_BY_KEY for r in requests)
+        diff: list[dict[str, Any]] | None = [] if keyed else None
+        blackboard = extra.get("_blackboard") or {}
+        header = _header_record(params, blackboard)
         deliveries = tuple(
-            render_delivery(report, request, language, template_loader=loader, warnings=warnings)
-            for request in requests
+            item for request in requests
+            for item in _render_requested(report, request, language, loader=loader,
+                                          warnings=warnings, diff=diff, header=header)
         )
+        # split_by names are only known after rendering: one name per download, across
+        # every deliverable, or one file would replace another under the same name.
+        names = [d.filename for d in deliveries if d.channel == "download" and d.filename]
+        folded = [n.casefold() for n in names]
+        clashes = sorted({n for n in names if folded.count(n.casefold()) > 1})
+        if clashes:
+            raise ValueError(f"two download files share a name: {', '.join(clashes)}")
     except Exception as exc:
         # Fail-loud domain boundary: resolve/normalize raise ValueError, but the renderer
         # libraries (reportlab / openpyxl / python-docx) raise heterogeneous exception
@@ -133,15 +310,13 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
         # (asyncio.CancelledError is a BaseException and is intentionally not caught.)
         raise OperationError(str(exc), kind="report") from exc
     inline = next((item.text for item in deliveries if item.channel == "inline"), None)
-    return ReportArtifact(
-        format="bundle",
-        filename=None,
-        columns=list(report.frame.columns),
-        row_count=int(len(report.frame)),
-        frame=report.frame,
-        text=inline,
-        deliveries=deliveries,
-    )
+    fields: dict[str, Any] = dict(
+        format="bundle", filename=None, columns=list(report.frame.columns),
+        row_count=int(len(report.frame)), frame=report.frame, text=inline,
+        deliveries=deliveries)
+    if diff is not None:
+        return RowUpdateReport(**fields, diff=tuple(diff), summary=row_summary(report.frame))
+    return ReportArtifact(**fields)
 
 
 def _legacy_report(params: dict, data: pd.DataFrame) -> ReportArtifact:

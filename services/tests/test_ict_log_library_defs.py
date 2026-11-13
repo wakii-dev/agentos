@@ -1,0 +1,242 @@
+"""Spec ams-log-trace-worker R-5 / R-11 / AD-4 / AD-6 / AD-10, T-1 — the FPTShop (RSA ICT)
+log reads served by aegis (``ict-log-read``, Log Center behind aegis).
+
+Pinned (red when the property is broken):
+  * ``library-ict-log``: one definition = one tool = one job, one tool per log source (the
+    index is fixed per tool at aegis, AD-6 — no index argument), ``mcp_<server>_<tool>`` in
+    snake case, ``library_key`` ``mcp:<server>.<tool>``, read L0, credential required (the
+    runner's own read-only key, AD-8), arguments ``phrase`` / ``from`` / ``to`` / ``size``
+    mapped 1:1; every declared output a field of the contract; it passes the contract trial;
+  * the input contract carries the value shape aegis does NOT check (T-0): phrase pattern
+    ``^[A-Za-z0-9_-]{4,40}$`` + maxLength 40, size 1..500, no free query, no extra argument;
+  * the output is the AD-10 allowlist (outer fields of a log line) — no body, header, name or
+    phone field at any depth;
+  * the synthetic records: a create → promotion → pay → confirm → remove promotion → e-invoice
+    sequence, a confirm answered 500, an order with no hits; default = no hits;
+  * the REAL-SHAPE order (#1866): rsa-v2 outbound calls with absolute URLs, a line without
+    method/path, inbound lines carrying ``kind`` + employee, rsa-ecom without employee_code.
+"""
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from services.runtime.skills.contract_trial import ContractTrialError, trial
+from services.runtime.workforce_seed import load_pack
+
+ROOT = Path(__file__).resolve().parents[2]
+FIXTURE = ROOT / "tools" / "mcp_mock" / "fixtures" / "ict-log-read.json"
+MANIFEST = ROOT / "services" / "runtime" / "workforce_seed" / "packs" / "sync" / "manifest.json"
+PACK_ID, SERVER = "library-ict-log", "ict-log-read"
+#: tool → skill id (one per log source; the index is fixed at aegis, AD-6).
+TOOLS = {
+    "searchRsaOrderLogs": "mcp_ict_log_read_search_rsa_order_logs",
+    "searchRsaEcomLogs": "mcp_ict_log_read_search_rsa_ecom_logs",
+    "searchEinvoiceLogs": "mcp_ict_log_read_search_einvoice_logs",
+    "searchPaymentGatewayLogs": "mcp_ict_log_read_search_payment_gateway_logs",
+}
+#: #1879: the error message of failed requests, one per source; size and fields fixed at aegis.
+ERROR_TOOLS = {
+    "searchRsaOrderErrorLogs": "mcp_ict_log_read_search_rsa_order_error_logs",
+    "searchRsaEcomErrorLogs": "mcp_ict_log_read_search_rsa_ecom_error_logs",
+    "searchEinvoiceErrorLogs": "mcp_ict_log_read_search_einvoice_error_logs",
+    "searchPaymentGatewayErrorLogs": "mcp_ict_log_read_search_payment_gateway_error_logs",
+}
+ARGS = ["phrase", "from", "to", "size"]
+OUTPUTS = [("hits", "array"), ("total", "integer"), ("truncated", "boolean")]
+HIT_FIELDS = ["id", "index", "ts", "method", "path", "status", "employee_code", "trace_id",
+              "request_id", "kind"]  # kind: optional logger family, declared before aegis sends it (#1866)
+#: Name fragments that must never cross the aegis boundary (R-11, AD-10).
+FORBIDDEN = ("body", "header", "name", "phone", "email", "address", "customer", "idcard",
+             "token", "authorization", "cookie")
+O1, O2, O3, O4, O5 = (f"00000TEST0000000{n}" for n in (1, 2, 3, 4, 5))
+
+
+@pytest.fixture(scope="module")
+def mock():
+    import tools.mcp_mock as pkg
+
+    return pkg
+
+
+def _tools() -> dict[str, dict]:
+    doc = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return {t["name"]: t for t in doc["tools"]}
+
+
+def _entries() -> dict[str, dict]:
+    return {e["tools"][0]: e for e in load_pack(PACK_ID)["skills"]}
+
+
+def test_the_pack_ships_one_read_per_log_source_and_is_auto_loaded():
+    pack = load_pack(PACK_ID)
+    assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
+    assert [(e["skill_id"], e["version"]) for e in pack["skills"]] == [
+        (sid, "1.0.0") for sid in (*TOOLS.values(), *ERROR_TOOLS.values())]
+    assert list(_tools()) == [*TOOLS, *ERROR_TOOLS]
+    libraries = json.loads(MANIFEST.read_text(encoding="utf-8"))["libraries"]
+    assert libraries.count(PACK_ID) == 1
+
+
+def test_the_fixture_is_an_aegis_wire_server():
+    doc = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert doc["server_key"] == SERVER
+    assert doc["wire"] == {"mcp_path": f"/mcp/{SERVER}", "annotations": False,
+                           "output_schema": False, "structured_content": False}
+
+
+@pytest.mark.parametrize("tool", list(TOOLS))
+def test_the_definition_is_one_aegis_read_with_the_platform_labels(tool):
+    e, t = _entries()[tool], _tools()[tool]
+    assert (e["mcp_server"], e["tools"]) == (SERVER, [tool])
+    assert (e["status"], e["credential"], e["delegation_level"]) == ("published", "required", "L0")
+    assert (t["effects"], t["delegation_level"], t["idempotency"]) == ("read", "L0", "none")
+    spec = e["spec"]
+    assert spec["skill_id"] == TOOLS[tool] and spec["skill_type"] == "fetch"
+    assert spec["provenance"]["library_key"] == f"mcp:{SERVER}.{tool}"
+    assert [(i["name"], i["required"]) for i in spec["inputs"]] == [
+        ("phrase", True), ("from", True), ("to", True), ("size", False)]
+    assert [p["name"] for p in e["parameters"]] == ARGS
+    (op,) = spec["operations"]
+    assert (op["kind"], op["params"]["source"], op["params"]["server"], op["params"]["tool"],
+            op["params"]["idempotency"]) == ("fetch", "mcp", SERVER, tool, "none")
+    assert op["params"]["arguments"] == {a: "${" + a + "}" for a in ARGS}
+    schema = t["input_schema"]
+    assert list(schema["properties"]) == ARGS and schema["required"] == ARGS[:3]
+    props = t["output_schema"]["properties"]
+    assert [(o["name"], o["type"]) for o in spec["outputs"]] == OUTPUTS == [
+        (k, next(x for x in p["type"] if x != "null")) for k, p in props.items()]
+
+
+@pytest.mark.parametrize("tool", list(TOOLS))
+def test_the_input_contract_is_the_fixed_shape_aegis_does_not_check(tool):
+    """T-0: aegis checks name/type/required only ⇒ the value shape lives in the contract."""
+    schema = _tools()[tool]["input_schema"]
+    assert schema["additionalProperties"] is False
+    phrase, size = schema["properties"]["phrase"], schema["properties"]["size"]
+    assert (phrase["pattern"], phrase["maxLength"]) == ("^[A-Za-z0-9_-]{4,40}$", 40)
+    assert (size["type"], size["minimum"], size["maximum"]) == ("integer", 1, 500)
+    assert all(schema["properties"][k]["format"] == "date-time" for k in ("from", "to"))
+    ok = {"phrase": O1, "from": "2026-11-03T00:00:00Z", "to": "2026-11-04T00:00:00Z",
+          "size": 500}
+    jsonschema.validate(ok, schema)
+    for bad in ({"phrase": "abc"}, {"phrase": "x" * 41}, {"phrase": "a OR b"},
+                {"phrase": "*:*"}, {"size": 0}, {"size": 501}, {"index": "logs-*"},
+                {"query": "status:500"}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate({**ok, **bad}, schema)
+
+
+@pytest.mark.parametrize("tool", list(TOOLS))
+def test_the_output_is_the_allowlist_and_nothing_personal(tool):
+    schema = _tools()[tool]["output_schema"]
+    hit = schema["properties"]["hits"]["items"]
+    assert list(hit["properties"]) == HIT_FIELDS
+    for obj in (schema, hit):
+        assert obj["additionalProperties"] is False
+        assert all("null" in p["type"] for p in obj["properties"].values())
+
+    def names(node: dict):
+        for key, prop in (node.get("properties") or {}).items():
+            yield key
+            yield from names(prop)
+        if isinstance(node.get("items"), dict):
+            yield from names(node["items"])
+
+    assert [n for n in names(schema) if any(f in n.casefold() for f in FORBIDDEN)] == []
+
+
+def test_no_canned_answer_carries_a_forbidden_key():
+    def keys(value):
+        if isinstance(value, dict):
+            for k, v in value.items():
+                yield k
+                yield from keys(v)
+        elif isinstance(value, list):
+            for v in value:
+                yield from keys(v)
+
+    for t in _tools().values():
+        answers = [t["fixtures"]["default"], *t["fixture_overrides"].values()]
+        assert [k for k in keys(answers) if any(f in k.casefold() for f in FORBIDDEN)] == []
+
+
+@pytest.mark.parametrize("tool", [*TOOLS, *ERROR_TOOLS])
+def test_definition_contract_on_the_mock(mock, tool):
+    assert trial(mock, _entries()[tool])
+
+
+def test_an_output_outside_the_allowlist_fails_the_trial(mock):
+    """A definition promising a field aegis cuts (the request body) is refused."""
+    broken = copy.deepcopy(_entries()["searchRsaOrderLogs"])
+    broken["spec"]["outputs"].append({"name": "body", "type": "string"})
+    with pytest.raises(ContractTrialError, match="body"):
+        trial(mock, broken)
+
+
+def _hits(mock, tool: str, phrase: str) -> list[dict]:
+    out = mock.resolve_output(SERVER, tool, {"phrase": phrase, "from": "2026-11-03T00:00:00Z",
+                                             "to": "2026-11-04T00:00:00Z"})
+    jsonschema.validate(out, _tools()[tool]["output_schema"])
+    assert out["total"] == len(out["hits"]) and out["truncated"] is False
+    return out["hits"]
+
+
+def test_the_synthetic_records(mock):
+    steps = sorted((h["ts"], h["method"], h["path"], h["status"])
+                   for tool in TOOLS for h in _hits(mock, tool, O1))
+    # concrete instances of the pack's Action Catalog templates (ams-log-trace)
+    assert [(m, p, s) for _ts, m, p, s in steps] == [
+        ("POST", "/api/v1/order", 200),
+        ("POST", "/api/v1/cart/selected-promotion", 200),
+        ("POST", "/api/PaymentGateway/core/payment-request", 200),
+        ("PUT", f"/api/v1/order/finish-order/{O1}", 200),
+        ("DELETE", f"/api/v1/order/{O1}/promotion", 200),
+        ("POST", "/api/fis/e-invoice/VAT/create", 200),
+    ]
+    # O2: finish-order fails, then one endpoint deliberately NOT in the catalog
+    assert [(h["path"].rsplit("/", 1)[-1], h["status"])
+            for h in _hits(mock, "searchRsaOrderLogs", O2)] == [
+        ("order", 200), (O2, 500), ("reprint-receipt", 200)]
+    assert all(_hits(mock, tool, O3) == [] for tool in TOOLS)
+    assert [h["path"] for h in _hits(mock, "searchRsaEcomLogs", O4)] == [
+        "/api/v1/order", f"/api/v1/order/finish-order/{O4}"]
+    assert all(_hits(mock, tool, "X-MOCK-1") == [] for tool in TOOLS)  # default
+    ids = [h["id"] for tool in TOOLS for code in (O1, O2, O4) for h in _hits(mock, tool, code)]
+    assert len(ids) == len(set(ids))
+    real = _hits(mock, "searchRsaOrderLogs", O5)
+    assert sum(h["path"].startswith("http://") for h in real) == 4
+    assert [h["kind"] for h in real if h["method"] is None] == ["InternalException"]
+    assert {h.get("kind") for h in real if h["path"].startswith("/")} == {"NestLogger"}
+    assert all("employee_code" not in h for h in real if not h["path"].startswith("/"))
+    (ecom,) = _hits(mock, "searchRsaEcomLogs", O5)
+    assert "employee_code" not in ecom and ecom["trace_id"] == real[0]["trace_id"]
+
+
+@pytest.mark.parametrize("tool", list(TOOLS))
+def test_a_multi_valued_trace_or_request_id_passes_the_runtime_check(tool):
+    """#1876: real .NET Serilog lines carry ``fields.TraceId`` (and RequestId) as an array of
+    strings; the hub's output check (``mcp_arg_validate.validate_schema``, the one that failed
+    the CI run at ``hits/45/trace_id``) accepts string | array of strings | null — and still
+    refuses an array of anything else."""
+    from services.runtime.tools.mcp_arg_validate import validate_schema
+
+    schema = _tools()[tool]["output_schema"]
+    hit = {"id": "x", "trace_id": ["c09abaca6095c1ddfe17388388b4ae6c"], "request_id": ["r-1"]}
+    validate_schema({"hits": [hit], "total": 1, "truncated": False}, schema,
+                    what="Kết quả trả về")
+    for field in ("trace_id", "request_id"):
+        for bad in ([1], [{"a": "b"}], 5):
+            with pytest.raises(Exception, match=field):
+                validate_schema({"hits": [{field: bad}]}, schema, what="Kết quả trả về")
+
+
+def test_the_payment_gateway_mock_carries_the_array_shape(mock):
+    """The mock now answers the real .NET shape (#1876) — ``_hits`` validates it against the
+    contract, so reverting the contract turns this red."""
+    (hit,) = _hits(mock, "searchPaymentGatewayLogs", O1)
+    assert hit["trace_id"] == ["trace-mock-0001"] and hit["request_id"] == ["req-mock-0008"]

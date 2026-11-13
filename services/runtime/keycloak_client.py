@@ -1,17 +1,17 @@
-"""Keycloak service-account client for the agent runtime (R-03 / Stage 3I).
+"""Keycloak service-account client for the worker runtime (R-03 / Stage 3I).
 
 The runtime reads sessions through a confidential client bound to the run's
-chain (tenant): ``agentops-runtime-<chain>``, via the OAuth2 client-credentials
+chain (tenant): ``agentos-runtime-<chain>``, via the OAuth2 client-credentials
 grant. The minted token carries a hardcoded ``chain`` claim, so the API
-classifies it as a service principal (``azp`` startswith ``agentops-runtime-`` →
+classifies it as a service principal (``azp`` startswith ``agentos-runtime-`` →
 ``Principal.kind == 'service'``, ``tenant_id`` = chain) and enforces BOTH the
-agent↔session binding AND tenant scope on the read. There is no chain-less
+worker↔session binding AND tenant scope on the read. There is no chain-less
 runtime client — a tenant-less read is rejected by the API.
 
 Config from the environment — never hardcoded:
-  - AGENTOPS_KEYCLOAK_CLIENT_SECRET_<CHAIN_UPPER>  (per-chain secret to mint)
-  - AGENTOPS_KEYCLOAK_INTERNAL_URL                 (realm base, e.g. http://kc/realms/ho-agentops)
-client_id is derived as ``agentops-runtime-<chain>``.
+  - AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN_UPPER>  (per-chain secret to mint)
+  - AGENTOS_KEYCLOAK_INTERNAL_URL                 (realm base, e.g. http://kc/realms/ho-agentos)
+client_id is derived as ``agentos-runtime-<chain>``.
 """
 from __future__ import annotations
 
@@ -19,6 +19,8 @@ import logging
 import random
 import threading
 import time
+from contextlib import contextmanager
+from typing import Iterator
 
 import httpx
 
@@ -31,13 +33,16 @@ class KeycloakServiceClient:
     # Refresh this many seconds before the token actually expires.
     _SKEW = 30
 
-    def __init__(self, client_id: str, client_secret: str) -> None:
+    def __init__(self, client_id: str, client_secret: str, scope: str | None = None) -> None:
         # client_id/secret are always supplied per-chain by get_runtime_keycloak_client.
+        # ``scope``: an OPTIONAL client scope to request (e.g. the external MCP gateway's
+        # audience, spec mcp-external-gateway R-4) — a default token never carries it.
         self._client_id = client_id
         self._client_secret = client_secret
+        self._scope = scope
         from services.api.config import get_keycloak_internal_url
         realm_base = get_keycloak_internal_url(
-            default="http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops",
+            default="http://keycloak.ho-agentos-infra.svc.cluster.local/realms/ho-agentos",
         )
         self._token_url = f"{realm_base.rstrip('/')}/protocol/openid-connect/token"
         self._lock = threading.Lock()
@@ -49,7 +54,7 @@ class KeycloakServiceClient:
         if not self._client_secret:
             raise RuntimeError(
                 f"no secret for runtime client {self._client_id} "
-                f"(set AGENTOPS_KEYCLOAK_CLIENT_SECRET_<CHAIN>)"
+                f"(set AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN>)"
             )
         now = time.time()
         with self._lock:
@@ -69,6 +74,7 @@ class KeycloakServiceClient:
                             "grant_type": "client_credentials",
                             "client_id": self._client_id,
                             "client_secret": self._client_secret,
+                            **({"scope": self._scope} if self._scope else {}),
                         },
                         timeout=10.0,
                     )
@@ -97,20 +103,14 @@ class KeycloakServiceClient:
 
 
 class KeycloakAdminClient:
-    """Realm-admin client for the Admin Users feature (spec admin-users-keycloak).
+    """Realm-admin client (spec admin-users-keycloak): the confidential ``agentos-admin``
+    service-account (client-credentials) on the Admin REST API
+    (``{kc_root}/admin/realms/{realm}``). SAME token cache + bounded-retry + metrics as
+    ``KeycloakServiceClient``; the secret (``get_keycloak_admin_client_secret``) is NEVER
+    logged. SYNC I/O — async routes must not call it on the event loop (#1547).
+    Fails LOUD (``RuntimeError``) without a secret so the API maps it to a 503."""
 
-    Authenticates via the confidential ``agentops-admin`` service-account
-    (client-credentials) and talks to the Keycloak Admin REST API
-    (``{kc_root}/admin/realms/{realm}``) to list/create users and reconcile their
-    realm-role mappings. Reuses the SAME token cache + bounded-retry + metrics
-    pattern as ``KeycloakServiceClient``. The secret is read from config
-    (``get_keycloak_admin_client_secret``) and is NEVER logged.
-
-    Fails LOUD (``RuntimeError``) when no secret is configured so the API maps it
-    to a 503 rather than attempting an unauthenticated admin call.
-    """
-
-    _CLIENT_ID = "agentops-admin"
+    _CLIENT_ID = "agentos-admin"
     _SKEW = 30
     _TIMEOUT = 10.0
     # Realm roles change rarely; cache the RoleRep lookup for ~5 min so a
@@ -121,13 +121,13 @@ class KeycloakAdminClient:
         self._client_secret = client_secret
         from services.api.config import get_keycloak_internal_url
         realm_base = get_keycloak_internal_url(
-            default="http://keycloak.ho-agentops-infra.svc.cluster.local/realms/ho-agentops",
+            default="http://keycloak.ho-agentos-infra.svc.cluster.local/realms/ho-agentos",
         ).rstrip("/")
         self._token_url = f"{realm_base}/protocol/openid-connect/token"
         # realm = last path segment; kc_root = realm_base with /realms/{realm} stripped.
         parts = realm_base.split("/realms/")
         kc_root = parts[0] if len(parts) > 1 else realm_base
-        self._realm = parts[1].split("/")[0] if len(parts) > 1 else "ho-agentops"
+        self._realm = parts[1].split("/")[0] if len(parts) > 1 else "ho-agentos"
         self._admin_base = f"{kc_root}/admin/realms/{self._realm}"
         self._lock = threading.Lock()
         self._cached_token: str | None = None
@@ -140,8 +140,8 @@ class KeycloakAdminClient:
     def get_token(self) -> str:
         if not self._client_secret:
             raise RuntimeError(
-                "no secret for keycloak admin client agentops-admin "
-                "(set AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET)"
+                "no secret for keycloak admin client agentos-admin "
+                "(set AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET)"
             )
         now = time.time()
         with self._lock:
@@ -287,6 +287,11 @@ class KeycloakAdminClient:
             json=roles)
         resp.raise_for_status()
 
+    def list_realm_roles(self) -> list[dict]:
+        resp = self._request("GET", "/roles", "admin_list_realm_roles")
+        resp.raise_for_status()
+        return list(resp.json())
+
     def get_realm_role(self, name: str) -> dict:
         """GET /roles/{name} → RoleRep ({id,name}), cached ~5 min."""
         now = time.time()
@@ -303,10 +308,8 @@ class KeycloakAdminClient:
         self._role_cache[name] = rep
         return rep
 
-    # ── client-role mappings (shared ain-* realm: app roles are client-scoped) ─
-    # On the shared realm, AgentOps app roles live as CLIENT roles on the audience
-    # client (agentops-api), not realm roles — so the admin-users feature must
-    # read/write them here. Needs the SA's view-clients/query-clients role.
+    # ── client-role mappings (shared ain-* realm: app roles are CLIENT roles on the
+    # audience client agentos-api). Needs the SA's view-clients/query-clients role.
     def get_client_uuid(self, client_id: str) -> str | None:
         """Resolve a client's internal uuid by clientId (cached). None if not found."""
         cached = self._client_uuid_cache.get(client_id)
@@ -351,10 +354,78 @@ class KeycloakAdminClient:
                              "admin_remove_user_client_roles", json=roles)
         resp.raise_for_status()
 
+    # ── group memberships (tenant = the user's single /chains/<x> group) ────
+    _GROUP_PAGE_MAX = 1000
+
+    def get_group_by_path(self, path: str) -> dict | None:
+        """GET /group-by-path/{path} → GroupRep, or None when the realm has no such group."""
+        resp = self._request("GET", f"/group-by-path/{path.strip('/')}", "admin_get_group_by_path")
+        if resp.status_code == 404:
+            return None
+        resp.raise_for_status()
+        return dict(resp.json())
+
+    def get_user_groups(self, uid: str) -> list[dict]:
+        """Direct memberships (each GroupRep carries ``path``). A full page means the
+        listing may be truncated ⇒ fail loud rather than reconcile on a partial view."""
+        resp = self._request("GET", f"/users/{uid}/groups", "admin_get_user_groups",
+                             params={"first": 0, "max": self._GROUP_PAGE_MAX})
+        resp.raise_for_status()
+        rows = list(resp.json())
+        if len(rows) >= self._GROUP_PAGE_MAX:
+            raise RuntimeError(f"keycloak user {uid} has ≥{self._GROUP_PAGE_MAX} groups")
+        return rows
+
+    def list_members(self, path: str, operation: str) -> list[dict]:
+        """ALL users of a group / role (``/groups/{id}/members``, ``/roles/{r}/users``,
+        ``/clients/{c}/roles/{r}/users``), paged with first/max until a short page
+        (never a silently truncated view); 404 (no such group/role) ⇒ ``[]``."""
+        rows: list[dict] = []
+        while True:
+            resp = self._request("GET", path, operation,
+                                 params={"first": len(rows), "max": self._GROUP_PAGE_MAX})
+            if resp.status_code == 404:
+                return rows
+            resp.raise_for_status()
+            page = list(resp.json())
+            rows.extend(page)
+            if len(page) < self._GROUP_PAGE_MAX:
+                return rows
+
+    def add_user_to_group(self, uid: str, group_id: str) -> None:
+        resp = self._request("PUT", f"/users/{uid}/groups/{group_id}", "admin_add_user_group")
+        resp.raise_for_status()
+
+    def remove_user_from_group(self, uid: str, group_id: str) -> None:
+        resp = self._request("DELETE", f"/users/{uid}/groups/{group_id}",
+                             "admin_remove_user_group")
+        resp.raise_for_status()
+
 
 class KeycloakConflictError(RuntimeError):
     """Raised by ``create_user`` when Keycloak returns 409 (duplicate user)."""
 
+
+class DirectoryUnavailableError(RuntimeError):
+    """The user directory (Keycloak admin API) cannot answer a lookup.
+
+    A deployment fault — the admin client is not configured (``config_key`` names the
+    missing setting; ``permanent`` = no retry can fix it) or Keycloak is not reachable
+    / refuses the service account. Never the same thing as "this user has no entry":
+    callers must not turn it into "unknown user" (rules §0 fail-loud)."""
+
+    code = "DIRECTORY_UNAVAILABLE"
+
+    def __init__(self, reason: str, *, config_key: str | None = None,
+                 permanent: bool = False) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.config_key = config_key
+        self.permanent = permanent
+
+
+#: The setting the realm-admin client needs (``config_infra.get_keycloak_admin_client_secret``).
+ADMIN_SECRET_KEY = "AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET"
 
 _admin_client: KeycloakAdminClient | None = None
 _admin_lock = threading.Lock()
@@ -371,24 +442,46 @@ def get_keycloak_admin_client() -> KeycloakAdminClient:
             from services.api.config import get_keycloak_admin_client_secret
             secret = get_keycloak_admin_client_secret()
             if not secret:
-                raise RuntimeError(
-                    "keycloak admin client unavailable: "
-                    "AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET is not set"
-                )
+                raise DirectoryUnavailableError(
+                    f"keycloak admin client unavailable: {ADMIN_SECRET_KEY} is not set",
+                    config_key=ADMIN_SECRET_KEY, permanent=True)
             _admin_client = KeycloakAdminClient(client_secret=secret)
         return _admin_client
 
 
-_by_chain: dict[str, KeycloakServiceClient] = {}
+@contextmanager
+def directory_errors() -> Iterator[None]:
+    """Turn a failed admin-API call into ``DirectoryUnavailableError`` (the client's
+    own bounded retry has already run). A configuration error passes through as is."""
+    try:
+        yield
+    except DirectoryUnavailableError:
+        raise
+    except (httpx.HTTPError, RuntimeError) as exc:
+        raise DirectoryUnavailableError(
+            f"keycloak directory not reachable ({type(exc).__name__}: {exc})") from exc
+
+
+def find_enabled_user(username: str) -> dict | None:
+    """The ONE enabled Keycloak user whose username is exactly ``username``; ``None``
+    when there is no such user (or the search is ambiguous). Raises
+    ``DirectoryUnavailableError`` when the directory cannot answer."""
+    with directory_errors():
+        users = [u for u in get_keycloak_admin_client().list_users(search=username)
+                 if u.get("username") == username and u.get("enabled", False)]
+    return users[0] if len(users) == 1 else None
+
+
+_by_chain: dict[tuple[str, str | None], KeycloakServiceClient] = {}
 _by_chain_lock = threading.Lock()
 
 
-def get_runtime_keycloak_client(chain: str) -> KeycloakServiceClient:
+def get_runtime_keycloak_client(chain: str, scope: str | None = None) -> KeycloakServiceClient:
     """Return the per-chain runtime service client (Stage 3I).
 
     The runtime ALWAYS reads sessions through a chain-bound client
-    (``agentops-runtime-<chain>``, secret from
-    ``AGENTOPS_KEYCLOAK_CLIENT_SECRET_<CHAIN_UPPER>``) so the minted token carries
+    (``agentos-runtime-<chain>``, secret from
+    ``AGENTOS_KEYCLOAK_CLIENT_SECRET_<CHAIN_UPPER>``) so the minted token carries
     a verifiable ``chain`` claim and the API can enforce tenant on the read. A
     chain-less read is rejected by the API, so we fail closed here rather than
     mint a token that would just be 403'd. Clients are cached per chain (the
@@ -396,10 +489,11 @@ def get_runtime_keycloak_client(chain: str) -> KeycloakServiceClient:
     if not chain:
         raise RuntimeError("runtime session read requires a chain (tenant)")
     with _by_chain_lock:
-        client = _by_chain.get(chain)
+        client = _by_chain.get((chain, scope))
         if client is None:
             from services.api.config import get_keycloak_client_secret
             secret = get_keycloak_client_secret(chain)
-            client = KeycloakServiceClient(client_id=f"agentops-runtime-{chain}", client_secret=secret)
-            _by_chain[chain] = client
+            client = KeycloakServiceClient(client_id=f"agentos-runtime-{chain}",
+                                           client_secret=secret, scope=scope)
+            _by_chain[(chain, scope)] = client
         return client

@@ -1,7 +1,7 @@
 """Domain registry store (config-sot P1, §3A).
 
 Dual backend — mirrors ``runtime/tenant_registry``:
-  * Postgres-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL
+  * Postgres-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL
     (source of truth, multi-replica safe).
   * In-memory fallback for tests / dev, pre-seeded with the SAME canonical domains
     the migration seeds (so seed-present checks + governance fallbacks hold on

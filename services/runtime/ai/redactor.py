@@ -15,13 +15,23 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any
+from .redactor_entities import (  # noqa: F401 - the allowlist helpers are re-exported
+    _PLACE_RELIGION_ALLOW, _fold_ascii, _is_place_or_religion, blank_links, in_declared_link,
+    link_spans)
+from .redactor_patterns import find_pattern_identities, resolve_overlaps
 
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Token format: «TYPE_N» — rare sentinel, hard to paraphrase
 # ---------------------------------------------------------------------------
-_TOKEN_PATTERN = re.compile(r"«([A-Z]+)_(\d+)»")
+# A category may itself contain "_" (NER's EMAIL_ADDRESS / PHONE_NUMBER / CREDIT_CARD):
+# without that, such sentinels were neither restored nor caught as leftovers.
+_TOKEN_PATTERN = re.compile(r"«([A-Z]+(?:_[A-Z]+)*)_(\d+)»")
+#: The same sentinel with its guillemets dropped (a model often echoes ``NAME_1`` bare,
+#: GitLab #1831). Restored ONLY when ``«…»`` of it is a token THIS map issued — any other
+#: upper-case word (``SR_10``, ``API_V2``) is never touched.
+_BARE_TOKEN_PATTERN = re.compile(r"(?<![«\w])([A-Z]+(?:_[A-Z]+)*_\d+)(?![»\w])")
 
 
 # ---------------------------------------------------------------------------
@@ -35,6 +45,18 @@ class RedactionPolicy:
     mask_sample_values: bool = False
     preserve_deidentified_amounts: bool = False
     use_presidio_ner: bool = True
+    #: T-12 / §4 fail-closed: when the declared NER layer (``use_presidio_ner``) is
+    #: unavailable, RAISE instead of silently redacting with the regex layer only.
+    #: Default ``False`` = today's behaviour for every existing caller; turned on for
+    #: the END-USER turn by :func:`conversational_policy`, or per (domain, feature) as
+    #: DATA via the store's ``extra.ner_required`` (no redeploy).
+    ner_required: bool = False
+    #: T-16: caller-declared hosts whose link digit ids stay (``redactor_entities`` Links).
+    link_hosts: frozenset[str] = frozenset()
+    #: ``False`` ⇒ the identity pass keeps every contact / id rule but skips PERSON-name
+    #: rules (Title-Case, ALL-CAPS, lower-case runs, NER PERSON) — for text full of UI
+    #: labels, not people (platform-feedback). Default ``True`` = unchanged behaviour.
+    mask_names: bool = True
 
 
 # ---------------------------------------------------------------------------
@@ -108,7 +130,15 @@ def _load_policy_from_store(domain: str, feature: str) -> "RedactionPolicy | Non
         mask_identity=bool(row.get("mask_identity", True)),
         mask_sample_values=bool(row.get("mask_sample_values", False)),
         preserve_deidentified_amounts=bool(row.get("preserve_deidentified_amounts", False)),
+        # Policy-as-data: an admin can make the NER layer mandatory for a surface
+        # without a redeploy. Absent key ⇒ False ⇒ unchanged behaviour.
+        ner_required=bool((row.get("extra") or {}).get("ner_required", False)),
     )
+
+
+#: ``conversational_policy`` is re-exported from ``redactor_ner`` at the bottom of
+#: this module (it is part of the NER availability contract, and callers import it
+#: from here).
 
 
 # ---------------------------------------------------------------------------
@@ -210,57 +240,66 @@ _RE_VN_NAME = re.compile(r"\b([A-ZÀÁẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬ
                          r"[a-zàáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵ]+)+)\b")
 
 
-def _fold_ascii(text: str) -> str:
-    """Diacritic-free, lower-cased form of ``text`` (``Hoàng Sa`` → ``hoang sa``).
+def _gazetteer_for(tenant_id: str) -> Any:
+    """This tenant's name allowlist (admin-area gazetteer + tenant vocabulary) or ``None``.
 
-    ``đ``/``Đ`` fold to ``d`` first (NFD does not decompose them), then combining
-    marks are stripped. Used to match the place/religion allowlist and the
-    Vietnamese-surname set regardless of how the text was accented/cased."""
-    import unicodedata as _ud
+    The allowlist of place names is **DATA** (``kb_entity`` type ``pham_vi``, owned by
+    BU AF) looked up per tenant — NOT a widened :data:`_PLACE_RELIGION_ALLOW`, which
+    stays the tight in-code set its comment asks for. R-9 (kb-learning-loop) adds the
+    tenant's own document wording: ``knowledge/tenant_vocabulary`` owns both rules.
 
-    s = (text or "").replace("đ", "d").replace("Đ", "D")
-    s = "".join(c for c in _ud.normalize("NFD", s) if not _ud.combining(c))
-    return s.lower().strip()
+    ``tenant_id`` comes from the ``TokenMap`` the caller already binds (G6), so no call
+    site changes: redacting WITHOUT a tenant (finance batch, intake, memory, dataset
+    builder) yields ``None`` and behaves exactly as before. A lookup failure also
+    yields ``None`` ⇒ nothing allowlisted ⇒ MORE masking (fail-closed).
+    """
+    tenant = (tenant_id or "").strip()
+    if not tenant:
+        return None
+    try:
+        from ..knowledge.tenant_vocabulary import redaction_allowlist_for
 
-
-#: Common place / sovereignty / religion names that are Title-Case multi-word and
-#: therefore look like a Vietnamese person name to the regex AND to the English
-#: PERSON NER — but are NOT people (T-10 / R-13). Matched on the WHOLE recognised
-#: span (folded), so a real name that merely CONTAINS one of these ("Nguyễn Hoàng
-#: Sa") still masks. Keep this a tight, reviewable set, not a gazetteer.
-_PLACE_RELIGION_ALLOW = frozenset({
-    # Sovereignty / geography that recurs in HR & policy prose.
-    "hoang sa", "truong sa", "bien dong", "viet nam", "truong son",
-    # Religions / faiths.
-    "dao phat", "phat giao", "thien chua", "thien chua giao", "cong giao",
-    "tin lanh", "hoi giao", "dao hoi", "cao dai", "hoa hao", "an do giao",
-    "do thai giao", "nho giao",
-})
+        return redaction_allowlist_for(tenant)
+    except Exception:  # noqa: BLE001 - fail-CLOSED: no gazetteer ⇒ mask everything
+        logger.warning("gazetteer lookup failed for tenant %r; masking place names", tenant)
+        return None
 
 
-def _is_place_or_religion(value: str) -> bool:
-    """True when ``value`` (a recognised NAME/PERSON span) is an allowlisted place
-    or religion rather than a person — so it must NOT be masked."""
-    return _fold_ascii(value) in _PLACE_RELIGION_ALLOW
-
-
-def _find_identities(text: str) -> list[tuple[str, str, int, int]]:
-    """Return list of (category, value, start, end)."""
+def _find_identities(text: str, gazetteer: Any = None,
+                     link_hosts: frozenset[str] = frozenset(), *,
+                     names: bool = True) -> list[tuple[str, str, int, int]]:
+    """Return list of (category, value, start, end); links: ``redactor_entities``.
+    ``names=False`` (``RedactionPolicy.mask_names``) skips every NAME rule."""
     findings: list[tuple[str, str, int, int]] = []
-
-    for m in _RE_VN_NAME.finditer(text):
-        if _is_place_or_religion(m.group(0)):
-            continue  # T-10: Hoàng Sa / Đạo Phật / … are places/faiths, not names
-        findings.append(("NAME", m.group(0), m.start(), m.end()))
+    links = link_spans(text)
+    view = blank_links(text, links)
+    for m in (_RE_VN_NAME.finditer(view) if names else ()):
+        # A name never crosses a line break: on a form the next line's label ("Ngày sinh")
+        # was swallowed into the token, so the value restored from it was
+        # "Con Mẫu Một\n\nNgày" (E2E-4b HR-10). The pattern applies per line: each
+        # line's part is a name only when it is one by the SAME definition (two or more
+        # capitalised words) — a lone capitalised word ("Ngày", a system name "Bravo") is
+        # not, exactly as it is not when it stands alone on a line.
+        for part in re.finditer(r"[^\r\n]+", m.group(0)):
+            value = part.group(0).strip()
+            if not value or not _RE_VN_NAME.fullmatch(value):
+                continue
+            start = m.start() + part.start() + (len(part.group(0)) - len(part.group(0).lstrip()))
+            if _is_place_or_religion(value):
+                continue  # T-10: Hoàng Sa / Đạo Phật / … are places/faiths, not names
+            if gazetteer is not None and gazetteer.allows(value):
+                continue  # R-4: an administrative unit of THIS tenant, not a person
+            findings.append(("NAME", value, start, start + len(value)))
 
     for m in _RE_CCCD.finditer(text):
         val = m.group(1)
-        if len(val) == 12:
+        if len(val) == 12 and not in_declared_link("CCCD", *m.span(), links, link_hosts):
             findings.append(("CCCD", val, m.start(), m.end()))
 
     for m in _RE_MST.finditer(text):
         val = m.group(1)
-        if len(val.replace("-", "")) in (10, 13):
+        if (len(val.replace("-", "")) in (10, 13)
+                and not in_declared_link("TAXID", *m.span(), links, link_hosts)):
             findings.append(("TAXID", val, m.start(), m.end()))
 
     for m in _RE_INVOICE.finditer(text):
@@ -268,92 +307,10 @@ def _find_identities(text: str) -> list[tuple[str, str, int, int]]:
         if val:
             findings.append(("INV", val, m.start(), m.end()))
 
-    findings.sort(key=lambda x: x[2], reverse=True)
-    return findings
-
-
-# ---------------------------------------------------------------------------
-# Presidio defense-in-depth (optional)
-# ---------------------------------------------------------------------------
-_presidio_analyzer = None
-_presidio_disabled = False
-
-#: Most frequent Vietnamese family names (covers the vast majority of the
-#: population). Used ONLY to keep an English-NER PERSON hit on Vietnamese text.
-_VN_SURNAMES = frozenset({
-    "nguyen", "tran", "le", "pham", "hoang", "huynh", "phan", "vu", "vo", "dang",
-    "bui", "do", "ho", "ngo", "duong", "ly", "truong", "dinh", "doan", "lam", "mai",
-    "trinh", "cao", "luu", "ha", "ta", "chu", "kieu", "quach", "luong", "to", "thai",
-    "tang", "lai", "la", "mac", "tieu", "hua", "vuong", "giang", "khuc", "au", "ung",
-})
-_VN_DIACRITICS = re.compile(
-    "[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệịỉĩọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE)
-
-
-def _looks_vietnamese(text: str) -> bool:
-    return len(_VN_DIACRITICS.findall(text or "")) >= 2
-
-
-def _starts_with_vn_surname(name: str) -> bool:
-    words = (name or "").split()
-    # A Vietnamese full name is Title Case word by word ("Tăng Văn Bình"); a policy
-    # phrase is not ("Tặng thưởng") — needed because some surnames fold onto
-    # ordinary words (tăng/tặng → "tang").
-    if len(words) < 2 or not all(w[:1].isupper() for w in words):
-        return False
-    return _fold_ascii(words[0]) in _VN_SURNAMES
-
-
-def _run_presidio(text: str, token_map: TokenMap) -> str:
-    """Run Presidio NER if available."""
-    global _presidio_analyzer, _presidio_disabled
-    if _presidio_disabled:
-        return text
-
-    try:
-        from presidio_analyzer import AnalyzerEngine  # type: ignore[import-untyped]
-        from presidio_analyzer.nlp_engine import NlpEngineProvider  # type: ignore[import-untyped]
-    except ImportError:
-        _presidio_disabled = True
-        logger.warning("presidio-analyzer not installed. Skipping NER defense-in-depth layer.")
-        return text
-
-    try:
-        if _presidio_analyzer is None:
-            provider = NlpEngineProvider(nlp_configuration={
-                "nlp_engine_name": "spacy",
-                "models": [{"lang_code": "en", "model_name": "en_core_web_sm"}],
-            })
-            _presidio_analyzer = AnalyzerEngine(nlp_engine=provider.create_engine())
-        results = _presidio_analyzer.analyze(
-            text=text, language="en",
-            entities=["PERSON", "PHONE_NUMBER", "EMAIL_ADDRESS", "CREDIT_CARD"],
-        )
-        results.sort(key=lambda r: r.start, reverse=True)
-        vietnamese = _looks_vietnamese(text)
-        for r in results:
-            original = text[r.start:r.end]
-            if _TOKEN_PATTERN.match(original):
-                continue
-            if r.entity_type == "PERSON" and _is_place_or_religion(original):
-                # T-10: a place/faith span ("Hoàng Sa" starts with surname "Hoàng")
-                # is not a person — never mask it.
-                continue
-            if (r.entity_type == "PERSON" and vietnamese
-                    and not _starts_with_vn_surname(original)):
-                # The NER model is ENGLISH (en_core_web_sm): on Vietnamese text it
-                # tags capitalised policy terms ("Tặng thưởng", "Công đoàn") as
-                # PERSON. Vietnamese names are covered by the regex layer above; here
-                # a PERSON hit must at least start with a Vietnamese family name.
-                continue
-            cat = "NAME" if r.entity_type == "PERSON" else r.entity_type
-            token = token_map.get_or_create(cat, original)
-            text = text[:r.start] + token + text[r.end:]
-    except (Exception, SystemExit) as e:
-        _presidio_disabled = True
-        logger.warning("Presidio NER failed (non-fatal, disabling): %s", e)
-
-    return text
+    # R-9b: phones, emails, employee codes, contextual ids, ALL-CAPS / lower-case names
+    # (``redactor_patterns``); one finding per span, right-to-left.
+    findings += find_pattern_identities(text, view, gazetteer, links, link_hosts, names=names)
+    return resolve_overlaps(findings)
 
 
 # ---------------------------------------------------------------------------
@@ -381,7 +338,12 @@ class Redactor:
             token = m.group(0)
             original = token_map.resolve(token)
             return original if original is not None else token
-        return _TOKEN_PATTERN.sub(_replace, text)
+
+        def _replace_bare(m: re.Match) -> str:
+            original = token_map.resolve(f"«{m.group(1)}»")
+            return original if original is not None else m.group(0)
+
+        return _BARE_TOKEN_PATTERN.sub(_replace_bare, _TOKEN_PATTERN.sub(_replace, text))
 
     def unredact_obj(self, obj: Any, token_map: TokenMap) -> Any:
         """Restore tokenised identity text inside an arbitrary JSON-like object.
@@ -402,21 +364,37 @@ class Redactor:
     def validate_no_leftover_tokens(self, text: str) -> list[str]:
         return [m.group(0) for m in _TOKEN_PATTERN.finditer(text)]
 
-    def assert_no_leak(self, payload: dict | str, original: dict, policy: RedactionPolicy) -> None:
+    def assert_no_leak(self, payload: dict | str, original: dict,
+                       policy: RedactionPolicy, *, tenant_id: str = "") -> None:
+        """Raise when a value that SHOULD have been masked survived into ``payload``.
+
+        ``tenant_id`` MUST be the one the matching :meth:`redact` call used (R-4) —
+        the gazetteer decides what counts as an identity, so a check that skipped it
+        would report a deliberately-preserved administrative unit as a leak.
+        """
         payload_str = json.dumps(payload) if isinstance(payload, dict) else payload
         original_str = json.dumps(original) if isinstance(original, dict) else str(original)
-        identities = _find_identities(original_str)
+        identities = _find_identities(original_str, _gazetteer_for(tenant_id), policy.link_hosts,
+                                     names=policy.mask_names)
         for _cat, value, _s, _e in identities:
             if policy.mask_identity and value in payload_str:
                 raise AssertionError(f"Identity leak detected: {value!r} found in redacted payload")
 
     def _redact_text(self, text: str, policy: RedactionPolicy, token_map: TokenMap) -> str:
+        # R-4: the gazetteer rides on the TokenMap the caller already bound (G6), so
+        # no signature change — HRRedactor overrides this and calls super(), so it
+        # inherits the behaviour unchanged.
+        gazetteer = _gazetteer_for(token_map.tenant_id)
         if policy.mask_identity:
-            text = self._mask_identities(text, token_map)
+            text = self._mask_identities(text, token_map, gazetteer, policy.link_hosts,
+                                         names=policy.mask_names)
         if policy.mask_sample_values:
             text = self._mask_values(text, token_map)
         if policy.use_presidio_ner:
-            text = _run_presidio(text, token_map)
+            # §4 fail-closed: ``ner_required`` ⇒ an unavailable NER layer raises.
+            text = run_ner(text, token_map, required=policy.ner_required,
+                           gazetteer=gazetteer, link_hosts=policy.link_hosts,
+                           names=policy.mask_names)
         return text
 
     def _redact_dict(self, data: dict, policy: RedactionPolicy, token_map: TokenMap) -> dict:
@@ -455,8 +433,9 @@ class Redactor:
                 result.append(item)
         return result
 
-    def _mask_identities(self, text: str, token_map: TokenMap) -> str:
-        findings = _find_identities(text)
+    def _mask_identities(self, text: str, token_map: TokenMap, gazetteer: Any = None,
+                         link_hosts: frozenset[str] = frozenset(), *, names: bool = True) -> str:
+        findings = _find_identities(text, gazetteer, link_hosts, names=names)
         for cat, value, start, end in findings:
             token = token_map.get_or_create(cat, value)
             text = text[:start] + token + text[end:]
@@ -484,6 +463,20 @@ def register_finance_policies(registry: PolicyRegistry | None = None) -> None:
 
 # Auto-register on import
 register_finance_policies()
+
+# The NER layer lives in its own module (500-LOC guardrail, same as redactor_hr) and
+# imports helpers from THIS module, so it is imported at the bottom — by then
+# ``_fold_ascii`` / ``_is_place_or_religion`` / ``TokenMap`` are defined.
+# ``_looks_vietnamese`` / ``_starts_with_vn_surname`` are re-exported because
+# ``test_kb_persona.py`` imports them from here.
+from .redactor_ner import (  # noqa: E402, F401
+    CONVERSATIONAL_SURFACE_POLICIES,
+    NerUnavailableError,
+    _looks_vietnamese,
+    _starts_with_vn_surname,
+    conversational_policy,
+    run_ner,
+)
 
 # Import HR policies to maintain backward compat (they auto-register)
 from .redactor_hr import HRRedactor, register_hr_policies  # noqa: E402, F401

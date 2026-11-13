@@ -1,0 +1,49 @@
+{
+  "_doc": [
+    "Văn bản (DATA) của tài liệu yêu cầu gửi các team hệ thống: đăng ký hệ thống lên aegis (ADR-0095).",
+    "Builder: docs/integrations/_tools/build_mcp_requirements.py — số liệu, hệ thống, tool, workflow",
+    "đều SINH từ catalog (docs/specs/_tools/dwf_catalog.py), thư viện (packs/library-*.json), pack worker",
+    "và hợp đồng tool (tools/mcp_mock/fixtures). File này chỉ giữ lời văn + câu hỏi mở + lý do hoãn.",
+    "Không chứa URL nội bộ, tài khoản hay mã bí mật."
+  ],
+  "title": "Yêu cầu endpoint MCP cho AgentOS",
+  "subtitle": "Tài liệu gửi các team sở hữu hệ thống nội bộ — đăng ký hệ thống lên aegis (AI gateway của team nền tảng), rồi cung cấp URL aegis cho ci / uat / prod",
+  "version": "v03 — 2026-10-26 (ADR-0095: nội bộ FRT gọi MCP qua aegis)",
+  "requester": "KhoiPD (KhoiPD@fpt.com) — AgentOS",
+  "overview": [
+    ["Mục đích", "AgentOS là nền tảng nhân viên số (digital worker) của FRT. Nhân viên số chạy các quy trình AMS và HR, và cần đọc/ghi dữ liệu ở hệ thống của anh chị. Tài liệu này liệt kê CHÍNH XÁC các tool mà AgentOS cần hệ thống của anh chị mở ra (qua aegis): dữ liệu vào, dữ liệu ra, đọc hay ghi, quy trình nào dùng. Anh chị đăng ký hệ thống lên aegis với đúng các tool này, điền các cột nền xám (gồm URL aegis cho từng môi trường) và gửi lại; AgentOS nạp file đã điền vào registry môi trường của mình."],
+    ["AgentOS gọi hệ thống thế nào", "Quyết định ADR-0095 (B, 2026-10-26): ở FRT, mọi lời gọi MCP tới hệ thống nội bộ đi qua aegis — AI gateway chung của team nền tảng. AgentOS KHÔNG gọi thẳng hệ thống của anh chị. Đường đi: nhân viên số → agentos-mcp-gateway (cổng thực thi của AgentOS: quyền theo tool, mức ủy quyền L0–L5, người duyệt, audit theo lượt chạy) → aegis → hệ thống. Cách xác thực tới hệ thống là chế độ token của aegis (token người dùng hoặc token dịch vụ của aegis); AgentOS gửi kèm X-AgentOS-Acting-As (người được đại diện) và mã lượt chạy để đối soát nhật ký."],
+    ["Đọc và ghi", "Tool ĐỌC (mức L0–L1) chạy tự động. Tool GHI mức L2 chỉ ghi bản ghi mới theo mẫu; tool GHI mức L3 trở lên CHỈ được gọi sau khi một người duyệt trong quy trình (human-in-the-loop). Tool mức L4 do người làm — AgentOS không gọi (xem sheet 'Không làm đợt này')."],
+    ["Chống ghi trùng", "Mọi tool ghi nhận header Idempotency-Key: gọi lại cùng khoá (do thử lại hoặc duyệt hai lần) KHÔNG được tạo bản ghi thứ hai, mà trả lại kết quả lần đầu. Tool ghi trả mã bản ghi / audit_ref và mã lỗi nghiệp vụ rõ ràng (không trả 200 kèm chữ lỗi)."],
+    ["Tool chạy thử (dry-run)", "Một số tool đọc có tên dạng check_* là CHẠY THỬ: hệ thống kiểm 'nếu làm thì có lỗi không' và trả lỗi dự kiến, KHÔNG ghi gì. Không làm được chạy thử thì ghi 'Không làm được' ở cột ghi chú — bước đó sẽ do người tái hiện trên môi trường thử."],
+    ["Phạm vi đơn vị (tenant)", "Một số hệ thống dùng chung cho FPT Shop và Long Châu (HO dùng chung). Tool có cột 'Đối số phạm vi đơn vị' (vd company_code) phải lọc dữ liệu theo đơn vị đó; tool khác trả dữ liệu theo quyền của PAT."],
+    ["Dữ liệu cá nhân", "Chỉ trả đúng các trường đã liệt kê. Số điện thoại, CCCD, thông tin trẻ em trả dạng che (masked) trừ khi quy trình cần bản đầy đủ — ghi rõ ở cột ghi chú. Tuân Nghị định 13/2023/NĐ-CP."],
+    ["Anh chị cần cung cấp", "Với mỗi hệ thống: (1) đầu mối team + kênh báo lỗi (sheet Hệ thống); (2) ĐĂNG KÝ hệ thống lên aegis theo quy trình của aegis, mở đúng các tool ở sheet Tools — cách (A) REST API + MR vào kong-routes (apis/<api>/tools.yaml, chủ API + security duyệt, aegis sinh MCP), hoặc (B) MCP server đúng tên tool + schema, đăng ký trên Nacos của aegis; (3) cung cấp URL aegis của hệ thống cho từng môi trường ci / uat / prod, cách xác thực, TÊN tài khoản thử (không ghi mật khẩu), giới hạn tốc độ (sheet Môi trường); (4) xác nhận từng tool làm được hay không, tên trường thực tế nếu khác (sheet Tools); (5) trả lời các câu hỏi ở sheet 'Câu hỏi mở'. Hạn đăng ký lên aegis CI theo kế hoạch onboarding (docs/project/factory-onboarding-plan.html). Tới khi hệ thống có trên aegis, các quy trình dùng nó chạy trên mock."],
+    ["Phi chức năng", "Thời gian chờ ≤ 10 giây cho lời gọi đọc; báo giới hạn tốc độ (lượt/phút); mã lỗi HTTP chuẩn (401/403 quyền, 404 không có, 409 trùng, 422 dữ liệu sai, 429 quá tải, 5xx); log có request_id để đối soát."],
+    ["Bảo mật khi điền", "KHÔNG ghi mật khẩu, token, khoá API vào file. Ô nào có dạng mã bí mật sẽ bị AgentOS từ chối khi nạp. Mã truy cập trao qua kênh riêng với đầu mối AgentOS."],
+    ["Cách điền", "Cột nền XÁM = anh chị điền. Cột nền trắng = AgentOS đã điền (yêu cầu). Các cột 'Đầu mối' và 'Team phụ trách' ở sheet Hệ thống là bắt buộc."]
+  ],
+  "contact_columns": ["Team phụ trách", "Đầu mối kỹ thuật (tên, email)", "Kênh báo lỗi", "Hình thức lên aegis (A kong-routes / B MCP server trên Nacos)", "Ngày dự kiến có trên aegis CI", "Ghi chú team"],
+  "tool_team_columns": ["Làm được? (Có / Chưa / Không)", "Tên MCP server / tool trên aegis", "Tên trường thực tế (nếu khác)", "Ngày dự kiến", "Ghi chú team"],
+  "env_rule": "Quy tắc môi trường: base_url = URL aegis của hệ thống ở môi trường đó (không phải địa chỉ trực tiếp của hệ thống). AgentOS chạy local (kind) và cụm CI gọi môi trường ci; UAT gọi uat; PROD gọi prod. Hệ thống chưa có một môi trường được phép dùng chéo: để trống base_url của dòng đó, ghi môi trường được dùng thay vào cột cross_env_of (vd uat) và nói rõ lý do ở cột notes.",
+  "deferred_reasons": {
+    "agentos_provided": "Chưa có hệ thống — AgentOS sẽ làm sub-system riêng (quyết định B 2026-10-25). Không yêu cầu team ngoài.",
+    "human_only": "Mức L4 — thao tác do NGƯỜI làm, AgentOS không gọi. Chỉ cần API nếu sau này giao cho nhân viên số.",
+    "unused": "Có trong catalog nhưng chưa có định nghĩa thư viện hay quy trình nào gọi — không cần làm đợt này.",
+    "external": "Hệ thống ngoài công ty / giao diện công khai — chạy bằng bước trên máy người dùng (Cowork), không cần MCP."
+  },
+  "questions": [
+    {"server": "ssc", "ref": "OQ-S2c-1, OQ-H6-2", "question": "Mã công ty thật của từng đơn vị trên SSC (FPT Shop, Long Châu)? SSC có lọc phiếu theo công ty (tham số company_code) không? Nếu không, server phải lọc theo header X-AgentOS-Tenant."},
+    {"server": "ssc", "ref": "OQ-H6-3", "question": "Trường nào trong phiếu SSC chứa mã nhân viên (bản giả lập dùng fields.employee_id)? Gửi mẫu biểu/tiêu đề cột thật của phiếu."},
+    {"server": "inside", "ref": "OQ-H6-1", "question": "Danh sách mã loại nghỉ thật của Inside và nhãn tương ứng trên chứng từ (vd ốm đau, thai sản) để đối chiếu đúng loại nghỉ."},
+    {"server": "inside", "ref": "OQ-H6-4", "question": "list_employee_changes có lọc được theo vùng không (quy trình chạy theo từng vùng)? Nếu có, tên tham số là gì?"},
+    {"server": "jira-confluence", "ref": "stage-1d P2", "question": "Trường Jira nào chứa email người yêu cầu (requester_email) và phạm vi yêu cầu (requested_scope — quyền/dữ liệu cần cấp)? Nếu chưa có, có thể thêm custom field không?"},
+    {"server": "jira-confluence", "ref": "OQ-W1-3", "question": "Quy tắc hạn xử lý theo Priority, giá trị Epic theo từng project, và tên transition chuyển ticket sang team dự án."},
+    {"server": "payroll", "ref": "OQ-H4-2", "question": "Tên hệ thống tiền lương thật và tên cột dữ liệu (bản giả lập: employee_id, period, item, amount)."},
+    {"server": "long-chill", "ref": "OQ-S2c-2", "question": "Long Chill là app CBNV Long Châu: kênh nào dùng để nhắn CBNV FPT Shop?"},
+    {"server": "data-warehouse", "ref": "catalog", "question": "Tên và đầu mối của nguồn dữ liệu chuỗi (xuất dữ liệu ICT / Vaccine / Nhà thuốc theo mẫu)."},
+    {"server": "*", "ref": "ADR-0095", "question": "Hệ thống đã có trên aegis chưa (tên MCP server trên aegis)? Nếu chưa, ngày dự kiến đăng ký lên aegis CI, UAT, PROD. Tool nào cần cấp quyền riêng (theo tool hoặc nhóm tool) cho use case của AgentOS trên aegis?"},
+    {"server": "*", "ref": "stage-0a debt", "question": "Tool ghi của hệ thống có hỗ trợ Idempotency-Key không? Nếu không, team chống ghi trùng bằng cách nào?"},
+    {"server": "*", "ref": "ENV", "question": "Hệ thống có đủ ba môi trường ci / uat / prod không? Môi trường nào thiếu thì dùng chéo môi trường nào (điền ở sheet Môi trường)."}
+  ]
+}

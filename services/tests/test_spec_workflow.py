@@ -1,4 +1,4 @@
-"""Graph + agent_specs → runnable WorkflowDefinition (agent-fidelity P2 / R-05).
+"""Graph + skill_specs → runnable WorkflowDefinition (worker-fidelity P2 / R-05).
 
 Proves activation builds an EXECUTABLE workflow: spec'd nodes become ai_generated
 steps the executor runs through the interpreter, edges become depends_on, the
@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pandas as pd
 
-from services.runtime.ai.spec_generator import generate_agent_specs
+from services.runtime.ai.spec_generator import generate_skill_specs
 from services.runtime.ai.spec_inputs import normalize_upload_input_types
 from services.runtime.ai.spec_workflow import (
     build_workflow_definition,
@@ -23,7 +23,7 @@ from services.runtime.ai.spec_workflow import (
 from services.runtime.dsl import parse_workflow
 from services.runtime.executor import Executor
 
-_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_agent_spec.json"
+_FIXTURE = Path(__file__).parent / "fixtures" / "an_khoa_skill_spec.json"
 
 
 def _analysis() -> dict:
@@ -40,9 +40,9 @@ def _analysis() -> dict:
     }
 
 
-def _spec(agent_id: str = "an_khoa") -> dict:
-    proposal = {"agents": [{"id": agent_id, "name": "An Khoa", "archetype": "transform"}]}
-    return generate_agent_specs(_analysis(), proposal, mock=True)["data"]["agent_specs"][0]
+def _spec(skill_id: str = "an_khoa") -> dict:
+    proposal = {"skills": [{"id": skill_id, "name": "An Khoa", "skill_type": "transform"}]}
+    return generate_skill_specs(_analysis(), proposal, mock=True)["data"]["skill_specs"][0]
 
 
 class TestBuild:
@@ -51,7 +51,7 @@ class TestBuild:
         defn = build_workflow_definition(graph, [_spec()], workflow_id="wf_1", name="W")
         step = defn["steps"][0]
         assert step["type"] == "ai_generated"
-        assert step["config"]["agent_spec"]["agent_id"] == "an_khoa"
+        assert step["config"]["skill_spec"]["skill_id"] == "an_khoa"
         assert step["inputs"] == {"cqt_files": "${cqt_files}"}  # input wired from run vars
 
     def test_parses_as_workflow_definition(self):
@@ -92,21 +92,21 @@ class TestBuild:
         parse_workflow(defn)
 
     def test_node_id_binds_spec_by_slug(self):
-        # The graph node id is the RAW proposal id ("An Khoa"); the spec's agent_id
+        # The graph node id is the RAW proposal id ("An Khoa"); the spec's skill_id
         # is slug-normalized ("an_khoa"). They must still bind — matching only by
         # exact id would silently drop the spec and emit a no-op (silent-green).
         graph = {"nodes": [{"id": "An Khoa", "data": {"label": "An Khoa"}}], "edges": []}
         defn = build_workflow_definition(graph, [_spec("an_khoa")], workflow_id="wf_slug", name="W")
         step = defn["steps"][0]
         assert step["type"] == "ai_generated"
-        assert step["config"]["agent_spec"]["agent_id"] == "an_khoa"
+        assert step["config"]["skill_spec"]["skill_id"] == "an_khoa"
         parse_workflow(defn)
 
     def test_orphan_spec_logs_warning(self, caplog):
         # A spec that matches no node must not be silently dropped — it's surfaced.
         import logging
         graph = {"nodes": [{"id": "node_a"}], "edges": []}
-        with caplog.at_level(logging.WARNING, logger="agentops.ai.spec_workflow"):
+        with caplog.at_level(logging.WARNING, logger="agentos.ai.spec_workflow"):
             defn = build_workflow_definition(graph, [_spec("totally_other")], workflow_id="wf_orphan", name="W")
         assert defn["steps"][0]["type"] == "noop"  # node had no matching spec
         assert any("did not match any graph node" in r.message for r in caplog.records)
@@ -145,7 +145,7 @@ class TestRunInputs:
         out_names = {
             o["name"]
             for s in (defn["steps"])
-            for o in (s.get("config", {}).get("agent_spec", {}).get("outputs", []) or [])
+            for o in (s.get("config", {}).get("skill_spec", {}).get("outputs", []) or [])
             if o.get("name")
         }
         assert names.isdisjoint(out_names)  # no run input is also an upstream output
@@ -157,8 +157,8 @@ class TestRunInputs:
             "steps": [{
                 "id": "n1", "type": "ai_generated",
                 "inputs": {"file_upload": "${file_upload}"},
-                "config": {"agent_spec": {
-                    "agent_id": "a",
+                "config": {"skill_spec": {
+                    "skill_id": "a",
                     "inputs": [{"name": "file_upload", "type": "file[]", "required": True}],
                     "outputs": [],
                 }},
@@ -177,10 +177,10 @@ class TestRunInputs:
                 {
                     "id": "filter_rows", "type": "ai_generated",
                     "inputs": {"frame": "${frame}", "cutoff": "${cutoff}"},
-                    "config": {"agent_spec": {
-                        "agent_id": "filter_rows",
+                    "config": {"skill_spec": {
+                        "skill_id": "filter_rows",
                         "inputs": [
-                            {"name": "frame", "type": "table", "source": "agent"},
+                            {"name": "frame", "type": "table", "source": "skill"},
                             {"name": "cutoff", "type": "date", "source": "user"},
                         ],
                         "outputs": [],
@@ -194,16 +194,16 @@ class TestRunInputs:
         ]
 
     def test_upload_single_file_typed_as_form_file(self):
-        # An intake single-file upload agent_spec input encodes the RUNTIME frame shape
+        # An intake single-file upload skill_spec input encodes the RUNTIME frame shape
         # ("table"), but ``source == "upload"`` ⇒ the run form must see a FILE type so it
         # renders a FileDrop, NOT a text field. A single file → "file"; ``source`` is
         # carried so the FE can defend. render facets (accept) still flow through.
         steps = [{
             "id": "n1", "type": "ai_generated",
             "inputs": {"f": "${cqt_upload}"},
-            "config": {"agent_spec": {"agent_id": "a", "inputs": [], "outputs": []}},
+            "config": {"skill_spec": {"skill_id": "a", "inputs": [], "outputs": []}},
         }]
-        node_spec = {"n1": {"agent_id": "a", "inputs": [
+        node_spec = {"n1": {"skill_id": "a", "inputs": [
             {"name": "cqt_upload", "type": "table", "source": "upload",
              "required": True, "accept": "*.xlsx"}]}}
         out = derive_run_inputs(steps, set(), node_spec)
@@ -211,10 +211,10 @@ class TestRunInputs:
                         "source": "upload", "accept": "*.xlsx"}]
 
     def test_upload_folder_typed_as_form_file_array(self):
-        # A folder/multi upload (agent_spec type already "file[]") stays "file[]".
+        # A folder/multi upload (skill_spec type already "file[]") stays "file[]".
         steps = [{"id": "n1", "type": "ai_generated", "inputs": {"f": "${folder_upload}"},
-                  "config": {"agent_spec": {"agent_id": "a", "inputs": [], "outputs": []}}}]
-        node_spec = {"n1": {"agent_id": "a", "inputs": [
+                  "config": {"skill_spec": {"skill_id": "a", "inputs": [], "outputs": []}}}]
+        node_spec = {"n1": {"skill_id": "a", "inputs": [
             {"name": "folder_upload", "type": "file[]", "source": "upload", "required": True}]}}
         out = derive_run_inputs(steps, set(), node_spec)
         assert out == [{"name": "folder_upload", "type": "file[]", "required": True,
@@ -224,8 +224,8 @@ class TestRunInputs:
         # A non-upload input keeps its declared type + carries NO source marker — the
         # fix is scoped to the ``source == "upload"`` marker only.
         steps = [{"id": "n1", "type": "ai_generated", "inputs": {"f": "${some_date}"},
-                  "config": {"agent_spec": {"agent_id": "a", "inputs": [], "outputs": []}}}]
-        node_spec = {"n1": {"agent_id": "a", "inputs": [
+                  "config": {"skill_spec": {"skill_id": "a", "inputs": [], "outputs": []}}}]
+        node_spec = {"n1": {"skill_id": "a", "inputs": [
             {"name": "some_date", "type": "date", "required": True}]}}
         out = derive_run_inputs(steps, set(), node_spec)
         assert out == [{"name": "some_date", "type": "date", "required": True}]
@@ -233,11 +233,11 @@ class TestRunInputs:
 
 class TestNormalizeUploadInputTypes:
     """Read-time (get_workflow) retroactive fix: a STORED run-level input a user upload
-    agent_spec declares as ``source:"upload"`` but typed as a runtime frame shape
+    skill_spec declares as ``source:"upload"`` but typed as a runtime frame shape
     (``table``) is coerced to the FORM's file type so RunNew renders a FileDrop."""
 
     def test_stored_table_upload_normalized_to_file(self):
-        defn = {"steps": [{"id": "n1", "config": {"agent_spec": {"agent_id": "a", "inputs": [
+        defn = {"steps": [{"id": "n1", "config": {"skill_spec": {"skill_id": "a", "inputs": [
             {"name": "cqt_upload", "type": "table", "source": "upload"}]}}}]}
         inputs = [{"name": "cqt_upload", "type": "table", "required": True}]
         out = normalize_upload_input_types(defn, inputs)
@@ -245,7 +245,7 @@ class TestNormalizeUploadInputTypes:
                         "source": "upload"}]
 
     def test_stored_folder_upload_normalized_to_file_array(self):
-        defn = {"steps": [{"id": "n1", "config": {"agent_spec": {"agent_id": "a", "inputs": [
+        defn = {"steps": [{"id": "n1", "config": {"skill_spec": {"skill_id": "a", "inputs": [
             {"name": "folder_upload", "type": "file[]", "source": "upload"}]}}}]}
         inputs = [{"name": "folder_upload", "type": "table", "required": True}]
         out = normalize_upload_input_types(defn, inputs)
@@ -254,14 +254,14 @@ class TestNormalizeUploadInputTypes:
 
     def test_already_file_type_is_identity(self):
         # An upload already typed file[] needs no change → SAME list object (hot path).
-        defn = {"steps": [{"id": "n1", "config": {"agent_spec": {"agent_id": "a", "inputs": [
+        defn = {"steps": [{"id": "n1", "config": {"skill_spec": {"skill_id": "a", "inputs": [
             {"name": "f", "type": "file[]", "source": "upload"}]}}}]}
         inputs = [{"name": "f", "type": "file[]", "required": True}]
         assert normalize_upload_input_types(defn, inputs) is inputs
 
-    def test_no_upload_agent_is_identity(self):
+    def test_no_upload_worker_is_identity(self):
         # No ``source:"upload"`` spec input → nothing to normalize → SAME object.
-        defn = {"steps": [{"id": "n1", "config": {"agent_spec": {"agent_id": "a", "inputs": [
+        defn = {"steps": [{"id": "n1", "config": {"skill_spec": {"skill_id": "a", "inputs": [
             {"name": "d", "type": "date"}]}}}]}
         inputs = [{"name": "d", "type": "date"}]
         assert normalize_upload_input_types(defn, inputs) is inputs
@@ -269,7 +269,7 @@ class TestNormalizeUploadInputTypes:
     def test_non_upload_table_input_left_untouched(self):
         # A source:"user" table (not an upload) is NOT rewritten — only the upload
         # marker triggers the fix, so a genuine tabular user input keeps its type.
-        defn = {"steps": [{"id": "n1", "config": {"agent_spec": {"agent_id": "a", "inputs": [
+        defn = {"steps": [{"id": "n1", "config": {"skill_spec": {"skill_id": "a", "inputs": [
             {"name": "up", "type": "table", "source": "upload"},
             {"name": "tbl", "type": "table", "source": "user"}]}}}]}
         inputs = [
@@ -288,7 +288,7 @@ class TestNormalizeUploadInputTypes:
             "steps": [{
                 "id": "n1", "type": "ai_generated",
                 "inputs": {"x": "${prev.result}", "y": "${free_var}"},
-                "config": {"agent_spec": {"agent_id": "a", "inputs": [], "outputs": []}},
+                "config": {"skill_spec": {"skill_id": "a", "inputs": [], "outputs": []}},
             }],
         }
         names = {i["name"] for i in derive_run_inputs_from_definition(defn)}
@@ -309,7 +309,7 @@ class TestNormalizeUploadInputTypes:
         # source's upload input must still be its own run-form file, never the sole
         # upstream's frame (run_d599c36200dc4eec: "no readable file resolved from [{…}]").
         def _upload(aid):
-            return {"agent_id": aid, "archetype": "form_upload",
+            return {"skill_id": aid, "skill_type": "form_upload",
                     "inputs": [{"name": f"{aid}_upload", "type": "table", "source": "upload"}],
                     "outputs": [{"name": f"{aid}_data", "type": "table"}],
                     "operations": [{"id": f"op_{aid}", "kind": "merge",
@@ -348,8 +348,8 @@ class TestExecutableEndToEnd:
         ctx = SimpleNamespace(vars={"cqt_files": files}, workspace=None, run_id="r1")
         outputs = asyncio.run(ex._run_ai_generated_step(step, ctx))
         # The spec's declared output is produced — merge+clean executed through the
-        # interpreter. The 'transform' archetype is a SYNTHESISED role, so its base
-        # chain comes from synthesize_operations(mock=True); the agent's OWN detailed
+        # interpreter. The 'transform' skill_type is a SYNTHESISED role, so its base
+        # chain comes from synthesize_operations(mock=True); the worker's OWN detailed
         # ops then have their fidelity carried onto that SCOPED chain
         # (spec_generator._assemble_spec_from_analysis → carry_detailed_fidelity), so
         # the merge dedupe_key (txn_id) AND the analyzer's "drop_rows: txn_id == null"
@@ -372,12 +372,12 @@ class TestExecutableEndToEnd:
 class TestCrossStepWiring:
     """A downstream input whose NAME diverges from the upstream output name must
     still wire — explicitly, via the sole dependency's declared output — and the
-    2-agent pipeline must resolve end-to-end through the interpreter."""
+    2-worker pipeline must resolve end-to-end through the interpreter."""
 
     @staticmethod
     def _upstream_spec() -> dict:
         return {
-            "agent_id": "an_merge", "name": "An Merge", "archetype": "transform",
+            "skill_id": "an_merge", "name": "An Merge", "skill_type": "transform",
             "inputs": [{"name": "raw_files", "type": "file[]", "source": "user"}],
             "outputs": [{"name": "merged_table", "type": "table"}],
             "operations": [
@@ -395,8 +395,8 @@ class TestCrossStepWiring:
     def _downstream_spec() -> dict:
         # input name "feed_in" does NOT match upstream output "merged_table".
         return {
-            "agent_id": "an_clean", "name": "An Clean", "archetype": "transform",
-            "inputs": [{"name": "feed_in", "type": "table", "source": "agent"}],
+            "skill_id": "an_clean", "name": "An Clean", "skill_type": "transform",
+            "inputs": [{"name": "feed_in", "type": "table", "source": "skill"}],
             "outputs": [{"name": "clean_table", "type": "table"}],
             "operations": [
                 {"id": "op_clean", "kind": "transform", "input_ref": "feed_in",
@@ -420,8 +420,13 @@ class TestCrossStepWiring:
         )
         clean = next(s for s in defn["steps"] if s["id"] == "an_clean")
         # feed_in does not match merged_table by name, so it is wired explicitly
-        # to the sole upstream output.
-        assert clean["inputs"] == {"feed_in": "${merged_table}"}
+        # to the sole upstream output. A single-dependency step also carries the
+        # engine-owned, '?'-optional fetch-receipt passthrough (``_``-prefixed wiring,
+        # not a business input; read only by ``specs.fetch_receipt_output``).
+        assert clean["inputs"] == {
+            "feed_in": "${merged_table}",
+            "_fetch_receipt": "${an_merge.fetch_receipt?}",
+        }
         assert clean["depends_on"] == ["an_merge"]
         parse_workflow(defn)
 
@@ -461,7 +466,7 @@ class TestCrossStepWiring:
         # two upstream deps, both with single outputs → ambiguous; do not guess.
         up_a = self._upstream_spec()
         up_b = dict(self._upstream_spec())
-        up_b["agent_id"] = "an_merge_b"
+        up_b["skill_id"] = "an_merge_b"
         up_b["outputs"] = [{"name": "merged_b", "type": "table"}]
         down = self._downstream_spec()
         graph = {
@@ -469,7 +474,7 @@ class TestCrossStepWiring:
             "edges": [{"source": "an_merge", "target": "an_clean"},
                       {"source": "an_merge_b", "target": "an_clean"}],
         }
-        with caplog.at_level(logging.WARNING, logger="agentops.ai.spec_workflow"):
+        with caplog.at_level(logging.WARNING, logger="agentos.ai.spec_workflow"):
             defn = build_workflow_definition(
                 graph, [up_a, up_b, down], workflow_id="wf_ambig", name="W",
             )
@@ -494,7 +499,7 @@ class TestCrossStepWiring:
 
         up_a = self._upstream_spec()
         up_b = dict(self._upstream_spec())
-        up_b["agent_id"] = "an_merge_b"
+        up_b["skill_id"] = "an_merge_b"
         up_b["outputs"] = [{"name": "merged_b", "type": "table"}]
         down = self._downstream_spec()
         graph = {

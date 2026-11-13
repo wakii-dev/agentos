@@ -36,9 +36,9 @@ def linear_graph():
     }
 
 
-class TestApplyAddAgent:
-    def test_add_agent_after_first(self, linear_graph):
-        ops = [{"type": "add_agent", "agent": {"name": "An Validate", "archetype": "transform", "mission": "Validate", "config": {}}, "insert_after": "a"}]
+class TestApplyAddSkill:
+    def test_add_skill_after_first(self, linear_graph):
+        ops = [{"type": "add_skill", "skill": {"name": "An Validate", "skill_type": "transform", "mission": "Validate", "config": {}}, "insert_after": "a"}]
         new_graph, changes = apply_operations(linear_graph, ops)
 
         node_ids = {n["id"] for n in new_graph["nodes"]}
@@ -59,12 +59,12 @@ class TestApplyAddAgent:
         assert "edge_add" in change_types
 
 
-class TestAddAgentWiringGuard:
-    """RC-2 (R-02/R-03): an add_agent with NO insert_after must default to the
-    current last node so the new agent is never edge-less (an orphan)."""
+class TestAddSkillWiringGuard:
+    """RC-2 (R-02/R-03): an add_skill with NO insert_after must default to the
+    current last node so the new skill is never edge-less (an orphan)."""
 
-    def test_add_agent_without_insert_after_wires_to_last_node(self, linear_graph):
-        ops = [{"type": "add_agent", "agent": {"name": "An Tail", "archetype": "transform"}}]
+    def test_add_skill_without_insert_after_wires_to_last_node(self, linear_graph):
+        ops = [{"type": "add_skill", "skill": {"name": "An Tail", "skill_type": "transform"}}]
         new_graph, _ = apply_operations(linear_graph, ops)
         node_ids = {n["id"] for n in new_graph["nodes"]}
         assert "an_tail" in node_ids  # the node survived (not pruned as an orphan)
@@ -74,18 +74,18 @@ class TestAddAgentWiringGuard:
         # And the result is a valid graph — no orphan.
         assert validate_graph(new_graph) == []
 
-    def test_add_agent_to_empty_graph_stays_single_node(self):
+    def test_add_skill_to_empty_graph_stays_single_node(self):
         # No prior node to wire after → the new node legitimately stands alone
         # (single-node graph, not flagged as an orphan).
         empty = {"nodes": [], "edges": [], "parallel_groups": []}
-        ops = [{"type": "add_agent", "agent": {"name": "An First", "archetype": "fetch"}}]
+        ops = [{"type": "add_skill", "skill": {"name": "An First", "skill_type": "fetch"}}]
         new_graph, _ = apply_operations(empty, ops)
         assert {n["id"] for n in new_graph["nodes"]} == {"an_first"}
         assert new_graph["edges"] == []
         assert validate_graph(new_graph) == []
 
     def test_explicit_insert_after_still_honored(self, linear_graph):
-        ops = [{"type": "add_agent", "agent": {"name": "An Mid", "archetype": "transform"}, "insert_after": "a"}]
+        ops = [{"type": "add_skill", "skill": {"name": "An Mid", "skill_type": "transform"}, "insert_after": "a"}]
         new_graph, _ = apply_operations(linear_graph, ops)
         edge_pairs = [(e["source"], e["target"]) for e in new_graph["edges"]]
         assert ("a", "an_mid") in edge_pairs and ("an_mid", "b") in edge_pairs
@@ -113,7 +113,7 @@ class TestPruneOrphanNodes:
         graph = {"nodes": [_nn("solo")], "edges": [], "parallel_groups": []}
         changes: list[dict] = []
         _prune_orphan_nodes(graph, changes)
-        # The lone node is NOT pruned (legitimate single-agent flow).
+        # The lone node is NOT pruned (legitimate single-skill flow).
         assert {n["id"] for n in graph["nodes"]} == {"solo"}
         assert changes == []
 
@@ -150,9 +150,9 @@ class TestPruneOrphanNodes:
         assert changes == []
 
 
-class TestApplyRemoveAgent:
+class TestApplyRemoveSkill:
     def test_remove_with_reconnect(self, linear_graph):
-        ops = [{"type": "remove_agent", "agent_id": "b", "reconnect": True}]
+        ops = [{"type": "remove_skill", "skill_id": "b", "reconnect": True}]
         new_graph, changes = apply_operations(linear_graph, ops)
 
         node_ids = {n["id"] for n in new_graph["nodes"]}
@@ -164,7 +164,7 @@ class TestApplyRemoveAgent:
         assert ("a", "c") in edge_pairs
 
     def test_remove_without_reconnect(self, linear_graph):
-        ops = [{"type": "remove_agent", "agent_id": "b", "reconnect": False}]
+        ops = [{"type": "remove_skill", "skill_id": "b", "reconnect": False}]
         new_graph, changes = apply_operations(linear_graph, ops)
 
         node_ids = {n["id"] for n in new_graph["nodes"]}
@@ -177,7 +177,7 @@ class TestApplyRemoveAgent:
 class TestApplyReorder:
     def test_reorder_without_cycle(self, linear_graph):
         # Move c to be after a (before b): a -> c -> b
-        ops = [{"type": "reorder", "agent_id": "c", "new_position_after": "a"}]
+        ops = [{"type": "reorder", "skill_id": "c", "new_position_after": "a"}]
         new_graph, changes = apply_operations(linear_graph, ops)
 
         edge_pairs = [(e["source"], e["target"]) for e in new_graph["edges"]]
@@ -223,7 +223,7 @@ class TestValidateGraph:
         assert "Node lonely is orphaned" in errors
 
     def test_single_node_graph_not_orphaned(self):
-        # A legitimate single-agent flow (source-and-sink) is NOT an orphan.
+        # A legitimate single-skill flow (source-and-sink) is NOT an orphan.
         graph = {"nodes": [_nn("only")], "edges": [], "parallel_groups": []}
         assert validate_graph(graph) == []
 
@@ -247,7 +247,7 @@ class TestValidateGraph:
 class TestComputePreview:
     def test_does_not_mutate_input(self, linear_graph):
         original = copy.deepcopy(linear_graph)
-        ops = [{"type": "add_agent", "agent": {"name": "An New", "archetype": "transform", "mission": "x", "config": {}}, "insert_after": "a"}]
+        ops = [{"type": "add_skill", "skill": {"name": "An New", "skill_type": "transform", "mission": "x", "config": {}}, "insert_after": "a"}]
         result = compute_preview(linear_graph, ops)
 
         # Original unchanged
@@ -267,26 +267,26 @@ class TestComputePreview:
             "parallel_groups": [],
         }
         # Add branch from b back to a (creates cycle)
-        ops = [{"type": "add_branch", "from_agent_id": "b", "condition": "x", "true_target": "a", "false_target": "a"}]
+        ops = [{"type": "add_branch", "from_skill_id": "b", "condition": "x", "true_target": "a", "false_target": "a"}]
         result = compute_preview(graph, ops)
         assert len(result["validation_errors"]) > 0
 
 
 class TestApplyUpdateConfig:
     """update_config accepts both a dot-path set and a bulk-merge (the shape the
-    LLM directive parser emits for 'make this agent do X')."""
+    LLM directive parser emits for 'make this skill do X')."""
 
     def test_path_set(self, linear_graph):
-        ops = [{"type": "update_config", "agent_id": "a", "path": "schedule", "value": "monthly"}]
+        ops = [{"type": "update_config", "skill_id": "a", "path": "schedule", "value": "monthly"}]
         new_graph, changes = apply_operations(linear_graph, ops)
         node = next(n for n in new_graph["nodes"] if n["id"] == "a")
         assert node["data"]["config"]["schedule"] == "monthly"
         assert len(changes) == 1 and changes[0]["type"] == "config_update"
 
     def test_bulk_merge_without_path(self, linear_graph):
-        # Regression: the LLM emits {agent_id, value:{...config...}} with NO path.
+        # Regression: the LLM emits {skill_id, value:{...config...}} with NO path.
         # Previously KeyError('path') silently skipped this → directive no-op.
-        ops = [{"type": "update_config", "agent_id": "a", "value": {
+        ops = [{"type": "update_config", "skill_id": "a", "value": {
             "loop_mode": True, "entity_tokens": ["t1", "t2", "t3"], "files_per_token": 2,
         }}]
         new_graph, changes = apply_operations(linear_graph, ops)
@@ -298,19 +298,19 @@ class TestApplyUpdateConfig:
 
     def test_bulk_merge_preserves_existing_keys(self, linear_graph):
         linear_graph["nodes"][0]["data"]["config"] = {"source": "CQT Portal", "schedule": "monthly"}
-        ops = [{"type": "update_config", "agent_id": "a", "value": {"loop_mode": True}}]
+        ops = [{"type": "update_config", "skill_id": "a", "value": {"loop_mode": True}}]
         new_graph, _ = apply_operations(linear_graph, ops)
         cfg = next(n for n in new_graph["nodes"] if n["id"] == "a")["data"]["config"]
         assert cfg == {"source": "CQT Portal", "schedule": "monthly", "loop_mode": True}
 
     def test_noop_when_nothing_actionable(self, linear_graph):
         # No path and a non-dict value → no change, no crash.
-        ops = [{"type": "update_config", "agent_id": "a", "value": "scalar"}]
+        ops = [{"type": "update_config", "skill_id": "a", "value": "scalar"}]
         _, changes = apply_operations(linear_graph, ops)
         assert changes == []
 
-    def test_missing_agent_is_skipped(self, linear_graph):
-        ops = [{"type": "update_config", "agent_id": "nope", "value": {"x": 1}}]
+    def test_missing_skill_is_skipped(self, linear_graph):
+        ops = [{"type": "update_config", "skill_id": "nope", "value": {"x": 1}}]
         _, changes = apply_operations(linear_graph, ops)
         assert changes == []
 
@@ -324,20 +324,20 @@ class TestOrphanEdgePruning:
         # Simulate by injecting an orphan edge through a malformed graph + reorder.
         linear_graph["edges"].append({"id": "e_a_ghost", "source": "a", "target": "ghost"})
         # A no-op-ish update_config triggers apply_operations → pruning runs.
-        new_graph, changes = apply_operations(linear_graph, [{"type": "update_config", "agent_id": "a", "value": {"x": 1}}])
+        new_graph, changes = apply_operations(linear_graph, [{"type": "update_config", "skill_id": "a", "value": {"x": 1}}])
         assert validate_graph(new_graph) == []  # orphan gone → valid
         assert all(not (e["target"] == "ghost") for e in new_graph["edges"])
         assert any(c.get("reason") == "orphan" for c in changes)
 
-    def test_remove_agent_leaves_no_orphans(self, linear_graph):
-        new_graph, _ = apply_operations(linear_graph, [{"type": "remove_agent", "agent_id": "b", "reconnect": True}])
+    def test_remove_skill_leaves_no_orphans(self, linear_graph):
+        new_graph, _ = apply_operations(linear_graph, [{"type": "remove_skill", "skill_id": "b", "reconnect": True}])
         assert validate_graph(new_graph) == []
         ids = {n["id"] for n in new_graph["nodes"]}
         for e in new_graph["edges"]:
             assert e["source"] in ids and e["target"] in ids
 
     def test_valid_graph_unaffected(self, linear_graph):
-        new_graph, _ = apply_operations(linear_graph, [{"type": "update_config", "agent_id": "a", "path": "k", "value": "v"}])
+        new_graph, _ = apply_operations(linear_graph, [{"type": "update_config", "skill_id": "a", "path": "k", "value": "v"}])
         assert len(new_graph["edges"]) == 2  # both original edges kept
         assert validate_graph(new_graph) == []
 
@@ -364,7 +364,7 @@ class TestDecomposeNode:
         # R-02/R-03 anti-orphan: an ISOLATED original has no in/out edges to fan, so
         # the copies would otherwise be stranded orphans. decompose_node now anchors
         # them after the current terminal node (here: c) — exactly as a no-anchor
-        # add_agent appends to the tail — so the result is a WIRED, valid graph.
+        # add_skill appends to the tail — so the result is a WIRED, valid graph.
         edge_pairs = {(e["source"], e["target"]) for e in g["edges"]}
         assert ("c", "iso_x") in edge_pairs and ("c", "iso_y") in edge_pairs
         errors = validate_graph(g)
@@ -428,7 +428,7 @@ class TestSetPosition:
 
     def test_sets_position_and_emits_position_update(self, linear_graph):
         edges_before = copy.deepcopy(linear_graph["edges"])
-        ops = [{"type": "set_position", "agent_id": "b", "x": 321, "y": 654}]
+        ops = [{"type": "set_position", "skill_id": "b", "x": 321, "y": 654}]
         new_graph, changes = apply_operations(linear_graph, ops)
 
         node_b = next(n for n in new_graph["nodes"] if n["id"] == "b")
@@ -438,19 +438,19 @@ class TestSetPosition:
         # Emits exactly one position_update change with before/after.
         pos_changes = [c for c in changes if c["type"] == "position_update"]
         assert len(pos_changes) == 1
-        assert pos_changes[0]["after"] == {"agent_id": "b", "position": {"x": 321.0, "y": 654.0}}
+        assert pos_changes[0]["after"] == {"skill_id": "b", "position": {"x": 321.0, "y": 654.0}}
         # validate_graph always passes (no structural change).
         assert validate_graph(new_graph) == []
 
     def test_noop_on_missing_node(self, linear_graph):
-        ops = [{"type": "set_position", "agent_id": "ghost", "x": 1, "y": 2}]
+        ops = [{"type": "set_position", "skill_id": "ghost", "x": 1, "y": 2}]
         new_graph, changes = apply_operations(linear_graph, ops)
         assert changes == []
         # Nothing moved.
         assert new_graph["nodes"] == linear_graph["nodes"]
 
     def test_noop_on_malformed_position(self, linear_graph):
-        ops = [{"type": "set_position", "agent_id": "b", "x": "left", "y": None}]
+        ops = [{"type": "set_position", "skill_id": "b", "x": "left", "y": None}]
         _, changes = apply_operations(linear_graph, ops)
         assert changes == []
 
@@ -512,22 +512,22 @@ class TestRemoveEdge:
         assert all(not (e["source"] == "b" and e["target"] == "c") for e in new_graph["edges"])
 
 
-class TestAddAgentWithPosition:
-    def test_add_agent_honours_position(self, linear_graph):
-        ops = [{"type": "add_agent",
-                "agent": {"name": "An Drop", "archetype": "transform", "position": {"x": 480, "y": 96}}}]
+class TestAddSkillWithPosition:
+    def test_add_skill_honours_position(self, linear_graph):
+        ops = [{"type": "add_skill",
+                "skill": {"name": "An Drop", "skill_type": "transform", "position": {"x": 480, "y": 96}}}]
         new_graph, _ = apply_operations(linear_graph, ops)
         node = next(n for n in new_graph["nodes"] if n["id"] == "an_drop")
         assert node["position"] == {"x": 480.0, "y": 96.0}
 
-    def test_add_agent_defaults_position_when_absent(self, linear_graph):
-        ops = [{"type": "add_agent", "agent": {"name": "An NoPos", "archetype": "transform"}}]
+    def test_add_skill_defaults_position_when_absent(self, linear_graph):
+        ops = [{"type": "add_skill", "skill": {"name": "An NoPos", "skill_type": "transform"}}]
         new_graph, _ = apply_operations(linear_graph, ops)
         node = next(n for n in new_graph["nodes"] if n["id"] == "an_nopos")
         assert node["position"] == {"x": 100, "y": 100}
 
-    def test_add_agent_needs_spec_flag(self, linear_graph):
-        ops = [{"type": "add_agent", "agent": {"name": "An Editor", "archetype": "transform", "needs_spec": True}}]
+    def test_add_skill_needs_spec_flag(self, linear_graph):
+        ops = [{"type": "add_skill", "skill": {"name": "An Editor", "skill_type": "transform", "needs_spec": True}}]
         new_graph, _ = apply_operations(linear_graph, ops)
         node = next(n for n in new_graph["nodes"] if n["id"] == "an_editor")
         assert node["data"].get("needs_spec") is True
@@ -538,8 +538,8 @@ class TestEditorRoundTrip:
 
     def test_round_trip_clean(self, linear_graph):
         ops = [
-            {"type": "set_position", "agent_id": "a", "x": 0, "y": 0},
-            {"type": "set_position", "agent_id": "b", "x": 0, "y": 120},
+            {"type": "set_position", "skill_id": "a", "x": 0, "y": 0},
+            {"type": "set_position", "skill_id": "b", "x": 0, "y": 120},
             {"type": "add_edge", "source": "a", "target": "c"},  # a fan-out, no cycle
         ]
         new_graph, changes = apply_operations(linear_graph, ops)

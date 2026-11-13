@@ -1,4 +1,4 @@
-"""MA-3a tests — AgentRouter + v2 template + DSL validation + preview routing.
+"""MA-3a tests — WorkerRouter + v2 template + DSL validation + preview routing.
 
 12 tests covering:
 1. router.resolve capability ordering
@@ -9,7 +9,7 @@
 6. v2 template parses OK
 7. v2 sequential diff-zero vs v1 (transform/reconcile outputs)
 8. preview uses router not direct import
-9. candidate_agents hint honored
+9. candidate_workers hint honored
 10. DSL capability regex validation
 11. DSL depends_on dangling raises
 12. FPTChat notification payload
@@ -22,15 +22,15 @@ from unittest.mock import MagicMock, patch, AsyncMock
 
 import pytest
 
-from services.runtime.agents.registry import AgentRegistry, AgentSpec, Capability
-from services.runtime.agents.router import (
-    AgentRouter,
-    AgentUnavailableError,
+from services.runtime.workers.registry import WorkerRegistry, Worker, Capability
+from services.runtime.workers.router import (
+    WorkerRouter,
+    WorkerUnavailableError,
     FptChatNotifier,
     clear_availability_cache,
     is_available_with_cache,
 )
-from services.runtime.agents.bootstrap_finance import register_finance_agents
+from services.runtime.workers.bootstrap_finance import register_finance_workers
 from services.runtime.dsl import (
     WorkflowDefinition,
     WorkflowStep,
@@ -57,67 +57,67 @@ def _clear_cache():
 
 
 @pytest.fixture
-def finance_registry() -> AgentRegistry:
-    """Registry with all 14 finance agents registered."""
-    reg = AgentRegistry()
-    register_finance_agents(reg)
+def finance_registry() -> WorkerRegistry:
+    """Registry with all 14 finance workers registered."""
+    reg = WorkerRegistry()
+    register_finance_workers(reg)
     return reg
 
 
 @pytest.fixture
-def router(finance_registry: AgentRegistry) -> AgentRouter:
+def router(finance_registry: WorkerRegistry) -> WorkerRouter:
     """Router with finance registry and mock notifier."""
     notifier = MagicMock(spec=FptChatNotifier)
     notifier.notify = MagicMock(return_value=True)
-    return AgentRouter(finance_registry, notifier=notifier)
+    return WorkerRouter(finance_registry, notifier=notifier)
 
 
 # ── Test 1: router.resolve capability ordering ──────────────────────────────
 
-def test_router_resolves_capability(router: AgentRouter):
-    """router.resolve('map.columns') returns 2 agents ordered by priority:
-    ai_mapping_agent first, heuristic_mapping_agent second."""
-    agents = router.resolve("map.columns")
-    assert len(agents) == 2
-    assert agents[0].agent_id == "ai_mapping_agent"
-    assert agents[0].display_name == "An Linh"
-    assert agents[1].agent_id == "heuristic_mapping_agent"
-    assert agents[1].display_name == "An Tri"
+def test_router_resolves_capability(router: WorkerRouter):
+    """router.resolve('map.columns') returns 2 workers ordered by priority:
+    ai_mapping_worker first, heuristic_mapping_worker second."""
+    workers = router.resolve("map.columns")
+    assert len(workers) == 2
+    assert workers[0].worker_id == "ai_mapping_worker"
+    assert workers[0].display_name == "An Linh"
+    assert workers[1].worker_id == "heuristic_mapping_worker"
+    assert workers[1].display_name == "An Tri"
 
 
 # ── Test 2: router.select happy path ────────────────────────────────────────
 
-def test_router_select_happy_path(router: AgentRouter):
+def test_router_select_happy_path(router: WorkerRouter):
     """router.select('fetch.cqt') returns automation_cqt_browser (An Quang)."""
     with patch(
-        "services.runtime.agents.router.is_available_with_cache", return_value=True
+        "services.runtime.workers.router.is_available_with_cache", return_value=True
     ):
         spec = router.select("fetch.cqt")
-    assert spec.agent_id == "automation_cqt_browser"
+    assert spec.worker_id == "automation_cqt_browser"
     assert spec.display_name == "An Quang"
 
 
 # ── Test 3: router fallback when Anthropic 503 ──────────────────────────────
 
-def test_router_fallback_when_anthropic_503(router: AgentRouter):
-    """When ai_mapping_agent is unavailable, router falls back to
-    heuristic_mapping_agent (An Tri), sets UI banner flag, and calls notifier."""
-    def _mock_available(agent_id, registry):
-        if agent_id == "ai_mapping_agent":
+def test_router_fallback_when_anthropic_503(router: WorkerRouter):
+    """When ai_mapping_worker is unavailable, router falls back to
+    heuristic_mapping_worker (An Tri), sets UI banner flag, and calls notifier."""
+    def _mock_available(worker_id, registry):
+        if worker_id == "ai_mapping_worker":
             return False
         return True
 
     with patch(
-        "services.runtime.agents.router.is_available_with_cache",
+        "services.runtime.workers.router.is_available_with_cache",
         side_effect=_mock_available,
     ):
         spec = router.select("map.columns")
 
-    assert spec.agent_id == "heuristic_mapping_agent"
+    assert spec.worker_id == "heuristic_mapping_worker"
     assert spec.display_name == "An Tri"
     assert router.last_fallback_info is not None
     assert router.last_fallback_info["ai_unavailable"] is True
-    assert router.last_fallback_info["fallback_agent_id"] == "heuristic_mapping_agent"
+    assert router.last_fallback_info["fallback_worker_id"] == "heuristic_mapping_worker"
     # Notifier was called
     router.notifier.notify.assert_called_once()
     call_msg = router.notifier.notify.call_args[0][0]
@@ -127,16 +127,16 @@ def test_router_fallback_when_anthropic_503(router: AgentRouter):
 
 # ── Test 4: router capability mismatch raises ───────────────────────────────
 
-def test_router_capability_mismatch_raises(router: AgentRouter):
-    """router.select('non.existent') raises AgentUnavailableError."""
-    with pytest.raises(AgentUnavailableError) as exc_info:
+def test_router_capability_mismatch_raises(router: WorkerRouter):
+    """router.select('non.existent') raises WorkerUnavailableError."""
+    with pytest.raises(WorkerUnavailableError) as exc_info:
         router.select("non.existent")
     assert "non.existent" in str(exc_info.value)
 
 
 # ── Test 5: v1 backward compat — no capability fallback ─────────────────────
 
-def test_v1_backward_compat_no_capability_fallback(finance_registry: AgentRegistry):
+def test_v1_backward_compat_no_capability_fallback(finance_registry: WorkerRegistry):
     """v1 template parses OK; step without capability resolves via find_by_activity."""
     wf = load_workflow(TEMPLATE_DIR / "finance.tax_reconciliation.v1.json")
     assert wf.id == "finance.tax_reconciliation.v1"
@@ -146,7 +146,7 @@ def test_v1_backward_compat_no_capability_fallback(finance_registry: AgentRegist
     # find_by_activity still works for v1 path
     spec = finance_registry.find_by_activity("fetch.cqt")
     assert spec is not None
-    assert spec.agent_id == "automation_cqt_browser"
+    assert spec.worker_id == "automation_cqt_browser"
 
 
 # ── Test 6: v2 template parses OK ───────────────────────────────────────────
@@ -179,7 +179,7 @@ def test_v2_sequential_diff_zero_vs_v1():
     produce diff-zero outputs vs v1 on sample_data (same activities called with
     same inputs in same order).
 
-    Stripped keys for comparison: capability, candidate_agents, depends_on, policy, action
+    Stripped keys for comparison: capability, candidate_workers, depends_on, policy, action
     (v2-only fields that don't affect execution output).
     """
     v1 = load_workflow(TEMPLATE_DIR / "finance.tax_reconciliation.v1.json")
@@ -211,14 +211,14 @@ def test_v2_sequential_diff_zero_vs_v1():
 # ── Test 8: preview uses router not direct import ────────────────────────────
 
 def test_preview_uses_router_not_direct_import():
-    """Patch AgentRouter.select; call /uploads/preview; assert router was invoked."""
+    """Patch WorkerRouter.select; call /uploads/preview; assert router was invoked."""
     from fastapi.testclient import TestClient
     from services.api.app import app
     from services.api.auth import make_dev_token
 
     token = make_dev_token("finance.lead")
     sentinel_called = {"called": False, "capability": None}
-    original_select = AgentRouter.select
+    original_select = WorkerRouter.select
 
     def mock_select(self, capability, context=None):
         sentinel_called["called"] = True
@@ -226,15 +226,15 @@ def test_preview_uses_router_not_direct_import():
         # Set fallback info
         self._last_fallback_info = {
             "ai_unavailable": True,
-            "fallback_agent_id": "heuristic_mapping_agent",
+            "fallback_worker_id": "heuristic_mapping_worker",
             "notification_sent": False,
         }
-        return AgentSpec(
-            agent_id="heuristic_mapping_agent",
+        return Worker(
+            worker_id="heuristic_mapping_worker",
             display_name="An Tri",
         )
 
-    with patch.object(AgentRouter, "select", mock_select):
+    with patch.object(WorkerRouter, "select", mock_select):
         with patch("services.api.routes_uploads.build_upload_preview") as mock_preview:
             mock_preview.return_value = {"detected": {}, "targets": {}, "suggested_mapping": {}, "transformed": {}}
             client = TestClient(app)
@@ -249,22 +249,22 @@ def test_preview_uses_router_not_direct_import():
     assert resp.status_code == 200
     data = resp.json()
     assert data.get("ai_unavailable") is True
-    assert data.get("fallback_agent_id") == "heuristic_mapping_agent"
+    assert data.get("fallback_worker_id") == "heuristic_mapping_worker"
 
 
-# ── Test 9: candidate_agents hint honored ────────────────────────────────────
+# ── Test 9: candidate_workers hint honored ────────────────────────────────────
 
-def test_candidate_agents_hint_honored(router: AgentRouter):
-    """router.select with candidate_agents=['heuristic_mapping_agent'] returns
+def test_candidate_workers_hint_honored(router: WorkerRouter):
+    """router.select with candidate_workers=['heuristic_mapping_worker'] returns
     An Tri even when An Linh is available."""
     with patch(
-        "services.runtime.agents.router.is_available_with_cache", return_value=True
+        "services.runtime.workers.router.is_available_with_cache", return_value=True
     ):
         spec = router.select(
             "map.columns",
-            context={"candidate_agents": ["heuristic_mapping_agent"]},
+            context={"candidate_workers": ["heuristic_mapping_worker"]},
         )
-    assert spec.agent_id == "heuristic_mapping_agent"
+    assert spec.worker_id == "heuristic_mapping_worker"
     assert spec.display_name == "An Tri"
 
 
@@ -300,23 +300,23 @@ def test_dsl_depends_on_dangling_raises():
 
 # ── Test 12: FPTChat notification payload ────────────────────────────────────
 
-def test_fpt_chat_notification_payload(finance_registry: AgentRegistry):
+def test_fpt_chat_notification_payload(finance_registry: WorkerRegistry):
     """When fallback triggers, notifier.notify is called with message containing
     'An Linh' and 'An Tri'. When FPTCHAT_WEBHOOK_URL unset, no-op (no exception)."""
     notifier = MagicMock(spec=FptChatNotifier)
     notifier.notify = MagicMock(return_value=False)
-    router = AgentRouter(finance_registry, notifier=notifier)
+    router = WorkerRouter(finance_registry, notifier=notifier)
 
-    def _mock_available(agent_id, registry):
-        return agent_id != "ai_mapping_agent"
+    def _mock_available(worker_id, registry):
+        return worker_id != "ai_mapping_worker"
 
     with patch(
-        "services.runtime.agents.router.is_available_with_cache",
+        "services.runtime.workers.router.is_available_with_cache",
         side_effect=_mock_available,
     ):
         spec = router.select("map.columns")
 
-    assert spec.agent_id == "heuristic_mapping_agent"
+    assert spec.worker_id == "heuristic_mapping_worker"
     notifier.notify.assert_called_once()
     msg = notifier.notify.call_args[0][0]
     assert "An Linh" in msg

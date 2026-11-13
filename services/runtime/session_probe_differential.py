@@ -44,7 +44,7 @@ from .session_probe_types import (
 )
 from .session_probe_urls import is_auth_context, is_idp_login, is_login_redirect
 
-logger = logging.getLogger("agentops.runtime.session_probe")
+logger = logging.getLogger("agentos.runtime.session_probe")
 
 #: Least remaining outer budget that can still produce a usable anonymous side: a pool
 #: acquisition plus the settle floor before the machine may emit any verdict at all.

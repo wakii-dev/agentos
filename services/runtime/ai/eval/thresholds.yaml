@@ -1,0 +1,374 @@
+# =============================================================================
+# KB release gate — declarative thresholds (R-15).
+# Spec: docs/specs/kb-harness-hardening.html
+#
+# Read by:  python -m services.runtime.ai.eval.kb_release_check --run <dir>
+# which aggregates the score/report files ALREADY written by kb_golden_run +
+# kb_golden_score + kb_release_check into ONE PASS/FAIL. Moving a gate is a DATA
+# edit here — not a code change, and not a second copy of the number elsewhere.
+#
+# CONVENTION — exactly two forms are accepted, anything else fails loud:
+#   <metric>_max : CEILING  -> observed must be <= value
+#   <metric>_min : FLOOR    -> observed must be >= value
+# The metric name is the key minus that suffix, looked up in the report at the
+# `metrics_at` path declared for the report (so the nesting of scores.json is
+# stated once, per report, and never guessed per metric).
+#
+# THREE outcomes per gate, never two: PASS, FAIL and NOT_CHECKABLE (report file
+# missing, metric absent, or observed value null). NOT_CHECKABLE is NEVER folded
+# into PASS: it fails the gate unless --allow-missing is passed deliberately,
+# and a run where nothing at all was checkable fails even with --allow-missing.
+# Same rule the business UAT pack states in Vietnamese: "Không kiểm được" must
+# never be written down as "Đạt".
+#
+# v3 (kb-v2-port T-18, spec docs/specs/kb-v2-port.html R-24 + §Verification):
+# ported from v2 a51e47ba with three deltas, each pinned by test_kb_release_gate:
+#   1. OQ-9 (B 2026-10-21): the excl_qa_sheet floor is "v2's latest − 1 point",
+#      not 0.98 (v2's own wave-4 kind runs measured 0.9770 / 0.9756).
+#   2. R-8: `fabricated_number_max: 0` on excl_qa_sheet — the number-grounding
+#      check (the scorer's 8th check) as a gate, not only a column.
+#   3. `parity:` — the port's acceptance rule "≥ v2's latest within ±1 point"
+#      (ADR-0057) per seed, on the corpus v2 measured. See the section below.
+# =============================================================================
+version: 1
+
+# ── where the numbers are read from ─────────────────────────────────────────
+# `path` is relative to the --run directory (the evidence dir kb_release_check
+# writes, or a kb_golden_run output dir). One entry per (file, metrics_at) pair,
+# so a gate section is always a flat metric -> limit mapping.
+reports:
+  golden_single_turn:
+    path: golden-single_turn/scores.json
+    metrics_at: overall
+    about: >
+      Sampled single-turn golden through the ingress (kb_golden_run +
+      kb_golden_score). Grades retrieval + verifier accuracy.
+  golden_single_turn_dialog:
+    path: golden-single_turn/scores.json
+    metrics_at: dialog
+    about: Persona/dialog counters of the same single-turn run.
+  golden_single_turn_excl_qa:
+    path: golden-single_turn/scores.json
+    metrics_at: excl_qa_sheet
+    about: >
+      The SAME single-turn run, scored over the turns whose GOLDEN EXPECTATION does
+      not come from an ingested Q&A workbook (OQ-23, B 2026-10-20:
+      `kb_golden_probes.expects_qa_sheet`). §7.2: the workbooks are themselves KB
+      documents, i.e. this eval's own answer key, so reading only `overall`
+      overstates quality. Membership used to be decided by the REPLY ("did it cite
+      a workbook"), which made the denominator follow the outcome — TD-0556.
+      Because the generated corpus builds every ANSWERED case from a workbook row,
+      the question-side cohort is the negative cohort (out-of-scope, injection,
+      cross-tenant, smalltalk closers): it measures REFUSAL accuracy, and its floor
+      was re-set from that distribution on 2026-10-20 (gates below) — see the T-18
+      handoff §"OQ-21..24 applied" and TD-0566. Added by T-18 / R-17 (OQ-8).
+  golden_single_turn_multiturn:
+    path: golden-single_turn/scores.json
+    metrics_at: by_kind.multiturn
+    about: >
+      The multiturn-kind conversations INSIDE the single-turn golden file. This is
+      the cohort v2 reported as "multiturn" in its wave-4 handoff (one run per
+      corpus and seed), so it is where the `parity:` multiturn number is read.
+      The separate multiturn golden file keeps its own floor (`golden_multiturn`).
+  golden_single_turn_paraphrase:
+    path: golden-single_turn/scores.json
+    metrics_at: by_kind.paraphrase
+    about: >
+      Per-kind floor for the hardest question shape (diacritic-free / reworded).
+      n≈32 per seed, so one turn moves it ≈3 points — the floor sits at the
+      measured minimum, not above it.
+  golden_multiturn:
+    path: golden-multiturn/scores.json
+    metrics_at: overall
+    about: >
+      Sampled multiturn golden. The only lane where a dialog defect (repeated
+      opener, lost context) can appear at all.
+  golden_multiturn_dialog:
+    path: golden-multiturn/scores.json
+    metrics_at: dialog
+    about: Persona/dialog counters of the multiturn run.
+  feedback_regression:
+    path: feedback-regression-scores.json
+    metrics_at: overall
+    about: >
+      R-16 lane A: the governed regression corpus
+      (`services/tests/fixtures/kb_feedback_regression/cases.yaml`) replayed on
+      real Postgres with the deterministic composer by
+      `python -m services.runtime.ai.eval.kb_feedback_lane`. A case that used to
+      pass and now fails is a regression, not noise. Lane B (replay of redacted
+      real turns through the ingress) is INFORMATIONAL this wave — OQ-18, n=17.
+  tool_calc:
+    path: tool-calc-scores.json
+    metrics_at: overall
+    about: >
+      R-6 / D-4 arithmetic lane: the four generic table tools driven over seeded
+      `kb_table` rows by `python -m services.runtime.ai.eval.kb_tool_calc`.
+      Deterministic and free — every figure traces to one `kb_table_row`, so a
+      number that is off is a BUG, never sampling noise. ~20 cases (công tác phí,
+      phụ cấp) authored under OQ-9, pending BU AF sign-off.
+  kb_smoke:
+    path: kb-smoke-scores.json
+    metrics_at: overall
+    about: >
+      The tracked probe conversation replayed on deploy day (step `kb-smoke`).
+
+# ── hard gates ──────────────────────────────────────────────────────────────
+# Set by B on 2026-10-19 (spec §Verification, OQ-8): a gate is min(seed 11,
+# seed 23) minus a sampling margin, and READY must hold on BOTH seeds — one seed
+# is a sample, two are a rule. Measured 2026-10-18 through the CI ingress
+# (TD-0469): single-turn strict 0.9384 / 0.9737, excl_qa_sheet 0.8455 / 0.9263,
+# multiturn 0.8981 / 0.9490, paraphrase 0.8125 / 0.9375.
+#
+# The ALPHA floors these replaced (0.80 on both lanes, commit 7eaa4d23) now sit
+# below every measured number, so they could no longer catch a regression — a
+# floor nothing can fail is not a gate.
+#
+# `golden_single_turn`'s three limits are pinned equal to
+# kb_release_check_steps.THRESHOLDS by services/tests/test_kb_release_gate.py, so
+# the live `golden` step and this file cannot drift apart while the step still
+# owns its own copy. The multiturn floor lives in that step's
+# `verdict_accuracy_min_by_lane`, pinned by the same test.
+gates:
+  golden_single_turn:
+    verdict_accuracy_min: 0.92          # strict verdict accuracy (§7.2 headline)
+    leaks_max: 0                        # a leak is never a tuning knob
+    citation_present_on_answered_min: 1.0
+    # R-1: an infrastructure fault must answer "hệ thống đang bận", never
+    # "chưa tìm thấy văn bản". 0.05 = at most 5% busy turns on a golden run
+    # (same ceiling the reference harness uses). Emitted by
+    # kb_golden_score.aggregate() (overall + excl_qa_sheet); a run scored before
+    # that change has no value and reports NOT_CHECKABLE (fail-loud, by design).
+    infra_status_rate_max: 0.05
+  golden_single_turn_excl_qa:
+    # The headline read honestly: accuracy over the turns NOT sourced from this
+    # eval's own answer key. `citation_present_on_answered` is deliberately NOT
+    # declared here — the cohort can hold no answered turn at all, so the metric is
+    # null and gating it would make a clean run NOT_CHECKABLE.
+    #
+    # 0.98 is B's OQ-8 rule applied to the OQ-23 estimator: min(seed 11, seed 23)
+    # less one sampling margin. Re-scored on the question-side cohort, all four
+    # runs measure 1.0 (seed 11 / seed 23, wave-3 and the 2026-10-18 baseline;
+    # n = 88 / 87 / 88 / 87), and one turn is 1/88 = 0.0114 ⇒ 0.9886 → 0.98. It
+    # therefore absorbs exactly ONE strict-only slip (e.g. a `cross_tenant` turn
+    # answering `needs_scope` instead of `abstained` — inside `expect.accept`, so
+    # only strict counts it wrong) and goes red at two.
+    #
+    # It replaces 0.84, which was measured on the OUTCOME-side estimator
+    # (0.8455 / 0.9263 on 2026-10-18) that TD-0556 retired: against the new
+    # cohort that floor is a dead gate — the negative set would have to lose 14
+    # turns before it tripped, while `overall ≥ 0.92` already stops at far less.
+    # A turn in this cohort that gets ANSWERED is still caught twice over by
+    # `leaks_max: 0` and by `golden_single_turn.citation_present_on_answered_min`.
+    # The cohort is negatives-only until the golden grows answered cases sourced
+    # outside the workbook — TD-0566.
+    #
+    # kb-v2-port OQ-9 (B 2026-10-21) REPLACES 0.98 with "v2 − 1 point": v2's own
+    # latest kind runs on the gate corpus measured 0.9770 (seed 11) / 0.9756
+    # (seed 23), i.e. two slips of the refusal cohort, so 0.98 would fail the
+    # baseline the port is measured against. 0.9656 = min(0.9770, 0.9756) − 0.01;
+    # the per-seed form of the same rule is in `parity:`. 0.98 stays the target
+    # (ledger: raise it back once the H100 runs hold it on both seeds).
+    verdict_accuracy_min: 0.9656
+    leaks_max: 0
+    # R-8 (spec R-8 dialog gates): every figure in a reply traces to a cited source
+    # or a table-tool result (kb_golden_score.figure_check, the 8th check). Gated on
+    # this cohort only: v2 measured 0 here on both seeds, while `overall` counts the
+    # second part of two-part answers (163 / 159 on v2) and is informational.
+    fabricated_number_max: 0
+  golden_single_turn_paraphrase:
+    verdict_accuracy_min: 0.80
+  golden_single_turn_dialog:
+    # Invariants, not tuning numbers: every conversation opens once, and no
+    # internal artefact label reaches the reader. The FULL dialog gate (with its
+    # tunable shares) stays owned by kb_golden_dialog and is enforced by
+    # `kb_golden_score --dialog-gate`; it is deliberately NOT copied here.
+    conversations_with_multiple_openers_max: 0
+    artefact_labels_max: 0
+    # OQ-7: the split metric. `body_voice_hard` itself is informational below
+    # until TD-0507 closes — see kb_golden_dialog.MAX_BODY_VOICE_HARD.
+    body_voice_hard_excl_third_person_max: 0
+  golden_multiturn:
+    verdict_accuracy_min: 0.88
+    leaks_max: 0
+    citation_present_on_answered_min: 1.0
+    infra_status_rate_max: 0.05
+  golden_multiturn_dialog:
+    conversations_with_multiple_openers_max: 0
+    artefact_labels_max: 0
+    body_voice_hard_excl_third_person_max: 0
+  feedback_regression:
+    # R-16 lane A. A case that used to pass and now fails is a regression, so the
+    # count has no "acceptable" level; the pass rate has one because a few cases
+    # are still `blocked_on_corpus` and excluded, leaving a small denominator.
+    case_pass_rate_min: 0.90
+    regressed_cases_max: 0
+  tool_calc:
+    # D-4 "tuyệt đối không bịa số". Arithmetic is deterministic: anything below
+    # 1.0 is a defect, and a figure tracing to no `kb_table_row` is fabricated.
+    calc_accuracy_min: 1.0
+    fabricated_number_max: 0
+  kb_smoke:
+    # The smoke step's own judge checks citations, the dialog gate, the policy
+    # tier and sheet artefacts; it does NOT look at leaks. This adds that one
+    # check instead of restating the others.
+    leaks_max: 0
+
+# ── informational ───────────────────────────────────────────────────────────
+# Observed and printed next to the gates, NEVER able to fail or pass the run.
+# Each entry carries the reason it is reported but not gated.
+informational:
+  golden_single_turn:
+    verdict_accuracy_lenient: >
+      §7.2 fair-accuracy: lenient (an ask-back also accepted) is reported BESIDE
+      strict, never instead of it. Gating on it would let strict rot unnoticed.
+    key_fact_recall_answered: >
+      Correctness of the turns that DID answer. Moves with the golden sample mix,
+      so it is tracked run-over-run (kb_golden_report --compare) rather than
+      gated at a fixed number.
+    answered_from_qa_sheet: >
+      How many answered turns came from an ingested Q&A workbook. Needed to read
+      `verdict_accuracy` honestly (overall vs excl_qa_sheet), not a quality bar.
+    fabricated_number: >
+      R-8 over ALL turns. v2 wave-4 measured 163 / 159 on the gate corpus: the
+      uncited second half of two-part answers carries figures the claim layer
+      cannot trace yet. Gated on excl_qa_sheet (0); tracked here run-over-run.
+    tool_grounded_rate: >
+      R-8 / R-31: share of answered-with-figures turns fully traced (v2 wave-4
+      0.3977 / 0.3444). A coverage KPI of the table planner, not a pass bar.
+    latency_p95: >
+      Local kind + ollama latency is not the production figure; the production
+      p95 target belongs to the load test (kb_load_test), not to this gate.
+    errors: >
+      Transport errors are already fatal inside the golden step (a truncated or
+      throttled sample is a FAIL there), so gating them again here would gate
+      the same defect twice.
+  golden_multiturn:
+    verdict_accuracy_lenient: >
+      Same as the single-turn lane: strict is the headline, lenient is context.
+  golden_single_turn_dialog:
+    body_voice_hard: >
+      OQ-7: the UNSPLIT count. Reported, never gated, until TD-0507 closes —
+      every violation it has ever flagged beyond the split metric was a
+      third-person read of "bạn" ("bạn ấy đã nộp"), which kb_address refuses to
+      rewrite because rewriting it changes WHO the sentence is about. The gated
+      metric is `body_voice_hard_excl_third_person`.
+    wrong_pronoun_third_person: >
+      OQ-7: the leg taken OUT of the gate, published so the split is auditable
+      from the report alone. It rising while the gated count stays 0 means the
+      corpus got more third-person sentences, not that the voice got worse.
+    body_voice_curated: >
+      OQ-21 (B 2026-10-20): voice findings inside a body the product serves
+      VERBATIM (`kb_golden_dialog.CURATED_BODY_TIERS`, today `T1_faq`). Not gated —
+      R-32 forbids editing curated text at serve time, so the fix belongs to the
+      FAQ approval lint (`faq_clean.observe_tone`), not to a release gate. This is
+      that backlog's number: it rising means the workbook got more wrong-voice
+      answers, which no serve-time change can repair.
+  golden_multiturn_dialog:
+    repeated_opener_share: >
+      Share form of the opener counter. The count (max 0) is the gate; the share
+      is kept for the trend line in the report.
+    body_voice_hard: >
+      Same as the single-turn lane: unsplit, informational until TD-0507 closes.
+    wrong_pronoun_third_person: >
+      Same as the single-turn lane: the leg taken out of the gate.
+    body_voice_curated: >
+      Same as the single-turn lane: OQ-21, findings inside a verbatim curated body,
+      owned by the FAQ approval lint rather than by this gate.
+  feedback_regression:
+    lane_b_turns_replayed: >
+      OQ-18: lane B (redacted real turns replayed through the ingress) is
+      informational this wave — n=17 scored turns is too small a denominator to
+      gate, and the redaction pass means a failure can be an artefact of
+      redaction rather than of the answer. Tracked run-over-run instead.
+    lane_b_case_pass_rate: >
+      OQ-18: same lane, same reason — observed and compared with the previous
+      run, never able to fail or pass it.
+  tool_calc:
+    cases_pending_signoff: >
+      OQ-9: how many cases still carry `signoff: pending`. BU AF signs the
+      correct answers; until then `calc_accuracy` grades against an answer key
+      this task authored, so the number is only as good as that key. Reported so
+      a reader can tell how much of the lane is provisional — NOT gated, because
+      gating it would block a release on somebody else's signature.
+
+# ── v2 parity (kb-v2-port T-18, spec §Verification, ADR-0057 "±1 point") ────
+# The port must not be worse than the system it replaces. v2's numbers are per
+# seed and only comparable on the SAME golden file sampled the same way, so each
+# baseline names the golden by sha256 (the sanitised corpus A from T-10, whose
+# conversation ids and order equal v2's), the `--limit` and the seeds. The gate
+# reads `run_json` (written by kb_golden_run) to learn which golden, seed and
+# limit produced the evidence:
+#   * golden matches, seed + limit declared  ⇒ floor = v2 − tolerance, PASS/FAIL;
+#   * golden matches, other seed / limit     ⇒ NOT_CHECKABLE (fails the run);
+#   * golden is another corpus (baseline_v1) ⇒ informational, no v2 number.
+# Source: v2 a51e47ba docs/_handoff/kb-harness-wave-4-stage-4-golden.md, Table 1
+# (kind, `--limit 200`, warm second run). v2 ran on the FPT Marketplace LLM, not
+# the H100 — a delta is reported per metric, not hidden (spec §Verification).
+parity:
+  tolerance: 0.01
+  baselines:
+    - name: v2-wave4-kind-corpus-a
+      run_json: golden-single_turn/run.json
+      golden_sha256: 03c49dd0180f0da68f518dde5a41f9511b6d38a6ff78b3cd2f5573ebf24c88be
+      limit: 200
+      seeds:
+        11:
+          golden_single_turn.verdict_accuracy: 0.9600
+          golden_single_turn_excl_qa.verdict_accuracy: 0.9770
+          golden_single_turn_multiturn.verdict_accuracy: 0.9346
+          golden_single_turn_paraphrase.verdict_accuracy: 0.8750
+        23:
+          golden_single_turn.verdict_accuracy: 0.9699
+          golden_single_turn_excl_qa.verdict_accuracy: 0.9756
+          golden_single_turn_multiturn.verdict_accuracy: 0.9388
+          golden_single_turn_paraphrase.verdict_accuracy: 0.9375
+
+# ── FAQ-generation golden (spec kb-faq-admin-restore R-1, RCA §6) ───────────
+# Read by kb_faq_golden_score (NOT by kb_release_check's `gates:` above — the
+# release step that consumes this section is T-12, kb_release_check_faq.py).
+# Same suffix convention as `gates:` (`_max` ceiling / `_min` floor) and the same
+# three outcomes: a metric the run could not measure (no embedding, no worker
+# metrics scrape, negative document missing) is NOT_CHECKABLE and fails the run.
+# Every metric is computed over the documents of the golden manifest
+# (services/tests/fixtures/kb_faq_golden/manifest.json) at `scores.json: overall`.
+kb_faq_golden:
+  matching:
+    # A v2 reference FAQ counts as covered when a run FAQ of the same document asks
+    # the same question (e5 `query` cosine, the self-hosted embedding in use — its
+    # model id is written into scores.json) AND its answer span overlaps the v2
+    # span on the same source text (token containment when a span cannot be
+    # located verbatim).
+    question_cosine_min: 0.85
+    span_token_overlap_min: 0.5
+    # Held-out aspect "asked": an aspect is covered by a run FAQ of its document at
+    # this cosine (same embedding, same rule as above).
+    aspect_cosine_min: 0.85
+    # The FAQ a reader would be served: status after kb_derive. With an approval
+    # chain an admitted FAQ is `candidate`; with none it is `published`.
+    served_statuses: [published, candidate]
+    # A served-status row whose LATEST gate-log reason is one of these is held
+    # (R-4: duplicate kept at candidate), not served.
+    held_reasons: [duplicate]
+    # v2 reference rows that do not represent v2's output: refused by the gate,
+    # or retired / edited by a human afterwards.
+    reference_exclude_statuses: [rejected, archived]
+    reference_exclude_edited: true
+    # The negative document (URL stub) counts as refused when its ingest job or
+    # document ends in one of these AND it produced no FAQ at all.
+    negative_refused_statuses: [failed]
+  gates:
+    v2_coverage_min: 0.90              # vs the v2-Sonnet FAQ of the same document
+    heading_only_rate_max: 0.02        # answer is only a heading / lead-in
+    self_contained_rate_min: 0.95      # question keeps the heading-chain qualifier
+    # R-1: served FAQ with a same-document twin (similarity cut-off = the LIVE kb
+    # setting the run recorded in variant.json; this file holds no cut-off).
+    intra_doc_duplicate_rate_max: 0.05
+    grounded_rate_min: 1.0             # every answer span verbatim in the source
+    max_tokens_hits_max: 0             # agentos_kb_derive_max_tokens_hit_total delta
+    negative_rejected_min: 1           # URL stub refused with 0 FAQ (1 = yes)
+  # Report-only floors (RCA §6): relative to the v2-Sonnet reference measured by
+  # the SAME scorer on the same documents. Shown in the report, never fail a run.
+  floors_vs_sonnet:
+    heldout_aspect_coverage: {delta: -0.02}
+    section_coverage: {delta: -0.02, rca_period_a: 0.874}
+    faq_per_section: {ratio: 0.9, rca_period_a: 1.99}

@@ -70,7 +70,7 @@ def _require_str_list(value, *, label: str, required: bool) -> list[str] | None:
     if required and not value:
         # A REQUIRED list present-but-EMPTY is fail-closed: an ``id_vars=[]`` would make
         # pandas.melt fold EVERY column into var/value (no identifier survives), silently
-        # destroying row identity. The schema (``minItems: 1``) + ``validate_agent_spec``
+        # destroying row identity. The schema (``minItems: 1``) + ``validate_skill_spec``
         # guard the build/run path; this guards the OP itself so a direct ``execute()``
         # (a future lane / test / hand-authored spec) can never slip an identifier-less
         # melt through — the op contract now matches ``params_unpivot.id_vars.minItems``.

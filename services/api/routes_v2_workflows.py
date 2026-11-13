@@ -12,13 +12,20 @@ own tenant isolation runs unchanged.
 """
 from __future__ import annotations
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
-from .auth import Principal, current_principal, require_permission
+from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from . import _v2_shapes as shapes
 
 router = APIRouter(prefix="/v2", tags=["portal-v2"])
+
+
+def _get_store():
+    from .app import get_store
+    return get_store()
 
 
 class V2RunBody(BaseModel):
@@ -31,9 +38,17 @@ async def v2_list_workflows(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=200),
     q: str | None = Query(None),
+    domains: str | None = Query(None, description="CSV of domain substrings (department filter)"),
+    created_after: str | None = Query(None, description="ISO cutoff; only workflows created on/after"),
+    trigger: str | None = Query(None, description="'manual' | 'scheduled' — filter by run trigger"),
+    sort: str | None = Query(None, description="name_asc | name_desc (else recency)"),
     p: Principal = Depends(current_principal),
 ) -> dict:
     """List the caller's workflows (outcome-first) + join each with its most-recent run.
+
+    Every filter/sort is forwarded verbatim to the engine ``GET /workflows`` (same names,
+    same semantics), which applies it server-side to the query that also yields ``total``
+    (#1679). Omitting them is the engine default (no filter, recency order).
 
     Composes ``GET /workflows`` (paginated, tenant-scoped) and joins the last run from a
     recent slice of ``GET /runs`` (the same per-user scoping the engine enforces). The
@@ -47,7 +62,7 @@ async def v2_list_workflows(
     # else the unpassed ones are FieldInfo objects (truthy) and break the handler body.
     wf = await list_workflows(
         page=page, page_size=page_size, q=q,
-        domains=None, created_after=None, trigger=None, sort=None, p=p,
+        domains=domains, created_after=created_after, trigger=trigger, sort=sort, p=p,
     )
     # Build a workflow_id -> latest run map from a recent slice (newest-first order).
     runs_env = await list_runs(page=1, page_size=200, p=p)
@@ -76,9 +91,34 @@ async def v2_get_workflow(wf_id: str, p: Principal = Depends(current_principal))
 
     wf = await get_workflow(wf_id, p)
     sched_env = await get_schedule(wf_id, p)
-    tenant_id = _get_tenant_id(p)
+    # Sub-resources belong to the AUTHORIZED workflow's tenant (equal to the caller's for a
+    # non-admin; differs only for a platform.admin cross-tenant read — #1643).
+    tenant_id = wf.get("tenant_id") or _get_tenant_id(p)
     presentation = stored_presentation(wf_id, tenant_id) or legacy_presentation(wf, tenant_id)
     return shapes.workflow_detail(wf, (sched_env or {}).get("schedule"), presentation)
+
+
+@router.get("/workflows/{wf_id}/input-options")
+async def v2_workflow_input_options(
+    wf_id: str,
+    p: Principal = Depends(current_principal),
+    creds: Any = Depends(bearer),
+) -> dict:
+    """Choices of the run-form inputs that declare ``x-agentos-options-from``, read from
+    the source tool AS THE CALLER (spec run-form-options-datepicker R-1 / R-3).
+
+    ``{"options": {<input>: {"choices": [{value,label,hint}], "error": str|None}}}`` —
+    an input without a source is absent; a source that cannot be loaded gives that
+    input ``choices: []`` + the reason, the others keep theirs (never a 500). Composes
+    ``GET /workflows/{id}`` so the inputs are the SAME enriched list the form renders
+    (and an unknown / cross-tenant workflow is the same 404)."""
+    from .routes_workflows import get_workflow
+    from ._run_form_options import input_options
+
+    workflow = await get_workflow(wf_id, p)
+    return await input_options(
+        _get_store(), workflow, wf_id=wf_id, tenant_id=tenant_of(p),
+        token=getattr(creds, "credentials", None), sub=str(p.username))
 
 
 @router.post("/workflows/{wf_id}/run")
@@ -86,8 +126,15 @@ async def v2_run_workflow(
     wf_id: str,
     body: V2RunBody,
     p: Principal = Depends(require_permission("runs.trigger")),
+    creds: Any = Depends(bearer),
 ) -> dict:
     """Trigger a run — composes ``POST /runs`` with the workflow id from the path.
+
+    The requester's bearer is forwarded as ``POST /runs`` receives it: a direct call
+    does not resolve ``start_run``'s own ``Depends(bearer)``, so without it a Portal run
+    never vaults the requester's token nor stamps the workflow's ``worker_id`` — every
+    ``user`` / ``runner_pat`` / ``approver_pat`` tool of that run then fails (spec
+    mcp-aegis-jira-confluence stage 3, found on kind).
 
     Opts the run into BOTH engine trust capabilities, because the v2 experience layer
     exposes both as first-class surfaces (spec §(d)): ``reconciliation_projection`` backs
@@ -96,22 +143,32 @@ async def v2_run_workflow(
     ``POST /v2/runs/{id}/answers`` (ER-3 R-1 requires BOTH flags on the run snapshot,
     enforced by ``routes_runs_questions._authoritative_tenant``; without it every v2 run
     would answer ``not_available/not_requested`` and the surface would be dead).
-    Engine defaults stay false, so v1 callers keep the zero-impact path."""
+    Engine defaults stay false, so v1 callers keep the zero-impact path.
+
+    Inputs declared ``x-agentos-derive`` and left blank are derived first
+    (``_run_form_derive``, spec run-form-inputs-image-preview R-3)."""
     from .routes_runs import RunExecutionOptions, RunRequest, start_run
     from .routes_workflows import get_workflow
     from ._v2_upload_access import require_owned_uploads
 
+    from ._run_form_derive import derive_run_inputs
+
     workflow = await get_workflow(wf_id, p)
     require_owned_uploads(body.inputs or {}, workflow.get("inputs") or [], p)
+    # R-3 (spec run-form-inputs-image-preview): blank `x-agentos-derive` inputs are read
+    # as the caller by the chat path's deriver; a required one still blank ⇒ 422 on it.
+    inputs = await derive_run_inputs(_get_store, workflow, body.inputs or {}, wf_id=wf_id,
+                                     principal=p, token=getattr(creds, "credentials", None))
 
     return await start_run(
         RunRequest(
             workflow_id=wf_id,
-            inputs=body.inputs or {},
+            inputs=inputs,
             execution_options=RunExecutionOptions(
                 reconciliation_projection=True,
                 unverified_resolution=True,
             ),
         ),
         p,
+        creds=creds,
     )

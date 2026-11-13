@@ -11,7 +11,7 @@ from .resolution_workflow import configure_resolution_backend
 from .session_vault import SessionVault
 from .unverified_execution_repository import ExecutionResolutionRepository
 
-logger = logging.getLogger("agentops.worker.resolution")
+logger = logging.getLogger("agentos.worker.resolution")
 
 
 def configure_worker_resolution(store: Any) -> ExecutionResolutionRepository:
@@ -29,7 +29,7 @@ def configure_worker_resolution(store: Any) -> ExecutionResolutionRepository:
 
 async def run_resolution_dispatcher(
     repository: ExecutionResolutionRepository, temporal_client: Any, *,
-    task_queue: str = "agentops-default", claim_limit: int = 10,
+    task_queue: str = "agentos-default", claim_limit: int = 10,
     poll_seconds: float = 1.0,
 ) -> None:
     """Continuously drain the transactional outbox with bounded claims."""

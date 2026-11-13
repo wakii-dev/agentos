@@ -54,7 +54,7 @@ def _load_real_vault_class():
 def vault(monkeypatch):
     # __init__ requires a PG DSN + vault key but connects only lazily in _conn,
     # which we replace — so no real database is touched.
-    monkeypatch.setenv("AGENTOPS_DB_URL", "postgresql://u:p@localhost:5432/db")
+    monkeypatch.setenv("AGENTOS_DB_URL", "postgresql://u:p@localhost:5432/db")
     monkeypatch.setenv("AGENTOPS_VAULT_KEY", Fernet.generate_key().decode())
     cls = _load_real_vault_class()
     return cls()

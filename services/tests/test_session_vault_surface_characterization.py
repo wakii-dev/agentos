@@ -3,7 +3,7 @@
 Companion to ``test_session_vault_characterization`` (core crypto + ``get`` gates).
 Locks the behavior of the three surfaces the Stage-11 split relocates:
 
-  * session ↔ agent bindings (bind / unbind / list, re-bind refreshes ``bound_at``,
+  * session ↔ worker bindings (bind / unbind / list, re-bind refreshes ``bound_at``,
     service-eligible delegation, re-login inheritance)
   * session metadata + status lifecycle (rename, transfer_owner, revoke, mark_expired,
     list_sessions owner scoping, find_session_by_entity, read/write meta)
@@ -52,61 +52,61 @@ def _seed(vault, key, *, tenant=_TENANT, actor=_OWNER):
     vault.put(key, _BLOB, actor=actor, tenant_id=tenant)
 
 
-# ── session ↔ agent bindings ────────────────────────────────────────────────
-def test_bind_list_unbind_agents(vault):
+# ── session ↔ worker bindings ────────────────────────────────────────────────
+def test_bind_list_unbind_workers(vault):
     _seed(vault, "b1")
-    vault.bind_agent("b1", "agent_a", bound_by=_OWNER)
-    vault.bind_agent("b1", "agent_b")
-    assert sorted(vault.bound_agents("b1")) == ["agent_a", "agent_b"]
-    vault.unbind_agent("b1", "agent_a")
-    assert vault.bound_agents("b1") == ["agent_b"]
+    vault.bind_worker("b1", "worker_a", bound_by=_OWNER)
+    vault.bind_worker("b1", "worker_b")
+    assert sorted(vault.bound_workers("b1")) == ["worker_a", "worker_b"]
+    vault.unbind_worker("b1", "worker_a")
+    assert vault.bound_workers("b1") == ["worker_b"]
 
 
-def test_bound_agents_empty_for_unknown_session(vault):
-    assert vault.bound_agents("b_absent") == []
+def test_bound_workers_empty_for_unknown_session(vault):
+    assert vault.bound_workers("b_absent") == []
 
 
 def test_rebind_refreshes_bound_at_and_bound_by(vault, pg_store):
     _seed(vault, "b2")
-    vault.bind_agent("b2", "agent_a", bound_by="first")
-    before = _sql(pg_store, "SELECT bound_at, bound_by FROM session_agent_binding "
-                            "WHERE session_key=%s AND agent_id=%s", ("b2", "agent_a"))[0]
-    vault.bind_agent("b2", "agent_a", bound_by="second")
-    after = _sql(pg_store, "SELECT bound_at, bound_by FROM session_agent_binding "
-                           "WHERE session_key=%s AND agent_id=%s", ("b2", "agent_a"))[0]
+    vault.bind_worker("b2", "worker_a", bound_by="first")
+    before = _sql(pg_store, "SELECT bound_at, bound_by FROM session_worker_binding "
+                            "WHERE session_key=%s AND worker_id=%s", ("b2", "worker_a"))[0]
+    vault.bind_worker("b2", "worker_a", bound_by="second")
+    after = _sql(pg_store, "SELECT bound_at, bound_by FROM session_worker_binding "
+                           "WHERE session_key=%s AND worker_id=%s", ("b2", "worker_a"))[0]
     assert after["bound_at"] >= before["bound_at"]
     assert after["bound_by"] == "second"
-    assert len(_sql(pg_store, "SELECT 1 FROM session_agent_binding WHERE session_key=%s",
+    assert len(_sql(pg_store, "SELECT 1 FROM session_worker_binding WHERE session_key=%s",
                     ("b2",))) == 1
 
 
 def test_unbind_unknown_pair_is_a_noop(vault):
     _seed(vault, "b3")
-    vault.unbind_agent("b3", "never_bound")  # must not raise
-    assert vault.bound_agents("b3") == []
+    vault.unbind_worker("b3", "never_bound")  # must not raise
+    assert vault.bound_workers("b3") == []
 
 
 # ── service-eligible delegation ─────────────────────────────────────────────
 def test_mark_service_eligible_requires_existing_binding(vault):
     _seed(vault, "e1")
-    assert vault.mark_service_eligible("e1", "agent_a", by=_OWNER) is False
+    assert vault.mark_service_eligible("e1", "worker_a", by=_OWNER) is False
 
 
 def test_mark_service_eligible_sets_flag_and_authorized_by(vault, pg_store):
     _seed(vault, "e2")
-    vault.bind_agent("e2", "agent_a")
-    assert vault.mark_service_eligible("e2", "agent_a", by=_OWNER) is True
-    row = _sql(pg_store, "SELECT service_eligible, authorized_by FROM session_agent_binding "
+    vault.bind_worker("e2", "worker_a")
+    assert vault.mark_service_eligible("e2", "worker_a", by=_OWNER) is True
+    row = _sql(pg_store, "SELECT service_eligible, authorized_by FROM session_worker_binding "
                          "WHERE session_key=%s", ("e2",))[0]
     assert row["service_eligible"] is True and row["authorized_by"] == _OWNER
 
 
 def test_mark_service_eligible_revoke_keeps_authorized_by(vault, pg_store):
     _seed(vault, "e3")
-    vault.bind_agent("e3", "agent_a")
-    vault.mark_service_eligible("e3", "agent_a", by=_OWNER)
-    assert vault.mark_service_eligible("e3", "agent_a", by="admin", eligible=False) is True
-    row = _sql(pg_store, "SELECT service_eligible, authorized_by FROM session_agent_binding "
+    vault.bind_worker("e3", "worker_a")
+    vault.mark_service_eligible("e3", "worker_a", by=_OWNER)
+    assert vault.mark_service_eligible("e3", "worker_a", by="admin", eligible=False) is True
+    row = _sql(pg_store, "SELECT service_eligible, authorized_by FROM session_worker_binding "
                          "WHERE session_key=%s", ("e3",))[0]
     assert row["service_eligible"] is False and row["authorized_by"] == "admin"
 
@@ -116,64 +116,64 @@ def test_service_eligible_bindings_tenant_scoped_and_flag_filtered(vault):
     _seed(vault, "e5", tenant=_OTHER)
     _seed(vault, "e6")
     for k in ("e4", "e5", "e6"):
-        vault.bind_agent(k, "agent_a")
-    vault.mark_service_eligible("e4", "agent_a", by=_OWNER)
-    vault.mark_service_eligible("e5", "agent_a", by=_OWNER)
+        vault.bind_worker(k, "worker_a")
+    vault.mark_service_eligible("e4", "worker_a", by=_OWNER)
+    vault.mark_service_eligible("e5", "worker_a", by=_OWNER)
     assert vault.service_eligible_bindings(tenant_id=_TENANT) == [
-        {"session_key": "e4", "agent_id": "agent_a"}
+        {"session_key": "e4", "worker_id": "worker_a"}
     ]
     assert vault.service_eligible_bindings(tenant_id=_OTHER) == [
-        {"session_key": "e5", "agent_id": "agent_a"}
+        {"session_key": "e5", "worker_id": "worker_a"}
     ]
 
 
 def test_service_eligible_bindings_excludes_revoked_sessions(vault):
     _seed(vault, "e7")
-    vault.bind_agent("e7", "agent_a")
-    vault.mark_service_eligible("e7", "agent_a", by=_OWNER)
+    vault.bind_worker("e7", "worker_a")
+    vault.mark_service_eligible("e7", "worker_a", by=_OWNER)
     vault.revoke("e7")
     assert vault.service_eligible_bindings(tenant_id=_TENANT) == []
 
 
-def test_service_eligible_bindings_empty_agent_set_short_circuits(vault):
+def test_service_eligible_bindings_empty_worker_set_short_circuits(vault):
     _seed(vault, "e8")
-    vault.bind_agent("e8", "agent_a")
-    vault.mark_service_eligible("e8", "agent_a", by=_OWNER)
-    assert vault.service_eligible_bindings(tenant_id=_TENANT, agent_ids=set()) == []
-    assert vault.service_eligible_bindings(tenant_id=_TENANT, agent_ids={"agent_a"}) == [
-        {"session_key": "e8", "agent_id": "agent_a"}
+    vault.bind_worker("e8", "worker_a")
+    vault.mark_service_eligible("e8", "worker_a", by=_OWNER)
+    assert vault.service_eligible_bindings(tenant_id=_TENANT, worker_ids=set()) == []
+    assert vault.service_eligible_bindings(tenant_id=_TENANT, worker_ids={"worker_a"}) == [
+        {"session_key": "e8", "worker_id": "worker_a"}
     ]
-    assert vault.service_eligible_bindings(tenant_id=_TENANT, agent_ids={"agent_z"}) == []
+    assert vault.service_eligible_bindings(tenant_id=_TENANT, worker_ids={"worker_z"}) == []
 
 
 # ── re-login inheritance ────────────────────────────────────────────────────
-def test_inherit_bindings_moves_agent_bindings_and_reports_counts(vault):
+def test_inherit_bindings_moves_worker_bindings_and_reports_counts(vault):
     _seed(vault, "old1")
     _seed(vault, "new1")
-    vault.bind_agent("old1", "agent_a", bound_by=_OWNER)
+    vault.bind_worker("old1", "worker_a", bound_by=_OWNER)
     counts = vault.inherit_bindings("old1", "new1", tenant_id=_TENANT)
-    assert counts == {"recordings": 0, "workflow_bindings": 0, "agent_bindings": 1}
-    assert vault.bound_agents("old1") == []
-    assert vault.bound_agents("new1") == ["agent_a"]
+    assert counts == {"recordings": 0, "workflow_bindings": 0, "worker_bindings": 1}
+    assert vault.bound_workers("old1") == []
+    assert vault.bound_workers("new1") == ["worker_a"]
 
 
 def test_inherit_bindings_is_idempotent(vault):
     _seed(vault, "old2")
     _seed(vault, "new2")
-    vault.bind_agent("old2", "agent_a")
+    vault.bind_worker("old2", "worker_a")
     vault.inherit_bindings("old2", "new2", tenant_id=_TENANT)
     assert vault.inherit_bindings("old2", "new2", tenant_id=_TENANT) == {
-        "recordings": 0, "workflow_bindings": 0, "agent_bindings": 0}
-    assert vault.bound_agents("new2") == ["agent_a"]
+        "recordings": 0, "workflow_bindings": 0, "worker_bindings": 0}
+    assert vault.bound_workers("new2") == ["worker_a"]
 
 
 def test_inherit_bindings_preserves_service_eligibility(vault, pg_store):
     _seed(vault, "old3")
     _seed(vault, "new3")
-    vault.bind_agent("old3", "agent_a")
-    vault.mark_service_eligible("old3", "agent_a", by=_OWNER)
+    vault.bind_worker("old3", "worker_a")
+    vault.mark_service_eligible("old3", "worker_a", by=_OWNER)
     vault.inherit_bindings("old3", "new3", tenant_id=_TENANT)
-    row = _sql(pg_store, "SELECT service_eligible, authorized_by FROM session_agent_binding "
+    row = _sql(pg_store, "SELECT service_eligible, authorized_by FROM session_worker_binding "
                          "WHERE session_key=%s", ("new3",))[0]
     assert row["service_eligible"] is True and row["authorized_by"] == _OWNER
 
@@ -181,11 +181,11 @@ def test_inherit_bindings_preserves_service_eligibility(vault, pg_store):
 def test_inherit_bindings_merges_onto_existing_binding(vault, pg_store):
     _seed(vault, "old4")
     _seed(vault, "new4")
-    vault.bind_agent("old4", "agent_a")
-    vault.bind_agent("new4", "agent_a")
+    vault.bind_worker("old4", "worker_a")
+    vault.bind_worker("new4", "worker_a")
     counts = vault.inherit_bindings("old4", "new4", tenant_id=_TENANT)
-    assert counts["agent_bindings"] == 1
-    assert len(_sql(pg_store, "SELECT 1 FROM session_agent_binding WHERE session_key=%s",
+    assert counts["worker_bindings"] == 1
+    assert len(_sql(pg_store, "SELECT 1 FROM session_worker_binding WHERE session_key=%s",
                     ("new4",))) == 1
 
 
@@ -206,10 +206,10 @@ def test_rename_rejects_blank_name(vault):
 
 def test_transfer_owner_reassigns_actor_and_keeps_bindings(vault):
     _seed(vault, "m3")
-    vault.bind_agent("m3", "agent_a")
+    vault.bind_worker("m3", "worker_a")
     assert vault.transfer_owner("m3", "new.owner", tenant_id=_TENANT) is True
     assert vault.read_meta("m3", tenant_id=_TENANT)["actor"] == "new.owner"
-    assert vault.bound_agents("m3") == ["agent_a"]
+    assert vault.bound_workers("m3") == ["worker_a"]
     assert vault.transfer_owner("m3", "x", tenant_id=_OTHER) is False
     assert vault.transfer_owner("absent", "x") is False
 

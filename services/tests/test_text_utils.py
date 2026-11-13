@@ -34,7 +34,7 @@ class TestSlugifyVi:
     def test_empty_and_fallback(self):
         assert slugify_vi("") == ""
         assert slugify_vi("", fallback="portal") == "portal"
-        assert slugify_vi("---", fallback="agent") == "agent"
+        assert slugify_vi("---", fallback="worker") == "worker"
         assert slugify_vi("!!!") == ""
 
 
@@ -73,19 +73,19 @@ class TestCallSitesUseHelper:
     def test_operation_synthesizer_slug(self):
         from services.runtime.ai.operation_synthesizer import _slug
         assert _slug("An Tài Xuất") == "an_tai_xuat"
-        assert _slug("") == "agent"
+        assert _slug("") == "skill"
 
     def test_preview_norm(self):
         from services.runtime.preview import _norm
         assert _norm("Mã số thuế") == _norm("ma so thue")
 
-    def test_slug_agent_id_transliterates(self):
-        from services.runtime.specs.ids import slug_agent_id
-        assert slug_agent_id("An Tài Xuất") == "an_tai_xuat"
+    def test_slug_worker_id_transliterates(self):
+        from services.runtime.specs.ids import slug_skill_id
+        assert slug_skill_id("An Tài Xuất") == "an_tai_xuat"
         # Existing contract preserved: digit-leading id gets the fallback prefix.
-        assert slug_agent_id("01-fetch") == "agent_01_fetch"
-        assert slug_agent_id("agent_01") == "agent_01"
+        assert slug_skill_id("01-fetch") == "skill_01_fetch"
+        assert slug_skill_id("skill_01") == "skill_01"
 
     def test_heuristic_mapping_normalize(self):
-        from services.runtime.agents.heuristic_mapping import _normalize
+        from services.runtime.workers.heuristic_mapping import _normalize
         assert _normalize("Đơn vị") == _normalize("don vi") == "don vi"

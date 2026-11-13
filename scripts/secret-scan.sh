@@ -153,7 +153,7 @@ is_placeholder_line() {
     *user:pass*|*:pass@*|*:password@*|*:secret@*|*\*\*\*@*) return 0 ;;  # doc DB-URL forms
     *regex:*|*pattern-based*|*ban-list*|*banlist*|*detector*) return 0 ;; # meta-doc about scanners
     *khoipd@fpt.com*) return 0 ;;                    # approved escalation email
-    *agentops:agentops*) return 0 ;;                 # known local-dev DB creds
+    *agentos:agentos*|*agentops:agentops*) return 0 ;;  # known local-dev DB creds (v3 + v2 kế thừa)
     *minioadmin*) return 0 ;;                        # known local-dev MinIO creds
   esac
   # <angle-bracket placeholder> anywhere on the line (e.g. <password>, <user>).
@@ -240,7 +240,7 @@ classify_strong() {
   cs_tok="$(printf '%s' "$cs_text" | grep -oE -e "$cs_re" 2>/dev/null | head -1)"
   [ -z "$cs_tok" ] && cs_tok="$cs_text"
   # DB URLs have legitimate documentary / known-dev-default forms, but the signal
-  # must live IN the URL token (user:pass@, :***@, :<password>@, agentops:agentops@,
+  # must live IN the URL token (user:pass@, :***@, :<password>@, agentos:agentos@,
   # or a template/env-var password like {{ .password }} / ${NEW_PASS}), NOT in an
   # unrelated variable name like SAMPLE_DB. Checking the token span only closes the
   # "SAMPLE_DB = postgres://realuser:realpass@host" downgrade leak.
@@ -259,7 +259,7 @@ classify_strong() {
           record INFO "$cs_file" "$cs_line" "$cs_cat" "documentary DB-URL form (placeholder creds)" "$cs_text"; return ;;
         *:inject-via*@*|*:inject_via*@*|*:redacted@*|*:provided-at-runtime@*) \
           record INFO "$cs_file" "$cs_line" "$cs_cat" "documentary DB-URL form (runtime-injected creds)" "$cs_text"; return ;;
-        *agentops:agentops@*|*minioadmin*) \
+        *agentos:agentos@*|*agentops:agentops@*|*minioadmin*) \
           record INFO "$cs_file" "$cs_line" "$cs_cat" "known local-dev creds" "$cs_text"; return ;;
         *@localhost*|*@127.0.0.1*|*@*.svc.cluster.local*|*@*.test*) \
           record INFO "$cs_file" "$cs_line" "$cs_cat" "dev-host DB-URL" "$cs_text"; return ;;
@@ -580,7 +580,7 @@ selftest() {
   # Whitelist → INFO not BLOCK
   assert "placeholder"    INFO  "src/x.py"  'api_key = "REPLACE-ME-WITH-REAL-KEY-abcdef123456"'
   assert "example-path"   INFO  "config/secret.yaml.example" 'token: sk_live_abcdefghijklmnopqrstuvwx'
-  assert "dev-db-creds"   INFO  "values.yaml" 'DB = "postgresql://agentops:agentops@postgres:5432/agentops_test"'
+  assert "dev-db-creds"   INFO  "values.yaml" 'DB = "postgresql://agentos:agentos@postgres:5432/agentos_test"'
   # Path-whitelist must anchor "test" to a path boundary, NOT match it as a loose
   # substring — else any file whose name contains "test" (latest, contest,
   # attestation, fastest…) would silently bypass the scanner. Regression guard.
@@ -590,7 +590,7 @@ selftest() {
   # approved escalation address is never even a PII candidate → clean. The
   # khoipd@fpt.com entry in is_placeholder_line() is belt-and-suspenders for the
   # generic detector. A personal-domain email IS blocked (see pii-email above).
-  assert "approved-email" clean "values.yaml" 'AGENTOPS_FPTCHAT_ESCALATION_EMAIL: "khoipd@fpt.com"'
+  assert "approved-email" clean "values.yaml" 'AGENTOS_FPTCHAT_ESCALATION_EMAIL: "khoipd@fpt.com"'
   assert "approved-via-wl" INFO "values.yaml" 'access_token = "your-changeme-token-value-here-1234"'
   # Clean
   assert "normal-code"    clean "src/x.py" 'def add(a, b): return a + b'

@@ -1,8 +1,8 @@
 """Teams tenant backfill — repair legacy NULL/username tenant tags.
 
 Two since-fixed bugs left bad tenant data that the STRICT multi-tenant filters
-now hide (so old team drafts vanish from /teams and old activated workflows from
-/templates):
+now hide (so old team drafts vanish from /workflows/drafts and old activated
+workflows from /templates):
 
   Bug A — tenant fell back to the USERNAME (pre Stage-3H ``tenant_of`` fail-closed,
     ~before 2026-05-28). ``team_sessions.tenant_id`` was stamped with the username

@@ -1,13 +1,16 @@
 # ATLAS Detection Rule: AML.T0044 — Full ML Model Access
 title: ATLAS T0044 - Model Weight / Artifact Access Attempt
 id: atlas-t0044-model-access
-status: production
+# status: draft (TD-0402, 2026-10-20) — no code in services/ or apps/ emits the event_type(s)
+# this rule selects (git grep -F <event_type> = 0 hits), so it can never fire. Promote back
+# to `production` only together with the emitter + a test that asserts the event shape.
+status: draft
 level: critical
 description: Detects attempts to access full model weights or fine-tuned artifacts
 references:
   - https://atlas.mitre.org/techniques/AML.T0044
 logsource:
-  product: agentops
+  product: agentos
   service: artifact_store
 detection:
   selection:

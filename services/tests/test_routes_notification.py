@@ -39,10 +39,9 @@ def _tmp_db(monkeypatch, pg_store):
 def client():
     from services.api.routes_notification import router
     from services.api.auth import current_principal, Principal
-    from fastapi import FastAPI
+    from ._isolated_app import isolated_app
 
-    test_app = FastAPI()
-    test_app.include_router(router)
+    test_app = isolated_app(router)
     # Override auth dependency for tests
     test_app.dependency_overrides[current_principal] = lambda: Principal(
         username="test", email="test@test.com", name="Test", roles=["platform.admin"], groups=[]
@@ -130,7 +129,7 @@ def test_templates_reset_deletes_override(client):
 
 
 def test_test_send_with_disabled_returns_not_sent(client, monkeypatch):
-    monkeypatch.setenv("AGENTOPS_FPTCHAT_ENABLED", "false")
+    monkeypatch.setenv("AGENTOS_FPTCHAT_ENABLED", "false")
     resp = client.post(
         "/notifications/test-send",
         json={"recipient": "user@test.com", "event_type": "custom", "data": {"msg": "hi"}},

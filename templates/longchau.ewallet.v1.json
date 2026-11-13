@@ -1,5 +1,5 @@
 {
-  "$schema": "https://ho-agentops/dsl/v1.json",
+  "$schema": "https://ho-agentos/dsl/v1.json",
   "id": "longchau.ewallet.v1",
   "name": "Long Châu — Đối soát ví điện tử",
   "description": "Đối soát Báo cáo quỹ (Report FRT) vs Bravo TK 1131004001. Phát hiện chênh lệch giữa Report và Bravo cho giao dịch ví điện tử.",

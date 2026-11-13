@@ -1,0 +1,173 @@
+"""Run bounds + artifact retention seeds (split from ``config_tunables`` for size).
+
+Env accessors read at CALL time; ``config_tunables`` re-exports every name, so callers
+keep ``from services.api.config_tunables import get_map_max_rows``.
+"""
+from __future__ import annotations
+
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+
+# ── Workflow artifact retention seeds (factory GOV2, DPIA HR pilot C-3) ───────
+# Days an upload / run output is kept, per retention category of the workflow's declared
+# data classes (``runtime.data_classes``). Per-tenant admin DATA
+# (``runtime.artifact_retention``, ``/admin/settings``); these env vars only SEED it.
+ARTIFACT_RETENTION_DAYS_DEFAULT = {"sensitive": 30, "personal": 90, "business": 365,
+                                   "unclassified": 365}
+
+
+def get_artifact_retention_days(category: str) -> int:
+    """Seed of the retention of ``category`` (``AGENTOS_ARTIFACT_RETENTION_DAYS_<CAT>``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one(f"AGENTOS_ARTIFACT_RETENTION_DAYS_{category.upper()}",
+                         ARTIFACT_RETENTION_DAYS_DEFAULT[category])
+
+
+# ── Feedback attachment retention (spec platform-feedback R-16, AD-30) ────────
+# Platform-wide (not per tenant): an ``active`` attachment expires once it is older than
+# the first bound, OR once its report has been ``closed`` for longer than the second.
+# The daily sweep is ``runtime.feedback.retention``; ``GET /feedback/settings`` publishes
+# both so the panel states the real numbers.
+FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT = 90
+FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT = 30
+
+
+def get_feedback_attachment_retention_days() -> int:
+    """Days a feedback attachment is kept (``AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS``,
+    default :data:`FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT`, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_FEEDBACK_ATTACHMENT_RETENTION_DAYS",
+                         FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT)
+
+
+def get_feedback_closed_retention_days() -> int:
+    """Days a closed report keeps its attachments (``AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS``,
+    default :data:`FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT`, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_FEEDBACK_CLOSED_RETENTION_DAYS",
+                         FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT)
+
+
+# ── Map (fan-out) row ceiling (spec cowork-sheet-row-enrich H6 / OQ-6, ADR-0090) ─
+# Bounds how many items ONE map expands into per run — rows of a param set (the
+# ``PUT /workflows/{wf}/param-sets`` ``max_length``) and link rows read from a run's
+# input workbook. One browser, one person (concurrency 1): the bound is the run's
+# length, not memory. Over it, expansion fails loud ``map_rows_over_limit``.
+MAP_MAX_ROWS_DEFAULT = 500
+
+
+def get_map_max_rows() -> int:
+    """Items one map may expand into (``AGENTOS_MAP_MAX_ROWS``, default
+    :data:`MAP_MAX_ROWS_DEFAULT`, clamped ``>= 1``)."""
+    from .config_tunables import _at_least_one
+
+    return _at_least_one("AGENTOS_MAP_MAX_ROWS", MAP_MAX_ROWS_DEFAULT)
+
+
+# ── Map breaker (spec cowork-sheet-row-enrich R-6) ────────────────────────────
+# A collect-mode map stops dispatching once this many CONSECUTIVE rows ended
+# ``failed`` (the machine job failed or the page read failed) — a site that blocks
+# or wants a sign-in fails every row the same way, so reading on wastes the run and
+# keeps knocking on the site. The rest become failed rows ``paused_after_failures``;
+# "Thử lại các dòng lỗi" picks them up. ``0`` turns the breaker off.
+MAP_BREAKER_CONSECUTIVE_DEFAULT = 3
+
+
+def get_map_breaker_consecutive() -> int:
+    """Consecutive failed rows that pause a collect-mode map
+    (``AGENTOS_MAP_BREAKER_CONSECUTIVE``, default :data:`MAP_BREAKER_CONSECUTIVE_DEFAULT`,
+    ``0`` = off; junk or a negative value ⇒ the default)."""
+    raw = os.environ.get("AGENTOS_MAP_BREAKER_CONSECUTIVE")
+    try:
+        value = int(raw) if raw is not None else MAP_BREAKER_CONSECUTIVE_DEFAULT
+    except ValueError:
+        return MAP_BREAKER_CONSECUTIVE_DEFAULT
+    return value if value >= 0 else MAP_BREAKER_CONSECUTIVE_DEFAULT
+
+
+# ── Ticket-poll summary prefixes (GitLab #1752) ───────────────────────────────
+# A TEST environment polls the real projects but must only start runs for tickets
+# opened for testing. ``AGENTOS_TICKET_POLL_SUMMARY_PREFIXES`` = comma-separated
+# prefixes (``AI TEST,TEST AI``); unset/empty ⇒ every ticket (dev/prod, go-live).
+# Matching rules live in ``runtime.triggers.ticket_query.summary_prefix_matcher``.
+
+
+def get_ticket_poll_summary_prefixes() -> tuple[str, ...]:
+    """Summary prefixes a polled ticket must start with; ``()`` = no filter."""
+    raw = os.environ.get("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "")
+    return tuple(p.strip() for p in raw.split(",") if p.strip())
+
+
+# A deterministic run (the library contract trial, GitLab #1995) must not depend on which
+# environment it happens to execute in: it pins the signal for the duration of the run,
+# exactly as it freezes the run clock. ``None`` = no pin, read the environment.
+_TEST_TICKET_ENV_OVERRIDE: ContextVar[bool | None] = ContextVar(
+    "agentos_test_ticket_env_override", default=None)
+
+
+@contextmanager
+def pinned_test_ticket_env(value: bool) -> Iterator[None]:
+    """Pin :func:`is_test_ticket_env` to ``value`` inside the block (restored on exit,
+    also on error) — so a contract trial gives the same result on every cluster (#1995)."""
+    token = _TEST_TICKET_ENV_OVERRIDE.set(bool(value))
+    try:
+        yield
+    finally:
+        _TEST_TICKET_ENV_OVERRIDE.reset(token)
+
+
+def is_test_ticket_env() -> bool:
+    """THE one reading of "this is a test environment" for ticket automation: summary
+    prefixes are set (spec ams-w1-03-monitor-pat-auto R-9). Gates the test-only
+    cadence knobs — a schedule's ``test_cron`` and ``comment_staleness.test_stale_hours``
+    — so prod/dev (unset) keep the declared ``cron`` / ``stale_hours``. A
+    :func:`pinned_test_ticket_env` block wins over the environment (#1995)."""
+    pinned = _TEST_TICKET_ENV_OVERRIDE.get()
+    if pinned is not None:
+        return pinned
+    return bool(get_ticket_poll_summary_prefixes())
+
+
+# Test cadence (GitLab #2028): a test environment keeps filtering test tickets and runs them
+# on the business cadence unless a tester opts in. ``AGENTOS_TICKET_TEST_CADENCE`` = ``prod``
+# (default — declared ``cron`` / ``stale_hours``) | ``fast`` (``test_cron`` / ``test_stale_hours``).
+TICKET_TEST_CADENCE_DEFAULT = "prod"
+_TICKET_TEST_CADENCES = ("fast", "prod")
+
+
+def get_ticket_test_cadence() -> str:
+    """``fast`` | ``prod``; any other value raises (fail loud, no silent cadence)."""
+    raw = os.environ.get("AGENTOS_TICKET_TEST_CADENCE", "").strip().lower()
+    value = raw or TICKET_TEST_CADENCE_DEFAULT
+    if value not in _TICKET_TEST_CADENCES:
+        raise ValueError(
+            f"AGENTOS_TICKET_TEST_CADENCE={raw!r}: expected one of {_TICKET_TEST_CADENCES}")
+    return value
+
+
+def use_test_cadence() -> bool:
+    """THE gate of the test-only cadence knobs (``test_cron``, ``test_stale_hours``): a test
+    environment (:func:`is_test_ticket_env`, pin included) whose cadence is ``fast``. A pinned
+    contract trial ignores the env cadence so its result never depends on the cluster."""
+    if not is_test_ticket_env():
+        return False
+    if _TEST_TICKET_ENV_OVERRIDE.get() is not None:
+        return True
+    return get_ticket_test_cadence() == "fast"
+
+
+__all__ = [
+    "ARTIFACT_RETENTION_DAYS_DEFAULT", "FEEDBACK_ATTACHMENT_RETENTION_DAYS_DEFAULT",
+    "FEEDBACK_CLOSED_RETENTION_DAYS_DEFAULT", "MAP_BREAKER_CONSECUTIVE_DEFAULT",
+    "MAP_MAX_ROWS_DEFAULT", "get_artifact_retention_days",
+    "get_feedback_attachment_retention_days", "get_feedback_closed_retention_days",
+    "get_map_breaker_consecutive", "get_map_max_rows", "get_ticket_poll_summary_prefixes",
+    "is_test_ticket_env", "pinned_test_ticket_env",
+    "TICKET_TEST_CADENCE_DEFAULT", "get_ticket_test_cadence", "use_test_cadence",
+]

@@ -66,8 +66,8 @@ class _FakeS3:
 def fake_s3(monkeypatch):
     """Configure S3 env (so the streamer's endpoint+bucket gate passes) and route
     ``get_s3_client`` to the in-memory fake."""
-    monkeypatch.setenv("AGENTOPS_S3_ENDPOINT", "http://fake-minio:9000")
-    monkeypatch.setenv("AGENTOPS_S3_BUCKET", "agentops-artifacts")
+    monkeypatch.setenv("AGENTOS_S3_ENDPOINT", "http://fake-minio:9000")
+    monkeypatch.setenv("AGENTOS_S3_BUCKET", "agentos-artifacts")
     fake = _FakeS3()
     monkeypatch.setattr("services.infra.s3_client.get_s3_client", lambda: fake)
     return fake
@@ -131,8 +131,8 @@ def test_stream_frame_to_csv_has_utf8_bom_and_decodes_vietnamese(fake_s3):
 def test_writers_return_none_when_no_s3(monkeypatch):
     """With no object store configured both writers skip and return None (the prior
     behaviour), and never touch the S3 client."""
-    monkeypatch.delenv("AGENTOPS_S3_ENDPOINT", raising=False)
-    monkeypatch.delenv("AGENTOPS_S3_BUCKET", raising=False)
+    monkeypatch.delenv("AGENTOS_S3_ENDPOINT", raising=False)
+    monkeypatch.delenv("AGENTOS_S3_BUCKET", raising=False)
 
     def _boom():  # pragma: no cover - must never be called
         raise AssertionError("get_s3_client must not be called when S3 is unset")
@@ -186,7 +186,7 @@ def _report_artifact(filename: str):
 def test_dispatch_xlsx_filename_routes_to_xlsx_writer(fake_s3):
     """A ``.xlsx`` output routes to the xlsx writer (real zip bytes) and records the
     xlsx content_type on the artifact."""
-    from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+    from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
     store = _RecordingStore()
     outputs = {"out": _report_artifact("bao_cao_loi_nhuan.xlsx")}
@@ -216,7 +216,7 @@ def test_dispatch_xlsx_filename_routes_to_xlsx_writer(fake_s3):
 def test_dispatch_csv_filename_routes_to_csv_writer(fake_s3):
     """A ``.csv`` output routes to the csv writer (utf-8-sig BOM) and records
     'text/csv; charset=utf-8'."""
-    from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+    from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
     store = _RecordingStore()
     outputs = {"out": _report_artifact("bao_cao.csv")}
@@ -240,7 +240,7 @@ def test_dispatch_default_filename_is_csv(fake_s3):
     """A ReportArtifact with NO filename defaults to ``{name}.csv`` → csv writer +
     csv content_type (the legacy default stays CSV, now with a BOM)."""
     from services.runtime.operations.base import ReportArtifact
-    from services.runtime.specs.run_agent_spec_exec import _materialize_report_artifacts
+    from services.runtime.specs.run_skill_spec_exec import _materialize_report_artifacts
 
     frame = _vn_frame()
     art = ReportArtifact(
@@ -257,3 +257,43 @@ def test_dispatch_default_filename_is_csv(fake_s3):
     assert store.artifacts[0]["content_type"] == "text/csv; charset=utf-8"
     data, _ = fake_s3.store[store.artifacts[0]["key"]]
     assert data[:3] == b"\xef\xbb\xbf"
+
+
+# ── TD-0172: OWASP CSV / formula injection on the materialized artifact ──────
+
+_HOSTILE = '=HYPERLINK("http://evil","x")'
+
+
+def _hostile_frame() -> pd.DataFrame:
+    return pd.DataFrame({
+        "Tên": [_HOSTILE, "@SUM(1)", "Cửa hàng"],
+        "A": [10, 8, 5], "B": [3, 2, 1], "CL": [7, 6, 4],
+    })
+
+
+def test_csv_writer_neutralizes_formula_trigger_string_cells(fake_s3):
+    from services.runtime.perf.artifact_streamer import stream_frame_to_csv
+
+    stream_frame_to_csv(_hostile_frame(), key="runs/r1/s1/bao_cao.csv")
+    back = pd.read_csv(io.BytesIO(fake_s3.store["runs/r1/s1/bao_cao.csv"][0]), encoding="utf-8-sig")
+    assert list(back["Tên"]) == [f"'{_HOSTILE}", "'@SUM(1)", "Cửa hàng"]
+    assert list(back["A"]) == [10, 8, 5]  # numbers untouched
+
+
+def test_xlsx_writer_neutralizes_strings_but_keeps_lineage_formulas(fake_s3):
+    from openpyxl import load_workbook
+
+    from services.runtime.perf.artifact_streamer import stream_frame_to_xlsx_result
+    from services.runtime.specs.formula_lineage import ColumnLineage, FormulaSpec
+
+    lineage = ColumnLineage({"CL": FormulaSpec(kind="arith", op="-", operands=("A", "B"))})
+    result = stream_frame_to_xlsx_result(
+        _hostile_frame(), key="runs/r1/s1/bao_cao.xlsx", column_lineage=lineage,
+    )
+    assert result is not None and result.formula_mode is True
+    sheet = load_workbook(io.BytesIO(fake_s3.store["runs/r1/s1/bao_cao.xlsx"][0])).active
+    # The hostile string is a literal TEXT cell, never a live formula.
+    assert sheet["A2"].value == f"'{_HOSTILE}" and sheet["A2"].data_type == "s"
+    assert sheet["A3"].value == "'@SUM(1)"
+    # The authorized lineage formula is still written as a formula.
+    assert sheet["D2"].value == "=B2-C2" and sheet["D2"].data_type == "f"

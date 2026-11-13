@@ -15,41 +15,41 @@ from typing import Iterator
 from prometheus_client import Counter, Histogram
 
 EMBED_LATENCY = Histogram(
-    "agentops_embedding_seconds",
+    "agentos_embedding_seconds",
     "Latency of an embedding batch call",
     ["backend"],
     buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10],
 )
 EMBED_ERRORS = Counter(
-    "agentops_embedding_errors_total",
+    "agentos_embedding_errors_total",
     "Errors raised while embedding text",
     ["backend"],
 )
 RETRIEVAL_LATENCY = Histogram(
-    "agentops_retrieval_seconds",
+    "agentos_retrieval_seconds",
     "Latency of a knowledge retrieval query",
     ["path"],
     buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
 )
 RETRIEVAL_ERRORS = Counter(
-    "agentops_retrieval_errors_total",
+    "agentos_retrieval_errors_total",
     "Errors raised while retrieving knowledge",
     ["path"],
 )
 
 # Serving-tier vector search (ADR-0031). One latency histogram + error counter
 # per (backend, namespace) — bounded labels: backend ∈ {pgvector,memory,qdrant},
-# namespace ∈ {knowledge,semantic}. Never tenant/agent/query (R-10). This sits
+# namespace ∈ {knowledge,semantic}. Never tenant/worker/query (R-10). This sits
 # ABOVE the pgvector|brute_force `path` label so we can compare backends and, at
 # nhịp 2, watch the Qdrant cutover.
 VECTOR_SEARCH_LATENCY = Histogram(
-    "agentops_vector_search_seconds",
+    "agentos_vector_search_seconds",
     "Latency of a serving-tier vector search",
     ["backend", "namespace"],
     buckets=[0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
 )
 VECTOR_SEARCH_ERRORS = Counter(
-    "agentops_vector_search_errors_total",
+    "agentos_vector_search_errors_total",
     "Errors raised by a serving-tier vector search",
     ["backend", "namespace"],
 )
@@ -102,17 +102,54 @@ def measure_vector_search(backend: str, namespace: str) -> Iterator[None]:
         )
 
 
+# Semantic rerank tier over the fused pool (v2 kb-quality-wave-2 R-1, ported by
+# kb-v2-port T-3). Labels bounded: ``backend`` ∈ ``rerank.RERANK_BACKENDS`` minus
+# ``off``; ``reason`` ∈ :data:`RERANK_DEGRADE_REASONS`, unknown → ``other``.
+RERANK_LATENCY = Histogram(
+    "agentos_kb_rerank_seconds",
+    "Latency of one semantic rerank call over the fused KB candidate pool",
+    ["backend"], buckets=[0.005, 0.01, 0.025, 0.05, 0.1, 0.2, 0.4, 0.8, 1.5, 2.5, 5])
+RERANK_TOTAL = Counter(
+    "agentos_kb_rerank_total",
+    "Turns whose candidate pool was reordered by the semantic rerank tier", ["backend"])
+RERANK_DEGRADED = Counter(
+    "agentos_kb_rerank_degraded_total",
+    "Turns that kept the fused RRF order because the rerank tier could not run",
+    ["reason"])
+#: Mirror of ``rerank.DEGRADE_REASONS`` (literal: this module stays import-light).
+RERANK_DEGRADE_REASONS = ("config", "endpoint", "shape", "empty", "redaction")
+
+
+@contextmanager
+def measure_rerank(backend: str) -> Iterator[None]:
+    """Time one rerank call; observed even on failure, exception propagates."""
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        RERANK_LATENCY.labels(backend=backend).observe(time.perf_counter() - start)
+
+
+def record_rerank_done(backend: str) -> None:
+    RERANK_TOTAL.labels(backend=backend or "unknown").inc()
+
+
+def record_rerank_degraded(reason: str) -> None:
+    RERANK_DEGRADED.labels(
+        reason=reason if reason in RERANK_DEGRADE_REASONS else "other").inc()
+
+
 # KB document ingest (spec kb-policy-chatbot T-3, R-10). ``stage`` is a bounded set
 # — activity | fetch | parse | structure | embed | store — never tenant/document/
 # collection.
 INGEST_LATENCY = Histogram(
-    "agentops_kb_ingest_seconds",
+    "agentos_kb_ingest_seconds",
     "Latency of a KB document ingest stage",
     ["stage"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120],
 )
 INGEST_ERRORS = Counter(
-    "agentops_kb_ingest_errors_total",
+    "agentos_kb_ingest_errors_total",
     "Errors raised while ingesting a KB document",
     ["stage", "code"],
 )
@@ -152,21 +189,27 @@ ANSWER_TIERS = (
     "T1_gate",        # evidence gate refused before any LLM call
     "T2",             # composer ran (answered or verify_failed)
     "T2_cache",       # verified-answer cache replay (R-1) — a prior T2, 0 GPU tokens
+    "G_input",        # platform content guard blocked the input (R-1/R-3)
+    "T1_clarify",     # R-31: ask back inside one scope (section ambiguity)
+    "S_ask_limit",    # R-31: ask-back budget spent
+    "T1_conflict",    # R-25: an open kb_conflict blocked the evidence (TD-0292)
 )
+# Every ``TIER_*`` constant in ``ai/kb_answer_frames`` MUST be listed above (pinned by
+# ``test_s26f_kb_tier_labels``) — an unlisted tier silently folds into ``other``.
 
 ANSWER_TIER_TOTAL = Counter(
-    "agentops_kb_answer_tier_total",
+    "agentos_kb_answer_tier_total",
     "KB answer turns by cascade tier and verdict",
     ["tier", "verdict"],
 )
 ANSWER_LATENCY = Histogram(
-    "agentops_kb_answer_seconds",
+    "agentos_kb_answer_seconds",
     "End-to-end latency of a KB answer turn, by the tier it stopped at",
     ["tier"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
 )
 ANSWER_ERRORS = Counter(
-    "agentops_kb_answer_errors_total",
+    "agentos_kb_answer_errors_total",
     "KB answer turns terminated by an error, by error code",
     ["code"],
 )
@@ -184,6 +227,19 @@ def record_answer(tier: str, verdict: str, elapsed_seconds: float) -> None:
     ANSWER_LATENCY.labels(tier=safe_tier).observe(max(0.0, float(elapsed_seconds)))
 
 
+#: TD-0292 (R-25): turns refused because an OPEN ``kb_conflict`` covers their
+#: evidence. Unlabelled on purpose — the conflict ids are logged, never a label.
+CONFLICT_BLOCKED_TOTAL = Counter(
+    "agentos_kb_conflict_blocked_total",
+    "KB turns blocked by an open kb_conflict on their evidence (R-25)",
+)
+
+
+def record_conflict_blocked() -> None:
+    """Count one turn the conflict gate refused (R-25)."""
+    CONFLICT_BLOCKED_TOTAL.inc()
+
+
 def record_answer_error(code: str) -> None:
     """Count a KB turn that ended as ``event: error`` (bounded error codes)."""
     ANSWER_ERRORS.labels(code=code or "UNKNOWN").inc()
@@ -194,7 +250,7 @@ def record_answer_error(code: str) -> None:
 # measure what the USER actually experienced — the time to the first visible SSE
 # frame (R-1 TTFT) and the full turn (R-2) — and they carry the ``tenant`` dimension
 # the SLO dashboard needs (R-14 "per tenant"). This is DELIBERATELY distinct from
-# ``agentops_kb_answer_seconds`` above (tier-only, cascade-internal, no tenant): that
+# ``agentos_kb_answer_seconds`` above (tier-only, cascade-internal, no tenant): that
 # one measures the engine, these measure the delivered experience. Stage 2 wires the
 # recorders into the route (this module does NOT import or edit the route).
 #
@@ -215,19 +271,19 @@ def record_answer_error(code: str) -> None:
 KNOWN_TENANTS = ("fptshop", "long_chau")
 
 FIRST_FRAME_LATENCY = Histogram(
-    "agentops_kb_first_frame_seconds",
+    "agentos_kb_first_frame_seconds",
     "Time from KB turn start to the first user-visible SSE frame (R-1 TTFT)",
     ["tenant", "tier"],
     buckets=[0.05, 0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0],
 )
 TURN_LATENCY = Histogram(
-    "agentops_kb_turn_seconds",
+    "agentos_kb_turn_seconds",
     "End-to-end latency of a KB turn as the user experienced it (R-2 full answer)",
     ["tenant", "tier"],
     buckets=[0.1, 0.5, 1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 60.0],
 )
 TURN_ERRORS = Counter(
-    "agentops_kb_turn_errors_total",
+    "agentos_kb_turn_errors_total",
     "KB turns that ended in a transport/stream error, by tenant + error code (R-4)",
     ["tenant", "code"],
 )
@@ -321,18 +377,33 @@ class KbTurnTimer:
 # faq|fact, ``decision`` ∈ published|rejected|retracted|restored|superseded,
 # ``reason`` ∈ faq_gate.REASONS (a fixed tuple). Never tenant/document/question.
 DERIVE_LATENCY = Histogram(
-    "agentops_kb_derive_seconds",
+    "agentos_kb_derive_seconds",
     "Latency of proposing derived knowledge for one document section",
     ["proposer"],
     buckets=[0.001, 0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
 )
 DERIVE_ERRORS = Counter(
-    "agentops_kb_derive_errors_total",
+    "agentos_kb_derive_errors_total",
     "Errors raised while proposing derived knowledge, by exception class",
     ["proposer", "code"],
 )
+#: TD-0287: a section the proposer answered with ZERO faqs and ZERO facts (no error).
+#: Errors are counted above; a silent empty answer was invisible until now.
+DERIVE_EMPTY_SECTIONS = Counter(
+    "agentos_kb_derive_empty_sections_total",
+    "Document sections for which the proposer returned no FAQ and no fact",
+    ["proposer"],
+)
+#: TD-0294: documents whose own date could not be proved (so they never auto-supersede).
+#: ``reason`` ∈ doc_dates.MISSING_REASONS (fixed tuple) — coverage of the marker list is
+#: measured from this before it is extended.
+DOC_DATE_MISSING = Counter(
+    "agentos_kb_doc_date_missing_total",
+    "Documents whose effective/issued date extraction returned none, by reason",
+    ["reason"],
+)
 GATE_DECISION_TOTAL = Counter(
-    "agentops_kb_gate_decision_total",
+    "agentos_kb_gate_decision_total",
     "Publish-gate decisions on derived knowledge, by subject/decision/reason",
     ["subject", "decision", "reason"],
 )
@@ -359,6 +430,12 @@ def record_gate_decision(subject: str, decision: str, reason: str = "") -> None:
     ).inc()
 
 
+# spec kb-doc-faq-lifecycle D-11: one count per FAQ decision; bounded labels (level 1|2, decision,
+# catalogue cancel code or "none", origin_kind). Write via faq_quality_metrics.record_decision.
+FAQ_DECISION_TOTAL = Counter("agentos_kb_faq_decision_total", "FAQ decisions in the chain",
+                             ["level", "decision", "reason_code", "origin_kind"])
+
+
 # Multisource ingest connectors (spec T-15/T-16, R-19; ADR-0055 §1 "mỗi lần gọi
 # ngoài có metric latency + error counter"). Every call to an OUTSIDE system is
 # measured here — this is the only observability an operator has on a source that
@@ -369,23 +446,23 @@ def record_gate_decision(subject: str, decision: str, reason: str = "") -> None:
 # ``outcome`` ∈ ``migrations.knowledge_policy_kb_sources.SYNC_OUTCOMES``,
 # ``status`` ∈ SYNC_RUN_STATUSES. Never tenant, source id, URL or record content.
 CONNECTOR_LATENCY = Histogram(
-    "agentops_kb_connector_seconds",
+    "agentos_kb_connector_seconds",
     "Latency of one KB source connector call to an external system",
     ["kind", "op"],
     buckets=[0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
 )
 CONNECTOR_ERRORS = Counter(
-    "agentops_kb_connector_errors_total",
+    "agentos_kb_connector_errors_total",
     "Errors raised by a KB source connector call, by exception class",
     ["kind", "op", "code"],
 )
 SYNC_RECORD_TOTAL = Counter(
-    "agentops_kb_sync_record_total",
+    "agentos_kb_sync_record_total",
     "External records processed by a KB source sync, by outcome",
     ["outcome"],
 )
 SYNC_RUN_TOTAL = Counter(
-    "agentops_kb_sync_run_total",
+    "agentos_kb_sync_run_total",
     "Completed KB source sync runs, by terminal status",
     ["status"],
 )

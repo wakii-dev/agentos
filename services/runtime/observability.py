@@ -24,7 +24,7 @@ def get_meter(name: str):
 
 @contextmanager
 def span(name: str, **attributes) -> Iterator[None]:
-    tracer = get_tracer("ho-agentops")
+    tracer = get_tracer("ho-agentos")
     if tracer is None:
         yield
         return

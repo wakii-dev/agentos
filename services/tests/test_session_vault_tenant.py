@@ -113,56 +113,62 @@ class TestPerUserIsolation:
         assert {s["key"] for s in all_admin} == {"la", "lb"}
 
 
-class TestAgentBinding:
-    """R-03: agent runtime (service principal) reads only bound sessions."""
+class TestWorkerBinding:
+    """R-03: worker runtime (service principal) reads only bound sessions."""
 
     def test_service_reads_bound_session(self, vault):
         vault.put("b1", b"data", actor="userA", tenant_id="t1")
-        vault.bind_agent("b1", "agent_x", bound_by="userA")
-        assert vault.bound_agents("b1") == ["agent_x"]
-        # service principal for agent_x can read even though it's not the owner
-        assert vault.get("b1", actor="agentops-runtime", roles=["platform.admin"],
+        vault.bind_worker("b1", "worker_x", bound_by="userA")
+        assert vault.bound_workers("b1") == ["worker_x"]
+        # service principal for worker_x can read even though it's not the owner —
+        # but only ON BEHALF OF the owner (BYOT O-5): the binding authorises the
+        # worker, the run still has to say who it acts for.
+        assert vault.get("b1", actor="agentos-runtime", roles=["platform.admin"],
                          task_id="t", tenant_id="t1",
-                         caller_kind="service", caller_agent_id="agent_x") == b"data"
+                         caller_kind="service", caller_worker_id="worker_x",
+                         on_behalf_of="userA") == b"data"
 
-    def test_service_wrong_agent_denied(self, vault):
+    def test_service_wrong_worker_denied(self, vault):
         vault.put("b2", b"data", actor="userA", tenant_id="t1")
-        vault.bind_agent("b2", "agent_x")
+        vault.bind_worker("b2", "worker_x")
         with pytest.raises(PermissionError, match="not bound"):
-            vault.get("b2", actor="agentops-runtime", roles=["platform.admin"],
+            vault.get("b2", actor="agentos-runtime", roles=["platform.admin"],
                       task_id="t", tenant_id="t1",
-                      caller_kind="service", caller_agent_id="agent_y")
+                      caller_kind="service", caller_worker_id="worker_y")
 
     def test_service_unbound_session_denied(self, vault):
         vault.put("b3", b"data", actor="userA", tenant_id="t1")
         with pytest.raises(PermissionError, match="not bound"):
-            vault.get("b3", actor="agentops-runtime", roles=["platform.admin"],
+            vault.get("b3", actor="agentos-runtime", roles=["platform.admin"],
                       task_id="t", tenant_id="t1",
-                      caller_kind="service", caller_agent_id="agent_x")
+                      caller_kind="service", caller_worker_id="worker_x")
 
     def test_unbind(self, vault):
         vault.put("b4", b"data", actor="userA", tenant_id="t1")
-        vault.bind_agent("b4", "agent_x")
-        vault.unbind_agent("b4", "agent_x")
-        assert vault.bound_agents("b4") == []
+        vault.bind_worker("b4", "worker_x")
+        vault.unbind_worker("b4", "worker_x")
+        assert vault.bound_workers("b4") == []
 
     def test_service_read_without_tenant_denied(self, vault):
         """Stage 3I: a service read with no tenant scope must fail closed at the
         vault layer (defense in depth, independent of the endpoint's chain gate).
-        Fetch agents are global, so binding alone could otherwise leak a session
+        Fetch workers are global, so binding alone could otherwise leak a session
         to a tenant-less runtime token."""
         vault.put("b5", b"data", actor="userA", tenant_id="t1")
-        vault.bind_agent("b5", "agent_x", bound_by="userA")
+        vault.bind_worker("b5", "worker_x", bound_by="userA")
         with pytest.raises(PermissionError, match="tenant scope"):
-            vault.get("b5", actor="agentops-runtime", roles=["platform.admin"],
-                      task_id="t", caller_kind="service", caller_agent_id="agent_x")
+            vault.get("b5", actor="agentos-runtime", roles=["platform.admin"],
+                      task_id="t", caller_kind="service", caller_worker_id="worker_x",
+                      on_behalf_of="userA")
 
     def test_service_cross_tenant_denied(self, vault):
         """A service token scoped to tenant t2 cannot read a t1 session even when
-        the SAME global agent is bound (the P1 cross-tenant gap)."""
+        the SAME global worker is bound (the P1 cross-tenant gap)."""
         vault.put("b6", b"data", actor="userA", tenant_id="t1")
-        vault.bind_agent("b6", "automation_cqt_browser", bound_by="userA")
+        vault.bind_worker("b6", "automation_cqt_browser", bound_by="userA")
         with pytest.raises(PermissionError, match="tenant mismatch"):
-            vault.get("b6", actor="agentops-runtime", roles=["platform.admin"],
+            vault.get("b6", actor="agentos-runtime", roles=["platform.admin"],
                       task_id="t", tenant_id="t2",
-                      caller_kind="service", caller_agent_id="automation_cqt_browser")
+                      caller_kind="service",
+                      caller_worker_id="automation_cqt_browser",
+                      on_behalf_of="userA")

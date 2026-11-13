@@ -9,6 +9,12 @@ Vietnamese messages, the credential contract (a vault ref — never a secret —
 validation against ``kb_scope``, tenant isolation, "sync now" (dispatch, the
 one-run-in-flight 409, paused/archived 409, Temporal-unavailable 503) and the run
 journal the admin screen renders.
+
+Spec kb-doc-faq-lifecycle v2 R-35 / D-21 turned source sync OFF for every tenant: every
+write route answers 409 ``SOURCE_SYNC_DISABLED`` first (pinned in
+``test_kb_lifecycle_v2_rules``). The connector code is KEPT for the day it is turned back
+on (code change + ADR), so this suite keeps proving it works behind that one switch —
+the autouse fixture below lifts the refusal for these tests only.
 """
 from __future__ import annotations
 
@@ -35,6 +41,14 @@ BASE_CONFIG = {
     "mapping": {"external_id": "id", "title": "name", "content": "body"},
     "defaults": {"scope_ids": [1], "audience": [{"kind": "all"}]},
 }
+
+
+@pytest.fixture(autouse=True)
+def _kept_connector_code(monkeypatch):
+    """R-35: lift the 409 so the KEPT connector code stays tested (see module doc)."""
+    from services.api import routes_kb_sources
+
+    monkeypatch.setattr(routes_kb_sources, "refuse_source_write", lambda: None)
 
 
 @pytest.fixture()
@@ -270,8 +284,8 @@ def test_credential_is_stored_in_the_vault_and_never_echoed(client, monkeypatch)
         def put(self, key, value, **kw):
             puts.append({"key": key, "value": value, **kw})
 
-        def bind_agent(self, key, agent_id, **kw):
-            puts.append({"bind": key, "agent_id": agent_id})
+        def bind_worker(self, key, worker_id, **kw):
+            puts.append({"bind": key, "worker_id": worker_id})
 
     import services.runtime.session_vault as sv
 
@@ -287,7 +301,7 @@ def test_credential_is_stored_in_the_vault_and_never_echoed(client, monkeypatch)
     assert puts[0]["value"] == b"top-secret-value"
     assert puts[0]["tenant_id"] == TENANT
     # Bound to the sync service principal so only the sync path may read it.
-    assert puts[1]["agent_id"] == "kb-source-sync"
+    assert puts[1]["worker_id"] == "kb-source-sync"
 
     # The ref is now on the source and surfaces inside config.auth.
     detail = client.get(f"/kb/sources/{created['id']}", headers=_hdr(ADMIN)).json()

@@ -8,7 +8,7 @@ from services.runtime.ai.spec_inputs import sync_user_param_inputs
 
 def _spec(op_kind="transform", value="${nam_sinh}", cond_op=">=", inputs=None, outputs=None):
     return {
-        "agent_id": "flt", "name": "flt", "archetype": "transform", "mission": "m", "version": 1,
+        "skill_id": "flt", "name": "flt", "skill_type": "transform", "mission": "m", "version": 1,
         "inputs": inputs if inputs is not None else [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": outputs if outputs is not None else [{"name": "out", "type": "table"}],
         "operations": [{"id": "op_f", "kind": op_kind, "input_ref": "raw",
@@ -55,7 +55,7 @@ def test_ref_matching_op_output_not_declared():
 def test_llm_generate_ref_not_declared():
     # Prompt-templating op is out of the transform/detect scope → its ${x} is not a param.
     spec = {
-        "agent_id": "g", "name": "g", "archetype": "narrative", "mission": "m", "version": 1,
+        "skill_id": "g", "name": "g", "skill_type": "narrative", "mission": "m", "version": 1,
         "inputs": [{"name": "raw", "type": "table", "source": "user"}],
         "outputs": [{"name": "rep", "type": "artifact"}],
         "operations": [{"id": "op_g", "kind": "llm_generate", "input_ref": "raw",
@@ -69,10 +69,10 @@ def test_prepare_spec_edit_declares_param(monkeypatch):
     # declared run-input.
     from services.api._teams_spec import prepare_spec_edit
     prior = _spec(value="1990")  # existing spec (no param yet)
-    prior["agent_id"] = "flt"
-    sess = {"agent_specs": [prior], "team_proposal": {"agents": []}}
+    prior["skill_id"] = "flt"
+    sess = {"skill_specs": [prior], "team_proposal": {"skills": []}}
     edited = _spec(value="${nam_sinh}", cond_op=">=")  # user toggled → ${nam_sinh}
-    edited["agent_id"] = "flt"
+    edited["skill_id"] = "flt"
     out = prepare_spec_edit(sess, "flt", edited)
     assert out["status"] == "ok", out
     names = {i["name"]: i for i in out["spec"]["inputs"]}

@@ -1,58 +1,17 @@
 -- Phase 4A Postgres schema — production DDL
 -- Idempotent: all statements use IF NOT EXISTS / OR REPLACE.
+--
+-- v3 scope note: ``workers``, ``capabilities``, ``worker_capabilities``,
+-- ``worker_invocations``, ``runs`` and ``run_steps`` are NOT created here. They
+-- belong to the single DDL owner ``migrations/agentos_core.py`` (SDD ch.2.3,
+-- B-P1-06), which both apply paths run FIRST:
+--   * boot / deploy gate → ``migrations._apply_all``
+--   * standalone CLI     → ``migrations_run.apply_up``
+-- Statements here may REFERENCE those tables, never create or alter them.
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Tables
 -- ═══════════════════════════════════════════════════════════════════════════
-
-CREATE TABLE IF NOT EXISTS agents (
-    agent_id TEXT PRIMARY KEY,
-    display_name VARCHAR(128) NOT NULL DEFAULT '',
-    archetype TEXT NOT NULL,
-    owner_role TEXT NOT NULL DEFAULT '',
-    version VARCHAR(16) NOT NULL DEFAULT '0.1.0',
-    status TEXT NOT NULL DEFAULT 'active',
-    risk_level VARCHAR(16) NOT NULL DEFAULT 'normal',
-    created_at TIMESTAMPTZ DEFAULT NOW(),
-    updated_at TIMESTAMPTZ DEFAULT NOW(),
-    CONSTRAINT chk_agents_status CHECK (status IN ('active', 'disabled', 'deprecated'))
-);
-
-CREATE TABLE IF NOT EXISTS capabilities (
-    name TEXT PRIMARY KEY,
-    description TEXT NOT NULL DEFAULT '',
-    schema_input_ref TEXT,
-    schema_output_ref TEXT,
-    risk_level VARCHAR(16) NOT NULL DEFAULT 'normal'
-);
-
-CREATE TABLE IF NOT EXISTS agent_capabilities (
-    agent_id TEXT NOT NULL REFERENCES agents(agent_id),
-    capability_name TEXT NOT NULL REFERENCES capabilities(name),
-    priority INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (agent_id, capability_name)
-);
--- FK-lookup index: the (agent_id, capability_name) PK already covers agent_id-prefixed
--- lookups, but capability_name (the 2nd FK → capabilities.name) has no standalone index, so
--- "which agents have capability X" + the FK validation do a seq-scan. Add it (idempotent).
-CREATE INDEX IF NOT EXISTS idx_agent_capabilities_capability
-    ON agent_capabilities(capability_name);
-
-CREATE TABLE IF NOT EXISTS agent_invocations (
-    invocation_id TEXT PRIMARY KEY,
-    agent_id TEXT NOT NULL,
-    run_id TEXT,
-    task_id TEXT,
-    attempt INTEGER NOT NULL DEFAULT 1,
-    status TEXT NOT NULL DEFAULT 'running',
-    input_hash TEXT,
-    output_hash TEXT,
-    correlation_id TEXT,
-    display_name_at_decision TEXT NOT NULL DEFAULT '',
-    started_at TIMESTAMPTZ,
-    finished_at TIMESTAMPTZ,
-    error_code TEXT
-);
 
 CREATE TABLE IF NOT EXISTS policy_decisions (
     id BIGSERIAL PRIMARY KEY,
@@ -76,11 +35,13 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
     expires_at TIMESTAMPTZ
 );
 
+-- ``from_agent_id`` / ``to_agent_id`` → ``from_worker_id`` / ``to_worker_id``
+-- (naming-map ``columns``): a handoff passes work from one digital worker to another.
 CREATE TABLE IF NOT EXISTS handoff_events (
     id BIGSERIAL PRIMARY KEY,
     invocation_id TEXT,
-    from_agent_id TEXT,
-    to_agent_id TEXT,
+    from_worker_id TEXT,
+    to_worker_id TEXT,
     to_capability TEXT,
     message TEXT,
     output_refs JSONB,
@@ -98,14 +59,14 @@ CREATE TABLE IF NOT EXISTS evidence_refs (
 );
 
 -- contributions: base shape includes the Phase 4B columns on greenfield.
--- Existing clusters with the stub get ALTERed by phase4b_tasks_extend.sql.
+-- ``agent_id`` → ``worker_id`` (naming-map ``columns``).
 CREATE TABLE IF NOT EXISTS contributions (
     id BIGSERIAL PRIMARY KEY,
     run_id TEXT,
     step_id TEXT,
     invocation_id TEXT,
     task_id UUID,
-    agent_id TEXT,
+    worker_id TEXT,
     role TEXT NOT NULL DEFAULT 'contributor',
     action TEXT,
     evidence_uri TEXT,
@@ -116,33 +77,22 @@ CREATE TABLE IF NOT EXISTS contributions (
 );
 
 -- Phase 4B tasks table is created by phase4b_tasks_extend.sql (runs after
--- this base script via apply_up). Kept in the extension to keep this base
--- file aligned with the original T1 scope on clusters where contributions
--- already exists as the older stub.
+-- this base script via apply_up).
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- Indexes (per plan WP3)
 -- ═══════════════════════════════════════════════════════════════════════════
 
-CREATE INDEX IF NOT EXISTS idx_agents_archetype ON agents(archetype);
-CREATE INDEX IF NOT EXISTS idx_agents_status ON agents(status);
-CREATE INDEX IF NOT EXISTS idx_contributions_agent_id ON contributions(agent_id);
-CREATE INDEX IF NOT EXISTS idx_contributions_run_id ON contributions(run_id);
+CREATE INDEX IF NOT EXISTS idx_contributions_worker ON contributions(worker_id);
+CREATE INDEX IF NOT EXISTS idx_contributions_run ON contributions(run_id);
 -- Phase 4B indexes for contributions(task_id) + tasks(*) are created by
--- phase4b_tasks_extend.sql AFTER the columns/table are guaranteed to exist
--- on both greenfield and pre-T1 (stub contributions) clusters.
+-- phase4b_tasks_extend.sql AFTER the columns/table are guaranteed to exist.
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_expires ON idempotency_keys(expires_at);
-CREATE INDEX IF NOT EXISTS idx_agent_invocations_run ON agent_invocations(run_id);
-CREATE INDEX IF NOT EXISTS idx_agent_invocations_correlation ON agent_invocations(correlation_id);
 CREATE INDEX IF NOT EXISTS idx_policy_decisions_invocation ON policy_decisions(invocation_id);
 CREATE INDEX IF NOT EXISTS idx_idempotency_keys_invocation ON idempotency_keys(invocation_id);
 CREATE INDEX IF NOT EXISTS idx_handoff_events_invocation ON handoff_events(invocation_id);
 CREATE INDEX IF NOT EXISTS idx_evidence_refs_invocation ON evidence_refs(invocation_id);
 CREATE INDEX IF NOT EXISTS idx_contributions_invocation ON contributions(invocation_id);
-
--- Partial unique index: case-insensitive display_name uniqueness (empty allowed multiple)
-CREATE UNIQUE INDEX IF NOT EXISTS uq_agents_display_name_ci
-    ON agents (LOWER(display_name)) WHERE display_name != '';
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- updated_at trigger function + per-table trigger
@@ -158,20 +108,21 @@ $$ LANGUAGE plpgsql;
 
 DO $$ BEGIN
     -- TD-0161: filter by the trigger's OWN schema (its table's namespace) so a
-    -- ``trg_agents_updated_at`` that already exists in ANOTHER schema (e.g. public) does
-    -- not make this guard skip creating the trigger in the CURRENT schema. The old
-    -- name-only ``pg_trigger`` check was whole-DB, which broke per-schema test isolation
-    -- (a fresh test schema inherited no trigger → its ``updated_at`` never fired).
+    -- ``trg_workers_updated_at`` that already exists in ANOTHER schema (e.g. public)
+    -- does not make this guard skip creating the trigger in the CURRENT schema. A
+    -- name-only ``pg_trigger`` check is whole-DB, which breaks per-schema test
+    -- isolation (a fresh test schema inherits no trigger → its ``updated_at`` never
+    -- fires). The table itself is created by ``agentos_core``.
     IF NOT EXISTS (
         SELECT 1 FROM pg_trigger t
         JOIN pg_class c ON c.oid = t.tgrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE t.tgname = 'trg_agents_updated_at'
-          AND c.relname = 'agents'
+        WHERE t.tgname = 'trg_workers_updated_at'
+          AND c.relname = 'workers'
           AND n.nspname = current_schema()
     ) THEN
-        CREATE TRIGGER trg_agents_updated_at
-            BEFORE UPDATE ON agents
+        CREATE TRIGGER trg_workers_updated_at
+            BEFORE UPDATE ON workers
             FOR EACH ROW
             EXECUTE FUNCTION set_updated_at();
     END IF;

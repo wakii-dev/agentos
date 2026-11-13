@@ -1,0 +1,664 @@
+{
+  "_comment": [
+    "Contract cases of library-report (factory S2a): run by services/runtime/skills/contract_trial_cases.py",
+    "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
+    "hr-16 R-20 fix: template_docx_fill@1.0.0 runs on a synthetic Word form (templates.<input>.docx = body paragraphs with {{marker}} cells); template_report_fill@1.3.0 keeps the xlsx split_by case.",
+    "recording-screenshot-evidence T-4: web_capture_by_recording@1.0.0 — the fetch op's snapshot (fetch_data.capture) is the table a screenshot-only replay yields (activities/recording_fetch.py → replay/screenshot.screenshot_table); a trial never replays a browser.",
+    "ams-inc-15-1-aegis T-11: table_evidence_image@1.1.0 — info lines from a one-row `header` table + a literal one, highlight on a flag column ('Dòng chính' = x)."
+  ],
+  "cases": [
+    {
+      "skill_id": "table_report_file",
+      "version": "1.0.0",
+      "params": {
+        "filename": "ket-qua-kiem-tra.xlsx"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "=HYPERLINK(\"x\")"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 1,
+          "columns": [
+            "line",
+            "check_id",
+            "reason"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "ket-qua-kiem-tra.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "filename": 1
+          },
+          "match": "operations/0/params/deliverables/0/filename"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_report_file",
+      "version": "1.0.1",
+      "params": {
+        "filename": "ket-qua-kiem-tra.xlsx"
+      },
+      "inputs": {
+        "rows": [
+          {
+            "line": "D-2",
+            "check_id": "thieu_ma_nv",
+            "reason": "=HYPERLINK(\"x\")"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 1,
+          "columns": [
+            "line",
+            "check_id",
+            "reason"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "ket-qua-kiem-tra.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "filename": 1
+          },
+          "match": "operations/0/params/deliverables/0/filename"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.0.0",
+      "params": {
+        "template_input": "bhxh_template",
+        "sheet": "Mau",
+        "filename": "ho-so-bhxh.xlsx"
+      },
+      "templates": {
+        "bhxh_template": {
+          "sheet": "Mau",
+          "header": [
+            "Mã NV",
+            "Loại biến động",
+            "Từ ngày"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "Mã NV": "NV-MOCK-0001",
+            "Loại biến động": "new_hire",
+            "Từ ngày": "2026-10-01"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 1,
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "ho-so-bhxh.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "",
+            "sheet": "Mau",
+            "filename": "x.xlsx"
+          },
+          "match": "operations/0/params/deliverables/0/template/input"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.1.0",
+      "params": {
+        "template_input": "form_template",
+        "sheet": "Mau",
+        "filename": "bieu-mau.xlsx",
+        "mode": "marker"
+      },
+      "templates": {
+        "form_template": {
+          "sheet": "Mau",
+          "header": [
+            "{{ma_nv}}",
+            "{{ghi_chu}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_nv": "NV-MOCK-0001",
+            "ghi_chu": ""
+          },
+          {
+            "ma_nv": "NV-MOCK-0002",
+            "ghi_chu": "Thiếu mã nhân viên"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bieu-mau.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "mode": "replace"
+          },
+          "match": "operations/0/params/deliverables/0/template/mode"
+        },
+        {
+          "params": {
+            "template_input": "",
+            "sheet": "Mau",
+            "filename": "x.xlsx"
+          },
+          "match": "operations/0/params/deliverables/0/template/input"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.2.0",
+      "params": {
+        "template_input": "form_template",
+        "sheet": "Mau",
+        "filename": "bieu-mau.xlsx",
+        "mode": "marker",
+        "column_map": [
+          {
+            "as": "so_qd",
+            "row_number": 1
+          }
+        ]
+      },
+      "templates": {
+        "form_template": {
+          "sheet": "Mau",
+          "header": [
+            "{{so_qd}}",
+            "{{ma_nv}}",
+            "{{ghi_chu}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_nv": "NV-MOCK-0001",
+            "ghi_chu": ""
+          },
+          {
+            "ma_nv": "NV-MOCK-0002",
+            "ghi_chu": "Thiếu mã nhân viên"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "ma_nv",
+            "ghi_chu",
+            "so_qd"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bieu-mau.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "mode": "replace"
+          },
+          "match": "operations/0/params/deliverables/0/template/mode"
+        },
+        {
+          "params": {
+            "template_input": "",
+            "sheet": "Mau",
+            "filename": "x.xlsx"
+          },
+          "match": "operations/0/params/deliverables/0/template/input"
+        },
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "column_map": [
+              {
+                "as": "so_qd",
+                "row_number": "1"
+              }
+            ]
+          },
+          "match": "operations/0/params/column_map"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_report_fill",
+      "version": "1.3.0",
+      "params": {
+        "template_input": "form_template",
+        "sheet": "Mau",
+        "filename": "bieu-mau-{ma_nv}.xlsx",
+        "mode": "marker",
+        "split_by": "ma_nv"
+      },
+      "templates": {
+        "form_template": {
+          "sheet": "Mau",
+          "header": [
+            "{{ma_nv}}",
+            "{{ghi_chu}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "ma_nv": "NV-MOCK-0001",
+            "ghi_chu": ""
+          },
+          {
+            "ma_nv": "NV-MOCK-0002",
+            "ghi_chu": "Thiếu mã nhân viên"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "ma_nv",
+            "ghi_chu"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bieu-mau-NV-MOCK-0001.xlsx"
+            },
+            {
+              "channel": "download",
+              "format": "xlsx",
+              "filename": "bieu-mau-NV-MOCK-0002.xlsx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "form_template",
+            "sheet": "Mau",
+            "filename": "x.xlsx",
+            "mode": "marker",
+            "split_by": ""
+          },
+          "match": "operations/0/params/deliverables/0/split_by"
+        }
+      ]
+    },
+    {
+      "skill_id": "template_docx_fill",
+      "version": "1.0.0",
+      "params": {
+        "template_input": "qd_template",
+        "filename": "qd-{shop}.docx",
+        "split_by": "shop"
+      },
+      "templates": {
+        "qd_template": {
+          "docx": [
+            "Quyết định cho cửa hàng {{shop}}",
+            "Nhân viên: {{ma_nv}}"
+          ]
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "shop": "MOCK-S1",
+            "ma_nv": "NV-MOCK-0001"
+          },
+          {
+            "shop": "MOCK-S2",
+            "ma_nv": "NV-MOCK-0002"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "shop",
+            "ma_nv"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "docx",
+              "filename": "qd-MOCK-S1.docx"
+            },
+            {
+              "channel": "download",
+              "format": "docx",
+              "filename": "qd-MOCK-S2.docx"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "template_input": "qd_template",
+            "filename": "x.docx",
+            "split_by": ""
+          },
+          "match": "operations/0/params/deliverables/0/split_by"
+        },
+        {
+          "params": {
+            "template_input": "",
+            "filename": "x.docx"
+          },
+          "match": "operations/0/params/deliverables/0/template/input"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_evidence_image",
+      "version": "1.0.0",
+      "params": {
+        "columns": [
+          "Mã",
+          "Số tiền",
+          "Ngày thu"
+        ],
+        "column_map": [
+          {
+            "as": "Mã",
+            "from": "code"
+          },
+          {
+            "as": "Số tiền",
+            "from": "amount"
+          },
+          {
+            "as": "Ngày thu",
+            "from": "paid_at"
+          }
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "MOCK-0001",
+            "amount": 1500000,
+            "paid_at": "2026-11-06",
+            "secret": "x"
+          },
+          {
+            "code": "MOCK-0002",
+            "amount": null,
+            "paid_at": null,
+            "secret": "y"
+          }
+        ],
+        "title": "Bảng đối chiếu mẫu",
+        "source_note": "Nguồn: dữ liệu mẫu qua API, không phải ảnh chụp màn hình",
+        "filename": "evidence-mock.png"
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "Mã",
+            "Số tiền",
+            "Ngày thu"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "png",
+              "filename": "evidence-mock.png",
+              "media_type": "image/png"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": "code"
+          },
+          "match": "operations/0/params/columns"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_evidence_image",
+      "version": "1.1.0",
+      "params": {
+        "columns": [
+          "Mã",
+          "Số tiền",
+          "Ngày thu",
+          "Dòng chính"
+        ],
+        "column_map": [
+          {
+            "as": "Mã",
+            "from": "code"
+          },
+          {
+            "as": "Số tiền",
+            "from": "amount"
+          },
+          {
+            "as": "Ngày thu",
+            "from": "paid_at"
+          },
+          {
+            "as": "Dòng chính",
+            "from": "is_main"
+          }
+        ],
+        "info": [
+          {
+            "label": "Mã đơn",
+            "from": "order_code"
+          },
+          {
+            "label": "Kết luận",
+            "from": "conclusion"
+          },
+          {
+            "label": "Nguồn",
+            "value": "Dữ liệu mẫu"
+          }
+        ],
+        "highlight": {
+          "column": "Dòng chính",
+          "equals": "x"
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "MOCK-0001",
+            "amount": 1500000,
+            "paid_at": "2026-11-06",
+            "secret": "x",
+            "is_main": "x"
+          },
+          {
+            "code": "MOCK-0002",
+            "amount": null,
+            "paid_at": null,
+            "secret": "y",
+            "is_main": ""
+          }
+        ],
+        "title": "Bảng đối chiếu mẫu",
+        "source_note": "Nguồn: dữ liệu mẫu qua API, không phải ảnh chụp màn hình",
+        "filename": "evidence-mock.png",
+        "header": [
+          {
+            "order_code": "MOCK-0001",
+            "conclusion": "Kết luận mẫu"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "Mã",
+            "Số tiền",
+            "Ngày thu",
+            "Dòng chính"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "png",
+              "filename": "evidence-mock.png",
+              "media_type": "image/png"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": "code"
+          },
+          "match": "operations/0/params/columns"
+        },
+        {
+          "params": {
+            "columns": [
+              "Mã"
+            ],
+            "highlight": {
+              "column": "Mã"
+            }
+          },
+          "match": "highlight"
+        }
+      ]
+    },
+    {
+      "skill_id": "web_capture_by_recording",
+      "version": "1.0.0",
+      "params": {
+        "recording_id": "rec_mock_capture",
+        "dynamic_params": {
+          "phone": "MOCK-PHONE-1"
+        }
+      },
+      "inputs": {},
+      "fetch_data": {
+        "capture": [
+          {
+            "name": "promotion-voucher",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ab-promotion-voucher.png",
+            "filename": "promotion-voucher.png",
+            "size_bytes": 182344,
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "name": "points-history",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ac-points-history.png",
+            "filename": "points-history.png",
+            "size_bytes": 90211,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ]
+      },
+      "expect": {
+        "screenshots": [
+          {
+            "name": "promotion-voucher",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ab-promotion-voucher.png",
+            "filename": "promotion-voucher.png",
+            "size_bytes": 182344,
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "name": "points-history",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ac-points-history.png",
+            "filename": "points-history.png",
+            "size_bytes": 90211,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "recording_id": "rec_mock_capture",
+            "dynamic_params": "phone"
+          },
+          "match": "dynamic_params"
+        }
+      ]
+    }
+  ]
+}

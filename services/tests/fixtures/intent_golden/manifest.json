@@ -1,0 +1,27 @@
+{
+  "generated_at": "2026-10-16T01:49:41.186017+00:00",
+  "model": "gemma-4-26B-A4B-it",
+  "tenant": "fptshop",
+  "prompt_digest": "2789f355c92c91cd",
+  "labels": [
+    "workflow:wf_mbb_recon",
+    "workflow:wf_vnpay_recon",
+    "workflow:wf_einvoice_check",
+    "workflow:wf_leave_request",
+    "kb:finance",
+    "kb:hr",
+    "kb:default",
+    "skill:report",
+    "skill:fetch",
+    "skill:extractor",
+    "action:knowledge.search",
+    "teach",
+    "brain",
+    "smalltalk",
+    "out_of_scope"
+  ],
+  "counts": {
+    "seed": 360
+  },
+  "independence": "generated without reading the router prompt, thresholds or policy (§7.3); enforced by services/tests/test_intent_golden_fixture.py"
+}

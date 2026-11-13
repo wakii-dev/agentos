@@ -6,22 +6,22 @@ builder, R-04 validate gate, R-09 IntakeSpec persisted SoT).
 The CORE INVARIANT (R-01) is that the LLM never *composes* the flow. The extractor
 fills a fixed ``IntakeSchema`` and the mapper proposes element→primitive mappings;
 THIS module turns the user-CONFIRMED ``MappedProposal`` + the source ``IntakeSchema``
-into the graph + agent_specs DETERMINISTICALLY — no LLM, no network, no randomness.
+into the graph + skill_specs DETERMINISTICALLY — no LLM, no network, no randomness.
 Same (intake, mapped) ⇒ byte-identical ``WorkflowDefinition`` (back-compat /
 determinism, asserted by the test).
 
 What it builds (R-02 source/transform primitives — see the per-factory docstrings in
 ``_intake_build_parts`` for the op-level detail):
 
-* a PORTAL input source → a ``fetch`` agent replaying a browser recording (pending
-  ``rec_pending_<agent>`` sentinel until taught) + a DECLARED login session.
-* a FILE / FOLDER input source → a run-level user UPLOAD bound to a WIRED ingest agent
+* a PORTAL input source → a ``fetch`` skill replaying a browser recording (pending
+  ``rec_pending_<skill>`` sentinel until taught) + a DECLARED login session.
+* a FILE / FOLDER input source → a run-level user UPLOAD bound to a WIRED ingest skill
   (R-02 option b — its output ``${ref}``'d downstream), NEVER a standalone/orphan node.
-* the TRANSFORM chain → one transform agent per buildable verb (``join``/``merge`` →
+* the TRANSFORM chain → one transform skill per buildable verb (``join``/``merge`` →
   ``merge``, ``group`` → ``aggregate``, ``derive`` → ``derive_column``, ``filter`` →
   ``transform``, ``reconcile`` → ``reconcile``, ``pivot`` → ``pivot``), edges wired by
   ``${ref}`` data dependency. The report consumes the TERMINAL (last) transform's output.
-* the OUTPUT deliverable(s) → ONE ``report`` agent PER declared output, each consuming the
+* the OUTPUT deliverable(s) → ONE ``report`` skill PER declared output, each consuming the
   terminal transform output (a fan-out) and writing a DISTINCT filename. A single output
   keeps the historic ``report_output`` ids (back-compat); N outputs become
   ``report_output_<i>`` (e.g. ALEPAY's 7 deliverable files).
@@ -42,10 +42,8 @@ import logging
 from typing import Any
 
 from ._intake_build_parts import (
-    build_api_agent,
-    build_portal_agent,
-    build_report_agents,
-    build_transform_agent,
+    build_report_skills,
+    build_transform_skill,
     confirmed_refs,
     slugify,
 )
@@ -58,18 +56,19 @@ from .intake_schema import (
     multi_source_join_issue,
 )
 from ._intake_document_build import omit_redundant_document_steps
+from ._intake_build_sources import build_source_producers
 from ._intake_retention import append_retention_nodes
 from .spec_workflow import build_workflow_definition
 from .work_chain import attach_op_source_br, intake_transforms_to_chain
 
 # teams-wizard-coherence P6a — personal display-name post-pass (the ONE naming SoT) + its
 # node-label sync companion (shared with the classic composer; pure, leaf imports).
-from ._agent_factory import apply_names_to_nodes
-from .persona_registry import assign_team_display_names
+from ._skill_factory import apply_names_to_nodes
+from .skill_labels import assign_team_display_names
 
-logger = logging.getLogger("agentops.runtime.intake_builder")
+logger = logging.getLogger("agentos.runtime.intake_builder")
 
-# The deterministic agent/op/node FACTORIES live in the private companion
+# The deterministic skill/op/node FACTORIES live in the private companion
 # ``_intake_build_parts.py`` (split out to keep this public module under the 500-LOC
 # code guardrail). This module owns the ORCHESTRATION + the public API.
 
@@ -96,14 +95,6 @@ from ._intake_resolvable import (  # noqa: E402
     incomplete_union_unresolved,
     join_inputs_unresolved,
     source_choice_unresolved,
-)
-# Workbook sheet binding (spec excel-multi-sheet-selection): sampled-sheet inventory per source
-# name (``source_sheets``) → bound sheet(s) on the producer, or a sheet_choice resolvable.
-from ._intake_sheet_binding import (  # noqa: E402
-    apply_portal_sheets,
-    bind_source_sheets,
-    build_ingest_producers,
-    sheet_display_names,
 )
 
 
@@ -162,7 +153,7 @@ def build_from_mapped(
     mapped_refs = {str(m.get("element_ref")) for m in mapped_rows if isinstance(m, dict)}
     confirmed = confirmed_refs(mapped_rows)
 
-    agent_specs: list[dict[str, Any]] = []
+    skill_specs: list[dict[str, Any]] = []
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     issues: list[str] = []
@@ -170,73 +161,21 @@ def build_from_mapped(
     # (ambiguous branch step) + op_param (incomplete union). Emitted in intake order.
     unresolved: list[dict[str, Any]] = []
 
-    # ── Pass 1: INPUT sources → producer NODES. portal → a fetch agent (recording
-    #    replay + declared session); file/folder → a WIRED ingest agent (R-02 option b).
-    #    Output-role sources are deliverables (the report agent). The FIRST transform
-    #    fans in from ALL ``source_producers`` so a ≥2-input consumer has ≥2 producers and
-    #    spec_workflow._wire_inputs's sole-dep name-divergence heuristic never mis-fires.
-    source_producers: list[tuple[str, str]] = []  # (output ref name, producer node id)
-    input_types: dict[str, str] = {}  # ref name → declared type (always table here)
-    # Confirmed producer source DISPLAY-names, in intake SOURCE order — the ``options`` a
-    # source_choice unresolved renders (spec intake-resolvable-inputs R-2). Deterministic.
-    source_display_names: list[str] = []
-    # Issue-1 root fix: a reconcile's left/right may name a SOURCE by its DISPLAY name
-    # (the FE ReconcilePicker shows "BI FPTShop", not the internal ``cong_bi_data`` ref).
-    # Map every source's display-name (+ its ASCII slug) to the output ref it produces so
-    # ``_resolve_source_name_refs`` can rewrite a display-name left/right into the real
-    # produced output — without it the build rejected "left_ref 'BI FPTShop' does not
-    # resolve …" (the exact reported case). Deterministic, last-writer-wins on a dup name.
-    source_name_to_output: dict[str, str] = {}
-    for i, src in enumerate(sources):
-        if not isinstance(src, dict):
-            continue
-        ref = f"sources[{i}]"
-        if src.get("role") == "output":
-            continue  # a produced deliverable, not an input — see report agent
-        if ref not in confirmed:
-            continue  # not user-confirmed (or an unknown map-or-refuse seed) → skip
-        kind = src.get("kind")
-        binding = bind_source_sheets(i, src, (source_sheets or {}).get(str(src.get("name") or "")))
-        if binding.unresolved is not None:
-            unresolved.append(binding.unresolved)
-        if kind == "portal":
-            # The session dict (3rd element) is the DECLARED login requirement; it is
-            # derivable from the definition itself (``derive_required_sessions`` reads
-            # the pending recording-fetch op), so it is not re-threaded here.
-            spec, node, _session = build_portal_agent(i, src)
-            apply_portal_sheets(spec, binding.sheets)
-            producers = [(spec, node)]
-        elif kind in ("file", "folder"):
-            producers = build_ingest_producers(i, src, binding.sheets)
-        elif kind == "api":
-            # API source → a fetch agent (source="api"); url/auth configured post-build via
-            # the fetch-config route, run-time data threaded by resolve_api_fetch_data.
-            spec, node = build_api_agent(i, src)
-            producers = [(spec, node)]
-        else:
-            # An input kind that was confirmed but is not buildable here (e.g. email):
-            # the mapper should have routed it to unmapped[]; refuse clearly (R-07).
-            issues.append(
-                f"Nguồn '{src.get('name') or ref}' loại '{kind}' chưa dựng được "
-                f"(map-or-refuse) — không thể đưa vào luồng."
-            )
-            continue
-        produced = [(node, out) for spec, node in producers for out in spec["outputs"]]
-        for spec, node in producers:
-            agent_specs.append(spec)
-            nodes.append(node)
-        for (node, out), display in zip(produced, sheet_display_names(src, binding.sheets, len(produced))):
-            out_name = out["name"]
-            source_producers.append((out_name, node["id"]))
-            input_types[out_name] = str(out.get("type") or "table")
-            _register_source_name(source_name_to_output, display, node["id"], out_name)
-            # Candidate for a source_choice unresolved's ``options`` (intake source order).
-            source_display_names.append(str(display or out_name))
+    # ── Pass 1: INPUT sources → producer NODES (``_intake_build_sources``, TD-0176).
+    pass1 = build_source_producers(sources, confirmed, source_sheets)
+    skill_specs.extend(pass1.skill_specs)
+    nodes.extend(pass1.nodes)
+    issues.extend(pass1.issues)
+    unresolved.extend(pass1.unresolved)
+    source_producers = pass1.source_producers
+    input_types = pass1.input_types
+    source_display_names = pass1.source_display_names
+    source_name_to_output = pass1.source_name_to_output
 
     producer_refs = [ref for ref, _ in source_producers]
     source_node_ids = [nid for _, nid in source_producers]
 
-    # ── Pass 2: TRANSFORM chain → one agent per CONFIRMED buildable verb, in intake
+    # ── Pass 2: TRANSFORM chain → one skill per CONFIRMED buildable verb, in intake
     #    order. The FIRST transform consumes the source producer_refs; each later one
     #    consumes the prior transform's single output (linear, topologically coherent).
     #    An UNBUILT confirmed verb refuses (no fake op, R-07).
@@ -428,14 +367,14 @@ def build_from_mapped(
                 inrefs = [prev_output]        # later transforms consume the prior output
                 wire_from = [prev_node_id] if prev_node_id else []
         consumed_refs.update(r for r in inrefs if isinstance(r, str))
-        spec, node, issue = build_transform_agent(
+        spec, node, issue = build_transform_skill(
             i, verb, params, canonical_op.description,
             input_refs=inrefs, upstream_input_types=input_types,
         )
         if issue is not None:
             issues.append(issue)
             continue
-        agent_specs.append(spec)
+        skill_specs.append(spec)
         nodes.append(node)
         # T-2: an incomplete-but-buildable union (mode=union with an EMPTY union_columns —
         # the bare {"mode":"union"} the extractor emits) is KEPT as a DRAFT node (the schema
@@ -446,9 +385,9 @@ def build_from_mapped(
         if union_gap is not None:
             unresolved.append(union_gap)
         # Q4 lineage: stamp the canonical op's provenance ({intake_idx, entry_mode:'intake'})
-        # onto the built op. Additive/optional per the P0 op-schema (validate_agent_spec
+        # onto the built op. Additive/optional per the P0 op-schema (validate_skill_spec
         # accepts an op with OR without it) — the single behavioural delta vs the pre-coherence
-        # build, linking each agent op back to its Phân tích (intake) op for the wizard's
+        # build, linking each skill op back to its Phân tích (intake) op for the wizard's
         # "← từ Phân tích" lineage. A built transform always carries exactly one op.
         if spec.get("operations"):
             spec["operations"][0]["provenance"] = dict(canonical_op.provenance)
@@ -533,7 +472,7 @@ def build_from_mapped(
             intake.get("checks"), terminal_output, terminal_node,
             approver_role=intake.get("checks_approver"), input_type=terminal_type)
         if stage is not None:
-            agent_specs.extend(stage.specs)
+            skill_specs.extend(stage.specs)
             nodes.extend(stage.nodes)
             edges.extend(stage.edges)
             terminal_output, terminal_node = stage.terminal_output, stage.terminal_node
@@ -541,11 +480,11 @@ def build_from_mapped(
             def _ref_for(out: dict[str, Any]) -> tuple[str | None, str | None]:
                 return output_routes.get(id(out), (None, None))
 
-            for rep_spec, rep_node, src_node in build_report_agents(
+            for rep_spec, rep_node, src_node in build_report_skills(
                 report_outputs, terminal_output, terminal_node,
                 ref_for=_ref_for, input_type=terminal_type,
             ):
-                agent_specs.append(rep_spec)
+                skill_specs.append(rep_spec)
                 nodes.append(rep_node)
                 if src_node is not None:
                     edges.append({"source": src_node, "target": rep_node["id"]})
@@ -553,22 +492,22 @@ def build_from_mapped(
                     edges.extend(stage.gate_edges([rep_node["id"]]))
 
     # ── Refuse early on a build that has no runnable substance or hit a refusal.
-    if not agent_specs:
+    if not skill_specs:
         issues.insert(0, "Không có thành phần nào dựng được từ các mapping đã xác nhận.")
     if issues:
         return {"ok": False, "issues": issues, "unresolved": unresolved}
 
     # Rule-attribution: inherit each op's source_br by op-kind for the coverage gate (shared).
-    attach_op_source_br(agent_specs, analysis)
+    attach_op_source_br(skill_specs, analysis)
 
     # teams-wizard-coherence P6a: assign UNIQUE PERSONAL names (deterministic, ONE naming
     # SoT) + sync node labels — spec_workflow derives step.title from node.data.label, so the
-    # personal name reaches the Đề xuất card + Đặc tả header (one name, 3 steps). Tổ=archetype.
-    assign_team_display_names(agent_specs)
-    apply_names_to_nodes(nodes, agent_specs)
+    # personal name reaches the Đề xuất card + Đặc tả header (one name, 3 steps). Tổ=skill_type.
+    assign_team_display_names(skill_specs)
+    apply_names_to_nodes(nodes, skill_specs)
 
     # No explicit run-level inputs: file/folder UPLOADS are declared on their wired
-    # ingest agents, and build_workflow_definition.derive_run_inputs surfaces them to
+    # ingest skills, and build_workflow_definition.derive_run_inputs surfaces them to
     # the definition's top-level ``inputs`` (run form) — bound to a step (R-02).
     graph: dict[str, Any] = {"nodes": nodes, "edges": edges}
 
@@ -579,14 +518,14 @@ def build_from_mapped(
     try:
         definition = build_workflow_definition(
             graph,
-            agent_specs,
+            skill_specs,
             workflow_id=workflow_id,
             name=name,
             domain=str(intake.get("domain") or ""),
         )
     except ValueError as exc:
         # Issue-1: NEVER leak the raw GRAPH_INVALID exception (it embeds op-param names,
-        # ${refs}, <op>.output, agent_ids). Map the contract CODES in it to friendly VI
+        # ${refs}, <op>.output, skill_ids). Map the contract CODES in it to friendly VI
         # lines an accountant understands; keep the raw technical text in the log for devs.
         logger.warning("intake build GRAPH_INVALID for %r: %s", workflow_id, exc)
         return {"ok": False, "issues": _humanize_build_failure(str(exc)), "unresolved": unresolved}
@@ -599,24 +538,24 @@ def build_from_mapped(
         return {"ok": False, "issues": [i["message"] for i in dead], "unresolved": unresolved}
 
     # Schema gate: build_workflow_definition runs contract_validate (orphan/ref/param/
-    # session) but NOT validate_agent_spec — so a structurally-built but schema-invalid
-    # agent_spec would pass the build and only blow up later at dry-run/run. Validate each
+    # session) but NOT validate_skill_spec — so a structurally-built but schema-invalid
+    # skill_spec would pass the build and only blow up later at dry-run/run. Validate each
     # spec here and fail LOUD at build (R-04) rather than silently shipping a bad spec.
-    from services.runtime.specs.validator import validate_agent_spec
+    from services.runtime.specs.validator import validate_skill_spec
 
     spec_issues: list[str] = []
     for step in definition.get("steps", []):
-        spec = (step.get("config") or {}).get("agent_spec")
+        spec = (step.get("config") or {}).get("skill_spec")
         if not isinstance(spec, dict):
             continue
-        result = validate_agent_spec(spec)
+        result = validate_skill_spec(spec)
         if not result.ok:
             # Issue-1: a schema SpecError carries a technical path (operations/0/params/
             # left_ref) + an English message referencing op params / ${refs} / <op>.output —
             # NEVER surface that to an accountant. Log it for devs; surface ONE friendly line.
-            aid = spec.get("agent_id") or step.get("id")
+            aid = spec.get("skill_id") or step.get("id")
             detail = "; ".join(f"{e.path}: {e.message}" for e in result.errors)
-            logger.warning("intake build: agent %r schema-invalid: %s", aid, detail)
+            logger.warning("intake build: skill %r schema-invalid: %s", aid, detail)
             spec_issues.append(_friendly_spec_issue(spec))
     if spec_issues:
         # Dedup while preserving order (several specs may map to the same friendly line).

@@ -1,20 +1,20 @@
 """G5 — AI Team Creation API routes (recruit/analyze entry + stream + refine).
 
 The AI-native workflow creation flow is one wizard split across cohesive router
-modules, each ``APIRouter(prefix="/v1/teams")`` included separately in ``app.py``:
+modules, each ``APIRouter(prefix="/teach")`` included separately in ``app.py``:
 
 * THIS module — ``POST /from-requirement`` (upload/analyze), ``GET /{id}/stream``
   (SSE progress), ``POST /{id}/refine`` (chat-refine analysis).
 * ``routes_teams_drafts``    — list / detail / meta / delete drafts.
-* ``routes_teams_propose``   — ``POST /{id}/propose`` (op→agent team compose).
+* ``routes_teams_propose``   — ``POST /{id}/propose`` (op→skill team compose).
 * ``routes_teams_trial``     — ``POST /{id}/trial`` (honest two-mode trial).
 * ``routes_teams_activate``  — ``POST /{id}/validate`` + ``POST /{id}/activate``.
-* ``routes_teams_specs``     — per-agent spec read/edit + fetch source/secret.
+* ``routes_teams_specs``     — per-skill spec read/edit + fetch source/secret.
 * ``routes_teams_directives``/``routes_teams_chat`` — directive + chat phases.
 
 Shared session/SSE/audit helpers live in ``_teams_helpers``; the intake/publish
 gate helpers in ``_teams_gates``. A handful of symbols are re-exported below so
-external lazy importers (chat_agent_tools, routes_intake, routes_workflows,
+external lazy importers (chat_worker_tools, routes_intake, routes_workflows,
 _teams_trial_binding) and the test fixtures keep their ``services.api.routes_teams``
 import path after the split.
 """
@@ -56,12 +56,13 @@ from ._teams_gates import (
 )
 # Re-exports so external lazy importers keep their ``services.api.routes_teams``
 # import path after the P6c-BE split (the symbols now live in sibling modules).
-from .routes_teams_propose import _analysis_input_hash  # noqa: F401 — chat_agent_tools, routes_intake, tests
+from .routes_teams_propose import _analysis_input_hash  # noqa: F401 — chat_worker_tools, routes_intake, tests
 from .routes_teams_drafts import _hydrate_recording_bindings  # noqa: F401 — routes_workflows, _teams_trial_binding
+from services.runtime.ai.process_ir.version import stamp_new_session
 
-logger = logging.getLogger("agentops.api.routes_teams")
+logger = logging.getLogger("agentos.api.routes_teams")
 
-router = APIRouter(prefix="/v1/teams", tags=["teams"])
+router = APIRouter(prefix="/teach", tags=["teach"])
 
 _ALLOWED_EXTENSIONS = {".docx", ".pdf", ".txt", ".md"}
 _MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
@@ -100,8 +101,8 @@ async def _run_analysis(*, session_id: str, text: str, tenant_id: str, locale: s
         try:
             analysis_result = await asyncio.wait_for(
                 asyncio.to_thread(
-                    analyze_requirement, text,
-                    tenant_id=tenant_id, session_id=session_id, locale=locale,
+                    analyze_requirement, text, tenant_id=tenant_id, session_id=session_id,
+                    locale=locale, owner_email=getattr(principal, "email", "") or "",
                 ),
                 timeout=ANALYZE_DEADLINE_SECONDS,
             )
@@ -333,14 +334,13 @@ async def create_from_requirement(
             )
 
     # Reuse the owned session for a re-analyze; otherwise mint a fresh one.
-    # teams-unified-flow (R-01 / OQ-4): no entry-mode fork — /teams/new is one flow.
+    # teams-unified-flow (R-01 / OQ-4): no entry-mode fork — /workflows/new is one flow.
     if reanalyze_session_id:
         session_id = reanalyze_session_id
         store.update(session_id, name=team_name)
     else:
-        session_id = store.create_session(
-            tenant_id, owner=p.username, name=team_name,
-        )
+        session_id = store.create_session(tenant_id, owner=p.username, name=team_name)
+        stamp_new_session(store, session_id, tenant_id)  # teach-compose-v2 R-14: once
 
     if file:
         from .teams_storage import TeamsFileStorage
@@ -452,7 +452,7 @@ async def create_from_requirement(
         # state mid-analyze. Mirrors the FE wipe-with-confirm + the prior sync reset
         # (status back to "draft", phase back to "recruit").
         pre_updates.update({
-            "team_proposal": None, "current_graph": None, "agent_specs": None,
+            "team_proposal": None, "current_graph": None, "skill_specs": None,
             "trial_results": [], "activation": None, "status": "draft", "phase": "recruit",
             "proposal_input_hash": None, "domain_override": None, "analysis": None,
         })
@@ -594,6 +594,6 @@ async def refine_analysis(session_id: str, body: RefineBody, request: Request, p
     updated_analysis["required_sessions"] = _detect_required_sessions(
         updated_analysis, tenant_id=tenant_id, extra_text=body.message
     )
-    store.update(session_id, analysis=updated_analysis)
-
+    from ._teams_refine_commit import commit_refined_analysis  # TD-0570: via mutate_draft
+    commit_refined_analysis(store, session_id, tenant_id, sess, updated_analysis)
     return {"ok": True, "data": {"analysis": updated_analysis, "reply": result["data"]["reply"]}}

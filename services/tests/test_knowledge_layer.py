@@ -4,7 +4,7 @@ citation, freshness, redaction-on-ingest, and retrieval latency benchmark.
 Runs on the PG fidelity lane (``pg_conn`` — a real psycopg connection on an isolated
 cloned cluster-PG DB whose full production schema, incl. the pgvector kb_* tables, is
 already migrated) with the mock embedding backend (conftest sets
-``AGENTOPS_EMBEDDING_BACKEND=mock`` / dim 768).
+``AGENTOS_EMBEDDING_BACKEND=mock`` / dim 768).
 """
 from __future__ import annotations
 

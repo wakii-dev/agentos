@@ -1,7 +1,7 @@
 """Domain-pack review queue store (honest-gaps closeout R-D1).
 
-Dual backend, mirroring ``runtime/agent_types/proposals.py``:
-  - Postgres-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL
+Dual backend, mirroring ``runtime/skill_types/proposals.py``:
+  - Postgres-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL
     (multi-replica safe, survives pod restart, hard tenant-isolated).
   - In-memory fallback for tests / dev (no DB required).
 
@@ -150,7 +150,7 @@ def _get_store() -> _PgReviewStore | _InMemoryReviewStore:
 
 def reset_store() -> None:
     """Reset the store singleton (for tests). Drops the singleton so the next call
-    re-selects the backend from ``AGENTOPS_DB_URL``; the in-memory backend's rows
+    re-selects the backend from ``AGENTOS_DB_URL``; the in-memory backend's rows
     are cleared as a side effect."""
     global _store
     with _lock:

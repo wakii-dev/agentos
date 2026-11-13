@@ -1,7 +1,7 @@
 """Tenant registry store (tenant-management-db-sot R-2).
 
 Dual backend, mirroring ``runtime/domain_pack_review_store``:
-  - Postgres-backed when ``AGENTOPS_DB_URL`` is a ``postgresql://`` URL
+  - Postgres-backed when ``AGENTOS_DB_URL`` is a ``postgresql://`` URL
     (multi-replica safe, survives pod restart, single source of truth).
   - In-memory fallback for tests / dev (no DB required) — pre-seeded with the
     same canonical tenants the migration seeds, so the seed-present assertions
@@ -34,7 +34,14 @@ _SLUG_RE = re.compile(r"^[a-z0-9_-]{2,40}$")
 # Public columns returned to callers (route exposes a metadata-only subset).
 # ``timezone`` (config-sot P3 / B5) is the per-tenant reporting/schedule TZ read
 # by ``config.tenant_timezone`` — metadata, not a security boundary.
-_FIELDS = ("slug", "display_name", "sub_label", "logo", "brand_color", "timezone", "status")
+_FIELDS = ("slug", "display_name", "sub_label", "logo", "brand_color", "timezone", "status",
+           "parent_slug")
+
+# ``parent_slug`` (kb-v2-port R-19, ADR-0074) is the READ-side parent: a child reads the
+# parent's published KB documents (``knowledge.tenant_scope.visible_tenants``). It is
+# updated through :func:`update_tenant` like the metadata, but every write re-checks the
+# WHOLE parent graph (exists, not self, acyclic, depth bound) under one lock — the DB
+# CHECK only refuses self-parent, a longer cycle would silently truncate visibility.
 
 # Fields an admin may update via update_tenant (status goes through set_status).
 _UPDATABLE = ("display_name", "sub_label", "logo", "brand_color", "timezone")
@@ -48,12 +55,14 @@ _DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 # the in-memory backend presents the same registry. Vietnamese labels are i18n
 # display strings.
 _SEED: tuple[dict[str, str], ...] = (
-    {"slug": "frt", "display_name": "AgentOps", "sub_label": "FRT · Hội sở",
+    {"slug": "frt", "display_name": "AgentOS", "sub_label": "FRT · Hội sở",
      "logo": "F", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active"},
-    {"slug": "fptshop", "display_name": "AgentOps", "sub_label": "FRT · FPT Shop",
-     "logo": "FS", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active"},
-    {"slug": "long_chau", "display_name": "AgentOps", "sub_label": "FRT · Long Châu",
-     "logo": "LC", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active"},
+    {"slug": "fptshop", "display_name": "AgentOS", "sub_label": "FRT · FPT Shop",
+     "logo": "FS", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active",
+     "parent_slug": "frt"},
+    {"slug": "long_chau", "display_name": "AgentOS", "sub_label": "FRT · Long Châu",
+     "logo": "LC", "brand_color": "", "timezone": _DEFAULT_TIMEZONE, "status": "active",
+     "parent_slug": "frt"},
 )
 
 
@@ -105,6 +114,46 @@ def _validate_timezone(tz: str) -> str:
     return tz
 
 
+def check_parent_graph(parents: dict[str, str | None], slug: str,
+                       parent: str | None) -> None:
+    """Refuse a ``parent_slug`` that would break the read-side parent graph.
+
+    ``parents`` maps EVERY tenant slug to its current parent. The proposed edge
+    ``slug → parent`` is applied to a copy, then the whole graph is walked: the parent
+    must exist and not be ``slug`` itself, no chain may loop, and no chain may be
+    longer than ``knowledge.tenant_scope.MAX_DEPTH`` (the visibility walk stops there,
+    so a deeper ancestor would silently disappear). Raises ``TenantValidationError``."""
+    from .knowledge.tenant_scope import MAX_DEPTH
+
+    if parent is None:
+        return
+    if parent == slug:
+        raise TenantValidationError(f"tenant {slug!r} cannot be its own parent")
+    if parent not in parents:
+        raise TenantValidationError(f"parent tenant {parent!r} does not exist")
+    graph = dict(parents)
+    graph[slug] = parent
+    for start in graph:
+        seen: list[str] = []
+        node: str | None = start
+        while node is not None:
+            if node in seen:
+                loop = " → ".join([*seen[seen.index(node):], node])
+                raise TenantValidationError(f"parent cycle: {loop}")
+            seen.append(node)
+            node = graph.get(node)
+        if len(seen) - 1 > MAX_DEPTH:
+            raise TenantValidationError(
+                f"parent chain from {start!r} is {len(seen) - 1} levels deep "
+                f"(max {MAX_DEPTH})")
+
+
+def _normalize_parent(value: Any) -> str | None:
+    """``""``/blank ⇒ ``None`` (no parent); otherwise a validated slug."""
+    text = str(value).strip()
+    return normalize_slug(text) if text else None
+
+
 # ── Backends ─────────────────────────────────────────────────────────────────
 
 class _InMemoryTenantStore:
@@ -144,6 +193,9 @@ class _InMemoryTenantStore:
             row = self._rows.get(slug)
             if row is None:
                 raise TenantNotFoundError(f"tenant {slug!r} not found")
+            if "parent_slug" in fields:
+                check_parent_graph({s: r.get("parent_slug") for s, r in self._rows.items()},
+                                   slug, fields["parent_slug"])
             row.update(fields)
             row["updated_at"] = now_iso()
             return dict(row)
@@ -186,6 +238,11 @@ class _PgTenantStore(PgConnMixin):
                      row["logo"], row["brand_color"], row["status"]),
                 )
                 inserted = cur.rowcount
+            if inserted == 1:
+                # KB chat kill switch row (spec kb-doc-faq-lifecycle T-15): a tenant
+                # with no row is read as paused, so seed it "on" in the same txn.
+                from .knowledge.kb_chat_switch import seed_tenant
+                seed_tenant(conn, row["slug"])
             conn.commit()
         if inserted != 1:
             raise TenantConflictError(f"tenant {row['slug']!r} already exists")
@@ -198,6 +255,16 @@ class _PgTenantStore(PgConnMixin):
         params.append(slug)
         with self._conn() as conn:
             with conn.cursor() as cur:
+                if "parent_slug" in fields:
+                    # Serialise parent edits across replicas, then check the whole graph
+                    # in the SAME transaction as the UPDATE (two concurrent "a→b" and
+                    # "b→a" saves cannot both pass).
+                    cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",
+                                ("tenants.parent_slug",))
+                    cur.execute("SELECT slug, parent_slug FROM tenants")
+                    graph = {r["slug"]: r["parent_slug"] for r in cur.fetchall()}
+                    if slug in graph:
+                        check_parent_graph(graph, slug, fields["parent_slug"])
                 cur.execute(
                     f"UPDATE tenants SET {assignments}, updated_at = NOW() "
                     "WHERE slug = %s RETURNING *",
@@ -235,7 +302,7 @@ def _get_store() -> _PgTenantStore | _InMemoryTenantStore:
 
 def reset_store() -> None:
     """Reset the store singleton (for tests). Drops the singleton so the next call
-    re-selects the backend from ``AGENTOPS_DB_URL``; the in-memory backend is
+    re-selects the backend from ``AGENTOS_DB_URL``; the in-memory backend is
     re-seeded with the canonical tenants as a side effect."""
     global _store
     with _lock:
@@ -295,7 +362,9 @@ def create_tenant(slug: str, display_name: str, sub_label: str = "",
 
 def update_tenant(slug: str, **fields: Any) -> dict[str, Any]:
     """Patch a tenant's metadata (any of display_name/sub_label/logo/brand_color,
-    and optionally ``status``). Ignores unknown keys and ``None`` values. Raises
+    ``parent_slug`` — ``""`` clears it — and optionally ``status``). Ignores unknown
+    keys and ``None`` values. A ``parent_slug`` is checked by
+    :func:`check_parent_graph` inside the backend's write lock. Raises
     ``TenantValidationError`` (bad slug/status/empty patch) or
     ``TenantNotFoundError`` (missing slug)."""
     norm = normalize_slug(slug)
@@ -307,6 +376,8 @@ def update_tenant(slug: str, **fields: Any) -> dict[str, Any]:
             if col == "timezone":
                 sval = _validate_timezone(sval)
             updates[col] = sval
+    if fields.get("parent_slug") is not None:
+        updates["parent_slug"] = _normalize_parent(fields["parent_slug"])
     status = fields.get("status")
     if status is not None:
         updates["status"] = _validate_status(status)

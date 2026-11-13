@@ -1,0 +1,94 @@
+{{- /*
+Egress proxy = agentgateway standalone, CONNECT "route mode" (T-2 AD-T2-1, run for real in
+docs/_handoff/mcp-external-gateway-spike.md). A CONNECT to a host with no route gets a 404
+BEFORE the proxy dials; every decision is one access-log line. The route hostnames ARE the
+allow-list: render_gateway_values(env)["egress_allow_list"] (mcp_endpoints zone=external).
+The proxy's NetworkPolicy adds layer 2: TCP 443 to public IPs only.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "ext.proxy" . }}-config
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    {{- include "ext.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    # yaml-language-server: $schema=https://agentgateway.dev/schema/config
+    frontendPolicies:
+      connect:
+        mode: route
+    binds:
+    - port: {{ include "ext.proxyPort" . }}
+      listeners:
+      - name: connect
+        protocol: HTTP
+        routes:
+        - name: vendor-allowlist
+          hostnames:
+          {{- range .Values.egressProxy.allowList }}
+          - {{ . | quote }}
+          {{- end }}
+          backends:
+          - dynamic: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ext.proxy" . }}
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    app: {{ include "ext.proxy" . }}
+    {{- include "ext.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: {{ include "ext.proxy" . }} }
+  template:
+    metadata:
+      labels:
+        app: {{ include "ext.proxy" . }}
+        agentos.io/ext-role: egress-proxy
+      annotations:
+        checksum/config: {{ toJson .Values.egressProxy.allowList | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "ext.proxy" . }}
+      automountServiceAccountToken: false
+      {{- include "ext.imagePullSecrets" . | nindent 6 }}
+      securityContext:
+        {{- include "ext.podSecurity" .Values.podSecurity.runAsUserAgentgateway | nindent 8 }}
+      containers:
+        - name: agentgateway
+          image: "{{ .Values.image.agentgateway.repository }}:{{ .Values.image.agentgateway.tag }}"
+          imagePullPolicy: IfNotPresent
+          args: ["-f", "/config/config.yaml"]
+          ports:
+            - { name: connect, containerPort: {{ include "ext.proxyPort" . }} }
+          readinessProbe:
+            httpGet: { path: /healthz/ready, port: 15021 }
+            periodSeconds: 5
+          securityContext:
+            {{- include "ext.containerSecurity" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.egressProxy.resources | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /config, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: {{ include "ext.proxy" . }}-config }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ext.proxy" . }}
+  namespace: {{ include "ext.ns" . }}
+  labels:
+    {{- include "ext.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: { app: {{ include "ext.proxy" . }} }
+  ports:
+    - { name: connect, port: {{ include "ext.proxyPort" . }}, targetPort: connect }

@@ -6,7 +6,7 @@ connect failed), run submission must:
   * require_temporal=false → fall back to the in-process executor (run created)
 
 The Temporal client is monkeypatched to ``None`` so the test never needs a live
-Temporal server; ``AGENTOPS_REQUIRE_TEMPORAL`` selects the policy.
+Temporal server; ``AGENTOS_REQUIRE_TEMPORAL`` selects the policy.
 """
 from __future__ import annotations
 
@@ -22,11 +22,11 @@ def app_mod(pg_store):
     PostgreSQL enforces (and SQLite didn't) — this is the regression that proves the
     create_run-uses-persisted-workflow-id fix (routes_runs.py)."""
     with pytest.MonkeyPatch.context() as mp:
-        mp.setenv("AGENTOPS_DB_URL", pg_store.dsn)
-        mp.setenv("AGENTOPS_DEV_AUTH", "1")
+        mp.setenv("AGENTOS_DB_URL", pg_store.dsn)
+        mp.setenv("AGENTOS_DEV_AUTH", "1")
         # Temporal host unset so the cause string is deterministic; the client is
         # also force-None below regardless.
-        mp.delenv("AGENTOPS_TEMPORAL_HOST", raising=False)
+        mp.delenv("AGENTOS_TEMPORAL_HOST", raising=False)
         import importlib
         import services.api.app as app_mod
         importlib.reload(app_mod)
@@ -69,7 +69,7 @@ def _force_temporal_client_none(monkeypatch, app_mod):
 
 
 def test_require_temporal_true_client_none_returns_503(app_mod, monkeypatch):
-    monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", "true")
+    monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", "true")
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _create_workflow(client)
@@ -80,7 +80,7 @@ def test_require_temporal_true_client_none_returns_503(app_mod, monkeypatch):
 
 
 def test_require_temporal_false_client_none_uses_in_process(app_mod, monkeypatch):
-    monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", "false")
+    monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", "false")
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _create_workflow(client)
@@ -96,7 +96,7 @@ def test_require_temporal_false_client_none_uses_in_process(app_mod, monkeypatch
 
 def test_require_temporal_unset_defaults_to_fallback(app_mod, monkeypatch):
     # Default (unset) must behave like false → dev fallback, run created.
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     _force_temporal_client_none(monkeypatch, app_mod)
     client = _client_for(app_mod, "finance.lead")
     wf_id = _create_workflow(client)
@@ -109,12 +109,12 @@ def test_require_temporal_unset_defaults_to_fallback(app_mod, monkeypatch):
 def test_get_require_temporal_bool_parsing(monkeypatch):
     from services.api.config import get_require_temporal
     for truthy in ("1", "true", "True", "YES", "on"):
-        monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", truthy)
+        monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", truthy)
         assert get_require_temporal() is True
     for falsy in ("0", "false", "no", "off", "", "maybe"):
-        monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", falsy)
+        monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", falsy)
         assert get_require_temporal() is False
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     assert get_require_temporal() is False
 
 
@@ -145,7 +145,7 @@ def test_cancel_require_temporal_client_none_503_no_status_flip(monkeypatch):
     from fastapi import HTTPException
     import services.api.routes_runs as rr
 
-    monkeypatch.setenv("AGENTOPS_REQUIRE_TEMPORAL", "true")
+    monkeypatch.setenv("AGENTOS_REQUIRE_TEMPORAL", "true")
     store = _FakeStore()
     monkeypatch.setattr(rr, "_get_store", lambda: store)
 
@@ -169,7 +169,7 @@ def test_cancel_require_temporal_false_client_none_marks_cancelled(monkeypatch):
     import asyncio
     import services.api.routes_runs as rr
 
-    monkeypatch.delenv("AGENTOPS_REQUIRE_TEMPORAL", raising=False)
+    monkeypatch.delenv("AGENTOS_REQUIRE_TEMPORAL", raising=False)
     store = _FakeStore()
     monkeypatch.setattr(rr, "_get_store", lambda: store)
 

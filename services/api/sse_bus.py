@@ -11,12 +11,16 @@ Design notes:
   does not need an active event loop. ``publish()`` is the natural async variant.
 * Subscriber queues are bounded (default 256 events). If a queue is full the
   oldest event is dropped — slow consumers never back-pressure publishers.
-* A per-topic monotonic event id is kept in ``_event_seq``; envelope ids are the
-  canonical ``Last-Event-ID`` value for same-pod replay.
-* A bounded ring buffer per topic (default 128 entries) feeds the
-  ``Last-Event-ID`` replay path used by ``GET /api/runs/{id}/events``.
-* No persistence: a process restart drops the buffer. Browsers reconnect and the
-  FE invalidates queries, so missed cache events are re-fetched.
+* A per-topic monotonic event id is kept in ``_event_seq`` (per pod, reset on
+  restart) for same-pod replay of the non-durable topics.
+* A bounded ring buffer per topic (default 128 entries) feeds that replay.
+* **Run topics are durable** (``runs:<run_id>``, spec teach-recorded-workflow-e2e
+  R-16, review UI-1): ``publish``/``publish_sync`` first append the envelope to the
+  run's Postgres log (``services.runtime.run_stream_events``), whose ``seq`` is
+  monotonic per run on every replica — that ``seq`` is the id they return and the
+  ``Last-Event-ID`` ``GET /runs/{id}/events`` replays from. A failed append raises
+  (the frame is not published). Other topics keep no persistence: a restart drops
+  their buffer; browsers reconnect and the FE invalidates queries.
 
 **Cross-replica fan-out (R-7, spec enterprise-scale-25k).** The local delivery
 above is per-process. To work across N API replicas, every publish is ALSO
@@ -38,7 +42,7 @@ from typing import Any, AsyncIterator
 
 from .sse_bus_redis import RedisSSETransport, SSEBusRedisUnavailable, count_delivered
 
-logger = logging.getLogger("agentops.sse_bus")
+logger = logging.getLogger("agentos.sse_bus")
 
 # Tunables (intentionally module-level constants — no env knob yet).
 QUEUE_MAXSIZE = 256
@@ -56,6 +60,30 @@ def _utc_now_iso() -> str:
     """
     now = datetime.now(timezone.utc)
     return now.strftime("%Y-%m-%dT%H:%M:%S.") + f"{now.microsecond // 1000:03d}Z"
+
+
+def _envelope(event: str, data: dict, *, run_id: str | None = None,
+              trace_id: str | None = None, tenant: str | None = None) -> dict[str, Any]:
+    """The ADR-0005 envelope — ONE spelling for live delivery and the durable log."""
+    envelope: dict[str, Any] = {"event": event, "data": data, "ts": _utc_now_iso()}
+    if run_id is not None:
+        envelope["run_id"] = run_id
+    if trace_id is not None:
+        envelope["trace_id"] = trace_id
+    if tenant:
+        envelope["tenant"] = tenant
+    return envelope
+
+
+def _persist(topic: str, event: str, data: dict, *, run_id: str | None = None,
+             trace_id: str | None = None, tenant: str | None = None) -> int | None:
+    """Durable append for a run topic (→ its ``seq``); ``None`` for any other topic."""
+    from services.runtime.run_stream_events import persist_for_topic, run_id_of
+
+    if run_id_of(topic) is None:
+        return None
+    return persist_for_topic(topic, _envelope(event, data, run_id=run_id,
+                                              trace_id=trace_id, tenant=tenant))
 
 
 class SSEBus:
@@ -100,17 +128,7 @@ class SSEBus:
         visible to all (cannot be isolated)."""
         self._event_seq[topic] += 1
         event_id = self._event_seq[topic]
-        envelope: dict[str, Any] = {
-            "event": event,
-            "data": data,
-            "ts": _utc_now_iso(),
-        }
-        if run_id is not None:
-            envelope["run_id"] = run_id
-        if trace_id is not None:
-            envelope["trace_id"] = trace_id
-        if tenant:
-            envelope["tenant"] = tenant
+        envelope = _envelope(event, data, run_id=run_id, trace_id=trace_id, tenant=tenant)
         self._replay[topic].append((event_id, envelope))
         return event_id, envelope
 
@@ -145,14 +163,17 @@ class SSEBus:
         trace_id: str | None = None,
         tenant: str | None = None,
     ) -> int:
-        """Publish ``event`` to all subscribers of ``topic``. Async variant."""
+        """Publish ``event`` to all subscribers of ``topic``. Async variant (the durable
+        append of a run topic runs off the event loop)."""
+        durable = await asyncio.to_thread(
+            _persist, topic, event, data, run_id=run_id, trace_id=trace_id, tenant=tenant)
         event_id = self._publish_local(
             topic, event, data, run_id=run_id, trace_id=trace_id, tenant=tenant
         )
         self._transport.publish(
             topic, event, data, run_id=run_id, trace_id=trace_id, tenant=tenant
         )
-        return event_id
+        return event_id if durable is None else durable
 
     def publish_sync(
         self,
@@ -167,15 +188,19 @@ class SSEBus:
         """Publish from synchronous code. Schedules delivery on each subscriber's loop.
 
         Safe to call from blocking DB code (e.g. ``Store.audit``) even when no
-        event loop is running in the calling thread.
+        event loop is running in the calling thread. A run topic is appended to its
+        durable log first (→ the returned id is the run's ``seq``); a failed append
+        raises before anything is delivered.
         """
+        durable = _persist(topic, event, data, run_id=run_id, trace_id=trace_id,
+                           tenant=tenant)
         event_id = self._publish_local(
             topic, event, data, run_id=run_id, trace_id=trace_id, tenant=tenant
         )
         self._transport.publish(
             topic, event, data, run_id=run_id, trace_id=trace_id, tenant=tenant
         )
-        return event_id
+        return event_id if durable is None else durable
 
     # ── Cross-pod fan-out (Redis) — delegated to RedisSSETransport ──────────
     async def start_redis_bridge(self) -> bool:

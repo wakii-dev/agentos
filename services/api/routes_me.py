@@ -99,7 +99,7 @@ def get_identity(
     """Report the identity provider + its account-console URL (TRUTH, not dummy).
 
     The platform delegates authentication to Keycloak; MFA enforcement, SSO and
-    active sessions/devices live there and are NOT exposed by any AgentOps API.
+    active sessions/devices live there and are NOT exposed by any AgentOS API.
     Rather than fabricate those statuses, the Security panel links here. In dev-
     auth mode there is no external IdP, so ``provider="dev"`` and there is no
     account URL — the UI then states the honest "not available" case."""

@@ -1,7 +1,7 @@
 """Tests for the period-dataset ingest path (spec: dataset-persist-activity).
 
 Covers dataset_register (register-or-get) + dataset_persist (versioned idempotent
-upsert). PG-only (infra rule): runs against AGENTOPS_DB_URL. The composite FK to
+upsert). PG-only (infra rule): runs against AGENTOS_DB_URL. The composite FK to
 portal_catalog is exercised in the kind E2E (DT-8); these unit tests create the two
 domain tables from the migration's core DDL (no FK) so activity behaviour is isolated.
 
@@ -174,7 +174,7 @@ def test_case_insensitive_duplicate_portal_keys_fail_loud():
 @pytest.fixture(scope="module")
 def pg_store():
     from services.runtime.store import Store
-    db_url = os.environ.get("AGENTOPS_DB_URL", "postgresql://localhost/agentops_test")
+    db_url = os.environ.get("AGENTOS_DB_URL", "postgresql://localhost/agentos_test")
     store = Store(db_url=db_url)
     with store._conn() as c:
         with c.cursor() as cur:

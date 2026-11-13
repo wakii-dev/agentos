@@ -628,7 +628,7 @@ async def test_present_but_hidden_fails_loud_and_never_blind_clicks():
 
 
 class TestReplayObservability:
-    """Verify OTel spans, metrics, and agent_invocations row creation."""
+    """Verify OTel spans, metrics, and worker_invocations row creation."""
 
     @pytest.mark.asyncio
     async def test_replay_emits_otel_spans(self, mock_page, sample_steps):
@@ -652,26 +652,28 @@ class TestReplayObservability:
         assert spans_recorded[1]["attrs"]["step.action"] == "click"
 
     @pytest.mark.asyncio
-    async def test_replay_creates_agent_invocation_row(self, mock_page, sample_steps):
+    async def test_replay_creates_worker_invocation_row(self, mock_page, sample_steps):
         """Verify INSERT at start and UPDATE at end when store provided."""
         store = MagicMock()
         store.execute = MagicMock()
 
         await replay(
             mock_page, sample_steps,
-            invocation_id="inv-123", agent_id="agent-abc", store=store,
+            invocation_id="inv-123", worker_id="worker-abc", store=store,
         )
 
         calls = store.execute.call_args_list
         assert len(calls) == 2
         # INSERT at start
-        assert "INSERT INTO agent_invocations" in calls[0][0][0]
+        assert "INSERT INTO worker_invocations" in calls[0][0][0]
         assert calls[0][0][1][0] == "inv-123"
-        assert calls[0][0][1][1] == "agent-abc"
+        assert calls[0][0][1][1] == "worker-abc"
         assert calls[0][0][1][2] == "running"
         # UPDATE at end
-        assert "UPDATE agent_invocations" in calls[1][0][0]
-        assert calls[1][0][1][0] == "success"
+        assert "UPDATE worker_invocations" in calls[1][0][0]
+        # worker_invocations vocabulary is succeeded/failed/denied (TD-0383), not the
+        # ReplayResult's own 'success'.
+        assert calls[1][0][1][0] == "succeeded"
 
     @pytest.mark.asyncio
     async def test_replay_metrics_emitted(self, mock_page, sample_steps):
@@ -681,9 +683,9 @@ class TestReplayObservability:
 
         with patch("services.runtime.replay_engine._replay_total", mock_counter), \
              patch("services.runtime.replay_engine._replay_step_duration", mock_histogram):
-            await replay(mock_page, sample_steps, agent_id="agent-x")
+            await replay(mock_page, sample_steps, worker_id="worker-x")
 
-        mock_counter.add.assert_called_once_with(1, {"status": "success", "agent_id": "agent-x"})
+        mock_counter.add.assert_called_once_with(1, {"status": "success", "worker_id": "worker-x"})
         assert mock_histogram.record.call_count == 4  # one per step
 
 

@@ -3,12 +3,16 @@
 ONE module is the DOOR to every ``kb_conversation`` / ``kb_message`` /
 ``kb_unanswered`` statement so the answer cascade (runtime) and the chat routes
 (API) cannot drift into two dialects of the same table (spec R-09, ADR-0050 §5);
-the two keyset pagers' SELECTs sit behind these doors in :mod:`kb_conversation_page`.
+the two keyset pagers' SELECTs sit behind these doors in :mod:`kb_conversation_page`,
+the ``feedback`` write + KB-admin review reads in :mod:`kb_feedback_store` (R-9),
+and the R-13 dimension DERIVATION in :mod:`kb_turn_outcome` — all split out because
+this module sits at its 500-LOC budget, each column still having ONE writer.
 
 Contract notes:
 
 * every statement is parameterized and **tenant-scoped**; ownership (``user_sub``)
   is checked by the caller's query, never assumed;
+* ``user_sub`` holds ``Principal.username``, not the token ``sub`` (TD-0272, ADR-0056);
 * ``kb_unanswered.question_redacted`` stores the REDACTED question — the backlog
   is read by KB admins, so the raw text must never land there (ADR-0050 §5);
 * conversations are soft-closed via ``status``, never deleted (infrastructure
@@ -21,9 +25,9 @@ import logging
 import uuid
 from typing import Any, Sequence
 
-from . import kb_conversation_page
+from . import kb_contact, kb_conversation_page
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer_store")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer_store")
 
 #: Context window handed back to the model (R-09 "cửa sổ ngữ cảnh giới hạn").
 HISTORY_WINDOW = 6
@@ -61,17 +65,21 @@ def new_id(prefix: str) -> str:
 
 # ── verdict vocabulary (schema bridge — see docstring) ───────────────────────
 
-#: Every verdict the cascade can persist. ``needs_clarify`` arrived with R-31.
-#: The authoritative DDL lives in ``services/runtime/migrations/
-#: knowledge_policy_kb.py::VERDICTS`` (owned elsewhere); this tuple is what the
+#: Every verdict the cascade can persist. ``needs_clarify`` arrived with R-31,
+#: ``infra_error`` with ``kb-harness-hardening`` R-1 (a failed harness leg, which
+#: must never read as "no document says so"). The authoritative DDL is
+#: ``migrations.knowledge_policy_kb.VERDICTS`` widened by
+#: ``migrations.kb_harness_hardening.HARDENING_VERDICTS``; this tuple is what the
 #: WRITER needs, and :func:`ensure_verdict_vocabulary` makes the two agree.
-WRITABLE_VERDICTS = (
-    "answered", "abstained", "verify_failed", "needs_scope", "needs_clarify",
-)
+WRITABLE_VERDICTS = ("answered", "abstained", "verify_failed", "needs_scope",
+                     "needs_clarify", "infra_error")
 
-#: Verdicts the pre-R-31 CHECK constraint already accepted — a row with one of
-#: these never needs the bridge, so the normal path pays nothing.
-_LEGACY_VERDICTS = frozenset(WRITABLE_VERDICTS[:-1])
+#: Verdicts the ORIGINAL (pre-R-31) CHECK already accepted, so a row carrying one
+#: never needs the bridge and the normal path pays nothing. Listed EXPLICITLY: it is
+#: a fact about already-deployed databases, not a slice of the current tuple — the
+#: former ``WRITABLE_VERDICTS[:-1]`` reclassified ``needs_clarify`` as legacy the
+#: moment a sixth verdict was appended.
+_LEGACY_VERDICTS = frozenset(("answered", "abstained", "verify_failed", "needs_scope"))
 
 _VERDICT_CONSTRAINT = "kb_message_verdict_check"
 
@@ -92,8 +100,8 @@ def ensure_verdict_vocabulary(conn: Any) -> None:
     a cached "already synced" would skip the check on a database that still needs
     it. The cost is one indexed catalog lookup on an ask-back turn.
 
-    Remove it once the migration ships the full set — ``missing`` is then empty and
-    this becomes a lookup with no effect.
+    ``migrations/kb_harness_hardening`` now ships the full set under THIS constraint
+    name, so on a migrated database ``missing`` is empty and this is a no-op lookup.
     """
     in_list = ", ".join(f"'{v}'" for v in WRITABLE_VERDICTS)  # static, code-controlled
     try:
@@ -206,29 +214,24 @@ def touch_conversation(
 
 
 def insert_message(
-    conn: Any,
-    tenant_id: str,
-    conversation_id: str,
-    *,
-    role: str,
-    content: str,
-    citations: Sequence[dict[str, Any]] | None = None,
-    verdict: str | None = None,
-    tier: str | None = None,
-    intent: str | None = None,
-    scope_id: int | None = None,
+    conn: Any, tenant_id: str, conversation_id: str, *, role: str, content: str,
+    citations: Sequence[dict[str, Any]] | None = None, verdict: str | None = None,
+    tier: str | None = None, intent: str | None = None, scope_id: int | None = None,
     standalone_question: str | None = None,
     clarify_options: Sequence[dict[str, Any]] | None = None,
+    next_step: dict[str, Any] | None = None,
+    category_id: int | None = None, department_codes: Sequence[str] | None = None,
 ) -> str:
     """Append one message row; returns its id. Commits.
 
-    ``citations`` / ``clarify_options`` are stored as JSONB in exactly the shape
-    the SSE ``done`` frame carries, so re-opening a conversation renders the same
-    references and offers the same buttons without a second contract
-    (boundary-shape: ONE shape, two readers).
-
-    ``standalone_question`` is the R-29 rewrite (NULL when the question needed
-    none), kept per message because it is what THIS turn was searched with.
+    ``citations`` / ``clarify_options`` / ``next_step`` are stored as JSONB in exactly the
+    shape the SSE ``done`` frame carries, so a re-opened conversation renders the same
+    references, buttons and "đi đâu tiếp" block without a second contract (boundary-shape:
+    ONE shape, two readers; ``next_step`` is TD-0426, assistant rows only).
+    ``standalone_question`` is the R-29 rewrite (NULL when none was needed) — what THIS
+    turn was searched with. ``category_id`` / ``department_codes`` are the R-13 statistics
+    dimensions (:func:`kb_turn_outcome.dimensions`); an empty code list collapses to NULL —
+    ONE representation of "unknown", which ``kb_message_department_codes_chk`` enforces.
     """
     if role not in ("user", "assistant"):
         raise ValueError(f"kb_message.role phải là 'user' hoặc 'assistant', nhận {role!r}")
@@ -241,14 +244,16 @@ def insert_message(
         cur.execute(
             "INSERT INTO kb_message (id, conversation_id, tenant_id, role, content, "
             "citations, verdict, tier, intent, scope_id, standalone_question, "
-            "clarify_options) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "clarify_options, next_step, category_id, department_codes) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (message_id, conversation_id, tenant_id, role, content,
              json.dumps(list(citations or []), ensure_ascii=False, default=str),
              verdict, tier, intent, int(scope_id) if scope_id else None,
              (standalone_question or "").strip() or None,
              json.dumps(list(clarify_options), ensure_ascii=False, default=str)
-             if clarify_options else None),
+             if clarify_options else None,
+             json.dumps(next_step, ensure_ascii=False, default=str) if next_step else None,
+             int(category_id) if category_id else None, list(department_codes or ()) or None),
         )
     conn.commit()
     return message_id
@@ -376,23 +381,6 @@ def get_message(conn: Any, tenant_id: str, message_id: str) -> dict[str, Any] | 
     return dict(row) if row else None
 
 
-def set_feedback(
-    conn: Any, tenant_id: str, message_id: str, *, value: int, note: str = "",
-) -> bool:
-    """Record 👍/👎 (+ reason) on an assistant message (R-09). Commits."""
-    if value not in (1, -1):
-        raise ValueError("feedback value phải là 1 hoặc -1")
-    with conn.cursor() as cur:
-        cur.execute(
-            "UPDATE kb_message SET feedback = %s, feedback_note = %s "
-            "WHERE id = %s AND tenant_id = %s AND role = 'assistant'",
-            (int(value), (note or "").strip() or None, message_id, tenant_id),
-        )
-        updated = cur.rowcount
-    conn.commit()
-    return bool(updated)
-
-
 # ── unanswered backlog + contact lookup ──────────────────────────────────────
 
 
@@ -409,25 +397,40 @@ def log_unanswered(
     """Record a refusal in the backlog (ADR-0050 §5). Commits.
 
     ONE DOOR, so the "is this a documentation gap?" rule cannot be forgotten by a
-    new tier: a row is written only when ``intent`` is in
-    :data:`~services.runtime.ai.kb_answer_router.BACKLOG_INTENTS` — the employee
-    asked a KNOWLEDGE question and we could not answer it. Everything else
-    (greeting, vent, unsupported action, out-of-scope, guard block) returns
-    ``None`` without writing: the backlog drives "add a document", and
-    "kể anh 1 câu chuyện cười" is not a missing document (measured 2026-10-12: 2 of
-    the 4 rows one test conversation produced were noise of exactly that kind).
-    ``intent`` is REQUIRED rather than defaulted so a caller cannot opt out of the
-    rule by omission.
+    new tier. A row is written only when BOTH hold:
+
+    * ``intent`` is in
+      :data:`~services.runtime.ai.kb_answer_router.BACKLOG_INTENTS` — the employee
+      asked a KNOWLEDGE question and we could not answer it. A greeting, a vent or
+      a guard block means nothing is missing from the KB (measured 2026-10-12: 2 of
+      4 rows from one test conversation were a joke request and a geography
+      question). ``intent`` is REQUIRED, so a caller cannot opt out by omission.
+    * the QUESTION is not off-corpus and not about the asker's own record (R-15,
+      :mod:`~services.runtime.ai.kb_intent_guards`). The intent check alone cannot
+      see those two: the router labels them ``policy_question`` whenever the kNN
+      stays under its deliberately-high short-circuit bar, which is most of the
+      time — measured on the retrieval bench 2026-10-16, EVERY ``out_of_scope``
+      turn filed a documentation hole. ``kb_answer_frames.refuse`` classifies and
+      skips first; this is the generic backstop for any other caller. A real
+      content gap is untouched: "Long Châu có quy định nghỉ phép năm không"
+      matches neither recogniser and is still filed.
 
     Best-effort otherwise: the reply has already been produced, so a backlog write
     failure must not retract a correct refusal. The failure is logged at ERROR (it
     is a lost improvement signal, not a user-visible fault) and ``None`` returned.
     """
     from .kb_answer_router import BACKLOG_INTENTS
+    from .kb_intent_guards import asks_about_own_record, off_corpus_class
 
     if intent not in BACKLOG_INTENTS:
         logger.info("kb_unanswered skipped: intent=%s is not a documentation gap "
                     "(tenant=%s tier=%s)", intent, tenant_id, stopped_at_tier)
+        return None
+    off_corpus = off_corpus_class(question_redacted)
+    if off_corpus or asks_about_own_record(question_redacted):
+        logger.info("kb_unanswered skipped: question class=%s is not a "
+                    "documentation gap (tenant=%s tier=%s)",
+                    off_corpus or "own_record", tenant_id, stopped_at_tier)
         return None
     try:
         with conn.cursor() as cur:
@@ -466,25 +469,22 @@ def list_unanswered(
 
 
 def owner_contact_for(conn: Any, tenant_id: str, document_ids: Sequence[int]) -> str:
-    """First declared owner contact among the given documents (R-07 refusal hint).
+    """The owner contact for ``document_ids`` — in CITATION ORDER, not id order (R-14).
 
-    Tenant-scoped through ``kb_collection`` so a forged document id cannot read
-    another tenant's contact. Deterministic: lowest document id wins.
+    Still a door, because the ANSWERED path (``kb_answer_progressive``) hands it the
+    answer's citations already in order; what changed is the RULE behind it. It used to
+    be *"lowest document id wins"* — the corpus' ingest order, which answers "which
+    document was uploaded first", never "whose subject is this" — and it is now the
+    cascade of :func:`services.runtime.ai.kb_contact.resolve_contact`: the first CITED
+    document that declares an owner → that leading document's category → the tenant's
+    general contact. Fixing the rule HERE rather than at each call site is what stops a
+    caller from keeping the old behaviour by accident.
+
+    Returns the value only. A caller that must also SAY which basis it got (so a
+    general contact is never mistaken for a department's own) calls
+    :func:`kb_contact.resolve_contact` and reads ``Contact.basis``.
     """
-    ids = sorted({int(d) for d in document_ids or () if d is not None})
-    if not ids:
-        return ""
-    with conn.cursor() as cur:
-        cur.execute(
-            "SELECT d.owner_contact FROM kb_document d "
-            "JOIN kb_collection col ON col.id = d.collection_id "
-            "WHERE d.id = ANY(%s::bigint[]) AND col.tenant_id = %s "
-            "  AND d.owner_contact IS NOT NULL AND d.owner_contact <> '' "
-            "ORDER BY d.id LIMIT 1",
-            (ids, tenant_id),
-        )
-        row = cur.fetchone()
-    return str(row["owner_contact"]) if row else ""
+    return kb_contact.resolve_contact(conn, tenant_id, citations=document_ids).value
 
 
 __all__ = [
@@ -494,6 +494,6 @@ __all__ = [
     "get_conversation", "get_message", "history_for_model",
     "insert_message", "list_conversations", "list_message_page", "list_messages",
     "list_unanswered", "log_unanswered", "new_id", "owner_contact_for",
-    "sections_for_chunks", "set_conversation_scope", "set_feedback",
+    "sections_for_chunks", "set_conversation_scope",
     "touch_conversation", "trim_history_window",
 ]

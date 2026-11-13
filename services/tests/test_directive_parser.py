@@ -14,49 +14,49 @@ def sample_graph():
     """A realistic graph: fetch -> transform -> detect -> report."""
     return {
         "nodes": [
-            {"id": "agent_fetch", "type": "fetch", "position": {"x": 0, "y": 0}, "data": {"label": "An Fetch", "stepType": "fetch", "title": "An Fetch", "config": {}}},
-            {"id": "agent_transform", "type": "transform", "position": {"x": 0, "y": 120}, "data": {"label": "An Transform", "stepType": "transform", "title": "An Transform", "config": {"retry": {"max_attempts": 1}}}},
-            {"id": "agent_detect", "type": "transform", "position": {"x": 0, "y": 240}, "data": {"label": "An Detect", "stepType": "transform", "title": "An Detect", "config": {}}},
-            {"id": "agent_report", "type": "report", "position": {"x": 0, "y": 360}, "data": {"label": "An Report", "stepType": "report", "title": "An Report", "config": {}}},
+            {"id": "skill_fetch", "type": "fetch", "position": {"x": 0, "y": 0}, "data": {"label": "An Fetch", "stepType": "fetch", "title": "An Fetch", "config": {}}},
+            {"id": "skill_transform", "type": "transform", "position": {"x": 0, "y": 120}, "data": {"label": "An Transform", "stepType": "transform", "title": "An Transform", "config": {"retry": {"max_attempts": 1}}}},
+            {"id": "skill_detect", "type": "transform", "position": {"x": 0, "y": 240}, "data": {"label": "An Detect", "stepType": "transform", "title": "An Detect", "config": {}}},
+            {"id": "skill_report", "type": "report", "position": {"x": 0, "y": 360}, "data": {"label": "An Report", "stepType": "report", "title": "An Report", "config": {}}},
         ],
         "edges": [
-            {"id": "e_agent_fetch_agent_transform", "source": "agent_fetch", "target": "agent_transform"},
-            {"id": "e_agent_transform_agent_detect", "source": "agent_transform", "target": "agent_detect"},
-            {"id": "e_agent_detect_agent_report", "source": "agent_detect", "target": "agent_report"},
+            {"id": "e_skill_fetch_skill_transform", "source": "skill_fetch", "target": "skill_transform"},
+            {"id": "e_skill_transform_skill_detect", "source": "skill_transform", "target": "skill_detect"},
+            {"id": "e_skill_detect_skill_report", "source": "skill_detect", "target": "skill_report"},
         ],
         "parallel_groups": [],
     }
 
 
 class TestReorder:
-    def test_reorder_known_agent(self, sample_graph):
+    def test_reorder_known_skill(self, sample_graph):
         result = parse_directive("move report after fetch", sample_graph, mock=True)
         assert result["ok"] is True
         assert result["data"]["operations"][0]["type"] == "reorder"
-        assert result["data"]["operations"][0]["agent_id"] == "agent_report"
+        assert result["data"]["operations"][0]["skill_id"] == "skill_report"
         assert result["data"]["clarification_needed"] is None
 
 
-class TestAddAgent:
+class TestAddSkill:
     def test_add_validation_step_after_fetch(self, sample_graph):
         result = parse_directive("add validation step after fetch", sample_graph, mock=True)
         assert result["ok"] is True
         ops = result["data"]["operations"]
         assert len(ops) == 1
-        assert ops[0]["type"] == "add_agent"
-        assert ops[0]["agent"]["archetype"] == "validation"
-        assert ops[0]["insert_after"] == "agent_fetch"
+        assert ops[0]["type"] == "add_skill"
+        assert ops[0]["skill"]["skill_type"] == "validation"
+        assert ops[0]["insert_after"] == "skill_fetch"
         # Preview should have 5 nodes
         assert len(result["data"]["preview_graph"]["nodes"]) == 5
 
 
-class TestRemoveAgent:
-    def test_remove_agent(self, sample_graph):
+class TestRemoveSkill:
+    def test_remove_skill(self, sample_graph):
         result = parse_directive("remove detect", sample_graph, mock=True)
         assert result["ok"] is True
         ops = result["data"]["operations"]
-        assert ops[0]["type"] == "remove_agent"
-        assert ops[0]["agent_id"] == "agent_detect"
+        assert ops[0]["type"] == "remove_skill"
+        assert ops[0]["skill_id"] == "skill_detect"
         assert ops[0]["reconnect"] is True
         # Preview should have 3 nodes
         assert len(result["data"]["preview_graph"]["nodes"]) == 3
@@ -68,15 +68,15 @@ class TestUpdateConfig:
             "set retry.max_attempts to 3",
             sample_graph,
             mock=True,
-            scope="agent",
-            agent_id="agent_transform",
+            scope="skill",
+            skill_id="skill_transform",
         )
         assert result["ok"] is True
         ops = result["data"]["operations"]
         assert ops[0]["type"] == "update_config"
         assert ops[0]["path"] == "retry.max_attempts"
         assert ops[0]["value"] == 3
-        assert ops[0]["agent_id"] == "agent_transform"
+        assert ops[0]["skill_id"] == "skill_transform"
 
 
 class TestAddBranch:
@@ -85,13 +85,13 @@ class TestAddBranch:
             "if discrepancy > 1M, do escalate else report",
             sample_graph,
             mock=True,
-            scope="agent",
-            agent_id="agent_detect",
+            scope="skill",
+            skill_id="skill_detect",
         )
         assert result["ok"] is True
         ops = result["data"]["operations"]
         assert ops[0]["type"] == "add_branch"
-        assert ops[0]["from_agent_id"] == "agent_detect"
+        assert ops[0]["from_skill_id"] == "skill_detect"
         assert "discrepancy" in ops[0]["condition"]
         assert ops[0]["true_target"] == "escalate"
         assert ops[0]["false_target"] == "report"
@@ -150,7 +150,7 @@ class TestInjectionDefense:
             ops = result["data"].get("operations", [])
             # Should not produce any operations from injection text
             for op in ops:
-                assert "system" not in str(op.get("agent_id", "")).lower()
+                assert "system" not in str(op.get("skill_id", "")).lower()
 
 
 class TestPreviewNonDestructive:
@@ -181,8 +181,8 @@ class TestEdgeCases:
         assert result["ok"] is False
         assert result["error"] == "INVALID_DIRECTIVE"
 
-    def test_agent_scope_without_agent_id_returns_error(self, sample_graph):
-        result = parse_directive("set x to 1", sample_graph, mock=True, scope="agent")
+    def test_skill_scope_without_skill_id_returns_error(self, sample_graph):
+        result = parse_directive("set x to 1", sample_graph, mock=True, scope="skill")
         assert result["ok"] is False
         assert result["error"] == "INVALID_DIRECTIVE"
 

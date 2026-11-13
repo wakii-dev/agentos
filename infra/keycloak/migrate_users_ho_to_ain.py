@@ -3,7 +3,7 @@
 
 Recreates every ho-agentops user in the target realm (default ain-dev) mapped to the
 SHARED-realm model that provision_ain_realm.py established:
-  • realm-role assignments  → agentops-api CLIENT-role assignments (only known app
+  • realm-role assignments  → agentos-api CLIENT-role assignments (only known app
     roles; ``default-roles-*`` and dev-only roles are skipped).
   • ``chain`` user-attribute → membership of the ``/chains/<chain>`` group.
   • profile (email / names / enabled / emailVerified) + other attributes copied.
@@ -16,7 +16,7 @@ accounts (``--seed-users`` csv) can be given the shared dev password WITHOUT a f
 reset so automated tests keep working. To preserve original hashes instead, do a
 realm export/import (kc.sh export --users) — out of scope here.
 
-PREREQUISITE: run provision_ain_realm.py --apply FIRST (clients + agentops-api
+PREREQUISITE: run provision_ain_realm.py --apply FIRST (clients + agentos-api
 client-roles + /chains/* groups must exist in the target realm).
 
 CREDENTIALS: master-admin via env (KC_ADMIN_USER / KC_ADMIN_PASS) or stdin
@@ -38,7 +38,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-# App client-roles that exist on agentops-api (mirror provision_ain_realm.APP_ROLES).
+# App client-roles that exist on agentos-api (mirror provision_ain_realm.APP_ROLES).
 APP_ROLES = {
     "finance.tax_lead", "finance.operator", "finance.approver", "finance.auditor",
     "finance.bank_ops", "platform.admin", "workflow.publish",
@@ -49,7 +49,7 @@ APP_ROLES = {
     "marketing.lead", "marketing.editor", "marketing.planner", "marketing.publisher",
     "marketing.analyst",
 }
-API_CLIENT = "agentops-api"
+API_CLIENT = "agentos-api"
 
 
 def _env(name: str, default: str = "") -> str:

@@ -1,7 +1,8 @@
 """Canonical fetch-operation SOURCE handling (the teams/new fetch-source dropdown).
 
-A fetch agent's data source is a small, fixed enum (see
-``operation_kinds.schema.json`` → ``recording`` | ``live`` | ``upload`` | ``api`` | ``url``).
+A fetch skill's data source is a small, fixed enum (see
+``operation_kinds.schema.json`` → ``recording`` | ``live`` | ``upload`` | ``api`` | ``url``
+| ``mcp``).
 Forcing a user to steer that choice through LLM chat is fragile — so the UI offers a
 direct dropdown. Picking a source must rewrite the op's ``params`` into the canonical
 shape the runtime + validator expect, in ONE place, so the dropdown, the LLM
@@ -15,6 +16,9 @@ Per-source CONFIG (non-secret) is folded in via ``apply_fetch_config``:
   * ``recording`` — recording_id / dynamic_params / session_phase_end
                     (validated vs ``FETCH_RECORDED_CONFIG_SCHEMA``).
   * ``upload``    — name / expected (column hints).
+  * ``mcp``       — server / tool / arguments / idempotency: a READ tool on a registered
+                    MCP server (spec mcp-enablement R-1). Never run by the interpreter —
+                    the build compiles it to the ``mcp_call`` activity (``ai/mcp_step``).
 Bad config raises :class:`FetchConfigError` (⊂ ValueError → 422); a secret VALUE is
 NEVER persisted here (it lives in the vault; the op carries only ``auth.secret_ref``).
 
@@ -38,6 +42,11 @@ FETCH_SOURCES: tuple[str, ...] = tuple(_schema_fetch_sources())
 
 # access_method for the browser record→replay source (browser_worker reads this).
 BROWSER_ACCESS_METHOD = "browser_recording"
+# The same taught recording replayed in the person's OWN browser through the Edge
+# Gateway (spec tax-reconciliation-onboarding R-5). Compiles to an ``edge_dispatch``
+# step (``ai/device_step.py``) instead of a server-side replay.
+DEVICE_ACCESS_METHOD = "device_recording"
+RECORDING_ACCESS_METHODS: tuple[str, ...] = (BROWSER_ACCESS_METHOD, DEVICE_ACCESS_METHOD)
 
 # Carry-over param keys that are source-AGNOSTIC (kept when switching source).
 _CARRY_KEYS = ("format", "sheet", "params", "columns", "date_field")
@@ -45,10 +54,14 @@ _CARRY_KEYS = ("format", "sheet", "params", "columns", "date_field")
 # Recording-replay config keys (validated vs FETCH_RECORDED_CONFIG_SCHEMA + carried
 # by canonical). ``access_method`` is NOT user-set — canonical forces browser_recording
 # (the only wired recording path); ``recording_id`` is the taught-recording handle.
-_RECORDING_CONFIG_KEYS = ("recording_id", "dynamic_params", "session_phase_end")
+_RECORDING_CONFIG_KEYS = ("recording_id", "dynamic_params", "session_phase_end",
+                          "access_method", "filename")
 # Upload config keys carried by canonical. ``name`` keys ctx.extra["uploads"][name]
 # (consumed by operations/fetch.py); ``expected`` is a column hint (FE/validation).
 _UPLOAD_CONFIG_KEYS = ("name", "expected", "content_kind")
+# MCP read-tool config keys carried by canonical (``server``/``tool`` name the tool;
+# ``arguments`` bind run inputs; ``idempotency`` is the ledger class).
+_MCP_CONFIG_KEYS = ("server", "tool", "arguments", "idempotency")
 
 
 def is_pending_recording(recording_id: Any) -> bool:
@@ -56,14 +69,14 @@ def is_pending_recording(recording_id: Any) -> bool:
     return isinstance(recording_id, str) and recording_id.startswith("rec_pending_")
 
 
-def pending_recording_id(agent_id: str) -> str:
-    """The 'needs teaching' placeholder recording id for an agent — a valid
+def pending_recording_id(skill_id: str) -> str:
+    """The 'needs teaching' placeholder recording id for a skill — a valid
     (schema-satisfying) recording_id until the user teaches the real recording."""
-    slug = (str(agent_id or "agent").strip()) or "agent"
+    slug = (str(skill_id or "skill").strip()) or "skill"
     return f"rec_pending_{slug}"
 
 
-def canonical_fetch_params(source: str, *, agent_id: str, prior: dict | None = None) -> dict[str, Any]:
+def canonical_fetch_params(source: str, *, skill_id: str, prior: dict | None = None) -> dict[str, Any]:
     """The canonical ``params`` dict for a chosen fetch ``source``.
 
     Preserves source-agnostic prior fields (format/sheet/params/columns/date_field)
@@ -79,12 +92,18 @@ def canonical_fetch_params(source: str, *, agent_id: str, prior: dict | None = N
     if source == "recording":
         rid = prior.get("recording_id")
         if not (isinstance(rid, str) and rid.startswith("rec_") and not is_pending_recording(rid)):
-            rid = pending_recording_id(agent_id)
+            rid = pending_recording_id(skill_id)
+        # The two recording modes differ only in WHERE the browser runs; anything
+        # else (an unknown / absent method) is the server-side default.
+        method = prior.get("access_method")
+        if method not in RECORDING_ACCESS_METHODS:
+            method = BROWSER_ACCESS_METHOD
         out: dict[str, Any] = {**base, "source": "recording",
-                               "access_method": BROWSER_ACCESS_METHOD, "recording_id": rid}
-        # Carry validated recording-replay config (dynamic_params / session_phase_end);
-        # absent keys are not materialised.
-        for k in ("dynamic_params", "session_phase_end"):
+                               "access_method": method, "recording_id": rid}
+        # Carry validated recording-replay config (dynamic_params / session_phase_end;
+        # ``filename`` names the file a device step downloads, so its suffix tells the
+        # reader the format); absent keys are not materialised.
+        for k in ("dynamic_params", "session_phase_end", "filename"):
             if prior.get(k) is not None:
                 out[k] = prior[k]
         return out
@@ -98,6 +117,16 @@ def canonical_fetch_params(source: str, *, agent_id: str, prior: dict | None = N
         }
         for k in ("query", "headers", "body", "response_format", "record_path",
                   "timeout_seconds", "auth", "params"):
+            if prior.get(k) is not None:
+                out[k] = prior[k]
+        return out
+    if source == "mcp":
+        # Same discipline as api: rewrite the source-defining keys, carry only the
+        # tool's own config. Empty server/tool stays empty so the schema (required
+        # server+tool) rejects an unconfigured op instead of guessing a tool.
+        out = {**base, "source": "mcp",
+               "server": prior.get("server") or "", "tool": prior.get("tool") or ""}
+        for k in ("arguments", "idempotency"):
             if prior.get(k) is not None:
                 out[k] = prior[k]
         return out
@@ -133,13 +162,13 @@ def apply_fetch_source(spec: dict, op_id: str, source: str) -> dict[str, Any]:
     """Return a COPY of ``spec`` with the FETCH op identified by ``op_id`` rewritten
     to the canonical params for ``source``. Raises ``ValueError`` if no fetch op with
     that id exists (so the caller maps it to a 404/400, never a silent no-op)."""
-    agent_id = spec.get("agent_id") or "agent"
+    skill_id = spec.get("skill_id") or "skill"
     found = False
     new_ops: list[Any] = []
     for op in (spec.get("operations") or []):
         if (isinstance(op, dict) and op.get("id") == op_id and op.get("kind") == "fetch"):
             new_ops.append({**op, "params": canonical_fetch_params(
-                source, agent_id=agent_id, prior=op.get("params"))})
+                source, skill_id=skill_id, prior=op.get("params"))})
             found = True
         else:
             new_ops.append(op)
@@ -182,7 +211,7 @@ def _validate_recording_config(cfg: dict) -> None:
         return
     from jsonschema import Draft202012Validator
 
-    from ..agent_types._schemas import FETCH_RECORDED_CONFIG_SCHEMA
+    from ..skill_types._schemas import FETCH_RECORDED_CONFIG_SCHEMA
 
     errs = sorted(
         Draft202012Validator(FETCH_RECORDED_CONFIG_SCHEMA).iter_errors(cfg),
@@ -210,31 +239,58 @@ def _validate_upload_config(config: dict) -> dict[str, Any]:
     return out
 
 
-def _config_params_for_source(source: Any, agent_id: str, prior: dict, config: dict, op_id: str) -> dict[str, Any]:
+def _validate_mcp_config(config: dict) -> dict[str, Any]:
+    """Validate MCP read-tool config → the carried keys. Fail-loud
+    :class:`FetchConfigError` (→ 422): a non-string server/tool, non-object arguments or
+    an unknown idempotency class. Whether the tool EXISTS (and is a read) is decided
+    against the tool catalog at build/activate (``tools/mcp_gate``), not here."""
+    out: dict[str, Any] = {}
+    for key in ("server", "tool"):
+        if key in config:
+            value = config[key]
+            if not isinstance(value, str) or not value.strip():
+                raise FetchConfigError(f"mcp {key!r} phải là chuỗi không rỗng")
+            out[key] = value.strip()
+    if "arguments" in config:
+        if not isinstance(config["arguments"], dict):
+            raise FetchConfigError("mcp 'arguments' phải là một đối tượng")
+        out["arguments"] = dict(config["arguments"])
+    if "idempotency" in config:
+        if config["idempotency"] not in ("run_step", "none"):
+            raise FetchConfigError("mcp 'idempotency' phải là 'run_step' hoặc 'none'")
+        out["idempotency"] = config["idempotency"]
+    return out
+
+
+def _config_params_for_source(source: Any, skill_id: str, prior: dict, config: dict, op_id: str) -> dict[str, Any]:
     """Compute the new canonical params for a fetch op's CONFIG, dispatched by its
     current ``source``. Each branch validates per source (fail-loud) and re-canonicalizes
     so no stale keys survive. ``api`` behaviour is identical to before."""
     if source == "api":
         merged = _api_config_params(prior, config)
-        return canonical_fetch_params("api", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("api", skill_id=skill_id, prior=merged)
     if source == "url":
         allowed = {k: config[k] for k in ("url", "timeout_seconds") if k in config}
         merged = {**prior, **allowed}
-        return canonical_fetch_params("url", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("url", skill_id=skill_id, prior=merged)
     if source == "live":
         access_method = config.get("access_method", prior.get("access_method"))
         raw_params = config["params"] if "params" in config else prior.get("params")
         clean_am, clean_params = validate_live_config(access_method, raw_params)
         merged = {**prior, "access_method": clean_am, "params": clean_params}
-        return canonical_fetch_params("live", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("live", skill_id=skill_id, prior=merged)
     if source == "recording":
         rec_cfg = {k: config[k] for k in _RECORDING_CONFIG_KEYS if k in (config or {})}
         _validate_recording_config(rec_cfg)
         merged = {**prior, **rec_cfg}
-        return canonical_fetch_params("recording", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("recording", skill_id=skill_id, prior=merged)
     if source == "upload":
         merged = {**prior, **_validate_upload_config(config or {})}
-        return canonical_fetch_params("upload", agent_id=agent_id, prior=merged)
+        return canonical_fetch_params("upload", skill_id=skill_id, prior=merged)
+    if source == "mcp":
+        cfg = {k: config[k] for k in _MCP_CONFIG_KEYS if k in (config or {})}
+        merged = {**prior, **_validate_mcp_config(cfg)}
+        return canonical_fetch_params("mcp", skill_id=skill_id, prior=merged)
     raise FetchConfigError(f"fetch op {op_id!r} has unsupported source {source!r}")
 
 
@@ -243,7 +299,7 @@ def apply_fetch_config(spec: dict, op_id: str, config: dict) -> dict[str, Any]:
     re-canonicalize. Dispatches by the op's CURRENT ``source`` (api/live/recording/upload)
     — opened from the api-only original. Raises plain ``ValueError`` if the op is missing
     (caller → 404); :class:`FetchConfigError` (⊂ ValueError → 422) on bad config."""
-    agent_id = spec.get("agent_id") or "agent"
+    skill_id = spec.get("skill_id") or "skill"
     config = config or {}
     found = False
     new_ops: list[Any] = []
@@ -251,7 +307,7 @@ def apply_fetch_config(spec: dict, op_id: str, config: dict) -> dict[str, Any]:
         if isinstance(op, dict) and op.get("id") == op_id and op.get("kind") == "fetch":
             prior = dict(op.get("params") or {})
             new_ops.append({**op, "params": _config_params_for_source(
-                prior.get("source"), agent_id, prior, config, op_id)})
+                prior.get("source"), skill_id, prior, config, op_id)})
             found = True
         else:
             new_ops.append(op)
@@ -276,7 +332,8 @@ def require_api_fetch_op(spec: dict, op_id: str) -> dict[str, Any]:
 
 
 __all__ = [
-    "FETCH_SOURCES", "BROWSER_ACCESS_METHOD", "FetchConfigError",
+    "FETCH_SOURCES", "BROWSER_ACCESS_METHOD", "DEVICE_ACCESS_METHOD",
+    "RECORDING_ACCESS_METHODS", "FetchConfigError",
     "is_pending_recording", "pending_recording_id",
     "canonical_fetch_params", "apply_fetch_source", "apply_fetch_config",
     "require_api_fetch_op",

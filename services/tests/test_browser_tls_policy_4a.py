@@ -32,7 +32,9 @@ from services.runtime.browser_context_opts import (
     BYPASS_ENVIRONMENTS,
     REASON_CI_EXPLICIT,
     REASON_FLAG_OFF,
+    REASON_REFUSED_DEVELOPMENT,
     REASON_REFUSED_PRODUCTION,
+    REASON_REFUSED_STAGING,
     REASON_REFUSED_UNKNOWN,
     apply_tls_opts,
     resolve_tls_policy,
@@ -41,8 +43,8 @@ from services.runtime.browser_context_opts import (
 
 def _set(monkeypatch, flag: str | None, environment: str | None) -> None:
     for name, value in (
-        ("AGENTOPS_BROWSER_IGNORE_HTTPS_ERRORS", flag),
-        ("AGENTOPS_ENVIRONMENT", environment),
+        ("AGENTOS_BROWSER_IGNORE_HTTPS_ERRORS", flag),
+        ("AGENTOS_ENVIRONMENT", environment),
     ):
         if value is None:
             monkeypatch.delenv(name, raising=False)
@@ -95,18 +97,33 @@ class TestDecisionMatrix:
         assert p.flag_enabled is True, "the refusal must record that the flag WAS on"
 
     @pytest.mark.parametrize(
-        "environment", [None, "", "   ", "development", "local", "staging", "ci-2", "cid", "sandbox"]
+        "environment,reason",
+        [
+            # UNSET reads as ``development`` (get_deploy_environment's documented default).
+            (None, REASON_REFUSED_DEVELOPMENT),
+            ("development", REASON_REFUSED_DEVELOPMENT),
+            ("local", REASON_REFUSED_DEVELOPMENT),
+            # TD-0144: a known non-prod tier is labelled by its tier, not "unknown".
+            ("staging", REASON_REFUSED_STAGING),
+            ("preprod", REASON_REFUSED_STAGING),
+            ("", REASON_REFUSED_UNKNOWN),
+            ("   ", REASON_REFUSED_UNKNOWN),
+            ("ci-2", REASON_REFUSED_UNKNOWN),
+            ("cid", REASON_REFUSED_UNKNOWN),
+            ("sandbox", REASON_REFUSED_UNKNOWN),
+        ],
     )
-    def test_unknown_and_local_environments_refuse_even_with_the_flag_on(
-        self, monkeypatch, environment: str | None
+    def test_non_approved_environments_refuse_with_their_tier_label(
+        self, monkeypatch, environment: str | None, reason: str
     ) -> None:
         """Includes the UNSET case and two near-misses (``ci-2``, ``cid``): approval is an
         EXACT membership test after normalisation — never a prefix, and never merely "not
-        production". Case and surrounding space DO normalise, which the next test pins."""
+        production". Case and surrounding space DO normalise, which the next test pins.
+        The refusal label is ``classify_environment``'s tier (TD-0144)."""
         _set(monkeypatch, "true", environment)
         p = resolve_tls_policy()
         assert p.bypass is False
-        assert p.reason == REASON_REFUSED_UNKNOWN
+        assert p.reason == reason
 
     def test_ci_with_surrounding_space_still_matches_after_normalisation(self, monkeypatch) -> None:
         _set(monkeypatch, "true", "  CI  ")
@@ -160,7 +177,7 @@ class TestApplyTlsOpts:
     def test_the_decision_is_read_at_call_time(self, monkeypatch) -> None:
         _set(monkeypatch, "true", "production")
         assert apply_tls_opts(None) == {}
-        monkeypatch.setenv("AGENTOPS_ENVIRONMENT", "ci")
+        monkeypatch.setenv("AGENTOS_ENVIRONMENT", "ci")
         assert apply_tls_opts(None) == {"ignore_https_errors": True}
 
     @pytest.mark.parametrize(
@@ -227,7 +244,7 @@ class TestAuditability:
 
     @pytest.mark.parametrize(
         "environment,reason",
-        [("production", REASON_REFUSED_PRODUCTION), ("development", REASON_REFUSED_UNKNOWN)],
+        [("production", REASON_REFUSED_PRODUCTION), ("development", REASON_REFUSED_DEVELOPMENT)],
     )
     def test_a_refusal_despite_the_flag_is_audited_at_error(
         self, monkeypatch, caplog, environment: str, reason: str
@@ -266,7 +283,7 @@ class TestAlertability:
     ops can alert on "a context was created with certificate validation disabled" and on
     "the bridge flag is set somewhere it is not approved" (observability guardrail)."""
 
-    _METRIC = "agentops_browser_tls_policy_total"
+    _METRIC = "agentos_browser_tls_policy_total"
 
     def _value(self, reason: str) -> float:
         from prometheus_client import REGISTRY
@@ -278,7 +295,8 @@ class TestAlertability:
         [
             ("true", "ci", REASON_CI_EXPLICIT),
             ("true", "production", REASON_REFUSED_PRODUCTION),
-            ("true", "staging", REASON_REFUSED_UNKNOWN),
+            ("true", "staging", REASON_REFUSED_STAGING),
+            ("true", "sandbox", REASON_REFUSED_UNKNOWN),
             (None, None, REASON_FLAG_OFF),
         ],
     )

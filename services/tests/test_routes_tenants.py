@@ -60,9 +60,10 @@ class TestPublicList:
         resp = client.get("/tenants", headers=_hdr(_NON_ADMIN))
         row = resp.json()["tenants"][0]
         # config-sot P3 / B5 added the per-tenant reporting ``timezone`` (additive).
+        # kb-v2-port R-19 added the read-side ``parent_slug`` (additive, null = none).
         assert set(row.keys()) == {
             "slug", "display_name", "sub_label", "logo", "brand_color",
-            "timezone", "status"}
+            "timezone", "status", "parent_slug"}
 
     def test_get_tenants_hides_inactive(self, client):
         client.put("/admin/tenants/fptshop", json={"status": "inactive"},
@@ -93,7 +94,7 @@ class TestAdminList:
 class TestCreate:
     def test_create_201(self, client):
         resp = client.post("/admin/tenants",
-                           json={"slug": "nhathuoc", "display_name": "AgentOps",
+                           json={"slug": "nhathuoc", "display_name": "AgentOS",
                                  "sub_label": "FRT · Nhà thuốc", "logo": "NT"},
                            headers=_hdr(_ADMIN))
         assert resp.status_code == 201
@@ -106,7 +107,7 @@ class TestCreate:
 
     def test_create_duplicate_409(self, client):
         resp = client.post("/admin/tenants",
-                           json={"slug": "frt", "display_name": "AgentOps"},
+                           json={"slug": "frt", "display_name": "AgentOS"},
                            headers=_hdr(_ADMIN))
         assert resp.status_code == 409
 
@@ -129,7 +130,7 @@ class TestCreate:
 
     def test_create_emits_audit(self, client):
         client.post("/admin/tenants",
-                    json={"slug": "auditone", "display_name": "AgentOps"},
+                    json={"slug": "auditone", "display_name": "AgentOS"},
                     headers=_hdr(_ADMIN))
         events = _audit_events("admin.tenant.created")
         assert any(e["payload"].get("slug") == "auditone" for e in events)

@@ -89,7 +89,7 @@ def mock_stream(mock_text: str | None, *, feature: str) -> Iterator[dict[str, An
 
 def _anthropic_events(
     service: "LLMService", *, model: str, system: Any, messages: list[dict[str, Any]],
-    tool_kwargs: dict[str, Any], max_tokens: int,
+    tool_kwargs: dict[str, Any], max_tokens: int, temperature: float | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Anthropic Messages stream → canonical events, then the ``_end`` sentinel.
 
@@ -104,6 +104,7 @@ def _anthropic_events(
     with client.messages.stream(
         model=model, max_tokens=max_tokens, system=system,
         messages=messages, **tool_kwargs,
+        **({} if temperature is None else {"temperature": temperature}),
     ) as stream:
         current_tool: str | None = None
         for event in stream:
@@ -154,7 +155,7 @@ def _anthropic_events(
 def _openai_compat_events(
     *, tier_cfg: dict, system_prompt: str, user_prompt: str,
     history: list[dict[str, Any]] | None, tools: list | None,
-    tool_choice: dict[str, str] | None, max_tokens: int,
+    tool_choice: dict[str, str] | None, max_tokens: int, temperature: float | None = None,
 ) -> Iterator[dict[str, Any]]:
     """OpenAI-compatible (ollama / vLLM) stream → canonical events + ``_end``."""
     from .llm_openai_compat_stream import stream_openai_compat
@@ -164,7 +165,7 @@ def _openai_compat_events(
         api_key=tier_cfg.get("api_key") or None,
         system_prompt=system_prompt, user_prompt=user_prompt, history=history,
         max_tokens=max_tokens, tools=tools, tool_choice=tool_choice,
-        extra_body=tier_cfg.get("extra_body") or None,
+        temperature=temperature, extra_body=tier_cfg.get("extra_body") or None,
     )
 
 
@@ -226,6 +227,7 @@ def _stream_completion_impl(
     metadata: dict | None = None,
     history: list[dict[str, Any]] | None = None,
     max_tokens: int = 4096,
+    temperature: float | None = None,
 ) -> Iterator[dict[str, Any]]:
     """Real streaming path — mirrors ``LLMService.complete()`` semantics.
 
@@ -248,6 +250,9 @@ def _stream_completion_impl(
     # streamed call follows the SAME routing as a blocking one (before this, the
     # stream always built an anthropic client regardless of the configured tier).
     _tier, tier_cfg = svc._resolve_tier_config(feature, model_tier, tenant_id)
+    svc._check_opt_in_route(_tier, model_tier, metadata)  # ADR-0084: before anything is sent
+    from .llm_data_class_guard import check_call  # GOV2: personal data ⇒ self-hosted tier
+    check_call(_tier, feature)
     model = tier_cfg["model"]
     provider = tier_cfg["provider"]
     svc._check_breaker(tenant_id)
@@ -270,11 +275,13 @@ def _stream_completion_impl(
                     tier_cfg=tier_cfg, system_prompt=system_prompt,
                     user_prompt=user_prompt, history=history, tools=tools,
                     tool_choice=tool_choice, max_tokens=max_tokens,
+                    temperature=temperature,
                 )
             else:
                 events = _anthropic_events(
                     service, model=model, system=system, messages=messages,
                     tool_kwargs=tool_kwargs, max_tokens=max_tokens,
+                    temperature=temperature,
                 )
             for event in events:
                 if event.get("type") == END_EVENT:

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { authToken } from "@/lib/authToken";
-import { v2WebSocketUrl } from "@/lib/v2ResourceUrl";
+import { v2TicketedWebSocketUrl } from "@/lib/v2ResourceUrl";
 import { useBrowserStream, STREAM_W, STREAM_H, type BrowserStreamMessage } from "@/lib/useBrowserStream";
 import { useSelectOverlay } from "@/lib/useSelectOverlay";
 import { SelectOverlay } from "@/components/SelectOverlay";
@@ -10,6 +9,8 @@ import { RecordingSetupPanel } from "./RecordingSetupPanel";
 import { RecordingStepsPanel } from "./RecordingStepsPanel";
 import type { RecordingStep } from "@/lib/types";
 import { Button, Card, PageHeader, ErrorNote } from "@/components/ui";
+import { t, type MessageDescriptor } from "@/lib/i18n";
+import { RECORDING_STUDIO_MSG as MSG } from "./RecordingStudio.messages";
 
 /** WS close codes (khớp engine): 4010 = state ghi hình mất (api restart) → dạy lại;
  * 4003 = từ chối quyền recording.manage tại cổng stream. Không import v1 — định nghĩa cục bộ. */
@@ -18,15 +19,15 @@ const RECORDING_FORBIDDEN_CLOSE_CODE = 4003;
 
 type StartError = "invalid_url" | "forbidden" | "nav_failed" | "generic";
 
-const START_ERROR_MESSAGE: Record<StartError, string> = {
-  invalid_url: "URL cổng không hợp lệ. Nhập dạng https://ten-cong.vn/login.",
-  forbidden: "Bạn không có quyền ghi thao tác (recording.manage) cho trợ lý này.",
-  nav_failed: "Không mở được trang cổng — kiểm tra lại URL rồi thử lại.",
-  generic: "Không bắt đầu ghi được. Vui lòng thử lại.",
+const START_ERROR_MESSAGE: Record<StartError, MessageDescriptor> = {
+  invalid_url: MSG.invalidUrl,
+  forbidden: MSG.forbidden,
+  nav_failed: MSG.navFailed,
+  generic: MSG.generic,
 };
 
 export interface RecordingStudioProps {
-  agentId: string;
+  skillId: string;
   /** session_id của bản nháp — gắn recording vào phiên team (team_session_id). */
   teamSessionId?: string | null;
   /** Đã Dừng & lưu → chuyển sang review với recordingId (kèm targetUrl để hiện tên portal). */
@@ -40,7 +41,7 @@ export interface RecordingStudioProps {
  * input → stop/discard, 4010 re-record) nhưng dựng UI bằng primitive v2 + hook
  * useBrowserStream dùng chung. CHỈ gọi /v2 qua @/lib/api; không tự viết WebSocket.
  */
-export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: RecordingStudioProps) {
+export function RecordingStudio({ skillId, teamSessionId, onStopped, onExit }: RecordingStudioProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const recordingIdRef = useRef<string | null>(null);
   const finalizedRef = useRef(false);
@@ -93,7 +94,7 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
   useEffect(() => { sendRef.current = send; }, [send]);
 
   const startRecording = useCallback(async () => {
-    if (!agentId || !targetUrl.trim() || startingRef.current) return;
+    if (!skillId || !targetUrl.trim() || startingRef.current) return;
     // Chuẩn hoá URL trước khi mở browser (scheme-less → prepend https, rồi hard-validate).
     let normalized = targetUrl.trim();
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(normalized)) normalized = `https://${normalized}`;
@@ -112,30 +113,23 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     setSteps([]);
     setPhase("live");
     try {
-      const res = await api.recordingStart(agentId, {
+      const res = await api.recordingStart(skillId, {
         target_url: normalized,
         team_session_id: teamSessionId ?? null,
         // Dùng phiên đã lưu → truyền session_ref để engine tái dùng cookie/vault, bỏ qua đăng nhập.
         session_ref: loginMode === "reuse" && sessionRef ? sessionRef : null,
-        // Luồng provisional (teach trước propose): agentId chính là source_key; BE (C3)
+        // Luồng provisional (teach trước propose): skillId chính là source_key; BE (C3)
         // đọc source_key trong body → phải gửi kèm, nếu không sẽ 400.
-        source_key: agentId,
+        source_key: skillId,
       });
       setRecordingId(res.recording_id);
       recordingIdRef.current = res.recording_id;
       finalizedRef.current = false;
 
-      // Chỉ chấp nhận path /v2; dựng URL qua wsBase rồi gắn auth ticket (fallback token).
-      const base = v2WebSocketUrl(res.ws_url);
-      let query: string;
-      try {
-        const t = await api.recordingStreamTicket(agentId, res.recording_id);
-        query = `ticket=${encodeURIComponent(t.ticket)}`;
-      } catch {
-        query = `token=${encodeURIComponent(authToken() ?? "")}`;
-      }
-      const sep = base.includes("?") ? "&" : "?";
-      setWsUrl(`${base}${sep}${query}`);
+      // Chỉ chấp nhận path /v2; WS xác thực DUY NHẤT bằng vé ngắn hạn (TD-0148). Không
+      // mint được vé ⇒ rơi vào catch dưới (báo lỗi), KHÔNG bao giờ gắn token đăng nhập.
+      const minted = await api.recordingStreamTicket(skillId, res.recording_id);
+      setWsUrl(v2TicketedWebSocketUrl(res.ws_url, minted.ticket));
       setConnectKey((k) => k + 1);
     } catch (e) {
       const httpStatus = (e as { status?: number } | null)?.status;
@@ -144,7 +138,7 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     } finally {
       startingRef.current = false;
     }
-  }, [agentId, targetUrl, teamSessionId, loginMode, sessionRef]);
+  }, [skillId, targetUrl, teamSessionId, loginMode, sessionRef]);
 
   const handleStop = useCallback(async () => {
     const rid = recordingIdRef.current;
@@ -152,11 +146,11 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     finalizedRef.current = true; // đã lưu — không discard on unmount
     disconnect();
     try {
-      await api.recordingStop(agentId, rid);
+      await api.recordingStop(skillId, rid);
     } finally {
       onStopped(rid, { targetUrl: targetUrl.trim() });
     }
-  }, [agentId, disconnect, onStopped, targetUrl]);
+  }, [skillId, disconnect, onStopped, targetUrl]);
 
   const handleDiscard = useCallback(async () => {
     const rid = recordingIdRef.current;
@@ -164,13 +158,13 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     disconnect();
     if (rid) {
       try {
-        await api.recordingDiscard(agentId, rid);
+        await api.recordingDiscard(skillId, rid);
       } catch {
         /* best-effort — unmount backstop */
       }
     }
     onExit();
-  }, [agentId, disconnect, onExit]);
+  }, [skillId, disconnect, onExit]);
 
   const handleReRecord = useCallback(() => {
     setLostOnRestart(false);
@@ -182,25 +176,25 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
     return () => {
       const rid = recordingIdRef.current;
       if (rid && !finalizedRef.current) {
-        api.recordingDiscard(agentId, rid).catch(() => { /* best-effort */ });
+        api.recordingDiscard(skillId, rid).catch(() => { /* best-effort */ });
       }
     };
-  }, [agentId]);
+  }, [skillId]);
 
   const statusLabel =
-    status === "connected" ? "Đang ghi…" : status === "connecting" ? "Đang kết nối…" : "Đã dừng";
+    status === "connected" ? t(MSG.recording) : status === "connecting" ? t(MSG.connecting) : t(MSG.stopped);
 
   return (
     <div>
       <PageHeader
-        title="Dạy portal (ghi thao tác)"
-        desc="Mở cổng web và ghi lại thao tác của bạn để trợ lý học cách lấy dữ liệu."
-        actions={<Button variant="ghost" onClick={() => void handleDiscard()}>← Quay lại</Button>}
+        title={t(MSG.title)}
+        desc={t(MSG.desc)}
+        actions={<Button variant="ghost" onClick={() => void handleDiscard()}>{t(MSG.back)}</Button>}
       />
 
       {startError && phase === "init" && (
         <div className="mb-4">
-          <ErrorNote message={START_ERROR_MESSAGE[startError]} />
+          <ErrorNote message={t(START_ERROR_MESSAGE[startError])} />
         </div>
       )}
 
@@ -227,7 +221,7 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
                 width={STREAM_W}
                 height={STREAM_H}
                 tabIndex={0}
-                aria-label="Khung ghi thao tác trên cổng — dùng chuột và bàn phím để tương tác"
+                aria-label={t(MSG.canvasAria)}
                 className="absolute inset-0 h-full w-full outline-none"
                 onMouseDown={(e) => {
                   // Overlay `<select>` đang mở → click bất kỳ đâu đóng overlay, không forward click lạc.
@@ -250,16 +244,16 @@ export function RecordingStudio({ agentId, teamSessionId, onStopped, onExit }: R
               {status === "connecting" && !lostOnRestart && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/70 text-card" role="status" aria-live="polite">
                   <span className="h-8 w-8 animate-spin rounded-full border-2 border-card border-t-transparent" aria-hidden="true" />
-                  <p className="text-sm">Đang mở trình duyệt ghi hình…</p>
+                  <p className="text-sm">{t(MSG.opening)}</p>
                 </div>
               )}
               {lostOnRestart && (
                 <div className="absolute inset-0 flex items-center justify-center bg-ink/80 p-6" role="alert">
                   <div className="w-full max-w-sm space-y-3 rounded-2xl border border-line bg-card p-6 text-center">
-                    <h2 className="text-base font-semibold text-ink">Phiên ghi hình đã mất</h2>
-                    <p className="text-sm text-muted">Hệ thống vừa khởi động lại nên phiên ghi trước không còn. Vui lòng ghi lại.</p>
-                    <Button className="w-full justify-center" disabled={!targetUrl.trim()} onClick={handleReRecord}>Ghi lại</Button>
-                    <Button variant="ghost" className="w-full justify-center" onClick={() => void handleDiscard()}>Hủy</Button>
+                    <h2 className="text-base font-semibold text-ink">{t(MSG.lostTitle)}</h2>
+                    <p className="text-sm text-muted">{t(MSG.lostDesc)}</p>
+                    <Button className="w-full justify-center" disabled={!targetUrl.trim()} onClick={handleReRecord}>{t(MSG.reRecord)}</Button>
+                    <Button variant="ghost" className="w-full justify-center" onClick={() => void handleDiscard()}>{t(MSG.discard)}</Button>
                   </div>
                 </div>
               )}

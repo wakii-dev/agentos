@@ -16,12 +16,8 @@ B. approvals tenant scoping
    * ``GET /inbox`` returns A's approval to A, NOT to B; admin sees both; legacy
      NULL row visible to all.
 
-C. audit-chain FK migration logic (DB-gated FakeCursor, mirrors
-   test_phase2_integrity_tenant.py)
-   * policy_decisions orphan-reconcile NULLs dangling refs (idempotent) so the
-     FK LANDS after reconcile.
-   * handoff_events FKs (run_id, invocation_id) add when zero orphans, skip
-     (logged) on orphans, idempotent fast-path.
+C. audit-chain FKs — moved to ``test_s26a_migrations_pg.py`` (TD-0386: declared
+   by the owning DDL, no conditional skip-on-orphan step any more).
 """
 from __future__ import annotations
 
@@ -142,7 +138,7 @@ def _seed_run(store, tenant: str | None) -> str:
     # row exists before create_run (the SQLite TestStore had no such FK).
     with store._conn() as c:
         store._exec(c, "INSERT INTO workflows (id, name, status) VALUES (?, ?, ?) "
-                       "ON CONFLICT (id) DO NOTHING", ("wf_x", "n", "active"))
+                       "ON CONFLICT (id) DO NOTHING", ("wf_x", "n", "published"))
     inputs = {"chain": tenant} if tenant else {}
     return store.create_run("wf_x", "1", inputs, workspace="/tmp/ws", initiator="seed")
 
@@ -307,130 +303,10 @@ def test_decide_approval_403_cross_tenant(client_no_raise: TestClient, monkeypat
     assert r3.status_code != 403, f"admin must bypass the tenant gate; got {r3.text}"
 
 
-# ── C. audit-chain FK migration logic (DB-gated FakeCursor) ──────────────────
-
-
-class _FakeCursor:
-    """psycopg-cursor stand-in: scripts constraint-exists + orphan-count results
-    and records executed SQL. Mirrors test_phase2_integrity_tenant._FakeCursor."""
-
-    def __init__(self, *, constraint_present: bool, orphans_by_table: dict[str, int]):
-        self._constraint_present = constraint_present
-        self._orphans_by_table = orphans_by_table
-        self.executed: list[str] = []
-        self._next: object | None = None
-
-    def execute(self, sql, params=None):
-        self.executed.append(sql)
-        norm = " ".join(sql.split())
-        if "information_schema.table_constraints" in norm:
-            self._next = (1,) if self._constraint_present else None
-            return
-        if "count(*)" in norm.lower():
-            count = 0
-            for tbl, n in self._orphans_by_table.items():
-                if f"FROM {tbl} " in norm or f"from {tbl} " in norm.lower():
-                    count = n
-                    break
-            self._next = (count,)
-            return
-        self._next = None
-
-    def fetchone(self):
-        return self._next
-
-
-class _FakeConn:
-    def __init__(self, cur: _FakeCursor):
-        self._cur = cur
-        self.committed = False
-
-    def cursor(self):
-        outer = self
-
-        class _Ctx:
-            def __enter__(self_inner):
-                return outer._cur
-
-            def __exit__(self_inner, *a):
-                return False
-
-        return _Ctx()
-
-    def commit(self):
-        self.committed = True
-
-
-def test_pd_orphan_reconcile_nulls_dangling_then_fk_lands():
-    """After the reconcile UPDATE NULLs the orphans, the orphan count is 0 → the
-    policy_decisions FK LANDS. (Models the post-reconcile boot.)"""
-    from services.runtime.migrations import audit_core_fk
-
-    cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "agent_invocations": 0, "contributions": 0,
-        "policy_decisions": 0, "handoff_events": 0,
-    })
-    conn = _FakeConn(cur)
-    audit_core_fk.apply_postgres(conn)
-    joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    # The reconcile UPDATE runs (preserves the row, clears the dangling ref)…
-    assert "UPDATE policy_decisions SET invocation_id = NULL" in joined
-    # …and is idempotent / non-destructive: no DELETE of audit rows.
-    assert "DELETE" not in joined.upper().replace("ON DELETE", "")
-    # …then the FK lands (orphans now 0).
-    assert "ADD CONSTRAINT policy_decisions_invocation_id_fkey" in joined
-    assert conn.committed
-
-
-def test_handoff_events_fks_add_when_zero_orphans():
-    from services.runtime.migrations import audit_core_fk
-
-    cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "agent_invocations": 0, "contributions": 0,
-        "policy_decisions": 0, "handoff_events": 0,
-    })
-    conn = _FakeConn(cur)
-    audit_core_fk.apply_postgres(conn)
-    joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    assert "ADD CONSTRAINT handoff_events_run_id_fkey" in joined
-    assert "ADD CONSTRAINT handoff_events_invocation_id_fkey" in joined
-    # Both are SET NULL audit refs.
-    assert joined.count("ON DELETE SET NULL") >= 2
-    # Child-side indexes ensured.
-    assert "CREATE INDEX IF NOT EXISTS idx_handoff_events_run" in joined
-    assert "CREATE INDEX IF NOT EXISTS idx_handoff_events_invocation" in joined
-
-
-def test_handoff_events_fk_skips_on_orphans(caplog):
-    from services.runtime.migrations import audit_core_fk
-
-    cur = _FakeCursor(constraint_present=False, orphans_by_table={
-        "agent_invocations": 0, "contributions": 0,
-        "policy_decisions": 0, "handoff_events": 3,
-    })
-    conn = _FakeConn(cur)
-    with caplog.at_level("WARNING"):
-        audit_core_fk.apply_postgres(conn)
-    joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    # Orphaned handoff FKs NOT added…
-    assert "ADD CONSTRAINT handoff_events_run_id_fkey" not in joined
-    assert "ADD CONSTRAINT handoff_events_invocation_id_fkey" not in joined
-    # …but no DELETE of the orphan rows.
-    assert "DELETE" not in joined.upper().replace("ON DELETE", "")
-    assert any("handoff_events_run_id_fkey NOT added" in r.message
-               for r in caplog.records)
-
-
-def test_handoff_events_fk_idempotent_fast_path():
-    from services.runtime.migrations import audit_core_fk
-
-    cur = _FakeCursor(constraint_present=True, orphans_by_table={})
-    conn = _FakeConn(cur)
-    audit_core_fk.apply_postgres(conn)
-    joined = " ".join(" ".join(s.split()) for s in cur.executed)
-    assert "ADD CONSTRAINT" not in joined  # all constraints already present
-    # Indexes still ensured idempotently.
-    assert "CREATE INDEX IF NOT EXISTS idx_handoff_events_run" in joined
+# ── C. audit-chain FKs ───────────────────────────────────────────────────────
+# TD-0386: the conditional ``audit_core_fk`` module (and its FakeCursor tests) is
+# gone; the FKs are declared by their owning DDL (``migrations/_fk.Fk``). Real-PG
+# coverage: ``test_s26a_migrations_pg.py``.
 
 
 def test_approvals_tenant_migration_idempotent_backfill():

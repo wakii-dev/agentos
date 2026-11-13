@@ -1,39 +1,33 @@
-"""Hardened sandboxed expression engine (agent-fidelity spec, R-04).
+"""Hardened sandboxed expression engine (skill-fidelity spec, R-04).
 
 The single approved path for evaluating *untrusted* expressions authored by the
-LLM or by a human editing an agent spec — operation parameters, step guards,
+LLM or by a human editing a skill spec — operation parameters, step guards,
 derived fields, and acceptance-criteria predicates. It replaces the raw
 ``eval(safe_expr, {"__builtins__": {}}, ns)`` in ``executor.py`` (see
 ``_eval_guard``), which is brittle and not a real sandbox.
 
-Built on **simpleeval** (Context7-verified, High reputation), which by default:
+Built on **simpleeval** (Context7-verified, High reputation), which by default forbids
+``import``/module access, lambdas and function definitions, ``_``/``func_``-prefixed
+(dunder/private) attributes and a denylist of dangerous builtins, and caps exponentiation
+(``MAX_POWER``), string/iterable growth (``MAX_STRING_LENGTH``) and comprehension length
+(``MAX_COMPREHENSION_LENGTH``). On top of that, this module tightens those limits to
+conservative values; exposes **only** an explicit whitelist of pure, deterministic helper
+functions (no clock, no randomness, no I/O); allows attribute/method access only via
+simpleeval's ``BASIC_ALLOWED_ATTRS`` (safe ``str``/``list``/``dict``/number methods); caps
+the raw expression length; and normalises every failure into a small, typed exception
+hierarchy so callers can distinguish *syntax* vs *security* vs *resource-limit* errors.
 
-- forbids ``import`` and module access,
-- forbids lambdas and function definitions,
-- blocks access to ``_``/``func_``-prefixed (dunder/private) attributes,
-- blocks a denylist of dangerous builtins,
-- caps exponentiation (``MAX_POWER``), string/iterable growth
-  (``MAX_STRING_LENGTH``) and comprehension length (``MAX_COMPREHENSION_LENGTH``).
-
-On top of that, this module:
-
-- tightens those module-level limits to conservative values,
-- exposes **only** an explicit whitelist of pure, deterministic helper functions
-  (no clock, no randomness, no I/O),
-- allows attribute/method access only via simpleeval's ``BASIC_ALLOWED_ATTRS``
-  (safe ``str``/``list``/``dict``/number methods),
-- caps the raw expression length,
-- normalises every failure into a small, typed exception hierarchy so callers
-  can distinguish *syntax* vs *security* vs *resource-limit* errors.
-
-Determinism note: code that runs as part of an agent step must be reproducible
-(the spec requires no wall-clock / no randomness). This engine therefore exposes
-no time/random helpers; supply any "now" value via the evaluation context.
+Determinism note: code that runs as part of a skill step must be reproducible (no
+wall-clock / no randomness), so the engine exposes no time/random helpers. "Now" arrives
+only as a run-scoped name bound by the caller: :data:`RUN_DATE` (``run_date``, spec
+teach-compose-v2 R-2) is the run's calendar date taken from its frozen parameter clock
+(``run_param_check.PARAM_CLOCK_KEY``) and bound with :meth:`ExprEngine.with_names`.
 """
 
 from __future__ import annotations
 
 import ast
+import copy
 import datetime as _datetime
 import logging
 import operator as _op
@@ -43,7 +37,10 @@ from typing import Any, Callable, Mapping
 
 import simpleeval
 from services.runtime.datetime_util import friendly_to_strftime
-from .expr_text import _cell_text, _clock_span_hours, _regex_extract, _regex_match
+from .expr_text import (_cell_text, _clock_span_hours, _first_text, _join_text,
+                        _regex_extract, _regex_match, _split_text, _text_replace)
+from .expr_rows import ROW_CALL_SHAPES, ROW_FUNCTIONS, ROW_VOCAB, limit_message
+from .expr_dates import DATE_CALL_SHAPES, DATE_FUNCTIONS, DATE_VOCAB
 from .expr_language import (
     ExpressionAnalysisError,
     CallShape,
@@ -269,8 +266,6 @@ _THOUSANDS_SEP = re.compile(r"(?<=\d),(?=\d{3}(?:\D|$))")
 
 # Date helpers come from the leaf SoT module (stdlib-only, no pandas import here) so the
 # engine, the boundary parse and any other caller share ONE parse/format policy (R-8).
-from datetime import timedelta as _timedelta  # noqa: E402
-
 from services.runtime.datetime_util import (  # noqa: E402
     coerce_scalar as _coerce_moment,
     friendly_to_strftime as _friendly_to_strftime,
@@ -334,32 +329,7 @@ def _dt_between(start: Any, end: Any, divisor: float) -> "float | None":
     return (b - a).total_seconds() / divisor
 
 
-def _dt_add_days(value: Any, days: Any) -> Any:
-    """*value* shifted by *days* (may be negative / fractional-free). ``None``-safe."""
-    moment = _coerce_moment(value)
-    if moment is None:
-        return None
-    try:
-        n = int(days)
-    except (TypeError, ValueError):
-        return None
-    return moment + _timedelta(days=n)
-
-
-def _dt_add(value: Any, days: Any = 0, hours: Any = 0, minutes: Any = 0, seconds: Any = 0) -> Any:
-    """*value* shifted by an offset. The general form the idiom rewrite maps ``+ Timedelta(
-    days=…, hours=…)`` onto (``dt_add_days`` covers only whole days). ``None``-safe."""
-    moment = _coerce_moment(value)
-    if moment is None:
-        return None
-    try:
-        return moment + _timedelta(
-            days=int(days), hours=int(hours), minutes=int(minutes), seconds=int(seconds)
-        )
-    except (TypeError, ValueError):
-        return None
-
-
+# dt_add_days / dt_add / dt_add_months live in ``expr_dates`` (size budget).
 def _dt_at_time(value: Any, hour: Any = 0, minute: Any = 0, second: Any = 0) -> Any:
     """The same day at ``HH:MM:SS`` or at legacy numeric ``hour, minute, second``."""
     moment = _coerce_moment(value)
@@ -444,19 +414,6 @@ def _not_null(value: Any) -> bool:
     return value is not None
 
 
-def _text_replace(value: Any, old: Any, new: Any, count: Any = -1) -> Any:
-    """Closed-vocabulary equivalent of scalar ``str.replace``; null-safe."""
-    if value is None:
-        return None
-    if not isinstance(value, str) or not isinstance(old, str) or not isinstance(new, str):
-        raise ExprSyntaxError("text_replace requires text value, old and new arguments")
-    try:
-        bounded_count = int(count)
-    except (TypeError, ValueError) as exc:
-        raise ExprSyntaxError("text_replace count must be an integer") from exc
-    return value.replace(old, new, bounded_count)
-
-
 def _dt_of(text: Any, fmt: Any) -> Any:
     """Parse an explicitly-formatted literal; authoring mistakes fail loudly."""
     if text is None:
@@ -483,6 +440,11 @@ def _dt_text(value: Any, fmt: str) -> str:
         return moment.strftime(_friendly_to_strftime(fmt))
     except (ValueError, TypeError):
         return ""
+
+
+def _map_value(value: Any, table: Any, default: Any = None) -> Any:
+    """Lookup table (`{'Ca 1': 'BO_0815', …}`) — the vocabulary form of `table.get(v, d)`."""
+    return table.get(value, default) if isinstance(table, dict) else default
 
 
 SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
@@ -516,11 +478,13 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "zip": zip,
     # regex (ReDoS-bounded) — extract a code from free-text / match a pattern in a filter
     "regex_extract": _regex_extract,
+    "map_value": _map_value,
     "regex_match": _regex_match,
-    # Excel `&`-faithful cell text — the no-typing concat-derive builder's primitive
-    # (null → "", integral float `12.0` → "12") so a composed MAP/key matches across files.
+    # Excel `&`-faithful cell text (null → "", `12.0` → "12") so a composed key matches.
     "cell_text": _cell_text,
+    "first_text": _first_text,  # first non-blank text of a maybe-list cell (#1876)
     "text_replace": _text_replace,
+    "join_text": _join_text, "split_text": _split_text, **ROW_FUNCTIONS,
     # "15h-19h30" clock-range cell → decimal hours (None when unreadable / end ≤ start).
     # Deliberately NOT ``dt_``-prefixed: it reads TEXT, not a date column.
     "clock_span_hours": _clock_span_hours,
@@ -538,9 +502,7 @@ SAFE_FUNCTIONS: dict[str, Callable[..., Any]] = {
     "dt_seconds_between": lambda a, b: _dt_between(a, b, 1.0),
     "dt_minutes_between": lambda a, b: _dt_between(a, b, 60.0),
     "dt_hours_between": lambda a, b: _dt_between(a, b, 3600.0),
-    "dt_days_between": lambda a, b: _dt_between(a, b, 86400.0),
-    "dt_add_days": _dt_add_days,
-    "dt_add": _dt_add,
+    "dt_days_between": lambda a, b: _dt_between(a, b, 86400.0), **DATE_FUNCTIONS,
     "dt_at_time": _dt_at_time,
     "dt_time_in_window": _dt_time_in_window,
     "dt_le": lambda a, b: _dt_compare(a, b, "le"),
@@ -566,16 +528,16 @@ _CALL_SHAPES: dict[str, tuple[CallShape, ...]] = {
     "tuple": (_C(0, 1),), "range": (_C(1, 3),),
     "enumerate": (_C(1, 2, allowed_keywords=("start",)),), "zip": (_C(0, None),),
     "regex_extract": (_C(2, 3, allowed_keywords=("group",)),),
-    "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),),
-    "clock_span_hours": (_C(1, 1),),
+    "regex_match": (_C(2, 2),), "cell_text": (_C(1, 1),), "map_value": (_C(2, 3),),
+    "clock_span_hours": (_C(1, 1),), "first_text": (_C(1, 1),), **ROW_CALL_SHAPES,
     "text_replace": (_C(3, 4, allowed_keywords=("count",)),),
+    **dict.fromkeys(("join_text", "split_text"), (_C(1, 2, allowed_keywords=("sep",)),)),
     "dt_parse": (_C(1, 1),), "dt_of": (_C(2, 2),),
     "dt_year": (_C(1, 1),), "dt_month": (_C(1, 1),), "dt_day": (_C(1, 1),),
     "dt_hour": (_C(1, 1),), "dt_minute": (_C(1, 1),), "dt_second": (_C(1, 1),),
     "dt_weekday": (_C(1, 1),), "dt_seconds_between": (_C(2, 2),),
     "dt_minutes_between": (_C(2, 2),), "dt_hours_between": (_C(2, 2),),
-    "dt_days_between": (_C(2, 2),), "dt_add_days": (_C(2, 2),),
-    "dt_add": (_C(1, 5, allowed_keywords=("days", "hours", "minutes", "seconds")),),
+    "dt_days_between": (_C(2, 2),), **DATE_CALL_SHAPES,
     "dt_at_time": (_C(2, 2, clock_literals=(1,)), _C(4, 4, integer_literals=(1, 2, 3))),
     "dt_time_in_window": (_C(5, 5, clock_literals=(1, 2), boolean_literals=(3, 4)),),
     "dt_le": (_C(2, 2),), "dt_lt": (_C(2, 2),), "dt_ge": (_C(2, 2),),
@@ -602,6 +564,12 @@ SAFE_FUNCTION_DOCS.update({
         "Thay chuỗi con trong một giá trị văn bản.",
         "Replace a substring in a text value.",
         "text_replace(col['Mã'], '-', '')", _CALL_SHAPES["text_replace"],
+    ),
+    "join_text": VocabEntry(
+        "join_text(items, sep=', ')", "text", "propagate",
+        "Nối danh sách giá trị thành một chuỗi (bỏ ô rỗng, phẳng 1 cấp).",
+        "Join a list of values into one text (skips blanks, flattens one level).",
+        "join_text([m['name'] for m in col['methods']], ' + ')", _CALL_SHAPES["join_text"],
     ),
     "dt_of": VocabEntry("dt_of(text_literal, fmt_literal)", "datetime", "refuse",
                         "Đọc literal thời gian với định dạng tường minh.",
@@ -676,15 +644,23 @@ SAFE_FUNCTION_DOCS.update({
                       "Tổng các phần tử; nếu có phần tử null → null.",
                       "Sum of the items; any null item → null.",
                       "sum([col['a'], col['b'], col['c']])", _CALL_SHAPES["sum"]),
-    # text
+    **ROW_VOCAB,  # whole-table primitives; text below
     "cell_text": VocabEntry("cell_text(x)", "text", "empty-on-missing",
                             "Đổi một ô sang chuỗi kiểu Excel (rỗng → \"\", 12.0 → \"12\").",
                             "Excel-faithful cell text (blank → \"\", 12.0 → \"12\").",
                             "cell_text(col['Mã']) & cell_text(col['Kỳ'])", _CALL_SHAPES["cell_text"]),
+    "first_text": VocabEntry("first_text(x)", "text", "empty-on-missing",
+                             "Chữ đầu tiên không rỗng của ô có thể là danh sách (rỗng → \"\").",
+                             "First non-blank text of a maybe-list cell (blank → \"\").",
+                             "first_text(map_value('trace_id', col, ''))", _CALL_SHAPES["first_text"]),
     "regex_extract": VocabEntry("regex_extract(text, pattern, group=0)", "text", "empty-on-missing",
                                 "Trích khớp đầu của biểu thức chính quy (hoặc nhóm bắt); không khớp → \"\".",
                                 "First regex match in the text (or a capture group); no match → \"\".",
                                 "regex_extract(col['Diễn giải'], '58[0-9]{21}')", _CALL_SHAPES["regex_extract"]),
+    "map_value": VocabEntry("map_value(x, {'a': 'b', …}, default)", "text", "default-on-missing",
+                            "Tra bảng: đổi giá trị theo bảng ánh xạ; không có → mặc định.",
+                            "Lookup table: map a value; missing → default.",
+                            "map_value(col['Ca gốc'], {'Ca 1': 'BO_0815'}, None)", (_C(2, 3),)),
     "regex_match": VocabEntry("regex_match(text, pattern)", "text", "false-on-missing",
                               "Đúng nếu biểu thức chính quy khớp bất kỳ đâu trong văn bản.",
                               "True if the regex matches anywhere in the text.",
@@ -713,15 +689,7 @@ SAFE_FUNCTION_DOCS.update({
     "dt_seconds_between": _dt_between_entry("dt_seconds_between", "giây", "Seconds"),
     "dt_minutes_between": _dt_between_entry("dt_minutes_between", "phút", "Minutes"),
     "dt_hours_between": _dt_between_entry("dt_hours_between", "giờ", "Hours"),
-    "dt_days_between": _dt_between_entry("dt_days_between", "ngày", "Days"),
-    "dt_add_days": VocabEntry("dt_add_days(value, days)", "datetime", "propagate",
-                              "Dời một thời điểm đi số ngày (âm hoặc dương); null → null.",
-                              "Shift a moment by a number of days (may be negative); null → null.",
-                              "dt_add_days(col['Ngày'], 1)", _CALL_SHAPES["dt_add_days"]),
-    "dt_add": VocabEntry("dt_add(value, days=0, hours=0, minutes=0, seconds=0)", "datetime", "propagate",
-                         "Dời một thời điểm theo ngày/giờ/phút/giây; null → null.",
-                         "Shift a moment by days/hours/minutes/seconds; null → null.",
-                         "dt_add(col['Mốc'], hours=2)", _CALL_SHAPES["dt_add"]),
+    "dt_days_between": _dt_between_entry("dt_days_between", "ngày", "Days"), **DATE_VOCAB,
     "dt_text": VocabEntry("dt_text(value, fmt)", "datetime", "empty-on-missing",
                           "Định dạng một thời điểm ra chuỗi (dd/MM/yyyy HH:mm); không phải thời điểm → \"\".",
                           "Format a moment to text (dd/MM/yyyy HH:mm); non-moment → \"\".",
@@ -742,7 +710,7 @@ EXPRESSION_LANGUAGE_ARTIFACT = language_artifact(
             "comprehension_length": simpleeval.MAX_COMPREHENSION_LENGTH},
 )
 
-#: JSON-literal aliases. Agent specs are authored as JSON and predicates are
+#: JSON-literal aliases. Skill specs are authored as JSON and predicates are
 #: written by an LLM / human against that JSON, so they use the JSON spelling of
 #: the constants (``null``/``true``/``false``) — e.g. ``expr: txn_id == null``
 #: in the An Khoa fixture. These are *constants*, not names the caller can
@@ -752,6 +720,8 @@ EXPRESSION_LANGUAGE_ARTIFACT = language_artifact(
 #: of the old ``_eval_guard`` (which injected the same three) while every other
 #: hardening still applies.
 _JSON_LITERALS: dict[str, Any] = {"null": None, "true": True, "false": False}
+#: Run-scoped name (R-2): the run's calendar date (naive midnight) from its frozen clock.
+RUN_DATE = "run_date"
 
 
 class ExprEngine:
@@ -776,23 +746,26 @@ class ExprEngine:
                 if not callable(fn):
                     raise ValueError(f"extra function {name!r} is not callable")
                 self._functions[name] = fn
+        self._run_names: dict[str, Any] = {}
+
+    def with_names(self, names: Mapping[str, Any]) -> "ExprEngine":
+        """A copy binding run-scoped constants (e.g. :data:`RUN_DATE`) ABOVE every per-call
+        context: a row column of the same name cannot shadow them (reach it via ``col[…]``)."""
+        bound = copy.copy(self)
+        bound._run_names = {**self._run_names, **names}
+        return bound
 
     def _build(self, context: Mapping[str, Any] | None) -> EvalWithCompoundTypes:
-        # JSON-literal aliases sit UNDER the caller context, so an explicit
-        # context value of the same name always wins.
-        names = dict(_JSON_LITERALS)
-        if context:
-            names.update(context)
+        # JSON-literal aliases sit UNDER the caller context (an explicit context value of
+        # the same name wins); run-scoped names (:meth:`with_names`) sit ABOVE it.
+        names = {**_JSON_LITERALS, **(context or {}), **self._run_names}
         # Restrict attribute access to the audited safe set (str/list/dict/number
         # methods). simpleeval still blocks `_`/dunder access on top of this.
         # `operators` is a per-instance copy with a length-guarded `%` (Mod).
-        ev = _NullAwareEvaluator(
-            operators=dict(_SAFE_OPERATORS),
-            functions=dict(self._functions),
-            names=names,
-            allowed_attrs=dict(BASIC_ALLOWED_ATTRS),
+        return _NullAwareEvaluator(
+            operators=dict(_SAFE_OPERATORS), functions=dict(self._functions),
+            names=names, allowed_attrs=dict(BASIC_ALLOWED_ATTRS),
         )
-        return ev
 
     def evaluate(self, expr: str, context: Mapping[str, Any] | None = None) -> Any:
         """Evaluate ``expr`` against ``context`` and return the Python value.
@@ -826,7 +799,7 @@ class ExprEngine:
             # typo can't silently fall through to anything dangerous.
             raise ExprSecurityError(str(exc)) from exc
         except (simpleeval.IterableTooLong, simpleeval.NumberTooHigh) as exc:
-            raise ExprLimitError(str(exc)) from exc
+            raise ExprLimitError(limit_message(exc)) from exc
         except SyntaxError as exc:
             raise ExprSyntaxError(str(exc)) from exc
         except InvalidExpression as exc:
@@ -984,7 +957,7 @@ def evaluate_bool(expr: str, context: Mapping[str, Any] | None = None) -> bool:
 
 
 __all__ = [
-    "ExprEngine",
+    "ExprEngine", "RUN_DATE",
     "ExprError",
     "ExprSyntaxError",
     "ExprSecurityError",

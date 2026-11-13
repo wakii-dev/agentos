@@ -1,5 +1,7 @@
 # DevOps Handoff — HO AgentOps (1-page)
 
+> **🆕 AgentOS v3 (hệ mới, deployment riêng):** dùng [`agentos-v3-environment.html`](agentos-v3-environment.html) ([bản .md](agentos-v3-environment.md)) — môi trường CI/staging/prod + 2 card H100, sơ đồ thành phần. Trang này là handoff của **v2** (`agentops-*`, `ho-agentops*`).
+
 > **Mục đích:** trang duy nhất để forward cho DevOps. Đây là **checklist điều phối** — chi tiết từng bước nằm trong các doc được link. Đọc theo thứ tự.
 > **Trạng thái:** tất cả gating của architecture board đã đóng → **GO** (xem `../architecture/architecture-board-review-2026-06.html`). RC: tag `v0.2.0-rc.1`.
 > **Entry point đầy đủ:** [`README.md`](./README.md) (lộ trình đọc theo persona).
@@ -21,7 +23,7 @@
    - `AGENTOPS_VAULT_KEY` (Fernet, cùng giá trị mọi pod), Keycloak client secrets (`...FPTSHOP`, `...LONG_CHAU`), `AGENTOPS_DB_URL` (**giờ ở Secret, không phải ConfigMap**), `AGENTOPS_S3_ACCESS_KEY/SECRET_KEY`, `AGENTOPS_FPTCHAT_BOT_TOKEN` (bot ID FPTChat → `kv/agentops/fptchat`).
    - `AGENTOPS_KEYCLOAK_ADMIN_CLIENT_SECRET` (feature Admin Users `/admin/users`) — secret của confidential client `agentops-admin`. Phải tồn tại **và** KHỚP secret đã set trên client trong Keycloak: chạy `provision-keycloak.sh` với env `KC_AGENTOPS_ADMIN_SECRET=<same value>`. Ngoài ra service account của client đó phải có realm-management roles `view-users`/`manage-users`/`query-users` — `provision-keycloak.sh` cấp **idempotent** (verify step fail-closed nếu thiếu). Thiếu/sai → `/admin/users` trả 503.
 2. **`AGENTOPS_REQUIRE_TEMPORAL=true`** ở prod → API fail-loud **503** thay vì âm thầm chạy in-process (không durable). Đã set sẵn trong 9 overlay; verify nếu dùng env tùy biến.
-3. **API `replicaCount` = 1** (in-process SSE bus — `services/api/sse_bus.py`). **Không nâng** cho tới khi có cross-replica bus (Postgres LISTEN/NOTIFY hoặc Redis pub-sub). Đã pin trong mọi overlay + HPA tắt.
+3. **API `replicaCount` = 1, HPA tắt** — **giữ ở 1 cho tới khi đủ 3 điều kiện STEP 5.4** (`kb-selfhost-deploy-runbook.md` STEP 5.4 · `production-deployment-runbook.md` §2.4): `AGENTOS_SSE_BUS_MODE=redis` · Redis HA chạy thật · TD-0320 đã deploy + TD-0315 đã commit. Lý do KHÔNG còn là SSE in-process (bus đã sang Redis). Mọi overlay env + region đã pin sẵn kèm comment có ngày; `hpa.minReplicas: 2 / maxReplicas: 10` đã đặt trước nên mở cổng = bật `hpa.enabled`.
 4. **Build + push image Postgres-pgvector** — Postgres mặc định không có extension. `infra/postgres/pgvector.Dockerfile` + `infra/helm/postgres/enable-pgvector.sql`.
 5. **Đăng ký GitLab runner** — project hiện **0 runner** → RC pipeline (e2e-full + perf-gate) đang stuck pending. [`gitlab-runner-and-pages-setup.md`](./gitlab-runner-and-pages-setup.md).
 
@@ -57,7 +59,7 @@ Các key Vault phải có (pod đọc qua `envFrom {release}-secret`):
 ### C. CONFIG env mới (đặt trong overlay)
 - `AGENTOPS_REQUIRE_TEMPORAL=true` (prod fail-loud, không âm thầm chạy in-process).
 - `AGENTOPS_DB_POOL_ENABLED` / `_MAX_SIZE` / `_TIMEOUT_S` (tunable psycopg pool).
-- **API `replicaCount=1`** — nếu bản 26/05 đặt 2–3 thì **HẠ về 1** (SSE in-process bus; multi-replica drop event).
+- **API `replicaCount=1`** — nếu bản 26/05 đặt 2–3 thì **HẠ về 1**: giữ ở 1 cho tới khi đủ 3 điều kiện STEP 5.4 (xem mục 3 ở trên).
 - **`REDIS_URL` phải GIỐNG nhau** cho api + worker (L2 cache invalidate-on-write, `c64fbc3` 06/06) — lệch → admin sửa SoT không thấy cross-replica.
 
 ### D. POSTGRES — image pgvector (`5309df6`/`e1d1aa3`, 07/06)
@@ -90,7 +92,7 @@ helm upgrade --install postgres infra/helm/postgres -f infra/helm/postgres/value
 # 3) KEYCLOAK — realm + RBAC (idempotent, chạy được lên Keycloak có sẵn của công ty).
 bash infra/keycloak/provision-keycloak.sh   # đọc header script cho biến môi trường cần set
 
-# 4) APP — helm upgrade với overlay đã chọn (api PHẢI replicaCount=1).
+# 4) APP — helm upgrade với overlay đã chọn (api replicaCount=1 cho tới khi đủ điều kiện STEP 5.4).
 #    PROD: thêm --set externalSecrets.useExternalSecrets=true → secret lấy từ Vault qua ESO
 #    (helm-values Secret không render). LOCAL: bỏ flag + cung cấp infra/helm/<chart>/secret.yaml.
 helm upgrade --install agentops-api    infra/helm/agentops-api    -f infra/helm/$ENV --set externalSecrets.useExternalSecrets=true -n <app-ns>

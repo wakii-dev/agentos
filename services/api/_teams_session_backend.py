@@ -26,7 +26,7 @@ class NonPostgresTeamsStoreError(RuntimeError):
     """The configured DSN cannot back the team-session store.
 
     Raised at construction time. There is deliberately no degraded mode: a blank or
-    non-PostgreSQL ``AGENTOPS_DB_URL`` is a configuration fault, and serving drafts
+    non-PostgreSQL ``AGENTOS_DB_URL`` is a configuration fault, and serving drafts
     from process memory would hide it until the data was already gone.
     """
 
@@ -48,7 +48,7 @@ def require_postgres_dsn(db_url: str | None) -> str:
     if not db_url or not is_postgres_url(db_url):
         raise NonPostgresTeamsStoreError(
             "the team-session store requires a postgresql:// (or postgres://) DSN; "
-            "AGENTOPS_DB_URL is empty or uses another scheme. There is no in-memory "
+            "AGENTOS_DB_URL is empty or uses another scheme. There is no in-memory "
             "fallback — configure PostgreSQL."
         )
     return db_url

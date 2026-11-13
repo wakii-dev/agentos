@@ -8,7 +8,7 @@ from services.runtime.specs.fetch_input_contract import has_tabular_upload_sourc
 def _definition(*specs: dict) -> dict:
     return {
         "steps": [
-            {"id": spec["agent_id"], "config": {"agent_spec": spec}}
+            {"id": spec["skill_id"], "config": {"skill_spec": spec}}
             for spec in specs
         ]
     }
@@ -26,7 +26,7 @@ def _fetch_spec(source: str, *, content_kind: str | None = None) -> dict:
         }]
         params["name"] = "source_upload"
     return {
-        "agent_id": f"fetch_{source}_{content_kind or 'table'}",
+        "skill_id": f"fetch_{source}_{content_kind or 'table'}",
         "inputs": inputs,
         "operations": [{"id": "fetch", "kind": "fetch", "params": params}],
     }
@@ -62,7 +62,7 @@ async def test_mode_b_resolves_upload_and_url_through_runtime_boundaries(monkeyp
         return {"source_upload": document}
 
     async def fake_document(spec, fetch, **kwargs):
-        if spec["agent_id"] == url["agent_id"]:
+        if spec["skill_id"] == url["skill_id"]:
             return {"fetch_data": {"fetch": document}}
         return dict(fetch or {})
 
@@ -97,20 +97,20 @@ async def test_mode_b_resolves_upload_and_url_through_runtime_boundaries(monkeyp
 
     assert seen["upload_inputs"] == {"source_upload": "tenant/upload/report.pdf"}
     assert seen["price_resolver_called"] is True
-    assert real[upload["agent_id"]]["source_upload"] == document
-    assert fetched[url["agent_id"]]["fetch"] == document
+    assert real[upload["skill_id"]]["source_upload"] == document
+    assert fetched[url["skill_id"]]["fetch"] == document
 
 
 @pytest.mark.asyncio
-async def test_single_legacy_binding_is_not_cross_assigned_to_multiple_upload_agents(monkeypatch):
+async def test_single_legacy_binding_is_not_cross_assigned_to_multiple_upload_workers(monkeypatch):
     from services.runtime.ai.trial_fetch_inputs import resolve_trial_fetch_inputs
 
     left = _fetch_spec("upload", content_kind="document")
-    left["agent_id"] = "left"
+    left["skill_id"] = "left"
     left["inputs"][0]["name"] = "left_input"
     left["operations"][0]["params"]["name"] = "left_input"
     right = _fetch_spec("upload", content_kind="document")
-    right["agent_id"] = "right"
+    right["skill_id"] = "right"
     right["inputs"][0]["name"] = "right_input"
     right["operations"][0]["params"]["name"] = "right_input"
 
@@ -142,7 +142,7 @@ async def test_mode_b_refuses_missing_url_as_structured_fetch_input():
             tenant_id="tenant", store=object(),
         )
     assert caught.value.input_name == "source_url"
-    assert caught.value.agent_name == "Nguồn luật"
+    assert caught.value.skill_name == "Nguồn luật"
 
 
 @pytest.mark.asyncio
@@ -156,11 +156,11 @@ async def test_mode_b_uses_session_url_sample_without_mutating_spec(monkeypatch)
     spec["operations"][0]["params"]["url"] = "${source_url}"
     seen = {}
 
-    async def document_resolver(agent_spec, fetch, **kwargs):
+    async def document_resolver(skill_spec, fetch, **kwargs):
         seen["inputs"] = kwargs["inputs"]
         return {"fetch_data": {"fetch": {"text": "ok"}}}
 
-    async def passthrough(agent_spec, fetch, **kwargs):
+    async def passthrough(skill_spec, fetch, **kwargs):
         return dict(fetch or {})
 
     monkeypatch.setattr("services.runtime.activities.document_fetch.resolve_document_fetch_data", document_resolver)
@@ -173,7 +173,7 @@ async def test_mode_b_uses_session_url_sample_without_mutating_spec(monkeypatch)
         }}, run_id="trial", tenant_id="tenant", store=object(),
     )
     assert seen["inputs"] == {"source_url": "https://example.test/doc"}
-    assert real[spec["agent_id"]] == seen["inputs"]
+    assert real[spec["skill_id"]] == seen["inputs"]
     assert spec["operations"][0]["params"]["url"] == "${source_url}"
 
 
@@ -181,7 +181,7 @@ def test_missing_fetch_input_verdict_is_resolvable_not_ready():
     from services.api._teams_trial_fetch_gate import missing_fetch_input_verdict
     from services.runtime.ai.trial_fetch_inputs import TrialFetchInputMissing
     verdict = missing_fetch_input_verdict(TrialFetchInputMissing(
-        agent_id="reader", agent_name="Đọc luật", op_id="fetch", input_name="reader_url",
+        skill_id="reader", skill_name="Đọc luật", op_id="fetch", input_name="reader_url",
     ))
     assert verdict["not_ready"] is True
     assert verdict["blocking"][0]["code"] == "FETCH_TEST_INPUT_MISSING"
@@ -194,7 +194,7 @@ def test_real_trial_consumes_fetch_data_resolved_by_fetch_contract():
     from services.runtime.ai.trial_runner import run_real_trial
 
     spec = {
-        "agent_id": "reader", "name": "Reader", "archetype": "fetch",
+        "skill_id": "reader", "name": "Reader", "skill_type": "fetch",
         "mission": "Read configured source", "inputs": [],
         "outputs": [{"name": "rows", "type": "table"}],
         "operations": [{
@@ -205,10 +205,10 @@ def test_real_trial_consumes_fetch_data_resolved_by_fetch_contract():
         "code_gen": {"escape_hatch": False, "custom_python": ""},
         "version": 1,
     }
-    team = {"agents": [{"id": "reader", "name": "Reader", "agent_spec": spec}]}
+    team = {"skills": [{"id": "reader", "name": "Reader", "skill_spec": spec}]}
     result = run_real_trial(
         team, {}, mode="B",
-        fetch_data_by_agent={"reader": {"fetch": pd.DataFrame([{"id": 1}])}},
+        fetch_data_by_skill={"reader": {"fetch": pd.DataFrame([{"id": 1}])}},
     )
     assert result["data"]["overall_status"] == "pass"
     assert result["data"]["real_pass"] is True

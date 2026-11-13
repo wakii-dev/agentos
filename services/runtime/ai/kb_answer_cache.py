@@ -39,12 +39,14 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from . import answer_cache as ac
+from . import kb_answer_citations as citations_mod
 from . import kb_answer_frames as frames
-from . import kb_persona
+from . import kb_display
+from . import kb_formulations as formulations
 from . import kb_scope as scope_mod
 from .singleflight import singleflight
 
-logger = logging.getLogger("agentops.runtime.ai.kb_answer_cache")
+logger = logging.getLogger("agentos.runtime.ai.kb_answer_cache")
 
 #: :class:`ComposeOutcome` kinds — the four terminal shapes T2 compose can take.
 ANSWERED = "answered"
@@ -128,16 +130,75 @@ def cache_scope_id(requested: scope_mod.RequestedScope) -> int | None:
     """The ``scope_id`` for the cache key: the scope KNOWN before retrieval (R-30
     bases). Stable at read AND write, so a repeat of the same question keys the
     same entry. ``None`` for an open question — the per-asker ACL re-check on
-    ``get`` is what then keeps one asker's answer from reaching another."""
+    ``get`` is what then keeps one asker's answer from reaching another.
+
+    ⚠ R-3 (do not "optimise" this): retrieval widened to the asker's ANCESTOR
+    CHAIN (:func:`kb_topic_closure.retrieval_scope_ids`), but this key stays the
+    asker's OWN scope. Two employees in SIBLING units share an ancestor and
+    therefore share part of their evidence pool, yet their pools are not equal —
+    each also sees its own unit's documents. Keying on an ancestor id would serve
+    one unit's answer to the other (silent-wrong at the applicability boundary).
+    If sharing between scopes is ever wanted, the key must become a hash of the
+    WHOLE chain, never a single ancestor id (spec §Design 1.3).
+    """
     return requested.scope.id if requested.scope else None
+
+
+# ── eligibility: ONE function decides whether this turn may touch the cache ───
+def cache_eligible(turn: Any, *, section_id: int | None, mock: bool) -> bool:
+    """May this turn READ or WRITE the verified-answer cache? (R-2)
+
+    ONE decision, used by both sides — the read before retrieval and the write-back
+    after T2 — so the two can never disagree (a turn that must not be SERVED from
+    the cache must not FEED it either: its answer is only correct inside this
+    thread). Three reasons to stay out:
+
+    ``section_id``
+        the user answered an R-31 ask-back, so the answer comes from ONE chosen
+        section — not a reusable answer to the question as asked.
+    ``mock``
+        the keyless developer path; deterministic, not user-facing.
+    a topic ANCHOR (:func:`kb_followup_topic.anchor`)
+        the turn is a FOLLOW-UP inside an established thread (TD-0453, HR #16):
+        "ai được hưởng chính sách này" means whatever the thread last settled, and
+        the cache key is ``(tenant, normalised question, scope)`` — it carries no
+        anchor, so a cached answer composed under a DIFFERENT subject would be
+        replayed verbatim. That is silent-wrong at the worst place: the employee
+        cannot see that the subject changed under them. OQ-1 (B, 2026-10-17) chose
+        "skip the cache" over "put the anchor in the key": an anchored turn is
+        already answered from the thread's own documents (R-4 narrowing), so the
+        entry it would key is not reusable by anyone else anyway.
+
+    Costs no query: the anchor comes from the transcript rows
+    ``kb_answer_stages.history_rows`` already memoised for this turn.
+    """
+    if section_id is not None or mock:
+        return False
+    from . import kb_followup_topic as followup
+
+    found = followup.anchor(turn)
+    if found is None:
+        return True
+    logger.info("kb turn %s: follow-up on an established topic — answer cache "
+                "bypassed (R-2)", getattr(turn, "turn_id", "?"))
+    return False
 
 
 # ── read ──────────────────────────────────────────────────────────────────────
 def cache_read(turn: Any, *, scope_id: int | None) -> "ac.CachedAnswer | None":
     """R-1/R-2/R-3 read on the post-rewrite standalone question. ``None`` on
-    miss/stale/acl_miss/disabled (all fail-safe inside :func:`answer_cache.get`)."""
+    miss/stale/acl_miss/disabled (all fail-safe inside :func:`answer_cache.get`).
+
+    Keys on the RESOLVED formulation (:func:`kb_formulations.resolved_question`),
+    not on what the employee typed, and that is a correctness requirement rather
+    than a hit-rate choice: "Còn Điện thì sao?" means a different question in every
+    thread, so an entry keyed on those words would be replayed to someone who meant
+    something else. The thread-dependent part of the meaning is exactly what the
+    rewrite resolved away (and a follow-up on an established TOPIC does not touch
+    the cache at all — :func:`cache_eligible`).
+    """
     return ac.get(
-        turn.conn, tenant_id=turn.tenant_id, question=turn.search_question,
+        turn.conn, tenant_id=turn.tenant_id, question=formulations.resolved_question(turn),
         scope_id=scope_id, groups=turn.groups, roles=turn.roles,
     )
 
@@ -166,20 +227,22 @@ def emit_hit(turn: Any, hit: "ac.CachedAnswer", *, scope_id: int | None,
     is delivered, record the hit for FAQ promotion (R-7), best-effort.
 
     The persona frame is applied HERE, not read from the entry (kb-dialog-quality
-    G1): the stored artifact is the frame-less ``hit.body``, and
-    :func:`kb_persona.wrap_reply` decides this THREAD's opener/closer from what Tím
-    already said in it (``prior_replies``). That is what stops a replay from
-    greeting a conversation that already had its greeting — the whole point of the
-    frame being a function of the conversation. ``prior_replies`` has NO default so
-    a new call site cannot quietly skip the plumbing and reintroduce the defect
-    (fail-loud, rules.md §0 invariant 4); it comes from the caller because
-    ``kb_answer_stages`` imports this module (an import cycle the other way).
+    G1): the stored artifact is the frame-less ``hit.body``, and the ONE display
+    door (:func:`kb_display.display_reply`, R-10) decides this THREAD's
+    opener/closer from what Tím already said in it (``prior_replies``) — and drops
+    a frame line the stored body carried, so a replay cannot greet twice. That is
+    what stops a replay from greeting a conversation that already had its greeting
+    — the whole point of the frame being a function of the conversation.
+    ``prior_replies`` has NO default so a new call site cannot quietly skip the
+    plumbing and reintroduce the defect (fail-loud, rules.md §0 invariant 4); it
+    comes from the caller because ``kb_answer_stages`` imports this module (an
+    import cycle the other way).
 
     One string is built and used for BOTH frames, so ``done.reply`` is byte-identical
     to the streamed delta text, exactly as the composer path guarantees.
     """
-    reply = kb_persona.wrap_reply(
-        hit.body, turn_id=turn.turn_id, question=turn.search_question,
+    reply = kb_display.display_reply(
+        hit.body, turn_id=turn.turn_id, question=formulations.resolved_question(turn),
         prior_replies=prior_replies)
     resolution = _resolution_from_scope(hit.scope)
     yield {"event": "delta", "data": {"text": reply}}
@@ -213,7 +276,7 @@ def compose_singleflight(
     """
     try:
         key = ac.lookup_key(
-            turn.tenant_id, ac.normalize_question(turn.search_question), scope_id)
+            turn.tenant_id, ac.normalize_question(formulations.resolved_question(turn)), scope_id)
     except Exception as exc:  # noqa: BLE001 — key build must never break a turn
         logger.debug("kb_answer_cache: lookup_key failed, composing directly: %s", exc)
         return compute()
@@ -253,6 +316,10 @@ def cache_write(
     """
     if outcome.kind != ANSWERED:
         return
+    if not citations_mod.valid_citations(list(outcome.citations)):
+        # T-11: ``emit_done`` holds this turn (no source) — never cache it either.
+        logger.warning("kb_answer_cache: answered outcome has no valid citation — not cached")
+        return
     if not outcome.body.strip():
         logger.error("kb_answer_cache: answered outcome carries no frame-less body "
                      "— not cached (ComposeOutcome.body plumbing missing?)")
@@ -264,7 +331,7 @@ def cache_write(
         scope=scope_opt, citations=tuple(outcome.citations), contact=outcome.contact,
     )
     ac.put(
-        turn.conn, tenant_id=turn.tenant_id, question=turn.search_question,
+        turn.conn, tenant_id=turn.tenant_id, question=formulations.resolved_question(turn),
         scope_id=scope_id, answer=answer, verified_and_guarded=True,
         cited_chunk_ids=outcome.cited_chunk_ids or None,
     )
@@ -285,7 +352,7 @@ def note_hit(turn: Any, hit: "ac.CachedAnswer", *, scope_id: int | None) -> None
             return
         min_hits = int(_setting("faq_promote_min_hits", 5))
         window_days = int(_setting("faq_promote_window_days", 30))
-        key = _promote_key(turn.tenant_id, turn.search_question, scope_id)
+        key = _promote_key(turn.tenant_id, formulations.resolved_question(turn), scope_id)
         n = int(client.incr(key))
         if n == 1:
             client.expire(key, max(1, window_days) * 86400)
@@ -318,7 +385,7 @@ def _promote(turn: Any, hit: "ac.CachedAnswer") -> None:
         from services.runtime.knowledge import faq_promote
 
         faq_id = faq_promote.promote_cached_question(
-            conn, turn.tenant_id, question=turn.search_question,
+            conn, turn.tenant_id, question=formulations.resolved_question(turn),
             document_id=int(document_id), section_path=section_path)
         with conn.cursor() as cur:
             cur.execute("RELEASE SAVEPOINT kb_cache_promote")
@@ -337,6 +404,6 @@ def _promote(turn: Any, hit: "ac.CachedAnswer") -> None:
 
 __all__ = [
     "ANSWERED", "GUARD_BLOCKED", "NO_ANSWER", "VERIFY_FAILED",
-    "ComposeOutcome", "cache_read", "cache_scope_id", "cache_write",
-    "compose_singleflight", "emit_hit", "note_hit",
+    "ComposeOutcome", "cache_eligible", "cache_read", "cache_scope_id",
+    "cache_write", "compose_singleflight", "emit_hit", "note_hit",
 ]

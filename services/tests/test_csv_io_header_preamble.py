@@ -293,7 +293,10 @@ def test_oversized_xlsx_metadata_part_is_refused_not_inflated(monkeypatch):
         zf.writestr("xl/styles.xml", body)
     with zipfile.ZipFile(io.BytesIO(buf.getvalue())) as zf:
         assert csv_io._parse_meta_xml(zf, "xl/styles.xml") is not None  # under the ceiling
-        monkeypatch.setattr(csv_io, "_XLSX_META_MAX_BYTES", 128)
+        # The ceiling lives with the xlsx readers (``csv_io`` only re-exports it).
+        from services.runtime import _csv_io_xlsx
+
+        monkeypatch.setattr(_csv_io_xlsx, "_XLSX_META_MAX_BYTES", 128)
         with pytest.raises(ValueError):
             csv_io._parse_meta_xml(zf, "xl/styles.xml")
 

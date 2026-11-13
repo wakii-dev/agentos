@@ -1,0 +1,86 @@
+{
+  "pack_id": "library-ar",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions (factory Wave L, order & payment systems).",
+    "skill_id = mcp_<server family>_<tool>; tool contract = tools/mcp_mock/fixtures.",
+    "Contract test: services/tests/test_wl_orders_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_ar_get_deposit_refund",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ar",
+      "tools": [
+        "get_deposit_refund"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ar_get_deposit_refund",
+        "name": "Đọc trạng thái hoàn cọc",
+        "skill_type": "fetch",
+        "mission": "Đọc trạng thái hoàn cọc và số tiền của một đơn trên AR (công nợ) qua MCP — chỉ đọc.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "ar_order_no",
+            "type": "string"
+          },
+          {
+            "name": "refund_status",
+            "type": "string"
+          },
+          {
+            "name": "amount",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_deposit_refund",
+            "kind": "fetch",
+            "description": "Đọc trạng thái hoàn cọc và số tiền của một đơn trên AR (công nợ) qua MCP — chỉ đọc.",
+            "params": {
+              "source": "mcp",
+              "server": "ar",
+              "tool": "get_deposit_refund",
+              "idempotency": "none",
+              "arguments": {
+                "order_code": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ar.get_deposit_refund"
+        }
+      }
+    }
+  ]
+}

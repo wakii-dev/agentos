@@ -9,7 +9,7 @@ const MAPPING_DOC = "docs/security/owasp-agentic-mapping.md";
 const REQUIRED_FILES = [
   "services/runtime/ai/redactor.py",
   "services/api/auth.py",
-  "services/runtime/agents/policy_engine.py",
+  "services/runtime/workers/policy_engine.py",
   "services/runtime/ai/audit.py",
 ];
 const MIN_H2_SECTIONS = 10;

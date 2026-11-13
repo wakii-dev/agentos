@@ -1,7 +1,7 @@
 """Session liveness gate + owner alert for the run-start pre-flight (R-09).
 
 Harness components: **Validation** (is every required login still usable?) and
-**AgentOps/Governance** (tell the owner which session to fix). Reads vault
+**AgentOS/Governance** (tell the owner which session to fix). Reads vault
 METADATA only — never decrypts a credential — and returns the dead-session rows
 the run-start gate turns into its refusal.
 

@@ -1,0 +1,95 @@
+# llm-sim — OpenAI-compatible LLM simulator for PLATFORM perf testing (perf plan).
+#
+# ⚠️ PERF ONLY. Never for functional E2E / golden / Playwright — those use the real
+# self-hosted model (rules.md §5.1, §7.1). ClusterIP only (never an Ingress), reachable
+# only from the api/worker pods. Unauthenticated by design, same as the ollama/vLLM
+# endpoints it stands in for.
+#
+# Apply on the dev EKS cluster (G13: built in-cluster, never on the laptop). The image is
+# built by the in-cluster BuildKit into ECR repo `<prefix>/llm-sim` (DevOps creates ECR
+# repos — ask for it if it is missing), then the `llm-sim:dev` / `Never` placeholders below
+# are swapped exactly like install-all.sh step 10d does for mcp-mocks.yaml:
+#   . scripts/lib/dev-eks.sh   # also sources eks-builder.sh, as install-all.sh does
+#   ecr_login; trap eks_docker_config_cleanup EXIT; eks_builder_ensure eks-agentos-dev
+#   IMG="$(ecr_repo llm-sim):$(ecr_git_tag .)"
+#   eks_build_push tools/llm_sim/Dockerfile . "$IMG" tmp/dev-eks/build-llm-sim.log
+#   sed -e "s#image: llm-sim:dev#image: $IMG#" -e "s#imagePullPolicy: Never#imagePullPolicy: IfNotPresent#" \
+#     infra/eks/llm-sim.yaml | kubectl --context eks-agentos-dev apply -f -
+# Point the api+worker LLM tiers at it with the values-perf.yaml overlays, e.g.:
+#   helm --kube-context eks-agentos-dev upgrade --install agentos-api infra/helm/agentos-api -n agentos \
+#     -f infra/helm/agentos-api/values.yaml -f infra/helm/agentos-api/values-perf.yaml
+# Remove it (and redeploy without values-perf.yaml) before any golden — scripts/assert-real-llm.sh.
+#
+# Failure injection (runbook docs/runbook/perf-test.md): F1 slow/down via
+#   kubectl --context eks-agentos-dev set env deploy/llm-sim -n agentos SIM_SLOW_MODE=1  # slow
+#   kubectl --context eks-agentos-dev scale deploy/llm-sim -n agentos --replicas=0       # down
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-sim
+  namespace: agentos
+  labels: { app: llm-sim, role: perf-only }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: llm-sim }
+  template:
+    metadata:
+      labels: { app: llm-sim, role: perf-only }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: llm-sim
+          image: llm-sim:dev
+          imagePullPolicy: Never # placeholder: rewritten to IfNotPresent at apply (header)
+          ports:
+            - { name: http, containerPort: 8000 }
+          env:
+            # Realistic vLLM-like defaults so the PLATFORM (not the sim) is the knee:
+            # fast TTFT + decode, generous slot ceiling. Override per run / for F1.
+            - { name: SIM_MODEL, value: "gemma4-26b-a4b-sim" }
+            - { name: SIM_TTFT_MS, value: "400" }
+            - { name: SIM_TTFT_JITTER_MS, value: "150" }
+            - { name: SIM_TTFT_DIST, value: "lognormal" }
+            - { name: SIM_TOKENS_PER_SEC, value: "80" }
+            - { name: SIM_MAX_CONCURRENCY, value: "128" }
+            - { name: SIM_MAX_QUEUE, value: "0" } # unbounded: platform admission is the real backpressure
+            - { name: SIM_ERROR_RATE, value: "0" }
+            - { name: SIM_GUARD_TTFT_MS, value: "15" }
+            - { name: SIM_SLOW_MODE, value: "0" }
+            - { name: SIM_SLOW_FACTOR, value: "20" }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests: { cpu: "100m", memory: "128Mi" }
+            limits: { cpu: "2000m", memory: "512Mi" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-sim
+  namespace: agentos
+  labels: { app: llm-sim, role: perf-only }
+spec:
+  type: ClusterIP
+  selector: { app: llm-sim }
+  ports:
+    - { name: http, port: 8000, targetPort: 8000 }

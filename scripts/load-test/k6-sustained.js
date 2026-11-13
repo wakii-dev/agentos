@@ -1,4 +1,4 @@
-// k6-sustained.js — Profile C (sustained mixed) for AgentOps API HPA validation
+// k6-sustained.js — Profile C (sustained mixed) for AgentOS API HPA validation
 //
 // Scope: 200 RPS for 30 min, mixed read/write (80 % GET, 20 % POST). Expect
 // HPA stable at 3 replicas; no PDB violation during a concurrent rolling
@@ -9,7 +9,7 @@
 //
 // Usage:
 //   k6 run \
-//     --env BASE_URL=https://agentops.<env>.fpt.com.vn \
+//     --env BASE_URL=https://agentos.<env>.fpt.com.vn \
 //     --env AUTH_TOKEN=$KEYCLOAK_BEARER \
 //     --env DRY_RUN=1 \
 //     scripts/load-test/k6-sustained.js
@@ -21,7 +21,7 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 
-const BASE_URL = __ENV.BASE_URL || 'https://agentops.staging.fpt.com.vn';
+const BASE_URL = __ENV.BASE_URL || 'https://agentos.staging.fpt.com.vn';
 const AUTH_TOKEN = __ENV.AUTH_TOKEN || '';
 const DRY_RUN = (__ENV.DRY_RUN ?? '1') !== '0';
 
@@ -52,7 +52,7 @@ const headers = {
 export default function () {
   // 80 % reads
   if (Math.random() < 0.8) {
-    const runs = http.get(`${BASE_URL}/api/v1/runs?limit=20`, {
+    const runs = http.get(`${BASE_URL}/api/runs?limit=20`, {
       headers,
       tags: { endpoint: 'runs', op: 'read' },
     });
@@ -60,10 +60,10 @@ export default function () {
   } else {
     // 20 % writes — dry-run preview only (never starts a Temporal workflow).
     const path = DRY_RUN
-      ? '/api/v1/workflows/dry-run'
-      : '/api/v1/runs';
+      ? '/api/workflows/dry-run'
+      : '/api/runs';
     const payload = JSON.stringify({
-      agent_kind: 'load-test-noop',
+      worker_kind: 'load-test-noop',
       input: { source: 'k6-sustained', dry_run: DRY_RUN },
     });
     const res = http.post(`${BASE_URL}${path}`, payload, {
