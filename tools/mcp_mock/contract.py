@@ -22,6 +22,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .selectors import selector_problem
+
 #: Same alphabets as the template contract + the conformance checker.
 TOOL_NAME_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 #: The name alphabet of a server NOT built on the agentos-mcps contract (its wire publishes
@@ -386,9 +388,9 @@ def validate_fixture(data: dict[str, Any], *, expected_key: str | None = None) -
             raise FixtureContractError(f'{where}.input_schema: set "additionalProperties": false')
         if wire["output_schema"]:
             _check_schema(tool.get("output_schema"), f"{where}.output_schema")
-        by = tool.get("fixture_by_argument")
-        if by is not None and by not in (tool["input_schema"].get("properties") or {}):
-            raise FixtureContractError(f"{where}: fixture_by_argument {by!r} is not an input")
+        selector = selector_problem(tool)  # one or several inputs (selectors.py)
+        if selector is not None:
+            raise FixtureContractError(f"{where}: {selector}")
         if "default" not in (tool.get("fixtures") or {}):
             raise FixtureContractError(f"{where}: fixtures.default is required")
         from .records import RecordError, check_declaration

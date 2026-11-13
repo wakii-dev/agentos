@@ -79,9 +79,12 @@ def test_every_has_a_row_guard_is_evaluable_on_real_size_tables(shape):
         assert eval_guard_strict(guard, vars_, raise_with=_raise) is True, (sid, guard)
 
 
-def _tag(rows: list[dict]) -> pd.DataFrame:
-    params = _bound_steps()["s02t_rsa_order"]["params"]
-    return _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
+def _tag(rows: list[dict], source: str = "rsa_order") -> pd.DataFrame:
+    """The ONE normalise step (wf 2.0.0, R-5): the source is a column of the row, set by the
+    gather step (s02f_found / s02g_lines), never a step of its own."""
+    params = _bound_steps()["s02t_rows"]["params"]
+    return _run(derive_column.execute(params, pd.DataFrame([{**r, "source": source}
+                                                            for r in rows]), CTX))
 
 
 def test_direction_target_and_path_come_from_the_data():
@@ -148,7 +151,7 @@ def test_the_reply_keeps_main_actions_and_the_window_is_data():
 
 
 def _conclude(**facts) -> list[str]:
-    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
+    base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
             "unlike_type_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0}
@@ -191,7 +194,7 @@ def test_the_conclusion_counts_main_actions_from_the_one_definition():
 
 def _reason(**facts) -> str:
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
-    base = {"scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
+    base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
             "unlike_type_expected": 0, "unverifiable_expected": 0,
             "incomplete_parts": 0, **facts}
@@ -244,9 +247,8 @@ def test_a_multi_valued_trace_or_request_id_collapses_to_its_first_value():
              "employee_code": "NV1"},
             {"method": "GET", "path": "/x", "trace_id": [], "request_id": None},
             {"method": "GET", "path": "/y", "trace_id": "t-9", "request_id": "r-9"}]
-    for sid in ("s02t_rsa_order", "s02t_rsa_ecom", "s02t_einvoice", "s02t_payment_gateway"):
-        params = _bound_steps()[sid]["params"]
-        out = _run(derive_column.execute(params, pd.DataFrame(rows), CTX))
+    for sid in ("rsa_order", "rsa_ecom", "einvoice", "payment_gateway"):
+        out = _tag(rows, sid)
         assert out["trace_id"].tolist() == ["c09abaca6095c1ddfe17388388b4ae6c", "", "t-9"], sid
         assert out["request_id"].tolist() == ["r-1", "", "r-9"], sid
         assert out["trace_key"].tolist() == ["/trace/c09abaca6095c1ddfe17388388b4ae6c",
@@ -254,9 +256,10 @@ def test_a_multi_valued_trace_or_request_id_collapses_to_its_first_value():
 
 
 def _tag_with(rows: list[dict], kinds: list[dict]) -> pd.DataFrame:
-    params = _bound_steps()["s02t_rsa_ecom"]["params"]
+    params = _bound_steps()["s02t_rows"]["params"]
     ctx = OpContext(expr=ExprEngine(), extra={"_blackboard": {"replacements": kinds}})
-    return _run(derive_column.execute(params, pd.DataFrame(rows), ctx))
+    frame = pd.DataFrame([{**r, "source": "rsa_ecom"} for r in rows])
+    return _run(derive_column.execute(params, frame, ctx))
 
 
 def test_a_non_http_record_is_system_by_the_kinds_table():

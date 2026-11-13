@@ -627,8 +627,9 @@
         "page_reader": { "type": "string", "pattern": "^[a-z0-9-]{2,64}$", "description": "Device download of a captured page (`.html`): the page-reader profile id (`services/runtime/page_readers/profiles/<id>.json`) that turns the page into the H4 1-row frame (spec cowork-sheet-row-enrich H3/H4)." },
         "dynamic_params": { "type": "object", "additionalProperties": { "type": "string" }, "description": "`recording` source: replay placeholder values for {{runtime.<key>}} bindings." },
         "session_phase_end": { "type": "integer", "minimum": 0, "description": "`recording` source: index splitting the captured login phase from the fetch phase." },
-        "server": { "$ref": "#/$defs/mcpServerKey", "description": "`mcp` source: the registered MCP server key (a READ tool; spec mcp-enablement R-1, OQ-6 = L0)." },
-        "tool": { "$ref": "#/$defs/mcpToolName", "description": "`mcp` source: the read tool on that server." },
+        "server": { "anyOf": [{ "$ref": "#/$defs/mcpServerKey" }, { "$ref": "#/$defs/mcpBinding" }], "description": "`mcp` source: the registered MCP server key (a READ tool; spec mcp-enablement R-1, OQ-6 = L0), or ONE `${…}` binding resolved at run time (then `allowed_targets` is required; spec ams-log-trace-multi-chain R-6)." },
+        "tool": { "anyOf": [{ "$ref": "#/$defs/mcpToolName" }, { "$ref": "#/$defs/mcpBinding" }], "description": "`mcp` source: the read tool on that server, or ONE `${…}` binding resolved at run time (then `allowed_targets` is required)." },
+        "allowed_targets": { "anyOf": [{ "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/mcpTarget" } }, { "$ref": "#/$defs/mcpBinding" }], "description": "`mcp` source: the (server, tool) pairs a bound `server`/`tool` may resolve to; a resolved pair outside it is refused (`McpTargetNotAllowed`, no call). Required when `server` or `tool` is a binding; beside two literals it may only hold that pair. A `${<input>}` here is a usage slot the workflow step's `params` fills with a literal list before build (`tools/mcp_targets`)." },
         "arguments": { "type": "object", "description": "`mcp` source: tool arguments; `${ref}` and `{{runtime.<key>}}` values bind run inputs / upstream outputs." },
         "idempotency": { "$ref": "#/$defs/mcpIdempotency" },
         "on_tool_error": { "type": "string", "enum": ["degrade"], "description": "`mcp` source: a failure of this read ends the step with `tool_error` instead of failing the run; the call stays audited as failed (`tools/mcp_soft_read`; spec ams-log-trace-worker)." },
@@ -678,12 +679,25 @@
         {
           "if": { "properties": { "source": { "const": "mcp" } } },
           "then": { "required": ["server", "tool"] }
+        },
+        {
+          "if": {
+            "required": ["source"],
+            "properties": { "source": { "const": "mcp" } },
+            "anyOf": [
+              { "required": ["server"], "properties": { "server": { "$ref": "#/$defs/mcpBinding" } } },
+              { "required": ["tool"], "properties": { "tool": { "$ref": "#/$defs/mcpBinding" } } }
+            ]
+          },
+          "then": { "required": ["allowed_targets"] }
         }
       ],
       "additionalProperties": false
     },
     "mcpServerKey": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
     "mcpToolName": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$" },
+    "mcpBinding": { "type": "string", "pattern": "^\\$\\{[^}]+\\}$", "description": "ONE full-match `${…}` resolved by the engine at run time (no text around it)." },
+    "mcpTarget": { "type": "object", "required": ["server", "tool"], "additionalProperties": false, "properties": { "server": { "$ref": "#/$defs/mcpServerKey" }, "tool": { "$ref": "#/$defs/mcpToolName" } } },
     "mcpIdempotency": { "type": "string", "enum": ["run_step", "none"], "description": "`run_step` collapses retries of one step into one upstream call (tool_invocations PK); `none` ledgers every call." },
     "params_tool_call": {
       "description": "Parameters for the `tool_call` op — the WRITE side of a company system, owned by skill type `action` (ADR-0073). Never run by the interpreter. Two shapes: an MCP tool (spec mcp-enablement R-1: compiled to `mcp_call`, `ai/mcp_step.py`) or a form submitted by replaying a recording on the person's machine (R-8: compiled to `edge_dispatch`, `ai/device_step.py`). Both run at an effective level of max(tool, L3), behind a mandatory `approval` ancestor (R-5, `tools/mcp_gate.py`).",
@@ -793,6 +807,23 @@
       },
       "additionalProperties": false
     },
+    "params_plan_time_slices": {
+      "type": "object",
+      "description": "ams-log-trace-multi-chain T-9: các ô thời gian {ts, count} → các lát {from, to, expected, dense} để gọi fan-out; gộp ô liền nhau ≤ target, ô rỗng bỏ, ô đặc tách riêng, vượt max_slices ⇒ lỗi (operations/plan_time_slices.py).",
+      "required": ["interval_seconds", "target", "max_slices"],
+      "properties": {
+        "interval_seconds": { "type": "integer", "minimum": 1 },
+        "target": { "type": "integer", "minimum": 1 },
+        "max_slices": { "type": "integer", "minimum": 1 },
+        "ts_column": { "$ref": "#/$defs/fieldName", "default": "ts" },
+        "count_column": { "$ref": "#/$defs/fieldName", "default": "count" },
+        "partition_by": { "type": "array", "items": { "$ref": "#/$defs/fieldName" }, "uniqueItems": true, "default": [] },
+        "carry": { "type": "array", "items": { "$ref": "#/$defs/fieldName" }, "uniqueItems": true, "default": [] },
+        "window_from": { "type": "string" },
+        "window_to": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
     "params_path_template_lookup": {
       "type": "object",
       "description": "ams-log-trace-worker T-2b: mỗi dòng → dòng bảng mẫu khớp (method, mẫu path có biến {name}); mẫu cụ thể nhất thắng, hoà ⇒ ambiguous (operations/path_template_lookup.py).",
@@ -844,7 +875,7 @@
       "required": ["id", "kind", "params"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "path_template_lookup"] },
+        "kind": { "type": "string", "enum": ["merge", "transform", "reconcile", "detect", "report", "fetch", "aggregate", "derive_column", "pivot", "unpivot", "llm_generate", "extract", "tool_call", "workflow_call", "read_ref", "interval_continuity", "comment_staleness", "path_template_lookup", "plan_time_slices"] },
         "description": { "type": "string", "description": "Human-readable, one-line summary of what this operation does (shown in the Đầu vào→Thao tác→Đầu ra view); traces to source_br." },
         "source_br": { "type": "array", "items": { "type": "string" }, "description": "Business-rule ids this operation implements." },
         "input_ref": {
@@ -889,7 +920,8 @@
         { "if": { "properties": { "kind": { "const": "read_ref" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_read_ref" } } } },
         { "if": { "properties": { "kind": { "const": "interval_continuity" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_interval_continuity" } } } },
         { "if": { "properties": { "kind": { "const": "comment_staleness" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_comment_staleness" } } } },
-        { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } }
+        { "if": { "properties": { "kind": { "const": "path_template_lookup" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_path_template_lookup" } } } },
+        { "if": { "properties": { "kind": { "const": "plan_time_slices" } } }, "then": { "properties": { "params": { "$ref": "#/$defs/params_plan_time_slices" } } } }
       ],
       "additionalProperties": false
     }

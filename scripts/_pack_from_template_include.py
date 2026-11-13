@@ -39,6 +39,7 @@ import _pack_from_template_notice as NOTICE
 from _pack_from_template_finish import FinishError, _markers, _unknown, authored_reads, step_tools
 
 from services.runtime.tools.mcp_gate import MCP_ACTIVITY
+from services.runtime.tools.mcp_targets import call_targets
 from services.runtime.workforce_seed import pack_v2
 from services.runtime.workforce_seed.data_flow import table_refs
 
@@ -107,9 +108,9 @@ def _calls(wf: dict, library: list) -> dict[str, set]:
     for server, tools in authored_reads({"workflows": [wf]}).items():
         need.setdefault(server, set()).update(tools)
     for step in wf["definition"]["steps"]:
-        if step.get("activity") == MCP_ACTIVITY:
-            inputs = step.get("inputs") or {}
-            need.setdefault(str(inputs.get("server")), set()).add(str(inputs.get("tool")))
+        if step.get("activity") == MCP_ACTIVITY:  # bound: each pair of allowed_targets
+            for server, tool in call_targets(step.get("inputs") or {}):
+                need.setdefault(server, set()).add(tool)
     return need
 
 

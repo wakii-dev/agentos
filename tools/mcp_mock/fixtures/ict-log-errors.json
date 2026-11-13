@@ -1,0 +1,861 @@
+{
+  "server_key": "ict-log-errors",
+  "display_name": "FPTShop — câu báo lỗi của request thất bại (aegis ict-log-errors)",
+  "_comment": [
+    "aegis ict-log-errors (spec ams-log-trace-multi-chain AD-1/AD-3, T-4): the search*ErrorLogs tools moved verbatim from ict-log-read — aegis serves them on their own server (one server = one sensitivity: the message text comes out of the response body). Same contract as before; wire = aegis's (no annotations, no outputSchema). SYNTHETIC.",
+    "#1879: search*ErrorLogs = câu báo lỗi của request thất bại (aegis cố định status >= 400, Nest chỉ InternalException, tối đa 20 dòng, select chỉ rút id, ts, method, path, status, trace_id, message, detail; KHÔNG body, header, details, data, validationErrors, config). message: chuỗi hoặc mảng chuỗi (lỗi validate của Nest); detail: dạng RFC 9457 của payment-gateway (có khi không có trace). Mọi trường tuỳ chọn và cho phép null (GJSON bỏ trường thiếu). Khoá nối với dòng log = id. 00000TEST00000002 = câu lỗi của finish-order HTTP 500. 00000TEST00000020 = câu lỗi có tên + SĐT tổng hợp (phải bị ẩn trước khi vào câu trả lời) + câu dài quá trần + câu dạng mảng. 00000TEST00000021 = tool lỗi báo ($tool_error) ⇒ lượt chạy vẫn xong, dòng ghi 'chưa lấy được câu lỗi'. 00000TEST00000022 = payment-gateway không có trace, câu lỗi ở detail; einvoice 404 body rỗng (không có message). SYNTHETIC.",
+    "#1879 sau review: 00000TEST00000023 = 30 lần finish-order lỗi giống nhau, tool chỉ trả 20 dòng mới nhất (total 30), một dòng error.message là object ⇒ hub bỏ riêng trường đó; câu trả lời vẫn một dòng ×30 có câu lỗi và nêu 10 dòng cũ hơn không có câu. SYNTHETIC."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-log-errors",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "searchRsaOrderErrorLogs",
+      "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) của RSA ICT (đơn hàng, giỏ hàng, khuyến mãi, thu tiền) (nguồn rsa-v2, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id và câu lỗi — không body, không header, không stack trace. Câu lỗi có thể chứa tên người, bên gọi phải ẩn trước khi hiển thị. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (trùng id của dòng log, khoá nối)"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP (>= 400)"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết; nguồn .NET có thể ghi thành mảng chuỗi, payment-gateway có khi không có"
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "array",
+                    "object",
+                    "number",
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Câu báo lỗi người dùng nhận được (error.message): chuỗi, hoặc mảng chuỗi (lỗi validate của Nest). Có thể chứa tên người: hub che bằng redact_items. Kiểu khác (GJSON trả nguyên giá trị) không làm hỏng cả lời gọi: hub bỏ riêng trường của dòng đó"
+                }
+              }
+            },
+            "description": "Các dòng request thất bại khớp mốc tra, mới nhất trước, tối đa 20"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng thất bại khớp (có thể lớn hơn số dòng trả về)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "00000TEST00000002": {
+          "hits": [
+            {
+              "id": "mock-log-0006",
+              "ts": "2026-11-03T03:42:27.731Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000002",
+              "status": 500,
+              "trace_id": "trace-mock-0002",
+              "message": "Hệ thống tồn kho tạm thời không phản hồi"
+            }
+          ],
+          "total": 1
+        },
+        "00000TEST00000020": {
+          "hits": [
+            {
+              "id": "mock-log-2003",
+              "ts": "2026-11-03T03:44:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000020",
+              "status": 409,
+              "trace_id": "trace-mock-2003",
+              "message": "Không thể hoàn tất đơn vì dữ liệu tồn kho đang được đồng bộ từ hệ thống trung tâm, vui lòng thử lại sau ít phút hoặc liên hệ bộ phận hỗ trợ để được kiểm tra chi tiết thêm về tình trạng tồn kho của cửa hàng và trạng thái đồng bộ gần nhất trên toàn hệ thống"
+            },
+            {
+              "id": "mock-log-2002",
+              "ts": "2026-11-03T03:43:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000020",
+              "status": 400,
+              "trace_id": "trace-mock-2002",
+              "message": [
+                "Mã khuyến mãi không hợp lệ",
+                "Thiếu mã cửa hàng"
+              ]
+            },
+            {
+              "id": "mock-log-2001",
+              "ts": "2026-11-03T03:42:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000020",
+              "status": 409,
+              "trace_id": "trace-mock-2001",
+              "message": "Đơn hàng đã được hoàn tất bởi Nguyễn Văn An, SĐT 0912 000 111"
+            }
+          ],
+          "total": 3
+        },
+        "00000TEST00000021": {
+          "$tool_error": "call failed, status: 503, response: upstream unavailable"
+        },
+        "00000TEST00000010": {
+          "hits": [
+            {
+              "id": "mock-log-1002",
+              "ts": "2026-11-03T03:01:00.000Z",
+              "method": "POST",
+              "path": "/api/v1/order/cancel",
+              "status": 400,
+              "trace_id": "trace-mock-1002",
+              "message": "Đơn hàng đã thu tiền, không huỷ được"
+            },
+            {
+              "id": "mock-log-1003",
+              "ts": "2026-11-03T03:02:00.000Z",
+              "method": "GET",
+              "path": "/api/v1/deposit-cancel/approval-by-order-code?orderCode=00000TEST00000010",
+              "status": 400,
+              "trace_id": "trace-mock-1003",
+              "message": "Không tìm thấy phiếu cọc của đơn"
+            }
+          ],
+          "total": 2
+        },
+        "00000TEST00000023": {
+          "hits": [
+            {
+              "id": "mock-log-2330",
+              "ts": "2026-11-03T03:39:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2330",
+              "message": {
+                "code": "X",
+                "note": "không phải chuỗi"
+              }
+            },
+            {
+              "id": "mock-log-2329",
+              "ts": "2026-11-03T03:38:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2329",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2328",
+              "ts": "2026-11-03T03:37:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2328",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2327",
+              "ts": "2026-11-03T03:36:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2327",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2326",
+              "ts": "2026-11-03T03:35:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2326",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2325",
+              "ts": "2026-11-03T03:34:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2325",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2324",
+              "ts": "2026-11-03T03:33:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2324",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2323",
+              "ts": "2026-11-03T03:32:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2323",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2322",
+              "ts": "2026-11-03T03:31:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2322",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2321",
+              "ts": "2026-11-03T03:30:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2321",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2320",
+              "ts": "2026-11-03T03:29:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2320",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2319",
+              "ts": "2026-11-03T03:28:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2319",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2318",
+              "ts": "2026-11-03T03:27:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2318",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2317",
+              "ts": "2026-11-03T03:26:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2317",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2316",
+              "ts": "2026-11-03T03:25:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2316",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2315",
+              "ts": "2026-11-03T03:24:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2315",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2314",
+              "ts": "2026-11-03T03:23:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2314",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2313",
+              "ts": "2026-11-03T03:22:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2313",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2312",
+              "ts": "2026-11-03T03:21:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2312",
+              "message": "Hết hàng"
+            },
+            {
+              "id": "mock-log-2311",
+              "ts": "2026-11-03T03:20:00.000Z",
+              "method": "PUT",
+              "path": "/api/v1/order/finish-order/00000TEST00000023",
+              "status": 409,
+              "trace_id": "trace-mock-2311",
+              "message": "Hết hàng"
+            }
+          ],
+          "total": 30
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "searchRsaEcomErrorLogs",
+      "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) của RSA ICT online (đơn kênh thương mại điện tử) (nguồn rsa-ecom, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id và câu lỗi — không body, không header, không stack trace. Câu lỗi có thể chứa tên người, bên gọi phải ẩn trước khi hiển thị. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (trùng id của dòng log, khoá nối)"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP (>= 400)"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết; nguồn .NET có thể ghi thành mảng chuỗi, payment-gateway có khi không có"
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "array",
+                    "object",
+                    "number",
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Câu báo lỗi người dùng nhận được (error.message): chuỗi, hoặc mảng chuỗi (lỗi validate của Nest). Có thể chứa tên người: hub che bằng redact_items. Kiểu khác (GJSON trả nguyên giá trị) không làm hỏng cả lời gọi: hub bỏ riêng trường của dòng đó"
+                }
+              }
+            },
+            "description": "Các dòng request thất bại khớp mốc tra, mới nhất trước, tối đa 20"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng thất bại khớp (có thể lớn hơn số dòng trả về)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {},
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "searchEinvoiceErrorLogs",
+      "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) của tích hợp hoá đơn điện tử (nguồn einvoice-integration, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id và câu lỗi — không body, không header, không stack trace. Câu lỗi có thể chứa tên người, bên gọi phải ẩn trước khi hiển thị. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (trùng id của dòng log, khoá nối)"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP (>= 400)"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết; nguồn .NET có thể ghi thành mảng chuỗi, payment-gateway có khi không có"
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "array",
+                    "object",
+                    "number",
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Câu báo lỗi người dùng nhận được (error.message): chuỗi, hoặc mảng chuỗi (lỗi validate của Nest). Có thể chứa tên người: hub che bằng redact_items. Kiểu khác (GJSON trả nguyên giá trị) không làm hỏng cả lời gọi: hub bỏ riêng trường của dòng đó"
+                }
+              }
+            },
+            "description": "Các dòng request thất bại khớp mốc tra, mới nhất trước, tối đa 20"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng thất bại khớp (có thể lớn hơn số dòng trả về)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "00000TEST00000022": {
+          "hits": [
+            {
+              "id": "mock-log-2202",
+              "ts": "2026-11-03T03:46:00.000Z",
+              "method": "POST",
+              "path": "/api/fis/e-invoice/retail/create",
+              "status": 404,
+              "trace_id": "trace-mock-2202"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "searchPaymentGatewayErrorLogs",
+      "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) của cổng thanh toán (nguồn payment-gateway, index cố định ở aegis) theo một mốc tra (mã đơn hoặc mã giao dịch) trong một khoảng thời gian; trả tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id và câu lỗi — không body, không header, không stack trace. Câu lỗi có thể chứa tên người, bên gọi phải ẩn trước khi hiển thị. Không có dòng ⇒ hits rỗng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "phrase",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{4,40}$",
+            "maxLength": 40,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán (4–40 ký tự chữ, số, '-', '_')"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601)",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "hits": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Id bản ghi log (trùng id của dòng log, khoá nối)"
+                },
+                "ts": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thời điểm ghi log (ISO-8601)"
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Phương thức HTTP"
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Đường dẫn API được gọi"
+                },
+                "status": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã trạng thái HTTP (>= 400)"
+                },
+                "trace_id": {
+                  "type": [
+                    "string",
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Mã truy vết; nguồn .NET có thể ghi thành mảng chuỗi, payment-gateway có khi không có"
+                },
+                "message": {
+                  "type": [
+                    "string",
+                    "array",
+                    "object",
+                    "number",
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Câu báo lỗi người dùng nhận được (error.message): chuỗi, hoặc mảng chuỗi (lỗi validate của Nest). Có thể chứa tên người: hub che bằng redact_items. Kiểu khác (GJSON trả nguyên giá trị) không làm hỏng cả lời gọi: hub bỏ riêng trường của dòng đó"
+                },
+                "detail": {
+                  "type": [
+                    "string",
+                    "array",
+                    "object",
+                    "number",
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Câu báo lỗi dạng RFC 9457 của payment-gateway (chỉ nguồn này); hub xử lý như message"
+                }
+              }
+            },
+            "description": "Các dòng request thất bại khớp mốc tra, mới nhất trước, tối đa 20"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Tổng số dòng thất bại khớp (có thể lớn hơn số dòng trả về)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "hits": [],
+          "total": 0
+        }
+      },
+      "fixture_by_argument": "phrase",
+      "fixture_overrides": {
+        "00000TEST00000022": {
+          "hits": [
+            {
+              "id": "mock-log-2201",
+              "ts": "2026-11-03T03:45:00.000Z",
+              "method": "POST",
+              "path": "/api/PaymentGateway/core/missed-webhook-deposits",
+              "status": 409,
+              "trace_id": null,
+              "detail": "Giao dịch đang được xử lý"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

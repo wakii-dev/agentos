@@ -82,7 +82,8 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
 
     pack = _pack()
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "1.2.2"
+    # 1.2.4: + order_created_at in the hand-off to wf_ams_log_trace (multi-chain R-12)
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "1.2.4"
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \

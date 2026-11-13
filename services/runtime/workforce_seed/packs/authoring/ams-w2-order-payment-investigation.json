@@ -5723,7 +5723,8 @@
               "window_from": "${date_from?}",
               "window_to": "${date_to?}",
               "requester_claim": "${requester_goal?}",
-              "expected_events": "${s01d_expected_events.rows_templated?}"
+              "expected_events": "${s01d_expected_events.rows_templated?}",
+              "order_created_at": "${s01b_get_order_check_snapshot.createdDate?}"
             }
           }
         },
@@ -5941,7 +5942,7 @@
           }
         }
       },
-      "version": "1.2.3",
+      "version": "1.2.4",
       "tenants": [
         "fptshop"
       ],

@@ -126,7 +126,8 @@ def canonical_fetch_params(source: str, *, skill_id: str, prior: dict | None = N
         # server+tool) rejects an unconfigured op instead of guessing a tool.
         out = {**base, "source": "mcp",
                "server": prior.get("server") or "", "tool": prior.get("tool") or ""}
-        for k in ("arguments", "idempotency"):
+        # allowed_targets: the list a ${…} server/tool is checked against (mcp_targets)
+        for k in ("arguments", "idempotency", "allowed_targets"):
             if prior.get(k) is not None:
                 out[k] = prior[k]
         return out
