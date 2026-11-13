@@ -85,7 +85,7 @@
     {
       "id": "wf_hr_07a",
       "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
-      "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet HĐ của file quy đổi đã lưu (mã loại HĐ hiện tại quy đổi theo cột mũi tên sang HĐ sẽ ký, trừ HĐ thử việc; đối chiếu mã HĐ hiện tại với Inside), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
+      "description": "Chuẩn bị file import hợp đồng lao động cho một đợt ký: đọc danh sách ký của HR (9 cột), tra hồ sơ cả đợt trên Inside một lần (aegis lc-hr-profile), nối sheet Chức danh và sheet HĐ của file quy đổi đã lưu (mã loại HĐ HR ghi là HĐ sẽ ký; cặp mã loại HĐ – mẫu phải có trong sheet HĐ), tính ngày bắt đầu / kết thúc HĐ và phụ lục, kiểm từng dòng (dòng lỗi vào bảng Bị loại kèm lý do, cảnh báo vào bảng Cảnh báo), rồi điền 4 file import eContract (HDTV, HD12T, HD24T, HD24T_PLBN) và file import PPX từ mẫu đã lưu. Chỉ đọc, không bước duyệt: HR kiểm file rồi tự import. Kích hoạt: chạy tay (chat hoặc trang chạy).",
       "pack": "hr-h5-labor-contract-review"
     },
     {

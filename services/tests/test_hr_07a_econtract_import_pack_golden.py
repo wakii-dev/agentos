@@ -2,7 +2,7 @@
 
 Shape, templates and the gate run are in ``test_hr_07a_econtract_import_pack.py``. Here:
   * every row HR sent is either valid (in exactly one eContract file) or Bị loại; a fully
-    blank row is neither (Review Focus 3); 10 hợp lệ / 13 Bị loại / 3 Cảnh báo / 5 files;
+    blank row is neither (Review Focus 3); 11 hợp lệ / 14 Bị loại / 2 Cảnh báo / 5 files;
   * R-7 dates per contract type; salaries are numbers (float when the column has blanks);
   * a code / template / salary HR typed oddly is refused with the RAW value quoted, never
     matched silently (Review Focus 1–2); ``s07r`` puts the value into the reason;
@@ -13,8 +13,8 @@ Shape, templates and the gate run are in ``test_hr_07a_econtract_import_pack.py`
     leaves out is E-INSIDE; "no code found" (404 EMPLOYEE_NOT_FOUND) is an Inside error: the
     run stops at s03 with Inside's sentence (AD-22, B 12/11);
   * OQ-T16 (Inside returns a code twice) is pinned as a SKIPPED fail-loud test until B rules.
-The v11.2 conversion rules (arrow, fixed table, currentContract, 500) are in
-``…_pack_conversion.py``.
+The v12 pair rules (no conversion, pairs from sheet HĐ, fixed table, 500) are in
+``…_pack_pairs.py``.
 The per-row tests re-run the REAL compiled steps (s05a … s07r) on the frames the golden run
 bound, the engine's own way (``_resolve_value`` + ``_interpret``): the mock answers its one
 default for every code (AD-3), so a per-code Inside variant is made on the frame.
@@ -34,14 +34,15 @@ from services.tests.test_hr_07a_econtract_import_pack import (  # noqa: F401 - f
 
 BATCH = "h07a_batch_rules_and_rejections"
 VALID = ["NV-MOCK-0701", "NV-MOCK-0702", "NV-MOCK-0703", "NV-MOCK-0704", "NV-MOCK-0705",
-         "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712", "NV-MOCK-0721",
-         "NV-MOCK-0722"]  # r01–r06, r14, r15, r23, r24
+         "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712", "NV-MOCK-0718", "NV-MOCK-0721",
+         "NV-MOCK-0722"]  # r01–r06, r14, r15, r20, r23, r24
 REJECTED = ["NV-MOCK-0707", "NV-MOCK-0708", "NV-MOCK-0716", "NV-MOCK-0799", "NV-MOCK-0709",
             "NV-MOCK-0710", "NV-MOCK-0714", "NV-MOCK-0713", "NV-MOCK-0715", "NV-MOCK-0717",
-            "NV-MOCK-0718", "NV-MOCK-0719", "NV-MOCK-0720"]  # r07–r13, r16, r17, r19–r22
-WARNED = ["NV-MOCK-0711", "NV-MOCK-0712", "NV-MOCK-0721"]  # r14, r15, r23
+            "NV-MOCK-0719", "NV-MOCK-0720", "NV-MOCK-0723",
+            "NV-MOCK-0724"]  # r07–r13, r16, r17, r19, r21, r22, r25, r26
+WARNED = ["NV-MOCK-0711", "NV-MOCK-0712"]  # r14, r15
 #: the frame s06a reads (the last join); a per-row edit of a joined cell goes here
-JOINED = "s05d_join_contract_next"
+JOINED = "s05d_join_contract_pair"
 CODES = "(0018, 0004, 0024, 0005, 0006, 0007, 0008)"
 
 
@@ -87,15 +88,15 @@ def _chain(outputs: dict, start: str, stop: str, pack: dict | None = None) -> di
 
 
 def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
-    """23 data rows = 10 hợp lệ + 13 Bị loại; the fully blank r18 (mid-sheet) and the 3
-    trailing blank rows are neither counted nor listed; each valid row is in exactly ONE
-    eContract file; 5 files are filled; 3 Cảnh báo."""
+    """25 data rows = 11 hợp lệ + 14 Bị loại; the fully blank r18 (mid-sheet) and the
+    trailing blank row are neither counted nor listed; each valid row is in exactly ONE
+    eContract file; 5 files are filled; 2 Cảnh báo."""
     from openpyxl import load_workbook
 
     ws = load_workbook(FILES / "hr07a-contract-list-synthetic.xlsx").active
     sent = [r[0] for r in ws.iter_rows(min_row=2, values_only=True)
             if any(c not in (None, "") for c in r)]
-    assert ws.max_row == 28 and len(sent) == 23  # + r18 + 3 trailing blank rows
+    assert ws.max_row == 28 and len(sent) == 25  # + r18 + 1 trailing blank row
     out = _outputs(batch)
     assert [r["Mã NV"] for r in rows(out["s01_contract_list"]["rows"])] == sent
     split = out["s08_split"]
@@ -106,7 +107,7 @@ def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
     econtract = [code for b in BRANCHES if b != "ppx" for code in _by_contract(out, b)]
     assert sorted(econtract) == VALID  # each valid row in exactly one eContract file
     assert {b: len(_table(out, f"s10_{b}")) for b in BRANCHES} == {
-        "hdtv": 1, "hd12t": 5, "hd24t": 2, "hd24t_plbn": 2, "ppx": 9}
+        "hdtv": 1, "hd12t": 5, "hd24t": 3, "hd24t_plbn": 2, "ppx": 10}
     for branch, (_, _, filename) in BRANCHES.items():
         report = out[f"s11_{branch}"]["report"]
         assert [d["filename"] for d in report["deliverables"]] == [filename]
@@ -155,13 +156,13 @@ def test_codes_and_salary_variants_fail_loud_with_the_value_quoted(batch):
     """r16 Mã loại HĐ typed as the NUMBER 5, r17 Mã mẫu "HD12T " (trailing space), r09 salary
     "4.812.000,50": each row is refused with exactly its own reason quoting the raw value;
     "HD12T " is not matched to HD12T; "4,812,000" (r10) is a valid salary — r10 fails on
-    Inside only. r17 / r19 are renewals from 0005: the reason names the contract to sign
-    (0006) and the code HR wrote."""
+    Inside only. r17 / r19 sign 0005: the reason names the template as typed and the code."""
     out = _outputs(batch)
     reasons = _reasons(out)
     assert reasons["NV-MOCK-0713"] == (
         f"Dòng file sai: Mã loại HĐ '5' không thuộc 7 mã {CODES}")
-    assert reasons["NV-MOCK-0715"] == "Mẫu 'HD12T ' không dùng được cho HĐ 0006 (quy đổi từ 0005)"
+    assert reasons["NV-MOCK-0715"] == (
+        "Mẫu 'HD12T ' không dùng được cho HĐ 0005 (sheet HĐ không có cặp này)")
     assert reasons["NV-MOCK-0716"] == ("Dòng file sai: Mức lương HĐ '4.812.000,50' không phải "
                                        "số tiền dương (ví dụ 4812000 hoặc 4.812.000)")
     assert reasons["NV-MOCK-0799"] == "Không tìm thấy nhân viên trên Inside"
@@ -169,7 +170,7 @@ def test_codes_and_salary_variants_fail_loud_with_the_value_quoted(batch):
         == "HD12T "  # what HR typed, shown as is
     assert "NV-MOCK-0715" not in _by_contract(out, "hd12t")
     assert reasons["NV-MOCK-0717"] == (
-        "Mẫu 'HD24T_PLBN' không dùng được cho HĐ 0006 (quy đổi từ 0005)")
+        "Mẫu 'HD24T_PLBN' không dùng được cho HĐ 0005 (sheet HĐ không có cặp này)")
 
 
 def test_reasons_quote_the_raw_value(batch):
@@ -351,10 +352,10 @@ def test_a_level_fpt_in_neither_form_is_v5_quoting_it(batch, value):
     assert not _is_valid(got, LEVEL_ROW)
 
 
-# ── V2 reads "chặn 2 HĐ" of the contract to SIGN, from the fixed table (AD-28) ──
+# ── V2 reads "chặn 2 HĐ" of the contract to SIGN, from the fixed table (AD-32) ──
 
-BLOCK_ROW = "NV-MOCK-0707"  # r07: 0018 + HD12T ⇒ signs 0005 (chặn Có); Inside flag true ⇒ V2
-KTH_ROW = "NV-MOCK-0704"  # r04: 0006 + HD24T ⇒ signs 0008 (chặn Không)
+BLOCK_ROW = "NV-MOCK-0707"  # r07: 0005 + HD12T (chặn Có); Inside flag true ⇒ V2
+KTH_ROW = "NV-MOCK-0704"  # r04: 0008 + HD24T (chặn Không)
 V2 = "Đã có 2 HĐ có thời hạn liên tiếp, loại khỏi danh sách ký"
 FLAG = "hasTwoConsecutiveFixedTermContracts"
 FLAG_MISSING = f"Thiếu cờ đã có 2 HĐ có thời hạn liên tiếp ({FLAG}) trên Inside"
@@ -368,10 +369,9 @@ def _is_valid(got: dict, code: str) -> bool:
     return code in [r["ma_nv"] for r in rows(got["s08_split"]["unmatched"])]
 
 
-def test_the_block_follows_the_contract_to_sign_not_the_code_hr_wrote(batch):
-    """r07 signs 0005 (Có): V2 in the golden. r04 wrote 0006 — itself a fixed-term code — but
-    signs 0008 (Không): the same "already 2 contracts" flag lets it through. Red when V2
-    reads the code HR wrote (0006 would block)."""
+def test_the_block_follows_the_contract_to_sign(batch):
+    """r07 signs 0005 (Có): V2 in the golden. r04 signs 0008 (Không): the same "already 2
+    contracts" flag lets it through (the fixed table, keyed by the code HR wrote)."""
     out = _outputs(batch)
     assert _reasons(out)[BLOCK_ROW] == V2
     signs = {r["ma_nv"]: (r["ma_hd_ky"], r["chan_2hd"])
@@ -451,19 +451,19 @@ def test_a_blank_khoi_does_not_reject_a_probation_contract(batch):
 
 # ── a code typed with a space (Review Focus 1, AD-T5-2) ──────────────────────
 
-#: AD-T5-2: s02 copies the HR code into ``khoa_loai_hd``; s05c / s05d join on the copy
-#: (``table_lookup`` trims its keys) while the checks read the raw cells. Pinned on r02
-#: (NV-MOCK-0702 = 0018 + HD12T ⇒ signs 0005, valid). (column HR typed in, dirty value, its
+#: AD-T5-2: s02 copies the HR code into ``khoa_loai_hd`` and the template into ``khoa_ma_mau``;
+#: s05c / s05d join on the copies (``table_lookup`` trims its keys) while the checks read the
+#: raw cells. Pinned on r02 (NV-MOCK-0702 = 0005 + HD12T, valid). (column HR typed in, dirty value, its
 #: exact reason, the check that refuses it, the files the row reaches without that check.)
 SPACED = [
-    ("Mã mẫu", "HD12T ", "Mẫu 'HD12T ' không dùng được cho HĐ 0005 (quy đổi từ 0018)",
+    ("Mã mẫu", "HD12T ", "Mẫu 'HD12T ' không dùng được cho HĐ 0005 (sheet HĐ không có cặp này)",
      "e_template_mau", ["ppx"]),
-    ("Mã loại HĐ", " 0018", f"Dòng file sai: Mã loại HĐ ' 0018' không thuộc 7 mã {CODES}",
+    ("Mã loại HĐ mới", " 0005", f"Dòng file sai: Mã loại HĐ ' 0005' không thuộc 7 mã {CODES}",
      "e_file_loai_hd", ["hd12t", "ppx"]),
 ]
 SPACED_ROW = "NV-MOCK-0702"
 SPACED_IDS = ["s02_rename", "s05a_join_inside", "s05b_join_job_title",
-              "s05c_join_contract_type", "s05d_join_contract_next", "s06a_dates",
+              "s05c_join_contract_type", "s05d_join_contract_pair", "s06a_dates",
               "s06b_texts", "s07_errors", "s07w_warnings", "s07r_reason_values", "s08_split",
               *(f"s09_{b}" for b in BRANCHES)]
 
@@ -493,7 +493,7 @@ def test_a_valid_pair_typed_with_a_space_is_refused_quoting_it(batch, column, va
     out = _outputs(batch)
     clean = value.strip()
     sent = {r["Mã NV"]: r for r in rows(out["s01_contract_list"]["rows"])}[SPACED_ROW]
-    assert (sent["Mã loại HĐ"], sent["Mã mẫu"]) == ("0018", "HD12T") and sent[column] == clean
+    assert (sent["Mã loại HĐ mới"], sent["Mã mẫu"]) == ("0005", "HD12T") and sent[column] == clean
     # control: the clean value is a valid HD12T row (and PPX), re-run the same way
     assert _verdict(_run_steps(_typed(out, column, clean), SPACED_IDS)) == (
         "", True, ["hd12t", "ppx"])
@@ -504,7 +504,7 @@ def test_a_valid_pair_typed_with_a_space_is_refused_quoting_it(batch, column, va
     assert {k: v for k, v in after.items() if k != SPACED_ROW} == \
         {k: v for k, v in before.items() if k != SPACED_ROW}  # every other row unchanged
     # red when reverted: without its check the dirty row is VALID — "HD12T " reaches no
-    # eContract file but PPX (silent loss), " 0018" is filled as HD12T (the join trimmed it)
+    # eContract file but PPX (silent loss), " 0005" is filled as HD12T (the join trimmed it)
     assert _verdict(_run_steps(_typed(out, column, value), SPACED_IDS,
                                _without_check(check))) == ("", True, leak)
 
@@ -552,7 +552,7 @@ def test_the_s03_call_sends_the_codes_joined_by_a_comma(batch, tmp_path, monkeyp
 
     monkeypatch.setattr(mock, "run_call", spy)
     code, _, _ = golden_run(tmp_path)
-    assert code == 0 and len(sent) == 5  # batch, conflict, no sheet HĐ, no arrow, 403
+    assert code == 0 and len(sent) == 6  # batch, conflict, no sheet HĐ, no pair, plbn, 403
     assert all(set(a) == {"employeeCodes"} and isinstance(a["employeeCodes"], str)
                for a in sent)
     codes = [r["ma_nv"] for r in rows(_outputs(batch)["s02f_with_code"]["unmatched"])]
