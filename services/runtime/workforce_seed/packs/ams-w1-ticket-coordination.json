@@ -930,6 +930,14 @@
           "weight": 1
         },
         {
+          "use_case": "INC-03.1",
+          "all_of": [
+            "(?i)thanh\\ toán",
+            "(?i)(chưa|không)\\ đẩy\\ (đơn|shop)"
+          ],
+          "weight": 2
+        },
+        {
           "use_case": "INC-03.2",
           "all_of": [
             "(?i)TTOL"
@@ -2052,7 +2060,7 @@
           "weight": 3
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "columns": [
@@ -2143,9 +2151,16 @@
           "pl": "PL8. Hệ thống khác",
           "epic": "TADS-6634",
           "assignee": "monitor"
+        },
+        {
+          "project": "TADS",
+          "use_case": "INC-03.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "monitor"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.1.0"
     }
   ],
   "worker": {
@@ -2462,7 +2477,8 @@
                   "use_case_code": "${s02_detect.extraction.data.use_case || ''}",
                   "target_user": "${s02_detect.extraction.data.target_user || ''}",
                   "comments": "${s01a_jira_get_issue.comments?}",
-                  "kw_rules": "${table.ams_use_case_keywords}"
+                  "kw_rules": "${table.ams_use_case_keywords}",
+                  "attachments": "${s01a_jira_get_issue.attachments?}"
                 }
               ]
             },
@@ -2528,6 +2544,10 @@
                 {
                   "as": "check_jira",
                   "expr": "1 if col['asks_jira'] == 1 or col['asks_confluence'] == 0 else 0"
+                },
+                {
+                  "as": "image_count",
+                  "expr": "len([a for a in (col['attachments'] or []) if regex_match(cell_text(a['mime_type'] if 'mime_type' in a else ''), '(?i)^image/') or regex_match(cell_text(a['filename'] if 'filename' in a else ''), '(?i)\\.(jpe?g|png|webp|heic)$')])"
                 }
               ]
             },
@@ -3066,7 +3086,8 @@
                   "jira_never_logged_in": "${s08h_jira_login_state.rows_derived.0.never_logged_in || 0}",
                   "jira_state": "${s08j_access_login_state.rows_derived.0.jira_state || ''}",
                   "confluence_state": "${s08j_access_login_state.rows_derived.0.conf_state || ''}",
-                  "any_system_ready": "${s08j_access_login_state.rows_derived.0.any_ready || 0}"
+                  "any_system_ready": "${s08j_access_login_state.rows_derived.0.any_ready || 0}",
+                  "image_count": "${s07a_project_key.rows_derived.0.image_count || 0}"
                 }
               ]
             },
@@ -3137,6 +3158,24 @@
                   "id": "missing_return_order_code",
                   "match": "all",
                   "reason": "thiếu mã đơn trả hàng",
+                  "severity": "error"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "route_workflow",
+                      "op": "==",
+                      "value": "wf_ams_inc_03_1"
+                    },
+                    {
+                      "column": "image_count",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "missing_payment_image",
+                  "match": "all",
+                  "reason": "thiếu ảnh chụp giao dịch thanh toán (chuyển khoản/QR/ví) của đơn",
                   "severity": "error"
                 },
                 {
@@ -3521,7 +3560,8 @@
                   "key": "${ticket.key}",
                   "comments": "${s01a_jira_get_issue.comments?}",
                   "body": "${s08c_confirm_facts.rows_derived.0.reporter_mention || ''}AMS đã tiếp nhận ticket ${ticket.key}. Để xử lý tiếp, nhờ anh/chị bổ sung/làm rõ: ${s03_evaluator.verdict.reasons_text}.${s07a_project_key.rows_derived.0.route_note || ''}",
-                  "ticket_monitor_email": "${s01a_jira_get_issue.monitor_email || ''}"
+                  "ticket_monitor_email": "${s01a_jira_get_issue.monitor_email || ''}",
+                  "reporter_name": "${s01a_jira_get_issue.reporter_name || ''}"
                 }
               ]
             },
@@ -3535,6 +3575,10 @@
                 {
                   "as": "monitor_email",
                   "expr": "cell_text(col['ticket_monitor_email'])"
+                },
+                {
+                  "as": "body",
+                  "expr": "('[~' + cell_text(col['reporter_name']) + '] ' + cell_text(col['body'])) if cell_text(col['reporter_name']) != '' and not regex_match(cell_text(col['body']), '^\\[~') else cell_text(col['body'])"
                 }
               ]
             },
@@ -3722,7 +3766,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_01"
       },
-      "description": "Tiếp nhận & phân loại ticket (bước 1–3): Đọc ticket mới (tiêu đề, mô tả, đính kèm), Nhận diện use case + từ khoá, Kiểm đủ thông tin đầu vào theo use case, AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất), Hỏi lại requester khi thiếu thông tin, Chuẩn hoá tiêu đề, mô tả ticket, Chuyển sang workflow use case tương ứng, Ticket xin cấp quyền: thiếu xác nhận của người khác người tạo ticket thì hỏi lại như thiếu thông tin. Ảnh chụp email/chat (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh) được tải từng ảnh và đọc chữ (OCR tự host); người đồng ý trong ảnh phải khác người tạo ticket và lời đồng ý phải có trong chữ của chính ảnh đó.",
+      "description": "Tiếp nhận & phân loại ticket (bước 1–3): Đọc ticket mới (tiêu đề, mô tả, đính kèm), Nhận diện use case + từ khoá, Kiểm đủ thông tin đầu vào theo use case, AMS xác nhận câu hỏi lại + tiêu đề chuẩn hoá (chế độ đề xuất), Hỏi lại requester khi thiếu thông tin, Chuẩn hoá tiêu đề, mô tả ticket, Chuyển sang workflow use case tương ứng, Ticket xin cấp quyền: thiếu xác nhận của người khác người tạo ticket thì hỏi lại như thiếu thông tin. Ảnh chụp email/chat (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh) được tải từng ảnh và đọc chữ (OCR tự host); người đồng ý trong ảnh phải khác người tạo ticket và lời đồng ý phải có trong chữ của chính ảnh đó. Ticket chuyển tiền/QR/ví chưa đẩy đơn (INC-03.1) không đính kèm ảnh nào thì hỏi lại xin ảnh chụp giao dịch như thiếu thông tin, chưa chuyển INC-03.1.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_01.jsonl",
       "id": "wf_ams_w1_01",
@@ -3761,7 +3805,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.26.2"
+      "version": "1.26.4"
     },
     {
       "data_classes": [
