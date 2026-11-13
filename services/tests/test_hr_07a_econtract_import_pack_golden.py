@@ -226,28 +226,35 @@ def test_ppx_rows_need_ppx_code_and_record_number_and_zero_is_valid(batch):
 # ── Inside dates (Stage 2 ruling: red when the check is reverted) ────────────
 
 #: A well-shaped date that is no day: it passes the tool's output pattern
-#: (``^([0-9]{2}/[0-9]{2}/[0-9]{4})?$``; currentContractEndDate also takes `` HH:mm:ss``, AD-23
-#: — an ISO text would be refused at the hub gate) and still must not reach a contract.
-#: An end date WITHOUT the time the real API always sends is refused too (s06a reads ONE
-#: declared format, no fallback). (code, template, field, value, label)
+#: (``^([0-9]{2}/[0-9]{2}/[0-9]{4})?$``; currentContractEndDate and idCardIssueDate also take
+#: `` HH:mm:ss``, AD-23 / AD-31 — an ISO text would be refused at the hub gate) and still must
+#: not reach a contract. Those two are MM/dd/yyyy HH:mm:ss (month first, as Inside CI sends
+#: them, AD-31): 02/30 and 02/31 are no day. A datetime WITHOUT the time the real API always
+#: sends is refused too (s06a reads ONE declared format, no fallback).
+#: (code, template, field, value, label)
 BAD_DATES = [
     ("NV-MOCK-0701", "HDTV", "dateOfBirth", "31/02/1998", "Ngày sinh"),
     ("NV-MOCK-0702", "HD12T", "dateOfBirth", "31/02/1998", "Ngày sinh"),
     ("NV-MOCK-0703", "HD24T", "dateOfBirth", "31/02/1998", "Ngày sinh"),
     ("NV-MOCK-0705", "HD24T_PLBN", "dateOfBirth", "31/02/1998", "Ngày sinh"),
-    ("NV-MOCK-0702", "HD12T", "idCardIssueDate", "31/02/2021", "Ngày cấp CCCD"),
+    ("NV-MOCK-0702", "HD12T", "idCardIssueDate", "02/31/2021 00:00:00", "Ngày cấp CCCD"),
+    ("NV-MOCK-0702", "HD12T", "idCardIssueDate", "01/01/2021", "Ngày cấp CCCD"),
     ("NV-MOCK-0701", "HDTV", "longChauStartDate", "31/11/2026", "Ngày vào Long Châu"),
-    ("NV-MOCK-0702", "HD12T", "currentContractEndDate", "30/02/2027 00:00:00",
+    ("NV-MOCK-0702", "HD12T", "currentContractEndDate", "02/30/2027 00:00:00",
      "Ngày hết hạn HĐ hiện tại"),
-    ("NV-MOCK-0703", "HD24T", "currentContractEndDate", "30/02/2027 00:00:00",
+    ("NV-MOCK-0703", "HD24T", "currentContractEndDate", "02/30/2027 00:00:00",
      "Ngày hết hạn HĐ hiện tại"),
-    ("NV-MOCK-0705", "HD24T_PLBN", "currentContractEndDate", "30/02/2027 00:00:00",
+    ("NV-MOCK-0705", "HD24T_PLBN", "currentContractEndDate", "02/30/2027 00:00:00",
      "Ngày hết hạn HĐ hiện tại"),
-    ("NV-MOCK-0702", "HD12T", "currentContractEndDate", "13/11/2026",
+    ("NV-MOCK-0702", "HD12T", "currentContractEndDate", "11/13/2026",
+     "Ngày hết hạn HĐ hiện tại"),
+    # the day-first order the design first assumed (13 is no month): refused, not swapped
+    ("NV-MOCK-0702", "HD12T", "currentContractEndDate", "13/11/2026 00:00:00",
      "Ngày hết hạn HĐ hiện tại"),
 ]
 #: The format each Inside date is read with (s06a ``column_formats``), as its reason says.
-DATE_HINT = {"currentContractEndDate": "ngày giờ dd/MM/yyyy HH:mm:ss"}
+DATE_HINT = {"currentContractEndDate": "ngày giờ MM/dd/yyyy HH:mm:ss",
+             "idCardIssueDate": "ngày giờ MM/dd/yyyy HH:mm:ss"}
 
 
 def _with_inside(outputs: dict, code: str, field: str, value) -> dict:
@@ -272,7 +279,7 @@ def _without_check(check_id: str, pack: dict | None = None) -> dict:
 
 
 @pytest.mark.parametrize(("code", "template", "field", "value", "label"), BAD_DATES,
-                         ids=[f"{f}-{t}-{v[:10]}" for _, t, f, v, _ in BAD_DATES])
+                         ids=[f"{f}-{t}-{v}" for _, t, f, v, _ in BAD_DATES])
 def test_a_bad_inside_date_rejects_the_row_quoting_the_value(batch, code, template, field,
                                                              value, label):
     from tools.mcp_mock import load_fixture

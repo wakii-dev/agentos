@@ -348,3 +348,34 @@ def test_a_batch_of_500_rows_runs(tmp_path, monkeypatch, capsys):
         print(f"\n[500 rows] {seconds:.1f} s on the fake engine; largest step output "
               f"{largest} = {sizes[largest] / 1024:.0f} KiB; Inside answer "
               f"{sizes['s03_inside'] / 1024:.0f} KiB")
+
+
+# ── AD-31: Inside datetimes are MM/dd/yyyy HH:mm:ss (measured on CI 2026-11-13) ──
+
+RENEWAL_24 = "NV-MOCK-0703"  # r03: 0005 + HD24T ⇒ signs 0006 (24 months), valid
+
+
+@pytest.mark.parametrize(("end", "start", "doc_date"), [
+    ("09/30/2026 00:00:00", "01-10-2026", "01102026"),  # 30 is no month: only MM/dd reads it
+    ("05/06/2027 00:00:00", "07-05-2027", "07052027"),  # ambiguous: MM/dd ⇒ 6 May, not 5 June
+])
+def test_the_end_date_inside_sends_month_first_gives_the_next_start(batch, end, start, doc_date):
+    """currentContractEndDate as Inside CI sends it (AD-31: 52 of 58 real rows have the
+    second part > 12) ⇒ the HD24T contract starts the next day; red when s06a reads it
+    day-first again ('09/30/…' no longer parses, '05/06/…' becomes 06-06-2027)."""
+    got = _chain(_with_inside(_outputs(batch), RENEWAL_24, "currentContractEndDate", end),
+                 "s06a_dates", "s07r_reason_values")
+    row = _derived(got, RENEWAL_24)
+    assert (row["ngay_bat_dau_ec"], row["so_tai_lieu"].split("/")[1]) == (start, doc_date)
+    reasons = {r["ma_nv"]: r["ly_do_loi"] for r in rows(got["s07r_reason_values"]["rows_derived"])}
+    assert reasons[RENEWAL_24] == ""  # valid: no E-INSIDE date error
+
+
+def test_the_id_card_issue_date_inside_sends_with_the_time_is_read_month_first(batch):
+    """idCardIssueDate '10/21/2024 00:00:00' (AD-31: every non-null value on CI carries the
+    time; a real run failed at s03 on it) ⇒ ngày cấp '21-10-2024' in the eContract file."""
+    got = _chain(_with_inside(_outputs(batch), RENEWAL_24, "idCardIssueDate",
+                              "10/21/2024 00:00:00"), "s06a_dates", "s07r_reason_values")
+    assert _derived(got, RENEWAL_24)["ngay_cap_ec"] == "21-10-2024"
+    reasons = {r["ma_nv"]: r["ly_do_loi"] for r in rows(got["s07r_reason_values"]["rows_derived"])}
+    assert reasons[RENEWAL_24] == ""

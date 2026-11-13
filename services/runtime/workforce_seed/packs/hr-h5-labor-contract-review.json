@@ -606,9 +606,9 @@
             },
             "params": {
               "column_formats": {
-                "currentContractEndDate": "dd/MM/yyyy HH:mm:ss",
+                "currentContractEndDate": "MM/dd/yyyy HH:mm:ss",
                 "dateOfBirth": "dd/MM/yyyy",
-                "idCardIssueDate": "dd/MM/yyyy",
+                "idCardIssueDate": "MM/dd/yyyy HH:mm:ss",
                 "longChauStartDate": "dd/MM/yyyy"
               },
               "derivations": [
@@ -1688,7 +1688,7 @@
                     }
                   ],
                   "id": "v1_ngay_sai_idCardIssueDate",
-                  "reason": "Ngày cấp CCCD (idCardIssueDate) trên Inside '§idCardIssueDate§' không đọc được (cần ngày dd/MM/yyyy)",
+                  "reason": "Ngày cấp CCCD (idCardIssueDate) trên Inside '§idCardIssueDate§' không đọc được (cần ngày giờ MM/dd/yyyy HH:mm:ss)",
                   "severity": "error"
                 },
                 {
@@ -1738,7 +1738,7 @@
                     }
                   ],
                   "id": "v1_ngay_sai_currentContractEndDate",
-                  "reason": "Ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside '§currentContractEndDate§' không đọc được (cần ngày giờ dd/MM/yyyy HH:mm:ss)",
+                  "reason": "Ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside '§currentContractEndDate§' không đọc được (cần ngày giờ MM/dd/yyyy HH:mm:ss)",
                   "severity": "error"
                 },
                 {
@@ -3834,7 +3834,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     }
   ]
 }
