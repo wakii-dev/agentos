@@ -20,6 +20,9 @@ value is then accepted on its own contract and the trail flags it (``outside_cho
 ``choices_unavailable``). The run's re-check and the write's own read-back stay the real
 validation (a value the system does not know fails there, loudly).
 
+An ``exclude`` on the source (GitLab #2052) is stricter than a suggestion: a value that
+matches it is REFUSED (``excluded_problems``), whether or not the list can be loaded.
+
 Generic for every workflow; knows no use case (rules §3.2).
 """
 from __future__ import annotations
@@ -313,6 +316,41 @@ async def choices(store: Any, appr: Mapping[str, Any], name: str, *, query: str,
             "has_more": len(merged) > limit, "reason": reason}
 
 
+def excluded_problems(allowed: Mapping[str, Any],
+                      changes: Mapping[str, tuple[str | None, str]]) -> dict[str, str]:
+    """``{input: reason}`` for each changed input whose new value matches the ``exclude`` of
+    its choices source (GitLab #2052) — the SAME rule ``mcp_options.pick`` applies to the
+    list, so a typed value cannot get round it, and it holds when the list cannot be loaded.
+    A source without ``exclude`` (or a table source) bans nothing. A multi-value input is
+    checked per value. A source that declares ``exclude`` but cannot be parsed is refused
+    with its own message (fail-loud, never a skipped rule)."""
+    from services.runtime.approval_amendments import multi_items
+    from services.runtime.tools.mcp_options import (
+        EXCLUDE_KEY, OptionsSourceError, excluded, parse_source)
+
+    from ._approval_table_options import is_table_source
+
+    out: dict[str, str] = {}
+    for name, (_old, new) in changes.items():
+        if not new or name not in allowed:
+            continue
+        entry, spec = allowed[name]
+        raw = _source_of(entry, spec)
+        if not isinstance(raw, Mapping) or is_table_source(raw) \
+                or raw.get(EXCLUDE_KEY) is None:
+            continue
+        try:
+            source = parse_source(raw, default_server=None)
+        except OptionsSourceError as exc:
+            out[name] = f"Không kiểm được danh sách loại trừ của ô này: {exc}"
+            continue
+        hit = next((v for v in multi_items(new) if excluded(source, v)), None)
+        if hit is not None:
+            out[name] = (f"Không được chọn «{hit}»: group quản trị / group hệ thống "
+                         "không cấp qua quy trình này.")
+    return out
+
+
 async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mapping[str, Any],
                           *, actor: str, token: str | None) -> list[str]:
     """Validate the approver's changes and record them (append-only) BEFORE the
@@ -328,6 +366,9 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
     if problems:
         raise refused(problems)
     allowed = editable_inputs(definition, step_id)
+    banned = excluded_problems(allowed, changes)  # before any list is fetched
+    if banned:
+        raise refused(banned)
     flags: dict[str, dict[str, bool]] = {}
     for name, (_old, new) in changes.items():
         if not new or name not in allowed:
@@ -351,5 +392,5 @@ async def take_amendments(store: Any, appr: Mapping[str, Any], amendments: Mappi
 
 
 __all__ = ["DEFAULT_LIMIT", "MAX_QUERY_LEN", "SEARCH_KEY", "choices", "editable_fields",
-           "merge_suggested",
+           "excluded_problems", "merge_suggested",
            "refused", "take_amendments", "with_editable_inputs"]
