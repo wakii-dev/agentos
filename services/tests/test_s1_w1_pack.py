@@ -478,7 +478,7 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     steps = {s["id"]: s for s in next(w for w in pack["workflows"]
                                       if w["id"] == "wf_ams_w1_01")["definition"]["steps"]}
     early = steps["s07e_fields_handoff"]
-    assert early["depends_on"] == ["s07d_fields"]
+    assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate"]
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
@@ -660,7 +660,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.1.0", "ams_use_case_keywords": "1.2.0",
+        "ams_use_case_routes": "1.2.0", "ams_use_case_keywords": "1.2.0",
         "ams_use_case_fields": "1.2.0"}
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
                     for st in w["definition"]["steps"] if st["id"] == "s07c_action")

@@ -8,7 +8,8 @@
       "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
       "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
-      "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits)."
+      "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits).",
+      "#2062 (2026-11-13): chỉ chuyển ticket sang «1. Confirm» khi use case CẦN xác nhận (cờ dữ liệu ams_use_case_routes.needs_confirmation, 1 = SR-10.1; B 2026-11-13: use case khác cần thì bật ở dòng của nó) và ticket ĐÃ có xác nhận hợp lệ (W1-01 s08k_confirm_gate đọc s08c_confirm_facts) — W1-01 1.31.0 (s07e chờ s08k + truyền confirmed; s07f chỉ chuyển trạng thái khi Monitor đã có), W1-02 1.15.0 (inputs confirmed / transition_only). Sửa ở finished pack như #1774/#1831/#1845/#2054: các bước này và bảng route 1.2.0 chưa có ở draft + overlay; giá trị theo dòng của bảng sinh (needs_confirmation = 1 riêng SR-10.1) không viết được bằng `extends` (một default cho mọi dòng) ⇒ cần sửa generator (scripts/_pack_from_template_tables.py hoặc nguồn route của scripts/pack_from_template.py) khi đồng bộ lại."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -1422,7 +1423,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.19.2",
+      "version": "1.31.0",
       "status": "published"
     },
     "wf_ams_w1_02": {
@@ -1834,7 +1835,7 @@
         }
       },
       "status": "published",
-      "version": "1.7.1"
+      "version": "1.15.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [
