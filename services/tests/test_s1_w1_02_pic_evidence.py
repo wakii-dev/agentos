@@ -16,6 +16,8 @@ W1_02_FINISHED_STEPS = ["s05_approval", "s06a_jira_add_attachment", "s06b_jira_a
 W1_02_NARRATIVE = "s04_narrative"
 EVIDENCE_REF = "minio://agentos-artifacts/tenants/long_chau/runs/r1/s/payment-evidence-r1.png"
 EVIDENCE_FILE = "payment-evidence-r1.png"
+EVIDENCE_REF_2 = "minio://agentos-artifacts/tenants/long_chau/runs/r1/browser/a2-outbound-call.png"
+EVIDENCE_FILE_2 = "outbound-call-r1.png"
 ANSWER_ICT21 = {"duedate": "2026-11-05", "customfield_10530": [{"id": "31017"}]}
 
 
@@ -268,6 +270,67 @@ def test_another_file_on_the_ticket_does_not_stop_the_attachment(definitions, tm
     assert [t for t, _ in writes] == list(W1_02_WRITES)
 
 
+#: Every write of a run that stopped at the attachment step (spec recording-screenshot-evidence R-5).
+STOPPED_AT_ATTACHMENT = {"run.status": "failed", "steps.s06a_jira_add_attachment.status": "failed",
+                         "outputs.s02e_transform.rows_derived.0.fields": None,
+                         "outputs.s02d_evidence_check.rows_derived.0.evidence_due": None,
+                         "outputs.s06a_jira_add_attachment.succeeded": None,
+                         "calls.jira-files-write.jira_add_attachment": 0,
+                         "calls.jira-write.jira_add_comment": 0,
+                         "calls.jira-write.jira_update_issue": 0,
+                         "calls.jira-write.jira_transition": 0, "calls.jira.jira_get_transitions": 0}
+
+
+def test_many_images_are_attached_one_call_each_in_list_order(definitions, tmp_path, monkeypatch):
+    """R-5: one ``jira_add_attachment`` per image, same skill and actor as the single image, all
+    before the comment; each call carries its own ref and name."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch, "evidence_files_two_images_attached")
+    assert [t for t, _ in writes] == ["jira_add_attachment", *W1_02_WRITES]
+    sent = [args for name, args in writes if name == "jira_add_attachment"]
+    assert [(a["filename"], a["content_base64"].rsplit("/", 1)[1]) for a in sent] == [
+        ("promotion-voucher-run_mau.png", "a1-promotion-voucher.png"),
+        ("outbound-call-run_mau.png", "a2-outbound-call.png")]
+    assert {(a["issue_key"], a["mime"]) for a in sent} == {("FADS-9234", "image/png")}
+
+
+def test_the_single_image_and_the_list_are_attached_together(definitions, tmp_path, monkeypatch):
+    """``evidence_ref`` (INC-08.1) and ``evidence_files`` may come together: the single image
+    first, then the list; an exact repeat of an entry is attached once."""
+    one = {"ref": EVIDENCE_REF_2, "filename": EVIDENCE_FILE_2}
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "evidence_attached_before_any_other_write",
+                           inputs={"evidence_files": [one, dict(one)]},
+                           expect={"calls.jira-files-write.jira_add_attachment": 2})
+    assert [a["filename"] for n, a in writes if n == "jira_add_attachment"] == [
+        "payment-evidence-run_mau.png", EVIDENCE_FILE_2]
+
+
+@pytest.mark.parametrize("files", [
+    # two DIFFERENT images under one name: Jira would hold two files the name check can't tell
+    [{"ref": EVIDENCE_REF, "filename": EVIDENCE_FILE_2},
+     {"ref": EVIDENCE_REF_2, "filename": EVIDENCE_FILE_2}],
+    [{"ref": EVIDENCE_REF_2}],                       # no name
+    [{"filename": EVIDENCE_FILE_2, "ref": "  "}],    # no ref
+    ["minio://agentos-artifacts/x.png"],             # not a {ref, filename} entry
+])
+def test_a_list_that_cannot_be_attached_as_given_fails_before_any_write(definitions, tmp_path,
+                                                                        monkeypatch, files):
+    """Fail loud, zero writes: the attachment step refuses the whole list (no image of it is
+    sent, the ticket is not touched); never a guessed name or a silently dropped image."""
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch, "evidence_files_two_images_attached",
+                           inputs={"evidence_files": files},
+                           expect={**STOPPED_AT_ATTACHMENT,
+                                   "steps.s04d_evidence_items.status": None})
+    assert writes == []
+
+
+def test_no_list_and_an_empty_list_attach_nothing(definitions, tmp_path, monkeypatch):
+    writes = _w1_02_writes(definitions, tmp_path, monkeypatch,
+                           "evidence_files_empty_attaches_nothing",
+                           inputs={"evidence_files": None})
+    assert [t for t, _ in writes] == list(W1_02_WRITES[1:])
+
+
 def test_the_approval_card_lists_the_attachment_only_when_it_has_a_ref():
     """The card's candidates (``egress_candidates``) reach the new step by the DAG below the
     approval, conditional because guarded; with no ref there is nothing to bind or show."""
@@ -279,14 +342,27 @@ def test_the_approval_card_lists_the_attachment_only_when_it_has_a_ref():
     steps = next(c for n, c in compiled.items() if "wf_ams_w1_02" in n).definition["steps"]
     base = {"issue_key": "FADS-1", "s02e_transform": {"rows_derived": [{"fields": {}}]},
             "s04_narrative": {"text": "x"}, "pl": "ICT1",
-            "s04c_actor": {"rows_derived": [{"key": "FADS-1", "monitor_email": "m@example.com"}]}}
-    attach = "s06a_jira_add_attachment[0]"  # per-item egress candidate (for_each over s04c_actor)
+            "s04c_actor": {"rows_derived": [{"key": "FADS-1", "monitor_email": "m@example.com"}]},
+            "s04d_evidence_items": {"skipped": True}}
+    # per-item egress candidates (for_each over s04d_evidence_items: one row per due image)
+    attach = "s06a_jira_add_attachment[0]"
+    items = [{"key": "FADS-1", "monitor_email": "m@example.com", "ref": EVIDENCE_REF,
+              "filename": EVIDENCE_FILE},
+             {"key": "FADS-1", "monitor_email": "m@example.com", "ref": EVIDENCE_REF_2,
+              "filename": EVIDENCE_FILE_2}]
     got = {c["step_id"]: c for c in egress_candidates(
         steps, "s05_approval", {**base, "evidence_ref": EVIDENCE_REF,
-                                "evidence_filename": EVIDENCE_FILE}, _resolve_value)}
+                                "evidence_filename": EVIDENCE_FILE,
+                                "s04d_evidence_items": {"rows_derived": [
+                                    {"evidence_items": items[:1]}]}}, _resolve_value)}
     assert got[attach]["server"] == "jira-files-write" and got[attach]["conditional"] is True
     assert got[attach]["arguments"] == {"issue_key": "FADS-1", "filename": EVIDENCE_FILE,
                                         "mime": "image/png", "content_base64": EVIDENCE_REF}
+    two = {c["step_id"]: c for c in egress_candidates(
+        steps, "s05_approval", {**base, "evidence_files": [], "s04d_evidence_items": {
+            "rows_derived": [{"evidence_items": items}]}}, _resolve_value)}
+    assert [two[f"s06a_jira_add_attachment[{i}]"]["arguments"]["filename"] for i in (0, 1)] == [
+        EVIDENCE_FILE, EVIDENCE_FILE_2]
     none = {c["step_id"] for c in egress_candidates(steps, "s05_approval", base, _resolve_value)}
     assert attach not in none
 
@@ -375,8 +451,8 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.12.2"  # #1966: PL nhiều giá trị, Assignee theo Monitor
-    names = ("assignee_team", "evidence_ref", "evidence_filename")
+    assert wf["version"] == "1.12.4"  # recording-screenshot-evidence R-5: evidence_files
+    names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
     assert all(i["required"] is False and i["advanced"] is True and i["handoff_only"] is True
@@ -384,7 +460,9 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     check_declared_inputs(wf["definition"], {"issue_key": "FADS-1", "project_key": "FADS",
                                              "issue_type": "Incident", "pl": "ICT1",
                                              "assignee_team": "ict", "evidence_ref": EVIDENCE_REF,
-                                             "evidence_filename": EVIDENCE_FILE})
+                                             "evidence_filename": EVIDENCE_FILE,
+                                             "evidence_files": [{"ref": EVIDENCE_REF_2,
+                                                                 "filename": EVIDENCE_FILE_2}]})
 
 
 def test_team_table_and_write_server_are_declared():

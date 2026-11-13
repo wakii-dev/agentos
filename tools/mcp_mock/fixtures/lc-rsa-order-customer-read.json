@@ -1,0 +1,140 @@
+{
+  "server_key": "lc-rsa-order-customer-read",
+  "display_name": "Long Châu — khách của đơn hàng (aegis lc-rsa-order-customer-read)",
+  "_comment": [
+    "aegis lc-rsa-order-customer-read (spec ams-inc-15-1-aegis R-3 / T-4, aegis MR !188): ONE tool, getOrderCustomer(orderCode), the SAME upstream operation as lc-rsa-order-read.getOrderHistory with a select of ONLY the order's customer {orderCode, custCode, custName, phone} — PII high, so its own server (granted on purpose; lc-rsa-order-read stays PII-free). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml, 2026-11-12), keys in the select's order; GJSON multipath OMITS a missing field ⇒ every field optional and nullable. Types follow the Catalyst openapi snapshot where it types a field; a field it does not type carries a union (unverified until the first real answer on CI, spec ams-inc-15-1-aegis T-8). verified_against stays null until then.",
+    "SYNTHETIC. Order codes are 23 digits like a real Long Châu order code but start with the non-existent shop 99001 (99001 + zero padding + the case number); phones are masked 090****1xx (no real number), names 'Khách Mẫu …', employee codes NV-MOCK-*. Keyed on orderCode: the same codes as lc-rsa-order-read; …1501 → phone 090****151 … …1505 → 090****155 (the keys of lc-loyalty-point-read); …1509 = upstream 403; any other code answers the default …1500 (090****150).",
+    "Stage 2 (golden of wf_ams_inc_15_1): …1506 → 090****156 (ledger newer than the order, more rows left); …1507 answers NO phone (the field is omitted, as GJSON omits a missing field); …1508 → 090****158."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-rsa-order-customer-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getOrderCustomer",
+      "description": "Đọc khách hàng của một đơn Long Châu theo mã đơn: phone (số điện thoại khách trên đơn), custName (họ tên khách), custCode (mã khách), orderCode. Đơn không tồn tại / bị ẩn ⇒ lỗi 403. Trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng Long Châu, 23 chữ số, không dấu cách"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn"
+          },
+          "custCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã khách"
+          },
+          "custName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Họ tên khách ghi trên đơn (PII)"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Số điện thoại khách ghi trên đơn (PII)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "99001000000000000001500",
+          "custCode": "KH-MOCK-150",
+          "custName": "Khách Mẫu Không",
+          "phone": "090****150"
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "99001000000000000001501": {
+          "orderCode": "99001000000000000001501",
+          "custCode": "KH-MOCK-151",
+          "custName": "Khách Mẫu Một",
+          "phone": "090****151"
+        },
+        "99001000000000000001502": {
+          "orderCode": "99001000000000000001502",
+          "custCode": "KH-MOCK-152",
+          "custName": "Khách Mẫu Hai",
+          "phone": "090****152"
+        },
+        "99001000000000000001503": {
+          "orderCode": "99001000000000000001503",
+          "custCode": "KH-MOCK-153",
+          "custName": "Khách Mẫu Ba",
+          "phone": "090****153"
+        },
+        "99001000000000000001504": {
+          "orderCode": "99001000000000000001504",
+          "custCode": "KH-MOCK-154",
+          "custName": "Khách Mẫu Bốn",
+          "phone": "090****154"
+        },
+        "99001000000000000001505": {
+          "orderCode": "99001000000000000001505",
+          "custCode": "KH-MOCK-155",
+          "custName": "Khách Mẫu Năm",
+          "phone": "090****155"
+        },
+        "99001000000000000001509": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMS_ORDER_NOT_FOUND\",\"message\":\"Đơn hàng không tồn tại hoặc đã bị ẩn (mock)\"}}"
+        },
+        "99001000000000000001506": {
+          "orderCode": "99001000000000000001506",
+          "custCode": "KH-MOCK-156",
+          "custName": "Khách Mẫu Sáu",
+          "phone": "090****156"
+        },
+        "99001000000000000001507": {
+          "orderCode": "99001000000000000001507",
+          "custCode": "KH-MOCK-157",
+          "custName": "Khách Mẫu Bảy"
+        },
+        "99001000000000000001508": {
+          "orderCode": "99001000000000000001508",
+          "custCode": "KH-MOCK-158",
+          "custName": "Khách Mẫu Tám",
+          "phone": "090****158"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

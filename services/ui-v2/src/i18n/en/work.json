@@ -1134,5 +1134,11 @@
   "work.connections.register.multi-confirm": "I confirm I am allowed to work in the selected units.",
   "work.connections.list.group-tenants": "Used in units: {units}",
   "work.approvals.amend.remove": "Remove {value}",
-  "work.approvals.amend.multi-hint": "Several values allowed — add more in the search box, press × to remove one."
+  "work.approvals.amend.multi-hint": "Several values allowed — add more in the search box, press × to remove one.",
+  "work.approvals.planned.files": "Files to be attached",
+  "work.workflows.run.advanced": "Advanced options",
+  "work.workflows.run.derive-failed": "Could not fill this field automatically — enter it yourself and try again.",
+  "work.workflows.run.derive-from-slot": "Leave blank to take it from {source}.",
+  "work.workflows.run.derive-generic": "Leave blank and the system fills it in when the shift starts.",
+  "work.workflows.run.derive-lookup": "Leave blank to look it up by {source} in the source system."
 }

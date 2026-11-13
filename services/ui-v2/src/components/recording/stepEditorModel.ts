@@ -12,7 +12,10 @@
  * Tách khỏi component để test được bằng hàm thuần (đỏ khi gỡ luật).
  */
 import type { RecordingStep } from "@/lib/types";
-import { runtimeParamOf, runtimePlaceholder } from "@/lib/recordingApi";
+import {
+  SCREENSHOT_ACTION, SCREENSHOT_DEFAULT_SCOPE, SCREENSHOT_NAME_PATTERN, runtimeParamOf, runtimePlaceholder,
+  type ScreenshotFields,
+} from "@/lib/recordingApi";
 import type { RecordingEffect, RecordingStepsView, StoredStep } from "@/lib/recordingStepsApi";
 import { defineMessages, t } from "@/lib/i18n";
 
@@ -44,7 +47,7 @@ export interface StepRow {
   submits?: boolean;
 }
 
-export interface EditableStep extends RecordingStep {
+export interface EditableStep extends RecordingStep, ScreenshotFields {
   /** Khóa ổn định cho React + thao tác sửa (không ghi xuống backend). */
   _id: string;
   /** Giá trị ngày gốc đã ghi, để quay về "cố định" sau khi gán tham số. */
@@ -85,8 +88,87 @@ export function toPayloadSteps(steps: EditableStep[]): RecordingStep[] {
       const { _id, _literal, ...rest } = s;
       void _id;
       void _literal;
-      return { ...rest, seq: i };
+      return s.action === SCREENSHOT_ACTION ? { ...cleanScreenshot(rest), seq: i } : { ...rest, seq: i };
     });
+}
+
+// ── Bước "Chụp ảnh" (spec recording-screenshot-evidence R-1 · R-8) ────────────────
+
+/** Lỗi của một bước chụp — chặn lưu, hiện ngay tại dòng. */
+export type ScreenshotIssue = "name_pattern" | "name_duplicate" | "selector_missing";
+
+let shotSerial = 0;
+
+/** Bước chụp mới: tên `screenshot-<n>` chưa dùng, chụp cả trang (mặc định OQ-5). */
+export function makeScreenshot(steps: EditableStep[]): EditableStep {
+  const taken = new Set(steps.map((s) => s.name));
+  let n = 1;
+  while (taken.has(`screenshot-${n}`)) n += 1;
+  shotSerial += 1;
+  return {
+    _id: `shot-${shotSerial}`,
+    seq: 0,
+    action: SCREENSHOT_ACTION,
+    name: `screenshot-${n}`,
+    scope: SCREENSHOT_DEFAULT_SCOPE,
+    selectors: [],
+    value: null,
+    timeout_seconds: 30,
+    dynamic: false,
+    sensitive: false,
+    description_auto: "",
+  };
+}
+
+/** Chèn `step` ngay sau dòng `index` (`-1` ⇒ đầu danh sách). */
+export function insertAfter<T>(steps: T[], index: number, step: T): T[] {
+  const at = Math.max(0, Math.min(index + 1, steps.length));
+  return [...steps.slice(0, at), step, ...steps.slice(at)];
+}
+
+export function setScreenshot(steps: EditableStep[], id: string, patch: ScreenshotFields): EditableStep[] {
+  return steps.map((s) => (s._id === id ? { ...s, ...patch } : s));
+}
+
+/** Ô "vùng che": mỗi dòng một dấu nhận biết; giữ dòng trống khi đang gõ, lọc lúc lưu. */
+export function maskText(step: EditableStep): string {
+  return (step.mask ?? []).map((m) => m.value).join("\n");
+}
+
+export function setMaskText(steps: EditableStep[], id: string, text: string): EditableStep[] {
+  return steps.map((s) => {
+    if (s._id !== id) return s;
+    const before = s.mask ?? [];
+    return { ...s, mask: text.split("\n").map((value, i) => ({ strategy: before[i]?.strategy ?? "css", value })) };
+  });
+}
+
+/** Lỗi theo `_id` của các bước chụp: tên sai mẫu, tên trùng, chụp một vùng mà thiếu dấu nhận biết. */
+export function screenshotIssues(steps: EditableStep[]): Map<string, ScreenshotIssue[]> {
+  const shots = steps.filter((s) => s.action === SCREENSHOT_ACTION);
+  const count = new Map<string, number>();
+  for (const s of shots) count.set(s.name ?? "", (count.get(s.name ?? "") ?? 0) + 1);
+  const issues = new Map<string, ScreenshotIssue[]>();
+  for (const s of shots) {
+    const found: ScreenshotIssue[] = [];
+    if (!SCREENSHOT_NAME_PATTERN.test(s.name ?? "")) found.push("name_pattern");
+    else if ((count.get(s.name ?? "") ?? 0) > 1) found.push("name_duplicate");
+    if (s.scope === "element" && !s.selectors.some((sel) => sel.value.trim() !== "")) found.push("selector_missing");
+    if (found.length > 0) issues.set(s._id, found);
+  }
+  return issues;
+}
+
+/** Bỏ phần không thuộc `scope` đã chọn: chỉ `element` mang selector; vùng che trống không gửi. */
+function cleanScreenshot<T extends RecordingStep & ScreenshotFields>(step: T): T {
+  const mask = (step.mask ?? []).map((m) => ({ ...m, value: m.value.trim() })).filter((m) => m.value !== "");
+  const { mask: _drop, ...rest } = step;
+  void _drop;
+  return {
+    ...rest,
+    selectors: step.scope === "element" ? step.selectors.filter((sel) => sel.value.trim() !== "") : [],
+    ...(mask.length > 0 ? { mask } : {}),
+  } as T;
 }
 
 export function move<T>(steps: T[], index: number, delta: -1 | 1): T[] {

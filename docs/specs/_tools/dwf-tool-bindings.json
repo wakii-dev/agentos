@@ -580,44 +580,128 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-15.1#0": {
+   "skill": "Đọc ticket Jira: thông tin requester cung cấp",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-1 (bước 2.1 của template AMS): đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) — tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
+  },
   "INC-15.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
    "tools": {
-    "rsa-pharmacy": [
-     "get_order"
+    "lc-rsa-order-read": [
+     "getOrderHistory"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-2: aegis lc-rsa-order-read.getOrderHistory (lc-rsa-ecom-api, gọi thật 12/11) trả trạng thái đơn, totalVoucher, voucherSerials, timeline, modifiedDate. Bước column_derive ngay sau (tất định) ra các dữ kiện: đơn huỷ ⇔ orderStatus == 2; có dòng thanh toán voucher ⇔ totalVoucher > 0 hoặc voucherSerials không rỗng (đơn huỷ thật trên CI có totalVoucher mà không có voucherSerials); giờ huỷ = mốc timeline có trạng thái huỷ, không có thì modifiedDate ghi rõ 'thời điểm sửa cuối'.",
+   "after": {
+    "lc-rsa-order-read.getOrderHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện của đơn: đã huỷ chưa, có dòng thanh toán voucher không, thời điểm huỷ, các serial voucher"
+     }
+    ]
+   }
   },
   "INC-15.1#2": {
    "skill": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell",
    "tools": {
-    "promotion": [
-     "get_voucher_status"
+    "lc-voucher-read": [
+     "getVoucherBySeriesCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status",
-   "definitions": {
-    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-4/R-5: aegis lc-voucher-read.getVoucherBySeriesCode (lc-voucher-integration) tra từng serial của đơn (for_each). Serial không có (404) là dữ liệu {items: [], found: false} ⇒ dòng 'không tìm thấy', không coi là Huỷ. Bước column_derive gom thành bảng (mã voucher, tên, serial, trạng thái, thời gian sử dụng; đơn có voucher mà RSA không trả serial ⇒ một dòng nói rõ), rồi table_evidence_image dựng ảnh bằng chứng từ dữ liệu của lượt thay cho ảnh chụp màn hình (bước 4.3). SĐT khách không đọc ở Promotion: lấy ở #3.",
+   "after": {
+    "lc-voucher-read.getVoucherBySeriesCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "voucher_rows",
+      "title": "Bảng voucher của đơn: mã voucher, tên, serial, trạng thái, thời gian sử dụng"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "voucher_evidence",
+      "title": "Tạo ảnh bằng chứng voucher từ dữ liệu của lượt"
+     }
+    ]
    }
   },
   "INC-15.1#3": {
    "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
    "tools": {
-    "outbound-fsell": [
-     "list_points_history"
+    "lc-rsa-order-customer-read": [
+     "getOrderCustomer"
+    ],
+    "lc-loyalty-point-read": [
+     "getPointTransactionsByPhone"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: list_points_history"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-3/R-6/R-7: SĐT + tên khách của đơn qua aegis lc-rsa-order-customer-read.getOrderCustomer (chỉ khi người chạy không nhập SĐT), rồi lịch sử điểm qua lc-loyalty-point-read.getPointTransactionsByPhone (lc-be-helpdesk-service, tới 1000 dòng mới nhất) thay cho tool Fsell của Outbound. Các bước sau (tất định): table_unnest trải giao dịch thành dòng, column_derive đánh dấu từng dòng (ngày đọc theo định dạng ISO-8601 khai báo, không đoán), column_derive gộp: đã hoàn ⇔ có dòng transactionCode == mã đơn, transactionType 1, transactionSubType 6, transactionPoint > 0 (OQ-2); không có dòng của đơn mà dòng cũ nhất đã đọc còn mới hơn giờ tạo đơn và totalCount lớn hơn số dòng đã đọc ⇒ 'chưa đọc đủ lịch sử điểm', không kết luận 'chưa hoàn'. Draft 4.1 (#2035, R-10): table_sort xếp lịch sử theo ngày giao dịch mới nhất trước, table_row_window giữ mọi dòng của đơn (transactionCode == mã đơn, so chữ) + 5 dòng mới hơn + 5 dòng cũ hơn (thiếu bên nào bù bên kia), đánh dấu cột 'Dòng chính'; không có dòng nào của đơn ⇒ cửa sổ quanh dòng gần giờ huỷ nhất, không đánh dấu. Kết luận vẫn đọc TOÀN BỘ lịch sử đã đọc, không đọc cửa sổ. Ảnh lưới điểm (bước 4.5) dựng sau kết luận (#4) vì phần đầu ảnh ghi kết luận.",
+   "after": {
+    "lc-loyalty-point-read.getPointTransactionsByPhone": [
+     {
+      "definition": "table_unnest",
+      "suffix": "points_ledger",
+      "title": "Trải lịch sử điểm đã đọc thành bảng (mỗi giao dịch một dòng, kèm giờ tạo và giờ huỷ của đơn)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_marks",
+      "title": "Đánh dấu từng giao dịch: của đơn, hoàn điểm voucher, mới hơn giờ tạo đơn, gần thời điểm huỷ"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_rows",
+      "title": "Lịch sử điểm của khách: các dòng của đơn, đã hoàn điểm chưa, đã đọc đủ lịch sử chưa"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "points_sorted",
+      "title": "Xếp lịch sử điểm theo ngày giao dịch, mới nhất trước"
+     },
+     {
+      "definition": "table_row_window",
+      "suffix": "points_window",
+      "title": "Giữ các dòng của đơn và tối đa 10 dòng quanh (5 mới hơn, 5 cũ hơn, thiếu bên nào bù bên kia); không có dòng nào của đơn thì quanh thời điểm huỷ"
+     }
+    ]
+   }
   },
   "INC-15.1#4": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-8 (OQ-3): kết luận tra PL + người phụ trách ở bảng ams_w2_conclusions (chỉ kết luận 'chưa hoàn' có PL2.2 + assignee — dữ liệu, không nằm trong bước), một bước column_derive viết ghi chú ticket (mỗi bước kiểm một câu + kết luận); mọi nhánh chuyển WF-W1-02 kèm các ảnh bằng chứng của lượt (nhánh Bước 8 không truyền PL / người phụ trách). Draft 4.1 (#2035, R-11): ảnh lưới điểm dựng ngay sau khi tra kết luận — phần đầu ảnh có mã đơn, SĐT, tên khách, câu kết luận và nguồn; các dòng của đơn tô vàng.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "points_evidence",
+      "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt: phần đầu (mã đơn, SĐT, tên khách, kết luận, nguồn), dòng của đơn tô vàng"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng"
+     }
+    ]
+   }
   },
   "INC-15.2#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",

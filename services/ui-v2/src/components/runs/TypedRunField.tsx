@@ -41,6 +41,8 @@ export interface TypedRunFieldProps {
   onBlur?: () => void;
   /** Vẽ dấu bắt buộc (sao đỏ + chữ cho trình đọc màn hình) cạnh nhãn. */
   markRequired?: boolean;
+  /** Gợi ý thêm do trang chạy dựng (vd "để trống để tự lấy từ …", R-3); nối sau gợi ý định dạng. */
+  extraHint?: string;
   /** Danh sách đã nạp của ô có nguồn (trang chạy truyền vào); `onRetry` nạp lại khi lỗi. */
   options?: FieldChoices & { onRetry?: () => void };
 }
@@ -97,7 +99,7 @@ function SelectControl({ id, label, state, text, required, disabled, a11y, onCha
 }
 
 export function TypedRunField({
-  input, value, error, disabled, onChange, onBlur, markRequired, options,
+  input, value, error, disabled, onChange, onBlur, markRequired, options, extraHint,
 }: TypedRunFieldProps) {
   const id = `run-${input.name}`;
   const type = fieldType(input);
@@ -155,7 +157,7 @@ export function TypedRunField({
   }
 
   return (
-    <Field id={id} label={label} hint={fieldHint(input)} required={markRequired}>
+    <Field id={id} label={label} hint={[fieldHint(input), extraHint].filter(Boolean).join(" · ") || undefined} required={markRequired}>
       {control}
       {error && <p id={errorId} className="text-xs text-status-err" role="alert">{error}</p>}
     </Field>

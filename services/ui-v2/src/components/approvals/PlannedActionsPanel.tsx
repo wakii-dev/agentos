@@ -5,7 +5,8 @@
  */
 import { Linkify } from "@/components/kb/Linkify";
 import { defineMessages, t } from "@/lib/i18n";
-import { plannedActionsOf } from "@/lib/approvalPlannedActions";
+import { approvalFileSource, plannedActionsOf, previewFilesOf } from "@/lib/approvalPlannedActions";
+import { FilePreviewButton } from "@/components/runs/preview/FilePreviewButton";
 import { deciderLabel } from "@/lib/approvalDecider";
 import type { Approval } from "@/lib/approvalsApi";
 
@@ -20,6 +21,7 @@ const MSG = defineMessages({
   runner: { id: "work.approvals.planned.runner", defaultMessage: "Thực hiện bằng tài khoản: {name} (người chạy)", description: "Tài khoản thực hiện lệnh ghi" },
   item: { id: "work.approvals.planned.item", defaultMessage: "Thực hiện bằng tài khoản của người phụ trách ticket: {name}", description: "Tài khoản thực hiện lệnh ghi là người đứng tên của từng ticket (vd Monitor), mỗi ticket một người; {name} tên tài khoản" },
   service: { id: "work.approvals.planned.service", defaultMessage: "Thực hiện bằng tài khoản dịch vụ", description: "Quyền dùng để ghi" },
+  files: { id: "work.approvals.planned.files", defaultMessage: "Tệp sẽ đính kèm", description: "Tiêu đề danh sách tệp (vd ảnh bằng chứng) mà việc này sẽ đính kèm khi duyệt" },
   unknown: { id: "work.approvals.planned.unknown", defaultMessage: "Chưa xác định được tài khoản thực hiện", description: "Quyền dùng để ghi" },
 });
 
@@ -52,6 +54,19 @@ export function PlannedActionsPanel({ approval }: { approval: Approval }) {
                 <div key={k} className="break-words"><dt className="inline font-medium">{k}: </dt><dd className="inline" data-i18n="user-content">{v}</dd></div>
               ))}
             </dl>
+            {previewFilesOf(a).length > 0 && (
+              <div className="mt-1">
+                <p className="font-medium text-muted">{t(MSG.files)}</p>
+                <ul className="flex flex-col gap-1" data-testid="planned-files">
+                  {previewFilesOf(a).map((f) => (
+                    <li key={f.file_id} className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 break-all" data-i18n="user-content">{f.filename || f.file_id}</span>
+                      <FilePreviewButton source={approvalFileSource(approval.approval_id, f)} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <p className="text-muted" data-testid="planned-roles">
               {decider ? t(MSG.decidedBy, { name: decider }) : t(MSG.approvedBy)} · {executorLine(a.actor, a.actor_name)}
             </p>

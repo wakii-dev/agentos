@@ -7,6 +7,7 @@
  * (`credentials: "omit"`) — chữ ký nằm trong URL; kho file phải cho phép origin của portal
  * (CORS GET). Chặn kích thước hai lớp: `Content-Length` (từ chối sớm) và đếm byte khi đọc
  * (phòng thiếu/khai sai header) — vượt `MAX_PREVIEW_BYTES` ⇒ `PreviewError("too_large")`.
+ * Nguồn trả thẳng nội dung (`PreviewSource.getBlob`) đi qua typed client của nó; cùng ngưỡng.
  */
 import { MAX_PREVIEW_BYTES, PreviewError } from "./kinds";
 import type { PreviewSource } from "./source";
@@ -44,6 +45,17 @@ export async function fetchPreviewBytes(
   signal?: AbortSignal,
   max: number = MAX_PREVIEW_BYTES,
 ): Promise<ArrayBuffer> {
+  if (source.getBlob) {
+    let blob: Blob;
+    try {
+      blob = await source.getBlob(signal);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      throw new PreviewError("download_failed");
+    }
+    if (blob.size > max) throw new PreviewError("too_large");
+    return blob.arrayBuffer();
+  }
   const url = await source.getUrl();
   let response: Response;
   try {

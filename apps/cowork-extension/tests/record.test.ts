@@ -113,6 +113,11 @@ describe("what a reported interaction becomes", () => {
     // RED when the guard goes: a page could make the replay save and upload its HTML.
     expect(readReportedStep(JSON.stringify({ action: "capture_page", filename: "x.html" }))).toBeNull();
   });
+
+  it("never takes a screenshot step from the page (only the Studio editor inserts one)", () => {
+    // RED when the guard goes: a page could make the server's replay picture it and attach the image.
+    expect(readReportedStep(JSON.stringify({ action: "screenshot", name: "x", scope: "full_page" }))).toBeNull();
+  });
 });
 
 describe("a recording in progress", () => {

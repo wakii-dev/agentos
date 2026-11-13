@@ -299,6 +299,11 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
                        "ict-order-read",
                        "ict-log-read", "ict-payment-read", "lc-order-read", "lc-payment-read",
+                       # ams-log-trace-multi-chain AD-1 / R-7: one Log Center pair per chain
+                       "ict-log-errors", "lc-log-read", "lc-log-errors", "vac-log-read",
+                       "vac-log-errors",
+                       "lc-rsa-order-read", "lc-rsa-order-customer-read", "lc-voucher-read",
+                       "lc-loyalty-point-read",
                        "dsms-master-data",
                        "dsms-shop-read", "dsms-shop-write", "jira",
                        "confluence", "jira-write", "jira-files", "jira-files-write",

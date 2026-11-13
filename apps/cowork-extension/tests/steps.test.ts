@@ -12,6 +12,7 @@ import {
   SELECTOR_STRATEGIES,
   StepError,
   type Step,
+  firstUnreplayable,
   isCaptureOnly,
   isNavigableUrl,
   parseSteps,
@@ -80,6 +81,15 @@ describe("the recorded-step format is the server's, not a second copy", () => {
     expect(source).toContain(`"filename": {"type": "string", "minLength": 1, "maxLength": 200,`);
     expect(source).toContain(`"pattern": "^(?!\\\\.)[^/\\\\\\\\]+$"`);
     expect(CAPTURE_DEFAULT_FILENAME).toBe("page.html");
+  });
+
+  it("knows screenshot, the platform-written evidence step (recording-screenshot-evidence R-1)", () => {
+    expect(RECORDED_ACTIONS).toContain("screenshot");
+    // A recording with one parses (the job is then refused by name, R-9) — it is
+    // not a `step_N_action:screenshot` mismatch between this build and the server.
+    expect(parseSteps([{ seq: 0, action: "screenshot", name: "ket-qua", scope: "full_page" }])[0].action).toBe(
+      "screenshot",
+    );
   });
 
   it("names the login-phase marker the way the schema does", () => {
@@ -252,5 +262,24 @@ describe("dynamic values", () => {
     expect(() => resolveValue("${ky_bao_cao}", {})).toThrowError(
       /dynamic_param_missing:ky_bao_cao/,
     );
+  });
+});
+
+describe("firstUnreplayable (R-9)", () => {
+  const steps: Step[] = [
+    { seq: 0, action: "navigate", url: "https://p.test/" },
+    { seq: 1, action: LOGIN_PHASE_END },
+    { seq: 2, action: "click" },
+    { seq: 3, action: "screenshot" },
+  ];
+  const replayable = ["navigate", "click"];
+
+  it("names the first step a run would reach that this build cannot replay", () => {
+    expect(firstUnreplayable(steps, 2, replayable)?.seq).toBe(3);
+  });
+
+  it("ignores the steps before the start (the skipped sign-in) and from a test stop on", () => {
+    expect(firstUnreplayable(steps.slice(0, 3), 2, replayable)).toBeNull();
+    expect(firstUnreplayable(steps, 2, replayable, 3)).toBeNull();
   });
 });

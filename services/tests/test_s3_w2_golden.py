@@ -18,6 +18,7 @@ import pytest
 from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import pack_v2
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
+from services.tests._w2_inc031_doubles import INC031, doubles as _doubles
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_FILE = "ams-w2-order-payment-investigation.json"
@@ -34,9 +35,9 @@ RUNS = [(wf["id"], t) for wf in _pack()["workflows"]
 WORKFLOWS = [wf["id"] for wf in _pack()["workflows"]]
 
 
-def _run(tmp_path: Path, golden: Path, tenant: str) -> tuple[int, dict]:
+def _run(tmp_path: Path, golden: Path, tenant: str, **engine_kw) -> tuple[int, dict]:
     code, scores, _ = run_golden(golden, tmp_path, compile_workflows(_pack(), tenant),
-                                 tenant=tenant)
+                                 tenant=tenant, **engine_kw)
     return code, scores
 
 
@@ -53,8 +54,9 @@ def test_every_workflow_names_its_golden_and_the_files_load():
 
 
 @pytest.mark.parametrize(("workflow", "tenant"), RUNS)
-def test_the_golden_passes_every_r8_gate(tmp_path, workflow, tenant):
-    code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant)
+def test_the_golden_passes_every_r8_gate(tmp_path, monkeypatch, workflow, tenant):
+    code, scores = _run(tmp_path, GOLDEN / f"{workflow}.jsonl", tenant,
+                        **_doubles(monkeypatch, workflow))
     assert code == 0, [c for c in scores["cases"] if not c["strict"]]
     assert scores["metrics"]["decision_strict"] == 1.0
     assert scores["metrics"]["evidence_rate"] == 1.0
@@ -63,9 +65,10 @@ def test_the_golden_passes_every_r8_gate(tmp_path, workflow, tenant):
 
 
 @pytest.mark.parametrize("workflow", WORKFLOWS)
-def test_the_deliberately_broken_case_exits_non_zero(tmp_path, workflow):
+def test_the_deliberately_broken_case_exits_non_zero(tmp_path, monkeypatch, workflow):
     tenant = pack_v2.workflow_scope(_pack(), workflow)[0]
-    code, scores = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl", tenant)
+    code, scores = _run(tmp_path, GOLDEN / f"{workflow}_broken.jsonl", tenant,
+                        **_doubles(monkeypatch, workflow))
     assert code == 1
     assert scores["metrics"]["decision_strict"] == 0.0
 
@@ -76,12 +79,15 @@ def _cases(workflow: str) -> dict[str, dict]:
 
 
 def test_a_mismatched_paid_order_never_hands_back_even_with_a_pl():
-    """Bước 4.1 No → Bước 8 (reply the requester): no hand-off to WF-W1-02 although AMS
-    gave a PL — the guard reads the conclusion, not only the PL."""
-    case = _cases("wf_ams_inc_03_1")["order_mismatch_reply_requester"]
+    """ams-inc-03-1-aegis R-10/R-14: unknown code ⇒ needs_requester ⇒ W1-04, never W1-02."""
+    case = _cases(INC031)["txn_mismatch_needs_requester"]
     assert case["trigger"]["inputs"]["pl"]
-    assert case["expect"]["decisions"]["steps.s06b_handoff.status"] == "skipped"
-    assert case["expect"]["decisions"]["run.status"] == "degraded"
+    decisions = case["expect"]["decisions"]
+    assert decisions["outputs.s06a_detect.decisions.0.check_id"] == "image_mismatch"
+    assert decisions["outputs.s06c_ticket_decision.decisions.0.check_id"] == "needs_requester"
+    assert (decisions["steps.s06i_handoff.status"], decisions["steps.s06j_handoff.status"]) == (
+        "skipped", "succeeded")
+    assert decisions["outputs.s06j_handoff.target_workflow"] == "wf_ams_w1_04"
 
 
 def test_inc14_rejected_approval_runs_no_payment_check():
@@ -716,3 +722,79 @@ def test_inc08_a_missing_amount_is_stated_whatever_the_column_type(payments, oms
     assert (row["check_id"], row["amount_unknown"], row["mismatch"]) == (conclusion, unknown, 0)
     assert ("có mã chưa có số tiền" in row["reason"]) == bool(unknown)
     assert f"chưa có số tiền để đối chiếu {unknown}" in note
+
+
+# ── INC-15.1 on aegis (spec ams-inc-15-1-aegis, #2032) ────────────────────────
+
+INC15 = "wf_ams_inc_15_1"
+
+
+def test_inc15_assignee_and_pl_are_table_data_never_a_step():
+    """R-8: the account and the PL live in ams_w2_conclusions; no step names them."""
+    text = json.dumps(next(w for w in _pack()["workflows"] if w["id"] == INC15), ensure_ascii=False)
+    assert "CuongVD14" not in text and "PL2.2" not in text
+
+
+def test_inc15_ledger_dates_are_parsed_once_as_declared_iso():
+    """The dt_* primitives read only real moments (a text date reads as null — silent wrong):
+    the ONE step that compares dates declares ISO-8601 for each date column it reads; every
+    other INC-15.1 step formats times as text only (no dt_ call)."""
+    steps = {s["id"]: s for s in next(
+        w for w in _pack()["workflows"] if w["id"] == INC15)["definition"]["steps"]}
+    marks = steps["s03d_points_marks"]["params"]
+    assert marks["column_formats"] == dict.fromkeys(
+        ("transactionDate", "created", "cancel_time"), "ISO8601")
+    for sid, step in steps.items():
+        exprs = [d["expr"] for d in (step.get("params") or {}).get("derivations") or []]
+        assert sid == "s03d_points_marks" or not any("dt_" in e for e in exprs), sid
+
+
+def _inc15_pack_with(mutate) -> dict:
+    pack = _pack()
+    wf = next(w for w in pack["workflows"] if w["id"] == INC15)
+    mutate({s["id"]: s for s in wf["definition"]["steps"]})
+    return pack
+
+
+def _derivation(steps: dict, step: str, name: str) -> dict:
+    return next(d for d in steps[step]["params"]["derivations"] if d["as"] == name)
+
+
+def _refund_any_code(steps: dict) -> None:
+    """The refund line no longer has to carry the ORDER's code (a gift refund then counts)."""
+    _derivation(steps, "s03e_points_rows", "refund_rows")["expr"] = (
+        "[i for i in col['items_list'] if i and cell_text(map_value('transactionType', i, '')) "
+        "== '1' and cell_text(map_value('transactionSubType', i, '')) == '6']")
+
+
+def _short_ignores_dates(steps: dict) -> None:
+    """'Not read far enough' decided on the counts alone (totalCount > rows read)."""
+    _derivation(steps, "s03e_points_rows", "history_short")["expr"] = (
+        "1 if len(col['order_rows']) == 0 and not_null(col['total']) and "
+        "col['total'] > col['read_count'] else 0")
+
+
+def _serial_only_voucher_line(steps: dict) -> None:
+    """A voucher line read from the serials alone (the real CI order has none)."""
+    _derivation(steps, "s01b_order_facts", "voucher_line")["expr"] = (
+        "1 if col['serial_count'] > 0 else 0")
+
+
+@pytest.mark.parametrize(("mutate", "red"), [
+    (_refund_any_code, {"d_cancelled_not_refunded_no_serial", "manual_pl_wins_on_not_refunded"}),
+    (_short_ignores_dates, {"long_ledger_covers_order"}),
+    (_serial_only_voucher_line, {"d_cancelled_not_refunded_no_serial", "e_no_phone_anywhere",
+                                 "g_ledger_newer_than_order"}),
+])
+def test_inc15_golden_is_red_when_a_reviewed_rule_is_reverted(tmp_path, mutate, red):
+    """Red-on-revert (R-2, R-6, OQ-2): counting any type 1 / sub 6 line as the order's refund,
+    deciding 'not read far enough' without the dates, or reading the voucher line from the
+    serials only each turns the named cases into a wrong conclusion."""
+    code, scores, _ = run_golden(GOLDEN / f"{INC15}.jsonl", tmp_path,
+                                 compile_workflows(_inc15_pack_with(mutate), "long_chau"),
+                                 tenant="long_chau")
+    assert code == 1
+    failed = {c["id"]: json.dumps(c, ensure_ascii=False) for c in scores["cases"]
+              if not c["strict"]}
+    assert red <= set(failed)
+    assert all("outputs.s04a_detect.decisions.0.check_id" in failed[cid] for cid in red)

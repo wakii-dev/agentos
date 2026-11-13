@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Ghi log để truy vết</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+  .pri { display:inline-block; font-size:11px; font-weight:600; padding:1px 8px; border-radius:999px; background: rgba(196,38,74,.12); color: var(--err); margin-left:6px; }
+  td.ev { color: var(--ink); }
+  .reply td:nth-child(3), .reply td:nth-child(4) { min-width: 110px; }
+  .tbl-wrap { overflow-x: auto; }
+  @media (max-width: 640px) { body { padding: 24px 16px; } section.card { padding: 18px 16px; } .farrow { transform: rotate(90deg); padding: 4px 0; width: 100%; text-align: center; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Ghi log để truy vết được thao tác</h1>
+  <div class="sub">Tài liệu cho đội phát triển và vận hành các chuỗi (FPTShop/ICT, Long Châu, Vaccine) · Số đo ngày 2026-11-12 · Nguồn: spec <code>ams-log-trace-multi-chain</code> (OQ-9) · Số mục BP-1..BP-10 dùng để các đội trả lời từng mục</div>
+
+  <section class="card">
+    <h2 style="margin-top:0">Tài liệu này để làm gì</h2>
+    <p>Nhân viên số <b>Truy vết thao tác</b> của AgentOS đọc Log Center của từng chuỗi để trả lời câu hỏi của đội AMS: <i>"đơn này ai đã làm gì, lúc nào, có lỗi gì"</i>. Nhân viên số chạy được với log hiện tại. Mười mục dưới đây giúp kết quả truy vết <b>đầy đủ hơn và rẻ hơn</b>: tra nhanh hơn, ít timeout hơn, trả lời được "ai làm" và ít rủi ro lộ dữ liệu hơn.</p>
+    <p>Mỗi mục có <b>số đo hiện trạng</b> làm căn cứ và một cách <b>tự kiểm</b> trong Kibana. Đây là khuyến nghị cho các đội ngoài AgentOS, không phải việc AgentOS làm thay. Ưu tiên đề xuất: <b>BP-2</b> (mã nghiệp vụ là trường riêng) và <b>BP-3</b> (ghi người thao tác).</p>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Hiện trạng đo được (2026-11-12)</h2>
+    <p class="muted">Đọc qua tài khoản viewer Kibana của hai Log Center. Chỉ đọc tên trường, mapping, metadata và số đếm; không đọc giá trị log, header hay body. Mỗi nhóm index được đánh giá theo mapping của ngày mới nhất. Cột "mã người thao tác" chỉ đếm các tên trường đã biết (<code>fields.fields.insideId</code>, <code>fields.EmployeeCode</code>, <code>fields.UserName</code>…). Phía mã nguồn chưa đối chiếu.</p>
+    <div class="tbl-wrap"><table>
+      <tr><th>Tiêu chí</th><th>Log Center ICT (logcenter.ict.frt.vn)</th><th>Log Center Long Châu (logcenter-lc.frt.vn)</th></tr>
+      <tr><td>Phiên bản</td><td>Kibana 7.17.7</td><td>Kibana 7.17.7</td></tr>
+      <tr><td>Nhóm index <code>logs-*</code></td><td>277 (ci 195 · uat 78 · dev 3 · prod 1)</td><td>190 (prod 180 · uat 3 · khác 7: bo, lc, production, nginx…)</td></tr>
+      <tr><td>Họ logger</td><td>Serilog <code>fields.Method/Path/StatusCode</code> 136 · Nest winston <code>fields.fields.*</code> 17 · Serilog middleware <code>fields.HttpMethod</code> 3 · chỉ có <code>message</code> 121</td><td>Serilog 76 · Nest 31 · ECS 1 · chỉ có <code>message</code> 82</td></tr>
+      <tr><td>Cách đẩy log</td><td>Ứng dụng ghi thẳng vào ES qua sink (0/277 có <code>agent.*</code>, 0 có <code>ecs.version</code>)</td><td>Ghi thẳng 189/190; Filebeat 7.17.7 chỉ 1 nhóm</td></tr>
+      <tr><td>Có mã người thao tác</td><td>8/277</td><td>13/190 (đều <code>fields.UserName</code>, nhóm payment)</td></tr>
+      <tr><td>Có trace id</td><td>135/277, 5 kiểu tên: <code>trace.id</code> (APM), <code>fields.TraceId</code> (header B3 dạng mảng), <code>fields.TraceIdNode</code>, <code>fields.traceId</code>, <code>fields.fields.traceId</code></td><td>81/190, cùng 5 kiểu</td></tr>
+      <tr><td>Có trường body / header</td><td>body 142 · header 81</td><td>body 93 · header 49</td></tr>
+      <tr><td>Mapping path/method</td><td><code>text</code> + <code>.keyword</code> (<code>ignore_above: 256</code>)</td><td>như ICT</td></tr>
+      <tr><td>Mã đơn có trường riêng</td><td>không (chỉ nằm trong URL/body ⇒ phải tra theo cụm chữ)</td><td>không</td></tr>
+      <tr><td>Hạn lưu (số ngày đang có)</td><td>CI 4 · UAT 4 · payment-gateway 7</td><td>PROD 7 · payment PROD 18–19</td></tr>
+      <tr><td>Span API gateway (Zipkin)</td><td><code>zuul-gateway-public-span</code> CI: 34 triệu span/24h, traceId 100%, username 82 span, OPTIONS 13%</td><td><code>gateway-khlc-span</code> 205 nghìn/24h, username 0; <code>gateway-old-ict-span</code> 14,4 triệu/24h, username 301</td></tr>
+      <tr><td>Vaccine</td><td><code>loyalty-*-vac*</code>, <code>fai-skillbot-vaccine</code></td><td>chỉ <code>lc-stream-integr-vac-*</code> (stream tích hợp, không có HTTP thao tác)</td></tr>
+    </table></div>
+    <p>Đo một truy vấn mẫu trên <code>logs-ci-ict-rsa-nest.api-service-*</code> trong 24 giờ: <b>58.223</b> dòng, giờ dày nhất <b>14.390</b> dòng, <b>28.060</b> dòng ghi, <b>2.000</b> dòng lỗi. Một đơn nhiều thao tác có thể sinh hàng nghìn dòng, phần lớn là lượt xem (GET) và polling; thao tác cần tìm (ghi, lỗi) chìm trong đó. Log Center Vaccine (vaccine-logcenter.frt.vn) chưa đo vì chưa có tài khoản.</p>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Đường đi của log: hiện nay và đề xuất</h2>
+    <div class="flabel">Hiện nay (466/467 nhóm index)</div>
+    <div class="flow">
+      <div class="fnode bad"><span class="t">Ứng dụng</span><span class="d">Serilog / winston, 5 họ logger, tên trường khác nhau</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode bad"><span class="t">Sink ghi thẳng vào ES</span><span class="d">không che dữ liệu, không chuẩn hoá; app chờ khi ES chậm</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode"><span class="t">Elasticsearch</span><span class="d">header/body lẫn vào; mã đơn chỉ có trong URL/body</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode"><span class="t">Kibana / nhân viên số</span><span class="d">tra cụm chữ, lọc nhiễu sau khi tải về</span></div>
+    </div>
+    <div class="flabel">Đề xuất (BP-1, BP-5, BP-6, BP-7)</div>
+    <div class="flow">
+      <div class="fnode good"><span class="t">Ứng dụng</span><span class="d">một dòng access log JSON mỗi request ra stdout, schema ECS</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Filebeat / Elastic Agent</span><span class="d">đẩy log, app không bị nghẽn</span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Ingest pipeline chung</span><span class="d">che PII, chuẩn hoá tên trường, gắn <code>event.kind</code></span></div>
+      <div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Elasticsearch</span><span class="d"><code>logs-&lt;env&gt;-&lt;chuỗi&gt;-&lt;service&gt;</code>, trường keyword để tra</span></div>
+    </div>
+    <div class="legend"><span class="l-err">hiện nay</span><span class="l-ok">đề xuất</span></div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Mười mục nên làm</h2>
+    <p class="muted">Cột "Tự kiểm" dùng được với quyền viewer Kibana: <b>Discover</b> (chọn index pattern, xem danh sách trường bên trái, lọc bằng KQL) hoặc <b>Stack Management → Index patterns</b> (xem kiểu từng trường).</p>
+    <div class="tbl-wrap"><table>
+      <tr><th>#</th><th>Nên làm</th><th>Hiện trạng đo được</th><th>Lợi ích cho truy vết</th><th>Tự kiểm trong Kibana</th></tr>
+      <tr id="bp-1"><td><b>BP-1</b></td><td>Mỗi request một dòng access log có cấu trúc ở biên service, schema chung (theo ECS): <code>@timestamp</code>, <code>service.name</code>, <code>http.request.method</code>, <code>url.path</code> (keyword), <code>url.template</code> (route đã khai, vd <code>/orders/{code}</code>), <code>http.response.status_code</code>, <code>event.duration</code>, <code>trace.id</code>, <code>user.id</code>.</td><td class="ev">5 họ logger khác tên trường; 121 + 82 nhóm index chỉ có <code>message</code> dạng chữ tự do.</td><td>Một tool cho mọi service; gom theo <code>url.template</code> nên bỏ được bước dò path theo mẫu.</td><td>Index pattern của service có đủ các trường trên; trong Discover, lọc <code>http.request.method : *</code> ra đúng một dòng cho mỗi request.</td></tr>
+      <tr id="bp-2"><td><b>BP-2</b><span class="pri">ưu tiên</span></td><td>Mã nghiệp vụ là trường riêng: <code>order.code</code>, <code>payment.trans_code</code> (keyword) gắn vào dòng access log.</td><td class="ev">Không nguồn nào có; phải tra cụm chữ trên URL và body.</td><td>Tra bằng <code>term</code> thay cho <code>phrase</code> trên body: nhanh hơn nhiều, không cần đọc body, giảm timeout.</td><td>Index pattern có <code>order.code</code> kiểu <code>keyword</code>; Discover lọc <code>order.code : "&lt;mã đơn thử&gt;"</code> ra mọi request của đơn đó.</td></tr>
+      <tr id="bp-3"><td><b>BP-3</b><span class="pri">ưu tiên</span></td><td>Ghi người thao tác, có khai loại mã: <code>user.id</code> + <code>user.id_type</code> (mã NV Inside, mã đăng nhập…), lấy từ token, không lấy từ body. Gateway điền <code>tags.username</code>.</td><td class="ev">Mã NV có ở 8/277 nhóm ICT và 13/190 nhóm LC; username ở gateway 82 trên 34 triệu span.</td><td>Trả lời được "ai làm" thay cho "mã chưa rõ".</td><td>Discover lọc <code>http.request.method : (POST or PUT or PATCH or DELETE) and not user.id : *</code> trả về 0 dòng; <code>user.id_type</code> có giá trị trên mọi dòng có <code>user.id</code>.</td></tr>
+      <tr id="bp-4"><td><b>BP-4</b></td><td>Một trace id W3C (<code>traceparent</code>) từ gateway tới mọi service, ghi vào <code>trace.id</code>.</td><td class="ev">5 tên trường trace khác nhau; <code>fields.TraceId</code> là header B3 dạng mảng.</td><td>Nối một thao tác qua nhiều service.</td><td>Lấy một <code>trace.id</code> từ span gateway, lọc <code>trace.id : "&lt;id&gt;"</code> trên các index service ra đủ các service request đi qua; không còn <code>fields.TraceId</code> dạng mảng.</td></tr>
+      <tr id="bp-5"><td><b>BP-5</b></td><td>Không ghi header, không ghi body có PII; nếu cần thì che (mask) ngay ở nguồn hoặc ở ingest pipeline.</td><td class="ev">Trường header có ở 81 nhóm ICT, 49 nhóm LC (payment-gateway ghi cả <code>Authorization</code>); trường body có ở 142 nhóm ICT, 93 nhóm LC.</td><td>Giảm rủi ro lộ dữ liệu; tool không phải né trường.</td><td>Danh sách trường của index pattern không còn trường header/body thô (tìm "header", "body", "Authorization" trong ô lọc trường); nếu giữ body thì giá trị nhạy cảm đã bị che.</td></tr>
+      <tr id="bp-6"><td><b>BP-6</b></td><td>Ghi ra stdout dạng JSON, đẩy bằng Filebeat / Elastic Agent qua một ingest pipeline chung (che dữ liệu, chuẩn hoá tên trường, gắn <code>event.kind</code>), không ghi thẳng từ app vào ES.</td><td class="ev">466/467 nhóm ghi thẳng bằng sink; chỉ 1 nhóm dùng Filebeat.</td><td>Một chỗ để che và chuẩn hoá; app không bị nghẽn khi ES chậm.</td><td>Dòng log có <code>agent.type</code> (filebeat / elastic-agent) và <code>ecs.version</code>.</td></tr>
+      <tr id="bp-7"><td><b>BP-7</b></td><td>Tách nhiễu: đánh dấu hoặc bỏ OPTIONS, health check, metrics, cache (<code>event.kind</code>/<code>event.category</code>).</td><td class="ev">OPTIONS là 13% span gateway CI ICT; dòng REDIS lẫn vào log HTTP.</td><td>Truy vấn nhỏ hơn; không phải lọc ở bước sau.</td><td>Discover lọc <code>http.request.method : OPTIONS</code> hoặc path health/metrics: hoặc 0 dòng, hoặc mọi dòng đều có <code>event.kind</code> đánh dấu nhiễu.</td></tr>
+      <tr id="bp-8"><td><b>BP-8</b></td><td>Mapping cho path: <code>url.template</code> keyword, <code>url.original</code> text; tăng <code>ignore_above</code> hoặc lưu template để tránh mất path dài.</td><td class="ev"><code>ignore_above: 256</code> ⇒ URL dài mất khỏi keyword.</td><td>Gom đúng mọi request.</td><td>Stack Management → Index patterns: <code>url.template</code> kiểu keyword, aggregatable; Discover lọc <code>url.original : * and not url.template : *</code> ra 0 dòng.</td></tr>
+      <tr id="bp-9"><td><b>BP-9</b></td><td>Hạn lưu khớp thời hạn xử lý ticket: log thao tác người dùng giữ ≥ 14 ngày; hoặc một index "thao tác" nhỏ (chỉ dòng ghi + lỗi, không body) giữ 90 ngày.</td><td class="ev">ICT CI/UAT 4 ngày, LC PROD 7 ngày; ticket đến muộn hơn thì không còn log.</td><td>Hết cảnh "ngoài hạn lưu".</td><td>Discover chọn khoảng "Last 14 days" (hoặc 90 ngày với index thao tác): dòng cũ nhất nằm ở đầu khoảng, không bị cắt sau vài ngày.</td></tr>
+      <tr id="bp-10"><td><b>BP-10</b></td><td>Tên index thống nhất <code>logs-&lt;env&gt;-&lt;chuỗi&gt;-&lt;service&gt;</code>, env thuộc {ci, uat, prod}.</td><td class="ev">LC có thêm dhv, production, bo, lc; có index không ghi env.</td><td>Thêm nguồn vào danh mục nguồn log của AgentOS theo luật, không dò từng tên.</td><td>Stack Management → Index patterns / Data: mọi index <code>logs-*</code> của chuỗi có env ở vị trí thứ hai và thuộc {ci, uat, prod}.</td></tr>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Nhân viên số đang xoay xở thế nào khi chưa có các mục trên</h2>
+    <ul>
+      <li>Thu hẹp khoảng tra từ giờ tạo đơn tới sự kiện cuối, thay vì quét nguyên ngày.</li>
+      <li>Thăm dò số dòng theo giờ trước, rồi chia khoảng tra thành lát nhỏ để không timeout; không nhận kết quả một phần như đầy đủ.</li>
+      <li>Dòng ghi và dòng lỗi lấy đủ chi tiết; lượt xem (GET) chỉ lấy dạng gom; dòng hệ thống bị loại ngay trong truy vấn.</li>
+      <li>Path dài hơn 256 ký tự (mất khỏi <code>.keyword</code>) được đếm riêng và vẫn lấy chi tiết nếu là dòng ghi hay lỗi.</li>
+      <li>Span gateway chỉ dùng để tra theo trace id, không tra theo mã đơn (34 triệu span/ngày, username gần như trống).</li>
+    </ul>
+    <p>Các cách này tốn thêm lần gọi và vẫn không trả lời được "ai làm" khi log không ghi người thao tác. BP-2 và BP-3 là hai mục bù được nhiều nhất.</p>
+  </section>
+
+  <section class="card">
+    <h2 style="margin-top:0">Mẫu trả lời của từng đội</h2>
+    <p>Mỗi đội (chuỗi × service) trả lời theo số mục. Cột "Tình trạng" chọn một trong: <b>đã làm</b> · <b>sẽ làm</b> (kèm thời điểm) · <b>không áp dụng</b> (kèm lý do).</p>
+    <div class="tbl-wrap"><table class="reply">
+      <tr><th>#</th><th>Mục</th><th>Tình trạng</th><th>Thời điểm / lý do</th></tr>
+      <tr><td>BP-1</td><td>Access log có cấu trúc theo ECS</td><td></td><td></td></tr>
+      <tr><td>BP-2</td><td>Mã nghiệp vụ là trường riêng</td><td></td><td></td></tr>
+      <tr><td>BP-3</td><td>Ghi người thao tác + loại mã</td><td></td><td></td></tr>
+      <tr><td>BP-4</td><td>Trace id W3C xuyên suốt</td><td></td><td></td></tr>
+      <tr><td>BP-5</td><td>Không ghi header/body có PII</td><td></td><td></td></tr>
+      <tr><td>BP-6</td><td>stdout JSON + Filebeat/Elastic Agent + ingest pipeline</td><td></td><td></td></tr>
+      <tr><td>BP-7</td><td>Tách nhiễu</td><td></td><td></td></tr>
+      <tr><td>BP-8</td><td>Mapping path</td><td></td><td></td></tr>
+      <tr><td>BP-9</td><td>Hạn lưu ≥ 14 ngày (hoặc index thao tác 90 ngày)</td><td></td><td></td></tr>
+      <tr><td>BP-10</td><td>Tên index thống nhất</td><td></td><td></td></tr>
+    </table></div>
+  </section>
+
+  <p class="muted" style="font-size:13px">Căn cứ: spec <code>docs/specs/ams-log-trace-multi-chain.html</code> (§Context "Hiện trạng đồng bộ log", §Design BP-1..BP-10, AD-19, AD-20, OQ-9). Số đo cập nhật khi đo lại; mọi số trên trang này lấy từ lần đo 2026-11-12.</p>
+</div>
+</body>
+</html>

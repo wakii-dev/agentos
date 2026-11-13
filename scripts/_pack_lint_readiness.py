@@ -20,6 +20,7 @@ from __future__ import annotations
 from _pack_lint_checks import Finding
 
 from services.runtime.devices.recording_readiness import unbound_recording_steps
+from services.runtime.tools.mcp_targets import target_servers
 
 
 def check_readiness(workflow: dict, definition: dict, ctx, where: str) -> list[Finding]:
@@ -29,11 +30,13 @@ def check_readiness(workflow: dict, definition: dict, ctx, where: str) -> list[F
     planned = getattr(ctx.catalog, "PLANNED", {}) or {}
     out: list[Finding] = []
     for step in definition.get("steps") or []:
-        server = str((step.get("inputs") or {}).get("server") or "")
-        if step.get("activity") == "mcp_call" and server in planned:
-            out.append(Finding("planned_tool", f"{where}.steps.{step.get('id')}",
-                               f"calls planned server {server!r} ({planned[server]}) — keep "
-                               "the workflow 'tested' until its MCP exists"))
+        if step.get("activity") != "mcp_call":
+            continue
+        for server in target_servers(step.get("inputs") or {}):  # bound: each listed server
+            if server in planned:
+                out.append(Finding("planned_tool", f"{where}.steps.{step.get('id')}",
+                                   f"calls planned server {server!r} ({planned[server]}) — "
+                                   "keep the workflow 'tested' until its MCP exists"))
     for sid, reason in unbound_recording_steps(definition):
         out.append(Finding("recording", f"{where}.steps.{sid}",
                            f"machine step has no recording ({reason}) — keep the workflow "

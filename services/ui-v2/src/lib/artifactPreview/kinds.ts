@@ -5,7 +5,18 @@
  * này, nên không bề mặt nào tự đoán loại file hay tự đặt ngưỡng riêng.
  */
 
-export type PreviewKind = "pdf" | "docx" | "xlsx" | "csv";
+export type PreviewKind = "pdf" | "docx" | "xlsx" | "csv" | "image";
+
+/**
+ * Ảnh raster xem được (spec run-form-inputs-image-preview R-4) — loại MIME của `<img>`. SVG cố ý
+ * KHÔNG có (có thể chứa mã chạy được).
+ */
+export const IMAGE_MIME_BY_EXTENSION: Readonly<Record<string, string>> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+};
 
 /** Quá ngưỡng này (byte) ⇒ không tải về để xem trước, chỉ tải về máy. */
 export const MAX_PREVIEW_BYTES = 20 * 1024 * 1024;
@@ -22,6 +33,10 @@ const BY_EXTENSION: Record<string, PreviewKind> = {
   docx: "docx",
   xlsx: "xlsx",
   csv: "csv",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  webp: "image",
 };
 
 const BY_CONTENT_TYPE: Record<string, PreviewKind> = {
@@ -29,6 +44,9 @@ const BY_CONTENT_TYPE: Record<string, PreviewKind> = {
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
   "text/csv": "csv",
+  "image/png": "image",
+  "image/jpeg": "image",
+  "image/webp": "image",
 };
 
 /**
@@ -40,6 +58,17 @@ export function previewKind(name: string | null | undefined, contentType?: strin
   if (ext) return Object.prototype.hasOwnProperty.call(BY_EXTENSION, ext) ? BY_EXTENSION[ext] : null;
   const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
   return Object.prototype.hasOwnProperty.call(BY_CONTENT_TYPE, type) ? BY_CONTENT_TYPE[type] : null;
+}
+
+/**
+ * Loại MIME của ảnh để dựng `<img>`: Content-Type khai báo khi là ảnh hỗ trợ, không thì theo đuôi
+ * tên file. Không xác định được ⇒ `null` (bộ đọc báo `invalid_file`).
+ */
+export function imageMime(name: string | null | undefined, contentType?: string | null): string | null {
+  const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  if (Object.values(IMAGE_MIME_BY_EXTENSION).includes(type)) return type;
+  const ext = /\.([A-Za-z0-9]+)$/.exec((name ?? "").trim())?.[1]?.toLowerCase() ?? "";
+  return Object.prototype.hasOwnProperty.call(IMAGE_MIME_BY_EXTENSION, ext) ? IMAGE_MIME_BY_EXTENSION[ext] : null;
 }
 
 /** Lỗi có mã để hộp thoại chọn lời hướng dẫn (không so chuỗi thông báo). */

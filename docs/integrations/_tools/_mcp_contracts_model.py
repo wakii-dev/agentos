@@ -21,6 +21,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import build_mcp_requirements as req
+from mcp_endpoint_sheet import _ROOT  # noqa: F401 — puts the repo root on sys.path
+
+from services.runtime.tools.mcp_targets import call_targets  # noqa: E402
 from _mcp_contracts_sources import (
     _mentions,
     open_items,
@@ -125,8 +128,11 @@ def step_tools(step: dict, lib: dict[str, dict]) -> list[tuple[str, str]]:
     """(server, tool) a step calls: the MCP operations of its skill spec (library or inline)."""
     skill = lib.get((step.get("skill_ref") or {}).get("skill_id"))
     spec = (skill or {}).get("spec") or (step.get("config") or {}).get("skill_spec") or {}
-    out = [(op["params"]["server"], op["params"]["tool"]) for op in spec.get("operations", [])
-           if (op.get("params") or {}).get("source") == "mcp"]
+    # A bound op (``${server}``/``${tool}`` + allowed_targets, spec ams-log-trace-multi-chain
+    # AD-4) calls each listed pair; a literal op its one pair (the shared reader rule).
+    out = [pair for op in spec.get("operations", [])
+           if (op.get("params") or {}).get("source") == "mcp"
+           for pair in call_targets(op["params"])]
     if not out and skill and skill.get("mcp_server"):
         out = [(skill["mcp_server"], t) for t in skill.get("tools") or []]
     return sorted(set(out))

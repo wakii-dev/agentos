@@ -2,7 +2,9 @@
   "_comment": [
     "Contract cases of library-report (factory S2a): run by services/runtime/skills/contract_trial_cases.py",
     "through the same binder + interpreter a workflow uses; synthetic, PII-free data.",
-    "hr-16 R-20 fix: template_docx_fill@1.0.0 runs on a synthetic Word form (templates.<input>.docx = body paragraphs with {{marker}} cells); template_report_fill@1.3.0 keeps the xlsx split_by case."
+    "hr-16 R-20 fix: template_docx_fill@1.0.0 runs on a synthetic Word form (templates.<input>.docx = body paragraphs with {{marker}} cells); template_report_fill@1.3.0 keeps the xlsx split_by case.",
+    "recording-screenshot-evidence T-4: web_capture_by_recording@1.0.0 — the fetch op's snapshot (fetch_data.capture) is the table a screenshot-only replay yields (activities/recording_fetch.py → replay/screenshot.screenshot_table); a trial never replays a browser.",
+    "ams-inc-15-1-aegis T-11: table_evidence_image@1.1.0 — info lines from a one-row `header` table + a literal one, highlight on a flag column ('Dòng chính' = x)."
   ],
   "cases": [
     {
@@ -486,6 +488,175 @@
             "columns": "code"
           },
           "match": "operations/0/params/columns"
+        }
+      ]
+    },
+    {
+      "skill_id": "table_evidence_image",
+      "version": "1.1.0",
+      "params": {
+        "columns": [
+          "Mã",
+          "Số tiền",
+          "Ngày thu",
+          "Dòng chính"
+        ],
+        "column_map": [
+          {
+            "as": "Mã",
+            "from": "code"
+          },
+          {
+            "as": "Số tiền",
+            "from": "amount"
+          },
+          {
+            "as": "Ngày thu",
+            "from": "paid_at"
+          },
+          {
+            "as": "Dòng chính",
+            "from": "is_main"
+          }
+        ],
+        "info": [
+          {
+            "label": "Mã đơn",
+            "from": "order_code"
+          },
+          {
+            "label": "Kết luận",
+            "from": "conclusion"
+          },
+          {
+            "label": "Nguồn",
+            "value": "Dữ liệu mẫu"
+          }
+        ],
+        "highlight": {
+          "column": "Dòng chính",
+          "equals": "x"
+        }
+      },
+      "inputs": {
+        "rows": [
+          {
+            "code": "MOCK-0001",
+            "amount": 1500000,
+            "paid_at": "2026-11-06",
+            "secret": "x",
+            "is_main": "x"
+          },
+          {
+            "code": "MOCK-0002",
+            "amount": null,
+            "paid_at": null,
+            "secret": "y",
+            "is_main": ""
+          }
+        ],
+        "title": "Bảng đối chiếu mẫu",
+        "source_note": "Nguồn: dữ liệu mẫu qua API, không phải ảnh chụp màn hình",
+        "filename": "evidence-mock.png",
+        "header": [
+          {
+            "order_code": "MOCK-0001",
+            "conclusion": "Kết luận mẫu"
+          }
+        ]
+      },
+      "expect": {
+        "report": {
+          "row_count": 2,
+          "columns": [
+            "Mã",
+            "Số tiền",
+            "Ngày thu",
+            "Dòng chính"
+          ],
+          "deliverables": [
+            {
+              "channel": "download",
+              "format": "png",
+              "filename": "evidence-mock.png",
+              "media_type": "image/png"
+            }
+          ]
+        }
+      },
+      "refuse": [
+        {
+          "params": {
+            "columns": "code"
+          },
+          "match": "operations/0/params/columns"
+        },
+        {
+          "params": {
+            "columns": [
+              "Mã"
+            ],
+            "highlight": {
+              "column": "Mã"
+            }
+          },
+          "match": "highlight"
+        }
+      ]
+    },
+    {
+      "skill_id": "web_capture_by_recording",
+      "version": "1.0.0",
+      "params": {
+        "recording_id": "rec_mock_capture",
+        "dynamic_params": {
+          "phone": "MOCK-PHONE-1"
+        }
+      },
+      "inputs": {},
+      "fetch_data": {
+        "capture": [
+          {
+            "name": "promotion-voucher",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ab-promotion-voucher.png",
+            "filename": "promotion-voucher.png",
+            "size_bytes": 182344,
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "name": "points-history",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ac-points-history.png",
+            "filename": "points-history.png",
+            "size_bytes": 90211,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ]
+      },
+      "expect": {
+        "screenshots": [
+          {
+            "name": "promotion-voucher",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ab-promotion-voucher.png",
+            "filename": "promotion-voucher.png",
+            "size_bytes": 182344,
+            "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+          },
+          {
+            "name": "points-history",
+            "ref": "minio://agentos-artifacts/tenants/trial/runs/trial/browser/0123456789ac-points-history.png",
+            "filename": "points-history.png",
+            "size_bytes": 90211,
+            "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "recording_id": "rec_mock_capture",
+            "dynamic_params": "phone"
+          },
+          "match": "dynamic_params"
         }
       ]
     }

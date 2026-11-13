@@ -20,6 +20,7 @@ import psycopg  # noqa: F401 — re-exported / used in module docstring contract
 from psycopg.types.json import Json
 from .workflow_versions import pin_for_run as _pin   # R-21: the ONE pin/version path
 from .tenant_stamp import inherited_tenant_params as _tparams, inherited_tenant_sql as _tsql
+from .tools.approval_preview import strip_server_only as _server_only
 
 logger = logging.getLogger("agentos.runtime.store")
 
@@ -806,8 +807,8 @@ class PgStore:
         required = max(1, int(row.get("required_approvers") or 1))
         approvals = len(_distinct_approvers(sigs))
         row["signatures"] = sigs
-        row["required"] = required
-        row["required_approvers"] = required
+        row["required"] = row["required_approvers"] = required
+        _server_only(row)  # R-6 file refs never leave the server
         row["approvals"] = approvals
         row["escalated"] = bool(row.get("escalated") or False)
         amt = row.get("amount")

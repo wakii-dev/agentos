@@ -225,8 +225,7 @@ def _finish(
 def _require(inputs: dict, name: str) -> str:
     value = inputs.get(name)
     if not value or not isinstance(value, str):
-        raise McpCallActivityError(
-            f"Bước gọi công cụ thiếu tham số {name!r}.", reason="policy")
+        raise McpCallActivityError(f"Bước gọi công cụ thiếu tham số {name!r}.", reason="policy")
     return value
 
 
@@ -244,11 +243,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
     ctx = ctx if isinstance(ctx, dict) else {}
     store = ctx.get("store")
     if store is None:
-        raise McpCallActivityError(
-            "Không có kết nối dữ liệu để ghi sổ gọi công cụ.", reason="policy")
+        raise McpCallActivityError("Không có kết nối dữ liệu để ghi sổ gọi công cụ.", reason="policy")
 
     server_key = _require(inputs, "server")
     tool_name = _require(inputs, "tool")
+    from .mcp_target import check_target  # R-6: a run-time pair ∈ allowed_targets, else no call
+    check_target(inputs, server_key, tool_name)
     arguments = inputs.get("arguments") or {}
     if not isinstance(arguments, dict):
         raise McpCallActivityError("Tham số 'arguments' phải là một đối tượng.", reason="policy")

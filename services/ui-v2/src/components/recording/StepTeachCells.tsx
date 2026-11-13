@@ -4,7 +4,7 @@
  * Chỉ hiển thị + phát sự kiện — biến đổi ở `stepEditorModel.ts` / `paramSchemaModel.ts`.
  */
 import { Badge } from "@/components/ui";
-import { stepActionLabel } from "@/lib/recordingApi";
+import { SCREENSHOT_ACTION, stepActionLabel } from "@/lib/recordingApi";
 import { NOISE_REASON_LABELS, type NoiseReason, type RecordingEffect } from "@/lib/recordingStepsApi";
 import type { TeachStep } from "@/components/recording/stepEditorModel";
 import { defineMessages, t } from "@/lib/i18n";
@@ -61,7 +61,8 @@ export function StepTeachCells({
   const reason = noise?.get(step.seq);
   const paramLabel = paramLabelOf?.(step.seq);
   const isSubmit = step.submits || submitSeq === step.seq;
-  const shown = step.action === "navigate" || step.action === "goto" ? step.url : step.value;
+  const shown = step.action === "navigate" || step.action === "goto" ? step.url
+    : step.action === SCREENSHOT_ACTION && typeof step.name === "string" ? `${step.name}.png` : step.value;
   return (
     <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-3">
       <div className="flex min-w-0 flex-1 flex-col gap-1">

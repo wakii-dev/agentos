@@ -120,8 +120,24 @@ def _parameter_slots(entry: dict, spec: dict) -> set[str]:
     return slots
 
 
+def spec_targets(spec: Any) -> list[tuple[str, str]]:
+    """Every ``(server, tool)`` the MCP ops of a definition's spec may call: a literal
+    op's pair, a bound op's ``allowed_targets`` (``tools.mcp_targets.call_targets``)."""
+    from ..ai.mcp_step import is_mcp_op
+    from ..tools.mcp_targets import call_targets
+
+    out: list[tuple[str, str]] = []
+    ops = spec.get("operations") if isinstance(spec, dict) else None
+    for op in ops or []:
+        if is_mcp_op(op):
+            out += [p for p in call_targets(op.get("params") or {}) if p not in out]
+    return out
+
+
 def _check_declarations(entry: dict, spec: dict, where: str) -> None:
-    """The entry's declarations must agree with the spec they describe (one truth)."""
+    """The entry's declarations must agree with the spec they describe (one truth). A
+    bound op (``${…}`` server/tool) counts every pair of its ``allowed_targets``, so a
+    definition reaching several servers leaves ``mcp_server`` out (or names the one)."""
     from ..ai.mcp_step import is_mcp_op
 
     mcp_ops = [op for op in spec.get("operations") or []
@@ -130,8 +146,8 @@ def _check_declarations(entry: dict, spec: dict, where: str) -> None:
         raise LibraryError(
             f"{where}: a definition that calls MCP declares credential: \"required\" "
             "(and only such a definition does) — the pack never carries the secret")
-    servers = {str((op.get("params") or {}).get("server")) for op in mcp_ops}
-    tools = {str((op.get("params") or {}).get("tool")) for op in mcp_ops}
+    targets = spec_targets(spec)
+    servers, tools = {s for s, _ in targets}, {t for _, t in targets}
     if entry.get("mcp_server") is not None and servers != {entry["mcp_server"]}:
         raise LibraryError(f"{where}: mcp_server {entry['mcp_server']!r} is not the "
                            f"server its operation calls {sorted(servers)}")
@@ -443,6 +459,6 @@ def _bind_step_tables(store, conn, embedded: dict, tenant_id: str, where: str,
 
 __all__ = [
     "LIBRARY_VISIBILITY", "LibraryError", "SKILL_ID_RE", "apply_params", "library_row_id",
-    "publish_library_entries", "resolve_step", "seed_library_entries",
+    "publish_library_entries", "resolve_step", "seed_library_entries", "spec_targets",
     "validate_library_entries",
 ]

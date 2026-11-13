@@ -546,6 +546,7 @@ pub const RECORDED_ACTIONS: &[&str] = &[
     "__login_phase_end",
     "read_text",
     "capture_page",
+    "screenshot",
 ];
 
 /// Selector strategies a recorded step may use

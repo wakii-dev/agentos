@@ -41,6 +41,11 @@ class DeliveryRequest:
     #: One file per distinct value of this column (spec hr-16 G-2); ``filename`` then holds
     #: ``{column}`` placeholders filled per group (``operations/report.py``).
     split_by: str | None = None
+    #: png only (spec ams-inc-15-1-aegis R-11): label/value lines printed under the title,
+    #: each ``{label, value}`` (literal) or ``{label, from}`` (a field of the op's header
+    #: record); and the rows whose ``column`` reads ``equals`` drawn on ``fill``, bold.
+    info: tuple[dict[str, str], ...] | None = None
+    highlight: dict[str, Any] | None = None
 
 
 _CAPABILITIES: tuple[Capability, ...] = (
@@ -271,6 +276,58 @@ def _image_heading(item: dict[str, Any], fmt: str) -> dict[str, str]:
     return out
 
 
+#: Default look of a highlighted image row (R-11): yellow background, bold text.
+HIGHLIGHT_FILL = "#FFFF00"
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+
+
+def _image_rows(item: dict[str, Any], fmt: str) -> dict[str, Any]:
+    """``info`` / ``highlight`` of a png deliverable (R-11), shape-checked, fail loud."""
+    out: dict[str, Any] = {}
+    info, highlight = item.get("info"), item.get("highlight")
+    if (info is not None or highlight is not None) and fmt != "png":
+        raise ValueError("report 'info' / 'highlight' require a png deliverable")
+    if info is not None:
+        if not isinstance(info, list) or not info:
+            raise ValueError("report 'info' must be a non-empty array of {label, value|from}")
+        lines = []
+        for entry in info:
+            keys = set(entry) if isinstance(entry, dict) else set()
+            if keys not in ({"label", "value"}, {"label", "from"}) or not (
+                isinstance(entry["label"], str) and entry["label"].strip()):
+                raise ValueError("each report 'info' line must be {label, value} or "
+                                 "{label, from} with a non-empty label")
+            if "from" in entry and not (isinstance(entry["from"], str) and entry["from"].strip()):
+                raise ValueError("report 'info' 'from' must name a header field")
+            if "value" in entry and (not isinstance(entry["value"], (str, int, float))
+                                     or isinstance(entry["value"], bool)):
+                raise ValueError("report 'info' 'value' must be text or a number")
+            lines.append({k: (v.strip() if isinstance(v, str) else v) for k, v in entry.items()})
+        out["info"] = tuple(lines)
+    if highlight is not None:
+        if not isinstance(highlight, dict) or not set(highlight) <= {
+                "column", "equals", "fill", "bold"} or not {"column", "equals"} <= set(highlight):
+            raise ValueError("report 'highlight' must be {column, equals, fill?, bold?}")
+        if not isinstance(highlight["column"], str) or not highlight["column"].strip():
+            raise ValueError("report 'highlight' 'column' must be a column name")
+        if not isinstance(highlight["equals"], (str, int, float)) \
+                or isinstance(highlight["equals"], bool):
+            raise ValueError("report 'highlight' 'equals' must be text or a number")
+        fill = highlight.get("fill", HIGHLIGHT_FILL)
+        if not isinstance(fill, str) or not _HEX_COLOR.match(fill):
+            raise ValueError("report 'highlight' 'fill' must be a colour #RRGGBB")
+        bold = highlight.get("bold", True)
+        if not isinstance(bold, bool):
+            raise ValueError("report 'highlight' 'bold' must be true or false")
+        equals = highlight["equals"]
+        if isinstance(equals, float) and equals.is_integer():
+            equals = int(equals)  # 5.0 reads "5" in a cell (renderers._cell_text)
+        out["highlight"] = {"column": highlight["column"].strip(),
+                            "equals": str(equals).strip(),
+                            "fill": fill.upper(), "bold": bold}
+    return out
+
+
 SPLIT_PLACEHOLDER = re.compile(r"\{([^{}]+)\}")
 
 
@@ -348,7 +405,7 @@ def normalize_deliverables(
         template = _template(item, fmt, channel)
         normalized.append(DeliveryRequest(
             channel, fmt, filename, template, **_image_heading(item, fmt),
-            split_by=_split_by(item, channel, filename, template)))
+            split_by=_split_by(item, channel, filename, template), **_image_rows(item, fmt)))
     return tuple(normalized)
 
 

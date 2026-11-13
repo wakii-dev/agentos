@@ -97,6 +97,58 @@ class TestCapturePageStep:
                  RECORDED_STEP_SCHEMA)
 
 
+class TestScreenshotStep:
+    """Spec recording-screenshot-evidence R-1: a passive ``screenshot`` step — ``name``
+    (slug, unique per recording), ``scope`` (absent ⇒ full page; ``element`` needs
+    selectors), ``mask`` (selector list). RED when a constraint is dropped."""
+
+    @pytest.mark.parametrize("step", [
+        {"seq": 3, "action": "screenshot", "name": "promotion-voucher"},
+        {"seq": 3, "action": "screenshot", "name": "a", "scope": "viewport"},
+        {"seq": 3, "action": "screenshot", "name": "a", "scope": "full_page",
+         "mask": [{"strategy": "css", "value": ".col-phone"}]},
+        {"seq": 3, "action": "screenshot", "name": "grid-1", "scope": "element",
+         "selectors": [{"strategy": "css", "value": "#voucherGrid"}],
+         "mask": [{"strategy": "text", "value": "Số điện thoại"}]},
+    ])
+    def test_a_valid_screenshot_step_validates(self, step):
+        from services.runtime.skill_types._schemas import RECORDED_STEP_SCHEMA
+        validate(step, RECORDED_STEP_SCHEMA)
+
+    @pytest.mark.parametrize("step", [
+        {"seq": 3, "action": "screenshot"},                                   # no name
+        {"seq": 3, "action": "screenshot", "name": "Promotion Voucher"},      # not a slug
+        {"seq": 3, "action": "screenshot", "name": "9grid"},                  # digit first
+        {"seq": 3, "action": "screenshot", "name": "a" * 64},                 # too long
+        {"seq": 3, "action": "screenshot", "name": "a", "scope": "page"},     # unknown scope
+        {"seq": 3, "action": "screenshot", "name": "a", "scope": "element"},  # no selector
+        {"seq": 3, "action": "screenshot", "name": "a", "scope": "element", "selectors": []},
+        {"seq": 3, "action": "screenshot", "name": "a", "mask": [{"strategy": "css"}]},
+        {"seq": 3, "action": "screenshot", "name": "a", "mask": [{"strategy": "id", "value": "x"}]},
+    ])
+    def test_a_malformed_screenshot_step_is_refused(self, step):
+        from services.runtime.skill_types._schemas import RECORDED_STEP_SCHEMA
+        with pytest.raises(ValidationError):
+            validate(step, RECORDED_STEP_SCHEMA)
+
+    def test_name_is_only_constrained_on_a_screenshot_step(self):
+        from services.runtime.skill_types._schemas import RECORDED_STEP_SCHEMA
+        validate({"seq": 1, "action": "click", "name": "Nút Tìm kiếm",
+                  "selectors": [{"strategy": "css", "value": "#q"}]}, RECORDED_STEP_SCHEMA)
+
+    def test_duplicate_names_in_one_recording_are_found(self):
+        from services.runtime.skill_types._schemas import (
+            RECORDED_STEPS_ARRAY_SCHEMA, duplicate_screenshot_names,
+        )
+        steps = [{"seq": 0, "action": "navigate", "url": "https://portal.example/x"},
+                 {"seq": 1, "action": "screenshot", "name": "grid"},
+                 {"seq": 2, "action": "screenshot", "name": "history"},
+                 {"seq": 3, "action": "screenshot", "name": "grid"}]
+        validate(steps, RECORDED_STEPS_ARRAY_SCHEMA)  # the schema cannot see it …
+        assert duplicate_screenshot_names(steps) == ["grid"]  # … this check does
+        assert duplicate_screenshot_names(steps[:3]) == []
+
+
 class TestFetchConfigSchemaExtended:
     def test_old_config_still_validates(self):
         from services.runtime.skill_types import get_config_schema

@@ -16,8 +16,8 @@ Rules (D-4), each with a stable ``reason`` code the Portal renders:
   URL (``dom_changed: false`` on the step, and the page URL is unchanged at the next
   step). Without the recorder's flag nothing is guessed.
 * ``after_last_download`` — a step after the recording's last artifact step — a
-  ``download`` or a ``capture_page`` (the file is already in hand). A ``read_text``
-  read-back is never hinted (it is the result).
+  ``download``, a ``capture_page`` or a ``screenshot`` (the file is already in hand). A
+  ``read_text`` read-back is never hinted (it is the result).
 * ``typed_then_cleared`` — text typed into a field that is later emptied in the same
   field with no state-changing step in between: both steps do nothing together.
 
@@ -33,10 +33,18 @@ from .replay_payload import ARTIFACT_ACTIONS
 #: Actions that only move the viewport / pointer. ``scroll`` / ``focus`` are listed for
 #: recorders that emit them; ``RECORDED_STEP_SCHEMA`` admits ``hover`` today.
 PASSIVE_ACTIONS: frozenset[str] = frozenset({"scroll", "hover", "focus"})
+#: A ``screenshot`` step (spec recording-screenshot-evidence R-1) is passive — it changes
+#: nothing on the page, so it is never a write commit point (``write_commit_point``) — but
+#: unlike a scroll its PNG IS a result: it counts as a kept file below, so a typed text it
+#: shows and the steps that lead to it are never hinted as noise, and two shots in a row
+#: are two results, not a ``repeated_passive`` run (it is NOT in :data:`PASSIVE_ACTIONS`).
+SCREENSHOT_ACTION = "screenshot"
+#: Steps whose outcome is a kept file: the device lane's artifacts + a server screenshot.
+_RESULT_ACTIONS: frozenset[str] = frozenset({*ARTIFACT_ACTIONS, SCREENSHOT_ACTION})
 #: Steps that change page state, or keep a file of it — a typed-then-cleared pair
 #: spanning one is not noise (a ``capture_page`` in between saves the typed text).
 _STATE_CHANGING: frozenset[str] = frozenset(
-    {"click", "navigate", "new_page", "close_page", *ARTIFACT_ACTIONS})
+    {"click", "navigate", "new_page", "close_page", *_RESULT_ACTIONS})
 _LOGIN_PHASE_END = "__login_phase_end"
 _FIELD_ACTIONS: frozenset[str] = frozenset({"input", "select"})
 
@@ -83,7 +91,7 @@ def _clicks(steps: list[dict]) -> dict[int, str]:
 
 
 def _after_download(steps: list[dict]) -> dict[int, str]:
-    last = max((i for i, s in enumerate(steps) if s.get("action") in ARTIFACT_ACTIONS),
+    last = max((i for i, s in enumerate(steps) if s.get("action") in _RESULT_ACTIONS),
                default=None)
     if last is None:
         return {}

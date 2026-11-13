@@ -23,6 +23,9 @@ export function readReportedSignal(payload: string): string | null {
   }
 }
 
+/** Actions only the platform writes into a recording; a page reporting one is dropped. */
+export const PLATFORM_ONLY_ACTIONS: readonly RecordedAction[] = ["capture_page", "screenshot"];
+
 /** Reads one reported interaction, dropping anything that is not a step. */
 export function readReportedStep(payload: string): Omit<Step, "seq"> | null {
   let parsed: unknown;
@@ -35,9 +38,10 @@ export function readReportedStep(payload: string): Omit<Step, "seq"> | null {
     return null;
   }
   const source = parsed as Record<string, unknown>;
-  // `capture_page` is never the page's to report (H1): the platform writes it.
-  // Accepting it would let a page make the replay save and upload its HTML.
-  if (!isRecordedAction(source.action) || source.action === "capture_page") {
+  // `capture_page` (H1) and `screenshot` (recording-screenshot-evidence R-1) are
+  // never the page's to report: the platform writes them. Accepting one would let
+  // a page make the replay save and upload its HTML or a picture of it.
+  if (!isRecordedAction(source.action) || (PLATFORM_ONLY_ACTIONS as readonly string[]).includes(source.action)) {
     return null;
   }
   const step: Omit<Step, "seq"> = { action: source.action as RecordedAction };

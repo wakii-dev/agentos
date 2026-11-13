@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.0.0",
+  "pack_version": "1.2.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -9,7 +9,9 @@
     "Every output is OPTIONAL (SkillSpecOutput has no optional flag — name/type/schema only): the tool's output_schema has required [] and nullable types, because GJSON multipath omits a missing field; a consumer reads a field it needs through a guard / ${ref?} (a missing key resolves to None), never assumes it. getOrderByOrderCode answers {count: 0} (every other key absent) when the order does not exist.",
     "Output TYPES are unverified on the real upstream until the spec gate T-0a (probe on CI with a real SSO session); getPaymentHistory.methods is an object of transaction COUNTS per method and getPaymentHistory.transfers an array of the 6 fields amount / realAmount / transferNum / referenceBanking / isConfirm / dateTranfer (one object per transfer).",
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants.",
-    "Contract test: services/tests/test_lc_library_defs.py."
+    "Contract test: services/tests/test_lc_library_defs.py.",
+    "1.1.0 (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176): mcp_lc_payment_read_get_payment_history@1.1.0 — 1.0.0 (kept byte-identical) + the outputs qr (array: txnCode, referenceId, realAmount, orgAmount, transactionTime, isPayed, status, partnerName, paymentMethod), eWallets and eWalletsOnline (array: transactionVendor, amount, realAmount, typeWalletId, createdDate) and payoo (object: isPayed, orderAmount, referenceId, uniqueNo, paymentMethodPayoo), all optional. Added outputs only ⇒ a compatible minor (versioning.infer_bump). The new fields are unverified on CI until the aegis MR !176 is delivered.",
+    "1.2.0 (spec ams-inc-15-1-aegis R-2 / R-3 / R-4 / R-6, T-5; aegis lc-rsa-ecom-api, lc-voucher-integration, lc-be-helpdesk-service): four NEW definitions, one per aegis server — mcp_lc_rsa_order_read_get_order_history (the RSA order screen: status, totalVoucher, voucherSerials, timeline, payment; no customer), mcp_lc_rsa_order_customer_read_get_order_customer (ONLY the order's customer: phone, custName, custCode — PII high, its own server), mcp_lc_voucher_read_get_voucher_by_series_code (a bare-array answer ⇒ items; unknown serial 404 ⇒ items [] + found false, x-agentos-absent-on) and mcp_lc_loyalty_point_read_get_point_transactions_by_phone (totalCount + one page of items, max_result_count ≤ 1000). Optional inputs shop_code / skip_count / max_result_count are left out of the call when unbound. Every 1.0.0 / 1.1.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -223,6 +225,371 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-payment-read.getPaymentHistory"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_payment_read_get_payment_history",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "lc-payment-read",
+      "tools": [
+        "getPaymentHistory"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "payment_code",
+          "description": "Mã thanh toán",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_payment_read_get_payment_history",
+        "name": "Đọc lịch sử thanh toán Long Châu theo mã thanh toán (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null.",
+        "inputs": [
+          {
+            "name": "payment_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã thanh toán"
+          }
+        ],
+        "outputs": [
+          {"name": "paymentCode", "type": "string"},
+          {"name": "paymentRequestCode", "type": "string"},
+          {"name": "isPayment", "type": "boolean"},
+          {"name": "isPaymentRequest", "type": "boolean"},
+          {"name": "status", "type": "boolean"},
+          {"name": "type", "type": "integer"},
+          {"name": "total", "type": "number"},
+          {"name": "totalRealAmount", "type": "number"},
+          {"name": "remainingAmount", "type": "number"},
+          {"name": "paymentDate", "type": "string"},
+          {"name": "createdDate", "type": "string"},
+          {"name": "shopCode", "type": "string"},
+          {"name": "methods", "type": "object"},
+          {"name": "transfers", "type": "array"},
+          {"name": "qr", "type": "array"},
+          {"name": "eWallets", "type": "array"},
+          {"name": "eWalletsOnline", "type": "array"},
+          {"name": "payoo", "type": "object"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_payment_history",
+            "kind": "fetch",
+            "description": "Đọc lịch sử thanh toán của một mã thanh toán Long Châu (RSA Thuốc) qua aegis (lc-payment-read): đã thanh toán chưa (isPayment), tổng tiền, số đã thu thực tế, số còn phải thu, ngày thanh toán, số giao dịch theo từng phương thức (methods), danh sách giao dịch chuyển khoản (transfers: số tiền, số đã nhận, mã giao dịch transferNum / referenceBanking, đã xác nhận, ngày chuyển), danh sách giao dịch QR (qr: mã giao dịch txnCode, mã tham chiếu, số tiền gốc / thực nhận, thời điểm, đã thu isPayed, trạng thái, đối tác, phương thức), danh sách giao dịch ví điện tử (eWallets) và ví điện tử online (eWalletsOnline: mã giao dịch phía ví, số tiền, số thực nhận, loại ví, ngày tạo) và giao dịch Payoo (payoo: đã thu, số tiền đơn, mã tham chiếu, mã duy nhất, phương thức) — chỉ đọc; không có số tài khoản, tên chủ tài khoản, tên ngân hàng, số thẻ, thông tin khách hàng, ảnh hay nội dung chuyển khoản; mọi trường có thể vắng: không tìm thấy ⇒ {} (không trường nào), chưa có giao dịch theo phương thức nào ⇒ danh sách tương ứng vắng, null hoặc rỗng, payoo vắng hoặc null.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-payment-read",
+              "tool": "getPaymentHistory",
+              "idempotency": "none",
+              "arguments": {
+                "paymentCode": "${payment_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-payment-read.getPaymentHistory"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_rsa_order_read_get_order_history",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-rsa-order-read",
+      "tools": [
+        "getOrderHistory"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số)",
+          "required": true
+        },
+        {
+          "name": "shop_code",
+          "description": "Mã nhà thuốc (không bắt buộc)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_rsa_order_read_get_order_history",
+        "name": "Xem đơn hàng Long Châu theo mã đơn như màn RSA (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một đơn hàng Long Châu theo mã đơn qua aegis (lc-rsa-order-read, màn chi tiết đơn của RSA): trạng thái đơn (orderStatus: 2 = Cancelled), giờ tạo / sửa / chốt, lý do huỷ, tổng tiền gồm totalVoucher, serial voucher đơn đã dùng (voucherSerials), timeline các mốc, dòng hàng, khuyến mãi, người theo từng bước (chỉ mã), thanh toán, giao hàng — chỉ đọc, không có thông tin khách; mọi trường có thể vắng: voucherSerials vắng khi RSA không ghi serial (đơn vẫn có thể có totalVoucher > 0); đơn không tồn tại / bị ẩn ⇒ lỗi công cụ 403.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số)"
+          },
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": false,
+            "description": "Mã nhà thuốc (không bắt buộc)"
+          }
+        ],
+        "outputs": [
+          {"name": "orderCode", "type": "string"},
+          {"name": "orderStatus", "type": "integer"},
+          {"name": "orderStatusName", "type": "string"},
+          {"name": "orderType", "type": "string"},
+          {"name": "orderChanel", "type": "string"},
+          {"name": "shopCode", "type": "string"},
+          {"name": "shopName", "type": "string"},
+          {"name": "createdDate", "type": "string"},
+          {"name": "modifiedDate", "type": "string"},
+          {"name": "commitTime", "type": "string"},
+          {"name": "reasonCancel", "type": "string"},
+          {"name": "createdBy", "type": "string"},
+          {"name": "modifiedBy", "type": "string"},
+          {"name": "total", "type": "number"},
+          {"name": "totalDiscount", "type": "number"},
+          {"name": "totalVoucher", "type": "number"},
+          {"name": "totalTax", "type": "number"},
+          {"name": "totalBill", "type": "number"},
+          {"name": "remain", "type": "number"},
+          {"name": "isCOD", "type": "boolean"},
+          {"name": "amountCOD", "type": "number"},
+          {"name": "voucherSerials", "type": "array"},
+          {"name": "timeline", "type": "array"},
+          {"name": "lines", "type": "array"},
+          {"name": "promotions", "type": "array"},
+          {"name": "employees", "type": "array"},
+          {"name": "payment", "type": "object"},
+          {"name": "shipment", "type": "object"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_history",
+            "kind": "fetch",
+            "description": "Đọc một đơn hàng Long Châu theo mã đơn qua aegis (lc-rsa-order-read, màn chi tiết đơn của RSA): trạng thái đơn (orderStatus: 2 = Cancelled), giờ tạo / sửa / chốt, lý do huỷ, tổng tiền gồm totalVoucher, serial voucher đơn đã dùng (voucherSerials), timeline các mốc, dòng hàng, khuyến mãi, người theo từng bước (chỉ mã), thanh toán, giao hàng — chỉ đọc, không có thông tin khách; mọi trường có thể vắng: voucherSerials vắng khi RSA không ghi serial (đơn vẫn có thể có totalVoucher > 0); đơn không tồn tại / bị ẩn ⇒ lỗi công cụ 403.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-rsa-order-read",
+              "tool": "getOrderHistory",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}",
+                "shopCode": "${shop_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-rsa-order-read.getOrderHistory"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_rsa_order_customer_read_get_order_customer",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-rsa-order-customer-read",
+      "tools": [
+        "getOrderCustomer"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_rsa_order_customer_read_get_order_customer",
+        "name": "Đọc khách hàng của đơn Long Châu theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc khách hàng ghi trên một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-customer-read): số điện thoại (phone), họ tên (custName), mã khách (custCode) — chỉ đọc, dữ liệu cá nhân mức cao: chỉ gọi khi cần khách của đúng đơn đó; mọi trường có thể vắng; đơn không tồn tại / bị ẩn ⇒ lỗi công cụ 403.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số)"
+          }
+        ],
+        "outputs": [
+          {"name": "orderCode", "type": "string"},
+          {"name": "custCode", "type": "string"},
+          {"name": "custName", "type": "string"},
+          {"name": "phone", "type": "string"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_customer",
+            "kind": "fetch",
+            "description": "Đọc khách hàng ghi trên một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-customer-read): số điện thoại (phone), họ tên (custName), mã khách (custCode) — chỉ đọc, dữ liệu cá nhân mức cao: chỉ gọi khi cần khách của đúng đơn đó; mọi trường có thể vắng; đơn không tồn tại / bị ẩn ⇒ lỗi công cụ 403.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-rsa-order-customer-read",
+              "tool": "getOrderCustomer",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-rsa-order-customer-read.getOrderCustomer"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_voucher_read_get_voucher_by_series_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-voucher-read",
+      "tools": [
+        "getVoucherBySeriesCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "series_code",
+          "description": "Serial voucher (thường 10 ký tự)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_voucher_read_get_voucher_by_series_code",
+        "name": "Tra voucher Long Châu theo serial (aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra một voucher Long Châu theo serial qua aegis (lc-voucher-read, như ô tra cứu của web Promotion): items = các voucher của serial (thường một) với tên, mã cơ cấu, giá trị giảm và series: trạng thái serial (statusName, Used = đã dùng) cùng lịch sử (Created / Activated / Used: giờ, mã đơn, nhà thuốc) — chỉ đọc; mọi trường trong một voucher có thể vắng; serial không có trên hệ thống (lỗi 404) ⇒ items rỗng và found false, không phải voucher bị huỷ.",
+        "inputs": [
+          {
+            "name": "series_code",
+            "type": "string",
+            "required": true,
+            "description": "Serial voucher (thường 10 ký tự)"
+          }
+        ],
+        "outputs": [
+          {"name": "items", "type": "array"},
+          {"name": "found", "type": "boolean"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_voucher_by_series_code",
+            "kind": "fetch",
+            "description": "Tra một voucher Long Châu theo serial qua aegis (lc-voucher-read, như ô tra cứu của web Promotion): items = các voucher của serial (thường một) với tên, mã cơ cấu, giá trị giảm và series: trạng thái serial (statusName, Used = đã dùng) cùng lịch sử (Created / Activated / Used: giờ, mã đơn, nhà thuốc) — chỉ đọc; mọi trường trong một voucher có thể vắng; serial không có trên hệ thống (lỗi 404) ⇒ items rỗng và found false, không phải voucher bị huỷ.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-voucher-read",
+              "tool": "getVoucherBySeriesCode",
+              "idempotency": "none",
+              "arguments": {
+                "seriesCode": "${series_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-voucher-read.getVoucherBySeriesCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_loyalty_point_read_get_point_transactions_by_phone",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-loyalty-point-read",
+      "tools": [
+        "getPointTransactionsByPhone"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "customer_phone",
+          "description": "Số điện thoại của khách",
+          "required": true
+        },
+        {
+          "name": "skip_count",
+          "description": "Số dòng bỏ qua (phân trang), mặc định 0",
+          "required": false
+        },
+        {
+          "name": "max_result_count",
+          "description": "Số dòng lấy, mặc định 10, tối đa 1000",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_loyalty_point_read_get_point_transactions_by_phone",
+        "name": "Đọc lịch sử điểm của khách Long Châu theo SĐT (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc lịch sử điểm thưởng của một khách Long Châu theo số điện thoại qua aegis (lc-loyalty-point-read, màn lịch sử điểm của Helpdesk): totalCount (tổng số giao dịch) và items của trang đọc được — mã giao dịch (mã đơn với giao dịch theo đơn), mô tả, hệ thống, loại / loại con, ngày, số tiền, số điểm, nhà thuốc, dòng hàng — chỉ đọc; không lọc được theo mã đơn (tìm giao dịch của một đơn bằng cách so transactionCode); max_result_count tối đa 1000, totalCount lớn hơn số dòng đọc được ⇒ chưa đọc hết lịch sử; mọi trường có thể vắng.",
+        "inputs": [
+          {
+            "name": "customer_phone",
+            "type": "string",
+            "required": true,
+            "description": "Số điện thoại của khách"
+          },
+          {
+            "name": "skip_count",
+            "type": "integer",
+            "required": false,
+            "description": "Số dòng bỏ qua (phân trang), mặc định 0"
+          },
+          {
+            "name": "max_result_count",
+            "type": "integer",
+            "required": false,
+            "description": "Số dòng lấy, mặc định 10, tối đa 1000"
+          }
+        ],
+        "outputs": [
+          {"name": "totalCount", "type": "integer"},
+          {"name": "items", "type": "array"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_point_transactions_by_phone",
+            "kind": "fetch",
+            "description": "Đọc lịch sử điểm thưởng của một khách Long Châu theo số điện thoại qua aegis (lc-loyalty-point-read, màn lịch sử điểm của Helpdesk): totalCount (tổng số giao dịch) và items của trang đọc được — mã giao dịch (mã đơn với giao dịch theo đơn), mô tả, hệ thống, loại / loại con, ngày, số tiền, số điểm, nhà thuốc, dòng hàng — chỉ đọc; không lọc được theo mã đơn (tìm giao dịch của một đơn bằng cách so transactionCode); max_result_count tối đa 1000, totalCount lớn hơn số dòng đọc được ⇒ chưa đọc hết lịch sử; mọi trường có thể vắng.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-loyalty-point-read",
+              "tool": "getPointTransactionsByPhone",
+              "idempotency": "none",
+              "arguments": {
+                "customerPhone": "${customer_phone}",
+                "skipCount": "${skip_count}",
+                "maxResultCount": "${max_result_count}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-loyalty-point-read.getPointTransactionsByPhone"
         }
       }
     }

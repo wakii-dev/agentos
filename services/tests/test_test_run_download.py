@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from services.api.routes_recording_library import (
     _TestRunArtifactWriter,
     _content_disposition,
@@ -192,3 +194,61 @@ def test_is_stale_running_flags_old_running_but_not_fresh_or_terminal():
     assert _is_stale_running({"status": "success", "started_at": old}) is False
     assert _is_stale_running({"status": "running"}) is False
     assert _is_stale_running({"status": "running", "started_at": "garbage"}) is False
+
+
+# ── upload_ref: a screenshot step in a Studio test run (recording-screenshot-evidence R-2) ──
+
+
+def test_writer_upload_ref_is_the_run_writers_contract_under_the_test_run_prefix():
+    """A test run of a recording with a ``screenshot`` step calls ``upload_ref`` (the
+    ``_MinIOArtifactWriter`` contract); without it the replay fails "no file store"."""
+    from services.runtime.object_refs import parse_ref, require_tenant_ref
+
+    mock_s3 = MagicMock()
+    writer = _TestRunArtifactWriter(tenant_id="fptshop", recording_id="rec1")
+    writer.bucket = "agentos-test-bucket"
+    with patch("services.api.routes_recording_library._s3_client", return_value=mock_s3):
+        ref = writer.upload_ref(name="grid.png", body=b"png", content_type="image/png")
+    bucket, key = parse_ref(ref)
+    assert bucket == "agentos-test-bucket" and key.endswith("-grid.png")
+    require_tenant_ref(ref, "fptshop")
+    assert _valid_test_run_key(key, "fptshop", "rec1")  # ``test-run/file`` can serve it
+    assert mock_s3.put_object.call_args[1] == {
+        "Bucket": "agentos-test-bucket", "Key": key, "Body": b"png", "ContentType": "image/png"}
+
+
+def test_writer_upload_ref_fails_loud_where_upload_returns_none():
+    writer = _TestRunArtifactWriter(tenant_id="fptshop", recording_id="rec1")
+    writer.bucket = "agentos-test-bucket"
+    down = MagicMock()
+    down.put_object.side_effect = RuntimeError("minio down")
+    with patch("services.api.routes_recording_library._s3_client", return_value=down):
+        with pytest.raises(RuntimeError, match="minio down"):
+            writer.upload_ref(name="grid.png", body=b"png", content_type="image/png")
+    writer.bucket = ""
+    with patch("services.api.routes_recording_library._s3_client", return_value=MagicMock()):
+        with pytest.raises(RuntimeError, match="object store unavailable"):
+            writer.upload_ref(name="grid.png", body=b"png", content_type="image/png")
+
+
+def test_a_test_run_screenshot_step_stores_its_png_through_the_writer():
+    """The replay ``screenshot`` dispatch with the TEST-RUN writer (not a fake uploader)."""
+    import asyncio
+
+    from services.runtime.replay.screenshot import take_screenshot
+
+    page = MagicMock()
+
+    async def _shot(**_kw):
+        return b"PNG-bytes"
+
+    page.screenshot = _shot
+    mock_s3 = MagicMock()
+    writer = _TestRunArtifactWriter(tenant_id="fptshop", recording_id="rec1")
+    writer.bucket = "agentos-test-bucket"
+    with patch("services.api.routes_recording_library._s3_client", return_value=mock_s3):
+        entry = asyncio.run(take_screenshot(
+            page, {"seq": 2, "action": "screenshot", "name": "grid"},
+            minio_writer=writer, timeout_ms=1000, taken=[]))
+    assert entry["filename"] == "grid.png" and entry["ref"].startswith("minio://agentos-test-bucket/")
+    assert mock_s3.put_object.call_args[1]["Body"] == b"PNG-bytes"

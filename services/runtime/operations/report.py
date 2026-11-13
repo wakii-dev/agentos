@@ -80,12 +80,47 @@ def _memoized(loader):
     return load
 
 
+def _input_table(blackboard: dict, name: str, what: str) -> pd.DataFrame | None:
+    """A table input of the step by name (``None`` = not bound); not a table ⇒ fail loud."""
+    from ._rule_rows import RuleRowsError, table_records
+
+    value = blackboard.get(name)
+    if isinstance(value, pd.DataFrame) or value is None:
+        return value
+    try:
+        rows = table_records(value)
+    except RuleRowsError as exc:
+        raise ValueError(f"{what} {name!r} is not a table ({type(value).__name__})") from exc
+    if not all(isinstance(row, dict) for row in rows):
+        raise ValueError(f"{what} {name!r} is not a table of records")
+    return pd.DataFrame(rows)
+
+
+def _header_record(params: dict, blackboard: dict) -> dict[str, Any] | None:
+    """The ONE record ``params.header_table`` names (spec ams-inc-15-1-aegis R-11): the values
+    an image's info lines read (``from``). Unbound or no row ⇒ ``None`` (an info line reading
+    it then fails loud by name); two or more rows ⇒ fail loud, a header holds one value per
+    field."""
+    name = params.get("header_table")
+    if name is None:
+        return None
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("report 'header_table' must name a table input of the step")
+    frame = _input_table(blackboard, name.strip(), "report header_table")
+    if frame is None or not len(frame):
+        return None
+    if len(frame) > 1:
+        raise ValueError(f"report header_table {name!r} has {len(frame)} rows — a header "
+                         "takes exactly one")
+    return frame.to_dict(orient="records")[0]
+
+
 def _render_requested(report: CanonicalReport, request: DeliveryRequest, language: str, *,
-                      loader, warnings, diff) -> list[RenderedDelivery]:
+                      loader, warnings, diff, header=None) -> list[RenderedDelivery]:
     """One delivery, or (``split_by``) one per distinct value of the column, in first-seen order."""
     if not request.split_by:
         return [render_delivery(report, request, language, template_loader=loader,
-                                warnings=warnings, diff=diff)]
+                                warnings=warnings, diff=diff, header=header)]
     column, frame = request.split_by, report.frame
     names = [column, *dict.fromkeys(SPLIT_PLACEHOLDER.findall(request.filename or ""))]
     if frame.shape == (0, 0):
@@ -126,7 +161,8 @@ def _render_requested(report: CanonicalReport, request: DeliveryRequest, languag
         seen.add(filename.casefold())
         part = replace(report, frame=group.drop(columns=drop).reset_index(drop=True))
         out.append(render_delivery(part, replace(request, filename=filename, split_by=None),
-                                   language, template_loader=loader, warnings=warnings, diff=diff))
+                                   language, template_loader=loader, warnings=warnings, diff=diff,
+                                   header=header))
     return out
 
 
@@ -251,10 +287,12 @@ async def execute(params: dict, data, ctx: OpContext) -> ReportArtifact:
                     if loader is not None or splitting else None)
         keyed = any((r.template or {}).get("mode") == UPDATE_BY_KEY for r in requests)
         diff: list[dict[str, Any]] | None = [] if keyed else None
+        blackboard = extra.get("_blackboard") or {}
+        header = _header_record(params, blackboard)
         deliveries = tuple(
             item for request in requests
             for item in _render_requested(report, request, language, loader=loader,
-                                          warnings=warnings, diff=diff)
+                                          warnings=warnings, diff=diff, header=header)
         )
         # split_by names are only known after rendering: one name per download, across
         # every deliverable, or one file would replace another under the same name.
