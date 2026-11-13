@@ -803,6 +803,126 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-21.1#0": {
+   "skill": "Đọc ticket Jira: mã shop, mã sản phẩm, loại boom, ảnh lỗi",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-3 (SOP 2.1): đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) như INC-08.1#0. Hai bước column_derive ngay sau (tất định): has_media (đuôi jpg, jpeg, png, heic, webp, mp4, mov) và gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in — ô nhập thắng, không có thì regex trên tiêu đề + mô tả theo mẫu là dữ liệu của bước; đếm trường thiếu cho kết luận need_info (8a). Workbook cần thêm dòng INC-21.1 TT 0 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_fields",
+      "title": "Gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu"
+     }
+    ]
+   }
+  },
+  "INC-21.1#1": {
+   "skill": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale / cấu hình ở shop không",
+   "tools": {
+    "ict-boom-read": [
+     "getBoomStatus"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.1): aegis ict-boom-read.getBoomStatus (ict-be-rsa-v2-service get-boom-data, lý do in Thường, cả 3 nhóm boom), mỗi SKU một lời gọi (for_each, tối đa 10, SKU lỗi không làm hỏng SKU khác). Chỉ đọc: không gọi lệnh in (D-3). Workbook cần thêm dòng INC-21.1 TT 1 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#2": {
+   "skill": "Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng",
+   "tools": {
+    "ict-pim-category-read": [
+     "getProductCategories"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.2): aegis ict-pim-category-read.getProductCategories (be-pim-product-v2), mỗi SKU một lời gọi; ngành / loại hàng lọc theo level, không theo thứ tự. Workbook cần thêm dòng INC-21.1 TT 2 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#3": {
+   "skill": "Tra POS ICT > Xem tồn kho: tồn của SKU theo kho của shop",
+   "tools": {
+    "ict-boom-read": [
+     "getShopStock"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 / R-11 (SOP 4.3, 4.5): aegis ict-boom-read.getShopStock (tồn theo từng kho), mỗi SKU một lời gọi. Hai bước sau (tất định): column_derive dựng một dòng dữ kiện mỗi SKU từ ba lời gọi: column_derive gom kết quả từng SKU (SKU lỗi giữ dòng 'chưa tra được' kèm lý do có kiểu), table_unnest trải thành bảng, column_derive tính dữ kiện (kho cần xét 010 / 060 theo ngành, có tồn = onHand > 0, nhóm boom có / thiếu, giá, CTKM hotsale). Workbook cần thêm dòng INC-21.1 TT 3 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "ict-boom-read.getShopStock": [
+     {
+      "definition": "column_derive",
+      "suffix": "sku_list",
+      "title": "Gom kết quả ba lời gọi của từng SKU; SKU chưa tra được giữ dòng kèm lý do có kiểu"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "sku_rows",
+      "title": "Bảng các SKU của ticket (mỗi SKU một dòng)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "sku_facts",
+      "title": "Dữ kiện từng SKU: kho cần xét (010 / 060 theo ngành), có tồn, nhóm boom có / thiếu, giá, CTKM hotsale"
+     }
+    ]
+   }
+  },
+  "INC-21.1#4": {
+   "skill": "Tra file MasterdataBomGia theo Ngành hàng + Loại hàng",
+   "tools": {},
+   "verdict_pass1": "added",
+   "no_step": true,
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) D-2 (SOP 4.5): không có API masterdata — team report import vào BoomTemplateIndex và be-rsa đọc lại qua get-boom-data, nên templates của #1 đã là kết quả áp masterdata; kết luận 'chưa có trong masterdata' suy từ #1 + #2 ở bảng dữ kiện (#3) và bảng quyết định (#5), không thêm bước. Workbook cần thêm dòng INC-21.1 TT 4 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#5": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-5 / R-6 / R-7 (SOP 4.4, 4.6, 5/6, 8): bảng quyết định tất định (rule_table_decision, luật loại trừ nhau, mỗi SKU đúng một kết luận), tra PL / đội / độ ưu tiên ở bảng ams_w2_conclusions, xếp theo độ ưu tiên (dòng đầu quyết kết luận ticket), viết dòng bằng chứng + câu phản hồi theo nhánh của từng SKU, ảnh bằng chứng từ dữ liệu của lượt, gộp ghi chú ticket, bảng kết quả; chuyển WF-W1-02 (ghi Jira chỉ sau duyệt, D-4). Workbook cần thêm dòng INC-21.1 TT 5 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + đội + độ ưu tiên theo kết luận từng SKU (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "conclusion_order",
+      "title": "Xếp các SKU theo độ ưu tiên kết luận — dòng đầu quyết kết luận, PL, đội của ticket"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "sku_lines",
+      "title": "Viết dòng bằng chứng và câu phản hồi theo nhánh của từng SKU"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng boom / tồn kho / ngành hàng từ dữ liệu của lượt"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Gộp ghi chú ticket (bằng chứng + câu phản hồi) và danh sách ảnh bằng chứng"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết quả kiểm từng SKU"
+     }
+    ]
+   }
+  },
   "SR-02.1#1": {
    "skill": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
    "tools": {

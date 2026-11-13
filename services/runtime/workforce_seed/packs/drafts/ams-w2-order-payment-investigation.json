@@ -42,6 +42,9 @@
       "wf_ams_inc_20_1": [
         "long_chau"
       ],
+      "wf_ams_inc_21_1": [
+        "fptshop"
+      ],
       "wf_ams_sr_03_1": [
         "long_chau"
       ]
@@ -58,11 +61,22 @@
     "workflow:wf_ams_inc_15_1",
     "workflow:wf_ams_inc_15_2",
     "workflow:wf_ams_inc_20_1",
+    "workflow:wf_ams_inc_21_1",
     "workflow:wf_ams_sr_02_1",
     "workflow:wf_ams_sr_03_1",
     "workflow:wf_ams_sr_13_1"
   ],
   "mcp_servers": [
+    {
+      "allow_tools": [
+        "getBoomStatus",
+        "getShopStock"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — boom giá và tồn kho theo shop",
+      "server_key": "ict-boom-read",
+      "token_strategy": "skill_owner_secret"
+    },
     {
       "allow_tools": [
         "getEInvoiceByOrderCode",
@@ -81,6 +95,15 @@
       "delegation_level": "L0",
       "display_name": "FPTShop — tra giao dịch thanh toán",
       "server_key": "ict-payment-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getProductCategories"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — ngành hàng, loại hàng trên PIM",
+      "server_key": "ict-pim-category-read",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -3313,6 +3336,373 @@
       "id": "wf_ams_inc_20_1",
       "name": "Lỗi không map tiền, không đẩy đơn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-20.1",
+      "status": "tested",
+      "triggers": [
+        {
+          "kind": "chat"
+        }
+      ],
+      "version": "1.0.0"
+    },
+    {
+      "data_classes": [],
+      "data_purpose": "TODO_AUTHOR: mục đích xử lý dữ liệu (R-15)",
+      "definition": {
+        "domain": "ams",
+        "inputs": [
+          {
+            "label": "Mã ticket Jira",
+            "name": "issue_key",
+            "pattern": "^[A-Z][A-Z0-9_]+-[A-Z0-9]+$",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_url": {
+                "hosts_config": "jira",
+                "path": [
+                  "/browse/{value}"
+                ]
+              }
+            },
+            "x-agentos-pattern-reason": "Nhập mã ticket Jira dạng DỰ ÁN-SỐ, chữ in hoa (ví dụ FADS-1234)."
+          },
+          {
+            "label": "Project Jira",
+            "name": "project_key",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_slot": {
+                "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-",
+                "slot": "issue_key"
+              }
+            }
+          },
+          {
+            "label": "Loại ticket",
+            "name": "issue_type",
+            "required": true,
+            "type": "string",
+            "x-agentos-derive": {
+              "from_tool": [
+                {
+                  "args": {
+                    "issue_key": "{slot.issue_key}"
+                  },
+                  "server": "jira-requester-read",
+                  "take": "/issuetype",
+                  "tool": "jira_get_issue"
+                }
+              ]
+            }
+          },
+          {
+            "label": "Mã shop",
+            "name": "shop_code",
+            "required": true,
+            "type": "string"
+          },
+          {
+            "label": "Mã sản phẩm",
+            "name": "sku",
+            "required": true,
+            "type": "string"
+          }
+        ],
+        "name": "Không in được boom giá / boom hotsale / boom cấu hình",
+        "steps": [
+          {
+            "depends_on": [],
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_requester_read_jira_get_issue",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.1",
+            "title": "Đọc ticket Jira: mã shop, mã sản phẩm, loại boom, ảnh lỗi (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_media_check",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.2",
+            "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_media_check"
+            ],
+            "id": "s00c_ticket_fields",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#0.3",
+            "title": "Gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_ticket_fields"
+            ],
+            "id": "s01_get_boom_status",
+            "params": {
+              "item_code": "TODO_AUTHOR",
+              "shop_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_boom_read_get_boom_status",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#1",
+            "title": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale / cấu hình ở shop không",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01_get_boom_status"
+            ],
+            "id": "s02_get_product_categories",
+            "params": {
+              "sku": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_pim_category_read_get_product_categories",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#2",
+            "title": "Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02_get_product_categories"
+            ],
+            "id": "s03a_get_shop_stock",
+            "params": {
+              "item_code": "TODO_AUTHOR",
+              "shop_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_boom_read_get_shop_stock",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#3.1",
+            "title": "Tra POS ICT > Xem tồn kho: tồn của SKU theo kho của shop (3.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03a_get_shop_stock"
+            ],
+            "id": "s03b_sku_list",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#3.2",
+            "title": "Gom kết quả ba lời gọi của từng SKU; SKU chưa tra được giữ dòng kèm lý do có kiểu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03b_sku_list"
+            ],
+            "id": "s03c_sku_rows",
+            "params": {
+              "column": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#3.3",
+            "title": "Bảng các SKU của ticket (mỗi SKU một dòng)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_sku_rows"
+            ],
+            "id": "s03d_sku_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#3.4",
+            "title": "Dữ kiện từng SKU: kho cần xét (010 / 060 theo ngành), có tồn, nhóm boom có / thiếu, giá, CTKM hotsale",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03d_sku_facts"
+            ],
+            "id": "s05a_detect",
+            "params": {
+              "rules": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "rule_table_decision",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.1",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05a_detect"
+            ],
+            "id": "s05b_conclusion",
+            "params": {
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_lookup",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.2",
+            "title": "Tra PL + đội + độ ưu tiên theo kết luận từng SKU (bảng ams_w2_conclusions)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05b_conclusion"
+            ],
+            "id": "s05c_conclusion_order",
+            "params": {
+              "by": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_sort",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.3",
+            "title": "Xếp các SKU theo độ ưu tiên kết luận — dòng đầu quyết kết luận, PL, đội của ticket",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05c_conclusion_order"
+            ],
+            "id": "s05d_sku_lines",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.4",
+            "title": "Viết dòng bằng chứng và câu phản hồi theo nhánh của từng SKU",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05d_sku_lines"
+            ],
+            "id": "s05e_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.5",
+            "title": "Tạo ảnh bằng chứng boom / tồn kho / ngành hàng từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05e_evidence"
+            ],
+            "id": "s05f_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.6",
+            "title": "Gộp ghi chú ticket (bằng chứng + câu phản hồi) và danh sách ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05f_ticket_text"
+            ],
+            "id": "s05g_result",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.7",
+            "title": "Kết quả kiểm từng SKU",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05g_result"
+            ],
+            "id": "s05h_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": "TODO_AUTHOR",
+              "target_workflow": "wf_ams_w1_02"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#5.8",
+            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (5.8)",
+            "type": "ai_generated"
+          }
+        ],
+        "tenant_timezone": "Asia/Ho_Chi_Minh",
+        "workflow_id": "wf_ams_inc_21_1"
+      },
+      "description": "In boom giá / boom hotsale / boom cấu hình không được hoặc không hiện trên màn In Bom – không in được boom, boom hotsale, boom cấu hình, không hiển thị boom. Đầu vào: Mã shop; mã sản phẩm; ảnh lỗi. Kết quả: Bước 8: phản hồi Requester; Bước 5/6: chuyển dự án PL ICT1.",
+      "domain": "ams",
+      "id": "wf_ams_inc_21_1",
+      "name": "Không in được boom giá / boom hotsale / boom cấu hình",
+      "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1",
       "status": "tested",
       "triggers": [
         {

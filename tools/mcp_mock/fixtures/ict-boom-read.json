@@ -1,0 +1,693 @@
+{
+  "server_key": "ict-boom-read",
+  "display_name": "FPTShop — boom giá và tồn kho theo shop (aegis ict-boom-read)",
+  "_comment": [
+    "aegis ict-boom-read (spec ams-inc-21-1-aegis R-1 / R-9 / T-1; aegis MR !195, Nacos ict-boom-read@1.0.0): kong-routes/apis/ict-be-rsa-v2-service/tools.yaml, two READ tools — getBoomStatus = POST /api/v1/boom/get-boom-data (fixed boomTypeCodes [1], templateGroupCodes [BoomCauHinh, BoomGia, BoomGia_Hotsale], pageSize 50, one SKU per call) and getShopStock = GET /api/v1/inventory/{shopCode}/stocks (aegis 'also' sends the shop in path + query). Output keys = the aegis response.select, field for field; attributes of templates, installments, promotion texts, coupons, brand and model are CUT at aegis (R-9).",
+    "Types from the source DTOs (aegis openapi.yaml of the same folder: ict-nest-report-api@1.0.55 GetBoomDataV2Response / BoomData / BoomTemplate, ict-nest-inventory@1.4.15 StockLib): totalCount, price, finalPrice, finalPriceHotSale, onHand, qtyAvailable, onOrder, qtyOrder are numbers; isDemo boolean; codes, names and dates strings; hotSalePromotionCode = promotionActiveDate.promotionCode (object nullable in the DTO, its code read as a string). GJSON omits a missing field ⇒ required [] and nullable everywhere. verified_against null until the T-7 run on the aegis CI gateway.",
+    "Auth: the runner's own lc-sso token (token_strategy user, tenant fsh). Synthetic records keyed on [shopCode, itemCode] (fixture_by_argument; a shop-only key answers every SKU of that shop): shop 99901, SKU 99000101 all 3 templates + stock 010 · 99000102 not in boom (totalCount 0) with stock 010 · 99000103 price 0 so no BoomGia (and no hotsale promo) · 99000104 no BoomGia_Hotsale and no hotsale promo · 99000105 no BoomCauHinh with price + promo + stock · 99000106 used phone (industry 04) stocked only in 060 · 99000107 not in boom and no stock record at all · 99000108 only BoomCauHinh, 010 onHand 0 (stock only on display 051) · 99000109 stock call 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG; shop 99909 ⇒ that 404 for every SKU. Default (any other key) carries every field."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-boom-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getBoomStatus",
+      "description": "Xem một sản phẩm có hiện trên màn In Bom của RSA tại một shop không (lý do in \"Thường\", cả 3 nhóm boom): totalCount (0 = không có trong danh sách boom của shop; nguyên nhân chỉ là nghi vấn) và items (tối đa 1): mã, tên, ngành hàng / loại hàng, price, finalPrice, finalPriceHotSale, hotSalePromotionCode (vắng = không có hotsale), priceChangeDate, lastModificationTime, isDemo, templates (groupCode BoomGia / BoomGia_Hotsale / BoomCauHinh, code, typePrintBoomCode). Thiếu một groupCode = màn In Bom không hiện loại boom đó. Chỉ đọc, không in boom.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "shopCode",
+          "itemCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "shopCode": {
+            "type": "string",
+            "description": "Mã shop FPT Shop (5 chữ số)"
+          },
+          "itemCode": {
+            "type": "string",
+            "description": "Mã sản phẩm (SKU)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "totalCount": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Số sản phẩm có trong dữ liệu boom của shop (0 = không có)"
+          },
+          "items": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Sản phẩm (tối đa 1)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã sản phẩm (SKU)"
+                },
+                "itemName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên sản phẩm"
+                },
+                "industryCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã ngành hàng (04 = Máy cũ)"
+                },
+                "industryName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên ngành hàng"
+                },
+                "productTypeCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã loại hàng"
+                },
+                "productTypeName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên loại hàng"
+                },
+                "price": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Giá bán (BoomGia cần > 0)"
+                },
+                "finalPrice": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Giá cuối"
+                },
+                "finalPriceHotSale": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Giá hotsale"
+                },
+                "hotSalePromotionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã CTKM hotsale đang áp cho shop (vắng = không có hotsale)"
+                },
+                "priceChangeDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Ngày đổi giá"
+                },
+                "lastModificationTime": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Lần cập nhật dữ liệu boom gần nhất"
+                },
+                "isDemo": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Hàng trưng bày"
+                },
+                "templates": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "description": "Các mẫu boom sản phẩm có (rỗng = không hiện dòng nào)",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "groupCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Nhóm boom: BoomGia | BoomGia_Hotsale | BoomCauHinh"
+                      },
+                      "code": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Mã mẫu boom"
+                      },
+                      "typePrintBoomCode": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Mã loại in của mẫu (be-rsa chỉ in mã có trong cấu hình in)"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000100",
+              "itemName": "Điện thoại mẫu 100",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "202",
+              "productTypeName": "ĐTDĐ - Mẫu A",
+              "price": 7990000,
+              "finalPrice": 7990000,
+              "finalPriceHotSale": 7790000,
+              "hotSalePromotionCode": "KM-HS-MOCK-01",
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                },
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                },
+                {
+                  "groupCode": "BoomGia_Hotsale",
+                  "code": "BGH-MOCK-01",
+                  "typePrintBoomCode": "12"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": [
+        "shopCode",
+        "itemCode"
+      ],
+      "fixture_overrides": {
+        "99901|99000101": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000101",
+              "itemName": "Điện thoại mẫu 101",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "202",
+              "productTypeName": "ĐTDĐ - Mẫu A",
+              "price": 5990000,
+              "finalPrice": 5990000,
+              "finalPriceHotSale": 5790000,
+              "hotSalePromotionCode": "KM-HS-MOCK-01",
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                },
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                },
+                {
+                  "groupCode": "BoomGia_Hotsale",
+                  "code": "BGH-MOCK-01",
+                  "typePrintBoomCode": "12"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000102": {
+          "totalCount": 0,
+          "items": []
+        },
+        "99901|99000103": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000103",
+              "itemName": "Điện thoại mẫu 103",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "202",
+              "productTypeName": "ĐTDĐ - Mẫu A",
+              "price": 0,
+              "finalPrice": 0,
+              "finalPriceHotSale": 0,
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000104": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000104",
+              "itemName": "Điện thoại mẫu 104",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "202",
+              "productTypeName": "ĐTDĐ - Mẫu A",
+              "price": 3490000,
+              "finalPrice": 3490000,
+              "finalPriceHotSale": 3290000,
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                },
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000105": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000105",
+              "itemName": "Laptop mẫu 105",
+              "industryCode": "03",
+              "industryName": "Laptop",
+              "productTypeCode": "303",
+              "productTypeName": "Laptop - Mẫu B",
+              "price": 15990000,
+              "finalPrice": 15990000,
+              "finalPriceHotSale": 15790000,
+              "hotSalePromotionCode": "KM-HS-MOCK-01",
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                },
+                {
+                  "groupCode": "BoomGia_Hotsale",
+                  "code": "BGH-MOCK-01",
+                  "typePrintBoomCode": "12"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000106": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000106",
+              "itemName": "Máy cũ mẫu 106",
+              "industryCode": "04",
+              "industryName": "Máy cũ",
+              "productTypeCode": "404",
+              "productTypeName": "Máy cũ - ĐTDĐ",
+              "price": 4290000,
+              "finalPrice": 4290000,
+              "finalPriceHotSale": 4090000,
+              "hotSalePromotionCode": "KM-HS-MOCK-01",
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                },
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                },
+                {
+                  "groupCode": "BoomGia_Hotsale",
+                  "code": "BGH-MOCK-01",
+                  "typePrintBoomCode": "12"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000107": {
+          "totalCount": 0,
+          "items": []
+        },
+        "99901|99000108": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000108",
+              "itemName": "Điện thoại mẫu 108",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "202",
+              "productTypeName": "ĐTDĐ - Mẫu A",
+              "price": 2990000,
+              "finalPrice": 2990000,
+              "finalPriceHotSale": 2790000,
+              "hotSalePromotionCode": "KM-HS-MOCK-01",
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "getShopStock",
+      "description": "Xem tồn kho của một sản phẩm tại một shop FPT Shop theo từng kho: inventories (itemCode, whsCode = mã shop + đuôi kho 010 hàng bán / 060 máy cũ / 051 trưng bày / 020 khuyến mãi / 090 thanh lý, whsName, onHand, qtyAvailable, onOrder, qtyOrder). Mảng rỗng = shop không có bản ghi tồn nào của sản phẩm. Shop lệch ⇒ lỗi 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "shopCode",
+          "itemCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "shopCode": {
+            "type": "string",
+            "description": "Mã shop FPT Shop (5 chữ số)"
+          },
+          "itemCode": {
+            "type": "string",
+            "description": "Mã sản phẩm (SKU)"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "inventories": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Mỗi kho có bản ghi một dòng; rỗng = shop không có bản ghi tồn nào",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã sản phẩm"
+                },
+                "whsCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Mã kho = mã shop + đuôi (010 hàng bán, 060 máy cũ, 051 trưng bày, 020 khuyến mãi, 090 thanh lý)"
+                },
+                "whsName": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Tên kho"
+                },
+                "onHand": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tồn thực tế"
+                },
+                "qtyAvailable": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Tồn có thể bán"
+                },
+                "onOrder": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Đang đặt"
+                },
+                "qtyOrder": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "description": "Số lượng đặt"
+                }
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "inventories": [
+            {
+              "itemCode": "99000100",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 10,
+              "qtyAvailable": 9,
+              "onOrder": 2,
+              "qtyOrder": 1
+            },
+            {
+              "itemCode": "99000100",
+              "whsCode": "99901051",
+              "whsName": "Kho trưng bày shop mẫu",
+              "onHand": 1,
+              "qtyAvailable": 1,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        }
+      },
+      "fixture_by_argument": [
+        "shopCode",
+        "itemCode"
+      ],
+      "fixture_overrides": {
+        "99901|99000101": {
+          "inventories": [
+            {
+              "itemCode": "99000101",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 5,
+              "qtyAvailable": 5,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000102": {
+          "inventories": [
+            {
+              "itemCode": "99000102",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 3,
+              "qtyAvailable": 3,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000103": {
+          "inventories": [
+            {
+              "itemCode": "99000103",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 2,
+              "qtyAvailable": 2,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000104": {
+          "inventories": [
+            {
+              "itemCode": "99000104",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 4,
+              "qtyAvailable": 3,
+              "onOrder": 0,
+              "qtyOrder": 0
+            },
+            {
+              "itemCode": "99000104",
+              "whsCode": "99901051",
+              "whsName": "Kho trưng bày shop mẫu",
+              "onHand": 1,
+              "qtyAvailable": 0,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000105": {
+          "inventories": [
+            {
+              "itemCode": "99000105",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 6,
+              "qtyAvailable": 6,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000106": {
+          "inventories": [
+            {
+              "itemCode": "99000106",
+              "whsCode": "99901060",
+              "whsName": "Kho máy cũ shop mẫu",
+              "onHand": 1,
+              "qtyAvailable": 1,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000107": {
+          "inventories": []
+        },
+        "99901|99000108": {
+          "inventories": [
+            {
+              "itemCode": "99000108",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 0,
+              "qtyAvailable": 0,
+              "onOrder": 0,
+              "qtyOrder": 0
+            },
+            {
+              "itemCode": "99000108",
+              "whsCode": "99901051",
+              "whsName": "Kho trưng bày shop mẫu",
+              "onHand": 1,
+              "qtyAvailable": 1,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000109": {
+          "$tool_error": "call failed, status: 404, response: {\"status\":404,\"code\":\"RSA_ADJUST_ORDER_SHOP_CODE_WRONG\",\"message\":\"Mã shop không đúng\"}"
+        },
+        "99909": {
+          "$tool_error": "call failed, status: 404, response: {\"status\":404,\"code\":\"RSA_ADJUST_ORDER_SHOP_CODE_WRONG\",\"message\":\"Mã shop không đúng\"}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

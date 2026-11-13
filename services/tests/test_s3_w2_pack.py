@@ -79,9 +79,9 @@ INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
-USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_15_1"}
+USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_15_1", "wf_ams_inc_21_1"}
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
-INC15 = "wf_ams_inc_15_1"
+INC15, INC031, INC21 = "wf_ams_inc_15_1", "wf_ams_inc_03_1", "wf_ams_inc_21_1"
 INC15_SERVERS = {"lc-rsa-order-read": "getOrderHistory", "lc-voucher-read": "getVoucherBySeriesCode",
                  "lc-rsa-order-customer-read": "getOrderCustomer",
                  "lc-loyalty-point-read": "getPointTransactionsByPhone"}
@@ -243,7 +243,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] != "wf_ams_inc_03_1"]:  # test_s3_w2_inc031
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, INC21)]:  # own test files
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -268,13 +268,13 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.4.0"  # T-28 priority; 1.3.0 assignee; 1.4.0 INC-03.1 rows
+    assert table["version"] == "1.5.0"  # 1.3.0 assignee; 1.4.0 INC-03.1; 1.5.0 INC-21.1 rows
     assert {r["conclusion"]: r["priority"] for r in table["rows"]
             if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
-    assert all(r["priority"] is None for r in table["rows"] if r["use_case"] != "INC-08.1")
+    assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]
-            if r["use_case"] != "INC-03.1"} == {
+            if r["use_case"] not in ("INC-03.1", "INC-21.1")} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
         ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", "")}
     assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"]
@@ -783,7 +783,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
-    assert published == 14  # 13 published workflows; SR-13.1 in both tenants (SR-02.1: fptshop)
+    assert published == 15  # 14 published workflows; SR-13.1 in both tenants (+ INC-21.1 fptshop)
 
 
 @pytest.mark.usefixtures("self_hosted_llm")

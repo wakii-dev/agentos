@@ -1,6 +1,6 @@
 {
   "pack_id": "library-ict-sales",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the FPTShop (RSA ICT) sales reads served by aegis (spec ams-inc-08-1-aegis draft 3, R-2 / T-2): ict-order-read (ict-be-rsa-v2-service — order + payment history by order code, one call); ict-order-read also serves the SR-02.1 order snapshot + e-invoice reads, and ict-payment-read (payment-gateway) the transaction → order lookup.",
@@ -10,6 +10,7 @@
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-08.1 = fptshop).",
     "1.1.0 (spec ams-inc-08-1-aegis draft 4, R-8 / R-9, AD-20, T-11): mcp_ict_order_read_get_order_by_order_code@1.1.0 — 1.0.0 (kept byte-identical; the published W2 pack pins it) + the outputs totalCustomerDepositedAndPaid (number) and omsPayments (array: paymentCode, total, paymentType, paymentStatus, paymentDate — the OMS side of the reconcile), and inside payments[] the AD-20 fields onlineStatus / onlinePartner / methods[].paymentRequestCode / details[{amount, createdDate, transactionVendor}] (AD-21) (array items, so not separate outputs). Added outputs only ⇒ a compatible minor (versioning.infer_bump). The new fields are unverified on CI until the aegis MR T-10 is delivered.",
     "1.2.0 (spec ams-sr-02-1-aegis R-10 / R-11, T-2): three NEW definitions @1.0.0, the published ones untouched — mcp_ict_order_read_get_order_check_snapshot (ict-order-read.getOrderCheckSnapshot: header, lines, promotions, employees by step — employee CODES only, last occurrence per step), mcp_ict_order_read_get_e_invoice_by_order_code (ict-order-read.getEInvoiceByOrderCode: version + invoice{…}; no invoice ⇒ tool error 400; the upstream GET has side effects (print-center draft / S3 upload) ⇒ a workflow calls it only behind a data flag until OQ-6), mcp_ict_payment_read_get_payment_by_trans_code (ict-payment-read, a separate aegis server because another upstream service: payment-gateway merchant request by paymentTransCode + partnerId). Types from the source DTOs (T-0, AD-28); every output optional (GJSON omits); unverified on CI until the aegis MRs T-A / T-B are delivered.",
+    "1.3.0 (spec ams-inc-21-1-aegis R-1 / R-8 / R-9, T-2): three NEW definitions @1.0.0, the published ones untouched — mcp_ict_boom_read_get_boom_status and mcp_ict_boom_read_get_shop_stock (aegis ict-boom-read, ict-be-rsa-v2-service: the In Bom data of one SKU at one shop; the stock of one SKU per warehouse — read only, the print endpoints are not served) and mcp_ict_pim_category_read_get_product_categories (aegis ict-pim-category-read, be-pim-product-v2: industry / product type by level). snake-case inputs → camelCase aegis args (shop_code → shopCode, item_code → itemCode, sku → sku). Types from the source DTOs (T-1); every output optional (GJSON omits); unverified on CI until T-7.",
     "Contract test: services/tests/test_ict_sales_library_defs.py."
   ],
   "deployment": {
@@ -540,6 +541,211 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:ict-payment-read.getPaymentByTransCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_boom_read_get_boom_status",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-boom-read",
+      "tools": [
+        "getBoomStatus"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop FPTShop (5 chữ số)",
+          "required": true
+        },
+        {
+          "name": "item_code",
+          "description": "Mã sản phẩm (SKU)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_boom_read_get_boom_status",
+        "name": "Kiểm sản phẩm có trên màn In Bom của shop FPTShop không (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc dữ liệu màn In Bom của RSA (lý do in Thường, cả 3 nhóm boom) cho một SKU tại một shop FPTShop: totalCount (0 = SKU không có trong dữ liệu boom của shop), items (tối đa 1): mã, tên, ngành hàng / loại hàng, giá, giá hotsale, mã CTKM hotsale (vắng = không có hotsale), ngày đổi giá, lần cập nhật dữ liệu boom, templates (groupCode BoomGia / BoomGia_Hotsale / BoomCauHinh, code, typePrintBoomCode). Chỉ đọc, không in boom; mọi trường có thể vắng. Qua aegis (ict-boom-read).",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop FPTShop (5 chữ số)"
+          },
+          {
+            "name": "item_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã sản phẩm (SKU)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "totalCount",
+            "type": "number"
+          },
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_boom_status",
+            "kind": "fetch",
+            "description": "Đọc dữ liệu màn In Bom của RSA (lý do in Thường, cả 3 nhóm boom) cho một SKU tại một shop FPTShop: totalCount (0 = SKU không có trong dữ liệu boom của shop), items (tối đa 1): mã, tên, ngành hàng / loại hàng, giá, giá hotsale, mã CTKM hotsale (vắng = không có hotsale), ngày đổi giá, lần cập nhật dữ liệu boom, templates (groupCode BoomGia / BoomGia_Hotsale / BoomCauHinh, code, typePrintBoomCode). Chỉ đọc, không in boom; mọi trường có thể vắng. Qua aegis (ict-boom-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-boom-read",
+              "tool": "getBoomStatus",
+              "idempotency": "none",
+              "arguments": {
+                "shopCode": "${shop_code}",
+                "itemCode": "${item_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-boom-read.getBoomStatus"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_boom_read_get_shop_stock",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-boom-read",
+      "tools": [
+        "getShopStock"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "shop_code",
+          "description": "Mã shop FPTShop (5 chữ số)",
+          "required": true
+        },
+        {
+          "name": "item_code",
+          "description": "Mã sản phẩm (SKU)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_boom_read_get_shop_stock",
+        "name": "Đọc tồn kho của SKU theo từng kho của shop FPTShop (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc tồn kho của một SKU tại một shop FPTShop theo từng kho: inventories (whsCode = mã shop + đuôi kho 010 hàng bán / 060 máy cũ / 051 trưng bày / 020 khuyến mãi / 090 thanh lý, whsName, onHand, qtyAvailable, onOrder, qtyOrder). Rỗng = shop không có bản ghi tồn nào của SKU; shop lệch ⇒ lỗi 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG. Chỉ đọc. Qua aegis (ict-boom-read).",
+        "inputs": [
+          {
+            "name": "shop_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã shop FPTShop (5 chữ số)"
+          },
+          {
+            "name": "item_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã sản phẩm (SKU)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "inventories",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_shop_stock",
+            "kind": "fetch",
+            "description": "Đọc tồn kho của một SKU tại một shop FPTShop theo từng kho: inventories (whsCode = mã shop + đuôi kho 010 hàng bán / 060 máy cũ / 051 trưng bày / 020 khuyến mãi / 090 thanh lý, whsName, onHand, qtyAvailable, onOrder, qtyOrder). Rỗng = shop không có bản ghi tồn nào của SKU; shop lệch ⇒ lỗi 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG. Chỉ đọc. Qua aegis (ict-boom-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-boom-read",
+              "tool": "getShopStock",
+              "idempotency": "none",
+              "arguments": {
+                "shopCode": "${shop_code}",
+                "itemCode": "${item_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-boom-read.getShopStock"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_ict_pim_category_read_get_product_categories",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "ict-pim-category-read",
+      "tools": [
+        "getProductCategories"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "sku",
+          "description": "Mã sản phẩm (SKU)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_ict_pim_category_read_get_product_categories",
+        "name": "Đọc ngành hàng và loại hàng của SKU FPTShop trên PIM (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc ngành hàng và loại hàng của một SKU FPTShop trên PIM: items (tối đa 1) skuCode, skuName, categories (level 1 = Ngành hàng, level 2 = Loại hàng; thứ tự không theo level, luôn lọc theo level; 04 = Máy cũ). items rỗng = PIM không có SKU. Chỉ đọc. Qua aegis (ict-pim-category-read).",
+        "inputs": [
+          {
+            "name": "sku",
+            "type": "string",
+            "required": true,
+            "description": "Mã sản phẩm (SKU)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "items",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_product_categories",
+            "kind": "fetch",
+            "description": "Đọc ngành hàng và loại hàng của một SKU FPTShop trên PIM: items (tối đa 1) skuCode, skuName, categories (level 1 = Ngành hàng, level 2 = Loại hàng; thứ tự không theo level, luôn lọc theo level; 04 = Máy cũ). items rỗng = PIM không có SKU. Chỉ đọc. Qua aegis (ict-pim-category-read).",
+            "params": {
+              "source": "mcp",
+              "server": "ict-pim-category-read",
+              "tool": "getProductCategories",
+              "idempotency": "none",
+              "arguments": {
+                "sku": "${sku}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:ict-pim-category-read.getProductCategories"
         }
       }
     }
