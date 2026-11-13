@@ -40,6 +40,7 @@ from ._predicate import row_mask, strip_expr_prefix
 from ._sort_rows import sort_rows
 from ._explode_rows import explode_rows
 from ._window_rows import window_rows
+from ._run_zone import bind_run_zone
 from services.runtime.reconciliation.provenance import derive_lineage, select_lineage
 
 
@@ -316,6 +317,7 @@ def _row_filter_mask(df: pd.DataFrame, rule: dict, ctx: OpContext, rtype: str) -
 def _apply_rule(df: pd.DataFrame, rule: dict, ctx: OpContext) -> pd.DataFrame:
     rtype = rule.get("type")
     ctx = _bind_run_date(rule, df, ctx)
+    ctx = bind_run_zone(ctx, [_rule_expr(rule)], df.columns, "transform")
     if rtype in ("drop_rows", "keep_rows"):
         mask = _row_filter_mask(df, rule, ctx, rtype)
         keep = ~mask if rtype == "drop_rows" else mask

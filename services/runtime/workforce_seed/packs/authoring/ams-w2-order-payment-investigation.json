@@ -16,7 +16,8 @@
       "ams-inc-08-1-aegis #1888 (2026-11-06, first CI run): a null remainingAmount summed as 'còn thiếu 0 đ' on an unpaid order and the narrative quoted it. s01i_payment_text writes the money sentence from the totals (not determined when a code has no amount, tổng hoá đơn beside it); the ticket note and the image use only that sentence; conclusions read as words (rule reasons start with the result_steps label). Paid dates dd/MM/yyyy HH:mm with UTC named: the expression language has no zone conversion. The result card reads paid_display / owing_display from the same step (the numeric facts stay for the rules and goldens, labelled as sums of the codes that have an amount). In the image only the declared amounts (column_map number) read with thousands; a code keeps its digits.",
       "ams-inc-08-1-require-media (2026-11-09, owner OQ-16 = B): INC-08.1 now checks, BEFORE any RSA ICT call, that the ticket has an image/clip attachment: s00a reads the ticket with the PAT of the person who runs (library mcp_jira_requester_read_jira_get_issue on jira-requester-read, runner_pat, L0 — the server the pack already declares for the ticket-envelope derive; the generator now lets a step call a declared read server), s00b derives has_media from the attachment file names (jpg, jpeg, png, heic, webp, mp4, mov, case-insensitive; nothing else counts). None => every RSA step, the conclusion, the evidence and the hand-off to WF-W1-02 are skipped by their own guards (they read the skipped RSA step's output) and the run ends degraded with the reason; NO Jira write of any kind, the workflow stays read-only (L1) and needs no owner credential. Some => the flow is as before.",
       "ams-inc-15-1-aegis (2026-11-12, #2032, owner decisions OQ-2..OQ-5): INC-15.1 reads for real through aegis with the RUNNER's token (token_strategy user): the ticket (jira-requester-read, runner_pat), the order (lc-rsa-order-read.getOrderHistory: cancelled ⇔ orderStatus 2; a voucher line ⇔ totalVoucher > 0 or a serial; cancel time = the timeline step of the cancelled status, else modifiedDate named 'thời điểm sửa cuối'), each voucher serial (lc-voucher-read, for_each; an unknown serial = the declared 404 absent answer ⇒ row 'không tìm thấy', never counted as cancelled; no serial ⇒ one row saying RSA returned none), the customer's phone + name of the order only when the runner typed none (lc-rsa-order-customer-read) and the point ledger (lc-loyalty-point-read, 1000 newest rows: refunded ⇔ a row of the order with type 1 / sub 6 / points > 0; none of the order while every row read is newer than the order and more exist ⇒ 'chưa đọc đủ', never 'chưa hoàn'; no phone anywhere ⇒ the ledger steps skip, degraded with the reason). Two evidence images from the run's own data (voucher; ledger with phone + name, unmasked — OQ-4). Every conclusion hands over to WF-W1-02 with the images + one note (OQ-3; the generated WF-W1-04 hand-back is omitted); PL + assignee only when ams_w2_conclusions names a PL for the conclusion (INC-15.1 not_refunded ⇒ PL2.2 + its assignee — data, new column assignee, table 1.3.0). The mock servers rsa-by-project / promotion / outbound-fsell are no longer called by INC-15.1 (other use cases keep them). Workflow 1.1.5 → 1.2.0.",
-      "ams-inc-15-1-aegis Draft 4.1 (2026-11-13, #2035, T-13): INC-15.1 1.3.0 — both evidence images on table_evidence_image@1.1.0 with an info block (voucher: order, order status, cancel time, source; ledger: order, phone, name — unmasked, OQ-4 — conclusion, source). The ledger image shows every row of the order highlighted (column 'Dòng chính' = x) plus up to 10 rows around it (5 newer + 5 older, the short side topped up), through table_sort@1.0.1 (transactionDate desc) + the generic table_row_window@1.0.0 (transform rule window, text match on transactionCode); no row of the order ⇒ the window around the row nearest the cancel time, nothing highlighted. The refund decision still reads the FULL ledger (s03e), never the window; the ledger image moved after the conclusion (s04c) because its header carries it. Hand-off to WF-W1-02 unchanged in shape (s04e)."
+      "ams-inc-15-1-aegis Draft 4.1 (2026-11-13, #2035, T-13): INC-15.1 1.3.0 — both evidence images on table_evidence_image@1.1.0 with an info block (voucher: order, order status, cancel time, source; ledger: order, phone, name — unmasked, OQ-4 — conclusion, source). The ledger image shows every row of the order highlighted (column 'Dòng chính' = x) plus up to 10 rows around it (5 newer + 5 older, the short side topped up), through table_sort@1.0.1 (transactionDate desc) + the generic table_row_window@1.0.0 (transform rule window, text match on transactionCode); no row of the order ⇒ the window around the row nearest the cancel time, nothing highlighted. The refund decision still reads the FULL ledger (s03e), never the window; the ledger image moved after the conclusion (s04c) because its header carries it. Hand-off to WF-W1-02 unchanged in shape (s04e).",
+      "#2047 (2026-11-13): INC-15.1 1.3.1 — ledger times in the run's zone (dt_in_zone(…, run_zone), no ' UTC'); an empty 'Dòng chính' / 'Ghi chú' / 'Nhà thuốc' reads '–' (data, not 'chưa có' = not available); the voucher image prints its source ONCE (source_note = the order step's `source`, the duplicate info line 'Nguồn' dropped). Renderer: png margins 24 pt + body cells get room before header labels."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "worker": {
@@ -4114,7 +4115,7 @@
               },
               {
                 "as": "vrows",
-                "expr": "[{'voucher_code': None, 'voucher_name': None, 'Serial': None, 'status': None, 'used_at': None, 'used_order': None, 'note': 'RSA không trả serial voucher của đơn (đơn có thanh toán voucher ' + col['total_voucher_text'] + ' đ) — chưa tra được trạng thái voucher trên Promotion'}] if len(col['serials'] or []) == 0 else [row for i, s in enumerate(col['serials']) for r in [col['results_list'][i] if i < len(col['results_list']) else None] for e in [cell_text(map_value('error', col['report_list'][i], '')) if i < len(col['report_list']) else ''] for row in ([{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Chưa tra được serial trên Promotion' + ((' (' + e[:200] + ')') if e != '' else '')}] if r == None else ([{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': 'không tìm thấy', 'used_at': None, 'used_order': None, 'note': 'Promotion không có serial này — không coi là đã huỷ'}] if map_value('found', r) == False else ([{'voucher_code': map_value('code', v), 'voucher_name': map_value('name', v), 'Serial': s, 'status': map_value('statusName', z), 'used_at': (((regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 3) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 2) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 1) + ' ' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 4) + ':' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 5) + (' UTC' if regex_match(cell_text(u), '(Z|\\\\+00:00)$') else '')) if regex_match(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})') else cell_text(u))) if not_null(u) else None, 'used_order': o, 'note': None} for v in (map_value('items', r) or []) if v for z in [([x for x in (map_value('series', v) or []) if x and cell_text(map_value('seriesCode', x, '')) == s] or (map_value('series', v) or []) or [None])[0]] for u in [([map_value('usedDate', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]] for o in [([map_value('orderCode', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]]] or [{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Promotion trả về rỗng cho serial này'}])))]"
+                "expr": "[{'voucher_code': None, 'voucher_name': None, 'Serial': None, 'status': None, 'used_at': None, 'used_order': None, 'note': 'RSA không trả serial voucher của đơn (đơn có thanh toán voucher ' + col['total_voucher_text'] + ' đ) — chưa tra được trạng thái voucher trên Promotion'}] if len(col['serials'] or []) == 0 else [row for i, s in enumerate(col['serials']) for r in [col['results_list'][i] if i < len(col['results_list']) else None] for e in [cell_text(map_value('error', col['report_list'][i], '')) if i < len(col['report_list']) else ''] for row in ([{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Chưa tra được serial trên Promotion' + ((' (' + e[:200] + ')') if e != '' else '')}] if r == None else ([{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': 'không tìm thấy', 'used_at': None, 'used_order': None, 'note': 'Promotion không có serial này — không coi là đã huỷ'}] if map_value('found', r) == False else ([{'voucher_code': map_value('code', v), 'voucher_name': map_value('name', v), 'Serial': s, 'status': map_value('statusName', z), 'used_at': (((regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 3) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 2) + '/' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 1) + ' ' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 4) + ':' + regex_extract(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})', 5) + (' UTC' if regex_match(cell_text(u), '(Z|\\\\+00:00)$') else '')) if regex_match(cell_text(u), '^(\\\\d{4})-(\\\\d{2})-(\\\\d{2})T(\\\\d{2}):(\\\\d{2})') else cell_text(u))) if not_null(u) else None, 'used_order': o, 'note': '–'} for v in (map_value('items', r) or []) if v for z in [([x for x in (map_value('series', v) or []) if x and cell_text(map_value('seriesCode', x, '')) == s] or (map_value('series', v) or []) or [None])[0]] for u in [([map_value('usedDate', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]] for o in [([map_value('orderCode', h) for h in (map_value('history', z, []) or []) if h and cell_text(map_value('typeFunctionName', h, '')) == 'Used'] or [None])[-1]]] or [{'voucher_code': None, 'voucher_name': None, 'Serial': s, 'status': None, 'used_at': None, 'used_order': None, 'note': 'Promotion trả về rỗng cho serial này'}])))]"
               },
               {
                 "as": "voucher_sentence",
@@ -4128,7 +4129,7 @@
           "inputs": {
             "rows": "${s02b_voucher_rows.rows_derived.0.vrows}",
             "title": "Voucher của đơn ${order_code}",
-            "source_note": "Đọc từ Promotion (lc-voucher-integration) qua aegis lúc chạy lượt ${run_id}, không phải ảnh chụp màn hình.",
+            "source_note": "${s01b_order_facts.rows_derived.0.source}.",
             "filename": "voucher-evidence-${run_id}.png",
             "header": "${s01b_order_facts.rows_derived}"
           },
@@ -4180,10 +4181,6 @@
               {
                 "label": "Thời gian huỷ",
                 "from": "cancel_time_label"
-              },
-              {
-                "label": "Nguồn",
-                "from": "source"
               }
             ]
           }
@@ -4250,7 +4247,11 @@
               },
               {
                 "as": "date_text",
-                "expr": "(dt_text(col['transactionDate'], 'dd/MM/yyyy HH:mm') + ' UTC') if not_null(col['transactionDate']) else ''"
+                "expr": "dt_text(dt_in_zone(col['transactionDate'], run_zone), 'dd/MM/yyyy HH:mm') if not_null(col['transactionDate']) else ''"
+              },
+              {
+                "as": "shop_text",
+                "expr": "cell_text(col['shopCode']) if cell_text(col['shopCode']) != '' else '–'"
               }
             ]
           }
@@ -4606,7 +4607,14 @@
               },
               {
                 "as": "Nhà thuốc",
-                "from": "shopCode"
+                "from": "shop_text"
+              },
+              {
+                "as": "Dòng chính",
+                "from": "Dòng chính",
+                "map": {
+                  "": "–"
+                }
               }
             ],
             "info": [
@@ -4712,7 +4720,7 @@
           "omit": true
         }
       },
-      "version": "1.3.0",
+      "version": "1.3.1",
       "result_steps": [
         {
           "step": "s04a_detect",
