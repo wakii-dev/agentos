@@ -4,7 +4,7 @@ Owner surface (``mcp.credential.manage`` — self-service; the row-level control
 ownership + tenant, enforced by the writers in ``runtime/tools/mcp_credentials``):
 
   - ``GET|POST /mcp/credentials`` · ``PUT|DELETE /mcp/credentials/{credential_id}``: list,
-    register (consent; ``tenants`` = more tenants, spec cross-tenant-person-pat), replace
+    register (consent; ``tenants`` refused with 422, spec cross-tenant-staff R-13), replace
     the value, revoke (+ bindings). Replace / revoke act on the whole tenant group
     (``DELETE ?only=true`` = this row alone) — ``_mcp_credentials_group``.
   - ``GET    /mcp/credentials/workflows/{workflow_id}``             readiness per skill usage
@@ -115,13 +115,10 @@ async def register_my_credential(
     from ..runtime.tools.mcp_credentials import CredentialRefused, register_credential
     from ..runtime.tools.mcp_credentials_resolve import CredentialUnavailable
 
-    fields, more = view.secret_fields(body, need_server=True), xt.tenants_field(body)
+    xt.tenants_field(body)  # cross-tenant-staff R-13: other tenants ⇒ 422 (the lead grants)
+    fields = view.secret_fields(body, need_server=True)
     with _store()._conn() as conn:
         tenant_id, acting = _tenant(conn, p, fields["tenant"])
-        if more is not None:  # one row per ticked tenant (R-1); resume waits in each
-            rows = xt.register(conn, _vault(), owner_sub=p.username, home=tenant_id,
-                               tenants=more, fields=fields)
-            return [await view.registered(r) for r in rows][0]
         try:
             row = register_credential(
                 conn, _vault(), tenant_id=tenant_id, owner_sub=p.username,

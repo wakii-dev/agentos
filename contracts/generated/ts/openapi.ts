@@ -4915,6 +4915,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/people/cross-tenant-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Allow a person of my department to work in another tenant (no expiry, one-sided).
+         * @description Requires `people.cross_tenant.manage`. The person is re-read from the directory:
+         *     another home tenant or outside the caller's departments ⇒ `403 PEOPLE_SCOPE_FORBIDDEN`;
+         *     the home tenant, the hub `frt` or an unknown tenant ⇒ `422 CROSS_TENANT_GRANT_INVALID`.
+         *     Idempotent: a live grant ⇒ `200` with `notification: null` (no second message).
+         *     The FPT Chat message never blocks the grant; its outcome is returned.
+         */
+        post: operations["grant_cross_tenant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/cross-tenant-grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke now — runs waiting for that person there end with "đã bị gỡ quyền".
+         * @description Requires `people.cross_tenant.manage`; the person must still be in the caller's
+         *     departments (`403`). A grant of another home tenant ⇒ `404
+         *     CROSS_TENANT_GRANT_NOT_FOUND`. Also revokes the person's cloned group PATs in the
+         *     target tenant. Already revoked ⇒ `200`, unchanged, `notification: null`.
+         */
+        delete: operations["revoke_cross_tenant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/people/department-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * People of the caller's departments in their home tenant, with their cross-tenant grants.
+         * @description Requires `people.cross_tenant.manage` (domain lead roles + `platform.admin`). A
+         *     department = the prefix of a lead role the caller holds (`ams.lead` → `ams`,
+         *     `finance.tax_lead` → `finance`); a person is listed when their `chain` is the
+         *     caller's home tenant and they hold a role `<department>.*` (admin: every person of
+         *     the home tenant). `503 KEYCLOAK_UNAVAILABLE` when the directory cannot answer.
+         */
+        get: operations["list_department_staff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recordings/{recording_id}/params": {
         parameters: {
             query?: never;
@@ -6653,11 +6726,70 @@ export interface components {
             text: string;
             turn_id: string;
         };
+        CrossTenantGrant: {
+            /** Format: date-time */
+            granted_at: string | null;
+            granted_by: string;
+            id: string;
+            /**
+             * Format: date-time
+             * @description Newest use of this grant (audit `people.cross_tenant.used`, one event per call); null = never used. Filled on the list; null on POST/DELETE responses.
+             */
+            last_used_at: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+            revoked_by: string | null;
+            /**
+             * @description migration = converted from a self-ticked group PAT (R-13)
+             * @enum {string}
+             */
+            source: "lead" | "migration";
+            /** @enum {string} */
+            status: "active" | "revoked";
+            target_tenant: string;
+        };
+        CrossTenantGrantRequest: {
+            person_sub: string;
+            target_tenant: string;
+        };
+        CrossTenantGrantResult: {
+            grant: components["schemas"]["CrossTenantGrant"];
+            notification: components["schemas"]["CrossTenantNotification"];
+        };
+        /** @description The FPT Chat message outcome (null = no message was attempted — an idempotent repeat). */
+        CrossTenantNotification: {
+            error: string;
+            /** @enum {string} */
+            outcome: "sent" | "failed" | "disabled" | "no_recipients" | "empty_template" | "error" | "ambiguous";
+        } | null;
+        CrossTenantRevokeRequest: {
+            note?: string;
+        };
+        CrossTenantRevokeResult: {
+            grant: components["schemas"]["CrossTenantGrant"];
+            notification: components["schemas"]["CrossTenantNotification"];
+            woken_runs: string[];
+        };
         /**
          * @description L0–L5. L3 and above always require human approval before the effect
          *     leaves the system.
          */
         DelegationLevel: number;
+        DepartmentStaff: {
+            /** @description Departments the caller leads (empty for an admin outside every department). */
+            dept_keys: string[];
+            home_tenant: string;
+            items: components["schemas"]["DepartmentStaffPerson"][];
+            /** @description Active tenants minus home minus the hub. */
+            tenants_selectable: string[];
+        };
+        DepartmentStaffPerson: {
+            email: string;
+            grants: components["schemas"]["CrossTenantGrant"][];
+            name: string;
+            roles_in_scope: string[];
+            username: string;
+        };
         Device: {
             /** @description Capabilities the user approved on this machine. */
             capabilities: components["schemas"]["DeviceCapability"][];
@@ -10810,7 +10942,11 @@ export interface components {
             server_key: string;
             /** @description Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant. */
             tenant?: string | null;
-            /** @description Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1). */
+            /**
+             * @description Closed (cross-tenant-staff R-13): absent or `[]` only — any other tenant ⇒ `422`.
+             *     The home lead grants work in another tenant (`POST /people/cross-tenant-grants`)
+             *     and the home PAT then serves it.
+             */
             tenants?: string[];
         };
         McpCredentialRevokeResult: {
@@ -10909,8 +11045,6 @@ export interface components {
             tenant_id: string;
             /** @description Tenants the caller may manage — home first, then the tenants of HO-shared worker families they own (X1). */
             tenants: string[];
-            /** @description Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1). */
-            tenants_selectable?: string[];
         };
         McpOwnerSecretServer: {
             /**
@@ -12789,7 +12923,15 @@ export type SchemaCoworkConversationRenamed = components['schemas']['CoworkConve
 export type SchemaCoworkMyWorkItem = components['schemas']['CoworkMyWorkItem'];
 export type SchemaCoworkMyWorkPage = components['schemas']['CoworkMyWorkPage'];
 export type SchemaCoworkTurn = components['schemas']['CoworkTurn'];
+export type SchemaCrossTenantGrant = components['schemas']['CrossTenantGrant'];
+export type SchemaCrossTenantGrantRequest = components['schemas']['CrossTenantGrantRequest'];
+export type SchemaCrossTenantGrantResult = components['schemas']['CrossTenantGrantResult'];
+export type SchemaCrossTenantNotification = components['schemas']['CrossTenantNotification'];
+export type SchemaCrossTenantRevokeRequest = components['schemas']['CrossTenantRevokeRequest'];
+export type SchemaCrossTenantRevokeResult = components['schemas']['CrossTenantRevokeResult'];
 export type SchemaDelegationLevel = components['schemas']['DelegationLevel'];
+export type SchemaDepartmentStaff = components['schemas']['DepartmentStaff'];
+export type SchemaDepartmentStaffPerson = components['schemas']['DepartmentStaffPerson'];
 export type SchemaDevice = components['schemas']['Device'];
 export type SchemaDeviceCapability = components['schemas']['DeviceCapability'];
 export type SchemaDeviceEnrollRequest = components['schemas']['DeviceEnrollRequest'];
@@ -19382,6 +19524,96 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    grant_cross_tenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrossTenantGrantRequest"];
+            };
+        };
+        responses: {
+            /** @description Already granted (unchanged). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossTenantGrantResult"];
+                };
+            };
+            /** @description Granted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossTenantGrantResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnprocessableEntity"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    revoke_cross_tenant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CrossTenantRevokeRequest"];
+            };
+        };
+        responses: {
+            /** @description Revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrossTenantRevokeResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    list_department_staff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The department staff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DepartmentStaff"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["ServiceUnavailable"];
         };
     };
     get_recording_params: {

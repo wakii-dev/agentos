@@ -1,6 +1,6 @@
 # ADR-0106 — Nhân viên dùng chung: lead đơn vị gốc cấp quyền làm việc ở đơn vị khác
 
-**Status:** Proposed — chờ B (Builder) ký
+**Status:** Accepted — B duyệt 2026-11-14 ("approve spec cross-tenant-staff"); hiện thực trên nhánh `feat/2056-cho-chung-ams-lead` (handoff `docs/_handoff/cross-tenant-staff-stage-1-done.md`)
 **Date:** 2026-11-13 (cập nhật cùng ngày theo trả lời OQ của B: phạm vi phòng, thông báo FPT Chat, chuyển đổi PAT nhóm cũ)
 **BMAD Delegation Level:** L3 (đổi danh tính gọi hệ thống ngoài; dùng credential của đơn vị này cho lượt chạy của đơn vị khác)
 **Affected pillars / streams:** Governance (ai được làm việc ở đơn vị nào) · Security (PAT + phiên SSO đọc từ đơn vị gốc) · Observability (ghi vết mỗi lần dùng chéo)
@@ -31,7 +31,7 @@ Người thật thì không theo ranh giới đó. Đội AMS phục vụ cả `
    - PAT: lượt chạy ở T không thấy PAT của X ở T và X có quyền ở T ⇒ đọc PAT của X ở đơn vị gốc (cùng `credential_system`), vault của đơn vị gốc. Một hàm đọc duy nhất, gọi từ `mcp_person_pat.item_actor_identity` và `person_identity`.
    - Phiên SSO: X đăng nhập ở đơn vị gốc ⇒ nạp lại slot của X cho các lượt chờ ở mọi đơn vị X có quyền (`refill_waits` chạy theo từng đơn vị trong danh sách quyền). Slot vẫn khoá theo đơn vị của lượt chạy như ADR-0103.
 7. **Không có quyền ⇒ fail-closed + lý do:** lỗi cuối (không chờ, không retry) nêu người, đơn vị của lượt chạy, đơn vị gốc, và cách sửa ("nhờ lead đơn vị gốc cấp ở Nhân sự của phòng"). Không bao giờ chuyển sang credential của người khác hay của dịch vụ.
-8. **Ghi vết mỗi lần dùng chéo:** sự kiện audit `people.cross_tenant.used` ở đơn vị của lượt chạy (grant, người, đơn vị gốc, server, tool, loại PAT/phiên, run, step) + metric `agentos_cross_tenant_staff_use_total{kind,outcome}`. Cấp và gỡ ghi `people.cross_tenant.granted` / `.revoked` ở cả hai đơn vị.
+8. **Ghi vết mỗi lần dùng chéo:** (B 2026-11-14, OQ-12: màn của lead hiện "lần dùng gần nhất" của từng quyền, đọc từ chính sự kiện này theo `grant_id`) sự kiện audit `people.cross_tenant.used` ở đơn vị của lượt chạy (grant, người, đơn vị gốc, server, tool, loại PAT/phiên, run, step) + metric `agentos_cross_tenant_staff_use_total{kind,outcome}`. Cấp và gỡ ghi `people.cross_tenant.granted` / `.revoked` ở cả hai đơn vị.
 9. **Thông báo cấp/gỡ (B 2026-11-13):** người được cấp nhận tin FPT Chat tới email của họ, qua đường gửi có sẵn `services/notifications/service.py::send_text` → `services/integrations/fptchat/client.py::FPTChatClient.send_message` (cùng đường skill `notify` dùng). Gửi sau khi ghi quyền, một lần, không retry. Gửi lỗi **không chặn** cấp/gỡ, nhưng mọi kết quả được ghi: audit `people.cross_tenant.notified`, metric `agentos_notify_send_total`, log, và `notification.outcome` trong response.
 10. **Chuyển đổi dữ liệu cũ và đóng đường tự tick (B 2026-11-13, spec OQ-1 a):**
     - Mỗi (người, đơn vị đích) đang có PAT nhóm sống (spec `cross-tenant-person-pat`) được chuyển thành một dòng quyền `source='migration'`, hiện trên màn của lead để xem và gỡ. Việc chuyển chạy bằng backfill riêng (dry-run mặc định, `--apply`), không nằm trong `migrations/`, vì đơn vị gốc của người chỉ có trong thư mục người dùng (bảng `mcp_credentials` không lưu). Không thông báo hàng loạt.
@@ -60,7 +60,7 @@ Người thật thì không theo ranh giới đó. Đội AMS phục vụ cả `
 - **Rủi ro còn lại:** cổng/hệ thống đích có thể từ chối bearer mang đơn vị khác (spec OQ-5, B đồng ý kiểm ở E2E). Khi đó lời gọi bằng phiên báo 403 theo câu có sẵn, không đổi danh tính.
 - **Rủi ro còn lại:** phạm vi phòng theo tiền tố vai trò phụ thuộc cách đặt tên vai trò; vai trò không theo mẫu `<phòng>.*` (vd `builder.finance`) không thuộc phòng nào ngoài tiền tố của nó.
 - **Rủi ro còn lại:** giữa lúc deploy và lúc chạy backfill, người có PAT nhóm chưa được chuyển bị từ chối (fail-closed, có lý do, chạy lại được). Không giữ đường đọc PAT nhóm song song để lấp khoảng này (hai nguồn sự thật).
-- **Rủi ro còn lại:** dòng chuyển đổi của người không có vai trò `<phòng>.*` khớp lead nào chỉ `platform.admin` thấy và gỡ được (spec OQ-11).
+- **Rủi ro còn lại:** dòng chuyển đổi của người không có vai trò `<phòng>.*` khớp lead nào chỉ `platform.admin` thấy và gỡ được (spec OQ-11, B chấp nhận 2026-11-14); backfill in danh sách này (`admin_only`) cho quản trị.
 - **Rủi ro còn lại:** `revoke_credential(is_admin=True)` do lead kích hoạt; reviewer phải kiểm cờ này không bị truyền từ nơi nào khác.
 - **Vận hành:** người dùng chung chỉ cần PAT ở đơn vị gốc. Ô tick nhiều đơn vị ở "Kết nối của tôi" bị ẩn; mã `register_group` còn lại không có người gọi ⇒ mở issue `kind::tech-debt` để gỡ sau (ngoài phạm vi spec này).
 

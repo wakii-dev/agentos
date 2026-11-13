@@ -1,12 +1,17 @@
 """API side of the personal PAT across tenants (spec ``cross-tenant-person-pat``).
 
-Harness component (rules.md §0): **Governance** (the person ticks the tenants freely —
-decision D-2; each tenant's consent is checked IN that tenant) + **Security** (the writes
-go through ``runtime.tools.mcp_credentials_group`` → ``register_credential``, the ONE vault
-door; nothing here reads or returns the value).
+Harness component (rules.md §0): **Governance** + **Security** (the writes go through
+``runtime.tools.mcp_credentials_group`` → the ONE vault door; nothing here reads or returns
+the value).
 
-``routes_mcp_credentials`` stays the HTTP surface; this module holds the body parsing,
-the per-tenant consent and the list enrichment so the route file keeps its size budget.
+Spec ``cross-tenant-staff`` R-13 / ADR-0106 decision 10 closed the self-tick path: a
+registration may no longer name other tenants (``tenants``) — the home lead grants "làm việc
+ở đơn vị khác" on "Nhân sự của phòng" and the home PAT then serves those runs. Groups that
+already exist keep working: rotate / revoke act on the whole group, and the list still shows
+``group_tenants``.
+
+``routes_mcp_credentials`` stays the HTTP surface; this module holds the body parsing and the
+list enrichment so the route file keeps its size budget.
 """
 from __future__ import annotations
 
@@ -14,40 +19,26 @@ from typing import Any
 
 from . import _mcp_credentials_view as view
 
-#: Most tenants one registration may tick (defence against a runaway body).
+#: Most tenants a (refused) body may carry before it is a malformed one.
 MAX_TENANTS = 20
+#: R-13: why a registration naming other tenants is refused (never echoes the body).
+TENANTS_CLOSED = ("Từ nay không đăng ký PAT cho đơn vị khác nữa: lead đơn vị gốc cấp quyền "
+                  "làm việc ở đơn vị khác tại Nhân sự của phòng, và PAT ở đơn vị gốc được dùng "
+                  "cho các đơn vị đó.")
 
 
-def tenants_field(body: Any) -> list[str] | None:
-    """``body["tenants"]`` as a clean list, ``None`` when absent (the ordinary path).
-    Malformed ⇒ the canonical 422 (never echoes the body — it carries the PAT)."""
+def tenants_field(body: Any) -> None:
+    """``body["tenants"]``: absent or ``[]`` ⇒ ``None`` (the ordinary path). Anything else ⇒
+    the canonical 422 — a malformed list, and (R-13) ANY non-empty list, because only the
+    home lead decides where a person works. The 422 never echoes the body (it carries the
+    PAT)."""
     raw = body.get("tenants") if isinstance(body, dict) else None
-    if raw is None:
+    if raw is None or raw == []:
         return None
     if not isinstance(raw, list) or len(raw) > MAX_TENANTS or not all(
             isinstance(t, str) and t.strip() for t in raw):
         raise view.input_problem("tenants", "Danh sách đơn vị không hợp lệ.")
-    return [t.strip() for t in raw]
-
-
-def register(conn, vault: Any, *, owner_sub: str, home: str, tenants: list[str],
-             fields: dict[str, Any]) -> list[dict[str, Any]]:
-    """Register ``fields`` (from ``view.secret_fields``) in the home tenant + ``tenants``.
-    A refused tenant or consent ⇒ nothing stored (checked before the first write)."""
-    from ..runtime.tools.mcp_credentials import CredentialRefused
-    from ..runtime.tools.mcp_credentials_group import register_group
-    from ..runtime.tools.mcp_credentials_resolve import CredentialUnavailable
-
-    try:
-        return register_group(
-            conn, vault, home_tenant=home, tenants=tenants, owner_sub=owner_sub,
-            server_key=fields["server_key"], secret=fields["secret"],
-            expires_at=fields["expires_at"], label=fields["label"],
-            consent_of=lambda tenant: view.check_consent(conn, tenant, fields))
-    except CredentialRefused as exc:
-        raise view.refusal_problem(exc) from exc
-    except CredentialUnavailable as exc:
-        raise view.unavailable_problem(exc) from exc
+    raise view.input_problem("tenants", TENANTS_CLOSED)
 
 
 def revoke(conn, vault: Any, *, tenant_id: str, credential_id: str, actor: str, home: str,
@@ -71,14 +62,14 @@ def revoke(conn, vault: Any, *, tenant_id: str, credential_id: str, actor: str, 
 
 
 def list_extras(conn, items: list[dict[str, Any]]) -> dict[str, Any]:
-    """``tenants_selectable`` (every active tenant, OQ-1) + each item's ``group_tenants``
-    (the tenants its registration covers; ``[]`` for an ordinary row)."""
-    from ..runtime.tools.mcp_credentials_group import active_tenants, group_tenants
+    """Each item's ``group_tenants`` (the tenants an OLD grouped registration covers; ``[]``
+    for an ordinary row). No ``tenants_selectable`` any more (R-13: nothing to tick)."""
+    from ..runtime.tools.mcp_credentials_group import group_tenants
 
     groups = group_tenants(conn, group_ids=(i.get("group_id") for i in items))
     for item in items:
         item["group_tenants"] = groups.get(item.get("group_id") or "", [])
-    return {"tenants_selectable": active_tenants(conn)}
+    return {}
 
 
-__all__ = ["MAX_TENANTS", "list_extras", "register", "revoke", "tenants_field"]
+__all__ = ["MAX_TENANTS", "TENANTS_CLOSED", "list_extras", "revoke", "tenants_field"]

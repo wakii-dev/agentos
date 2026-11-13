@@ -29,6 +29,11 @@ const M = defineMessages({
   stepDegraded: { id: "admin.audit.event.step-degraded", defaultMessage: "Bước dừng có lý do", description: "Nhãn loại sự kiện nhật ký `step.degraded`" },
   edgeJobRunning: { id: "admin.audit.event.edge-job-running", defaultMessage: "Thiết bị đang làm việc", description: "Nhãn loại sự kiện nhật ký `edge.job.running`" },
   edgeJobDegraded: { id: "admin.audit.event.edge-job-degraded", defaultMessage: "Thiết bị dừng việc có lý do", description: "Nhãn loại sự kiện nhật ký `edge.job.degraded`" },
+  // spec cross-tenant-staff R-8 / R-12 — "Nhân sự của phòng".
+  peopleCrossTenantGranted: { id: "admin.audit.event.people-cross-tenant-granted", defaultMessage: "Cấp quyền làm việc ở đơn vị khác", description: "Nhãn loại sự kiện nhật ký `people.cross_tenant.granted`" },
+  peopleCrossTenantRevoked: { id: "admin.audit.event.people-cross-tenant-revoked", defaultMessage: "Gỡ quyền làm việc ở đơn vị khác", description: "Nhãn loại sự kiện nhật ký `people.cross_tenant.revoked`" },
+  peopleCrossTenantUsed: { id: "admin.audit.event.people-cross-tenant-used", defaultMessage: "Dùng mã truy cập/phiên của đơn vị gốc ở đơn vị khác", description: "Nhãn loại sự kiện nhật ký `people.cross_tenant.used`" },
+  peopleCrossTenantNotified: { id: "admin.audit.event.people-cross-tenant-notified", defaultMessage: "Gửi tin FPT Chat báo cấp/gỡ quyền làm việc ở đơn vị khác", description: "Nhãn loại sự kiện nhật ký `people.cross_tenant.notified`" },
 });
 
 export const EXTRA_EVENT_META = {
@@ -51,4 +56,8 @@ export const EXTRA_EVENT_META = {
   "step.degraded": { label: M.stepDegraded, severity: "warn" },
   "edge.job.running": { label: M.edgeJobRunning, severity: "ok" },
   "edge.job.degraded": { label: M.edgeJobDegraded, severity: "warn" },
+  "people.cross_tenant.granted": { label: M.peopleCrossTenantGranted, severity: "ok" },
+  "people.cross_tenant.revoked": { label: M.peopleCrossTenantRevoked, severity: "warn" },
+  "people.cross_tenant.used": { label: M.peopleCrossTenantUsed, severity: "ok" },
+  "people.cross_tenant.notified": { label: M.peopleCrossTenantNotified, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;

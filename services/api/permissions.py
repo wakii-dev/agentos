@@ -37,6 +37,7 @@ from dataclasses import dataclass
 
 from ._lifecycle_permissions import lifecycle_permissions
 from ._device_permissions import device_permissions
+from ._people_permissions import people_permissions
 from ._skill_permissions import skill_permissions
 from ._workforce_permissions import workforce_permissions
 from .auth import IMPLICIT_ROLES, TENANT_MEMBER_ROLE, VALID_ROLES
@@ -326,6 +327,8 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
     *lifecycle_permissions(Permission, _ALL_ROLES),
     # Máy đã liên kết (spec v3-device-execution O-1/O-6, ADR-0066 §2).
     *device_permissions(Permission, _ALL_ROLES),
+    # people.cross_tenant.manage (spec cross-tenant-staff R-1): lead roles + admin.
+    *people_permissions(Permission),
     # ── Intent gateway (T-15, handoff intent IR-2) ────────────────────────────
     # Same audience + posture as kb.read, which these two currently borrow: asking a
     # digital employee to do your job in chat is not a finance capability. _BASELINE_ROLES

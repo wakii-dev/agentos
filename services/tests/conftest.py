@@ -38,9 +38,9 @@ os.environ.setdefault("LLM_PROVIDER_STANDARD", "anthropic")
 os.environ.setdefault("LLM_PROVIDER_HEAVY", "anthropic")
 
 
-# ``TestSessionVault`` lives in its own module (code-health §6.2 — conftest is at
-# its legacy size ceiling); re-exported here so existing
-# ``from services.tests.conftest import TestSessionVault`` imports keep working.
+# ``TestSessionVault`` lives in its own module (code-health §6.2 — conftest is at its legacy
+# size ceiling); re-exported so ``from services.tests.conftest import …`` keeps working.
+from ._directory_seam import _directory_unknown_for_auto_doors  # noqa: E402,F401 — R-10 seam
 from ._session_vault_double import TestSessionVault  # noqa: E402
 from ._object_store_fixture import object_store  # noqa: E402,F401 — in-memory MinIO seam (TD-0495)
 from ._env_isolation import pytest_runtest_protocol  # noqa: E402,F401 — env reset per test (#1578)

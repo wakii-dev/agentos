@@ -59,6 +59,13 @@ APPROVAL_ASSIGNEE_TOTAL = Counter(
     "Per-ticket approver (approver_from) resolutions at approval creation",
     ["outcome"],
 )
+#: cross-tenant-staff R-8: a person's call in another tenant through a lead grant —
+#: ``kind`` = ``pat`` | ``session``; ``outcome`` = ``used`` | ``refused`` | ``revoked``.
+CROSS_TENANT_STAFF_USE_TOTAL = Counter(
+    "agentos_cross_tenant_staff_use_total",
+    "Calls made in another tenant under a cross-tenant staff grant (or refused for lack of one)",
+    ["kind", "outcome"],
+)
 STEP_AUTO_TOTAL = Counter(
     "agentos_step_auto_total",
     "Decision steps that auto-completed (no human gate)",

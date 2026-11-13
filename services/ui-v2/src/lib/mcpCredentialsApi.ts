@@ -116,8 +116,6 @@ export interface MyCredentials {
   max_days: number;
   /** Văn bản của mã chủ sở hữu; văn bản dùng khi đăng ký là `servers[].consent`. */
   consent: Consent;
-  /** Mọi đơn vị đang hoạt động — người làm việc xuyên đơn vị tick thêm khi đăng ký (cross-tenant-person-pat R-1). */
-  tenants_selectable?: string[];
 }
 
 export interface CredentialRegister {
@@ -129,8 +127,6 @@ export interface CredentialRegister {
   consent_text_version: string;
   /** Đơn vị của một bản nhân viên số dùng chung; bỏ trống = đơn vị của bạn. */
   tenant?: string;
-  /** Đăng ký cùng mã ở thêm các đơn vị này (một bản ghi mỗi đơn vị, chung vòng đời). */
-  tenants?: string[];
 }
 
 export interface SkillUsage {
