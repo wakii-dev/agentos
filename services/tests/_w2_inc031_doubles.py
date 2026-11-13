@@ -1,4 +1,4 @@
-"""Offline doubles for the INC-03.1 golden (spec ams-inc-03-1-aegis, wf 2.0.0): the OCR and
+"""Offline doubles for the INC-03.1 golden (spec ams-inc-03-1-aegis, wf 2.1.0): the OCR and
 the grounded extractor have no stand-in in the fake engine. Used by test_s3_w2_golden."""
 from __future__ import annotations
 
@@ -36,20 +36,30 @@ def _inc031_ocr_text(name: str) -> str | None:
             f"Mã giao dịch: {f['transaction_ref']}")
 
 
+#: #2054 (4b): an image whose OCR SERVICE fails (vision tier model_failed) — synthetic name.
+INC031_OCR_DOWN = "ocr-dich-vu-loi-0301.png"
+
+
 def _inc031_read_document(data, params, ctx) -> dict:
-    """Stands in for ``_ref_document.read_document`` (MinIO + vision tier) offline."""
+    """Stands in for ``_ref_document.read_document`` (MinIO + vision tier) offline, raising
+    the SAME coded refusals the real op raises (``IMAGE_NO_TEXT`` / ``OCR_SERVICE_FAILED``)."""
     import pandas as pd
 
+    from services.runtime.operations._ref_document import IMAGE_NO_TEXT, OCR_SERVICE_FAILED
     from services.runtime.operations.base import OperationError
 
     refs = data["ref"].tolist() if isinstance(data, pd.DataFrame) else [
         (d["ref"] if isinstance(d, dict) else d)
         for d in (data if isinstance(data, list) else [data])]
     assert len(refs) <= int(params.get("max_files") or 10)
-    texts = [_inc031_ocr_text(str(r).rsplit("/", 1)[-1]) for r in refs]
+    names = [str(r).rsplit("/", 1)[-1] for r in refs]
+    if INC031_OCR_DOWN in names:
+        raise OperationError(f"read_ref (document): [{OCR_SERVICE_FAILED}:model_failed] OCR "
+                             "không chạy được (model_failed)", kind="read_ref")
+    texts = [_inc031_ocr_text(n) for n in names]
     if not all(texts):
-        raise OperationError("read_ref (document): không đọc được chữ nào từ tệp đính kèm",
-                             kind="read_ref")
+        raise OperationError(f"read_ref (document): [{IMAGE_NO_TEXT}] không đọc được chữ nào "
+                             "từ tệp đính kèm", kind="read_ref")
     return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
 
 

@@ -4,7 +4,8 @@
     "Owner, approver roles (ams.approver — approver-executor-split R-9; was the platform.admin stand-in of OQ-W1-2), params, bindings, guards, intent, golden and masterdata tables are the author's; step structure, the use-case route table and inputs are the generator's.",
     "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
-    "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits)."
+    "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits).",
+    "#2054 (2026-11-13): ams_use_case_fields 1.2.0 gains monitor_only (TADS · INC-03.1 = true) — W1-01 1.29.0 hands W1-02 no PL/Assignee for such a row and W1-02 1.14.0 (input monitor_only) neither reads ams_assignee_by_pl nor writes PL/Assignee nor transitions the ticket (B 2026-11-13: due date, labels, Monitor still written); the use case's own hand-off after its conclusion does. W1-04 1.7.0: the LLM draft (s02_narrative) is gone — s01b_reply_check gates the run inputs result + cause (empty, or an internal Jira status name like '1. Confirm' ⇒ no card, no comment, no transition, run degraded with the reason for AMS) and the reply is built from those fields only."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -2173,9 +2174,13 @@
         {
           "name": "assignee",
           "type": "string"
+        },
+        {
+          "name": "monitor_only",
+          "type": "boolean"
         }
       ],
-      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do.",
+      "description": "Use case gắn trường ngay khi quét (R-2/R-4): project · use case → PL, Epic; assignee = 'monitor' ⇒ Assignee = Monitor của ticket (trống ⇒ theo PL, ams_assignee_by_pl). Project chưa có dòng ⇒ vẫn gắn Monitor/Assignee, bỏ PL/Epic kèm lý do. monitor_only = true (#2054) ⇒ lúc quét chỉ gắn Monitor: W1-01 chuyển W1-02 không kèm PL/Assignee, W1-02 không tra ams_assignee_by_pl, không ghi PL/Assignee — PL + Assignee do workflow use case gắn sau kết luận.",
       "name": "ams_use_case_fields",
       "rows": [
         {
@@ -2183,21 +2188,24 @@
           "use_case": "SR-10.1",
           "pl": "PL8. Hệ thống khác",
           "epic": "TADS-6634",
-          "assignee": "monitor"
+          "assignee": "monitor",
+          "monitor_only": false
         },
         {
           "project": "TADS",
           "use_case": "INC-03.1",
           "pl": "",
           "epic": "",
-          "assignee": "monitor"
+          "assignee": "",
+          "monitor_only": true
         },
         {
           "project": "FADS",
           "use_case": "INC-21.1",
           "pl": "",
           "epic": "FADS-2740",
-          "assignee": ""
+          "assignee": "",
+          "monitor_only": false
         }
       ],
       "version": "1.2.0"
@@ -2662,6 +2670,10 @@
                   "expr": "1 if len(col['uc_rows']) > 0 else 0"
                 },
                 {
+                  "as": "monitor_only",
+                  "expr": "col['applies'] == 1 and map_value('monitor_only', col['cfg'], False) in [True, 'true', 'True']"
+                },
+                {
                   "as": "monitor",
                   "expr": "cell_text(col['ticket_monitor']) if col['applies'] == 1 else ''"
                 },
@@ -2671,19 +2683,19 @@
                 },
                 {
                   "as": "assignee",
-                  "expr": "col['monitor'] if col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
+                  "expr": "col['monitor'] if not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0 else ''"
                 },
                 {
                   "as": "assignee_from_monitor",
-                  "expr": "col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0"
+                  "expr": "not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0"
                 },
                 {
                   "as": "pl",
-                  "expr": "join_text([col['ticket_pl']], '\\n') or cell_text(map_value('pl', col['cfg'], ''))"
+                  "expr": "'' if col['monitor_only'] else (join_text([col['ticket_pl']], '\\n') or cell_text(map_value('pl', col['cfg'], '')))"
                 },
                 {
                   "as": "pl_source",
-                  "expr": "('giữ PL đang có trên ticket' if join_text([col['ticket_pl']], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
+                  "expr": "('chỉ gắn Monitor lúc quét — PL, Assignee do quy trình use case gắn sau kết luận' if col['monitor_only'] else 'giữ PL đang có trên ticket' if join_text([col['ticket_pl']], '\\n') else ('PL mặc định của use case' if cell_text(map_value('pl', col['cfg'], '')) else '')) if col['applies'] == 1 else ''"
                 },
                 {
                   "as": "epic",
@@ -2722,7 +2734,8 @@
                 "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
                 "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
                 "fields_only": true,
-                "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}"
+                "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
+                "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}"
               },
               "target_workflow": "wf_ams_w1_02",
               "item_key": "${ticket.key}"
@@ -2732,7 +2745,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.5",
-            "title": "Chuyển ngay sang gắn trường (WF-W1-02): Monitor, Assignee, PL, Epic — không chờ kiểm đủ",
+            "title": "Chuyển ngay sang gắn trường (WF-W1-02): Monitor, Assignee, PL, Epic — không chờ kiểm đủ (dòng monitor_only ⇒ chỉ Monitor)",
             "type": "ai_generated"
           },
           {
@@ -3846,7 +3859,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.29.0"
+      "version": "1.30.0"
     },
     {
       "data_classes": [
@@ -3990,6 +4003,15 @@
             "required": false,
             "type": "boolean",
             "note": "Quy trình chuyển giao đặt true khi chỉ cần ghi trường (vd W1-01 chuyển ngay Monitor/Assignee/PL/Epic cho ticket cấp quyền): không soạn tóm tắt, không comment cho team dự án. Trống ⇒ như cũ."
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Chỉ gắn Monitor",
+            "name": "monitor_only",
+            "required": false,
+            "type": "boolean",
+            "note": "#2054: W1-01 đặt true khi dòng use case của ticket trong ams_use_case_fields bật monitor_only — lúc quét chỉ gắn Monitor: không tra ams_assignee_by_pl, không ghi PL, Assignee (kể cả PL chọn trên phiếu), không chuyển trạng thái ticket (giữ nguyên, không sang 1. Confirm); vẫn ghi hạn xử lý, label, Monitor. PL + Assignee do quy trình use case chuyển sang sau kết luận. Trống ⇒ như cũ."
           }
         ],
         "name": "Gắn trường monitor & chuyển team dự án (bước 5)",
@@ -4008,7 +4030,8 @@
                   "fields_only": "${fields_only?}",
                   "handoff_parent": "${_handoff.parent_run_id?}",
                   "assignee_from_monitor": "${assignee_from_monitor?}",
-                  "pl": "${pl?}"
+                  "pl": "${pl?}",
+                  "monitor_only": "${monitor_only?}"
                 }
               ]
             },
@@ -4016,8 +4039,12 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "monitor_only_run",
+                  "expr": "cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1']"
+                },
+                {
                   "as": "assignee_in",
-                  "expr": "cell_text(col['assignee']) or (cell_text(col['monitor']) if cell_text(col['assignee_from_monitor']) in ['True', 'true', '1'] else '') or None"
+                  "expr": "None if col['monitor_only_run'] else (cell_text(col['assignee']) or (cell_text(col['monitor']) if cell_text(col['assignee_from_monitor']) in ['True', 'true', '1'] else '') or None)"
                 },
                 {
                   "as": "duedate_in",
@@ -4045,7 +4072,7 @@
                 },
                 {
                   "as": "pl_list",
-                  "expr": "split_text(col['pl'], '\\n')"
+                  "expr": "[] if col['monitor_only_run'] else split_text(col['pl'], '\\n')"
                 },
                 {
                   "as": "pl_first",
@@ -4069,7 +4096,7 @@
             "depends_on": [
               "s00_run_inputs"
             ],
-            "guard": "not assignee_team",
+            "guard": "not assignee_team and not s00_run_inputs.rows_derived.0.monitor_only_run",
             "id": "s01_mapping",
             "inputs": {
               "reference": "${table.ams_assignee_by_pl}",
@@ -4248,7 +4275,8 @@
                   "team_assignee": "${s02c_team_pic.rows_mapped.0.assignee || ''}",
                   "ticket_note": "${ticket_note || ''}",
                   "epic": "${epic || ''}",
-                  "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}"
+                  "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
+                  "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}"
                 }
               ]
             },
@@ -4311,7 +4339,7 @@
                 },
                 {
                   "as": "note_pl",
-                  "expr": "('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó')"
+                  "expr": "'chỉ gắn Monitor lúc quét (monitor_only) — không ghi PL, Assignee; quy trình use case gắn sau kết luận' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ('chưa có cấu hình PL/Epic cho project ' + cell_text(col['project_key']) + ' — không ghi PL, Epic') if not col['pl_list'] else ('' if not col['pl_unmatched'] else 'PL ' + join_text(col['pl_unmatched'], ', ') + ' không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó')"
                 },
                 {
                   "as": "note_chain",
@@ -4691,7 +4719,7 @@
             "depends_on": [
               "s06c_jira_update_issue"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -4708,7 +4736,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open']",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -4735,12 +4763,13 @@
                   "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s07b_transition.matched.0.id"
                 }
               ],
-              "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira."
+              "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s07b_transition.matched.0.id",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -4799,7 +4828,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.12.4"
+      "version": "1.14.1"
     },
     {
       "data_classes": [
@@ -4970,6 +4999,30 @@
             "name": "issue_key",
             "required": true,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Kết quả (đã kết luận)",
+            "name": "result",
+            "note": "#2054: kết quả xử lý do quy trình kiểm tra chuyển sang (hoặc AMS nhập). Phản hồi requester chỉ dựng từ trường này + Nguyên nhân + Việc requester cần làm. Trống ⇒ không soạn, không gửi, lượt dừng và báo AMS.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Nguyên nhân",
+            "name": "cause",
+            "note": "#2054: nguyên nhân của kết quả. Trống ⇒ không soạn, không gửi, lượt dừng và báo AMS. Không ghi tên trạng thái Jira nội bộ (vd 1. Confirm) — có ⇒ lượt dừng.",
+            "required": false,
+            "type": "string"
+          },
+          {
+            "advanced": true,
+            "label": "Việc requester cần làm",
+            "name": "requester_action",
+            "note": "#2054: câu nhờ requester làm tiếp (vd gửi lại ảnh thanh toán rõ nét). Trống ⇒ phản hồi chỉ có kết quả + nguyên nhân.",
+            "required": false,
+            "type": "string"
           }
         ],
         "name": "Phản hồi kết quả cho requester (bước 8)",
@@ -4992,50 +5045,93 @@
             "depends_on": [
               "s01_jira_get_issue"
             ],
-            "id": "s02_narrative",
+            "id": "s01b_reply_check",
             "inputs": {
-              "context": {
-                "comments": "${s01_jira_get_issue.comments}",
-                "description": "${s01_jira_get_issue.description}",
-                "issue_key": "${issue_key}",
-                "status": "${s01_jira_get_issue.status}",
-                "summary": "${s01_jira_get_issue.summary}"
-              }
+              "rows": [
+                {
+                  "issue_key": "${issue_key}",
+                  "result": "${result?}",
+                  "cause": "${cause?}",
+                  "requester_action": "${requester_action?}"
+                }
+              ]
             },
             "params": {
-              "instruction": "Soạn phản hồi cho requester từ kết quả xử lý trên ticket (mô tả và các comment của team dự án / AMS): kết quả, nguyên nhân nếu có, việc requester cần làm tiếp. Chỉ dùng thông tin có trong ticket; chưa có kết quả thì nói rõ là chưa có kết quả, không suy đoán."
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "status_pattern",
+                  "expr": "'(?i)(^|[^0-9])[0-9]{1,2}[.] *(open|re-open|reopen|confirm|in progress|testing|done|closed|resolved|cancel+ed)([^a-z]|$)'"
+                },
+                {
+                  "as": "result_text",
+                  "expr": "regex_extract(cell_text(col['result']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "cause_text",
+                  "expr": "regex_extract(cell_text(col['cause']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "action_text",
+                  "expr": "regex_extract(cell_text(col['requester_action']), '^\\\\s*(\\\\S(?:[\\\\s\\\\S]*\\\\S)?)', 1) or ''"
+                },
+                {
+                  "as": "missing",
+                  "expr": "[n for n, v in [['kết quả', col['result_text']], ['nguyên nhân', col['cause_text']]] if v == '']"
+                },
+                {
+                  "as": "leaks",
+                  "expr": "[n for n, v in [['kết quả', col['result_text']], ['nguyên nhân', col['cause_text']], ['việc requester cần làm', col['action_text']]] if v != '' and regex_match(v, col['status_pattern'])]"
+                },
+                {
+                  "as": "ready",
+                  "expr": "1 if len(col['missing']) == 0 and len(col['leaks']) == 0 else 0"
+                },
+                {
+                  "as": "reply_text",
+                  "expr": "('Kết quả: ' + col['result_text'] + '\\nNguyên nhân: ' + col['cause_text'] + (('\\n' + col['action_text']) if col['action_text'] != '' else '')) if col['ready'] == 1 else ''"
+                },
+                {
+                  "as": "stop_reason",
+                  "expr": "join_text([t for t in [(('thiếu ' + join_text(col['missing'], ', ') + ' của kết luận') if len(col['missing']) > 0 else ''), (('có tên trạng thái Jira nội bộ trong ' + join_text(col['leaks'], ', ')) if len(col['leaks']) > 0 else '')] if t != ''], ' · ')"
+                }
+              ]
             },
             "skill_ref": {
-              "skill_id": "text_draft",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#2",
-            "title": "Soạn phản hồi cho requester",
+            "title": "Cổng kiểm đầu vào: có kết quả + nguyên nhân thật (không rỗng, không tên trạng thái Jira nội bộ); câu phản hồi chỉ dựng từ các trường đó",
             "type": "ai_generated"
           },
           {
             "auto_approve_allowed": true,
             "approver_role": "ams.approver",
             "depends_on": [
-              "s02_narrative"
+              "s01b_reply_check"
             ],
-            "guard": "True",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s03_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận phản hồi trước khi gửi requester"
+              "summary": "AMS xác nhận phản hồi trước khi gửi requester:\n${s01b_reply_check.rows_derived.0.reply_text}"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#3",
             "title": "AMS xác nhận phản hồi trước khi gửi requester",
             "type": "approval"
           },
           {
+            "degrade_when_skipped": {
+              "reason": "Không soạn, không gửi phản hồi requester: ${s01b_reply_check.rows_derived.0.stop_reason} — AMS kiểm tra kết luận của ticket rồi phản hồi trên Jira."
+            },
             "depends_on": [
               "s03_approval"
             ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s04_jira_add_comment",
             "params": {
-              "comment_body": "${s02_narrative.text}",
+              "comment_body": "${s01b_reply_check.rows_derived.0.reply_text}",
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
@@ -5050,6 +5146,7 @@
             "depends_on": [
               "s04_jira_add_comment"
             ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s05a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -5066,6 +5163,7 @@
             "depends_on": [
               "s05a_jira_get_transitions"
             ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s05b_transition",
             "inputs": {
               "entries": "${s05a_jira_get_transitions.items}",
@@ -5084,7 +5182,7 @@
             "depends_on": [
               "s05b_transition"
             ],
-            "guard": "s05b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s05b_transition.matched.0.id",
             "id": "s05c_jira_transition",
             "params": {
               "issue_key": "${issue_key}",
@@ -5102,6 +5200,7 @@
             "depends_on": [
               "s05c_jira_transition"
             ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s06a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -5118,6 +5217,7 @@
             "depends_on": [
               "s06a_jira_get_transitions"
             ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s06b_transition",
             "inputs": {
               "entries": "${s06a_jira_get_transitions.items}",
@@ -5136,7 +5236,7 @@
             "depends_on": [
               "s06b_transition"
             ],
-            "guard": "s06b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s06b_transition.matched.0.id",
             "id": "s06c_jira_transition",
             "params": {
               "issue_key": "${issue_key}",
@@ -5154,6 +5254,7 @@
             "depends_on": [
               "s06c_jira_transition"
             ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -5170,6 +5271,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -5193,12 +5295,12 @@
                 }
               ],
               "reason": "Chưa chuyển được ticket tới 3. Testing — AMS chuyển trạng thái trên Jira.",
-              "unless": "s01_jira_get_issue.status in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed']"
+              "unless": "s01_jira_get_issue.status in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed'] or s01b_reply_check.rows_derived.0.ready != 1"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s07b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${issue_key}",
@@ -5216,7 +5318,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_w1_04"
       },
-      "description": "Phản hồi kết quả cho requester (bước 8): Đọc kết quả xử lý của team dự án, Soạn phản hồi cho requester, AMS xác nhận phản hồi trước khi gửi requester, Comment kết quả lên ticket.",
+      "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, Comment kết quả lên ticket.",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_04.jsonl",
       "id": "wf_ams_w1_04",
@@ -5246,7 +5348,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.6.2"
+      "version": "1.7.0"
     }
   ]
 }

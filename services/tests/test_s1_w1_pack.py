@@ -64,7 +64,7 @@ def test_the_only_lint_finding_is_the_rai_checklist(ctx):
 
 def test_a_left_author_marker_is_a_finding(ctx):
     pack = _pack()
-    _step(pack, "wf_ams_w1_04", "s02_narrative")["params"]["instruction"] = "TODO_AUTHOR"
+    _step(pack, "wf_ams_w1_02", "s04_narrative")["params"]["instruction"] = "TODO_AUTHOR"
     assert "todo" in {f.check for f in _findings(pack, ctx)}
 
 
@@ -207,6 +207,9 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str =
            "assignee": "", "duedate_override": "", "pl": pl, "project_key": "TADS",
            "monitor": monitor, "edit_fields": edit_fields or EDIT_FIELDS, "ticket_note": "", "epic": epic,
            "assignee_team": "", "team_assignee": "",
+           # every column the step's ``inputs.rows`` declares (s00_run_inputs: one PL ⇒
+           # pl_all == pl; a hand-off without the flag ⇒ monitor_only False)
+           "pl_all": pl, "monitor_only": False,
            "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}]}
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
@@ -224,7 +227,7 @@ def test_pl_chain_monitor_are_written_only_with_allowed_values(ctx):
     bad = _custom_fields(ctx, chain="ICT", monitor="", pl="PL9.9")
     assert bad["fields"] == {"duedate": "2026-10-28"}
     assert bad["skip_note"].split(" · ") == [
-        "PL PL9.9 không khớp giá trị cho phép của trường PL trên Jira — không ghi PL",
+        "PL PL9.9 không khớp giá trị cho phép của trường PL trên Jira — không ghi PL đó",
         "chưa có ánh xạ Project+PL → Chuỗi cho TADS/PL9.9 (chờ AMS) — không ghi Chuỗi",
         "không có username Monitor hợp lệ — không ghi Monitor"]
     off = _custom_fields(ctx, chain="ICT", monitor="90001")  # mapped, not an allowed value
@@ -443,14 +446,15 @@ def test_monitor_and_field_tables_are_data_usernames_only():
                and "@" not in r["label"] for r in rows)
     # #2000: INC-03.1 (TADS) has no default PL/Epic — a blank cell is "AMS picks on the card"
     # (W1-02 inputs are optional) — but it still takes the Monitor-first hand-off.
+    # #2054: INC-03.1 is monitor_only (PL + Assignee come from its own conclusion).
     assert _table(pack, "ams_use_case_fields") == [
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
-         "epic": "TADS-6634", "assignee": "monitor"},
+         "epic": "TADS-6634", "assignee": "monitor", "monitor_only": False},
         {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
-         "assignee": "monitor"},
+         "assignee": "", "monitor_only": True},
         # spec ams-inc-21-1-aegis R-15: the use case's Epic; PL blank = AMS picks on the card
         {"project": "FADS", "use_case": "INC-21.1", "pl": "", "epic": "FADS-2740",
-         "assignee": ""}]
+         "assignee": "", "monitor_only": False}]
 
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():
@@ -506,7 +510,13 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
     assert s05["editable_inputs"] == [{
         "name": "monitor", "required": True,
         "x-agentos-options-from": {"table": "ams_monitors", "value": "username",
-                                   "label": "label"}}]
+                                   "label": "label"}}, {
+        # R-24/25 (several PL): AMS picks the PLs on the card, from Jira's own allowed values
+        "name": "pl", "multiple": True,
+        "x-agentos-options-from": {"server": "jira", "tool": "jira_get_edit_fields",
+                                   "arguments": {"issue_key": "${issue_key}"},
+                                   "items": "/items/[id=customfield_10530]/allowed_values",
+                                   "value": "value", "label": "value"}}]
     assert s05["visible_to_roles"] == ["ams.lead", "ams.operator", "ams.approver",
                                        "ams.auditor"]
 

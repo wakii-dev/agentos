@@ -1,4 +1,4 @@
-"""INC-03.1 2.0.0 in the W2 pack (spec ams-inc-03-1-aegis): the W1-02 hand-off reads the PL of
+"""INC-03.1 2.1.0 in the W2 pack (spec ams-inc-03-1-aegis): the W1-02 hand-off reads the PL of
 ``ams_w2_conclusions`` by the TICKET conclusion (R-9, AMS may override), and the table rows are
 paid ⇒ PL1.2 / BE RSA Ecom, not_paid / mixed ⇒ PL1.1 / payment, project TADS.
 Split from test_s3_w2_pack.py (size budget)."""
@@ -15,7 +15,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.0.0"
+    assert wf["version"] == "2.1.1"
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -37,7 +37,17 @@ def test_the_conclusion_rows_of_inc_03_1():
 
 
 def test_the_rsa_reads_carry_the_monitors_own_sso():
-    """ADR-0103: only INC-03.1 overrides the pack default for the two LC servers."""
+    """ADR-0103: only INC-03.1 overrides the pack default for the two LC servers. #2054: it
+    also reads the ticket and its images with the owner's Jira credential (as SR-10.1's
+    ``jira`` server) — never the runner's session; the other W2 workflows keep runner_pat."""
     wf = _workflow()
     assert wf["definition"]["mcp_server_strategies"] == {
+        "jira-files": "skill_owner_secret", "jira-requester-read": "skill_owner_secret",
         "lc-payment-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
+    servers = {s["server_key"]: s for s in _pack()["mcp_servers"]}
+    for key in ("jira-files", "jira-requester-read"):
+        assert servers[key]["token_strategy"] == "runner_pat"   # pack default unchanged
+        assert servers[key]["credential_headers"] == ["X-Jira-Token"]
+    others = [w for w in _pack()["workflows"] if w["id"] != INC031
+              and "jira-requester-read" in (w["definition"].get("mcp_server_strategies") or {})]
+    assert others == []

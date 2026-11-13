@@ -136,7 +136,8 @@ def test_tads_inc_03_1_without_monitor_goes_to_w1_02_first():
     steps = _steps()
     nomon = _fields(route=route, ticket_monitor="")
     assert nomon["applies"] == 1 and nomon["monitor"] == ""
-    assert nomon["assignee_from_monitor"] is True
+    # #2054: TADS · INC-03.1 is monitor_only — W1-02 gets the Monitor only, no PL/Assignee
+    assert nomon["monitor_only"] is True and nomon["assignee_from_monitor"] is False
     assert (nomon["pl"], nomon["epic"], nomon["fields_note"]) == ("", "", "")
     vars_ = {"s07d_fields": {"rows_derived": [nomon]},
              "s07b_route": {"rows_mapped": [{"workflow_id": route}]},
@@ -151,7 +152,7 @@ def test_tads_inc_03_1_without_monitor_goes_to_w1_02_first():
 
     # the ticket already has a Monitor ⇒ no detour, straight to the use case workflow
     with_mon = _fields(route=route, ticket_monitor="66096")
-    assert with_mon["monitor"] == "66096" and with_mon["assignee"] == "66096"
+    assert with_mon["monitor"] == "66096" and with_mon["assignee"] == ""   # #2054 monitor_only
     vars_["s07d_fields"] = {"rows_derived": [with_mon]}
     assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is False
     assert _guard(steps["s07c_action"]["guard"], vars_) is True
