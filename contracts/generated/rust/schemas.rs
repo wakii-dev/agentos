@@ -398,6 +398,8 @@ pub struct ChatCardAdvancedItem {
     pub note: ::std::option::Option<::std::string::String>,
     pub required: bool,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardAdvancedItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub source: ::std::option::Option<ChatCardAdvancedItemSource>,
     #[serde(rename = "type")]
     pub type_: ChatCardAdvancedItemType,
@@ -406,6 +408,15 @@ pub struct ChatCardAdvancedItem {
     pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardAdvancedItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardAdvancedItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
 }
 #[doc = "`ChatCardAdvancedItemSource`"]
 #[derive(
@@ -795,6 +806,8 @@ pub struct ChatCardFieldsItem {
     pub note: ::std::option::Option<::std::string::String>,
     pub required: bool,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<ChatCardFieldsItemSample>,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub source: ::std::option::Option<ChatCardFieldsItemSource>,
     #[serde(rename = "type")]
     pub type_: ChatCardFieldsItemType,
@@ -803,6 +816,15 @@ pub struct ChatCardFieldsItem {
     pub value_hints: ::std::vec::Vec<::std::option::Option<::std::string::String>>,
     #[serde(default, skip_serializing_if = "::std::vec::Vec::is_empty")]
     pub values: ::std::vec::Vec<::std::string::String>,
+}
+#[doc = "`ChatCardFieldsItemSample`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCardFieldsItemSample {
+    pub filename: ::std::string::String,
+    pub input_name: ::std::string::String,
+    pub version: ::std::num::NonZeroU64,
+    pub workflow_id: ::std::string::String,
 }
 #[doc = "`ChatCardFieldsItemSource`"]
 #[derive(
@@ -22873,6 +22895,9 @@ pub struct WorkerPackWorkflowInput {
     #[doc = "Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system."]
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub provenance: ::std::option::Option<WorkerPackWorkflowInputProvenance>,
+    #[doc = "A single-file input (`type: file`) the runner uploads every run offers a sample file to download (spec run-input-sample-file R-1): the workflow owner saves it on the workflow settings page (`?role=sample` of the stored-templates routes); a run never uses it as its data. Never together with `stored: true` (the pack lint / seed refuses it)."]
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<bool>,
 }
 #[doc = "Only meaningful for file inputs: the team or role that supplies the real file (e.g. `hr.c-and-b`) — never a person."]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

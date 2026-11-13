@@ -59,6 +59,14 @@ BRANCHES = {"hdtv": ("tpl_hdtv", 55, "hr07a-econtract-hdtv.xlsx"),
             "hd24t": ("tpl_hd24t", 29, "hr07a-econtract-hd24t.xlsx"),
             "hd24t_plbn": ("tpl_hd24t_plbn", 65, "hr07a-econtract-hd24t-plbn.xlsx"),
             "ppx": ("tpl_ppx", 27, "hr07a-ppx-import.xlsx")}
+#: the Mã mẫu codes of the contract list (the first four templates, in order)
+BRANCH_CODES = ["HDTV", "HD12T", "HD24T", "HD24T_PLBN"]
+#: the columns of sheet HĐ the workflow reads (A, B, F, G, H of the BU V2 file)
+SHEET_HD_COLUMNS = ["Mã loại Hợp đồng hiện tại", "Ký hiệu Hợp đồng hiện tại",
+                    "Tên Hợp đồng mới (Econtract)", "Ký hiệu Hợp đồng mới",
+                    "Mã loại Hợp đồng mới"]
+#: the two sheet HĐ columns the workflow does not read (C, D)
+SHEET_HD_UNREAD = ["Tên Hợp đồng hiện tại", "Tên Hợp đồng Econtract"]
 STEPS = [  # (step id, skill_id, version) — the plan's table as built (v11.2: 37)
     ("s01_contract_list", "uploaded_table_intake", "1.2.0"),
     ("s02_rename", "template_columns_select", "1.0.1"),
@@ -130,7 +138,7 @@ def test_the_workflow_is_hr_07a_of_the_h5_worker_long_chau_only():
     pack, wf = _pack(), _wf()
     assert wf["name"] == wf["definition"]["name"] == NAME
     assert (wf["version"], wf["status"], wf["definition"]["workflow_id"]) == (
-        "1.2.1", "published", WF)
+        "1.2.2", "published", WF)
     assert pack["pack_version"] == "1.2.0" and pack["worker"]["worker_id"] == "wk_hr_h5"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["triggers"] == [{"kind": "chat"}]
@@ -148,9 +156,23 @@ def test_the_run_form_is_one_upload_and_six_stored_files():
     for name, spec in inputs.items():
         assert (spec["type"], spec["required"], spec["accept"]) == ("file", True, ".xlsx"), name
         assert spec.get("stored", False) is (name != "contract_list"), name
+        # run-input-sample-file R-7: only HR's own list offers "Tải file mẫu"
+        assert spec.get("sample", False) is (name == "contract_list"), name
         assert len(spec["label"]) <= 48, name
     assert inputs["contract_list"]["provenance"] == "real"  # HR's own list, every run
     assert {inputs[n]["provenance"] for n in list(inputs)[1:]} == {"synthetic"}
+    note = inputs["contract_list"]["note"]  # the person filling the file sees the 4 codes
+    assert "Tải file mẫu" in note and all(c in note for c in BRANCH_CODES), note
+    assert all(f"({c})" in inputs[i]["label"] for i, c in zip(TEMPLATES, BRANCH_CODES))
+
+
+def test_sheet_hd_requires_only_the_five_columns_the_workflow_reads():
+    """B 2026-11-13 (run-input-sample-file R-7): C "Tên Hợp đồng hiện tại" and D "Tên Hợp
+    đồng Econtract" only help HR pick a template on eContract; the workflow never reads them,
+    so a sheet without them must not stop the run."""
+    params = _steps()["s04h_contract_type_table"]["params"]
+    assert params["required_columns"] == SHEET_HD_COLUMNS
+    assert set(params["text_columns"]) <= set(SHEET_HD_COLUMNS)
 
 
 def test_the_steps_are_the_37_of_the_plan_with_their_skills():
@@ -364,15 +386,10 @@ def test_every_stop_names_what_hr_must_fix_and_fills_no_file(batch, case, step, 
     assert calls == (0 if step == "s01_contract_list" else 1)
 
 
-@pytest.mark.parametrize(("sheet", "column", "step"), [
-    ("Chức danh", "Người ký HĐ", "s04c_job_title_table"),
-    ("HĐ", "Mã loại Hợp đồng mới", "s04h_contract_type_table"),
-])
-def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path, sheet,
-                                                                        column, step):
-    """R-4 "thiếu cột": the stored mapping file with one required column deleted (built here
-    from the synthetic one, no new fixture) stops the run at its intake step, naming the
-    sheet and the column; no file is filled."""
+def _edited_mapping_run(tmp_path: Path, deleted: list[tuple[str, str]], base: str,
+                        case_id: str, expect: dict | None = None):
+    """One golden case ``base`` on a copy of the synthetic mapping file with the ``deleted``
+    (sheet, column) pairs removed (built here, no new fixture); ``(exit code, scores, run)``."""
     import shutil
 
     from openpyxl import load_workbook
@@ -382,25 +399,60 @@ def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path
     for path in FILES.glob("hr07a-*.xlsx"):
         shutil.copy(path, files / path.name)
     book = load_workbook(files / "hr07a-mapping-synthetic.xlsx")
-    ws = book[sheet]
-    [at] = [c.column for c in ws[1] if c.value == column]
-    ws.delete_cols(at)
-    book.save(files / "hr07a-mapping-missing-column.xlsx")
+    for sheet, column in deleted:
+        ws = book[sheet]
+        [at] = [c.column for c in ws[1] if c.value == column]
+        ws.delete_cols(at)
+    book.save(files / "hr07a-mapping-edited.xlsx")
     lines = (GOLDEN / f"{WF}.jsonl").read_text("utf-8").splitlines()
-    case = next(json.loads(line) for line in lines if '"h07a_missing_sheet_stops"' in line)
-    case["id"] = "h07a_mapping_missing_column_stops"
-    case["trigger"]["inputs"]["hdld_mapping"]["fixture_file"] = "hr07a-mapping-missing-column.xlsx"
-    decisions = case["expect"]["decisions"]
-    decisions.pop("steps.s04h_contract_type_table.status")
-    decisions[f"steps.{step}.status"] = "failed"
+    case = next(json.loads(line) for line in lines if f'"{base}"' in line)
+    case["id"] = case_id
+    case["trigger"]["inputs"]["hdld_mapping"]["fixture_file"] = "hr07a-mapping-edited.xlsx"
+    if expect is not None:
+        case["expect"] = expect(case["expect"])
     golden = tmp_path / "golden" / f"{WF}.jsonl"
     golden.write_text("\n".join([lines[0], json.dumps(case, ensure_ascii=False)]) + "\n", "utf-8")
     code, scores, _ = _run(tmp_path / "run", golden, "long_chau", _pack(), intakes=INTAKES,
                            templates=TEMPLATES)
-    run = _records(tmp_path / "run")["h07a_mapping_missing_column_stops"]["run"]
+    return code, scores, _records(tmp_path / "run")[case_id]["run"]
+
+
+@pytest.mark.parametrize(("sheet", "column", "step"), [
+    ("Chức danh", "Người ký HĐ", "s04c_job_title_table"),
+    *(("HĐ", column, "s04h_contract_type_table") for column in SHEET_HD_COLUMNS),
+])
+def test_a_mapping_sheet_missing_a_column_stops_naming_sheet_and_column(tmp_path, sheet,
+                                                                        column, step):
+    """R-4 "thiếu cột": the stored mapping file with one required column deleted stops the
+    run at its intake step, naming the sheet and the column; no file is filled."""
+    def stops_at_step(expect: dict) -> dict:
+        decisions = expect["decisions"]
+        decisions.pop("steps.s04h_contract_type_table.status")
+        decisions[f"steps.{step}.status"] = "failed"
+        return expect
+
+    code, scores, run = _edited_mapping_run(tmp_path, [(sheet, column)],
+                                            "h07a_missing_sheet_stops",
+                                            "h07a_mapping_missing_column_stops", stops_at_step)
     assert code == 0 and run["status"] == "failed", scores
     assert run["error"].startswith(f"{step}:")
     assert f"sheet '{sheet}' thiếu cột bắt buộc: {column}" in run["error"], run["error"]
+    assert not {s["step_id"] for s in run["steps"]} & {f"s11_{b}" for b in BRANCHES}
+
+
+def test_a_sheet_hd_without_columns_c_and_d_runs_the_golden_batch(tmp_path, batch):
+    """B 2026-11-13: the BU mapping with C and D deleted gives the batch case exactly: its
+    own expectations pass (strict) and the same five files with the same rows are filled.
+    Red when s04h requires C or D again (the run stops at s04h)."""
+    code, scores, run = _edited_mapping_run(
+        tmp_path, [("HĐ", column) for column in SHEET_HD_UNREAD],
+        "h07a_batch_rules_and_rejections", "h07a_batch_without_c_d")
+    assert (code, run["status"], run["error"]) == (0, "succeeded", None), (
+        run["error"], [c for c in scores["cases"] if not c["strict"]])
+    full = batch[2]["h07a_batch_rules_and_rejections"]["run"]
+    assert _files(run) == _files(full) and len(_files(run)) == len(BRANCHES)
+    for sid in ("s08e_rejected", "s08w2_warnings"):
+        assert run["outputs"][sid] == full["outputs"][sid], sid
 
 
 # ── R-8 / AD-18: a template with no employee gets no file ────────────────────

@@ -146,7 +146,8 @@ def _workflow_slot_specs(conn: Any, inputs: Any, *, workflow_id: str,
             continue
         if spec.required and template_store.is_stored_input(item) and \
                 template_store.latest_in(conn, tenant_id=tenant_id, workflow_id=workflow_id,
-                                         input_name=spec.name) is not None:
+                                         input_name=spec.name,
+                                         role="stored") is not None:  # never a sample (R-3)
             spec = replace(spec, required=False)
         specs.append(spec)
     return specs

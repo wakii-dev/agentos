@@ -271,14 +271,19 @@ def _option_sources(definition: dict, tools: dict[tuple[str, str], dict]):
 def check_input_flags(definition: dict) -> None:
     """``handoff_only`` on a ``definition.inputs`` item is a bool (spec
     access-request-chat-self-service R-3): chat drops only an input flagged ``true``, so a
-    ``"true"`` / ``1`` would silently put a hand-off-only field back on the form."""
+    ``"true"`` / ``1`` would silently put a hand-off-only field back on the form. ``sample``
+    (spec run-input-sample-file R-1): bool, single-file, never with ``stored``."""
     from ..intent.slots import HANDOFF_ONLY_KEY
+    from ..report_delivery.template_sample import declaration_problems
 
     for item in definition.get("inputs") or []:
         if isinstance(item, dict) and HANDOFF_ONLY_KEY in item \
                 and not isinstance(item[HANDOFF_ONLY_KEY], bool):
             raise ValueError(f"input {item.get('name')!r}: {HANDOFF_ONLY_KEY} must be true "
                              f"or false, got {item[HANDOFF_ONLY_KEY]!r}")
+    problems = declaration_problems(definition.get("inputs"))
+    if problems:
+        raise ValueError("; ".join(problems))
 
 
 def _read_source_problem(decl: dict) -> str | None:

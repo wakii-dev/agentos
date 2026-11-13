@@ -11,7 +11,7 @@
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.2.1",
+    "version": "1.2.2",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
@@ -58,10 +58,11 @@
           "owner": "HR QHLĐ",
           "type": "file",
           "required": true,
+          "sample": true,
           "accept": ".xlsx",
           "advanced": false,
           "label": "Danh sách ký HĐLĐ (file 9 cột)",
-          "note": "Một file mỗi lượt chạy, sheet đầu, dòng 1 là tiêu đề đúng 9 cột: Mã NV, Tên NV, Mã loại HĐ, Mã mẫu, Mức lương HĐ, Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục. Mã loại HĐ: tái ký ghi mã HĐ hiện tại (quy đổi theo cột mũi tên của sheet HĐ), HĐ thử việc ghi 0018 / 0004. Từ 1 tới 500 dòng, Mã NV không trùng; thiếu cột, trùng mã hoặc quá 500 dòng thì lượt chạy dừng và nêu cột / mã / số dòng. Dòng trống hoàn toàn được bỏ qua."
+          "note": "Một file mỗi lượt chạy; bấm 'Tải file mẫu' để lấy file đúng mẫu. Sheet đầu, dòng 1 là tiêu đề đúng 9 cột: Mã NV, Tên NV, Mã loại HĐ, Mã mẫu, Mức lương HĐ, Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục. Mã loại HĐ: tái ký ghi mã HĐ hiện tại (quy đổi theo cột mũi tên của sheet HĐ), HĐ thử việc ghi 0018 / 0004. Cột Mã mẫu: HDTV (HĐ thử việc, Mã loại HĐ 0018 / 0004) · HD12T (đang 0018 / 0004, ký 12 tháng) · HD24T (đang 0024 / 0005 ⇒ 24 tháng; đang 0006 / 0007 ⇒ không xác định thời hạn) · HD24T_PLBN (đang 0006 / 0007, kèm phụ lục: bắt buộc 4 cột Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục). Từ 1 tới 500 dòng, Mã NV không trùng; thiếu cột, trùng mã hoặc quá 500 dòng thì lượt chạy dừng và nêu cột / mã / số dòng. Dòng trống hoàn toàn được bỏ qua."
         },
         {
           "name": "hdld_mapping",
@@ -73,7 +74,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "File quy đổi (sheet Chức danh, HĐ)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. Cần 2 sheet, đọc theo tên cột ở dòng 1: 'Chức danh' (Mã chức danh, người ký, xem xét, đóng dấu, chức danh HĐ, thời hạn thử việc) và 'HĐ' theo file BU V2 (Mã / Ký hiệu / Tên Hợp đồng hiện tại, Tên Hợp đồng Econtract, rồi theo mũi tên: Tên Hợp đồng mới (Econtract), Ký hiệu Hợp đồng mới, Mã loại Hợp đồng mới; một mã có thể nhiều dòng). Sheet và cột khác được bỏ qua. Thiếu sheet / cột, trùng Mã chức danh, hoặc một mã ghi hai giá trị khác nhau ở sheet HĐ thì lượt chạy dừng hoặc dòng bị loại, nêu đúng sheet, cột, giá trị."
+          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. Cần 2 sheet, đọc theo tên cột ở dòng 1: 'Chức danh' (Mã chức danh, người ký, xem xét, đóng dấu, chức danh HĐ, thời hạn thử việc) và 'HĐ' theo file BU V2 (5 cột: Mã loại Hợp đồng hiện tại, Ký hiệu Hợp đồng hiện tại, rồi theo mũi tên: Tên Hợp đồng mới (Econtract), Ký hiệu Hợp đồng mới, Mã loại Hợp đồng mới; một mã có thể nhiều dòng). Sheet và cột khác được bỏ qua. Thiếu sheet / cột, trùng Mã chức danh, hoặc một mã ghi hai giá trị khác nhau ở sheet HĐ thì lượt chạy dừng hoặc dòng bị loại, nêu đúng sheet, cột, giá trị."
         },
         {
           "name": "tpl_hdtv",
@@ -120,7 +121,7 @@
           "stored": true,
           "accept": ".xlsx",
           "advanced": false,
-          "label": "Mẫu import eContract kèm PL bổ nhiệm",
+          "label": "Mẫu import eContract kèm PLBN (HD24T_PLBN)",
           "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. File import thật của eContract mẫu HD24T_PLBN, sheet 'Import': giữ dòng tiêu đề, dòng ngay dưới có các ô {{tên_trường}} (tên trường = 'Tên dữ liệu' viết thường, bỏ dấu, ký tự khác chữ/số thành _, trường lặp thêm _2, _3…). Mọi phần khác của file giữ nguyên."
         },
         {
@@ -340,8 +341,6 @@
             "required_columns": [
               "Mã loại Hợp đồng hiện tại",
               "Ký hiệu Hợp đồng hiện tại",
-              "Tên Hợp đồng hiện tại",
-              "Tên Hợp đồng Econtract",
               "Tên Hợp đồng mới (Econtract)",
               "Ký hiệu Hợp đồng mới",
               "Mã loại Hợp đồng mới"

@@ -25,14 +25,22 @@ const STORED: StoredTemplateVersion = {
   header_sheets: ["Giảm BHXH"],
 };
 
-function renderField(stored: StoredTemplateVersion | null) {
+function renderField(stored: StoredTemplateVersion | null, input: WorkflowInput = INPUT,
+  sample: StoredTemplateVersion | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <RunFileField input={INPUT} stored={stored} uploading={false} disabled={false} onFiles={() => undefined} />
+      <RunFileField input={input} stored={stored} sample={sample} uploading={false} disabled={false} onFiles={() => undefined} />
     </QueryClientProvider>,
   );
 }
+
+const SAMPLE_INPUT: WorkflowInput = {
+  name: "contract_list", label: "Danh sách ký", type: "file", required: true, sample: true,
+  note: "Mã mẫu: HD01, HD02, HD03, HD04.",
+};
+const SAMPLE: StoredTemplateVersion = { ...STORED, template_id: "wst_9", role: "sample", input_name: "contract_list",
+  version: 1, filename: "hr07a-mau-danh-sach-ky.xlsx" };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -77,5 +85,39 @@ describe("RunFileField — mẫu đã lưu (R-10)", () => {
   it("không có mẫu đã lưu ⇒ không có nút xem/tải", () => {
     renderField(null);
     expect(screen.queryByRole("button", { name: /Xem trước|Tải về/ })).toBeNull();
+  });
+});
+
+describe("RunFileField — file mẫu + ghi chú (spec run-input-sample-file R-4 · R-6)", () => {
+  it("hiện note của ô, nối với ô chọn tệp bằng aria-describedby", () => {
+    renderField(null, SAMPLE_INPUT);
+    const note = screen.getByText("Mã mẫu: HD01, HD02, HD03, HD04.");
+    const field = screen.getByLabelText("Danh sách ký");
+    expect(field.getAttribute("aria-describedby")).toBe(note.id);
+  });
+
+  it("ô stored có note ⇒ hiện cả note lẫn gợi ý \"Không cần chọn tệp…\"", () => {
+    renderField(STORED, { ...INPUT, note: "Tiêu đề phải giữ nguyên." });
+    expect(screen.getByText("Tiêu đề phải giữ nguyên.")).toBeTruthy();
+    expect(screen.getByText(/Không cần chọn tệp/)).toBeTruthy();
+  });
+
+  it("có file mẫu ⇒ nút \"Tải file mẫu\" kèm tên tệp, tải qua route sample; ô vẫn bắt buộc", async () => {
+    const tab = { location: { href: "" }, opener: {}, close: vi.fn() } as unknown as Window;
+    const open = vi.spyOn(window, "open").mockReturnValue(tab);
+    const user = userEvent.setup();
+    renderField(null, SAMPLE_INPUT, SAMPLE);
+    expect(screen.getByText("hr07a-mau-danh-sach-ky.xlsx")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Tải file mẫu hr07a-mau-danh-sach-ky.xlsx" }));
+    await waitFor(() => expect(tab.location.href).toBe("https://files.test/d02?sig=1"));
+    expect(call).toHaveBeenCalledWith(
+      "/workflows/wf_1/stored-templates/contract_list/versions/1/download-url?role=sample");
+    expect((screen.getByLabelText("Danh sách ký") as HTMLInputElement).required).toBe(true);
+    open.mockRestore();
+  });
+
+  it("chưa có file mẫu ⇒ không có nút", () => {
+    renderField(null, SAMPLE_INPUT, null);
+    expect(screen.queryByRole("button", { name: /Tải file mẫu/ })).toBeNull();
   });
 });

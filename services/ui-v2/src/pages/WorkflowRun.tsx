@@ -18,7 +18,9 @@ import {
 } from "@/pages/workflowRunInputs";
 import { TypedRunField } from "@/components/runs/TypedRunField";
 import { RunFileField } from "@/components/runs/RunFileField";
-import { isStoredInput, storedTemplatesQueryKey, workflowTemplatesApi } from "@/lib/workflowTemplatesApi";
+import {
+  isSampleInput, isStoredInput, sampleTemplatesQueryKey, storedTemplatesQueryKey, workflowTemplatesApi,
+} from "@/lib/workflowTemplatesApi";
 import {
   choicesReady, fieldChoices, fieldError, hasOptionsSource, initialValues, typedRunPayload, type RunFieldValue,
 } from "@/components/runs/runFormModel";
@@ -96,6 +98,14 @@ export function WorkflowRunPage() {
   });
   const storedOf = (input: WorkflowInput) => (isStoredInput(input)
     ? storedQuery.data?.inputs.find((entry) => entry.input_name === input.name)?.latest ?? null : null);
+  // spec run-input-sample-file R-4: ô `sample` có file mẫu ⇒ nút "Tải file mẫu". File mẫu KHÔNG
+  // bao giờ thay tệp của lượt chạy (R-3) — `required` giữ nguyên; lỗi tải ⇒ chỉ không có nút.
+  const sampleQuery = useQuery({
+    queryKey: sampleTemplatesQueryKey(id), queryFn: () => workflowTemplatesApi.list(id, "sample"), retry: false,
+    enabled: !!data && visible.some(isSampleInput),
+  });
+  const sampleOf = (input: WorkflowInput) => (isSampleInput(input)
+    ? sampleQuery.data?.inputs.find((entry) => entry.input_name === input.name)?.latest ?? null : null);
   const values = inputs ?? (data ? initialValues(visible) : {});
   const run = useMutation({
     mutationFn: (payload: Record<string, unknown>) => api.runWorkflow(id, payload),
@@ -171,6 +181,7 @@ export function WorkflowRunPage() {
       key={input.name}
       input={input}
       stored={storedOf(input)}
+      sample={sampleOf(input)}
       uploaded={uploads[input.name]}
       uploading={uploading === input.name}
       disabled={uploading !== null || run.isPending}

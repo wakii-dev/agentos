@@ -12,16 +12,18 @@ import { FilePreviewButton, PREVIEW_ICON_BTN_CLS } from "@/components/runs/previ
 import { PREVIEW_MSG } from "@/components/runs/preview/messages";
 import { cn } from "@/lib/format";
 import { t } from "@/lib/i18n";
-import { storedTemplateSource, type StoredTemplateVersion } from "@/lib/workflowTemplatesApi";
+import { storedTemplateSource, type StoredTemplateVersion, type TemplateRole } from "@/lib/workflowTemplatesApi";
 
-export function StoredTemplateActions({ workflowId, version, showName = true, className }: {
+export function StoredTemplateActions({ workflowId, version, role, showName = true, className }: {
   workflowId: string;
   version: StoredTemplateVersion;
+  /** `sample` ⇒ xin link ở route file mẫu (`?role=sample`); vắng ⇒ theo `version.role`, rồi `stored`. */
+  role?: TemplateRole;
   /** `false` khi dòng chữ bên cạnh đã nêu tên tệp. */
   showName?: boolean;
   className?: string;
 }) {
-  const source = useMemo(() => storedTemplateSource(workflowId, version), [workflowId, version]);
+  const source = useMemo(() => storedTemplateSource(workflowId, version, role), [workflowId, version, role]);
   const download = useFileDownload();
   const downloadLabel = t(PREVIEW_MSG.downloadLabel, { name: version.filename });
   return (

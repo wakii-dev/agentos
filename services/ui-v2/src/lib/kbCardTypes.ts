@@ -104,6 +104,19 @@ export interface KbFormField {
   values?: string[];
   /** Gợi ý theo từng lựa chọn, song song `values` (cùng độ dài; vắng ⇒ không hint) — R-2. */
   value_hints?: (string | null)[];
+  /** File mẫu đã lưu của ô tệp (spec run-input-sample-file R-5); vắng ⇒ không có nút tải. */
+  sample?: KbFormFieldSample;
+}
+
+/**
+ * Định danh file mẫu trên ô tệp — khớp `contracts/schemas/chat-card.schema.json` (`sample`, đóng,
+ * đủ 4 khoá). Chỉ định danh, không URL: client tự xin link ở route `?role=sample` bằng token của mình.
+ */
+export interface KbFormFieldSample {
+  workflow_id: string;
+  input_name: string;
+  version: number;
+  filename: string;
 }
 
 /**
