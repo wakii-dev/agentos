@@ -12127,6 +12127,7 @@
                   "skus_text": "${s00c_ticket_fields.rows_derived.0.skus_text}",
                   "stock_items": "${s03a_get_shop_stock.items}",
                   "stock_report": "${s03a_get_shop_stock.report}",
+                  "ticket_created": "${s00a_jira_get_issue.created?}",
                   "use_case": "INC-21.1"
                 }
               ]
@@ -12180,7 +12181,8 @@
                 "ready",
                 "missing_text",
                 "groups_wanted",
-                "print_symptom"
+                "print_symptom",
+                "ticket_created"
               ],
               "column": "skus"
             },
@@ -12203,7 +12205,8 @@
             "params": {
               "column_formats": {
                 "last_modified": "ISO8601",
-                "price_changed": "ISO8601"
+                "price_changed": "ISO8601",
+                "ticket_created": "ISO8601"
               },
               "derivations": [
                 {
@@ -12383,8 +12386,12 @@
                   "expr": "join_text([cell_text(map_value('typePrintBoomCode', t, '')) for t in col['templates']], ', ') or 'chưa có'"
                 },
                 {
+                  "as": "data_age_hours",
+                  "expr": "round(dt_hours_between(col['last_modified'], col['ticket_created']), 1) if not_null(col['last_modified']) and not_null(col['ticket_created']) else None"
+                },
+                {
                   "as": "last_modified_text",
-                  "expr": "dt_text(dt_in_zone(col['last_modified'], run_zone), 'dd/MM/yyyy HH:mm') if not_null(col['last_modified']) else 'chưa có'"
+                  "expr": "(dt_text(dt_in_zone(col['last_modified'], run_zone), 'dd/MM/yyyy HH:mm') + ('' if col['data_age_hours'] == None else ' (trước khi tạo ticket ' + str(col['data_age_hours']) + ' giờ)' if col['data_age_hours'] >= 0 else ' (sau khi tạo ticket)')) if not_null(col['last_modified']) else 'chưa có'"
                 },
                 {
                   "as": "price_changed_text",
@@ -13102,7 +13109,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "data_classes": [

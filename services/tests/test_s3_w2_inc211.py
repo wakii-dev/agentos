@@ -111,7 +111,7 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.1.0")
+    assert (wf["status"], wf["version"]) == ("published", "1.2.0")
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
     assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",
@@ -358,3 +358,18 @@ def test_one_hand_over_to_w1_02_with_declared_inputs_and_the_spec_conclusions():
     assert {r["conclusion"]: (r["priority"], r["pl"], r["team"]) for r in rows} == CONCLUSIONS
     assert all(r["project"] == "FADS" and r["in_masterdata"] == bool(r["pl"])
                and r["labels"] == [] and r["assignee"] == "" for r in rows)
+
+
+def test_every_team_inc_21_1_hands_over_to_has_a_fads_pic_in_w1():
+    """AD-11: a hand-over to `data` / `be_rsa` must reach a person in W1-02 (`ams_team_pic`), and
+    the boom age is measured against the ticket's creation time (AD-7), never a run clock."""
+    teams = {team for _prio, _pl, team in CONCLUSIONS.values() if team}
+    assert teams == {"data", "be_rsa"}
+    w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
+    rows = next(t for t in w1["tables"] if t["name"] == "ams_team_pic")["rows"]
+    pic = {r["team"]: r["assignee"] for r in rows if r["project"] == "FADS"}
+    assert all(pic.get(team) for team in teams), pic
+    facts = next(s for s in _wf()["definition"]["steps"] if s["id"] == "s03d_sku_facts")
+    age = next(d["expr"] for d in facts["params"]["derivations"] if d["as"] == "data_age_hours")
+    assert "ticket_created" in age and "now" not in age
+    assert facts["params"]["column_formats"]["ticket_created"] == "ISO8601"

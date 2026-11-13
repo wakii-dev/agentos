@@ -519,7 +519,7 @@
       },
       {
         "name": "ams_team_pic",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [
           {
@@ -551,6 +551,18 @@
             "team": "payment",
             "assignee": "KhiemHT",
             "assignee_role": "SM team Payment"
+          },
+          {
+            "project": "FADS",
+            "team": "data",
+            "assignee": "ThaoPTT32",
+            "assignee_role": "Xử lý dữ liệu boom ICT (người xử lý ticket boom data_updated trên FADS 2026)"
+          },
+          {
+            "project": "FADS",
+            "team": "be_rsa",
+            "assignee": "VanLTB8",
+            "assignee_role": "SM team ICT (lỗi be-rsa In Bom sửa theo bản phát hành ICT)"
           }
         ]
       }
