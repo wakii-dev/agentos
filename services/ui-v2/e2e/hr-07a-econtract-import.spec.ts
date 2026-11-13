@@ -40,6 +40,8 @@ const WORKFLOW = "wf_hr_07a.long_chau";
  * Không đặt ⇒ lô synthetic của golden (mock lc-hr-profile), như cũ.
  */
 const SSO = process.env.E2E_HR07A_SSO?.trim() || "";
+/** E2E_HR07A_SAMPLE=<tên file mẫu đã lưu cho contract_list> ⇒ bấm "Tải file mẫu" và kiểm tải được. */
+const EXPECT_SAMPLE = process.env.E2E_HR07A_SAMPLE?.trim() || "";
 const EXPECT = JSON.parse(process.env.E2E_HR07A_EXPECT || "null") as
   ({ files: string[] } & Record<string, number | string[]>) | null;
 const CONTRACT_LIST = process.env.E2E_HR07A_CONTRACT_LIST?.trim() || new URL(
@@ -128,6 +130,14 @@ test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => 
     await page.goto(`/workflows/${WORKFLOW}`);
     await page.getByRole("button", { name: "Chạy quy trình" }).click();
     await expect(page.getByText(/Đang dùng mẫu đã lưu/)).toHaveCount(STORED_INPUTS, { timeout: 60_000 });
+
+    if (EXPECT_SAMPLE) {  // run-input-sample-file R-4: "Tải file mẫu" downloads the saved sample
+      const sample = page.getByTestId("sample-download-contract_list");
+      await expect(sample).toContainText(EXPECT_SAMPLE);
+      const bytes = await downloadedBytes(page, sample.getByRole("button", { name: /Tải file mẫu/ }));
+      console.log(`[hr-07a] file mẫu ${EXPECT_SAMPLE}: ${bytes} B`);
+      expect(bytes).toBeGreaterThan(0);
+    }
 
     await page.locator("#run-contract_list").setInputFiles(CONTRACT_LIST);
     await expect(page.getByText("Đã tải lên 1 tệp.")).toBeVisible({ timeout: 60_000 });
