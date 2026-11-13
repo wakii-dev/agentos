@@ -134,7 +134,7 @@ def test_library_skill_table_unnest_is_published_hand_authored():
     from services.runtime.workforce_seed import load_pack
 
     pack = load_pack("library-table")
-    assert pack["pack_version"] == "1.24.0"  # 1.24.0 = + table_row_window (ams-inc-15-1-aegis T-13)
+    assert pack["pack_version"] == "1.25.0"  # 1.25.0 = + plan_time_slices (ams-log-trace-multi-chain T-9)
     e = next(s for s in pack["skills"] if s["skill_id"] == "table_unnest")
     assert e["version"] == "1.0.0" and e["spec"]["skill_type"] == "transform"
     assert e["delegation_level"] == "L0"

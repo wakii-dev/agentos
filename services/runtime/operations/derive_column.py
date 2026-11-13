@@ -474,6 +474,9 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
 
     # Work on a COPY — never mutate the caller's frame (deterministic, no aliasing). Compute
     # against the parsed ``eval_frame`` so the ``dt_*`` primitives see real moments.
+    from ._run_zone import bind_run_zone  # run-scoped ``run_zone`` (#2047)
+
+    ctx = bind_run_zone(ctx, expr_bodies, data.columns, "derive_column")
     result = _apply_plan(eval_frame, plan, ctx)
 
     # spec derive-date-format R-8 (fidelity): the boundary parse turns a referenced TEXT date

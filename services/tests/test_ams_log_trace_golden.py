@@ -72,6 +72,7 @@ def _mock_phrases() -> set[str]:
     fx = json.loads(FIXTURE.read_text(encoding="utf-8"))
     # the search tools answer every phrase; an error tool (#1879) answers only phrases with a failure
     per_tool = [set(t["fixture_overrides"]) for t in fx["tools"] if "Error" not in t["name"]]
+    # the read server answers per role (search / profile / views); '|'-keys are narrower picks
     return set.intersection(*per_tool)
 
 
@@ -84,7 +85,9 @@ def test_the_pack_names_the_golden_and_both_files_load():
         assert golden.config["pack_id"] == "ams-log-trace"
         assert golden.config["synthetic"] is True
         assert golden.thresholds["decision_strict_min"] == 1.0
-        assert set(golden.config["mock_servers"]) == {"ict-log-read", "jira-write"}
+        # R-7 (ams-log-trace-multi-chain): the error tools are on ict-log-errors
+        assert set(golden.config["mock_servers"]) == {"ict-log-read", "ict-log-errors",
+                                                      "jira-write"}
     assert len(_cases(WF)) >= 6 and len(_cases(f"{WF}_broken")) == 1
     assert len(_cases(ENV_UNKNOWN)) == 1
 
@@ -256,15 +259,21 @@ def _reply_of(engine, anchor: str) -> tuple[dict, str]:
 def test_views_are_one_summary_and_only_important_actions_are_listed(tmp_path):
     """#1875: a view is never a line of the reply. Views-only (0007) ⇒ no action line, one
     summary with the count and who viewed; mixed (0008) ⇒ exactly continue-buying (key_read)
-    and cancel (change), the 3 views — incl. the read-only POST check-bill — summarised."""
+    and cancel (change), the 3 views — incl. the read-only POST check-bill — summarised.
+    wf 2.0.0 (R-15, OQ-7): GETs are grouped at the Log Center, so continue-buying (a GET the
+    catalog marks key_read) is listed from its view group — one line with no log id."""
     code, _, engine = _run_engine(tmp_path, GOLDEN / f"{WF}.jsonl")
     assert code == 0
     _, reply = _reply_of(engine, "00000TEST00000007")
     assert "\n- " not in reply and reply.count("lượt xem/tra cứu: ") == 1
-    assert "lượt xem/tra cứu: 3, gồm NV000777: 3;" in reply
+    # wf 2.0.0 (R-15): the rsa-ecom view is a view group of its own, it no longer borrows
+    # NV000777 from an rsa-v2 line of the same trace (trace lending needs a tier-A line, #1855)
+    assert "lượt xem/tra cứu: 3, gồm NV000777: 2, không có mã NV: 1;" in reply
     run, reply = _reply_of(engine, "00000TEST00000008")
     lines = [ln for ln in reply.split("\n") if ln.startswith("- ")]
-    assert [ln.rsplit(" · log ", 1)[1] for ln in lines] == ["mock-log-0803", "mock-log-0804"]
+    assert "Tiếp tục mua / tiếp tục thanh toán đơn" in lines[0]
+    assert lines[0].endswith("· lượt xem đã gom ở Log Center (không có mã dòng)")
+    assert lines[1].rsplit(" · log ", 1)[1] == "mock-log-0804"
     assert "lượt xem/tra cứu: 3, gồm NV000888: 2, NV000889: 1;" in reply
     assert "mock-log-0802" not in reply and "check-bill" not in reply
     decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
@@ -286,11 +295,13 @@ def test_online_order_without_employee_code_is_unverifiable_not_contradicted(tmp
     assert lines == ["- 03/11/2026 10:00:30 · Đặt đơn hàng online · chưa có mã NV · HTTP 200 · "
                      "log mock-log-0903"]
     assert "REDIS" not in "".join(lines) and "chưa định danh (" not in reply
-    assert "không phải lời gọi HTTP (REDIS GET, REDIS SET): 3" in reply
+    # wf 2.0.0 (AD-14 C): aegis drops non-HTTP records in the query, so the REDIS GET read is in
+    # no view group; the REDIS SET rows of tier A are still caught by log_record_kinds
+    assert "không phải lời gọi HTTP (REDIS SET): 2" in reply
     decision = _records(run["outputs"]["s06_conclusion"]["decisions"])[0]
     assert (decision["check_id"], decision["unidentified"], decision["system_rows"],
             decision["unverifiable_expected"], decision["contradicted_expected"]) == \
-        ("employee_unverifiable", 0, 3, 1, 0)
+        ("employee_unverifiable", 0, 2, 1, 0)
 
 
 def test_a_failed_request_is_visible_and_counted(tmp_path):

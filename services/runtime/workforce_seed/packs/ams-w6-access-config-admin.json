@@ -3876,7 +3876,8 @@
               "channel": "fptchat",
               "on_failure": "report",
               "recipients": [
-                "owner"
+                "initiator",
+                "input:monitor"
               ]
             },
             "depends_on": [
@@ -3972,7 +3973,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.21.2"
+      "version": "1.23.0"
     },
     {
       "data_classes": [

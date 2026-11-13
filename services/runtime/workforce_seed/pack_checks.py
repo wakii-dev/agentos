@@ -379,8 +379,10 @@ def mcp_result_keys(step: dict, decl: dict | None) -> frozenset[str] | None:
     keys = set(schema["properties"]) | MCP_RESULT_ENVELOPE
     if isinstance(schema.get(PRESENCE_KEY), str):
         keys.add(schema[PRESENCE_KEY])
-    if contract_zone(str((step.get("inputs") or {}).get("server") or "")) == "external":
-        keys |= {PROVENANCE_KEY, VENDOR_KEY}
+    from ..tools.mcp_targets import target_servers
+
+    if any(contract_zone(s) == "external" for s in target_servers(step.get("inputs") or {})):
+        keys |= {PROVENANCE_KEY, VENDOR_KEY}  # bound: any listed server in the external zone
     from ..tools.mcp_soft_read import TOOL_ERROR_FIELD, degrades
 
     if degrades(step.get("inputs") or {}):  # the result of a degraded read (activities.mcp_call)
@@ -438,13 +440,12 @@ def check_result_refs(definition: dict, tools: dict[tuple[str, str], dict]) -> N
     nothing, is not)."""
     from ..step_for_each import FOR_EACH_KEY
     from ..tools.mcp_gate import MCP_ACTIVITY
+    from ..tools.mcp_targets import call_targets
 
     steps = [s for s in definition.get("steps") or [] if isinstance(s, dict)]
-    usages: dict[str, tuple] = {}
-    for step in steps:
-        if step.get("activity") == MCP_ACTIVITY:
-            inputs = step.get("inputs") or {}
-            ref = (str(inputs.get("server") or ""), str(inputs.get("tool") or ""))
+    usages: dict[str, list[tuple]] = {}  # a bound step: one entry per allowed pair
+    for step in (s for s in steps if s.get("activity") == MCP_ACTIVITY):
+        for ref in call_targets(step.get("inputs") or {}):
             item = None
             if isinstance(step.get(FOR_EACH_KEY), dict):
                 item = mcp_result_keys({k: v for k, v in step.items() if k != FOR_EACH_KEY},
@@ -456,19 +457,19 @@ def check_result_refs(definition: dict, tools: dict[tuple[str, str], dict]) -> N
                     raise ValueError(_missing_key(step.get("id"), "for_each outputs",
                                                   f"{step.get('id')}.items.*.{missing[0]}",
                                                   missing[0], ref, item))
-            usages[str(step.get("id"))] = (ref, mcp_result_keys(step, tools.get(ref)), item)
+            usages.setdefault(str(step.get("id")), []).append(
+                (ref, mcp_result_keys(step, tools.get(ref)), item))
     for step in steps:
         for where, name in _step_reads(step):
             root, _, rest = name.partition(".")
             parts = rest.split(".")
-            if not parts[0] or root not in usages:
-                continue
-            ref, keys, item = usages[root]
-            key = parts[0]
-            if item is not None and key == "items" and len(parts) > 2 and parts[1].isdigit():
-                keys, key = item, parts[2]
-            if keys is not None and key not in keys:
-                raise ValueError(_missing_key(step.get("id"), where, name, key, ref, keys))
+            for ref, keys, item in usages.get(root, []) if parts[0] else []:
+                key = parts[0]  # a key must be in the result of EVERY pair it may call
+                if item is not None and key == "items" and len(parts) > 2 \
+                        and parts[1].isdigit():
+                    keys, key = item, parts[2]
+                if keys is not None and key not in keys:
+                    raise ValueError(_missing_key(step.get("id"), where, name, key, ref, keys))
 
 
 def _missing_key(step_id: Any, where: str, read: str, key: str, ref: tuple[str, str],

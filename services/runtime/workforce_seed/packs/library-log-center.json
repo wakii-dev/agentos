@@ -1,0 +1,656 @@
+{
+  "pack_id": "library-log-center",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions for reading a Log Center through aegis, for EVERY chain (spec ams-log-trace-multi-chain R-5 / R-6 / R-7, AD-4 / AD-7, T-2): ONE definition per tool ROLE — search (tier A rows), profile (counts per time cell), views (grouped reads), errors (message of a failed request) — not one per log source. The server and the tool come from the run's data (a log_index_registry row) as ONE ${…} each, bound only inside the allowed_targets list declared here (tools/mcp_targets, McpTargetNotAllowed at run time); adding a chain or a source = a registry row + an aegis server/tool + its pair in this list, no workflow step.",
+    "Servers: <chain>-log-read (search / profile / views) and <chain>-log-errors (errors), chain ∈ ict (FPTShop), lc (Long Châu), vac (Vaccine); tool contracts = tools/mcp_mock/fixtures/<server>.json (aegis wire). Each chain's servers carry their own credential_system (the pack's mcp_servers), so a chain's key never reaches another chain's Log Center (R-3).",
+    "Read only (L0), credential required (the ES key the admin binds per server), on_tool_error degrade on every role: a missing key, a server the tenant has not enabled, a timeout or a 5xx ends the call with tool_error and the run names the source it could not read (R-8) — and a usage that only degrades does not block publish on a missing key (tools/mcp_soft_read), so a tenant is never asked for another chain's key.",
+    "Replaces library-ict-log (retired in stage 2b: its 8 per-source definitions had no other user, and its 4 error definitions named ict-log-read while aegis serves the error tools on ict-log-errors). Contract test: services/tests/test_ict_log_library_defs.py.",
+    "Deployment ho_shared fptshop + long_chau like every library pack."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_log_search",
+      "version": "1.0.0",
+      "status": "published",
+      "tools": [
+        "searchEinvoiceLogs",
+        "searchOmsLogs",
+        "searchPaymentGatewayLogs",
+        "searchRsaEcomLogs",
+        "searchRsaOrderLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "server",
+          "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "tool",
+          "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "size",
+          "description": "Số dòng log tối đa mỗi lần gọi (1–500)",
+          "required": true
+        },
+        {
+          "name": "scope",
+          "description": "Tầng lấy: actions (dòng ghi + lỗi) | all",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_log_search",
+        "name": "Tra dòng log thao tác của một nguồn trong một khoảng giờ (Log Center, aegis)",
+        "skill_type": "fetch",
+        "mission": "Tra các dòng log HTTP của một nguồn log theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng from–to; scope = actions chỉ lấy dòng ghi (method ngoài GET/HEAD/OPTIONS) hoặc lỗi (HTTP >= 400) — lượt xem không kéo về từng dòng (AD-14); mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng (không body, không header); total = số dòng khớp, so với số dòng nhận được để biết còn dòng chưa đọc; qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+        "inputs": [
+          {
+            "name": "server",
+            "type": "string",
+            "required": true,
+            "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "tool",
+            "type": "string",
+            "required": true,
+            "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "size",
+            "type": "integer",
+            "required": true,
+            "description": "Số dòng log tối đa mỗi lần gọi (1–500)"
+          },
+          {
+            "name": "scope",
+            "type": "string",
+            "required": true,
+            "description": "Tầng lấy: actions (dòng ghi + lỗi) | all"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          },
+          {
+            "name": "truncated",
+            "type": "boolean"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_search",
+            "kind": "fetch",
+            "description": "Tra các dòng log HTTP của một nguồn log theo mốc tra (mã đơn hoặc mã giao dịch) trong khoảng from–to; scope = actions chỉ lấy dòng ghi (method ngoài GET/HEAD/OPTIONS) hoặc lỗi (HTTP >= 400) — lượt xem không kéo về từng dòng (AD-14); mỗi dòng chỉ có id, index, giờ, method, path, status, mã NV, trace/request id, loại dòng (không body, không header); total = số dòng khớp, so với số dòng nhận được để biết còn dòng chưa đọc; qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+            "params": {
+              "source": "mcp",
+              "server": "${server}",
+              "tool": "${tool}",
+              "idempotency": "none",
+              "allowed_targets": [
+                {
+                  "server": "ict-log-read",
+                  "tool": "searchRsaOrderLogs"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "searchRsaEcomLogs"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "searchEinvoiceLogs"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "searchPaymentGatewayLogs"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "searchRsaOrderLogs"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "searchOmsLogs"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "searchPaymentGatewayLogs"
+                },
+                {
+                  "server": "vac-log-read",
+                  "tool": "searchRsaOrderLogs"
+                }
+              ],
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "size": "${size}",
+                "scope": "${scope}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "mcp_log_profile",
+      "version": "1.0.0",
+      "status": "published",
+      "tools": [
+        "profileEinvoiceLogs",
+        "profileOmsLogs",
+        "profilePaymentGatewayLogs",
+        "profileRsaEcomLogs",
+        "profileRsaOrderLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "server",
+          "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "tool",
+          "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "interval",
+          "description": "Độ rộng một ô giờ: 1m | 5m | 15m | 1h",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_log_profile",
+        "name": "Đếm dòng log của một nguồn theo ô giờ, không kéo nội dung (Log Center, aegis)",
+        "skill_type": "fetch",
+        "mission": "Thăm dò một nguồn log theo mốc tra trong khoảng from–to: số dòng theo từng ô giờ (interval) {ts, count, writes, failed, reads} và tổng — không trả trường nào của dòng log (R-13, AD-12); dùng để cắt khoảng tra thành lát trước khi đọc chi tiết; qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+        "inputs": [
+          {
+            "name": "server",
+            "type": "string",
+            "required": true,
+            "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "tool",
+            "type": "string",
+            "required": true,
+            "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "interval",
+            "type": "string",
+            "required": true,
+            "description": "Độ rộng một ô giờ: 1m | 5m | 15m | 1h"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "buckets",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_profile",
+            "kind": "fetch",
+            "description": "Thăm dò một nguồn log theo mốc tra trong khoảng from–to: số dòng theo từng ô giờ (interval) {ts, count, writes, failed, reads} và tổng — không trả trường nào của dòng log (R-13, AD-12); dùng để cắt khoảng tra thành lát trước khi đọc chi tiết; qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+            "params": {
+              "source": "mcp",
+              "server": "${server}",
+              "tool": "${tool}",
+              "idempotency": "none",
+              "allowed_targets": [
+                {
+                  "server": "ict-log-read",
+                  "tool": "profileRsaOrderLogs"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "profileRsaEcomLogs"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "profileEinvoiceLogs"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "profilePaymentGatewayLogs"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "profileRsaOrderLogs"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "profileOmsLogs"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "profilePaymentGatewayLogs"
+                },
+                {
+                  "server": "vac-log-read",
+                  "tool": "profileRsaOrderLogs"
+                }
+              ],
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "interval": "${interval}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "mcp_log_views",
+      "version": "1.0.0",
+      "status": "published",
+      "tools": [
+        "summarizeEinvoiceViews",
+        "summarizeOmsViews",
+        "summarizePaymentGatewayViews",
+        "summarizeRsaEcomViews",
+        "summarizeRsaOrderViews"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "server",
+          "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "tool",
+          "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "after",
+          "description": "Con trỏ trang sau do trang trước trả (bỏ trống = trang đầu)",
+          "required": false
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_log_views",
+        "name": "Gom lượt xem của một nguồn theo (path, mã NV), không kéo từng dòng (Log Center, aegis)",
+        "skill_type": "fetch",
+        "mission": "Gom các lượt xem (GET/HEAD/OPTIONS) của một nguồn log theo mốc tra trong khoảng from–to thành nhóm (path, mã NV) với số lần, giờ đầu, giờ cuối, mã HTTP lớn nhất; after = con trỏ trang sau (không có ở trang cuối); missing_path_count = số lượt xem có path quá dài không gom được theo path (AD-19) — không trả từng dòng (R-15, AD-14 B); qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+        "inputs": [
+          {
+            "name": "server",
+            "type": "string",
+            "required": true,
+            "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "tool",
+            "type": "string",
+            "required": true,
+            "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "after",
+            "type": "string",
+            "required": false,
+            "description": "Con trỏ trang sau do trang trước trả (bỏ trống = trang đầu)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "groups",
+            "type": "array"
+          },
+          {
+            "name": "missing_path_count",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_views",
+            "kind": "fetch",
+            "description": "Gom các lượt xem (GET/HEAD/OPTIONS) của một nguồn log theo mốc tra trong khoảng from–to thành nhóm (path, mã NV) với số lần, giờ đầu, giờ cuối, mã HTTP lớn nhất; after = con trỏ trang sau (không có ở trang cuối); missing_path_count = số lượt xem có path quá dài không gom được theo path (AD-19) — không trả từng dòng (R-15, AD-14 B); qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+            "params": {
+              "source": "mcp",
+              "server": "${server}",
+              "tool": "${tool}",
+              "idempotency": "none",
+              "allowed_targets": [
+                {
+                  "server": "ict-log-read",
+                  "tool": "summarizeRsaOrderViews"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "summarizeRsaEcomViews"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "summarizeEinvoiceViews"
+                },
+                {
+                  "server": "ict-log-read",
+                  "tool": "summarizePaymentGatewayViews"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "summarizeRsaOrderViews"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "summarizeOmsViews"
+                },
+                {
+                  "server": "lc-log-read",
+                  "tool": "summarizePaymentGatewayViews"
+                },
+                {
+                  "server": "vac-log-read",
+                  "tool": "summarizeRsaOrderViews"
+                }
+              ],
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}",
+                "after": "${after}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1
+      }
+    },
+    {
+      "skill_id": "mcp_log_errors",
+      "version": "1.0.0",
+      "status": "published",
+      "tools": [
+        "searchEinvoiceErrorLogs",
+        "searchOmsErrorLogs",
+        "searchPaymentGatewayErrorLogs",
+        "searchRsaEcomErrorLogs",
+        "searchRsaOrderErrorLogs"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "server",
+          "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "tool",
+          "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước",
+          "required": true
+        },
+        {
+          "name": "phrase",
+          "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán",
+          "required": true
+        },
+        {
+          "name": "from",
+          "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        },
+        {
+          "name": "to",
+          "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_log_errors",
+        "name": "Lấy câu báo lỗi của request thất bại của một nguồn (Log Center, aegis)",
+        "skill_type": "fetch",
+        "mission": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) của một nguồn log theo mốc tra trong khoảng from–to, qua máy chủ câu lỗi của chuỗi (<chuỗi>-log-errors, R-7); tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); câu lỗi được che tên/số ngay ở hub (redact_items); qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+        "inputs": [
+          {
+            "name": "server",
+            "type": "string",
+            "required": true,
+            "description": "Máy chủ Log Center của chuỗi (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "tool",
+            "type": "string",
+            "required": true,
+            "description": "Tool của nguồn log trên máy chủ đó (một dòng log_index_registry), phải nằm trong danh sách khai trước"
+          },
+          {
+            "name": "phrase",
+            "type": "string",
+            "required": true,
+            "description": "Mốc tra: mã đơn hàng hoặc mã giao dịch thanh toán"
+          },
+          {
+            "name": "from",
+            "type": "string",
+            "required": true,
+            "description": "Bắt đầu khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          },
+          {
+            "name": "to",
+            "type": "string",
+            "required": true,
+            "description": "Kết thúc khoảng thời gian tra (ISO-8601, đủ giờ phút giây và múi giờ)"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "hits",
+            "type": "array"
+          },
+          {
+            "name": "total",
+            "type": "integer"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_errors",
+            "kind": "fetch",
+            "description": "Lấy câu báo lỗi người dùng nhận được của các request thất bại (HTTP >= 400) của một nguồn log theo mốc tra trong khoảng from–to, qua máy chủ câu lỗi của chuỗi (<chuỗi>-log-errors, R-7); tối đa 20 dòng mới nhất, mỗi dòng chỉ có id, giờ, method, path, status, trace id, câu lỗi (không body, không header); câu lỗi được che tên/số ngay ở hub (redact_items); qua aegis, máy chủ và tool lấy từ dòng bảng nguồn log của lượt chạy (log_index_registry) nhưng chỉ trong danh sách khai trước (allowed_targets, R-6 — cặp ngoài danh sách ⇒ McpTargetNotAllowed, không gọi); index cố định theo tool ở aegis (AD-1); chỉ đọc; khoá đọc ES của chuỗi gắn theo máy chủ (credential_system riêng mỗi chuỗi, R-3); tool lỗi, thiếu khoá hay máy chủ chưa bật ⇒ tool_error, lượt chạy vẫn tiếp tục và nêu nguồn chưa đọc được (on_tool_error degrade, R-8).",
+            "params": {
+              "source": "mcp",
+              "server": "${server}",
+              "tool": "${tool}",
+              "idempotency": "none",
+              "allowed_targets": [
+                {
+                  "server": "ict-log-errors",
+                  "tool": "searchRsaOrderErrorLogs"
+                },
+                {
+                  "server": "ict-log-errors",
+                  "tool": "searchRsaEcomErrorLogs"
+                },
+                {
+                  "server": "ict-log-errors",
+                  "tool": "searchEinvoiceErrorLogs"
+                },
+                {
+                  "server": "ict-log-errors",
+                  "tool": "searchPaymentGatewayErrorLogs"
+                },
+                {
+                  "server": "lc-log-errors",
+                  "tool": "searchRsaOrderErrorLogs"
+                },
+                {
+                  "server": "lc-log-errors",
+                  "tool": "searchOmsErrorLogs"
+                },
+                {
+                  "server": "lc-log-errors",
+                  "tool": "searchPaymentGatewayErrorLogs"
+                },
+                {
+                  "server": "vac-log-errors",
+                  "tool": "searchRsaOrderErrorLogs"
+                }
+              ],
+              "arguments": {
+                "phrase": "${phrase}",
+                "from": "${from}",
+                "to": "${to}"
+              },
+              "on_tool_error": "degrade",
+              "redact_items": {
+                "field": "hits",
+                "keys": [
+                  "message",
+                  "detail"
+                ]
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1
+      }
+    }
+  ]
+}

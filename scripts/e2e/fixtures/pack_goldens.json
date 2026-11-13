@@ -24,6 +24,12 @@
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_17_1.jsonl",
       "tenant": "long_chau",
       "ref": "spec ams-dsms-aegis R-3 (#1935): SR-17.1 (đổi khu vực, Long Châu) on the aegis dsms-shop-read + dsms-master-data mocks"
+    },
+    {
+      "workflow_id": "wf_ams_log_trace",
+      "golden": "services/tests/fixtures/workflow_golden/wf_ams_log_trace.jsonl",
+      "tenant": "fptshop",
+      "ref": "spec ams-log-trace-multi-chain R-9/R-14..R-16 (#2034): log-trace 2.0.0 on the ict-log-read / ict-log-errors mocks"
     }
   ]
 }

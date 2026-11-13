@@ -439,9 +439,13 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     assert {frozenset(r) for r in rows} == {frozenset({"username", "label"})}
     assert all(r["label"] == f"{r['username']} - {r['label'].split(' - ', 1)[1]}"
                and "@" not in r["label"] for r in rows)
+    # #2000: INC-03.1 (TADS) has no default PL/Epic — a blank cell is "AMS picks on the card"
+    # (W1-02 inputs are optional) — but it still takes the Monitor-first hand-off.
     assert _table(pack, "ams_use_case_fields") == [
         {"project": "TADS", "use_case": "SR-10.1", "pl": "PL8. Hệ thống khác",
-         "epic": "TADS-6634", "assignee": "monitor"}]
+         "epic": "TADS-6634", "assignee": "monitor"},
+        {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
+         "assignee": "monitor"}]
 
 
 def test_w1_01_monitor_is_the_tickets_own_not_auto_picked():

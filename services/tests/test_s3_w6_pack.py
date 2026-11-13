@@ -283,8 +283,10 @@ def test_sr10_ships_1_9_0_above_every_published_number_with_the_chat_recipe():
     assert groups["params"]["exclude_groups"] == ["jira-administrators"]
     assert s10["s05b_notify"]["activity"] == "notify_send"
     # R-13 / T-19: a definite FPT Chat failure is reported, never fails the granted run
-    assert s10["s05b_notify"]["config"] == {"channel": "fptchat", "recipients": ["owner"],
-                                            "on_failure": "report"}
+    # #2048: the person who pressed run, or the ticket's Monitor — never the workflow owner
+    assert s10["s05b_notify"]["config"] == {
+        "channel": "fptchat", "recipients": ["initiator", "input:monitor"],
+        "on_failure": "report"}
     assert "guard" not in s10["s05b_notify"]  # R-13: told whatever the outcome
     # R-17 + T-20 (ADR-0099): the requester needs no PAT to start, so no "Kết nối của tôi"
     # chip after a confirm; the guide card comes only with a run waiting for a PAT

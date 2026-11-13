@@ -67,7 +67,8 @@ ASK = "[~nv.mau] AMS đã tiếp nhận ticket TADS-1. Để xử lý tiếp, nh
     ([{"author": "bot", "body": ASK.replace(": x.", ": y.")}], 0),       # another reason
 ])
 def test_the_same_ask_back_text_is_posted_once_per_ticket(comments, want):
-    got = _derive(_w1()["s05a_ask_text"], {"comments": comments, "body": ASK})
+    got = _derive(_w1()["s05a_ask_text"], {"comments": comments, "body": ASK,
+                                           "ticket_monitor_email": "", "reporter_name": ""})
     assert got["posted_before"] == want
 
 
@@ -108,7 +109,8 @@ def _rules() -> list[dict]:
 def _route(text: str) -> dict:
     return _derive(_w1()["s07a_project_key"], {"key": "TADS-1", "text": text,
                                                "use_case_code": "", "target_user": "",
-                                               "comments": None, "kw_rules": _rules()})
+                                               "comments": None, "kw_rules": _rules(),
+                                               "attachments": None})
 
 
 def test_bare_access_word_is_not_epayment_vocabulary():

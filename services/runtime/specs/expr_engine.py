@@ -21,7 +21,8 @@ Determinism note: code that runs as part of a skill step must be reproducible (n
 wall-clock / no randomness), so the engine exposes no time/random helpers. "Now" arrives
 only as a run-scoped name bound by the caller: :data:`RUN_DATE` (``run_date``, spec
 teach-compose-v2 R-2) is the run's calendar date taken from its frozen parameter clock
-(``run_param_check.PARAM_CLOCK_KEY``) and bound with :meth:`ExprEngine.with_names`.
+(``run_param_check.PARAM_CLOCK_KEY``) and bound with :meth:`ExprEngine.with_names`;
+:data:`RUN_ZONE` (``run_zone``, spec ams-inc-15-1-aegis #2047) is that clock's IANA zone.
 """
 
 from __future__ import annotations
@@ -722,6 +723,8 @@ EXPRESSION_LANGUAGE_ARTIFACT = language_artifact(
 _JSON_LITERALS: dict[str, Any] = {"null": None, "true": True, "false": False}
 #: Run-scoped name (R-2): the run's calendar date (naive midnight) from its frozen clock.
 RUN_DATE = "run_date"
+#: Run-scoped name (#2047): the IANA zone of the run's frozen clock (``dt_in_zone``'s zone).
+RUN_ZONE = "run_zone"
 
 
 class ExprEngine:
@@ -957,7 +960,7 @@ def evaluate_bool(expr: str, context: Mapping[str, Any] | None = None) -> bool:
 
 
 __all__ = [
-    "ExprEngine", "RUN_DATE",
+    "ExprEngine", "RUN_DATE", "RUN_ZONE",
     "ExprError",
     "ExprSyntaxError",
     "ExprSecurityError",

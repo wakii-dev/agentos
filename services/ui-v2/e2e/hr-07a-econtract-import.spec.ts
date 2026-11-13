@@ -23,26 +23,40 @@
  * Chạy: `bash scripts/e2e-local.sh --only hr_07a` (hoặc `npx playwright test --project=hr-07a`).
  */
 import { statSync } from "node:fs";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { apiCall } from "./helpers/api";
 import { guideSession, runOf } from "./helpers/guideRun";
+import { ssoAccount } from "./helpers/target";
 
 /** Người chạy (OQ-T15: tài khoản HR của Long Châu trên dev EKS còn chờ) — MỘT chỗ. */
 const HR = process.env.E2E_HR07A_USER ?? "hr.operator";
 const WORKFLOW = "wf_hr_07a.long_chau";
-const CONTRACT_LIST = new URL(
+/**
+ * Chế độ dữ liệu thật (dev EKS gọi aegis thật — AGENTOS_MCP_AEGIS_BASE_URL có trên cluster, nên mã
+ * NV giả bị Inside trả 404 và aegis chỉ nhận token đăng nhập qua SSO công ty):
+ *   E2E_HR07A_SSO=<persona sso.* trong E2E_PASSWORD_FILE> — đăng nhập qua IdP của persona;
+ *   E2E_HR07A_CONTRACT_LIST=<xlsx 9 cột, mã thật, ngoài repo>;
+ *   E2E_HR07A_EXPECT='{"Bị loại":0,"Cảnh báo":0,"files":["hr07a-econtract-hd24t.xlsx", …]}'.
+ * Không đặt ⇒ lô synthetic của golden (mock lc-hr-profile), như cũ.
+ */
+const SSO = process.env.E2E_HR07A_SSO?.trim() || "";
+const EXPECT = JSON.parse(process.env.E2E_HR07A_EXPECT || "null") as
+  ({ files: string[] } & Record<string, number | string[]>) | null;
+const CONTRACT_LIST = process.env.E2E_HR07A_CONTRACT_LIST?.trim() || new URL(
   "../../tests/fixtures/workflow_golden/files/hr07a-contract-list-synthetic.xlsx", import.meta.url,
 ).pathname;
 /** Ô tệp có mẫu cố định: mapping HĐLĐ + 5 mẫu import. */
 const STORED_INPUTS = 6;
 /** Tiêu đề bảng kết quả (tên bước khai ở `result_steps`) → số dòng của lô synthetic. */
-const RESULT_ROWS: Record<string, number> = { "Bị loại": 13, "Cảnh báo": 3 };
+const RESULT_ROWS: Record<string, number> = EXPECT
+  ? { "Bị loại": Number(EXPECT["Bị loại"]), "Cảnh báo": Number(EXPECT["Cảnh báo"]) }
+  : { "Bị loại": 13, "Cảnh báo": 3 };
 /** Nhãn cột của từng bảng (`result_steps[].labels`, theo thứ tự `columns`) — R-10 "đúng cột". */
 const RESULT_HEADERS: Record<string, string[]> = {
   "Bị loại": ["Mã NV", "Tên NV", "Mã mẫu", "Lý do"],
   "Cảnh báo": ["Mã NV", "Tên NV", "Cảnh báo"],
 };
-const OUTPUTS = [
+const OUTPUTS = EXPECT?.files ?? [
   "hr07a-econtract-hdtv.xlsx",
   "hr07a-econtract-hd12t.xlsx",
   "hr07a-econtract-hd24t.xlsx",
@@ -52,6 +66,23 @@ const OUTPUTS = [
 const BUSY = ["running", "queued", "pending"];
 
 interface SummaryArtifact { artifact_id: number; name: string }
+
+/**
+ * Đăng nhập qua SSO công ty của persona `name` (idp + tài khoản trong E2E_PASSWORD_FILE): cửa
+ * BFF `/bff/auth/oidc/start?idp=` rồi form của IdP (lc-sso: LoginInput.*). Token này là token
+ * aegis nhận (token_strategy user, transport aegis ⇒ phải đăng nhập qua SSO công ty).
+ */
+async function ssoSession(browser: Browser, name: string): Promise<Page> {
+  const acct = ssoAccount(name);
+  if (!acct?.idp) throw new Error(`E2E_HR07A_SSO=${name}: không có persona SSO (idp) trong E2E_PASSWORD_FILE`);
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`/bff/auth/oidc/start?idp=${encodeURIComponent(acct.idp)}&next=/workflows`);
+  await page.locator('input[name="LoginInput.UserNameOrEmailAddress"]').fill(acct.username);
+  await page.locator('input[name="LoginInput.Password"]').fill(acct.password);
+  await page.locator('input[name="LoginInput.Password"]').press("Enter");
+  await expect(page).toHaveURL(/\/workflows/, { timeout: 60_000 });
+  return page;
+}
 
 /**
  * Ngân sách chờ lượt chạy 37 bước. Nhỏ hơn timeout của project `hr-07a` (900 s) đủ chỗ cho
@@ -93,7 +124,7 @@ async function downloadedBytes(page: Page, button: Locator): Promise<number> {
 
 test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => {
   test("chạy với 6 tệp lưu sẵn + danh sách ký ⇒ Bị loại 13, Cảnh báo 3, 5 file tải được", async ({ browser }) => {
-    const page = await guideSession(browser, HR);
+    const page = SSO ? await ssoSession(browser, SSO) : await guideSession(browser, HR);
     await page.goto(`/workflows/${WORKFLOW}`);
     await page.getByRole("button", { name: "Chạy quy trình" }).click();
     await expect(page.getByText(/Đang dùng mẫu đã lưu/)).toHaveCount(STORED_INPUTS, { timeout: 60_000 });
@@ -110,6 +141,13 @@ test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => 
 
     await page.goto(`/runs/${runId}`);
     for (const [title, rows] of Object.entries(RESULT_ROWS)) {
+      if (rows === 0) {  // RunResultTables: a 0-row table is its heading + "Bảng không có dòng nào."
+        const heading = page.getByRole("heading", { level: 3, name: title, exact: true });
+        await expect(heading, `bảng ${title}`).toBeVisible({ timeout: 60_000 });
+        await expect(heading.locator("xpath=following-sibling::*[1]"), `bảng ${title} rỗng`)
+          .toHaveText("Bảng không có dòng nào.");
+        continue;
+      }
       const table = page.getByRole("region", { name: title, exact: true });
       await expect(table, `bảng ${title}`).toBeVisible({ timeout: 60_000 });
       await expect(table.locator("thead th"), `cột ${title}`).toHaveText(RESULT_HEADERS[title]);

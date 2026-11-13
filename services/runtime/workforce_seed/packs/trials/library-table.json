@@ -1893,6 +1893,96 @@
           "match": "rules/0/before"
         }
       ]
+    },
+    {
+      "skill_id": "plan_time_slices",
+      "version": "1.0.0",
+      "params": {
+        "interval_seconds": 300,
+        "target": 100,
+        "max_slices": 10,
+        "partition_by": [
+          "src"
+        ],
+        "carry": [
+          "srv"
+        ]
+      },
+      "inputs": {
+        "rows": [
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:00:00Z",
+            "count": 60
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:05:00Z",
+            "count": 30
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:10:00Z",
+            "count": 250
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "ts": "2026-11-10T01:20:00Z",
+            "count": 5
+          },
+          {
+            "src": "b",
+            "srv": "s2",
+            "ts": "2026-11-10T01:00:00Z",
+            "count": 0
+          }
+        ]
+      },
+      "expect": {
+        "slices": [
+          {
+            "src": "a",
+            "srv": "s1",
+            "from": "2026-11-10T01:00:00+00:00",
+            "to": "2026-11-10T01:10:00+00:00",
+            "expected": 90,
+            "dense": false,
+            "slice_index": 0
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "from": "2026-11-10T01:10:00+00:00",
+            "to": "2026-11-10T01:15:00+00:00",
+            "expected": 250,
+            "dense": true,
+            "slice_index": 1
+          },
+          {
+            "src": "a",
+            "srv": "s1",
+            "from": "2026-11-10T01:20:00+00:00",
+            "to": "2026-11-10T01:25:00+00:00",
+            "expected": 5,
+            "dense": false,
+            "slice_index": 2
+          }
+        ]
+      },
+      "refuse": [
+        {
+          "params": {
+            "interval_seconds": 0,
+            "target": 100,
+            "max_slices": 10
+          },
+          "match": "interval_seconds"
+        }
+      ]
     }
   ]
 }

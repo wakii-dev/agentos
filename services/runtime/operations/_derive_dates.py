@@ -60,7 +60,7 @@ _MOMENT_ARGS: dict[str, tuple[frozenset[int], frozenset[str]]] = {
     "dt_add_days": _ONE, "dt_add": _ONE, "dt_add_months": _ONE, "dt_at_time": _ONE,
     "dt_time_in_window": _ONE,
     "dt_le": _TWO, "dt_lt": _TWO, "dt_ge": _TWO, "dt_gt": _TWO, "dt_eq": _TWO,
-    "dt_text": _ONE,
+    "dt_text": _ONE, "dt_in_zone": _ONE,
 }
 
 
