@@ -2,7 +2,7 @@
   "_comment": "Signed Responsible AI record (AIMS-RAI-001 v1.0) — canonical store docs/governance/rai/<pack_id>.json, read by scripts/pack_lint.py (_pack_lint_rai). Item = true means A accepts it; status 'conditional' = accepted on the stated condition, NOT on evidence.",
   "checklist": "AIMS-RAI-001 v1.0",
   "pack_id": "hr-h5-labor-contract-review",
-  "pack_version": "1.3.0",
+  "pack_version": "1.4.0",
   "worker_id": "wk_hr_h5",
   "effective_level": "L3",
   "decision": "approved_with_conditions",
@@ -12,8 +12,8 @@
       "A (Approver)"
     ]
   },
-  "signed_at": "2026-11-13",
-  "authority": "A, chat 2026-11-13 (nguyên văn): \"kí và build\" — ký pack_version 1.3.0 (HR-07a v12 #1997, AIN-1513: mã loại HĐ HR ghi là HĐ sẽ ký, không quy đổi; cặp mã – mẫu đọc từ sheet HĐ file BU 13/11; bảng cố định 7 mã). Bản 1.2.0 do daidx ký 2026-11-12 (\"commit push. kí rai và build ci đi\"); bản 1.1.0 do daidx ký 2026-11-12; bản 1.0.0 do khoipd ký 2026-10-25 (giữ trong lịch sử git của hồ sơ này).",
+  "signed_at": "2026-11-14",
+  "authority": "A, chat 2026-11-14 (nguyên văn): \"ok, ký rai\" — ký pack_version 1.4.0 (HR-07a #1997, AIN-1513: wf_hr_07a 1.5.0 — AD-33 nhân viên chưa có HĐ không bị loại vì thiếu ngày hết hạn HĐ hiện tại, ngày bắt đầu lấy ngày vào Long Châu kèm cảnh báo; AD-34 không luật nào trên cột C, chỉ kiểm Mã mẫu là 1 trong 4 mẫu, mã không tra được vẫn loại). Bản 1.3.0 do daidx ký 2026-11-13 (\"kí và build\"); 1.2.0, 1.1.0 do daidx ký 2026-11-12; 1.0.0 do khoipd ký 2026-10-25 (giữ trong lịch sử git của hồ sơ này).",
   "data_classes": {
     "wf_hr_07a": [
       "employee_personal_data",
@@ -198,6 +198,18 @@
         "Thời hạn, chặn 2 HĐ, ký hiệu tên tài liệu, Loai_HD cố định trong quy trình theo mã HĐ sẽ ký, thêm 0024 (12 tháng, HĐ12TH) và 0007 (36 tháng, HĐ36TH); thiếu giá trị cho một cặp hợp lệ ⇒ dòng bị loại, không điền đoán.",
         "Bỏ đối chiếu currentContract với Inside (E-FILE + cảnh báo của OQ-T23): aegis vẫn trả 18 trường (OQ-T26, không đổi dữ liệu tới AgentOS), quy trình không đọc currentContract.",
         "Phiên bản: wf_hr_07a 1.3.0, pack hr-h5 1.3.0; không thêm skill, không đổi tool, không đổi mức ủy quyền (L0 đọc)."
+      ]
+    },
+    {
+      "revision": "2.3",
+      "date": "2026-11-14",
+      "source": "spec hr-07a-econtract-import-prep AD-33, AD-34 (BU 14/11 qua chat nhóm, B chat); GitLab #1997, Jira AIN-1513; MR !491, !495, !497",
+      "signature": "ký 2026-11-14 — signed_by.sub = daidx (A), pack_version = 1.4.0, gồm wf_hr_07a 1.3.1 / 1.4.0 / 1.5.0. Điều kiện trước dữ liệu thật (conditions_before_real_data) vẫn áp dụng.",
+      "changes": [
+        "1.3.1: ghi chú các ô tệp ở form chạy rút gọn; không đổi bước, không đổi luật.",
+        "1.4.0 (AD-33): Inside không có currentContractEndDate (nhân viên mới chưa có HĐ) không còn loại dòng; ngày bắt đầu HĐ có thời hạn / không thời hạn lấy ngày vào Long Châu và có Cảnh báo nêu rõ; ngày hết hạn có mà sai dạng vẫn loại; thiếu cả hai ngày vẫn loại.",
+        "1.5.0 (AD-34): bỏ luật 'ngoài 7 mã' và kiểm cặp mã – mẫu (35 bước); chỉ kiểm Mã mẫu là 1 trong 4 mẫu. Cột C vẫn dùng tra ký hiệu HĐ, thời hạn, chặn 2 HĐ; mã không tra được ⇒ loại, lý do nêu giá trị thiếu (không ra file với ô trống). Loai_HD thêm 0024 / 0005 'Hợp đồng lao động xác định thời hạn 12 tháng'.",
+        "Rủi ro chấp nhận: HR chọn mẫu không khớp loại HĐ (vd 0004 + HD12T) vẫn ra file theo mẫu HR chọn — HR kiểm file trước khi import (không bước duyệt, OQ-T12)."
       ]
     }
   ]
