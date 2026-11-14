@@ -11,7 +11,7 @@
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
@@ -62,7 +62,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Danh sách ký HĐLĐ (file 9 cột)",
-          "note": "Một file mỗi lượt chạy; bấm 'Tải file mẫu' để lấy file đúng mẫu. Sheet đầu, dòng 1 là tiêu đề đúng 9 cột: Mã NV, Tên NV, Mã loại HĐ mới, Mã mẫu, Mức lương HĐ, Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục. Mã loại HĐ mới: mã HĐ sẽ ký. Cặp Mã loại HĐ mới – Mã mẫu phải có trong sheet HĐ của file quy đổi: HDTV (HĐ thử việc 0018 / 0004) · HD12T (0024 / 0005, 12 tháng) · HD24T (0006: 24 tháng / 0007: 36 tháng / 0008: không xác định thời hạn) · HD24T_PLBN (0008 kèm phụ lục: bắt buộc 4 cột Số quyết định bổ nhiệm, Ngày quyết định, Ngày kết thúc, Mức lương phụ lục). Từ 1 tới 500 dòng, Mã NV không trùng; thiếu cột, trùng mã hoặc quá 500 dòng thì lượt chạy dừng và nêu cột / mã / số dòng. Dòng trống hoàn toàn được bỏ qua."
+          "note": "Bấm 'Tải file mẫu' để lấy file đúng mẫu. Mã loại HĐ mới là mã HĐ sẽ ký (lấy ký hiệu HĐ; HĐ có thời hạn mà Inside ghi đã có 2 HĐ có thời hạn liên tiếp thì bị loại); cặp Mã loại HĐ mới – Mã mẫu phải có trong sheet HĐ (HDTV, HD12T, HD24T, HD24T_PLBN — xem sheet 'Mã mẫu'). Tối đa 500 dòng."
         },
         {
           "name": "hdld_mapping",
@@ -74,7 +74,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "File quy đổi (sheet Chức danh, HĐ)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. Cần 2 sheet, đọc theo tên cột ở dòng 1: 'Chức danh' (Mã chức danh, người ký, xem xét, đóng dấu, chức danh HĐ, thời hạn thử việc) và 'HĐ' (đọc 3 cột: Mã loại Hợp đồng, Ký hiệu Hợp đồng, Template chuẩn sẽ tạo trên Agent (flow 0); mỗi dòng một cặp mã loại HĐ – mẫu dùng được, một mã có thể nhiều dòng). Sheet và cột khác được bỏ qua. Thiếu sheet / cột, trùng Mã chức danh, hoặc một mã ghi hai ký hiệu khác nhau ở sheet HĐ thì lượt chạy dừng hoặc dòng bị loại, nêu đúng sheet, cột, giá trị."
+          "note": "File mapping của BU, gồm sheet 'Chức danh' và 'HĐ'."
         },
         {
           "name": "tpl_hdtv",
@@ -86,7 +86,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Mẫu import eContract HĐ thử việc (HDTV)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. File import thật của eContract mẫu HDTV, sheet 'Import': giữ dòng tiêu đề, dòng ngay dưới có các ô {{tên_trường}} (tên trường = 'Tên dữ liệu' viết thường, bỏ dấu, ký tự khác chữ/số thành _, trường lặp thêm _2, _3…). Mọi phần khác của file giữ nguyên."
+          "note": "File import eContract mẫu HDTV."
         },
         {
           "name": "tpl_hd12t",
@@ -98,7 +98,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Mẫu import eContract HĐ 12 tháng (HD12T)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. File import thật của eContract mẫu HD12T, sheet 'Import': giữ dòng tiêu đề, dòng ngay dưới có các ô {{tên_trường}} (tên trường = 'Tên dữ liệu' viết thường, bỏ dấu, ký tự khác chữ/số thành _, trường lặp thêm _2, _3…). Mọi phần khác của file giữ nguyên."
+          "note": "File import eContract mẫu HD12T."
         },
         {
           "name": "tpl_hd24t",
@@ -110,7 +110,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Mẫu import eContract HĐ 24/36 tháng, KXĐ (HD24T)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. File import thật của eContract mẫu HD24T, sheet 'Import': giữ dòng tiêu đề, dòng ngay dưới có các ô {{tên_trường}} (tên trường = 'Tên dữ liệu' viết thường, bỏ dấu, ký tự khác chữ/số thành _, trường lặp thêm _2, _3…). Mọi phần khác của file giữ nguyên."
+          "note": "File import eContract mẫu HD24T."
         },
         {
           "name": "tpl_hd24t_plbn",
@@ -122,7 +122,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Mẫu import eContract kèm PLBN (HD24T_PLBN)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. File import thật của eContract mẫu HD24T_PLBN, sheet 'Import': giữ dòng tiêu đề, dòng ngay dưới có các ô {{tên_trường}} (tên trường = 'Tên dữ liệu' viết thường, bỏ dấu, ký tự khác chữ/số thành _, trường lặp thêm _2, _3…). Mọi phần khác của file giữ nguyên."
+          "note": "File import eContract mẫu HD24T_PLBN."
         },
         {
           "name": "tpl_ppx",
@@ -134,7 +134,7 @@
           "accept": ".xlsx",
           "advanced": false,
           "label": "Mẫu import PPX (PeopleX)",
-          "note": "Lưu một lần trên trang cấu hình (có phiên bản); lượt chạy không chọn file dùng bản mới nhất, chọn file thì chỉ lượt đó dùng file mới. File import PPX (PeopleX), sheet 'Import': 5 dòng tiêu đề, dòng 6 có các ô {{tên_trường}} (mã field dòng 3 viết thường; cột Action = {{action}}). Mọi phần khác của file giữ nguyên."
+          "note": "File import PPX (PeopleX)."
         }
       ],
       "steps": [
