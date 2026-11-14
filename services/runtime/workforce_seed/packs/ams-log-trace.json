@@ -2043,68 +2043,44 @@
         "name": "Truy vết thao tác theo mã đơn / mã giao dịch (Log Center)",
         "result_steps": [
           {
-            "step": "s06_conclusion",
+            "step": "s06b_result",
             "headline": "reason",
             "columns": [
               "check_id",
               "reason",
-              "scope_reason",
-              "searched_sources",
-              "partly_expired",
               "log_rows",
-              "user_rows",
-              "view_rows",
-              "outbound_rows",
-              "other_rows",
-              "system_rows",
-              "employee_rows",
+              "main_rows",
               "identified",
               "unidentified",
               "errors",
-              "outbound_errors",
-              "matched",
-              "log_only",
-              "expected_missing",
-              "unverifiable_expected",
-              "unlike_type_expected",
-              "contradicted_expected",
-              "absent_expected",
+              "view_rows",
               "unread_rows",
-              "incomplete_text"
+              "matched",
+              "expected_missing",
+              "contradicted_expected"
             ],
             "key_columns": [
               "log_rows",
+              "main_rows",
               "identified",
               "unidentified",
               "errors",
-              "expected_missing"
+              "expected_missing",
+              "unread_rows"
             ],
             "labels": {
               "check_id": "Kết luận",
               "reason": "Lý do",
-              "scope_reason": "Phạm vi tra",
-              "searched_sources": "Số nguồn log còn hạn lưu",
-              "partly_expired": "Số nguồn hết hạn một phần khoảng tra",
               "log_rows": "Số dòng log",
               "identified": "Đã định danh",
               "unidentified": "Chưa định danh",
               "errors": "Thao tác lỗi",
-              "matched": "Khớp kỳ vọng",
-              "log_only": "Chỉ có trong log",
-              "expected_missing": "Kỳ vọng nhưng không thấy log",
-              "user_rows": "Thao tác người dùng",
-              "outbound_rows": "Hệ thống gọi sang service khác",
-              "other_rows": "Dòng không có method/path",
-              "employee_rows": "Dòng có mã NV",
-              "outbound_errors": "Lời gọi hệ thống lỗi",
               "view_rows": "Lượt xem/tra cứu (không phải thao tác chính)",
-              "system_rows": "Dòng không phải lời gọi HTTP",
-              "unverifiable_expected": "Kỳ vọng không đối chiếu được người thao tác",
-              "contradicted_expected": "Kỳ vọng mâu thuẫn với log",
-              "absent_expected": "Sự kiện kỳ vọng chưa thấy bước trong log",
               "unread_rows": "Số dòng log chưa đọc",
-              "incomplete_text": "Phần log chưa đọc được",
-              "unlike_type_expected": "Kỳ vọng khác loại mã với log"
+              "matched": "Khớp kỳ vọng",
+              "expected_missing": "Kỳ vọng nhưng không thấy log",
+              "contradicted_expected": "Kỳ vọng mâu thuẫn với log",
+              "main_rows": "Thao tác chính"
             },
             "value_labels": {
               "check_id": {
@@ -2118,6 +2094,23 @@
                 "log_incomplete": "Chưa đọc hết log",
                 "log_source_unavailable": "Chưa đọc được nguồn log của chuỗi"
               }
+            }
+          },
+          {
+            "step": "s07c_main_actions",
+            "columns": [
+              "ts_vn",
+              "action",
+              "employee",
+              "status",
+              "log_id"
+            ],
+            "labels": {
+              "ts_vn": "Giờ (Việt Nam)",
+              "action": "Thao tác",
+              "employee": "Người thao tác (mã)",
+              "status": "HTTP",
+              "log_id": "Mã dòng log"
             }
           },
           {
@@ -5323,6 +5316,14 @@
                   "expr": "collapse_runs(col['shown'], ['listed_action', 'employee_code', 'status'], 'ts_vn', 'id', 'error_message')"
                 },
                 {
+                  "as": "main_raw",
+                  "expr": "[{'ts_vn': cell_text(map_value('ts_vn', r, '')) or ('giờ gốc ' + cell_text(map_value('ts', r, '')) + ' (chưa đọc được giờ)'), 'n': (int(num(map_value('run_count', r, 1))) if num(map_value('run_count', r, 1)) > 1 else max(1, int(num(cell_text(map_value('group_count', r, '')) or 1)))), 'last': cell_text(map_value('run_last', r, '')) if num(map_value('run_count', r, 1)) > 1 else cell_text(map_value('end_vn', r, '')), 'label': cell_text(map_value('listed_action', r, '')), 'employee': (((cell_text(map_value('employee_id_label', r, '')) or 'mã chưa rõ loại') + ' ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ('hệ thống' if cell_text(map_value('importance', r, '')) == 'system_key' else 'chưa có mã NV')), 'status': int(num(map_value('status', r, 0))) if cell_text(map_value('status', r, '')) != '' else None, 'log_id': (cell_text(map_value('id', r, '')) + ((' … ' + cell_text(map_value('run_ids', r, [])[-1]) + ' (' + cell_text(map_value('run_count', r, 1)) + ' dòng)') if num(map_value('run_count', r, 1)) > 1 else ((' … ' + cell_text(map_value('last_id', r, '')) + ' (' + cell_text(max(1, int(num(cell_text(map_value('group_count', r, '')) or 1)))) + ' dòng)') if (max(1, int(num(cell_text(map_value('group_count', r, '')) or 1))) > 1 and cell_text(map_value('last_id', r, '')) != '') else ''))) if cell_text(map_value('id', r, '')) else 'không có mã dòng (lượt đã gom ở Log Center)'} for r in sort_rows(col['runs'], 'ts_utc')]"
+                },
+                {
+                  "as": "main_table",
+                  "expr": "[{'ts_vn': m['ts_vn'], 'action': (m['label'] if len(m['label']) <= 160 else m['label'][:159] + '…') + ((' ×' + cell_text(m['n']) + ((' (đến ' + m['last'] + ')') if m['last'] != '' and m['last'] != m['ts_vn'] else '')) if m['n'] > 1 else ''), 'employee': m['employee'], 'status': m['status'], 'log_id': m['log_id']} for m in col['main_raw']]"
+                },
+                {
                   "as": "unreadable_ts_rows",
                   "expr": "len([r for r in col['all_rows'] if cell_text(map_value('ts_utc', r, '')) == ''])"
                 },
@@ -5475,6 +5476,33 @@
             },
             "source_ref": "spec:ams-log-trace-worker#s07a_shown",
             "title": "Chỉ giữ các cột câu trả lời và kết luận đọc (#1886): bỏ cột làm việc của s07a_derive (actions, all_rows, inb, cand, …), mỗi cột là một bản sao nhật ký, để bảng này không tới ngưỡng spill vì dữ liệu trung gian"
+          },
+          {
+            "id": "s07c_main_actions",
+            "type": "ai_generated",
+            "depends_on": [
+              "s07a_derive",
+              "s07a_shown"
+            ],
+            "guard": "s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0",
+            "inputs": {
+              "rows": "${s07a_derive.rows_derived.0.main_table}"
+            },
+            "params": {
+              "columns": [
+                "ts_vn",
+                "action",
+                "employee",
+                "status",
+                "log_id"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s07c_main_actions",
+            "title": "Nhật ký thao tác chính"
           },
           {
             "depends_on": [
@@ -6042,6 +6070,38 @@
             "type": "ai_generated"
           },
           {
+            "id": "s06b_result",
+            "type": "ai_generated",
+            "depends_on": [
+              "s06_conclusion"
+            ],
+            "inputs": {
+              "rows": "${s06_conclusion.decisions}"
+            },
+            "params": {
+              "columns": [
+                "check_id",
+                "reason",
+                "log_rows",
+                "main_rows",
+                "identified",
+                "unidentified",
+                "errors",
+                "view_rows",
+                "unread_rows",
+                "matched",
+                "expected_missing",
+                "contradicted_expected"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s06b_result",
+            "title": "Kết luận truy vết thao tác"
+          },
+          {
             "depends_on": [
               "s06_conclusion",
               "s07a_shown",
@@ -6201,7 +6261,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.1"
+      "version": "2.1.0"
     }
   ]
 }

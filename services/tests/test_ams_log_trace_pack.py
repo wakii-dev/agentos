@@ -369,7 +369,8 @@ def test_versions_bumped_with_the_definition():
     assert versions["log_trace_limits"] == "1.5.0"
     assert versions["log_index_registry"] == "2.0.0"
     # 2.0.1: s07a last_ts exprs changed after 2.0.0 was already published on dev EKS
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.0.1"
+    # 2.1.0 (#2081): s06b_result + s07c_main_actions, the result shown in the chat
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.1.0"
 
 
 @pytest.mark.parametrize("bad", [
