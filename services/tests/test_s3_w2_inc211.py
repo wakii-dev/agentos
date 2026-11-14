@@ -111,7 +111,7 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.2.0")
+    assert (wf["status"], wf["version"]) == ("published", "1.3.0")
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
     assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",
@@ -215,6 +215,64 @@ def test_a_warehouse_code_of_the_shop_is_not_read_as_a_sku():
     # typed SKUs are taken as typed
     typed = _fields("Shop 99901", skus_typed=["99901010"])
     assert typed["skus"] == ["99901010"]
+
+
+def test_the_shop_is_read_from_the_jira_table_of_the_fads_template():
+    """#2074: the shop is read as the FADS template writes it — a Jira table cell, plain or bold,
+    or the ``[shop]`` prefix of the summary (run_689b4e84048d4a5b fell to 8a 'thiếu mã shop')."""
+    table = ("||Shop|99901|\r\n||SKU|99000101 & 99000102|\r\n||Chứng từ (nếu có)| |\r\n"
+             "||Mô tả lỗi|Shop có tồn từ 10:36AM 20/10 mà tìm boom thường không hiển thị|")
+    got = _fields("Boom giá - SKU đã tồn tại Shop, nhưng không hiển thị thông tin boom",
+                  description=table)
+    assert (got["shop"], got["skus"], got["missing"], got["ready"]) == (
+        "99901", ["99000101", "99000102"], [], 1)
+    assert _fields("|| Mã shop | 99901 | SKU 99000101")["shop"] == "99901"
+    bold = _fields("Không in được boom giá", description="||*Shop*|99901|\n||*SKU*|99000101|")
+    assert (bold["shop"], bold["skus"]) == ("99901", ["99000101"])
+    assert _fields("[99901] Không in được boom giá SKU 99000101")["shop"] == "99901"
+    # a word after the label still stops it: "shop có tồn 10:36" is no shop code
+    assert _fields("Shop có tồn từ 10:36 SKU 99000101")["missing"] == ["mã shop"]
+
+
+def test_the_shop_and_skus_are_read_before_the_run_and_asked_in_chat_when_absent():
+    """#2074 (B 2026-11-14): shop_code + skus are read from the ticket BEFORE the run with the
+    SAME patterns s00c uses, and the chat asks them when the ticket has none; a W1-01
+    hand-off still runs without them (optional to run). SKUs are 8 digits (no word)."""
+    from services.runtime.intent.slot_derive_spec import parse, step_values
+
+    inputs = {i["name"]: i for i in _wf()["definition"]["inputs"] if isinstance(i, dict)}
+    fields = {d["as"]: d["expr"].strip("'").replace("\\\\", "\\")
+              for d in _step("s00c_ticket_fields")["params"]["derivations"]}
+    for name in ("shop_code", "skus"):
+        item = inputs[name]
+        assert item.get("x-agentos-chat-required") is True and item["required"] is False
+        step = parse(item["x-agentos-derive"]).slot_steps[0]
+        assert (step.server, step.tool, (step.take, *step.also_take)) == (
+            "jira-requester-read", "jira_get_issue", ("/summary", "/description"))
+    shop = parse(inputs["shop_code"]["x-agentos-derive"]).slot_steps[0]
+    assert shop.pattern.pattern.replace("(?P<value>", "(") == fields["shop_pattern"]
+    ticket = {"summary": "[99902] Không in được boom",
+              "description": "||*Shop*|99902|\n||*SKU*|99000101 & 99000102|"}
+    sku = parse(inputs["skus"]["x-agentos-derive"]).slot_steps[0]
+    assert (step_values(shop, ticket), step_values(sku, ticket)) == (
+        ["99902"], ["99000101", "99000102"])
+    assert inputs["skus"]["items"]["pattern"] == inputs["sku"]["pattern"] == "^[0-9]{8}$"
+
+
+def test_an_image_name_a_link_or_a_brand_word_is_never_a_sku_or_a_shop():
+    """#2074 review: the ticket text carries Jira image names (``image-20261114-083012``),
+    attachment links and words like "FPTShop" — none is a SKU / shop, in chat or in the run."""
+    from services.runtime.intent.slot_derive_spec import parse, step_values
+
+    inputs = {i["name"]: i for i in _wf()["definition"]["inputs"] if isinstance(i, dict)}
+    shop = parse(inputs["shop_code"]["x-agentos-derive"]).slot_steps[0]
+    sku = parse(inputs["skus"]["x-agentos-derive"]).slot_steps[0]
+    noise = ("!image-20261114-083012.png! /secure/attachment/91234567/a.png FPTShop 99909 "
+             "eshop: 99908 Shop\n99907 ")
+    ticket = {"summary": "Không in được boom", "description": noise + "||SKU|99000101|"}
+    assert (step_values(shop, ticket), step_values(sku, ticket)) == ([], ["99000101"])
+    got = _fields("Không in được boom", description=noise + "||SKU|99000101|")
+    assert (got["shop"], got["skus"], got["missing"]) == ("", ["99000101"], ["mã shop"])
 
 
 # ── R-4 facts ───────────────────────────────────────────────────────────────────

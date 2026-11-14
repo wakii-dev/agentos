@@ -55,7 +55,10 @@ def _build_field(
     name = _name(spec)
     field_type = _field_type(spec.get("type"))
     if required is None:
-        required = not (spec.get("required") is False or spec.get("optional") is True)
+        from services.runtime.intent.slots import chat_required
+
+        required = chat_required(spec) or not (spec.get("required") is False
+                                               or spec.get("optional") is True)
     source = "default"
     if name in params and params[name] not in (None, ""):
         value: Any = params[name]

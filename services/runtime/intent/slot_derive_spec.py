@@ -14,7 +14,8 @@ The contract is DATA on a workflow ``definition.inputs`` item (code knows no use
                     "query": "<param>"},                # optional: value = ?param=…
       "from_tool": [{"server": "<server_key>", "tool": "<read tool>",   # optional,
                      "args": {"<arg>": "{query.pageId}"},              # in order
-                     "take": "/space",                  # JSON pointer, one ``*`` allowed
+                     "take": "/space",                  # JSON pointer(s), one ``*`` allowed
+                     "pattern": "(?P<value>…)",         # optional: read the value(s) IN the text
                      "verify": false}],                 # true: value must be IN take
       "from_slot": {"slot": "<input>",                  # optional (R-21)
                     "pattern": "^(?P<value>[A-Z][A-Z0-9_]*)-"}}
@@ -31,6 +32,10 @@ The contract is DATA on a workflow ``definition.inputs`` item (code knows no use
   says the tool is a no-approval read (same rule as ``x-agentos-options-from``). A plain
   step's ``take`` must give exactly one value (it becomes ``{value}``); a ``verify``
   step keeps the value only when ``take`` lists it (the system's spelling is kept).
+  ``take`` may list several pointers (their texts read in order). With ``pattern`` the
+  values are every ``value`` group the pattern finds IN those texts (a ticket's summary +
+  description): one is the slot's value, none / several leave it asked with the reason —
+  except an array input with ``items.pattern``, which takes them all (#2074).
 * R-21 — ``from_slot`` (value = the ``value`` group of the pattern on another input's
   value) and the ``{slot.<input>}`` placeholder in ``from_tool.args`` read from the
   values the turn already has. They run in a SECOND pass (:func:`prepare_from_slots`)
@@ -64,6 +69,10 @@ class ToolStep:
     args: tuple[tuple[str, str], ...]
     take: str
     verify: bool = False
+    #: More pointers read after ``take`` (``"take": [..]``) and the ``(?P<value>…)`` pattern
+    #: searched in the texts taken (#2074); none ⇒ each scalar taken is a value.
+    also_take: tuple[str, ...] = ()
+    pattern: re.Pattern[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -118,18 +127,63 @@ def _path_rx(template: str) -> tuple[re.Pattern[str], set[str]]:
 def _step(raw: Any) -> ToolStep:
     if not isinstance(raw, Mapping):
         raise DeriveSpecError(f"{DERIVE_KEY}.from_tool phải là đối tượng.")
-    missing = [k for k in ("server", "tool", "take") if not isinstance(raw.get(k), str)
-               or not raw.get(k)]
+    takes = raw.get("take")
+    takes = [takes] if isinstance(takes, str) else takes
+    missing = [k for k in ("server", "tool") if not isinstance(raw.get(k), str)
+               or not raw.get(k)] + ([] if takes else ["take"])
     if missing:
         raise DeriveSpecError(f"{DERIVE_KEY}.from_tool thiếu {', '.join(missing)}.")
-    if not str(raw["take"]).startswith("/"):
+    if not isinstance(takes, list) or not all(isinstance(t, str) and t.startswith("/")
+                                              for t in takes):
         raise DeriveSpecError(f"{DERIVE_KEY}.from_tool.take phải là JSON pointer (/…).")
     args = raw.get("args") or {}
     if not isinstance(args, Mapping) or not all(isinstance(v, str) for v in args.values()):
         raise DeriveSpecError(f"{DERIVE_KEY}.from_tool.args phải là {{tên: chuỗi}}.")
+    pattern = _value_pattern(raw["pattern"], "from_tool") if "pattern" in raw else None
     return ToolStep(str(raw["server"]), str(raw["tool"]),
-                    tuple((str(k), v) for k, v in args.items()), str(raw["take"]),
-                    raw.get("verify") is True)
+                    tuple((str(k), v) for k, v in args.items()), takes[0],
+                    raw.get("verify") is True, tuple(takes[1:]), pattern)
+
+
+def _value_pattern(raw: Any, where: str) -> re.Pattern[str]:
+    """A ``pattern`` with a ``(?P<value>…)`` group, or :class:`DeriveSpecError`."""
+    if not isinstance(raw, str):
+        raise DeriveSpecError(f"{DERIVE_KEY}.{where}.pattern phải là chuỗi.")
+    try:
+        rx = re.compile(raw)
+    except re.error as exc:
+        raise DeriveSpecError(f"{DERIVE_KEY}.{where}.pattern sai: {exc}.") from exc
+    if "value" not in rx.groupindex:
+        raise DeriveSpecError(f"{DERIVE_KEY}.{where}.pattern thiếu nhóm (?P<value>…).")
+    return rx
+
+
+def taken(output: Any, pointer: str) -> list[str]:
+    """Scalar values at ``pointer`` (one ``*`` segment = every element). Missing ⇒ []."""
+    nodes = [output]
+    for raw in pointer.split("/")[1:]:
+        part = raw.replace("~1", "/").replace("~0", "~")
+        nxt: list[Any] = []
+        for node in nodes:
+            if part == "*" and isinstance(node, list):
+                nxt.extend(node)
+            elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+                nxt.append(node[int(part)])
+            elif isinstance(node, Mapping) and part in node:
+                nxt.append(node[part])
+        nodes = nxt
+    return [str(n).strip() for n in nodes
+            if isinstance(n, (str, int)) and not isinstance(n, bool) and str(n).strip()]
+
+
+def step_values(step: ToolStep, output: Any) -> list[str]:
+    """The distinct values ``step`` reads from a tool ``output``, in order: the scalars at
+    its pointers, or — with ``pattern`` — every ``value`` group found in them (#2074)."""
+    texts = [t for pointer in (step.take, *step.also_take) for t in taken(output, pointer)]
+    if step.pattern is not None:
+        texts = [m.group("value") for t in texts for m in step.pattern.finditer(t)
+                 if m.group("value")]
+    return list(dict.fromkeys(texts))
 
 
 def _placeholders(step: ToolStep) -> set[str]:
@@ -141,13 +195,7 @@ def _from_slot(raw: Any) -> FromSlot:
     if not isinstance(raw, Mapping) or not isinstance(raw.get("slot"), str) \
             or not re.fullmatch(_NAME, raw["slot"]) or not isinstance(raw.get("pattern"), str):
         raise DeriveSpecError(f"{DERIVE_KEY}.from_slot phải là {{slot, pattern}}.")
-    try:
-        rx = re.compile(raw["pattern"])
-    except re.error as exc:
-        raise DeriveSpecError(f"{DERIVE_KEY}.from_slot.pattern sai: {exc}.") from exc
-    if "value" not in rx.groupindex:
-        raise DeriveSpecError(f"{DERIVE_KEY}.from_slot.pattern thiếu nhóm (?P<value>…).")
-    return FromSlot(raw["slot"], rx)
+    return FromSlot(raw["slot"], _value_pattern(raw["pattern"], "from_slot"))
 
 
 def _split_steps(raw_steps: Sequence[Any], *, link: set[str] | None, from_slot: bool
@@ -281,4 +329,4 @@ def check_slot_sources(inputs: Sequence[Any]) -> None:
 
 __all__ = ["DERIVE_KEY", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "SLOT_PREFIX", "Derive",
            "DeriveSpecError", "FromSlot", "ToolStep", "ask_reason", "check_slot_sources",
-           "failure_kind", "parse", "slot_based"]
+           "failure_kind", "parse", "slot_based", "step_values", "taken"]
