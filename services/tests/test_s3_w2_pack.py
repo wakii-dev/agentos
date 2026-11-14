@@ -78,8 +78,7 @@ INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08
 INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
-#: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12;
-#: INC-15.1 reads its ticket on the owner's jira since #2057)
+#: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
 USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1"}
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
 INC15, INC031, INC21 = "wf_ams_inc_15_1", "wf_ams_inc_03_1", "wf_ams_inc_21_1"
@@ -159,13 +158,13 @@ def test_the_pack_lints_with_no_finding():
 
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
-    pack = _pack()
+    pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]]
     for wf in pack["workflows"]:
         src = _wf(draft, wf["id"])
-        # ``version`` is authored since S3i-gen (a changed published definition is bumped)
+        # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
-            assert wf[key] == src[key], (wf["id"], key)
+            assert wf[key] == authored.get(wf["id"], {}).get(key, src[key]), (wf["id"], key)
         got = without_notice_gates(wf["definition"]["steps"])
         dropped = omitted_steps(PACK_ID).get(wf["id"], set())  # the author's `omit: true`
         gen = [s for s in src["definition"]["steps"] if s["id"] not in dropped]
@@ -680,7 +679,7 @@ def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.3.2"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.3.3"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]

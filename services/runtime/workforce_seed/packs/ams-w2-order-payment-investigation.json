@@ -16,7 +16,7 @@
     "#2047 (2026-11-13): INC-15.1 1.3.1 — ledger times in the run's zone (dt_in_zone(…, run_zone), no ' UTC'); an empty 'Dòng chính' / 'Ghi chú' / 'Nhà thuốc' reads '–' (data, not 'chưa có' = not available); the voucher image prints its source ONCE (source_note = the order step's `source`, the duplicate info line 'Nguồn' dropped). Renderer: png margins 24 pt + body cells get room before header labels.",
     "#2054 (2026-11-13): INC-03.1 2.1.0 — (2) the ticket and its images are read with the workflow owner's Jira credential (definition.mcp_server_strategies jira-requester-read / jira-files = skill_owner_secret, as SR-10.1's jira server) so an automatic run never depends on the runner's session; only the RSA reads keep item_actor_sso (the Monitor). INC-08.1 / INC-15.1 keep runner_pat (the pack default). (4) a failed attachment download (s02a report status failed: MCP / 5xx / transport) is its own fact (s02c fetch_failed), never 'ảnh không đọc được': an order with no matching image while a download failed is image_fetch_failed, the ticket is fetch_failed ⇒ no WF-W1-04 hand-off, run degraded with the reason for AMS. (6) the WF-W1-04 hand-off carries result / cause / requester_action built from the order-level conclusions (s06e/s06f), so W1-04 replies from real conclusion fields only. Pack 0.3.0. (4b, B 2026-11-13) an OCR SERVICE failure on an image (s02b report status failed whose error carries no file code image_no_text / image_bad of operations/_ref_document — vision tier failed / timed out / not self-hosted, or any uncoded failure) counts as a failed download (s02c ocr_failed ⊂ fetch_failed ⇒ image_fetch_failed); an image the OCR read with no text stays image_unreadable.",
     "ams-inc-21-1-aegis (#2051, 2026-11-13): wf_ams_inc_21_1 1.0.0 (FPTShop, read-only) — ticket by the runner's PAT, then per SKU (≤ 10, for_each) the aegis reads ict-boom-read.getBoomStatus / getShopStock and ict-pim-category-read.getProductCategories with the runner's SSO token; one facts row per SKU (warehouse 010 / 060 by industry 04, stock = onHand > 0, boom groups present / missing, price, hotsale promo), the exclusive rule table, ams_w2_conclusions 1.5.0 (8 INC-21.1 rows, PL ICT1 on the hand-over branches, OQ-9) sorted by priority, ticket note + one evidence image, ONE hand-over to WF-W1-02 (writes only after AMS approval).",
-    "#2057 (spec ams-inc-15-1-aegis R-22, B 2026-11-13): INC-15.1 1.3.2 đọc ticket trên jira (skill_owner_secret, khai giống hệt W1/W6) thay jira-requester-read (runner_pat) — lượt tự động W1-01 → handoff không có người chạy đăng nhập. Các bước tra cứu lc-* giữ token_strategy user."
+    "#2057 (spec ams-inc-15-1-aegis R-22, B 2026-11-13): INC-15.1 1.3.2 đọc ticket trên jira (skill_owner_secret, khai giống hệt W1/W6) thay jira-requester-read (runner_pat) — lượt tự động W1-01 → handoff không có người chạy đăng nhập. Các bước tra cứu lc-* giữ token_strategy user. 1.3.3: tên quy trình mở đầu bằng mã 'INC-15.1 - ' như HR-12a (khoá name mới của overlay, cả definition.name)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -8941,7 +8941,7 @@
             "type": "string"
           }
         ],
-        "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
+        "name": "INC-15.1 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
         "result_steps": [
           {
             "columns": [
@@ -9950,7 +9950,7 @@
           "check INC điểm thưởng nhân viên của đơn"
         ]
       },
-      "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
+      "name": "INC-15.1 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1",
       "status": "published",
       "triggers": [
@@ -9958,7 +9958,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.2"
+      "version": "1.3.3"
     },
     {
       "data_classes": [

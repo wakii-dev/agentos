@@ -21,6 +21,7 @@ an id, a skill) goes to the generator. Shape::
                               "display_name", "token_strategy", "transport", "base_url",
                               "credential_system", "credential_headers"}}},
      "workflows": {"<id>": {"deploy": false | absent, "status", "data_purpose",
+                            "name" (the author's wording; also ``definition.name``),
                             "tenants" (→ ``deployment.workflow_tenants.<id>``: an
                                        ``ho_shared`` pack only, a non-empty subset of
                                        ``deployment.tenants``),
@@ -85,7 +86,7 @@ SERVER_KEYS = {"display_name", "token_strategy", "transport", "base_url", "crede
 WORKER_KEYS = {"owner_sub", "display_name", "description", "org_unit"}
 #: Authored worker values that must be non-empty text (spec hr-bhxh-worker-consolidation R-6).
 WORKER_TEXT_KEYS = {"display_name", "description", "org_unit"}
-WF_KEYS = {"deploy", "status", "data_purpose", "data_classes", "intent", "golden",
+WF_KEYS = {"deploy", "status", "name", "data_purpose", "data_classes", "intent", "golden",
            "triggers", "inputs", "steps", "version", "next_steps", "result_steps",
            "declared_gaps", "tenants", NOTICE.APPROVER_ROLE}
 #: Workflow keys whose authored value belongs INSIDE ``definition`` (the definition
@@ -342,6 +343,10 @@ def finish(draft: dict, overlay: dict, library: list, level_of, stem: str,
                     wf["definition"].get("inputs"), value, where)
             elif key in DEFINITION_KEYS:
                 wf["definition"][key] = copy.deepcopy(value)
+            elif key == "name":  # the list shows wf.name, the run page definition.name
+                if not isinstance(value, str) or not value.strip():
+                    raise FinishError(f"{where}.name: must be non-empty text")
+                wf["name"] = wf["definition"]["name"] = value
             elif key == "tenants":  # → deployment.workflow_tenants (INCLUDE.scope_tenants)
                 scopes[wf["id"]] = copy.deepcopy(value)
             elif key != "deploy":

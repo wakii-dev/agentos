@@ -42,3 +42,12 @@ secret-scan (changed files): CLEAN
   `s00_jira_get_issue` × `jira`; then TADS-66944 through W1-01 → W2: expect `s00` succeeded, stop at the first aegis lookup.
 - Out of scope, noted in #2057: INC-03.1 has the same `runner_pat` ticket read; "phiên hết hạn" message for a runner
   without a session in an automatic run.
+
+## Tên quy trình (B 2026-11-14)
+
+- INC-15.1 1.3.3: tên mở đầu bằng mã như HR-12a: `INC-15.1 - Đơn hàng hủy nhưng không hoàn điểm Fsell – …`
+  (cả `name` lẫn `definition.name`). Overlay `--finish` nhận khoá workflow mới `name`
+  (`scripts/_pack_from_template_finish.py`, chữ rỗng bị từ chối; test
+  `test_s1d_finish.py::test_an_authored_name_renames_the_workflow_and_its_definition`).
+- `test_s3_w2_pack.py::test_only_author_data_differs_from_the_generator_draft` nhận tên do overlay đặt.
+- Offline: danh sách test đỏ của nhánh ⊂ baseline `origin/ci` (6 vs 7, không đỏ mới).
