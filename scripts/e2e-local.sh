@@ -199,7 +199,9 @@ if [ "$_ic" -eq 1 ]; then
 fi
 
 # ─── lanes ───────────────────────────────────────────────────────────────────
-LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich hr_07a"
+LANES_ALL="golden2 teach_byot device1 device2 device_recon parity i18n_en sso teach kb kb_admin kb_uat kb_lifecycle intent_chat mcp_admin mcp_onboarding teach_recorded teach_recorded_generic factory pack_goldens mcp_credentials capability_review intent_settings reference_tables factory_admin sheet_row_enrich hr_07a cross_tenant_staff"
+# cross_tenant_staff is full-run only: every run sends two real FPT Chat messages to its
+# grantee and runs the backfill --apply on the shared env (idempotent, but a write).
 # mcp_admin / mcp_onboarding are deterministic (no model turn: the onboarding analysis is
 # a fixture double), so they belong to the quick set too.
 LANES_QUICK="golden2 teach_byot device1 device2 device_recon parity i18n_en sso mcp_admin mcp_onboarding factory pack_goldens mcp_credentials capability_review intent_settings"
@@ -225,6 +227,7 @@ lane_device_recon() { "$PY" -u "$REPO_ROOT/scripts/e2e/device_recon_e2e.py"; }
 lane_intent_chat()  { "$PY" -u "$REPO_ROOT/scripts/e2e/intent_chat_e2e.py"; }
 lane_factory()      { "$PY" -u "$REPO_ROOT/scripts/e2e/factory_e2e.py"; }
 lane_pack_goldens() { "$PY" -u "$REPO_ROOT/scripts/e2e/pack_golden_e2e.py"; }
+lane_cross_tenant_staff() { "$PY" -u "$REPO_ROOT/scripts/e2e/cross_tenant_staff_e2e.py"; }
 # The driver seeds an UNPUBLISHED personal workflow (factory pack, no trigger) owned by
 # finance.lead; the Portal half registers a PAT, sees publish refused, binds, publishes.
 lane_mcp_credentials() {
@@ -347,6 +350,7 @@ lane_desc() {
     teach_recorded) echo "Dạy quy trình có bước ghi: chạy thử, map 3 hồ sơ, lịch + phiên hết hạn, FPT Chat (API + Playwright)" ;;
     teach_recorded_generic) echo "Như teach_recorded, miền thứ hai (tồn kho ↔ sổ kho, R-17)" ;;
     sheet_row_enrich) echo "Cowork: file link → kế hoạch → cho phép trang → đọc từng dòng (Chromium thật) → bản sao" ;;
+    cross_tenant_staff) echo "Nhân sự của phòng: cấp/gỡ quyền làm việc ở đơn vị khác, R-7, backfill (E2E-1/4/5/7, API + in-pod)" ;;
     hr_07a)     echo "HR-07a file import eContract + PPX: Cowork chat → 5 file == golden; Portal 6 tệp lưu sẵn + tải (API + Playwright)" ;;
     parity)     echo "Playwright · v2 parity screens" ;;
     i18n_en)    echo "Playwright · Portal in English, no Vietnamese outside user-content" ;;
