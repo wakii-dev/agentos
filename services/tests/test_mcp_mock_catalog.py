@@ -298,6 +298,7 @@ def test_only_the_aegis_shaped_mocks_are_outside_the_contract():
     outside = set(mcp_mock.server_keys()) - set(mcp_mock.contract_server_keys())
     assert outside == {"lc-leave", "lc-leave-request", "lc-inside-hr", "lc-hr-profile",
                        "ict-order-read", "ict-boom-read", "ict-pim-category-read",
+                       "ict-einvoice-read", "ict-promotion-read",
                        "ict-log-read", "ict-payment-read", "lc-order-read", "lc-payment-read",
                        # ams-log-trace-multi-chain AD-1 / R-7: one Log Center pair per chain
                        "ict-log-errors", "lc-log-read", "lc-log-errors", "vac-log-read",

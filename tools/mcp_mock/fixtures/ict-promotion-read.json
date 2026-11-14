@@ -1,0 +1,1107 @@
+{
+  "server_key": "ict-promotion-read",
+  "display_name": "FPTShop — đọc cấu hình chương trình khuyến mãi (aegis ict-promotion-read)",
+  "_comment": [
+    "aegis ict-promotion-read (spec ams-sr-02-1-aegis R-16, T-11): a NEW server (another upstream service) — kong-routes/apis/ict-promotion-service, ONE tool getPromotionByCode = GET /api/promotion/{promotionCode} (promotion-portal-api PromotionController.cs:134-139 → PromotionAppService.cs:2773-2885, reads the repositories only; an ABP audit-log row per call is possible, unverified). Contract = aegis commits 3597206 + db8ab44 / 2c0af52 (branch feat/sr021-einvoice-promotion: + regionConditions, quota, itemInputs category / brand); verified_against null until called on CI.",
+    "Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant fsh ⇒ the runner's own token (token_strategy user). Allowlist: code, name, status, fromDate, toDate, fromHour, toHour, channels, orderTypes, amountCondition{type, minAmount, maxAmount}, shopConditions[{shopCode, fromDate, toDate}], itemInputs[{itemCode, categoryCode, brandCode, quantity}], itemInputExcludes (FLAT list of item codes), paymentConditions[{paymentType, paymentForms}], installmentConditions[{tenures}], regionConditions[{regionCode, provinceCode}], quota{quantity, limitQuantityShop}. Types follow the openapi DTO (amountCondition.type STRING, min / max always present, 0 = not set) and are permissive (string | number, nullable) where unverified. Cut: createdBy* / updateBy*, PINCodes, costDistributions, images / descriptions. It is the CURRENT configuration, not the one in force when an order was created.",
+    "Unknown code ⇒ 200 with code null, name null, status 0, empty lists, amountCondition null (the workflow reads 'không tìm thấy CTKM' from an empty code). status / amountCondition.type / channels / orderTypes meanings unknown (OQ-19) — shown raw, never compared. Dates: read as a declared ISO-8601 column; an offset / Z is honoured, WITHOUT one the value is UTC (owner decision 2026-11-14: ICT API times are UTC), compared in VN time; hours H:mm / HH:mm are a UTC window too, compared with the order's UTC time of day and shown in VN. An unreadable value is 'không đối chiếu', never 'đạt'.",
+    "Keyed on promotionCode (fixture_by_argument) — SR-02.1 golden (orders of ict-order-read: ICT-MOCK-0201 created 04/11/2026 10:00 VN, SHOP-MOCK-01, MOCK-SKU-001 + MOCK-SKU-002, totalBill 5680000): KM-MOCK-01 every checked condition met; KM-MOCK-02 ended 03/11/2026 (before the order); KM-MOCK-03 only SHOP-MOCK-09; KM-MOCK-04 only MOCK-SKU-777 (MOCK-SKU-001 excluded); KM-MOCK-05 minimum bill 10000000; KM-MOCK-06 hours 8:00–9:00; KM-MOCK-07 needs 2 × MOCK-SKU-001; KM-MOCK-08 ends 04/11/2026 09:30 VN (Z dates); KM-MOCK-09 ends 04/11/2026 09:59 VN (no offset = UTC 02:59, same day, before the order); KM-MOCK-10 an unreadable fromDate; KM-MOCK-11 region + quota + a category / brand item; KM-MOCK-12 amountCondition {} (gjson on a null source); KM-MOCK-13 ends 2026-11-04T00:00:00 without an offset (= 04/11 07:00 VN, before the order); KM-MOCK-14 ends 04/11 09:59 +07:00; KM-MOCK-15 ends 04/11 10:30 +07:00; KM-MOCK-17 hours 09:00–11:00 UTC (= 16:00–18:00 VN; the order is 10:00 VN = 03:00 UTC ⇒ outside); KM-MOCK-18 ends 04/11 12:00 +07:00 (exact; against the offset-less order time 2026-11-04T10:00:00 = 17:00 VN ⇒ không đạt); KM-MOCK-19 minAmount '1.000.000' (not a number ⇒ không đối chiếu); KM-MOCK-20 ends 2026-11-04T10:00:00 without an offset (UTC ⇒ 17:00 VN); KM-MOCK-21 shop SHOP-MOCK-01 without its own window (⇒ đạt); KM-MOCK-22 bare dates 2026-11-01 – 2026-11-04 (calendar days); KM-MOCK-16 ends 2026-11-04T09:30:00 without an offset (UTC ⇒ 16:30 VN, after the order: đạt; had a +07:00 neighbour leaked into it, 09:30 VN — before the order — #2061 N1); KM-MOCK-98 a 403 tool error; KM-MOCK-99 does not exist. KM-MOCK-01 dates carry Z. Default KM-MOCK-00 carries every field (contract trial)."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/ict-promotion-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getPromotionByCode",
+      "description": "Đọc cấu hình HIỆN TẠI của một chương trình khuyến mãi FPTShop theo mã: tên, trạng thái, ngày + giờ hiệu lực, kênh, loại đơn, điều kiện giá trị hoá đơn, shop áp dụng, SKU áp dụng / loại trừ, điều kiện thanh toán / trả góp. Mã không tồn tại ⇒ code rỗng. Không người tạo / sửa, không PIN, không phân bổ chi phí. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "promotionCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "promotionCode": {
+            "type": "string",
+            "description": "Mã chương trình khuyến mãi"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã CTKM (null / rỗng = không tìm thấy)"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên CTKM"
+          },
+          "status": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Trạng thái CTKM (mã số, chưa có bảng nghĩa — OQ-19; 0 khi không tìm thấy)"
+          },
+          "fromDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ngày bắt đầu hiệu lực"
+          },
+          "toDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ngày kết thúc hiệu lực"
+          },
+          "fromHour": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Giờ bắt đầu trong ngày (HH:mm)"
+          },
+          "toHour": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Giờ kết thúc trong ngày (HH:mm)"
+          },
+          "channels": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Kênh áp dụng (mã của hệ thống)",
+            "items": {
+              "type": [
+                "string",
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "orderTypes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Loại đơn áp dụng (mã của hệ thống)",
+            "items": {
+              "type": [
+                "string",
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "amountCondition": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Điều kiện giá trị hoá đơn",
+            "additionalProperties": false,
+            "properties": {
+              "type": {
+                "type": [
+                  "string",
+                  "integer",
+                  "null"
+                ]
+              },
+              "minAmount": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ]
+              },
+              "maxAmount": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "shopConditions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Shop áp dụng (rỗng = mọi shop)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "shopCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fromDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "toDate": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "itemInputs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Sản phẩm áp dụng: SKU, hoặc ngành hàng / thương hiệu, + số lượng tối thiểu (rỗng = mọi SKU)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "itemCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "categoryCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "brandCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "quantity": {
+                  "type": [
+                    "number",
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "itemInputExcludes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "SKU loại trừ (danh sách mã)",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "paymentConditions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Điều kiện thanh toán",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "paymentType": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ]
+                },
+                "paymentForms": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string",
+                      "integer",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "installmentConditions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Điều kiện trả góp",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "tenures": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": [
+                      "string",
+                      "integer",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "regionConditions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "description": "Vùng áp dụng (rỗng = mọi vùng)",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "regionCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "provinceCode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "quota": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Quota cấu hình (0 / vắng = không đặt)",
+            "additionalProperties": false,
+            "properties": {
+              "quantity": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ]
+              },
+              "limitQuantityShop": {
+                "type": [
+                  "number",
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "code": "KM-MOCK-00",
+          "name": "Khuyến mãi mặc định (mock)",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "SHOP-MOCK-01",
+              "fromDate": "2026-10-31T17:00:00",
+              "toDate": "2026-11-30T16:59:59"
+            }
+          ],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            },
+            {
+              "categoryCode": "CAT-MOCK-1",
+              "brandCode": "BRAND-MOCK-1",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [
+            "MOCK-SKU-999"
+          ],
+          "paymentConditions": [
+            {
+              "paymentType": "1",
+              "paymentForms": [
+                "1"
+              ]
+            }
+          ],
+          "installmentConditions": [
+            {
+              "tenures": [
+                "6",
+                "12"
+              ]
+            }
+          ],
+          "regionConditions": [
+            {
+              "regionCode": "MB",
+              "provinceCode": "HN"
+            }
+          ],
+          "quota": {
+            "quantity": 100,
+            "limitQuantityShop": 5
+          }
+        }
+      },
+      "fixture_by_argument": "promotionCode",
+      "fixture_overrides": {
+        "KM-MOCK-01": {
+          "code": "KM-MOCK-01",
+          "name": "Khuyến mãi KM-MOCK-01",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00Z",
+          "toDate": "2026-11-30T16:59:59Z",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-02": {
+          "code": "KM-MOCK-02",
+          "name": "Khuyến mãi tháng 10",
+          "status": 1,
+          "fromDate": "2026-09-30T17:00:00",
+          "toDate": "2026-11-03T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-03": {
+          "code": "KM-MOCK-03",
+          "name": "Khuyến mãi riêng shop 09",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "SHOP-MOCK-09",
+              "fromDate": "2026-10-31T17:00:00",
+              "toDate": "2026-11-30T16:59:59"
+            }
+          ],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-04": {
+          "code": "KM-MOCK-04",
+          "name": "Khuyến mãi SKU 777",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 0,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-777",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [
+            "MOCK-SKU-001"
+          ],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-05": {
+          "code": "KM-MOCK-05",
+          "name": "Khuyến mãi hoá đơn từ 10 triệu",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 10000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [
+            {
+              "paymentType": "1",
+              "paymentForms": [
+                "1"
+              ]
+            }
+          ],
+          "installmentConditions": [
+            {
+              "tenures": [
+                "6",
+                "12"
+              ]
+            }
+          ],
+          "regionConditions": []
+        },
+        "KM-MOCK-06": {
+          "code": "KM-MOCK-06",
+          "name": "Khuyến mãi giờ vàng 8–9h",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "8:00",
+          "toHour": "9:00",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-07": {
+          "code": "KM-MOCK-07",
+          "name": "Khuyến mãi mua 2",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 2
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-08": {
+          "code": "KM-MOCK-08",
+          "name": "Khuyến mãi hết 9h30 ngày 04/11",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00Z",
+          "toDate": "2026-11-04T02:30:00.000Z",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-09": {
+          "code": "KM-MOCK-09",
+          "name": "Khuyến mãi hết 9h59 ngày 04/11",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-04T02:59:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-10": {
+          "code": "KM-MOCK-10",
+          "name": "Khuyến mãi ngày không đọc được",
+          "status": 1,
+          "fromDate": "đầu tháng 11",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-11": {
+          "code": "KM-MOCK-11",
+          "name": "Khuyến mãi theo vùng, quota, ngành hàng",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "categoryCode": "CAT-MOCK-1",
+              "brandCode": "BRAND-MOCK-1",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": [
+            {
+              "regionCode": "MB",
+              "provinceCode": "HN"
+            }
+          ],
+          "quota": {
+            "quantity": 100,
+            "limitQuantityShop": 5
+          }
+        },
+        "KM-MOCK-12": {
+          "code": "KM-MOCK-12",
+          "name": "Khuyến mãi không điều kiện hoá đơn",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {},
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-13": {
+          "code": "KM-MOCK-13",
+          "name": "Khuyến mãi hết ngày 04/11 (không múi giờ)",
+          "status": 1,
+          "fromDate": "2026-11-01T00:00:00",
+          "toDate": "2026-11-04T00:00:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-14": {
+          "code": "KM-MOCK-14",
+          "name": "Khuyến mãi hết 9h59 ngày 04/11 (+07:00)",
+          "status": 1,
+          "fromDate": "2026-11-01T00:00:00+07:00",
+          "toDate": "2026-11-04T09:59:00+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-15": {
+          "code": "KM-MOCK-15",
+          "name": "Khuyến mãi hết 10h30 ngày 04/11 (+07:00)",
+          "status": 1,
+          "fromDate": "2026-11-01T00:00:00+07:00",
+          "toDate": "2026-11-04T10:30:00+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-16": {
+          "code": "KM-MOCK-16",
+          "name": "Khuyến mãi hết 9h30 ngày 04/11 (không múi giờ)",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-04T09:30:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-17": {
+          "code": "KM-MOCK-17",
+          "name": "Khuyến mãi 9h–11h",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "09:00",
+          "toHour": "11:00",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-18": {
+          "code": "KM-MOCK-18",
+          "name": "Khuyến mãi hết 12h ngày 04/11 (+07:00)",
+          "status": 1,
+          "fromDate": "2026-11-01T00:00:00+07:00",
+          "toDate": "2026-11-04T12:00:00+07:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-19": {
+          "code": "KM-MOCK-19",
+          "name": "Khuyến mãi hoá đơn tối thiểu ghi dạng chữ",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": "1.000.000",
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-20": {
+          "code": "KM-MOCK-20",
+          "name": "Khuyến mãi hết 10h ngày 04/11 (không múi giờ)",
+          "status": 1,
+          "fromDate": "2026-11-01T00:00:00",
+          "toDate": "2026-11-04T10:00:00",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-21": {
+          "code": "KM-MOCK-21",
+          "name": "Khuyến mãi riêng shop 01, không giới hạn ngày riêng",
+          "status": 1,
+          "fromDate": "2026-10-31T17:00:00",
+          "toDate": "2026-11-30T16:59:59",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [
+            {
+              "shopCode": "SHOP-MOCK-01"
+            }
+          ],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-22": {
+          "code": "KM-MOCK-22",
+          "name": "Khuyến mãi theo ngày (chỉ có ngày)",
+          "status": 1,
+          "fromDate": "2026-11-01",
+          "toDate": "2026-11-04",
+          "fromHour": "00:00",
+          "toHour": "23:59",
+          "channels": [
+            "1"
+          ],
+          "orderTypes": [],
+          "amountCondition": {
+            "type": "1",
+            "minAmount": 1000000,
+            "maxAmount": 0
+          },
+          "shopConditions": [],
+          "itemInputs": [
+            {
+              "itemCode": "MOCK-SKU-001",
+              "quantity": 1
+            }
+          ],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        },
+        "KM-MOCK-98": {
+          "$tool_error": "call failed, status: 403, response: {\"error\":{\"code\":\"Promotion.View\",\"message\":\"Mock: not allowed to view promotions\"}}"
+        },
+        "KM-MOCK-99": {
+          "code": null,
+          "name": null,
+          "status": 0,
+          "channels": [],
+          "orderTypes": [],
+          "amountCondition": null,
+          "shopConditions": [],
+          "itemInputs": [],
+          "itemInputExcludes": [],
+          "paymentConditions": [],
+          "installmentConditions": [],
+          "regionConditions": []
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

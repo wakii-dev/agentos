@@ -242,5 +242,6 @@ def test_contract_keys_select_by_wire_data():
     assert not {"lc-leave", "lc-leave-request", "lc-inside-hr", "ict-order-read",
                 "lc-order-read", "lc-payment-read", "lc-rsa-order-read",
                 "lc-rsa-order-customer-read", "lc-voucher-read", "lc-loyalty-point-read",
-                "ict-boom-read", "ict-pim-category-read"} & keys
+                "ict-boom-read", "ict-pim-category-read", "ict-einvoice-read",
+                "ict-promotion-read"} & keys
 
