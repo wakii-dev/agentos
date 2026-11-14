@@ -199,6 +199,11 @@
           "workflow_id": "wf_ams_sr_02_1"
         },
         {
+          "use_case": "SR-22.3",
+          "workflow_id": "wf_ams_sr_22_3",
+          "needs_confirmation": 0
+        },
+        {
           "use_case": "SR-03.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_sr_03_1"
@@ -384,7 +389,7 @@
           "workflow_id": "wf_ams_sr_08_1"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "columns": [
@@ -953,9 +958,13 @@
         {
           "name": "weight",
           "type": "number"
+        },
+        {
+          "name": "project",
+          "type": "string"
         }
       ],
-      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống.",
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS).",
       "name": "ams_use_case_keywords",
       "rows": [
         {
@@ -963,42 +972,48 @@
           "all_of": [
             "(?i)TTOL"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.1",
           "all_of": [
             "(?i)thanh\\ toán\\ online"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.1",
           "all_of": [
             "(?i)chuyển\\ khoản"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.1",
           "all_of": [
             "(?i)không\\ đẩy\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.1",
           "all_of": [
             "(?i)ghi\\ nhận\\ tiền"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.1",
           "all_of": [
             "(?i)isPayment"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.1",
@@ -1006,245 +1021,280 @@
             "(?i)thanh\\ toán",
             "(?i)(chưa|không)\\ đẩy\\ (đơn|shop)"
           ],
-          "weight": 2
+          "weight": 2,
+          "project": ""
         },
         {
           "use_case": "INC-03.2",
           "all_of": [
             "(?i)TTOL"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.2",
           "all_of": [
             "(?i)chuyển\\ khoản\\ \\+\\ voucher"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.2",
           "all_of": [
             "(?i)không\\ đẩy\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.2",
           "all_of": [
             "(?i)isPayment"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-03.2",
           "all_of": [
             "(?i)voucher\\ used/unused"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-07.1",
           "all_of": [
             "(?i)Đơn\\ hàng\\ của\\ bạn\\ có\\ đính\\ kèm\\ danh\\ sách\\ voucher"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-07.1",
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-07.1",
           "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-08.1",
           "all_of": [
             "(?i)đã\\ được\\ ghi\\ nhận\\ thanh\\ toán\\ bằng\\ Phương\\ thức\\ đã\\ chọn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-08.1",
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-08.1",
           "all_of": [
             "(?i)isPayment"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-10.1",
           "all_of": [
             "(?i)voucher\\ ORCA"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-10.1",
           "all_of": [
             "(?i)không\\ nhận\\ voucher"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-10.1",
           "all_of": [
             "(?i)đủ\\ điều\\ kiện"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-10.1",
           "all_of": [
             "(?i)PTT"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-10.1",
           "all_of": [
             "(?i)tin\\ nhắn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-11.1",
           "all_of": [
             "(?i)Pay_Core\\.0090x"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-11.1",
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-11.1",
           "all_of": [
             "(?i)isPayment"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-14.1",
           "all_of": [
             "(?i)Thanh\\ toán\\ không\\ thành\\ công!\\ Vui\\ lòng\\ thử\\ lại"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-14.1",
           "all_of": [
             "(?i)hoàn\\ tất\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.1",
           "all_of": [
             "(?i)Fsell"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.1",
           "all_of": [
             "(?i)hoàn\\ điểm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.1",
           "all_of": [
             "(?i)đơn\\ huỷ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.1",
           "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.1",
           "all_of": [
             "(?i)Outbound"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.2",
           "all_of": [
             "(?i)Fsell"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.2",
           "all_of": [
             "(?i)điểm\\ bị\\ book"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.2",
           "all_of": [
             "(?i)đơn\\ huỷ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-15.2",
           "all_of": [
             "(?i)voucher\\ đổi\\ điểm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-20.1",
           "all_of": [
             "(?i)không\\ map\\ tiền"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-20.1",
           "all_of": [
             "(?i)không\\ đẩy\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-20.1",
           "all_of": [
             "(?i)isPayment"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-20.1",
           "all_of": [
             "(?i)RSA\\ Ecom"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-21.1",
@@ -1253,7 +1303,8 @@
             "(?i)(không|chưa)\\s+in|không\\s+hi(ển\\s+thị|ện)|không\\s+tìm\\s+thấy|không\\s+có\\s+thông\\s+tin|trắng\\s+thông\\s+tin",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
-          "weight": 2
+          "weight": 2,
+          "project": ""
         },
         {
           "use_case": "INC-21.1",
@@ -1261,868 +1312,1064 @@
             "(?i)(^|[^a-zà-ỹ])in\\s+bo{1,2}m([^a-zà-ỹ]|$)|bo{1,2}m\\s+(giá\\s+)?(hot\\s*-?\\s*sale|cấu\\s+hình)",
             "(?is)^(?!.*(noti|thông\\s*báo|sai\\s*giá|lệch|tràn|xoay))"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-02.1",
           "all_of": [
             "(?i)kiểm\\ tra\\ đơn\\ hàng"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": "FADS"
         },
         {
           "use_case": "SR-02.1",
           "all_of": [
             "(?i)log\\ thao\\ tác"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": "FADS"
         },
         {
           "use_case": "SR-02.1",
           "all_of": [
             "(?i)thời\\ gian\\ tạo/hoàn\\ tất"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": "FADS"
         },
         {
           "use_case": "SR-02.1",
           "all_of": [
             "(?i)khuyến\\ mãi"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": "FADS"
         },
         {
           "use_case": "SR-02.1",
           "all_of": [
             "(?i)hoá\\ đơn\\ điện\\ tử"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)h(oá|óa)\\ đơn\\ điện\\ tử"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)HĐĐT"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)xuất\\ h(oá|óa)\\ đơn"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)cấp\\ phát\\ h(oá|óa)\\ đơn"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)thông\\ tin\\ xuất\\ h(oá|óa)\\ đơn"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)log\\ cấp\\ phát"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)log\\ thao\\ tác"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)tên\\ đơn\\ vị\\ mua"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.3",
+          "all_of": [
+            "(?i)\\bMST\\b|mã\\ số\\ thuế"
+          ],
+          "weight": 0.25,
+          "project": "TADS"
         },
         {
           "use_case": "SR-03.1",
           "all_of": [
             "(?i)\\bINC\\b"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-03.1",
           "all_of": [
             "(?i)điểm\\ thưởng"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-03.1",
           "all_of": [
             "(?i)incentive\\ nhân\\ viên"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-13.1",
           "all_of": [
             "(?i)SMS"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-13.1",
           "all_of": [
             "(?i)ZNS"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-13.1",
           "all_of": [
             "(?i)OTP"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-13.1",
           "all_of": [
             "(?i)không\\ nhận\\ tin\\ nhắn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)thiếu\\ phiếu\\ thu"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)Bravo"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)COD"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)chuyển\\ khoản"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)thẻ"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)ví\\ điện\\ tử"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-01.1",
           "all_of": [
             "(?i)voucher"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "INC-05.1",
           "all_of": [
             "(?i)phiếu\\ thu"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-05.1",
           "all_of": [
             "(?i)phiếu\\ chi"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-05.1",
           "all_of": [
             "(?i)Bravo"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-05.1",
           "all_of": [
             "(?i)không\\ đẩy"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-05.1",
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-05.1",
           "all_of": [
             "(?i)Vaccine"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-12.1",
           "all_of": [
             "(?i)thu\\ hộ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-12.1",
           "all_of": [
             "(?i)thẻ\\ nạp"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-12.1",
           "all_of": [
             "(?i)topup"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-12.1",
           "all_of": [
             "(?i)nộp\\ tiền\\ ngân\\ hàng"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-12.1",
           "all_of": [
             "(?i)Đang\\ xử\\ lý"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-12.1",
           "all_of": [
             "(?i)SIM/eSIM\\ du\\ lịch"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-12.1",
           "all_of": [
             "(?i)chưa\\ trả\\ kết\\ quả"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-16.1",
           "all_of": [
             "(?i)double\\ phiếu\\ thu"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-16.1",
           "all_of": [
             "(?i)Bravo"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-16.1",
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-16.2",
           "all_of": [
             "(?i)double\\ phiếu\\ chi"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-16.2",
           "all_of": [
             "(?i)trả\\ hàng"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-16.2",
           "all_of": [
             "(?i)Bravo"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-16.2",
           "all_of": [
             "(?i)báo\\ cáo\\ quỹ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-19.1",
           "all_of": [
             "(?i)huỷ\\ cọc"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-19.1",
           "all_of": [
             "(?i)không\\ chi\\ tiền"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-19.1",
           "all_of": [
             "(?i)\\bAR\\b"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "INC-09.1",
           "all_of": [
             "(?i)boltech"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-09.1",
           "all_of": [
             "(?i)bảo\\ hành"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-09.1",
           "all_of": [
             "(?i)trả\\ hàng"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-09.1",
           "all_of": [
             "(?i)Hủy\\ hợp\\ đồng\\ boltech\\ thất\\ bại"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-18.1",
           "all_of": [
             "(?i)lệch\\ trạng\\ thái\\ đơn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-18.1",
           "all_of": [
             "(?i)RSA"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "INC-18.1",
           "all_of": [
             "(?i)\\bPOS\\b"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-01.1",
           "all_of": [
             "(?i)mã\\ TCQG"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-01.1",
           "all_of": [
             "(?i)tiêm\\ chủng\\ quốc\\ gia"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-01.1",
           "all_of": [
             "(?i)cập\\ nhật\\ profile"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-01.1",
           "all_of": [
             "(?i)gỡ\\ mã"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-01.2",
           "all_of": [
             "(?i)inactive\\ khách\\ hàng"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-01.2",
           "all_of": [
             "(?i)gộp\\ mã\\ KH"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-04.1",
           "all_of": [
             "(?i)ẩn\\ lịch\\ sử\\ mua\\ hàng"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-04.1",
           "all_of": [
             "(?i)xoá\\ lịch\\ sử"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-04.1",
           "all_of": [
             "(?i)khiếu\\ nại"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-04.1",
           "all_of": [
             "(?i)SĐT"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-04.2",
           "all_of": [
             "(?i)xoá\\ tài\\ khoản\\ gia\\ đình"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-04.2",
           "all_of": [
             "(?i)family"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-04.2",
           "all_of": [
             "(?i)huỷ\\ tài\\ khoản"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-11.1",
           "all_of": [
             "(?i)Lỗi\\ đẩy\\ tiêm\\ TCQG"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-11.1",
           "all_of": [
             "(?i)đẩy\\ mũi\\ tiêm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-11.1",
           "all_of": [
             "(?i)cổng\\ TCQG"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-14.1",
           "all_of": [
             "(?i)kiểm\\ tra\\ thông\\ tin\\ KH"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-14.1",
           "all_of": [
             "(?i)mã\\ LCV"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-14.1",
           "all_of": [
             "(?i)lịch\\ sử\\ tiêm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-14.1",
           "all_of": [
             "(?i)lịch\\ hẹn\\ tiêm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-15.1",
           "all_of": [
             "(?i)lịch\\ nhắc\\ hẹn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-15.1",
           "all_of": [
             "(?i)ZNS"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-15.1",
           "all_of": [
             "(?i)SMS"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-15.1",
           "all_of": [
             "(?i)cuộc\\ gọi"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-16.1",
           "all_of": [
             "(?i)account\\ tiêm\\ chủng\\ quốc\\ gia"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-16.1",
           "all_of": [
             "(?i)account\\ shop"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-16.1",
           "all_of": [
             "(?i)TCQG"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-18.1",
           "all_of": [
             "(?i)cập\\ nhật\\ mũi\\ tiêm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-18.2",
           "all_of": [
             "(?i)xoá\\ lịch\\ sử\\ mũi\\ tiêm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-19.1",
           "all_of": [
             "(?i)Yêu\\ cầu\\ không\\ hợp\\ lệ"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-19.1",
           "all_of": [
             "(?i)đồng\\ bộ\\ mũi\\ tiêm"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-19.1",
           "all_of": [
             "(?i)cổng\\ TCQG"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-17.1",
           "all_of": [
             "(?i)ePayment"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-17.1",
           "all_of": [
             "(?i)không\\ tìm\\ thấy\\ Manager\\ phê\\ duyệt"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-17.1",
           "all_of": [
             "(?i)FIM"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-17.2",
           "all_of": [
             "(?i)ePayment"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-17.2",
           "all_of": [
             "(?i)không\\ tìm\\ thấy\\ đơn\\ vị\\ phê\\ duyệt"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "INC-17.2",
           "all_of": [
             "(?i)group\\ mail\\ FLC@"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-05.1",
           "all_of": [
             "(?i)tạo\\ shop"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-05.1",
           "all_of": [
             "(?i)tạo\\ kho"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-05.1",
           "all_of": [
             "(?i)DSMS"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-05.1",
           "all_of": [
             "(?i)mã\\ shop"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-05.1",
           "all_of": [
             "(?i)KSNH"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-09.1",
           "all_of": [
             "(?i)phân\\ quyền\\ IAM"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-09.1",
           "all_of": [
             "(?i)role"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-09.1",
           "all_of": [
             "(?i)permission"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)phân\\ quyền\\ Confluence"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)Confluence"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)Jira"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)tailieu"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)space"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)project"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-12.1",
           "all_of": [
             "(?i)NCC"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-12.1",
           "all_of": [
             "(?i)\\bPO\\b"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-12.1",
           "all_of": [
             "(?i)phân\\ quyền\\ nhãn"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-12.1",
           "all_of": [
             "(?i)Outside"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-12.1",
           "all_of": [
             "(?i)MRP"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-17.1",
           "all_of": [
             "(?i)thay\\ đổi\\ khu\\ vực"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-17.1",
           "all_of": [
             "(?i)tỉnh\\ thành"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-17.1",
           "all_of": [
             "(?i)shop"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-17.1",
           "all_of": [
             "(?i)DSMS"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-06.1",
           "all_of": [
             "(?i)xuất\\ data"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-06.1",
           "all_of": [
             "(?i)export"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-06.1",
           "all_of": [
             "(?i)chuỗi\\ ICT"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-06.1",
           "all_of": [
             "(?i)template\\ excel"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-07.1",
           "all_of": [
             "(?i)xuất\\ data"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-07.1",
           "all_of": [
             "(?i)export"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-07.1",
           "all_of": [
             "(?i)chuỗi\\ Vaccine"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-07.1",
           "all_of": [
             "(?i)template\\ excel"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-08.1",
           "all_of": [
             "(?i)xuất\\ data"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-08.1",
           "all_of": [
             "(?i)export"
           ],
-          "weight": 0.25
+          "weight": 0.25,
+          "project": ""
         },
         {
           "use_case": "SR-08.1",
           "all_of": [
             "(?i)chuỗi\\ Nhà\\ thuốc"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-08.1",
           "all_of": [
             "(?i)template\\ excel"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
@@ -2130,14 +2377,16 @@
             "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
             "(?i)confluence|\\bconflu|\\bjira\\b|tài\\s*liệu|tailieu"
           ],
-          "weight": 3
+          "weight": 3,
+          "project": ""
         },
         {
           "use_case": "SR-10.1",
           "all_of": [
             "(?i)\\bconflu"
           ],
-          "weight": 1
+          "weight": 1,
+          "project": ""
         },
         {
           "use_case": "SR-09.1",
@@ -2145,10 +2394,11 @@
             "(?i)phân\\s*quyền|cấp\\s*quyền|quyền\\s+truy\\s*cập",
             "(?i)\\bIAM\\b"
           ],
-          "weight": 3
+          "weight": 3,
+          "project": ""
         }
       ],
-      "version": "1.2.0"
+      "version": "1.3.0"
     },
     {
       "columns": [
@@ -2266,6 +2516,14 @@
           "monitor_only": true
         },
         {
+          "project": "TADS",
+          "use_case": "SR-22.3",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true
+        },
+        {
           "project": "FADS",
           "use_case": "INC-21.1",
           "pl": "",
@@ -2274,7 +2532,7 @@
           "monitor_only": false
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     }
   ],
   "worker": {
@@ -2605,7 +2863,7 @@
                 },
                 {
                   "as": "kw_hit_rules",
-                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and len([t for t in r['all_of'] if not regex_match(col['text'], t)]) == 0]"
+                  "expr": "[r for r in (col['kw_rules'] or []) if len(r['all_of'] or []) > 0 and cell_text(r['project'] if 'project' in r else '') in ['', col['project_key']] and len([t for t in r['all_of'] if not regex_match(col['text'], t)]) == 0]"
                 },
                 {
                   "as": "kw_scores",
@@ -3886,6 +4144,7 @@
                 "wf_ams_inc_20_1",
                 "wf_ams_inc_21_1",
                 "wf_ams_sr_02_1",
+                "wf_ams_sr_22_3",
                 "wf_ams_sr_03_1",
                 "wf_ams_sr_13_1",
                 "wf_ams_inc_12_1",
@@ -4010,7 +4269,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.31.1"
+      "version": "1.32.0"
     },
     {
       "data_classes": [

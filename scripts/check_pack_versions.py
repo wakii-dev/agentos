@@ -77,7 +77,9 @@ def stale_table_reads(old: dict, new: dict) -> tuple[list[str], list[str]]:
             continue
         text = json.dumps(wf, ensure_ascii=False)
         was = prev.get(str(wf.get("id")))
-        bumped = bool(was) and was.get("version") != wf.get("version")
+        # a workflow NEW in this change has no published version holding old rows: its
+        # first install binds the current rows, i.e. it counts as a bumped reader (#2077)
+        bumped = not was or was.get("version") != wf.get("version")
         for name in changed:
             if "${table.%s}" % name in text:
                 readers[name].append((str(wf["id"]), bumped))

@@ -137,6 +137,10 @@
           "workflow_id": "wf_ams_sr_13_1"
         },
         {
+          "use_case": "SR-22.3",
+          "workflow_id": "wf_ams_sr_22_3"
+        },
+        {
           "use_case": "INC-01.1",
           "workflow_id": "wf_ams_inc_01_1"
         },

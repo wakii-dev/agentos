@@ -1068,6 +1068,93 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "SR-22.3#0": {
+   "skill": "Đọc ticket Jira: thông tin requester cung cấp",
+   "tools": {
+    "jira": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "jira.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Dữ kiện ticket: mã đơn (23 chữ số), số / ngày HĐ requester nêu, ticket hỏi người mua hay người thao tác; Monitor của ticket (phiên SSO tra aegis)"
+     }
+    ]
+   },
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-2 (bước 2.1): đọc ticket bằng kết nối Jira của chủ nhân viên số (jira, skill_owner_secret, như INC-15.1#0 sau #2057 — lượt chuyển từ W1-01 không có người chạy). Bước column_derive ngay sau (tất định): mã đơn hợp lệ ⇔ đúng 23 chữ số; số HĐ / ngày HĐ requester nêu đọc bằng regex trên tiêu đề + mô tả; Monitor = người đứng tên mọi lời tra aegis (item_actor_sso, ADR-0103)."
+  },
+  "SR-22.3#1": {
+   "skill": "Tra RSA Thuốc: số đơn, giờ tạo / hoàn tất, mã user thao tác",
+   "tools": {
+    "lc-rsa-order-read": [
+     "getOrderHistory"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "lc-rsa-order-read.getOrderHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline), giờ chốt đơn, mã NV tạo, người theo bước"
+     }
+    ]
+   },
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-3 (bước 4.1a): dùng lại aegis lc-rsa-order-read.getOrderHistory (lc-rsa-ecom-api). Hoàn tất ⇔ orderStatus 4; giờ hoàn tất = originTime của mốc timeline trạng thái 4, không có thì 'hệ thống không trả giờ hoàn tất' (KHÔNG dùng modifiedDate); commitTime = 'giờ chốt đơn' (AD-8); người tạo và người theo bước chỉ mã."
+  },
+  "SR-22.3#2": {
+   "skill": "Tra RSA Thuốc: thông tin hoá đơn điện tử của đơn",
+   "tools": {
+    "lc-rsa-order-invoice-read": [
+     "getOrderInvoice"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "lc-rsa-order-invoice-read.getOrderInvoice": [
+     {
+      "definition": "column_derive",
+      "suffix": "invoice_facts",
+      "title": "Dữ kiện HĐĐT: HĐ chính thức (hình thức 2 và có số HĐ), mẫu, ký hiệu, số, ngày, trạng thái / tính chất / hình thức theo bảng ams_einvoice_codes, CQT và loại HĐ giữ mã"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "check_table",
+      "title": "Đối chiếu ticket ↔ hệ thống (số HĐ, ngày HĐ requester nêu) và một dòng dữ kiện cho kết luận"
+     }
+    ]
+   },
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-4 (bước 4.1b): aegis lc-rsa-order-invoice-read.getOrderInvoice (mới, MR aegis !216). Không có numBill ⇒ 'chưa đọc được HĐ chính thức', không bao giờ 'chưa cấp' (AD-3); HĐ chính thức ⇔ invoiceFormType 2 và có numBill (AD-5); status / invoiceFormType / nature diễn giải bằng bảng dữ liệu, statusCQT / invoiceType giữ mã (AD-4); so khớp theo mã đơn đã gửi, không theo orderCode trả về (AD-9). Không dùng server người mua (AD-2)."
+  },
+  "SR-22.3#3": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "ok",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo / hoàn tất, mã NV tạo, nguồn), lưới HĐĐT"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng"
+     }
+    ]
+   },
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-5/R-7: một kết luận trong tập đóng (rule_table_decision), PL ở bảng ams_w2_conclusions (dữ liệu: PL1.1 TADS; người phụ trách để trống ⇒ WF-W1-02 lấy theo ams_assignee_by_pl = DungDV18, OQ-3); mọi nhánh chuyển WF-W1-02 kèm ảnh của lượt, AMS duyệt trước khi ghi."
+  },
   "INC-01.1#1": {
    "skill": "Tra Web RSA: Số đơn hàng; trạng thái đơn; phương thức thanh toán; số hình thức thanh toán",
    "tools": {

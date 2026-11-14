@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-22.3 kiểm tra xuất hoá đơn điện tử đơn Long Châu (TADS) qua aegis — spec ams-sr-22-3-aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-22.3 kiểm tra xuất hoá đơn điện tử đơn Long Châu (TADS) qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-sr-22-3-aegis</code> · Owner <code>HungNT49</code> · Born 2026-11-14 · Khuôn: <code>ams-sr-02-1-aegis</code> (bản ICT, lớp D HĐĐT) và <code>ams-inc-15-1-aegis</code> (đơn LC qua aegis, ảnh bằng chứng)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-14</td><td>Duyệt (B: <code>approve spec</code>). B chốt OQ-7 = <b>tạm thời không</b> dùng server người mua (giữ AD-2). T-A xong: MR !216 merge + deliver, đã cấp <code>lc-rsa-order-invoice-read</code> cho UC-AO-001 và UC-LC-001 trên aegis Console CI. R-2: mã đơn trong response (<code>datas.orderCode</code>) có thể dài 24 số ⇒ so khớp theo mã ở đường dẫn.</td></tr>
+      <tr><td>2026-11-14</td><td>Bản nháp 3: đọc mã nguồn <code>longchau/einvoice-integration-api</code> qua RAI (chain PHARMACY) — chốt một phần OQ-2 (bảng nghĩa <code>status</code>, <code>nature</code>, <code>invoiceFormType</code>), AD-5 (luồng preview → FIS → FIS tạm, chỉ đọc), sửa AD-4; còn 3 câu gửi team-lc.</td></tr>
+      <tr><td>2026-11-14</td><td>Bản nháp 2: B chốt OQ-3 (DungDV18), OQ-5 (chỉ mã đơn); OQ-6 có ticket mẫu TADS/VADS; thêm OQ-7 từ ticket thật.</td></tr>
+      <tr><td>2026-11-14</td><td>Bản nháp 1. Nghiên cứu chỉ đọc: template <code>AMS-Top20-usecase-v02</code> (sheet "Use case" + "Bước", dòng SR-22.3), Catalyst (6 API HĐĐT của LC), Log Center CI (luồng gọi + response thật, 30 ngày), pack <code>ams-w1-ticket-coordination</code> / <code>ams-w2-order-payment-investigation</code> trên <code>origin/ci</code>. Phía aegis: MR !216 (<code>lc-rsa-order-invoice-read</code>, <code>lc-rsa-order-invoice-buyer-read</code>) chờ merge. </td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case (template v02, sheet "Use case" + "Bước"):</b> Support Request, project <b>TADS</b> (Nhà thuốc Long Châu), "Hỗ trợ kiểm tra thông tin đơn hàng — Check log cấp phát hóa đơn điện tử", hệ thống RSA / RSAEcom / mRSA LC, chỉ đọc, mức tự động "Đề xuất – AMS xác nhận". Cùng nhóm SR-02 (VADS) và SR-23 (FADS); bản FADS đang chạy là <code>wf_ams_sr_02_1</code> (tenant <code>fptshop</code>, spec <code>ams-sr-02-1-aegis</code>).</p>
+    <table>
+      <tr><th>Bước template</th><th>Thao tác (nguyên văn rút gọn)</th><th>Hệ thống</th></tr>
+      <tr><td>2.1</td><td>Kiểm ticket đủ: số đơn hàng, thời gian tạo/hoàn tất, thông tin HĐĐT, mã user thao tác, mong muốn. Thiếu ⇒ Bước 8</td><td>Jira (đọc)</td></tr>
+      <tr><td>4.1</td><td>Vào RSA/RSAEcom Thuốc ⇒ danh sách đơn ⇒ tìm theo số đơn / SĐT / mã đơn thuốc ⇒ xem số đơn, giờ tạo/hoàn tất, thông tin HĐĐT, mã user thao tác</td><td>RSA/RSAEcom Thuốc (đọc)</td></tr>
+      <tr><td>4.2</td><td>Chụp toàn bộ thông tin đã kiểm, đính kèm ticket ⇒ Bước 5: <b>PL1.1, Assignee RSA TrungTM7</b>; không đủ ⇒ Bước 8</td><td>Jira (ghi)</td></tr>
+    </table>
+    <p><b>Hiện trạng (đã kiểm 2026-11-14):</b> repo và DB CI không có <code>SR-22.x</code> / <code>wf_ams_sr_22_*</code>; W1 không có route hay từ khoá SR-22.3; <code>wf_ams_sr_02_1</code> chỉ cài <code>fptshop</code>. Phía LC đã có trên aegis + <code>library-lc</code>: <code>lc-rsa-order-read.getOrderHistory</code> (trạng thái, <code>timeline</code>, <code>createdBy</code>, <code>employees[]</code> theo bước). Chưa có tool HĐĐT LC ⇒ MR aegis !216.</p>
+    <p><b>Căn cứ API HĐĐT (Catalyst + Log Center CI + mã nguồn qua RAI, AD-5):</b> <code>lc-rsa-ecom-api GET /api/v1/invoice-integration/{orderCode}</code> → <code>lc-einvoice-integration-api GET /api/integration/rsa/invoice/get-invoice/{code}</code> → FIS <code>POST …/invoice/search/v1</code> (+ <code>/search/temp/v1</code>) và Elasticsearch HĐĐT. Không thấy lời gọi cấp / in / gửi / tải lên trong ±3 s mỗi lượt (6 lượt CI). Chưa có HĐ chính thức: backend 403 <code>EInvoiceIntegrationAPI:008</code>, service vẫn 200 với <code>datas</code> rút gọn (không <code>numBill</code>). p99 CI 1180 ms.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td>W1 nhận diện ticket TADS SR-22.3 và chuyển sang nhân viên số W2 đúng workflow.</td><td>Bảng <code>ams_use_case_routes</code> có <code>SR-22.3 → wf_ams_sr_22_3</code>; <code>ams_use_case_keywords</code> có từ khoá của template (HĐĐT, xuất/cấp phát hoá đơn điện tử, log thao tác); ticket TADS khớp từ khoá HĐĐT ⇒ SR-22.3, ticket FADS ⇒ vẫn SR-02.1 (không tranh nhau). <code>allowed_targets</code> của bước chuyển việc W1 có <code>wf_ams_sr_22_3</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Bước 2.1: kiểm đủ thông tin ticket.</td><td>Bắt buộc <code>issue_key</code>, <code>order_code</code> (23 chữ số; tra theo SĐT / mã đơn thuốc để sau — OQ-5); mã đơn dùng để so khớp là mã gửi lên đường dẫn — <code>datas.orderCode</code> trên CI có thể dài 24 số (thêm một chữ số cuối), không dùng để so khớp; thiếu ⇒ kết luận <code>missing_info</code> → Bước 8 (comment hỏi lại), không gọi aegis. Thông tin HĐĐT / mã user / mong muốn là tuỳ chọn, dùng để đối chiếu.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Bước 4.1a: đọc đơn LC qua aegis.</td><td>Dùng lại kỹ năng <code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code>. Lấy: trạng thái, giờ tạo (<code>createdDate</code>), mốc hoàn tất từ <code>timeline</code> (tên mốc chốt trên response thật ở T-0; không có mốc ⇒ ghi "hệ thống không trả giờ hoàn tất", KHÔNG thay bằng <code>modifiedDate</code>), người tạo (<code>createdBy</code>, chỉ mã), người theo bước (<code>employees[]</code>). Đơn không tồn tại (403) ⇒ kết luận <code>order_not_found</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Bước 4.1b: đọc HĐĐT của đơn qua aegis (tool mới, MR !216).</td><td>Kỹ năng mới <code>mcp_lc_rsa_order_invoice_read_get_order_invoice@1.0.0</code> trên <code>lc-rsa-order-invoice-read.getOrderInvoice</code>. Có <code>numBill</code> ⇒ "đã có HĐ chính thức": mẫu, ký hiệu, số, ngày, mã tra cứu, loại, trạng thái + trạng thái CQT (mã số, ghi "chưa có bảng nghĩa"). Không <code>numBill</code> ⇒ "RSA chưa đọc được HĐ chính thức" — <b>không bao giờ</b> kết luận "chưa cấp". Không dùng server người mua.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Đối chiếu tất định và một kết luận chính.</td><td>Kết luận thuộc tập đóng: <code>missing_info</code> · <code>order_not_found</code> · <code>order_not_completed</code> · <code>einvoice_issued</code> · <code>einvoice_not_read</code> · <code>mismatch_found</code> (lệch so với số HĐ / ngày requester nêu, nếu có nêu). Mỗi kết luận kèm lý do có số liệu. Logic bằng <code>rule_table_decision</code> + bảng <code>ams_w2_conclusions</code>, không LLM.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Bước 4.2: ảnh bằng chứng dựng từ dữ liệu của lượt (thay chụp màn hình).</td><td><code>table_evidence_image</code> như INC-15.1: đầu ảnh mã đơn + trạng thái + giờ tạo/hoàn tất + mã NV tạo; lưới HĐĐT (mẫu, ký hiệu, số, ngày, trạng thái, CQT). Chú thích nguồn "đọc từ RSA (lc-rsa-ecom-api) qua aegis lúc …, không phải ảnh chụp màn hình". Không có PII khách.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Bước 5 + 8 qua W1-02 (AMS duyệt trước khi ghi).</td><td>Chuyển W1-02 kèm comment kết quả + ảnh, PL = <code>PL1.1</code>, assignee <code>DungDV18</code> (bảng <code>ams_assignee_by_pl</code> có sẵn, OQ-3). Không ghi Jira khi AMS chưa duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Chạy được trên mock trước, thật sau (AD-9 kiểu multi-chain).</td><td>Mock <code>lc-rsa-order-invoice-read</code> (fixture synthetic + Deployment trong <code>infra/eks/mcp-mocks.yaml</code>); golden ≥ 6 ca (mỗi kết luận một ca). Khi MR !216 deliver: E2E CI qua ingress, SSO công ty thật, ≥ 3 đơn LC CI (1 có HĐ, 1 không HĐ chính thức, 1 mã sai), 0 ghi khi không duyệt.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Nhánh "ai thao tác xuất HĐĐT" (log).</td><td>Nếu requester hỏi người bấm xuất HĐĐT mà đơn không ghi: kết luận nêu "cần Truy vết thao tác" và chuyển <code>wf_ams_log_trace</code> khi Log Center LC có trên aegis (aegis #185); trước đó chỉ ghi rõ "chưa tra được log".</td><td><span class="pill p2">Should</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">W1 nhận ticket</span><span class="d">route SR-22.3 (TADS) → handoff</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s00 ticket</span><span class="d">jira_get_issue · kiểm 2.1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s01 đơn</span><span class="d">getOrderHistory · giờ tạo/hoàn tất, mã NV</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s02 HĐĐT</span><span class="d">getOrderInvoice (mới)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s03 kết luận</span><span class="d">bảng đối chiếu · rule_table_decision · ảnh</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-02</span><span class="d">AMS duyệt → comment + PL1.1</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa (thêm dòng dữ liệu)</span><span class="l-ok">Mới</span></div>
+    </div>
+
+    <h3>Bước của <code>wf_ams_sr_22_3</code> (mỗi bước một kỹ năng, một việc)</h3>
+    <table>
+      <tr><th>Bước</th><th>Kỹ năng (đã có / mới)</th><th>Việc</th></tr>
+      <tr><td>s00a</td><td><code>jira_get_issue</code> trên <code>jira-requester-read</code> (có, như INC-15.1)</td><td>Đọc ticket</td></tr>
+      <tr><td>s00b</td><td><code>column_derive</code> (có)</td><td>Dữ kiện ticket: mã đơn, số/ngày HĐ requester nêu, mã user; cờ thiếu thông tin</td></tr>
+      <tr><td>s01a</td><td><code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code> (có)</td><td>Đọc đơn</td></tr>
+      <tr><td>s01b</td><td><code>column_derive</code></td><td>Mốc đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline), mã NV tạo, người theo bước — giờ VN theo định dạng ISO-8601 khai báo</td></tr>
+      <tr><td>s02a</td><td><code>mcp_lc_rsa_order_invoice_read_get_order_invoice@1.0.0</code> (<b>mới</b>, <code>library-lc</code>)</td><td>Đọc HĐĐT</td></tr>
+      <tr><td>s02b</td><td><code>column_derive</code></td><td>Dòng HĐĐT: có HĐ chính thức (= có <code>numBill</code>), mẫu, ký hiệu, số, ngày, trạng thái, CQT</td></tr>
+      <tr><td>s03a</td><td><code>column_derive</code></td><td>Bảng đối chiếu ticket ↔ hệ thống (số HĐ, ngày HĐ, giờ tạo/hoàn tất, mã user) + dữ kiện kết luận</td></tr>
+      <tr><td>s03b</td><td><code>rule_table_decision</code> (có)</td><td>Một kết luận chính (R-5) + PL từ <code>ams_w2_conclusions</code></td></tr>
+      <tr><td>s03c</td><td><code>table_evidence_image</code> (có)</td><td>Ảnh bằng chứng (R-6)</td></tr>
+      <tr><td>s03d</td><td><code>template_columns_select</code> (có)</td><td>Chữ comment cho requester</td></tr>
+      <tr><td>s03e</td><td><code>workflow_handoff</code> (có)</td><td>Chuyển W1-02 (R-7)</td></tr>
+    </table>
+    <p class="muted">Số bước và tên chốt khi viết pack (T-3) theo khuôn <code>wf_ams_inc_15_1</code>; không thêm loại kỹ năng mới, không code per-case (P1.2): mọi logic là dữ liệu trong pack (biểu thức <code>column_derive</code>, bảng quyết định).</p>
+
+    <h3>Data model / contract thay đổi</h3>
+    <table>
+      <tr><th>Nơi</th><th>Thay đổi</th><th>Hai phía phải khớp</th></tr>
+      <tr><td>aegis <code>kong-routes/apis/lc-rsa-ecom-api/tools.yaml</code></td><td>MR !216 (đã mở): server <code>lc-rsa-order-invoice-read</code>, tool <code>getOrderInvoice</code></td><td>select ↔ fixture mock ↔ <code>output_schema</code> của kỹ năng mới</td></tr>
+      <tr><td><code>services/runtime/workforce_seed/packs/library-lc.json</code> (+ <code>drafts/</code>, <code>authoring/</code> theo quy trình sinh pack)</td><td>Thêm định nghĩa <code>mcp_lc_rsa_order_invoice_read_get_order_invoice@1.0.0</code>; không sửa định nghĩa đã publish</td><td>tên tool + args <code>orderCode</code></td></tr>
+      <tr><td><code>packs/ams-w2-order-payment-investigation.json</code></td><td>Workflow mới <code>wf_ams_sr_22_3</code> 1.0.0; <code>workflow_tenants</code> = <code>["long_chau"]</code>; <code>mcp_servers</code> thêm <code>lc-rsa-order-invoice-read</code> (L0, <code>token_strategy: user</code>, transport aegis); dòng mới trong <code>ams_w2_conclusions</code> (use_case SR-22.3, project TADS, PL1.1)</td><td>bảng kết luận ↔ <code>rule_table_decision</code></td></tr>
+      <tr><td><code>packs/ams-w1-ticket-coordination.json</code></td><td><code>ams_use_case_routes</code> + <code>ams_use_case_keywords</code> + <code>allowed_targets</code></td><td>route ↔ <code>workflow_tenants</code> (OQ-4)</td></tr>
+      <tr><td><code>tools/mcp_mock/fixtures/lc-rsa-order-invoice-read.json</code> + <code>infra/eks/mcp-mocks.yaml</code></td><td>Mock mới, dữ liệu synthetic theo shape thật (đã lưu dạng kiểu, không giá trị)</td><td>fixture ↔ select aegis</td></tr>
+    </table>
+
+    <h3>Quyết định thiết kế</h3>
+    <ul>
+      <li><b>AD-1</b> Workflow riêng <code>wf_ams_sr_22_3</code> (không mở rộng <code>wf_ams_sr_02_1</code>): bản ICT dùng tool ICT, các bước HĐĐT/KM/thanh toán khác hẳn; template tách mã SR-22 (TADS) với SR-23 (FADS).</li>
+      <li><b>AD-2</b> Chỉ server <code>lc-rsa-order-invoice-read</code>; không cấp <code>…-buyer-read</code> (MST 12 số = số CCCD; template không đòi người mua). B chốt 2026-11-14 (OQ-7): <b>tạm thời không</b>. Hệ quả: ticket hỏi MST / tên đơn vị mua ⇒ kết luận ghi "không đối chiếu nội dung người mua, AMS xem trên RSA"; người thao tác vẫn qua R-9. Thêm sau = một bước + một kỹ năng, không đổi thiết kế.</li>
+      <li><b>AD-5</b> Luồng backend đã đọc mã nguồn (<code>RSAIntegrationAppService.GetInvoiceInformationFullAsync</code> dòng 321–358, <code>EInvoiceMTTAppService.GetInvoiceAsync</code> dòng 98–143): (1) đọc bản <b>preview</b> trong Elasticsearch — có thì trả preview ngay; (2) không có ⇒ tra FIS HĐ đã cấp số; (3) không có ⇒ tra FIS HĐ lưu tạm; (4) không có ⇒ <code>ERROR_INVOICE_NOT_FOUND</code> (= 403 <code>…:008</code> thấy trên CI). <b>Chỉ đọc, không ghi</b> — xác nhận tác dụng phụ = không (khác rsa-v2 bên ICT). Hệ quả: response có thể là bản preview ⇒ "HĐ chính thức" chỉ khi <code>invoiceFormType</code> = 2 và có <code>numBill</code>.</li>
+      <li><b>AD-3</b> Không có <code>numBill</code> ⇒ "chưa đọc được HĐ chính thức", không "chưa cấp" (backend trả 403 <code>…:008</code> nhưng service nuốt thành 200 rút gọn; không đọc chữ lỗi của cổng — luật #1916).</li>
+      <li><b>AD-4</b> Diễn giải bằng bảng dữ liệu (không code) chỉ cho mã đã có nguồn: <code>status</code>, <code>invoiceFormType</code>, <code>nature</code> (OQ-2, file:dòng ở trên); <code>status_CQT</code> và <code>invoiceType</code> chỉ hiển thị mã, không suy luận, tới khi team-lc xác nhận. Mã ngoài bảng ⇒ hiển thị "mã chưa có nghĩa", không đoán. Giá trị thấy trên CI: <code>typeBill</code> ∈ {01GTKT, 01/MTT}, <code>invoiceType</code> ∈ {1, 4}, <code>status</code> 3, <code>status_CQT</code> 0.</li>
+    </ul>
+
+    <h3>Autonomous Decisions (sau duyệt, 2026-11-14)</h3>
+    <ul>
+      <li><b>AD-6 Tra aegis bằng phiên SSO của Monitor</b> (khuôn INC-15.1 1.4.0, ADR-0103): <code>token_strategy: user</code> cần phiên của người chạy, lượt tự động không có ⇒ W1 <code>ams_use_case_fields</code> thêm dòng <code>TADS · SR-22.3</code> <code>monitor_only</code>; W2 lấy Monitor ở bước đọc ticket, 2 server <code>lc-rsa-order-read</code> + <code>lc-rsa-order-invoice-read</code> = <code>item_actor_sso</code>; không Monitor ⇒ không gọi RSA, lượt degraded kèm lý do, <b>không</b> chuyển W1-02 (giữ đúng hành vi INC-15.1 1.4.x; sửa ở stage 2 — bản trước ghi "vẫn chuyển"); riêng thiếu / sai mã đơn vẫn kết luận <code>missing_info</code> và chuyển W1-02.</li>
+      <li><b>AD-10 Quyết định ở stage 2</b> (chi tiết: <code>docs/_handoff/ams-sr-22-3-aegis-stage-2-done.md</code>): bảng mới <code>ams_einvoice_codes</code> 1.0.0 (nghĩa mã theo OQ-2); <code>ams_w2_conclusions</code> 1.8.0 thêm 4 dòng SR-22.3 PL1.1, assignee rỗng ⇒ W1-02 lấy DungDV18 từ <code>ams_assignee_by_pl</code>; 403 khi đọc đơn ⇒ <code>order_not_found</code> (lỗi từng mục, không làm lượt hỏng); giờ hiển thị theo bộ định dạng của INC-15.1; cổng <code>check_pack_versions</code> coi workflow mới là bên đọc đã bump (sửa chung, có test đỏ khi bỏ).</li>
+      <li><b>AD-7 OQ-4 — từ khoá theo project</b>: W1 chấm điểm từ khoá không xét project (đã đọc <code>s07a_project_key</code>: <code>kw_hit_rules</code> lọc theo regex), nên "hoá đơn điện tử" của SR-22.3 sẽ hoà điểm với SR-02.1 ⇒ không chọn được. Sửa ở tầng chung: <code>ams_use_case_keywords</code> thêm cột <code>project</code> (rỗng = mọi project, như cũ), luật chỉ tính khi <code>project</code> rỗng hoặc bằng <code>project_key</code> của ticket. Dòng SR-02.1 về HĐĐT gắn <code>FADS</code>, dòng SR-22.3 gắn <code>TADS</code>.</li>
+      <li><b>AD-8 Giờ hoàn tất (T-0, Log Center CI 7 ngày, 143 đơn)</b>: <code>orderStatus</code> 4 = Completed (1 Confirmed, 2 Cancelled, 6 FinishDeposit). <code>commitTime</code> có cả ở đơn Confirmed ⇒ là "giờ chốt đơn", không phải giờ hoàn tất. Mốc <code>timeline</code> status 4 (Delivered, "Đã giao hàng") có <code>originTime</code> ở 1/17 đơn Completed. ⇒ giờ hoàn tất = <code>originTime</code> của mốc status 4 nếu có, không thì ghi "hệ thống không trả giờ hoàn tất"; <code>commitTime</code> hiển thị với nhãn "giờ chốt đơn". <code>employees[].step</code> (mã 1–8) chưa có bảng nghĩa ⇒ hiển thị mã bước + mã NV + giờ.</li>
+      <li><b>AD-9 Mã đơn</b>: so khớp theo mã ở đường dẫn (23 số); <code>datas.orderCode</code> của HĐĐT trên CI có thể dài 24 số.</li>
+    </ul>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện. Dùng loại kỹ năng có sẵn (<code>column_derive</code>, <code>rule_table_decision</code>, <code>table_evidence_image</code>, <code>workflow_handoff</code>, MCP qua aegis).</td><td>—</td><td><span class="ok">N/A</span></td></tr>
+      <tr><td>API nguồn: <code>lc-rsa-ecom-api</code> (Catalyst <code>api:lc/lc-rsa-ecom-api-openapi</code>)</td><td>1.9.16</td><td><span class="ok">đã kiểm 2026-11-14</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-A</td><td>aegis MR !216: <code>lc-rsa-order-invoice-read</code> + <code>…-buyer-read</code> (lint/build/test xanh, review skill DUYỆT CÓ ĐIỀU KIỆN; merge 2026-11-14, <code>deliver-ci</code> xanh, có trên Nacos CI; cấp UC-AO-001 + UC-LC-001)</td><td>M / luannhq merge</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-0</td><td>Chốt trên response thật: tên mốc "hoàn tất" và "thu tiền" trong <code>timeline</code> của <code>getOrderHistory</code> (Log Center CI); cách W1 phân giải từ khoá trùng SR-02.1 / SR-22.3 theo project (OQ-4)</td><td>M</td><td>—</td><td>✅ AD-7, AD-8</td></tr>
+      <tr><td>T-1</td><td>Kỹ năng <code>mcp_lc_rsa_order_invoice_read_get_order_invoice@1.0.0</code> trong <code>library-lc</code> + mock fixture + Deployment mock + catalog</td><td>M</td><td>T-A (shape)</td><td>✅ offline (library-lc 1.3.0, 12 test mới; pytest PG trên EKS chưa chạy — máy thiếu kubectl)</td></tr>
+      <tr><td>T-2</td><td>W1: route, từ khoá, <code>allowed_targets</code> cho SR-22.3</td><td>M</td><td>T-0</td><td>✅ offline (cột <code>project</code> AD-7; W1-01 1.32.0; 16 test mới, đỏ khi bỏ bộ lọc)</td></tr>
+      <tr><td>T-3</td><td><code>wf_ams_sr_22_3</code> 1.0.0 trong W2 (bước, bảng kết luận, <code>workflow_tenants</code>, <code>mcp_servers</code>), sinh lại draft/authoring bằng generator thật</td><td>M</td><td>T-0, T-1</td><td>✅ offline (11 bước; sinh lại 2 lần cùng md5; pack_lint không finding mới)</td></tr>
+      <tr><td>T-4</td><td>Golden ≥ 6 ca + test pack (theo <code>test_s3_w2_sr021.py</code>) + lane <code>pack_goldens</code></td><td>M</td><td>T-3</td><td>✅ offline (golden 11 ca rc 0, broken rc 1; 15 test pack mới)</td></tr>
+      <tr><td>T-5</td><td>Deploy CI, cấp <code>lc-rsa-order-invoice-read</code> cho use case AgentOS AMS trên aegis Console, E2E thật ≥ 3 đơn LC (R-8)</td><td>M</td><td>T-A merge + deliver, T-4</td><td>❌ Blocked: máy dev thiếu quyền <code>ecr:GetAuthorizationToken</code> (không build image cho pytest PG / deploy-fast). Đường còn lại: merge vào <code>ci</code> ⇒ job <code>deploy-eks</code>, rồi E2E (như INC-15.1). Đã cấp server cho UC-AO-001.</td></tr>
+      <tr><td>T-6</td><td>HDSD VN + EN nếu có màn mới (dự kiến không), cập nhật issue / §Tasks, senior review, scan</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: test pack W1 — ticket TADS có "hoá đơn điện tử" ⇒ <code>SR-22.3</code>; FADS ⇒ <code>SR-02.1</code>.</li>
+      <li>R-2…R-6: golden mỗi kết luận một ca (<code>missing_info</code>, <code>order_not_found</code>, <code>order_not_completed</code>, <code>einvoice_issued</code>, <code>einvoice_not_read</code>, <code>mismatch_found</code>) + ca <code>_broken</code>; test pack đỏ khi bỏ luật AD-3.</li>
+      <li>R-6: ảnh không chứa PII (kiểm bằng scan PII như INC-15.1).</li>
+      <li>R-7, R-8: E2E CI qua ingress, SSO công ty thật, 3 đơn LC CI; không duyệt ⇒ 0 ghi Jira.</li>
+      <li>Pytest Job EKS: không test đỏ mới so với merge-base (P2.2).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Giữ MST + tên người mua?</td><td>B: giữ. Thực hiện bằng server riêng <code>lc-rsa-order-invoice-buyer-read</code> (MR !216); SR-22.3 không dùng (AD-2) trừ khi B đổi.</td><td>2026-11-14</td></tr>
+      <tr><td>OQ-2</td><td>Bảng nghĩa các mã HĐĐT</td><td>Một phần từ mã nguồn (RAI chain PHARMACY, <code>longchau/einvoice-integration-api</code> @<code>6be37c1</code>, <code>Domain.Shared/Enum/EnumInvoice.cs</code>): <code>invoiceFormType</code> 1 = Preview (bản xem trước), 2 = Official; <code>status</code> (<code>InvoiceFisStatus</code>) 1 chờ cấp số · 2 chờ duyệt · 3 đã duyệt · 4 đã huỷ · 6 chờ huỷ; <code>nature</code> (<code>InvoiceNature</code>) 1 tạo mới · 2 thay thế · 3 huỷ · 4 điều chỉnh · 5/6/7 sửa đổi HĐ mới/thay thế/điều chỉnh. Còn chờ team-lc: <code>status_CQT</code> (không có enum trong repo), <code>invoiceType</code> (do rsa-ecom thêm, không có trong DTO backend), và vì sao 5/5 HĐ chính thức trên CI có <code>nature</code> = 2; log CI có <code>EInvoiceMTTAppService-GetInvoiceAsync-ReplacementFound</code> không có trong bản đã index (CI có thể chạy bản mới hơn). Đã hỏi team-lc qua FPT Chat 2026-11-14.</td><td>2026-11-14</td></tr>
+      <tr><td>OQ-3</td><td>Assignee PL1.1 TADS: template ghi TrungTM7, bảng <code>ams_assignee_by_pl</code> ghi DungDV18.</td><td>B: <b>DungDV18</b> (giữ bảng hiện có, không thêm dòng riêng).</td><td>2026-11-14</td></tr>
+      <tr><td>OQ-4</td><td>Từ khoá HĐĐT trùng SR-02.1: phân giải theo project của ticket (TADS/FADS) có sẵn trong W1 chưa, hay cần thêm cột project vào <code>ams_use_case_keywords</code>? (kiểm ở T-0)</td><td>Chưa có trong W1 (chấm điểm không xét project) ⇒ AD-7: thêm cột <code>project</code> vào <code>ams_use_case_keywords</code>.</td><td>2026-11-14</td></tr>
+      <tr><td>OQ-5</td><td>Tra đơn theo SĐT / mã đơn thuốc (template 4.1): đợt này chỉ nhận mã đơn; SĐT cần thêm tool tìm đơn LC. Đồng ý để sau?</td><td>B: đồng ý, đợt này chỉ mã đơn.</td><td>2026-11-14</td></tr>
+      <tr><td>OQ-6</td><td>Ticket mẫu (template để VADS)</td><td>Đã tìm (Jira, 2026-11-14): TADS-62958 (user nào thêm MST công ty vào HĐ), TADS-64812 (NV nào sửa sai tên đơn vị mua trên HĐ VAT; assignee trungtm7), TADS-57289 (khách không tra cứu được HĐĐT trên cổng thuế). VADS cùng chủ đề (đơn Vaccine, khác API): VADS-21573, VADS-24080, VADS-31582. Golden dùng dữ liệu synthetic theo 3 dạng câu hỏi TADS.</td><td>2026-11-14</td></tr>
+      <tr><td>OQ-7</td><td>Ticket thật hỏi chủ yếu "NV nào thêm / sửa thông tin xuất HĐ (MST, tên đơn vị mua)". Dev trả lời bằng log khi còn; hết log thì trả "dữ liệu cuối trước khi hoàn tất" + NV hoàn tất đơn. Hai hệ quả: (a) R-9 (Truy vết thao tác) là phần chính của SR-22.3, không phải phụ; (b) đối chiếu "tên đơn vị mua / MST trên HĐ" cần server <code>lc-rsa-order-invoice-buyer-read</code> (PII, AD-2 đang không dùng). Có đổi AD-2 để SR-22.3 dùng server người mua khi ticket nêu MST / tên đơn vị không?</td><td>B: tạm thời không (giữ AD-2). Đợt sau cân nhắc lại khi có số ticket thực tế.</td><td>2026-11-14</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>aegis MR !216 — <code>lc-rsa-order-invoice-read</code> (git2 <code>frt-public-projects/ecc-public/aegis</code>)</li>
+      <li><code>docs/specs/ams-sr-02-1-aegis.html</code> (lớp D HĐĐT bản ICT, luật #1916), <code>docs/specs/ams-inc-15-1-aegis.html</code> (khuôn đơn LC + ảnh bằng chứng), <code>docs/specs/ams-log-trace-multi-chain.html</code> (R-9)</li>
+      <li>Catalyst: <code>api:lc/lc-rsa-ecom-api-openapi</code>, <code>api:lc/lc-einvoice-integration-api-openapi</code>; tech-insights PII scan (level high)</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-14</h3>
+    <p>Chưa review (bản nháp chờ duyệt).</p>
+  </section>
+  <section class="card">
+    <h3>Pass 2 — 2026-11-14</h3>
+    <p>Senior review (G8) của phần chưa commit trên nhánh <code>feat/2077-ams-sr-22-3-aegis</code> (stage 1, 1W, 2), offline. R-8 E2E CI chưa chạy (T-5) — chưa tính là finding.</p>
+    <table>
+      <thead><tr><th>ID</th><th>Sev</th><th>Finding</th><th>Xử lý</th></tr></thead>
+      <tbody>
+        <tr><td>F-1</td><td><span class="pill p2">P2</span></td><td><code>s00b_ticket_facts.asked_number</code> lấy cả số đếm sau nhãn ("số hoá đơn 2 lần bị trùng" ⇒ 2) ⇒ <code>mismatch_found</code> sai; và bỏ sót cách viết phổ biến "hoá đơn (điện tử) số N".</td><td>Đã sửa ở nguồn sinh (regex trong overlay <code>authoring/</code>, chạy lại đường finish của stage 2; sinh lại 2 lần cùng md5; công cụ cũ tái tạo đúng md5 trước đó, khác biệt chỉ là biểu thức này). Mã đơn 23 số vẫn không bị lấy. Test mới <code>test_only_a_labelled_invoice_number_is_the_requester_s_number</code> (op thật), đỏ khi bỏ sửa.</td></tr>
+        <tr><td>F-2</td><td><span class="pill p2">P2</span></td><td>Drift W1: bảng route trong <code>drafts/ams-w1-ticket-coordination.json</code> thiếu dòng SR-22.3 (bản finished có). Cách tạm ở stage 2 (40 đầu vào <code>handoff_only</code> viết tay trong overlay SR-22.3) đúng hôm nay: tập đầu vào khớp đúng 44 khoá <code>s07c_action.handoff_inputs</code>. Nhưng khi W1-01 thêm khoá chuyển giao mới, <code>widen_contracts</code> sẽ không mở rộng SR-22.3 ⇒ chuyển giao bị từ chối (#1845).</td><td>Không sửa (file W1 draft ngoài quyền phiên này). Việc của orchestrator: thêm <code>{"use_case":"SR-22.3","workflow_id":"wf_ams_sr_22_3"}</code> sau SR-13.1 trong bảng route của W1 draft; khi đó các dòng viết tay thành thừa nhưng vô hại.</td></tr>
+        <tr><td>F-3</td><td><span class="pill p3">P3</span></td><td>HĐ chính thức mà RSA không trả <code>invoiceDate</code>, ticket có nêu ngày ⇒ <code>date_ok</code> 0 ⇒ "lệch". Chưa thấy trên CI (HĐ đã cấp số luôn có ngày).</td><td>Để lại; ghi nhận, kiểm lại ở E2E T-5.</td></tr>
+        <tr><td>F-4</td><td><span class="pill p3">P3</span></td><td>Giờ hiển thị theo chữ hệ thống (+ " UTC") thay vì "giờ VN" như §Design s01b (Decision 6 stage 2).</td><td>Câu hỏi cho B; không đổi.</td></tr>
+        <tr><td>F-5</td><td><span class="pill p3">P3</span></td><td><code>asks_who</code> khớp cả câu tường thuật ("nhân viên xuất hoá đơn cho khách…") ⇒ thêm câu "cần Truy vết thao tác" không cần thiết. Chỉ thêm chữ, không đổi kết luận.</td><td>Để lại.</td></tr>
+      </tbody>
+    </table>
+    <p>Đã kiểm, không có lỗi: đúng một kết luận cho mọi tổ hợp dữ kiện đạt được (code_valid 0 ⇒ order_found 0; completed ⇒ order_found; mismatch chỉ khi official); AD-3 (không câu "chưa cấp"); AD-8 (chỉ originTime của mốc timeline status 4); AD-9 (không đọc orderCode của câu trả lời HĐĐT); không Monitor ⇒ 0 lời gọi RSA, degraded; 403 ⇒ <code>report[].error</code> của for_each <code>continue</code> (step_for_each.py) ⇒ order_not_found. Biên: select aegis (21 khoá, statusCQT = datas.status_CQT) ⇄ output_schema mock ⇄ outputs kỹ năng ⇄ tham chiếu bước W2 khớp; timeline có khoá <code>status</code>; W1-01 <code>s07c_action</code> 44 khoá ⇄ đầu vào SR-22.3 khớp hai chiều, 3 bắt buộc đều được truyền; <code>allowed_targets</code> có SR-22.3; <code>ams_w2_conclusions</code> 1.8.0 (4 dòng SR-22.3·TADS·PL1.1) ⇄ khoá table_lookup (use_case, project, check_id); W1-02 <code>s01_mapping</code> (TADS, PL1.1) ⇒ DungDV18. Sửa <code>check_pack_versions</code> (workflow mới = bên đọc đã bump) là sửa chung, tối thiểu, có test.</p>
+    <p>Lệnh: pytest offline 17 file liên quan: 828 passed, 6 failed + 2 errors — đúng danh sách đỏ trên worktree <code>origin/ci</code> sạch (W1 golden w1_03, lint, generator structure; W2 shop_value; #2065 stale; mcp-requirements deferred; lỗi = fixture PG). Golden <code>wf_ams_sr_22_3</code> rc 0, <code>_broken</code> rc 1. <code>check_pack_versions --base origin/ci</code> (W1, W2, library-lc) rc 0. <code>pack_lint</code>: 2 finding = baseline. ruff sạch; file ≤ budget (test mới 316 LOC). <code>secret-scan.sh</code> trên mọi file đổi + mới: CLEAN. PG/EKS: chưa chạy.</p>
+    <p><strong>Kết luận:</strong> 0 P0–P1. Có thể sang T-5 (deploy + E2E CI); F-2 cần orchestrator sửa trong W1 draft trước khi commit.</p>
+  </section>
+
+</div>
+</body>
+</html>
