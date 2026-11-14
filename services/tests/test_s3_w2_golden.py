@@ -18,7 +18,7 @@ import pytest
 from services.runtime.ai.eval.workflow_golden_data import load_golden
 from services.runtime.workforce_seed import pack_v2
 from services.tests._golden_fake_engine import compile_workflows, load_pack_file, run_golden
-from services.tests._w2_inc031_doubles import INC031, doubles as _doubles
+from services.tests._w2_inc032_doubles import INC031, doubles as _doubles
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 PACK_FILE = "ams-w2-order-payment-investigation.json"

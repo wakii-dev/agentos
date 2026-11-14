@@ -4,7 +4,8 @@
   "_comment": [
     "aegis lc-voucher-read (spec ams-inc-15-1-aegis R-4 / T-5): ONE tool, getVoucherBySeriesCode(seriesCode), upstream lc-voucher-integration GET /api/voucher/{seriesCode} (the Promotion web lookup). The select '#.{…}' answers a JSON ARRAY (usually one voucher) ⇒ the hub reads {items: [...]}. No phone (historyUpdates[].phoneNumber cut at aegis). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml, 2026-11-12), keys in the select's order; GJSON multipath OMITS a missing field ⇒ every field optional and nullable. Types follow the Catalyst openapi snapshot where it types a field; a field it does not type carries a union (unverified until the first real answer on CI, spec ams-inc-15-1-aegis T-8). verified_against stays null until then.",
     "Unknown serial = upstream 404 VOUCHER.PORTAL:00404, forwarded by aegis as the tool error 'call failed, status: 404, …'; the contract declares x-agentos-absent-on [404] + presence 'found' (same rule as the jira / confluence reads) ⇒ the absent answer {items: [], found: false} — a row 'không tìm thấy', never read as cancelled. Real values (CI 2026-11-12): statusName Used; typeFunctionName Created / Activated / Used; orderCode / shopCode / shopName only on the Used entry.",
-    "SYNTHETIC. Keyed on seriesCode: VCMOCK1501 Used on order 99001…1501; VCMOCK1505 Used on …1505; VCMOCK1599 = 404 (unknown serial). Any other serial answers the default VCMOCK1500 (Used on …1500, every key present)."
+    "SYNTHETIC. Keyed on seriesCode: VCMOCK1501 Used on order 99001…1501; VCMOCK1505 Used on …1505; VCMOCK1599 = 404 (unknown serial). Any other serial answers the default VCMOCK1500 (Used on …1500, every key present).",
+    "wf_ams_inc_03_2 (spec ams-inc-03-2-aegis, #2064) adds three synthetic serials of the INC-03.2 orders of fixtures/lc-rsa-order-read.json: VCMOCK0321 = Used (statusName Used, a history entry Used on LC-MOCK-0321); VCMOCK0322 = NOT used (statusName Activated, history Created + Activated only — the statusName of an unused serial on the real service is UNVERIFIED until the first real answer on CI; the workflow reads 'used' only from statusName Used / a history entry Used); VCMOCK0399 = 404 (unknown serial)."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-voucher-read",
@@ -403,6 +404,94 @@
             ]
           }
         ],
+        "VCMOCK0321": [
+          {
+            "name": "Voucher mẫu 0321",
+            "voucherType": 2,
+            "voucherTypeName": null,
+            "channelCode": 2,
+            "channelCodeName": "Promotion",
+            "code": "CC-MOCK-0321",
+            "codeName": "Cơ cấu voucher mẫu",
+            "codeDiscountPercent": 0,
+            "codePrice": 50000,
+            "codeMaxDiscountAmount": 50000,
+            "codeDiscountTypeName": "Giảm tiền",
+            "sourceSeriesCode": "VCMOCK0321",
+            "series": [
+              {
+                "seriesCode": "VCMOCK0321",
+                "status": 1,
+                "statusName": "Used",
+                "history": [
+                  {
+                    "typeFunction": 1,
+                    "typeFunctionName": "Created",
+                    "creationTime": "2026-10-20T01:00:00Z",
+                    "note": "Tạo voucher (mock)"
+                  },
+                  {
+                    "typeFunction": 2,
+                    "typeFunctionName": "Activated",
+                    "creationTime": "2026-10-20T01:05:00Z",
+                    "note": "Kích hoạt (mock)"
+                  },
+                  {
+                    "typeFunction": 3,
+                    "typeFunctionName": "Used",
+                    "usedDate": "2026-11-05T03:10:00Z",
+                    "creationTime": "2026-11-05T03:10:00Z",
+                    "orderCode": "LC-MOCK-0321",
+                    "shopCode": "SHOP-MOCK-01",
+                    "shopName": "Nhà thuốc mẫu 01",
+                    "paymentCode": "PC-MOCK-0321",
+                    "note": "Dùng ở đơn (mock)"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "VCMOCK0322": [
+          {
+            "name": "Voucher mẫu 0322",
+            "voucherType": 2,
+            "voucherTypeName": null,
+            "channelCode": 2,
+            "channelCodeName": "Promotion",
+            "code": "CC-MOCK-0322",
+            "codeName": "Cơ cấu voucher mẫu",
+            "codeDiscountPercent": 0,
+            "codePrice": 50000,
+            "codeMaxDiscountAmount": 50000,
+            "codeDiscountTypeName": "Giảm tiền",
+            "sourceSeriesCode": "VCMOCK0322",
+            "series": [
+              {
+                "seriesCode": "VCMOCK0322",
+                "status": 2,
+                "statusName": "Activated",
+                "history": [
+                  {
+                    "typeFunction": 1,
+                    "typeFunctionName": "Created",
+                    "creationTime": "2026-10-20T01:00:00Z",
+                    "note": "Tạo voucher (mock)"
+                  },
+                  {
+                    "typeFunction": 2,
+                    "typeFunctionName": "Activated",
+                    "creationTime": "2026-10-20T01:05:00Z",
+                    "note": "Kích hoạt (mock)"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "VCMOCK0399": {
+          "$tool_error": "call failed, status: 404, response: {\"error\":{\"code\":\"VOUCHER.PORTAL:00404\",\"message\":\"Không tìm thấy mã voucher VCMOCK0399 (mock)\",\"details\":null,\"data\":{}}}"
+        },
         "VCMOCK1599": {
           "$tool_error": "call failed, status: 404, response: {\"error\":{\"code\":\"VOUCHER.PORTAL:00404\",\"message\":\"Không tìm thấy mã voucher VCMOCK1599 (mock)\",\"details\":null,\"data\":{}}}"
         }
