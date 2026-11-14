@@ -137,13 +137,15 @@ def _workflow_slot_specs(conn: Any, inputs: Any, *, workflow_id: str,
     same rule as the run page; with none saved it stays as declared (issue #1628)."""
     from services.runtime.report_delivery import template_store
 
-    from .slots import spec_from_input
+    from .slots import chat_required, spec_from_input
 
     specs = []
     for item in inputs or ():
         spec = spec_from_input(item)
         if spec is None:
             continue
+        if not spec.required and chat_required(item):  # asked in chat, optional to run
+            spec = replace(spec, required=True)
         if spec.required and template_store.is_stored_input(item) and \
                 template_store.latest_in(conn, tenant_id=tenant_id, workflow_id=workflow_id,
                                          input_name=spec.name,

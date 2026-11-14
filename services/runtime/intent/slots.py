@@ -61,6 +61,16 @@ HANDOFF_ONLY_KEY = "handoff_only"
 #: does not match the input's ``pattern`` (spec access-request-chat-self-service R-20/G1)
 #: — data of the target, so no surface writes its own refusal per input.
 PATTERN_REASON_KEY = "x-agentos-pattern-reason"
+#: Input keyword (#2074): a chat surface asks this OPTIONAL input like a required one (its
+#: plan counts it missing, the form marks it required) — the run door and a hand-off keep
+#: it optional, so an automatic hand-off that lacks it still runs (the run says what is
+#: missing). For a value a person can give in chat but a dispatcher may not have.
+CHAT_REQUIRED_KEY = "x-agentos-chat-required"
+
+
+def chat_required(item: Any) -> bool:
+    """The input asks to be required on a chat surface (:data:`CHAT_REQUIRED_KEY`)."""
+    return isinstance(item, Mapping) and item.get(CHAT_REQUIRED_KEY) is True
 
 
 @dataclass(frozen=True)
@@ -407,10 +417,11 @@ def fill(specs: Sequence[SlotSpec], text: str, *, tenant_id: str,
 
 
 __all__ = [
-    "HANDOFF_ONLY_KEY", "KIND_DATE", "KIND_ENUM", "KIND_NONE", "KIND_NUMBER", "KIND_PATTERN",
-    "KIND_PATTERN_LIST", "KIND_TEXT",
+    "CHAT_REQUIRED_KEY", "HANDOFF_ONLY_KEY", "KIND_DATE", "KIND_ENUM", "KIND_NONE",
+    "KIND_NUMBER", "KIND_PATTERN", "KIND_PATTERN_LIST", "KIND_TEXT",
     "SOURCE_CALLER", "SOURCE_MODEL", "SOURCE_TEXT", "SlotFill", "SlotSpec",
-    "candidate_values", "fill", "fill_deterministic", "item_ok", "list_values",
+    "candidate_values", "chat_required", "fill", "fill_deterministic", "item_ok",
+    "list_values",
     "spec_from_input",
     "spec_from_property", "tenant_today",
 ]
