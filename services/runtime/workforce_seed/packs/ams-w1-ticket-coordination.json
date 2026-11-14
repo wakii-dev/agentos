@@ -969,7 +969,7 @@
           "type": "string"
         }
       ],
-      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks): FADS — từ khoá khuyến mãi / CTKM / cơ cấu KM thuộc SR-23.2 (wf_ams_sr_23_2), không còn ở SR-02.1; cụm riêng của KM (CTKM, cơ cấu KM, mã KM, chương trình KM, kiểm tra KM) trọng số 2 thắng cụm chung 'kiểm tra đơn hàng' (1); chữ 'khuyến mãi' đứng một mình chỉ 0,5 để ticket của use case khác nhắc tới KM (BOM, SMS, voucher, TTOL…) vẫn về đúng use case đó.",
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1.",
       "name": "ams_use_case_keywords",
       "rows": [
         {
@@ -1427,23 +1427,15 @@
         {
           "use_case": "SR-23.2",
           "all_of": [
-            "(?i)khuy[ếe]n\\ m[ãa]i"
+            "(?i)khuy[ếe]n\\ m[ãa]i|\\bCTKM\\b|c[ơo]\\ c[ấa]u\\ (KM|khuy[ếe]n\\ m[ãa]i)|m[ãa]\\ (KM|CTKM)"
           ],
-          "weight": 0.5,
+          "weight": 0.2,
           "project": "FADS"
         },
         {
           "use_case": "SR-23.2",
           "all_of": [
-            "(?i)(ki[ểe]m\\ tra|check)\\ (th[ôo]ng\\ tin\\ )?(KM|khuy[ếe]n\\ m[ãa]i|CTKM)"
-          ],
-          "weight": 2,
-          "project": "FADS"
-        },
-        {
-          "use_case": "SR-23.2",
-          "all_of": [
-            "(?i)\\bCTKM\\b"
+            "(?i)(ki[ểe]m\\ tra|check|xem|x[áa]c\\ nh[ậa]n|tra\\ c[ứu]u)\\ (gi[úu]p\\ )?(l[ạa]i\\ )?(th[ôo]ng\\ tin\\ )?(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
           ],
           "weight": 2,
           "project": "FADS"
@@ -1451,7 +1443,7 @@
         {
           "use_case": "SR-23.2",
           "all_of": [
-            "(?i)c[ơo]\\ c[ấa]u\\ (KM|khuy[ếe]n\\ m[ãa]i)"
+            "(?i)(kh[ôo]ng\\ (được\\ |đc\\ )?[áa]p|[áa]p\\ (sai|nh[ầa]m))[^.\\n]{0,20}(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
           ],
           "weight": 2,
           "project": "FADS"
@@ -1459,7 +1451,7 @@
         {
           "use_case": "SR-23.2",
           "all_of": [
-            "(?i)ch[ươ]+ng\\ tr[ìi]nh\\ khuy[ếe]n\\ m[ãa]i"
+            "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)[^.\\n]{0,30}(kh[ôo]ng\\ [áa]p\\ (được|đc)|kh[ôo]ng\\ được\\ [áa]p|[áa]p\\ sai)"
           ],
           "weight": 2,
           "project": "FADS"
@@ -1467,7 +1459,7 @@
         {
           "use_case": "SR-23.2",
           "all_of": [
-            "(?i)m[ãa]\\ (KM|khuy[ếe]n\\ m[ãa]i|CTKM)"
+            "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)\\ n[àa]o|c[óo]\\ [áa]p[^.?\\n]{0,40}kh[ôo]ng\\s*\\?"
           ],
           "weight": 2,
           "project": "FADS"
@@ -2443,7 +2435,7 @@
           "project": ""
         }
       ],
-      "version": "1.4.1"
+      "version": "1.4.2"
     },
     {
       "columns": [
@@ -4323,7 +4315,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.33.1"
+      "version": "1.33.2"
     },
     {
       "data_classes": [

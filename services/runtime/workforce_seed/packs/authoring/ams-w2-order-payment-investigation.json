@@ -411,7 +411,18 @@
           {
             "use_case": "SR-23.2",
             "project": "FADS",
-            "conclusion": "conditions_met",
+            "conclusion": "mismatch_found",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.2",
+            "project": "FADS",
+            "conclusion": "not_compared",
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
@@ -444,18 +455,7 @@
           {
             "use_case": "SR-23.2",
             "project": "FADS",
-            "conclusion": "mismatch_found",
-            "pl": "ICT1",
-            "in_masterdata": true,
-            "labels": [],
-            "team": "",
-            "priority": null,
-            "assignee": ""
-          },
-          {
-            "use_case": "SR-23.2",
-            "project": "FADS",
-            "conclusion": "no_promotion",
+            "conclusion": "conditions_met",
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
@@ -602,6 +602,59 @@
           {
             "step": "8",
             "label": "Xem chi tiết"
+          }
+        ]
+      },
+      {
+        "name": "ams_tool_error_labels",
+        "version": "1.0.0",
+        "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi, theo mã HTTP trong lỗi của công cụ (spec ams-sr-23-ict-order-checks, Kiro P2-3): ghi chú lên Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị, không bao giờ quyết định kết luận (#1916). Mã ngoài bảng ⇒ câu mặc định.",
+        "columns": [
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "label",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "status": "400",
+            "label": "hệ thống từ chối yêu cầu (dữ liệu tra không hợp lệ)"
+          },
+          {
+            "status": "401",
+            "label": "phiên đăng nhập không hợp lệ — đăng nhập lại rồi chạy lại"
+          },
+          {
+            "status": "403",
+            "label": "tài khoản chạy chưa có quyền xem dữ liệu này"
+          },
+          {
+            "status": "404",
+            "label": "không tìm thấy, hoặc công cụ chưa được mở ở hub"
+          },
+          {
+            "status": "429",
+            "label": "quá giới hạn số lần tra — chạy lại sau ít phút"
+          },
+          {
+            "status": "500",
+            "label": "hệ thống nguồn lỗi"
+          },
+          {
+            "status": "502",
+            "label": "hệ thống nguồn không trả lời"
+          },
+          {
+            "status": "503",
+            "label": "hệ thống nguồn tạm ngừng"
+          },
+          {
+            "status": "504",
+            "label": "hệ thống nguồn trả lời quá lâu"
           }
         ]
       }
@@ -9028,18 +9081,6 @@
                 "txn_partner_id": "${payment_partner?}"
               },
               {
-                "kind": "promotion",
-                "item": "Mã khuyến mãi có áp trên đơn",
-                "expected": "${expected_promotion_code?}",
-                "lines": "${s01b_get_order_check_snapshot.lines?}",
-                "promotions": "${s01b_get_order_check_snapshot.promotions?}",
-                "total_bill": "${s01b_get_order_check_snapshot.totalBill?}",
-                "total_wo_voucher": "${s01b_get_order_check_snapshot.totalBillWithoutVoucher?}",
-                "txn_order": "${s01a_get_payment_by_trans_code.orderCode?}",
-                "txn_code": "${payment_trans_code?}",
-                "txn_partner_id": "${payment_partner?}"
-              },
-              {
                 "kind": "amount",
                 "item": "Số tiền khách trả (totalBill, sau voucher)",
                 "expected": "${expected_amount?}",
@@ -9285,7 +9326,7 @@
               },
               {
                 "as": "reply",
-                "expr": "join_text([x for x in [col['source_text'], ('Không tìm thấy: ' + cell_text(col['not_found_text']) + '.') if col['found'] == 0 else None, ('Đơn ' + cell_text(col['order_code']) + ': trạng thái ' + cell_text(col['order_status']) + ', tạo lúc ' + cell_text(col['created_vn']) + ' (mã NV ' + cell_text(col['created_by']) + '), sửa cuối lúc ' + cell_text(col['modified_vn']) + ' (mã NV ' + cell_text(col['modified_by']) + ')' + ('; lý do huỷ: ' + cell_text(col['reason_cancel']) if cell_text(col['reason_cancel']) != '' else '') + '.') if col['found'] == 1 else None, ('Hoàn tất: ' + cell_text(col['completion_text']) + '.') if col['found'] == 1 else None, ('Khuyến mãi: ' + cell_text(col['promo_text']) + '.') if col['found'] == 1 else None, ('Điều kiện CTKM: kiểm bằng use case SR-23.2 (Check thông tin khuyến mãi).') if col['found'] == 1 and (len(col['promo_unique']) > 0 or cell_text(col['expected_promotion']) != '') else None, ('Đối chiếu ' + cell_text(col['compared']) + ' mục requester nêu: ' + ('lệch ' + cell_text(col['mismatches']) + ' — ' + cell_text(col['mismatch_text']) if col['mismatches'] > 0 else 'khớp hết') + '.') if col['found'] == 1 and col['compared'] > 0 else None, ('Giao dịch: ' + cell_text(col['txn_text']) + '.') if col['found'] == 1 and not_null(col['txn_text']) else None, ('Người theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if col['found'] == 1 and cell_text(col['people_text']) != '' else None, ('Thanh toán: ' + cell_text(col['payment_text']) + '.') if col['found'] == 1 else None, ('HĐĐT: ' + cell_text(col['einvoice_text']) + '.') if col['found'] == 1 else None, ('Log thao tác: ' + cell_text(col['log_text']) + '.') if not_null(col['log_text']) else None, ('Mong muốn của requester: ' + cell_text(col['goal']) + '.') if cell_text(col['goal']) != '' else None] if not_null(x)], '\\n')"
+                "expr": "join_text([x for x in [col['source_text'], ('Không tìm thấy: ' + cell_text(col['not_found_text']) + '.') if col['found'] == 0 else None, ('Đơn ' + cell_text(col['order_code']) + ': trạng thái ' + cell_text(col['order_status']) + ', tạo lúc ' + cell_text(col['created_vn']) + ' (mã NV ' + cell_text(col['created_by']) + '), sửa cuối lúc ' + cell_text(col['modified_vn']) + ' (mã NV ' + cell_text(col['modified_by']) + ')' + ('; lý do huỷ: ' + cell_text(col['reason_cancel']) if cell_text(col['reason_cancel']) != '' else '') + '.') if col['found'] == 1 else None, ('Hoàn tất: ' + cell_text(col['completion_text']) + '.') if col['found'] == 1 else None, ('Khuyến mãi: ' + cell_text(col['promo_text']) + '.') if col['found'] == 1 else None, ('Điều kiện CTKM: kiểm ở việc «Check thông tin khuyến mãi» (cùng nhân viên số).') if col['found'] == 1 and (len(col['promo_unique']) > 0 or cell_text(col['expected_promotion']) != '') else None, ('Đối chiếu ' + cell_text(col['compared']) + ' mục requester nêu: ' + ('lệch ' + cell_text(col['mismatches']) + ' — ' + cell_text(col['mismatch_text']) if col['mismatches'] > 0 else 'khớp hết') + '.') if col['found'] == 1 and col['compared'] > 0 else None, ('Giao dịch: ' + cell_text(col['txn_text']) + '.') if col['found'] == 1 and not_null(col['txn_text']) else None, ('Người theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if col['found'] == 1 and cell_text(col['people_text']) != '' else None, ('Thanh toán: ' + cell_text(col['payment_text']) + '.') if col['found'] == 1 else None, ('HĐĐT: ' + cell_text(col['einvoice_text']) + '.') if col['found'] == 1 else None, ('Log thao tác: ' + cell_text(col['log_text']) + '.') if not_null(col['log_text']) else None, ('Mong muốn của requester: ' + cell_text(col['goal']) + '.') if cell_text(col['goal']) != '' else None] if not_null(x)], '\\n')"
               }
             ]
           }
@@ -9527,7 +9568,7 @@
           }
         }
       },
-      "version": "2.0.1",
+      "version": "2.0.2",
       "tenants": [
         "fptshop"
       ],

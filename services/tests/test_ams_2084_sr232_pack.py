@@ -25,8 +25,10 @@ W2 = PACKS / "ams-w2-order-payment-investigation.json"
 FRAGMENT = PACKS / "authoring/fragments/wf_ams_sr_23_2.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_sr_23_2.jsonl"
 WF = "wf_ams_sr_23_2"
-CONCLUSIONS = {"missing_info", "order_not_found", "no_promotion", "mismatch_found",
-               "conditions_not_met", "promotion_not_read", "conditions_met"}
+CONCLUSIONS = {"missing_info", "order_not_found", "info_incomplete", "mismatch_found",
+               "not_compared", "conditions_not_met", "promotion_not_read", "conditions_met"}
+BUOC_8 = {"missing_info", "order_not_found", "info_incomplete"}  # no PL, ask the requester
+KEY, NOTE = "outputs.s03a_detect.decisions.0.check_id", "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
 #: derivations that ARE the CTKM condition rules (one source: SR-23.2 only)
 RULE_NAMES = {"rows_date", "rows_hour", "rows_shop", "rows_sku", "rows_qty", "rows_amount",
               "rows_excl", "rows_output", "rows_updater"}
@@ -77,7 +79,7 @@ def test_one_source_for_the_ctkm_rules_and_the_oms_step_labels():
 
 
 def test_step_labels_come_from_the_table_and_an_unknown_step_says_so():
-    d = _cases()["d_exclusion_conflict_and_step8"]["expect"]["decisions"]
+    d = _cases()["d_exclusion_on_order_not_concluded_and_step8"]["expect"]["decisions"]
     labels = [d[f"outputs.s01c_step_people.rows_derived.{i}.step_label"] for i in range(5)]
     assert labels == ["Tạo đơn", "Xác nhận thu tiền", "Soạn hàng", "Xem chi tiết", "Bước 9"]
 
@@ -102,7 +104,8 @@ def test_reads_are_the_aegis_tools_and_nothing_is_written():
 def test_conclusions_are_exclusive_and_cover_every_reachable_fact_row():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     assert {r["id"] for r in rules} == CONCLUSIONS
-    cols = ["code_valid", "order_found", "has_promo", "asked_missing", "any_not_met", "any_unread"]
+    cols = ["code_valid", "order_found", "complete", "asked_missing", "asked_open", "any_not_met",
+            "any_unread"]
     for combo in itertools.product((0, 1), repeat=len(cols)):
         row = dict(zip(cols, combo))
         if row["code_valid"] == 0 and row["order_found"] == 1:
@@ -117,49 +120,113 @@ def test_conclusions_are_exclusive_and_cover_every_reachable_fact_row():
 def test_conclusion_rows_hand_over_to_ict1():
     table = next(t for t in _load(W2)["tables"] if t["name"] == "ams_w2_conclusions")
     rows = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "SR-23.2"}
-    assert set(rows) == CONCLUSIONS - {"missing_info", "order_not_found"}  # Bước 8: no PL
+    assert set(rows) == CONCLUSIONS - BUOC_8
     assert {(r["project"], r["pl"], r["assignee"]) for r in rows.values()} == {("FADS", "ICT1", "")}
 
 
-def test_only_the_order_code_blocks_missing_fields_are_a_note():
-    cases = _cases()
-    full = cases["c_conditions_met"]["expect"]["decisions"]
-    bare = cases["i_ticket_missing_fields_note"]["expect"]["decisions"]
-    key = "outputs.s03a_detect.decisions.0.check_id"
-    assert full[key] == bare[key] == "conditions_met"
-    assert bare["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [
-        "mã user thao tác", "mã / tên cơ cấu khuyến mãi", "thời gian áp dụng", "mong muốn"]
-    assert "Ticket chưa nêu: mã user thao tác" in bare[
-        "outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
-    miss = cases["a_missing_info"]["expect"]["decisions"]
-    assert miss[key] == "missing_info"
-    assert miss["calls.ict-order-read.getOrderCheckSnapshot"] == 0
+def _d(case: str) -> dict:
+    return _cases()[case]["expect"]["decisions"]
 
 
-def test_refusals_degrade_to_a_conclusion_quoting_the_error():
-    d = _cases()["b_order_refused"]["expect"]["decisions"]
-    assert d["outputs.s03a_detect.decisions.0.check_id"] == "order_not_found"
-    assert "status: 403" in d["outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
-    assert d["calls.ict-promotion-read.getPromotionByCode"] == 0  # no order ⇒ no CTKM read
-    g = _cases()["g_promotion_config_refused"]["expect"]["decisions"]
-    assert g["outputs.s03a_detect.decisions.0.check_id"] == "promotion_not_read"
+def _rows(case: str, step: str = "s02f_promo_table") -> list[dict]:
+    return [v for k, v in _d(case).items()
+            if k.startswith(f"outputs.{step}.rows_templated.") and "$present" not in v]
 
 
-def test_exclusion_conflict_fails_and_the_unrouted_rules_tool_keeps_the_conclusion():
-    d = _cases()["d_exclusion_conflict_and_step8"]["expect"]["decisions"]
-    rows = [v for k, v in d.items() if k.startswith("outputs.s02f_promo_table.rows_templated.")
-            and "$present" not in v]
-    excl = {r["code"]: r["status"] for r in rows if r["condition"] == "Chương trình KM loại trừ"}
-    # ByOrder (KM-MOCK-23 excludes 01) concludes; ByProduct (01 excludes 23) is not compared (F2)
-    assert excl == {"KM-MOCK-01": "không đối chiếu", "KM-MOCK-23": "không đạt"}
-    assert d["outputs.s03a_detect.decisions.0.check_id"] == "conditions_not_met"
-    h = _cases()["h_rules_tool_not_routed"]["expect"]["decisions"]
-    rows = [v for k, v in h.items() if k.startswith("outputs.s02f_promo_table.rows_templated.")
-            and "$present" not in v]
-    unread = [r for r in rows if r["condition"] in ("Chương trình KM loại trừ",
-                                                    "Người cập nhật CTKM")]
-    assert unread and {r["status"] for r in unread} == {"không đối chiếu"}
-    assert h["outputs.s03a_detect.decisions.0.check_id"] == "conditions_met"
+def test_owner_oq3_missing_fields_read_the_data_and_ask_back_without_a_verdict():
+    """Owner 2026-11-14 OQ-3 «Đọc dữ liệu + hỏi lại»; a missing order code stays a hard stop."""
+    d = _d("i_ticket_missing_fields_reads_and_asks_back")
+    assert d[KEY] == "info_incomplete" and d["outputs.s03b_conclusion.rows_mapped.0.pl"] is None
+    assert d["calls.ict-order-read.getOrderCheckSnapshot"] == 1  # read anyway (AMS has the data)
+    assert d["calls.ict-promotion-read.getPromotionByCode"] == 1
+    assert d["outputs.s03d_ticket_text.rows_derived.0.evidence_files.0.ref"] == {"$present": True}
+    assert "Đề nghị Requester bổ sung: mã user thao tác; mã / tên cơ cấu khuyến mãi" in d[NOTE]
+    assert "chưa kết luận đạt / không đạt" in d[NOTE]
+    assert _d("i2_code_label_without_a_code")["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [
+        "mã / tên cơ cấu khuyến mãi (ticket có nhắc nhưng chưa đọc được mã)"]
+    miss = _d("a_missing_info")
+    assert miss[KEY] == "missing_info" and miss["calls.ict-order-read.getOrderCheckSnapshot"] == 0
+
+
+def test_owner_oq4_a_code_not_on_the_order_follows_the_order_status():
+    """Owner 2026-11-14 OQ-4 «Theo trạng thái đơn»: OrderStatus Completed 4 / Cancel 2 (RAI
+    gitlab:1722 enums.ts) ⇒ mismatch; Confirmed 1 ⇒ not compared, conditions still shown."""
+    assert _d("e_code_not_on_completed_order")[KEY] == "mismatch_found"
+    assert _d("e2_code_not_on_cancelled_order")[KEY] == "mismatch_found"
+    open_ = _d("e3_code_not_on_open_order")
+    assert open_[KEY] == "not_compared" and "đơn chưa hoàn tất, CTKM KM-MOCK-01 chưa áp" in open_[NOTE]
+    assert {r["code"] for r in _rows("e3_code_not_on_open_order")} == {"KM-MOCK-01"}
+    assert _d("e4_code_is_only_the_voucher_code")[KEY] == "not_compared"  # G-ICT-9
+    assert _d("e4_code_is_only_the_voucher_code")["calls.ict-promotion-read.getPromotionByCode"] == 1
+
+
+def test_a_code_on_the_order_failing_a_condition_concludes_not_met():
+    """Kiro P2-8: the not-met verdict for codes that ARE on the order (date, SKU, minimum bill)."""
+    for case, condition in (("m_code_on_order_ended", "Ngày giờ hiệu lực"),
+                            ("m2_code_on_order_other_sku", "Sản phẩm áp dụng / loại trừ"),
+                            ("m3_code_on_order_below_minimum_bill", "Giá trị hoá đơn")):
+        assert _d(case)[KEY] == "conditions_not_met", case
+        assert [r["condition"] for r in _rows(case) if r["status"] == "không đạt"] == [condition]
+
+
+def test_the_requesters_code_comes_from_the_ticket_text_on_the_w1_path():
+    """Kiro P1-1: W1-01 hands over only `promotion_code` (= the ORCA voucher field); the code the
+    requester wrote reaches the workflow through the ticket text. Every own input that W1-01 does
+    not hand over is a chat-only field whose fact is also read from the text."""
+    w1 = _load(PACKS / "ams-w1-ticket-coordination.json")
+    s07c = next(s for w in w1["workflows"] if w["id"] == "wf_ams_w1_01"
+                for s in w["definition"]["steps"] if s["id"] == "s07c_action")
+    handed = set(s07c["params"]["handoff_inputs"])
+    own = {i["name"]: i for i in _wf(_load(W2))["definition"]["inputs"] if not i.get("handoff_only")}
+    assert set(own) - handed == {"expected_promotion_code", "requester_goal"}
+    assert all("chat" in own[n]["label"] for n in set(own) - handed)
+    case = _cases()["c_conditions_met_code_from_ticket_text"]
+    assert "expected_promotion_code" not in case["trigger"]["inputs"]  # exactly W1-01's inputs
+    assert case["trigger"]["inputs"]["promotion_code"] == ""
+    d = case["expect"]["decisions"]
+    assert d["outputs.s00b_ticket_facts.rows_derived.0.asked_codes"] == ["KM-MOCK-01"]
+    assert d[KEY] == "conditions_met"
+    assert _d("c2_chat_code_lowercase")["outputs.s00b_ticket_facts.rows_derived.0.asked_codes"] == [
+        "KM-MOCK-01"]  # one rule, any case
+
+
+def test_raw_tool_errors_never_reach_the_ticket_note_or_the_image():
+    """Kiro P2-3: a short reason from ams_tool_error_labels; the raw error stays on the run page."""
+    for case in _cases().values():
+        d = case["expect"]["decisions"]
+        text = d[NOTE] + json.dumps(d.get("outputs.s03c_evidence.report.frame", []), ensure_ascii=False)
+        assert "McpCallError" not in text and "response:" not in text, case["id"]
+    assert "tài khoản chạy chưa có quyền xem" in _d("b_order_refused")[NOTE]
+    assert _d("b_order_refused")["calls.ict-promotion-read.getPromotionByCode"] == 0
+    assert _d("g_promotion_config_refused")[KEY] == "promotion_not_read"
+
+
+def test_an_overlapping_exclusion_is_shown_not_concluded_and_unread_rules_show_three_rows():
+    """Kiro P2-7: PromotionExcludeTypeEnum's meaning / serialisation is unproven ⇒ an excluded code
+    on the order is 'không đối chiếu' (both directions on ICT-MOCK-2302); P2-2: the output row is
+    there even when the rules tool is not routed."""
+    excl = {r["code"]: r["status"] for r in _rows("d_exclusion_on_order_not_concluded_and_step8")
+            if r["condition"] == "Chương trình KM loại trừ"}
+    assert excl == {"KM-MOCK-01": "không đối chiếu", "KM-MOCK-23": "không đối chiếu"}
+    unread = {r["condition"]: r["status"] for r in _rows("h_rules_tool_not_routed")
+              if r["required"] == "chưa đọc được"}
+    assert unread == dict.fromkeys(("Chương trình KM loại trừ", "Điều kiện đầu ra",
+                                    "Người cập nhật CTKM"), "không đối chiếu")
+    assert _d("h_rules_tool_not_routed")[KEY] == "conditions_met"
+
+
+def test_an_order_without_any_promotion_still_gets_its_evidence_image():
+    d = _d("f_no_code_no_promotion")  # Kiro P2-1
+    assert d["outputs.s03d_ticket_text.rows_derived.0.evidence_files.0.ref"] == {"$present": True}
+    assert d["outputs.s03c_evidence.report.row_count"] == 1
+
+
+def test_sr_02_1_no_longer_advertises_or_checks_promotions():
+    """Kiro P2-6 / P2-4: SR-02.1's description and its check table hold no promotion fact."""
+    wf = _wf(_load(W2), "wf_ams_sr_02_1")
+    assert "khuyến mãi" not in wf["description"].lower()
+    table = next(s for s in wf["definition"]["steps"] if s["id"] == "s01m_check_table")
+    assert {r["kind"] for r in table["inputs"]["rows"]} == {"sku", "amount", "transaction"}
 
 
 def test_every_reply_says_current_configuration_and_never_a_customer_field():
@@ -220,18 +287,20 @@ def test_a_rules_item_is_used_only_for_its_own_code():
                              {"code": "KM-B", "promotionExcludeType": "ByOrder"}]},
                          {"code": "KM-X", "promotionExcludes": []}, None],
            "rul_report": [{"index": 0, "status": "succeeded"}, {"index": 1, "status": "succeeded"},
-                          {"index": 2, "status": "failed", "error": "status: 404"}]}
-    for name in ("promos", "rules", "order_codes_all", "rows_excl"):
+                          {"index": 2, "status": "failed", "error": "status: 404"}],
+           "err_labels": [{"status": "404", "label": "không tìm thấy, hoặc công cụ chưa được mở ở hub"}]}
+    for name in ("err_map", "promos", "rules", "order_codes_all", "rows_excl"):
         col[name] = evaluate(derivations[name], {"col": col, **col})
     got = {r["code"]: (r["status"], r["actual"]) for r in col["rows_excl"]}
-    assert got["KM-A"] == ("không đạt", "KM khác trên đơn: KM-B, KM-C")  # never itself (ByOrder)
+    assert got["KM-A"][0] == "không đối chiếu"  # an overlap is shown, never concluded (P2-7)
+    assert got["KM-A"][1].startswith("KM khác trên đơn: KM-B, KM-C;")  # never itself
     assert got["KM-B"] == ("không đối chiếu", "hệ thống không trả quy tắc của mã này")
-    assert got["KM-C"][0] == "không đối chiếu" and "status: 404" in got["KM-C"][1]
+    assert got["KM-C"][0] == "không đối chiếu" and "công cụ chưa được mở" in got["KM-C"][1]
 
 
-def test_only_the_byorder_name_concludes_an_exclusion():
-    """F2 / OQ-6: an exclusion type other than the name 'ByOrder' (ByProduct, or a bare number whose
-    enum ordinal is unverified) is 'không đối chiếu', never 'không đạt'."""
+def test_no_exclusion_type_concludes_an_exclusion():
+    """Kiro P2-7 (supersedes the ByOrder-only rule): every exclusion type — ByOrder included — is
+    'không đối chiếu' on an overlap; no overlap is 'đạt'."""
     from services.runtime.specs.expr_engine import evaluate
 
     derivations = {d["as"]: d["expr"]
@@ -243,11 +312,10 @@ def test_only_the_byorder_name_concludes_an_exclusion():
                "applied_rows": [{"promotionCode": "KM-A"}, {"promotionCode": "KM-B"}],
                "rul_items": [{"code": "KM-A", "promotionExcludes": [
                    {"code": "KM-B", "promotionExcludeType": kind}]}],
-               "rul_report": [{"index": 0, "status": "succeeded"}]}
-        for name in ("promos", "rules", "order_codes_all", "rows_excl"):
+               "rul_report": [{"index": 0, "status": "succeeded"}], "err_labels": []}
+        for name in ("err_map", "promos", "rules", "order_codes_all", "rows_excl"):
             col[name] = evaluate(derivations[name], {"col": col, **col})
         return col["rows_excl"][0]["status"]
 
-    assert status("ByOrder") == "không đạt"
-    assert {status(k) for k in ("ByProduct", "ByPayment", "Option", "2", 2, None)} == {
+    assert {status(k) for k in ("ByOrder", "ByProduct", "ByPayment", "Option", "2", 2, None)} == {
         "không đối chiếu"}

@@ -85,7 +85,7 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
     pack = _pack()
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
     # 1.3.0: HĐĐT via ict-einvoice-read (R-15); 2.0.0: promotion conditions moved to SR-23.2
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.0.1"
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.0.2"
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \
@@ -107,7 +107,8 @@ def test_the_golden_covers_every_conclusion_and_the_transaction_lookup():
     assert got == CONCLUSIONS
     by_txn = [c for c in cases.values() if "payment_trans_code" in c["trigger"]["inputs"]]
     assert {c["expect"]["decisions"][CONCLUSION]["check_id"] for c in by_txn} == \
-        {"needs_log_trace", "mismatch_found", "order_not_found"}
+        {"needs_log_trace", "mismatch_found", "order_not_found", "all_match"}  # 2.0.2: a code
+    # the requester names is SR-23.2's to check (one rule, #2084) — no longer a mismatch here
     for c in cases.values():
         d = c["expect"]["decisions"]
         assert d["calls.ict-order-read.getEInvoiceByOrderCode"] == 0, c["id"]  # R-15: never
@@ -154,7 +155,6 @@ def test_the_log_trace_handoff_carries_the_snapshot_employees():
     ("mismatch_amount_vs_total_bill",
      "requester nêu 5990000, hệ thống ghi totalBill 5680000 đ (trước voucher "
      "totalBillWithoutVoucher 5680000 đ)"),
-    ("mismatch_promotion_not_on_order", "requester nêu KM-MOCK-99, hệ thống ghi KM-MOCK-01"),
     ("mismatch_sku_not_on_order", "requester nêu MOCK-SKU-001, hệ thống ghi MOCK-SKU-003"),
     ("mismatch_transaction_of_another_order",
      "requester nêu ICT-MOCK-0201, hệ thống ghi ICT-MOCK-0299"),

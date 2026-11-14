@@ -8,6 +8,8 @@ SR-02.1 or tie.
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from services.tests.test_ams_2077_sr223_routing import _derived, _pack, _route, _steps, _table
@@ -36,26 +38,74 @@ def test_fads_promotion_ticket_routes_to_sr_23_2(text):
     assert _route("FADS-1", text, rules=_without_sr232()) != "SR-23.2"  # red when reverted
 
 
-#: review #2084 F1: tickets of OTHER use cases that only mention a promotion in passing
-PASSING_MENTIONS = [
-    "Lệch trạng thái đơn RSA đơn khuyến mãi",
-    "Khách không nhận tin nhắn khuyến mãi SMS",
-    "In BOM sản phẩm khuyến mãi không lên",
-    "Khách thanh toán TTOL đơn khuyến mãi chưa hoàn tất đơn",
-    "Không in được BOM sản phẩm khuyến mãi",
-    "Voucher đổi điểm khuyến mãi không hoàn tất đơn",
-    "Khách không nhận voucher ORCA khuyến mãi",
-]
+#: review #2084 F1 + Kiro P1-2: tickets of OTHER use cases that only mention a promotion in passing,
+#: with the route they must keep ("" = the tie origin/ci already had)
+PASSING_MENTIONS = {
+    "Lệch trạng thái đơn RSA đơn khuyến mãi": None,
+    "Khách không nhận tin nhắn khuyến mãi SMS": None,
+    "In BOM sản phẩm khuyến mãi không lên": None,
+    "Khách thanh toán TTOL đơn khuyến mãi chưa hoàn tất đơn": None,
+    "Không in được BOM sản phẩm khuyến mãi": None,
+    "Voucher đổi điểm khuyến mãi không hoàn tất đơn": None,
+    "Khách không nhận voucher ORCA khuyến mãi": None,
+    "Boom giá sản phẩm hotsale không in được BOM, shop đã áp mã KM": "INC-21.1",
+    "In Bom: sản phẩm có CTKM nhưng không lên boom giá": "INC-21.1",
+    "Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, đơn có áp CTKM": "INC-08.1",
+    "Lệch trạng thái đơn RSA, đơn có mã KM giảm giá": "INC-18.1",
+    "Check log thao tác user trên đơn hàng, đơn có áp CTKM": "SR-02.1",
+    "Hoá đơn điện tử chưa xuất cho đơn có áp CTKM": "SR-02.1",
+}
+PHRASES = ["CTKM KM123", "mã KM KM123", "cơ cấu KM", "chương trình khuyến mãi", "khuyến mãi"]
 
 
-@pytest.mark.parametrize("text", PASSING_MENTIONS)
+def _rows() -> list[dict]:
+    return _table("ams_use_case_keywords")["rows"]
+
+
+def _without_own() -> list[dict]:
+    return [r for r in _rows() if r["use_case"] != "SR-23.2"]
+
+
+def _heavy() -> list[dict]:  # the reverted form: every SR-23.2 row at weight 2
+    return [dict(r, weight=2) if r["use_case"] == "SR-23.2" else r for r in _rows()]
+
+
+@pytest.mark.parametrize("text", list(PASSING_MENTIONS))
 def test_a_passing_promotion_mention_keeps_the_other_use_cases_route(text):
-    rows = _table("ams_use_case_keywords")["rows"]
-    alone = _route("FADS-5", text, rules=[r for r in rows if r["use_case"] != "SR-23.2"])
+    alone = _route("FADS-5", text, rules=_without_own())
+    if PASSING_MENTIONS[text]:
+        assert alone == PASSING_MENTIONS[text]
     assert _route("FADS-5", text) == alone  # the SR-23.2 rows never decide it ("" = a tie)
-    # red with the bare word at weight 2 (review F1): SR-23.2 takes or ties it
-    heavy = [dict(r, weight=2) if r["use_case"] == "SR-23.2" else r for r in rows]
-    assert _route("FADS-5", text, rules=heavy) != alone
+
+
+def _literal(pattern: str) -> str | None:
+    text = pattern.removeprefix("(?i)").replace("\\ ", " ")
+    return None if re.search(r"[\\()\[\]|?*+{}^$.]", text) else text
+
+
+def _matrix() -> list[tuple[str, str]]:
+    """Every FADS use case a plain-literal keyword row routes to × every promotion phrase."""
+    out = []
+    for row in _without_own():
+        if row["project"] not in ("", "FADS") or row["use_case"] == "SR-02.1" and "khuy" in str(row):
+            continue
+        words = [_literal(p) for p in row["all_of"]]
+        if None in words:
+            continue
+        text = " ".join(words)
+        if _route("FADS-6", text, rules=_without_own()) != row["use_case"]:
+            continue
+        out += [(f"{text}, đơn có áp {phrase}", row["use_case"]) for phrase in PHRASES]
+    return out
+
+
+def test_no_passing_promotion_phrase_steals_any_fads_use_case():
+    matrix = _matrix()
+    assert len({uc for _t, uc in matrix}) >= 8  # the matrix really spans the FADS use cases
+    stolen = [(t, _route("FADS-6", t)) for t, uc in matrix if _route("FADS-6", t) != uc]
+    assert stolen == []
+    # red when reverted (Kiro P1-2): with the SR-23.2 rows at weight 2 the phrases take tickets
+    assert [t for t, uc in matrix if _route("FADS-6", t, rules=_heavy()) != uc]
 
 
 @pytest.mark.parametrize("text", [

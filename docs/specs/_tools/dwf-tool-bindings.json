@@ -588,15 +588,7 @@
     ]
    },
    "verdict_pass1": "added",
-   "after": {
-    "jira.jira_get_issue": [
-     {
-      "definition": "column_derive",
-      "suffix": "ticket_facts",
-      "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"
-     }
-    ]
-   },
+   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"}]},
    "note": "Spec ams-inc-15-1-aegis R-1 (bước 2.1 của template AMS) + R-22 (#2057, B 2026-11-13): đọc ticket bằng kết nối của chủ worker (jira, aegis client-pat, skill_owner_secret, L0) như SR-10.1#1 — lượt tự động (W1-01 → handoff) không có người chạy đăng nhập nên không dùng jira-requester-read/runner_pat; tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
   },
   "INC-15.1#1": {

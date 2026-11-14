@@ -195,11 +195,11 @@ def test_no_customer_field_reaches_any_output(runs, pruns):
 def _lookup(expected: str | None, promotions: list[dict] | None) -> dict:
     from services.runtime.specs.expr_engine import evaluate
 
-    col = dict.fromkeys(("error", "order_status", "order_status_code", "created", "modified",
-                         "commit", "created_by", "total_bill"))
+    col = dict.fromkeys(("error", "order_status", "created", "modified", "commit", "created_by",
+                         "total_bill"))
     col.update({"lookup": [{"order_code": "ICT-MOCK-1"}], "order_code": "ICT-MOCK-1",
-                "found_code": "ICT-MOCK-1", "expected": (expected or "").strip(),
-                "promotions": promotions})
+                "found_code": "ICT-MOCK-1", "order_status_code": 4, "err_labels": [],
+                "asked": [expected.strip()] if expected else [], "promotions": promotions})
     for d in _steps()[KEYS]["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
     return col
@@ -218,14 +218,14 @@ def test_the_codes_to_read_are_distinct_bounded_and_counted():
 
 def test_no_code_means_no_promotion_call(runs, pruns):
     for case in ("einvoice_temporary_only_no_promotion", "mismatch_sku_not_on_order"):
-        d = _cases()[case]["expect"]["decisions"]
+        d = _cases()[case]["expect"]["decisions"]  # SR-02.1
         assert CALL("ict-promotion-read", "getPromotionByCode") not in d  # SR-02.1 reads none
         assert "ict-promotion-read" not in _records(
             runs[case]["outputs"][FACTS]["rows_derived"])[0]["reply"]
-    d = _cases(PGOLDEN)["f_no_promotion"]["expect"]["decisions"]
+    d = _cases(PGOLDEN)["f_no_code_no_promotion"]["expect"]["decisions"]
     assert d[CALL("ict-promotion-read", "getPromotionByCode")] == 0
-    assert _status(pruns["f_no_promotion"])[TABLE] == "skipped"
-    assert "Khuyến mãi —" not in _note(pruns["f_no_promotion"])
+    assert _status(pruns["f_no_code_no_promotion"])[TABLE] == "skipped"
+    assert "Khuyến mãi —" not in _note(pruns["f_no_code_no_promotion"])
 
 
 @pytest.mark.parametrize("case", list(NOT_MET))
@@ -255,8 +255,8 @@ def test_a_promotion_read_error_names_the_servers_reason(pruns):
     (row,) = [r for r in _records(pruns["promotion_read_error"]["outputs"][TABLE]["rows_templated"])
               if r["code"] == "KM-MOCK-98"]
     assert (row["condition"], row["status"]) == ("Cấu hình CTKM", "không đối chiếu")
-    assert row["actual"].startswith("chưa đọc được cấu hình CTKM: ")
-    assert "Mock: not allowed to view promotions" in row["actual"]  # the server's own reason
+    # the server's 403 as a short reason for the ticket / image (Kiro P2-3); raw text: run page
+    assert row["actual"] == "chưa đọc được cấu hình CTKM: tài khoản chạy chưa có quyền xem dữ liệu này"
 
 
 def test_vendor_dates_go_through_the_declared_iso8601_column_not_the_expression():

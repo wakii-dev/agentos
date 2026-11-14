@@ -82,6 +82,8 @@
   <h2>Changelog</h2>
   <section class="card">
     <ul>
+      <li><b>2026-11-14 (quyết định chủ dự án, nguyên văn qua điều phối viên)</b> — <b>OQ-3</b> (thiếu mục bắt buộc, có mã đơn): «Đọc dữ liệu + hỏi lại» — still read the order + its promotions (read-only, so AMS has the data), but NO đạt/không đạt verdict: conclusion = «chưa đủ thông tin» and the reply drafts the ask-back to the requester listing the missing fields (sheet Bước 4.1). Missing order code stays a hard stop. <b>OQ-4</b> (mã requester nêu không có trên đơn): «Theo trạng thái đơn» — order completed/cancelled ⇒ mismatch («CTKM X không được áp trên đơn»); order not completed ⇒ «không đối chiếu: đơn chưa hoàn tất, CTKM X chưa áp», and still show X's conditions so AMS sees why. Áp dụng ở SR-23.2 (một nguồn; SR-02.1 bỏ hẳn hàng "mã KM có trên đơn").</li>
+      <li><b>2026-11-14</b> — rà chéo Kiro (MR !503): 2 P1 + 8 P2 + 6 P3, xem Reviewer Log Pass 2; SR-23.2 1.1.0, SR-02.1 2.0.2, W1-01 1.33.2.</li>
       <li><b>2026-11-14</b> — tạo spec. Chủ dự án duyệt hướng (nguyên văn): <i>"SR-02.1 originally bundled 3 chains; now 9 use cases = 3 chains × (log thao tác, KM, HĐĐT) … khi dựng use case phải căn cứ context business thực tế (tham khảo RAI) để ra flow, business, API đúng thực tế: map API nào, điều kiện bị lỗi, thông tin cần check"</i>. Luật chủ dự án cùng ngày: một use case = một issue + một nhánh + một worktree; hai MR cùng sửa pack W2 đi theo thứ tự SR-23.2 trước, SR-23.3 rebase lên <code>ci</code> sau.</li>
     </ul>
   </section>
@@ -101,7 +103,7 @@
   <section class="card">
     <ol>
       <li><b>R-1</b> Hai workflow mới trong pack W2, tenant fptshop, trigger chat, published: <code>wf_ams_sr_23_2</code> 1.0.2, <code>wf_ams_sr_23_3</code> 1.0.0. Chỉ đọc hệ thống; ghi ticket chỉ qua <code>wf_ams_w1_02</code> sau khi AMS duyệt.</li>
-      <li><b>R-2</b> Kiểm đủ đầu vào: chỉ mã đơn chặn (sai / thiếu ⇒ kết luận <code>missing_info</code>, Bước 8, không gọi RSA). Các mục khác của sheet được nhận diện trên ticket và mục nào chưa có thì ghi rõ "ticket chưa nêu: …" + câu hỏi lại trong ghi chú — không bao giờ là cổng chặn theo phỏng đoán.</li>
+      <li><b>R-2</b> Kiểm đủ đầu vào: mã đơn sai / thiếu ⇒ <code>missing_info</code> (Bước 8, không gọi RSA). Thiếu mục khác của sheet (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn) ⇒ <code>info_incomplete</code> (OQ-3 của chủ dự án): vẫn đọc đơn + CTKM, KHÔNG kết luận đạt / không đạt, ghi chú liệt kê mục thiếu + câu hỏi lại (Bước 4.1). Mã CTKM và câu "Mong muốn" đọc tất định từ nội dung ticket (W1-01 chỉ bàn giao <code>promotion_code</code> = voucher ORCA); ô chat bổ sung.</li>
       <li><b>R-3</b> Đọc đơn bằng <code>getOrderCheckSnapshot</code>; lỗi / từ chối ⇒ kết luận <code>order_not_found</code> trích nguyên văn lỗi (degrade-to-resolvable). NV theo từng bước OMS lấy nhãn từ bảng dữ liệu duy nhất <code>ams_oms_employee_steps</code>, giờ hiển thị giờ VN.</li>
       <li><b>R-4 (SR-23.2)</b> Mỗi mã CTKM (mã requester nêu + mã trên đơn, tối đa 5, phần còn lại được đếm): một bảng điều kiện "điều kiện · CTKM yêu cầu · đơn thực tế · đạt / không đạt / không đối chiếu" — luật đối chiếu chuyển nguyên từ SR-02.1 1.3.0 (một nguồn) + ba dòng mới từ <code>getPromotionRulesByCode</code>: CTKM loại trừ (đạt / không đạt so với các mã khác trên đơn), điều kiện đầu ra (không đối chiếu, nêu cấu hình và giảm giá thực tế trên đơn), mã NV cập nhật + giờ tạo CTKM (thông tin; giờ sửa cuối: hệ thống không trả). Ghi rõ "cấu hình hiện tại, không phải lúc tạo đơn".</li>
       <li><b>R-5 (SR-23.3)</b> HĐĐT: chính thức → (không có số) bản tạm; ba kết quả đã phát hành / chỉ có bản tạm / chưa đọc được (không bao giờ nói "chưa cấp"); đối chiếu số / ngày HĐ requester nêu; giờ tạo / hoàn tất và NV tạo / hoàn tất của đơn.</li>
@@ -152,6 +154,17 @@
       <li><b>AD-10</b> Bảng điều kiện đầy đủ (tới 5 mã × ~14 dòng) nằm trên trang lượt chạy và ảnh bằng chứng; thẻ chat chỉ hiện 4 bảng: kết luận, từng mã CTKM (≤ 5 dòng), user theo bước, ghi chú ticket (R-7).</li>
       <li><b>AD-11</b> Từ khoá W1 của SR-23.2 (FADS) trọng số 2: là từ riêng của KM nên thắng cụm chung "kiểm tra đơn hàng" (1) của SR-02.1; từ khoá "khuyến mãi" bỏ khỏi SR-02.1. <code>wf_ams_w1_01</code> 1.32.0 → 1.33.1 (đọc các bảng đã đổi).</li>
       <li><b>AD-12</b> Ma trận nghiệm thu độc lập (<code>handoff/kiro-e2e/e2e-matrix-ict.md</code>) ghi "không có API Promotion / HĐĐT" (G-ICT-1, G-ICT-2): đã kiểm trên aegis <code>origin/main</code> — <code>kong-routes/apis/ict-promotion-service</code> (ict-promotion-read) và <code>ict-einvoice-integration-api</code> (ict-einvoice-read) có thật; khoảng trống chỉ còn loại trừ / đầu ra / người cập nhật (→ !218) và giờ cập nhật (không có trong DTO). Ma trận coi thiếu mục sheet là cổng chặn (B8-HỎI không gọi tool); spec này chỉ chặn mã đơn (AD-3) — lệch có chủ ý theo ROOT, đưa vào OQ-3.</li>
+      <li><b>AD-13 (rà Kiro, 2026-11-14)</b>
+        <ul>
+          <li>P1-1: mã CTKM requester nêu đọc tất định từ text ticket (regex nhãn "mã KM / CTKM / cơ cấu" ≤ 200 ký tự theo giới hạn <code>regex_extract</code>, tách theo , ; / và, chỉ giữ mã có chữ số, viết hoa bằng hàm mới <code>upper_text</code> của bộ biểu thức đóng). Không mở rộng hợp đồng bàn giao W1-01 (sẽ phải nới 45 workflow đích ở 6 pack). Test hợp đồng: mọi đầu vào riêng của SR-23.2 mà W1-01 không bàn giao là ô chat, sự thật của nó đọc được từ text.</li>
+          <li>P1-2: từ khoá W1 SR-23.2 = một dòng "nhắc tới KM" 0,2 + ba dòng 2 điểm (yêu cầu kiểm KM, vấn đề của chính KM, câu hỏi KM nào / có áp không); test ma trận sinh từ bảng (mọi use case FADS × 5 cụm KM) — dòng SR-23.2 không bao giờ quyết định ticket chỉ nhắc KM.</li>
+          <li>P2-3: lỗi công cụ vào ghi chú / ảnh chỉ là nhãn ngắn theo mã HTTP (bảng dữ liệu <code>ams_tool_error_labels</code>); chỉ để hiển thị, không quyết định (#1916).</li>
+          <li>P2-4: một luật "mã requester nêu có trên đơn" (SR-23.2, không phân biệt hoa thường, tách danh sách; trùng <code>discountCode</code> ⇒ không đối chiếu, G-ICT-9); SR-02.1 bỏ hàng của nó.</li>
+          <li>P2-7: <code>PromotionExcludeTypeEnum { ByProduct = 1, ByOrder, ByPayment, Option }</code> (RAI gitlab:1333 <code>Domain.Shared/Enum/PromotionExcludeEnum.cs:21-27</code>) gắn mỗi kiểu với loại CTKM, DTO mang dạng chuỗi chưa rõ cách serialize ⇒ mã loại trừ có trên đơn luôn "không đối chiếu" (không ship giả thuyết).</li>
+          <li>OQ-4: trạng thái đơn <code>OrderStatus { Confirmed = 1, Cancel = 2, Completed = 4, FinishDeposit = 6 }</code> (RAI gitlab:1722 <code>src/utilities/enums.ts:24-29</code>); Completed / Cancel = đã chốt.</li>
+          <li>P2-1 ảnh cả khi đơn không có KM; P2-2 dòng "Điều kiện đầu ra" luôn có; P2-6 mô tả SR-02.1 bỏ KM; P2-8 ca mã có trên đơn mà không đạt; P3-3 một cách quy giờ (<code>dt_in_zone</code>); P3-6 bỏ đổi định dạng bindings INC-15.1.</li>
+        </ul>
+      </li>
       <li><b>AD-6</b> Freshness: không thêm thư viện; skill dùng bản đã có trong library (column_derive 1.1.0, table_evidence_image 1.1.0, workflow_handoff 1.1.0, rule_table_decision 1.1.0, table_lookup 1.0.0, mcp_jira_jira_get_issue 1.0.3).</li>
     </ul>
   </section>
@@ -186,8 +199,9 @@
     <ul>
       <li>OQ-1 Nghĩa của <code>qualifierCode</code> / <code>operatorCode</code> (điều kiện đầu ra) và mã trạng thái CTKM — chưa có bảng; hiện "không đối chiếu".</li>
       <li>OQ-2 Giờ sửa cuối CTKM không có trong API — sheet cần, cần nguồn khác (audit log ABP?).</li>
-      <li>OQ-3 Thiếu mục sheet (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn): ma trận nghiệm thu đòi Bước 8 không tra; spec này tra và ghi "ticket chưa nêu … — đề nghị bổ sung" (không chặn vì phỏng đoán). Chủ dự án chọn.</li>
-      <li>OQ-4 Mã requester nêu không có trên đơn đang mở (chưa chốt) — ma trận đề xuất "không đối chiếu" thay vì lệch; hiện là <code>mismatch_found</code>.</li>
+      <li><s>OQ-3</s> — ĐÃ QUYẾT 2026-11-14: «Đọc dữ liệu + hỏi lại» (xem Changelog). <s>Thiếu mục sheet (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn): ma trận nghiệm thu đòi Bước 8 không tra; spec này tra và ghi "ticket chưa nêu … — đề nghị bổ sung" (không chặn vì phỏng đoán). Chủ dự án chọn.</s></li>
+      <li><s>OQ-4</s> — ĐÃ QUYẾT 2026-11-14: «Theo trạng thái đơn» (xem Changelog).</li>
+      <li>OQ-7 Giờ hoàn tất: sheet đòi "thời gian hoàn tất", API chỉ có <code>commitTime</code> (giờ chốt) — đang hiện "giờ chốt đơn" và "hệ thống không lưu giờ hoàn tất riêng" (kế thừa SR-02.1); ảnh dựng từ JSON, không phải ảnh chụp màn hình (G-ICT-6).</li>
       <li>OQ-6 Nghĩa của kiểu loại trừ ByProduct / ByPayment / Option (PromotionExcludeTypeEnum) — hiện chỉ ByOrder kết luận được, kiểu khác "không đối chiếu".</li>
       <li>OQ-5 Phụ thuộc aegis MR !218 (<code>getPromotionRulesByCode</code>, chưa merge) + cấp quyền Console cho UC-AO-001; trước đó ba dòng mới hiện "không đối chiếu — chờ aegis … (MR !218)".</li>
     </ul>
@@ -203,6 +217,8 @@
 
   <h2>Reviewer Log</h2>
   <section class="card">
+    <h3>Pass 2 — 2026-11-14 (rà chéo Kiro, <code>handoff/kiro-review/review-503.md</code>)</h3>
+    <p>KHÔNG MERGE ĐƯỢC ở 4d454e9d: P1-1 mã requester không bao giờ vào workflow trên đường W1 (silent-wrong), P1-2 cụm KM 2 điểm cướp ticket INC-21.1 / INC-08.1 / INC-18.1 / SR-02.1. Đã sửa tất cả theo AD-13 + quyết định OQ-3 / OQ-4; mỗi bản sửa có golden / test đỏ khi gỡ (đo bằng đột biến). P2-5 đóng bằng quyết định chủ dự án. P3-1 (shop theo ticket), P3-2 ("07:00–06:59"), P3-4 (<code>isRatio</code>) ghi nhận, chưa sửa.</p>
     <h3>Pass 1 — 2026-11-14</h3>
     <p>Rà độc lập (sub-agent, model mạnh nhất, không viết thay đổi này) trên <code>git diff origin/ci...HEAD</code>. Đạt: biểu thức SR-23.2, bảng luật loại trừ nhau + phủ hết, hợp đồng hand-off W1-02 từng trường, hợp đồng aegis !218 khớp đúng, một nguồn (luật CTKM chỉ ở SR-23.2, nhãn bước chỉ ở bảng). Phát hiện + xử lý:</p>
     <table>
