@@ -43,3 +43,16 @@ ADR-0103 Accepted). Nguồn: E2E TADS-66968 — lượt tự động INC-15.1 1.
 - Sửa: `wf_ams_w1_01` 1.31.1; cổng `scripts/check_pack_versions.py::stale_table_reads` (+ test) — đỏ trên
   diff của #2065, xanh sau sửa.
 - Sau deploy: kiểm W1-01 1.31.1 published, tạo ticket TADS mới, chờ phiếu W1-02.
+
+## #2068 — assignee CuongVD14 không tồn tại trên Jira (E2E TADS-66975)
+
+- E2E TADS-66975 chạy trọn: INC-15.1 bằng phiên Monitor khaidd3, W1-02 đính **2 ảnh** (576107/576108) +
+  **comment** (1567687); chỉ `s06c_jira_update_issue` vỡ 400 vì assignee `CuongVD14` không có trên Jira.
+- Sửa: `ams_w2_conclusions` 1.6.0 — để trống assignee INC-15.1 not_refunded (W1-02 set PL2.2, AMS tự gán).
+  INC-15.1 1.4.2.
+- Lỗi tiềm ẩn do blanking lộ ra: `s04d_ticket_text.conclusion_sentence` nối chuỗi với `handoff_assignee`
+  None ⇒ cả câu "Kết luận …" rỗng, note mất dòng kết luận. Sửa null-safe bằng `cell_text()`.
+- Cổng `check_pack_versions.stale_table_reads` tinh chỉnh (#2068): bảng dùng chung đổi mà ít nhất một
+  reader bump ⇒ các reader khác chỉ CẢNH BÁO (dòng của chúng không đổi); không reader nào bump ⇒ CHẶN
+  (đúng bug #2066). 4 reader còn lại của ams_w2_conclusions (INC-03.1/07.1/08.1/21.1) là cảnh báo.
+- Golden 14/14 rc 0, broken rc 1; pack_lint 0; gate rc 0.

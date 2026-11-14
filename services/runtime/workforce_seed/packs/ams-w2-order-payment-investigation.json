@@ -19,7 +19,8 @@
     "#2057 (spec ams-inc-15-1-aegis R-22, B 2026-11-13): INC-15.1 1.3.2 đọc ticket trên jira (skill_owner_secret, khai giống hệt W1/W6) thay jira-requester-read (runner_pat) — lượt tự động W1-01 → handoff không có người chạy đăng nhập. Các bước tra cứu lc-* giữ token_strategy user. 1.3.3: tên quy trình mở đầu bằng mã 'INC-15.1 - ' như HR-12a (khoá name mới của overlay, cả definition.name).",
     "ams-sr-02-1-aegis R-15 / R-16 (#2061, 2026-11-13): wf_ams_sr_02_1 1.3.0 — the e-invoice is read from the read-only ict-einvoice-read (official, then the temporary one only when the official read failed or has no number; both reads are for_each over the one order code with on_item_error continue, so an upstream 403 'no invoice' is a resolvable outcome, never matched by text: issued · temp only · 'chưa đọc được HĐĐT'); the rsa-v2 getEInvoiceByOrderCode and the tenant flag sr021_einvoice_check are gone. Every vendor date (invoice, promotion, shop window) and the order time are read by the declared ISO-8601 column format in s01l_date_rows → s01m_dates_vn: an offset / Z is honoured, an offset-less value is UTC (owner decision 2026-11-14, AD-S3-15: ICT API times are UTC, shown and compared in VN time); promotion hours (fromHour / toHour) are UTC too, compared with the order's UTC time of day and shown in VN; a bare date is a calendar day; unreadable ⇒ 'không đối chiếu', never 'đạt'. The CURRENT configuration of up to 5 promotion codes (the requester's + those applied on the order) is read from ict-promotion-read and compared row by row (status raw, date + hour window vs the order's VN creation time, shop from the payment transaction or the invoice, SKU in / excluded, minimum quantity, bill amount vs totalBill; channel / order type / payment / instalment / region / quota ⇒ 'không đối chiếu'); every reply says 'theo cấu hình CTKM hiện tại, không phải lúc tạo đơn'. Pack 0.4.0. The conclusion rules are unchanged (a condition not met under today's configuration is not a ticket ↔ system mismatch).",
     "#2065 (spec ams-inc-15-1-monitor-sso, B 2026-11-14 'làm như INC-03.1'): INC-15.1 1.4.0 — every aegis lookup (lc-rsa-order-read, lc-voucher-read, lc-rsa-order-customer-read, lc-loyalty-point-read) runs as the ticket's Monitor (definition.mcp_server_strategies = item_actor_sso, ADR-0103): s00a reads the ticket (owner credential, #2057), s00b_ticket_facts derives monitor_email + a one-item lookup list, and each lookup is a for_each over it with actor_from (single-call steps become one-item for_each; s02a iterates serial items that carry the Monitor). No Monitor ⇒ an empty lookup list (s01a/s03a/s03b run 0 items, no RSA call), s01b/s04a/s04b skip, the run is degraded with the reason (AMS gắn Monitor ở phiếu WF-W1-02). Monitor without a session ⇒ awaiting_login for the Monitor; 403 ⇒ the hub's final error. The W1 table ams_use_case_fields 1.4.0 adds TADS · INC-15.1 monitor_only so an automatic ticket gets its Monitor first (as INC-03.1).",
-    "#2067 (E2E TADS-66972): s04e_handoff truyền monitor = monitor_name (mã, như W1-01 ticket_monitor) thay monitor (tên hiển thị trên aegis jira) — W1-02 s04b_monitor_email gọi jira_get_user_access(username) cần mã, tên hiển thị bị redact thành «NAME_1» ⇒ vỡ. INC-15.1 1.4.1."
+    "#2067 (E2E TADS-66972): s04e_handoff truyền monitor = monitor_name (mã, như W1-01 ticket_monitor) thay monitor (tên hiển thị trên aegis jira) — W1-02 s04b_monitor_email gọi jira_get_user_access(username) cần mã, tên hiển thị bị redact thành «NAME_1» ⇒ vỡ. INC-15.1 1.4.1.",
+    "#2068 (E2E TADS-66975): assignee INC-15.1 not_refunded 'CuongVD14' không tồn tại trên Jira ⇒ jira_update_issue 400. Để trống assignee (AMS tự gán trên phiếu, W1-02 chỉ set PL2.2), như quy ước assignee/PL trống của spec. ams_w2_conclusions 1.6.0, INC-15.1 1.4.2."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -443,7 +444,7 @@
           "use_case": "INC-08.1"
         },
         {
-          "assignee": "CuongVD14",
+          "assignee": "",
           "conclusion": "not_refunded",
           "in_masterdata": true,
           "labels": [],
@@ -575,7 +576,7 @@
           "use_case": "INC-21.1"
         }
       ],
-      "version": "1.5.0"
+      "version": "1.6.0"
     }
   ],
   "worker": {
@@ -9981,7 +9982,7 @@
                 },
                 {
                   "as": "conclusion_sentence",
-                  "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển PL ' + col['handoff_pl'] + ((', người phụ trách ' + col['handoff_assignee']) if col['handoff_assignee'] else '') + '.') if col['has_pl'] == 1 else '')"
+                  "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển PL ' + col['handoff_pl'] + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else '') + '.') if col['has_pl'] == 1 else '')"
                 },
                 {
                   "as": "ticket_note",
@@ -10064,7 +10065,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.1"
+      "version": "1.4.2"
     },
     {
       "data_classes": [
