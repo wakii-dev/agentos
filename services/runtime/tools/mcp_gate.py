@@ -162,6 +162,7 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
     from .binding import check_mcp_tool_delegation
     from .mcp_policy import _level_int
     from .mcp_targets import call_targets, is_bound, target_problems
+    from .mcp_soft_read import degrades
 
     levels: dict[str, str] = {}
     for step in mcp_steps(definition):
@@ -182,6 +183,10 @@ def mcp_step_levels(definition: dict, *, tool_lookup: ToolLookup | None = None) 
             decl = tool_lookup(server, tool) if tool_lookup is not None and not device else None
             tool_effects = str(decl.get("effects")) if decl and decl.get("effects") else None
             effects = _resolve_effects(step_id, server, tool, op_effects, tool_effects)
+            if effects != "read" and degrades(inputs):  # #2094: never a degrading write
+                raise McpGateError(ERR_BINDING, f"step {step_id!r}: on_tool_error is declared "
+                                   f"but {server}.{tool} resolves to a write — a failed write "
+                                   "is never 'nothing to do' (tools/mcp_soft_read)")
             if decl and decl.get("delegation_level"):
                 declared = str(decl["delegation_level"])
             else:

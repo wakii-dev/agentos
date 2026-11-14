@@ -12,7 +12,8 @@ error. Instead it is refused up front with a sentence telling the person to sign
 again through one of the company SSO buttons (the labels are DATA,
 ``sso_provider_store``, so the message names exactly the buttons on the login page).
 
-Two doors, one rule:
+Two doors, one rule (a read declared ``on_tool_error = "degrade"`` is not checked at the run
+door — it is refused at its call and degrades, ``tools/mcp_soft_read``, #2094):
 
 * run start (chat confirm, ``POST /runs``) — :func:`assert_requester_identity`, from
   ``Principal.identity_provider`` (the verified access token's ``identity_provider``);
@@ -214,8 +215,10 @@ def assert_requester_identity(target: Any, *, tenant_id: str, workflow_id: str,
     # A read that declared it degrades (``optional``, ``tools/mcp_soft_read``) is not this
     # door's business, exactly as for the owner-credential door: its call is still refused at
     # the hub (nothing is sent), audited, and the step ends with ``tool_error`` (#2094).
-    usages = [u for u in _usages_or_refuse(_as_definition(definition) or {},
-                                           workflow_id=workflow_id) if not u.get("optional")]
+    from .mcp_soft_read import mandatory_usages
+
+    usages = mandatory_usages(_usages_or_refuse(_as_definition(definition) or {},
+                                                workflow_id=workflow_id))
     if not usages:
         return
     with _conn_of(target) as conn:

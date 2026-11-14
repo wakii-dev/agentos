@@ -58,7 +58,7 @@ def test_empty_list_is_a_success_with_zero_items():
 
     out, _ = _run(STEP, {"s01": {"issues": []}}, child)
     assert out == {"items": [], "count": 0, "succeeded": 0, "failed": 0, "skipped": 0,
-                   "report": []}
+                   "degraded": 0, "report": []}
 
 
 @pytest.mark.parametrize("value", [None, "AMS-1", {"key": "AMS-1"}])

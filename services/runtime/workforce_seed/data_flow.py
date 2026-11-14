@@ -51,7 +51,8 @@ MCP_RESULT_KEYS = ("ok", "output", "idempotency_key", "server", "tool", "latency
                    "delegation_level", "reused")
 #: The ``for_each`` step result (``step_for_each.collect``).
 FOR_EACH_OUTPUTS = {"items": "array", "report": "array", "count": "number",
-                    "succeeded": "number", "failed": "number", "skipped": "number"}
+                    "succeeded": "number", "failed": "number", "skipped": "number",
+                    "degraded": "number"}
 
 _REF_RE = re.compile(r"\$\{([^}]+)\}")
 _FULL_RE = re.compile(r"^\$\{([^}]+)\}$")
@@ -151,11 +152,11 @@ class _Scope:
                for o in spec.get("outputs") or [] if isinstance(o, dict)}
         if _is_mcp(spec):
             out.update({k: "any" for k in MCP_RESULT_KEYS})
-            from ..tools.mcp_soft_read import ON_ERROR_KEY, TOOL_ERROR_FIELD
+            from ..tools.mcp_soft_read import DEGRADED_KEYS, ON_ERROR_KEY
 
             if any(((op or {}).get("params") or {}).get(ON_ERROR_KEY)
                    for op in spec.get("operations") or []):
-                out[TOOL_ERROR_FIELD] = "any"  # a degraded read ends with it (tools/mcp_soft_read)
+                out.update({k: "any" for k in DEGRADED_KEYS})  # a degraded read (mcp_soft_read)
         return out
 
 

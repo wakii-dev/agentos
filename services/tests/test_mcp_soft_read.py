@@ -48,7 +48,7 @@ def test_the_compiler_refuses_a_write_or_another_value():
 def test_a_failure_of_a_write_never_degrades():
     assert not degrades({"on_tool_error": "degrade", "compiled_effects": "write"})
     assert not degrades({"compiled_effects": "read"})
-    assert degraded_output("") == {TOOL_ERROR_FIELD: "unknown"}
+    assert degraded_output("") == {TOOL_ERROR_FIELD: "unknown", "degraded": True}
 
 
 @pytest.fixture
@@ -126,11 +126,16 @@ def _aegis_user_policy():
                            tenant_id="t1")
 
 
-def test_a_password_sign_in_degrades_a_declared_read_without_any_call(failing_call, monkeypatch):
-    """#2094 (b): the run door let it through; the hub still refuses the password bearer
-    (``sso_required``, nothing sent) and the declared read ends with that reason, audited.
-    The hub's own order (policy, write check, token, then dial) is pinned by its call tests;
-    here ``_resolve_token`` stands in for ``call_tool`` to show what the activity does next."""
+def test_a_sso_required_refusal_ends_a_declared_read_degraded_and_marked(failing_call,
+                                                                          monkeypatch):
+    """#2094 (b), the ACTIVITY's shape only: ``_resolve_token`` stands in for ``call_tool``, so
+    this proves what the activity does with the hub's ``sso_required`` refusal (ledger
+    ``failed``, audit marked ``degraded``, result ``tool_error``), NOT that nothing is sent.
+    "Never dials for a password sign-in" is pinned through the real hub and wire by
+    ``test_mcp_aegis_transport.py::test_aegis_password_sign_in_is_sso_required_and_never_dials``."""
+    from services.runtime.tools.mcp_soft_read import MCP_DEGRADED
+
+    before = MCP_DEGRADED.labels("sso_required")._value.get()
     from services.runtime.tools import mcp_client_hub
 
     async def hub(*_a, **_k):
@@ -140,11 +145,15 @@ def test_a_password_sign_in_degrades_a_declared_read_without_any_call(failing_ca
     monkeypatch.setattr(mcp_client_hub, "call_tool", hub)
     result = failing_call(compiled_effects="read", on_tool_error="degrade")
     assert result[TOOL_ERROR_FIELD] == "sso_required"
-    assert [a["payload"]["reason"] for a in failing_call.written["audit"]] == ["sso_required"]
+    assert [(a["payload"]["reason"], a["payload"]["degraded"])
+            for a in failing_call.written["audit"]] == [("sso_required", True)]
     assert [f["status"] for f in failing_call.written["finish"]] == ["failed"]
+    assert result["degraded"] is True
+    assert MCP_DEGRADED.labels("sso_required")._value.get() == before + 1
     with pytest.raises(activity.McpCallActivityError) as exc:  # undeclared: the step fails
         failing_call(compiled_effects="read")
     assert exc.value.non_retryable  # only a new sign-in helps: Temporal must not repeat it
+    assert failing_call.written["audit"][-1]["payload"]["degraded"] is False
 
 
 def test_a_company_sign_in_forwards_the_bearer_of_a_declared_read():

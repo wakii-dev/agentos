@@ -8,3 +8,19 @@
 
 ## Review (Pass 1, independent senior reviewer, 2026-11-14)
 0 P0/P1. P3-1 (vacuous SSO test → docstring says regression guard), P3-2 (assert ledger `failed` + `non_retryable`), P3-3 (hub backstop clause) patched. P2-1 (person-facing sign-in sentence lost on degrade) → pack obligation written in spec §Design (SR-23.1 maps `tool_error ∈ {sso_required, sso_relogin}` to the sentence). P2-2 (degraded result `ok: true`, counted `succeeded` in for_each — pre-existing) → tech-debt #2095.
+
+## Pass 2 — cross-model review (Kiro, `handoff/kiro-review/review-504.md`), fixes on the same branch
+- F-2: `mcp_soft_read.declared_optional(step)` — optional needs `on_tool_error=degrade` AND the recorded `mcp_for.op_kind` mapping to read (`mcp_gate.MCP_OP_EFFECTS`); stamp alone never; no op kind ⇒ mandatory. Publish gate (`mcp_gate.mcp_step_levels`) refuses the declaration when resolved effects are a write.
+- F-5: `mcp_soft_read.mandatory_usages` used by `assert_requester_identity` and `missing_credentials` (source-level contract test).
+- F-1 / #2095: `step_for_each.collect` — item status `degraded` (result carries `degraded: true`), `degraded` count, `report[].tool_error`, kept in `items`, not gathered; behind `workflow.patched("for-each-degraded-v1")`. Pack lint/data flow declare `degraded`.
+- F-4: audit payload `degraded`, counter `agentos_mcp_degraded_total{reason}` (incremented in `degraded_output`, i.e. after the ledger + audit commit — delta review P3-1). for_each recognises a degraded child by the activity's own `output` being exactly the degraded shape, never a tool field named `degraded` (delta review P2-1).
+- F-6/F-7/F-8: stub test renamed + points to `test_mcp_aegis_transport.py::test_aegis_password_sign_in_is_sso_required_and_never_dials`; module docstring; pack obligation extended to `auth`.
+
+Files: `services/runtime/{tools/mcp_soft_read,tools/mcp_requester_identity,tools/mcp_credentials_resolve,tools/mcp_gate,activities/mcp_call,step_for_each,workforce_seed/data_flow,workforce_seed/pack_checks}.py`; tests `test_mcp_soft_read_doors.py` (new), `test_mcp_soft_read.py`, `test_s1c_data_for_each.py` (`test_mcp_requester_identity.py` changed in Pass 1 only).
+
+Test counts (EKS, 23 related files): all runtime changes removed ⇒ 6 failed + 1 import error (the new file) / 459 passed — `tmp/test-eks/20261114-194926-3221918` (the earlier "2 red" was measured on the first test set only and was wrong). With the fixes ⇒ 475 passed, 0 failed — `20261114-195850-3252163`. Earlier: 152/152 on 10 files (`20261114-193309-3146198`).
+Versions: no dependency change (prometheus_client, temporalio already pinned).
+Not verified: real CI run with a password user (F-3, condition on #2083); Temporal replay of an in-flight history across `for-each-degraded-v1` (guarded by `workflow.patched`, not replay-tested).
+
+## Pass 3 — delta review (independent, opus): APPROVED, 0 P0/P1
+Patched P2-1 (for_each degraded detection via the activity's own `output`, + test that a tool field `degraded` stays a success), P3-1 (metric after commit), P3-2 (spy test instead of source grep), P3-3 (file list). EKS 23 files: 476 passed, 0 failed — `tmp/test-eks/20261114-201333-3284027`.

@@ -386,11 +386,12 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",
                     error_reason=OUTCOME_UNKNOWN if unknown else exc.reason)
-            # mcp-enabler T-5/T-7: a refusal answers "who asked, as whom" too — no
-            # identity was resolved, so record whom the call WOULD act as (no secret).
+            # mcp-enabler T-5/T-7: a refusal records whom the call WOULD act as (no secret).
             from ..tools.mcp_credential_gate import acting_identity
             acting = acting_identity(connection, tenant_id=tenant_id, server_key=server_key,
                                      run_id=run_id, requester=principal_sub, step_id=usage_id)
+            from ..tools.mcp_soft_read import degrade_now, degraded_output
+            degrade = degrade_now(inputs, exc.reason)  # the read op declared it: the run goes on
             activity_audit(
                 ctx, store, connection=connection, run_id=run_id,
                 actor=principal_sub, event_type="tool.call.failed",
@@ -400,11 +401,10 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
                          "worker_id": worker_id, "requester": principal_sub,
                          "acting_as": acting["acting_as"],
                          "token_strategy": acting["token_strategy"],
-                         **approval_audit_fields(gate)},
+                         "degraded": degrade, **approval_audit_fields(gate)},
             )
             connection.commit()
-            from ..tools.mcp_soft_read import degrade_now, degraded_output
-            if degrade_now(inputs, exc.reason):  # the read op declared it: audited, the run goes on
+            if degrade:
                 return _result(output=degraded_output(exc.reason), key=key, server_key=server_key,
                                tool_name=tool_name, latency_ms=0, reused=False,
                                delegation_level=str(inputs.get("delegation_level") or ""))

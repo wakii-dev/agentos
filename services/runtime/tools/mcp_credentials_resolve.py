@@ -303,7 +303,7 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
     from ..ai.mcp_step import compile_mcp_steps
     from ..triggers.pack_triggers import trigger_usages
     from .mcp_gate import MCP_ACTIVITY, MCP_ORIGIN_KEY
-    from .mcp_soft_read import degrades
+    from .mcp_soft_read import declared_optional
     from .mcp_targets import target_servers
 
     out: list[dict[str, Any]] = []
@@ -317,7 +317,7 @@ def definition_usages(definition: dict) -> list[dict[str, Any]]:
         for server_key in target_servers(inputs):
             out.append({"usage_id": str(inputs.get("step_id") or step.get("id")),
                         "server_key": server_key, "skill_id": origin.get("skill_id"),
-                        **({"optional": True} if degrades(inputs) else {})})
+                        **({"optional": True} if declared_optional(step) else {})})
     return out + trigger_usages(definition)
 
 
@@ -435,12 +435,15 @@ def missing_credentials(
                          "(tenant_id, workflow_id, definition)")
     servers = {key for key, strategy in usage_strategies(
         conn, tenant_id=tenant_id, workflow_id=workflow_id).items() if strategy == STRATEGY}
+    from .mcp_soft_read import mandatory_usages
+
+    usages = definition_usages(definition)
+    if scope != SCOPE_ALL:  # no credential ⇒ an optional call is refused and degrades
+        usages = mandatory_usages(usages)
     missing: list[dict[str, Any]] = []
-    for usage in definition_usages(definition):
+    for usage in usages:
         if usage["server_key"] not in servers or not _in_scope(usage["usage_id"], scope):
             continue
-        if usage.get("optional") and scope != SCOPE_ALL:
-            continue  # no credential ⇒ the call is refused and degrades: not a door's business
         reason, row = _usage_state(conn, tenant_id=tenant_id, workflow_id=workflow_id,
                                    usage_id=usage["usage_id"],
                                    server_key=usage["server_key"])
