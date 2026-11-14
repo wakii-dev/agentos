@@ -48,3 +48,22 @@ def test_new_version_that_changes_the_contract_is_flagged_r20():
     assert contract_breaks(old, {"skills": [_sk("1.0.0", "cql", "lib_find_by_cql")]}) == []
     assert contract_breaks(old, {"skills": [_sk("1.0.0", "username"),
                                             _sk("1.0.1", "username")]}) == []
+
+
+def test_a_changed_table_read_by_an_unbumped_workflow_is_flagged_2066():
+    """#2066 — ams_use_case_fields 1.3.0 → 1.4.0 got a row, wf_ams_w1_01 stayed 1.31.0: the
+    loader kept the rows bound into 1.31.0, the new row never ran (no load error)."""
+    from check_pack_versions import stale_table_reads
+
+    def pack(rows: list, wf_version: str, reads: str = "${table.fields}") -> dict:
+        return {"tables": [{"name": "fields", "version": "1", "rows": rows}],
+                "workflows": [{"id": "wf_a", "version": wf_version,
+                               "definition": {"steps": [{"inputs": {"cfg": reads}}]}}]}
+
+    old = pack([{"a": 1}], "1.0.0")
+    assert stale_table_reads(old, pack([{"a": 1}, {"a": 2}], "1.0.0")) == [
+        "workflow wf_a v1.0.0 đọc bảng fields đã đổi — tăng version workflow "
+        "(bản đã publish giữ dòng bảng cũ, #2066)"]
+    assert stale_table_reads(old, pack([{"a": 1}, {"a": 2}], "1.0.1")) == []
+    assert stale_table_reads(old, pack([{"a": 1}], "1.0.0")) == []
+    assert stale_table_reads(old, pack([{"a": 2}], "1.0.0", reads="${table.other}")) == []

@@ -34,3 +34,12 @@ ADR-0103 Accepted). Nguồn: E2E TADS-66968 — lượt tự động INC-15.1 1.
 - E2E: ticket TADS mới [AI TEST] → W1-01 mở phiếu W1-02 (AMS chọn Monitor) → lượt quét sau bàn giao
   INC-15.1 → tra cứu bằng phiên Monitor (Monitor đăng nhập AgentOS nếu chưa có phiên) → W1-02 ghi
   PL + Assignee và comment kèm ảnh.
+
+## #2066 — W1-01 giữ bảng cũ (E2E TADS-66971)
+
+- Lượt quét W1-01 1.31.0: `s07d_fields.applies = 0` cho TADS · INC-15.1 ⇒ bàn giao thẳng INC-15.1, lượt
+  `degraded` "chưa có Monitor" (INC-15.1 1.4.0 chạy đúng nhánh R-3).
+- Gốc: dòng bảng gắn vào bản workflow lúc cài (`pack_tables.pinned_versions`) ⇒ phải bump workflow.
+- Sửa: `wf_ams_w1_01` 1.31.1; cổng `scripts/check_pack_versions.py::stale_table_reads` (+ test) — đỏ trên
+  diff của #2065, xanh sau sửa.
+- Sau deploy: kiểm W1-01 1.31.1 published, tạo ticket TADS mới, chờ phiếu W1-02.
