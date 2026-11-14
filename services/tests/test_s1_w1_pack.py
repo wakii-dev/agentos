@@ -438,7 +438,7 @@ def test_monitor_and_field_tables_are_data_usernames_only():
     pack = _pack()
     rows = _table(pack, "ams_monitors")
     team = [r["username"] for r in rows]
-    assert len(team) == 10 == len(set(team))
+    assert len(team) == 11 == len(set(team))  # #2069: + hongvtx (RSA Monitor)
     assert all(re.fullmatch(r"[A-Za-z0-9._-]{2,64}", u) and "@" not in u for u in team)
     # R-18: each row carries a popup label "<username> - <account>"; never an e-mail
     assert {frozenset(r) for r in rows} == {frozenset({"username", "label"})}

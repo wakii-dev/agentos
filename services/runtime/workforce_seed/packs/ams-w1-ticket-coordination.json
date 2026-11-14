@@ -2169,6 +2169,10 @@
           "username": "110803"
         },
         {
+          "label": "00869 - hongvtx",
+          "username": "00869"
+        },
+        {
           "label": "66656 - VietNHB2",
           "username": "66656"
         },
@@ -2205,7 +2209,7 @@
           "username": "70480"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "columns": [
