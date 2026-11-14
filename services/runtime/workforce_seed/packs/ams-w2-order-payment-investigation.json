@@ -20685,7 +20685,7 @@
                 },
                 {
                   "as": "rows_excl",
-                  "expr": "[({'i': x['i'], 'code': x['code'], 'condition': 'Chương trình KM loại trừ', 'required': ('loại trừ ' + join_text([e[0] + ' (' + (e[1] or 'kiểu chưa rõ') + ')' for e in ex], ', ')) if len(ex) > 0 else 'không loại trừ CTKM nào', 'actual': ('KM khác trên đơn: ' + (join_text(oth, ', ') if len(oth) > 0 else 'không có')) + (('; trùng mã loại trừ kiểu ' + join_text([e[1] or 'chưa rõ' for e in hit if not e[2]], ', ') + ' — chỉ kiểu ByOrder (cả đơn) kết luận được, kiểu khác cần xem theo sản phẩm / thanh toán') if len([e for e in hit if not e[2]]) > 0 else ''), 'status': 'không đạt' if len([e for e in hit if e[2]]) > 0 else ('không đối chiếu' if len(hit) > 0 else 'đạt')} if rl['ok'] == 1 else {'i': x['i'], 'code': x['code'], 'condition': 'Chương trình KM loại trừ', 'required': 'chưa đọc được', 'actual': rl['why'], 'status': 'không đối chiếu'}) for x in col['promos'] if x['found'] == 1 for rl in [col['rules'][x['i']]] for ex in [[[cell_text(map_value('code', e)), cell_text(map_value('promotionExcludeType', e)), cell_text(map_value('promotionExcludeType', e)) in ['ByOrder', '2']] for e in (map_value('promotionExcludes', rl['r']) or []) if cell_text(map_value('code', e)) != ''] if rl['ok'] == 1 else []] for oth in [[c for k, c in enumerate(col['order_codes_all']) if c != x['code'] and c not in col['order_codes_all'][:k]]] for hit in [[e for e in ex if e[0] in oth]]]"
+                  "expr": "[({'i': x['i'], 'code': x['code'], 'condition': 'Chương trình KM loại trừ', 'required': ('loại trừ ' + join_text([e[0] + ' (' + (e[1] or 'kiểu chưa rõ') + ')' for e in ex], ', ')) if len(ex) > 0 else 'không loại trừ CTKM nào', 'actual': ('KM khác trên đơn: ' + (join_text(oth, ', ') if len(oth) > 0 else 'không có')) + (('; trùng mã loại trừ kiểu ' + join_text([e[1] or 'chưa rõ' for e in hit if not e[2]], ', ') + ' — chỉ kiểu ByOrder (cả đơn) kết luận được, kiểu khác cần xem theo sản phẩm / thanh toán') if len([e for e in hit if not e[2]]) > 0 else ''), 'status': 'không đạt' if len([e for e in hit if e[2]]) > 0 else ('không đối chiếu' if len(hit) > 0 else 'đạt')} if rl['ok'] == 1 else {'i': x['i'], 'code': x['code'], 'condition': 'Chương trình KM loại trừ', 'required': 'chưa đọc được', 'actual': rl['why'], 'status': 'không đối chiếu'}) for x in col['promos'] if x['found'] == 1 for rl in [col['rules'][x['i']]] for ex in [[[cell_text(map_value('code', e)), cell_text(map_value('promotionExcludeType', e)), cell_text(map_value('promotionExcludeType', e)) == 'ByOrder'] for e in (map_value('promotionExcludes', rl['r']) or []) if cell_text(map_value('code', e)) != ''] if rl['ok'] == 1 else []] for oth in [[c for k, c in enumerate(col['order_codes_all']) if c != x['code'] and c not in col['order_codes_all'][:k]]] for hit in [[e for e in ex if e[0] in oth]]]"
                 },
                 {
                   "as": "rows_output",
@@ -21316,7 +21316,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     }
   ]
 }

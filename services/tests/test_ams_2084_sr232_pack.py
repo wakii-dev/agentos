@@ -227,3 +227,27 @@ def test_a_rules_item_is_used_only_for_its_own_code():
     assert got["KM-A"] == ("không đạt", "KM khác trên đơn: KM-B, KM-C")  # never itself (ByOrder)
     assert got["KM-B"] == ("không đối chiếu", "hệ thống không trả quy tắc của mã này")
     assert got["KM-C"][0] == "không đối chiếu" and "status: 404" in got["KM-C"][1]
+
+
+def test_only_the_byorder_name_concludes_an_exclusion():
+    """F2 / OQ-6: an exclusion type other than the name 'ByOrder' (ByProduct, or a bare number whose
+    enum ordinal is unverified) is 'không đối chiếu', never 'không đạt'."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    derivations = {d["as"]: d["expr"]
+                   for d in _steps()["s02e_promo_conditions"]["params"]["derivations"]}
+
+    def status(kind):
+        col = {"codes": ["KM-A"], "items": [{"code": "KM-A"}], "line_rows": [],
+               "report": [{"index": 0, "status": "succeeded"}],
+               "applied_rows": [{"promotionCode": "KM-A"}, {"promotionCode": "KM-B"}],
+               "rul_items": [{"code": "KM-A", "promotionExcludes": [
+                   {"code": "KM-B", "promotionExcludeType": kind}]}],
+               "rul_report": [{"index": 0, "status": "succeeded"}]}
+        for name in ("promos", "rules", "order_codes_all", "rows_excl"):
+            col[name] = evaluate(derivations[name], {"col": col, **col})
+        return col["rows_excl"][0]["status"]
+
+    assert status("ByOrder") == "không đạt"
+    assert {status(k) for k in ("ByProduct", "ByPayment", "Option", "2", 2, None)} == {
+        "không đối chiếu"}
