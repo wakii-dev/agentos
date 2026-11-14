@@ -46,6 +46,7 @@
   <h1>HR-07a — Các vấn đề của file template HĐLĐ V2</h1>
   <p class="sub">File: <code>Script AI_HĐLĐ_V2.xlsx</code> · Ngày rà: 12/11/2026 · Gửi: BU (QHLĐ Long Châu) · Người rà: nhóm AgentOS</p>
   <div class="card upd">
+    <p style="margin:0 0 6px"><b>Cập nhật 14/11/2026 (bản 1.5.0, đang chạy trên CI).</b> Theo tin nhắn BU 14/11: không kiểm cột C (bỏ luật "mã khác 7 mã", bỏ lỗi "sheet HĐ không có cặp này"), chỉ kiểm Mã mẫu là 1 trong 4 mẫu; nhân viên mới chưa có HĐ (Inside không có ngày hết hạn HĐ hiện tại) không bị loại — ngày bắt đầu lấy ngày vào Long Châu, có dòng Cảnh báo. Sửa câu 4, 7, 9, 10.</p>
     <p style="margin:0 0 6px"><b>Cập nhật 13/11/2026.</b> BU gửi file mới <code>Template Econtract.PPX. Mapping (2).xlsx</code> và trả lời: <i>"không quy đổi gì hết"</i>, <i>"cột C là hợp đồng sẽ ký luôn"</i>; các cột mũi tên ở sheet HĐ đã xoá. Sheet HĐ còn 5 cột: Mã loại Hợp đồng, Ký hiệu Hợp đồng, Tên Hợp đồng, Template chuẩn sẽ tạo trên Agent (flow 0), Template hợp đồng Econtract.</p>
     <p style="margin:0">Đã sửa theo: câu 4, 5, 7, 8, 9, 10 bên dưới; thêm câu 20. 5 sheet mẫu (HDTV, HD12T, HD24T, HD24T_PLBN, PPX) có tiêu đề giống bản đã lưu ⇒ không đổi 5 file mẫu.</p>
   </div>
@@ -68,7 +69,8 @@
           <li>0006: "Hợp đồng lao động xác định thời hạn 24 tháng"</li>
           <li>0007: "Hợp đồng lao động xác định thời hạn 36 tháng" (đề xuất, chờ BU)</li>
           <li>0008: "Hợp đồng lao động không xác định thời hạn"</li>
-        </ul>Xác nhận chữ cho 0007.</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
+          <li><i>(14/11)</i> 0024, 0005 với mẫu HD24T / HD24T_PLBN: "Hợp đồng lao động xác định thời hạn 12 tháng" (đề xuất)</li>
+        </ul>Xác nhận chữ cho 0007 và 0024 / 0005.</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
       <tr><td class="n">5</td><td><b>Số tài liệu, ContractTypeCode (PPX)</b> ghi nguồn <code>HĐ!B2</code>. <i>Cập nhật 13/11:</i> không còn phân biệt HĐ hiện tại / HĐ mới — cột C của file danh sách ký là mã HĐ sẽ ký.</td><td>Ký hiệu = <b>cột B của sheet HĐ theo mã HĐ sẽ ký</b> (vd 0005 ⇒ PR4, 0006 ⇒ PR6, 0008 ⇒ PR2). Một mã ghi hai ký hiệu khác nhau ⇒ cả dòng bị loại, báo mã đó.</td><td class="lv"><span class="pill ok">BU đã trả lời</span></td></tr>
       <tr><td class="n">6</td><td><b>Tên tài liệu</b> ghi nguồn <code>HĐ!B2</code>, nhưng dòng mẫu dùng HĐTV / HĐ12TH / HĐ24TH / HĐKXĐTH — sheet HĐ không có cột nào chứa các giá trị này.</td><td>BU thêm một cột, hay chốt 4 giá trị này cố định (quy trình đang để cố định — xem câu 8)?</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
     </table>
@@ -78,15 +80,7 @@
   <div class="card">
     <table>
       <tr><th></th><th>Vấn đề</th><th>Câu hỏi / đề xuất</th><th>Mức</th></tr>
-      <tr><td class="n">7</td><td><s>12/11: mã loại HĐ HR ghi được quy đổi theo cột mũi tên.</s> <i>BU trả lời 13/11:</i> không quy đổi, cột C là HĐ sẽ ký; cột mũi tên đã xoá. Sheet HĐ mới có cột D "Template chuẩn sẽ tạo trên Agent (flow 0)" ⇒ mỗi dòng là một cặp (mã HĐ sẽ ký, mẫu) dùng được.</td><td>Quy trình <b>đọc cặp hợp lệ từ sheet HĐ</b> (không cố định); HR thêm / bỏ cặp bằng cách lưu bản mới của file quy đổi. Sheet hiện có 8 cặp:
-        <table>
-          <tr><th>Mã HĐ sẽ ký</th><th>Ký hiệu</th><th>Mẫu (cột D)</th></tr>
-          <tr><td>0018, 0004</td><td>THV</td><td>HDTV</td></tr>
-          <tr><td>0024, 0005</td><td>PR3, PR4</td><td>HD12T</td></tr>
-          <tr><td>0006, 0007</td><td>PR6, PR5</td><td>HD24T</td></tr>
-          <tr><td>0008</td><td>PR2</td><td>HD24T, HD24T_PLBN</td></tr>
-        </table>
-        <b>Cập nhật 14/11 (BU):</b> không kiểm cột C. Quy trình chỉ kiểm Mã mẫu là 1 trong 4 mẫu; mọi cặp mã – mẫu đều chạy (vd 0005 + HD24T ⇒ PR4, HĐ12TH, 12 tháng). Mã không tra được ký hiệu / thời hạn (vd 0012) ⇒ dòng bị loại, nêu rõ thiếu gì.</td><td class="lv"><span class="pill ok">BU đã trả lời</span></td></tr>
+      <tr><td class="n">7</td><td><s>12/11: quy đổi theo cột mũi tên.</s> <s>13/11: mỗi dòng sheet HĐ là một cặp (mã, mẫu) dùng được.</s> <i>BU trả lời 14/11:</i> "chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả"; bỏ lỗi "sheet HĐ không có cặp này" và luật "mã khác 7 mã ⇒ loại".</td><td><b>Đã sửa (bản 1.5.0, 14/11):</b> quy trình chỉ kiểm <b>Mã mẫu</b> là 1 trong 4 mẫu HDTV, HD12T, HD24T, HD24T_PLBN. Cột C không có luật kiểm; quy trình dùng cột C để lấy ký hiệu HĐ (cột B sheet HĐ), thời hạn và luật chặn khi đã có 2 HĐ. Mọi cặp mã – mẫu đều chạy, ví dụ 0005 + HD24T ⇒ PR4, HĐ12TH, 12 tháng. Sheet HĐ chỉ cần cột A (mã) và B (ký hiệu); cột D không còn được đọc. Mã không lấy được ký hiệu / thời hạn (ví dụ 0012) ⇒ dòng bị loại, lý do nêu rõ thiếu gì.</td><td class="lv"><span class="pill ok">BU đã trả lời</span></td></tr>
       <tr><td class="n">8</td><td>Sheet HĐ (file 13/11) vẫn không có thời hạn, không ghi loại nào bị chặn khi đã có 2 HĐ liên tiếp, không có ký hiệu tên tài liệu. Vì HR ghi thẳng mã HĐ sẽ ký nên bảng nay phủ đủ 7 mã (thêm 0024, 0007).</td><td>Quy trình đặt <b>bảng cố định theo mã HĐ sẽ ký</b>, xác nhận:
         <table>
           <tr><th>Mã</th><th>Thời hạn</th><th>Chặn khi đã có 2 HĐ</th><th>Ký hiệu tên tài liệu</th></tr>
@@ -98,8 +92,8 @@
           <tr><td>0008</td><td>không thời hạn</td><td>Không</td><td>HĐKXĐTH</td></tr>
         </table>
         Nếu BU báo chưa có giá trị cho 0024 / 0007, quy trình để trống và loại dòng mã đó (không điền đoán).</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
-      <tr><td class="n">9</td><td>Tiêu đề cột C của file danh sách ký. <i>BU trả lời 13/11:</i> cột C là hợp đồng sẽ ký, không quy đổi.</td><td>Tiêu đề cột C trở lại <b>"Mã loại HĐ mới"</b> (mã HĐ sẽ ký, mọi mẫu). File mẫu tải về đã sửa: bỏ ghi chú quy đổi, sheet "Mã mẫu" liệt kê 8 cặp của sheet HĐ.</td><td class="lv"><span class="pill ok">BU đã trả lời</span></td></tr>
-      <tr><td class="n">10</td><td>Phụ lục bổ nhiệm. <i>Cập nhật 13/11:</i> không còn mũi tên; theo sheet HĐ, <b>0008 + HD24T_PLBN là cặp duy nhất kèm phụ lục</b> (HR ghi 0008, mẫu HD24T_PLBN, đủ 4 cột phụ lục). HR trả lời 12/11 "0006, 0007 dùng được HĐ24T_PLBN" là theo nghĩa quy đổi cũ (ký 0008).</td><td>HĐ 0006 / 0007 có cần ký kèm phụ lục bổ nhiệm không? Nếu có, BU thêm dòng (0006 / 0007 + HD24T_PLBN) vào sheet HĐ — quy trình đọc cặp từ sheet, không phải sửa.</td><td class="lv"><span class="pill p1">Cần trả lời</span></td></tr>
+      <tr><td class="n">9</td><td>Tiêu đề cột C của file danh sách ký. <i>BU trả lời 13/11:</i> cột C là hợp đồng sẽ ký, không quy đổi.</td><td>Tiêu đề cột C trở lại <b>"Mã loại HĐ mới"</b> (mã HĐ sẽ ký, mọi mẫu). File mẫu tải về đã sửa: bỏ ghi chú quy đổi, bỏ danh sách chọn ở cột C; cột D chọn 1 trong 4 mẫu.</td><td class="lv"><span class="pill ok">BU đã trả lời</span></td></tr>
+      <tr><td class="n">10</td><td>Phụ lục bổ nhiệm. <i>Cập nhật 14/11:</i> không còn kiểm cặp mã – mẫu, nên mẫu HD24T_PLBN dùng được với mọi mã, ví dụ 0006 / 0007 / 0008 (cần đủ 4 cột phụ lục). Ngày kết thúc phụ lục không vượt ngày kết thúc HĐ.</td><td>Xác nhận: HĐ 0006 / 0007 ký kèm phụ lục bổ nhiệm thì dùng mẫu HD24T_PLBN, tên loại HĐ ghi trên hợp đồng theo mã (24 / 36 tháng)?</td><td class="lv"><span class="pill p2">Cần xác nhận</span></td></tr>
       <tr><td class="n">20</td><td><i>Mới 13/11:</i> 3 ô tiêu đề sheet HĐ có khoảng trắng cuối: "Mã loại Hợp đồng␣", "Ký hiệu Hợp đồng␣", "Tên Hợp đồng␣".</td><td>Đã xử lý trong file lưu trên hệ thống (cắt khoảng trắng). Đề nghị BU xoá khoảng trắng ở file gốc để các bản lưu sau khớp.</td><td class="lv"><span class="pill p3">Nên sửa</span></td></tr>
     </table>
   </div>
