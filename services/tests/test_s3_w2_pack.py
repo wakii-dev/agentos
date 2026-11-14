@@ -673,12 +673,13 @@ def test_inc08_declares_its_result_tables():
 # ── INC-15.1 on aegis (spec ams-inc-15-1-aegis R-1…R-8, #2032) ─────────────────
 
 
-def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
-    """R-1…R-4/R-6/R-22: Long Châu only; aegis reads with the runner's token, ticket via owner."""
+def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
+    """R-1…R-4/R-6/R-22: Long Châu only; ticket via owner; aegis server default stays the
+    runner's token, INC-15.1 overrides it to the Monitor's session (#2065, its own test)."""
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.3.3"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.4.0"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -692,7 +693,7 @@ def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
     assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00_jira_get_issue", "s01a_get_order_history", "s01b_order_facts",
+        "s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts",
         "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
         "s03a_get_order_customer", "s03b_get_point_transactions_by_phone", "s03c_points_ledger",
         "s03d_points_marks", "s03e_points_rows", "s03f_points_sorted", "s03g_points_window",
