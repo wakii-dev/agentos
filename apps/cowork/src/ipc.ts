@@ -27,6 +27,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
 import type { DecisionStatus } from "./cards";
+import type { FormSampleRef } from "./form";
 import type { TeachScheduleSpec } from "./ui/scheduleSpec";
 
 export * from "./ipcAuth";
@@ -156,6 +157,7 @@ export const IPC_COMMANDS = [
   "teach_trial",
   "artifact_download_url",
   "run_pick_upload",
+  "sample_download",
   "teach_sessions_mine",
   "teach_session_get",
   "teach_events_subscribe",
@@ -314,6 +316,15 @@ export interface RunUpload {
  */
 export async function runPickUpload(): Promise<RunUpload> {
   return await invoke<RunUpload>("run_pick_upload");
+}
+
+/**
+ * "Tải file mẫu" (spec run-input-sample-file AD-5): ids only cross; the host
+ * fetches the presigned link with its own bearer and opens it. Nothing returns.
+ */
+export async function sampleDownload(sample: FormSampleRef): Promise<void> {
+  const { workflow_id: workflowId, input_name: inputName, version } = sample;
+  await invoke<null>("sample_download", { workflowId, inputName, version });
 }
 
 /** Creates a teaching session from a requirement, optionally with a sample file. */

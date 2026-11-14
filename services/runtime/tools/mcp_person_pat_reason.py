@@ -1,8 +1,9 @@
 """Why a person's PAT could not be used — the sentence they see (spec cross-tenant-person-pat R-6).
 
 Harness component (rules.md §0): **Validation** (a resolvable wait must say WHAT to fix).
-``mcp_person_pat`` decides THAT no usable PAT exists (its SQL is unchanged — a run reads
-only its own tenant, R-3); this module only looks around, read-only and metadata-only, to
+``mcp_person_pat`` decides THAT no usable PAT exists (its tenant's PAT, else the HOME PAT
+under a lead grant — spec cross-tenant-staff R-5); this module only looks around, read-only
+and metadata-only, to
 name the reason: the PAT lives in another tenant, it lacks the auto-comment consent, it
 expired / was revoked — else "not registered". A failure to look (e.g. row security hides
 other tenants) degrades to the generic sentence, never to an error.
@@ -50,9 +51,12 @@ def missing_reason(conn: Any, *, tenant_id: str, person: str, server_key: str, s
                 "tự động; quy trình sẽ tự chạy tiếp từ bước này.")
     elsewhere = sorted({r["tenant_id"] for r in live if r["tenant_id"] != tenant_id})
     if elsewhere and not here:
+        # cross-tenant-staff R-7: no self-ticking any more — the home lead grants the tenant
+        # and the home PAT is then used as is (ADR-0106 decision 6).
         return (f"Anh/chị {person} có PAT {label} ở đơn vị {', '.join(elsewhere)} nhưng chưa "
-                f"có ở đơn vị {tenant_id} (nơi quy trình này chạy). {fix}, đăng ký lại và "
-                f"tick thêm đơn vị {tenant_id}; quy trình sẽ tự chạy tiếp từ bước này.")
+                f"được làm việc ở đơn vị {tenant_id} (nơi quy trình này chạy). Nhờ lead đơn vị "
+                f"gốc cấp quyền làm việc ở {tenant_id} tại Nhân sự của phòng; PAT ở đơn vị gốc "
+                "sẽ được dùng và quy trình tự chạy tiếp từ bước này.")
     if not live and any(r["tenant_id"] == tenant_id for r in rows):
         return (f"PAT {label} của anh/chị {person} ở đơn vị {tenant_id} đã hết hạn hoặc bị "
                 f"thu hồi. {fix} để đăng ký lại; quy trình sẽ tự chạy tiếp từ bước này.")

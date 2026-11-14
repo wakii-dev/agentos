@@ -100,6 +100,9 @@
         }
       },
       "fixtures": {
+        "__server_error__": {
+          "$tool_error": "call failed, status: 500, response: {\"errorMessages\":[\"Internal server error (mock)\"]}"
+        },
         "default": {
           "attachment_id": "10001",
           "filename": "mo-ta-loi-mau.txt",

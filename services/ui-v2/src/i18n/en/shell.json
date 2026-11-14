@@ -235,5 +235,6 @@
   "shell.role.fn.auditor": "auditor",
   "shell.role.fn.editor": "editor",
   "shell.role.fn.analyst": "analyst",
-  "shell.role.fn.director": "director"
+  "shell.role.fn.director": "director",
+  "nav.department-staff": "Department staff"
 }

@@ -1,0 +1,81 @@
+"""Offline doubles for the INC-03.2 golden (spec ams-inc-03-2-aegis, wf 2.0.0): the same two
+stand-ins as INC-03.1 (``_w2_inc031_doubles``) — the OCR (``read_ref`` document mode) and the
+grounded extractor (op ``extract``) have no offline stand-in in the fake engine — with the
+INC-03.2 images (synthetic file names, keyed by the golden's attachment file name). Used by
+test_s3_w2_golden."""
+from __future__ import annotations
+
+from services.tests._w2_inc031_doubles import INC031, doubles as _doubles031
+
+__all__ = ["INC031", "INC032", "doubles"]  # INC031 re-exported: test_s3_w2_golden's one import
+
+INC032 = "wf_ams_inc_03_2"
+#: file name → the four allowlisted fields the OCR + extractor read from that image (the
+#: orders of tools/mcp_mock/fixtures/lc-rsa-order-read.json LC-MOCK-0321…0326); an unlisted
+#: file is unreadable.
+INC032_IMAGES: dict[str, dict[str, str | None]] = {
+    "ck-voucher-used-0321.png": {"amount": "500.000 đ", "paid_at": "10:03 05/11/2026",
+                                 "transaction_ref": "TF-MOCK-0321-1"},
+    "ck-voucher-unused-0322.png": {"amount": "450.000 đ", "paid_at": "11:03 05/11/2026",
+                                   "transaction_ref": "TF-MOCK-0322-1"},
+    "qr-chua-ghi-nhan-0323.png": {"amount": "300.000 đ", "paid_at": "12:02 05/11/2026",
+                                  "transaction_ref": "QR-MOCK-0323-1"},
+    "ck-sai-ma-0321.png": {"amount": "500.000 đ", "paid_at": "10:03 05/11/2026",
+                           "transaction_ref": "TF-MOCK-9999-1"},
+    "ck-khong-voucher-0324.png": {"amount": "400.000 đ", "paid_at": "13:03 05/11/2026",
+                                  "transaction_ref": "TF-MOCK-0324-1"},
+    "ck-thieu-serial-0325.png": {"amount": "350.000 đ", "paid_at": "14:03 05/11/2026",
+                                 "transaction_ref": "TF-MOCK-0325-1"},
+    "ck-voucher-404-0326.png": {"amount": "600.000 đ", "paid_at": "15:03 05/11/2026",
+                                "transaction_ref": "TF-MOCK-0326-1"},
+}
+
+
+def _ocr_text(name: str) -> str | None:
+    f = INC032_IMAGES.get(name)
+    if f is None:
+        return None
+    return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}\n"
+            f"Mã giao dịch: {f['transaction_ref']}")
+
+
+def _read_document(data, params, ctx) -> dict:
+    """Stands in for ``_ref_document.read_document`` (MinIO + vision tier) offline, raising
+    the SAME coded refusal the real op raises for an image with no text."""
+    import pandas as pd
+
+    from services.runtime.operations._ref_document import IMAGE_NO_TEXT
+    from services.runtime.operations.base import OperationError
+
+    refs = data["ref"].tolist() if isinstance(data, pd.DataFrame) else [
+        (d["ref"] if isinstance(d, dict) else d)
+        for d in (data if isinstance(data, list) else [data])]
+    assert len(refs) <= int(params.get("max_files") or 10)
+    texts = [_ocr_text(str(r).rsplit("/", 1)[-1]) for r in refs]
+    if not all(texts):
+        raise OperationError(f"read_ref (document): [{IMAGE_NO_TEXT}] không đọc được chữ nào "
+                             "từ tệp đính kèm", kind="read_ref")
+    return {"content_kind": "document", "text": "\n".join(texts), "metadata": {}}
+
+
+def _model(vars_: dict, step: dict, spec: dict) -> dict:
+    """The grounded extractor of ``s02d_image_fields`` (one image per item): the four
+    allowlisted fields of that image, nothing else."""
+    kinds = {op["kind"] for op in spec["operations"]}
+    assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
+        step["id"], sorted(kinds))
+    op = next(o for o in spec["operations"] if o["kind"] == "extract")
+    names = [f["name"] for f in op["params"]["fields"]]
+    got = INC032_IMAGES.get(str((vars_.get("img") or {}).get("file")), {})
+    return {"extraction": {"data": {n: got.get(n) for n in names}}}
+
+
+def doubles(monkeypatch, workflow: str) -> dict:
+    """The offline doubles a golden needs: INC-03.2's here, INC-03.1's from its own module (the
+    two workflows are the only ones that read images); every other workflow needs none."""
+    if workflow != INC032:
+        return _doubles031(monkeypatch, workflow)
+    from services.runtime.operations import _ref_document
+
+    monkeypatch.setattr(_ref_document, "read_document", _read_document)
+    return {"model": _model}

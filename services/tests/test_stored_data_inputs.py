@@ -190,8 +190,9 @@ def test_run_without_a_file_reads_the_newest_stored_version_and_audits_it(stubbe
     assert out["file"]["Mã QH"].tolist() == ["QH-01"]
     (used,) = store.audits
     assert used["event_type"] == ts.AUDIT_USED and used["run_id"] == "run_1"
-    assert used["payload"] == {"workflow_id": WF, "input_name": INPUT, "version": 3,
-                               "template_id": ROW["template_id"], "source": "stored"}
+    assert used["payload"] == {"workflow_id": WF, "input_name": INPUT, "role": "stored",
+                               "version": 3, "template_id": ROW["template_id"],
+                               "source": "stored"}
     assert materialize(FakeStore(), {"file": None})["file"]["Mã kho"].tolist() == ["10001"]
 
 
@@ -228,6 +229,39 @@ def test_a_later_version_that_dropped_stored_never_reads_the_old_saved_file(stub
         lambda store, wf, run_id=None: (_without_stored(DEFINITION), "pinned"))
     store = FakeStore()
     assert materialize(store, {}) == {}  # absent: left for the op to fail closed, as today
+    with pytest.raises(OperationError, match="no readable file"):
+        materialize(store, {"file": None})
+    assert store.audits == []
+
+
+# ── a sample file is never run data (spec run-input-sample-file R-3) ─────────────
+
+def _as_sample(definition: dict) -> dict:
+    """``definition`` whose INPUT is a per-run upload offering a sample file."""
+    return {**definition, "inputs": [
+        {**{k: v for k, v in d.items() if k != "stored"}, "sample": True}
+        if d["name"] == INPUT else d for d in definition["inputs"]]}
+
+
+def test_the_run_side_lookup_reads_the_stored_role_only(monkeypatch):
+    looked_up = []
+    monkeypatch.setattr(ts, "_run_workflow_id", lambda store, run_id, tenant_id: WF)
+    monkeypatch.setattr(ts, "latest", lambda store, **kw: looked_up.append(kw) or ROW)
+    assert ts.for_run(FakeStore(), run_id="r", tenant_id=TENANT, input_name=INPUT) is ROW
+    assert [kw["role"] for kw in looked_up] == ["stored"]
+
+
+def test_a_sample_input_with_a_saved_sample_still_misses_its_file(stubbed, monkeypatch):
+    """A sample saved under INPUT (the stub answers any lookup) never fills a run that sent
+    no file: the input is not stored ⇒ no lookup ⇒ the op fails closed as today."""
+    monkeypatch.setattr(
+        "services.runtime.workflow_versions.runtime_load.definition_for_activity",
+        lambda store, wf, run_id=None: (_as_sample(DEFINITION), "live"))
+    store = FakeStore()
+    assert ts.choose_for_run(store, run_id="r", tenant_id=TENANT, input_name=INPUT,
+                             client_supplied=False, definition=_as_sample(DEFINITION)) == (
+        None, None)
+    assert materialize(store, {}) == {}
     with pytest.raises(OperationError, match="no readable file"):
         materialize(store, {"file": None})
     assert store.audits == []

@@ -77,11 +77,11 @@ INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08
 #: has_media; then (v1.7.0) the order codes of the run; no comment, no write of any kind
 INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
-SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
+SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot",)  # 1.3.0: HĐĐT elsewhere
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
-USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_15_1"}
+USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1"}
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
-INC15 = "wf_ams_inc_15_1"
+INC15, INC031, INC21 = "wf_ams_inc_15_1", "wf_ams_inc_03_1", "wf_ams_inc_21_1"
 INC15_SERVERS = {"lc-rsa-order-read": "getOrderHistory", "lc-voucher-read": "getVoucherBySeriesCode",
                  "lc-rsa-order-customer-read": "getOrderCustomer",
                  "lc-loyalty-point-read": "getPointTransactionsByPhone"}
@@ -158,13 +158,13 @@ def test_the_pack_lints_with_no_finding():
 
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
-    pack = _pack()
+    pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]]
     for wf in pack["workflows"]:
         src = _wf(draft, wf["id"])
-        # ``version`` is authored since S3i-gen (a changed published definition is bumped)
+        # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
-            assert wf[key] == src[key], (wf["id"], key)
+            assert wf[key] == authored.get(wf["id"], {}).get(key, src[key]), (wf["id"], key)
         got = without_notice_gates(wf["definition"]["steps"])
         dropped = omitted_steps(PACK_ID).get(wf["id"], set())  # the author's `omit: true`
         gen = [s for s in src["definition"]["steps"] if s["id"] not in dropped]
@@ -180,11 +180,10 @@ def test_only_author_data_differs_from_the_generator_draft():
             [i["name"] for i in src["definition"]["inputs"]]  # generated ones kept, in order
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
     # HO-shared, per-workflow scope (G-c); spec ams-sr-02-1-aegis AD-5 / AD-4 / OQ-6: the
-    # author scopes SR-02.1 to fptshop and gives fptshop its data (retention, e-invoice flag)
+    # author scopes SR-02.1 to fptshop and gives fptshop its data (retention; 1.3.0 no flag)
     authored = {**draft["deployment"], "workflow_tenants": {
         **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"]},
-        "tenant_params": {"fptshop": {"sr021_einvoice_check": "off",
-                                      "sr021_log_retention_days": "7"}}}
+        "tenant_params": {"fptshop": {"sr021_log_retention_days": "7"}}}
     assert pack["deployment"] == authored
 
 
@@ -243,7 +242,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] != "wf_ams_inc_03_1"]:  # test_s3_w2_inc031
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21)]:  # own test files
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -268,17 +267,17 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.4.0"  # T-28 priority; 1.3.0 assignee; 1.4.0 INC-03.1 rows
+    assert table["version"] == "1.7.0"  # …1.6.0 INC-15.1 assignee trống (#2068); 1.7.0 INC-03.2 rows
     assert {r["conclusion"]: r["priority"] for r in table["rows"]
             if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
-    assert all(r["priority"] is None for r in table["rows"] if r["use_case"] != "INC-08.1")
+    assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]
-            if r["use_case"] != "INC-03.1"} == {
+            if r["use_case"] not in ("INC-03.1", "INC-03.2", "INC-21.1")} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
         ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", "")}
     assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"]
-            if r["assignee"]} == {("INC-15.1", "TADS", "not_refunded", "CuongVD14")}
+            if r["assignee"]} == set()  # #2068: INC-15.1 assignee trống (CuongVD14 không có trên Jira)
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment",
         "not_paid": "payment"}
@@ -674,13 +673,13 @@ def test_inc08_declares_its_result_tables():
 # ── INC-15.1 on aegis (spec ams-inc-15-1-aegis R-1…R-8, #2032) ─────────────────
 
 
-def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
-    """R-1…R-4/R-6: Long Châu only; one tool per aegis server at the in-cluster mock, the
-    runner's token; the mock servers of the template era are no longer called by INC-15.1."""
+def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
+    """R-1…R-4/R-6/R-22: Long Châu only; ticket via owner; aegis server default stays the
+    runner's token, INC-15.1 overrides it to the Monitor's session (#2065, its own test)."""
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.3.1"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.4.2"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -690,10 +689,11 @@ def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
         assert s["base_url"] == f"http://mcp-mock-{key}.agentos.svc.cluster.local:8000/mcp/{key}"
     calls = {(s["inputs"]["server"], s["inputs"]["tool"])
              for s in compiled_definition(pack, INC15)["steps"] if s.get("activity") == "mcp_call"}
-    assert calls == {*INC15_SERVERS.items(), ("jira-requester-read", "jira_get_issue")}
+    assert calls == {*INC15_SERVERS.items(), ("jira", "jira_get_issue")}  # R-22 (#2057)
+    assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00_jira_get_issue", "s01a_get_order_history", "s01b_order_facts",
+        "s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts",
         "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
         "s03a_get_order_customer", "s03b_get_point_transactions_by_phone", "s03c_points_ledger",
         "s03d_points_marks", "s03e_points_rows", "s03f_points_sorted", "s03g_points_window",
@@ -783,7 +783,7 @@ def test_installs_per_workflow_tenant_and_publishes_only_once_bound(db, pg_conn,
             publish(pg_conn, wf_id, tenant, owner)
             assert workflow_row(pg_conn, wf_id)["status"] == "published", wf_id
             published += 1
-    assert published == 14  # 13 published workflows; SR-13.1 in both tenants (SR-02.1: fptshop)
+    assert published == 15  # 14 published workflows; SR-13.1 in both tenants (+ INC-21.1 fptshop)
 
 
 @pytest.mark.usefixtures("self_hosted_llm")

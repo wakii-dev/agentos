@@ -583,12 +583,13 @@
   "INC-15.1#0": {
    "skill": "Đọc ticket Jira: thông tin requester cung cấp",
    "tools": {
-    "jira-requester-read": [
+    "jira": [
      "jira_get_issue"
     ]
    },
    "verdict_pass1": "added",
-   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-1 (bước 2.1 của template AMS): đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) — tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
+   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"}]},
+   "note": "Spec ams-inc-15-1-aegis R-1 (bước 2.1 của template AMS) + R-22 (#2057, B 2026-11-13): đọc ticket bằng kết nối của chủ worker (jira, aegis client-pat, skill_owner_secret, L0) như SR-10.1#1 — lượt tự động (W1-01 → handoff) không có người chạy đăng nhập nên không dùng jira-requester-read/runner_pat; tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
   },
   "INC-15.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
@@ -803,6 +804,126 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-21.1#0": {
+   "skill": "Đọc ticket Jira: mã shop, mã sản phẩm, loại boom, ảnh lỗi",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-3 (SOP 2.1): đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) như INC-08.1#0. Hai bước column_derive ngay sau (tất định): has_media (đuôi jpg, jpeg, png, heic, webp, mp4, mov) và gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in — ô nhập thắng, không có thì regex trên tiêu đề + mô tả theo mẫu là dữ liệu của bước; đếm trường thiếu cho kết luận need_info (8a). Workbook cần thêm dòng INC-21.1 TT 0 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "jira-requester-read.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "media_check",
+      "title": "Kiểm ticket đã có ảnh/clip lỗi đính kèm chưa (jpg, jpeg, png, heic, webp, mp4, mov)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_fields",
+      "title": "Gom mã shop, các SKU (tối đa 10), loại boom, triệu chứng in: ô nhập khi chạy, không có thì đọc từ tiêu đề + mô tả ticket; nêu trường còn thiếu"
+     }
+    ]
+   }
+  },
+  "INC-21.1#1": {
+   "skill": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale / cấu hình ở shop không",
+   "tools": {
+    "ict-boom-read": [
+     "getBoomStatus"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.1): aegis ict-boom-read.getBoomStatus (ict-be-rsa-v2-service get-boom-data, lý do in Thường, cả 3 nhóm boom), mỗi SKU một lời gọi (for_each, tối đa 10, SKU lỗi không làm hỏng SKU khác). Chỉ đọc: không gọi lệnh in (D-3). Workbook cần thêm dòng INC-21.1 TT 1 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#2": {
+   "skill": "Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng",
+   "tools": {
+    "ict-pim-category-read": [
+     "getProductCategories"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.2): aegis ict-pim-category-read.getProductCategories (be-pim-product-v2), mỗi SKU một lời gọi; ngành / loại hàng lọc theo level, không theo thứ tự. Workbook cần thêm dòng INC-21.1 TT 2 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#3": {
+   "skill": "Tra POS ICT > Xem tồn kho: tồn của SKU theo kho của shop",
+   "tools": {
+    "ict-boom-read": [
+     "getShopStock"
+    ]
+   },
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 / R-11 (SOP 4.3, 4.5): aegis ict-boom-read.getShopStock (tồn theo từng kho), mỗi SKU một lời gọi. Hai bước sau (tất định): column_derive dựng một dòng dữ kiện mỗi SKU từ ba lời gọi: column_derive gom kết quả từng SKU (SKU lỗi giữ dòng 'chưa tra được' kèm lý do có kiểu), table_unnest trải thành bảng, column_derive tính dữ kiện (kho cần xét 010 / 060 theo ngành, có tồn = onHand > 0, nhóm boom có / thiếu, giá, CTKM hotsale). Workbook cần thêm dòng INC-21.1 TT 3 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "ict-boom-read.getShopStock": [
+     {
+      "definition": "column_derive",
+      "suffix": "sku_list",
+      "title": "Gom kết quả ba lời gọi của từng SKU; SKU chưa tra được giữ dòng kèm lý do có kiểu"
+     },
+     {
+      "definition": "table_unnest",
+      "suffix": "sku_rows",
+      "title": "Bảng các SKU của ticket (mỗi SKU một dòng)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "sku_facts",
+      "title": "Dữ kiện từng SKU: kho cần xét (010 / 060 theo ngành), có tồn, nhóm boom có / thiếu, giá, CTKM hotsale"
+     }
+    ]
+   }
+  },
+  "INC-21.1#4": {
+   "skill": "Tra file MasterdataBomGia theo Ngành hàng + Loại hàng",
+   "tools": {},
+   "verdict_pass1": "added",
+   "no_step": true,
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) D-2 (SOP 4.5): không có API masterdata — team report import vào BoomTemplateIndex và be-rsa đọc lại qua get-boom-data, nên templates của #1 đã là kết quả áp masterdata; kết luận 'chưa có trong masterdata' suy từ #1 + #2 ở bảng dữ kiện (#3) và bảng quyết định (#5), không thêm bước. Workbook cần thêm dòng INC-21.1 TT 4 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+  },
+  "INC-21.1#5": {
+   "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
+   "tools": {},
+   "verdict_pass1": "added",
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-5 / R-6 / R-7 (SOP 4.4, 4.6, 5/6, 8): bảng quyết định tất định (rule_table_decision, luật loại trừ nhau, mỗi SKU đúng một kết luận), tra PL / đội / độ ưu tiên ở bảng ams_w2_conclusions, xếp theo độ ưu tiên (dòng đầu quyết kết luận ticket), viết dòng bằng chứng + câu phản hồi theo nhánh của từng SKU, ảnh bằng chứng từ dữ liệu của lượt, gộp ghi chú ticket, bảng kết quả; chuyển WF-W1-02 (ghi Jira chỉ sau duyệt, D-4). Workbook cần thêm dòng INC-21.1 TT 5 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi).",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + đội + độ ưu tiên theo kết luận từng SKU (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "conclusion_order",
+      "title": "Xếp các SKU theo độ ưu tiên kết luận — dòng đầu quyết kết luận, PL, đội của ticket"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "sku_lines",
+      "title": "Viết dòng bằng chứng và câu phản hồi theo nhánh của từng SKU"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "evidence",
+      "title": "Tạo ảnh bằng chứng boom / tồn kho / ngành hàng từ dữ liệu của lượt"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Gộp ghi chú ticket (bằng chứng + câu phản hồi) và danh sách ảnh bằng chứng"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "result",
+      "title": "Kết quả kiểm từng SKU"
+     }
+    ]
+   }
+  },
   "SR-02.1#1": {
    "skill": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT",
    "tools": {
@@ -811,12 +932,18 @@
     ],
     "ict-order-read": [
      "getOrderCheckSnapshot",
-     "getOrderByOrderCode",
-     "getEInvoiceByOrderCode"
+     "getOrderByOrderCode"
+    ],
+    "ict-einvoice-read": [
+     "getEInvoiceByTransCode",
+     "getTempEInvoiceByTransCode"
+    ],
+    "ict-promotion-read": [
+     "getPromotionByCode"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1) và HĐĐT (ict-order-read.getEInvoiceByOrderCode, TẮT bằng cờ dữ liệu tới khi OQ-6 xong). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật).",
+   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10/R-15/R-16: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1), HĐĐT qua ict-einvoice-read (getEInvoiceByTransCode; lỗi ⇒ getTempEInvoiceByTransCode — đọc thuần, thay ict-order-read.getEInvoiceByOrderCode có tác dụng phụ, 1.3.0) và cấu hình CTKM hiện tại qua ict-promotion-read.getPromotionByCode (mã ở ô + mã trên đơn, tối đa 5). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), mã cần tra thêm (column_derive), các mốc thời gian đọc theo định dạng ISO-8601 khai báo về giờ VN (column_derive ×2), bảng điều kiện khuyến mãi (column_derive, template_columns_select), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật).",
    "verdict_pass2": "fixed",
    "after": {
     "ict-order-read.getOrderCheckSnapshot": [
@@ -841,9 +968,34 @@
       "definition": "table_totals",
       "suffix": "payment_totals",
       "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "lookup_keys",
+      "title": "Mã cần tra thêm: mã đơn cho HĐĐT, mã khuyến mãi (ô + trên đơn, tối đa 5) cho cấu hình CTKM"
      }
     ],
-    "ict-order-read.getEInvoiceByOrderCode": [
+    "ict-promotion-read.getPromotionByCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "date_rows",
+      "title": "Các mốc thời gian cần đọc (giờ tạo đơn, ngày HĐĐT, ngày CTKM và của shop) thành một bảng"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "dates_vn",
+      "title": "Đọc các mốc thời gian theo định dạng ISO-8601 khai báo, quy về giờ Việt Nam (không đọc được ⇒ trống)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "promo_conditions",
+      "title": "Đối chiếu điều kiện CTKM (cấu hình hiện tại) với đơn: trạng thái, hiệu lực, shop, SKU, số lượng, hoá đơn tối thiểu"
+     },
+     {
+      "definition": "template_columns_select",
+      "suffix": "promo_table",
+      "title": "Bảng điều kiện khuyến mãi: điều kiện · CTKM yêu cầu · đơn thực tế · đạt?"
+     },
      {
       "definition": "column_derive",
       "suffix": "check_table",

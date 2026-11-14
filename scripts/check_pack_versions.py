@@ -56,6 +56,43 @@ def unbumped(old: dict, new: dict) -> list[str]:
     return found
 
 
+def stale_table_reads(old: dict, new: dict) -> tuple[list[str], list[str]]:
+    """Workflows that read (``${table.<name>}``) a pack table whose content changed while the
+    workflow version did not (#2066). The loader binds the table rows INTO the workflow
+    version at install (``pack_tables.pinned_versions``): a re-install of the same version
+    keeps the OLD rows, so the new rows never run — silently, no load error.
+
+    Returns ``(blocking, warnings)``. A changed table whose readers NONE bumped is the
+    forgotten-bump bug (block). When at least ONE reader bumped, the change was intentional
+    for that reader; the other readers of the SAME shared table only bound different rows
+    (keyed lookups self-filter), so they are a warning, not a block (#2068)."""
+    before = {str(t.get("name")): t for t in old.get("tables") or [] if isinstance(t, dict)}
+    changed = {str(t.get("name")) for t in new.get("tables") or [] if isinstance(t, dict)
+               and str(t.get("name")) in before and before[str(t.get("name"))] != t}
+    prev = {str(w.get("id")): w for w in old.get("workflows") or [] if isinstance(w, dict)}
+    # Per changed table: its readers in ``new`` and whether each bumped vs ``old``.
+    readers: dict[str, list[tuple[str, bool]]] = {name: [] for name in changed}
+    for wf in new.get("workflows") or []:
+        if not isinstance(wf, dict):
+            continue
+        text = json.dumps(wf, ensure_ascii=False)
+        was = prev.get(str(wf.get("id")))
+        bumped = bool(was) and was.get("version") != wf.get("version")
+        for name in changed:
+            if "${table.%s}" % name in text:
+                readers[name].append((str(wf["id"]), bumped))
+    blocking, warnings = [], []
+    for name, rs in readers.items():
+        any_bumped = any(b for _, b in rs)
+        for wf_id, bumped in rs:
+            if bumped:
+                continue
+            msg = (f"workflow {wf_id} đọc bảng {name} đã đổi mà version không tăng — "
+                   "bản đã publish giữ dòng bảng cũ (#2066)")
+            (warnings if any_bumped else blocking).append(msg)
+    return blocking, warnings
+
+
 def contract_breaks(old: dict, new: dict) -> list[str]:
     """Library skills whose input/output contract changed under the SAME ``skill_id`` (#2020).
 
@@ -90,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base", default="HEAD")
     ap.add_argument("files", nargs="*")
     args = ap.parse_args(argv)
-    bad = []
+    bad, warnings = [], []
     for path in args.files or _staged_packs():
         old_text = _git("show", f"{args.base}:{path}")
         if not old_text.strip():
@@ -99,6 +136,13 @@ def main(argv: list[str] | None = None) -> int:
                     else open(path, encoding="utf-8").read())
         old_doc, new_doc = json.loads(old_text), json.loads(new_text)
         bad += [f"{path}: {u}" for u in unbumped(old_doc, new_doc) + contract_breaks(old_doc, new_doc)]
+        block, warn = stale_table_reads(old_doc, new_doc)
+        bad += [f"{path}: {u}" for u in block]
+        warnings += [f"{path}: {u}" for u in warn]
+    if warnings:
+        print("Cảnh báo (bảng dùng chung đổi; reader khác không tăng version — dòng của chúng "
+              "không đổi nên không chặn, #2068):")
+        print("\n".join(f"  - {w}" for w in warnings))
     if bad:
         print("Pack đổi định nghĩa mà KHÔNG tăng version, hoặc đổi hợp đồng kỹ năng dưới cùng skill_id:")
         print("\n".join(f"  - {b}" for b in bad))

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>INC-03.2 tự động E2E trên RSA Long Châu + voucher qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .new { font-size: 11px; font-weight: 600; color: var(--ok); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .fnode.bad { border-color: var(--err); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-accent::before { background: var(--accent); }
+  .legend .l-err::before { background: var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>INC-03.2 tự động E2E trên RSA Long Châu + voucher qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-inc-03-2-aegis</code> · Issue #2064 · Born 2026-11-13 · Tenant <code>long_chau</code>, project TADS · Mẫu: <code>ams-inc-03-1-aegis</code></div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-13</td><td>Bản nháp đầu, từ quyết định của owner (#2064) và khuôn INC-03.1 (<code>wf_ams_inc_03_1</code> 2.1.1). INC-03.2 = INC-03.1 + MỘT bước kiểm voucher (serial lấy từ đơn RSA, tra <code>lc-voucher-read.getVoucherBySeriesCode</code>). <span class="gate">CHỜ <code>approve spec ams-inc-03-2-aegis</code></span></td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case.</b> INC-03.2: đơn web/app Long Châu khách thanh toán online (chuyển khoản) <b>có dùng voucher</b>, thanh toán thành công nhưng đơn không đẩy về shop. AMS làm tay: xin ảnh chuyển khoản → tra đơn trên RSA Ecom, so mã đơn + số tiền với ảnh → xem <code>isPayment</code> → tra trạng thái voucher (used / unused) → gắn PL + SM.</p>
+    <p><b>Hiện trạng trên <code>ci</code> (<code>wf_ams_inc_03_2</code> 1.2.6).</b> Chỉ chạy được trên mock:</p>
+    <ul>
+      <li>Đọc <code>rsa-by-project.get_order</code> 3 lần và voucher bằng <code>rsa-ecom.mcp_rsa_get_voucher_state</code> (theo <code>order_code</code>), không qua aegis, không có hệ thống thật phía sau.</li>
+      <li>Không đọc nội dung ảnh: <code>paid_order_code</code> / <code>paid_amount</code> do AMS gõ tay; chạy tự động luôn ra <code>not_checked</code> (silent-wrong ở biên W1-01, cùng lỗi INC-03.1 1.x).</li>
+      <li>Template chưa nêu PL ⇒ AMS gõ <code>pl</code>; không có PL + SM theo kết luận; tự ghi comment Jira bằng tài khoản chủ pack; <code>voucher_code</code> là input bắt buộc dù RSA đã có serial.</li>
+    </ul>
+    <p><b>Đã có (tái dùng).</b> Khuôn INC-03.1 2.1.1: đọc ticket bằng thông tin xác thực Jira của chủ quy trình, OCR ảnh tier vision tự host (4 trường), <code>lc-rsa-order-read.getOrderHistory</code> + <code>lc-payment-read.getPaymentHistory</code> bằng phiên SSO của Monitor (<code>item_actor_sso</code>, ADR-0103), ghép ảnh ↔ đơn theo số tiền ±5.000đ + thời gian 24h, kết luận cấp đơn / cấp ticket bằng bảng luật, PL/SM theo bảng <code>ams_w2_conclusions</code>, chuyển W1-02 / W1-04 (W1-04 nhận <code>result</code> / <code>cause</code> / <code>requester_action</code>). Server <code>lc-voucher-read</code> (một tool <code>getVoucherBySeriesCode</code>, L0) đã có, INC-15.1 đang dùng.</p>
+    <p><b>Harness (G0).</b> Tool (3 server aegis, mỗi skill một tool) · Context (ticket + ảnh + RSA + Promotion làm nguồn sự thật) · Validation (so khớp và luật tất định; trạng thái voucher đọc từ dữ liệu, không từ mô hình) · Security (allowlist trường ở biên aegis, bỏ số/tên tài khoản) · Governance (đọc L0; mọi ghi Jira qua thẻ duyệt Monitor ở W1-02 / W1-04; PL/SM là dữ liệu bảng) · Orchestration (W1-01 → INC-03.2 → W1-02 / W1-04). LLM chỉ ở bước OCR có sẵn, kết quả OCR luôn qua so khớp tất định.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-1</td><td><b>Voucher đọc thật qua aegis, serial lấy từ đơn.</b> Với mỗi đơn đã khớp ảnh và <code>isPayment = true</code>, lấy <code>voucherSerials</code> của đơn RSA (<code>lc-rsa-order-read.getOrderHistory</code>) và tra từng serial bằng <code>lc-voucher-read.getVoucherBySeriesCode</code>. Không còn bước nào gọi <code>rsa-ecom</code> / <code>rsa-by-project</code> trong INC-03.2.</td><td>Test pack: có <code>getVoucherBySeriesCode</code>, không có server cũ; golden gọi voucher đúng số serial.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td><b>Cùng danh tính với đọc RSA.</b> <code>lc-voucher-read</code> được gọi bằng phiên SSO của Monitor ticket (<code>for_each.actor_from</code> = Monitor, như <code>s03a</code>, <code>s04a</code>), không dùng phiên người chạy.</td><td>Test pack: <code>for_each.actor_from</code> = <code>${v.monitor_email}</code>; strategy của server trong bản sinh = <code>item_actor_sso</code> (xem OQ-6).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td><b>Trạng thái voucher tất định.</b> Mỗi serial: <code>used</code> ⇔ <code>series[].statusName</code> là <code>Used</code> hoặc có mục lịch sử <code>typeFunctionName = Used</code>; serial có trên Promotion mà không phải <code>Used</code> ⇒ <code>unused</code>; lỗi / 404 / rỗng ⇒ <code>unknown</code>. Đơn nhiều serial: tất cả <code>used</code> ⇒ <code>used</code>; có <code>unknown</code> hoặc thiếu kết quả ⇒ <code>unknown</code>; còn lại có <code>unused</code> ⇒ <code>unused</code>.</td><td>Golden: serial Used, serial Activated (chưa dùng), serial 404; test luật đơn.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td><b>Kết luận cấp đơn và cấp ticket.</b> Theo hai bảng §Design; thứ tự xét là dữ liệu (<code>rule_table_decision</code>), không <code>if</code> trong code. Mỗi tổ hợp đạt được kích hoạt đúng MỘT luật.</td><td>Test duyệt mọi tổ hợp đạt được (đơn: 9 × 3 × 6; ticket: 256 tổ hợp đếm + 6 dòng điều kiện đầu).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td><b>PL + SM theo dữ liệu (owner).</b> <code>isPayment = true</code> VÀ voucher <code>used</code> ⇒ <b>PL1.2, SM TrungTM7</b> (team <code>rsa_ecom_be</code>). <code>isPayment = false</code> HOẶC voucher <code>unused</code> ⇒ <b>PL1.1, SM KhiemHT</b> (team <code>payment</code>). Ticket nhiều đơn khác loại ⇒ <code>mixed</code>: PL1.1. 4 dòng <code>INC-03.2</code> trong <code>ams_w2_conclusions</code> 1.6.0; AMS có thể ghi đè bằng input <code>pl</code>.</td><td>Golden 4 ca (used, unused, not_paid, mixed); đổi bảng + phát hành lại ⇒ lượt mới gán người mới.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td><b>Ảnh không khớp đơn ⇒ phản hồi Requester.</b> Mã đơn / số tiền / mã giao dịch lệch (và các lỗi ảnh / đơn như INC-03.1) ⇒ chuyển <b>W1-04</b> cho cả ticket với <code>result</code> / <code>cause</code> / <code>requester_action</code> dựng từ trường kết luận; không chuyển W1-02, không đọc voucher.</td><td>Golden: handoff W1-04, 0 handoff W1-02 dù đã gõ <code>pl</code>; 0 lời gọi voucher.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td><b>Không voucher / không đọc được voucher ⇒ degrade-to-resolvable, không đoán.</b> Đơn đã khớp, <code>isPayment = true</code> nhưng không có serial (đơn không dùng voucher, hoặc <code>totalVoucher &gt; 0</code> mà RSA không trả serial) ⇒ <code>no_voucher</code>; serial không tra được ⇒ <code>voucher_unknown</code> (cấp ticket <code>lookup_error</code>). Cả hai: lượt <code>degraded</code> nêu lý do cho AMS kết luận; không PL, không W1-02, không W1-04.</td><td>Golden: đơn không voucher, đơn thiếu serial, serial 404 ⇒ <code>degraded</code>, hai handoff <code>skipped</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td><b>Ảnh bằng chứng + ghi chú có voucher.</b> Ảnh PNG tạo từ dữ liệu lượt thêm cột <b>Trạng thái voucher</b> (serial: đã dùng / chưa dùng / chưa tra được); ghi chú chuyển W1-02 nêu voucher từng đơn. W1-02 (sau thẻ duyệt Monitor) ghi comment + ảnh; INC-03.2 không tự ghi Jira.</td><td>Golden: <code>s06g_evidence.report.ref</code> có; <code>writes</code> = 0.</td><td><span class="pill p2">Should</span></td></tr>
+      <tr><td>R-9</td><td><b>E2E thật.</b> Qua ingress dev EKS, aegis CI, Jira thật, phiên SSO thật của Monitor; lane <code>pack_goldens</code>.</td><td>≥ 2 lượt thật (một đơn voucher used, một đơn voucher unused hoặc không voucher), AMS so với cách làm tay.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flabel">INC-03.2 — chỉ đọc, phiên SSO của Monitor (phần khác INC-03.1 tô xanh)</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">Đọc ticket + OCR ảnh</span><span class="d">mã đơn, số tiền, thời gian, mã GD (như INC-03.1)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">lc-rsa-order-read / lc-payment-read</span><span class="d">mỗi đơn: isPayment, GD, <code>voucherSerials</code></span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Ghép ảnh ↔ đơn</span><span class="d">±5.000đ, 24h</span></div>
+      </div>
+      <div class="flow">
+        <div class="fnode good"><span class="t">lc-voucher-read</span><span class="d">đơn khớp ảnh và isPayment = true: mỗi serial của đơn (≤ 30)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">Trạng thái voucher</span><span class="d">used / unused / unknown / none</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">Kết luận cấp đơn → cấp ticket</span><span class="d">bảng luật</span></div>
+      </div>
+      <div class="flabel">Đi tiếp</div>
+      <div class="flow">
+        <div class="fnode act"><span class="t">W1-02</span><span class="d">used ⇒ PL1.2 · unused / not_paid / mixed ⇒ PL1.1</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode bad"><span class="t">W1-04</span><span class="d">ảnh không khớp đơn: phản hồi Requester</span></div>
+        <span class="farrow">|</span>
+        <div class="fnode"><span class="t">Degraded</span><span class="d">không voucher / không tra được: AMS kết luận</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Chuyển giao</span><span class="l-ok">Mới so với INC-03.1</span><span class="l-err">Phản hồi Requester</span></div>
+    </div>
+
+    <h3>Thành phần và vị trí code</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Nơi</th><th>Thay đổi</th></tr>
+      <tr><td>Pack W2 (authoring)</td><td><code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code>, <code>wf_ams_inc_03_2</code> → pack thành phẩm qua <code>pack_from_template.py --finish</code></td><td>Viết lại theo khuôn <code>wf_ams_inc_03_1</code>; <code>s03b_order_list</code> thêm <code>serials</code> / <code>total_voucher</code>; <code>s04i_order_facts</code> thêm <code>serial_count</code>, <code>voucher_amount</code>, <code>voucher_items</code>; <span class="new">mới</span> <code>s05a_get_voucher_by_series_code</code> (for_each), <code>s05b_voucher_facts</code>, <code>s05c_fact_rows</code>; <code>s06a</code>–<code>s06j</code> đổi kết luận theo voucher. Version 1.2.6 → 2.0.0.</td></tr>
+      <tr><td>Bảng PL/SM</td><td>bảng <code>ams_w2_conclusions</code> trong cùng pack</td><td>4 dòng <code>INC-03.2 · TADS</code> (<code>paid_voucher_used</code> PL1.2 <code>rsa_ecom_be</code>; <code>not_paid</code>, <code>paid_voucher_unused</code>, <code>mixed</code> PL1.1 <code>payment</code>); version bảng 1.5.0 → 1.6.0.</td></tr>
+      <tr><td>Mock aegis</td><td><code>tools/mcp_mock/fixtures/lc-rsa-order-read.json</code>, <code>lc-voucher-read.json</code></td><td>Đơn synthetic <code>LC-MOCK-0321…0326</code>; serial <code>VCMOCK0321</code> (Used), <code>VCMOCK0322</code> (Activated), <code>VCMOCK0399</code> (404).</td></tr>
+      <tr><td>Golden + test</td><td><code>services/tests/fixtures/workflow_golden/wf_ams_inc_03_2(.jsonl|_broken.jsonl)</code>, <code>services/tests/_w2_inc032_doubles.py</code>, <code>test_s3_w2_inc032_pack.py</code>, <code>test_s3_w2_golden.py</code>, <code>test_s3_w2_pack.py</code></td><td>8 ca golden + 1 ca hỏng có chủ ý; test bảng luật, bảng PL, bước voucher.</td></tr>
+      <tr><td>Không đổi</td><td>runtime, <code>item_actor_sso</code>, W1-01 / W1-02 / W1-04, library skill</td><td>Tái dùng nguyên: <code>mcp_lc_voucher_read_get_voucher_by_series_code</code> (library-lc), <code>column_derive</code>, <code>rule_table_decision</code>, <code>table_evidence_image</code>, <code>workflow_handoff</code>.</td></tr>
+    </table>
+
+    <h3>Kết luận cấp đơn (<code>s06a_detect</code>)</h3>
+    <table>
+      <tr><th>Kết luận</th><th>Điều kiện (mỗi đơn)</th></tr>
+      <tr><td><code>permission_denied</code>, <code>order_lookup_error</code>, <code>image_fetch_failed</code>, <code>order_not_found</code>, <code>image_unreadable</code>, <code>order_no_image</code>, <code>image_mismatch</code>, <code>payment_unknown</code></td><td>Như INC-03.1 (xem spec <code>ams-inc-03-1-aegis</code>)</td></tr>
+      <tr><td><code>not_paid</code></td><td>Khớp ảnh, <code>isPayment = false</code> (không cần đọc voucher)</td></tr>
+      <tr><td><code>paid_voucher_used</code></td><td>Khớp ảnh, <code>isPayment = true</code>, voucher <code>used</code></td></tr>
+      <tr><td><code>paid_voucher_unused</code></td><td>Khớp ảnh, <code>isPayment = true</code>, voucher <code>unused</code></td></tr>
+      <tr><td><code>voucher_unknown</code></td><td>Khớp ảnh, <code>isPayment = true</code>, serial không tra được / thiếu kết quả</td></tr>
+      <tr><td><code>no_voucher</code></td><td>Khớp ảnh, <code>isPayment = true</code>, đơn không có serial (không voucher, hoặc <code>totalVoucher &gt; 0</code> mà RSA không trả serial)</td></tr>
+    </table>
+    <h3>Kết luận cấp ticket (<code>s06c_ticket_decision</code> — xét từ trên xuống, dòng đầu khớp thắng)</h3>
+    <table>
+      <tr><th>#</th><th>Kết luận ticket</th><th>Điều kiện</th><th>Đi tiếp</th></tr>
+      <tr><td>1–6</td><td><code>no_order_code</code>, <code>text_too_long</code>, <code>too_many_codes</code>, <code>no_image</code>, <code>too_many_images</code>, <code>no_monitor</code></td><td>Như INC-03.1</td><td>W1-04 xin mã đơn (<code>no_order_code</code>); các dòng còn lại dừng, <code>degraded</code></td></tr>
+      <tr><td>7</td><td><code>permission_denied</code></td><td>≥ 1 đơn thiếu quyền</td><td>Dừng, <code>degraded</code></td></tr>
+      <tr><td>8</td><td><code>lookup_error</code></td><td>≥ 1 đơn <code>order_lookup_error</code> / <code>payment_unknown</code> / <code>voucher_unknown</code></td><td>Dừng, <code>degraded</code></td></tr>
+      <tr><td>9</td><td><code>fetch_failed</code></td><td>≥ 1 đơn <code>image_fetch_failed</code></td><td>Dừng, <code>degraded</code></td></tr>
+      <tr><td>10</td><td><code>needs_requester</code></td><td>≥ 1 đơn không tìm thấy / không ảnh ghép được / ảnh không đọc được / lệch ảnh</td><td>W1-04 cả ticket</td></tr>
+      <tr><td>11</td><td><code>no_voucher</code> <span class="new">mới</span></td><td>≥ 1 đơn <code>no_voucher</code></td><td>Dừng, <code>degraded</code>: AMS kết luận</td></tr>
+      <tr><td>12</td><td><code>paid_voucher_used</code> <span class="new">mới</span></td><td>Chỉ có loại <code>paid_voucher_used</code></td><td>W1-02: PL1.2, TrungTM7</td></tr>
+      <tr><td>13</td><td><code>not_paid</code></td><td>Chỉ có loại <code>not_paid</code></td><td>W1-02: PL1.1, KhiemHT</td></tr>
+      <tr><td>14</td><td><code>paid_voucher_unused</code> <span class="new">mới</span></td><td>Chỉ có loại <code>paid_voucher_unused</code></td><td>W1-02: PL1.1, KhiemHT</td></tr>
+      <tr><td>15</td><td><code>mixed</code></td><td>Từ 2 loại trở lên trong ba loại trên</td><td>W1-02: PL1.1, KhiemHT</td></tr>
+      <tr><td>16</td><td><code>no_result</code></td><td>Chưa có kết quả đơn nào</td><td>Dừng, <code>degraded</code></td></tr>
+    </table>
+
+    <h3>Trường lấy từ aegis (allowlist)</h3>
+    <table>
+      <tr><th>Tool</th><th>Trường dùng</th></tr>
+      <tr><td><code>lc-rsa-order-read.getOrderHistory</code></td><td>Như INC-03.1 + <code>voucherSerials</code> (vắng khi RSA không ghi serial), <code>totalVoucher</code></td></tr>
+      <tr><td><code>lc-payment-read.getPaymentHistory</code></td><td>Như INC-03.1</td></tr>
+      <tr><td><code>lc-voucher-read.getVoucherBySeriesCode</code></td><td><code>series[].seriesCode</code>, <code>series[].statusName</code>, <code>series[].history[].typeFunctionName</code>, <code>found</code>. Không số điện thoại (đã cắt ở aegis).</td></tr>
+    </table>
+
+    <h3>Autonomous decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Lý do</th></tr>
+      <tr><td>AD-1</td><td>Chỉ đọc voucher cho đơn đã khớp ảnh VÀ <code>isPayment = true</code> (<code>voucher_items</code> lọc ở <code>s04i</code>, cắt 30 serial)</td><td>Owner: <code>isPayment = false</code> đã đủ để ra PL1.1; đơn lệch ảnh đi W1-04. Tránh gọi dịch vụ thừa. Serial vượt 30 ⇒ thiếu kết quả ⇒ <code>unknown</code>, không bao giờ coi là <code>used</code>.</td></tr>
+      <tr><td>AD-2</td><td>Serial lấy từ đơn RSA, không gõ tay; input <code>voucher_code</code> giữ lại là tuỳ chọn, bị bỏ qua</td><td>Owner chốt. Lượt chuyển giao cũ còn truyền <code>voucher_code</code> không lỗi. <code>paid_order_code</code> / <code>paid_amount</code> bỏ, như INC-03.1.</td></tr>
+      <tr><td>AD-3</td><td><code>used</code> ⇔ <code>statusName = Used</code> hoặc có lịch sử <code>Used</code>; còn lại là <code>unused</code></td><td>CI 2026-11-12 chỉ thấy <code>statusName = Used</code> và lịch sử Created / Activated / Used; tên trạng thái của serial chưa dùng <b>chưa kiểm</b> trên dịch vụ thật (mock dùng <code>Activated</code>).</td></tr>
+      <tr><td>AD-4</td><td>Nhiều serial trong một đơn: có <code>unused</code> ⇒ cả đơn <code>unused</code></td><td>"voucher unused ⇒ PL1.1" theo owner; chọn nhánh thận trọng. Xem OQ-2.</td></tr>
+      <tr><td>AD-5</td><td>Đơn không voucher / thiếu serial ⇒ <code>no_voucher</code>, degrade cho AMS, kể cả khi đơn khác trong ticket đã có kết luận</td><td>Owner: "không đoán". Cả ticket dừng cho AMS thay vì gửi W1-02 một phần.</td></tr>
+      <tr><td>AD-6</td><td>Không đổi <code>pack_version</code> (0.3.0) trong lượt này</td><td>Test <code>test_ams_2054_inc031_followups.py</code> khoá <code>0.3.0</code> và nằm ngoài phạm vi file được sửa. Xem OQ-5.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện mới</td><td>—</td><td><span class="ok">OK</span></td></tr>
+      <tr><td>aegis <code>lc-voucher-read</code></td><td>đã chạy với INC-15.1 (CI 2026-11-12)</td><td><span class="ok">OK</span>; tên trạng thái serial chưa dùng: <code>unverified</code> (AD-3)</td></tr>
+      <tr><td>Kiểu <code>voucherSerials</code> của <code>lc-rsa-order-read</code></td><td>mảng chuỗi (hợp đồng mock)</td><td><code>unverified</code> trên dịch vụ thật, như INC-15.1 T-8</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Overlay <code>wf_ams_inc_03_2</code> 2.0.1 + 4 dòng <code>ams_w2_conclusions</code> 1.7.0 (R-1…R-8). ✅ finish + pack_lint 0 finding + ruff + pytest EKS (không đỏ mới so với ci, 2026-11-14); review P1 input trùng đã sửa (2.0.1).</td><td>M (Kiro)</td><td>—</td><td>✅</td></tr>
+      <tr><td>T-2</td><td>Mock: đơn <code>LC-MOCK-0321…0326</code>, serial <code>VCMOCK0321 / 0322 / 0399</code>. 🔄 Viết xong, chưa chạy.</td><td>M (Kiro)</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-3</td><td>Golden <code>wf_ams_inc_03_2.jsonl</code> (8 ca) + <code>_broken</code>. 🔄 Viết xong, chưa chạy.</td><td>M (Kiro)</td><td>T-1, T-2</td><td>🔄</td></tr>
+      <tr><td>T-4</td><td>Test: <code>test_s3_w2_inc032_pack.py</code>, <code>_w2_inc032_doubles.py</code>, phần INC-03.2 của <code>test_s3_w2_golden.py</code> / <code>test_s3_w2_pack.py</code>. 🔄 Viết xong, chưa chạy.</td><td>M (Kiro)</td><td>T-1, T-3</td><td>🔄</td></tr>
+      <tr><td>T-5</td><td>Sinh lại bản nháp từ template (bảng tính UC-INC32, ngoài repo) và chạy <code>--finish</code>. Overlay giả định mã bước <code>s05a</code> / <code>s05b</code> / <code>s05c</code> và <code>mcp_server_strategies</code> của <code>lc-voucher-read</code> = <code>item_actor_sso</code>; template khác ⇒ đổi mã bước trong overlay. Sửa <code>test_wl_orders_library_defs.py</code> (<code>PILOT_ROWS["INC-03.2#4.2"]</code>) và <code>test_ams_2054_inc031_followups.py</code> (pack_version) nếu cần.</td><td>Claude</td><td>T-1</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>E2E thật trên dev EKS + aegis CI (R-9); cập nhật <code>docs/guide/user-guide.html</code>, <code>agentops-user-guide.html</code>.</td><td>M + AMS</td><td>T-5</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1, R-2, R-5: <code>test_s3_w2_inc032_pack.py</code> (bước voucher, bảng PL, handoff W1-02 / W1-04).</li>
+      <li>R-3, R-4, R-6, R-7, R-8: golden <code>wf_ams_inc_03_2</code> (paid + used, paid + unused, not_paid, lệch ảnh, không voucher, thiếu serial, serial 404, hai đơn trộn); test luật đơn và ticket duyệt mọi tổ hợp đạt được; mỗi ca đỏ khi gỡ đúng luật tương ứng; <code>_broken</code> thoát mã 1.</li>
+      <li>R-9: E2E qua ingress dev EKS, chuỗi W1-01 → INC-03.2 → W1-02 / W1-04 với Jira + aegis thật.</li>
+      <li>Pre-commit đủ bước; <code>bash scripts/test-eks.sh services/tests/test_s3_w2_inc032_pack.py services/tests/test_s3_w2_golden.py services/tests/test_s3_w2_pack.py -o addopts=''</code>; <code>pack_lint</code> 0 finding.</li>
+    </ul>
+    <h3>So với INC-03.1 / 1.2.6</h3>
+    <table>
+      <tr><th>Mục</th><th>1.2.6 (hiện tại)</th><th>INC-03.1 2.1.1</th><th>INC-03.2 2.0.0</th></tr>
+      <tr><td>Đọc ticket, ảnh</td><td>AMS gõ <code>paid_order_code</code>, <code>paid_amount</code>; không đọc ảnh</td><td>Tự đọc ticket, OCR 4 trường</td><td>Như INC-03.1</td></tr>
+      <tr><td>Đọc đơn</td><td><code>rsa-by-project.get_order</code> × 3 (mock)</td><td>aegis <code>lc-rsa-order-read</code> + <code>lc-payment-read</code>, SSO Monitor</td><td>Như INC-03.1, thêm <code>voucherSerials</code></td></tr>
+      <tr><td>Đọc voucher</td><td><code>rsa-ecom.get_voucher_state</code> theo mã đơn (mock)</td><td>—</td><td><code>lc-voucher-read.getVoucherBySeriesCode</code> theo serial của đơn, SSO Monitor</td></tr>
+      <tr><td>Kết luận + PL</td><td>AMS gõ <code>pl</code>; không PL từ bảng</td><td>Bảng: paid PL1.2, not_paid / mixed PL1.1</td><td>Bảng: used PL1.2; not_paid / unused / mixed PL1.1</td></tr>
+      <tr><td>Ghi Jira</td><td>Tự ghi comment (L2)</td><td>Không; W1-02 / W1-04 ghi sau thẻ duyệt</td><td>Như INC-03.1</td></tr>
+      <tr><td>Không voucher</td><td>Không phân biệt (<code>vouchers.0.state || 'none'</code>)</td><td>—</td><td><code>no_voucher</code> ⇒ degraded cho AMS</td></tr>
+      <tr><td>Lệch ảnh</td><td><code>order_mismatch</code> ⇒ W1-04 chỉ với <code>issue_key</code></td><td>W1-04 với <code>result</code> / <code>cause</code> / <code>requester_action</code></td><td>Như INC-03.1</td></tr>
+    </table>
+    <p class="muted">Phép so với cách AMS làm tay (R-9): PL + SM do máy ra so với PL + SM AMS đã gắn khi đóng ticket, trên ≥ 2 ticket thật — chưa làm.</p>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Voucher <code>Used</code> ở một đơn KHÁC (lịch sử <code>orderCode</code> khác đơn đang kiểm) có tính là <code>used</code> không?</td><td>Mặc định: có (chỉ xét trạng thái serial). Đề xuất kiểm thêm <code>orderCode</code> của lần <code>Used</code> nếu B muốn. Chờ B.</td><td>—</td></tr>
+      <tr><td>OQ-2</td><td>Đơn nhiều serial lẫn <code>used</code> và <code>unused</code>?</td><td>Mặc định: <code>unused</code> (AD-4). Chờ B.</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td><code>isPayment = false</code> và đơn không có voucher: PL1.1 hay degrade?</td><td>Mặc định: PL1.1 (owner: "isPayment = false HOẶC voucher unused ⇒ PL1.1"); <code>no_voucher</code> chỉ áp cho đơn đã <code>isPayment = true</code>. Chờ B xác nhận.</td><td>—</td></tr>
+      <tr><td>OQ-4</td><td>SM của PL1.2: owner nêu TrungTM7, masterdata W1-02 hiện ghi DungDV18 cho PL1.2 (tracker 2026-10-28).</td><td>Spec này chỉ ghi PL + team vào bảng (như INC-03.1); người nhận thực tế do W1-02. Chờ B/AMS.</td><td>—</td></tr>
+      <tr><td>OQ-5</td><td>Có nâng <code>pack_version</code> 0.3.0 → 0.4.0 trong MR này?</td><td>Cần sửa <code>test_ams_2054_inc031_followups.py</code> dòng khoá <code>0.3.0</code>; RAI của pack W2 có thể cần ký lại như pack W1. Chờ B.</td><td>—</td></tr>
+      <tr><td>OQ-6</td><td><code>lc-voucher-read</code> dùng <code>item_actor_sso</code> như hai server LC kia?</td><td>Overlay đã đặt <code>actor_from</code>; strategy server nằm ở bản sinh (template), cần khớp. Chờ T-5.</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/specs/ams-inc-03-1-aegis.html</code> (khuôn), <code>docs/specs/ams-inc-15-1-aegis.html</code> (cách gọi <code>lc-voucher-read</code>).</li>
+      <li><code>docs/roadmap/decisions/0103-item-actor-sso.md</code> (ADR <code>item_actor_sso</code>).</li>
+      <li><code>services/runtime/workforce_seed/packs/authoring/ams-w2-order-payment-investigation.json</code>, <code>tools/mcp_mock/fixtures/lc-voucher-read.json</code>, <code>lc-rsa-order-read.json</code>.</li>
+      <li>AMS: <code>UC-INC32.xlsx</code> (ngoài repo).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 0 — 2026-11-13</h3>
+    <p>Chưa review. Spec và code viết cùng lượt; chưa chạy <code>pack_from_template --finish</code>, <code>pack_lint</code>, ruff, pytest.</p>
+  </section>
+
+</div>
+</body>
+</html>

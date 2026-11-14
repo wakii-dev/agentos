@@ -20,6 +20,11 @@ run-form-options-datepicker R-2): a note shown beside a choice's label (display 
 never matched, never sent). An item without the field has no hint; the format holds
 exactly one ``{value}`` and nothing else is interpolated.
 
+It may add ``"exclude": ["<regex>", …]`` (GitLab #2052): the choices whose ``value``
+matches ANY pattern (``re.search``, case-insensitive) are never offered, and the approval
+card refuses them when typed (``api/_approval_options.take_amendments``). The rule is DATA
+of the pack (e.g. administrator / system groups a flow does not grant), never a name in code.
+
 ``server`` may be omitted on a tool property (= the tool's own server). Knows no use
 case (rules §3.2). The one call door is :func:`.mcp_client_hub.call_tool`.
 """
@@ -80,6 +85,7 @@ class OptionsSource:
     value: str
     label: str
     hint: OptionsHint | None = None
+    exclude: tuple[str, ...] = ()
 
 class Choice(NamedTuple):
     """One loaded choice: the ``value`` sent, the ``label`` shown, an optional ``hint``."""
@@ -106,6 +112,32 @@ def _parse_hint(raw: Any) -> OptionsHint | None:
     return OptionsHint(str(raw["field"]).strip(), fmt)
 
 
+#: Optional source key (GitLab #2052): regexes of the values a source never offers.
+EXCLUDE_KEY = "exclude"
+
+
+def _parse_exclude(raw: Any) -> tuple[str, ...]:
+    if raw is None:
+        return ()
+    where = f"{OPTIONS_FROM_KEY}.{EXCLUDE_KEY}"
+    # an empty pattern would match (and so ban) every value: refused, not accepted
+    if not isinstance(raw, list) or not all(isinstance(p, str) and p for p in raw):
+        raise OptionsSourceError(f"{where} phải là danh sách các chuỗi regex (không rỗng).")
+    for pattern in raw:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise OptionsSourceError(
+                f"{where}: regex «{pattern}» sai cú pháp ({exc}).") from exc
+    return tuple(raw)
+
+
+def excluded(source: OptionsSource, value: str) -> bool:
+    """``True`` when ``value`` matches a pattern of the source's ``exclude`` (``re.search``,
+    case-insensitive). Pure; a source with no ``exclude`` excludes nothing."""
+    return any(re.search(p, value, re.IGNORECASE) for p in source.exclude)
+
+
 def parse_source(raw: Any, *, default_server: str | None) -> OptionsSource:
     """The declared source, or :class:`OptionsSourceError` naming what is missing."""
     if not isinstance(raw, Mapping):
@@ -120,7 +152,8 @@ def parse_source(raw: Any, *, default_server: str | None) -> OptionsSource:
     if not server:
         raise OptionsSourceError(f"{OPTIONS_FROM_KEY} thiếu server.")
     return OptionsSource(server, str(raw["tool"]), items, str(raw["value"]),
-                         str(raw["label"]), _parse_hint(raw.get("hint")))
+                         str(raw["label"]), _parse_hint(raw.get("hint")),
+                         _parse_exclude(raw.get(EXCLUDE_KEY)))
 
 
 #: Optional source key (GitLab #1831): ``{"<tool argument>": "${<input or step path>}"}`` —
@@ -232,6 +265,8 @@ def pick(output: Any, source: OptionsSource) -> list[Choice]:
             raise OptionsSourceError("một mục của kết quả không phải đối tượng.")
         else:
             value, label = _scalar(row, source.value), _scalar(row, source.label)
+        if excluded(source, value):  # #2052: a banned value is never a choice
+            continue
         if value in values or fold(label) in labels:  # a label must name ONE code
             raise OptionsSourceError(f"lựa chọn «{label}» bị trùng.")
         values.add(value)
@@ -343,8 +378,8 @@ async def load_options(
     return pick(outcome.output, source)
 
 
-__all__ = ["ARGUMENTS_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS", "MAX_SOURCE_ROWS",
-           "OPTIONS_FROM_KEY",
+__all__ = ["ARGUMENTS_KEY", "EXCLUDE_KEY", "HINT_PLACEHOLDER", "ITSELF", "MAX_OPTIONS",
+           "MAX_SOURCE_ROWS", "OPTIONS_FROM_KEY",
            "OWNER_STRATEGY", "Choice", "OptionsHint", "OptionsSource", "OptionsSourceError",
-           "bound_arguments", "call_read", "load_options", "owner_usage", "parse_source", "pick",
-           "source_tool_problem"]
+           "bound_arguments", "call_read", "excluded", "load_options", "owner_usage",
+           "parse_source", "pick", "source_tool_problem"]

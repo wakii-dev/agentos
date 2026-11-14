@@ -199,6 +199,17 @@ _DEFINITIONS = (
     ErrorDefinition("WORKER_PUBLISH_FORBIDDEN", "worker-publish-forbidden",
                     ErrorCategory.PERMISSION, 403, False,
                     "Không có quyền chia sẻ nhân viên số", "You may not share this worker"),
+    # spec cross-tenant-staff R-2: "Nhân sự của phòng" — a person outside the lead's
+    # department / home tenant (403), a bad target tenant (422), a grant of another tenant (404).
+    ErrorDefinition("PEOPLE_SCOPE_FORBIDDEN", "people-scope-forbidden", ErrorCategory.PERMISSION,
+                    403, False, "Người này không thuộc phòng anh/chị quản lý",
+                    "This person is not in a department you lead"),
+    ErrorDefinition("CROSS_TENANT_GRANT_INVALID", "cross-tenant-grant-invalid",
+                    ErrorCategory.VALIDATION, 422, False, "Đơn vị được làm việc không hợp lệ",
+                    "The work tenant is not valid"),
+    ErrorDefinition("CROSS_TENANT_GRANT_NOT_FOUND", "cross-tenant-grant-not-found",
+                    ErrorCategory.VALIDATION, 404, False, "Không tìm thấy quyền làm việc này",
+                    "Cross-tenant grant not found"),
     # Skill catalog codes (TD-0444 — ``_skills_access.skill_errors``). Validation
     # failures reuse VALIDATION_ERROR, owner checks reuse PERMISSION_DENIED.
     ErrorDefinition("SKILL_NOT_FOUND", "skill-not-found", ErrorCategory.VALIDATION, 404, False,

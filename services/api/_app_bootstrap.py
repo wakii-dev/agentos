@@ -408,6 +408,7 @@ def include_v3_routers(app: Any) -> None:
         routes_mcp_credentials,
         routes_mcp_endpoints,
         routes_mcp_servers,
+        routes_people_cross_tenant,
         routes_service_grants,
         routes_skills,
         routes_skills_lifecycle,
@@ -426,10 +427,8 @@ def include_v3_routers(app: Any) -> None:
     app.include_router(routes_issues.router)
     # T-15 — intent gateway (/intent/route, /intent/confirm).
     app.include_router(routes_intent.router)
-    # T-16 / R-17 — the ONE conversational door for the Cowork client (/chat):
-    # text | chip | form | confirm turns, answered as an AI-SDK UI message
-    # stream. It owns no intent logic of its own — it calls the same
-    # intent.gateway_turn as /intent/route, then dispatch.start_run.
+    # T-16 / R-17 — the ONE conversational door for the Cowork client (/chat): text | chip
+    # | form | confirm turns as an AI-SDK UI stream; intent.gateway_turn → dispatch.start_run.
     app.include_router(routes_chat_gateway.router)
     # cowork-chat-sessions H1 §4: the threads /chat stores + "Việc của tôi".
     app.include_router(routes_cowork_conversations.router)
@@ -442,6 +441,7 @@ def include_v3_routers(app: Any) -> None:
     # v3-teach-byot: worker roster (O-3/O-4), service-identity grants (O-6),
     # teach activation with an owning worker (O-1). v3-device-execution: devices.
     app.include_router(routes_worker_members.router)
+    app.include_router(routes_people_cross_tenant.router)  # cross-tenant-staff R-2
     app.include_router(routes_service_grants.router)
     app.include_router(routes_teach.router)
     app.include_router(routes_devices.router)

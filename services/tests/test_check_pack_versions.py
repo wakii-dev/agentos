@@ -48,3 +48,47 @@ def test_new_version_that_changes_the_contract_is_flagged_r20():
     assert contract_breaks(old, {"skills": [_sk("1.0.0", "cql", "lib_find_by_cql")]}) == []
     assert contract_breaks(old, {"skills": [_sk("1.0.0", "username"),
                                             _sk("1.0.1", "username")]}) == []
+
+
+def test_a_changed_table_read_by_an_unbumped_workflow_is_flagged_2066():
+    """#2066 — ams_use_case_fields 1.3.0 → 1.4.0 got a row, wf_ams_w1_01 stayed 1.31.0: the
+    loader kept the rows bound into 1.31.0, the new row never ran (no load error)."""
+    from check_pack_versions import stale_table_reads
+
+    def pack(rows: list, wf_version: str, reads: str = "${table.fields}") -> dict:
+        return {"tables": [{"name": "fields", "version": "1", "rows": rows}],
+                "workflows": [{"id": "wf_a", "version": wf_version,
+                               "definition": {"steps": [{"inputs": {"cfg": reads}}]}}]}
+
+    msg = ("workflow wf_a đọc bảng fields đã đổi mà version không tăng — "
+           "bản đã publish giữ dòng bảng cũ (#2066)")
+    old = pack([{"a": 1}], "1.0.0")
+    # sole reader did not bump → BLOCK (the #2066 bug)
+    assert stale_table_reads(old, pack([{"a": 1}, {"a": 2}], "1.0.0")) == ([msg], [])
+    # reader bumped → clean
+    assert stale_table_reads(old, pack([{"a": 1}, {"a": 2}], "1.0.1")) == ([], [])
+    # table unchanged → clean
+    assert stale_table_reads(old, pack([{"a": 1}], "1.0.0")) == ([], [])
+    # workflow does not read this table → clean
+    assert stale_table_reads(old, pack([{"a": 2}], "1.0.0", reads="${table.other}")) == ([], [])
+
+
+def test_shared_table_warns_siblings_when_one_reader_bumped_2068():
+    """#2068 — ams_w2_conclusions changed for INC-15.1 (its reader bumped); the other readers
+    of the SAME shared table did not bump but their own rows are unchanged ⇒ WARN, not block."""
+    from check_pack_versions import stale_table_reads
+
+    def two_readers(rows: list, va: str, vb: str) -> dict:
+        read = {"inputs": {"ref": "${table.concl}"}}
+        return {"tables": [{"name": "concl", "version": "1", "rows": rows}],
+                "workflows": [{"id": "wf_a", "version": va, "definition": {"steps": [read]}},
+                              {"id": "wf_b", "version": vb, "definition": {"steps": [read]}}]}
+
+    old = two_readers([{"uc": "A"}], "1.0.0", "2.0.0")
+    block, warn = stale_table_reads(old, two_readers([{"uc": "A"}, {"uc": "A2"}], "1.0.1", "2.0.0"))
+    assert block == [] and warn == [
+        "workflow wf_b đọc bảng concl đã đổi mà version không tăng — "
+        "bản đã publish giữ dòng bảng cũ (#2066)"]
+    # neither bumped → both block
+    block2, warn2 = stale_table_reads(old, two_readers([{"uc": "A"}, {"uc": "A2"}], "1.0.0", "2.0.0"))
+    assert warn2 == [] and len(block2) == 2

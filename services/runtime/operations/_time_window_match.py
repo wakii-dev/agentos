@@ -23,6 +23,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .base import OperationError
+from services.runtime.datetime_util import parse_iso8601_utc
 
 #: Output column carrying ``|left.time - right.time|`` in seconds for a matched pair.
 TIME_DELTA_COLUMN = "_time_delta_seconds"
@@ -66,7 +67,7 @@ def _parse_times(df: pd.DataFrame, column: str, side: str) -> pd.Series:
     if column not in df.columns:
         raise OperationError(f"{side} missing time column {column!r}", kind="reconcile")
     raw = df[column]
-    parsed = pd.to_datetime(raw, errors="coerce", utc=True, format="ISO8601")
+    parsed = parse_iso8601_utc(raw)  # offset-less values never inherit a neighbour's offset
     bad = parsed.isna()
     if bool(bad.any()):
         sample = [str(v) for v in raw[bad].head(3).tolist()]

@@ -9,13 +9,22 @@
  * Xem trước / tải về một phiên bản (spec `hr-bhxh-worker-consolidation` R-10): `downloadUrl` xin
  * link ký sẵn (kiểm quyền như danh sách, audit `workflow_template.downloaded`);
  * `storedTemplateSource` nối nó vào nguồn chung của hộp thoại xem trước + nút tải.
+ *
+ * File mẫu cho người chạy tải về (spec `run-input-sample-file` R-2 · R-4, AD-3): ô tệp khai
+ * `"sample": true` đi qua CÙNG 3 route với `?role=sample`. File mẫu không bao giờ là dữ liệu của
+ * lượt chạy (R-3) — form chạy vẫn đòi tệp. Vai trò mặc định `stored` ⇒ không gửi query (client cũ).
  */
 import type { PreviewSource } from "@/lib/artifactPreview/source";
 import { call } from "@/lib/http";
 import type { WorkflowInput } from "@/lib/types";
 
+/** Vai trò của tệp lưu: `stored` = mẫu cố định lượt chạy dùng; `sample` = file mẫu chỉ để tải về. */
+export type TemplateRole = "stored" | "sample";
+
 export interface StoredTemplateVersion {
   template_id: string;
+  /** Server gửi từ spec `run-input-sample-file`; vắng (dữ liệu cũ/fixture) ⇒ `stored`. */
+  role?: TemplateRole;
   /** Quy trình của phiên bản — server luôn gửi (R-10); thiếu (dữ liệu cũ/fixture) ⇒ không có nút xem/tải. */
   workflow_id?: string;
   input_name: string;
@@ -41,6 +50,7 @@ export interface StoredTemplateInput {
 
 export interface StoredTemplatesView {
   workflow_id: string;
+  role?: TemplateRole;
   inputs: StoredTemplateInput[];
 }
 
@@ -49,27 +59,54 @@ export function isStoredInput(input: WorkflowInput): boolean {
   return input.stored === true && (input.type ?? "").toLowerCase() === "file";
 }
 
+/**
+ * Ô tệp ĐƠN khai `"sample": true`, không `stored` — cùng luật với `template_sample.is_sample_input`
+ * (BE). Ô vừa stored vừa sample bị pack lint từ chối (R-1); FE vẫn coi là stored.
+ */
+export function isSampleInput(input: WorkflowInput): boolean {
+  return input.sample === true && input.stored !== true && (input.type ?? "").toLowerCase() === "file";
+}
+
 export function storedTemplatesQueryKey(workflowId: string): readonly unknown[] {
   return ["workflow-stored-templates", workflowId];
 }
 
+/** Khoá cache danh sách file mẫu — tách khỏi mẫu cố định (cùng route, khác `role`). */
+export function sampleTemplatesQueryKey(workflowId: string): readonly unknown[] {
+  return ["workflow-stored-templates", workflowId, "sample"];
+}
+
+/** Khoá cache theo vai trò — một chỗ cho trang cấu hình + form chạy. */
+export function templatesQueryKey(workflowId: string, role: TemplateRole = "stored"): readonly unknown[] {
+  return role === "sample" ? sampleTemplatesQueryKey(workflowId) : storedTemplatesQueryKey(workflowId);
+}
+
+/** `?role=sample` chỉ khi là file mẫu; `stored` (mặc định server) ⇒ không thêm query. */
+function roleQuery(role: TemplateRole | undefined): string {
+  return role === "sample" ? "?role=sample" : "";
+}
+
+function templatesPath(workflowId: string): string {
+  return `/workflows/${encodeURIComponent(workflowId)}/stored-templates`;
+}
+
 export const workflowTemplatesApi = {
-  list(workflowId: string): Promise<StoredTemplatesView> {
-    return call(`/workflows/${encodeURIComponent(workflowId)}/stored-templates`);
+  list(workflowId: string, role?: TemplateRole): Promise<StoredTemplatesView> {
+    return call(`${templatesPath(workflowId)}${roleQuery(role)}`);
   },
-  upload(workflowId: string, inputName: string, file: File): Promise<StoredTemplateVersion> {
+  upload(workflowId: string, inputName: string, file: File, role?: TemplateRole): Promise<StoredTemplateVersion> {
     const form = new FormData();
     form.append("file", file);
     return call(
-      `/workflows/${encodeURIComponent(workflowId)}/stored-templates/${encodeURIComponent(inputName)}`,
+      `${templatesPath(workflowId)}/${encodeURIComponent(inputName)}${roleQuery(role)}`,
       { method: "POST", body: form },
     );
   },
   /** Link ký sẵn của MỘT phiên bản đã lưu (`{url, filename}` như `/artifacts/{id}/download-url`). */
-  async downloadUrl(workflowId: string, inputName: string, version: number): Promise<string> {
+  async downloadUrl(workflowId: string, inputName: string, version: number, role?: TemplateRole): Promise<string> {
     const response = await call<{ url?: string }>(
-      `/workflows/${encodeURIComponent(workflowId)}/stored-templates/${encodeURIComponent(inputName)}`
-        + `/versions/${encodeURIComponent(String(version))}/download-url`,
+      `${templatesPath(workflowId)}/${encodeURIComponent(inputName)}`
+        + `/versions/${encodeURIComponent(String(version))}/download-url${roleQuery(role)}`,
     );
     if (!response.url) throw new Error("download_url_missing");
     return response.url;
@@ -77,13 +114,28 @@ export const workflowTemplatesApi = {
 };
 
 const XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
-/** Phiên bản mẫu đã lưu → nguồn xem trước / tải về (cùng hộp thoại + nút với file kết quả). */
-export function storedTemplateSource(workflowId: string, version: StoredTemplateVersion): PreviewSource {
+/** Loại nội dung theo đuôi tên tệp (server chỉ nhận .xlsx / .docx); không rõ ⇒ xlsx như cũ. */
+function contentTypeOf(filename: string): string {
+  return filename.toLowerCase().endsWith(".docx") ? DOCX_TYPE : XLSX_TYPE;
+}
+
+/**
+ * Phiên bản đã lưu → nguồn xem trước / tải về (cùng hộp thoại + nút với file kết quả). Vai trò lấy
+ * từ tham số, rồi từ phiên bản (server gửi), mặc định `stored` — file mẫu xin link ở route sample.
+ * Chỉ cần 4 khoá định danh (thẻ form chat chỉ mang `{workflow_id, input_name, version, filename}`).
+ */
+export type TemplateVersionRef = Pick<StoredTemplateVersion, "input_name" | "version" | "filename" | "role">;
+
+export function storedTemplateSource(
+  workflowId: string, version: TemplateVersionRef, role?: TemplateRole,
+): PreviewSource {
+  const effective: TemplateRole = role ?? version.role ?? "stored";
   return {
-    key: `stored-template:${workflowId}:${version.input_name}:${version.version}`,
+    key: `${effective === "sample" ? "sample-template" : "stored-template"}:${workflowId}:${version.input_name}:${version.version}`,
     name: version.filename,
-    contentType: XLSX_TYPE,
-    getUrl: () => workflowTemplatesApi.downloadUrl(workflowId, version.input_name, version.version),
+    contentType: contentTypeOf(version.filename),
+    getUrl: () => workflowTemplatesApi.downloadUrl(workflowId, version.input_name, version.version, effective),
   };
 }

@@ -2,9 +2,9 @@
   "server_key": "lc-hr-profile",
   "display_name": "Inside — hồ sơ nhân viên soạn HĐLĐ (aegis lc-hr-profile)",
   "_comment": [
-    "aegis lc-hr-profile (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review 2026-11-12: one server per sensitivity level, a select allowlist for the special data group): the employee-profile tool getEmployeeProfilesByCodes moved here from lc-inside-hr; it is granted only to the HR use case that prepares labour contracts. Same Inside endpoint (get-employee-profile-by-code), same argument, same dates and nullability; aegis response.select answers the OBJECT {\"items\": [...]} with the 18 fields WF-HR-07a reads (OQ-T23, B 12/11: currentContract is back — the type code of the current labour contract, a 4-digit string such as \"0006\", not sensitive, which the HR code of a renewal is checked against; placeOfBirth stays out: no template uses it). Wire as lc-inside-hr (aegis/Higress: no annotations, no outputSchema, text JSON in content[0].text).",
+    "aegis lc-hr-profile (spec hr-07a-econtract-import-prep AD-27, aegis MR !165 review 2026-11-12: one server per sensitivity level, a select allowlist for the special data group): the employee-profile tool getEmployeeProfilesByCodes moved here from lc-inside-hr; it is granted only to the HR use case that prepares labour contracts. Same Inside endpoint (get-employee-profile-by-code), same argument, same dates and nullability; aegis response.select answers the OBJECT {\"items\": [...]} with the 18 fields WF-HR-07a reads (OQ-T23, B 12/11: currentContract is back — the type code of the current labour contract, a 4-digit string such as \"0006\", not sensitive, which wf_hr_07a no longer reads (v12, OQ-T26); placeOfBirth stays out: no template uses it). Wire as lc-inside-hr (aegis/Higress: no annotations, no outputSchema, text JSON in content[0].text).",
     "getEmployeeProfilesByCodes (spec hr-07a-econtract-import-prep R-3, v10 AD-21…AD-23, AD-27; shape checked on Inside CI get-employee-profile-by-code 2026-11-12, verified_against): ONE argument employeeCodes, a STRING of codes joined by \",\" with no space (aegis query EmployeeCode). The platform binds a list: x-agentos-list-separator makes mcp_arg_format.render_arguments join it before the schema gate; the pattern keeps 1..500 non-empty codes (the 500 bound lives on the tool, so every caller gets it; AD-30: Inside CI answered 500 codes in one call, 1000 ⇒ HTTP 414). aegis answers {\"items\": [...]} with every profile found (18 fields; unknown codes left out, duplicates collapsed), which output_schema declares (mcp_wire.hub_view keeps an object as it is). No code found ⇒ 404 {\"error\":\"EMPLOYEE_NOT_FOUND\",\"message\":\"Không tìm thấy nhân viên.\"}, NOT declared absent (AD-22, B 12/11): it is an Inside error, the hub raises it with Inside's text and the run stops at s03 (like any Inside API error); a code missing among codes Inside does find stays one E-INSIDE row. Dates dd/MM/yyyy except currentContractEndDate and idCardIssueDate, which Inside sends as MM/dd/yyyy HH:mm:ss — US order, month first (measured on CI 2026-11-13 through aegis, 58 real profiles: currentContractEndDate 52 rows with the second part > 12, 0 with the first part > 12, 6 ambiguous; all 29 non-null idCardIssueDate carry the time; earlier probes only recorded the digit shape, so v10 assumed dd/MM; AD-31); the pattern also accepts the date alone; the order cannot be checked by a pattern (09/10 is both); \"\" and null both mean missing; hasTwoConsecutiveFixedTermContracts boolean | null; currentContract a 4-digit type code string | null (no pattern on the hub gate: a code the workflow cannot use is a row check, not a failed call).",
-    "SYNTHETIC, fixtures.default ONLY (AD-3: answers.py looks an override up by the whole argument value, so no fixture_by_argument; the mock answers all 22 rows for any list and the left join keeps only the codes sent): 22 employees NV-MOCK-0701 … 0722, one per golden case of wf_hr_07a (0701 start date 03/11/2026 and no current contract end date; current-contract end dates 13/11, 14/11, 30/11/2026 and 28/02/2027, sent the way Inside sends them, month first with the time (\"11/13/2026 00:00:00\"); every idCardIssueDate \"01/01/2021 00:00:00\"; levels in the real Inside form 2.1N / 3.2M except 0703 (21N) and 0717 (32M), the older form s06b still converts (AD-25); 0705 / 0717 job JD-MOCK-02 level 3.2M; 0707 two consecutive fixed-term contracts; 0708 empty CCCD; 0709 job JD-MOCK-99 not in the Chức danh sheet; 0710 level ABC; 0711 another name; 0712 null ppxCode; 0714 several errors at once; currentContract = the CURRENT contract that converts through the arrow column of sheet HĐ to the code listed in hr07a-contract-list-synthetic.xlsx: null for the HDTV new hire 0701, \"0018\" for the HD12T renewals (⇒ 0005), \"0005\" for the HD24T renewals (⇒ 0006), \"0006\" / \"0007\" (0705) for the indefinite-term ones (⇒ 0008); v11 Stage 2 adds 0718 … 0722 for the conversion checks of the golden: 0718 \"0008\" (no arrow), 0719 \"0005\" (template HD12T not usable for 0006), 0720 \"0006\" (HR writes 0005: differs from Inside), 0721 null on a renewal (warning: not compared), 0722 \"0006\" (⇒ 0008 + phụ lục, JD-MOCK-02 level 3.2M)); a code absent from the answer finds no row (E-INSIDE). CCCD CCCD-MOCK-07nn, phones masked 090****7nn, emails nv.mock07nn@example.com: no run of 9+ digits.",
+    "SYNTHETIC, fixtures.default ONLY (AD-3: answers.py looks an override up by the whole argument value, so no fixture_by_argument; the mock answers all 24 rows for any list and the left join keeps only the codes sent): 24 employees NV-MOCK-0701 … 0724, one per golden case of wf_hr_07a (0701 start date 03/11/2026 and no current contract end date; current-contract end dates 13/11, 14/11, 30/11/2026 and 28/02/2027, sent the way Inside sends them, month first with the time (\"11/13/2026 00:00:00\"); every idCardIssueDate \"01/01/2021 00:00:00\"; levels in the real Inside form 2.1N / 3.2M except 0703 (21N) and 0717 (32M), the older form s06b still converts (AD-25); 0705 / 0717 job JD-MOCK-02 level 3.2M; 0707 two consecutive fixed-term contracts; 0708 empty CCCD; 0709 job JD-MOCK-99 not in the Chức danh sheet; 0710 level ABC; 0711 another name; 0712 null ppxCode; 0714 several errors at once; currentContract = a synthetic type code of the CURRENT contract (null for the HDTV new hire 0701 and for 0721); since hr-07a v12 (AD-32, OQ-T26) no step of wf_hr_07a reads it — the HR list carries the contract to SIGN, never converted; v11 Stage 2 added 0718 … 0722, v12 0723 (0006 + HD24T_PLBN, JD-MOCK-02 level 3.2M: E-TEMPLATE unless the mapping has that pair) and 0724 (0012: E-FILE)); a code absent from the answer finds no row (E-INSIDE). CCCD CCCD-MOCK-07nn, phones masked 090****7nn, emails nv.mock07nn@example.com: no run of 9+ digits.",
     "mode __forbidden__ = the 403 FORBIDDEN of the lc-inside-hr tools, forwarded as a TOOL error (call failed, status: 403, response: <body>) and read by mcp_aegis_result.tool_error_hook as not_permitted / upstream_forbidden: the step fails, never an empty list. mode __none_found__ = the 404 EMPLOYEE_NOT_FOUND tool error in the aegis wire form (call failed, status: 404, response: <body>; every code unknown): the step fails with Inside's sentence, never an empty list."
   ],
   "wire": {
@@ -623,6 +623,46 @@
               "fptLevel": "3.2M",
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0722",
+              "employeeRecordNumber": "1"
+            },
+            {
+              "employeeCode": "NV-MOCK-0723",
+              "employeeName": "Nhân Viên Mock 23",
+              "longChauStartDate": "01/06/2026",
+              "currentContract": "0006",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 23 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0723",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****723",
+              "fptEmail": "nv.mock0723@example.com",
+              "jobCode": "JD-MOCK-02",
+              "fptLevel": "3.2M",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0723",
+              "employeeRecordNumber": "1"
+            },
+            {
+              "employeeCode": "NV-MOCK-0724",
+              "employeeName": "Nhân Viên Mock 24",
+              "longChauStartDate": "01/06/2026",
+              "currentContract": "0018",
+              "currentContractEndDate": "11/14/2026 00:00:00",
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 24 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0724",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****724",
+              "fptEmail": "nv.mock0724@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0724",
               "employeeRecordNumber": "1"
             }
           ]

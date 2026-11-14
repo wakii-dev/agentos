@@ -1,6 +1,6 @@
 # ADR-0103 — `item_actor_sso`: gọi MCP bằng phiên SSO của người đứng tên từng mục
 
-**Status:** Proposed — chờ B (Builder) ký
+**Status:** Accepted — B ký 2026-11-14 (spec `ams-inc-15-1-monitor-sso` OQ-4, mở rộng sang INC-15.1)
 **Date:** 2026-11-11
 **BMAD Delegation Level:** L3 (đổi danh tính gọi hệ thống ngoài)
 **Affected pillars / streams:** Security (danh tính MCP) · Governance (chờ đăng nhập, HITL) · Tool (`mcp_client_hub`, `mcp_person_session`, `mcp_user_token`)

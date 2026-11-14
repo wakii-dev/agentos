@@ -91,6 +91,29 @@ def test_loader_red(ctx, worker):
     assert "loader" in _codes(worker, ctx)
 
 
+def _with_input(pack: dict, decl: dict) -> dict:
+    pack["workflows"][0]["definition"]["inputs"].append(decl)
+    return pack
+
+
+def test_a_single_file_input_with_a_sample_is_green(ctx, worker):
+    """spec run-input-sample-file R-1: ``sample: true`` on a per-run single-file input."""
+    decl = {"name": "danh_sach", "type": "file", "label": "Danh sách", "sample": True}
+    assert pack_lint.lint_pack(_with_input(worker, decl), ctx) == []
+
+
+@pytest.mark.parametrize("decl, message", [
+    ({"type": "file", "stored": True, "sample": True}, "sample and stored"),
+    ({"type": "file[]", "sample": True}, "single-file"),
+    ({"type": "text", "sample": True}, "single-file"),
+    ({"type": "file", "sample": "true"}, "true or false"),
+], ids=["stored-and-sample", "multi-file", "not-a-file", "not-a-bool"])
+def test_sample_misdeclared_is_a_loader_finding_naming_the_input(ctx, worker, decl, message):
+    found = pack_lint.lint_pack(_with_input(worker, {"name": "danh_sach", **decl}), ctx)
+    loader = [f.message for f in found if f.check == "loader"]  # pack- and workflow-level
+    assert loader and all("'danh_sach'" in m and message in m for m in loader)
+
+
 def test_tenants_red(ctx, worker):
     worker["deployment"]["tenants"] = ["fptshop", "nowhere_tenant"]
     assert "tenants" in _codes(worker, ctx)

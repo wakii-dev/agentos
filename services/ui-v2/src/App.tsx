@@ -10,6 +10,7 @@ import { RunResultPage } from "@/pages/RunResult";
 import { RunsPage } from "@/pages/Runs";
 import { SessionsPage } from "@/pages/Sessions";
 import { MyConnectionsPage } from "@/pages/MyConnections";
+import { DepartmentStaffPage } from "@/pages/DepartmentStaff";
 import { TeamCreatePage } from "@/pages/TeamCreate";
 import { TeachWorkflowPage } from "@/pages/TeachWorkflow";
 import { ActivatedWorkflowDetailPage } from "@/pages/ActivatedWorkflowDetail";
@@ -99,6 +100,7 @@ export default function App() {
       <Route path="/teams/:sessionId" element={<LegacyRedirect to={(id) => `/workflows/new/${id}`} param="sessionId" />} />
       {/* v2 parity (spec v3-v2-parity P-8) — static paths before :params */}
       <Route path="/workforce" element={<RequireAuth><WorkforcePage /></RequireAuth>} />
+      <Route path="/department-staff" element={<RequireAuth><DepartmentStaffPage /></RequireAuth>} />
       <Route path="/workforce/org-chart" element={<RequireAuth><WorkforceOrgChartPage /></RequireAuth>} />
       <Route path="/workforce/:workerId" element={<RequireAuth><WorkforceWorkerPage /></RequireAuth>} />
       {/* Thiết bị (v3-overnight-fe-device R-2): máy người dùng đã liên kết. */}

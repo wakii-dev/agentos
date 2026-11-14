@@ -24,7 +24,7 @@ describe("thứ tự NAV_ITEMS (R-10, kb-faq-admin-restore)", () => {
   it("các mục còn lại giữ nguyên thứ tự tương đối, danh sách vẫn phẳng", () => {
     expect(order.filter((to) => to !== "/kb-admin")).toEqual([
       "/overview", "/kb-chat", "/workflows", "/workflows/new", "/sessions", "/my-connections", "/runs", "/approvals",
-      "/tasks", "/workforce", "/devices", "/templates", "/insights", "/living-enterprise/", "/audit", "/content-safety",
+      "/tasks", "/workforce", "/department-staff", "/devices", "/templates", "/insights", "/living-enterprise/", "/audit", "/content-safety",
       "/skill-type-proposals", "/admin/users", "/settings",
     ]);
     expect(new Set(order).size).toBe(order.length);
@@ -73,5 +73,13 @@ describe("Văn phòng số (spec living-enterprise R-33)", () => {
     for (const bad of ["https://evil.example", "//evil.example", "/\\evil", "javascript:alert(1)", "/\n/evil", null, ""]) {
       expect(safeInternalPath(bad)).toBeNull();
     }
+  });
+});
+
+describe("Nhân sự của phòng (cross-tenant-staff R-2)", () => {
+  it("đứng ngay sau Nhân viên số và chỉ hiện với people.cross_tenant.manage", () => {
+    const order = NAV_ITEMS.map((i) => i.to);
+    expect(order.indexOf("/department-staff")).toBe(order.indexOf("/workforce") + 1);
+    expect(NAV_ITEMS.find((i) => i.to === "/department-staff")?.capability).toBe("people.cross_tenant.manage");
   });
 });

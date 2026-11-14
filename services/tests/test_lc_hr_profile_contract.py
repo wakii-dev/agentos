@@ -47,11 +47,10 @@ DATE_TIME = "^([0-9]{2}/[0-9]{2}/[0-9]{4}( [0-9]{2}:[0-9]{2}:[0-9]{2})?)?$"
 NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",'
              '"message":"Không tìm thấy nhân viên."}')
 #: What each synthetic employee changes from the shared defaults (one golden case each).
-#: currentContract (default "0018", the HD12T renewals) = the CURRENT contract that converts
-#: through sheet HĐ's arrow column to the code of hr07a-contract-list-synthetic.xlsx:
-#: 0005 ⇒ 0006 (HD24T), 0006 / 0007 ⇒ 0008 (indefinite term); the HDTV new hire has none.
-#: v11 Stage 2 (conversion checks): 18 "0008" (no arrow), 19 "0005" (template not for 0006),
-#: 20 "0006" (HR writes 0005: differs), 21 none on a renewal (warning), 22 "0006" (⇒ 0008 + PL).
+#: currentContract (default "0018") = the type code of the CURRENT contract, a synthetic value
+#: per row; since hr-07a v12 (AD-32, OQ-T26) aegis still answers it but no workflow step reads
+#: it (the HR list carries the contract to SIGN). v12 adds 23 (0006 + HD24T_PLBN, JD-MOCK-02
+#: level 3.2M, like 22) and 24 (0012: a code outside the 7).
 CHANGES = {
     1: {"longChauStartDate": "03/11/2026", "currentContractEndDate": None,
         "employeeRecordNumber": "0", "currentContract": None},
@@ -81,6 +80,9 @@ CHANGES = {
     21: {"currentContractEndDate": "11/14/2026 00:00:00", "currentContract": None},
     22: {"currentContractEndDate": "11/14/2026 00:00:00", "jobCode": "JD-MOCK-02",
          "fptLevel": "3.2M", "currentContract": "0006"},
+    23: {"currentContractEndDate": "11/14/2026 00:00:00", "jobCode": "JD-MOCK-02",
+         "fptLevel": "3.2M", "currentContract": "0006"},
+    24: {"currentContractEndDate": "11/14/2026 00:00:00"},
 }
 
 
@@ -204,7 +206,7 @@ def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
     import jsonschema
 
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"})
-    assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 22
+    assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 24
     view = _hub_view(tool, answer)
     assert view == answer
     assert all(tuple(r) == UC03_FIELDS for r in view["items"])
@@ -214,9 +216,9 @@ def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
 
 
 def test_the_default_rows_are_the_synthetic_golden_cases(mock):
-    """One row per golden case of the plan (NV-MOCK-0701 … 0722): T-5/T-6 rely on them."""
+    """One row per golden case of the plan (NV-MOCK-0701 … 0724): T-5/T-6 rely on them."""
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0717"})
-    assert answer == {"items": [_expected_row(n) for n in range(1, 23)]}
+    assert answer == {"items": [_expected_row(n) for n in range(1, 25)]}
 
 
 def test_the_current_contract_is_a_four_digit_code_or_null_on_the_hub_gate(mock, tool):

@@ -68,6 +68,8 @@ tags:
     description: "Báo lỗi & góp ý: platform problem reports and suggestions to the AI team (spec platform-feedback)."
   - name: mcp-credentials
     description: "Owner personal access tokens for skill_owner_secret MCP servers, bound per skill usage (spec mcp-enabler T-7)."
+  - name: people
+    description: Nhân sự của phòng — the home lead grants a person work in another tenant (cross-tenant-staff, ADR-0106).
   - name: mcp-admin
     description: |
       MCP tool catalog administration (spec mcp-enablement R-2, backs the R-12
@@ -4081,6 +4083,84 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/UnprocessableEntity' }
+  /people/department-staff:
+    get:
+      operationId: list_department_staff
+      summary: People of the caller's departments in their home tenant, with their cross-tenant grants.
+      description: |
+        Requires `people.cross_tenant.manage` (domain lead roles + `platform.admin`). A
+        department = the prefix of a lead role the caller holds (`ams.lead` → `ams`,
+        `finance.tax_lead` → `finance`); a person is listed when their `chain` is the
+        caller's home tenant and they hold a role `<department>.*` (admin: every person of
+        the home tenant). `503 KEYCLOAK_UNAVAILABLE` when the directory cannot answer.
+      tags: [people]
+      responses:
+        '200':
+          description: The department staff.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepartmentStaff' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /people/cross-tenant-grants:
+    post:
+      operationId: grant_cross_tenant
+      summary: Allow a person of my department to work in another tenant (no expiry, one-sided).
+      description: |
+        Requires `people.cross_tenant.manage`. The person is re-read from the directory:
+        another home tenant or outside the caller's departments ⇒ `403 PEOPLE_SCOPE_FORBIDDEN`;
+        the home tenant, the hub `frt` or an unknown tenant ⇒ `422 CROSS_TENANT_GRANT_INVALID`.
+        Idempotent: a live grant ⇒ `200` with `notification: null` (no second message).
+        The FPT Chat message never blocks the grant; its outcome is returned.
+      tags: [people]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrossTenantGrantRequest' }
+      responses:
+        '201':
+          description: Granted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrossTenantGrantResult' }
+        '200':
+          description: Already granted (unchanged).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrossTenantGrantResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/UnprocessableEntity' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+  /people/cross-tenant-grants/{grant_id}:
+    parameters:
+      - { name: grant_id, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: revoke_cross_tenant
+      summary: Revoke now — runs waiting for that person there end with "đã bị gỡ quyền".
+      description: |
+        Requires `people.cross_tenant.manage`; the person must still be in the caller's
+        departments (`403`). A grant of another home tenant ⇒ `404
+        CROSS_TENANT_GRANT_NOT_FOUND`. Also revokes the person's cloned group PATs in the
+        target tenant. Already revoked ⇒ `200`, unchanged, `notification: null`.
+      tags: [people]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CrossTenantRevokeRequest' }
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CrossTenantRevokeResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
   /mcp/credentials/{credential_id}:
     parameters:
       - { name: credential_id, in: path, required: true, schema: { type: string } }
@@ -11861,10 +11941,6 @@ components:
             version: { type: string }
             text: { type: string }
           additionalProperties: false
-        tenants_selectable:
-          type: array
-          items: { type: string }
-          description: Every active tenant — a person working across tenants ticks more of them when registering (cross-tenant-person-pat R-1).
       additionalProperties: false
     McpCredentialRegisterRequest:
       type: object
@@ -11881,9 +11957,83 @@ components:
           description: Register in this tenant of an HO-shared worker family the caller owns (X1); absent ⇒ home tenant.
         tenants:
           type: array
-          maxItems: 20
-          items: { type: string, minLength: 1, maxLength: 63 }
-          description: Also register the same token in these tenants (one row each, one group; cross-tenant-person-pat R-1).
+          maxItems: 0
+          items: { type: string }
+          description: |
+            Closed (cross-tenant-staff R-13): absent or `[]` only — any other tenant ⇒ `422`.
+            The home lead grants work in another tenant (`POST /people/cross-tenant-grants`)
+            and the home PAT then serves it.
+    CrossTenantGrant:
+      type: object
+      required: [id, target_tenant, status, source, granted_by, granted_at, revoked_by, revoked_at, last_used_at]
+      properties:
+        id: { type: string }
+        target_tenant: { type: string }
+        status: { type: string, enum: [active, revoked] }
+        source: { type: string, enum: [lead, migration], description: "migration = converted from a self-ticked group PAT (R-13)" }
+        granted_by: { type: string }
+        granted_at: { type: [string, 'null'], format: date-time }
+        revoked_by: { type: [string, 'null'] }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        last_used_at:
+          type: [string, 'null']
+          format: date-time
+          description: Newest use of this grant (audit `people.cross_tenant.used`, one event per call); null = never used. Filled on the list; null on POST/DELETE responses.
+      additionalProperties: false
+    CrossTenantNotification:
+      type: [object, 'null']
+      description: The FPT Chat message outcome (null = no message was attempted — an idempotent repeat).
+      required: [outcome, error]
+      properties:
+        outcome: { type: string, enum: [sent, failed, disabled, no_recipients, empty_template, error, ambiguous] }
+        error: { type: string }
+      additionalProperties: false
+    DepartmentStaffPerson:
+      type: object
+      required: [username, name, email, roles_in_scope, grants]
+      properties:
+        username: { type: string }
+        name: { type: string }
+        email: { type: string }
+        roles_in_scope: { type: array, items: { type: string } }
+        grants: { type: array, items: { $ref: '#/components/schemas/CrossTenantGrant' } }
+      additionalProperties: false
+    DepartmentStaff:
+      type: object
+      required: [home_tenant, tenants_selectable, dept_keys, items]
+      properties:
+        home_tenant: { type: string }
+        tenants_selectable: { type: array, items: { type: string }, description: Active tenants minus home minus the hub. }
+        dept_keys: { type: array, items: { type: string }, description: Departments the caller leads (empty for an admin outside every department). }
+        items: { type: array, items: { $ref: '#/components/schemas/DepartmentStaffPerson' } }
+      additionalProperties: false
+    CrossTenantGrantRequest:
+      type: object
+      required: [person_sub, target_tenant]
+      properties:
+        person_sub: { type: string, minLength: 1, maxLength: 120 }
+        target_tenant: { type: string, minLength: 1, maxLength: 63 }
+      additionalProperties: false
+    CrossTenantRevokeRequest:
+      type: object
+      properties:
+        note: { type: string, maxLength: 500 }
+      additionalProperties: false
+    CrossTenantGrantResult:
+      type: object
+      required: [grant, notification]
+      properties:
+        grant: { $ref: '#/components/schemas/CrossTenantGrant' }
+        notification: { $ref: '#/components/schemas/CrossTenantNotification' }
+      additionalProperties: false
+    CrossTenantRevokeResult:
+      type: object
+      required: [grant, woken_runs, notification]
+      properties:
+        grant: { $ref: '#/components/schemas/CrossTenantGrant' }
+        woken_runs: { type: array, items: { type: string } }
+        notification: { $ref: '#/components/schemas/CrossTenantNotification' }
+      additionalProperties: false
     McpCredentialRotateRequest:
       type: object
       required: [secret, expires_at]

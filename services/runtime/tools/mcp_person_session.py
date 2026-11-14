@@ -67,6 +67,20 @@ def session_message(person: str) -> str:
             "để quy trình chạy tiếp từ bước này.")
 
 
+def bearer_claims(token: str | None) -> dict | None:
+    """The UNVERIFIED payload of a JWT-shaped ``token`` (NO signature work: the gateway
+    verifies — a liveness / tenant HINT only), ``None`` when unreadable."""
+    parts = str(token or "").split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+    except (ValueError, binascii.Error, UnicodeError):
+        return None
+    return claims if isinstance(claims, dict) else None
+
+
 def bearer_expired(token: str | None, *, now: float | None = None,
                    skew: int = CLOCK_SKEW_S) -> bool:
     """``True`` when ``token`` is absent, or a JWT whose UNVERIFIED ``exp`` is at or before
@@ -74,15 +88,8 @@ def bearer_expired(token: str | None, *, now: float | None = None,
     is not judged here (``False``) — the gateway's 401 is then the answer."""
     if not token:
         return True
-    parts = str(token).split(".")
-    if len(parts) != 3:
-        return False
-    try:
-        padded = parts[1] + "=" * (-len(parts[1]) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
-    except (ValueError, binascii.Error, UnicodeError):
-        return False
-    exp = claims.get("exp") if isinstance(claims, dict) else None
+    claims = bearer_claims(token)
+    exp = claims.get("exp") if claims else None
     if not isinstance(exp, (int, float)) or isinstance(exp, bool):
         return False
     return float(exp) <= (time.time() if now is None else now) + skew
@@ -152,14 +159,22 @@ def _refill_one(conn, vault: Any, wait: dict, *, tenant_id: str, person: str,
 
 
 def refill_waits(store: Any, conn, vault: Any, *, tenant_id: str, person: str,
-                 token: str | None) -> list[str]:
+                 token: str | None, home_tenant: str | None = None) -> list[str]:
     """``person`` presented a live ``token``: refill every session wait assigned to them
     and return the wait sources to resume (the API signals them). A dead token, or no
-    wait, refills nothing. Per-wait faults are logged, never raised (the login stands)."""
+    wait, refills nothing. Per-wait faults are logged, never raised (the login stands).
+
+    ``home_tenant`` = the tenant the person signed in to. A wait in ANOTHER tenant is
+    refilled only while the person holds a live grant there (spec cross-tenant-staff R-6,
+    read now — a revoked grant refills nothing)."""
     from ..session_resume import pending_login_waits
 
     if not person or not token or bearer_expired(token):
         return []
+    if home_tenant and tenant_id != home_tenant:
+        from ..workers.cross_tenant_staff import access
+        if not access(conn, person_sub=person, target_tenant=tenant_id).active:
+            return []
     waits = [w for w in pending_login_waits(store, tenant_id=tenant_id, assignee=person)
              if is_session_wait(w.get("source_system"))]
     sources: list[str] = []
@@ -179,6 +194,7 @@ __all__ = [
     "SESSION_EXPIRED_CODE",
     "WAIT_SOURCE",
     "PersonSessionExpired",
+    "bearer_claims",
     "bearer_expired",
     "is_session_wait",
     "refill_waits",

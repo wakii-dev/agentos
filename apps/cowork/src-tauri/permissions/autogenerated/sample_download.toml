@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sample-download"
+description = "Enables the sample_download command without any pre-configured scope."
+commands.allow = ["sample_download"]
+
+[[permission]]
+identifier = "deny-sample-download"
+description = "Denies the sample_download command without any pre-configured scope."
+commands.deny = ["sample_download"]

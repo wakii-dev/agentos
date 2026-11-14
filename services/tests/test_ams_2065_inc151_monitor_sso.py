@@ -1,0 +1,128 @@
+"""#2065 (spec ams-inc-15-1-monitor-sso) — INC-15.1 looks up aegis as the ticket's Monitor.
+
+E2E TADS-66968 (2026-11-14): the automatic run (W1-01 → hand-off) read the ticket on the
+owner's credential (#2057) and then failed on the first aegis lookup — ``token_strategy:
+user`` needs the RUNNER's session and an automatic run has none. Same fix as INC-03.1
+(ADR-0103), data only (offline, no DB):
+
+* R-1 — W1 ``ams_use_case_fields`` has ``TADS · INC-15.1`` with ``monitor_only``: a ticket
+  without a Monitor goes to WF-W1-02 first (the Monitor is picked on its card).
+* R-2 — the 4 aegis servers of INC-15.1 are ``item_actor_sso`` in ITS definition only
+  (server-level stays ``user`` for INC-08.1 / SR-02.1 / INC-21.1), and every call to them
+  is a ``for_each`` whose ``actor_from`` reads the item's ``monitor_email``, the Monitor
+  read from the ticket by ``s00a`` (``s00b_ticket_facts``).
+* R-3 — no Monitor ⇒ an empty lookup list (0 calls) and a skipped, degrading ``s01b``;
+  the conclusion steps do not run on empty facts (golden ``h_no_monitor``).
+
+Red when reverted: each test below.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+PACKS = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs"
+W1 = PACKS / "ams-w1-ticket-coordination.json"
+W2 = PACKS / "ams-w2-order-payment-investigation.json"
+WF = "wf_ams_inc_15_1"
+LC = ("lc-loyalty-point-read", "lc-rsa-order-customer-read", "lc-rsa-order-read",
+      "lc-voucher-read")
+HAS = "s00b_ticket_facts.rows_derived.0.has_monitor == 1"
+
+
+def _load(path: Path) -> dict:
+    return json.loads(path.read_text("utf-8"))
+
+
+def _wf(pack: dict, wf_id: str) -> dict:
+    return next(w for w in pack["workflows"] if w["id"] == wf_id)
+
+
+def _steps() -> dict[str, dict]:
+    return {s["id"]: s for s in _wf(_load(W2), WF)["definition"]["steps"]}
+
+
+def _server(step: dict) -> str:
+    skill = (step.get("skill_ref") or {}).get("skill_id", "")
+    return next((s for s in LC if skill.startswith("mcp_" + s.replace("-", "_") + "_")), "")
+
+
+def test_w1_gives_an_inc_15_1_ticket_its_monitor_first_like_inc_03_1():
+    table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
+    rows = {(r["project"], r["use_case"]): r for r in table["rows"]}
+    assert rows[("TADS", "INC-15.1")] == {**rows[("TADS", "INC-03.1")], "use_case": "INC-15.1"}
+    assert rows[("TADS", "INC-15.1")]["monitor_only"] is True
+    assert tuple(map(int, table["version"].split("."))) >= (1, 4, 0)
+
+
+def test_every_aegis_lookup_runs_as_the_monitor_and_only_in_inc_15_1():
+    pack = _load(W2)
+    assert _wf(pack, WF)["definition"]["mcp_server_strategies"] == dict.fromkeys(
+        LC, "item_actor_sso")
+    as_monitor = {w["id"]: {k for k, v in (w["definition"].get("mcp_server_strategies")
+                                           or {}).items() if v == "item_actor_sso"}
+                  for w in pack["workflows"]}
+    assert {k: v for k, v in as_monitor.items() if v} == {  # nobody else inherits it
+        WF: set(LC), "wf_ams_inc_03_1": {"lc-payment-read", "lc-rsa-order-read"}}
+    servers = {s["server_key"]: s for s in pack["mcp_servers"]}
+    assert {servers[k]["token_strategy"] for k in LC} == {"user"}  # INC-08.1, SR-02.1 …
+    calls = {sid: s for sid, s in _steps().items() if _server(s)}
+    assert set(map(_server, calls.values())) == set(LC)
+    for sid, step in calls.items():
+        each = step["for_each"]
+        assert each["actor_from"] == "${%s.monitor_email}" % each["as"], sid
+
+
+def test_the_monitor_is_the_ticket_monitor_read_on_the_owner_credential():
+    steps = _steps()
+    facts = steps["s00b_ticket_facts"]
+    assert facts["depends_on"] == ["s00a_jira_get_issue"]
+    assert facts["inputs"]["rows"][0]["monitor_email"] == "${s00a_jira_get_issue.monitor_email?}"
+    lookup = {d["as"]: d["expr"] for d in facts["params"]["derivations"]}["lookup"]
+    assert "if col['has_monitor'] == 1 else []" in lookup
+    one = "${s00b_ticket_facts.rows_derived.0.lookup}"
+    for sid in ("s01a_get_order_history", "s03a_get_order_customer",
+                "s03b_get_point_transactions_by_phone"):
+        assert (steps[sid]["for_each"]["over"], steps[sid]["for_each"]["max_items"]) == (one, 1)
+    assert steps["s02a_get_voucher_by_series_code"]["for_each"]["over"] == \
+        "${s01b_order_facts.rows_derived.0.run_serial_items}"
+
+
+def test_no_monitor_degrades_and_never_concludes_on_empty_facts():
+    steps = _steps()
+    for sid in ("s01b_order_facts", "s04a_detect", "s04b_conclusion"):
+        assert steps[sid]["guard"] == HAS, sid
+    case = steps["s01b_order_facts"]["degrade_when_skipped"]["cases"][0]
+    assert case["when"] == "s00b_ticket_facts.rows_derived.0.has_monitor != 1"
+    assert "chưa có Monitor" in case["reason"] and "${order_code}" in case["reason"]
+
+
+def test_w1_01_sends_a_monitorless_inc_15_1_ticket_to_w1_02_not_to_the_use_case():
+    """R-1 on the routing itself (not only the table row): ``s07d_fields`` on the TADS ·
+    INC-15.1 row ⇒ no Monitor ⇒ W1-02 (Monitor only, no PL/Assignee), never INC-15.1;
+    a ticket that already has a Monitor goes straight to INC-15.1 (as INC-03.1, #2000)."""
+    from services.tests.test_ams_w1_inc031_monitor_first import _fields, _guard
+    from services.tests.test_ams_w1_inc031_monitor_first import _steps as _w1_steps
+
+    steps = _w1_steps()
+    route = "wf_ams_inc_15_1"
+    nomon = _fields(use_case="INC-15.1", route=route, ticket_monitor="")
+    assert (nomon["applies"], nomon["monitor"], nomon["monitor_only"]) == (1, "", True)
+    assert (nomon["pl"], nomon["assignee"], nomon["assignee_from_monitor"]) == ("", "", False)
+    vars_ = {"s07d_fields": {"rows_derived": [nomon]},
+             "s07b_route": {"rows_mapped": [{"workflow_id": route}]},
+             "s03_evaluator": {"verdict": {"blocked": 0}}}
+    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is True   # W1-02 first
+    assert _guard(steps["s07c_action"]["guard"], vars_) is False          # not INC-15.1 yet
+    vars_["s07d_fields"] = {"rows_derived": [
+        _fields(use_case="INC-15.1", route=route, ticket_monitor="monitor.mau15")]}
+    assert _guard(steps["s07e_fields_handoff"]["guard"], vars_) is False
+    assert _guard(steps["s07c_action"]["guard"], vars_) is True
+
+
+def test_the_hand_off_carries_the_ticket_monitor_like_inc_03_1():
+    """W1-02's card requires a Monitor: hand the ticket's own (AMS does not pick it again)."""
+    handoff = _steps()["s04e_handoff"]["params"]["handoff_inputs"]
+    # monitor_name = mã nhân viên (W1-01 ticket_monitor); W1-02 s04b gọi jira_get_user_access
+    # (username) cần mã, không phải tên hiển thị của trường `monitor` (#2067)
+    assert handoff["monitor"] == "${s00a_jira_get_issue.monitor_name?}"

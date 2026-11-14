@@ -40,6 +40,7 @@ from prometheus_client import Counter
 
 from . import chat_cards as cards
 from .chat_answered_turn import answered_turn_text, prior_turn_text  # noqa: F401 — re-export
+from .chat_card_samples import with_samples
 from .guard import check_input, check_output
 from services.runtime.migrations._kb_vocab import TURN_PAUSED
 
@@ -374,7 +375,9 @@ def run_turn(
     asks = plan is not None and bool(definition) and (problems or (
         outcome.outcome == OUTCOME_CLARIFY and outcome.reason == "missing_params"))
     form = cards.missing_form(  # R-2: only what is still missing (one rule, both surfaces)
-        definition, plan, title=str(context.get("name") or plan.target), text=text,
+        with_samples(definition, conn, tenant_id=tenant_id,  # sample R-5: "Tải file mẫu"
+                     workflow_id=context.get("workflow_id")),
+        plan, title=str(context.get("name") or plan.target), text=text,
         today=today, submitted=submitted if kind == "form" else None,
         problems=problems, turn_id=outcome.turn_id) if asks else None
     if form is not None:

@@ -158,6 +158,16 @@ class Source(StrEnum):
     default = 'default'
 
 
+class Sample(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    workflow_id: str
+    input_name: str
+    version: Annotated[int, Field(ge=1)]
+    filename: str
+
+
 class FieldModel(BaseModel):
     model_config = ConfigDict(
         extra='forbid',
@@ -174,6 +184,7 @@ class FieldModel(BaseModel):
     max_length: int | None = None
     values: list[str] | None = None
     value_hints: list[str | None] | None = None
+    sample: Sample | None = None
 
 
 class AdvancedItem(BaseModel):
@@ -192,6 +203,7 @@ class AdvancedItem(BaseModel):
     max_length: int | None = None
     values: list[str] | None = None
     value_hints: list[str | None] | None = None
+    sample: Sample | None = None
 
 
 class ChatCard5(BaseModel):
@@ -3268,6 +3280,10 @@ class WorkerPackWorkflowInput(BaseModel):
     provenance: Provenance1 | None = None
     """
     Only meaningful for file inputs (`type: file` / `file[]`): `synthetic` = the sample file was made up for the mock / golden lane; `real` = an anonymised file from the owning system.
+    """
+    sample: bool | None = None
+    """
+    A single-file input (`type: file`) the runner uploads every run offers a sample file to download (spec run-input-sample-file R-1): the workflow owner saves it on the workflow settings page (`?role=sample` of the stored-templates routes); a run never uses it as its data. Never together with `stored: true` (the pack lint / seed refuses it).
     """
     owner: Annotated[str | None, Field(min_length=1)] = None
     """

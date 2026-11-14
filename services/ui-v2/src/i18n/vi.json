@@ -895,6 +895,22 @@
     "defaultMessage": "Sửa bộ tham số chạy",
     "description": "Nhãn loại sự kiện nhật ký `param_set.updated`"
   },
+  "admin.audit.event.people-cross-tenant-granted": {
+    "defaultMessage": "Cấp quyền làm việc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.granted`"
+  },
+  "admin.audit.event.people-cross-tenant-notified": {
+    "defaultMessage": "Gửi tin FPT Chat báo cấp/gỡ quyền làm việc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.notified`"
+  },
+  "admin.audit.event.people-cross-tenant-revoked": {
+    "defaultMessage": "Gỡ quyền làm việc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.revoked`"
+  },
+  "admin.audit.event.people-cross-tenant-used": {
+    "defaultMessage": "Dùng mã truy cập/phiên của đơn vị gốc ở đơn vị khác",
+    "description": "Nhãn loại sự kiện nhật ký `people.cross_tenant.used`"
+  },
   "admin.audit.event.portal-catalog-delete": {
     "defaultMessage": "Xóa cổng cần đăng nhập",
     "description": "Nhãn loại sự kiện nhật ký `portal_catalog.delete`"
@@ -4654,6 +4670,150 @@
   "admin.pack-tables.up-to-date": {
     "defaultMessage": "Quy trình {workflow} đã dùng bảng mới nhất — không tạo phiên bản mới.",
     "description": "Thông báo quy trình đã mới nhất"
+  },
+  "admin.people.page.action-error": {
+    "defaultMessage": "Không thực hiện được thao tác.",
+    "description": "Lỗi khi cấp/gỡ"
+  },
+  "admin.people.page.caption": {
+    "defaultMessage": "Nhân sự của phòng và các đơn vị được làm việc",
+    "description": "Mô tả bảng cho trình đọc màn hình"
+  },
+  "admin.people.page.col-grant": {
+    "defaultMessage": "Cấp thêm",
+    "description": "Cột cấp thêm đơn vị"
+  },
+  "admin.people.page.col-last-used": {
+    "defaultMessage": "Lần dùng gần nhất",
+    "description": "Cột lần dùng gần nhất của từng quyền"
+  },
+  "admin.people.page.col-person": {
+    "defaultMessage": "Nhân sự",
+    "description": "Cột người"
+  },
+  "admin.people.page.col-roles": {
+    "defaultMessage": "Vai trò trong phòng",
+    "description": "Cột vai trò"
+  },
+  "admin.people.page.col-tenants": {
+    "defaultMessage": "Đơn vị được làm việc",
+    "description": "Cột đơn vị đang được làm việc"
+  },
+  "admin.people.page.depts": {
+    "defaultMessage": "Phòng đang quản lý: {depts} · đơn vị gốc {home}",
+    "description": "Dòng đầu trang; {depts} danh sách phòng, {home} đơn vị gốc"
+  },
+  "admin.people.page.depts-admin": {
+    "defaultMessage": "Quản trị nền tảng: toàn bộ nhân sự đơn vị gốc {home}",
+    "description": "Dòng đầu trang cho quản trị; {home} đơn vị gốc"
+  },
+  "admin.people.page.desc": {
+    "defaultMessage": "Cấp cho nhân sự của phòng quyền làm việc ở đơn vị khác. Quy trình của đơn vị đó sẽ dùng mã truy cập và phiên đăng nhập của họ ở đơn vị gốc; mọi lượt dùng đều ghi nhật ký. Gỡ quyền có hiệu lực ngay.",
+    "description": "Mô tả trang Nhân sự của phòng"
+  },
+  "admin.people.page.empty-hint": {
+    "defaultMessage": "Nhân sự xuất hiện ở đây khi có vai trò thuộc phòng anh/chị trong danh bạ công ty.",
+    "description": "Gợi ý trạng thái rỗng"
+  },
+  "admin.people.page.empty-title": {
+    "defaultMessage": "Phòng chưa có nhân sự nào trong danh bạ",
+    "description": "Trạng thái rỗng"
+  },
+  "admin.people.page.granted": {
+    "defaultMessage": "Đã cấp cho {person} làm việc ở {unit}.",
+    "description": "Sau khi cấp; {person} người, {unit} đơn vị"
+  },
+  "admin.people.page.load-error": {
+    "defaultMessage": "Không tải được nhân sự của phòng.",
+    "description": "Lỗi tải trang"
+  },
+  "admin.people.page.loading": {
+    "defaultMessage": "Đang tải nhân sự của phòng…",
+    "description": "Spinner khi tải"
+  },
+  "admin.people.page.notify-failed": {
+    "defaultMessage": "Chưa gửi được tin FPT Chat cho người này ({outcome}). Quyền vẫn đã được ghi; anh/chị có thể báo trực tiếp.",
+    "description": "Cảnh báo không chặn khi gửi tin lỗi; {outcome} mã kết quả"
+  },
+  "admin.people.page.revoked": {
+    "defaultMessage": "Đã gỡ quyền làm việc ở {unit} của {person}.",
+    "description": "Sau khi gỡ; {person} người, {unit} đơn vị"
+  },
+  "admin.people.page.title": {
+    "defaultMessage": "Nhân sự của phòng",
+    "description": "Tiêu đề trang Nhân sự của phòng"
+  },
+  "admin.people.page.unchanged": {
+    "defaultMessage": "Không có gì thay đổi — quyền này đã ở trạng thái đó.",
+    "description": "Cấp/gỡ lặp lại"
+  },
+  "admin.people.revoke.body": {
+    "defaultMessage": "{person} sẽ không làm việc được ở {unit} nữa, có hiệu lực ngay. Quy trình đang chờ người này ở {unit} sẽ dừng với lý do \"đã bị gỡ quyền\".",
+    "description": "Nội dung hộp xác nhận gỡ; {person} người, {unit} đơn vị"
+  },
+  "admin.people.revoke.cancel": {
+    "defaultMessage": "Huỷ",
+    "description": "Nút huỷ hộp xác nhận gỡ"
+  },
+  "admin.people.revoke.confirm": {
+    "defaultMessage": "Gỡ quyền",
+    "description": "Nút xác nhận gỡ"
+  },
+  "admin.people.revoke.note": {
+    "defaultMessage": "Ghi chú gửi kèm (tuỳ chọn)",
+    "description": "Nhãn ô ghi chú khi gỡ"
+  },
+  "admin.people.revoke.note-hint": {
+    "defaultMessage": "Gửi trong tin FPT Chat tới người bị gỡ. Không chèn liên kết.",
+    "description": "Gợi ý ô ghi chú khi gỡ"
+  },
+  "admin.people.revoke.title": {
+    "defaultMessage": "Gỡ quyền làm việc ở {unit}?",
+    "description": "Tiêu đề hộp xác nhận gỡ; {unit} đơn vị"
+  },
+  "admin.people.row.all-granted": {
+    "defaultMessage": "Đã cấp mọi đơn vị",
+    "description": "Khi không còn đơn vị nào để cấp thêm"
+  },
+  "admin.people.row.from-migration": {
+    "defaultMessage": "Chuyển từ PAT nhóm",
+    "description": "Nhãn nguồn: dòng quyền chuyển từ PAT nhóm tự tick trước đây"
+  },
+  "admin.people.row.grant": {
+    "defaultMessage": "Cấp",
+    "description": "Nút cấp quyền làm việc ở đơn vị đã chọn"
+  },
+  "admin.people.row.grant-aria": {
+    "defaultMessage": "Cấp quyền làm việc ở đơn vị đã chọn cho {person}",
+    "description": "aria-label nút cấp; {person} tên đăng nhập"
+  },
+  "admin.people.row.never-used": {
+    "defaultMessage": "{unit}: chưa dùng",
+    "description": "Quyền ở một đơn vị chưa được dùng lần nào; {unit} mã đơn vị"
+  },
+  "admin.people.row.none": {
+    "defaultMessage": "Chỉ làm việc ở đơn vị gốc",
+    "description": "Người chưa được cấp đơn vị nào khác"
+  },
+  "admin.people.row.pick": {
+    "defaultMessage": "Đơn vị cấp thêm cho {person}",
+    "description": "aria-label ô chọn đơn vị cấp thêm; {person} tên đăng nhập"
+  },
+  "admin.people.row.pick-placeholder": {
+    "defaultMessage": "Chọn đơn vị…",
+    "description": "Lựa chọn rỗng của ô chọn đơn vị"
+  },
+  "admin.people.row.revoke": {
+    "defaultMessage": "Gỡ {unit}",
+    "description": "Nút gỡ quyền làm việc ở một đơn vị; {unit} mã đơn vị"
+  },
+  "admin.people.row.revoke-aria": {
+    "defaultMessage": "Gỡ quyền làm việc ở {unit} của {person}",
+    "description": "aria-label nút gỡ; {unit} đơn vị, {person} tên đăng nhập"
+  },
+  "admin.people.row.used-at": {
+    "defaultMessage": "{unit}: {when}",
+    "description": "Lần dùng gần nhất ở một đơn vị; {unit} mã đơn vị, {when} ngày giờ"
   },
   "admin.policies.auto-approve-hint": {
     "defaultMessage": "Số tiền (VND). 0 nghĩa là không tự động duyệt.",
@@ -10863,6 +11023,14 @@
     "defaultMessage": "Tệp chưa được lưu vào kho dùng cho ca làm.",
     "description": "Lỗi tệp chưa lưu"
   },
+  "kb.intent-form-file-field.sample-download": {
+    "defaultMessage": "Tải file mẫu",
+    "description": "Nút tải file mẫu của ô tệp trong thẻ form chat (chỉ để tham khảo, không phải dữ liệu lượt chạy)"
+  },
+  "kb.intent-form-file-field.sample-download-label": {
+    "defaultMessage": "Tải file mẫu {name}",
+    "description": "Nhãn a11y nút tải file mẫu; {name} = tên tệp mẫu"
+  },
   "kb.intent-form-file-field.upload-error": {
     "defaultMessage": "Không tải được tệp. Anh chị thử lại giúp em.",
     "description": "Lỗi tải tệp"
@@ -15434,6 +15602,10 @@
   "nav.content-safety": {
     "defaultMessage": "An toàn nội dung",
     "description": "Mục điều hướng chính /content-safety"
+  },
+  "nav.department-staff": {
+    "defaultMessage": "Nhân sự của phòng",
+    "description": "Mục điều hướng chính /department-staff (lead cấp quyền làm việc ở đơn vị khác)"
   },
   "nav.devices": {
     "defaultMessage": "Thiết bị",
@@ -21499,22 +21671,6 @@
     "defaultMessage": "Ví dụ: Jira của tôi (tuỳ chọn).",
     "description": "Gợi ý ô tên gợi nhớ"
   },
-  "work.connections.register.multi": {
-    "defaultMessage": "Tôi làm việc ở nhiều đơn vị",
-    "description": "Ô bật đăng ký cùng mã cho nhiều đơn vị (người làm việc xuyên đơn vị)"
-  },
-  "work.connections.register.multi-confirm": {
-    "defaultMessage": "Tôi xác nhận được phép làm việc ở các đơn vị đã chọn.",
-    "description": "Ô xác nhận khi đăng ký cho nhiều đơn vị"
-  },
-  "work.connections.register.multi-hint": {
-    "defaultMessage": "Tick các đơn vị anh chị được phép làm việc. Mỗi đơn vị giữ một bản riêng; đổi mã hoặc thu hồi áp cho tất cả.",
-    "description": "Gợi ý ô làm việc ở nhiều đơn vị"
-  },
-  "work.connections.register.multi-legend": {
-    "defaultMessage": "Đơn vị dùng thêm mã này",
-    "description": "Tiêu đề nhóm ô chọn đơn vị"
-  },
   "work.connections.register.no-servers": {
     "defaultMessage": "Chưa có hệ thống nào nhận kết nối cá nhân — quản trị cần bật cho hệ thống trước.",
     "description": "Khi chưa có hệ thống nào nhận mã cá nhân"
@@ -24415,6 +24571,14 @@
     "defaultMessage": "Lượt này dùng tệp vừa tải lên thay cho mẫu đã lưu.",
     "description": "Đã chọn tệp khác cho riêng lượt chạy, thay cho mẫu đã lưu"
   },
+  "work.workflows.run.sample-download": {
+    "defaultMessage": "Tải file mẫu",
+    "description": "Nút tải file mẫu của ô tệp ở form chạy (file mẫu chỉ để tham khảo, không phải dữ liệu lượt chạy)"
+  },
+  "work.workflows.run.sample-download-label": {
+    "defaultMessage": "Tải file mẫu {name}",
+    "description": "Nhãn a11y nút tải file mẫu; {name} = tên tệp mẫu"
+  },
   "work.workflows.run.start-error": {
     "defaultMessage": "Không khởi chạy được. Kiểm tra dữ liệu đầu vào và thử lại.",
     "description": "Lỗi chung khi khởi chạy quy trình"
@@ -24446,6 +24610,38 @@
   "work.workflows.run.using-stored": {
     "defaultMessage": "Đang dùng mẫu đã lưu (phiên bản {version}, ngày {date}).",
     "description": "Ô tệp có mẫu cố định: lượt chạy dùng mẫu đã lưu; {version} = số phiên bản, {date} = ngày lưu"
+  },
+  "work.workflows.sample-template.current": {
+    "defaultMessage": "File mẫu: phiên bản {version} · {filename} · {date}",
+    "description": "File mẫu đang dùng; {version} = số phiên bản, {filename} = tên tệp, {date} = ngày lưu"
+  },
+  "work.workflows.sample-template.hint": {
+    "defaultMessage": "Người chạy bấm 'Tải file mẫu' để lấy file này; lượt chạy KHÔNG dùng file này làm dữ liệu.",
+    "description": "Gợi ý dưới ô tải file mẫu: file mẫu chỉ để người chạy tải về, không phải dữ liệu lượt chạy"
+  },
+  "work.workflows.sample-template.none": {
+    "defaultMessage": "Chưa lưu file mẫu. Form chạy sẽ không có nút \"Tải file mẫu\".",
+    "description": "Ô tệp có file mẫu nhưng chưa lưu bản nào"
+  },
+  "work.workflows.sample-template.replace": {
+    "defaultMessage": "Thay file mẫu (tạo phiên bản mới, bản cũ vẫn giữ)",
+    "description": "Nhãn ô chọn tệp để thay file mẫu"
+  },
+  "work.workflows.sample-template.save-error": {
+    "defaultMessage": "Không lưu được file mẫu.",
+    "description": "Lỗi chung khi lưu file mẫu"
+  },
+  "work.workflows.sample-template.saving": {
+    "defaultMessage": "Đang lưu file mẫu…",
+    "description": "Đang tải file mẫu lên"
+  },
+  "work.workflows.sample-template.title": {
+    "defaultMessage": "File mẫu cho người chạy tải về",
+    "description": "Tiêu đề khối file mẫu của ô tệp trên trang cấu hình quy trình"
+  },
+  "work.workflows.sample-template.upload": {
+    "defaultMessage": "Tải file mẫu lên",
+    "description": "Nhãn ô chọn tệp khi chưa có file mẫu"
   },
   "work.workflows.schedule-editor.current": {
     "defaultMessage": "Lịch hiện tại:",

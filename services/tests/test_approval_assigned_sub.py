@@ -92,8 +92,9 @@ def _lookup(table):
 @pytest.mark.parametrize("spec,table,needle", [
     ({"expr": "${monitor_name}", "value": ""}, {}, "${monitor_name}"),
     ({"expr": "${m}", "value": "ghost"}, {}, "ghost"),
+    # cross-tenant-staff R-7: the same sentence as every other cross-tenant refusal
     ({"expr": "${m}", "value": MONITOR}, {MONITOR: ({"ams.approver"}, "longchau")},
-     "không thuộc"),
+     "chưa được làm việc ở đơn vị"),
     ({"expr": "${m}", "value": MONITOR}, {MONITOR: ({"finance.approver"}, TENANT)},
      "ams.approver"),
 ])

@@ -12,6 +12,11 @@ R-12, T-16).
     ``hr-bhxh-worker-consolidation`` R-10; the shape of ``/artifacts/{id}/download-url``), read
     by the preview / download icons of the run form and the settings page.
 
+Query ``role`` (spec ``run-input-sample-file`` AD-3) on all three: ``stored`` (default, the
+file runs use) or ``sample`` (the sample file a run form offers for download, on an input
+declared ``{"type": "file", "sample": true}``); any other value is a 422. An input not declared
+for that role is a 404.
+
 Data + rules live in ``runtime.report_delivery.template_store``; this module is auth + error
 mapping (the shape of ``routes_workflow_param_sets``). Mounted without a prefix from
 ``_teach_recorded_routers`` (ingress strips ``/api``).
@@ -29,10 +34,12 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 
 from services.infra.object_key_scope import ObjectKeyScopeError
-from services.runtime.report_delivery import template_accept, template_store
+from services.runtime.report_delivery import template_accept, template_sample, template_store
 from services.runtime.report_delivery.template_writer import TEMPLATE_MAX_BYTES
 
 from ._lifecycle_permissions import require_lifecycle_permission
@@ -42,6 +49,13 @@ from .auth import Principal, tenant_of
 logger = logging.getLogger("agentos.api.routes_workflow_templates")
 router = APIRouter(tags=["workflows"])
 
+#: ``?role=`` — validated by FastAPI (anything else ⇒ 422 before the handler runs).
+Role = Literal["stored", "sample"]
+_ROLE_QUERY = Query(template_sample.ROLE_STORED, description="stored | sample")
+#: The 404 wording per role ("… không có ô dữ liệu 'x' <suffix>").
+_NOT_DECLARED = {template_sample.ROLE_STORED: "dùng mẫu cố định",
+                 template_sample.ROLE_SAMPLE: "có file mẫu"}
+
 
 def _store():
     from .app import get_store
@@ -49,14 +63,14 @@ def _store():
     return get_store()
 
 
-def _stored_input(row: dict, wf_id: str, input_name: str) -> dict:
-    """The ``stored`` file input's declaration; 404 unless ``input_name`` is one of the
-    workflow definition's."""
-    declared = {str(d["name"]): d for d in template_store.stored_inputs(row.get("definition"))}
-    if input_name not in declared:
+def _declared_input(row: dict, wf_id: str, input_name: str, role: str) -> dict:
+    """The file input's declaration for ``role``; 404 unless the workflow definition declares
+    ``input_name`` for that role (``template_sample.declared_for_role``)."""
+    decl = template_sample.declared_for_role(row.get("definition"), input_name, role)
+    if decl is None:
         raise HTTPException(404, detail=(
-            f"Quy trình {wf_id} không có ô dữ liệu '{input_name}' dùng mẫu cố định"))
-    return declared[input_name]
+            f"Quy trình {wf_id} không có ô dữ liệu '{input_name}' {_NOT_DECLARED[role]}"))
+    return decl
 
 
 def _workflow(store, p: Principal, wf_id: str, *, write: bool) -> dict:
@@ -76,23 +90,23 @@ def _workflow(store, p: Principal, wf_id: str, *, write: bool) -> dict:
 
 @router.get("/workflows/{wf_id}/stored-templates")
 async def list_stored_templates(
-        wf_id: str,
+        wf_id: str, role: Role = _ROLE_QUERY,
         p: Principal = Depends(require_lifecycle_permission("workflow.read"))) -> dict:
     store = _store()
     row = _workflow(store, p, wf_id, write=False)
     inputs = await asyncio.to_thread(
         template_store.summaries, store, tenant_id=row["tenant_id"], workflow_id=wf_id,
-        definition=row.get("definition"))
-    return {"workflow_id": wf_id, "inputs": inputs}
+        definition=row.get("definition"), role=role)
+    return {"workflow_id": wf_id, "role": role, "inputs": inputs}
 
 
 @router.post("/workflows/{wf_id}/stored-templates/{input_name}")
 async def save_stored_template(
-        wf_id: str, input_name: str, file: UploadFile = File(...),
+        wf_id: str, input_name: str, file: UploadFile = File(...), role: Role = _ROLE_QUERY,
         p: Principal = Depends(require_lifecycle_permission("workflow.edit"))) -> dict:
     store = _store()
     row = _workflow(store, p, wf_id, write=True)
-    decl = _stored_input(row, wf_id, input_name)
+    decl = _declared_input(row, wf_id, input_name, role)
     try:  # sanitized: Path(name).name; then the type the input is declared for
         filename = template_accept.check_accepted(
             template_store.safe_filename(file.filename), decl.get("accept"))
@@ -102,7 +116,8 @@ async def save_stored_template(
     try:
         return await asyncio.to_thread(
             template_store.save_version, store, tenant_id=row["tenant_id"], workflow_id=wf_id,
-            input_name=input_name, filename=filename, content=content, actor=p.username)
+            input_name=input_name, filename=filename, content=content, actor=p.username,
+            role=role)
     except template_store.StoredTemplateStorageError as exc:
         raise HTTPException(503, detail=f"Chưa lưu: {exc}. Hãy thử lại sau.") from None
     except ValueError as exc:  # StoredTemplateError + the writer's zip / xlsx refusals
@@ -111,16 +126,16 @@ async def save_stored_template(
 
 @router.get("/workflows/{wf_id}/stored-templates/{input_name}/versions/{version}/download-url")
 async def stored_template_download_url(
-        wf_id: str, input_name: str, version: int,
+        wf_id: str, input_name: str, version: int, role: Role = _ROLE_QUERY,
         p: Principal = Depends(require_lifecycle_permission("workflow.read"))) -> dict:
     from .routes_runs_views import _content_disposition  # the artifact download's RFC 5987 form
 
     store = _store()
     row = _workflow(store, p, wf_id, write=False)
-    _stored_input(row, wf_id, input_name)
+    _declared_input(row, wf_id, input_name, role)
     saved = await asyncio.to_thread(
         template_store.get_version, store, tenant_id=row["tenant_id"], workflow_id=wf_id,
-        input_name=input_name, version=version)
+        input_name=input_name, version=version, role=role)
     if saved is None:
         raise HTTPException(404, detail=(
             f"Không tìm thấy phiên bản {version} của mẫu '{input_name}'"))
