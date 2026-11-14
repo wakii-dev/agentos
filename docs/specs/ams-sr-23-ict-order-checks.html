@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS SR-23.2 / SR-23.3 — kiểm tra KM và HĐĐT đơn ICT</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS SR-23.2 / SR-23.3 — kiểm tra khuyến mãi và hoá đơn điện tử đơn ICT (FADS)</h1>
+  <div class="sub">Spec slug <code>ams-sr-23-ict-order-checks</code> · Born 2026-11-14 · Issues #2084 (SR-23.2), #2085 (SR-23.3) · Chain ICT (FPTShop, project FADS)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <ul>
+      <li><b>2026-11-14</b> — tạo spec. Chủ dự án duyệt hướng (nguyên văn): <i>"SR-02.1 originally bundled 3 chains; now 9 use cases = 3 chains × (log thao tác, KM, HĐĐT) … khi dựng use case phải căn cứ context business thực tế (tham khảo RAI) để ra flow, business, API đúng thực tế: map API nào, điều kiện bị lỗi, thông tin cần check"</i>. Luật chủ dự án cùng ngày: một use case = một issue + một nhánh + một worktree; hai MR cùng sửa pack W2 đi theo thứ tự SR-23.2 trước, SR-23.3 rebase lên <code>ci</code> sau.</li>
+    </ul>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><code>wf_ams_sr_02_1</code> 1.3.0 (pack <code>ams-w2-order-payment-investigation</code>, tenant fptshop) gộp ba việc trên đơn ICT: đối chiếu đơn / thanh toán / log thao tác, đối chiếu điều kiện CTKM (bước s01h, s01k–s01o) và đọc HĐĐT (s01i, s01j). Sheet AMS (bản dump của chủ dự án, dòng SR-23.x) tách chuỗi ICT thành ba use case: SR-23.1 log thao tác (nhân viên số Truy vết thao tác, #2083, không thuộc spec này), <b>SR-23.2 «Check thông tin khuyến mãi»</b> và <b>SR-23.3 «Check log cấp phát hoá đơn điện tử»</b>.</p>
+    <table>
+      <tr><th>Use case</th><th>Bước trên sheet (góc nhìn AMS)</th><th>API thật (aegis)</th></tr>
+      <tr><td>SR-23.2</td><td>Ticket phải có: số đơn, mã user thao tác, danh sách mã / tên cơ cấu KM, thời gian áp dụng, mong muốn (chưa đủ ⇒ Bước 4.1 hỏi lại) → RSA ICT Quản lý đơn hàng: giờ tạo, user thao tác, KM trên đơn + giờ áp, giờ hoàn tất → Promotion ICT: thời gian hiệu lực, user / thời gian cập nhật cơ cấu, CTKM loại trừ, điều kiện đầu vào (sản phẩm, kênh, sản phẩm loại trừ), điều kiện đầu ra → chụp ảnh đính kèm ticket → Bước 5 PL ICT1, assignee VanLTB8 · Bước 8 phản hồi</td><td><code>ict-order-read.getOrderCheckSnapshot</code>; <code>ict-promotion-read.getPromotionByCode</code>; mới: <code>ict-promotion-read.getPromotionRulesByCode</code></td></tr>
+      <tr><td>SR-23.3</td><td>Ticket phải có: số đơn, giờ tạo / hoàn tất, thông tin HĐĐT, mã user, mong muốn → RSA / RSAEcom ICT Danh sách đơn: giờ tạo / hoàn tất, thông tin HĐĐT, user tạo / hoàn tất đơn → chụp ảnh → Bước 5 PL ICT1, VanLTB8 · Bước 8</td><td><code>ict-order-read.getOrderCheckSnapshot</code>; <code>ict-einvoice-read.getEInvoiceByTransCode</code> → (không có số) <code>getTempEInvoiceByTransCode</code></td></tr>
+    </table>
+    <p><b>Bằng chứng thực tế (RAI, ROOT R):</b> PromotionDto của <code>promotion-portal-api</code> (GitLab 1333, <code>Application.Contracts/DTOs/Promotion/PromotionDto.cs</code> dòng 48–94) có <code>UpdateBy</code> (mã NV), <code>UpdateByName</code> (tên — dữ liệu cá nhân), <code>CreationTime</code>, <code>PromotionExcludes</code> (<code>PromotionExcludeDto.Code</code> = mã CTKM bị loại trừ, <code>PromotionExcludeType</code> ByProduct / ByOrder / ByPayment / Option), <code>Outputs</code> (<code>OutputDto</code>: qualifier, operator, quantity, discount, item / category / brand, gift, coupon, payment method). <b>Không có</b> giờ sửa cuối. Tool hiện có cắt đúng các trường này (aegis <code>kong-routes/apis/ict-promotion-service/tools.yaml</code>, dòng "Cut: … updateBy*, … outputs"). Bước NV của đơn OMS (<code>StepEmployeeInfor</code>): 1 tạo đơn · 2 xác nhận thu tiền · 3 đảm trách · 4 huỷ · 5 thanh toán online thành công · 6 soạn hàng · 7 hưởng doanh thu · 8 xem chi tiết. Mọi giờ của API ICT là UTC, hiển thị +7.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <ol>
+      <li><b>R-1</b> Hai workflow mới trong pack W2, tenant fptshop, trigger chat, published: <code>wf_ams_sr_23_2</code> 1.0.0, <code>wf_ams_sr_23_3</code> 1.0.0. Chỉ đọc hệ thống; ghi ticket chỉ qua <code>wf_ams_w1_02</code> sau khi AMS duyệt.</li>
+      <li><b>R-2</b> Kiểm đủ đầu vào: chỉ mã đơn chặn (sai / thiếu ⇒ kết luận <code>missing_info</code>, Bước 8, không gọi RSA). Các mục khác của sheet được nhận diện trên ticket và mục nào chưa có thì ghi rõ "ticket chưa nêu: …" + câu hỏi lại trong ghi chú — không bao giờ là cổng chặn theo phỏng đoán.</li>
+      <li><b>R-3</b> Đọc đơn bằng <code>getOrderCheckSnapshot</code>; lỗi / từ chối ⇒ kết luận <code>order_not_found</code> trích nguyên văn lỗi (degrade-to-resolvable). NV theo từng bước OMS lấy nhãn từ bảng dữ liệu duy nhất <code>ams_oms_employee_steps</code>, giờ hiển thị giờ VN.</li>
+      <li><b>R-4 (SR-23.2)</b> Mỗi mã CTKM (mã requester nêu + mã trên đơn, tối đa 5, phần còn lại được đếm): một bảng điều kiện "điều kiện · CTKM yêu cầu · đơn thực tế · đạt / không đạt / không đối chiếu" — luật đối chiếu chuyển nguyên từ SR-02.1 1.3.0 (một nguồn) + ba dòng mới từ <code>getPromotionRulesByCode</code>: CTKM loại trừ (đạt / không đạt so với các mã khác trên đơn), điều kiện đầu ra (không đối chiếu, nêu cấu hình và giảm giá thực tế trên đơn), mã NV cập nhật + giờ tạo CTKM (thông tin; giờ sửa cuối: hệ thống không trả). Ghi rõ "cấu hình hiện tại, không phải lúc tạo đơn".</li>
+      <li><b>R-5 (SR-23.3)</b> HĐĐT: chính thức → (không có số) bản tạm; ba kết quả đã phát hành / chỉ có bản tạm / chưa đọc được (không bao giờ nói "chưa cấp"); đối chiếu số / ngày HĐ requester nêu; giờ tạo / hoàn tất và NV tạo / hoàn tất của đơn.</li>
+      <li><b>R-6</b> Ảnh bằng chứng PNG (<code>table_evidence_image@1.1.0</code>) dựng từ dữ liệu của lượt, chuyển <code>wf_ams_w1_02</code> kèm ghi chú; PL ICT1 / assignee VanLTB8 là dữ liệu trong <code>ams_w2_conclusions</code>.</li>
+      <li><b>R-7</b> Bảng kết quả chat trong giới hạn thẻ (≤ 8 bảng, ≤ 40 cột, ≤ 20 dòng).</li>
+      <li><b>R-8</b> Định tuyến: W1 <code>ams_use_case_keywords</code> (project FADS) đưa ticket KM → SR-23.2, HĐĐT → SR-23.3, log thao tác vẫn SR-02.1; TADS HĐĐT vẫn SR-22.3. Ví dụ ý định chat của SR-02.1 bỏ câu KM / HĐĐT (thành negative).</li>
+      <li><b>R-9</b> <code>wf_ams_sr_02_1</code> → 2.0.0: bỏ phần đã tách (MR SR-23.2 bỏ phần KM, MR SR-23.3 bỏ phần HĐĐT); không còn bản sao thứ hai của luật.</li>
+    </ol>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="flabel">SR-23.2</div>
+    <div class="flow">
+      <div class="fnode"><span class="t">Ticket</span><span class="d">jira_get_issue → dữ kiện, mục thiếu</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Đơn ICT</span><span class="d">getOrderCheckSnapshot · NV theo bước</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">CTKM</span><span class="d">getPromotionByCode + getPromotionRulesByCode</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Đối chiếu</span><span class="d">đạt / không đạt / không đối chiếu</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Ảnh + W1-02</span><span class="d">PL ICT1 · VanLTB8 · sau duyệt</span></div>
+    </div>
+    <div class="flabel">SR-23.3</div>
+    <div class="flow">
+      <div class="fnode"><span class="t">Ticket</span><span class="d">số / ngày HĐ nêu, mục thiếu</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Đơn ICT</span><span class="d">giờ tạo / hoàn tất · NV tạo / hoàn tất</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">HĐĐT</span><span class="d">chính thức → bản tạm</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Đối chiếu</span><span class="d">số / ngày HĐ</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Ảnh + W1-02</span><span class="d">PL ICT1 · VanLTB8</span></div>
+    </div>
+    <h3>Rà MCP sẵn có</h3>
+    <table>
+      <tr><th>Nhu cầu</th><th>MCP sẵn có</th><th>Quyết định</th></tr>
+      <tr><td>Đơn, KM trên đơn, NV theo bước, giờ</td><td><code>ict-order-read.getOrderCheckSnapshot</code></td><td>dùng lại</td></tr>
+      <tr><td>Cấu hình CTKM (hiệu lực, đầu vào)</td><td><code>ict-promotion-read.getPromotionByCode</code></td><td>dùng lại</td></tr>
+      <tr><td>CTKM loại trừ, điều kiện đầu ra, mã NV cập nhật</td><td>không (select cắt)</td><td>tool anh em <code>getPromotionRulesByCode</code> trên cùng server, cùng operation (không nới select — sự cố !88); AgentOS lên trước, aegis sau</td></tr>
+      <tr><td>HĐĐT</td><td><code>ict-einvoice-read</code> (2 tool)</td><td>dùng lại</td></tr>
+      <tr><td>Ghi ticket + ảnh</td><td><code>wf_ams_w1_02</code> (jira-files-write)</td><td>dùng lại qua hand-off</td></tr>
+    </table>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1</b> Workflow mới là fragment <code>include_workflows</code> của overlay W2 (đường hand-written chuẩn của <code>--finish</code>); workbook không có dòng SR-23.x nên không dùng generator.</li>
+      <li><b>AD-2</b> Một nguồn: luật CTKM / HĐĐT CHUYỂN khỏi SR-02.1 (2.0.0), không chép; nhãn bước OMS = bảng <code>ams_oms_employee_steps</code> đọc bằng <code>column_derive@1.1.0 replace_by_table</code> ở cả ba workflow. Bảng bước OMS của pack ams-log-trace (SR-23.1, #2083) là pack khác — không chia được bảng giữa pack, ghi lại cho chủ dự án.</li>
+      <li><b>AD-3</b> Chỉ mã đơn chặn (R-2), các mục khác là ghi chú nhìn thấy được (ROOT: không chặn vì nghi ngờ).</li>
+      <li><b>AD-4</b> Đọc ICT bằng token của người chạy (token_strategy user, như SR-02.1); lượt từ tài khoản test bị từ chối ⇒ kết luận nêu lỗi nguyên văn.</li>
+      <li><b>AD-5</b> Trước khi aegis có <code>getPromotionRulesByCode</code> (hoặc chưa cấp quyền trên Console), lời gọi lỗi ⇒ ba dòng mới "không đối chiếu: chưa đọc được (lỗi)", kết luận không đổi.</li>
+      <li><b>AD-6</b> Freshness: không thêm thư viện; skill dùng bản đã có trong library (column_derive 1.1.0, table_evidence_image 1.1.0, workflow_handoff 1.1.0, rule_table_decision 1.1.0, table_lookup 1.0.0, mcp_jira_jira_get_issue 1.0.3).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Issue</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td>Tool anh em + skill <code>mcp_ict_promotion_read_get_promotion_rules_by_code</code>@1.0.0 + mock</td><td>#2084</td><td>⬜</td></tr>
+      <tr><td>T-2</td><td>Bảng <code>ams_oms_employee_steps</code> + dòng kết luận SR-23.2</td><td>#2084</td><td>⬜</td></tr>
+      <tr><td>T-3</td><td>Fragment <code>wf_ams_sr_23_2</code> + SR-02.1 2.0.0 bỏ phần KM</td><td>#2084</td><td>⬜</td></tr>
+      <tr><td>T-4</td><td>W1 từ khoá / route SR-23.2; ví dụ ý định</td><td>#2084</td><td>⬜</td></tr>
+      <tr><td>T-5</td><td>Golden + test SR-23.2 (ca KM của SR-02.1 chuyển sang)</td><td>#2084</td><td>⬜</td></tr>
+      <tr><td>T-6</td><td>Fragment <code>wf_ams_sr_23_3</code> + SR-02.1 bỏ phần HĐĐT + W1 + golden/test</td><td>#2085</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Golden <code>wf_ams_sr_23_2.jsonl</code> / <code>wf_ams_sr_23_3.jsonl</code> strict 1.0 trên fake engine; <code>_broken</code> thoát 1.</li>
+      <li>Test định tuyến W1 (đỏ khi gỡ dòng từ khoá); test một nguồn (không workflow nào khác chứa luật CTKM / nhãn bước).</li>
+      <li><code>scripts/test-eks.sh</code> trên tập test liên quan: danh sách đỏ ⊆ baseline sạch <code>origin/ci</code>.</li>
+      <li>E2E CI qua ingress (điều phối viên chạy sau merge): chat «kiểm tra khuyến mãi đơn …» / «kiểm tra hoá đơn điện tử đơn …» bằng tài khoản SSO công ty.</li>
+      <li><b>So với bản gốc (P6):</b> mọi ca KM / HĐĐT của golden SR-02.1 1.3.0 có ca tương ứng trong golden mới với cùng bảng điều kiện / câu HĐĐT.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li>OQ-1 Nghĩa của <code>qualifierCode</code> / <code>operatorCode</code> (điều kiện đầu ra) và mã trạng thái CTKM — chưa có bảng; hiện "không đối chiếu".</li>
+      <li>OQ-2 Giờ sửa cuối CTKM không có trong API — sheet cần, cần nguồn khác (audit log ABP?).</li>
+    </ul>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>docs/specs/ams-sr-02-1-aegis.html</code>, <code>docs/specs/ams-sr-22-3-aegis.html</code>; handoff <code>docs/_handoff/ams-sr-02-1-aegis-stage-3-done.md</code>.</li>
+      <li>Handoff <code>docs/_handoff/ams-sr-23-ict-order-checks.md</code> (design review, ROOT T).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <p class="muted">(chưa có lượt rà)</p>
+  </section>
+</div>
+</body>
+</html>
