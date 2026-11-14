@@ -141,6 +141,10 @@
           "workflow_id": "wf_ams_sr_22_3"
         },
         {
+          "use_case": "SR-23.2",
+          "workflow_id": "wf_ams_sr_23_2"
+        },
+        {
           "use_case": "INC-01.1",
           "workflow_id": "wf_ams_inc_01_1"
         },
@@ -419,77 +423,77 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s07b_route"
+            ],
             "id": "s08a_confirm_source",
-            "type": "ai_generated",
-            "title": "Ticket xin cấp quyền: gom toàn bộ bình luận + ảnh đính kèm (chọn ảnh cần đọc chữ)",
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "depends_on": [
-              "s07b_route"
-            ]
+            "title": "Ticket xin cấp quyền: gom toàn bộ bình luận + ảnh đính kèm (chọn ảnh cần đọc chữ)",
+            "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s08a_confirm_source"
+            ],
             "id": "s08d_confirm_image_fetch",
-            "type": "ai_generated",
-            "title": "Ticket xin cấp quyền: tải từng ảnh đính kèm (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh)",
             "skill_ref": {
               "skill_id": "mcp_jira_files_jira_get_attachment",
               "version": "1.0.0"
             },
-            "depends_on": [
-              "s08a_confirm_source"
-            ]
+            "title": "Ticket xin cấp quyền: tải từng ảnh đính kèm (PNG/JPEG ≤ 3 MB, tối đa 5 ảnh)",
+            "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s08d_confirm_image_fetch"
+            ],
             "id": "s08e_confirm_image_ocr",
-            "type": "ai_generated",
-            "title": "Ticket xin cấp quyền: đọc chữ trong từng ảnh (OCR, tier vision tự host)",
             "skill_ref": {
               "skill_id": "document_text_extract",
               "version": "1.0.0"
             },
-            "depends_on": [
-              "s08d_confirm_image_fetch"
-            ]
+            "title": "Ticket xin cấp quyền: đọc chữ trong từng ảnh (OCR, tier vision tự host)",
+            "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s08e_confirm_image_ocr"
+            ],
             "id": "s08f_confirm_image_text",
-            "type": "ai_generated",
-            "title": "Ticket xin cấp quyền: chữ đọc được của từng ảnh, gắn tên tệp",
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "depends_on": [
-              "s08e_confirm_image_ocr"
-            ]
+            "title": "Ticket xin cấp quyền: chữ đọc được của từng ảnh, gắn tên tệp",
+            "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s08a_confirm_source",
+              "s08f_confirm_image_text"
+            ],
             "id": "s08b_confirm_extract",
-            "type": "ai_generated",
-            "title": "Ticket xin cấp quyền: trích câu xác nhận đồng ý + người xác nhận (bình luận hoặc ảnh)",
             "skill_ref": {
               "skill_id": "document_field_extract",
               "version": "1.0.0"
             },
-            "depends_on": [
-              "s08a_confirm_source",
-              "s08f_confirm_image_text"
-            ]
+            "title": "Ticket xin cấp quyền: trích câu xác nhận đồng ý + người xác nhận (bình luận hoặc ảnh)",
+            "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s08b_confirm_extract"
+            ],
             "id": "s08c_confirm_facts",
-            "type": "ai_generated",
-            "title": "Ticket xin cấp quyền: đối chiếu người xác nhận với người tạo ticket + bình luận/ảnh làm chứng",
             "skill_ref": {
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "depends_on": [
-              "s08b_confirm_extract"
-            ]
+            "title": "Ticket xin cấp quyền: đối chiếu người xác nhận với người tạo ticket + bình luận/ảnh làm chứng",
+            "type": "ai_generated"
           },
           {
             "depends_on": [
