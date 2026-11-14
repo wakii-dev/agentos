@@ -325,7 +325,7 @@ def gateway_turn(
             text=redacted, audit=audit)
 
     # S4 — fill typed inputs from the turn (code first, never a guess), compile in code.
-    schema = target_schema(conn, label, tenant_id=tenant_id)
+    schema, answered = target_schema(conn, label, tenant_id=tenant_id), bool(inputs)
     # R-4: choices declared `x-agentos-options-from` are loaded as the requester (once).
     fields, inputs, option_refs = slot_options.prepare(
         conn, schema.fields, label=label, tenant_id=tenant_id, given=inputs,
@@ -345,6 +345,7 @@ def gateway_turn(
         confidence=verdict_t0.score if label_source != "t1"
         else max((t1_payload or {}).get("probs", {}).values(), default=0.0),
         schema=schema, inputs=filled.params, effects=effects, delegation_level=level,
+        ask=() if answered else filled.ask,  # #2076: a stated ambiguous value, asked once
         context_refs=from_slots.context_refs(derived.context_refs(filled, option_refs))
         if fields else None)
 

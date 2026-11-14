@@ -20,7 +20,7 @@ input of the same workflow, never the principal.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -215,7 +215,7 @@ class Derived:
                 params.pop(name, None)
                 sources.pop(name, None)
         sources.update({n: SOURCE_LINK for n in self.derived if n in params})
-        return SlotFill(params, sources, filled.ambiguous, filled.refused)
+        return replace(filled, params=params, sources=sources)
 
     def context_refs(self, filled: SlotFill, option_refs: Mapping[str, Any]
                      ) -> dict[str, Any]:
@@ -372,8 +372,9 @@ class FromSlots:
                 sources.pop(name, None)
         params.update(self.values)
         sources.update({n: SOURCE_SLOT for n in self.values})
-        ambiguous = tuple(n for n in filled.ambiguous if n not in self.values)
-        return SlotFill(params, sources, ambiguous, filled.refused)
+        return replace(filled, params=params, sources=sources,
+                       ambiguous=tuple(n for n in filled.ambiguous if n not in self.values),
+                       ask=tuple(n for n in filled.ask if n not in self.values))
 
     def context_refs(self, refs: Mapping[str, Any]) -> dict[str, Any]:
         """``refs`` (the first pass's) + this pass's reasons (one reasons map) + where
