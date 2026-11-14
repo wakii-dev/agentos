@@ -10,8 +10,12 @@ import contextlib
 
 
 class _Client:
-    def __init__(self, realm, client_roles, defined):
+    def __init__(self, realm, client_roles, defined, groups=("/chains/fptshop",)):
         self.realm, self.client_roles, self.defined = realm, client_roles, defined
+        self.groups = groups
+
+    def get_user_groups(self, uid):
+        return [{"id": p, "path": p} for p in self.groups]
 
     def get_user_realm_roles(self, uid):
         return [{"name": n} for n in self.realm]
@@ -31,7 +35,7 @@ def _identity(monkeypatch, client, user=None):
     from services.runtime import dataset_read_access as dra
 
     monkeypatch.setattr(kc, "find_enabled_user", lambda u: user if user is not None else {
-        "id": "u1", "attributes": {"chain": ["fptshop"]}})
+        "id": "u1", "attributes": {"chain": ["long_chau"]}})
     monkeypatch.setattr(kc, "get_keycloak_admin_client", lambda: client)
     monkeypatch.setattr(kc, "directory_errors", contextlib.nullcontext)
     return dra._current_identity("khaidd3")
@@ -51,3 +55,14 @@ def test_a_client_role_that_is_not_an_app_role_is_ignored(monkeypatch):
 
 def test_unknown_user_is_none(monkeypatch):
     assert _identity(monkeypatch, _Client([], [], []), user={}) is None
+
+
+def test_tenant_is_the_one_chain_group_not_the_attribute(monkeypatch):
+    """#2070: same rule as login — exactly one /chains/<t> group; the attribute is ignored."""
+    _, tenant = _identity(monkeypatch, _Client([], [], [], groups=("/kb/ams/author",)))
+    assert tenant == ""
+    _, tenant = _identity(monkeypatch, _Client([], [], [], groups=(
+        "/chains/fptshop", "/chains/long_chau")))
+    assert tenant == ""
+    _, tenant = _identity(monkeypatch, _Client([], [], [], groups=("/chains/long_chau/hn",)))
+    assert tenant == "long_chau"

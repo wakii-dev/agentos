@@ -201,3 +201,34 @@ def test_main_exits_non_zero_when_the_directory_is_down(monkeypatch, capsys):
     monkeypatch.setattr(kb_reingest, "connection", _connection)
     monkeypatch.setattr(xts, "home_identity", _down)
     assert bf.main([]) == 1 and "directory_unavailable" in capsys.readouterr().out
+
+
+def test_plan_takes_the_home_from_the_chain_group_not_the_attribute(monkeypatch):
+    """#2070: the backfill's directory (``home_identity`` → ``_current_identity``) applies the
+    login rule. Group only ⇒ planned; attribute only ⇒ no home; two chain groups ⇒ no home."""
+    import contextlib
+
+    import services.runtime.keycloak_client as kc
+    from services.runtime import dataset_read_access as dra
+    from services.tests._directory_seam import ChainDirectory
+
+    users = {"u1": {"username": "sso.only", "enabled": True},
+             "u2": {"username": "attr.only", "enabled": True,
+                    "attributes": {"chain": ["fptshop"]}},
+             "u3": {"username": "two.chains", "enabled": True,
+                    "attributes": {"chain": ["fptshop"]}}}
+    client = ChainDirectory(users, {"u1": ["/chains/fptshop"], "u2": ["/kb/ams/author"],
+                                    "u3": ["/chains/fptshop", "/chains/long_chau"]})
+    client.get_user_realm_roles = lambda uid: [{"name": "ams.operator"}]
+    by_name = {u["username"]: {"id": uid, **u} for uid, u in users.items()}
+    monkeypatch.setattr(kc, "find_enabled_user", by_name.get)
+    monkeypatch.setattr(kc, "get_keycloak_admin_client", lambda: client)
+    monkeypatch.setattr(kc, "directory_errors", contextlib.nullcontext)
+    from services.api import _admin_users_roles
+
+    monkeypatch.setattr(_admin_users_roles, "resolve_namespaces", lambda c: None)
+    monkeypatch.setattr(_admin_users_roles, "read_app_roles", lambda c, uid, ns: [])
+    rows = [_r(p, t, f"g_{p}") for p in by_name for t in ("fptshop", "long_chau")]
+    planned = bf.plan(_Conn(rows), dra._current_identity)
+    assert planned["grants"] == [("sso.only", "fptshop", "long_chau")]
+    assert planned["skipped"] == {"no_home_tenant": ["attr.only", "two.chains"]}
