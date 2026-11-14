@@ -56,6 +56,27 @@ def unbumped(old: dict, new: dict) -> list[str]:
     return found
 
 
+def stale_table_reads(old: dict, new: dict) -> list[str]:
+    """Workflows that read (``${table.<name>}``) a pack table whose content changed while the
+    workflow version did not (#2066). The loader binds the table rows INTO the workflow
+    version at install (``pack_tables.pinned_versions``): a re-install of the same version
+    keeps the OLD rows, so the new rows never run — silently, no load error."""
+    before = {str(t.get("name")): t for t in old.get("tables") or [] if isinstance(t, dict)}
+    changed = {str(t.get("name")) for t in new.get("tables") or [] if isinstance(t, dict)
+               and str(t.get("name")) in before and before[str(t.get("name"))] != t}
+    prev = {str(w.get("id")): w for w in old.get("workflows") or [] if isinstance(w, dict)}
+    found = []
+    for wf in new.get("workflows") or []:
+        was = prev.get(str(wf.get("id"))) if isinstance(wf, dict) else None
+        if not was or was.get("version") != wf.get("version"):
+            continue
+        text = json.dumps(wf, ensure_ascii=False)
+        for name in sorted(n for n in changed if "${table.%s}" % n in text):
+            found.append(f"workflow {wf['id']} v{wf.get('version')} đọc bảng {name} đã đổi — "
+                         "tăng version workflow (bản đã publish giữ dòng bảng cũ, #2066)")
+    return found
+
+
 def contract_breaks(old: dict, new: dict) -> list[str]:
     """Library skills whose input/output contract changed under the SAME ``skill_id`` (#2020).
 
@@ -98,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
         new_text = (_git("show", f":{path}") if not args.files
                     else open(path, encoding="utf-8").read())
         old_doc, new_doc = json.loads(old_text), json.loads(new_text)
-        bad += [f"{path}: {u}" for u in unbumped(old_doc, new_doc) + contract_breaks(old_doc, new_doc)]
+        bad += [f"{path}: {u}" for u in unbumped(old_doc, new_doc) + contract_breaks(old_doc, new_doc)
+                + stale_table_reads(old_doc, new_doc)]
     if bad:
         print("Pack đổi định nghĩa mà KHÔNG tăng version, hoặc đổi hợp đồng kỹ năng dưới cùng skill_id:")
         print("\n".join(f"  - {b}" for b in bad))
