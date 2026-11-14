@@ -452,6 +452,9 @@ def test_monitor_and_field_tables_are_data_usernames_only():
          "epic": "TADS-6634", "assignee": "monitor", "monitor_only": False},
         {"project": "TADS", "use_case": "INC-03.1", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
+        # #2065: INC-15.1 looks up aegis as the Monitor ⇒ Monitor first, like INC-03.1
+        {"project": "TADS", "use_case": "INC-15.1", "pl": "", "epic": "",
+         "assignee": "", "monitor_only": True},
         # spec ams-inc-21-1-aegis R-15: the use case's Epic; PL blank = AMS picks on the card
         {"project": "FADS", "use_case": "INC-21.1", "pl": "", "epic": "FADS-2740",
          "assignee": "", "monitor_only": False}]
@@ -661,7 +664,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
         "ams_use_case_routes": "1.2.0", "ams_use_case_keywords": "1.2.0",
-        "ams_use_case_fields": "1.3.0"}
+        "ams_use_case_fields": "1.4.0"}
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
                     for st in w["definition"]["steps"] if st["id"] == "s07c_action")
     assert "wf_ams_inc_21_1" in dispatch["params"]["allowed_targets"]

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS INC-15.1 — tra cứu bằng phiên SSO của Monitor</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS INC-15.1 — lượt tự động tra cứu aegis bằng phiên SSO của Monitor</h1>
+  <div class="sub">Spec slug <code>ams-inc-15-1-monitor-sso</code> · Issue <code>#2065</code> · Owner B (AMS) · Born 2026-11-14</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-14</td><td>Draft 1 — từ E2E TADS-66968 sau #2057; B: "Làm như INC-03.1".</td></tr>
+      <tr><td>2026-11-14</td><td>B duyệt spec ("Ok đề xuất. Approve"): OQ-1..OQ-4 theo đề xuất; ADR-0103 Accepted. Triển khai T-1..T-5 (offline); AD-1..AD-7.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Kỳ vọng của B:</b> tạo ticket TADS cho INC-15.1 ⇒ ticket được phân công trong vòng 3 phút, chạy xong có comment kèm ảnh bằng chứng — không ai phải bấm chạy.</p>
+    <p><b>E2E 2026-11-14 (TADS-66968, INC-15.1 1.3.3, sau #2057):</b></p>
+    <div class="diagram"><div class="flow">
+      <div class="fnode good"><span class="t">09:05:28 tạo ticket</span><span class="d">TADS, [AI TEST]</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">09:06:00 W1-01</span><span class="d">quét, xếp INC-15.1 (32 s); không gắn Monitor</span></div><span class="farrow">→</span>
+      <div class="fnode good"><span class="t">s00 đọc ticket</span><span class="d">credential Jira của chủ worker (#2057) ✓</span></div><span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">s01a tra đơn RSA</span><span class="d">aegis <code>user</code>: "Thiếu thông tin đăng nhập" ✗</span></div><span class="farrow">→</span>
+      <div class="fnode bad"><span class="t">không bàn giao W1-02</span><span class="d">không phân công, không comment</span></div>
+    </div></div>
+    <p><b>Gốc:</b> bốn bước tra cứu aegis (<code>lc-rsa-order-read</code>, <code>lc-voucher-read</code>, <code>lc-rsa-order-customer-read</code>, <code>lc-loyalty-point-read</code>) khai <code>token_strategy: user</code> = bearer của <i>người chạy</i>. Lượt bàn giao tự động không có người chạy. aegis <code>lc-sso-user</code> chỉ nhận phiên SSO thật của nhân viên, nên không thay được bằng credential của chủ worker (factory.admin là tài khoản test). INC-03.1 đã gặp đúng chuyện này và giải bằng <code>item_actor_sso</code> (ADR-0103, #2000/#2054): tra cứu bằng phiên SSO của <b>Monitor của ticket</b>, ticket chưa có Monitor thì W1 cho qua W1-02 gắn Monitor trước.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Yêu cầu</th><th>Tiêu chí chấp nhận</th><th>P</th></tr>
+      <tr><td>R-1</td><td>Ticket INC-15.1 (TADS) chưa có Monitor được W1-02 gắn Monitor ngay lúc quét, như TADS · INC-03.1 (<code>ams_use_case_fields</code>, <code>monitor_only</code>). PL + Assignee vẫn do kết luận của INC-15.1 quyết (<code>ams_w2_conclusions</code>), không đổi.</td><td>Ticket mới ⇒ có Monitor trong ≤ 3 phút kể từ lúc tạo (chu kỳ quét W1-01). Không có PL/Assignee lúc quét.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Mọi lời gọi aegis lc-* của INC-15.1 mang phiên SSO của <b>Monitor của ticket</b> (<code>item_actor_sso</code>, người lấy từ <code>monitor_email</code> do s00 đọc), không bao giờ token của người chạy, người duyệt hay dịch vụ. Chiến lược đặt bằng dữ liệu pack (<code>definition.mcp_server_strategies</code>), không code theo use case.</td><td>Usage <code>mcp_usage_strategies</code> của 4 server lc-* = <code>item_actor_sso</code> cho INC-15.1; server-level không đổi (INC-08.1, SR-02.1, INC-21.1 giữ <code>user</code>). Audit <code>CallIdentity.sub</code> = Monitor.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Ticket không có Monitor lúc INC-15.1 chạy ⇒ không gọi RSA; lượt <code>degraded</code> nêu lý do "chưa có Monitor", không bàn giao kết luận sai.</td><td>Golden case <code>no_monitor</code>: 0 lời gọi lc-*, degraded, lý do có chữ Monitor.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>Monitor chưa có phiên (hoặc hết hạn) ⇒ lượt chờ <code>awaiting_login</code> giao <b>đúng Monitor</b>; Monitor đăng nhập AgentOS thì lượt chạy tiếp (ADR-0103). aegis trả 403 ⇒ lỗi cuối có lý do "Monitor không có quyền xem … trên &lt;tên hệ thống&gt; — nhờ cấp quyền hoặc đổi Monitor", không retry, không đổi người.</td><td>Như INC-03.1: test hub + golden case <code>permission_denied</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Cùng dữ liệu tra cứu ⇒ cùng kết luận, cùng 2 ảnh bằng chứng, cùng bàn giao WF-W1-02 như 1.3.3.</td><td>13 case golden hiện có giữ nguyên quyết định (decision_strict = 1.0); broken vẫn đỏ.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>E2E thật trên CI qua luồng tự động.</td><td>Ticket TADS mới [AI TEST] ⇒ Monitor ≤ 3 phút ⇒ INC-15.1 (sau khi Monitor đăng nhập nếu cần) ⇒ W1-02 ghi PL + Assignee và comment kèm ảnh bằng chứng.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng mới</h3>
+    <div class="diagram"><div class="flow">
+      <div class="fnode"><span class="t">W1-01 quét</span><span class="d">xếp INC-15.1</span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">W1-02 gắn Monitor</span><span class="d">dòng TADS · INC-15.1, <code>monitor_only</code></span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">INC-15.1 s00</span><span class="d">đọc ticket (chủ worker) + <code>monitor_email</code></span></div><span class="farrow">→</span>
+      <div class="fnode act"><span class="t">tra cứu lc-*</span><span class="d"><code>item_actor_sso</code> = phiên Monitor; chưa có ⇒ chờ Monitor đăng nhập</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">kết luận + 2 ảnh</span><span class="d">không đổi</span></div><span class="farrow">→</span>
+      <div class="fnode"><span class="t">W1-02</span><span class="d">PL + Assignee + comment ảnh</span></div>
+    </div>
+    <div class="legend"><span class="l-accent">Thay đổi</span><span class="l-ok">Giữ nguyên</span></div></div>
+
+    <h3>Thay đổi (chỉ dữ liệu pack, không đổi runtime)</h3>
+    <table>
+      <tr><th>Chỗ</th><th>Thay đổi</th><th>Theo mẫu</th></tr>
+      <tr><td>W1 <code>ams_use_case_fields</code></td><td>Thêm dòng <code>TADS · INC-15.1</code>, PL/Epic/Assignee rỗng, <code>monitor_only = true</code>; bump bảng + <code>wf_ams_w1_01</code>/<code>wf_ams_w1_02</code> nếu definition đổi.</td><td>Dòng <code>TADS · INC-03.1</code> (#2000, #2054 AD-5)</td></tr>
+      <tr><td>W2 INC-15.1 <code>mcp_server_strategies</code></td><td><code>lc-rsa-order-read</code>, <code>lc-voucher-read</code>, <code>lc-rsa-order-customer-read</code>, <code>lc-loyalty-point-read</code> = <code>item_actor_sso</code>.</td><td>INC-03.1 (<code>lc-rsa-order-read</code>, <code>lc-payment-read</code>)</td></tr>
+      <tr><td>W2 INC-15.1 bước tra cứu</td><td>Người đứng tên chỉ gắn được qua <code>for_each.actor_from</code> (<code>step_for_each.actor_sub_of</code> — đã đọc code: không có đường gắn người cho bước gọi một lần). Bước gọi một lần (<code>s01a</code>, <code>s03a</code>, <code>s03b</code>) thành <code>for_each</code> trên danh sách một mục mang <code>monitor_email</code>; <code>s02a</code> (đã là <code>for_each</code> theo serial) thêm <code>actor_from</code>, mỗi mục mang <code>monitor_email</code>. Các bước sau đọc <code>items.0</code>/<code>report</code> thay cho đầu ra trực tiếp.</td><td>INC-03.1 <code>s03a_get_order_history</code> (<code>for_each.actor_from: ${order.monitor_email}</code>)</td></tr>
+      <tr><td>W2 kết luận</td><td>Không thêm luật vào bảng kết luận (AD-4, AD-5): không Monitor ⇒ <code>s01b_order_facts</code> skip với <code>degrade_when_skipped</code> (lượt degraded nêu lý do), <code>s04a</code>/<code>s04b</code> guard <code>has_monitor</code> ⇒ không bàn giao kết luận; 403 ⇒ lỗi cuối của hub, lượt failed.</td><td>INC-03.1 <code>degrade_when_skipped</code>; hub ADR-0103</td></tr>
+    </table>
+    <p>Bước mới (nếu cần một bước dựng danh sách một mục) đi qua generator (<code>dwf-tool-bindings.json</code> → draft) + overlay authoring, không sửa tay pack thành phẩm (G4, factory S1d).</p>
+
+    <h3>Boundary contracts</h3>
+    <ul>
+      <li>Jira <code>jira_get_issue</code> (server <code>jira</code>) ↔ INC-15.1: trường <code>monitor_email</code> — có trong fixture <code>tools/mcp_mock/fixtures/jira.json</code>; aegis jira thật: kiểm ở T-1.</li>
+      <li>Pack <code>mcp_server_strategies</code> ↔ <code>writers._seed_usage_strategies</code> ↔ <code>mcp_usage_strategies</code> ↔ <code>mcp_client_hub._resolve_token</code>.</li>
+      <li><code>for_each.actor_from</code> ↔ <code>inputs._item_actor_sub</code> ↔ <code>usage.item_actor_sub</code> (<code>mcp_call</code>).</li>
+    </ul>
+
+    <h3>Autonomous Decisions</h3>
+    <table>
+      <tr><th>ID</th><th>Quyết định</th><th>Căn cứ</th></tr>
+      <tr><td>AD-1</td><td>R-1 "phân công ≤ 3 phút" = W1-01 quét và mở phiếu W1-02 trong chu kỳ quét; Monitor được ghi lên ticket khi AMS (<code>ams.approver</code>) chọn Monitor trên phiếu <code>s05_approval</code> (bắt buộc, danh sách <code>ams_monitors</code>). Lượt quét sau (ticket đã có Monitor) mới bàn giao INC-15.1 (<code>s07c_action</code> chặn khi <code>applies == 1</code> và chưa có Monitor).</td><td>Đọc <code>wf_ams_w1_01</code> 1.31.0 <code>s07d_fields</code>/<code>s07e_fields_handoff</code>/<code>s07c_action</code> và <code>wf_ams_w1_02</code> 1.15.0 <code>s05_approval.editable_inputs</code> (T-1). Đúng luồng INC-03.1, không thêm cơ chế.</td></tr>
+      <tr><td>AD-2</td><td>Monitor đọc từ <code>s00a_jira_get_issue.monitor_email?</code> (tùy chọn): aegis jira thật chỉ trả <code>monitor</code>/<code>monitor_name</code>/<code>monitor_email</code> khi ticket có Monitor.</td><td>DB CI: đầu ra s00 của <code>run_a7e9b5bd1f354e34</code> (TADS-66968, chưa Monitor) không có các trường này; <code>s00a</code> của INC-03.1 <code>run_c7dd6e36a3964632</code> (cùng server jira) có.</td></tr>
+      <tr><td>AD-3</td><td>Bước dựng danh sách một mục là bước generator <code>s00b_ticket_facts</code> (binding <code>INC-15.1#0.after</code>, như <code>s01b_order_facts</code>); hệ quả: bước đọc ticket đổi id <code>s00_jira_get_issue</code> → <code>s00a_jira_get_issue</code> (cùng tên với INC-03.1) ⇒ usage đổi, sau deploy phải gắn lại credential Jira của chủ worker cho <code>s00a_jira_get_issue</code> × <code>jira</code> (T-7).</td><td><code>step_for_each.config_problems</code>: <code>over</code> phải là một <code>${ref}</code> tới danh sách; chỉ <code>for_each.actor_from</code> gắn được người đứng tên.</td></tr>
+      <tr><td>AD-4</td><td>Guard của bước <code>for_each</code> chạy theo từng mục (danh sách rỗng ⇒ bước <code>succeeded</code>, 0 lời gọi), nên lý do "chưa có Monitor" đặt ở <code>s01b_order_facts</code> (guard <code>has_monitor</code>, <code>degrade_when_skipped.cases</code> để thay <code>${order_code}</code>); <code>s04a_detect</code>/<code>s04b_conclusion</code> cũng guard <code>has_monitor</code> để không kết luận "đơn rỗng" trên dữ kiện rỗng (silent-wrong).</td><td>Golden <code>h_no_monitor</code> lần đầu: <code>s01a</code> <code>succeeded</code> với guard bước, lượt <code>succeeded</code> — đã sửa, lượt <code>degraded</code> với lý do.</td></tr>
+      <tr><td>AD-5</td><td>R-4 đi đường hub có sẵn (ADR-0103): chờ đăng nhập do <code>step_for_each.run_items(propagate=…)</code> đẩy lên cấp lượt (không thành mục lỗi); 403 ⇒ lỗi cuối có câu của hub, <code>on_item_error</code> mặc định <code>fail</code> ở <code>s01a</code>/<code>s03a</code>/<code>s03b</code> ⇒ lượt <code>failed</code> nêu nguyên nhân. Không thêm luật <code>permission_denied</code> vào bảng kết luận (INC-15.1 một đơn/ticket, khác INC-03.1 nhiều đơn). Kiểm R-4 = test hub hiện có <code>test_mcp_item_actor_sso.py</code> + test dữ liệu <code>test_ams_2065_inc151_monitor_sso.py</code>; harness golden không giả lập danh tính nên không có case golden <code>permission_denied</code>.</td><td>Đọc <code>services/runtime/step_for_each.py</code> L331–368.</td></tr>
+      <tr><td>AD-6</td><td>Bảng <code>ams_use_case_fields</code> sửa trực tiếp trong pack W1 thành phẩm + nâng 1.3.0 → 1.4.0 (pack sync chỉ nhận bảng khi version tăng).</td><td>Cùng cách #2054/#2063 (W1 không có overlay cho bảng này).</td></tr>
+      <tr><td>AD-8</td><td>Bàn giao WF-W1-02 (<code>s04e_handoff</code>) thêm <code>monitor = ${s00a_jira_get_issue.monitor?}</code> như INC-03.1 <code>s06i_handoff</code>: phiếu W1-02 bắt buộc Monitor, nên AMS không phải chọn lại (chọn người khác thì các lời ghi W1-02 đứng tên người đó). Phần còn lại của bàn giao (ghi chú, ảnh, PL, Assignee) không đổi — R-5 đọc là "cùng kết luận, cùng ảnh, cùng PL/Assignee".</td><td>Senior review Pass 1 (P2).</td></tr>
+      <tr><td>AD-7</td><td>Chạy tay vẫn dùng Monitor (OQ-2), giữ thời gian chờ đăng nhập của ADR-0103 (OQ-3).</td><td>B 2026-11-14.</td></tr>
+    </table>
+
+    <h3>Technology verification</h3>
+    <p>Không thêm thư viện, không đổi phiên bản phụ thuộc. Cơ chế dùng đã có trên <code>ci</code>: <code>item_actor_sso</code> (ADR-0103), <code>for_each.actor_from</code>, <code>monitor_only</code> (W1-02 1.14.0+).</p>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-1</td><td>Đọc lại luồng INC-03.1 trên code: W1-01 <code>s07d/s07e</code> + W1-02 <code>monitor_only</code> (ticket chưa Monitor ⇒ gắn Monitor rồi tới use case khi nào); aegis jira thật có trả <code>monitor_email</code>. Ghi kết quả vào §Design.</td><td>M</td><td>—</td><td>✅ AD-1, AD-2 (đọc W1 1.31.0/1.15.0, DB CI)</td></tr>
+      <tr><td>T-2</td><td>W1: dòng <code>TADS · INC-15.1</code> trong <code>ams_use_case_fields</code> + bump phiên bản; test W1 (theo <code>test_ams_w1_inc031_monitor_first.py</code>).</td><td>M</td><td>T-1</td><td>✅ ams_use_case_fields 1.4.0; test_ams_2065 (bảng + guard s07d/s07e/s07c)</td></tr>
+      <tr><td>T-3</td><td>W2: <code>mcp_server_strategies</code> của INC-15.1 + bước tra cứu qua <code>for_each.actor_from</code> (generator/overlay), luật <code>no_monitor</code>/<code>permission_denied</code>; INC-15.1 1.4.0; sinh lại draft/pack/docs.</td><td>M</td><td>T-1</td><td>✅ INC-15.1 1.4.0; finish_w2 byte-identical; pack_lint 0</td></tr>
+      <tr><td>T-4</td><td>Golden + broken: 13 case cũ giữ quyết định; thêm <code>no_monitor</code>, <code>permission_denied</code>; test chiến lược usage trong <code>test_s3_w2_pack.py</code>.</td><td>M</td><td>T-3</td><td>✅ golden 14/14 (h_no_monitor mới), broken rc 1; test_ams_2065 6 passed</td></tr>
+      <tr><td>T-5</td><td>Kiểm: pack_lint, check_pack_versions, golden, test offline so baseline <code>origin/ci</code>; test PG trên EKS (đang vướng quyền ECR — ghi rõ nếu vẫn chưa chạy được).</td><td>M</td><td>T-2, T-4</td><td>✅ offline: đỏ của nhánh ⊂ baseline origin/ci; PG chưa chạy (ECR)</td></tr>
+      <tr><td>T-6</td><td>Senior review → vá → secret-scan → commit → MR (<code>Closes #2065</code>).</td><td>M</td><td>T-5</td><td>⬜</td></tr>
+      <tr><td>T-7</td><td>E2E R-6 sau merge + deploy: ticket TADS mới; đo thời điểm có Monitor, lượt INC-15.1, comment ảnh của W1-02.</td><td>M + Monitor (đăng nhập)</td><td>T-6</td><td>⬜</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-1: test W1 trên bảng (dòng TADS · INC-15.1, <code>monitor_only</code>) + golden W1-01 chuyển W1-02 khi ticket chưa có Monitor; E2E T-7 đo thời gian.</li>
+      <li>R-2: test pack: 4 server lc-* = <code>item_actor_sso</code> trong <code>mcp_server_strategies</code> của INC-15.1, mọi bước gọi chúng có <code>for_each.actor_from</code>; server-level không đổi.</li>
+      <li>R-3: golden case <code>h_no_monitor</code> (0 lời gọi lc-*, degraded, lý do có chữ Monitor); broken set đỏ. R-4: test hub <code>test_mcp_item_actor_sso.py</code> + test dữ liệu <code>test_ams_2065_inc151_monitor_sso.py</code> (AD-5: harness golden không giả lập danh tính).</li>
+      <li>R-5: 13 case golden cũ, decision_strict = 1.0.</li>
+      <li>R-6: E2E T-7 qua luồng tự động thật trên ci-agentos.frt.vn.</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Câu hỏi</th><th>Đề xuất / quyết định</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Trên CI, W1-02 sẽ chọn ai làm Monitor cho ticket TADS INC-15.1? Người đó phải có tài khoản AgentOS (đăng nhập để lượt chạy tiếp) và quyền xem đơn RSA Long Châu trên aegis.</td><td>Đề xuất: theo luật W1-02 hiện có; E2E T-7 dùng tài khoản của B nếu B là Monitor được chọn.</td><td>B 2026-11-14: theo đề xuất</td></tr>
+      <tr><td>OQ-2</td><td>Chạy tay từ chat (người chạy đã đăng nhập): vẫn dùng phiên của Monitor (một luật, như INC-03.1) hay dùng người chạy?</td><td>Đề xuất: luôn Monitor, như INC-03.1 (R-2). Người chạy chính là Monitor thì không phải đăng nhập thêm.</td><td>B 2026-11-14: theo đề xuất</td></tr>
+      <tr><td>OQ-3</td><td>Thời gian chờ Monitor đăng nhập hiện cố định 2 giờ × tối đa 3 lần (<code>session_resume</code>). "Comment kèm ảnh" của R-6 phụ thuộc Monitor đăng nhập kịp.</td><td>Đề xuất: giữ như INC-03.1 (ADR-0103 §Thời hạn); không thêm cơ chế mới trong spec này.</td><td>B 2026-11-14: theo đề xuất</td></tr>
+      <tr><td>OQ-4</td><td>ADR-0103 vẫn ghi "Proposed — chờ B ký" dù INC-03.1 đã chạy. Mở rộng sang INC-15.1 có cần B ký ADR trước?</td><td>Đề xuất: B ký ADR-0103 cùng lúc duyệt spec này (L3: đổi danh tính gọi hệ thống ngoài).</td><td>B 2026-11-14: ký — ADR-0103 Accepted</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li><code>docs/roadmap/decisions/0103-item-actor-sso.md</code> — ADR-0103 <code>item_actor_sso</code>.</li>
+      <li><code>docs/specs/ams-inc-03-1-aegis.html</code> — AD-2, AD-5, AD-6 (#2000, #2054).</li>
+      <li><code>docs/specs/ams-inc-15-1-aegis.html</code> — R-22 (#2057, đọc ticket bằng credential chủ worker).</li>
+      <li><code>services/runtime/step_for_each.py</code> (<code>actor_from</code>), <code>services/runtime/tools/mcp_item_actor_sso.py</code>, <code>services/tests/test_ams_w1_inc031_monitor_first.py</code>.</li>
+      <li>E2E: TADS-66968, run <code>run_7e48bdc092da4224</code> (W1-01), <code>run_a7e9b5bd1f354e34</code> (INC-15.1 failed ở <code>s01a_get_order_history</code>).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-14</h3>
+    <ul>
+      <li>Senior review (offline). Golden 14/14, decision_strict 1.0; broken exit 1; pack_lint 0; pack thành phẩm tái tạo byte-for-byte từ draft + overlay.</li>
+      <li>[P2] Vá: test W1 hành vi cho R-1 (<code>s07d_fields</code> → <code>s07e_fields_handoff</code>/<code>s07c_action</code> trên dòng TADS · INC-15.1), red khi bỏ dòng.</li>
+      <li>[P3] Vá: §Design "W2 kết luận" và §Verification R-3/R-4 khớp AD-4/AD-5 (không thêm luật bảng kết luận, không golden <code>permission_denied</code>).</li>
+      <li>[P2] Chưa vá (ngoài phạm vi, giữ R-5): <code>s04e_handoff</code> không truyền <code>monitor</code> sang WF-W1-02 (INC-03.1 <code>s06i_handoff</code> có) ⇒ phiếu W1-02 bắt AMS chọn lại Monitor (bắt buộc) dù ticket đã có.</li>
+      <li>[P2] Lưu ý vận hành T-7: usage đổi tên <code>s00_jira_get_issue</code> → <code>s00a_jira_get_issue</code> ⇒ phải gắn lại credential Jira của chủ worker trước lượt tự động đầu tiên.</li>
+    </ul>
+  </section>
+
+</div>
+</body>
+</html>

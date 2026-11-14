@@ -2573,11 +2573,17 @@
             "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "lc-loyalty-point-read": "item_actor_sso",
+          "lc-rsa-order-customer-read": "item_actor_sso",
+          "lc-rsa-order-read": "item_actor_sso",
+          "lc-voucher-read": "item_actor_sso"
+        },
         "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
         "steps": [
           {
             "depends_on": [],
-            "id": "s00_jira_get_issue",
+            "id": "s00a_jira_get_issue",
             "params": {
               "issue_key": "TODO_AUTHOR"
             },
@@ -2585,13 +2591,30 @@
               "skill_id": "mcp_jira_jira_get_issue",
               "version": "1.0.3"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0",
-            "title": "Đọc ticket Jira: thông tin requester cung cấp",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.1",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp (0.1)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s00_jira_get_issue"
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_ticket_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.2",
+            "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
             ],
             "id": "s01a_get_order_history",
             "params": {
