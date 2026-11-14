@@ -967,12 +967,6 @@
             "name": "payment_proof_attachment_id",
             "required": true,
             "type": "string"
-          },
-          {
-            "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
-            "name": "payment_proof_attachment_id",
-            "required": true,
-            "type": "string"
           }
         ],
         "mcp_server_strategies": {

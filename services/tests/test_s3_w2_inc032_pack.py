@@ -61,7 +61,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.0.0"
+    assert wf["version"] == "2.0.1"  # 2.0.1: one payment_proof_attachment_id input
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -114,6 +114,20 @@ def test_the_reads_carry_the_monitors_own_sso_and_jira_the_owners_credential():
 def _compiled_calls() -> dict[str, dict]:
     return {s["id"]: s for s in compiled_definition(_pack(), INC032)["steps"]
             if s.get("activity") == "mcp_call"}
+
+
+def test_every_workflow_of_the_pack_declares_each_input_name_once():
+    """A duplicated generated input (INC-03.2's draft once carried ``payment_proof_attachment_id``
+    twice: one stayed required beside the overlay's advanced one) is a contract the run form and
+    the hand-off cannot honour — each name appears once, in every workflow of the finished pack."""
+    twice = {w["id"]: sorted({n for n in names if names.count(n) > 1})
+             for w in _pack()["workflows"]
+             for names in [[i["name"] for i in w["definition"]["inputs"]]]
+             if len(names) != len(set(names))}
+    assert twice == {}
+    inputs = {i["name"]: i for i in _workflow()["definition"]["inputs"]}
+    assert inputs["payment_proof_attachment_id"]["required"] is False  # as INC-03.1's
+    assert inputs["payment_proof_attachment_id"].get("advanced") is True
 
 
 def test_the_voucher_is_read_from_the_orders_serial_on_lc_voucher_read():

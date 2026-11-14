@@ -3100,12 +3100,6 @@
             "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
           },
           {
-            "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
-            "name": "payment_proof_attachment_id",
-            "required": true,
-            "type": "string"
-          },
-          {
             "advanced": true,
             "label": "Mã tệp ảnh KH thanh toán thành công trên ticket",
             "name": "payment_proof_attachment_id",
@@ -5753,7 +5747,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [

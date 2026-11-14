@@ -199,7 +199,7 @@
   <section class="card">
     <table>
       <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
-      <tr><td>T-1</td><td>Overlay <code>wf_ams_inc_03_2</code> 2.0.0 + 4 dòng <code>ams_w2_conclusions</code> 1.6.0 (R-1…R-8). 🔄 Viết xong; <code>pack_from_template --finish</code>, <code>pack_lint</code>, ruff, pytest chưa chạy.</td><td>M (Kiro)</td><td>—</td><td>🔄</td></tr>
+      <tr><td>T-1</td><td>Overlay <code>wf_ams_inc_03_2</code> 2.0.1 + 4 dòng <code>ams_w2_conclusions</code> 1.7.0 (R-1…R-8). ✅ finish + pack_lint 0 finding + ruff + pytest EKS (không đỏ mới so với ci, 2026-11-14); review P1 input trùng đã sửa (2.0.1).</td><td>M (Kiro)</td><td>—</td><td>✅</td></tr>
       <tr><td>T-2</td><td>Mock: đơn <code>LC-MOCK-0321…0326</code>, serial <code>VCMOCK0321 / 0322 / 0399</code>. 🔄 Viết xong, chưa chạy.</td><td>M (Kiro)</td><td>—</td><td>🔄</td></tr>
       <tr><td>T-3</td><td>Golden <code>wf_ams_inc_03_2.jsonl</code> (8 ca) + <code>_broken</code>. 🔄 Viết xong, chưa chạy.</td><td>M (Kiro)</td><td>T-1, T-2</td><td>🔄</td></tr>
       <tr><td>T-4</td><td>Test: <code>test_s3_w2_inc032_pack.py</code>, <code>_w2_inc032_doubles.py</code>, phần INC-03.2 của <code>test_s3_w2_golden.py</code> / <code>test_s3_w2_pack.py</code>. 🔄 Viết xong, chưa chạy.</td><td>M (Kiro)</td><td>T-1, T-3</td><td>🔄</td></tr>
