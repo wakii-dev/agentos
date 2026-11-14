@@ -128,11 +128,12 @@ def resolve_assignee(*, run_tenant: str, role: str | None, spec: Mapping[str, An
     if ident is None:
         raise ApproverMissing(f"người duyệt '{who}' không phải người dùng AgentOS")
     roles, tenant = ident
-    # cross-tenant-person-pat R-9: another home tenant is fine only for a person who works
-    # in the run's tenant by their own choice (a PAT they registered there, R-8).
+    # cross-tenant-staff R-9 / R-7: another home tenant is fine only for a person holding a
+    # LIVE lead grant for the run's tenant (``works_in`` reads it); else the R-7 sentence.
     if run_tenant and tenant != run_tenant and not (
             works_in is not None and works_in(who, run_tenant)):
-        raise ApproverMissing(f"người duyệt '{who}' không thuộc đơn vị của yêu cầu này")
+        from .workers.cross_tenant_staff import refused_message
+        raise ApproverMissing(f"người duyệt: {refused_message(who, run_tenant, tenant)}")
     required = _platform_role(role)
     if required and required not in roles and "platform.admin" not in roles:
         raise ApproverMissing(f"người duyệt '{who}' chưa có vai trò '{required}'")

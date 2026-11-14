@@ -229,6 +229,10 @@ _EXPECTED_DEFAULTS = {
     # phase 1 (AD-5).
     "feedback.submit": _BASELINE,
     "feedback.triage": _ADMIN_ONLY,
+    # spec cross-tenant-staff R-1 (_people_permissions.py): the domain leads + admin.
+    "people.cross_tenant.manage": ("finance.tax_lead", "hr.lead", "legal.lead",
+                                   "ecommerce.lead", "marketing.lead", "ams.lead",
+                                   "platform.admin"),
 }
 
 # Permissions whose default set is platform.admin-only (admin-floor class).

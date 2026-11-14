@@ -14,7 +14,9 @@ Fail-closed rules, in order:
 * no conn/vault ⇒ ``auth``; tool not an L0 read ⇒ ``policy`` (scope of ADR-0103);
 * no person named on the item ⇒ a FINAL error naming the tool;
 * slot absent or JWT expired ⇒ :class:`PersonSessionExpired` for THAT person
-  (``item_actor=True`` ⇒ wait source ``mcp-session:actor:<person>``).
+  (``item_actor=True`` ⇒ wait source ``mcp-session:actor:<person>``);
+* a bearer issued for another (home) tenant ⇒ a live cross-tenant grant, else FINAL
+  (spec cross-tenant-staff R-6, ``mcp_person_pat_home.guard_session``).
 
 :func:`refused_for_item_actor` maps the gateway's answer: 401 ⇒ the same session wait,
 403 ⇒ the R-4 final sentence (no retry, no identity change).
@@ -61,6 +63,11 @@ def item_actor_sso_identity(policy: Any, *, vault: Any, worker_id: str | None, c
     bearer = load_actor_token(vault, tenant_id=policy.tenant_id,
                               run_id=str(usage.get("run_id") or ""), person=person,
                               worker_id=worker_id)
+    # cross-tenant-staff R-6: a bearer of the person's HOME tenant on this tenant's run is
+    # presented only under a live grant (checked per call, audited as kind="session").
+    from .mcp_person_pat_home import guard_session
+
+    guard_session(conn, policy, person=person, bearer=bearer, usage=usage)
     if bearer_expired(bearer):
         raise PersonSessionExpired(person, item_actor=True)
     return CallIdentity(kind="user", sub=person, token=bearer or "")

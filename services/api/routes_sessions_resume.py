@@ -111,24 +111,72 @@ async def resume_session_waits(store, *, tenant_id: str | None, actor: str,
     load). A step parked on that person's expired session (``mcp_person_session``) gets the
     fresh bearer in exactly the slot it reads, then resumes through
     :func:`resume_shifts_awaiting_login` — the same post-login path, keyed on the caller.
-    Best-effort and never fatal to the caller: the sign-in stands either way."""
+    Best-effort and never fatal to the caller: the sign-in stands either way.
+
+    Spec cross-tenant-staff R-6 / R-11: the person signs in to their HOME tenant only, so the
+    waits of every tenant they hold a live grant for are refilled + resumed too (each still
+    re-checks the grant, ``refill_waits(home_tenant=…)``)."""
     from ..runtime.tools.mcp_person_session import refill_waits
     from .routes_sessions import _get_vault
 
     if not actor or not token or not tenant_id:
         return []
+    resumed: list[str] = []
+    for tenant in _tenants_of(store, actor, home=tenant_id):
+        try:
+            with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
+                sources = refill_waits(store, conn, _get_vault(), tenant_id=tenant,
+                                       person=actor, token=token, home_tenant=tenant_id)
+        except Exception as exc:  # noqa: BLE001 — see docstring: never fail the sign-in
+            logger.warning("session-wait refill failed (actor=%s tenant=%s): %s", actor,
+                           tenant, type(exc).__name__)
+            continue
+        for source in sources:
+            resumed += await resume_shifts_awaiting_login(
+                store, tenant_id=tenant, actor=actor, source_system=source, session_key="")
+    return resumed
+
+
+def _tenants_of(store, actor: str, *, home: str) -> list[str]:
+    """``[home]`` + the tenants ``actor`` holds a live cross-tenant grant for (read now).
+    A failed read degrades to ``[home]`` (logged) — the home waits still resume."""
+    from ..runtime.workers.cross_tenant_staff import target_tenants
+
     try:
         with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
-            sources = refill_waits(store, conn, _get_vault(), tenant_id=tenant_id,
-                                   person=actor, token=token)
-    except Exception as exc:  # noqa: BLE001 — see docstring: never fail the sign-in
-        logger.warning("session-wait refill failed (actor=%s): %s", actor, type(exc).__name__)
-        return []
-    resumed: list[str] = []
-    for source in sources:
-        resumed += await resume_shifts_awaiting_login(
-            store, tenant_id=tenant_id, actor=actor, source_system=source, session_key="")
-    return resumed
+            others = target_tenants(conn, person_sub=actor)
+    except Exception as exc:  # noqa: BLE001 — never fail the sign-in / registration
+        logger.warning("cross-tenant grant lookup failed (actor=%s): %s", actor,
+                       type(exc).__name__)
+        others = []
+    return [home] + [t for t in others if t != home]
+
+
+async def wake_revoked_waits(store, *, tenant_id: str, person: str, revoked_by: str) -> list[str]:
+    """Spec cross-tenant-staff R-4 / AD-2: ``person``'s grant for ``tenant_id`` was just
+    revoked. Every run of that tenant parked waiting for THAT person is woken through the
+    SAME resume path (``resolve_login_wait`` + the ``approve``-channel signal); the
+    re-dispatched step then fails with the "đã bị gỡ quyền" sentence from the identity
+    layer (``mcp_person_pat_home``) — this route never invents the error. Waits of other
+    people in the same run are untouched. Best-effort per run; returns the runs woken."""
+    from ..runtime.session_resume import (
+        login_signal_payload, pending_login_waits, resolve_login_wait)
+
+    woken: list[str] = []
+    for wait in pending_login_waits(store, tenant_id=tenant_id, assignee=person):
+        run_id = wait.get("run_id") or ""
+        try:
+            if not await resolve_login_wait(store, wait["id"], run_id=run_id,
+                                            resolved_by=revoked_by, session_key=""):
+                continue
+            await _signal_run_login_ready(run_id, payload=login_signal_payload(
+                run_id, resolved_by=revoked_by, task_id=wait["id"],
+                source_system=str(wait.get("source_system") or "")))
+            woken.append(run_id)
+        except Exception as exc:  # noqa: BLE001 — one stuck run must not block the rest
+            logger.warning("could not wake run %s after revoke: %s", run_id,
+                           type(exc).__name__)
+    return woken
 
 
 def _bind_login_to_waiting_step(store, session_key: str, wait: dict, *, actor: str,
@@ -166,4 +214,4 @@ async def _signal_run_login_ready(run_id: str, *, payload: dict) -> None:
     await _signal_workflow_approve(client, run_id, payload)
 
 
-__all__ = ["resume_session_waits", "resume_shifts_awaiting_login"]
+__all__ = ["resume_session_waits", "resume_shifts_awaiting_login", "wake_revoked_waits"]

@@ -1,5 +1,5 @@
 import { defineMessages, t, type MessageDescriptor } from "@/lib/i18n";
-import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, Link2, Building2, type LucideIcon } from "lucide-react";
+import { PlayCircle, PlusCircle, KeyRound, History, BookOpen, MessagesSquare, Library, ShieldCheck, Users, Lightbulb, Stamp, Inbox, ScrollText, LayoutTemplate, TrendingUp, ShieldHalf, SlidersHorizontal, Laptop, Link2, Building2, UserCog, type LucideIcon } from "lucide-react";
 
 /** Đường của app Văn phòng số (Living Enterprise) — khớp Vite base + location nginx (spec living-enterprise R-33). */
 export const LIVING_ENTERPRISE_PATH = "/living-enterprise/";
@@ -42,6 +42,7 @@ const NAV_MESSAGES = defineMessages({
   approvals: { id: "nav.approvals", defaultMessage: "Phiếu duyệt", description: "Mục điều hướng chính /approvals" },
   tasks: { id: "nav.tasks", defaultMessage: "Việc chờ tôi", description: "Mục điều hướng chính /tasks" },
   workforce: { id: "nav.workforce", defaultMessage: "Nhân viên số", description: "Mục điều hướng chính /workforce" },
+  departmentStaff: { id: "nav.department-staff", defaultMessage: "Nhân sự của phòng", description: "Mục điều hướng chính /department-staff (lead cấp quyền làm việc ở đơn vị khác)" },
   devices: { id: "nav.devices", defaultMessage: "Thiết bị", description: "Mục điều hướng chính /devices" },
   templates: { id: "nav.templates", defaultMessage: "Mẫu quy trình", description: "Mục điều hướng chính /templates" },
   insights: { id: "nav.insights", defaultMessage: "Giá trị & điểm nghẽn", description: "Mục điều hướng chính /insights" },
@@ -85,6 +86,9 @@ export const NAV_ITEMS: NavItem[] = [
   navItem({ to: "/approvals", message: NAV_MESSAGES.approvals, icon: Stamp }),
   navItem({ to: "/tasks", message: NAV_MESSAGES.tasks, icon: Inbox, capability: "tasks.manage" }),
   navItem({ to: "/workforce", message: NAV_MESSAGES.workforce, icon: Users, capability: "workers.read" }),
+  // spec cross-tenant-staff R-2: cùng là "người của phòng tôi" — lead đơn vị gốc cấp/gỡ quyền làm
+  // việc ở đơn vị khác. Chỉ lead + quản trị nền tảng có `people.cross_tenant.manage` (backend vẫn chặn).
+  navItem({ to: "/department-staff", message: NAV_MESSAGES.departmentStaff, icon: UserCog, capability: "people.cross_tenant.manage" }),
   // `devices.link` là open-to-all (mọi role đã đăng nhập đều có — xem
   // `_device_permissions.py`): liên kết laptop của chính mình là tự phục vụ,
   // không phải quyền của IT. Khai capability ở đây để mục nav biến mất đúng lúc

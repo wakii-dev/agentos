@@ -106,11 +106,11 @@ from .dataset_completeness import apply_postgres as _apply_dataset_completeness
 from .guard_tables import apply_postgres as _apply_guard_tables_postgres
 from .platform_feedback import apply_postgres as _apply_platform_feedback_postgres
 from .kb_entity_layer import apply_postgres as _apply_kb_entity_layer_postgres
-# v3 chặng 1 wave 1 — intent gateway (T-15), head-office read policy (T-23),
-# ETL v2→v3 bookkeeping (T-33).
+# v3 chặng 1 wave 1 — intent gateway (T-15), HO read policy (T-23), ETL (T-33).
 from .intent_gateway import apply_postgres as _apply_intent_gateway_postgres
 from .mcp_hub import apply_postgres as _apply_mcp_hub_postgres
 from .cross_tenant_policies import apply_postgres as _apply_cross_tenant_policies_postgres
+from .cross_tenant_staff import apply_postgres as _apply_cross_tenant_staff_postgres
 from .etl_bookkeeping import apply_postgres as _apply_etl_bookkeeping_postgres
 from .worker_members import apply_postgres as _apply_worker_members_postgres
 from .worker_service_grants import apply_postgres as _apply_worker_service_grants_postgres
@@ -419,9 +419,9 @@ def _apply_all(conn) -> None:
     # dependency; placed next to the intent gateway so the "v3 wave 1" group
     # stays together.
     _apply_mcp_hub_postgres(conn)
-    # Head-office cross-tenant read policy as DATA (T-23). No row is seeded —
-    # absent row = the reviewed code default in runtime/workers/ho_access.
+    # HO cross-tenant read policy as DATA (T-23; no seed — default in workers/ho_access).
     _apply_cross_tenant_policies_postgres(conn)
+    _apply_cross_tenant_staff_postgres(conn)  # cross-tenant-staff: lead-granted tenants
     # ETL v2→v3 bookkeeping (T-33): the id bridge + the per-entity watermark that
     # make a second pass idempotent and a failed window resumable.
     _apply_etl_bookkeeping_postgres(conn)
