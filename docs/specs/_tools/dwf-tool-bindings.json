@@ -583,12 +583,12 @@
   "INC-15.1#0": {
    "skill": "Đọc ticket Jira: thông tin requester cung cấp",
    "tools": {
-    "jira-requester-read": [
+    "jira": [
      "jira_get_issue"
     ]
    },
    "verdict_pass1": "added",
-   "note": "Spec ams-inc-15-1-aegis (#2032, B 2026-11-12) R-1 (bước 2.1 của template AMS): đọc ticket bằng PAT của người chạy (jira-requester-read, aegis jira, runner_pat, L0) — tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
+   "note": "Spec ams-inc-15-1-aegis R-1 (bước 2.1 của template AMS) + R-22 (#2057, B 2026-11-13): đọc ticket bằng kết nối của chủ worker (jira, aegis client-pat, skill_owner_secret, L0) như SR-10.1#1 — lượt tự động (W1-01 → handoff) không có người chạy đăng nhập nên không dùng jira-requester-read/runner_pat; tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
   },
   "INC-15.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
