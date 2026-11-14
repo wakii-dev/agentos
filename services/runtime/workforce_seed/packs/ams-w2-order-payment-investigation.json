@@ -15,7 +15,8 @@
     "ams-inc-15-1-aegis Draft 4.1 (2026-11-13, #2035, T-13): INC-15.1 1.3.0 — both evidence images on table_evidence_image@1.1.0 with an info block (voucher: order, order status, cancel time, source; ledger: order, phone, name — unmasked, OQ-4 — conclusion, source). The ledger image shows every row of the order highlighted (column 'Dòng chính' = x) plus up to 10 rows around it (5 newer + 5 older, the short side topped up), through table_sort@1.0.1 (transactionDate desc) + the generic table_row_window@1.0.0 (transform rule window, text match on transactionCode); no row of the order ⇒ the window around the row nearest the cancel time, nothing highlighted. The refund decision still reads the FULL ledger (s03e), never the window; the ledger image moved after the conclusion (s04c) because its header carries it. Hand-off to WF-W1-02 unchanged in shape (s04e).",
     "#2047 (2026-11-13): INC-15.1 1.3.1 — ledger times in the run's zone (dt_in_zone(…, run_zone), no ' UTC'); an empty 'Dòng chính' / 'Ghi chú' / 'Nhà thuốc' reads '–' (data, not 'chưa có' = not available); the voucher image prints its source ONCE (source_note = the order step's `source`, the duplicate info line 'Nguồn' dropped). Renderer: png margins 24 pt + body cells get room before header labels.",
     "#2054 (2026-11-13): INC-03.1 2.1.0 — (2) the ticket and its images are read with the workflow owner's Jira credential (definition.mcp_server_strategies jira-requester-read / jira-files = skill_owner_secret, as SR-10.1's jira server) so an automatic run never depends on the runner's session; only the RSA reads keep item_actor_sso (the Monitor). INC-08.1 / INC-15.1 keep runner_pat (the pack default). (4) a failed attachment download (s02a report status failed: MCP / 5xx / transport) is its own fact (s02c fetch_failed), never 'ảnh không đọc được': an order with no matching image while a download failed is image_fetch_failed, the ticket is fetch_failed ⇒ no WF-W1-04 hand-off, run degraded with the reason for AMS. (6) the WF-W1-04 hand-off carries result / cause / requester_action built from the order-level conclusions (s06e/s06f), so W1-04 replies from real conclusion fields only. Pack 0.3.0. (4b, B 2026-11-13) an OCR SERVICE failure on an image (s02b report status failed whose error carries no file code image_no_text / image_bad of operations/_ref_document — vision tier failed / timed out / not self-hosted, or any uncoded failure) counts as a failed download (s02c ocr_failed ⊂ fetch_failed ⇒ image_fetch_failed); an image the OCR read with no text stays image_unreadable.",
-    "ams-inc-21-1-aegis (#2051, 2026-11-13): wf_ams_inc_21_1 1.0.0 (FPTShop, read-only) — ticket by the runner's PAT, then per SKU (≤ 10, for_each) the aegis reads ict-boom-read.getBoomStatus / getShopStock and ict-pim-category-read.getProductCategories with the runner's SSO token; one facts row per SKU (warehouse 010 / 060 by industry 04, stock = onHand > 0, boom groups present / missing, price, hotsale promo), the exclusive rule table, ams_w2_conclusions 1.5.0 (8 INC-21.1 rows, PL ICT1 on the hand-over branches, OQ-9) sorted by priority, ticket note + one evidence image, ONE hand-over to WF-W1-02 (writes only after AMS approval)."
+    "ams-inc-21-1-aegis (#2051, 2026-11-13): wf_ams_inc_21_1 1.0.0 (FPTShop, read-only) — ticket by the runner's PAT, then per SKU (≤ 10, for_each) the aegis reads ict-boom-read.getBoomStatus / getShopStock and ict-pim-category-read.getProductCategories with the runner's SSO token; one facts row per SKU (warehouse 010 / 060 by industry 04, stock = onHand > 0, boom groups present / missing, price, hotsale promo), the exclusive rule table, ams_w2_conclusions 1.5.0 (8 INC-21.1 rows, PL ICT1 on the hand-over branches, OQ-9) sorted by priority, ticket note + one evidence image, ONE hand-over to WF-W1-02 (writes only after AMS approval).",
+    "#2057 (spec ams-inc-15-1-aegis R-22, B 2026-11-13): INC-15.1 1.3.2 đọc ticket trên jira (skill_owner_secret, khai giống hệt W1/W6) thay jira-requester-read (runner_pat) — lượt tự động W1-01 → handoff không có người chạy đăng nhập. Các bước tra cứu lc-* giữ token_strategy user. 1.3.3: tên quy trình mở đầu bằng mã 'INC-15.1 - ' như HR-12a (khoá name mới của overlay, cả definition.name)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -134,6 +135,21 @@
       "display_name": "FPTShop — ngành hàng, loại hàng trên PIM",
       "server_key": "ict-pim-category-read",
       "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "jira_get_issue"
+      ],
+      "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L0",
+      "display_name": "Jira",
+      "server_key": "jira",
+      "token_strategy": "skill_owner_secret",
       "transport": "aegis"
     },
     {
@@ -8500,7 +8516,7 @@
         "customer_personal_data",
         "customer_reference"
       ],
-      "data_purpose": "Đọc ticket Jira (bằng PAT của người chạy), đơn hàng Long Châu trên RSA (trạng thái, giờ huỷ, tổng tiền voucher, serial voucher), trạng thái từng serial voucher trên Promotion, SĐT + tên khách của đơn (chỉ khi người chạy không nhập SĐT) và lịch sử tích / tiêu điểm của khách qua aegis bằng token của người chạy, để kết luận đơn huỷ đã được hoàn điểm voucher chưa; chỉ đọc. Hai ảnh bằng chứng dựng từ dữ liệu của lượt, có phần đầu (mã đơn, trạng thái / giờ huỷ; SĐT + tên khách và kết luận ở ảnh lịch sử điểm, không che — OQ-4) và ảnh lịch sử điểm chỉ gồm các dòng của đơn (tô vàng) cùng tối đa 10 dòng quanh, chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
+      "data_purpose": "Đọc ticket Jira (bằng kết nối Jira của chủ nhân viên số, như SR-10.1), đơn hàng Long Châu trên RSA (trạng thái, giờ huỷ, tổng tiền voucher, serial voucher), trạng thái từng serial voucher trên Promotion, SĐT + tên khách của đơn (chỉ khi người chạy không nhập SĐT) và lịch sử tích / tiêu điểm của khách qua aegis bằng token của người chạy, để kết luận đơn huỷ đã được hoàn điểm voucher chưa; chỉ đọc. Hai ảnh bằng chứng dựng từ dữ liệu của lượt, có phần đầu (mã đơn, trạng thái / giờ huỷ; SĐT + tên khách và kết luận ở ảnh lịch sử điểm, không che — OQ-4) và ảnh lịch sử điểm chỉ gồm các dòng của đơn (tô vàng) cùng tối đa 10 dòng quanh, chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -8925,7 +8941,7 @@
             "type": "string"
           }
         ],
-        "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
+        "name": "INC-15.1 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
         "result_steps": [
           {
             "columns": [
@@ -8973,8 +8989,8 @@
               "issue_key": "${issue_key}"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_requester_read_jira_get_issue",
-              "version": "1.0.1"
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0",
             "title": "Đọc ticket Jira: thông tin requester cung cấp",
@@ -9934,7 +9950,7 @@
           "check INC điểm thưởng nhân viên của đơn"
         ]
       },
-      "name": "Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
+      "name": "INC-15.1 - Đơn hàng hủy nhưng không hoàn điểm Fsell – Đơn hàng đã hủy nhưng điểm không hoàn",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1",
       "status": "published",
       "triggers": [
@@ -9942,7 +9958,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.3.3"
     },
     {
       "data_classes": [

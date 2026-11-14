@@ -739,14 +739,18 @@ def workflow_row(conn, workflow_id: str) -> dict:
 
 
 def bind_owner_credentials(conn, vault, *, tenant: str, workflow_id: str, owner: str) -> int:
-    """One owner credential per server, bound to EVERY MCP usage of the workflow."""
+    """One owner credential per server, bound to every MCP usage of the workflow on a server
+    that takes a PAT — a usage on a ``user`` server (the runner's own token, e.g. INC-15.1's
+    aegis reads, #2057) has nothing to bind and ``register_credential`` would refuse it."""
     from datetime import datetime, timedelta, timezone
 
     from services.runtime.tools import mcp_credentials as mc
-    from services.runtime.tools.mcp_credentials_resolve import definition_usages
+    from services.runtime.tools.mcp_credentials_resolve import definition_usages, pat_server_keys
 
     row = workflow_row(conn, workflow_id)
-    usages = definition_usages(row["version_def"] or row["definition_json"])
+    takes_pat = pat_server_keys(conn, tenant)
+    usages = [u for u in definition_usages(row["version_def"] or row["definition_json"])
+              if u["server_key"] in takes_pat]
     creds: dict[str, str] = {}
     for usage in usages:
         server = usage["server_key"]

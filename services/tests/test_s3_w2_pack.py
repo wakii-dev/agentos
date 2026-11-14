@@ -79,7 +79,7 @@ INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
 SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
-USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_15_1", "wf_ams_inc_21_1"}
+USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1"}
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
 INC15, INC031, INC21 = "wf_ams_inc_15_1", "wf_ams_inc_03_1", "wf_ams_inc_21_1"
 INC15_SERVERS = {"lc-rsa-order-read": "getOrderHistory", "lc-voucher-read": "getVoucherBySeriesCode",
@@ -158,13 +158,13 @@ def test_the_pack_lints_with_no_finding():
 
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
-    pack = _pack()
+    pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
     assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]]
     for wf in pack["workflows"]:
         src = _wf(draft, wf["id"])
-        # ``version`` is authored since S3i-gen (a changed published definition is bumped)
+        # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
-            assert wf[key] == src[key], (wf["id"], key)
+            assert wf[key] == authored.get(wf["id"], {}).get(key, src[key]), (wf["id"], key)
         got = without_notice_gates(wf["definition"]["steps"])
         dropped = omitted_steps(PACK_ID).get(wf["id"], set())  # the author's `omit: true`
         gen = [s for s in src["definition"]["steps"] if s["id"] not in dropped]
@@ -675,12 +675,11 @@ def test_inc08_declares_its_result_tables():
 
 
 def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
-    """R-1…R-4/R-6: Long Châu only; one tool per aegis server at the in-cluster mock, the
-    runner's token; the mock servers of the template era are no longer called by INC-15.1."""
+    """R-1…R-4/R-6/R-22: Long Châu only; aegis reads with the runner's token, ticket via owner."""
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.3.1"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.3.3"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -690,7 +689,8 @@ def test_inc15_reads_four_lc_aegis_servers_with_the_runner_token():
         assert s["base_url"] == f"http://mcp-mock-{key}.agentos.svc.cluster.local:8000/mcp/{key}"
     calls = {(s["inputs"]["server"], s["inputs"]["tool"])
              for s in compiled_definition(pack, INC15)["steps"] if s.get("activity") == "mcp_call"}
-    assert calls == {*INC15_SERVERS.items(), ("jira-requester-read", "jira_get_issue")}
+    assert calls == {*INC15_SERVERS.items(), ("jira", "jira_get_issue")}  # R-22 (#2057)
+    assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
         "s00_jira_get_issue", "s01a_get_order_history", "s01b_order_facts",
