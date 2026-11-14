@@ -5,7 +5,8 @@
     "aegis lc-rsa-order-read (spec ams-inc-15-1-aegis R-2 / T-5): ONE tool, getOrderHistory(orderCode, shopCode?), upstream lc-rsa-ecom-api GET /api/v1/oms/order/history/{orderCode} (the RSA order detail screen). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml, 2026-11-12), keys in the select's order; GJSON multipath OMITS a missing field ⇒ every field optional and nullable. Types follow the Catalyst openapi snapshot where it types a field; a field it does not type carries a union (unverified until the first real answer on CI, spec ams-inc-15-1-aegis T-8). verified_against stays null until then.",
     "No customer field (cut at aegis: cust*, phone, receiver, driver, employee names, prescription) — the order's customer is lc-rsa-order-customer-read. An unknown or hidden order is the upstream 403 + message (a TOOL error, not {}). voucherSerials is ABSENT when RSA kept no serial — a cancelled order can still have totalVoucher > 0 (real CI order: totalVoucher 8600, no serial).",
     "SYNTHETIC. Order codes are 23 digits like a real Long Châu order code but start with the non-existent shop 99001 (99001 + zero padding + the case number); phones are masked 090****1xx (no real number), names 'Khách Mẫu …', employee codes NV-MOCK-*. Keyed on orderCode (fixture_by_argument) — the wf_ams_inc_15_1 cases: …1501 cancelled (orderStatus 2), totalVoucher 50000, one serial VCMOCK1501 (Used on that order), cancel step in timeline; …1502 cancelled, totalVoucher 8600, voucherSerials ABSENT; …1503 completed (orderStatus 4, not cancelled, no voucher, no reasonCancel); …1504 cancelled with serial VCMOCK1599 (unknown at lc-voucher-read: 404); …1505 cancelled with serial VCMOCK1505, the customer's ledger has more rows than one page; …1509 = upstream 403 (no such order). Any other code answers the default …1500 (cancelled, every key present) so the contract trial sees every field. orderType / orderChanel / codes are placeholders.",
-    "Stage 2 (golden of wf_ams_inc_15_1): …1506 cancelled, totalVoucher 20000, no serial, its customer's ledger reads only rows newer than the order with more left (history not read far enough); …1507 cancelled, totalVoucher 10000, no serial, its customer has NO phone; …1508 cancelled, totalVoucher 0, no serial (no voucher line)."
+    "Stage 2 (golden of wf_ams_inc_15_1): …1506 cancelled, totalVoucher 20000, no serial, its customer's ledger reads only rows newer than the order with more left (history not read far enough); …1507 cancelled, totalVoucher 10000, no serial, its customer has NO phone; …1508 cancelled, totalVoucher 0, no serial (no voucher line).",
+    "wf_ams_inc_03_2 (spec ams-inc-03-2-aegis, #2064) — web orders paid online by transfer with a voucher, same style as the INC-03.1 LC-MOCK-03xx codes (typed as order_codes in the golden): LC-MOCK-0321 isPayment true, transfer TF-MOCK-0321-1 500000, voucherSerials [VCMOCK0321] (voucher Used) · 0322 isPayment true, TF-MOCK-0322-1 450000, [VCMOCK0322] (voucher NOT used) · 0323 isPayment false, QR QR-MOCK-0323-1 300000, [VCMOCK0322] (the voucher is never read for an unpaid order) · 0324 isPayment true, TF-MOCK-0324-1 400000, no voucher (totalVoucher 0, no serial) · 0325 isPayment true, TF-MOCK-0325-1 350000, totalVoucher 20000 but voucherSerials ABSENT · 0326 isPayment true, TF-MOCK-0326-1 600000, [VCMOCK0399] (serial unknown at lc-voucher-read: 404). Their payment history (lc-payment-read) answers the default PC-MOCK-0300; the order's own payment.isPayment decides."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-rsa-order-read",
@@ -1537,6 +1538,258 @@
                     "amount": 400000,
                     "createdDate": "2026-11-04T10:05:00",
                     "transactionId": "TXN-MOCK-0301-2",
+                    "transactionVendor": "BANK-MOCK"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "LC-MOCK-0321": {
+          "orderCode": "LC-MOCK-0321",
+          "orderStatus": 1,
+          "orderStatusName": "Đã xác nhận",
+          "orderType": "Bán lẻ",
+          "orderChanel": "Web",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-05T10:00:00",
+          "modifiedDate": "2026-11-05T10:05:00",
+          "total": 550000,
+          "totalDiscount": 0,
+          "totalVoucher": 50000,
+          "totalTax": 0,
+          "totalBill": 500000,
+          "remain": 0,
+          "voucherSerials": [
+            "VCMOCK0321"
+          ],
+          "payment": {
+            "paymentCode": "PC-MOCK-0321",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 500000,
+            "remainingAmount": 0,
+            "totalCash": 0,
+            "totalVoucher": 50000,
+            "methods": [
+              {
+                "paymentMethodId": 3,
+                "details": [
+                  {
+                    "name": "Chuyển khoản",
+                    "amount": 500000,
+                    "createdDate": "2026-11-05T10:03:00",
+                    "transactionId": "TF-MOCK-0321-1",
+                    "transactionVendor": "BANK-MOCK"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "LC-MOCK-0322": {
+          "orderCode": "LC-MOCK-0322",
+          "orderStatus": 1,
+          "orderStatusName": "Đã xác nhận",
+          "orderType": "Bán lẻ",
+          "orderChanel": "Web",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-05T11:00:00",
+          "modifiedDate": "2026-11-05T11:05:00",
+          "total": 500000,
+          "totalDiscount": 0,
+          "totalVoucher": 50000,
+          "totalTax": 0,
+          "totalBill": 450000,
+          "remain": 0,
+          "voucherSerials": [
+            "VCMOCK0322"
+          ],
+          "payment": {
+            "paymentCode": "PC-MOCK-0322",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 450000,
+            "remainingAmount": 0,
+            "totalCash": 0,
+            "totalVoucher": 50000,
+            "methods": [
+              {
+                "paymentMethodId": 3,
+                "details": [
+                  {
+                    "name": "Chuyển khoản",
+                    "amount": 450000,
+                    "createdDate": "2026-11-05T11:03:00",
+                    "transactionId": "TF-MOCK-0322-1",
+                    "transactionVendor": "BANK-MOCK"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "LC-MOCK-0323": {
+          "orderCode": "LC-MOCK-0323",
+          "orderStatus": 1,
+          "orderStatusName": "Chờ thanh toán",
+          "orderType": "Bán lẻ",
+          "orderChanel": "Web",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-05T12:00:00",
+          "modifiedDate": "2026-11-05T12:00:00",
+          "total": 350000,
+          "totalDiscount": 0,
+          "totalVoucher": 50000,
+          "totalTax": 0,
+          "totalBill": 300000,
+          "remain": 300000,
+          "voucherSerials": [
+            "VCMOCK0322"
+          ],
+          "payment": {
+            "paymentCode": "PC-MOCK-0323",
+            "isPayment": false,
+            "isPaymentCompleted": false,
+            "total": 300000,
+            "remainingAmount": 300000,
+            "totalCash": 0,
+            "totalVoucher": 50000,
+            "methods": [
+              {
+                "paymentMethodId": 7,
+                "details": [
+                  {
+                    "name": "QR",
+                    "amount": 300000,
+                    "createdDate": "2026-11-05T12:02:00",
+                    "transactionId": "QR-MOCK-0323-1",
+                    "transactionVendor": "PARTNER-MOCK-QR"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "LC-MOCK-0324": {
+          "orderCode": "LC-MOCK-0324",
+          "orderStatus": 1,
+          "orderStatusName": "Đã xác nhận",
+          "orderType": "Bán lẻ",
+          "orderChanel": "Web",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-05T13:00:00",
+          "modifiedDate": "2026-11-05T13:05:00",
+          "total": 400000,
+          "totalDiscount": 0,
+          "totalVoucher": 0,
+          "totalTax": 0,
+          "totalBill": 400000,
+          "remain": 0,
+          "payment": {
+            "paymentCode": "PC-MOCK-0324",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 400000,
+            "remainingAmount": 0,
+            "totalCash": 0,
+            "totalVoucher": 0,
+            "methods": [
+              {
+                "paymentMethodId": 3,
+                "details": [
+                  {
+                    "name": "Chuyển khoản",
+                    "amount": 400000,
+                    "createdDate": "2026-11-05T13:03:00",
+                    "transactionId": "TF-MOCK-0324-1",
+                    "transactionVendor": "BANK-MOCK"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "LC-MOCK-0325": {
+          "orderCode": "LC-MOCK-0325",
+          "orderStatus": 1,
+          "orderStatusName": "Đã xác nhận",
+          "orderType": "Bán lẻ",
+          "orderChanel": "Web",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-05T14:00:00",
+          "modifiedDate": "2026-11-05T14:05:00",
+          "total": 370000,
+          "totalDiscount": 0,
+          "totalVoucher": 20000,
+          "totalTax": 0,
+          "totalBill": 350000,
+          "remain": 0,
+          "payment": {
+            "paymentCode": "PC-MOCK-0325",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 350000,
+            "remainingAmount": 0,
+            "totalCash": 0,
+            "totalVoucher": 20000,
+            "methods": [
+              {
+                "paymentMethodId": 3,
+                "details": [
+                  {
+                    "name": "Chuyển khoản",
+                    "amount": 350000,
+                    "createdDate": "2026-11-05T14:03:00",
+                    "transactionId": "TF-MOCK-0325-1",
+                    "transactionVendor": "BANK-MOCK"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "LC-MOCK-0326": {
+          "orderCode": "LC-MOCK-0326",
+          "orderStatus": 1,
+          "orderStatusName": "Đã xác nhận",
+          "orderType": "Bán lẻ",
+          "orderChanel": "Web",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-05T15:00:00",
+          "modifiedDate": "2026-11-05T15:05:00",
+          "total": 630000,
+          "totalDiscount": 0,
+          "totalVoucher": 30000,
+          "totalTax": 0,
+          "totalBill": 600000,
+          "remain": 0,
+          "voucherSerials": [
+            "VCMOCK0399"
+          ],
+          "payment": {
+            "paymentCode": "PC-MOCK-0326",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 600000,
+            "remainingAmount": 0,
+            "totalCash": 0,
+            "totalVoucher": 30000,
+            "methods": [
+              {
+                "paymentMethodId": 3,
+                "details": [
+                  {
+                    "name": "Chuyển khoản",
+                    "amount": 600000,
+                    "createdDate": "2026-11-05T15:03:00",
+                    "transactionId": "TF-MOCK-0326-1",
                     "transactionVendor": "BANK-MOCK"
                   }
                 ]

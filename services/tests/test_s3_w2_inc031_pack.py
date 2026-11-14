@@ -48,6 +48,6 @@ def test_the_rsa_reads_carry_the_monitors_own_sso():
     for key in ("jira-files", "jira-requester-read"):
         assert servers[key]["token_strategy"] == "runner_pat"   # pack default unchanged
         assert servers[key]["credential_headers"] == ["X-Jira-Token"]
-    others = [w for w in _pack()["workflows"] if w["id"] != INC031
+    others = [w["id"] for w in _pack()["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2")
               and "jira-requester-read" in (w["definition"].get("mcp_server_strategies") or {})]
-    assert others == []
+    assert others == []   # INC-03.2 (#2064) reads Jira the same way; no other workflow does
