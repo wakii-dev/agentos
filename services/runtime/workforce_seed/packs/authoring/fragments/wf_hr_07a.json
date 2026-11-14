@@ -9,11 +9,12 @@
     "Khối mcp_servers lc-hr-profile (AD-27): cùng dạng khối lc-inside-hr của hr-h6 (transport aegis, token_strategy user, L0, timeout_s 30, base_url của mock /mcp/<server_key>); display_name và allow_tools riêng. Không pack nào khác khai server này.",
     "AD-31 (2026-11-13): s06a column_formats đọc currentContractEndDate và idCardIssueDate bằng MM/dd/yyyy HH:mm:ss, đúng dạng đo trên Inside CI qua aegis (58 hồ sơ thật). Bộ đọc không phát hiện được thứ tự ngày/tháng bị đảo: ngày mơ hồ (cả hai phần ≤ 12, vd 05/06/2027) đọc theo dạng khai báo; nếu Inside đổi sang dd/MM, ngày quá 12 ⇒ E-INSIDE ngày sai, ngày mơ hồ đảo âm thầm (đã xin Inside xác nhận / thống nhất).",
     "1.4.0 (B 2026-11-14, AD-33): nhân viên mới chưa có HĐ nào thì Inside không có currentContractEndDate — không còn loại dòng (bỏ v1_currentContractEndDate). Ngày bắt đầu HĐ có thời hạn / không thời hạn = currentContractEndDate + 1, Inside trống thì = longChauStartDate, kèm Cảnh báo w_chua_co_hd. Ngày hết hạn có mà không đọc được vẫn bị loại; cả hai ngày trống ⇒ v_ngay_bat_dau (ngay_bat_dau_thieu chỉ còn miễn cho HDTV, đã có v1_longChauStartDate).",
-    "1.5.0 (AD-34, BU 14/11: 'chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả'; B: 'loại luôn'): bỏ luật ngoài 7 mã (e_file_loai_hd) và kiểm cặp mã – mẫu (e_template_mau, s04m_contract_pair, s05d_join_contract_pair; 35 bước). Mã mẫu phải là 1 trong 4 mẫu. Cột C (đã cắt khoảng trắng) vẫn dùng tra ký hiệu HĐ (sheet HĐ cột B) và bảng cố định; mã không tra được ⇒ loại, lý do nêu đúng giá trị thiếu (không điền trống âm thầm). Loai_HD thêm 0024 / 0005 'Hợp đồng lao động xác định thời hạn 12 tháng' (mẫu HD24T với mã 12 tháng)."
+    "1.5.0 (AD-34, BU 14/11: 'chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả'; B: 'loại luôn'): bỏ luật ngoài 7 mã (e_file_loai_hd) và kiểm cặp mã – mẫu (e_template_mau, s04m_contract_pair, s05d_join_contract_pair; 35 bước). Mã mẫu phải là 1 trong 4 mẫu. Cột C (đã cắt khoảng trắng) vẫn dùng tra ký hiệu HĐ (sheet HĐ cột B) và bảng cố định; mã không tra được ⇒ loại, lý do nêu đúng giá trị thiếu (không điền trống âm thầm). Loai_HD thêm 0024 / 0005 'Hợp đồng lao động xác định thời hạn 12 tháng' (mẫu HD24T với mã 12 tháng).",
+    "1.6.0 (AD-35, B 2026-11-15 'loại'; thay AD-33): HĐ cần ngày hết hạn HĐ hiện tại để tính ngày bắt đầu (thời hạn theo mã cột C khác 'Theo chức danh') mà Inside không có currentContractEndDate ⇒ dòng bị loại (v1_currentContractEndDate), không lấy ngày vào Long Châu, không Cảnh báo. Luật theo mã HĐ sẽ ký, không theo mẫu: HĐ thử việc 0018 / 0004 không bao giờ cần ngày này. Ngày sai dạng cũng chỉ kiểm khi HĐ cần ngày đó."
   ],
   "workflow": {
     "id": "wf_hr_07a",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "status": "published",
     "domain": "hr",
     "name": "HR-07a - Chuẩn bị file import HĐLĐ lên eContract và PPX",
@@ -540,19 +541,19 @@
               },
               {
                 "as": "ngay_bat_dau",
-                "expr": "dt_text((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), 'dd/MM/yyyy')"
+                "expr": "dt_text((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), 'dd/MM/yyyy')"
               },
               {
                 "as": "ngay_ket_thuc",
-                "expr": "dt_text((dt_add_days((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd/MM/yyyy')"
+                "expr": "dt_text((dt_add_days((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd/MM/yyyy')"
               },
               {
                 "as": "ngay_bat_dau_ec",
-                "expr": "dt_text((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), 'dd-MM-yyyy')"
+                "expr": "dt_text((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), 'dd-MM-yyyy')"
               },
               {
                 "as": "ngay_ket_thuc_ec",
-                "expr": "dt_text((dt_add_days((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd-MM-yyyy')"
+                "expr": "dt_text((dt_add_days((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd-MM-yyyy')"
               },
               {
                 "as": "ngay_bat_dau_ppx",
@@ -580,7 +581,7 @@
               },
               {
                 "as": "so_tai_lieu",
-                "expr": "cell_text(employeeCode) & '/' & dt_text((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), 'ddMMyyyy') & '/' & ky_hieu_hd & '/FLC'"
+                "expr": "cell_text(employeeCode) & '/' & dt_text((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), 'ddMMyyyy') & '/' & ky_hieu_hd & '/FLC'"
               },
               {
                 "as": "tu_ngay_den_ngay",
@@ -736,8 +737,12 @@
                 "expr": "'1' if (cell_text(currentContractEndDate) != '' and cell_text(ngay_het_han_txt) == '') else ''"
               },
               {
+                "as": "can_ngay_het_han",
+                "expr": "'1' if cell_text(thoi_han) not in ['', 'Theo chức danh'] else ''"
+              },
+              {
                 "as": "ngay_bat_dau_thieu",
-                "expr": "'1' if (cap_hop_le != '' and cell_text(ngay_bat_dau_ec) == '' and cell_text(ma_mau) in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN'] and not (thoi_han == 'Theo chức danh' and cell_text(ma_mau) in ['HDTV'])) else ''"
+                "expr": "'1' if (cap_hop_le != '' and cell_text(ngay_bat_dau_ec) == '' and cell_text(ma_mau) in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN'] and not (thoi_han == 'Theo chức danh' and cell_text(ma_mau) in ['HDTV']) and not (can_ngay_het_han != '' and (cell_text(currentContractEndDate) == '' or ngay_het_han_sai != ''))) else ''"
               },
               {
                 "as": "ten_lech",
@@ -1483,6 +1488,28 @@
                 "severity": "error"
               },
               {
+                "id": "v1_currentContractEndDate",
+                "conditions": [
+                  {
+                    "column": "_join_status",
+                    "op": "==",
+                    "value": "both"
+                  },
+                  {
+                    "column": "can_ngay_het_han",
+                    "op": "!=",
+                    "value": ""
+                  },
+                  {
+                    "column": "currentContractEndDate",
+                    "op": "==",
+                    "value": ""
+                  }
+                ],
+                "reason": "Thiếu ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside",
+                "severity": "error"
+              },
+              {
                 "id": "v1_ngay_sai_currentContractEndDate",
                 "conditions": [
                   {
@@ -1491,13 +1518,9 @@
                     "value": "both"
                   },
                   {
-                    "column": "ma_mau",
-                    "op": "in",
-                    "value": [
-                      "HD12T",
-                      "HD24T",
-                      "HD24T_PLBN"
-                    ]
+                    "column": "can_ngay_het_han",
+                    "op": "!=",
+                    "value": ""
                   },
                   {
                     "column": "ngay_het_han_sai",
@@ -2145,32 +2168,6 @@
                   }
                 ],
                 "reason": "Thiếu số hồ sơ nhân sự (employeeRecordNumber), không vào file PPX",
-                "severity": "warn"
-              },
-              {
-                "id": "w_chua_co_hd",
-                "conditions": [
-                  {
-                    "column": "_join_status",
-                    "op": "==",
-                    "value": "both"
-                  },
-                  {
-                    "column": "ma_mau",
-                    "op": "in",
-                    "value": [
-                      "HD12T",
-                      "HD24T",
-                      "HD24T_PLBN"
-                    ]
-                  },
-                  {
-                    "column": "currentContractEndDate",
-                    "op": "==",
-                    "value": ""
-                  }
-                ],
-                "reason": "Inside chưa có ngày hết hạn HĐ hiện tại (nhân viên chưa có HĐ): ngày bắt đầu HĐ lấy ngày vào Long Châu §longChauStartDate§",
                 "severity": "warn"
               }
             ]

@@ -217,7 +217,7 @@ def test_a_sheet_without_code_0005_refuses_every_0005_row(batch):
     wrote = {r["ma_nv"]: (r["ma_loai_hd"], r["ma_mau"])
              for r in rows(out["s02_rename"]["rows_templated"])}
     of_0005 = [c for c, (code, tpl) in wrote.items() if code == "0005" and tpl in TEMPLATE_CODES]
-    assert len(of_0005) == 12  # incl. 0717 (PLBN), 0719 (HD24T), the new hire 0725
+    assert len(of_0005) == 12  # incl. 0717 (PLBN), 0719 (HD24T), 0725 (no end date, AD-35)
     for code in of_0005:
         assert reasons[code].split("; ")[0] == NO_SYMBOL.format("0005"), code
     assert reasons["NV-MOCK-0715"] == UNKNOWN_TEMPLATE.format("HD12T ")
