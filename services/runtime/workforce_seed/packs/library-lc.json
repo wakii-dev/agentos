@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.2.0",
+  "pack_version": "1.3.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -11,7 +11,8 @@
     "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants.",
     "Contract test: services/tests/test_lc_library_defs.py.",
     "1.1.0 (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176): mcp_lc_payment_read_get_payment_history@1.1.0 — 1.0.0 (kept byte-identical) + the outputs qr (array: txnCode, referenceId, realAmount, orgAmount, transactionTime, isPayed, status, partnerName, paymentMethod), eWallets and eWalletsOnline (array: transactionVendor, amount, realAmount, typeWalletId, createdDate) and payoo (object: isPayed, orderAmount, referenceId, uniqueNo, paymentMethodPayoo), all optional. Added outputs only ⇒ a compatible minor (versioning.infer_bump). The new fields are unverified on CI until the aegis MR !176 is delivered.",
-    "1.2.0 (spec ams-inc-15-1-aegis R-2 / R-3 / R-4 / R-6, T-5; aegis lc-rsa-ecom-api, lc-voucher-integration, lc-be-helpdesk-service): four NEW definitions, one per aegis server — mcp_lc_rsa_order_read_get_order_history (the RSA order screen: status, totalVoucher, voucherSerials, timeline, payment; no customer), mcp_lc_rsa_order_customer_read_get_order_customer (ONLY the order's customer: phone, custName, custCode — PII high, its own server), mcp_lc_voucher_read_get_voucher_by_series_code (a bare-array answer ⇒ items; unknown serial 404 ⇒ items [] + found false, x-agentos-absent-on) and mcp_lc_loyalty_point_read_get_point_transactions_by_phone (totalCount + one page of items, max_result_count ≤ 1000). Optional inputs shop_code / skip_count / max_result_count are left out of the call when unbound. Every 1.0.0 / 1.1.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py."
+    "1.2.0 (spec ams-inc-15-1-aegis R-2 / R-3 / R-4 / R-6, T-5; aegis lc-rsa-ecom-api, lc-voucher-integration, lc-be-helpdesk-service): four NEW definitions, one per aegis server — mcp_lc_rsa_order_read_get_order_history (the RSA order screen: status, totalVoucher, voucherSerials, timeline, payment; no customer), mcp_lc_rsa_order_customer_read_get_order_customer (ONLY the order's customer: phone, custName, custCode — PII high, its own server), mcp_lc_voucher_read_get_voucher_by_series_code (a bare-array answer ⇒ items; unknown serial 404 ⇒ items [] + found false, x-agentos-absent-on) and mcp_lc_loyalty_point_read_get_point_transactions_by_phone (totalCount + one page of items, max_result_count ≤ 1000). Optional inputs shop_code / skip_count / max_result_count are left out of the call when unbound. Every 1.0.0 / 1.1.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py.",
+    "1.3.0 (spec ams-sr-22-3-aegis R-4, T-1; aegis lc-rsa-ecom-api MR !216): one NEW definition mcp_lc_rsa_order_invoice_read_get_order_invoice (server lc-rsa-order-invoice-read, tool getOrderInvoice: the e-invoice of an order as RSA reads it — typeBill, form, symBill, numBill, invoiceDate, searchCode, invoiceType / nature / invoiceFormType / transType, status / statusCQT as codes, amounts, lines, tax; no buyer field). No official invoice ⇒ a REDUCED 200 answer without numBill (read as 'chưa đọc được HĐ chính thức', never 'chưa cấp', AD-3); an unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (match by the path code, AD-9). Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -590,6 +591,82 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-loyalty-point-read.getPointTransactionsByPhone"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-rsa-order-invoice-read",
+      "tools": [
+        "getOrderInvoice"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice",
+        "name": "Xem hoá đơn điện tử của đơn Long Châu theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-read, như RSA đọc từ hệ thống HĐĐT): mẫu (typeBill, form), ký hiệu (symBill), số (numBill), ngày (invoiceDate), mã tra cứu (searchCode), loại / tính chất / hình thức (invoiceType, nature, invoiceFormType: 2 = chính thức, 1 = bản xem trước), trạng thái (status) và trạng thái cơ quan thuế (statusCQT) dạng mã số, tiền, dòng hàng, tổng theo thuế suất — chỉ đọc, không có thông tin người mua; mọi trường có thể vắng: không có HĐ chính thức ⇒ câu trả lời rút gọn vắng numBill (nghĩa là chưa đọc được HĐ chính thức, không kết luận chưa cấp); orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số)"
+          }
+        ],
+        "outputs": [
+          {"name": "orderCode", "type": "string"},
+          {"name": "searchCode", "type": "string"},
+          {"name": "shopCode", "type": "string"},
+          {"name": "typeBill", "type": "string"},
+          {"name": "form", "type": "string"},
+          {"name": "symBill", "type": "string"},
+          {"name": "numBill", "type": "string"},
+          {"name": "invoiceDate", "type": "string"},
+          {"name": "invoiceType", "type": "integer"},
+          {"name": "nature", "type": "integer"},
+          {"name": "invoiceFormType", "type": "integer"},
+          {"name": "transType", "type": "string"},
+          {"name": "status", "type": "integer"},
+          {"name": "statusCQT", "type": "integer"},
+          {"name": "paymentMethod", "type": "string"},
+          {"name": "currency", "type": "string"},
+          {"name": "totalBeforVAT", "type": "number"},
+          {"name": "vatAmount", "type": "number"},
+          {"name": "totalBill", "type": "number"},
+          {"name": "lines", "type": "array"},
+          {"name": "tax", "type": "array"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_invoice",
+            "kind": "fetch",
+            "description": "Đọc hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-read, như RSA đọc từ hệ thống HĐĐT): mẫu (typeBill, form), ký hiệu (symBill), số (numBill), ngày (invoiceDate), mã tra cứu (searchCode), loại / tính chất / hình thức (invoiceType, nature, invoiceFormType: 2 = chính thức, 1 = bản xem trước), trạng thái (status) và trạng thái cơ quan thuế (statusCQT) dạng mã số, tiền, dòng hàng, tổng theo thuế suất — chỉ đọc, không có thông tin người mua; mọi trường có thể vắng: không có HĐ chính thức ⇒ câu trả lời rút gọn vắng numBill (nghĩa là chưa đọc được HĐ chính thức, không kết luận chưa cấp); orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-rsa-order-invoice-read",
+              "tool": "getOrderInvoice",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-rsa-order-invoice-read.getOrderInvoice"
         }
       }
     }

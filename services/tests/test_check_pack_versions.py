@@ -92,3 +92,24 @@ def test_shared_table_warns_siblings_when_one_reader_bumped_2068():
     # neither bumped → both block
     block2, warn2 = stale_table_reads(old, two_readers([{"uc": "A"}, {"uc": "A2"}], "1.0.0", "2.0.0"))
     assert warn2 == [] and len(block2) == 2
+
+
+def test_a_new_workflow_reading_a_changed_shared_table_counts_as_bumped_2077():
+    """#2077 — wf_ams_sr_22_3 is NEW and adds its rows to ams_w2_conclusions: nothing of it is
+    published, so its first install binds the new rows (never stale). It is the reader that
+    bumped; the existing readers that kept their version only WARN (#2068 rule)."""
+    from check_pack_versions import stale_table_reads
+
+    read = {"inputs": {"ref": "${table.concl}"}}
+
+    def readers(rows: list, wfs: list[tuple[str, str]]) -> dict:
+        return {"tables": [{"name": "concl", "version": "1", "rows": rows}],
+                "workflows": [{"id": i, "version": v, "definition": {"steps": [read]}}
+                              for i, v in wfs]}
+
+    old = readers([{"uc": "A"}], [("wf_a", "1.0.0")])
+    block, warn = stale_table_reads(old, readers([{"uc": "A"}, {"uc": "N"}],
+                                                 [("wf_a", "1.0.0"), ("wf_new", "1.0.0")]))
+    assert block == [] and warn == [
+        "workflow wf_a đọc bảng concl đã đổi mà version không tăng — "
+        "bản đã publish giữ dòng bảng cũ (#2066)"]

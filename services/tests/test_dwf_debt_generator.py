@@ -30,8 +30,8 @@ def _workflows() -> list[dict]:
 
 def test_no_two_generated_workflows_share_a_description():
     workflows = _workflows()
-    # Wave L OQ-WLhr-2: HR-05 is a kb_chat answer, no workflow; + INC-21.1 (ams-inc-21-1-aegis)
-    assert len(workflows) == 68
+    # Wave L OQ-WLhr-2: HR-05 is a kb_chat answer, no workflow; + INC-21.1, + SR-22.3 (#2077)
+    assert len(workflows) == 69
     descriptions = [wf["description"] for wf in workflows]
     assert len(set(descriptions)) == len(descriptions)
     assert not [d for d in descriptions if "Tenant theo template" in d]
