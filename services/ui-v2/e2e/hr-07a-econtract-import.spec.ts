@@ -141,6 +141,16 @@ test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => 
 
     await page.locator("#run-contract_list").setInputFiles(CONTRACT_LIST);
     await expect(page.getByText("Đã tải lên 1 tệp.")).toBeVisible({ timeout: 60_000 });
+    // Nút nổi «Báo lỗi» (fixed, góc phải dưới) không được đè nút «Chạy» khi cuộn tới cuối trang.
+    await page.evaluate(() => window.scrollTo(0, document.scrollingElement?.scrollHeight ?? 0));  // trang cuộn ở document
+    const fab = page.getByRole("button", { name: /Báo lỗi & góp ý/ });
+    if (await fab.isVisible().catch(() => false)) {
+      const [run, bug] = [await page.getByRole("button", { name: "Chạy", exact: true }).boundingBox(),
+        await fab.boundingBox()];
+      const apart = !run || !bug || run.y + run.height <= bug.y || bug.y + bug.height <= run.y
+        || run.x + run.width <= bug.x || bug.x + bug.width <= run.x;
+      expect(apart, `nút «Chạy» ${JSON.stringify(run)} bị nút «Báo lỗi» ${JSON.stringify(bug)} đè`).toBe(true);
+    }
     await page.getByRole("button", { name: "Chạy", exact: true }).click();
     await expect(page).toHaveURL(/\/runs\/[^/]+$/, { timeout: 60_000 });
     const runId = new URL(page.url()).pathname.split("/runs/")[1];
