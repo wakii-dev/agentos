@@ -189,7 +189,7 @@ def test_removing_the_pair_0005_hd12t_refuses_those_rows(batch):
     wrote = {r["ma_nv"]: (r["ma_loai_hd"], r["ma_mau"])
              for r in rows(out["s02_rename"]["rows_templated"])}
     hd12t_0005 = [c for c, pair in wrote.items() if pair == ("0005", "HD12T")]
-    assert len(hd12t_0005) == 9
+    assert len(hd12t_0005) == 10  # incl. the new hire NV-MOCK-0725 (AD-33)
     for code in hd12t_0005:
         assert reasons[code].startswith(NO_PAIR.format("HD12T", "0005")), code
     assert list(_filed(out, "hd12t")) == ["NV-MOCK-0721"]

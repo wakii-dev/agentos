@@ -632,19 +632,19 @@
                 },
                 {
                   "as": "ngay_bat_dau",
-                  "expr": "dt_text((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), 'dd/MM/yyyy')"
+                  "expr": "dt_text((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_ket_thuc",
-                  "expr": "dt_text((dt_add_days((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd/MM/yyyy')"
+                  "expr": "dt_text((dt_add_days((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd/MM/yyyy')"
                 },
                 {
                   "as": "ngay_bat_dau_ec",
-                  "expr": "dt_text((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), 'dd-MM-yyyy')"
+                  "expr": "dt_text((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), 'dd-MM-yyyy')"
                 },
                 {
                   "as": "ngay_ket_thuc_ec",
-                  "expr": "dt_text((dt_add_days((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd-MM-yyyy')"
+                  "expr": "dt_text((dt_add_days((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_ngay_tv - 1) if thoi_han == 'Theo chức danh' else (dt_add_days(dt_add_months((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), so_thang), -1) if not_null(so_thang) else null)), 'dd-MM-yyyy')"
                 },
                 {
                   "as": "ngay_bat_dau_ppx",
@@ -672,7 +672,7 @@
                 },
                 {
                   "as": "so_tai_lieu",
-                  "expr": "cell_text(employeeCode) & '/' & dt_text((longChauStartDate if thoi_han == 'Theo chức danh' else dt_add_days(currentContractEndDate, 1)), 'ddMMyyyy') & '/' & ky_hieu_hd & '/FLC'"
+                  "expr": "cell_text(employeeCode) & '/' & dt_text((longChauStartDate if (thoi_han == 'Theo chức danh' or is_null(currentContractEndDate)) else dt_add_days(currentContractEndDate, 1)), 'ddMMyyyy') & '/' & ky_hieu_hd & '/FLC'"
                 },
                 {
                   "as": "tu_ngay_den_ngay",
@@ -837,7 +837,7 @@
                 },
                 {
                   "as": "ngay_bat_dau_thieu",
-                  "expr": "'1' if (cap_hop_le != '' and cell_text(ngay_bat_dau_ec) == '' and cell_text(ma_mau) in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN'] and not ((thoi_han == 'Theo chức danh' and cell_text(ma_mau) in ['HDTV']) or (thoi_han != 'Theo chức danh' and cell_text(ma_mau) in ['HD12T', 'HD24T', 'HD24T_PLBN']))) else ''"
+                  "expr": "'1' if (cap_hop_le != '' and cell_text(ngay_bat_dau_ec) == '' and cell_text(ma_mau) in ['HDTV', 'HD12T', 'HD24T', 'HD24T_PLBN'] and not (thoi_han == 'Theo chức danh' and cell_text(ma_mau) in ['HDTV'])) else ''"
                 },
                 {
                   "as": "ten_lech",
@@ -1499,32 +1499,6 @@
                   ],
                   "id": "v1_longChauStartDate",
                   "reason": "Thiếu ngày vào Long Châu (longChauStartDate) trên Inside",
-                  "severity": "error"
-                },
-                {
-                  "conditions": [
-                    {
-                      "column": "_join_status",
-                      "op": "==",
-                      "value": "both"
-                    },
-                    {
-                      "column": "ma_mau",
-                      "op": "in",
-                      "value": [
-                        "HD12T",
-                        "HD24T",
-                        "HD24T_PLBN"
-                      ]
-                    },
-                    {
-                      "column": "currentContractEndDate",
-                      "op": "==",
-                      "value": ""
-                    }
-                  ],
-                  "id": "v1_currentContractEndDate",
-                  "reason": "Thiếu ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside",
                   "severity": "error"
                 },
                 {
@@ -2294,6 +2268,32 @@
                   ],
                   "id": "w_ppx_hsns",
                   "reason": "Thiếu số hồ sơ nhân sự (employeeRecordNumber), không vào file PPX",
+                  "severity": "warn"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "_join_status",
+                      "op": "==",
+                      "value": "both"
+                    },
+                    {
+                      "column": "ma_mau",
+                      "op": "in",
+                      "value": [
+                        "HD12T",
+                        "HD24T",
+                        "HD24T_PLBN"
+                      ]
+                    },
+                    {
+                      "column": "currentContractEndDate",
+                      "op": "==",
+                      "value": ""
+                    }
+                  ],
+                  "id": "w_chua_co_hd",
+                  "reason": "Inside chưa có ngày hết hạn HĐ hiện tại (nhân viên chưa có HĐ): ngày bắt đầu HĐ lấy ngày vào Long Châu §longChauStartDate§",
                   "severity": "warn"
                 }
               ],
@@ -3738,7 +3738,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.1"
+      "version": "1.4.0"
     }
   ]
 }

@@ -35,12 +35,12 @@ from services.tests.test_hr_07a_econtract_import_pack import (  # noqa: F401 - f
 BATCH = "h07a_batch_rules_and_rejections"
 VALID = ["NV-MOCK-0701", "NV-MOCK-0702", "NV-MOCK-0703", "NV-MOCK-0704", "NV-MOCK-0705",
          "NV-MOCK-0706", "NV-MOCK-0711", "NV-MOCK-0712", "NV-MOCK-0718", "NV-MOCK-0721",
-         "NV-MOCK-0722"]  # r01–r06, r14, r15, r20, r23, r24
+         "NV-MOCK-0722", "NV-MOCK-0725"]  # r01–r06, r14, r15, r20, r23, r24, r27 (AD-33)
 REJECTED = ["NV-MOCK-0707", "NV-MOCK-0708", "NV-MOCK-0716", "NV-MOCK-0799", "NV-MOCK-0709",
             "NV-MOCK-0710", "NV-MOCK-0714", "NV-MOCK-0713", "NV-MOCK-0715", "NV-MOCK-0717",
             "NV-MOCK-0719", "NV-MOCK-0720", "NV-MOCK-0723",
             "NV-MOCK-0724"]  # r07–r13, r16, r17, r19, r21, r22, r25, r26
-WARNED = ["NV-MOCK-0711", "NV-MOCK-0712"]  # r14, r15
+WARNED = ["NV-MOCK-0711", "NV-MOCK-0712", "NV-MOCK-0725"]  # r14, r15, r27
 #: the frame s06a reads (the last join); a per-row edit of a joined cell goes here
 JOINED = "s05d_join_contract_pair"
 CODES = "(0018, 0004, 0024, 0005, 0006, 0007, 0008)"
@@ -88,15 +88,15 @@ def _chain(outputs: dict, start: str, stop: str, pack: dict | None = None) -> di
 
 
 def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
-    """25 data rows = 11 hợp lệ + 14 Bị loại; the fully blank r18 (mid-sheet) and the
-    trailing blank row are neither counted nor listed; each valid row is in exactly ONE
-    eContract file; 5 files are filled; 2 Cảnh báo."""
+    """26 data rows = 12 hợp lệ + 14 Bị loại; the fully blank r18 (mid-sheet) is neither
+    counted nor listed (1.4.0 put the new-hire row r28 where the trailing blank row was);
+    each valid row is in exactly ONE eContract file; 5 files are filled; 3 Cảnh báo."""
     from openpyxl import load_workbook
 
     ws = load_workbook(FILES / "hr07a-contract-list-synthetic.xlsx").active
     sent = [r[0] for r in ws.iter_rows(min_row=2, values_only=True)
             if any(c not in (None, "") for c in r)]
-    assert ws.max_row == 28 and len(sent) == 25  # + r18 + 1 trailing blank row
+    assert ws.max_row == 28 and len(sent) == 26  # + r18
     out = _outputs(batch)
     assert [r["Mã NV"] for r in rows(out["s01_contract_list"]["rows"])] == sent
     split = out["s08_split"]
@@ -107,7 +107,7 @@ def test_valid_plus_rejected_rows_equal_the_rows_hr_sent(batch):
     econtract = [code for b in BRANCHES if b != "ppx" for code in _by_contract(out, b)]
     assert sorted(econtract) == VALID  # each valid row in exactly one eContract file
     assert {b: len(_table(out, f"s10_{b}")) for b in BRANCHES} == {
-        "hdtv": 1, "hd12t": 5, "hd24t": 3, "hd24t_plbn": 2, "ppx": 10}
+        "hdtv": 1, "hd12t": 6, "hd24t": 3, "hd24t_plbn": 2, "ppx": 11}
     for branch, (_, _, filename) in BRANCHES.items():
         report = out[f"s11_{branch}"]["report"]
         assert [d["filename"] for d in report["deliverables"]] == [filename]
@@ -202,9 +202,28 @@ def test_a_row_with_every_error_keeps_its_reason_under_500_chars(batch):
         "Thiếu Ngày kết thúc của phụ lục bổ nhiệm",
         "Thiếu Mức lương phụ lục của phụ lục bổ nhiệm",
         "Thiếu số CCCD (idCardNumber) trên Inside",
-        "Thiếu ngày hết hạn HĐ hiện tại (currentContractEndDate) trên Inside",
+        "Không tính được ngày bắt đầu HĐ: HĐ 0008 (thời hạn 'Không thời hạn') lấy ngày vào "
+        "Long Châu '' hoặc ngày hết hạn HĐ hiện tại '' trên Inside, ngày đó trống hoặc không "
+        "đọc được",
         'Level FPT "x" không chuẩn hoá được']
     assert CHAT_CELL_MAX_CHARS == 500 and len(reason) < CHAT_CELL_MAX_CHARS
+
+
+def test_a_new_hire_with_no_contract_yet_is_valid_from_the_long_chau_start_date(batch):
+    """AD-33 (B 2026-11-14): a new hire signing a fixed-term contract has no contract yet, so
+    Inside has no ``currentContractEndDate`` (NV-MOCK-0725, 0005 + HD12T). The row is valid —
+    start = longChauStartDate, end = start + 12 months − 1 — and the Cảnh báo says so, never a
+    silent date. Red when the "thiếu ngày hết hạn" block or the fallback is removed."""
+    out = _outputs(batch)
+    row = _by_contract(out, "hd12t")["NV-MOCK-0725"]
+    assert (row["so_tai_lieu"], row["tu_ngay_den_ngay"]) == (
+        "NV-MOCK-0725/01102026/PR4/FLC", "01-10-2026 đến ngày 30-09-2027")
+    ppx = _by_contract(out, "ppx")["NV-MOCK-0725"]
+    assert (ppx["startdate"], ppx["expecteddateto"]) == ("01/10/2026", "30/09/2027")
+    assert "NV-MOCK-0725" not in _reasons(out)
+    assert _reasons(out, "s08w2_warnings", "canh_bao")["NV-MOCK-0725"] == (
+        "Inside chưa có ngày hết hạn HĐ hiện tại (nhân viên chưa có HĐ): ngày bắt đầu HĐ lấy "
+        "ngày vào Long Châu 01/10/2026")
 
 
 def test_ppx_rows_need_ppx_code_and_record_number_and_zero_is_valid(batch):

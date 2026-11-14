@@ -664,6 +664,26 @@
               "hasTwoConsecutiveFixedTermContracts": false,
               "ppxCode": "PPX-MOCK-0724",
               "employeeRecordNumber": "1"
+            },
+            {
+              "employeeCode": "NV-MOCK-0725",
+              "employeeName": "Nhân Viên Mock 25",
+              "longChauStartDate": "01/10/2026",
+              "currentContract": null,
+              "currentContractEndDate": null,
+              "dateOfBirth": "15/03/1998",
+              "gender": "Nữ",
+              "idCardAddress": "Số 25 Đường Mock, Phường Mock, Tỉnh Mock",
+              "idCardNumber": "CCCD-MOCK-0725",
+              "idCardIssueDate": "01/01/2021 00:00:00",
+              "idCardIssuePlace": "Cục CS QLHC về TTXH",
+              "phoneNumber1": "090****725",
+              "fptEmail": "nv.mock0725@example.com",
+              "jobCode": "JD-MOCK-01",
+              "fptLevel": "2.1N",
+              "hasTwoConsecutiveFixedTermContracts": false,
+              "ppxCode": "PPX-MOCK-0725",
+              "employeeRecordNumber": "1"
             }
           ]
         },
