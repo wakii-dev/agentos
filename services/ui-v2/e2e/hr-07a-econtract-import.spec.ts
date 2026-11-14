@@ -8,7 +8,7 @@
  *   2. Mở `/workflows/wf_hr_07a.long_chau` → "Chạy quy trình": 6 ô tệp hiện "Đang dùng mẫu đã
  *      lưu" (mapping + 5 mẫu), chỉ ô "danh sách ký" cần chọn tệp.
  *   3. Chọn tệp danh sách ký synthetic → "Đã tải lên 1 tệp." → "Chạy" → trang lượt chạy.
- *   4. Lượt chạy kết thúc "succeeded"; thẻ "Kết quả" có bảng "Bị loại" 14 dòng, "Cảnh báo" 3.
+ *   4. Lượt chạy kết thúc "succeeded"; thẻ "Kết quả" có bảng "Bị loại" 10 dòng, "Cảnh báo" 3.
  *   5. Thẻ "Báo cáo" có đúng 5 nút "Tải hr07a-…"; mỗi file: `/artifacts/{id}/download-url` 200
  *      và bấm nút tải thật ⇒ trình duyệt nhận một file > 0 byte.
  *
@@ -52,7 +52,7 @@ const STORED_INPUTS = 6;
 /** Tiêu đề bảng kết quả (tên bước khai ở `result_steps`) → số dòng của lô synthetic. */
 const RESULT_ROWS: Record<string, number> = EXPECT
   ? { "Bị loại": Number(EXPECT["Bị loại"]), "Cảnh báo": Number(EXPECT["Cảnh báo"]) }
-  : { "Bị loại": 14, "Cảnh báo": 3 };
+  : { "Bị loại": 10, "Cảnh báo": 3 };
 /** Nhãn cột của từng bảng (`result_steps[].labels`, theo thứ tự `columns`) — R-10 "đúng cột". */
 const RESULT_HEADERS: Record<string, string[]> = {
   "Bị loại": ["Mã NV", "Tên NV", "Mã mẫu", "Lý do"],
@@ -125,7 +125,7 @@ async function downloadedBytes(page: Page, button: Locator): Promise<number> {
 }
 
 test.describe.serial("HR-07a — file import eContract + PPX qua Portal", () => {
-  test("chạy với 6 tệp lưu sẵn + danh sách ký ⇒ Bị loại 14, Cảnh báo 3, 5 file tải được", async ({ browser }) => {
+  test("chạy với 6 tệp lưu sẵn + danh sách ký ⇒ Bị loại 10, Cảnh báo 3, 5 file tải được", async ({ browser }) => {
     const page = SSO ? await ssoSession(browser, SSO) : await guideSession(browser, HR);
     await page.goto(`/workflows/${WORKFLOW}`);
     await page.getByRole("button", { name: "Chạy quy trình" }).click();
