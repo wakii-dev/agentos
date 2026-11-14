@@ -6,7 +6,8 @@
     "2026-11-13 (spec hr-07a-econtract-import-prep v12, AD-32, B duyệt 2026-11-13; GitLab #1997, Jira AIN-1513): BU 13/11 bỏ quy đổi — cột C của file danh sách ký ('Mã loại HĐ mới') là mã HĐ sẽ ký; sheet HĐ theo file BU 13/11 (5 cột), cặp (mã loại HĐ, mẫu) dùng được đọc từ sheet (s04m_contract_pair / s05d_join_contract_pair), bảng cố định 7 mã; bỏ đối chiếu currentContract (aegis vẫn trả, quy trình không đọc, OQ-T26). wf_hr_07a 1.3.0; pack_version 1.3.0 (luật chọn loại HĐ đổi: A signs again).",
     "2026-11-14 (B: \"bỏ các mô tả dài dòng đi\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.3.1 — ghi chú 7 ô tệp ở form chạy rút gọn (chi tiết đánh dấu ô mẫu, phiên bản, cột sheet nằm ở spec / hướng dẫn); không đổi bước, không đổi luật ⇒ pack_version giữ 1.3.0 (RAI 1.3.0 vẫn áp dụng).",
     "2026-11-14 (spec hr-07a-econtract-import-prep AD-33, B: \"nhân viên mới chưa có hợp đồng nào thì sẽ không có ngày hết hạn HĐ hiện tại\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.4.0 — Inside không có currentContractEndDate không còn loại dòng; ngày bắt đầu HĐ có thời hạn / không thời hạn lấy ngày vào Long Châu, kèm Cảnh báo; ngày hết hạn có mà không đọc được vẫn loại. pack_version giữ 1.3.0 như 1.2.1 (AD-31): A xem lại RAI.",
-    "2026-11-14 (spec hr-07a-econtract-import-prep AD-34, BU: \"chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả\"; B: \"loại luôn\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.5.0 — bỏ luật ngoài 7 mã và kiểm cặp mã – mẫu (35 bước); Mã mẫu phải là 1 trong 4 mẫu; mã không tra được ký hiệu / thời hạn / Loai_HD vẫn loại, nêu rõ thiếu gì. pack_version 1.3.0 giữ (như AD-31, AD-33): A xem lại RAI."
+    "2026-11-14 (spec hr-07a-econtract-import-prep AD-34, BU: \"chỉ cần check điều kiện mẫu cột D có tồn tại là được, cột C em đừng ràng rule gì cả\"; B: \"loại luôn\"; GitLab #1997, Jira AIN-1513): wf_hr_07a 1.5.0 — bỏ luật ngoài 7 mã và kiểm cặp mã – mẫu (35 bước); Mã mẫu phải là 1 trong 4 mẫu; mã không tra được ký hiệu / thời hạn / Loai_HD vẫn loại, nêu rõ thiếu gì. pack_version 1.3.0 giữ (như AD-31, AD-33): A xem lại RAI.",
+    "2026-11-14 (A: \"ok, ký rai\"; GitLab #1997, Jira AIN-1513): pack_version 1.4.0 — gom wf_hr_07a 1.3.1 (ghi chú ngắn), 1.4.0 (AD-33 nhân viên chưa có HĐ), 1.5.0 (AD-34 không luật trên cột C); A ký RAI 1.4.0."
   ],
   "include_workflows": [
     "wf_hr_07a"
@@ -18,7 +19,7 @@
       "WF-HR-07 (HĐTV / HĐLĐ / PLHĐ trên eContract, mock servers, one CBNV per run: run input employee_id, L3 writes after HR / QHLĐ approvals) is held (deploy:false, B 2026-11-11, spec hr-07a R-12); its draft stays (the workbook generates it); its authored values (overlay 1.0.0) are in git history for when eContract writes come back (giai đoạn 2).",
       "WF-HR-06 (đánh giá 360) is held (deploy:false): its step 8 'Thu kết quả survey' is 'cần skill mới' — chờ sub-system khảo sát của AgentOS (B 2026-10-25, OQ-WLhr-1); the survey is CORE to WF-HR-06 (the invitation of step 6 carries the survey link, step 9 scores the survey answers, the result IS the scored survey), so no useful part of the workflow can run without it; the template also marks HR-06 'Đã log CR (Đang làm)'."
     ],
-    "pack_version": "1.3.0",
+    "pack_version": "1.4.0",
     "requested_by": "khoipd",
     "worker": {
       "owner_sub": "khoipd"
