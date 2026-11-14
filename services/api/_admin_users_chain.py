@@ -20,7 +20,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-CHAIN_GROUP_PREFIX = "/chains/"
+from .auth_claims import _CHAIN_GROUP_PREFIX as CHAIN_GROUP_PREFIX
+from .auth_claims import single_tenant, tenant_of_group_path
 
 
 class ChainGroupMissingError(RuntimeError):
@@ -31,18 +32,52 @@ class ChainGroupMissingError(RuntimeError):
         self.chain = chain
 
 
+#: Upper bound on the ``/chains`` subtree walked by :func:`home_members` — a realm with more
+#: tenant groups than this is drift; fail loud instead of reading a partial view.
+_MAX_CHAIN_GROUPS = 200
+
+
 def tenant_of_path(path: str) -> str:
-    """Tenant a group path confers — same rule as ``auth_claims._chain_groups``
-    (first segment after ``/chains/``); ``""`` when the path is not a chain group."""
-    if not isinstance(path, str) or not path.startswith(CHAIN_GROUP_PREFIX):
-        return ""
-    return path[len(CHAIN_GROUP_PREFIX):].strip("/").split("/")[0]
+    """Tenant a group path confers — THE login rule (``auth_claims.tenant_of_group_path``);
+    ``""`` when the path is not a chain group."""
+    return tenant_of_group_path(path)
 
 
 def chain_of_groups(groups: list[dict]) -> str:
-    """The user's tenant from direct groups: exactly one tenant → it; else ``""``."""
-    tenants = {t for t in (tenant_of_path(g.get("path") or "") for g in groups) if t}
-    return next(iter(tenants)) if len(tenants) == 1 else ""
+    """The user's tenant from direct groups: exactly one tenant → it; else ``""``
+    (``auth_claims.single_tenant``, the rule login applies to the token's groups)."""
+    return single_tenant([g.get("path") or "" for g in groups])
+
+
+def home_members(client, home: str) -> dict[str, dict]:
+    """``{uid: UserRepresentation}`` of every user whose ONLY tenant is ``home`` — the login
+    rule (exactly one ``/chains/<t>`` group, sub-groups count as ``t``) read from the group
+    side in a bounded number of calls (#2070): the ``/chains`` subtree (``/groups/{id}/
+    children``) + one paged ``/groups/{id}/members`` per chain group, independent of how
+    many people are listed. A user also in another tenant's group is left out (≥ 2 ⇒ no
+    home). The ``chain`` attribute is never read. ``/chains/<home>`` missing ⇒
+    :class:`ChainGroupMissingError` (realm drift, never "nobody")."""
+    resolve_chain_group(client, home)
+    root = client.get_group_by_path(CHAIN_GROUP_PREFIX.rstrip("/"))
+    groups, queue = [], [root] if root and root.get("id") else []
+    while queue:
+        group = queue.pop()
+        groups.append(group)
+        if len(groups) > _MAX_CHAIN_GROUPS:
+            raise RuntimeError(f"more than {_MAX_CHAIN_GROUPS} groups under {CHAIN_GROUP_PREFIX}")
+        queue += client.list_members(f"/groups/{group['id']}/children", "admin_group_children")
+    tenants: dict[str, set[str]] = {}
+    users: dict[str, dict] = {}
+    for group in groups:
+        tenant = tenant_of_path(group.get("path") or "")
+        if not tenant:
+            continue
+        for user in client.list_members(f"/groups/{group['id']}/members",
+                                        "admin_group_members"):
+            if user.get("id"):
+                tenants.setdefault(user["id"], set()).add(tenant)
+                users.setdefault(user["id"], user)
+    return {uid: users[uid] for uid, ts in tenants.items() if ts == {home}}
 
 
 def resolve_chain_group(client, chain: str) -> dict:

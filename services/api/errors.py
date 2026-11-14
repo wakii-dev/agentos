@@ -221,10 +221,17 @@ def permission_denied(permission: str) -> AppException:
     """
     return AppException(
         "PERMISSION_DENIED",
-        detail=f"Tài khoản chưa có quyền '{permission}' để dùng chức năng này.",
+        detail=(f"Tài khoản chưa có vai trò nào mang quyền '{permission}' để dùng chức "
+                "năng này."),
         detail_en=f"requires permission {permission!r}",
-        resolution="Liên hệ quản trị để được cấp quyền này.",
-        resolution_en="Ask an administrator to grant this permission.",
+        # #2070: it is a PERMISSION granted through roles — admins searched Keycloak for a
+        # role of that name. Point to where the mapping lives (ui-v2 /admin/rbac), still
+        # without naming the roles (T-5b).
+        resolution=("Quyền này đi theo vai trò. Quản trị xem vai trò nào mang quyền ở "
+                    "Quản trị hệ thống › Quyền theo vai trò, rồi gán vai trò đó cho tài khoản."),
+        resolution_en=("This permission comes with roles. An administrator can see which roles "
+                       "carry it under System administration › Role permissions, then "
+                       "assign one of them."),
         location=ErrorLocation(scope="request"),
         extensions={"permission": permission},
     )

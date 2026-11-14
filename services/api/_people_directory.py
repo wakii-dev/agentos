@@ -7,9 +7,12 @@ existing admin-directory door (``keycloak_client.get_keycloak_admin_client`` +
 503 ``KEYCLOAK_UNAVAILABLE`` — never "nobody in your department" (fail-loud).
 
 Scope (one rule, ``cross_tenant_staff.in_scope``): a person is listed / writable for the
-caller when their ``chain`` attribute = the caller's home tenant AND they hold a role
+caller when their home tenant = the caller's home tenant AND they hold a role
 ``<dept>.*`` of a department the caller leads (admin: every person of the home tenant).
-Scope is evaluated on the person's CURRENT roles, at read AND at write time (AD-7).
+Home tenant = the LOGIN rule, membership of exactly one ``/chains/<t>`` group
+(``auth_claims.single_tenant``); the ``chain`` user attribute is NOT read (#2070: SSO users
+carry only the group). Scope is evaluated on the person's CURRENT roles, at read AND at
+write time (AD-7).
 """
 from __future__ import annotations
 
@@ -48,16 +51,11 @@ def out_of_scope(person: str) -> Exception:
         **_PHASE)
 
 
-def _attr(user: dict, key: str) -> str:
-    raw = (user.get("attributes") or {}).get(key)
-    return str(raw[0] if isinstance(raw, list) and raw else raw or "")
-
-
-def _person(user: dict, roles: list[str]) -> dict[str, Any]:
+def _person(user: dict, roles: list[str], home: str) -> dict[str, Any]:
     first, last = user.get("firstName") or "", user.get("lastName") or ""
     return {"username": str(user.get("username") or ""),
             "name": (user.get("name") or f"{first} {last}").strip(),
-            "email": str(user.get("email") or ""), "chain": _attr(user, "chain"),
+            "email": str(user.get("email") or ""), "chain": home,
             "roles": sorted(roles), "enabled": bool(user.get("enabled", False))}
 
 
@@ -69,22 +67,26 @@ def _client():
 
 def department_people(p: Any, *, home: str) -> list[dict[str, Any]]:
     """Every ENABLED person of ``home`` in the caller's departments, by username. Each item:
-    ``username, name, email, chain, roles, roles_in_scope``."""
+    ``username, name, email, chain, roles, roles_in_scope``. Home = the login rule (#2070,
+    ``_admin_users_chain.home_members``); Keycloak calls are O(app roles + chain groups)."""
     from ..runtime.workers.cross_tenant_staff import dept_keys, in_scope
+    from ._admin_users_chain import home_members
     from ._admin_users_roles import read_app_roles_bulk, resolve_namespaces
 
     depts = dept_keys(p.roles)
     try:
         client = _client()
+        members = home_members(client, home)
         held = read_app_roles_bulk(client, resolve_namespaces(client))
-        candidates = {uid: roles for uid, roles in held.items()
-                      if in_scope(p.roles, p.is_admin, roles)}
-        users = [_person(client.get_user(uid), roles) for uid, roles in candidates.items()]
     except (RuntimeError, httpx.HTTPError) as exc:  # DirectoryUnavailableError ⊂ RuntimeError
         raise unavailable(exc) from exc
     out = []
-    for u in users:
-        if not u["enabled"] or u["chain"] != home or not u["username"]:
+    for uid, user in members.items():
+        if uid not in held:  # no app role ⇒ not listed (unchanged by #2070)
+            continue
+        roles = held[uid]
+        u = _person(user, roles, home)
+        if not u["enabled"] or not u["username"] or not in_scope(p.roles, p.is_admin, roles):
             continue
         u["roles_in_scope"] = (u["roles"] if p.is_admin else
                                [r for r in u["roles"] if r.split(".", 1)[0] in depts])
@@ -103,6 +105,7 @@ def person_in_scope(p: Any, *, home: str, person_sub: str,
     live grant nobody can remove. No email ⇒ the message outcome is ``no_recipients``."""
     from ..runtime.keycloak_client import find_enabled_user
     from ..runtime.workers.cross_tenant_staff import in_scope
+    from ._admin_users_chain import chain_of_groups
     from ._admin_users_roles import read_app_roles, resolve_namespaces
 
     try:
@@ -113,7 +116,9 @@ def person_in_scope(p: Any, *, home: str, person_sub: str,
                         "roles": [], "enabled": False}
             raise out_of_scope(person_sub)
         client = _client()
-        person = _person(user, read_app_roles(client, user["id"], resolve_namespaces(client)))
+        tenant = chain_of_groups(client.get_user_groups(user["id"]))  # login rule (#2070)
+        person = _person(user, read_app_roles(client, user["id"], resolve_namespaces(client)),
+                         tenant)
     except (RuntimeError, httpx.HTTPError) as exc:
         raise unavailable(exc) from exc
     if person["chain"] != home or not in_scope(p.roles, p.is_admin, person["roles"]):
