@@ -11,7 +11,7 @@
       "workflow_id": "wf_ams_sr_02_1",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-sr-02-1-aegis R-13 (#1911): SR-02.1 (FADS, FPTShop) on the aegis ict-order-read + ict-payment-read mocks"
+      "ref": "spec ams-sr-02-1-aegis R-13 (#1911): SR-02.1 (FADS, FPTShop) on the aegis ict-order-read + ict-payment-read mocks; 1.3.0 (#2061, R-15 / R-16) + ict-einvoice-read + ict-promotion-read"
     },
     {
       "workflow_id": "wf_ams_sr_05_1",

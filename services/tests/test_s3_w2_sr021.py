@@ -3,10 +3,10 @@
 Pinned (red when the property is broken):
   * FADS only (AD-5); every read goes through aegis with the REQUESTER's token (R-12) —
     ict-payment-read.getPaymentByTransCode, ict-order-read.getOrderCheckSnapshot /
-    getOrderByOrderCode / getEInvoiceByOrderCode — and nothing reads rsa-by-project (R-1);
+    getOrderByOrderCode, ict-einvoice-read (R-15), ict-promotion-read (R-16) — and nothing
+    reads rsa-by-project (R-1) nor the side-effecting rsa-v2 getEInvoiceByOrderCode (R-15);
   * the golden covers every conclusion of R-8 and the payment-transaction lookup (R-7);
-  * the e-invoice read is OFF by tenant DATA (OQ-6): no case calls it, and flipping the data
-    (not the code) makes the same run read and report the invoice (R-4);
+  * R-15 / R-16 (1.3.0) — pinned in ``test_s3_w2_sr021_einvoice_promotion.py``;
   * the log retention is DATA (AD-4 / R-5): the same run concludes log_expired once the
     tenant's retention is shorter than the order's age, and then hands nothing off;
   * the hand-off to wf_ams_log_trace passes only inputs that workflow declares, with the
@@ -36,8 +36,10 @@ CONCLUSIONS = {"order_not_found", "mismatch_found", "log_expired", "needs_log_tr
 READS = [("ict-payment-read", "getPaymentByTransCode"),
          ("ict-order-read", "getOrderCheckSnapshot"),
          ("ict-order-read", "getOrderByOrderCode"),
-         ("ict-order-read", "getEInvoiceByOrderCode")]
-EINVOICE, TRACE = "s01h_get_einvoice_by_order_code", "s01k_log_trace_handoff"
+         ("ict-einvoice-read", "getEInvoiceByTransCode"),
+         ("ict-einvoice-read", "getTempEInvoiceByTransCode"),
+         ("ict-promotion-read", "getPromotionByCode")]
+TRACE, FACTS = "s01r_log_trace_handoff", "s01q_check_facts"
 
 
 def _pack() -> dict:
@@ -82,8 +84,8 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
 
     pack = _pack()
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
-    # 1.2.4: + order_created_at in the hand-off to wf_ams_log_trace (multi-chain R-12)
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "1.2.4"
+    # 1.3.0: HĐĐT via ict-einvoice-read, promotion conditions via ict-promotion-read (R-15/16)
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "1.3.0"
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \
@@ -95,7 +97,8 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
             ("aegis", "user", "L0"), key
         assert requires_company_identity(token_strategy=s["token_strategy"],
                                          transport=s["transport"])
-    assert "rsa-by-project" not in json.dumps(compiled_definition(pack, WF))
+    text = json.dumps(compiled_definition(pack, WF))
+    assert "rsa-by-project" not in text and "getEInvoiceByOrderCode" not in text
 
 
 def test_the_golden_covers_every_conclusion_and_the_transaction_lookup():
@@ -107,21 +110,9 @@ def test_the_golden_covers_every_conclusion_and_the_transaction_lookup():
         {"needs_log_trace", "mismatch_found", "order_not_found"}
     for c in cases.values():
         d = c["expect"]["decisions"]
-        assert d["calls.ict-order-read.getEInvoiceByOrderCode"] == 0, c["id"]  # flag off
+        assert d["calls.ict-order-read.getEInvoiceByOrderCode"] == 0, c["id"]  # R-15: never
         assert d["writes"] == 0 and d["outputs.s02b_detect.decisions.1"] == {"$present": False}
         assert "sku" in c["trigger"]["inputs"] or c["id"] != "all_match_sku_promotion_amount"
-
-
-def test_the_einvoice_read_is_off_by_tenant_data_and_on_by_data_alone(tmp_path):
-    step = _steps()[EINVOICE]
-    assert step["guard"].startswith("'${tenant.sr021_einvoice_check}' == 'on'")
-    assert _pack()["deployment"]["tenant_params"][TENANT]["sr021_einvoice_check"] == "off"
-    run = _run_one(tmp_path, "all_match_sku_promotion_amount",
-                   _with_tenant_param("sr021_einvoice_check", "on"))
-    status = {s["step_id"]: s["status"] for s in run["steps"]}
-    assert status[EINVOICE] == "succeeded"
-    reply = _records(run["outputs"]["s01j_check_facts"]["rows_derived"])[0]["reply"]
-    assert "HĐĐT: đã cấp số 0000201, ký hiệu C26TMK, ngày 04/11/2026 10:26:00." in reply
 
 
 def test_the_log_retention_is_tenant_data(tmp_path):
@@ -146,13 +137,13 @@ def test_the_log_trace_handoff_carries_the_snapshot_employees():
     assert set(params["handoff_inputs"]) <= declared
     assert params["handoff_inputs"]["expected_events"] == \
         "${s01d_expected_events.rows_templated?}"
-    assert step["guard"] == ("s01j_check_facts.rows_derived.0.found == 1 and "
-                             "s01j_check_facts.rows_derived.0.log_expired == 0")
+    assert step["guard"] == ("s01q_check_facts.rows_derived.0.found == 1 and "
+                             "s01q_check_facts.rows_derived.0.log_expired == 0")
     columns = [c["as"] for c in _steps()["s01d_expected_events"]["params"]["columns"]]
     assert columns == ["process_step", "employee_code", "ts"]  # wf_ams_log_trace's table
     for c in _cases().values():
         d = c["expect"]["decisions"]
-        issued = d["steps.s01k_log_trace_handoff.status"] == "succeeded"
+        issued = d["steps.s01r_log_trace_handoff.status"] == "succeeded"
         row = d[CONCLUSION]
         assert issued == (row["found"] == 1 and row["log_expired"] == 0), c["id"]
         if issued:
@@ -219,7 +210,7 @@ def test_without_a_ticket_date_the_log_age_names_its_real_anchor(tmp_path):
     _, _, engine = run_golden(golden, tmp_path / "out", compile_workflows(_pack(), TENANT),
                               tenant=TENANT)
     (run,) = engine.runs.values()
-    row = _records(run["outputs"]["s01j_check_facts"]["rows_derived"])[0]
+    row = _records(run["outputs"][FACTS]["rows_derived"])[0]
     assert "ngày trước ngày nhận ticket" not in row["log_text"]
     assert "lượt không kèm ngày nhận ticket" in row["log_text"]
 
@@ -230,7 +221,7 @@ def test_the_reply_names_the_vendor_and_never_claims_a_transaction_code():
     wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
     assert "mã giao dịch đối tác" not in json.dumps(wf["definition"]["steps"], ensure_ascii=False)
     reply = _cases()["all_match_sku_promotion_amount"]["expect"]["decisions"][
-        "outputs.s01j_check_facts.rows_derived.0.reply"]
+        "outputs.s01q_check_facts.rows_derived.0.reply"]
     assert "(đối tác: MoMo)" in reply
 
 
@@ -239,7 +230,7 @@ def _facts(**col) -> dict:
     from services.runtime.specs.expr_engine import evaluate
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01j_check_facts")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == FACTS)
     col = {"order_status_code": 1, "order_status": "Confirmed", "promotions": None, **col}
     for d in step["inputs"]["derivations"] if "derivations" in step["inputs"] \
             else step["params"]["derivations"]:
@@ -267,15 +258,5 @@ def test_no_field_is_passed_off_as_the_completion_time(code, name, said):
     """OMS has no completion timestamp; commitTime is set when a POS order is created (spec #1916)."""
     assert said in _facts(order_status_code=code, order_status=name, promotions=None)["completion_text"]
     wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
-    step = next(s for s in wf["definition"]["steps"] if s["id"] == "s01j_check_facts")
+    step = next(s for s in wf["definition"]["steps"] if s["id"] == FACTS)
     assert "commitTime" not in json.dumps(step, ensure_ascii=False)
-
-
-def test_the_einvoice_line_says_the_api_is_off_and_where_the_issuance_log_is():
-    cases = _cases()
-    reply = cases["all_match_sku_promotion_amount"]["expect"]["decisions"][
-        "outputs.s01j_check_facts.rows_derived.0.reply"]
-    assert "API HĐĐT tạm tắt" in reply and "kết quả Truy vết thao tác (nguồn einvoice)" in reply
-    expired = cases["log_expired_old_order"]["expect"]["decisions"][
-        "outputs.s01j_check_facts.rows_derived.0.reply"]
-    assert "log xuất HĐĐT đã quá hạn lưu" in expired and "nguồn einvoice" not in expired

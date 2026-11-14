@@ -705,3 +705,86 @@ def test_derive_column_with_declared_iso8601_renders_vn_time():
         "derivations": [{"as": "at", "expr": "dt_text(dt_add(createdDate, hours=7), 'dd/MM/yyyy HH:mm:ss')"}],
     }, frame)
     assert out["at"].tolist() == ["15/08/2023 14:58:57", "15/08/2023 14:59:33"]
+
+
+# ── #2061 review N1: an offset-less ISO value never inherits a neighbour's offset ───────────
+@pytest.mark.parametrize("order", [
+    ["10:00", "10:00+07:00", "10:00", "10:00Z", "10:00"],
+    ["10:00+07:00", "10:00", "10:00Z", "10:00", "10:00-05:30"],
+    ["10:00", "10:00", "10:00+07:00"],
+    ["10:00Z", "10:00+07:00", "10:00"],
+])
+def test_parse_series_iso8601_reads_each_value_by_its_own_offset(order):
+    """pandas 2.3.3 (format="ISO8601", utc=True) lets an offset-less value take the offset of
+    the nearest offset-bearing value above it; the declared ISO-8601 column must read every
+    value on its own: an offset converted exactly, none = UTC (red when reverted)."""
+    expected = {"10:00": "10:00", "10:00Z": "10:00", "10:00+07:00": "03:00",
+                "10:00-05:30": "15:30"}
+    values = pd.Series([f"2026-11-13T{v[:5]}:00{v[5:]}" for v in order])
+    result = parse_series(values, "ISO8601")
+    assert result.failed == 0
+    assert [t.strftime("%H:%M") for t in result.series] == [expected[v] for v in order]
+
+
+def test_an_hours_only_offset_is_an_offset_and_a_bare_date_is_not():
+    """#2061 review 3 F2: ``+07`` (hours only) is an offset — the offset-less value after it
+    must not inherit it; a bare date ``2026-11-04`` ends in ``-04`` but carries no offset."""
+    values = pd.Series(["2026-11-13T10:00:00+07", "2026-11-13T10:00:00", "2026-11-13",
+                        "2026-11-13T10:00:00"])
+    result = parse_series(values, "ISO8601")
+    assert [t.strftime("%d %H:%M") for t in result.series] == [
+        "13 03:00", "13 10:00", "13 00:00", "13 10:00"]
+
+
+@pytest.mark.parametrize("odd", ["2026-11-13T10:00:00 +07:00", "2026-11-13T10:00:00+07:00:00",
+                                 " 2026-11-13T10:00:00+07:00 "])
+def test_no_spelling_of_an_offset_leaks_into_an_offset_less_neighbour(odd):
+    """#2061 review 4 N1: pandas reads ``… +07:00`` (space) as offset-bearing; a value the
+    offset rule does not classify is parsed ALONE, so its neighbour keeps the UTC reading."""
+    from services.runtime.datetime_util import parse_iso8601_utc
+
+    out = parse_iso8601_utc(pd.Series([odd, "2026-11-13T10:00:00", odd, "2026-11-13T10:00:00"]))
+    assert [None if pd.isna(t) else t.strftime("%H:%M") for t in out][1::2] == ["10:00", "10:00"]
+    if "+07:00:00" not in odd:
+        assert out.iloc[0].strftime("%H:%M") == "03:00"
+
+
+def test_the_offset_rule_matches_what_pandas_parses():
+    """#2061 review 4 N3: a lower-case ``z`` is no offset (pandas cannot read it); blanks around
+    a value do not change its class."""
+    from services.runtime.datetime_util import ISO_OFFSET_RE, parse_iso8601_utc
+
+    assert not ISO_OFFSET_RE.search("2026-11-13T10:00:00z")
+    assert pd.isna(parse_iso8601_utc(pd.Series(["2026-11-13T10:00:00z"])).iloc[0])
+    assert ISO_OFFSET_RE.search(" 2026-11-13T10:00:00Z ".strip())
+    assert not ISO_OFFSET_RE.search("2026-11-13")
+
+
+def test_the_reconcile_time_column_reads_each_value_by_its_own_offset():
+    from services.runtime.operations._time_window_match import _parse_times
+
+    frame = pd.DataFrame({"t": ["2026-11-13T10:00:00", "2026-11-13T10:00:00+07:00",
+                                "2026-11-13T10:00:00"]})
+    assert [t.strftime("%H:%M") for t in _parse_times(frame, "t", "left")] == [
+        "10:00", "03:00", "10:00"]
+
+
+def test_datetime_values_are_parsed_in_bulk_not_one_by_one(monkeypatch):
+    """Review #2061 final P2: a column of real datetimes (e.g. Excel cells) must not fall to
+    the per-value path — same result as before, zero single-value parses."""
+    import datetime as dt
+
+    import pandas as pd
+
+    from services.runtime import datetime_util as du
+
+    calls = []
+    monkeypatch.setattr(du, "_one_iso8601_utc", lambda v: calls.append(v) or pd.NaT)
+    naive = pd.Series([dt.datetime(2026, 11, 4, 10, 0), pd.Timestamp("2026-11-04 11:00")])
+    aware = pd.Series([pd.Timestamp("2026-11-04T10:00:00+07:00"), dt.datetime(2026, 11, 4, 10, 0)],
+                      dtype=object)
+    typed = pd.to_datetime(pd.Series(["2026-11-04 10:00", "2026-11-04 12:00"]))
+    assert list(du.parse_iso8601_utc(naive).dt.strftime("%H:%M")) == ["10:00", "11:00"]
+    assert list(du.parse_iso8601_utc(aware).dt.strftime("%H:%M")) == ["03:00", "10:00"]
+    assert list(du.parse_iso8601_utc(typed).dt.strftime("%H:%M")) == ["10:00", "12:00"]
+    assert calls == []

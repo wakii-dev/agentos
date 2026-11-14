@@ -100,7 +100,7 @@ def test_the_pack_ships_exactly_the_one_read_shared_like_every_library():
     """The order read (both versions) first, byte-for-byte; 1.2.0 only APPENDS the SR-02.1
     definitions (spec ams-sr-02-1-aegis T-2, pinned in test_ict_sr021_library_defs.py)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.0"  # 1.3.0: + the INC-21.1 reads (end of this file)
+    assert pack["pack_version"] == "1.4.0"  # 1.3.0: + the INC-21.1 reads (end of this file); 1.4.0 SR-02.1 R-15/R-16
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]][:2] == [
         (SKILL_ID, v) for v in VERSIONS]
@@ -393,7 +393,7 @@ def _inc21_entry(skill_id: str) -> dict:
 
 def test_inc21_reads_are_appended_and_the_published_ones_stay():
     pack = load_pack(PACK_ID)
-    assert [(e["skill_id"], e["version"]) for e in pack["skills"]][5:] == [
+    assert [(e["skill_id"], e["version"]) for e in pack["skills"]][5:8] == [
         (sid, "1.0.0") for sid, _ in INC21_SKILLS.values()]
 
 

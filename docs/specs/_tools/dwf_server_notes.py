@@ -26,6 +26,8 @@ SERVER_NOTES: dict[str, str] = {
     "lc-loyalty-point-read": "qua aegis (server lc-loyalty-point-read, lc-be-helpdesk-service: lịch sử điểm theo SĐT, ≤ 1000 dòng một trang), chỉ đọc",
     "ict-log-read": "qua aegis (server ict-log-read, Log Center ITBU), chỉ đọc, không body",
     "ict-payment-read": "qua aegis (server ict-payment-read, ict-payment-gateway), chỉ đọc",
+    "ict-einvoice-read": "qua aegis (server ict-einvoice-read, ict-einvoice-integration-api: HĐĐT chính thức / tạm theo mã đơn, đọc thuần phía FRT; MST + tên công ty người mua chỉ với HĐ doanh nghiệp), chỉ đọc",
+    "ict-promotion-read": "qua aegis (server ict-promotion-read, ict-promotion-service: cấu hình HIỆN TẠI của CTKM theo mã), chỉ đọc",
     "ict-boom-read": "qua aegis (server ict-boom-read, ict-be-rsa-v2-service: dữ liệu màn In Bom + tồn kho theo kho của shop; không gọi lệnh in), chỉ đọc",
     "ict-pim-category-read": "qua aegis (server ict-pim-category-read, be-pim-product-v2: ngành hàng / loại hàng của SKU; service không tự kiểm token (A0), Kong AI là chốt duy nhất), chỉ đọc",
     "dsms-master-data": "qua aegis (server dsms-master-data, lc-master-data-api), chỉ đọc; service không tự kiểm token (A0), Kong AI là chốt duy nhất",

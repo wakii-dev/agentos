@@ -79,7 +79,16 @@
     },
     {
       "allow_tools": [
-        "getEInvoiceByOrderCode",
+        "getEInvoiceByTransCode",
+        "getTempEInvoiceByTransCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — đọc hoá đơn điện tử",
+      "server_key": "ict-einvoice-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "getOrderByOrderCode",
         "getOrderCheckSnapshot"
       ],
@@ -104,6 +113,15 @@
       "delegation_level": "L0",
       "display_name": "FPTShop — ngành hàng, loại hàng trên PIM",
       "server_key": "ict-pim-category-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
+        "getPromotionByCode"
+      ],
+      "delegation_level": "L0",
+      "display_name": "FPTShop — cấu hình chương trình khuyến mãi",
+      "server_key": "ict-promotion-read",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -3908,23 +3926,7 @@
             "depends_on": [
               "s01g_payment_totals"
             ],
-            "id": "s01h_get_einvoice_by_order_code",
-            "params": {
-              "order_code": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_ict_order_read_get_e_invoice_by_order_code",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.8",
-            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.8)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01h_get_einvoice_by_order_code"
-            ],
-            "id": "s01i_check_table",
+            "id": "s01h_lookup_keys",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -3933,15 +3935,147 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.8",
+            "title": "Mã cần tra thêm: mã đơn cho HĐĐT, mã khuyến mãi (ô + trên đơn, tối đa 5) cho cấu hình CTKM",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01h_lookup_keys"
+            ],
+            "id": "s01i_get_einvoice_by_trans_code",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_einvoice_read_get_e_invoice_by_trans_code",
+              "version": "1.0.0"
+            },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.9",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.9)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01i_get_einvoice_by_trans_code"
+            ],
+            "id": "s01j_get_temp_einvoice_by_trans_code",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_einvoice_read_get_temp_e_invoice_by_trans_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.10",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.10)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01j_get_temp_einvoice_by_trans_code"
+            ],
+            "id": "s01k_get_promotion_by_code",
+            "params": {
+              "promotion_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_promotion_read_get_promotion_by_code",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.11",
+            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.11)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01k_get_promotion_by_code"
+            ],
+            "id": "s01l_date_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.12",
+            "title": "Các mốc thời gian cần đọc (giờ tạo đơn, ngày HĐĐT, ngày CTKM và của shop) thành một bảng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01l_date_rows"
+            ],
+            "id": "s01m_dates_vn",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.13",
+            "title": "Đọc các mốc thời gian theo định dạng ISO-8601 khai báo, quy về giờ Việt Nam (không đọc được ⇒ trống)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01m_dates_vn"
+            ],
+            "id": "s01n_promo_conditions",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.14",
+            "title": "Đối chiếu điều kiện CTKM (cấu hình hiện tại) với đơn: trạng thái, hiệu lực, shop, SKU, số lượng, hoá đơn tối thiểu",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01n_promo_conditions"
+            ],
+            "id": "s01o_promo_table",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.15",
+            "title": "Bảng điều kiện khuyến mãi: điều kiện · CTKM yêu cầu · đơn thực tế · đạt?",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s01o_promo_table"
+            ],
+            "id": "s01p_check_table",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.16",
             "title": "Bảng đối chiếu ticket ↔ hệ thống (SKU, khuyến mãi, số tiền, giao dịch ↔ đơn)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01i_check_table"
+              "s01p_check_table"
             ],
-            "id": "s01j_check_facts",
+            "id": "s01q_check_facts",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -3950,15 +4084,15 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.10",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.17",
             "title": "Dữ kiện kết luận: đơn có/không, số mục lệch, tuổi đơn so với hạn lưu log, giờ VN",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01j_check_facts"
+              "s01q_check_facts"
             ],
-            "id": "s01k_log_trace_handoff",
+            "id": "s01r_log_trace_handoff",
             "params": {
               "allowed_targets": "TODO_AUTHOR",
               "handoff_inputs": "TODO_AUTHOR",
@@ -3968,13 +4102,13 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.11",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.18",
             "title": "Chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace) kèm sự kiện kỳ vọng",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01k_log_trace_handoff"
+              "s01r_log_trace_handoff"
             ],
             "id": "s02a_select",
             "inputs": {

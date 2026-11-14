@@ -77,7 +77,7 @@ INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08
 #: has_media; then (v1.7.0) the order codes of the run; no comment, no write of any kind
 INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
-SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot", "getEInvoiceByOrderCode")
+SR021, SR021_READS = "wf_ams_sr_02_1", ("getOrderCheckSnapshot",)  # 1.3.0: HĐĐT elsewhere
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
 USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1"}
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
@@ -180,11 +180,10 @@ def test_only_author_data_differs_from_the_generator_draft():
             [i["name"] for i in src["definition"]["inputs"]]  # generated ones kept, in order
     assert "TODO_" not in json.dumps(pack, ensure_ascii=False)
     # HO-shared, per-workflow scope (G-c); spec ams-sr-02-1-aegis AD-5 / AD-4 / OQ-6: the
-    # author scopes SR-02.1 to fptshop and gives fptshop its data (retention, e-invoice flag)
+    # author scopes SR-02.1 to fptshop and gives fptshop its data (retention; 1.3.0 no flag)
     authored = {**draft["deployment"], "workflow_tenants": {
         **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"]},
-        "tenant_params": {"fptshop": {"sr021_einvoice_check": "off",
-                                      "sr021_log_retention_days": "7"}}}
+        "tenant_params": {"fptshop": {"sr021_log_retention_days": "7"}}}
     assert pack["deployment"] == authored
 
 
