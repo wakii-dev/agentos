@@ -123,4 +123,6 @@ def test_w1_01_sends_a_monitorless_inc_15_1_ticket_to_w1_02_not_to_the_use_case(
 def test_the_hand_off_carries_the_ticket_monitor_like_inc_03_1():
     """W1-02's card requires a Monitor: hand the ticket's own (AMS does not pick it again)."""
     handoff = _steps()["s04e_handoff"]["params"]["handoff_inputs"]
-    assert handoff["monitor"] == "${s00a_jira_get_issue.monitor?}"
+    # monitor_name = mã nhân viên (W1-01 ticket_monitor); W1-02 s04b gọi jira_get_user_access
+    # (username) cần mã, không phải tên hiển thị của trường `monitor` (#2067)
+    assert handoff["monitor"] == "${s00a_jira_get_issue.monitor_name?}"
