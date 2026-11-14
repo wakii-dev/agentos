@@ -100,7 +100,7 @@
   <h2>Requirements</h2>
   <section class="card">
     <ol>
-      <li><b>R-1</b> Hai workflow mới trong pack W2, tenant fptshop, trigger chat, published: <code>wf_ams_sr_23_2</code> 1.0.0, <code>wf_ams_sr_23_3</code> 1.0.0. Chỉ đọc hệ thống; ghi ticket chỉ qua <code>wf_ams_w1_02</code> sau khi AMS duyệt.</li>
+      <li><b>R-1</b> Hai workflow mới trong pack W2, tenant fptshop, trigger chat, published: <code>wf_ams_sr_23_2</code> 1.0.1, <code>wf_ams_sr_23_3</code> 1.0.0. Chỉ đọc hệ thống; ghi ticket chỉ qua <code>wf_ams_w1_02</code> sau khi AMS duyệt.</li>
       <li><b>R-2</b> Kiểm đủ đầu vào: chỉ mã đơn chặn (sai / thiếu ⇒ kết luận <code>missing_info</code>, Bước 8, không gọi RSA). Các mục khác của sheet được nhận diện trên ticket và mục nào chưa có thì ghi rõ "ticket chưa nêu: …" + câu hỏi lại trong ghi chú — không bao giờ là cổng chặn theo phỏng đoán.</li>
       <li><b>R-3</b> Đọc đơn bằng <code>getOrderCheckSnapshot</code>; lỗi / từ chối ⇒ kết luận <code>order_not_found</code> trích nguyên văn lỗi (degrade-to-resolvable). NV theo từng bước OMS lấy nhãn từ bảng dữ liệu duy nhất <code>ams_oms_employee_steps</code>, giờ hiển thị giờ VN.</li>
       <li><b>R-4 (SR-23.2)</b> Mỗi mã CTKM (mã requester nêu + mã trên đơn, tối đa 5, phần còn lại được đếm): một bảng điều kiện "điều kiện · CTKM yêu cầu · đơn thực tế · đạt / không đạt / không đối chiếu" — luật đối chiếu chuyển nguyên từ SR-02.1 1.3.0 (một nguồn) + ba dòng mới từ <code>getPromotionRulesByCode</code>: CTKM loại trừ (đạt / không đạt so với các mã khác trên đơn), điều kiện đầu ra (không đối chiếu, nêu cấu hình và giảm giá thực tế trên đơn), mã NV cập nhật + giờ tạo CTKM (thông tin; giờ sửa cuối: hệ thống không trả). Ghi rõ "cấu hình hiện tại, không phải lúc tạo đơn".</li>
@@ -108,7 +108,7 @@
       <li><b>R-6</b> Ảnh bằng chứng PNG (<code>table_evidence_image@1.1.0</code>) dựng từ dữ liệu của lượt, chuyển <code>wf_ams_w1_02</code> kèm ghi chú; PL ICT1 / assignee VanLTB8 là dữ liệu trong <code>ams_w2_conclusions</code>.</li>
       <li><b>R-7</b> Bảng kết quả chat trong giới hạn thẻ (≤ 8 bảng, ≤ 40 cột, ≤ 20 dòng).</li>
       <li><b>R-8</b> Định tuyến: W1 <code>ams_use_case_keywords</code> (project FADS) đưa ticket KM → SR-23.2, HĐĐT → SR-23.3, log thao tác vẫn SR-02.1; TADS HĐĐT vẫn SR-22.3. Ví dụ ý định chat của SR-02.1 bỏ câu KM / HĐĐT (thành negative).</li>
-      <li><b>R-9</b> <code>wf_ams_sr_02_1</code> → 2.0.0: bỏ phần đã tách (MR SR-23.2 bỏ phần KM, MR SR-23.3 bỏ phần HĐĐT); không còn bản sao thứ hai của luật.</li>
+      <li><b>R-9</b> <code>wf_ams_sr_02_1</code> → 2.0.1: bỏ phần đã tách (MR SR-23.2 bỏ phần KM, MR SR-23.3 bỏ phần HĐĐT); không còn bản sao thứ hai của luật.</li>
     </ol>
   </section>
 
@@ -150,7 +150,7 @@
       <li><b>AD-8</b> Shop của đơn: snapshot ICT không có mã shop (OQ-20 của SR-02.1) và SR-23.2 không đọc HĐĐT / giao dịch thanh toán ⇒ điều kiện shop chỉ đối chiếu với shop ticket nêu (<code>shop_code</code>, nhãn "theo ticket"), không có thì "không đối chiếu".</li>
       <li><b>AD-9</b> Thứ tự kết luận (loại trừ nhau, test liệt kê mọi dòng dữ kiện): missing_info → order_not_found → no_promotion → mismatch_found (mã requester nêu không có trên đơn) → conditions_not_met → promotion_not_read → conditions_met. Bước 5 = PL ICT1 trong <code>ams_w2_conclusions</code> 1.9.0; người phụ trách lấy từ <code>ams_assignee_by_pl</code> (FADS·ICT1 = VanLTB8) ở W1-02 — một nguồn. Bước 8 (missing_info, order_not_found) không có PL.</li>
       <li><b>AD-10</b> Bảng điều kiện đầy đủ (tới 5 mã × ~14 dòng) nằm trên trang lượt chạy và ảnh bằng chứng; thẻ chat chỉ hiện 4 bảng: kết luận, từng mã CTKM (≤ 5 dòng), user theo bước, ghi chú ticket (R-7).</li>
-      <li><b>AD-11</b> Từ khoá W1 của SR-23.2 (FADS) trọng số 2: là từ riêng của KM nên thắng cụm chung "kiểm tra đơn hàng" (1) của SR-02.1; từ khoá "khuyến mãi" bỏ khỏi SR-02.1. <code>wf_ams_w1_01</code> 1.32.0 → 1.33.0 (đọc các bảng đã đổi).</li>
+      <li><b>AD-11</b> Từ khoá W1 của SR-23.2 (FADS) trọng số 2: là từ riêng của KM nên thắng cụm chung "kiểm tra đơn hàng" (1) của SR-02.1; từ khoá "khuyến mãi" bỏ khỏi SR-02.1. <code>wf_ams_w1_01</code> 1.32.0 → 1.33.1 (đọc các bảng đã đổi).</li>
       <li><b>AD-12</b> Ma trận nghiệm thu độc lập (<code>handoff/kiro-e2e/e2e-matrix-ict.md</code>) ghi "không có API Promotion / HĐĐT" (G-ICT-1, G-ICT-2): đã kiểm trên aegis <code>origin/main</code> — <code>kong-routes/apis/ict-promotion-service</code> (ict-promotion-read) và <code>ict-einvoice-integration-api</code> (ict-einvoice-read) có thật; khoảng trống chỉ còn loại trừ / đầu ra / người cập nhật (→ !218) và giờ cập nhật (không có trong DTO). Ma trận coi thiếu mục sheet là cổng chặn (B8-HỎI không gọi tool); spec này chỉ chặn mã đơn (AD-3) — lệch có chủ ý theo ROOT, đưa vào OQ-3.</li>
       <li><b>AD-6</b> Freshness: không thêm thư viện; skill dùng bản đã có trong library (column_derive 1.1.0, table_evidence_image 1.1.0, workflow_handoff 1.1.0, rule_table_decision 1.1.0, table_lookup 1.0.0, mcp_jira_jira_get_issue 1.0.3).</li>
     </ul>
@@ -162,8 +162,8 @@
       <tr><th>#</th><th>Việc</th><th>Issue</th><th>Trạng thái</th></tr>
       <tr><td>T-1</td><td>Tool anh em + skill <code>mcp_ict_promotion_read_get_promotion_rules_by_code</code>@1.0.0 (library-ict-sales 1.5.0) + mock; aegis MR !218 (mở, reviewer anh Luân)</td><td>#2084</td><td>✅ offline</td></tr>
       <tr><td>T-2</td><td>Bảng <code>ams_oms_employee_steps</code> 1.0.0 + <code>ams_w2_conclusions</code> 1.9.0 (5 dòng SR-23.2, ICT1)</td><td>#2084</td><td>✅</td></tr>
-      <tr><td>T-3</td><td>Fragment <code>wf_ams_sr_23_2</code> 1.0.0 (18 bước) + <code>wf_ams_sr_02_1</code> 2.0.0 bỏ phần KM (generator + overlay)</td><td>#2084</td><td>✅ offline</td></tr>
-      <tr><td>T-4</td><td>W1: route + từ khoá (FADS, trọng số 2) + fields SR-23.2, W1-01 1.33.0; ví dụ ý định chat</td><td>#2084</td><td>✅ offline (chat định tuyến bằng embedding: chưa kiểm trên CI)</td></tr>
+      <tr><td>T-3</td><td>Fragment <code>wf_ams_sr_23_2</code> 1.0.1 (18 bước) + <code>wf_ams_sr_02_1</code> 2.0.1 bỏ phần KM (generator + overlay)</td><td>#2084</td><td>✅ offline</td></tr>
+      <tr><td>T-4</td><td>W1: route + từ khoá (FADS, trọng số 2) + fields SR-23.2, W1-01 1.33.1; ví dụ ý định chat</td><td>#2084</td><td>✅ offline (chat định tuyến bằng embedding: chưa kiểm trên CI)</td></tr>
       <tr><td>T-5</td><td>Golden 45 ca (33 ca KM của SR-02.1 1.3.0 chuyển sang, 12 ca mới) + _broken; test pack / routing; golden SR-02.1 2.0.0 làm lại</td><td>#2084</td><td>✅ offline; EKS: xem handoff</td></tr>
       <tr><td>T-6</td><td>Fragment <code>wf_ams_sr_23_3</code> + SR-02.1 bỏ phần HĐĐT + W1 + golden/test</td><td>#2085</td><td>⬜</td></tr>
     </table>
@@ -188,6 +188,7 @@
       <li>OQ-2 Giờ sửa cuối CTKM không có trong API — sheet cần, cần nguồn khác (audit log ABP?).</li>
       <li>OQ-3 Thiếu mục sheet (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn): ma trận nghiệm thu đòi Bước 8 không tra; spec này tra và ghi "ticket chưa nêu … — đề nghị bổ sung" (không chặn vì phỏng đoán). Chủ dự án chọn.</li>
       <li>OQ-4 Mã requester nêu không có trên đơn đang mở (chưa chốt) — ma trận đề xuất "không đối chiếu" thay vì lệch; hiện là <code>mismatch_found</code>.</li>
+      <li>OQ-6 Nghĩa của kiểu loại trừ ByProduct / ByPayment / Option (PromotionExcludeTypeEnum) — hiện chỉ ByOrder kết luận được, kiểu khác "không đối chiếu".</li>
       <li>OQ-5 Phụ thuộc aegis MR !218 (<code>getPromotionRulesByCode</code>, chưa merge) + cấp quyền Console cho UC-AO-001; trước đó ba dòng mới hiện "không đối chiếu — chờ aegis … (MR !218)".</li>
     </ul>
   </section>
@@ -202,7 +203,18 @@
 
   <h2>Reviewer Log</h2>
   <section class="card">
-    <p class="muted">(chưa có lượt rà)</p>
+    <h3>Pass 1 — 2026-11-14</h3>
+    <p>Rà độc lập (sub-agent, model mạnh nhất, không viết thay đổi này) trên <code>git diff origin/ci...HEAD</code>. Đạt: biểu thức SR-23.2, bảng luật loại trừ nhau + phủ hết, hợp đồng hand-off W1-02 từng trường, hợp đồng aegis !218 khớp đúng, một nguồn (luật CTKM chỉ ở SR-23.2, nhãn bước chỉ ở bảng). Phát hiện + xử lý:</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F1</td><td>P1</td><td>Chữ "khuyến mãi" trọng số 2 làm ticket FADS của use case khác (BOM, SMS, voucher ORCA, TTOL, lệch trạng thái) về SR-23.2 hoặc hoà</td><td>Đã sửa: chữ đứng một mình 0,5, các cụm riêng (CTKM, cơ cấu KM, mã KM, chương trình KM, kiểm tra KM) 2; test 7 tiêu đề — các dòng SR-23.2 không bao giờ quyết định, đỏ khi trọng số 2</td></tr>
+      <tr><td>F2</td><td>P2</td><td><code>promotionExcludeType</code> bị bỏ qua — loại trừ ByProduct với SKU khác bị kết "không đạt"</td><td>Đã sửa: chỉ ByOrder kết luận "không đạt", kiểu khác "không đối chiếu" + nêu kiểu; mock thêm loại trừ ByProduct; OQ-6</td></tr>
+      <tr><td>F3</td><td>P2</td><td>Mã requester nêu không có trên đơn ⇒ <code>mismatch_found</code> trước điều kiện</td><td>Giữ (OQ-4); cả hai cùng sang PL ICT1, ghi chú nêu đủ điều kiện</td></tr>
+      <tr><td>F4</td><td>P3</td><td>Câu "chờ aegis !218" sẽ sai sau khi merge</td><td>Đã sửa: "tool getPromotionRulesByCode: cần aegis !218 + quyền Console" + lỗi nguyên văn</td></tr>
+      <tr><td>F5</td><td>P3</td><td>Tiêu đề bước s01h của SR-02.1 còn nói mã KM</td><td>Reviewer đã sửa (bindings, draft, finished)</td></tr>
+      <tr><td>F6</td><td>P3</td><td>Chưa có test cho bản ghi quy tắc của mã khác / None / lỗi</td><td>Reviewer thêm test, đỏ khi gỡ</td></tr>
+      <tr><td>F7–F10</td><td>P3</td><td>regex has_user lỏng (chỉ ảnh hưởng ghi chú); so mã phân biệt hoa thường (kế thừa SR-02.1); bindings INC-15.1 đổi định dạng JSON; một assert gần như hằng đúng</td><td>Ghi nhận, không chặn</td></tr>
+    </table>
   </section>
 </div>
 </body>

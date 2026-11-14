@@ -669,7 +669,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.4.0", "ams_use_case_keywords": "1.4.0",
+        "ams_use_case_routes": "1.4.0", "ams_use_case_keywords": "1.4.1",
         "ams_use_case_fields": "1.6.0"}  # #2077: SR-22.3 + keyword project; #2084: SR-23.2
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
                     for st in w["definition"]["steps"] if st["id"] == "s07c_action")

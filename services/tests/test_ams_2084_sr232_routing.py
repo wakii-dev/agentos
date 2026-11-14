@@ -36,6 +36,28 @@ def test_fads_promotion_ticket_routes_to_sr_23_2(text):
     assert _route("FADS-1", text, rules=_without_sr232()) != "SR-23.2"  # red when reverted
 
 
+#: review #2084 F1: tickets of OTHER use cases that only mention a promotion in passing
+PASSING_MENTIONS = [
+    "Lệch trạng thái đơn RSA đơn khuyến mãi",
+    "Khách không nhận tin nhắn khuyến mãi SMS",
+    "In BOM sản phẩm khuyến mãi không lên",
+    "Khách thanh toán TTOL đơn khuyến mãi chưa hoàn tất đơn",
+    "Không in được BOM sản phẩm khuyến mãi",
+    "Voucher đổi điểm khuyến mãi không hoàn tất đơn",
+    "Khách không nhận voucher ORCA khuyến mãi",
+]
+
+
+@pytest.mark.parametrize("text", PASSING_MENTIONS)
+def test_a_passing_promotion_mention_keeps_the_other_use_cases_route(text):
+    rows = _table("ams_use_case_keywords")["rows"]
+    alone = _route("FADS-5", text, rules=[r for r in rows if r["use_case"] != "SR-23.2"])
+    assert _route("FADS-5", text) == alone  # the SR-23.2 rows never decide it ("" = a tie)
+    # red with the bare word at weight 2 (review F1): SR-23.2 takes or ties it
+    heavy = [dict(r, weight=2) if r["use_case"] == "SR-23.2" else r for r in rows]
+    assert _route("FADS-5", text, rules=heavy) != alone
+
+
 @pytest.mark.parametrize("text", [
     "Nhờ kiểm tra đơn hàng, log thao tác của user trên đơn ICT-0002",
     "Đơn ICT-0003 chưa có hoá đơn điện tử",

@@ -150,7 +150,8 @@ def test_exclusion_conflict_fails_and_the_unrouted_rules_tool_keeps_the_conclusi
     rows = [v for k, v in d.items() if k.startswith("outputs.s02f_promo_table.rows_templated.")
             and "$present" not in v]
     excl = {r["code"]: r["status"] for r in rows if r["condition"] == "Chương trình KM loại trừ"}
-    assert excl == {"KM-MOCK-01": "đạt", "KM-MOCK-23": "không đạt"}
+    # ByOrder (KM-MOCK-23 excludes 01) concludes; ByProduct (01 excludes 23) is not compared (F2)
+    assert excl == {"KM-MOCK-01": "không đối chiếu", "KM-MOCK-23": "không đạt"}
     assert d["outputs.s03a_detect.decisions.0.check_id"] == "conditions_not_met"
     h = _cases()["h_rules_tool_not_routed"]["expect"]["decisions"]
     rows = [v for k, v in h.items() if k.startswith("outputs.s02f_promo_table.rows_templated.")
@@ -202,3 +203,27 @@ def test_the_rules_read_is_one_aegis_tool_with_the_fixture_allowlist():
     names = json.dumps(tool["output_schema"]).casefold()
     assert "updatebyname" not in names and "createdby" not in names and "note" not in names
     assert trial(mock, entry)
+
+
+def test_a_rules_item_is_used_only_for_its_own_code():
+    """for_each ``items`` / ``report`` are aligned by index (None for a failed item); a rules item
+    of ANOTHER code (or none) is never read as this code's rules — 'không đối chiếu', not 'đạt'."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    derivations = {d["as"]: d["expr"]
+                   for d in _steps()["s02e_promo_conditions"]["params"]["derivations"]}
+    codes = ["KM-A", "KM-B", "KM-C"]
+    col = {"codes": codes, "items": [{"code": c, "name": c} for c in codes],
+           "report": [{"index": i, "status": "succeeded"} for i in range(3)], "line_rows": [],
+           "applied_rows": [{"promotionCode": c} for c in codes],
+           "rul_items": [{"code": "KM-A", "promotionExcludes": [
+                             {"code": "KM-B", "promotionExcludeType": "ByOrder"}]},
+                         {"code": "KM-X", "promotionExcludes": []}, None],
+           "rul_report": [{"index": 0, "status": "succeeded"}, {"index": 1, "status": "succeeded"},
+                          {"index": 2, "status": "failed", "error": "status: 404"}]}
+    for name in ("promos", "rules", "order_codes_all", "rows_excl"):
+        col[name] = evaluate(derivations[name], {"col": col, **col})
+    got = {r["code"]: (r["status"], r["actual"]) for r in col["rows_excl"]}
+    assert got["KM-A"] == ("không đạt", "KM khác trên đơn: KM-B, KM-C")  # never itself (ByOrder)
+    assert got["KM-B"] == ("không đối chiếu", "hệ thống không trả quy tắc của mã này")
+    assert got["KM-C"][0] == "không đối chiếu" and "status: 404" in got["KM-C"][1]

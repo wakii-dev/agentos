@@ -977,7 +977,7 @@
      {
       "definition": "column_derive",
       "suffix": "lookup_keys",
-      "title": "Mã cần tra thêm: mã đơn cho HĐĐT, mã khuyến mãi (ô + trên đơn, tối đa 5) cho cấu hình CTKM"
+      "title": "Mã cần tra thêm: mã đơn cho HĐĐT"
      }
     ],
     "ict-einvoice-read.getTempEInvoiceByTransCode": [

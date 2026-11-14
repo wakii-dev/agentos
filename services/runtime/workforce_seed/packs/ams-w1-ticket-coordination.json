@@ -969,7 +969,7 @@
           "type": "string"
         }
       ],
-      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks): FADS — từ khoá khuyến mãi / CTKM / cơ cấu KM thuộc SR-23.2 (wf_ams_sr_23_2), không còn ở SR-02.1; trọng số 2 vì là từ riêng của KM, thắng cụm chung 'kiểm tra đơn hàng' (1).",
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks): FADS — từ khoá khuyến mãi / CTKM / cơ cấu KM thuộc SR-23.2 (wf_ams_sr_23_2), không còn ở SR-02.1; cụm riêng của KM (CTKM, cơ cấu KM, mã KM, chương trình KM, kiểm tra KM) trọng số 2 thắng cụm chung 'kiểm tra đơn hàng' (1); chữ 'khuyến mãi' đứng một mình chỉ 0,5 để ticket của use case khác nhắc tới KM (BOM, SMS, voucher, TTOL…) vẫn về đúng use case đó.",
       "name": "ams_use_case_keywords",
       "rows": [
         {
@@ -1428,6 +1428,14 @@
           "use_case": "SR-23.2",
           "all_of": [
             "(?i)khuy[ếe]n\\ m[ãa]i"
+          ],
+          "weight": 0.5,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-23.2",
+          "all_of": [
+            "(?i)(ki[ểe]m\\ tra|check)\\ (th[ôo]ng\\ tin\\ )?(KM|khuy[ếe]n\\ m[ãa]i|CTKM)"
           ],
           "weight": 2,
           "project": "FADS"
@@ -2435,7 +2443,7 @@
           "project": ""
         }
       ],
-      "version": "1.4.0"
+      "version": "1.4.1"
     },
     {
       "columns": [
@@ -4315,7 +4323,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.33.0"
+      "version": "1.33.1"
     },
     {
       "data_classes": [
