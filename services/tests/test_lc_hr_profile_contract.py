@@ -50,7 +50,8 @@ NOT_FOUND = ('call failed, status: 404, response: {"error":"EMPLOYEE_NOT_FOUND",
 #: currentContract (default "0018") = the type code of the CURRENT contract, a synthetic value
 #: per row; since hr-07a v12 (AD-32, OQ-T26) aegis still answers it but no workflow step reads
 #: it (the HR list carries the contract to SIGN). v12 adds 23 (0006 + HD24T_PLBN, JD-MOCK-02
-#: level 3.2M, like 22) and 24 (0012: a code outside the 7).
+#: level 3.2M, like 22) and 24 (0012: a code outside the 7); 1.4.0 (AD-33) adds 25 (a new hire
+#: signing 0005 + HD12T with no contract yet: Inside has no current contract / end date).
 CHANGES = {
     1: {"longChauStartDate": "03/11/2026", "currentContractEndDate": None,
         "employeeRecordNumber": "0", "currentContract": None},
@@ -83,6 +84,7 @@ CHANGES = {
     23: {"currentContractEndDate": "11/14/2026 00:00:00", "jobCode": "JD-MOCK-02",
          "fptLevel": "3.2M", "currentContract": "0006"},
     24: {"currentContractEndDate": "11/14/2026 00:00:00"},
+    25: {"longChauStartDate": "01/10/2026", "currentContractEndDate": None, "currentContract": None},
 }
 
 
@@ -206,7 +208,7 @@ def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
     import jsonschema
 
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"})
-    assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 24
+    assert isinstance(answer, dict) and list(answer) == ["items"] and len(answer["items"]) == 25
     view = _hub_view(tool, answer)
     assert view == answer
     assert all(tuple(r) == UC03_FIELDS for r in view["items"])
@@ -216,9 +218,9 @@ def test_the_default_answer_is_the_items_object_aegis_selects(mock, tool):
 
 
 def test_the_default_rows_are_the_synthetic_golden_cases(mock):
-    """One row per golden case of the plan (NV-MOCK-0701 … 0724): T-5/T-6 rely on them."""
+    """One row per golden case of the plan (NV-MOCK-0701 … 0725): T-5/T-6 rely on them."""
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0717"})
-    assert answer == {"items": [_expected_row(n) for n in range(1, 25)]}
+    assert answer == {"items": [_expected_row(n) for n in range(1, 26)]}
 
 
 def test_the_current_contract_is_a_four_digit_code_or_null_on_the_hub_gate(mock, tool):
@@ -229,7 +231,7 @@ def test_the_current_contract_is_a_four_digit_code_or_null_on_the_hub_gate(mock,
 
     answer = mock.resolve_output(SERVER, TOOL, {"employeeCodes": "NV-MOCK-0701"})
     values = [r["currentContract"] for r in answer["items"]]
-    assert [i for i, v in enumerate(values) if v is None] == [0, 20]
+    assert [i for i, v in enumerate(values) if v is None] == [0, 20, 24]
     assert all(re.fullmatch(r"[0-9]{4}", v) for v in values if v is not None)
     first = answer["items"][1]
     for value in ("0006", "", None):
