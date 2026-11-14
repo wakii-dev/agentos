@@ -15,6 +15,8 @@ DECLARES it (``params.on_tool_error = "degrade"``, data in the library definitio
 * such a usage does not block publish or a run on a missing owner credential (the readiness doors,
   ``mcp_credentials_resolve.missing_credentials``), because no credential means the call is
   refused and degrades. The status view still lists it, so the gap stays visible and fixable.
+  Nor does it refuse a run whose requester signed in by password (``mcp_requester_identity``,
+  #2094): the hub still refuses that call (``sso_required``, nothing sent) and it degrades.
 
 A write never gets this: a failed write is never "nothing to do". No I/O.
 """

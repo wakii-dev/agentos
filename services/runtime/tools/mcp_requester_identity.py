@@ -201,7 +201,8 @@ def _company_servers(conn: Any, *, tenant_id: str, workflow_id: str) -> dict[str
 def assert_requester_identity(target: Any, *, tenant_id: str, workflow_id: str,
                               definition: Any, identity_provider: str | None) -> None:
     """Run-door form: raise ``CredentialNotReady`` (reason ``sso_required``) when the
-    requester signed in without a company IdP and a step calls a company system.
+    requester signed in without a company IdP and a step calls a company system — unless
+    that step is a read declared ``on_tool_error = "degrade"`` (it degrades at its call).
 
     ``target`` = Store or connection (as ``mcp_credential_gate.assert_run_ready``)."""
     from .mcp_credential_gate import (
@@ -210,7 +211,11 @@ def assert_requester_identity(target: Any, *, tenant_id: str, workflow_id: str,
 
     if identity_provider or not tenant_id:
         return
-    usages = _usages_or_refuse(_as_definition(definition) or {}, workflow_id=workflow_id)
+    # A read that declared it degrades (``optional``, ``tools/mcp_soft_read``) is not this
+    # door's business, exactly as for the owner-credential door: its call is still refused at
+    # the hub (nothing is sent), audited, and the step ends with ``tool_error`` (#2094).
+    usages = [u for u in _usages_or_refuse(_as_definition(definition) or {},
+                                           workflow_id=workflow_id) if not u.get("optional")]
     if not usages:
         return
     with _conn_of(target) as conn:

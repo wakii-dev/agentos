@@ -20,6 +20,7 @@ from services.runtime.activities import mcp_call as activity
 from services.runtime.ai.mcp_step import McpStepError, compile_mcp_step
 from services.runtime.tools import mcp_credentials_resolve as resolve
 from services.runtime.tools.mcp_client_hub import McpCallError
+from services.runtime.tools.mcp_client_hub import _resolve_token as REAL_RESOLVE_TOKEN
 from services.runtime.tools.mcp_client_hub import call_tool as REAL_CALL_TOOL
 from services.runtime.tools.mcp_soft_read import (TOOL_ERROR_FIELD, degrade_now, degraded_output,
                                                   degrades)
@@ -108,6 +109,50 @@ def test_a_declared_read_ends_with_the_reason_and_stays_audited_as_failed(failin
 def test_an_undeclared_read_still_fails_the_step(failing_call):
     with pytest.raises(activity.McpCallActivityError):
         failing_call(compiled_effects="read")
+
+
+def _token(**claims) -> str:
+    import jwt
+
+    return jwt.encode({"sub": "u", **claims}, "test-only-signing-key-0123456789abcdef",
+                      algorithm="HS256")
+
+
+def _aegis_user_policy():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(zone="internal", token_strategy="user", transport="aegis",
+                           server_key="ict-order-read", tool_name="getOrderCheckSnapshot",
+                           tenant_id="t1")
+
+
+def test_a_password_sign_in_degrades_a_declared_read_without_any_call(failing_call, monkeypatch):
+    """#2094 (b): the run door let it through; the hub still refuses the password bearer
+    (``sso_required``, nothing sent) and the declared read ends with that reason, audited.
+    The hub's own order (policy, write check, token, then dial) is pinned by its call tests;
+    here ``_resolve_token`` stands in for ``call_tool`` to show what the activity does next."""
+    from services.runtime.tools import mcp_client_hub
+
+    async def hub(*_a, **_k):
+        return await mcp_client_hub._resolve_token(
+            _aegis_user_policy(), principal_token=_token(), vault=None, worker_id=None)
+
+    monkeypatch.setattr(mcp_client_hub, "call_tool", hub)
+    result = failing_call(compiled_effects="read", on_tool_error="degrade")
+    assert result[TOOL_ERROR_FIELD] == "sso_required"
+    assert [a["payload"]["reason"] for a in failing_call.written["audit"]] == ["sso_required"]
+    assert [f["status"] for f in failing_call.written["finish"]] == ["failed"]
+    with pytest.raises(activity.McpCallActivityError) as exc:  # undeclared: the step fails
+        failing_call(compiled_effects="read")
+    assert exc.value.non_retryable  # only a new sign-in helps: Temporal must not repeat it
+
+
+def test_a_company_sign_in_forwards_the_bearer_of_a_declared_read():
+    """#2094 (c): the declaration changes nothing when the requester signed in by SSO."""
+    token = _token(identity_provider="frt-identity")
+    ident = asyncio.run(REAL_RESOLVE_TOKEN(_aegis_user_policy(), principal_token=token,
+                                           vault=None, worker_id=None, principal_sub="u"))
+    assert (ident.kind, ident.token) == ("user", token)
 
 
 def _definition() -> dict:
