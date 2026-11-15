@@ -22,7 +22,7 @@ export default async ({ page, pause, click, type, mark, moveTo }) => {
   const conf = ok.last().locator('xpath=ancestor::*[.//*[contains(normalize-space(.),"Xác nhận")]][1]');
   await hl('confirm', conf); await pause(4000);
   await hl('agree', ok.last()); await pause(800); await click(ok.last()); mark('agreed');
-  let t = ''; for (let i = 0; i < 120; i++) { await pause(2000); t = await page.innerText('main'); const tail = t.slice(t.lastIndexOf('Đồng ý')); if (/Kết luận/.test(tail) && /Xem lượt chạy/.test(tail)) break; }
+  let t = ''; for (let i = 0; i < 90; i++) { await pause(2000); t = await page.innerText('main'); if (/Kết quả kiểm từng SKU/.test(t) && /Chờ duyệt|Kết luận/.test(t.slice(t.lastIndexOf('Kết quả kiểm từng SKU')))) break; }
   await pause(4000); await hideBug(page); mark('done');
   console.log('RESULT_TEXT', t.slice(t.lastIndexOf('Đồng ý')).slice(0, 3000).replace(/\n/g, ' ⏎ '));
   const verdict = page.getByText(/Kết luận/).last();
