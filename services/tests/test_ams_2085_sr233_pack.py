@@ -179,7 +179,8 @@ def test_owner_oq4_an_order_not_completed_is_not_compared_and_still_shows_the_in
     def completed(status):
         col = dict.fromkeys(("error", "order_status", "created", "modified", "commit", "created_by", "modified_by"))
         col.update({"lookup": [{"order_code": "X1"}], "order_code": "X1", "found_code": "X1",
-                    "order_status_code": status, "err_labels": []})
+                    "order_status_code": status, "err_labels": [],
+                    "status_table": _table("ams_oms_order_status")["rows"]})
         for d in ders:
             col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
         return col["completed"]

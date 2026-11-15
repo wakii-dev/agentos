@@ -745,6 +745,67 @@
         ]
       },
       {
+        "name": "ams_oms_order_status",
+        "version": "1.0.0",
+        "description": "OrderStatus của getOrderCheckSnapshot.orderStatus, MỘT nguồn cho SR-23.2 và SR-23.3 (spec ams-sr-23-ict-order-checks AD-15). Mã + tên: ict-nest-oms OrderStatus { Confirmed=1, Cancel=2, FullReturn=3, Completed=4, PartialReturn=5, FinishDeposit=6 } (docs/specs/ams-sr-02-1-aegis.html §Context: «packages/oms/lib/enum/order-status.enum.ts:159» [V]; docs/specs/ams-sr-23-ict-order-checks.html AD-13 OQ-4: RAI gitlab:1018 ict-be-rsa-v2-service «src/modules/order-button/enums/order-button.enum.ts:6-7»; aegis ict-order-read orderStatus trong docs/integrations/mcp-tool-contracts.html). completed = đơn đã hoàn tất: Completed, và hai trạng thái trả hàng vì trả hàng chỉ đến sau khi đơn hoàn tất (spec AD-13 OQ-4 và dòng OQ-4 của SR-23.3; tools/mcp_mock/fixtures/ict-order-read.json: ict-nest-invoice-v2 InvoiceVersion = invoice khi đơn Completed / FullReturn / PartialReturn). final = đơn đã chốt (hoàn tất hoặc huỷ; quyết định chủ dự án 2026-11-14 OQ-4 «Theo trạng thái đơn»); Confirmed / FinishDeposit = chưa hoàn tất. Mã ngoài bảng ⇒ không hoàn tất, không chốt, không đoán. Chưa xác minh: bản gốc enum trên repo upstream (chỉ có các trích dẫn trên, nhất quán với nhau).",
+        "columns": [
+          {
+            "name": "code",
+            "type": "string"
+          },
+          {
+            "name": "name",
+            "type": "string"
+          },
+          {
+            "name": "completed",
+            "type": "integer"
+          },
+          {
+            "name": "final",
+            "type": "integer"
+          }
+        ],
+        "rows": [
+          {
+            "code": "1",
+            "name": "Confirmed",
+            "completed": 0,
+            "final": 0
+          },
+          {
+            "code": "2",
+            "name": "Cancel",
+            "completed": 0,
+            "final": 1
+          },
+          {
+            "code": "3",
+            "name": "FullReturn",
+            "completed": 1,
+            "final": 1
+          },
+          {
+            "code": "4",
+            "name": "Completed",
+            "completed": 1,
+            "final": 1
+          },
+          {
+            "code": "5",
+            "name": "PartialReturn",
+            "completed": 1,
+            "final": 1
+          },
+          {
+            "code": "6",
+            "name": "FinishDeposit",
+            "completed": 0,
+            "final": 0
+          }
+        ]
+      },
+      {
         "name": "ams_tool_error_labels",
         "version": "1.1.0",
         "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi (spec ams-sr-23-ict-order-checks): dòng có `match` khớp lỗi trước (cổng aegis trả «not allowed on tools» khi use case chưa được Console cấp công cụ ⇒ «chờ cấp quyền Console»), không thì theo mã HTTP trong lỗi (`status: nnn` hoặc `(HTTP nnn)`); dòng có `server` thay nhãn chung cho riêng công cụ đó (FIS trả 403 cả khi chưa có hoá đơn). Ghi chú Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị (#1916). Không khớp dòng nào ⇒ câu mặc định.",
@@ -837,8 +898,8 @@
       },
       {
         "name": "ams_ticket_required_fields",
-        "version": "1.1.1",
-        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
+        "version": "1.2.0",
+        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn.",
         "columns": [
           {
             "name": "use_case",
@@ -862,31 +923,31 @@
             "use_case": "SR-23.2",
             "field": "user",
             "label": "mã user thao tác",
-            "pattern": "(ma\\s*(nv|nhan\\s*vien|user)|user\\s*thao\\s*tac|\\buser\\b)\\s*[:#]?\\s*[a-z0-9._-]{3,}"
+            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}"
           },
           {
             "use_case": "SR-23.2",
             "field": "promo_code",
             "label": "mã / tên cơ cấu khuyến mãi",
-            "pattern": ""
+            "pattern": "(?:ctkm|chuong\\s*trinh(?:\\s*(?:km|khuyen\\s*mai))?|co\\s*cau(?:\\s*(?:km|khuyen\\s*mai))?)[ \\t\\xa0]*(?:[:-][ \\t\\xa0]*[\\u201c\\u00ab\\\"']?|[\\u201c\\u00ab\\\"'])[a-z0-9]{3,}"
           },
           {
             "use_case": "SR-23.2",
             "field": "time",
             "label": "thời gian áp dụng",
-            "pattern": "\\b\\d{1,2}[:h]\\d{2}\\b|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b"
+            "pattern": "(?:ap\\s*dung|thoi\\s*gian|ngay|luc)[^\\n]{0,30}?\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})|\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})[^\\n]{0,30}?(?:ap\\s*dung|thoi\\s*gian|ngay|luc)"
           },
           {
             "use_case": "SR-23.2",
             "field": "goal",
             "label": "mong muốn",
-            "pattern": "mong\\s*muon\\s*[:\\-]\\s*[^\\n]{3}|ket\\s*qua\\s*mong|de\\s*nghi|nho\\s*(kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(kiem|check|xac\\s*nhan)"
+            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}"
           },
           {
             "use_case": "SR-23.3",
             "field": "time",
             "label": "thời gian tạo, hoàn tất đơn hàng",
-            "pattern": "\\b\\d{1,2}[:h]\\d{2}\\b|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b"
+            "pattern": "(?:thoi\\s*gian|ngay|luc|tao\\s*don|hoan\\s*tat)[^\\n]{0,30}?\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})|\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})[^\\n]{0,30}?(?:thoi\\s*gian|ngay|luc|tao\\s*don|hoan\\s*tat)"
           },
           {
             "use_case": "SR-23.3",
@@ -898,13 +959,13 @@
             "use_case": "SR-23.3",
             "field": "user",
             "label": "mã user thao tác tạo / hoàn tất đơn",
-            "pattern": "(ma\\s*(nv|nhan\\s*vien|user)|user\\s*thao\\s*tac|\\buser\\b)\\s*[:#]?\\s*[a-z0-9._-]{3,}"
+            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}"
           },
           {
             "use_case": "SR-23.3",
             "field": "goal",
             "label": "mong muốn",
-            "pattern": "mong\\s*muon\\s*[:\\-]\\s*[^\\n]{3}|ket\\s*qua\\s*mong|de\\s*nghi|nho\\s*(kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(kiem|check|xac\\s*nhan)"
+            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}"
           }
         ]
       }
