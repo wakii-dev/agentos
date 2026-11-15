@@ -1155,7 +1155,7 @@
         {
           "field": "invoice_info",
           "label": "thông tin hoá đơn điện tử",
-          "pattern": "so\\s*(hoa\\s*don|hd\\b)|ky\\s*hieu|mau\\s*so|ngay\\s*(hoa\\s*don|hd\\b)|tra\\s*cuu|(\\bhd(dt)?\\b|hoa\\s*don)[^.\\n]{0,40}?\\b(so|chua|khong|loi|sai|bi|da|thieu|xuat|cap)\\b",
+          "pattern": "so\\s*(hoa\\s*don|hd\\b)|ky\\s*hieu|mau\\s*so|ngay\\s*(hoa\\s*don|hd\\b)|tra\\s*cuu|(\\bhd(dt)?\\b|hoa\\s*don)[^.\\n]{0,40}?\\b(so\\s*[:#]?\\s*\\d|(chua|khong|loi|sai|thieu|xuat|cap|da\\s+(co|len|nhan|phat))\\b)",
           "use_case": "SR-23.3"
         },
         {
@@ -1171,7 +1171,7 @@
           "use_case": "SR-23.3"
         }
       ],
-      "version": "1.1.0"
+      "version": "1.1.1"
     }
   ],
   "worker": {
@@ -21800,7 +21800,7 @@
                 },
                 {
                   "as": "key",
-                  "expr": "fold_text(col['text'])"
+                  "expr": "fold_text(col['text'])[:10000]"
                 },
                 {
                   "as": "input_codes",
@@ -23015,7 +23015,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.2"
+      "version": "1.2.3"
     },
     {
       "data_classes": [
@@ -23595,7 +23595,7 @@
                 },
                 {
                   "as": "key",
-                  "expr": "fold_text(col['text'])"
+                  "expr": "fold_text(col['text'])[:10000]"
                 },
                 {
                   "as": "text_no",
@@ -23983,7 +23983,7 @@
                 },
                 {
                   "as": "issue_kind_text",
-                  "expr": "(map_value(int(num(map_value('invoiceType', col['einvoice_doc']))), {1: 'tạo mới', 2: 'thay thế', 3: 'huỷ', 4: 'điều chỉnh'}, 'loại phát hành ' + cell_text(map_value('invoiceType', col['einvoice_doc']))) if not_null(map_value('invoiceType', col['einvoice_doc'])) else '') if not_null(col['einvoice_doc']) else ''"
+                  "expr": "(map_value(cell_text(map_value('invoiceType', col['einvoice_doc'])), {'1': 'tạo mới', '2': 'thay thế', '3': 'huỷ', '4': 'điều chỉnh'}, 'loại phát hành ' + cell_text(map_value('invoiceType', col['einvoice_doc']))) if not_null(map_value('invoiceType', col['einvoice_doc'])) else '') if not_null(col['einvoice_doc']) else ''"
                 },
                 {
                   "as": "original_issue",
@@ -24655,7 +24655,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.1"
+      "version": "1.0.2"
     }
   ]
 }

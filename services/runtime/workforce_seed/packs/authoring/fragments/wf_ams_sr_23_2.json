@@ -582,7 +582,7 @@
               },
               {
                 "as": "key",
-                "expr": "fold_text(col['text'])"
+                "expr": "fold_text(col['text'])[:10000]"
               },
               {
                 "as": "input_codes",
@@ -1790,7 +1790,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.2"
+    "version": "1.2.3"
   },
   "mcp_servers": [
     {

@@ -77,13 +77,60 @@ Design review: `ams-sr-23-ict-order-checks.md` § "SR-23.3 design review". Spec:
   All tracked: #2058, #2075, #1793. ⇒ no new red on EKS.
 
 ## Pending
-- **Console grant `ict-einvoice-read` for UC-AO-001 is being revoked:** until it is granted again
-  every real run reads no e-invoice and the HĐĐT cell / ticket note / evidence image must say
-  «chờ cấp quyền Console» (label row `match` of `ams_tool_error_labels`); conclusion stays
-  `einvoice_not_read` (#1916). The golden only simulates the gateway text (`__grant_revoked__`).
-- Independent review Pass 5 (P1-1 unreadable dd/MM/yyyy date compared, P1-2 «hóa» spelling,
-  P2-4 replacement invoice shown as «đạt», P2-7 problem phrases routing) was being applied by the
-  previous agent and is NOT in this branch: saved unverified on local ref
-  `wip/2085-partial-reapply` (bebc01b1). Rest of that review → #2105.
+- **Console grant `ict-einvoice-read` for UC-AO-001 was granted again on aegis CI (2026-11-15,
+  config-audit `ams-sr-23-ict-order-checks` row 2):** a real run must now READ the e-invoice. The
+  revoked-grant path stays tested by the golden mode `__grant_revoked__` (error branch: «chờ cấp quyền
+  Console», conclusion `einvoice_not_read`, #1916).
+- Independent review Pass 5: P1-1, P1-2, P2-4, P2-7 fixed in the follow-up commit (section
+  below). Still open → #2105: P2-5, P2-6, the 8 P3 items, OMS step labels in two copies, and the
+  Pass 6 follow-ups (accented W1 routing table, SR-23.2 promo-code regexes, OQ-10).
 
-Chưa kiểm: E2E CI qua ingress — điều phối viên chạy sau merge (Console grant ict-einvoice-read đang thu hồi ⇒ kỳ vọng «chờ cấp quyền Console» hiện ra).
+## Follow-up after review Pass 5 (MR !514, commits after 6710c2f4)
+Source of the findings: the Pass 5 entry of the spec Reviewer Log written by the previous session
+(only copy left; no standalone report exists in `handoff/kiro-review` or `docs/_handoff`). The WIP
+ref `wip/2085-partial-reapply` was read for reference only, nothing was taken from it as is.
+Design reviewed before code (Pass 6, independent sub-agent): accepted with the changes noted there.
+
+| # | Root (file · symbol) | Fix | Red before (6710c2f4) → green |
+|---|---|---|---|
+| P1-1 | `wf_ams_sr_23_3` s02e `date_checked` read the DISPLAY text (`einv_date_vn` ~ `^dd/MM/yyyy`) | `date_readable` = the declared ISO-8601 column (s02d) parsed it; `date_checked` + `date_why` read it | golden `d4_slash_invoice_date_not_compared` (was «không đạt» + `mismatch_found`) |
+| P1-2 | ticket text never normalised; spellings listed by hand (`ho[áa]`, `hoá\|hóa`) | new expression primitive `fold_text` (`expr_text._fold_text` → `text_utils.strip_accents_vi`, registered like `upper_text`); `key = fold_text(text)[:10000]` in SR-23.3 + SR-23.2 s00b; number / date extraction and every `ams_ticket_required_fields` pattern read the key (patterns rewritten folded; codes still from raw text) | golden `h4_*` («Hóa»), `h5_*` (NFD), `h6_*` (no accents), SR-23.2 `c3_*` (NFD) — all were `info_incomplete`; `test_fold_text_*` |
+| P2-4 | HĐĐT row «đạt» for any invoice with a number | `issue_kind_text` decodes invoiceType once (display + grading); only tạo mới / no type is «đạt», 2/3/4 ⇒ «không đối chiếu» + kind + OQ-10 | golden `d5_replacement_invoice_shown_not_passed` (was «đạt») |
+| P2-7 | W1 `ams_use_case_keywords`: two problem rows at weight 2 = a request | both 0.05; class rule written in the table description (a state every order has = tiebreaker below the generic 0.25) | `test_an_einvoice_problem_beside_another_use_case_never_steals_it`: 288 tickets ⇒ 249 kept, 39 visible tie, 0 stolen (282 stolen at weight 2) |
+| D-1 | P1-2 fix, own code review: on the folded key «so» / «da» also spell «so sánh», «đa số», «dạ», so the old `invoice_info` pattern counted them as invoice info | `ams_ticket_required_fields` 1.1.1: «số» must be followed by digits, «đã» by a verb (`co\|len\|nhan\|phat`) with a closing `\b` | `test_review_p1_2_folding_does_not_widen_the_invoice_info_pattern` (4 + 1 negative texts, incl. «Hoá đơn đã cộng dồn» for the closing `\b`) |
+| D-2 | P1-2 fix, own code review: `regex_match` answers False for a text over 10 000 chars, so an uncut key read every required field of a long ticket as missing (silent «chưa đủ thông tin») | `key` is cut at the cap in SR-23.2 1.2.3 and SR-23.3 1.0.2 (the primitive still folds the whole text) | `test_review_p1_2_a_long_ticket_still_matches_on_its_first_ten_thousand_characters` (~14 400 chars, both workflows) |
+| D-3 | P2-4 fix, own code review: `int(num(invoiceType))` reads 1.5 / `true` as 1 («tạo mới» ⇒ «đạt») and 2.9 as 2 | exact decode: `cell_text(invoiceType)` against the string keys '1'…'4'; anything else ⇒ «loại phát hành X», not compared. Contract: `invoiceType` is an integer (`mcp-requirements.html`), so real values are unchanged; a string «01» / «1.0» / « 2 » now reads as «loại phát hành …» (shown, never «đạt») — accepted fail-closed, nothing in the contract sends it | `test_review_p2_4_the_issue_kind_is_decoded_exactly_never_by_truncation` |
+
+- Mutations, measured on this head (each fix reverted alone, in the fragment AND the finished pack;
+  quick set = `test_ams_2085_sr233_pack` + `test_ams_2084_sr232_pack` + `test_safe_expression_vocabulary`
+  (83 green), golden set = `test_s3_w2_golden -k sr_23` (4 green), routing = the matrix test). 10/10 red:
+  m1 P1-1 date from display text ⇒ P1-1 test + golden SR-23.3 · m2 P1-2 SR-23.3 matches raw text ⇒
+  2 quick (spelling, long ticket) + golden SR-23.3 · m3 P1-2 SR-23.2 matches raw text ⇒ 2 quick +
+  golden SR-23.2 · m4 `fold_text` identity ⇒ 3 quick (incl. the primitive test) + both goldens · m5
+  P2-4 any issued invoice «đạt» ⇒ golden SR-23.3 only (the quick set stays green: it reads golden
+  expectations, the golden run is the gate) · m5b D-3 decode by truncation ⇒ the decode test only
+  (goldens use integer codes) · m6 P2-7 problem rows weight 2 ⇒ the matrix test · m7 D-2 no cut ⇒ 2
+  quick · m8 D-1 old pattern ⇒ the pattern test · m9 D-1 pattern without the closing `\b` ⇒ the
+  pattern test (only the «đã cộng dồn» text).
+- Same new goldens + routing test on 6710c2f4 (old code, clean worktree): SR-23.3 golden RED on
+  `d4_slash_invoice_date_not_compared`, `d5_replacement_invoice_shown_not_passed`,
+  `h4_hoa_old_tone_counts_as_invoice_info`, `h5_nfd_ticket_reads_like_nfc`,
+  `h6_unaccented_invoice_words_count`; SR-23.2 golden RED on `c3_nfd_ticket_reads_like_nfc`; the
+  routing matrix test RED. SR-23.2 `c4_unaccented_*` already passed there (its old patterns accept
+  «user» / «muon») — a guard, not a repro. D-1..D-3 have no repro on 6710c2f4 (they correct the
+  follow-up itself); their evidence is the mutations above.
+- Goldens: SR-23.3 64 cases (+5), SR-23.2 55 (+2); mock `ict-einvoice-read` + `__slash_date__`,
+  `__replacement__`; `mcp-tool-contracts.html` regenerated (lists the two modes).
+- Finished W2 pack: SR-23.2 / SR-23.3 workflows and `ams_ticket_required_fields` written from the
+  generator's finish (`_dwf_finish_support`; tables identical, SR-23.2 / SR-23.3 identical); the
+  other drifted workflows unchanged (#2075). Generators `build_mcp_requirements.py` and
+  `build_mcp_tool_contracts.py` re-run on this head: byte-identical output (no diff).
+- Version asserts that sat on the old `ams_w2_conclusions` 1.11.0 (`test_ams_2055_inc152_aegis`,
+  `test_ams_2108_sr223_rev2`) now pin 1.12.0 (ci has 1.11.0; this branch adds the SR-23.3 row).
+- Independent review of D-1..D-3 (the delta of this commit): NOT done — the sub-agent reviewer could
+  not be started in this session (permission request failed). Own review only; an independent
+  review is still required before merge (ROOT T).
+- Tests: OFFLINE_RESULT
+- EKS: EKS2_RESULT
+
+Chưa kiểm: E2E CI qua ingress — điều phối viên chạy sau merge (quyền Console ict-einvoice-read đã cấp lại ⇒ kỳ vọng lượt chạy đọc được HĐĐT).

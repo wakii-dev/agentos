@@ -815,7 +815,7 @@
       },
       {
         "name": "ams_ticket_required_fields",
-        "version": "1.1.0",
+        "version": "1.1.1",
         "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
         "columns": [
           {
@@ -870,7 +870,7 @@
             "use_case": "SR-23.3",
             "field": "invoice_info",
             "label": "thông tin hoá đơn điện tử",
-            "pattern": "so\\s*(hoa\\s*don|hd\\b)|ky\\s*hieu|mau\\s*so|ngay\\s*(hoa\\s*don|hd\\b)|tra\\s*cuu|(\\bhd(dt)?\\b|hoa\\s*don)[^.\\n]{0,40}?\\b(so|chua|khong|loi|sai|bi|da|thieu|xuat|cap)\\b"
+            "pattern": "so\\s*(hoa\\s*don|hd\\b)|ky\\s*hieu|mau\\s*so|ngay\\s*(hoa\\s*don|hd\\b)|tra\\s*cuu|(\\bhd(dt)?\\b|hoa\\s*don)[^.\\n]{0,40}?\\b(so\\s*[:#]?\\s*\\d|(chua|khong|loi|sai|thieu|xuat|cap|da\\s+(co|len|nhan|phat))\\b)"
           },
           {
             "use_case": "SR-23.3",

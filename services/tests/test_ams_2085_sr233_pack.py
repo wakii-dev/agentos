@@ -267,7 +267,7 @@ def test_review_p1_2_every_vietnamese_spelling_of_the_ticket_reads_the_same():
     assert all(p.isascii() and p == p.lower() for p in pats)  # written on the folded key
     for wf in ("wf_ams_sr_23_2", WF):
         exprs = {d["as"]: d["expr"] for d in _steps(wf)["s00b_ticket_facts"]["params"]["derivations"]}
-        assert exprs["key"] == "fold_text(col['text'])", wf
+        assert exprs["key"] == "fold_text(col['text'])[:10000]", wf  # regex text cap kept
         assert "regex_match(col['key'], cell_text(map_value('pattern', r)))" in exprs["missing"], wf
 
 
@@ -278,3 +278,65 @@ def test_review_p2_4_a_replacement_invoice_is_shown_never_passed():
     assert _rows("d_number_mismatch")["HĐĐT của đơn"]["status"] == "đạt"  # tạo mới still passes
     exprs = {d["as"]: d["expr"] for d in _steps()["s02e_einvoice_facts"]["params"]["derivations"]}
     assert "'thay thế'" in exprs["issue_kind_text"] and "'thay thế'" not in exprs["einvoice_detail"]
+
+
+def test_review_p1_2_folding_does_not_widen_the_invoice_info_pattern():
+    """Code review of the P1-2 fix (P2): on the folded key «so» / «da» also spell «so sánh», «đa»,
+    «dạ» — the pattern anchors them (số + digits, đã + verb), so these never count as invoice info."""
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    pat = next(r["pattern"] for r in _table("ams_ticket_required_fields")["rows"]
+               if r["field"] == "invoice_info")
+
+    def counts(text: str) -> bool:
+        return ExprEngine().evaluate("regex_match(fold_text(x), p)", {"x": text, "p": pat})
+
+    for text in ["Hoá đơn này so với đơn trước", "Hoá đơn đa số khách lấy", "HĐ của khách dạ vâng",
+                 "Hoá đơn chuẩn",
+                 # the closing \b of the verb group: «đã có» must not read inside «đã cộng» (red
+                 # without it: `da\s+co` matches the first letters of «cong»)
+                 "Hoá đơn đã cộng dồn"]:  # cập / cấp fold to one word: an accepted collision (#2105)
+        assert not counts(text), text
+    for text in ["HĐ số 123", "Hóa đơn đã có", "HĐĐT chưa xuất", "Hoá đơn bị lỗi", "ký hiệu C26TMK",
+                 "hoa don dien tu chua xuat"]:
+        assert counts(text), text
+
+
+def test_review_p1_2_a_long_ticket_still_matches_on_its_first_ten_thousand_characters():
+    """The regex helpers answer False for a text over 10 000 chars (ReDoS cap), so an uncut key
+    would read every required field of a long ticket as missing (silent «chưa đủ thông tin»). The
+    key is cut at the cap in BOTH workflows that read the shared table; the invoice info given in
+    the first lines is still found (red without the cut)."""
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    pat = next(r["pattern"] for r in _table("ams_ticket_required_fields")["rows"]
+               if r["field"] == "invoice_info")
+    text = "Hóa đơn số 123 chưa xuất.\n" + "Nhật ký trao đổi. " * 800  # ~14 400 chars
+    assert len(text) > 10_000
+    for wf in ("wf_ams_sr_23_2", WF):
+        expr = {d["as"]: d["expr"] for d in
+                _steps(wf)["s00b_ticket_facts"]["params"]["derivations"]}["key"]
+        key = ExprEngine().evaluate(expr, {"col": {"text": text}})
+        assert len(key) <= 10_000 and key.startswith("hoa don so 123"), wf
+        assert ExprEngine().evaluate("regex_match(k, p)", {"k": key, "p": pat}), wf
+
+
+def test_review_p2_4_the_issue_kind_is_decoded_exactly_never_by_truncation():
+    """invoiceType is an integer code (contract: 1 tạo mới, 2 thay thế, 3 huỷ, 4 điều chỉnh).
+    A value that is not exactly one of the codes (1.5, true, 5, text) is NEVER read as «tạo mới»
+    (= «đạt»): it is shown as «loại phát hành …» and not compared. Red with `int(num(...))`, which
+    reads 1.5 / true as 1 and 2.9 as 2."""
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    expr = {d["as"]: d["expr"] for d in
+            _steps()["s02e_einvoice_facts"]["params"]["derivations"]}["issue_kind_text"]
+
+    def kind(doc: object) -> str:
+        return ExprEngine().evaluate(expr, {"col": {"einvoice_doc": doc}})
+
+    for code, word in [(1, "tạo mới"), (2, "thay thế"), (3, "huỷ"), (4, "điều chỉnh"),
+                       ("2", "thay thế"), (1.0, "tạo mới")]:
+        assert kind({"invoiceType": code}) == word, code
+    for odd in (1.5, 2.9, True, 5, "abc", ""):
+        assert kind({"invoiceType": odd}).startswith("loại phát hành"), odd
+    assert kind({"invoiceType": None}) == "" and kind({"numBill": "1"}) == "" and kind(None) == ""
