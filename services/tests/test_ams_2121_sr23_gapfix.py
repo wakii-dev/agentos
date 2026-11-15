@@ -29,7 +29,7 @@ PACKS = ROOT / "services/runtime/workforce_seed/packs"
 W2 = PACKS / "ams-w2-order-payment-investigation.json"
 W1 = PACKS / "ams-w1-ticket-coordination.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
-SR232, SR233 = "wf_ams_sr_23_2", "wf_ams_sr_23_3"
+SR231, SR232, SR233 = "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3"  # SR-23.1 joined in #2126
 
 
 def _pack(path: Path = W2) -> dict:
@@ -132,10 +132,10 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_ticket_required_fields")
-    assert table["version"] == "1.2.1"
-    assert {r["use_case"] for r in table["rows"]} == {"SR-23.2", "SR-23.3"}
+    assert table["version"] == "1.3.0"  # 1.3.0 (#2126): + the SR-23.1 set
+    assert {r["use_case"] for r in table["rows"]} == {"SR-23.1", "SR-23.2", "SR-23.3"}
     for sid in ("s00b_ticket_facts",):
-        for wf_id in (SR232, SR233):
+        for wf_id in (SR231, SR232, SR233):
             assert "${table.ams_ticket_required_fields}" in json.dumps(_steps(wf_id)[sid]["inputs"])
     for r in table["rows"]:
         assert len(r["pattern"]) <= _MAX_REGEX_PATTERN, r  # an over-cap pattern answers False silently
@@ -271,7 +271,7 @@ def test_b1_f2_use_case_233_keeps_an_empty_label_missing():
 
 def test_b1_f1_f2_the_normalisation_is_one_expression_shared_by_both_workflows():
     exprs = {}
-    for wf_id in (SR232, SR233):
+    for wf_id in (SR231, SR232, SR233):
         step = _steps(wf_id)["s00b_ticket_facts"]
         names = [d["as"] for d in step["params"]["derivations"]]
         ds = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
@@ -282,7 +282,7 @@ def test_b1_f1_f2_the_normalisation_is_one_expression_shared_by_both_workflows()
         assert "regex_match(col['key'], cell_text(map_value('pattern', r)))" in ds["missing"]
         # the summary / description are read once, by the raw text; nothing else reads them
         assert [n for n, e in ds.items() if "col['summary']" in e or "col['description']" in e] == ["ticket_raw"]
-    assert exprs[SR232] == exprs[SR233]
+    assert exprs[SR231] == exprs[SR232] == exprs[SR233]  # #2126: ONE expression for the three workflows
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     pats = [p for expr in exprs[SR232] for p in re.findall(r"regex_match\([^,]+, '((?:[^'\\]|\\.)*)'\)", expr)]
@@ -312,15 +312,15 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_ticket_required_fields")["version"] == "1.2.1"
+    assert _table("ams_ticket_required_fields")["version"] == "1.3.0"
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
     assert "order-status.enum.ts:2-9" in status["description"]
     assert "order-status.enum.ts:159" not in status["description"]
     assert "Chưa xác minh" in status["description"]
-    versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR232, SR233)}
-    assert versions == {SR232: "1.2.6", SR233: "1.0.7"}
+    versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR231, SR232, SR233)}
+    assert versions == {SR231: "1.0.0", SR232: "1.3.0", SR233: "1.1.0"}  # #2126: D-9 / T-5 + review !530 Δ-F2
 
 
 def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():
@@ -333,7 +333,7 @@ def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator(
     def dump(o):
         return json.dumps(o, ensure_ascii=False, indent=2)
 
-    for wf_id in (SR232, SR233):
+    for wf_id in (SR231, SR232, SR233):
         got = next(w for w in pack["workflows"] if w["id"] == wf_id)
         want = next(w for w in gen["workflows"] if w["id"] == wf_id)
         assert dump(got) == dump(want), wf_id
@@ -351,7 +351,7 @@ def _order_row(wf_id: str, code) -> dict:
     row = {"lookup": [{"order_code": ORDER}], "order_code": ORDER, "error": "", "found_code": ORDER,
            "order_status": f"S{code}", "order_status_code": code, "created": "2026-11-04T03:00:00.000Z",
            "modified": "2026-11-04T04:00:00.000Z", "commit": "2026-11-04T03:05:00.000Z", "created_by": "NV-1",
-           "err_labels": [], "source": "x", "status_table": _table("ams_oms_order_status")["rows"]}
+           "err_labels": [], "source": "x", "status_table": _table("ams_oms_order_status")["rows"]}  # SR-23.1 reads the same facts as SR-23.3
     if wf_id == SR232:
         row |= {"promotions": [], "asked": [], "total_bill": 1}
     else:
@@ -374,7 +374,7 @@ def test_b2_the_status_table_is_the_one_source_with_its_provenance():
 
 
 def test_b2_both_workflows_read_it_and_no_status_constant_is_left_in_an_expression():
-    for wf_id in (SR232, SR233):
+    for wf_id in (SR231, SR232, SR233):
         step = _steps(wf_id)["s01b_order_facts"]
         assert "${table.ams_oms_order_status}" in json.dumps(step["inputs"])
         for d in step["params"]["derivations"]:
@@ -382,24 +382,27 @@ def test_b2_both_workflows_read_it_and_no_status_constant_is_left_in_an_expressi
             assert not re.search(r"\[\s*'[1-6]'\s*(,\s*'[1-6]'\s*)*\]", d["expr"]), (wf_id, d["as"])
     readers = {w["id"] for w in _pack()["workflows"] for s in w["definition"]["steps"]
                if "${table.ams_oms_order_status}" in json.dumps(s.get("inputs"))}
-    assert readers == {SR232, SR233}
+    assert readers == {SR231, SR232, SR233}
 
 
 @pytest.mark.parametrize("code", [1, 2, 3, 4, 5, 6, 7, None])
 def test_b2_one_definition_of_completed_and_final_for_both_workflows(code):
     name, completed, final = STATUS_TABLE_ROWS.get(str(code), ("", 0, 0))
-    got = {wf_id: _order(wf_id, code) for wf_id in (SR232, SR233)}
+    got = {wf_id: _order(wf_id, code) for wf_id in (SR231, SR232, SR233)}
     for wf_id, row in got.items():
         assert (row["completed"], row["final"]) == (completed, final), (wf_id, code)
     # the same sentence in both workflows — the old pack said «đã hoàn tất» for 4 only while SR-23.3 counted 3 / 4 / 5
-    assert got[SR232]["completion_text"] == got[SR233]["completion_text"]
+    assert got[SR231]["completion_text"] == got[SR232]["completion_text"] == got[SR233]["completion_text"]
     text = got[SR232]["completion_text"]
+    # D-9 (#2126): the completion TIME is written once, by the check step («Giờ hoàn tất (thay thế: …)»); this sentence
+    # only says whether the order is completed — it no longer claims «hệ thống không lưu giờ hoàn tất riêng»
+    assert "không lưu giờ hoàn tất" not in text
     if completed:
-        assert text.startswith(f"đã hoàn tất (trạng thái S{code})")
+        assert text == f"đã hoàn tất (trạng thái S{code}); giờ sửa cuối không phải giờ hoàn tất"
     elif str(code) in ("1", "6"):
         assert text == f"chưa hoàn tất (trạng thái S{code})"
     else:
-        assert text.startswith(f"trạng thái S{code}, hệ thống không lưu giờ hoàn tất riêng")
+        assert text == f"trạng thái S{code}"
 
 
 def test_b2_an_order_that_was_not_read_is_never_completed():
@@ -430,7 +433,8 @@ def test_b5_the_detail_line_lists_only_the_codes_on_the_order():
     row = {"use_case": "SR-23.2", "project": "FADS", "order_code": ORDER, "code_valid": 1, "complete": 1,
            "order_found": 1, "promo_count": 3, "missing_final": 0, "open": 0, "not_met": 0, "unread": 0,
            "status_text": "x", "created_vn": "x", "commit_vn": "x", "created_by_text": "x",
-           "order_codes": ["KM-1", "KM-3"], "people": [], "code_table": code_table}
+           "order_codes": ["KM-1", "KM-3"], "people": [], "code_table": code_table,
+           "steps": _table("ams_oms_employee_steps")["rows"]}
     got = _derive(SR232, "s02h_check", [row])[0]["order_promos_detail_text"]
     assert got == ("KM-1 – Giảm 10% (giờ áp trên đơn: 04/11/2026 10:02); "
                    "KM-3 – chưa có tên (giờ áp trên đơn: –)")

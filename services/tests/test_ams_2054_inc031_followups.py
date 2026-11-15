@@ -196,7 +196,7 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
         "assignee_from_monitor": False, "monitor_only": True})
     versions = {w["id"]: w["version"] for w in _load(W1)["workflows"]}
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
-        "1.34.3", "1.15.1", "1.7.0")  # #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
+        "1.35.0", "1.15.1", "1.7.0")  # #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
     # #2055 INC-15.2 tables, #2085 SR-23.3 (+ review Pass 5 routing; 1.34.3 = fields 1.9.0, review F-1)
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
     assert tuple(map(int, table["version"].split("."))) >= (1, 3, 0)  # #2063, #2065 1.4.0

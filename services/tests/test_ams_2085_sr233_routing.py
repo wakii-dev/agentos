@@ -1,5 +1,5 @@
 """#2085 — spec ams-sr-23-ict-order-checks R-8: W1 routes a FADS e-invoice ticket to SR-23.3
-(``wf_ams_sr_23_3``); log-thao-tác stays SR-02.1, promotions SR-23.2, TADS HĐĐT stays SR-22.3.
+(``wf_ams_sr_23_3``); log-thao-tác goes to SR-23.1 (#2126), promotions SR-23.2, TADS HĐĐT stays SR-22.3.
 
 Same data path and helpers as the #2084 test (``ams_use_case_keywords`` read by W1-01 through
 the real ``column_derive`` op). Red when the SR-23.3 rows are reverted (``_without_sr233``: the
@@ -50,7 +50,7 @@ def test_fads_einvoice_ticket_routes_to_sr_23_3(text):
 #: tickets of OTHER use cases that only mention an e-invoice in passing, with the route they keep
 PASSING_MENTIONS = {
     "Lệch trạng thái đơn RSA, đơn đã xuất hoá đơn điện tử": "INC-18.1",
-    "Check log thao tác user trên đơn hàng, đơn đã có hoá đơn điện tử": "SR-02.1",
+    "Check log thao tác user trên đơn hàng, đơn đã có hoá đơn điện tử": "SR-23.1",  # #2126
     "Nhờ kiểm tra khuyến mãi đơn ICT-0001, HĐĐT đã xuất": "SR-23.2",
 }
 PHRASES = ["hoá đơn điện tử", "HĐĐT", "hóa đơn điện tử đã xuất"]
@@ -124,8 +124,8 @@ def test_tads_einvoice_still_routes_to_sr_22_3():
     assert _route("TADS-4", "Nhờ kiểm tra log cấp phát hoá đơn điện tử cho đơn 99001") == "SR-22.3"
 
 
-def test_fads_log_ticket_stays_sr_02_1():
-    assert _route("FADS-2", "Nhờ kiểm tra đơn hàng, log thao tác của user trên đơn ICT-0002") == "SR-02.1"
+def test_fads_log_ticket_routes_to_sr_23_1():
+    assert _route("FADS-2", "Nhờ kiểm tra đơn hàng, log thao tác của user trên đơn ICT-0002") == "SR-23.1"
 
 
 def test_sr_02_1_no_longer_owns_the_einvoice_keyword():

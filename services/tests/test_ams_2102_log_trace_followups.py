@@ -261,6 +261,13 @@ def test_the_chat_examples_do_not_overlap_sr_02_1():
     norm = str.casefold
     for wf_id, theirs in _other_intents().items():
         assert not {norm(t) for t in mine["examples"]} & {norm(t) for t in theirs["examples"]}, wf_id
+    # #2126: SR-23.1 (the TICKET side of «check log thao tác») has examples of its own; the pure log questions stay here
+    sr231 = _other_intents()["wf_ams_sr_23_1"]
+    assert sr231["examples"] and all("ticket" in norm(t) for t in sr231["examples"])
+    assert not {norm(t) for t in sr231["examples"]} & {norm(t) for t in mine["negative_examples"]}
+    from services.runtime.capabilities.cards import MAX_NOT_THIS as _N
+
+    assert set(sr231["negative_examples"][:_N]) <= set(mine["examples"])  # its card points a log-only question back here
     assert all(any(c in norm(t) for c in LOG_CUES) for t in mine["examples"]), mine["examples"]
     sr021 = _other_intents()["wf_ams_sr_02_1"]["examples"]
     plain = [t for t in sr021 if not any(c in norm(t) for c in LOG_CUES)]
@@ -313,10 +320,10 @@ def test_only_log_trace_references_a_soft_read_definition():
         if "definition" in doc or "steps" in doc:  # authoring fragments
             _refs(doc, found, str(path.relative_to(PACKS)))
     users = {where for sid, ver, where in found if (sid, ver) in soft}
-    # reviewed (MR !514, review-514-delta F-2): the three workflows that read a Jira ticket read
+    # reviewed (MR !514, review-514-delta F-2; SR-23.1 #2126): the four workflows that read a Jira ticket read
     # ``tool_error`` into ``ticket_unread`` and say so (s00b), the run never fails on a ticket read
     reviewed = {f"ams-w2-order-payment-investigation.json:{w}"
-                for w in ("wf_ams_sr_22_3", "wf_ams_sr_23_2", "wf_ams_sr_23_3")}
+                for w in ("wf_ams_sr_22_3", "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3")}
     reviewed |= {"drafts/ams-w2-order-payment-investigation.json:wf_ams_sr_22_3"}  # SR-22.3 draft step s00a
     assert users == {f"ams-log-trace.json:{WF}"} | reviewed, users
     assert not [w for sid, ver, w in found if sid in soft_ids and not ver]

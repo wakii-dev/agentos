@@ -87,8 +87,8 @@ def test_one_source_for_the_einvoice_reads_and_the_shared_tables():
                 if f"${{table.{table}}}" in json.dumps(s.get("inputs"))}
 
     assert readers("ams_tool_error_labels") == readers("ams_ticket_required_fields") == {
-        "wf_ams_sr_23_2", WF}
-    assert readers("ams_oms_employee_steps") == {"wf_ams_sr_02_1", "wf_ams_sr_23_2", WF}
+        "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}  # + SR-23.1 (#2126)
+    assert readers("ams_oms_employee_steps") == {"wf_ams_sr_02_1", "wf_ams_sr_23_1", "wf_ams_sr_23_2", WF}
     fields = _table("ams_ticket_required_fields")["rows"]
     assert [r["label"] for r in fields if r["use_case"] == "SR-23.3"] == [
         "thời gian tạo, hoàn tất đơn hàng", "thông tin hoá đơn điện tử",

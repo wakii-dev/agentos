@@ -2,9 +2,11 @@
   "_comment": [
     "AUTHORING overlay of drafts/ams-w2-order-payment-investigation.json (factory Stage 3 W2): ONLY authored values — owner, params, bindings, guards, approver role, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w2-order-payment-investigation.json; never edit the finished pack.",
     "#2084 (spec ams-sr-23-ict-order-checks): wf_ams_sr_02_1 2.0.0 — the CTKM condition check (getPromotionByCode, s01n/s01o of 1.3.0) MOVED to wf_ams_sr_23_2 (fragment, include_workflows), one source; OMS step labels from the new table ams_oms_employee_steps (column_derive 1.1.0 replace_by_table); ams_w2_conclusions 1.9.0 + SR-23.2 rows (PL ICT1; the person comes from W1-02 ams_assignee_by_pl FADS·ICT1 = VanLTB8).",
-    "#2085 (spec ams-sr-23-ict-order-checks): wf_ams_sr_02_1 2.1.0 — the HĐĐT reads (ict-einvoice-read, s01h–s01l of 2.0.2) and texts MOVED to wf_ams_sr_23_3 (fragment), one source; ams_tool_error_labels 1.1.0 (match / kind / server) and the new ams_ticket_required_fields (sheet Bước 4.1) are read by SR-23.2 and SR-23.3."
+    "#2085 (spec ams-sr-23-ict-order-checks): wf_ams_sr_02_1 2.1.0 — the HĐĐT reads (ict-einvoice-read, s01h–s01l of 2.0.2) and texts MOVED to wf_ams_sr_23_3 (fragment), one source; ams_tool_error_labels 1.1.0 (match / kind / server) and the new ams_ticket_required_fields (sheet Bước 4.1) are read by SR-23.2 and SR-23.3.",
+    "#2126 (spec ams-sr-23-ict-order-checks, SR-23.1 MR-B): wf_ams_sr_23_1 1.0.0 (fragment, include_workflows) — the ticket-side of SR-23.1 beside 23.2 / 23.3 (one ams_ticket_required_fields 1.3.0 + SR-23.1 rows action / user / goal; one ams_w2_conclusions 1.15.0 + SR-23.1 order_read → ICT1; one hand-off to WF-W1-02); D-9 / T-5: ams_oms_employee_steps 1.1.0 column finish_substitute = the ONE step whose time stands in for the completion time (OMS keeps none) — wf_ams_sr_23_1 / 23_2 / 23_3 write it the same way, no step number in an expression; SR-23.2 1.3.0 + SR-23.3 1.1.0 (also the ticket-text closing-courtesy branch, review !530 Δ-F2)."
   ],
   "include_workflows": [
+    "wf_ams_sr_23_1",
     "wf_ams_sr_23_2",
     "wf_ams_sr_23_3"
   ],
@@ -146,7 +148,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.14.0",
+        "version": "1.15.0",
         "columns": [
           {
             "name": "team",
@@ -401,6 +403,17 @@
             "project": "TADS",
             "conclusion": "einvoice_issued",
             "pl": "PL1.1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.1",
+            "project": "FADS",
+            "conclusion": "order_read",
+            "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
             "team": "",
@@ -698,8 +711,8 @@
       },
       {
         "name": "ams_oms_employee_steps",
-        "version": "1.0.0",
-        "description": "Nhãn bước của người theo đơn OMS ICT (StepEmployeeInfor của getOrderCheckSnapshot.employees[].step) — MỘT nguồn cho SR-02.1, SR-23.2, SR-23.3 (spec ams-sr-23-ict-order-checks AD-2). Bước ngoài bảng ⇒ 'Bước n', không đoán.",
+        "version": "1.1.0",
+        "description": "Nhãn bước của người theo đơn OMS ICT (StepEmployeeInfor của getOrderCheckSnapshot.employees[].step) — MỘT nguồn cho SR-02.1, SR-23.2, SR-23.3 (spec ams-sr-23-ict-order-checks AD-2). Bước ngoài bảng ⇒ 'Bước n', không đoán. Bản 1.1.0 (#2126, D-9): cột `finish_substitute` — OMS KHÔNG lưu giờ hoàn tất; bước có cột này khác rỗng là bước mà giờ của nó đứng thay giờ hoàn tất (nêu bằng chính cụm trong cột: «Giờ hoàn tất (thay thế: giờ xác nhận thu tiền — OMS không lưu giờ hoàn tất)»), ghi một cách cho SR-23.1 / SR-23.2 / SR-23.3 và Truy vết thao tác (order_employee_steps.finish_substitute). Đổi bước đứng thay = đổi dữ liệu ở đây, không sửa biểu thức. Không có bước nào mang cột này ⇒ không có dòng giờ hoàn tất; đơn không có bước đó ⇒ «chưa có».",
         "columns": [
           {
             "name": "step",
@@ -708,40 +721,52 @@
           {
             "name": "label",
             "type": "string"
+          },
+          {
+            "name": "finish_substitute",
+            "type": "string"
           }
         ],
         "rows": [
           {
             "step": "1",
-            "label": "Tạo đơn"
+            "label": "Tạo đơn",
+            "finish_substitute": ""
           },
           {
             "step": "2",
-            "label": "Xác nhận thu tiền"
+            "label": "Xác nhận thu tiền",
+            "finish_substitute": "xác nhận thu tiền"
           },
           {
             "step": "3",
-            "label": "Đảm trách"
+            "label": "Đảm trách",
+            "finish_substitute": ""
           },
           {
             "step": "4",
-            "label": "Huỷ đơn"
+            "label": "Huỷ đơn",
+            "finish_substitute": ""
           },
           {
             "step": "5",
-            "label": "Thanh toán online thành công"
+            "label": "Thanh toán online thành công",
+            "finish_substitute": ""
           },
           {
             "step": "6",
-            "label": "Soạn hàng"
+            "label": "Soạn hàng",
+            "finish_substitute": ""
           },
           {
             "step": "7",
-            "label": "Người hưởng doanh thu"
+            "label": "Người hưởng doanh thu",
+            "finish_substitute": ""
           },
           {
             "step": "8",
-            "label": "Xem chi tiết"
+            "label": "Xem chi tiết",
+            "finish_substitute": ""
           }
         ]
       },
@@ -899,8 +924,8 @@
       },
       {
         "name": "ams_ticket_required_fields",
-        "version": "1.2.1",
-        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu.",
+        "version": "1.3.0",
+        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu. Bản 1.3.0 (#2126): thêm bộ SR-23.1 (sheet AMS Bước 1: số đơn — điểm dừng cứng ngoài bảng —, mô tả hành động của user trên đơn, mã user thao tác, mong muốn). `user` và `goal` của SR-23.1 CÙNG `pattern` với SR-23.2 / SR-23.3 (một mẫu cho một trường — test ép); `action` (T-3, quyết định 2026-11-15): một động từ thao tác (tạo / sửa / huỷ / thu tiền / áp / gỡ / hoàn tất / xuất) đứng trong 25 ký tự cạnh chữ «đơn» — nhận nhầm một cụm gần giống thì AMS chặn ở thẻ duyệt trước khi ghi (D-5), nhận thiếu thì hỏi lại Requester. Chữ ticket đưa vào so mẫu cũng chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.1 / 23.2 / 23.3; lời kết thư chỉ tính khi CẢ dòng kế là lời kết (review !530 Δ-F2): «Cảm ơn AMS kiểm tra giúp KM» là yêu cầu thật, «Xin cảm ơn.» không phải giá trị của nhãn.",
         "columns": [
           {
             "name": "use_case",
@@ -920,6 +945,24 @@
           }
         ],
         "rows": [
+          {
+            "field": "action",
+            "label": "mô tả hành động thao tác trên đơn",
+            "pattern": "\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b[^\\n]{0,25}?\\bdon\\b|\\bdon\\b[^\\n]{0,25}?\\b(?:tao|sua|huy|thu\\s*tien|ap|go|hoan\\s*tat|xuat)\\b",
+            "use_case": "SR-23.1"
+          },
+          {
+            "field": "user",
+            "label": "mã user thao tác",
+            "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
+            "use_case": "SR-23.1"
+          },
+          {
+            "field": "goal",
+            "label": "mong muốn",
+            "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
+            "use_case": "SR-23.1"
+          },
           {
             "use_case": "SR-23.2",
             "field": "user",
