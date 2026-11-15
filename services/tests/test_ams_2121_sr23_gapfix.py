@@ -132,7 +132,7 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_ticket_required_fields")
-    assert table["version"] == "1.2.0"
+    assert table["version"] == "1.2.1"
     assert {r["use_case"] for r in table["rows"]} == {"SR-23.2", "SR-23.3"}
     for sid in ("s00b_ticket_facts",):
         for wf_id in (SR232, SR233):
@@ -144,6 +144,200 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     # beyond the NAME fallback: the name alternative is the only way a code-less ticket passes
     promo = next(r for r in table["rows"] if r["field"] == "promo_code")
     assert promo["pattern"]
+
+
+# ------------------------------------------------------- B1 after the review of !530 (F-1, F-2)
+# The patterns are matched on `form_key` (ONE expression, the same in both workflows): wiki / markdown / table
+# marks between a label and its value become spaces (F-1); ONE line break after «label:» is joined when the next
+# line is neither another label nor a closing courtesy (F-2). The patterns themselves are unchanged.
+def _ticket(*lines: str) -> str:
+    return "\n".join(lines)
+
+
+P232 = ("Mã CTKM: KM-MOCK-01", "Thời gian áp dụng: 04/11/2026 10:02")
+U232, G232 = "Mã user thao tác: 106119", "Mong muốn: kiểm tra"
+
+
+def _t232(user: str = U232, goal: str = G232, *rest: str) -> str:
+    return _ticket(user, *P232, goal, *rest)
+
+
+T233 = ("Thời gian tạo đơn: 04/11/2026 10:00", INVOICE_OK)
+
+
+def _t233(user: str = U232, goal: str = G232) -> str:
+    return _ticket(user, *T233, goal)
+
+
+MARKED_USER_GOAL = [
+    # (id, user line, goal line) — every way the review of !530 (F-1) wrote the text between label and value
+    ("wiki_bold_label", "*Mã user thao tác:* 106119", "*Mong muốn:* kiểm tra"),
+    ("wiki_table", "|Mã user thao tác|106119|", "|Mong muốn|kiểm tra lại KM|"),
+    ("wiki_table_header_cells", "||Mã user thao tác||106119||", "||Mong muốn||kiểm tra||"),
+    ("paren_remark_on_the_label", "Mã user thao tác (NV): 106119", "Mong muốn: kiểm tra"),
+    ("paren_remark_then_a_space", "Mã user thao tác (NV) : 106119", "Mong muốn: kiểm tra"),
+    ("en_dash", "Mã user thao tác – 106119", "Mong muốn – kiểm tra"),
+    ("em_dash", "Mã user thao tác — 106119", "Mong muốn — kiểm tra"),
+    ("wiki_bold_value", "Mã user thao tác: *106119*", "Mong muốn: *kiểm tra*"),
+    ("markdown_bold", "**Mã user thao tác**: 106119", "**Mong muốn**: kiểm tra"),
+    ("jira_mention", "Mã user thao tác: [~nv106119]", "Mong muốn: [kiểm tra]"),
+    ("wiki_italic", "_Mã user thao tác:_ 106119", "_Mong muốn:_ kiểm tra"),
+    ("markdown_double_underscore", "__Mã user thao tác__: 106119", "__Mong muốn__: kiểm tra"),
+    ("hash_before_value", "Mã user thao tác: #106119", "Mong muốn: ~kiểm tra~"),
+    ("a_user_code_with_underscores_is_kept", "Mã user thao tác: NV_MOCK_011", "Mong muốn: kiểm tra"),
+]
+
+
+@pytest.mark.parametrize(("case_id", "user", "goal"), MARKED_USER_GOAL, ids=[c[0] for c in MARKED_USER_GOAL])
+def test_b1_f1_marks_between_a_label_and_its_value_do_not_hide_the_value(case_id, user, goal):
+    assert _missing(SR232, _t232(user, goal)) == []
+    assert _missing(SR233, _t233(user, goal)) == []
+
+
+def test_b1_f1_a_whole_ticket_in_jira_wiki_is_complete():
+    wiki = _ticket("*Mã user thao tác:* 106119", "*Mã CTKM:* KM-1026-0151", "*Thời gian áp dụng:* 04/11/2026 10:02",
+                   "*Mong muốn:* kiểm tra")
+    assert _missing(SR232, wiki) == []
+    wiki3 = _ticket("|*Mã user thao tác*|106119|", "|*Thời gian tạo đơn*|04/11/2026 10:00|",
+                    "|*Thông tin hoá đơn điện tử*|chưa thấy trên hệ thống|", "|*Mong muốn*|kiểm tra HĐĐT|")
+    assert _missing(SR233, wiki3) == []
+
+
+def test_b1_f1_time_and_promotion_name_in_wiki_marks():
+    got = _missing(SR232, _ticket(U232, "*CTKM:* \"Giảm giá hè\"", "|Thời gian áp dụng|04/11/2026 10:02|", G232))
+    assert got == []
+    assert _missing(SR233, _ticket(U232, "|*Thời gian hoàn tất*|04/11/2026 10:30|", INVOICE_OK, G232)) == []
+
+
+def test_b1_f1_marks_do_not_invent_content_an_empty_value_stays_missing():
+    # the label is wrapped in marks and nothing follows: still missing — the marks are only removed, never filled in
+    assert _missing(SR232, _t232("*Mã user thao tác:*", "*Mong muốn:*")) == [M_USER, M_GOAL]
+    assert _missing(SR233, _t233("|Mã user thao tác||", "|Mong muốn||")) == [M_USER3, "mong muốn"]
+    assert _missing(SR232, _t232("**Mã user thao tác**: khuyentb")) == [M_USER]  # no digit: still no code
+    # a parenthesis that OPENS the value is a placeholder, not a value (the golden «Mã CTKM: (chưa rõ)»)
+    assert _missing(SR232, _ticket(U232, "Mã CTKM: (chưa rõ) áp lúc 10:02 ngày 04/11/2026", G232)) == [M_PROMO + M_PROMO_SEEN]
+    assert _missing(SR232, _t232("Mã user thao tác: (chưa rõ)")) == [M_USER]
+
+
+# F-2: the value on the line after the label
+NEXT_LINE = [
+    # (id, ticket text, missing)
+    ("user_value_on_the_next_line", _ticket("Mã user thao tác:", "106119", *P232, G232), []),
+    ("goal_value_on_the_next_line", _ticket(U232, *P232, "Mong muốn:", "Kiểm tra CTKM có áp đúng không"), []),
+    ("time_value_on_the_next_line", _ticket(U232, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng:", "04/11/2026 10:02", G232), []),
+    ("time_value_starting_with_a_word_is_not_a_label", _ticket(U232, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng:",
+                                                               "lúc 10:02 04/11", G232), []),
+    ("a_blank_line_between_label_and_value", _ticket("Mã user thao tác:", "", "106119", *P232, G232), []),
+    ("crlf_lines", "Mã user thao tác:\r\n106119\r\nMã CTKM: KM-MOCK-01\r\nThời gian áp dụng:\r\n04/11/2026 10:02\r\n"
+                   "Mong muốn:\r\nKiểm tra", []),
+    ("label_marked_in_wiki_then_the_value", _ticket("*Mã user thao tác:*", "106119", *P232, "*Mong muốn:*", "kiểm tra"), []),
+    ("bullet_labels_with_the_values_below", _ticket("- Mã user thao tác:", "106119", "- Mã CTKM: KM-MOCK-01",
+                                                     "- Thời gian áp dụng: 04/11/2026 10:02", "- Mong muốn:", "kiểm tra"), []),
+    # an EMPTY label followed by another label is still missing — the next line is a label, not its value
+    ("empty_user_then_another_label", _ticket("Mã user thao tác:", *P232, G232), [M_USER]),
+    ("empty_goal_then_another_label", _ticket(U232, *P232, "Mong muốn:", "Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
+    ("empty_goal_then_a_bullet_label", _ticket(U232, *P232, "Mong muốn:", "- Mã đơn: ICT-MOCK-0201"), [M_GOAL]),
+    ("empty_time_then_another_label", _ticket(U232, "Mã CTKM: KM-MOCK-01", "Thời gian áp dụng:", "Mong muốn: kiểm tra"), [M_TIME]),
+    # a closing courtesy is not the value of a label (the golden q_goal_label_without_text)
+    ("empty_goal_then_a_thank_you", _ticket(U232, *P232, "Mong muốn:", "Xin cảm ơn."), [M_GOAL]),
+    ("empty_goal_then_regards", _ticket(U232, *P232, "Mong muốn:", "Trân trọng,"), [M_GOAL]),
+    ("empty_goal_then_thanks", _ticket(U232, *P232, "Mong muốn:", "Thanks!"), [M_GOAL]),
+    # ONE line break only: the value two lines below a label is not its value
+    ("one_break_only", _ticket(U232, *P232, "Mong muốn:", "Xin cảm ơn.", "Kiểm tra KM"), [M_GOAL]),
+    # a request that merely starts with «xin» is a request, not a courtesy
+    ("xin_kiem_tra_is_a_request", _ticket(U232, *P232, "Mong muốn:", "Xin AMS kiểm tra lại KM"), []),
+]
+
+
+@pytest.mark.parametrize(("case_id", "text", "missing"), NEXT_LINE, ids=[c[0] for c in NEXT_LINE])
+def test_b1_f2_one_line_break_after_a_label_is_joined_unless_the_next_line_is_a_label(case_id, text, missing):
+    assert _missing(SR232, text) == missing
+
+
+def test_b1_f2_the_review_cases_a02_and_b02_are_complete():
+    a02 = ("Mã đơn: ICT-MOCK-0201\nMã user thao tác:\n106119\nMã CTKM: KM-1026-0151\nThời gian áp dụng:\n"
+           "04/11/2026 10:02\nMong muốn:\nKiểm tra CTKM có áp đúng không")
+    assert _missing(SR232, a02) == []
+    b02 = ("Mã đơn: ICT-MOCK-0201\nThời gian tạo đơn:\n04/11/2026 10:00\nThời gian hoàn tất: 04/11/2026 10:30\n"
+           "Thông tin hoá đơn điện tử: chưa thấy trên hệ thống.\nMã user thao tác:\n106119\nMong muốn:\nKiểm tra HĐĐT")
+    assert _missing(SR233, b02) == []
+
+
+def test_b1_f2_use_case_233_keeps_an_empty_label_missing():
+    text = _ticket("Mã user thao tác:", *T233, "Mong muốn:", "Xin cảm ơn.")
+    assert _missing(SR233, text) == [M_USER3, "mong muốn"]
+    assert _missing(SR233, _ticket(U232, *T233, "Mong muốn:", "Mã đơn: ICT-MOCK-0201")) == ["mong muốn"]
+
+
+def test_b1_f1_f2_the_normalisation_is_one_expression_shared_by_both_workflows():
+    exprs = {}
+    for wf_id in (SR232, SR233):
+        step = _steps(wf_id)["s00b_ticket_facts"]
+        names = [d["as"] for d in step["params"]["derivations"]]
+        ds = {d["as"]: d["expr"] for d in step["params"]["derivations"]}
+        exprs[wf_id] = (ds["ticket_raw"], ds["ticket_lines"], ds["text"])
+        # raw ticket -> lines (marks removed) -> text, in that order; everything downstream reads `text` / `key` as before
+        assert names.index("ticket_raw") < names.index("ticket_lines") < names.index("text") < names.index("key")
+        assert ds["key"] == "fold_text(col['text'])[:10000]"
+        assert "regex_match(col['key'], cell_text(map_value('pattern', r)))" in ds["missing"]
+        # the summary / description are read once, by the raw text; nothing else reads them
+        assert [n for n, e in ds.items() if "col['summary']" in e or "col['description']" in e] == ["ticket_raw"]
+    assert exprs[SR232] == exprs[SR233]
+    from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
+
+    pats = [p for expr in exprs[SR232] for p in re.findall(r"regex_match\([^,]+, '((?:[^'\\]|\\.)*)'\)", expr)]
+    assert len(pats) == 2  # the «ends with a colon» test and the label / courtesy test
+    assert all(len(p) <= _MAX_REGEX_PATTERN for p in pats)  # an over-cap pattern answers False silently
+
+
+def test_b1_f1_f2_a_ticket_of_thousands_of_lines_still_gets_an_answer():
+    # the text is cut at 10 000 characters, so at most 5 000 non-blank lines reach the line comprehension (cap 5 000)
+    text = _ticket(U232, *P232, G232, *["a"] * 4000)
+    assert len(text) < 10_000 and _missing(SR232, text) == []
+    assert _missing(SR232, "a\n" * 6000) == [M_USER, M_PROMO, M_TIME, M_GOAL]
+
+
+def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_text():
+    # SR-23.3 reads the invoice number / date from `key`: plain and wiki-marked tickets give the same answer
+    for no_line, date_line in (("Số hoá đơn: 1234", "Ngày hoá đơn: 04/11/2026"),
+                               ("*Số hoá đơn:* 1234", "*Ngày hoá đơn:* 04/11/2026"),
+                               ("|Số hoá đơn|1234|", "|Ngày hoá đơn|04/11/2026|")):
+        done = _facts(SR233, _ticket(U232, no_line, date_line, G232))
+        assert (done["asked_no"], done["asked_date_text"]) == ("1234", "04/11/2026"), no_line
+    # SR-23.2 reads the promotion codes from the same text: a wiki-bold code is read, not lost
+    done = _facts(SR232, _ticket(U232, "*Mã CTKM:* KM-1026-0151", *P232[1:], G232))
+    assert list(done["asked_codes"]) == ["KM-1026-0151"] and done["code_label"] == 1
+    done = _facts(SR232, _ticket(U232, "|Mã CTKM|KM-1026-0151|", *P232[1:], G232))
+    assert list(done["asked_codes"]) == ["KM-1026-0151"]
+
+
+def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
+    assert _table("ams_ticket_required_fields")["version"] == "1.2.1"
+    status = _table("ams_oms_order_status")
+    assert status["version"] == "1.0.1"
+    # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
+    assert "order-status.enum.ts:2-9" in status["description"]
+    assert "order-status.enum.ts:159" not in status["description"]
+    assert "Chưa xác minh" in status["description"]
+    versions = {w["id"]: w["version"] for w in _pack()["workflows"] if w["id"] in (SR232, SR233)}
+    assert versions == {SR232: "1.2.6", SR233: "1.0.7"}
+
+
+def test_b1_f9_the_two_workflows_and_the_tables_are_byte_equal_to_the_generator():
+    # `status_table` / `source` key order (review F-9): the shipped text of the two workflows == the finish output
+    from services.tests._dwf_finish_support import finished_text
+
+    gen = json.loads(finished_text("ams-w2-order-payment-investigation"))
+    pack = _pack()
+
+    def dump(o):
+        return json.dumps(o, ensure_ascii=False, indent=2)
+
+    for wf_id in (SR232, SR233):
+        got = next(w for w in pack["workflows"] if w["id"] == wf_id)
+        want = next(w for w in gen["workflows"] if w["id"] == wf_id)
+        assert dump(got) == dump(want), wf_id
+    assert dump(pack["tables"]) == dump(gen["tables"])
 
 
 # --------------------------------------------------------------------------------- B2
@@ -171,11 +365,11 @@ def _order(wf_id: str, code) -> dict:
 
 def test_b2_the_status_table_is_the_one_source_with_its_provenance():
     table = _table("ams_oms_order_status")
-    assert table["version"] == "1.0.0"
+    assert table["version"] == "1.0.1"
     assert [c["name"] for c in table["columns"]] == ["code", "name", "completed", "final"]
     assert {r["code"]: (r["name"], r["completed"], r["final"]) for r in table["rows"]} == STATUS_TABLE_ROWS
     # the source is written verbatim and the unverified part is said, not hidden
-    assert "order-status.enum.ts:159" in table["description"] and "order-button.enum.ts:6-7" in table["description"]
+    assert "order-status.enum.ts:2-9" in table["description"] and "order-button.enum.ts:6-7" in table["description"]
     assert "Chưa xác minh" in table["description"]
 
 
