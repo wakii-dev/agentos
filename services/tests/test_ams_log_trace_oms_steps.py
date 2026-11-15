@@ -1,4 +1,4 @@
-"""Pack ``ams-log-trace`` 2.2.2 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
+"""Pack ``ams-log-trace`` 2.3.2 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
 spec ams-log-trace-worker). Offline (fake engine + the pack's own params on the real ops).
 
 Reproduced on CI (run_0c7fe464513940ec, 2.1.0, order 312811048811794648221253): the four main
@@ -130,17 +130,20 @@ def test_the_oms_read_is_skipped_with_a_reason_when_it_has_no_job():
     params = _bound_steps()["s01o_oms_lookup"]["params"]
     steps = _tables()["order_employee_steps"]
 
-    def lookup(anchor, chain, scope):
-        frame = pd.DataFrame([{"anchor": anchor, "chain": chain, "scope": scope, "steps": steps}])
+    def lookup(anchor, chain, stop):
+        frame = pd.DataFrame([{"anchor": anchor, "chain": chain, "stop": stop, "steps": steps,
+                               "reasons": _tables()["order_read_reasons"]}])
         got = _run(derive_column.execute(params, frame, CTX)).iloc[0]
         return got["lookup"], got["skip_reason"]
 
-    assert lookup("ORD1", "fptshop", "search") == (["ORD1"], "")
-    assert lookup("ORD1", "long_chau", "search") == (
+    assert lookup("ORD1", "fptshop", "") == (["ORD1"], "")
+    assert lookup("ORD1", "long_chau", "") == (
         [], "chuỗi long_chau chưa có nguồn nhân viên theo bước của đơn")
-    assert lookup("", "fptshop", "search")[0] == []  # payment-code-only run
-    assert lookup("ORD1", "fptshop", "log_expired") == (
-        [], "lượt không tra log mới (log_expired)")
+    assert lookup("", "fptshop", "")[0] == []  # payment-code-only run
+    # a stop before any data is read (bad input / unknown env / chain off, the gate's ``stop``)
+    # reads nothing; every run that has an anchor and an enabled chain reads the order (#2102)
+    assert lookup("ORD1", "fptshop", "missing_anchor") == (
+        [], "lượt dừng trước khi đọc dữ liệu (missing_anchor)")
 
 
 # ── the golden runs (real interpreter, real mock contracts) ─────────────────────────────
@@ -194,7 +197,9 @@ def test_an_oms_refusal_keeps_the_run_and_names_the_reason(runs):
     # "succeeded" before it) — the workflow reads items.0.tool_error either way
     assert snap["failed"] == 0 and snap["items"][0]["tool_error"]
     oms = _records(run["outputs"]["s01t_oms_table"]["rows_templated"])
-    assert oms[0]["note"] == f"chưa đọc được OMS (công cụ đọc đơn báo lỗi: {snap['items'][0]['tool_error']})"
+    sentence = next(r["sentence"] for r in _tables()["order_read_reasons"]
+                    if (r["chain"], r["code"]) == ("fptshop", snap["items"][0]["tool_error"]))
+    assert oms[0]["note"] == f"chưa đọc được OMS ({sentence})"  # #2102: the one reason table
     assert REFUSAL not in oms[0]["note"]
     assert {r["note"] for r in oms[1:]} == {"như dòng đầu"}
 
@@ -215,18 +220,17 @@ def test_the_order_read_is_a_soft_read_and_w2_keeps_the_mandatory_one():
     assert versions == {"1.0.0"}
 
 
-SSO_TEXT = "cần đăng nhập SSO công ty để đọc OMS"
-#: the hub's ``auth`` covers a hand-off / scheduled run (no person token) AND a gateway 401/403,
-#: a missing PAT or licence — the workflow cannot tell them apart, so it does not guess
-AUTH_TEXT = ("OMS không nhận tài khoản chạy lượt (lượt không mang phiên đăng nhập của người chạy — vd "
-             "chuyển việc / chạy theo lịch — hoặc tài khoản chưa được cấp quyền đọc OMS) — chi tiết ở "
-             "lượt chạy")
+def _reason_sentence(code: str) -> str:
+    """The ONE sentence of a hub reason for the FPTShop chain (table ``order_read_reasons``).
+    The hub's ``auth`` covers a hand-off / scheduled run (no person token) AND a gateway 401/403,
+    a missing PAT or licence — the workflow cannot tell them apart, so its sentence does not
+    guess; the SSO sentences say how to sign in again (#2102 H-9)."""
+    return next(r["sentence"] for r in _tables()["order_read_reasons"]
+                if (r["chain"], r["code"]) == ("fptshop", code))
 
 
-@pytest.mark.parametrize(("reason", "text"), [("sso_required", SSO_TEXT),
-                                              ("sso_relogin", SSO_TEXT),
-                                              ("auth", AUTH_TEXT)])
-def test_a_refused_person_token_reads_no_oms_and_says_why(tmp_path, monkeypatch, reason, text):
+@pytest.mark.parametrize("reason", ["sso_required", "sso_relogin", "auth"])
+def test_a_refused_person_token_reads_no_oms_and_says_why(tmp_path, monkeypatch, reason):
     """CI run_4143b3d7709e4302: the hub refuses a password login (sso_required); a company
     login the gateway cannot use (sso_relogin); a hand-off / scheduled run carries no person
     token (auth). Each: the run goes on, the reason is named — never a blank employee."""
@@ -249,6 +253,7 @@ def test_a_refused_person_token_reads_no_oms_and_says_why(tmp_path, monkeypatch,
     code, _, engine = run_golden(golden, tmp_path / "out",
                                  compile_workflows(_pack(), TENANT, deploy_env="ci"), tenant=TENANT)
     assert code == 0
+    text = _reason_sentence(reason)
     run = next(iter(engine.runs.values()))
     oms = _records(run["outputs"]["s01t_oms_table"]["rows_templated"])
     assert run["status"] == "succeeded"
@@ -272,11 +277,13 @@ def test_an_order_oms_does_not_return_is_said_not_assumed(runs):
 
 
 def test_a_run_without_an_order_or_journal_never_calls_oms(runs):
-    """payment-code-only / missing anchor / log expired / saved journal reused: no OMS call."""
+    """payment-code-only / a stop before any data is read (missing anchor): no OMS call. A
+    log-expired / saved-journal run DOES read the order (#2102, OQ-2083a), and so does a reversed
+    window: whether a window is bad can depend on the order's own hour, so the read goes first."""
     idle = [r for r in runs["*"] if not _lookup(r)["lookup"]]
-    assert {_lookup(r)["skip_reason"] for r in idle} >= {
-        "lượt tra không có mã đơn hàng (chỉ có mã giao dịch)", "lượt không tra log mới (log_expired)",
-        "lượt không tra log mới (missing_anchor)", "lượt không tra log mới (use_saved)"}
+    assert {_lookup(r)["skip_reason"] for r in idle} == {
+        "lượt tra không có mã đơn hàng (chỉ có mã giao dịch)",
+        "lượt dừng trước khi đọc dữ liệu (missing_anchor)"}
     for run in idle:
         assert run["outputs"]["s01p_order_snapshot"]["count"] == 0
         assert _lookup(run)["skip_reason"]
@@ -297,7 +304,8 @@ def test_result_tables_fit_the_chat_card():
 # ── live mode: approval → attachment → comment ──────────────────────────────────────────
 
 
-def _live(tmp_path, monkeypatch, *, fail_attach: bool = False) -> list[tuple[str, dict]]:
+def _live(tmp_path, monkeypatch, *, fail_attach: bool = False,
+          order: str = ONLINE_ORDER) -> list[tuple[str, dict]]:
     """The Jira writes of the CI-shape order in LIVE mode, approved; ``fail_attach`` = the
     attachment tool answers an error (SR-23.1 bước 4.2 "sai" ⇒ Bước 8)."""
     from services.runtime.tools.mcp_client_hub import McpCallError
@@ -307,10 +315,11 @@ def _live(tmp_path, monkeypatch, *, fail_attach: bool = False) -> list[tuple[str
     pack["deployment"]["tenant_params"][TENANT]["log_trace_mode"] = "live"
     lines = GOLDEN.read_text("utf-8").splitlines()
     case = next(c for c in map(json.loads, lines[1:])
-                if c["trigger"]["inputs"].get("order_code") == ONLINE_ORDER)
+                if c["trigger"]["inputs"].get("order_code") == order)
     case["approvals"] = [{"as_user": "approver", "decision": "approved",
                           "step_id": "s08a_comment_approval"}]
-    case["expect"]["decisions"] = {"run.status": "succeeded", "writes_before_approval": 0,
+    status = case["expect"]["decisions"].get("run.status", "succeeded")  # 0003: degraded log
+    case["expect"]["decisions"] = {"run.status": status, "writes_before_approval": 0,
                                    "calls.jira-write.jira_add_comment": 1}
     config = json.loads(lines[0])  # the attachment server is counted like the other writes
     config["golden_config"]["mock_servers"]["jira-files-write"] = (
@@ -369,7 +378,7 @@ def test_the_attachment_waits_for_the_approval_and_the_comment_waits_for_it():
     approval = steps["s08a_comment_approval"]
     assert {"s07d_evidence_head", "s07e_evidence"} <= set(approval["depends_on"])
     assert approval["payload"]["notice"]["attachment"] == (
-        "${s07d_evidence_head.rows_derived.0.image_name || ''}")
+        "${s07d_evidence_head.rows_derived.0.attachment || ''}")  # '' when no image is built
     note = json.dumps(steps["s08d_attach_note"]["inputs"])  # "not attached" = an item FAILED
     assert "s08c_jira_add_attachment.failed?" in note and ".count" not in note
     tail = "${s07d_evidence_head.rows_derived.0.comment_tail || ''}"
@@ -407,11 +416,16 @@ def test_seconds_cross_a_month_boundary_as_seconds():
     assert "yyyyMMdd') or 0) * 86400" not in s04c and "dt_days_between(dt_of('1970-01-01'" in s04c
 
 
+#: s07d's order header inputs (s01q) when the snapshot gave nothing (#2102)
+ORDER_NONE = dict.fromkeys(("order_status", "order_status_name", "order_created", "order_commit",
+                            "cancel_reason", "created_by", "modified_by"))
+
+
 def _head(main: list[dict], oms: list[dict], chain_rows: list[dict] | None = None) -> dict:
     frame = pd.DataFrame([{
         "ticket": "FADS-9001", "anchor": "X1", "win_from": "2026-11-03", "win_to": "2026-11-03",
         "reason": "Tìm thấy thao tác", "run_id": "run_x", "oms": oms, "main": main,
-        "limits": [_tables()["log_trace_limits"][0]], "chain": "fptshop",
+        "limits": [_tables()["log_trace_limits"][0]], "chain": "fptshop", **ORDER_NONE,
         "chain_rows": chain_rows if chain_rows is not None else [
             r for r in _tables()["log_index_registry"] if r["tenant_chain"] == "fptshop"]}])
     params = _bound_steps()["s07d_evidence_head"]["params"]
@@ -429,8 +443,8 @@ def test_the_image_draws_at_most_the_limit_and_says_how_many_are_left():
     cap = _tables()["log_trace_limits"][0]["max_image_rows"]
     head = _head(_long_main(cap + 60), [_oms_row(1, "NV9", 1)])
     rows = head["image_rows"]
-    assert len(rows) == cap + 1
-    assert rows[-1]["action"] == "… và 60 thao tác chính khác, xem lượt chạy run_x"
+    assert len(rows) == cap  # #2102 H-12: the remainder line counts in the cap (≤ 20 rows)
+    assert rows[-1]["action"] == "… và 61 thao tác chính khác, xem lượt chạy run_x"
     cut = _tables()["log_trace_limits"][0]["max_image_cell_chars"]
     assert all(len(str(v)) <= cut for r in rows for v in r.values() if v is not None)
     assert len(_head(_long_main(3), [])["image_rows"]) == 3  # under the cap: no extra line
@@ -461,13 +475,14 @@ def test_the_capped_image_renders_within_the_page_and_byte_limits():
     assert content.startswith(b"\x89PNG") and len(content) <= renderers.PNG_MAX_BYTES
 
 
-def test_the_source_line_names_the_chains_own_servers_and_jira_never_gets_raw_errors(runs):
+def test_the_source_line_names_the_chains_own_services_and_jira_never_gets_raw_errors(runs):
     raw = "ict-order-read.getOrderCheckSnapshot báo lỗi: FPTShop — chỉ nhận tài khoản công ty"
     unread = [dict(_oms_row(1), read_ok=0, oms_note=f"chưa đọc được OMS ({raw})",
                    oms_note_public="chưa đọc được OMS (công cụ đọc đơn báo lỗi — chi tiết ở lượt chạy)")]
     lc = [r for r in _tables()["log_index_registry"] if r["tenant_chain"] == "long_chau"]
     head = _head(_long_main(1), unread, chain_rows=lc)
-    assert "lc-log-read" in head["source"] and "ict-" not in head["source"]
+    assert "lc_oms" in head["source"] and "rsa_ecom" not in head["source"]  # the chain's services
+    assert "lc-log-read" not in head["source"] and "ict-" not in head["source"]  # #2102 H-12d
     assert "OMS" not in head["source"]  # OMS was not read ⇒ not named as a source
     assert raw not in head["comment_tail"] and "tài khoản công ty" not in head["oms_people"]
     run = runs[OMS_DOWN]  # the golden run with the CI refusal text
@@ -482,6 +497,7 @@ def test_a_raw_item_error_never_reaches_the_image_or_jira():
     raw = "McpTargetNotAllowed: ict-order-read refused host 10.0.0.1 for NV Nguyễn Văn A"
     frame = pd.DataFrame([{"anchor": "X1", "lookup": ["X1"], "skip_reason": "", "found": None,
                            "employees": None, "error": raw, "tool_error": None,
+                           "reasons": _tables()["order_read_reasons"],
                            "steps": _tables()["order_employee_steps"]}])
     facts = _run(derive_column.execute(params, frame, CTX)).iloc[0]
     assert "Nguyễn" not in facts["oms_note_public"]
@@ -543,10 +559,11 @@ def test_the_pack_reads_the_degraded_item_of_the_real_for_each_shape():
     assert (snap["degraded"], snap["succeeded"], snap["report"][0]["status"]) == (1, 0, "degraded")
     step = _bound_steps()["s01q_oms_facts"]
     lookup = {"rows_derived": [{"lookup": ["X1"], "skip_reason": "",
-                                "chain_steps": _tables()["order_employee_steps"]}]}
+                                "chain_steps": _tables()["order_employee_steps"],
+                                "chain_reasons": _tables()["order_read_reasons"]}]}
     row = _resolve(step["inputs"]["rows"][0], {"order_code": "X1", "s01p_order_snapshot": snap,
                                                 "s01o_oms_lookup": lookup})
     facts = _run(derive_column.execute(step["params"], pd.DataFrame([row]), CTX)).iloc[0]
     assert facts["read_ok"] == 0
-    assert facts["oms_note"] == "chưa đọc được OMS (cần đăng nhập SSO công ty để đọc OMS)"
+    assert facts["oms_note"] == f"chưa đọc được OMS ({_reason_sentence('sso_required')})"
     assert facts["oms_note_public"] == facts["oms_note"]

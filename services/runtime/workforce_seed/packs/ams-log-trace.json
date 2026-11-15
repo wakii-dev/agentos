@@ -22,7 +22,14 @@
     "#2083 review (wf 2.2.0 → 2.2.2, chưa phát hành; log_trace_limits 1.6.0, log_action_catalog 1.10.0): ảnh bằng chứng vẽ tối đa max_image_rows (20) thao tác + một dòng '… và N thao tác khác, xem lượt chạy'; ô dài cắt max_image_cell_chars (80) ký tự; dòng nguồn ghi đúng máy chủ log của chuỗi; Jira chỉ nhận lý do chuẩn (oms_note_public), không câu lỗi thô; dòng HTTP ≥ 400 không mượn mã NV của bước OMS; ts_sec / created_sec = giây từ 1970 (không còn yyyyMMdd × 86400 lệch qua đầu tháng); duyệt s08a chờ s07d/s07e; s08c lỗi ⇒ s08d ghi 'chưa đính kèm được' và s08b vẫn comment (SR-23.1 bước 4.2 sai → Bước 8).",
     "#2083 + option C (#2094, MR !504): s01p dùng mcp_ict_order_read_get_order_check_snapshot@1.1.0 (on_tool_error degrade) ⇒ cổng người yêu cầu không từ chối cả lượt vì usage này; đọc lỗi trả items.0.tool_error, s01q nêu 'cần đăng nhập SSO công ty để đọc OMS' cho sso_required / sso_relogin, lý do khác nêu mã lý do.",
     "2.2.1 (#2083): bản sửa sau review lần 1 + đọc mềm (phương án C) trên nhánh, sau 2.2.0 của commit a737438f (chưa phát hành) — tăng version vì cổng scripts/check_pack_versions.py so với commit trước.",
-    "2.2.2 (#2083, review delta 35909f13): auth ⇒ câu trung tính (không đoán nguyên nhân: thiếu phiên hoặc chưa được cấp quyền); cột 'Nguồn mã NV' (vào ảnh + Jira) chỉ dùng lý do chuẩn oms_note_public; s08d xét số mục lỗi (failed), không số mục; image_cap mặc định 20; bỏ evidence_ref khỏi thẻ duyệt (minio, người duyệt không mở được)."
+    "2.2.2 (#2083, review delta 35909f13): auth ⇒ câu trung tính (không đoán nguyên nhân: thiếu phiên hoặc chưa được cấp quyền); cột 'Nguồn mã NV' (vào ảnh + Jira) chỉ dùng lý do chuẩn oms_note_public; s08d xét số mục lỗi (failed), không số mục; image_cap mặc định 20; bỏ evidence_ref khỏi thẻ duyệt (minio, người duyệt không mở được).",
+    "2.3.0 (#2102, rà chéo Kiro !509 H-2..H-14): đọc đơn OMS ở mọi lượt có mốc tra hợp lệ và chuỗi đã bật (search, use_saved, log_expired, no_source, no_log_coverage — OQ-2083a, B chốt 15/11), lượt dừng vì sai đầu vào / môi trường / chuỗi tắt thì không; ảnh bằng chứng + đính kèm dựng cả khi log không có thao tác chính nhưng đã đọc được đơn, đuôi comment luôn có (s07d không còn guard); phần đầu ảnh «Đơn (đọc lúc chạy)» = trạng thái, giờ tạo, giờ chốt đơn (commitTime, không phải giờ hoàn tất), người tạo / sửa cuối, lý do huỷ — cùng lời gọi getOrderCheckSnapshot; bảng mới order_read_reasons (mã lý do của hub → câu, câu SSO kèm cách đăng nhập lại) là nơi DUY NHẤT giữ câu lý do; oms_note = oms_note_public + câu lỗi thô (chỉ ở lượt chạy); bước OMS không có nhãn ⇒ dòng «chưa có nhãn», không bỏ; ảnh tối đa max_image_rows dòng kể cả dòng '… và N khác' (log_trace_limits 1.7.0); dòng Nguồn ghi dịch vụ log, không ghi tên máy chủ nội bộ; data_classes thêm sales_data; ví dụ chat đều nêu log, câu hỏi snapshot của SR-02.1 là ví dụ âm.",
+    "2.3.2 (#2102, rà độc lập review-528 F-1/F-3/F-5): giờ tạo đơn đã biết (order_created_at, rồi createdDate OMS của lần đọc trả đúng đơn — known_created, tính một lần ở s01a_scope) thắng khoảng ngày / sự kiện người gọi truyền vào ở KẾT LUẬN (khoảng đọc log không đổi): sớm hơn hạn lưu log ⇒ head_expired = 1, sớm hơn đầu khoảng tra ⇒ khoảng không phủ cả đơn ⇒ window_exact = 0, nên không bao giờ ra «log còn hạn lưu»; nhãn log_incomplete là «Chưa đủ căn cứ kết luận» (ca 0 dòng, khoảng không đủ); lý do log_expired nói «đầu khoảng tra nằm trước hạn lưu log»; s01q.created_at rỗng khi createdDate của OMS không theo ISO-8601 (không còn làm chết s01a_scope). Các bảng dữ liệu không đổi.",
+    "Chú thích nội bộ của bước s04c_timeline (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Nhật ký thao tác (đủ mọi dòng, làm căn cứ): đọc giờ theo ISO-8601 (mọi số lẻ, mọi múi giờ, #1915), ts_utc = một dạng duy nhất để sắp xếp và so sánh, giờ Việt Nam (UTC+7), mốc giây để lọc trùng, nhãn dòng (thao tác / hệ thống gọi ra / không có method-path), listed_action = tên thao tác trong câu trả lời; nhóm lượt xem: số lần (group_count) + giờ cuối (end_utc / end_vn); tổng + số dòng chưa đọc của nguồn (source_total / source_unread) đi cùng từng dòng để lượt dùng lại bảng đã lưu vẫn biết nhật ký có đủ không; keep_key = khoá gom khi vượt max_detail_rows (rỗng = dòng ghi gom được; dòng lỗi / hệ thống / nhóm lượt xem giữ riêng)",
+    "Chú thích nội bộ của bước s04s_saved_timeline (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Nhật ký thao tác đã lưu (log nguồn hết hạn): bảng của lượt chạy trước, ghi rõ lượt nào, kết thúc lúc nào; giờ và tên thao tác tính lại từ dòng đã lưu để bảng của bản cũ cũng đúng (#1915)",
+    "Chú thích nội bộ của bước s05_compare (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Đối chiếu sự kiện kỳ vọng (bước quy trình + mã người thao tác cùng loại định danh, lệch giờ trong cửa sổ) với thao tác trong log",
+    "Chú thích nội bộ của bước s07a_derive (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Chọn dòng đưa vào câu trả lời theo cột importance của bản đồ thao tác (#1875): dòng liệt kê = gọi vào có method + path và bản đồ ghi change / key_read / system_key, hoặc chưa định danh (hàng chờ), hoặc lỗi ≥ 400 không phải lượt xem; system_key (#1880) được liệt kê dạng 'Hệ thống: …' nhưng không tính là thao tác của người dùng (system_key_rows, không vào main_rows); các dòng liền nhau cùng thao tác + NV + HTTP gộp một dòng (#1881); lượt xem/tra cứu (view) không bao giờ là thao tác chính — chỉ đếm (view_rows) + mã NV (view_employees); bỏ dòng hệ thống / không giá trị / trùng trong vài giây; main_rows = định nghĩa DUY NHẤT của thao tác người dùng, kết luận s06 dựa trên nó; lượt xem của người đang tra (mã NV có lượt xem sau lúc bắt đầu đợt tra) tách riêng, chỉ đổi cách đếm, không bao giờ đụng tới thao tác chính; so số dòng đã đọc với tổng của từng nguồn (#1899); câu trả lời chỉ liệt kê nửa đầu + nửa cuối theo max_listed_actions; nguồn hết hạn một phần, nguồn có tổng mà không có dòng, nguồn không rõ tổng đã đọc tới ngưỡng đều tính là chưa đủ (incomplete_parts) · 2.0.0: nhóm lượt xem tính theo số lần (group_count), dòng GET lỗi chi tiết không tính hai lần; nhóm lượt xem chưa định danh chỉ được đếm và nêu path (unknown_views), nhóm khớp Catalog change / key_read được liệt kê (OQ-7); đủ / thiếu theo nguồn = tổng thăm dò so với đã đọc + đã gom; nguồn chưa đọc được, lát lỗi sau chia đôi đều vào incomplete_parts; nhật ký chia phiên theo khoảng lặng session_gap_minutes (R-18, AD-17); dòng số liệu (total_lines, writes_rows) cho câu mở đầu",
+    "Chú thích nội bộ của bước s07a_shown (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Chỉ giữ các cột câu trả lời và kết luận đọc (#1886): bỏ cột làm việc của s07a_derive (actions, all_rows, inb, cand, …), mỗi cột là một bản sao nhật ký, để bảng này không tới ngưỡng spill vì dữ liệu trung gian"
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1709,8 +1716,8 @@
     },
     {
       "name": "log_trace_limits",
-      "version": "1.6.0",
-      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ. page_size (#1899): số dòng đọc tối đa MỖI NGUỒN trong một lần gọi; quá số này thì câu trả lời nêu nguồn + số dòng chưa đọc và kết luận không khẳng định vắng mặt. Trần trên = maximum của size trong hợp đồng ict-log-read; 4 nguồn × page_size × 2 vòng lặp mỗi biểu thức phải ≤ trần 5000 của biểu thức (test_ams_log_trace_pack ép). unknown_total_cut_rows (#1899): nguồn không rõ tổng mà đã đọc từ số dòng này trở lên ⇒ coi như có thể bị cắt, không kết luận vắng mặt (100 = page_size nhỏ nhất từng phát hành, bảng đã lưu từ bản cũ). max_listed_actions (#1899): câu trả lời liệt kê tối đa số thao tác này (nửa đầu + nửa cuối), nêu số còn lại; bảng nhật ký vẫn giữ đủ. max_error_message_chars (#1879): độ dài tối đa của câu báo lỗi trên một dòng câu trả lời, cắt sau khi đã ẩn tên/số. max_calls = 4 nguồn + tối đa 4 lần lấy câu lỗi (#1879). ams-log-trace-multi-chain (1.5.0, AD-16): pre_buffer_minutes / post_buffer_minutes = khoảng tra tính từ giờ tạo đơn (R-12); slice_target_hits / max_slices = cắt lát (plan_time_slices; tham số bước là hằng lúc cài, test_ams_log_trace_multi_chain ép bằng giá trị bảng); es_timeout_seconds = timeout aegis đặt cho mọi query (< readMs, AD-15; AgentOS không gửi); bisect_depth = số vòng chia đôi lát lỗi (workflow có đúng 2 vòng cố định: giá trị > 2 không có tác dụng, < 2 tắt bớt vòng); max_detail_rows = quá số dòng này thì dòng ghi trùng mẫu được gom theo (thao tác, mã NV, HTTP) giữ giờ đầu/cuối, dòng lỗi không bao giờ gom (R-17); max_view_groups = số nhóm lượt xem tối đa thành dòng nhật ký, phần còn lại chỉ đếm; session_gap_minutes = khoảng lặng mở phiên mới trong nhật ký (R-18); max_calls nâng 8 → 40 (OQ-6, ước tính thăm dò + lát + gom + câu lỗi; chưa có bước nào chặn theo số này — chỉnh ở T-13). max_image_rows (1.6.0, #2083): số thao tác chính tối đa vẽ trong ảnh bằng chứng và max_image_cell_chars: số ký tự tối đa mỗi ô trong ảnh (table_evidence_image dừng khi quá 10 trang A3 / 5 MB — đo bằng trình vẽ thật: 30 dòng × 80 ký tự = 10 trang, nên 20 × 80 để chừa khối thông tin); phần còn lại là một dòng '… và N thao tác khác, xem lượt chạy' — bảng chat và nhật ký vẫn đủ.",
+      "version": "1.7.0",
+      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ. page_size (#1899): số dòng đọc tối đa MỖI NGUỒN trong một lần gọi; quá số này thì câu trả lời nêu nguồn + số dòng chưa đọc và kết luận không khẳng định vắng mặt. Trần trên = maximum của size trong hợp đồng ict-log-read; 4 nguồn × page_size × 2 vòng lặp mỗi biểu thức phải ≤ trần 5000 của biểu thức (test_ams_log_trace_pack ép). unknown_total_cut_rows (#1899): nguồn không rõ tổng mà đã đọc từ số dòng này trở lên ⇒ coi như có thể bị cắt, không kết luận vắng mặt (100 = page_size nhỏ nhất từng phát hành, bảng đã lưu từ bản cũ). max_listed_actions (#1899): câu trả lời liệt kê tối đa số thao tác này (nửa đầu + nửa cuối), nêu số còn lại; bảng nhật ký vẫn giữ đủ. max_error_message_chars (#1879): độ dài tối đa của câu báo lỗi trên một dòng câu trả lời, cắt sau khi đã ẩn tên/số. max_calls = 4 nguồn + tối đa 4 lần lấy câu lỗi (#1879). ams-log-trace-multi-chain (1.5.0, AD-16): pre_buffer_minutes / post_buffer_minutes = khoảng tra tính từ giờ tạo đơn (R-12); slice_target_hits / max_slices = cắt lát (plan_time_slices; tham số bước là hằng lúc cài, test_ams_log_trace_multi_chain ép bằng giá trị bảng); es_timeout_seconds = timeout aegis đặt cho mọi query (< readMs, AD-15; AgentOS không gửi); bisect_depth = số vòng chia đôi lát lỗi (workflow có đúng 2 vòng cố định: giá trị > 2 không có tác dụng, < 2 tắt bớt vòng); max_detail_rows = quá số dòng này thì dòng ghi trùng mẫu được gom theo (thao tác, mã NV, HTTP) giữ giờ đầu/cuối, dòng lỗi không bao giờ gom (R-17); max_view_groups = số nhóm lượt xem tối đa thành dòng nhật ký, phần còn lại chỉ đếm; session_gap_minutes = khoảng lặng mở phiên mới trong nhật ký (R-18); max_calls nâng 8 → 40 (OQ-6, ước tính thăm dò + lát + gom + câu lỗi; chưa có bước nào chặn theo số này — chỉnh ở T-13). max_image_rows (1.6.0, #2083): số thao tác chính tối đa vẽ trong ảnh bằng chứng và max_image_cell_chars: số ký tự tối đa mỗi ô trong ảnh (table_evidence_image dừng khi quá 10 trang A3 / 5 MB — đo bằng trình vẽ thật: 30 dòng × 80 ký tự = 10 trang, nên 20 × 80 để chừa khối thông tin); phần còn lại là một dòng '… và N thao tác khác, xem lượt chạy' — bảng chat và nhật ký vẫn đủ. max_image_rows (1.7.0, #2102): là TỔNG số dòng của ảnh, kể cả dòng '… và N thao tác chính khác' — vượt trần thì vẽ max_image_rows − 1 thao tác + dòng đó (đề bài «≤ 20 dòng»).",
       "columns": [
         {
           "name": "max_window_days",
@@ -2057,6 +2064,85 @@
           "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
         }
       ]
+    },
+    {
+      "name": "order_read_reasons",
+      "version": "1.0.0",
+      "description": "Lý do chưa đọc được đơn (SR-23.1, #2102, rà Kiro H-9): mã lý do của hub (tool_error = một giá trị CALL_REASONS của mcp_client_hub) → câu cho người đọc, theo chuỗi (máy chủ đọc đơn của chuỗi khác nhau, nút đăng nhập khác nhau). Đây là nơi DUY NHẤT giữ các câu này: s01q tra bảng (qua s01o, lọc theo chuỗi), không có câu nào viết trong biểu thức; câu đi vào bảng nhân viên theo bước, ảnh bằng chứng và comment Jira (không bao giờ câu lỗi thô — câu thô chỉ ở oms_note của lượt chạy). Mã ngoài bảng ⇒ câu chung 'công cụ đọc đơn báo lỗi — chi tiết ở lượt chạy'. Thêm chuỗi = thêm dòng.",
+      "columns": [
+        {
+          "name": "chain",
+          "type": "string"
+        },
+        {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "sentence",
+          "type": "string"
+        },
+        {
+          "name": "source_ref",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "chain": "fptshop",
+          "code": "sso_required",
+          "sentence": "cần đăng nhập SSO công ty để đọc OMS — anh chị đăng xuất rồi đăng nhập lại AgentOS bằng nút «FPTShop» (tài khoản công ty), sau đó chạy lại lượt",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "sso_relogin",
+          "sentence": "OMS chưa nhận phiên đăng nhập công ty hiện tại, thường do phiên đã cũ — anh chị đăng xuất rồi đăng nhập lại AgentOS bằng nút «FPTShop», sau đó chạy lại lượt; vẫn lỗi thì báo quản trị hệ thống",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "auth",
+          "sentence": "OMS không nhận tài khoản chạy lượt (lượt không mang phiên đăng nhập của người chạy — vd chuyển việc / chạy theo lịch — hoặc tài khoản chưa được cấp quyền đọc OMS) — chi tiết ở lượt chạy",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "not_permitted",
+          "sentence": "cặp máy chủ / công cụ đọc đơn không nằm trong danh sách khai trước của workflow — chi tiết ở lượt chạy",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "policy",
+          "sentence": "máy chủ đọc đơn OMS chưa bật cho đơn vị hoặc chưa cấp công cụ — chi tiết ở lượt chạy",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "timeout",
+          "sentence": "OMS không trả lời kịp — chạy lại sau ít phút",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "http",
+          "sentence": "OMS trả lỗi khi đọc đơn — chi tiết ở lượt chạy",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "schema",
+          "sentence": "kết quả đọc đơn OMS sai hợp đồng — chi tiết ở lượt chạy",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        },
+        {
+          "chain": "fptshop",
+          "code": "ssrf",
+          "sentence": "địa chỉ máy chủ đọc đơn bị chặn vì an toàn — chi tiết ở lượt chạy",
+          "source_ref": "services/runtime/tools/mcp_client_hub.py CALL_REASONS (#2102)"
+        }
+      ]
     }
   ],
   "worker": {
@@ -2075,6 +2161,7 @@
       "data_classes": [
         "order",
         "payment",
+        "sales_data",
         "employee_identifier"
       ],
       "data_purpose": "Đọc log HTTP (chỉ trường tầng ngoài: giờ, method, path, mã HTTP, mã NV, trace id, và câu báo lỗi đã ẩn tên/số của request thất bại — không body, không header) của các service bán hàng của chuỗi (FPTShop, Long Châu, Vaccine) trong khoảng tra quanh một mã đơn / mã giao dịch, để dựng nhật ký thao tác có căn cứ và đối chiếu với sự kiện kỳ vọng của ticket AMS; đọc ảnh chụp đơn OMS (ict-order-read.getOrderCheckSnapshot: trạng thái, tổng tiền, dòng hàng, khuyến mãi, mã NV theo bước — chỉ mã, không tên; lưu ở kết quả bước của lượt chạy, workflow chỉ dùng mã NV + giờ của từng bước) để biết ai làm bước nào khi log nguồn không ghi mã NV (SR-23.1); chỉ đọc, ghi duy nhất comment + ảnh bằng chứng nhật ký lên ticket Jira sau duyệt khi hết chạy bóng.",
@@ -2114,14 +2201,14 @@
             "type": "string",
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,7})?(Z|[+-][0-9]{2}:[0-9]{2})?$",
             "x-agentos-pattern-reason": "Giờ ISO-8601 đủ giờ phút giây, ví dụ 2026-11-03T09:14:00+07:00 (không múi giờ ⇒ hiểu là UTC).",
-            "note": "Luồng chuyển việc truyền giờ tạo đơn. Có ⇒ khoảng tra = giờ tạo đơn − pre_buffer_minutes → max(sự kiện cuối của đơn, giờ nhận việc) + post_buffer_minutes (bảng log_trace_limits), đủ giờ phút giây (R-12). Không có ⇒ lấy sự kiện sớm nhất trong expected_events; không có nữa ⇒ tra theo nguyên ngày và câu trả lời ghi 'khoảng tra ước lượng'."
+            "note": "Luồng chuyển việc truyền giờ tạo đơn. Có ⇒ khoảng tra = giờ tạo đơn − pre_buffer_minutes → max(sự kiện cuối của đơn, giờ nhận việc) + post_buffer_minutes (bảng log_trace_limits), đủ giờ phút giây (R-12). Không có ⇒ lấy sự kiện sớm nhất trong expected_events; không có nữa ⇒ lấy giờ tạo đơn đọc được từ OMS (createdDate); không có nữa ⇒ tra theo nguyên ngày, câu trả lời ghi 'khoảng tra ước lượng' và không bao giờ kết luận 'log còn hạn lưu'."
           },
           {
             "label": "Từ ngày (giờ tạo đơn)",
             "name": "window_from",
             "required": false,
             "type": "date",
-            "note": "Ngày bắt đầu khoảng tra khi không có giờ tạo đơn. Có giờ tạo đơn (order_created_at) ⇒ khoảng tra tính từ giờ tạo đơn, không dùng ngày này (R-12)."
+            "note": "Ngày bắt đầu khoảng tra khi không có giờ tạo đơn. Có giờ tạo đơn (order_created_at) ⇒ khoảng tra tính từ giờ tạo đơn, không dùng ngày này (R-12). Khoảng ngày chỉ là khoảng đọc log: giờ tạo đơn đã biết (truyền vào hoặc đọc từ OMS) sớm hơn hạn lưu log hoặc sớm hơn ngày này ⇒ không kết luận \"log còn hạn lưu\"."
           },
           {
             "label": "Đến ngày (giờ hoàn tất / hủy đơn)",
@@ -2217,7 +2304,7 @@
                 "action_found": "Tìm thấy thao tác",
                 "claim_contradicted": "Mâu thuẫn lời khai",
                 "env_unknown": "Môi trường chưa có bảng index log",
-                "log_incomplete": "Chưa đọc hết log",
+                "log_incomplete": "Chưa đủ căn cứ kết luận",
                 "log_source_unavailable": "Chưa đọc được nguồn log của chuỗi"
               }
             }
@@ -2465,27 +2552,313 @@
             "title": "Giờ của từng sự kiện kỳ vọng thành số giây (UTC) để lấy sự kiện sớm nhất / muộn nhất của đơn (R-12; giờ dạng chữ chỉ đọc được ở cột có định dạng)"
           },
           {
+            "id": "s01n_gate",
+            "type": "ai_generated",
+            "depends_on": [],
+            "inputs": {
+              "rows": [
+                {
+                  "anchor": "${order_code || payment_trans_code || ''}",
+                  "chain": "${chain}",
+                  "log_chain": "${log_chain || ''}",
+                  "registry": "${table.log_index_registry}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "anchor_ok",
+                  "expr": "1 if regex_match(cell_text(col['anchor']), '^[A-Za-z0-9_-]{4,40}$') else 0"
+                },
+                {
+                  "as": "log_chain",
+                  "expr": "cell_text(col['log_chain']) or cell_text(col['chain'])"
+                },
+                {
+                  "as": "chain_ok",
+                  "expr": "1 if col['log_chain'] in split_text('${tenant.log_chains}', ',') else 0"
+                },
+                {
+                  "as": "env_rows",
+                  "expr": "len([r for r in col['registry'] if map_value('env', r, '') == '${deploy.env}'])"
+                },
+                {
+                  "as": "env_ok",
+                  "expr": "1 if col['env_rows'] > 0 else 0"
+                },
+                {
+                  "as": "chain_rows",
+                  "expr": "[r for r in col['registry'] if map_value('tenant_chain', r, '') == col['log_chain'] and map_value('env', r, '') == '${deploy.env}']"
+                },
+                {
+                  "as": "stop",
+                  "expr": "'missing_anchor' if col['anchor_ok'] == 0 else ('env_unknown' if col['env_ok'] == 0 else ('chain_off' if col['chain_ok'] == 0 else ''))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01n_gate",
+            "title": "Đủ điều kiện để tra không: mốc tra hợp lệ, môi trường có bảng index log, chuỗi log đã bật"
+          },
+          {
+            "id": "s01o_oms_lookup",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01n_gate"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "anchor": "${order_code || ''}",
+                  "chain": "${s01n_gate.rows_derived.0.log_chain}",
+                  "steps": "${table.order_employee_steps}",
+                  "reasons": "${table.order_read_reasons}",
+                  "stop": "${s01n_gate.rows_derived.0.stop}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chain_steps",
+                  "expr": "[r for r in (col['steps'] or []) if cell_text(map_value('chain', r, '')) == cell_text(col['chain'])]"
+                },
+                {
+                  "as": "chain_reasons",
+                  "expr": "[r for r in (col['reasons'] or []) if cell_text(map_value('chain', r, '')) == cell_text(col['chain'])]"
+                },
+                {
+                  "as": "scope_ok",
+                  "expr": "1 if cell_text(col['stop']) == '' else 0"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[cell_text(col['anchor'])] if cell_text(col['anchor']) != '' and len(col['chain_steps']) > 0 and col['scope_ok'] == 1 else []"
+                },
+                {
+                  "as": "skip_reason",
+                  "expr": "'' if len(col['lookup']) > 0 else (('lượt dừng trước khi đọc dữ liệu (' + cell_text(col['stop']) + ')') if col['scope_ok'] == 0 else ('lượt tra không có mã đơn hàng (chỉ có mã giao dịch)' if cell_text(col['anchor']) == '' else ('chuỗi ' + cell_text(col['chain']) + ' chưa có nguồn nhân viên theo bước của đơn')))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01o_oms_lookup",
+            "title": "Có đọc đơn OMS không (SR-23.1 bước 2): mọi lượt có mốc tra hợp lệ, môi trường có bảng index và chuỗi đã bật — khi có mã đơn và chuỗi có bảng bước nhân viên; lượt dừng vì sai đầu vào / môi trường lạ / chuỗi tắt thì không; không đọc ⇒ ghi rõ lý do. Quyết định chỉ dựa vào s01n_gate để giờ tạo đơn của OMS đi trước khoảng tra"
+          },
+          {
+            "id": "s01p_order_snapshot",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01o_oms_lookup"
+            ],
+            "for_each": {
+              "as": "order",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01o_oms_lookup.rows_derived.0.lookup}"
+            },
+            "params": {
+              "order_code": "${order}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_order_read_get_order_check_snapshot",
+              "version": "1.1.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01p_order_snapshot",
+            "title": "Đọc đơn trên RSA ICT (OMS): nhân viên theo từng bước (SR-23.1 bước 2); đọc mềm (định nghĩa 1.1.0, on_tool_error degrade) — lỗi / cần SSO ⇒ lượt vẫn chạy, nêu lý do"
+          },
+          {
+            "id": "s01q_oms_facts",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01p_order_snapshot"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "anchor": "${order_code || ''}",
+                  "lookup": "${s01o_oms_lookup.rows_derived.0.lookup}",
+                  "skip_reason": "${s01o_oms_lookup.rows_derived.0.skip_reason}",
+                  "steps": "${s01o_oms_lookup.rows_derived.0.chain_steps}",
+                  "found": "${s01p_order_snapshot.items.0.orderCode?}",
+                  "employees": "${s01p_order_snapshot.items.0.employees?}",
+                  "error": "${s01p_order_snapshot.report.0.error?}",
+                  "tool_error": "${s01p_order_snapshot.items.0.tool_error?}",
+                  "reasons": "${s01o_oms_lookup.rows_derived.0.chain_reasons}",
+                  "order_status": "${s01p_order_snapshot.items.0.orderStatus?}",
+                  "order_status_name": "${s01p_order_snapshot.items.0.orderStatusName?}",
+                  "order_created": "${s01p_order_snapshot.items.0.createdDate?}",
+                  "order_commit": "${s01p_order_snapshot.items.0.commitTime?}",
+                  "cancel_reason": "${s01p_order_snapshot.items.0.reasonCancel?}",
+                  "created_by": "${s01p_order_snapshot.items.0.createdBy?}",
+                  "modified_by": "${s01p_order_snapshot.items.0.modifiedBy?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "reason_text",
+                  "expr": "cell_text(([map_value('sentence', r, '') for r in (col['reasons'] or []) if cell_text(map_value('code', r, '')) == cell_text(col['tool_error'])] + [''])[0])"
+                },
+                {
+                  "as": "read_ok",
+                  "expr": "1 if len(col['lookup'] or []) > 0 and cell_text(col['error']) == '' and cell_text(col['tool_error']) == '' and cell_text(col['found']) == cell_text(col['anchor']) else 0"
+                },
+                {
+                  "as": "why_public",
+                  "expr": "(col['reason_text'] or 'công cụ đọc đơn báo lỗi — chi tiết ở lượt chạy') if (cell_text(col['error']) != '' or cell_text(col['tool_error']) != '') else ('OMS không trả đơn ' + cell_text(col['anchor']) if cell_text(col['found']) == '' else 'OMS trả đơn khác mã đã tra')"
+                },
+                {
+                  "as": "oms_note_public",
+                  "expr": "('đã đọc đơn ' + cell_text(col['anchor']) + ' trên OMS') if col['read_ok'] == 1 else (('chưa đọc OMS: ' + cell_text(col['skip_reason'])) if len(col['lookup'] or []) == 0 else ('chưa đọc được OMS (' + col['why_public'] + ')'))"
+                },
+                {
+                  "as": "oms_note",
+                  "expr": "col['oms_note_public'] + ((' · ' + regex_extract(cell_text(col['error']), '^(?:[A-Za-z]+: )?(.*)$', 1)[:300]) if (col['read_ok'] == 0 and len(col['lookup'] or []) > 0 and cell_text(col['error']) != '') else ((' · mã lỗi ' + cell_text(col['tool_error'])) if (col['read_ok'] == 0 and cell_text(col['tool_error']) != '' and col['reason_text'] == '') else ''))"
+                },
+                {
+                  "as": "created_at",
+                  "expr": "cell_text(col['order_created']) if col['read_ok'] == 1 and regex_match(cell_text(col['order_created']), '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\\\.[0-9]{1,7})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])?$') else ''"
+                },
+                {
+                  "as": "emps",
+                  "expr": "(col['employees'] or []) if col['read_ok'] == 1 else []"
+                },
+                {
+                  "as": "unknown_emps",
+                  "expr": "[e for e in col['emps'] if int(num(map_value('step', e, 0) or 0)) not in [int(num(map_value('step', s, 0))) for s in (col['steps'] or [])]]"
+                },
+                {
+                  "as": "emp_rows",
+                  "expr": "([{'step': int(num(map_value('step', s, 0))), 'step_label': 'Bước ' + cell_text(map_value('step', s, '')) + ' – ' + cell_text(map_value('step_label', s, '')), 'description': cell_text(map_value('description_vi', s, '')), 'employee_code': (([cell_text(map_value('employeeCode', e, '')) for e in col['emps'] if int(num(map_value('step', e, 0) or 0)) == int(num(map_value('step', s, 0)))] + [''])[0]), 'created': (([cell_text(map_value('createdDate', e, '')) for e in col['emps'] if int(num(map_value('step', e, 0) or 0)) == int(num(map_value('step', s, 0)))] + [''])[0]), 'unknown': 0, 'read_ok': col['read_ok'], 'oms_note': col['oms_note'], 'oms_note_public': col['oms_note_public'], 'first': 1 if i == 0 else 0} for i, s in enumerate(col['steps'] or [])] + [{'step': int(num(map_value('step', e, 0) or 0)), 'step_label': 'Bước ' + cell_text(map_value('step', e, '')) + ' – chưa có nhãn trong bảng bước của chuỗi', 'description': 'OMS trả bước này nhưng bảng order_employee_steps chưa có — không đoán nghĩa', 'employee_code': cell_text(map_value('employeeCode', e, '')), 'created': cell_text(map_value('createdDate', e, '')), 'unknown': 1, 'read_ok': col['read_ok'], 'oms_note': col['oms_note'], 'oms_note_public': col['oms_note_public'], 'first': 0} for e in col['unknown_emps']]) or [{'step': 0, 'step_label': 'Không có', 'description': '', 'employee_code': '', 'created': '', 'unknown': 0, 'read_ok': 0, 'oms_note': col['oms_note'], 'oms_note_public': col['oms_note_public'], 'first': 1}]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01q_oms_facts",
+            "title": "Nhân viên theo bước của đơn (OMS) — bước OMS không có nhãn vẫn liệt kê — + một câu nêu đã đọc / chưa đọc được OMS và lý do (câu lý do từ bảng order_read_reasons) — không bao giờ để trống; giữ trạng thái / giờ tạo / giờ chốt / người tạo của đơn cho phần đầu ảnh"
+          },
+          {
+            "id": "s01r_oms_rows",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01q_oms_facts"
+            ],
+            "inputs": {
+              "rows": "${s01q_oms_facts.rows_derived}"
+            },
+            "params": {
+              "carry": [],
+              "column": "emp_rows"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01r_oms_rows",
+            "title": "Mỗi bước nhân viên của đơn một dòng"
+          },
+          {
+            "id": "s01s_oms_steps",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01r_oms_rows"
+            ],
+            "inputs": {
+              "rows": "${s01r_oms_rows.rows_unnested}"
+            },
+            "params": {
+              "column_formats": {
+                "created": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "created_vn",
+                  "expr": "dt_text(dt_add(col['created'], hours=7), 'dd/MM/yyyy HH:mm:ss') if not_null(col['created']) else ''"
+                },
+                {
+                  "as": "created_sec",
+                  "expr": "(int(dt_days_between(dt_of('1970-01-01', 'yyyy-MM-dd'), col['created']) or 0) * 86400 + (dt_hour(col['created']) or 0) * 3600 + (dt_minute(col['created']) or 0) * 60 + (dt_second(col['created']) or 0)) if not_null(col['created']) else 0"
+                },
+                {
+                  "as": "note",
+                  "expr": "(('đã đọc OMS — bước chưa có nhãn trong bảng bước của chuỗi, không đoán nghĩa' if int(num(map_value('unknown', col, 0) or 0)) == 1 else 'đã đọc OMS') if cell_text(col['employee_code']) != '' else 'đơn không ghi nhân viên ở bước này') if col['read_ok'] == 1 else (cell_text(col['oms_note']) if col['first'] == 1 else 'như dòng đầu')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01s_oms_steps",
+            "title": "Giờ của từng bước theo giờ Việt Nam (đọc ISO-8601 ở biên)"
+          },
+          {
+            "id": "s01t_oms_table",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01s_oms_steps"
+            ],
+            "inputs": {
+              "rows": "${s01s_oms_steps.rows_derived}"
+            },
+            "params": {
+              "columns": [
+                "step_label",
+                "employee_code",
+                "created_vn",
+                "note"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01t_oms_table",
+            "title": "Nhân viên theo bước của đơn (OMS)"
+          },
+          {
             "id": "s01a_scope",
             "type": "ai_generated",
             "depends_on": [
               "s00_saved",
-              "s01e_events"
+              "s01e_events",
+              "s01n_gate",
+              "s01q_oms_facts"
             ],
             "inputs": {
               "rows": [
                 {
                   "anchor": "${order_code || payment_trans_code || ''}",
                   "as_of": "${as_of}",
-                  "chain": "${chain}",
-                  "log_chain": "${log_chain || ''}",
+                  "log_chain": "${s01n_gate.rows_derived.0.log_chain}",
                   "limits": "${table.log_trace_limits}",
-                  "registry": "${table.log_index_registry}",
                   "window_from": "${window_from || ''}",
                   "window_to": "${window_to || ''}",
                   "saved": "${s00_saved.rows}",
                   "order_created_at": "${order_created_at || ''}",
                   "events": "${s01e_events.rows_derived || null}",
-                  "started_at": "${_handoff.parent_started_at || ''}"
+                  "started_at": "${_handoff.parent_started_at || ''}",
+                  "anchor_ok": "${s01n_gate.rows_derived.0.anchor_ok}",
+                  "chain_ok": "${s01n_gate.rows_derived.0.chain_ok}",
+                  "env_ok": "${s01n_gate.rows_derived.0.env_ok}",
+                  "chain_rows": "${s01n_gate.rows_derived.0.chain_rows}",
+                  "stop": "${s01n_gate.rows_derived.0.stop}",
+                  "oms_created_at": "${s01q_oms_facts.rows_derived.0.created_at || ''}"
                 }
               ]
             },
@@ -2495,13 +2868,10 @@
                 "window_from": "yyyy-MM-dd",
                 "window_to": "yyyy-MM-dd",
                 "order_created_at": "ISO8601",
-                "started_at": "ISO8601"
+                "started_at": "ISO8601",
+                "oms_created_at": "ISO8601"
               },
               "derivations": [
-                {
-                  "as": "anchor_ok",
-                  "expr": "1 if regex_match(cell_text(col['anchor']), '^[A-Za-z0-9_-]{4,40}$') else 0"
-                },
                 {
                   "as": "max_window_days",
                   "expr": "map_value('max_window_days', (col['limits'] or [{}])[0], 7)"
@@ -2525,26 +2895,6 @@
                 {
                   "as": "max_detail_rows",
                   "expr": "int(num(map_value('max_detail_rows', (col['limits'] or [{}])[0], 3000)))"
-                },
-                {
-                  "as": "log_chain",
-                  "expr": "cell_text(col['log_chain']) or cell_text(col['chain'])"
-                },
-                {
-                  "as": "chain_ok",
-                  "expr": "1 if col['log_chain'] in split_text('${tenant.log_chains}', ',') else 0"
-                },
-                {
-                  "as": "env_rows",
-                  "expr": "len([r for r in col['registry'] if map_value('env', r, '') == '${deploy.env}'])"
-                },
-                {
-                  "as": "env_ok",
-                  "expr": "1 if col['env_rows'] > 0 else 0"
-                },
-                {
-                  "as": "chain_rows",
-                  "expr": "[r for r in col['registry'] if map_value('tenant_chain', r, '') == col['log_chain'] and map_value('env', r, '') == '${deploy.env}']"
                 },
                 {
                   "as": "source_rows",
@@ -2580,11 +2930,11 @@
                 },
                 {
                   "as": "window_mode",
-                  "expr": "'order' if not_null(col['order_created_at']) else ('input' if not_null(col['window_from']) else ('events' if col['ev_secs'] else 'estimate'))"
+                  "expr": "'order' if not_null(col['order_created_at']) else ('input' if not_null(col['window_from']) else ('events' if col['ev_secs'] else ('oms' if not_null(col['oms_created_at']) else 'estimate')))"
                 },
                 {
                   "as": "created",
-                  "expr": "col['order_created_at'] if col['window_mode'] == 'order' else col['first_event']"
+                  "expr": "col['order_created_at'] if col['window_mode'] == 'order' else (col['oms_created_at'] if col['window_mode'] == 'oms' else col['first_event'])"
                 },
                 {
                   "as": "last_utc",
@@ -2592,7 +2942,7 @@
                 },
                 {
                   "as": "from_req",
-                  "expr": "dt_add(col['created'], hours=7, minutes=0 - col['pre_buffer']) if col['window_mode'] in ['order', 'events'] else (col['window_from'] if col['window_mode'] == 'input' else None)"
+                  "expr": "dt_add(col['created'], hours=7, minutes=0 - col['pre_buffer']) if col['window_mode'] in ['order', 'events', 'oms'] else (col['window_from'] if col['window_mode'] == 'input' else None)"
                 },
                 {
                   "as": "eod",
@@ -2608,7 +2958,7 @@
                 },
                 {
                   "as": "win_to",
-                  "expr": "dt_add(col['window_to'], hours=23, minutes=59, seconds=59) if not_null(col['window_to']) else (dt_add(col['ticket_vn'] if (is_null(col['last_vn']) or dt_gt(col['ticket_vn'], col['last_vn'])) else col['last_vn'], minutes=col['post_buffer']) if col['window_mode'] in ['order', 'events'] else col['eod'])"
+                  "expr": "dt_add(col['window_to'], hours=23, minutes=59, seconds=59) if not_null(col['window_to']) else (dt_add(col['ticket_vn'] if (is_null(col['last_vn']) or dt_gt(col['ticket_vn'], col['last_vn'])) else col['last_vn'], minutes=col['post_buffer']) if col['window_mode'] in ['order', 'events', 'oms'] else col['eod'])"
                 },
                 {
                   "as": "to_day",
@@ -2637,6 +2987,22 @@
                 {
                   "as": "clipped",
                   "expr": "1 if not_null(col['from_req']) and dt_lt(col['from_req'], col['win_from']) else 0"
+                },
+                {
+                  "as": "known_created",
+                  "expr": "col['order_created_at'] if not_null(col['order_created_at']) else (col['oms_created_at'] if not_null(col['oms_created_at']) else None)"
+                },
+                {
+                  "as": "known_vn",
+                  "expr": "dt_add(col['known_created'], hours=7) if not_null(col['known_created']) else None"
+                },
+                {
+                  "as": "head_expired",
+                  "expr": "1 if (not_null(col['from_req']) and dt_lt(col['from_req'], col['ret_floor'])) or (not_null(col['known_vn']) and dt_lt(col['known_vn'], col['ret_floor'])) else 0"
+                },
+                {
+                  "as": "window_exact",
+                  "expr": "1 if col['window_mode'] != 'estimate' and col['clipped'] == 0 and col['head_expired'] == 0 and not (not_null(col['known_vn']) and not_null(col['from_req']) and dt_lt(col['known_vn'], col['from_req'])) else 0"
                 },
                 {
                   "as": "from_day",
@@ -2725,7 +3091,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-multi-chain#s01a_scope",
-            "title": "Lập phạm vi tra: mốc tra, chuỗi log của lượt (log_chain, mặc định = tenant, chỉ chuỗi đã bật), môi trường; nguồn log = các dòng log_index_registry của chuỗi × môi trường (máy chủ + tool theo vai trò, R-5); khoảng tra từ giờ tạo đơn đủ giờ phút giây (order_created_at → sự kiện sớm nhất → nguyên ngày 'ước lượng', R-12), tự cắt theo số ngày tối đa / hạn lưu; nhật ký đã lưu"
+            "title": "Lập phạm vi tra: mốc tra, chuỗi log của lượt, nguồn log; khoảng tra từ giờ tạo đơn (giờ truyền vào → khoảng ngày truyền vào → sự kiện sớm nhất → giờ tạo đơn đọc từ OMS → nguyên ngày ước lượng), tự cắt theo số ngày tối đa / hạn lưu; nhật ký đã lưu"
           },
           {
             "depends_on": [
@@ -2740,9 +3106,9 @@
                 {
                   "conditions": [
                     {
-                      "column": "anchor_ok",
+                      "column": "stop",
                       "op": "==",
-                      "value": 0
+                      "value": "missing_anchor"
                     }
                   ],
                   "id": "missing_anchor",
@@ -2752,14 +3118,9 @@
                 {
                   "conditions": [
                     {
-                      "column": "anchor_ok",
+                      "column": "stop",
                       "op": "==",
-                      "value": 1
-                    },
-                    {
-                      "column": "env_ok",
-                      "op": "==",
-                      "value": 0
+                      "value": "env_unknown"
                     }
                   ],
                   "id": "env_unknown",
@@ -2769,19 +3130,9 @@
                 {
                   "conditions": [
                     {
-                      "column": "anchor_ok",
+                      "column": "stop",
                       "op": "==",
-                      "value": 1
-                    },
-                    {
-                      "column": "env_ok",
-                      "op": "==",
-                      "value": 1
-                    },
-                    {
-                      "column": "chain_ok",
-                      "op": "==",
-                      "value": 0
+                      "value": "chain_off"
                     }
                   ],
                   "id": "chain_off",
@@ -3071,203 +3422,6 @@
             "source_ref": "spec:ams-log-trace-multi-chain#s01b_scope",
             "title": "Kết luận phạm vi: thiếu mốc / môi trường chưa có bảng index / chuỗi chưa bật / chuỗi chưa có nguồn cho môi trường / khoảng sai / không có nguồn log thao tác / dùng nhật ký đã lưu / hết hạn lưu / tra",
             "type": "ai_generated"
-          },
-          {
-            "id": "s01o_oms_lookup",
-            "type": "ai_generated",
-            "depends_on": [
-              "s01b_scope"
-            ],
-            "inputs": {
-              "rows": [
-                {
-                  "anchor": "${order_code || ''}",
-                  "chain": "${s01a_scope.rows_derived.0.log_chain}",
-                  "scope": "${s01b_scope.decisions.0.check_id}",
-                  "steps": "${table.order_employee_steps}"
-                }
-              ]
-            },
-            "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "chain_steps",
-                  "expr": "[r for r in (col['steps'] or []) if cell_text(map_value('chain', r, '')) == cell_text(col['chain'])]"
-                },
-                {
-                  "as": "lookup",
-                  "expr": "[cell_text(col['anchor'])] if cell_text(col['anchor']) != '' and len(col['chain_steps']) > 0 and cell_text(col['scope']) == 'search' else []"
-                },
-                {
-                  "as": "skip_reason",
-                  "expr": "'' if len(col['lookup']) > 0 else (('lượt không tra log mới (' + cell_text(col['scope']) + ')') if cell_text(col['scope']) != 'search' else 'lượt tra không có mã đơn hàng (chỉ có mã giao dịch)' if cell_text(col['anchor']) == '' else ('chuỗi ' + cell_text(col['chain']) + ' chưa có nguồn nhân viên theo bước của đơn'))"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "spec:ams-log-trace-worker#s01o_oms_lookup",
-            "title": "Có đọc đơn OMS không (SR-23.1 bước 2): chỉ khi lượt tra log mới (không ở lượt dừng sớm hay dùng nhật ký đã lưu), có mã đơn và chuỗi có bảng bước nhân viên; không ⇒ ghi rõ lý do"
-          },
-          {
-            "id": "s01p_order_snapshot",
-            "type": "ai_generated",
-            "depends_on": [
-              "s01o_oms_lookup"
-            ],
-            "for_each": {
-              "as": "order",
-              "max_items": 1,
-              "on_item_error": "continue",
-              "over": "${s01o_oms_lookup.rows_derived.0.lookup}"
-            },
-            "params": {
-              "order_code": "${order}"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_ict_order_read_get_order_check_snapshot",
-              "version": "1.1.0"
-            },
-            "source_ref": "spec:ams-log-trace-worker#s01p_order_snapshot",
-            "title": "Đọc đơn trên RSA ICT (OMS): nhân viên theo từng bước (SR-23.1 bước 2); đọc mềm (định nghĩa 1.1.0, on_tool_error degrade) — lỗi / cần SSO ⇒ lượt vẫn chạy, nêu lý do"
-          },
-          {
-            "id": "s01q_oms_facts",
-            "type": "ai_generated",
-            "depends_on": [
-              "s01p_order_snapshot"
-            ],
-            "inputs": {
-              "rows": [
-                {
-                  "anchor": "${order_code || ''}",
-                  "lookup": "${s01o_oms_lookup.rows_derived.0.lookup}",
-                  "skip_reason": "${s01o_oms_lookup.rows_derived.0.skip_reason}",
-                  "steps": "${s01o_oms_lookup.rows_derived.0.chain_steps}",
-                  "found": "${s01p_order_snapshot.items.0.orderCode?}",
-                  "employees": "${s01p_order_snapshot.items.0.employees?}",
-                  "error": "${s01p_order_snapshot.report.0.error?}",
-                  "tool_error": "${s01p_order_snapshot.items.0.tool_error?}"
-                }
-              ]
-            },
-            "params": {
-              "column_formats": {},
-              "derivations": [
-                {
-                  "as": "sso",
-                  "expr": "1 if cell_text(col['tool_error']) in ['sso_required', 'sso_relogin'] else 0"
-                },
-                {
-                  "as": "reason_text",
-                  "expr": "'cần đăng nhập SSO công ty để đọc OMS' if col['sso'] == 1 else ('OMS không nhận tài khoản chạy lượt (lượt không mang phiên đăng nhập của người chạy — vd chuyển việc / chạy theo lịch — hoặc tài khoản chưa được cấp quyền đọc OMS) — chi tiết ở lượt chạy' if cell_text(col['tool_error']) == 'auth' else '')"
-                },
-                {
-                  "as": "read_ok",
-                  "expr": "1 if len(col['lookup'] or []) > 0 and cell_text(col['error']) == '' and cell_text(col['tool_error']) == '' and cell_text(col['found']) == cell_text(col['anchor']) else 0"
-                },
-                {
-                  "as": "oms_note",
-                  "expr": "('đã đọc đơn ' + cell_text(col['anchor']) + ' trên OMS') if col['read_ok'] == 1 else (('chưa đọc OMS: ' + cell_text(col['skip_reason'])) if len(col['lookup'] or []) == 0 else ('chưa đọc được OMS (' + ((col['reason_text'] if col['reason_text'] != '' else ('công cụ đọc đơn báo lỗi: ' + cell_text(col['tool_error'])) if cell_text(col['tool_error']) != '' else regex_extract(cell_text(col['error']), '^(?:[A-Za-z]+Error: )?(.*)$', 1)[:300]) if (cell_text(col['error']) != '' or cell_text(col['tool_error']) != '') else ('OMS không trả đơn ' + cell_text(col['anchor']) if cell_text(col['found']) == '' else 'OMS trả đơn khác ' + cell_text(col['found']))) + ')'))"
-                },
-                {
-                  "as": "oms_note_public",
-                  "expr": "('đã đọc đơn ' + cell_text(col['anchor']) + ' trên OMS') if col['read_ok'] == 1 else (('chưa đọc OMS: ' + cell_text(col['skip_reason'])) if len(col['lookup'] or []) == 0 else ('chưa đọc được OMS (' + ((col['reason_text'] or 'công cụ đọc đơn báo lỗi — chi tiết ở lượt chạy') if (cell_text(col['error']) != '' or cell_text(col['tool_error']) != '') else ('OMS không trả đơn ' + cell_text(col['anchor']) if cell_text(col['found']) == '' else 'OMS trả đơn khác mã đã tra')) + ')'))"
-                },
-                {
-                  "as": "emp_rows",
-                  "expr": "[{'step': int(num(map_value('step', s, 0))), 'step_label': 'Bước ' + cell_text(map_value('step', s, '')) + ' – ' + cell_text(map_value('step_label', s, '')), 'description': cell_text(map_value('description_vi', s, '')), 'employee_code': (([cell_text(map_value('employeeCode', e, '')) for e in (col['employees'] or []) if int(num(map_value('step', e, 0) or 0)) == int(num(map_value('step', s, 0)))] + [''])[0]) if col['read_ok'] == 1 else '', 'created': (([cell_text(map_value('createdDate', e, '')) for e in (col['employees'] or []) if int(num(map_value('step', e, 0) or 0)) == int(num(map_value('step', s, 0)))] + [''])[0]) if col['read_ok'] == 1 else '', 'read_ok': col['read_ok'], 'oms_note': col['oms_note'], 'oms_note_public': col['oms_note_public'], 'first': 1 if i == 0 else 0} for i, s in enumerate(col['steps'] or [])] or [{'step': 0, 'step_label': 'Không có', 'description': '', 'employee_code': '', 'created': '', 'read_ok': 0, 'oms_note': col['oms_note'], 'oms_note_public': col['oms_note_public'], 'first': 1}]"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "spec:ams-log-trace-worker#s01q_oms_facts",
-            "title": "Nhân viên theo bước của đơn (OMS) + một câu nêu đã đọc / chưa đọc được OMS và lý do — không bao giờ để trống"
-          },
-          {
-            "id": "s01r_oms_rows",
-            "type": "ai_generated",
-            "depends_on": [
-              "s01q_oms_facts"
-            ],
-            "inputs": {
-              "rows": "${s01q_oms_facts.rows_derived}"
-            },
-            "params": {
-              "carry": [],
-              "column": "emp_rows"
-            },
-            "skill_ref": {
-              "skill_id": "table_unnest",
-              "version": "1.0.0"
-            },
-            "source_ref": "spec:ams-log-trace-worker#s01r_oms_rows",
-            "title": "Mỗi bước nhân viên của đơn một dòng"
-          },
-          {
-            "id": "s01s_oms_steps",
-            "type": "ai_generated",
-            "depends_on": [
-              "s01r_oms_rows"
-            ],
-            "inputs": {
-              "rows": "${s01r_oms_rows.rows_unnested}"
-            },
-            "params": {
-              "column_formats": {
-                "created": "ISO8601"
-              },
-              "derivations": [
-                {
-                  "as": "created_vn",
-                  "expr": "dt_text(dt_add(col['created'], hours=7), 'dd/MM/yyyy HH:mm:ss') if not_null(col['created']) else ''"
-                },
-                {
-                  "as": "created_sec",
-                  "expr": "(int(dt_days_between(dt_of('1970-01-01', 'yyyy-MM-dd'), col['created']) or 0) * 86400 + (dt_hour(col['created']) or 0) * 3600 + (dt_minute(col['created']) or 0) * 60 + (dt_second(col['created']) or 0)) if not_null(col['created']) else 0"
-                },
-                {
-                  "as": "note",
-                  "expr": "('đã đọc OMS' if cell_text(col['employee_code']) != '' else 'đơn không ghi nhân viên ở bước này') if col['read_ok'] == 1 else (cell_text(col['oms_note']) if col['first'] == 1 else 'như dòng đầu')"
-                }
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "spec:ams-log-trace-worker#s01s_oms_steps",
-            "title": "Giờ của từng bước theo giờ Việt Nam (đọc ISO-8601 ở biên)"
-          },
-          {
-            "id": "s01t_oms_table",
-            "type": "ai_generated",
-            "depends_on": [
-              "s01s_oms_steps"
-            ],
-            "inputs": {
-              "rows": "${s01s_oms_steps.rows_derived}"
-            },
-            "params": {
-              "columns": [
-                "step_label",
-                "employee_code",
-                "created_vn",
-                "note"
-              ]
-            },
-            "skill_ref": {
-              "skill_id": "template_columns_select",
-              "version": "1.0.1"
-            },
-            "source_ref": "spec:ams-log-trace-worker#s01t_oms_table",
-            "title": "Nhân viên theo bước của đơn (OMS)"
           },
           {
             "id": "s02p_profile",
@@ -4781,7 +4935,7 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-multi-chain#s04c_timeline",
-            "title": "Nhật ký thao tác (đủ mọi dòng, làm căn cứ): đọc giờ theo ISO-8601 (mọi số lẻ, mọi múi giờ, #1915), ts_utc = một dạng duy nhất để sắp xếp và so sánh, giờ Việt Nam (UTC+7), mốc giây để lọc trùng, nhãn dòng (thao tác / hệ thống gọi ra / không có method-path), listed_action = tên thao tác trong câu trả lời; nhóm lượt xem: số lần (group_count) + giờ cuối (end_utc / end_vn); tổng + số dòng chưa đọc của nguồn (source_total / source_unread) đi cùng từng dòng để lượt dùng lại bảng đã lưu vẫn biết nhật ký có đủ không; keep_key = khoá gom khi vượt max_detail_rows (rỗng = dòng ghi gom được; dòng lỗi / hệ thống / nhóm lượt xem giữ riêng)",
+            "title": "Nhật ký thao tác (đủ mọi dòng của mốc tra, làm căn cứ)",
             "type": "ai_generated"
           },
           {
@@ -4878,7 +5032,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-worker#s04s_saved_timeline",
-            "title": "Nhật ký thao tác đã lưu (log nguồn hết hạn): bảng của lượt chạy trước, ghi rõ lượt nào, kết thúc lúc nào; giờ và tên thao tác tính lại từ dòng đã lưu để bảng của bản cũ cũng đúng (#1915)",
+            "title": "Nhật ký thao tác đã lưu của lượt chạy trước (log nguồn đã hết hạn lưu)",
             "type": "ai_generated"
           },
           {
@@ -5368,7 +5522,7 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s05_compare",
-            "title": "Đối chiếu sự kiện kỳ vọng (bước quy trình + mã người thao tác cùng loại định danh, lệch giờ trong cửa sổ) với thao tác trong log",
+            "title": "Đối chiếu sự kiện kỳ vọng với thao tác trong log",
             "type": "ai_generated"
           },
           {
@@ -5806,7 +5960,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-multi-chain#s07a_derive",
-            "title": "Chọn dòng đưa vào câu trả lời theo cột importance của bản đồ thao tác (#1875): dòng liệt kê = gọi vào có method + path và bản đồ ghi change / key_read / system_key, hoặc chưa định danh (hàng chờ), hoặc lỗi ≥ 400 không phải lượt xem; system_key (#1880) được liệt kê dạng 'Hệ thống: …' nhưng không tính là thao tác của người dùng (system_key_rows, không vào main_rows); các dòng liền nhau cùng thao tác + NV + HTTP gộp một dòng (#1881); lượt xem/tra cứu (view) không bao giờ là thao tác chính — chỉ đếm (view_rows) + mã NV (view_employees); bỏ dòng hệ thống / không giá trị / trùng trong vài giây; main_rows = định nghĩa DUY NHẤT của thao tác người dùng, kết luận s06 dựa trên nó; lượt xem của người đang tra (mã NV có lượt xem sau lúc bắt đầu đợt tra) tách riêng, chỉ đổi cách đếm, không bao giờ đụng tới thao tác chính; so số dòng đã đọc với tổng của từng nguồn (#1899); câu trả lời chỉ liệt kê nửa đầu + nửa cuối theo max_listed_actions; nguồn hết hạn một phần, nguồn có tổng mà không có dòng, nguồn không rõ tổng đã đọc tới ngưỡng đều tính là chưa đủ (incomplete_parts) · 2.0.0: nhóm lượt xem tính theo số lần (group_count), dòng GET lỗi chi tiết không tính hai lần; nhóm lượt xem chưa định danh chỉ được đếm và nêu path (unknown_views), nhóm khớp Catalog change / key_read được liệt kê (OQ-7); đủ / thiếu theo nguồn = tổng thăm dò so với đã đọc + đã gom; nguồn chưa đọc được, lát lỗi sau chia đôi đều vào incomplete_parts; nhật ký chia phiên theo khoảng lặng session_gap_minutes (R-18, AD-17); dòng số liệu (total_lines, writes_rows) cho câu mở đầu"
+            "title": "Chọn các dòng log đưa vào câu trả lời"
           },
           {
             "id": "s07a_shown",
@@ -5847,7 +6001,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-worker#s07a_shown",
-            "title": "Chỉ giữ các cột câu trả lời và kết luận đọc (#1886): bỏ cột làm việc của s07a_derive (actions, all_rows, inb, cand, …), mỗi cột là một bản sao nhật ký, để bảng này không tới ngưỡng spill vì dữ liệu trung gian"
+            "title": "Giữ các cột dùng cho câu trả lời"
           },
           {
             "id": "s07c_main_actions",
@@ -5921,7 +6075,9 @@
                   "unlike_type_expected": "${s05c_identity.rows_derived.0.unlike_type_expected || 0}",
                   "side_text": "${s05c_identity.rows_derived.0.side_text || ''}",
                   "all_unavailable": "${s02q_profiles.rows_derived.0.all_unavailable || 0}",
-                  "log_chain": "${s01b_scope.decisions.0.log_chain || ''}"
+                  "log_chain": "${s01b_scope.decisions.0.log_chain || ''}",
+                  "window_exact": "${s01b_scope.decisions.0.window_exact}",
+                  "head_expired": "${s01b_scope.decisions.0.head_expired}"
                 }
               ]
             },
@@ -6428,11 +6584,96 @@
                       "column": "incomplete_parts",
                       "op": "==",
                       "value": 0
+                    },
+                    {
+                      "column": "window_exact",
+                      "op": "==",
+                      "value": 1
                     }
                   ],
                   "id": "no_action_in_log",
                   "reason": "Không có thao tác người dùng nào của mốc tra trong khoảng tra (log còn hạn lưu)",
                   "severity": "info"
+                },
+                {
+                  "id": "log_expired",
+                  "severity": "info",
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
+                    },
+                    {
+                      "column": "user_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "main_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "incomplete_parts",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "window_exact",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "head_expired",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "reason": "Log của khoảng tra đã hết hạn lưu: đầu khoảng tra nằm trước hạn lưu log — phần còn lưu không có dòng nào của mốc tra, không đủ log để kết luận có hay không có thao tác"
+                },
+                {
+                  "id": "log_incomplete",
+                  "severity": "info",
+                  "conditions": [
+                    {
+                      "column": "scope",
+                      "op": "in",
+                      "value": [
+                        "search",
+                        "use_saved"
+                      ]
+                    },
+                    {
+                      "column": "user_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "main_rows",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "incomplete_parts",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "window_exact",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "head_expired",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "reason": "Không thấy dòng log nào, nhưng khoảng tra chỉ là ước lượng hoặc đã bị cắt (chưa biết giờ tạo đơn, vượt số ngày tối đa hoặc bắt đầu sau giờ tạo đơn) — chưa đủ căn cứ kết luận không có thao tác"
                 }
               ]
             },
@@ -6482,10 +6723,10 @@
             "depends_on": [
               "s07c_main_actions",
               "s06_conclusion",
+              "s01q_oms_facts",
               "s01s_oms_steps",
-              "s01a_scope"
+              "s01n_gate"
             ],
-            "guard": "s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0",
             "inputs": {
               "rows": [
                 {
@@ -6496,15 +6737,25 @@
                   "reason": "${s06_conclusion.decisions.0.reason}",
                   "run_id": "${run_id}",
                   "oms": "${s01s_oms_steps.rows_derived || null}",
-                  "main": "${s07c_main_actions.rows_templated}",
+                  "main": "${s07c_main_actions.rows_templated?}",
                   "limits": "${table.log_trace_limits}",
-                  "chain_rows": "${s01a_scope.rows_derived.0.chain_rows}",
-                  "chain": "${s01a_scope.rows_derived.0.log_chain}"
+                  "chain_rows": "${s01n_gate.rows_derived.0.chain_rows}",
+                  "chain": "${s01n_gate.rows_derived.0.log_chain}",
+                  "order_status": "${s01q_oms_facts.rows_derived.0.order_status?}",
+                  "order_status_name": "${s01q_oms_facts.rows_derived.0.order_status_name?}",
+                  "order_created": "${s01q_oms_facts.rows_derived.0.order_created?}",
+                  "order_commit": "${s01q_oms_facts.rows_derived.0.order_commit?}",
+                  "cancel_reason": "${s01q_oms_facts.rows_derived.0.cancel_reason?}",
+                  "created_by": "${s01q_oms_facts.rows_derived.0.created_by?}",
+                  "modified_by": "${s01q_oms_facts.rows_derived.0.modified_by?}"
                 }
               ]
             },
             "params": {
-              "column_formats": {},
+              "column_formats": {
+                "order_created": "ISO8601",
+                "order_commit": "ISO8601"
+              },
               "derivations": [
                 {
                   "as": "main_rows_all",
@@ -6519,16 +6770,28 @@
                   "expr": "int(num(map_value('max_image_cell_chars', (col['limits'] or [{}])[0], 80)))"
                 },
                 {
+                  "as": "oms_rows",
+                  "expr": "map_value('records', col['oms'], col['oms']) or []"
+                },
+                {
+                  "as": "read_ok",
+                  "expr": "int(num(map_value('read_ok', (col['oms_rows'] or [{}])[0], 0) or 0))"
+                },
+                {
                   "as": "image_rows",
-                  "expr": "[{c: ((cell_text(map_value(c, m, ''))[:col['image_cut'] - 1] + '…') if len(cell_text(map_value(c, m, ''))) > col['image_cut'] else map_value(c, m, None)) for c in ['ts_vn', 'action', 'description', 'employee', 'employee_source', 'status', 'log_id']} for m in col['main_rows_all'][:col['image_cap']]] + ([{'ts_vn': '', 'action': '… và ' + cell_text(len(col['main_rows_all']) - col['image_cap']) + ' thao tác chính khác, xem lượt chạy ' + cell_text(col['run_id']), 'description': '', 'employee': '', 'employee_source': '', 'status': None, 'log_id': ''}] if len(col['main_rows_all']) > col['image_cap'] else [])"
+                  "expr": "[{c: ((cell_text(map_value(c, m, ''))[:col['image_cut'] - 1] + '…') if len(cell_text(map_value(c, m, ''))) > col['image_cut'] else map_value(c, m, None)) for c in ['ts_vn', 'action', 'description', 'employee', 'employee_source', 'status', 'log_id']} for m in (col['main_rows_all'] if len(col['main_rows_all']) <= col['image_cap'] else col['main_rows_all'][:col['image_cap'] - 1])] + ([{'ts_vn': '', 'action': '… và ' + cell_text(len(col['main_rows_all']) - col['image_cap'] + 1) + ' thao tác chính khác, xem lượt chạy ' + cell_text(col['run_id']), 'description': '', 'employee': '', 'employee_source': '', 'status': None, 'log_id': ''}] if len(col['main_rows_all']) > col['image_cap'] else []) + ([{'ts_vn': '', 'action': 'Log Center không có thao tác chính của mốc tra trong lượt này (xem Kết luận) — phần đầu ảnh là dữ liệu đơn đọc lúc chạy', 'description': '', 'employee': '', 'employee_source': '', 'status': None, 'log_id': ''}] if len(col['main_rows_all']) == 0 else [])"
                 },
                 {
                   "as": "image_name",
                   "expr": "'log-trace-' + cell_text(col['run_id']) + '.png'"
                 },
                 {
-                  "as": "oms_rows",
-                  "expr": "map_value('records', col['oms'], col['oms']) or []"
+                  "as": "has_image",
+                  "expr": "1 if (len(col['main_rows_all']) > 0 or col['read_ok'] == 1) else 0"
+                },
+                {
+                  "as": "attachment",
+                  "expr": "col['image_name'] if col['has_image'] == 1 else ''"
                 },
                 {
                   "as": "window_text",
@@ -6539,16 +6802,20 @@
                   "expr": "join_text([cell_text(map_value('step_label', o, '')) + ': ' + cell_text(map_value('employee_code', o, '')) + ((' (' + cell_text(map_value('created_vn', o, '')) + ')') if cell_text(map_value('created_vn', o, '')) != '' else '') for o in col['oms_rows'] if cell_text(map_value('employee_code', o, '')) != ''], ' · ') or ((cell_text(map_value('oms_note_public', (col['oms_rows'] or [{}])[0], '')) + ', đơn chưa ghi nhân viên ở bước nào') if int(num(map_value('read_ok', (col['oms_rows'] or [{}])[0], 0) or 0)) == 1 else cell_text(map_value('oms_note_public', (col['oms_rows'] or [{}])[0], 'chưa đọc OMS')))"
                 },
                 {
+                  "as": "order_head",
+                  "expr": "(join_text([x for x in [('Trạng thái ' + cell_text(col['order_status_name'])) if cell_text(col['order_status_name']) != '' else '', ('giờ tạo ' + dt_text(dt_add(col['order_created'], hours=7), 'dd/MM/yyyy HH:mm:ss')) if not_null(col['order_created']) else '', ('giờ chốt đơn ' + dt_text(dt_add(col['order_commit'], hours=7), 'dd/MM/yyyy HH:mm:ss') + ' (không phải giờ hoàn tất)') if not_null(col['order_commit']) else '', 'đã hoàn tất — hệ thống không lưu giờ hoàn tất riêng, xem giờ Bước 2 (xác nhận thu tiền)' if int(num(col['order_status'] or 0)) == 4 else ('chưa hoàn tất' if int(num(col['order_status'] or 0)) in [1, 6] else ''), ('lý do huỷ: ' + cell_text(col['cancel_reason'])) if cell_text(col['cancel_reason']) != '' else '', ('người tạo ' + cell_text(col['created_by'])) if cell_text(col['created_by']) != '' else '', ('sửa cuối ' + cell_text(col['modified_by'])) if cell_text(col['modified_by']) != '' else ''] if x != ''], ' · ') or 'đã đọc đơn, OMS không trả trạng thái / giờ') if col['read_ok'] == 1 else cell_text(map_value('oms_note_public', (col['oms_rows'] or [{}])[0], 'chưa đọc OMS'))"
+                },
+                {
                   "as": "source",
-                  "expr": "'Log Center chuỗi ' + cell_text(col['chain']) + ' (' + join_text(sorted(set([cell_text(map_value('server', r, '')) for r in (col['chain_rows'] or []) if cell_text(map_value('server', r, '')) != ''])), ', ') + ')' + (' và dữ liệu đơn OMS' if int(num(map_value('read_ok', (col['oms_rows'] or [{}])[0], 0) or 0)) == 1 else '') + ' đọc qua aegis lúc chạy lượt ' + cell_text(col['run_id']) + '; không phải ảnh chụp màn hình'"
+                  "expr": "'Log Center chuỗi ' + cell_text(col['chain']) + ' (' + (('dịch vụ ' + join_text(sorted(set([cell_text(map_value('service', r, '')) for r in (col['chain_rows'] or []) if cell_text(map_value('service', r, '')) != ''])), ', ')) if len([r for r in (col['chain_rows'] or []) if cell_text(map_value('service', r, '')) != '']) > 0 else 'chưa có nguồn log ở môi trường này') + ')' + (' và dữ liệu đơn OMS' if col['read_ok'] == 1 else '') + ' đọc lúc chạy lượt ' + cell_text(col['run_id']) + '; không phải ảnh chụp màn hình'"
                 },
                 {
                   "as": "comment_tail",
-                  "expr": "'\\n\\nNhân viên theo bước của đơn (OMS): ' + col['oms_people'] + '.'"
+                  "expr": "'\\n\\nNhân viên theo bước của đơn (OMS): ' + col['oms_people'] + '.' + (('\\n\\nĐơn (đọc lúc chạy): ' + col['order_head'] + '.') if col['read_ok'] == 1 else '')"
                 },
                 {
                   "as": "attach_names",
-                  "expr": "[col['image_name']]"
+                  "expr": "[col['image_name']] if col['has_image'] == 1 else []"
                 }
               ]
             },
@@ -6557,7 +6824,7 @@
               "version": "1.0.1"
             },
             "source_ref": "spec:ams-log-trace-worker#s07d_evidence_head",
-            "title": "Phần đầu ảnh bằng chứng: ticket, mốc tra, khoảng tra, kết luận, nhân viên theo bước (OMS), nguồn"
+            "title": "Phần đầu ảnh bằng chứng: ticket, mốc tra, khoảng tra, kết luận, đơn (đọc lúc chạy), nhân viên theo bước (OMS), nguồn; đuôi comment Jira — chạy ở mọi lượt (ảnh chỉ dựng khi có thao tác chính hoặc đã đọc được đơn)"
           },
           {
             "id": "s07e_evidence",
@@ -6565,7 +6832,7 @@
             "depends_on": [
               "s07d_evidence_head"
             ],
-            "guard": "s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0",
+            "guard": "s07d_evidence_head.rows_derived.0.has_image == 1",
             "inputs": {
               "filename": "${s07d_evidence_head.rows_derived.0.image_name}",
               "header": "${s07d_evidence_head.rows_derived}",
@@ -6631,6 +6898,10 @@
                   "label": "Kết luận"
                 },
                 {
+                  "from": "order_head",
+                  "label": "Đơn (đọc lúc chạy)"
+                },
+                {
                   "from": "oms_people",
                   "label": "Nhân viên theo bước (OMS)"
                 },
@@ -6645,7 +6916,7 @@
               "version": "1.1.0"
             },
             "source_ref": "spec:ams-log-trace-worker#s07e_evidence",
-            "title": "Ảnh bằng chứng (PNG) nhật ký thao tác chính, dựng từ dữ liệu của lượt (SR-23.1 bước 3)"
+            "title": "Ảnh bằng chứng (PNG) nhật ký thao tác chính + dữ liệu đơn đọc lúc chạy, dựng từ dữ liệu của lượt (SR-23.1 bước 3) — cả khi log không có thao tác chính nhưng đã đọc được đơn"
           },
           {
             "depends_on": [
@@ -6750,7 +7021,7 @@
               "notice": {
                 "comment_body": "${s07_reply.rows_derived.0.reply}${s07d_evidence_head.rows_derived.0.comment_tail || ''}",
                 "issue_key": "${ticket_key}",
-                "attachment": "${s07d_evidence_head.rows_derived.0.image_name || ''}"
+                "attachment": "${s07d_evidence_head.rows_derived.0.attachment || ''}"
               },
               "summary": "Duyệt ghi kết quả truy vết thao tác lên ticket ${ticket_key}"
             },
@@ -6765,7 +7036,7 @@
               "s08a_comment_approval",
               "s07e_evidence"
             ],
-            "guard": "'${tenant.log_trace_mode}' == 'live' and s07_reply.rows_derived.0.conclusion and (s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0)",
+            "guard": "'${tenant.log_trace_mode}' == 'live' and s07_reply.rows_derived.0.conclusion and s07d_evidence_head.rows_derived.0.has_image == 1",
             "params": {
               "file_ref": "${s07e_evidence.report.ref}",
               "filename": "${image}",
@@ -6848,17 +7119,20 @@
         "examples": [
           "truy vết thao tác của nhân viên trên đơn hàng",
           "kiểm tra log thao tác user trên đơn này",
-          "ai đã gỡ mã khuyến mãi khỏi đơn",
+          "tra log xem ai đã gỡ mã khuyến mãi khỏi đơn",
           "tra log xem đơn được hoàn tất lúc mấy giờ và bởi ai",
           "check log thời gian tạo và hoàn tất đơn hàng",
           "kiểm tra log cấp phát hoá đơn điện tử của đơn",
           "tra log giao dịch thanh toán theo mã giao dịch",
           "đối chiếu lời khai của shop với log thao tác trên đơn",
           "check log thao tác của đơn FPT Shop: ai tạo đơn, ai thu tiền, hoàn tất lúc mấy giờ",
-          "nhân viên có tạo đơn này không, xem user thao tác và thời gian hoàn tất",
+          "tra log xem nhân viên có tạo đơn này không và ai hoàn tất đơn",
           "ticket FADS kiểm tra lịch sử thao tác của nhân viên trên đơn hàng"
         ],
         "negative_examples": [
+          "ai tạo đơn và ai thu tiền đơn FPT Shop này",
+          "đơn FPT Shop hoàn tất lúc mấy giờ",
+          "kiểm tra thời gian tạo và hoàn tất của đơn",
           "tra cứu trạng thái thanh toán isPayment của đơn",
           "kiểm tra INC điểm thưởng của nhân viên",
           "phân quyền Jira cho user",
@@ -6873,7 +7147,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.2"
+      "version": "2.3.2"
     }
   ]
 }

@@ -41,7 +41,7 @@
       "workflow_id": "wf_ams_log_trace",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_log_trace.jsonl",
       "tenant": "fptshop",
-      "ref": "spec ams-log-trace-multi-chain R-9/R-14..R-16 (#2034): log-trace 2.0.0 on the ict-log-read / ict-log-errors mocks; 2.1.0 (#2081) result tables in the chat; 2.2.2 (#2083, SR-23.1): OMS employee per step — ict-order-read is NOT a declared mock here (a user-token server would make this lane skip the whole golden without an SSO persona); on CI the soft read degrades and the run names the reason"
+      "ref": "spec ams-log-trace-multi-chain R-9/R-14..R-16 (#2034): log-trace 2.0.0 on the ict-log-read / ict-log-errors mocks; 2.1.0 (#2081) result tables in the chat; 2.2.2 (#2083, SR-23.1): OMS employee per step — ict-order-read is NOT a declared mock here (a user-token server would make this lane skip the whole golden without an SSO persona); on CI the soft read degrades and the run names the reason; 2.3.0 (#2102, OQ-2083a): the log-expired / saved-journal runs read the order too — pinned by the count of s01p_order_snapshot, which holds with or without an SSO persona"
     },
     {
       "workflow_id": "wf_ams_sr_22_3",
