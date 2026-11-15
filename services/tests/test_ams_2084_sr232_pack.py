@@ -48,6 +48,11 @@ def _steps() -> dict[str, dict]:
     return {s["id"]: s for s in _wf(_load(W2))["definition"]["steps"]}
 
 
+def _status_table() -> list[dict]:
+    """The one OrderStatus table s01b reads (#2121: no status constant left in an expression)."""
+    return next(t for t in _load(W2)["tables"] if t["name"] == "ams_oms_order_status")["rows"]
+
+
 def _cases() -> dict[str, dict]:
     return {c["id"]: c for c in map(json.loads, GOLDEN.read_text("utf-8").splitlines()[1:])}
 
@@ -357,7 +362,7 @@ def test_owner_oq4_a_returned_order_is_final_a_deposit_order_is_not():
                              "total_bill"))
         col.update({"lookup": [{"order_code": "X1"}], "order_code": "X1", "found_code": "X1",
                     "order_status_code": status, "err_labels": [], "asked": ["KM-9"],
-                    "promotions": [{"promotionCode": "KM-1"}]})
+                    "promotions": [{"promotionCode": "KM-1"}], "status_table": _status_table()})
         for d in ders:
             col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
         return col["asked_rows"][0]["state"]

@@ -1035,6 +1035,67 @@
     {
       "columns": [
         {
+          "name": "code",
+          "type": "string"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "completed",
+          "type": "integer"
+        },
+        {
+          "name": "final",
+          "type": "integer"
+        }
+      ],
+      "description": "OrderStatus của getOrderCheckSnapshot.orderStatus, MỘT nguồn cho SR-23.2 và SR-23.3 (spec ams-sr-23-ict-order-checks AD-15). Mã + tên: ict-nest-oms OrderStatus { Confirmed=1, Cancel=2, FullReturn=3, Completed=4, PartialReturn=5, FinishDeposit=6 } (docs/specs/ams-sr-02-1-aegis.html §Context, dòng 212 «:2-9, :159-188»: «packages/oms/lib/enum/order-status.enum.ts:2-9» (OrderStatus; dòng 159 của file là EmployeeStep, không phải OrderStatus) [V]; docs/specs/ams-sr-23-ict-order-checks.html AD-13 OQ-4: RAI gitlab:1018 ict-be-rsa-v2-service «src/modules/order-button/enums/order-button.enum.ts:6-7»; aegis ict-order-read orderStatus trong docs/integrations/mcp-tool-contracts.html). completed = đơn đã hoàn tất: Completed, và hai trạng thái trả hàng vì trả hàng chỉ đến sau khi đơn hoàn tất (spec AD-13 OQ-4 và dòng OQ-4 của SR-23.3; tools/mcp_mock/fixtures/ict-order-read.json: ict-nest-invoice-v2 InvoiceVersion = invoice khi đơn Completed / FullReturn / PartialReturn). final = đơn đã chốt (hoàn tất hoặc huỷ; quyết định chủ dự án 2026-11-14 OQ-4 «Theo trạng thái đơn»); Confirmed / FinishDeposit = chưa hoàn tất. Mã ngoài bảng ⇒ không hoàn tất, không chốt, không đoán. Chưa xác minh: bản gốc enum trên repo upstream (chỉ có các trích dẫn trên, nhất quán với nhau).",
+      "name": "ams_oms_order_status",
+      "rows": [
+        {
+          "code": "1",
+          "completed": 0,
+          "final": 0,
+          "name": "Confirmed"
+        },
+        {
+          "code": "2",
+          "completed": 0,
+          "final": 1,
+          "name": "Cancel"
+        },
+        {
+          "code": "3",
+          "completed": 1,
+          "final": 1,
+          "name": "FullReturn"
+        },
+        {
+          "code": "4",
+          "completed": 1,
+          "final": 1,
+          "name": "Completed"
+        },
+        {
+          "code": "5",
+          "completed": 1,
+          "final": 1,
+          "name": "PartialReturn"
+        },
+        {
+          "code": "6",
+          "completed": 0,
+          "final": 0,
+          "name": "FinishDeposit"
+        }
+      ],
+      "version": "1.0.1"
+    },
+    {
+      "columns": [
+        {
           "name": "status",
           "type": "string"
         },
@@ -1142,37 +1203,37 @@
           "type": "string"
         }
       ],
-      "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
+      "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3). Bản 1.2.0 (#2121): mỗi `pattern` đòi NỘI DUNG chứ không chỉ nhãn — mã user = token có chữ số đứng ngay sau user / nhân viên / NV (nhãn để trống ⇒ thiếu); mong muốn = từ khoá (mong muốn / mong đợi / đề nghị / nhờ / cần kiểm tra) theo sau là chữ trên cùng dòng; thời gian = ngày / giờ đứng trong 30 ký tự cạnh từ khoá (áp dụng / thời gian / ngày / lúc, SR-23.3 thêm tạo đơn / hoàn tất), một mốc ngày giờ trơn («mã đơn 31/12») không tính; mã / tên cơ cấu KM = mã CTKM (bước tự tính) HOẶC từ khoá CTKM / chương trình / cơ cấu + dấu : hoặc - hoặc ngoặc kép + tên. Mọi pattern ≤ 200 ký tự (giới hạn regex_match). Mẫu thiếu ⇒ vẫn đọc dữ liệu rồi hỏi lại (OQ-3), không chặn. Bản 1.2.1 (review !530 F-1 / F-2): `pattern` không đổi; chữ ticket mà bước `s00b_ticket_facts` đưa vào so mẫu (`text` → `key`) đã được chuẩn hoá MỘT lần, cùng một biểu thức cho SR-23.2 và SR-23.3: ký tự đánh dấu wiki / markdown / bảng `* | { } [ ] ~ ^ #` và gạch dài thành khoảng trắng, dấu `)` ngay trước dấu hai chấm (ghi chú của nhãn, «Mã user thao tác (NV): …») bị bỏ, còn dấu `(` mở đầu một giá trị («Mã CTKM: (chưa rõ)») giữ nguyên nên vẫn là «không có giá trị» (dấu gạch dưới chỉ khi đứng cạnh khoảng trắng, dấu hai chấm hoặc xuống dòng, nên mã `nv_mock_011` còn nguyên); dòng ngay sau một dòng kết thúc bằng dấu hai chấm được nối vào dòng đó khi nó không phải một nhãn khác (dạng «chữ…:» ở đầu dòng) và không phải lời kết thư (xin cảm ơn / cảm ơn / trân trọng / thanks / best regards); dòng trống bị bỏ qua. Nhãn trống rồi tới nhãn khác vẫn là thiếu.",
       "name": "ams_ticket_required_fields",
       "rows": [
         {
           "field": "user",
           "label": "mã user thao tác",
-          "pattern": "(ma\\s*(nv|nhan\\s*vien|user)|user\\s*thao\\s*tac|\\buser\\b)\\s*[:#]?\\s*[a-z0-9._-]{3,}",
+          "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
           "use_case": "SR-23.2"
         },
         {
           "field": "promo_code",
           "label": "mã / tên cơ cấu khuyến mãi",
-          "pattern": "",
+          "pattern": "(?:ctkm|chuong\\s*trinh(?:\\s*(?:km|khuyen\\s*mai))?|co\\s*cau(?:\\s*(?:km|khuyen\\s*mai))?)[ \\t\\xa0]*(?:[:-][ \\t\\xa0]*[\\u201c\\u00ab\\\"']?|[\\u201c\\u00ab\\\"'])[a-z0-9]{3,}",
           "use_case": "SR-23.2"
         },
         {
           "field": "time",
           "label": "thời gian áp dụng",
-          "pattern": "\\b\\d{1,2}[:h]\\d{2}\\b|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b",
+          "pattern": "(?:ap\\s*dung|thoi\\s*gian|ngay|luc)[^\\n]{0,30}?\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})|\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})[^\\n]{0,30}?(?:ap\\s*dung|thoi\\s*gian|ngay|luc)",
           "use_case": "SR-23.2"
         },
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "mong\\s*muon\\s*[:\\-]\\s*[^\\n]{3}|ket\\s*qua\\s*mong|de\\s*nghi|nho\\s*(kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(kiem|check|xac\\s*nhan)",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "use_case": "SR-23.2"
         },
         {
           "field": "time",
           "label": "thời gian tạo, hoàn tất đơn hàng",
-          "pattern": "\\b\\d{1,2}[:h]\\d{2}\\b|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b",
+          "pattern": "(?:thoi\\s*gian|ngay|luc|tao\\s*don|hoan\\s*tat)[^\\n]{0,30}?\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})|\\d{1,2}(?:[:h]\\d{2}|/\\d{1,2})[^\\n]{0,30}?(?:thoi\\s*gian|ngay|luc|tao\\s*don|hoan\\s*tat)",
           "use_case": "SR-23.3"
         },
         {
@@ -1184,17 +1245,17 @@
         {
           "field": "user",
           "label": "mã user thao tác tạo / hoàn tất đơn",
-          "pattern": "(ma\\s*(nv|nhan\\s*vien|user)|user\\s*thao\\s*tac|\\buser\\b)\\s*[:#]?\\s*[a-z0-9._-]{3,}",
+          "pattern": "\\b(?:user|nv|nhan\\s*vien)\\b(?:\\s+(?:thao\\s*tac|tao\\s*don|hoan\\s*tat|tao|sua))*[ \\t\\xa0]*[:#=-]?[ \\t\\xa0]*(?=[a-z0-9._-]*\\d)[a-z0-9._-]{3,}",
           "use_case": "SR-23.3"
         },
         {
           "field": "goal",
           "label": "mong muốn",
-          "pattern": "mong\\s*muon\\s*[:\\-]\\s*[^\\n]{3}|ket\\s*qua\\s*mong|de\\s*nghi|nho\\s*(kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(kiem|check|xac\\s*nhan)",
+          "pattern": "(?:mong\\s*(?:muon|doi)|de\\s*nghi|nho\\s*(?:kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(?:kiem|check|xac\\s*nhan))[a-z]*[ \\t\\xa0]*[:,-]?[ \\t\\xa0]*[a-z]{3,}",
           "use_case": "SR-23.3"
         }
       ],
-      "version": "1.1.1"
+      "version": "1.2.1"
     },
     {
       "columns": [
@@ -23574,8 +23635,16 @@
                   "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
                 },
                 {
-                  "as": "text",
+                  "as": "ticket_raw",
                   "expr": "(cell_text(col['summary']) + '\\n' + cell_text(col['description']))[:10000]"
+                },
+                {
+                  "as": "ticket_lines",
+                  "expr": "split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '#', ' '), '–', ' '), '—', ' '), '):', ':'), ') :', ' :'), '__', '  '), '_ ', '  '), ' _', '  '), '_:', ' :'), '_\\n', ' \\n'), '\\n_', '\\n '), '\\n')"
+                },
+                {
+                  "as": "text",
+                  "expr": "join_text([('' if i == 0 else (' ' if regex_match(col['ticket_lines'][i - 1], ':$') and not regex_match(fold_text(l), '^[-\\\\u2022+.\\\\s]*(?:\\\\d{1,2}[.\\\\s])?[a-z][a-z \\\\t/]{0,28}:|^(?:xin\\\\s*)?cam\\\\s*on\\\\b|^tran\\\\s*trong\\\\b|^thanks?\\\\b|^best\\\\s*regards?\\\\b') else '\\n')) + l for i, l in enumerate(col['ticket_lines'])], '')"
                 },
                 {
                   "as": "key",
@@ -23603,7 +23672,7 @@
                 },
                 {
                   "as": "computed",
-                  "expr": "dict([['promo_code', col['has_promo']]] + ([['goal', 1]] if cell_text(col['goal']) != '' else []))"
+                  "expr": "dict(([['promo_code', 1]] if col['has_promo'] == 1 else []) + ([['goal', 1]] if cell_text(col['goal']) != '' else []))"
                 },
                 {
                   "as": "missing",
@@ -23671,6 +23740,7 @@
                   "order_status_code": "${s01a_get_order_check_snapshot.items.0.orderStatus?}",
                   "promotions": "${s01a_get_order_check_snapshot.items.0.promotions?}",
                   "source": "Đọc từ RSA ICT (ict-order-read) và Promotion ICT (ict-promotion-read) qua aegis lúc chạy lượt ${run_id} — cấu hình CTKM HIỆN TẠI, không phải lúc tạo đơn; giờ Việt Nam (UTC+7); không phải ảnh chụp màn hình",
+                  "status_table": "${table.ams_oms_order_status}",
                   "total_bill": "${s01a_get_order_check_snapshot.items.0.totalBill?}"
                 }
               ]
@@ -23723,12 +23793,24 @@
                   "expr": "cell_text(col['created_by']) if cell_text(col['created_by']) != '' else 'chưa có'"
                 },
                 {
-                  "as": "completion_text",
-                  "expr": "('đã hoàn tất (trạng thái ' + cell_text(col['order_status']) + '), hệ thống không lưu giờ hoàn tất riêng; giờ sửa cuối không phải giờ hoàn tất') if cell_text(col['order_status_code']) == '4' else (('chưa hoàn tất (trạng thái ' + cell_text(col['order_status']) + ')') if cell_text(col['order_status_code']) in ['1', '6'] else ('trạng thái ' + cell_text(col['order_status']) + ', hệ thống không lưu giờ hoàn tất riêng'))"
+                  "as": "status_rows",
+                  "expr": "[r for r in (col['status_table'] or []) if cell_text(map_value('code', r)) == cell_text(col['order_status_code'])]"
+                },
+                {
+                  "as": "completed",
+                  "expr": "1 if col['order_found'] == 1 and len([r for r in col['status_rows'] if cell_text(map_value('completed', r)) == '1']) > 0 else 0"
                 },
                 {
                   "as": "final",
-                  "expr": "1 if cell_text(col['order_status_code']) in ['2', '3', '4', '5'] else 0"
+                  "expr": "1 if len([r for r in col['status_rows'] if cell_text(map_value('final', r)) == '1']) > 0 else 0"
+                },
+                {
+                  "as": "open_status",
+                  "expr": "1 if len(col['status_rows']) > 0 and col['completed'] == 0 and col['final'] == 0 else 0"
+                },
+                {
+                  "as": "completion_text",
+                  "expr": "('đã hoàn tất (trạng thái ' + cell_text(col['order_status']) + '), hệ thống không lưu giờ hoàn tất riêng; giờ sửa cuối không phải giờ hoàn tất') if col['completed'] == 1 else (('chưa hoàn tất (trạng thái ' + cell_text(col['order_status']) + ')') if col['open_status'] == 1 else ('trạng thái ' + cell_text(col['order_status']) + ', hệ thống không lưu giờ hoàn tất riêng'))"
                 },
                 {
                   "as": "applied_rows",
@@ -24245,6 +24327,7 @@
             "inputs": {
               "rows": [
                 {
+                  "code_table": "${s02g_code_table.rows_templated?}",
                   "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
                   "commit_vn": "${s01b_order_facts.rows_derived.0.commit_vn?}",
                   "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
@@ -24295,6 +24378,10 @@
                 {
                   "as": "order_promos_text",
                   "expr": "join_text(col['order_codes'] or [], ', ') or 'không có'"
+                },
+                {
+                  "as": "order_promos_detail_text",
+                  "expr": "join_text([cell_text(map_value('code', r)) + ' – ' + (cell_text(map_value('name', r)) or 'chưa có tên') + ' (giờ áp trên đơn: ' + cell_text(map_value('applied_vn', r)) + ')' for r in (col['code_table'] or []) if cell_text(map_value('on_order', r)) == 'có'], '; ') or 'không có'"
                 },
                 {
                   "as": "no_promo_rows",
@@ -24635,6 +24722,10 @@
                 {
                   "from": "order_promos_text",
                   "label": "KM trên đơn"
+                },
+                {
+                  "from": "order_promos_detail_text",
+                  "label": "CTKM trên đơn: tên, giờ áp"
                 }
               ]
             },
@@ -24643,7 +24734,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#3.3",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn), bảng điều kiện CTKM (dòng không đạt tô vàng)",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ, mã NV, người theo bước, KM trên đơn, tên + giờ áp từng CTKM), bảng điều kiện CTKM (dòng không đạt tô vàng)",
             "type": "ai_generated"
           },
           {
@@ -24796,7 +24887,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.4"
+      "version": "1.2.6"
     },
     {
       "data_classes": [
@@ -25382,8 +25473,16 @@
                   "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
                 },
                 {
-                  "as": "text",
+                  "as": "ticket_raw",
                   "expr": "(cell_text(col['summary']) + '\\n' + cell_text(col['description']))[:10000]"
+                },
+                {
+                  "as": "ticket_lines",
+                  "expr": "split_text(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(text_replace(col['ticket_raw'], '*', ' '), '|', ' '), '{', ' '), '}', ' '), '[', ' '), ']', ' '), '~', ' '), '^', ' '), '#', ' '), '–', ' '), '—', ' '), '):', ':'), ') :', ' :'), '__', '  '), '_ ', '  '), ' _', '  '), '_:', ' :'), '_\\n', ' \\n'), '\\n_', '\\n '), '\\n')"
+                },
+                {
+                  "as": "text",
+                  "expr": "join_text([('' if i == 0 else (' ' if regex_match(col['ticket_lines'][i - 1], ':$') and not regex_match(fold_text(l), '^[-\\\\u2022+.\\\\s]*(?:\\\\d{1,2}[.\\\\s])?[a-z][a-z \\\\t/]{0,28}:|^(?:xin\\\\s*)?cam\\\\s*on\\\\b|^tran\\\\s*trong\\\\b|^thanks?\\\\b|^best\\\\s*regards?\\\\b') else '\\n')) + l for i, l in enumerate(col['ticket_lines'])], '')"
                 },
                 {
                   "as": "key",
@@ -25485,7 +25584,8 @@
                   "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
                   "order_status": "${s01a_get_order_check_snapshot.items.0.orderStatusName?}",
                   "order_status_code": "${s01a_get_order_check_snapshot.items.0.orderStatus?}",
-                  "source": "Đọc từ RSA ICT (ict-order-read) và dịch vụ hoá đơn điện tử ICT (ict-einvoice-read: bản chính thức, không có số thì bản tạm) qua aegis lúc chạy lượt ${run_id}; giờ Việt Nam (UTC+7); không phải ảnh chụp màn hình"
+                  "source": "Đọc từ RSA ICT (ict-order-read) và dịch vụ hoá đơn điện tử ICT (ict-einvoice-read: bản chính thức, không có số thì bản tạm) qua aegis lúc chạy lượt ${run_id}; giờ Việt Nam (UTC+7); không phải ảnh chụp màn hình",
+                  "status_table": "${table.ams_oms_order_status}"
                 }
               ]
             },
@@ -25541,12 +25641,24 @@
                   "expr": "cell_text(col['modified_by']) if cell_text(col['modified_by']) != '' else 'chưa có'"
                 },
                 {
-                  "as": "completion_text",
-                  "expr": "('đã hoàn tất (trạng thái ' + cell_text(col['order_status']) + '), hệ thống không lưu giờ hoàn tất riêng; giờ sửa cuối không phải giờ hoàn tất') if cell_text(col['order_status_code']) == '4' else (('chưa hoàn tất (trạng thái ' + cell_text(col['order_status']) + ')') if cell_text(col['order_status_code']) in ['1', '6'] else ('trạng thái ' + cell_text(col['order_status']) + ', hệ thống không lưu giờ hoàn tất riêng'))"
+                  "as": "status_rows",
+                  "expr": "[r for r in (col['status_table'] or []) if cell_text(map_value('code', r)) == cell_text(col['order_status_code'])]"
                 },
                 {
                   "as": "completed",
-                  "expr": "1 if col['order_found'] == 1 and cell_text(col['order_status_code']) in ['3', '4', '5'] else 0"
+                  "expr": "1 if col['order_found'] == 1 and len([r for r in col['status_rows'] if cell_text(map_value('completed', r)) == '1']) > 0 else 0"
+                },
+                {
+                  "as": "final",
+                  "expr": "1 if len([r for r in col['status_rows'] if cell_text(map_value('final', r)) == '1']) > 0 else 0"
+                },
+                {
+                  "as": "open_status",
+                  "expr": "1 if len(col['status_rows']) > 0 and col['completed'] == 0 and col['final'] == 0 else 0"
+                },
+                {
+                  "as": "completion_text",
+                  "expr": "('đã hoàn tất (trạng thái ' + cell_text(col['order_status']) + '), hệ thống không lưu giờ hoàn tất riêng; giờ sửa cuối không phải giờ hoàn tất') if col['completed'] == 1 else (('chưa hoàn tất (trạng thái ' + cell_text(col['order_status']) + ')') if col['open_status'] == 1 else ('trạng thái ' + cell_text(col['order_status']) + ', hệ thống không lưu giờ hoàn tất riêng'))"
                 },
                 {
                   "as": "inv_lookup",
@@ -26409,8 +26521,8 @@
                   "assignee_row": "${s03b_conclusion.rows_mapped.0.assignee?}",
                   "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
                   "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
-                  "compare_text": "${s02e_einvoice_facts.rows_derived.0.compare_text?}",
                   "compare_scope": "${s02e_einvoice_facts.rows_derived.0.compare_scope?}",
+                  "compare_text": "${s02e_einvoice_facts.rows_derived.0.compare_text?}",
                   "einvoice_text": "${s02e_einvoice_facts.rows_derived.0.einvoice_text?}",
                   "evidence_filename": "einvoice-evidence-${run_id}.png",
                   "evidence_ref": "${s03c_evidence.report.ref?}",
@@ -26545,7 +26657,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.5"
+      "version": "1.0.7"
     }
   ]
 }

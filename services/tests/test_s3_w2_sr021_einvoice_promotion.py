@@ -223,7 +223,9 @@ def _lookup(expected: str | None, promotions: list[dict] | None) -> dict:
                          "total_bill"))
     col.update({"lookup": [{"order_code": "ICT-MOCK-1"}], "order_code": "ICT-MOCK-1",
                 "found_code": "ICT-MOCK-1", "order_status_code": 4, "err_labels": [],
-                "asked": [expected.strip()] if expected else [], "promotions": promotions})
+                "asked": [expected.strip()] if expected else [], "promotions": promotions,
+                "status_table": next(t for t in _pack()["tables"]
+                                     if t["name"] == "ams_oms_order_status")["rows"]})
     for d in _steps()[KEYS]["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
     return col
