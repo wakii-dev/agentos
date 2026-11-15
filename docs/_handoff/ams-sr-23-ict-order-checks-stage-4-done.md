@@ -142,5 +142,14 @@ Design reviewed before code (Pass 6, independent sub-agent): accepted with the c
   is a one-second race (the two JWTs differ only in iat / exp by 1 s) — alone on EKS it is 8 passed
   (run 20261115-113925-1253752). The files of this work inside that run: 1014 passed, 5 failed, 1
   skipped vs ci 971 / 5 / 1 — the 5 are the known #2058 / #2075 / #1793 reds ⇒ no new red.
+- Second merge of origin/ci f7d9ce1d (SR-22.3 #2110 / #2116, approvals #2111, video #2060) — commit
+  d04f44b0. One conflict: `docs/integrations/mcp-tool-contracts.html` (generated): took ci's file and
+  re-ran both generators; on clean ci f7d9ce1d they reproduce ci's checked-in bytes (no diff), so the
+  regenerated file differs from ci only by this branch's SR-23.3 content. Offline on the merged tree
+  (`test_ams_*`, s1_w1_pack, s3_w2_*, expr, vocabulary): 1609 passed, 7 failed + 2 errors = the 4
+  failed + 2 errors above plus 3 (`test_ams_w1_access_confirmation`, `test_ams_w1_loop_dup_role` x2)
+  that are red on clean ci too (offline and in the full EKS run). EKS on d04f44b0 (15 files: 2085 /
+  2084 / 2077 / 2055 / 2108 / 2082, s1_w1_pack, s3_w2_pack + golden, expr, vocabulary; run
+  20261115-115002-1323264): 423 passed, 5 failed = the known #2058 / #2075 / #1793 reds.
 
 Chưa kiểm: E2E CI qua ingress — điều phối viên chạy sau merge (quyền Console ict-einvoice-read đã cấp lại ⇒ kỳ vọng lượt chạy đọc được HĐĐT).
