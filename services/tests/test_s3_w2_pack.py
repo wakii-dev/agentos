@@ -192,11 +192,10 @@ def test_status_published_except_the_promotion_phone_lookup_gap():
     assert {w["id"] for w in pack["workflows"] if w["status"] == "tested"} == TESTED
     assert {w["status"] for w in pack["workflows"]} == {"published"}
     # S3i-gen: the phone lookups use the reviewed by-phone definition (binding `definitions`)
-    # INC-15.1 (spec ams-inc-15-1-aegis) tracks the voucher by the ORDER's serial instead
-    for wid in ("wf_ams_inc_10_1", "wf_ams_inc_15_2"):
-        refs = [s["skill_ref"]["skill_id"] for s in _wf(pack, wid)["definition"]["steps"]
-                if "voucher" in s["id"]]
-        assert refs and set(refs) == {"mcp_promotion_find_vouchers_by_phone"}, wid
+    # INC-15.1 / INC-15.2 (aegis) read the order's serial / loyalty exchange instead (#2055)
+    refs = [s["skill_ref"]["skill_id"] for s in _wf(pack, "wf_ams_inc_10_1")["definition"]["steps"]
+            if "voucher" in s["id"]]
+    assert refs and set(refs) == {"mcp_promotion_find_vouchers_by_phone"}
 
 
 def test_read_only_but_the_templated_comment():
@@ -249,7 +248,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
         if wf["id"] == "wf_ams_inc_07_1":  # PL1 / PL2.2 from the template (ams_w2_conclusions)
             assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
             assert hand["guard"] == "s03b_conclusion.rows_mapped.0._join_status == 'both'"
-        elif wf["id"] == INC15:  # R-8 / OQ-3: every conclusion hands over; PL only from the table
+        elif wf["id"] in (INC15, "wf_ams_inc_15_2"):  # R-8: every conclusion hands over; PL: table
             text = "${s04d_ticket_text.rows_derived.0.handoff_pl?}"
             assert pl == text and hand["guard"] == "s04b_conclusion.rows_mapped.0.check_id"
             assert hand["params"]["handoff_inputs"]["assignee"] == \
@@ -267,7 +266,7 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.10.0"  # …1.8.0 SR-22.3 (#2077); 1.9.0 SR-23.2 (#2084); 1.10.0 SR-23.3 (#2085)
+    assert table["version"] == "1.12.0"  # …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085)
     assert {r["conclusion"]: r["priority"] for r in table["rows"]
             if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
@@ -275,7 +274,8 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]
             if r["use_case"] not in ("INC-03.1", "INC-03.2", "INC-21.1", "SR-22.3", "SR-23.2", "SR-23.3")} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
-        ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", "")}
+        ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", ""),
+        ("INC-15.2", "PL2.2", "")}
     assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"]
             if r["assignee"]} == set()  # #2068: INC-15.1 assignee trống (CuongVD14 không có trên Jira)
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {

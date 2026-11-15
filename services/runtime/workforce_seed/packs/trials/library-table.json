@@ -1210,6 +1210,72 @@
       }
     },
     {
+      "skill_id": "comment_staleness",
+      "version": "1.5.0",
+      "params": {
+        "bot_username": "bot.mau"
+      },
+      "clock": {
+        "at": "2026-10-03T09:00:00+07:00",
+        "tz": "Asia/Ho_Chi_Minh"
+      },
+      "inputs": {
+        "tickets": [
+          {
+            "key": "AMS-1",
+            "summary": "[AI TEST] Loi dong bo",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-03T08:00:00+07:00",
+                "body": "[~nv.a] Ticket AMS-1 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+              }
+            ]
+          },
+          {
+            "key": "AMS-2",
+            "summary": "[AI TEST] Sai so lieu",
+            "assignee": "nv.a",
+            "monitor": "nv.m",
+            "reporter": "nv.r",
+            "comments": [
+              {
+                "author": "nv.r",
+                "created": "2026-10-01T08:00:00+07:00",
+                "body": "[~nv.a] nho kiem tra lai giup em"
+              },
+              {
+                "author": "nv.m",
+                "created": "2026-10-02T17:00:00+07:00",
+                "body": "[~nv.a] Ticket AMS-2 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+              }
+            ]
+          }
+        ]
+      },
+      "expect": {
+        "stale": [
+          {
+            "key": "AMS-2",
+            "branch": 1,
+            "mention_usernames": [
+              "nv.a"
+            ],
+            "last_comment_author": "nv.r",
+            "last_comment_hours": 49.0
+          }
+        ]
+      }
+    },
+    {
       "skill_id": "table_totals",
       "version": "1.0.0",
       "params": {

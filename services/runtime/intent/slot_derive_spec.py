@@ -269,9 +269,10 @@ def parse(raw: Any) -> Derive:
 
 
 # ── the reason a person reads when a value could not be read (wording, R-21 review) ──
-#: Kinds of failure: not readable with the person's account / the system does not know
-#: the value (or gave no usable answer) / anything else (try later).
-READ_ACCOUNT, READ_LOOKUP, READ_LATER = "account", "lookup", "later"
+#: Kinds of failure: not readable with the person's account / the source value cannot be
+#: looked up (its shape, or the tool refused it) / anything else (try later) / the source
+#: WAS read but holds no usable value for this input (#2113: never "không tra được" then).
+READ_ACCOUNT, READ_LOOKUP, READ_LATER, READ_MISSING = "account", "lookup", "later", "missing"
 #: ``McpCallError.reason`` values that mean "not with this person's account" (a missing
 #: or expired personal access token is ``auth``; ``no_credential_headers`` is mapped to
 #: ``policy`` by the call paths today, listed so a raise site that keeps it is covered).
@@ -298,8 +299,23 @@ def ask_reason(kind: str, *, source: str, title: str) -> str:
                 "lần sau em tự điền.)")
     if kind == READ_LOOKUP:
         return f"Em không tra được {source} nên chưa biết «{title}» — anh chị nhập giúp em."
+    if kind == READ_MISSING:
+        return (f"Em đã đọc {source} nhưng chưa thấy «{title}» trong đó — anh chị nhập "
+                "giúp em.")
     return (f"Em chưa đọc được {source} lúc này nên chưa biết «{title}» — anh chị nhập "
             "giúp em.")
+
+
+#: ``why`` of a read that answered with no value (``slot_derive.run_steps``): the source
+#: WAS read, the value is not in it ⇒ :data:`READ_MISSING` on the slot pass.
+NO_VALUE = "hệ thống không trả về giá trị"
+
+
+def not_derived(*, title: str, source: str, why: str) -> str:
+    """A read that answered, but not with one usable value (several values, not found on
+    the system, a value the input refuses): the answer's own words, never "không tra
+    được". Shared by both passes (``source`` = ``link`` or ``«FADS-1»``)."""
+    return f"Em chưa suy ra được «{title}» từ {source} ({why})."
 
 
 def slot_based(derive: Derive) -> bool:
@@ -327,6 +343,8 @@ def check_slot_sources(inputs: Sequence[Any]) -> None:
                                       "ô khác (không suy dây chuyền).")
 
 
-__all__ = ["DERIVE_KEY", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "SLOT_PREFIX", "Derive",
-           "DeriveSpecError", "FromSlot", "ToolStep", "ask_reason", "check_slot_sources",
-           "failure_kind", "parse", "slot_based", "step_values", "taken"]
+__all__ = ["DERIVE_KEY", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "READ_MISSING",
+           "SLOT_PREFIX", "Derive",
+           "DeriveSpecError", "FromSlot", "NO_VALUE", "ToolStep", "ask_reason",
+           "check_slot_sources", "failure_kind", "not_derived", "parse", "slot_based",
+           "step_values", "taken"]

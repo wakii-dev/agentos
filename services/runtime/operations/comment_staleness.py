@@ -63,6 +63,14 @@ Decisions (all deterministic, no model, no wall-clock):
    any tickets with undated attachments are always kept. A ticket with no resolvable reporter
    is never dropped (nobody to wait for).
 
+Once a day (spec ams-w1-03-stale-comment-remind R-9 / OQ-7b, param ``remind_once_per_day``,
+default ``False`` ⇒ earlier versions unchanged; on in ``comment_staleness@1.5.0``, GitLab #2106):
+a reminder does not reset the 24h clock, so a still-silent ticket is picked again on every
+scan. With the rule on, a ticket that already carries this workflow's own reminder dated
+TODAY — the run clock's calendar day in its zone (``_param_clock.tz``, else ``now``'s offset)
+— is dropped until the next day. The test cadence (``config_tunables.use_test_cadence``)
+lifts the rule so a tester still sees a reminder every cycle.
+
 Branch routing on the last valid comment's mentions (``[~username]``, matched by
 USERNAME not display name — OQ-3), against the ticket's own {assignee, monitor, reporter}:
 
@@ -82,11 +90,13 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import re
-import unicodedata
 from collections.abc import Callable
 
 import pandas as pd
 
+from ._comment_staleness_text import (  # noqa: F401  (re-exported for callers/tests)
+    _OWN_REMINDER, _fold, _is_own_reminder, _parse_instant, _reminded_today,
+)
 from .base import OpContext, OperationError, register
 
 logger = logging.getLogger(__name__)
@@ -98,49 +108,26 @@ _OUT_COLUMNS = ["branch", "mention_usernames", "mention_text", "comment_body",
                 "last_comment_hours", "last_comment_author"]
 
 
-def _fold(text: str) -> str:
-    """Lower-case + strip Vietnamese diacritics (OQ-6) for ack matching."""
-    decomposed = unicodedata.normalize("NFD", text.lower())
-    no_marks = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
-    # đ/Đ carry no combining mark; normalise explicitly.
-    return no_marks.replace("đ", "d")
-
-
-def _parse_instant(value: object, *, field: str) -> dt.datetime:
-    if not isinstance(value, str) or not value.strip():
-        raise OperationError(f"comment_staleness: {field} must be a non-empty ISO string",
-                             kind="comment_staleness")
-    try:
-        parsed = dt.datetime.fromisoformat(value.strip())
-    except ValueError as exc:
-        raise OperationError(f"comment_staleness: {field} {value!r} is not ISO 8601: {exc}",
-                             kind="comment_staleness") from exc
-    if parsed.tzinfo is None:
-        raise OperationError(f"comment_staleness: {field} {value!r} needs a timezone offset",
-                             kind="comment_staleness")
-    return parsed
-
-
-def _resolve_now(now_param: object, ctx: OpContext) -> dt.datetime:
+def _resolve_now(now_param: object, ctx: OpContext) -> tuple[dt.datetime, str | None]:
     """The run instant to measure staleness against. An explicit ``now`` param (a test or a
     deliberate override) wins; otherwise the run's FROZEN parameter clock
     (``run_param_check.clock_of`` — the same deterministic source ``transform``'s
     ``run_date`` uses), so a re-run / retry on the same clock gives the same answer and the
     op never reads the wall clock. Fail-loud when neither is available."""
     if now_param is not None and str(now_param).strip():
-        return _parse_instant(now_param, field="now")
+        return _parse_instant(now_param, field="now"), None
     from services.runtime.run_param_check import (
         PARAM_CLOCK_KEY, ParamClockInvalid, clock_of,
     )
     try:
-        at, _zone = clock_of((ctx.extra or {}).get("run_inputs"))
+        at, zone = clock_of((ctx.extra or {}).get("run_inputs"))
     except ParamClockInvalid as exc:
         raise OperationError(f"comment_staleness now: {exc}", kind="comment_staleness") from exc
     if at is None:
         raise OperationError(
             f"comment_staleness needs the run's frozen clock ({PARAM_CLOCK_KEY}) or an "
             "explicit now param, and this run has neither", kind="comment_staleness")
-    return at
+    return at, zone
 
 
 def _is_ack(body: str, folded_keywords: list[str], max_len: int) -> bool:
@@ -149,18 +136,6 @@ def _is_ack(body: str, folded_keywords: list[str], max_len: int) -> bool:
         return False
     folded = _fold(body)
     return any(kw and kw in folded for kw in folded_keywords)
-
-
-#: This workflow's OWN reminder, recognised by its TEXT (accent-folded ``_BRANCH_TEMPLATE``
-#: core "Ticket <key> đã hơn <age> chưa có trao đổi mới"), not by its author: since
-#: ``item_actor_pat`` (spec ams-w1-03-monitor-pat-auto) the reminder is written AS the
-#: ticket's Monitor, so ``bot_username`` alone no longer catches it — counting it would
-#: reset the clock and re-remind every cycle (every 5 minutes on a test cadence).
-_OWN_REMINDER = re.compile(r"ticket \S+ da hon .{1,24}? chua co trao doi moi")
-
-
-def _is_own_reminder(body: str) -> bool:
-    return bool(_OWN_REMINDER.search(_fold(body)))
 
 
 def _pick_last_human(comments: list, *, bot_username: str,
@@ -343,7 +318,7 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             f"comment_staleness expects a DataFrame, got {type(data).__name__}",
             kind="comment_staleness")
 
-    now = _resolve_now(params.get("now"), ctx)
+    now, zone = _resolve_now(params.get("now"), ctx)
     stale_hours = _stale_hours(params)
     max_len = int(params.get("max_len", 100))
     bot_username = str(params.get("bot_username") or "")
@@ -383,12 +358,20 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             raise OperationError(
                 "comment_staleness: skip_awaiting_requester needs at least one non-empty "
                 "asker_usernames entry (a username, or \"monitor\")", kind="comment_staleness")
+    once_a_day = params.get("remind_once_per_day", False)
+    if not isinstance(once_a_day, bool):
+        raise OperationError("comment_staleness: remind_once_per_day must be a boolean",
+                             kind="comment_staleness")
+    if once_a_day:
+        from services.api.config_tunables import use_test_cadence
+        once_a_day = not use_test_cadence()  # a tester sees a reminder every cycle
     summary_matcher = _resolve_summary_matcher(params)
 
     def is_ack(body: str) -> bool:
         return _is_ack(body, folded_keywords, max_len)
 
     rows: list[dict] = []
+    reminded: list[str] = []
     acked: list[str] = []
     awaiting: list[str] = []
     for record in data.to_dict(orient="records"):
@@ -404,6 +387,10 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             raise OperationError(
                 f"comment_staleness: ticket {record.get('key')!r} comments must be a list, "
                 f"got {type(comments).__name__}", kind="comment_staleness")
+
+        if once_a_day and _reminded_today(list(comments), now=now, zone=zone):
+            reminded.append(str(record.get("key") or ""))
+            continue
 
         if skip_awaiting:
             attachments = record.get("attachments")
@@ -457,6 +444,9 @@ async def execute(params: dict, data, ctx: OpContext) -> pd.DataFrame:
             "last_comment_author": _username(last, "author") or "",
         })
 
+    if reminded:
+        logger.info("comment_staleness: %d ticket(s) already reminded today: %s",
+                    len(reminded), ", ".join(reminded))
     if acked:
         logger.info("comment_staleness: %d ticket(s) stopped by ack: %s",
                     len(acked), ", ".join(acked))

@@ -342,6 +342,12 @@ RECAP_ACTION_RETRY_LATER = "Anh chị thử chạy lại sau ít phút giúp em 
 RECAP_ACTION_CONTACT_OWNER = "Anh chị báo người phụ trách quy trình xem giúp, chi tiết ở:"
 #: Names the recheck chip of the run_result message by its own label (one spelling).
 RECAP_ACTION_RECHECK = f"Anh chị đăng nhập xong thì bấm «{RECHECK_LABEL}» giúp em nha."
+#: #2113 — said in the chat INSTEAD of a run's error when that error is not a sentence
+#: written for a person (a class name, a request id, an upstream response…). The raw text
+#: stays on the run page and in the logs. A line inside the run message, not a terminal
+#: KB reply, so not in :data:`FIXED_COPY` (tone-checked by ``test_chat_run_public_error.py``).
+RUN_ERROR_PUBLIC = ("Một bước của quy trình gặp lỗi hệ thống nên em chưa làm tiếp được. "
+                    "Anh chị xem chi tiết ở trang lượt chạy giúp em nha.")
 #: action id → its line (``none`` has no line).
 RECAP_ACTION_COPY = {
     "open_run": RECAP_ACTION_OPEN_RUN,
@@ -376,7 +382,7 @@ __all__ = [
     "OUT_OF_SCOPE_REPLY", "RECAP_ACTION_CONTACT_OWNER", "RECAP_ACTION_COPY",
     "RECAP_ACTION_OPEN_RUN", "RECAP_ACTION_RECHECK", "RECAP_ACTION_RETRY_LATER",
     "REFUSAL_CONFLICT", "REFUSAL_NO_EVIDENCE",
-    "REFUSAL_VERIFY_FAILED", "REWRITE_UNCLEAR_REPLY", "SMALLTALK_REPLY",
+    "REFUSAL_VERIFY_FAILED", "REWRITE_UNCLEAR_REPLY", "RUN_ERROR_PUBLIC", "SMALLTALK_REPLY",
     "SMALLTALK_THANKS_REPLY", "SMALLTALK_VENTING_REPLY", "THANKS_TERMS",
     "UNDERSTOOD_AS_PREFIX", "smalltalk_reply", "with_topic",
 ]

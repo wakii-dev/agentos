@@ -389,6 +389,8 @@ def run_status(
     ``degraded`` phase, which is what makes "it stopped, here is why"
     distinguishable from "it failed".
     """
+    from .chat_run_chain import public_reason  # one rule for what the chat quotes (#2113)
+
     normalised = phase if phase in RUN_PHASES else "running"
     return validate_card({
         "card": CARD_RUN_STATUS, "run_id": str(run_id),
@@ -396,7 +398,8 @@ def run_status(
         "step_index": max(0, int(step_index)),
         "steps_total": max(0, int(steps_total)), "step_id": step_id,
         "status_text": str(status_text or _PHASE_TEXT.get(normalised, "")),
-        "degraded_reason": degraded_reason if normalised == "degraded" else None,
+        "degraded_reason": (public_reason(degraded_reason) or None)
+        if normalised == "degraded" else None,
         "artifacts": [str(a) for a in artifacts]})
 
 

@@ -181,8 +181,9 @@ def test_the_workflow_reads_bounded_fields_never_the_error_text():
     assert (rows["item_status"], rows["item_reason"], rows["item_code"]) == (
         "${s01a_get_order_history.report.0.status?}",
         "${s01a_get_order_history.report.0.reason?}", "${s01a_get_order_history.report.0.code?}")
-    for sid in ("s02c_check_table", "s03a_detect", "s03b_conclusion"):
-        assert _steps()[sid]["guard"] == "s02b_invoice_facts.rows_derived.0.ready == 1"
+    assert _steps()["s02c_check_table"]["guard"] == "s02b_invoice_facts.rows_derived.0.ready == 1"
+    for sid in ("s03a_detect", "s03b_conclusion"):  # + the buyer read since #2108 (AD-11)
+        assert _steps()[sid]["guard"] == "s02e_buyer_facts.rows_derived.0.ready == 1"
 
 
 # ── P2: asks_who ─────────────────────────────────────────────────────────────────────────
@@ -230,9 +231,11 @@ def test_order_not_found_is_worded_neutrally():
 # ── P4: evidence image "Ghi chú" ─────────────────────────────────────────────────────────
 
 def test_the_evidence_note_is_empty_unless_a_preview_or_an_unknown_code():
-    def note(case_id: str) -> dict:
+    def note(case_id: str) -> dict:  # the R-11 form since #2108: one row per field
         frame = _get(_golden_view(case_id), "outputs.s03c_evidence.report.frame")
-        return frame[0]
+        form = {r["Trường"]: r["Giá trị"] for r in frame}
+        return {"Ghi chú": "" if form["Ghi chú hóa đơn"] == "—" else form["Ghi chú hóa đơn"],
+                "Hình thức": form["Hình thức hóa đơn"]}
 
     for case_id in ("d_einvoice_issued", "e_einvoice_not_read_reduced", "c_order_not_completed"):
         row = note(case_id)

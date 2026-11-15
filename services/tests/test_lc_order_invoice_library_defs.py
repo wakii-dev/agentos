@@ -9,7 +9,8 @@ Pinned (red when the property is broken):
     fixture's ``output_schema`` == the keys of the aegis ``response.select`` (restated below
     from connectors/aegis kong-routes tools.yaml origin/main, 2026-11-14), same order, same
     non-null type (the openapi snapshot ``InvoiceIntegrationResponse200``);
-  * no buyer field anywhere (the buyer is its own server, not used — spec OQ-7);
+  * no buyer field anywhere (the buyer is its own PII-high server, spec AD-12 — pinned in
+    ``test_lc_order_invoice_buyer_library_defs.py``);
   * the synthetic records the wf_ams_sr_22_3 golden is built on: official invoice with a
     24-digit ``orderCode`` (AD-9), the reduced answer without ``numBill`` (AD-3), a preview, a
     cancelled replacement, an unknown status code, an unknown order (upstream 403).
@@ -98,9 +99,12 @@ def _field_names(node):
 
 
 def test_the_pack_appends_the_invoice_read_and_keeps_every_earlier_entry():
+    """Appended by 1.3.0 right after the four 1.2.0 reads; later packs append after it (the
+    pack version is pinned by the newest contract test)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.0"
-    assert (pack["skills"][-1]["skill_id"], pack["skills"][-1]["version"]) == (SKILL_ID, "1.0.0")
+    keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
+    assert keys[keys.index((SKILL_ID, "1.0.0")) - 1] == (
+        "mcp_lc_loyalty_point_read_get_point_transactions_by_phone", "1.0.0")
     assert len({(e["skill_id"], e["version"]) for e in pack["skills"]}) == len(pack["skills"])
 
 

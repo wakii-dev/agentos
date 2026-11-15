@@ -347,3 +347,50 @@ def test_a_human_reply_after_the_reminder_still_counts():
     out = _run([_ticket(comments=[_c("mon", 30, reminder),
                                   _c("an", 2, "em đã cập nhật hướng xử lý")])])
     assert out.empty                               # 2h-old real reply ⇒ not stale
+
+
+# ── R-9 / OQ-7b: at most one reminder per ticket per day (comment_staleness@1.5.0, #2106) ──
+
+_REMIND = "[~an] Ticket TADS-1 đã hơn 24 giờ chưa có trao đổi mới. Nhờ anh/chị kiểm tra."
+
+
+def test_reminded_today_is_dropped_when_once_per_day_is_on(monkeypatch):
+    monkeypatch.delenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", raising=False)
+    t = _ticket(comments=[_c("an", 30, "lỗi vẫn còn"), _c("mon", 2, _REMIND)])
+    assert _run([t], remind_once_per_day=True).empty   # reminded at 15:00 today
+    assert list(_run([t])["key"]) == ["TADS-1"]        # off (earlier versions): reminded again
+
+
+def test_reminder_from_yesterday_does_not_block_today(monkeypatch):
+    monkeypatch.delenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", raising=False)
+    # NOW 17:00 +07 ⇒ 18h ago = 23:00 yesterday (local day)
+    t = _ticket(comments=[_c("an", 50, "lỗi vẫn còn"), _c("mon", 18, _REMIND)])
+    assert list(_run([t], remind_once_per_day=True)["key"]) == ["TADS-1"]
+
+
+def test_day_follows_the_run_clock_zone_not_utc(monkeypatch):
+    """Run clock zone Asia/Ho_Chi_Minh: a reminder at 06:30 +07 is TODAY there although it is
+    still yesterday in UTC — dropped."""
+    monkeypatch.delenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", raising=False)
+    t = _ticket(comments=[{"author": "an", "created": "2026-10-29T08:00:00+07:00",
+                           "body": "lỗi vẫn còn"},
+                          {"author": "mon", "created": "2026-10-30T23:30:00+00:00",
+                           "body": _REMIND}])
+    p = {"stale_hours": 24, "max_len": 100, "ack_keywords": ACK, "bot_username": "ams.bot",
+         "remind_once_per_day": True}
+    ctx = OpContext(expr=ExprEngine(), extra={"run_inputs": {"_param_clock": {
+        "at": "2026-10-31T10:00:00+07:00", "tz": "Asia/Ho_Chi_Minh"}}})
+    from services.runtime.operations.comment_staleness import execute
+    assert asyncio.run(execute(p, pd.DataFrame([t]), ctx)).empty
+
+
+def test_fast_test_cadence_lifts_once_per_day(monkeypatch):
+    monkeypatch.setenv("AGENTOS_TICKET_POLL_SUMMARY_PREFIXES", "AI TEST")
+    monkeypatch.setenv("AGENTOS_TICKET_TEST_CADENCE", "fast")
+    t = _ticket(comments=[_c("an", 30, "lỗi vẫn còn"), _c("mon", 2, _REMIND)])
+    assert list(_run([t], remind_once_per_day=True, summary_prefixes=[])["key"]) == ["TADS-1"]
+
+
+def test_once_per_day_must_be_boolean():
+    with pytest.raises(OperationError):
+        _run([_ticket()], remind_once_per_day="yes")

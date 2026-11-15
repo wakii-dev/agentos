@@ -720,44 +720,142 @@
     ]
    }
   },
+  "INC-15.2#0": {
+   "skill": "Đọc ticket Jira: thông tin requester cung cấp",
+   "tools": {
+    "jira": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {
+    "jira.jira_get_issue": [
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_facts",
+      "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, như INC-15.1 #2065)"
+     }
+    ]
+   },
+   "note": "Spec ams-inc-15-2-aegis R-1/R-2 (#2055, B 2026-11-14): như INC-15.1#0 — đọc ticket bằng kết nối Jira của chủ worker (jira, skill_owner_secret) rồi lấy Monitor của ticket; mọi tra cứu aegis lc-* đứng tên Monitor (item_actor_sso). Workbook cần thêm dòng TT 0 của INC-15.2 với đúng chữ ở 'skill' (như INC-15.1#0)."
+  },
   "INC-15.2#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",
    "tools": {
-    "rsa-pharmacy": [
-     "get_order"
+    "lc-rsa-order-read": [
+     "getOrderHistory"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-2-aegis R-3 (#2055): aegis lc-rsa-order-read.getOrderHistory (như INC-15.1#1). Bước column_derive ngay sau ra: đơn tìm thấy, đơn huỷ ⇔ orderStatus == 2, giờ huỷ (mốc huỷ của timeline, không có thì 'thời điểm sửa cuối'), lý do huỷ. KHÔNG dùng totalVoucher / voucherSerials để loại đơn: dữ liệu thật CI trả 0 / [] cho đơn có voucher đổi điểm.",
+   "after": {
+    "lc-rsa-order-read.getOrderHistory": [
+     {
+      "definition": "column_derive",
+      "suffix": "order_facts",
+      "title": "Dữ kiện của đơn: tìm thấy chưa, đã huỷ chưa, thời điểm và lý do huỷ"
+     }
+    ]
+   }
   },
   "INC-15.2#2": {
    "skill": "Tra Web Promotion: SĐT KH; trạng thái voucher đổi điểm Fsell",
    "tools": {
-    "promotion": [
-     "get_voucher_status"
+    "lc-loyalty-exchange-read": [
+     "getLoyaltyExchangesByOrderCode"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_voucher_status",
-   "definitions": {
-    "promotion.get_voucher_status": "mcp_promotion_find_vouchers_by_phone"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-2-aegis R-4/R-5/R-10 (#2055, Draft 2): trạng thái voucher đổi điểm đọc từ bản ghi đổi điểm CÒN HIỆU LỰC của đơn — aegis lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode (lc-voucher-integration → voucher-core, chỉ bản ghi chưa huỷ; AD-1), chính tra cứu Outbound/OSR mà AMS dùng tay; thay tra Promotion theo SĐT (tool thật chỉ nhận serial; RSA không trả serial của voucher đổi điểm). Các bước sau (tất định): column_derive xếp lớp từng bản ghi theo mã trạng thái là dữ liệu của bước ('đang giữ điểm' [2, 5], 'đã dùng' [1], còn lại 'khác') và đếm (tổng, đang giữ điểm, đã dùng, khác); column_derive dựng bảng cho ảnh (giờ đổi theo múi giờ lượt, ISO-8601 khai báo); table_evidence_image dựng ảnh bằng chứng từ dữ liệu của lượt. Không bản ghi nào ⇒ không ảnh, câu ghi chú nói rõ.",
+   "after": {
+    "lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode": [
+     {
+      "definition": "column_derive",
+      "suffix": "exchange_facts",
+      "title": "Xếp lớp từng bản ghi đổi điểm còn hiệu lực (đang giữ điểm / đã dùng / khác, theo mã trạng thái là dữ liệu của bước) và đếm"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "exchange_rows",
+      "title": "Bảng bản ghi đổi điểm cho ảnh: serial, tên phiếu, điểm, mệnh giá, trạng thái, giờ đổi theo múi giờ lượt, lớp"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "exchange_evidence",
+      "title": "Tạo ảnh bằng chứng bản ghi đổi điểm từ dữ liệu của lượt"
+     }
+    ]
    }
   },
   "INC-15.2#3": {
    "skill": "Tra Outbound: Lịch sử tích/tiêu điểm: line + điểm của giao dịch huỷ",
    "tools": {
-    "outbound-fsell": [
-     "list_points_history"
+    "lc-rsa-order-customer-read": [
+     "getOrderCustomer"
+    ],
+    "lc-loyalty-point-read": [
+     "getPointTransactionsByPhone"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: list_points_history"
+   "verdict_pass2": "fixed",
+   "note": "Spec ams-inc-15-2-aegis R-6 (#2055, OQ-3): bằng chứng PHỤ, không dùng để kết luận — như INC-15.1#3: SĐT + tên khách của đơn (chỉ khi người chạy không nhập SĐT), lịch sử điểm qua lc-loyalty-point-read (tới 1000 dòng mới nhất), trải thành bảng, đánh dấu ngày theo ISO-8601 khai báo, tóm tắt các dòng của đơn, xếp mới nhất trước, giữ dòng của đơn + 5 mới hơn + 5 cũ hơn (không có dòng nào của đơn ⇒ quanh giờ huỷ). Chỉ chạy khi đơn huỷ còn bản ghi đổi điểm; không có SĐT ⇒ bỏ, ghi lý do, kết luận không đổi.",
+   "after": {
+    "lc-loyalty-point-read.getPointTransactionsByPhone": [
+     {
+      "definition": "table_unnest",
+      "suffix": "points_ledger",
+      "title": "Trải lịch sử điểm đã đọc thành bảng (mỗi giao dịch một dòng, kèm giờ tạo và giờ huỷ của đơn)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_marks",
+      "title": "Đánh dấu từng giao dịch: của đơn, hoàn điểm voucher, mới hơn giờ tạo đơn, gần thời điểm huỷ"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "points_rows",
+      "title": "Lịch sử điểm của khách: các dòng của đơn, đã hoàn điểm chưa, đã đọc đủ lịch sử chưa"
+     },
+     {
+      "definition": "table_sort",
+      "suffix": "points_sorted",
+      "title": "Xếp lịch sử điểm theo ngày giao dịch, mới nhất trước"
+     },
+     {
+      "definition": "table_row_window",
+      "suffix": "points_window",
+      "title": "Giữ các dòng của đơn và tối đa 10 dòng quanh (5 mới hơn, 5 cũ hơn, thiếu bên nào bù bên kia); không có dòng nào của đơn thì quanh thời điểm huỷ"
+     }
+    ]
+   }
   },
   "INC-15.2#4": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-15-2-aegis R-7/R-8 (#2055): bảng luật loại trừ trên bản ghi đổi điểm (còn bản ghi đang giữ điểm ⇒ Bước 5; không còn bản ghi nào ⇒ Bước 8; còn lại ⇒ AMS), PL tra ở bảng ams_w2_conclusions (points_booked ⇒ PL2.2, assignee trống); ảnh lịch sử điểm dựng sau kết luận (phần đầu ghi kết luận); ghi chú ticket mỗi bước một câu; mọi nhánh chuyển WF-W1-02 kèm ảnh của lượt.",
+   "after": {
+    "definition:rule_table_decision": [
+     {
+      "definition": "table_lookup",
+      "suffix": "conclusion",
+      "title": "Tra PL + người phụ trách theo kết luận (bảng ams_w2_conclusions)"
+     },
+     {
+      "definition": "table_evidence_image",
+      "suffix": "points_evidence",
+      "title": "Tạo ảnh bằng chứng lịch sử tích / tiêu điểm từ dữ liệu của lượt: phần đầu (mã đơn, SĐT, tên khách, kết luận, nguồn), dòng của đơn tô vàng"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "ticket_text",
+      "title": "Viết ghi chú ticket (mỗi bước kiểm một câu + kết luận) và danh sách ảnh bằng chứng"
+     }
+    ]
+   }
   },
   "INC-20.1#1": {
    "skill": "Báo: Ảnh KH thanh toán thành công",
@@ -1082,7 +1180,7 @@
      {
       "definition": "column_derive",
       "suffix": "order_facts",
-      "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline), giờ chốt đơn, mã NV tạo, người theo bước"
+      "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline, không có thì giờ xác nhận thu tiền), giờ chốt đơn, mã NV tạo, NV hoàn tất (bước 2), người theo bước (nhãn bước)"
      }
     ]
    },
@@ -1107,10 +1205,20 @@
       "definition": "column_derive",
       "suffix": "check_table",
       "title": "Đối chiếu ticket ↔ hệ thống (số HĐ, ngày HĐ requester nêu) và một dòng dữ kiện cho kết luận"
+     },
+     {
+      "definition": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+      "suffix": "get_order_invoice_buyer",
+      "title": "Tra RSA Thuốc: thông tin người mua trên HĐĐT của đơn (bản sửa 2, R-10)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "buyer_facts",
+      "title": "Dữ kiện người mua + form ảnh bằng chứng như popup RSA \"Thông tin xuất hóa đơn\" (R-11); đọc người mua lỗi ⇒ chưa kết luận"
      }
     ]
    },
-   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-4 (bước 4.1b): aegis lc-rsa-order-invoice-read.getOrderInvoice (mới, MR aegis !216). Không có numBill ⇒ 'chưa đọc được HĐ chính thức', không bao giờ 'chưa cấp' (AD-3); HĐ chính thức ⇔ invoiceFormType 2 và có numBill (AD-5); status / invoiceFormType / nature diễn giải bằng bảng dữ liệu, statusCQT / invoiceType giữ mã (AD-4); so khớp theo mã đơn đã gửi, không theo orderCode trả về (AD-9). Không dùng server người mua (AD-2)."
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-4 (bước 4.1b): aegis lc-rsa-order-invoice-read.getOrderInvoice (mới, MR aegis !216). Không có numBill ⇒ 'chưa đọc được HĐ chính thức', không bao giờ 'chưa cấp' (AD-3); HĐ chính thức ⇔ invoiceFormType 2 và có numBill (AD-5); status / invoiceFormType / nature diễn giải bằng bảng dữ liệu, statusCQT / invoiceType giữ mã (AD-4); so khớp theo mã đơn đã gửi, không theo orderCode trả về (AD-9). Server người mua: xem bản sửa 2. Bản sửa 2 (#2108, AD-12, OQ-7 = có): sau check_table đọc thêm aegis lc-rsa-order-invoice-buyer-read.getOrderInvoiceBuyer (cùng API, chỉ khối người mua, PII cao, không che theo B) bằng phiên SSO của Monitor, rồi một bước column_derive dựng form ảnh bằng chứng đúng thứ tự popup RSA; người mua chỉ lên ảnh, không vào ghi chú ticket (R-14); đọc người mua lỗi ⇒ chưa kết luận (AD-11)."
   },
   "SR-22.3#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
@@ -1126,7 +1234,7 @@
      {
       "definition": "table_evidence_image",
       "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo / hoàn tất, mã NV tạo, nguồn), lưới HĐĐT"
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: form \"Thông tin xuất hóa đơn\" (Trường | Giá trị, thứ tự popup RSA, rồi phần HĐ và phần đơn)"
      },
      {
       "definition": "column_derive",

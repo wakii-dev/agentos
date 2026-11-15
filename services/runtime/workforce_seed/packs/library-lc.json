@@ -1,6 +1,6 @@
 {
   "pack_id": "library-lc",
-  "pack_version": "1.3.0",
+  "pack_version": "1.5.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for the Long Châu (RSA Thuốc) order / payment reads served by aegis (spec ams-inc-03-1-aegis R-1 / R-2, T-1; aegis MR !149): lc-order-read (getOrderByOrderCode — the order and its paymentRequestCode) and lc-payment-read (getPaymentRequest — the payment request and its paymentCode; getPaymentHistory — isPayment, amounts and the bank-transfer transactions).",
@@ -12,7 +12,9 @@
     "Contract test: services/tests/test_lc_library_defs.py.",
     "1.1.0 (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176): mcp_lc_payment_read_get_payment_history@1.1.0 — 1.0.0 (kept byte-identical) + the outputs qr (array: txnCode, referenceId, realAmount, orgAmount, transactionTime, isPayed, status, partnerName, paymentMethod), eWallets and eWalletsOnline (array: transactionVendor, amount, realAmount, typeWalletId, createdDate) and payoo (object: isPayed, orderAmount, referenceId, uniqueNo, paymentMethodPayoo), all optional. Added outputs only ⇒ a compatible minor (versioning.infer_bump). The new fields are unverified on CI until the aegis MR !176 is delivered.",
     "1.2.0 (spec ams-inc-15-1-aegis R-2 / R-3 / R-4 / R-6, T-5; aegis lc-rsa-ecom-api, lc-voucher-integration, lc-be-helpdesk-service): four NEW definitions, one per aegis server — mcp_lc_rsa_order_read_get_order_history (the RSA order screen: status, totalVoucher, voucherSerials, timeline, payment; no customer), mcp_lc_rsa_order_customer_read_get_order_customer (ONLY the order's customer: phone, custName, custCode — PII high, its own server), mcp_lc_voucher_read_get_voucher_by_series_code (a bare-array answer ⇒ items; unknown serial 404 ⇒ items [] + found false, x-agentos-absent-on) and mcp_lc_loyalty_point_read_get_point_transactions_by_phone (totalCount + one page of items, max_result_count ≤ 1000). Optional inputs shop_code / skip_count / max_result_count are left out of the call when unbound. Every 1.0.0 / 1.1.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_order_voucher_points_library_defs.py.",
-    "1.3.0 (spec ams-sr-22-3-aegis R-4, T-1; aegis lc-rsa-ecom-api MR !216): one NEW definition mcp_lc_rsa_order_invoice_read_get_order_invoice (server lc-rsa-order-invoice-read, tool getOrderInvoice: the e-invoice of an order as RSA reads it — typeBill, form, symBill, numBill, invoiceDate, searchCode, invoiceType / nature / invoiceFormType / transType, status / statusCQT as codes, amounts, lines, tax; no buyer field). No official invoice ⇒ a REDUCED 200 answer without numBill (read as 'chưa đọc được HĐ chính thức', never 'chưa cấp', AD-3); an unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (match by the path code, AD-9). Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_library_defs.py."
+    "1.3.0 (spec ams-sr-22-3-aegis R-4, T-1; aegis lc-rsa-ecom-api MR !216): one NEW definition mcp_lc_rsa_order_invoice_read_get_order_invoice (server lc-rsa-order-invoice-read, tool getOrderInvoice: the e-invoice of an order as RSA reads it — typeBill, form, symBill, numBill, invoiceDate, searchCode, invoiceType / nature / invoiceFormType / transType, status / statusCQT as codes, amounts, lines, tax; no buyer field). No official invoice ⇒ a REDUCED 200 answer without numBill (read as 'chưa đọc được HĐ chính thức', never 'chưa cấp', AD-3); an unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (match by the path code, AD-9). Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_library_defs.py.",
+    "1.4.0 (spec ams-inc-15-2-aegis R-10, T-3; aegis lc-voucher-integration): one NEW definition mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code — the ACTIVE loyalty exchange records of ONE order (aegis upstream lc-voucher-integration POST /api/voucher/with-price/search-voucher, which queries voucher-core with IsDeleted false — ADR-020 forbids calling core): items = the exchange records (seriesCode, status 1 Used / 2 Unused / 3 Canceled / 5 Booked, statusName, voucherName, itemVoucherCode, orderCode, paymentCode, point, price, discountType, creationTime, fromDate, toDate, usedDate, isDeleted); no phone / customer name (cut at aegis). An empty list = no ACTIVE exchange record for that order: a record cancelled by loyalty/cancel (points returned) never comes back, so a returned exchange is indistinguishable from none; isDeleted is always false in real answers. Every 1.0.0 / 1.1.0 / 1.2.0 entry above is unchanged (R-20). Contract test: services/tests/test_lc_loyalty_exchange_library_defs.py.",
+    "1.5.0 (spec ams-sr-22-3-aegis bản sửa 2 R-10 / AD-12, T-8; aegis lc-rsa-ecom-api MR !223): one NEW definition mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer (server lc-rsa-order-invoice-buyer-read, tool getOrderInvoiceBuyer: the buyer block of RSA's 'Thông tin xuất hóa đơn' popup on the same API as getOrderInvoice — custCode, taxCode, custBuy (tên người mua hàng), custName (tên đơn vị mua hàng; = custBuy for a person, OQ-8), phone, email, address, poCode, budgetUnitCode, idNumber, passportNumber; all strings, all optional). PII high (CCCD, hộ chiếu, SĐT, email, địa chỉ; a 12-digit taxCode is a personal tax code = CCCD number) ⇒ its own server, granted to the AMS use case only; buyer values never go into a ticket text (R-14). An unknown order ⇒ tool error 403; the answer's orderCode may be 24 digits (AD-9). Every 1.0.0 … 1.3.0 entry above is unchanged. Contract test: services/tests/test_lc_order_invoice_buyer_library_defs.py."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -667,6 +669,129 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:lc-rsa-order-invoice-read.getOrderInvoice"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-loyalty-exchange-read",
+      "tools": [
+        "getLoyaltyExchangesByOrderCode"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu, 23 chữ số",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code",
+        "name": "Đọc bản ghi đổi điểm của đơn Long Châu (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc các bản ghi đổi điểm thưởng lấy voucher của MỘT đơn Long Châu theo mã đơn qua aegis (lc-loyalty-exchange-read, lc-voucher-integration → voucher-core: tra cứu đổi điểm theo mã đơn như màn Outbound/OSR): items = các bản ghi với serial voucher (seriesCode), trạng thái (status 1 Used = đã dùng, 2 Unused = chưa dùng, 3 Canceled = đã huỷ, 5 Booked = đang giữ; statusName), tên voucher, mã voucher, mã đơn, mã thanh toán, số điểm đã đổi, giá trị, thời gian tạo / hiệu lực / dùng và isDeleted — chỉ đọc; chỉ trả bản ghi CÒN HIỆU LỰC (bản ghi đã huỷ khi trả điểm không trả về); không có SĐT / tên khách; items rỗng ⇒ đơn không có bản ghi đổi điểm còn hiệu lực (chưa từng đổi hoặc đã trả điểm — không phân biệt được); mọi trường trong một bản ghi có thể vắng.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu, 23 chữ số"
+          }
+        ],
+        "outputs": [
+          {"name": "items", "type": "array"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_loyalty_exchanges_by_order_code",
+            "kind": "fetch",
+            "description": "Đọc các bản ghi đổi điểm thưởng lấy voucher của MỘT đơn Long Châu theo mã đơn qua aegis (lc-loyalty-exchange-read, lc-voucher-integration → voucher-core: tra cứu đổi điểm theo mã đơn như màn Outbound/OSR): items = các bản ghi với serial voucher (seriesCode), trạng thái (status 1 Used = đã dùng, 2 Unused = chưa dùng, 3 Canceled = đã huỷ, 5 Booked = đang giữ; statusName), tên voucher, mã voucher, mã đơn, mã thanh toán, số điểm đã đổi, giá trị, thời gian tạo / hiệu lực / dùng và isDeleted — chỉ đọc; chỉ trả bản ghi CÒN HIỆU LỰC (bản ghi đã huỷ khi trả điểm không trả về); không có SĐT / tên khách; items rỗng ⇒ đơn không có bản ghi đổi điểm còn hiệu lực (chưa từng đổi hoặc đã trả điểm — không phân biệt được); mọi trường trong một bản ghi có thể vắng.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-loyalty-exchange-read",
+              "tool": "getLoyaltyExchangesByOrderCode",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "lc-rsa-order-invoice-buyer-read",
+      "tools": [
+        "getOrderInvoiceBuyer"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng Long Châu (23 chữ số)",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+        "name": "Xem người mua trên hoá đơn điện tử của đơn Long Châu theo mã đơn (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc người mua ghi trên hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-buyer-read, khối người mua của popup RSA 'Thông tin xuất hóa đơn'): mã KH xuất HĐ (custCode), mã số thuế (taxCode), tên người mua hàng (custBuy), tên đơn vị mua hàng (custName — bằng custBuy khi người mua là cá nhân), số điện thoại (phone), email, địa chỉ (address), số PO / hợp đồng (poCode), mã đơn vị quan hệ ngân sách (budgetUnitCode), căn cước công dân (idNumber), số hộ chiếu (passportNumber) — chỉ đọc, dữ liệu cá nhân mức cao: chỉ gọi khi cần người mua của đúng đơn đó, không đưa vào nội dung ticket; mọi trường có thể vắng hoặc rỗng; orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng Long Châu (23 chữ số)"
+          }
+        ],
+        "outputs": [
+          {"name": "orderCode", "type": "string"},
+          {"name": "custCode", "type": "string"},
+          {"name": "taxCode", "type": "string"},
+          {"name": "custBuy", "type": "string"},
+          {"name": "custName", "type": "string"},
+          {"name": "phone", "type": "string"},
+          {"name": "email", "type": "string"},
+          {"name": "address", "type": "string"},
+          {"name": "poCode", "type": "string"},
+          {"name": "budgetUnitCode", "type": "string"},
+          {"name": "idNumber", "type": "string"},
+          {"name": "passportNumber", "type": "string"}
+        ],
+        "operations": [
+          {
+            "id": "call_get_order_invoice_buyer",
+            "kind": "fetch",
+            "description": "Đọc người mua ghi trên hoá đơn điện tử (HĐĐT) của một đơn Long Châu theo mã đơn qua aegis (lc-rsa-order-invoice-buyer-read, khối người mua của popup RSA 'Thông tin xuất hóa đơn'): mã KH xuất HĐ (custCode), mã số thuế (taxCode), tên người mua hàng (custBuy), tên đơn vị mua hàng (custName — bằng custBuy khi người mua là cá nhân), số điện thoại (phone), email, địa chỉ (address), số PO / hợp đồng (poCode), mã đơn vị quan hệ ngân sách (budgetUnitCode), căn cước công dân (idNumber), số hộ chiếu (passportNumber) — chỉ đọc, dữ liệu cá nhân mức cao: chỉ gọi khi cần người mua của đúng đơn đó, không đưa vào nội dung ticket; mọi trường có thể vắng hoặc rỗng; orderCode trả về có thể dài 24 chữ số (so khớp theo mã đã gửi); đơn không tồn tại / không có quyền ⇒ lỗi công cụ 403.",
+            "params": {
+              "source": "mcp",
+              "server": "lc-rsa-order-invoice-buyer-read",
+              "tool": "getOrderInvoiceBuyer",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:lc-rsa-order-invoice-buyer-read.getOrderInvoiceBuyer"
         }
       }
     }

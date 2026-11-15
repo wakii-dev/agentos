@@ -562,7 +562,10 @@ def test_the_form_lets_the_inputs_read_from_an_asked_ticket_be_left_blank(calls)
     assert fields["issue_key"]["required"] is True and "note" not in fields["issue_key"]
     for name in ("project_key", "issue_type"):
         assert fields[name]["required"] is False
-        assert fields[name]["note"] == "Để trống, em tự lấy từ «Mã ticket Jira»."
+    # #2113: one note per source, on its first field — not repeated under each one.
+    assert fields["project_key"]["note"] == (
+        "Để trống ô này và «Loại ticket», em tự lấy từ «Mã ticket Jira».")
+    assert "note" not in fields["issue_type"]
 
 
 def test_a_ticket_sent_from_the_form_fills_the_blank_inputs(calls):
