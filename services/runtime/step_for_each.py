@@ -31,7 +31,13 @@ on a shallow COPY, so items never leak into each other or into the run. The step
 result is::
 
     {"items": [<child result> | None], "count": n, "succeeded": k, "failed": f,
-     "skipped": s, "report": [{"index", "status", "error"?}]}
+     "skipped": s, "degraded": d, "report": [{"index", "status", "error"?, "tool_error"?}]}
+
+A child that ended DEGRADED (an MCP read that declared ``on_tool_error = "degrade"`` and could
+not read, ``tools/mcp_soft_read``, #2094) is neither succeeded nor failed: status
+``degraded``, counted in ``degraded``, its reason in ``report[].tool_error``, its result kept in
+``items`` (``${<step>.items.<i>.tool_error}``) and NOT gathered — ``degraded > 0`` says every
+``gather`` list may be missing that many items, never an "empty = nothing found" in silence.
 
 ``gather`` (optional, ``{<name>: <path>}``) adds ONE flat list per name to that result:
 ``<path>`` (a ``${ref}`` path, ``*`` projects a list) walked on every succeeded item's
@@ -68,6 +74,11 @@ PARENT_ROW_PATCH = "for-each-parent-row-v1"
 #: typed cause (:func:`describe_item_error`), not the ``ActivityError`` wrapper's "Activity task
 #: failed". The text lands in the step result (history-derived): an older history keeps it.
 ITEM_CAUSE_PATCH = "for-each-item-cause-v1"
+#: ``workflow.patched`` id of the ``degraded`` item status (#2094): history-derived like the item
+#: error text, so an older history keeps counting a degraded item as succeeded.
+DEGRADED_PATCH = "for-each-degraded-v1"
+#: ``tools.mcp_soft_read.DEGRADED_FIELD`` / ``TOOL_ERROR_FIELD`` (named, not imported: sandbox).
+_DEGRADED_FIELD, _TOOL_ERROR_FIELD = "degraded", "tool_error"
 #: ``activities.step_row.ACTIVITY_NAME`` (named, not imported: workflow sandbox).
 PARENT_ROW_ACTIVITY = "record_step_row"
 DEFAULT_AS = "item"
@@ -82,7 +93,8 @@ NOT_ITERABLE_TYPES = frozenset({"approval", "governance_gate"})
 _AS_RE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _PATH_RE = re.compile(r"^[A-Za-z0-9_*]+(\.[A-Za-z0-9_*]+)*$")
 #: Keys of the step result a ``gather`` name may not shadow.
-RESULT_KEYS = frozenset({"items", "count", "succeeded", "failed", "skipped", "report"})
+RESULT_KEYS = frozenset({"items", "count", "succeeded", "failed", "skipped", "degraded",
+                         "report"})
 _FULL_REF_RE = re.compile(r"^\$\{([^}]+)\}$")
 
 
@@ -281,20 +293,38 @@ def resolve_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]) 
     return list(items)
 
 
-def collect(results: list[tuple[str, Any, str | None]], gather: dict | None = None) -> dict:
-    """``[(status, result, error)]`` in item order → the step result (module doc)."""
+def _degraded(result: Any) -> bool:
+    """The child is an MCP read that ended degraded: the activity's own ``output`` is exactly
+    ``mcp_soft_read.degraded_output`` (``_result`` keeps it under ``output``, an envelope key a
+    tool cannot shadow) — a tool answer that merely has a ``degraded`` field is not one."""
+    output = result.get("output") if isinstance(result, dict) else None
+    return (isinstance(output, dict) and output.get(_DEGRADED_FIELD) is True
+            and set(output) == {_DEGRADED_FIELD, _TOOL_ERROR_FIELD})
+
+
+def collect(results: list[tuple[str, Any, str | None]], gather: dict | None = None,
+            mark_degraded: bool = True) -> dict:
+    """``[(status, result, error)]`` in item order → the step result (module doc).
+    ``mark_degraded`` False = a history recorded before :data:`DEGRADED_PATCH` (replay)."""
+    if mark_degraded:
+        results = [("degraded" if s == "succeeded" and _degraded(r) else s, r, e)
+                   for s, r, e in results]
     report = []
-    for i, (status, _result, error) in enumerate(results):
+    for i, (status, result, error) in enumerate(results):
         row = {"index": i, "status": status}
         if error:
             row["error"] = error
+        if status == "degraded":
+            row[_TOOL_ERROR_FIELD] = str(result.get(_TOOL_ERROR_FIELD) or "unknown")
         report.append(row)
     return {
-        "items": [r if s == "succeeded" else None for s, r, _ in results],
+        "items": [r if s in ("succeeded", "degraded") else None for s, r, _ in results],
         "count": len(results),
         "succeeded": sum(1 for s, _, _ in results if s == "succeeded"),
         "failed": sum(1 for s, _, _ in results if s == "failed"),
         "skipped": sum(1 for s, _, _ in results if s == "skipped"),
+        **({"degraded": sum(1 for s, _, _ in results if s == "degraded")}
+           if mark_degraded else {}),
         "report": report,
         **gathered(results, gather),
     }
@@ -332,7 +362,7 @@ async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]
                     run_child: Callable[[dict, dict], Awaitable[Any]],
                     propagate: Callable[[BaseException], bool] | None = None,
                     describe: Callable[[BaseException], str] = describe_item_error,
-                    ) -> tuple[dict, Any]:
+                    mark_degraded: bool = True) -> tuple[dict, Any]:
     """Run every item through the engine's own dispatcher ``run_child(child, vars)``.
 
     ``run_child`` returns ``(result, control)``; a control other than ``None`` /
@@ -355,10 +385,10 @@ async def run_items(step: dict, vars_: dict, resolve: Callable[[Any, dict], Any]
             results.append(("failed", None, describe(exc)))
             continue
         if control not in (None, "continue"):
-            return collect(results, step[FOR_EACH_KEY].get("gather")), control
+            return collect(results, step[FOR_EACH_KEY].get("gather"), mark_degraded), control
         skipped = isinstance(result, dict) and result.get("skipped") is True
         results.append(("skipped" if skipped else "succeeded", result, None))
-    out = collect(results, step[FOR_EACH_KEY].get("gather"))
+    out = collect(results, step[FOR_EACH_KEY].get("gather"), mark_degraded)
     if out["failed"] and (step[FOR_EACH_KEY].get("on_item_error", "fail") == "fail"):
         bad = [r for r in out["report"] if r["status"] == "failed"]
         raise ForEachError(f"step {step['id']!r}: {out['failed']}/{out['count']} item(s) "
@@ -410,7 +440,8 @@ async def run_on_temporal(host: Any, step: dict, vars_: dict, outputs: dict, *,
     describe = (describe_item_error if workflow.patched(ITEM_CAUSE_PATCH)
                 else _legacy_item_error)
     try:
-        result, control = await run_items(step, vars_, resolve, child, wait, describe)
+        result, control = await run_items(step, vars_, resolve, child, wait, describe,
+                                          workflow.patched(DEGRADED_PATCH))  # #2094
     except ForEachError as exc:
         from temporalio.exceptions import ApplicationError
 
@@ -441,7 +472,7 @@ async def run_in_process(executor: Any, wf: Any, step: Any, ctx: Any) -> dict:
 
 __all__ = [
     "DEFAULT_AS", "DEFAULT_MAX_ITEMS", "FOR_EACH_KEY", "FOR_EACH_PATCH", "ForEachError",
-    "ITEM_CAUSE_PATCH", "MAX_ITEMS_CEILING",
+    "DEGRADED_PATCH", "ITEM_CAUSE_PATCH", "MAX_ITEMS_CEILING",
     "NOT_ITERABLE_TYPES", "ON_ITEM_ERROR", "PARENT_ROW_ACTIVITY", "PARENT_ROW_PATCH",
     "ACTOR_FALLBACKS", "ITEM_ACTOR_FALLBACK_INPUT", "actor_sub_of", "child_id", "child_step", "collect",
     "config_problems", "describe_item_error", "gathered", "item_var", "resolve_items",
