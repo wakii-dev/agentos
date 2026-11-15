@@ -171,6 +171,17 @@ def _text_replace(value: Any, old: Any, new: Any, count: Any = -1) -> Any:
     return value.replace(old, new, bounded_count)
 
 
+def _upper_text(value: Any) -> Any:
+    """Closed-vocabulary ``str.upper`` (attributes stay banned): compare codes typed in any case
+    (spec ams-sr-23-ict-order-checks, Kiro P2-4). Null-safe; a non-text value fails loud."""
+    if value is None:
+        return None
+    ExprSyntaxError, _limit = _expr_errors()
+    if not isinstance(value, str):
+        raise ExprSyntaxError("upper_text requires a text value")
+    return value.upper()
+
+
 _JOIN_SCALARS = (str, int, float, _datetime.date, _datetime.time)
 
 

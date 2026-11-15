@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AMS SR-23.2 / SR-23.3 — kiểm tra KM và HĐĐT đơn ICT</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>AMS SR-23.2 / SR-23.3 — kiểm tra khuyến mãi và hoá đơn điện tử đơn ICT (FADS)</h1>
+  <div class="sub">Spec slug <code>ams-sr-23-ict-order-checks</code> · Born 2026-11-14 · Issues #2084 (SR-23.2), #2085 (SR-23.3) · Chain ICT (FPTShop, project FADS)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <ul>
+      <li><b>2026-11-14 (quyết định chủ dự án, nguyên văn qua điều phối viên)</b> — <b>OQ-3</b> (thiếu mục bắt buộc, có mã đơn): «Đọc dữ liệu + hỏi lại» — still read the order + its promotions (read-only, so AMS has the data), but NO đạt/không đạt verdict: conclusion = «chưa đủ thông tin» and the reply drafts the ask-back to the requester listing the missing fields (sheet Bước 4.1). Missing order code stays a hard stop. <b>OQ-4</b> (mã requester nêu không có trên đơn): «Theo trạng thái đơn» — order completed/cancelled ⇒ mismatch («CTKM X không được áp trên đơn»); order not completed ⇒ «không đối chiếu: đơn chưa hoàn tất, CTKM X chưa áp», and still show X's conditions so AMS sees why. Áp dụng ở SR-23.2 (một nguồn; SR-02.1 bỏ hẳn hàng "mã KM có trên đơn").</li>
+      <li><b>2026-11-14</b> — rà chéo Kiro (MR !503): 2 P1 + 8 P2 + 6 P3, xem Reviewer Log Pass 2; SR-23.2 1.1.0 → 1.1.1 (rà lượt 3), SR-02.1 2.0.2, W1-01 1.33.2.</li>
+      <li><b>2026-11-14</b> — tạo spec. Chủ dự án duyệt hướng (nguyên văn): <i>"SR-02.1 originally bundled 3 chains; now 9 use cases = 3 chains × (log thao tác, KM, HĐĐT) … khi dựng use case phải căn cứ context business thực tế (tham khảo RAI) để ra flow, business, API đúng thực tế: map API nào, điều kiện bị lỗi, thông tin cần check"</i>. Luật chủ dự án cùng ngày: một use case = một issue + một nhánh + một worktree; hai MR cùng sửa pack W2 đi theo thứ tự SR-23.2 trước, SR-23.3 rebase lên <code>ci</code> sau.</li>
+    </ul>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><code>wf_ams_sr_02_1</code> 1.3.0 (pack <code>ams-w2-order-payment-investigation</code>, tenant fptshop) gộp ba việc trên đơn ICT: đối chiếu đơn / thanh toán / log thao tác, đối chiếu điều kiện CTKM (bước s01h, s01k–s01o) và đọc HĐĐT (s01i, s01j). Sheet AMS (bản dump của chủ dự án, dòng SR-23.x) tách chuỗi ICT thành ba use case: SR-23.1 log thao tác (nhân viên số Truy vết thao tác, #2083, không thuộc spec này), <b>SR-23.2 «Check thông tin khuyến mãi»</b> và <b>SR-23.3 «Check log cấp phát hoá đơn điện tử»</b>.</p>
+    <table>
+      <tr><th>Use case</th><th>Bước trên sheet (góc nhìn AMS)</th><th>API thật (aegis)</th></tr>
+      <tr><td>SR-23.2</td><td>Ticket phải có: số đơn, mã user thao tác, danh sách mã / tên cơ cấu KM, thời gian áp dụng, mong muốn (chưa đủ ⇒ Bước 4.1 hỏi lại) → RSA ICT Quản lý đơn hàng: giờ tạo, user thao tác, KM trên đơn + giờ áp, giờ hoàn tất → Promotion ICT: thời gian hiệu lực, user / thời gian cập nhật cơ cấu, CTKM loại trừ, điều kiện đầu vào (sản phẩm, kênh, sản phẩm loại trừ), điều kiện đầu ra → chụp ảnh đính kèm ticket → Bước 5 PL ICT1, assignee VanLTB8 · Bước 8 phản hồi</td><td><code>ict-order-read.getOrderCheckSnapshot</code>; <code>ict-promotion-read.getPromotionByCode</code>; mới: <code>ict-promotion-read.getPromotionRulesByCode</code></td></tr>
+      <tr><td>SR-23.3</td><td>Ticket phải có: số đơn, giờ tạo / hoàn tất, thông tin HĐĐT, mã user, mong muốn → RSA / RSAEcom ICT Danh sách đơn: giờ tạo / hoàn tất, thông tin HĐĐT, user tạo / hoàn tất đơn → chụp ảnh → Bước 5 PL ICT1, VanLTB8 · Bước 8</td><td><code>ict-order-read.getOrderCheckSnapshot</code>; <code>ict-einvoice-read.getEInvoiceByTransCode</code> → (không có số) <code>getTempEInvoiceByTransCode</code></td></tr>
+    </table>
+    <p><b>Bằng chứng thực tế (RAI, ROOT R):</b> PromotionDto của <code>promotion-portal-api</code> (GitLab 1333, <code>Application.Contracts/DTOs/Promotion/PromotionDto.cs</code> dòng 48–94) có <code>UpdateBy</code> (mã NV), <code>UpdateByName</code> (tên — dữ liệu cá nhân), <code>CreationTime</code>, <code>PromotionExcludes</code> (<code>PromotionExcludeDto.Code</code> = mã CTKM bị loại trừ, <code>PromotionExcludeType</code> ByProduct / ByOrder / ByPayment / Option), <code>Outputs</code> (<code>OutputDto</code>: qualifier, operator, quantity, discount, item / category / brand, gift, coupon, payment method). <b>Không có</b> giờ sửa cuối. Tool hiện có cắt đúng các trường này (aegis <code>kong-routes/apis/ict-promotion-service/tools.yaml</code>, dòng "Cut: … updateBy*, … outputs"). Bước NV của đơn OMS (<code>StepEmployeeInfor</code>): 1 tạo đơn · 2 xác nhận thu tiền · 3 đảm trách · 4 huỷ · 5 thanh toán online thành công · 6 soạn hàng · 7 hưởng doanh thu · 8 xem chi tiết. Mọi giờ của API ICT là UTC, hiển thị +7.</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <ol>
+      <li><b>R-1</b> Hai workflow mới trong pack W2, tenant fptshop, trigger chat, published: <code>wf_ams_sr_23_2</code> 1.0.2, <code>wf_ams_sr_23_3</code> 1.0.0. Chỉ đọc hệ thống; ghi ticket chỉ qua <code>wf_ams_w1_02</code> sau khi AMS duyệt.</li>
+      <li><b>R-2</b> Kiểm đủ đầu vào: mã đơn sai / thiếu ⇒ <code>missing_info</code> (Bước 8, không gọi RSA). Thiếu mục khác của sheet (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn) ⇒ <code>info_incomplete</code> (OQ-3 của chủ dự án): vẫn đọc đơn + CTKM, KHÔNG kết luận đạt / không đạt, ghi chú liệt kê mục thiếu + câu hỏi lại (Bước 4.1). Mã CTKM và câu "Mong muốn" đọc tất định từ nội dung ticket (W1-01 chỉ bàn giao <code>promotion_code</code> = voucher ORCA); ô chat bổ sung.</li>
+      <li><b>R-3</b> Đọc đơn bằng <code>getOrderCheckSnapshot</code>; lỗi / từ chối ⇒ kết luận <code>order_not_found</code> trích nguyên văn lỗi (degrade-to-resolvable). NV theo từng bước OMS lấy nhãn từ bảng dữ liệu duy nhất <code>ams_oms_employee_steps</code>, giờ hiển thị giờ VN.</li>
+      <li><b>R-4 (SR-23.2)</b> Mỗi mã CTKM (mã requester nêu + mã trên đơn, tối đa 5, phần còn lại được đếm): một bảng điều kiện "điều kiện · CTKM yêu cầu · đơn thực tế · đạt / không đạt / không đối chiếu" — luật đối chiếu chuyển nguyên từ SR-02.1 1.3.0 (một nguồn) + ba dòng mới từ <code>getPromotionRulesByCode</code>: CTKM loại trừ (đạt / không đạt so với các mã khác trên đơn), điều kiện đầu ra (không đối chiếu, nêu cấu hình và giảm giá thực tế trên đơn), mã NV cập nhật + giờ tạo CTKM (thông tin; giờ sửa cuối: hệ thống không trả). Ghi rõ "cấu hình hiện tại, không phải lúc tạo đơn".</li>
+      <li><b>R-5 (SR-23.3)</b> HĐĐT: chính thức → (không có số) bản tạm; ba kết quả đã phát hành / chỉ có bản tạm / chưa đọc được (không bao giờ nói "chưa cấp"); đối chiếu số / ngày HĐ requester nêu; giờ tạo / hoàn tất và NV tạo / hoàn tất của đơn.</li>
+      <li><b>R-6</b> Ảnh bằng chứng PNG (<code>table_evidence_image@1.1.0</code>) dựng từ dữ liệu của lượt, chuyển <code>wf_ams_w1_02</code> kèm ghi chú; PL ICT1 / assignee VanLTB8 là dữ liệu trong <code>ams_w2_conclusions</code>.</li>
+      <li><b>R-7</b> Bảng kết quả chat trong giới hạn thẻ (≤ 8 bảng, ≤ 40 cột, ≤ 20 dòng).</li>
+      <li><b>R-8</b> Định tuyến: W1 <code>ams_use_case_keywords</code> (project FADS) đưa ticket KM → SR-23.2, HĐĐT → SR-23.3, log thao tác vẫn SR-02.1; TADS HĐĐT vẫn SR-22.3. Ví dụ ý định chat của SR-02.1 bỏ câu KM / HĐĐT (thành negative).</li>
+      <li><b>R-9</b> <code>wf_ams_sr_02_1</code> → 2.0.1: bỏ phần đã tách (MR SR-23.2 bỏ phần KM, MR SR-23.3 bỏ phần HĐĐT); không còn bản sao thứ hai của luật.</li>
+    </ol>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <div class="flabel">SR-23.2</div>
+    <div class="flow">
+      <div class="fnode"><span class="t">Ticket</span><span class="d">jira_get_issue → dữ kiện, mục thiếu</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Đơn ICT</span><span class="d">getOrderCheckSnapshot · NV theo bước</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">CTKM</span><span class="d">getPromotionByCode + getPromotionRulesByCode</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Đối chiếu</span><span class="d">đạt / không đạt / không đối chiếu</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Ảnh + W1-02</span><span class="d">PL ICT1 · VanLTB8 · sau duyệt</span></div>
+    </div>
+    <div class="flabel">SR-23.3</div>
+    <div class="flow">
+      <div class="fnode"><span class="t">Ticket</span><span class="d">số / ngày HĐ nêu, mục thiếu</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">Đơn ICT</span><span class="d">giờ tạo / hoàn tất · NV tạo / hoàn tất</span></div><div class="farrow">→</div>
+      <div class="fnode act"><span class="t">HĐĐT</span><span class="d">chính thức → bản tạm</span></div><div class="farrow">→</div>
+      <div class="fnode"><span class="t">Đối chiếu</span><span class="d">số / ngày HĐ</span></div><div class="farrow">→</div>
+      <div class="fnode good"><span class="t">Ảnh + W1-02</span><span class="d">PL ICT1 · VanLTB8</span></div>
+    </div>
+    <h3>Rà MCP sẵn có</h3>
+    <table>
+      <tr><th>Nhu cầu</th><th>MCP sẵn có</th><th>Quyết định</th></tr>
+      <tr><td>Đơn, KM trên đơn, NV theo bước, giờ</td><td><code>ict-order-read.getOrderCheckSnapshot</code></td><td>dùng lại</td></tr>
+      <tr><td>Cấu hình CTKM (hiệu lực, đầu vào)</td><td><code>ict-promotion-read.getPromotionByCode</code></td><td>dùng lại</td></tr>
+      <tr><td>CTKM loại trừ, điều kiện đầu ra, mã NV cập nhật</td><td>không (select cắt)</td><td>tool anh em <code>getPromotionRulesByCode</code> trên cùng server, cùng operation (không nới select — sự cố !88); AgentOS lên trước, aegis sau</td></tr>
+      <tr><td>HĐĐT</td><td><code>ict-einvoice-read</code> (2 tool)</td><td>dùng lại</td></tr>
+      <tr><td>Ghi ticket + ảnh</td><td><code>wf_ams_w1_02</code> (jira-files-write)</td><td>dùng lại qua hand-off</td></tr>
+    </table>
+    <h3>Autonomous Decisions</h3>
+    <ul>
+      <li><b>AD-1</b> Workflow mới là fragment <code>include_workflows</code> của overlay W2 (đường hand-written chuẩn của <code>--finish</code>); workbook không có dòng SR-23.x nên không dùng generator.</li>
+      <li><b>AD-2</b> Một nguồn: luật CTKM / HĐĐT CHUYỂN khỏi SR-02.1 (2.0.0), không chép; nhãn bước OMS = bảng <code>ams_oms_employee_steps</code> đọc bằng <code>column_derive@1.1.0 replace_by_table</code> ở cả ba workflow. Bảng bước OMS của pack ams-log-trace (SR-23.1, #2083) là pack khác — không chia được bảng giữa pack, ghi lại cho chủ dự án.</li>
+      <li><b>AD-3</b> Chỉ mã đơn chặn (R-2), các mục khác là ghi chú nhìn thấy được (ROOT: không chặn vì nghi ngờ).</li>
+      <li><b>AD-4</b> Đọc ICT bằng token của người chạy (token_strategy user, như SR-02.1); lượt từ tài khoản test bị từ chối ⇒ kết luận nêu lỗi nguyên văn.</li>
+      <li><b>AD-5</b> Trước khi aegis có <code>getPromotionRulesByCode</code> (hoặc chưa cấp quyền trên Console), lời gọi lỗi ⇒ ba dòng mới "không đối chiếu: chưa đọc được (lỗi)", kết luận không đổi.</li>
+      <li><b>AD-7</b> Mã CTKM cần tra = mã requester nêu + <code>promotions[].promotionCode</code> của đơn (≤ 5, phần còn lại được đếm); <code>discountCode</code> là voucher, không phải mã cơ cấu (AD-S3-4 của SR-02.1). Giờ áp KM = <code>promotions[].createdDate</code> của đơn (UTC → giờ VN).</li>
+      <li><b>AD-8</b> Shop của đơn: snapshot ICT không có mã shop (OQ-20 của SR-02.1) và SR-23.2 không đọc HĐĐT / giao dịch thanh toán ⇒ điều kiện shop chỉ đối chiếu với shop ticket nêu (<code>shop_code</code>, nhãn "theo ticket"), không có thì "không đối chiếu".</li>
+      <li><b>AD-9</b> Thứ tự kết luận (loại trừ nhau, test liệt kê mọi dòng dữ kiện): missing_info → order_not_found → no_promotion → mismatch_found (mã requester nêu không có trên đơn) → conditions_not_met → promotion_not_read → conditions_met. Bước 5 = PL ICT1 trong <code>ams_w2_conclusions</code> 1.9.0; người phụ trách lấy từ <code>ams_assignee_by_pl</code> (FADS·ICT1 = VanLTB8) ở W1-02 — một nguồn. Bước 8 (missing_info, order_not_found) không có PL.</li>
+      <li><b>AD-10</b> Bảng điều kiện đầy đủ (tới 5 mã × ~14 dòng) nằm trên trang lượt chạy và ảnh bằng chứng; thẻ chat chỉ hiện 4 bảng: kết luận, từng mã CTKM (≤ 5 dòng), user theo bước, ghi chú ticket (R-7).</li>
+      <li><b>AD-11</b> Từ khoá W1 của SR-23.2 (FADS) trọng số 2: là từ riêng của KM nên thắng cụm chung "kiểm tra đơn hàng" (1) của SR-02.1; từ khoá "khuyến mãi" bỏ khỏi SR-02.1. <code>wf_ams_w1_01</code> 1.32.0 → 1.33.1 (đọc các bảng đã đổi).</li>
+      <li><b>AD-12</b> Ma trận nghiệm thu độc lập (<code>handoff/kiro-e2e/e2e-matrix-ict.md</code>) ghi "không có API Promotion / HĐĐT" (G-ICT-1, G-ICT-2): đã kiểm trên aegis <code>origin/main</code> — <code>kong-routes/apis/ict-promotion-service</code> (ict-promotion-read) và <code>ict-einvoice-integration-api</code> (ict-einvoice-read) có thật; khoảng trống chỉ còn loại trừ / đầu ra / người cập nhật (→ !218) và giờ cập nhật (không có trong DTO). Ma trận coi thiếu mục sheet là cổng chặn (B8-HỎI không gọi tool); spec này chỉ chặn mã đơn (AD-3) — lệch có chủ ý theo ROOT, đưa vào OQ-3.</li>
+      <li><b>AD-13 (rà Kiro, 2026-11-14)</b>
+        <ul>
+          <li>P1-1: mã CTKM requester nêu đọc tất định từ text ticket (regex nhãn "mã KM / CTKM / cơ cấu" ≤ 200 ký tự theo giới hạn <code>regex_extract</code>, tách theo , ; / và, chỉ giữ mã có chữ số, viết hoa bằng hàm mới <code>upper_text</code> của bộ biểu thức đóng). Không mở rộng hợp đồng bàn giao W1-01 (sẽ phải nới 45 workflow đích ở 6 pack). Test hợp đồng: mọi đầu vào riêng của SR-23.2 mà W1-01 không bàn giao là ô chat, sự thật của nó đọc được từ text.</li>
+          <li>P1-2: từ khoá W1 SR-23.2 = một dòng "nhắc tới KM" 0,2 + ba dòng 2 điểm (yêu cầu kiểm KM, vấn đề của chính KM, câu hỏi KM nào / có áp không); test ma trận sinh từ bảng (mọi use case FADS × 5 cụm KM) — dòng SR-23.2 không bao giờ quyết định ticket chỉ nhắc KM.</li>
+          <li>P2-3: lỗi công cụ vào ghi chú / ảnh chỉ là nhãn ngắn theo mã HTTP (bảng dữ liệu <code>ams_tool_error_labels</code>); chỉ để hiển thị, không quyết định (#1916).</li>
+          <li>P2-4: một luật "mã requester nêu có trên đơn" (SR-23.2, không phân biệt hoa thường, tách danh sách; trùng <code>discountCode</code> ⇒ không đối chiếu, G-ICT-9); SR-02.1 bỏ hàng của nó.</li>
+          <li>P2-7: <code>PromotionExcludeTypeEnum { ByProduct = 1, ByOrder, ByPayment, Option }</code> (RAI gitlab:1333 <code>Domain.Shared/Enum/PromotionExcludeEnum.cs:21-27</code>) gắn mỗi kiểu với loại CTKM, DTO mang dạng chuỗi chưa rõ cách serialize ⇒ mã loại trừ có trên đơn luôn "không đối chiếu" (không ship giả thuyết).</li>
+          <li>OQ-4: trạng thái đơn của <code>getOrderCheckSnapshot</code> = <code>ict-nest-oms</code> <code>OrderStatus { Confirmed=1, Cancel=2, FullReturn=3, Completed=4, PartialReturn=5, FinishDeposit=6 }</code> (RAI gitlab:1018 ict-be-rsa-v2-service — upstream của aegis ict-order-read — <code>src/modules/order-button/enums/order-button.enum.ts:6-7</code>). Đã chốt = Completed, Cancel và hai trạng thái trả hàng (chỉ có sau khi đơn hoàn tất); Confirmed / FinishDeposit = chưa hoàn tất.</li>
+          <li>P2-1 ảnh cả khi đơn không có KM; P2-2 dòng "Điều kiện đầu ra" luôn có; P2-6 mô tả SR-02.1 bỏ KM; P2-8 ca mã có trên đơn mà không đạt; P3-3 một cách quy giờ (<code>dt_in_zone</code>); P3-6 bỏ đổi định dạng bindings INC-15.1.</li>
+        </ul>
+      </li>
+      <li><b>AD-6</b> Freshness: không thêm thư viện; skill dùng bản đã có trong library (column_derive 1.1.0, table_evidence_image 1.1.0, workflow_handoff 1.1.0, rule_table_decision 1.1.0, table_lookup 1.0.0, mcp_jira_jira_get_issue 1.0.3).</li>
+    </ul>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>#</th><th>Việc</th><th>Issue</th><th>Trạng thái</th></tr>
+      <tr><td>T-1</td><td>Tool anh em + skill <code>mcp_ict_promotion_read_get_promotion_rules_by_code</code>@1.0.0 (library-ict-sales 1.5.0) + mock; aegis MR !218 (mở, reviewer anh Luân)</td><td>#2084</td><td>✅ offline</td></tr>
+      <tr><td>T-2</td><td>Bảng <code>ams_oms_employee_steps</code> 1.0.0 + <code>ams_w2_conclusions</code> 1.9.0 (5 dòng SR-23.2, ICT1)</td><td>#2084</td><td>✅</td></tr>
+      <tr><td>T-3</td><td>Fragment <code>wf_ams_sr_23_2</code> 1.0.2 (18 bước) + <code>wf_ams_sr_02_1</code> 2.0.1 bỏ phần KM (generator + overlay)</td><td>#2084</td><td>✅ offline</td></tr>
+      <tr><td>T-4</td><td>W1: route + từ khoá (FADS, trọng số 2) + fields SR-23.2, W1-01 1.33.1; ví dụ ý định chat</td><td>#2084</td><td>✅ offline (chat định tuyến bằng embedding: chưa kiểm trên CI)</td></tr>
+      <tr><td>T-5</td><td>Golden 45 ca (33 ca KM của SR-02.1 1.3.0 chuyển sang, 12 ca mới) + _broken; test pack / routing; golden SR-02.1 2.0.0 làm lại</td><td>#2084</td><td>✅ offline; EKS: xem handoff</td></tr>
+      <tr><td>T-6</td><td>Fragment <code>wf_ams_sr_23_3</code> + SR-02.1 bỏ phần HĐĐT + W1 + golden/test</td><td>#2085</td><td>⬜</td></tr>
+    </table>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>Golden <code>wf_ams_sr_23_2.jsonl</code> / <code>wf_ams_sr_23_3.jsonl</code> strict 1.0 trên fake engine; <code>_broken</code> thoát 1.</li>
+      <li>Test định tuyến W1 (đỏ khi gỡ dòng từ khoá); test một nguồn (không workflow nào khác chứa luật CTKM / nhãn bước).</li>
+      <li><code>scripts/test-eks.sh</code> trên tập test liên quan: danh sách đỏ ⊆ baseline sạch <code>origin/ci</code>.</li>
+      <li>E2E CI qua ingress (điều phối viên chạy sau merge): chat «kiểm tra khuyến mãi đơn …» / «kiểm tra hoá đơn điện tử đơn …» bằng tài khoản SSO công ty.</li>
+      <li><b>So với bản gốc (P6):</b> mọi ca KM / HĐĐT của golden SR-02.1 1.3.0 có ca tương ứng trong golden mới với cùng bảng điều kiện / câu HĐĐT. <b>Đo 2026-11-14:</b> 33/33 ca đã đọc CTKM có mã đơn — các dòng điều kiện cũ của từng mã xuất hiện đúng thứ tự trong bảng mới (chỉ chuẩn hoá nhãn nguồn shop); 0 lệch. Các ca chỉ có mã giao dịch thanh toán ở lại SR-02.1.</li>
+      <li><b>Đỏ khi gỡ (đo 2026-11-14):</b> bỏ dòng loại trừ · tra CTKM khi không có đơn · đổi nhãn bước 8 trong bảng · biến mục thiếu thành cổng chặn ⇒ golden SR-23.2 thoát 1 (mỗi đột biến).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <ul>
+      <li>OQ-1 Nghĩa của <code>qualifierCode</code> / <code>operatorCode</code> (điều kiện đầu ra) và mã trạng thái CTKM — chưa có bảng; hiện "không đối chiếu".</li>
+      <li>OQ-2 Giờ sửa cuối CTKM không có trong API — sheet cần, cần nguồn khác (audit log ABP?).</li>
+      <li><s>OQ-3</s> — ĐÃ QUYẾT 2026-11-14: «Đọc dữ liệu + hỏi lại» (xem Changelog). <s>Thiếu mục sheet (mã user, mã / tên CTKM, thời gian áp dụng, mong muốn): ma trận nghiệm thu đòi Bước 8 không tra; spec này tra và ghi "ticket chưa nêu … — đề nghị bổ sung" (không chặn vì phỏng đoán). Chủ dự án chọn.</s></li>
+      <li><s>OQ-4</s> — ĐÃ QUYẾT 2026-11-14: «Theo trạng thái đơn» (xem Changelog).</li>
+      <li>OQ-8 Mô tả của <code>wf_ams_sr_02_1</code> là trường sinh từ workbook; bản sửa (bỏ KM) đang nằm trong draft, sẽ mất khi sinh lại — cần sửa dòng workbook hoặc cho overlay viết <code>description</code> (#2096).</li>
+      <li>OQ-7 Giờ hoàn tất: sheet đòi "thời gian hoàn tất", API chỉ có <code>commitTime</code> (giờ chốt) — đang hiện "giờ chốt đơn" và "hệ thống không lưu giờ hoàn tất riêng" (kế thừa SR-02.1); ảnh dựng từ JSON, không phải ảnh chụp màn hình (G-ICT-6).</li>
+      <li>OQ-6 Nghĩa của kiểu loại trừ ByProduct / ByPayment / Option (PromotionExcludeTypeEnum) — hiện chỉ ByOrder kết luận được, kiểu khác "không đối chiếu".</li>
+      <li>OQ-5 Phụ thuộc aegis MR !218 (<code>getPromotionRulesByCode</code>, chưa merge) + cấp quyền Console cho UC-AO-001; trước đó ba dòng mới hiện "không đối chiếu — chờ aegis … (MR !218)".</li>
+    </ul>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Spec <code>docs/specs/ams-sr-02-1-aegis.html</code>, <code>docs/specs/ams-sr-22-3-aegis.html</code>; handoff <code>docs/_handoff/ams-sr-02-1-aegis-stage-3-done.md</code>.</li>
+      <li>Handoff <code>docs/_handoff/ams-sr-23-ict-order-checks.md</code> (design review, ROOT T).</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 3 — 2026-11-15 (rà độc lập phần chênh 4d454e9d..68f18db1)</h3>
+    <p>0 P0. <b>P1</b> trong chính bản sửa P1-1: <code>regex_extract</code> chỉ lấy nhãn đầu và phần bắt nhận cả chữ thường, nên "Check CTKM đơn hàng …" ở tiêu đề che mất "Mã CTKM: X" ở mô tả ⇒ ticket đủ thành <code>info_incomplete</code>. Reviewer sửa (mã đầu phải có chữ số, nhãn nhận "cơ cấu khuyến mãi", không lấy mã đơn làm mã CTKM) + test đỏ khi gỡ; giữ nguyên bản của reviewer trong fragment (fragment viết tay là nguồn, AD-1). Rà lượt 4 (phần chênh 68f18db1..ebe987da): 0 P0–P2; P3 câu lý do <code>mismatch_found</code> chưa nhắc đơn trả hàng. P2: trạng thái trả hàng 3 / 5 — sửa: là đã chốt (enum ict-nest-oms, gitlab:1018) + test; P2 mô tả SR-02.1 trong draft ⇒ OQ-8. P3: value_labels, gợi ý <code>.upper()</code> → <code>upper_text</code> (đã sửa); các P3 còn lại ⇒ #2096. SR-23.2 1.1.1.</p>
+    <h3>Pass 2 — 2026-11-14 (rà chéo Kiro, <code>handoff/kiro-review/review-503.md</code>)</h3>
+    <p>KHÔNG MERGE ĐƯỢC ở 4d454e9d: P1-1 mã requester không bao giờ vào workflow trên đường W1 (silent-wrong), P1-2 cụm KM 2 điểm cướp ticket INC-21.1 / INC-08.1 / INC-18.1 / SR-02.1. Đã sửa tất cả theo AD-13 + quyết định OQ-3 / OQ-4; mỗi bản sửa có golden / test đỏ khi gỡ (đo bằng đột biến). P2-5 đóng bằng quyết định chủ dự án. P3-1 (shop theo ticket), P3-2 ("07:00–06:59"), P3-4 (<code>isRatio</code>) chưa sửa — issue #2096.</p>
+    <h3>Pass 1 — 2026-11-14</h3>
+    <p>Rà độc lập (sub-agent, model mạnh nhất, không viết thay đổi này) trên <code>git diff origin/ci...HEAD</code>. Đạt: biểu thức SR-23.2, bảng luật loại trừ nhau + phủ hết, hợp đồng hand-off W1-02 từng trường, hợp đồng aegis !218 khớp đúng, một nguồn (luật CTKM chỉ ở SR-23.2, nhãn bước chỉ ở bảng). Phát hiện + xử lý:</p>
+    <table>
+      <tr><th>#</th><th>Mức</th><th>Phát hiện</th><th>Xử lý</th></tr>
+      <tr><td>F1</td><td>P1</td><td>Chữ "khuyến mãi" trọng số 2 làm ticket FADS của use case khác (BOM, SMS, voucher ORCA, TTOL, lệch trạng thái) về SR-23.2 hoặc hoà</td><td>Đã sửa: chữ đứng một mình 0,5, các cụm riêng (CTKM, cơ cấu KM, mã KM, chương trình KM, kiểm tra KM) 2; test 7 tiêu đề — các dòng SR-23.2 không bao giờ quyết định, đỏ khi trọng số 2</td></tr>
+      <tr><td>F2</td><td>P2</td><td><code>promotionExcludeType</code> bị bỏ qua — loại trừ ByProduct với SKU khác bị kết "không đạt"</td><td>Đã sửa: chỉ ByOrder kết luận "không đạt", kiểu khác "không đối chiếu" + nêu kiểu; mock thêm loại trừ ByProduct; OQ-6</td></tr>
+      <tr><td>F3</td><td>P2</td><td>Mã requester nêu không có trên đơn ⇒ <code>mismatch_found</code> trước điều kiện</td><td>Giữ (OQ-4); cả hai cùng sang PL ICT1, ghi chú nêu đủ điều kiện</td></tr>
+      <tr><td>F4</td><td>P3</td><td>Câu "chờ aegis !218" sẽ sai sau khi merge</td><td>Đã sửa: "tool getPromotionRulesByCode: cần aegis !218 + quyền Console" + lỗi nguyên văn</td></tr>
+      <tr><td>F5</td><td>P3</td><td>Tiêu đề bước s01h của SR-02.1 còn nói mã KM</td><td>Reviewer đã sửa (bindings, draft, finished)</td></tr>
+      <tr><td>F6</td><td>P3</td><td>Chưa có test cho bản ghi quy tắc của mã khác / None / lỗi</td><td>Reviewer thêm test, đỏ khi gỡ</td></tr>
+      <tr><td>D1</td><td>P2</td><td>(rà phần chênh 8869c6c8) số thứ tự '2' được coi là ByOrder — không có nguồn</td><td>Reviewer sửa: chỉ tên 'ByOrder'; số / kiểu khác ⇒ "không đối chiếu"; test kiểu loại trừ (đỏ khi gỡ); SR-23.2 1.0.2</td></tr>
+      <tr><td>D3</td><td>P3</td><td>"Kiểm tra đơn hàng … có khuyến mãi gì" vẫn về SR-02.1 (1 &gt; 0,5) như trên ci</td><td>Ghi nhận — AMS muốn thì thêm cụm riêng</td></tr>
+      <tr><td>F7–F10</td><td>P3</td><td>regex has_user lỏng (chỉ ảnh hưởng ghi chú); so mã phân biệt hoa thường (kế thừa SR-02.1); bindings INC-15.1 đổi định dạng JSON; một assert gần như hằng đúng</td><td>Ghi nhận, không chặn</td></tr>
+    </table>
+  </section>
+</div>
+</body>
+</html>
