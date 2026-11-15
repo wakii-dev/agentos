@@ -239,7 +239,7 @@ The review of THIS delta (the step the previous section lists as «NOT done») i
 | F-17 / F-19 / F-20 | NOT changed; noted in #2105 with file:line | — |
 
 - Mutations measured (each fix removed ALONE, tree restored byte for byte): F-14 hook runs nothing · pre-commit keeps its own copy · F-15 no else-warning · `--base` unresolved still exit 0 ·
-  no `base=` line · scope sentence removed from the conclusion · issued / unchecked reasons back to the old text · `compare_scope` ignores `date_why`: 8/8 RED.
+  no `base=` line · scope sentence removed from the conclusion · issued / unchecked reasons back to the old text · `compare_scope` ignores `date_why`: 9/9 RED.
 - Versions: SR-23.3 1.0.5, SR-02.1 2.1.2; `check_pack_versions.py --base origin/ci` and `--base HEAD`: exit 0.
 
 ### Tests for the delta follow-up (head b3a7ce39; clean ci = origin/ci 561e3956 snapshot)
