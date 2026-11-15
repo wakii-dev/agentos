@@ -375,7 +375,7 @@ def test_versions_bumped_with_the_definition():
     # 2.2.0 (#2083, SR-23.1): OMS employee per order step, «Mô tả», evidence PNG + attachment
     assert versions["order_employee_steps"] == "1.0.0"
     # 2.2.1: review fixes + soft OMS read (option C) on the same branch
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.3.0"  # 2.2.2 review delta; 2.3.0 (#2102)
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.3.1"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run)
 
 
 @pytest.mark.parametrize("bad", [
@@ -537,15 +537,25 @@ def _identify(rows: list[dict]) -> pd.DataFrame:
     return _run(path_template_lookup.execute(steps["s04_identify"]["params"], frames, CTX))
 
 
+def _gate(anchor: str, steps: dict, *, chain: str = TENANT) -> dict:
+    """``s01n_gate`` — what the read and the scope both start from (one step, one source)."""
+    row = {"anchor": anchor, "chain": chain, "log_chain": "",
+           "registry": _tables()["log_index_registry"]}
+    got = _run(derive_column.execute(steps["s01n_gate"]["params"], pd.DataFrame([row]), CTX))
+    return got.iloc[0].to_dict()
+
+
 def _scope(anchor: str, as_of: str, window_from: str, window_to: str, *,
-           saved: list | None = None, env: str = "ci") -> dict:
+           saved: list | None = None, env: str = "ci", **over) -> dict:
     steps = _bound_steps(env)
     tables = _tables()
-    row = {"anchor": anchor, "as_of": as_of, "chain": TENANT, "log_chain": "",
-           "limits": tables["log_trace_limits"], "registry": tables["log_index_registry"],
+    gate = _gate(anchor, steps)
+    row = {"anchor": anchor, "as_of": as_of,
+           **{k: gate[k] for k in ("log_chain", "anchor_ok", "chain_ok", "env_ok", "chain_rows", "stop")},
+           "limits": tables["log_trace_limits"],
            "window_from": window_from, "window_to": window_to,
            "saved": {"records": saved or []},  # s00_saved.rows as the run hands it on
-           "order_created_at": "", "events": None, "started_at": ""}
+           "order_created_at": "", "oms_created_at": "", "events": None, "started_at": "", **over}
     derived = _run(derive_column.execute(steps["s01a_scope"]["params"], pd.DataFrame([row]), CTX))
     decisions = partition(derived, steps["s01b_scope"]["params"]["rules"], "exceptions",
                           CTX.expr, check_form="conditions")

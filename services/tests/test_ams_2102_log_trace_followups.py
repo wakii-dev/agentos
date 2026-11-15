@@ -54,24 +54,25 @@ def _case_runs(runs: dict, case_scope: str) -> list[dict]:  # noqa: F811
 # ── H-3: which scopes read the order (one list, s01o) ───────────────────────────────────
 
 
-def _lookup(anchor: str, scope: str, chain: str = "fptshop") -> tuple[list, str]:
+def _lookup(anchor: str, stop: str, chain: str = "fptshop") -> tuple[list, str]:
     params = _bound_steps()["s01o_oms_lookup"]["params"]
-    frame = pd.DataFrame([{"anchor": anchor, "chain": chain, "scope": scope,
+    frame = pd.DataFrame([{"anchor": anchor, "chain": chain, "stop": stop,
                            "steps": _tables()["order_employee_steps"],
                            "reasons": _tables()["order_read_reasons"]}])
     got = _run(derive_column.execute(params, frame, CTX)).iloc[0]
     return got["lookup"], got["skip_reason"]
 
 
-@pytest.mark.parametrize("scope", ["search", "use_saved", "log_expired", "no_source",
-                                   "no_log_coverage"])
-def test_the_order_is_read_whenever_the_anchor_and_chain_are_valid(scope):
-    assert _lookup("ORD1", scope) == (["ORD1"], "")
+def test_the_order_is_read_whenever_the_anchor_and_chain_are_valid():
+    """The read decides from the gate alone (``stop`` empty): every verdict of the scope that
+    follows — search, use_saved, log_expired, no_source, no_log_coverage, even a window the
+    order's own hour makes invalid — has the order read first, its hour feeds that verdict."""
+    assert _lookup("ORD1", "") == (["ORD1"], "")
 
 
-@pytest.mark.parametrize("scope", ["missing_anchor", "env_unknown", "chain_off", "bad_window"])
-def test_a_stop_on_bad_input_or_config_reads_no_order_and_says_why(scope):
-    assert _lookup("ORD1", scope) == ([], f"lượt dừng trước khi đọc dữ liệu ({scope})")
+@pytest.mark.parametrize("stop", ["missing_anchor", "env_unknown", "chain_off"])
+def test_a_stop_on_bad_input_or_config_reads_no_order_and_says_why(stop):
+    assert _lookup("ORD1", stop) == ([], f"lượt dừng trước khi đọc dữ liệu ({stop})")
 
 
 def test_a_log_expired_run_reads_the_order_and_only_the_order(runs):  # noqa: F811

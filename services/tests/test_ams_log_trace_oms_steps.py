@@ -1,4 +1,4 @@
-"""Pack ``ams-log-trace`` 2.3.0 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
+"""Pack ``ams-log-trace`` 2.3.1 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
 spec ams-log-trace-worker). Offline (fake engine + the pack's own params on the real ops).
 
 Reproduced on CI (run_0c7fe464513940ec, 2.1.0, order 312811048811794648221253): the four main
@@ -130,21 +130,20 @@ def test_the_oms_read_is_skipped_with_a_reason_when_it_has_no_job():
     params = _bound_steps()["s01o_oms_lookup"]["params"]
     steps = _tables()["order_employee_steps"]
 
-    def lookup(anchor, chain, scope):
-        frame = pd.DataFrame([{"anchor": anchor, "chain": chain, "scope": scope, "steps": steps,
+    def lookup(anchor, chain, stop):
+        frame = pd.DataFrame([{"anchor": anchor, "chain": chain, "stop": stop, "steps": steps,
                                "reasons": _tables()["order_read_reasons"]}])
         got = _run(derive_column.execute(params, frame, CTX)).iloc[0]
         return got["lookup"], got["skip_reason"]
 
-    assert lookup("ORD1", "fptshop", "search") == (["ORD1"], "")
-    assert lookup("ORD1", "long_chau", "search") == (
+    assert lookup("ORD1", "fptshop", "") == (["ORD1"], "")
+    assert lookup("ORD1", "long_chau", "") == (
         [], "chuỗi long_chau chưa có nguồn nhân viên theo bước của đơn")
-    assert lookup("", "fptshop", "search")[0] == []  # payment-code-only run
-    # a stop before any data is read (bad input / unknown env / chain off) reads nothing; the
-    # scopes that DO have an anchor and an enabled chain read the order (#2102, OQ-2083a)
+    assert lookup("", "fptshop", "")[0] == []  # payment-code-only run
+    # a stop before any data is read (bad input / unknown env / chain off, the gate's ``stop``)
+    # reads nothing; every run that has an anchor and an enabled chain reads the order (#2102)
     assert lookup("ORD1", "fptshop", "missing_anchor") == (
         [], "lượt dừng trước khi đọc dữ liệu (missing_anchor)")
-    assert lookup("ORD1", "fptshop", "log_expired") == (["ORD1"], "")
 
 
 # ── the golden runs (real interpreter, real mock contracts) ─────────────────────────────
@@ -278,13 +277,13 @@ def test_an_order_oms_does_not_return_is_said_not_assumed(runs):
 
 
 def test_a_run_without_an_order_or_journal_never_calls_oms(runs):
-    """payment-code-only / a stop before any data is read (missing anchor, reversed window): no
-    OMS call. A log-expired / saved-journal run DOES read the order (#2102, OQ-2083a)."""
+    """payment-code-only / a stop before any data is read (missing anchor): no OMS call. A
+    log-expired / saved-journal run DOES read the order (#2102, OQ-2083a), and so does a reversed
+    window: whether a window is bad can depend on the order's own hour, so the read goes first."""
     idle = [r for r in runs["*"] if not _lookup(r)["lookup"]]
     assert {_lookup(r)["skip_reason"] for r in idle} == {
         "lượt tra không có mã đơn hàng (chỉ có mã giao dịch)",
-        "lượt dừng trước khi đọc dữ liệu (missing_anchor)",
-        "lượt dừng trước khi đọc dữ liệu (bad_window)"}
+        "lượt dừng trước khi đọc dữ liệu (missing_anchor)"}
     for run in idle:
         assert run["outputs"]["s01p_order_snapshot"]["count"] == 0
         assert _lookup(run)["skip_reason"]
