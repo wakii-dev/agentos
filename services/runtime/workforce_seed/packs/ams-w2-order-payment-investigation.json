@@ -20290,7 +20290,7 @@
           "lc-rsa-order-invoice-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
-        "name": "SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check log cấp phát hóa đơn điện tử",
+        "name": "SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin xuất hóa đơn điện tử",
         "result_steps": [
           {
             "columns": [
@@ -21243,7 +21243,7 @@
           "voucher của đơn không dùng được"
         ]
       },
-      "name": "SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check log cấp phát hóa đơn điện tử",
+      "name": "SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin xuất hóa đơn điện tử",
       "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3",
       "status": "published",
       "triggers": [
@@ -21251,7 +21251,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.0"
+      "version": "1.2.1"
     },
     {
       "data_classes": [

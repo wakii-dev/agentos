@@ -11172,7 +11172,7 @@
       "approver_role": "ams.approver"
     },
     "wf_ams_sr_22_3": {
-      "name": "SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check log cấp phát hóa đơn điện tử",
+      "name": "SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin xuất hóa đơn điện tử",
       "intent": {
         "examples": [
           "kiểm tra hoá đơn điện tử của đơn Long Châu",
@@ -12306,7 +12306,7 @@
           }
         }
       },
-      "version": "1.2.0",
+      "version": "1.2.1",
       "result_steps": [
         {
           "step": "s03a_detect",
