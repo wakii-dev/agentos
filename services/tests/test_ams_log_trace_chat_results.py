@@ -6,7 +6,8 @@ The chat card draws the definition's ``result_steps`` through the ONE generic pr
 #2081 the chat showed only the conclusion: the journal ``s04c_timeline`` (51 columns) never
 fits. Pinned here, on the pack's own params and the real ops (red when reverted):
   * the first two result tables are a short conclusion (``s06b_result``, a small column set)
-    and the main actions (``s07c_main_actions``: VN time, action, employee, HTTP, log id);
+    and the main actions (``s07c_main_actions``: VN time, action, description, employee, source of
+    the employee code, HTTP, log id — #2083);
   * the main actions are the journal's rows (views / outbound / filtered rows are not), in
     time order (#2079 for this table), every one of them in the table: the chat shows 20
     and the card's ``row_count`` says how many more ("Còn N dòng"), nothing silently cut;
@@ -32,7 +33,9 @@ from services.tests.test_ams_log_trace_pack import CTX, WF, _bound_steps, _pack,
 from services.tests.test_ams_log_trace_support_view import _row, _s07a
 
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{WF}.jsonl"
-MAIN_COLUMNS = ["ts_vn", "action", "employee", "status", "log_id"]
+#: #2083 (SR-23.1): + «Mô tả» and «Nguồn mã NV» (log / OMS bước N / chưa có + reason)
+MAIN_COLUMNS = ["ts_vn", "action", "description", "employee", "employee_source", "status",
+                "log_id"]
 
 
 def _definition() -> dict:
@@ -86,8 +89,9 @@ def test_main_actions_are_the_journal_rows_in_time_order_and_all_counted():
     times = [_moment(r["ts_vn"]) for r in table]
     assert times == sorted(times)
     assert table[0] == {"ts_vn": "03/11/2026 09:00:00", "action": "Sửa đơn",
-                        "employee": "mã chưa rõ loại NV000", "status": 200,
-                        "log_id": "mock-log-0"}
+                        "description": "bản đồ thao tác chưa ghi màn hình / bước của thao tác này",
+                        "employee": "mã chưa rõ loại NV000", "employee_source": "log",
+                        "status": 200, "log_id": "mock-log-0"}
     decision = {c: 0 for c in _definition()["result_steps"][0]["columns"]}
     decision.update(check_id="action_found", reason="Tìm thấy thao tác trong log của mốc tra",
                     log_rows=32, main_rows=30)

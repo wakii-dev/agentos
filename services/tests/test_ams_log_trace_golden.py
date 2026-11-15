@@ -86,6 +86,10 @@ def test_the_pack_names_the_golden_and_both_files_load():
         assert golden.config["synthetic"] is True
         assert golden.thresholds["decision_strict_min"] == 1.0
         # R-7 (ams-log-trace-multi-chain): the error tools are on ict-log-errors
+        # #2083: ict-order-read is NOT declared — it carries the runner's own token (aegis +
+        # user), so the pack_goldens lane would skip the whole golden without an SSO persona;
+        # offline the fake engine answers it from its fixture, on CI the hub's refusal is the
+        # degrade path the workflow reports (test_ams_log_trace_oms_steps)
         assert set(golden.config["mock_servers"]) == {"ict-log-read", "ict-log-errors",
                                                       "jira-write"}
     assert len(_cases(WF)) >= 6 and len(_cases(f"{WF}_broken")) == 1

@@ -362,7 +362,8 @@ def test_the_whole_budget_of_rows_goes_through_s07a():
 
 def test_every_expression_of_the_touched_steps_fits_the_engine():
     for sid in ("s01a_scope", "s02q_profiles", "s02x1_split", "s02f_found", "s04c_timeline",
-                "s07a_derive", "s07_reply"):
+                "s07a_derive", "s07_reply", "s01o_oms_lookup", "s01q_oms_facts", "s01s_oms_steps",
+                "s07d_evidence_head"):
         for spec in _bound_steps()[sid]["params"]["derivations"]:
             assert len(spec.get("expr", "")) <= MAX_EXPRESSION_LENGTH, (sid, spec["as"])
 
