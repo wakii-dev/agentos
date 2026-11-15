@@ -315,6 +315,9 @@
           "monitor_name": "giamsatmau",
           "monitor_email": "giamsatmau@example.com",
           "pl": ["PL8. Hệ thống khác"]
+        },
+        "__not_found__": {
+          "$tool_error": "call failed, status: 404, response: {\"errorMessages\":[\"Issue does not exist or you do not have permission to see it.\"],\"errors\":{}}"
         }
       }
     }

@@ -2875,6 +2875,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
     &quot;isError&quot;: true
   }
 }</pre>
+<p class=m>Các trạng thái nghiệp vụ AgentOS đã test trên mock (hệ thống thật cần trả được các tình huống tương đương): <code>__not_found__</code></p>
 <h5>Kiểm thử nghiệm thu</h5><pre>python connectors/agentos-mcps-template/conformance/mcp_conformance.py \
   --url &lt;URL aegis CI&gt;/mcp --server-key jira-requester-read --token-file ./ci-token --strict \
   --call 'jira_get_issue={&quot;issue_key&quot;: &quot;SAMPLE-ISSUE_KEY&quot;}'</pre><p>Trên mock: trả đúng ví dụ response ở trên. Trên aegis CI (thay tham số bằng bản ghi test thật do chủ hệ thống cấp): không FAIL, <code>structuredContent</code> hợp lệ với outputSchema, các trường AgentOS dùng có mặt: <code>attachments</code>, <code>comments</code>, <code>created</code>, <code>description</code>, <code>monitor</code>, <code>monitor_email</code>, <code>monitor_name</code>, <code>reporter</code>, <code>reporter_name</code>, <code>summary</code>.</p>

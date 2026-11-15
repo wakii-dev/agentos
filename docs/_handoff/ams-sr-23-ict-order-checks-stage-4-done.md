@@ -193,3 +193,18 @@ layer, and measured RED again with the fix removed (mutations, below).
   (the 10 workflows that already drift on clean ci, #2075, are untouched).
 - NOT done: independent review of THIS delta (ROOT T — the next reviewer takes it); E2E through the ingress (needs the merge + the mock images with the new modes);
   a regeneration of the drafts by the real generator (the AMS workbook is not on this machine: SR-22.3 `s00a` and the SR-02.1 description are hand-edited in the draft, like OQ-8).
+
+### Tests on EKS for the review follow-up (`scripts/test-eks.sh`, `DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker`)
+- Narrow set (22 files: 2085 / 2084 / 2077 / 2055 / 2108 / 2082 / 2054, `s1_w1_pack`, `s3_w2_pack` + golden + `sr021*` + `inc032`, `check_pack_versions`,
+  `atlassian_aegis_library_defs`, `mcp_soft_read*`, vocabulary, `expr_vocabulary_parity`), head b6563c5e, run 20261115-132006-1699267:
+  **531 passed, 7 failed, 2 skipped**; clean `origin/ci` f7d9ce1d (the files that exist there) run 20261115-132008-1699488: 475 passed, 7 failed, 1 skipped.
+  The 7 failing tests are the same on both (`atlassian_aegis_library_defs` ×2, `s1_w1_pack` ×3, `s3_w2_pack` finished-pack equality and
+  `installs_per_workflow_tenant_and_publishes_only_once_bound`: the known #2058 / #2075 / #1793 reds).
+- Whole suite (`pytest services -n 8`), head b6563c5e, run 20261115-132539-1712026: **124 failed, 31688 passed, 121 skipped**; clean ci run
+  20261115-132542-1712692: 123 failed, 31628 passed, 120 skipped. The 123 failing tests of ci fail on the branch too; ONE extra:
+  `test_mcp_mock_catalog.py::test_the_requester_read_server_serves_the_jira_issue_contract_byte_for_byte` — my own miss: the new mock mode
+  `jira_get_issue.__not_found__` (F-2) was not mirrored in `tools/mcp_mock/fixtures/jira-requester-read.json`, which must serve the same
+  `jira_get_issue` contract byte for byte. Fixed in the next commit (the mode is copied; `test_mcp_mock_*` 672 passed offline); my offline set had not
+  included `test_mcp_mock_*`, the whole-suite run found it. Re-run on EKS after the fix: see the last line of this section.
+- Re-run after the fix (the working tree of the fix commit, staged on b6563c5e; `test_mcp_mock_*`, `test_ams_2085_sr233_pack`, `test_s3_w2_golden`), run
+  20261115-135929-1818394: **698 passed, 10 skipped, 0 failed**. With this the whole-suite failing list = clean ci's (123 + 0).
