@@ -93,7 +93,7 @@ def _value(case: str, path: str):
 def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers():
     pack = _load(W2)
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.2.0", "published")  # 1.1.0: #2082, 1.2.0: #2108
+    assert (wf["version"], wf["status"]) == ("1.2.1", "published")  # 1.1.0: #2082, 1.2.0: #2108, 1.2.1: #2110
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert [s["id"] for s in wf["definition"]["steps"]] == STEPS
