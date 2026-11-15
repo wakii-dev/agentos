@@ -88,7 +88,9 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
     enter the pack ONLY when checked on Jira (exists + active) and the PL names ONE person;
     several roles on a PL ⇒ no username (AMS assigns by hand). Never a display name.
     A Jira Server username keeps the case AMS gave (Q-PL-02, ``DungDV18``) — letters and
-    digits, no space / diacritic / ``@``."""
+    digits, no space / diacritic / ``@``; it may be all digits (FADS · Data = ``33409``, the user
+    FADS-48617 / 48625 carry as assignee — an employee number, like the monitor ids of the W1-02
+    golden)."""
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
@@ -96,7 +98,7 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
         {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
     named = [r for r in rows if r["assignee"]]
-    assert all(re.fullmatch(r"[A-Za-z][A-Za-z0-9]{2,31}", r["assignee"]) for r in named)
+    assert all(re.fullmatch(r"(?:[A-Za-z][A-Za-z0-9]{2,31}|[0-9]{3,32})", r["assignee"]) for r in named)
     assert all(";" not in r["assignee_role"] for r in named)  # one person per PL only
 
 

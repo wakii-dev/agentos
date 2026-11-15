@@ -4,7 +4,8 @@
   "_comment": [
     "aegis ict-boom-read (spec ams-inc-21-1-aegis R-1 / R-9 / T-1; aegis MR !195, Nacos ict-boom-read@1.0.0): kong-routes/apis/ict-be-rsa-v2-service/tools.yaml, two READ tools — getBoomStatus = POST /api/v1/boom/get-boom-data (fixed boomTypeCodes [1], templateGroupCodes [BoomCauHinh, BoomGia, BoomGia_Hotsale], pageSize 50, one SKU per call) and getShopStock = GET /api/v1/inventory/{shopCode}/stocks (aegis 'also' sends the shop in path + query). Output keys = the aegis response.select, field for field; attributes of templates, installments, promotion texts, coupons, brand and model are CUT at aegis (R-9).",
     "Types from the source DTOs (aegis openapi.yaml of the same folder: ict-nest-report-api@1.0.55 GetBoomDataV2Response / BoomData / BoomTemplate, ict-nest-inventory@1.4.15 StockLib): totalCount, price, finalPrice, finalPriceHotSale, onHand, qtyAvailable, onOrder, qtyOrder are numbers; isDemo boolean; codes, names and dates strings; hotSalePromotionCode = promotionActiveDate.promotionCode (object nullable in the DTO, its code read as a string). GJSON omits a missing field ⇒ required [] and nullable everywhere. verified_against null until the T-7 run on the aegis CI gateway.",
-    "Auth: the runner's own lc-sso token (token_strategy user, tenant fsh). Synthetic records keyed on [shopCode, itemCode] (fixture_by_argument; a shop-only key answers every SKU of that shop): shop 99901, SKU 99000101 all 3 templates + stock 010 · 99000102 not in boom (totalCount 0) with stock 010 · 99000103 price 0 so no BoomGia (and no hotsale promo) · 99000104 no BoomGia_Hotsale and no hotsale promo · 99000105 no BoomCauHinh with price + promo + stock · 99000106 used phone (industry 04) stocked only in 060 · 99000107 not in boom and no stock record at all · 99000108 only BoomCauHinh, 010 onHand 0 (stock only on display 051) · 99000109 stock call 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG; shop 99909 ⇒ that 404 for every SKU. Default (any other key) carries every field."
+    "Auth: the runner's own lc-sso token (token_strategy user, tenant fsh). Synthetic records keyed on [shopCode, itemCode] (fixture_by_argument; a shop-only key answers every SKU of that shop): shop 99901, SKU 99000101 all 3 templates + stock 010 · 99000102 not in boom (totalCount 0) with stock 010 · 99000103 price 0 so no BoomGia (and no hotsale promo) · 99000104 no BoomGia_Hotsale and no hotsale promo · 99000105 no BoomCauHinh with price + promo + stock · 99000106 used phone (industry 04) stocked only in 060 · 99000107 not in boom and no stock record at all · 99000108 only BoomCauHinh, 010 onHand 0 (stock only on display 051) · 99000109 stock call 404 RSA_ADJUST_ORDER_SHOP_CODE_WRONG; shop 99909 ⇒ that 404 for every SKU. Default (any other key) carries every field.",
+    "#2120: SKUs 99000111…99000115 for the masterdata step (INC-21.1 4.5), PIM pairs in ict-pim-category-read: 99000111 not in boom + stock 010 (like 102) · 99000112 price 0 (like 103) · 99000113 no hotsale promo (like 104) · 99000114 no BoomCauHinh (like 105) — all on the defined pair ngành 2 / loại 111; 99000115 ngành 04 loại 513 (BoomGia only) with only BoomGia, stocked in 060."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-boom-read",
@@ -431,6 +432,126 @@
               ]
             }
           ]
+        },
+        "99901|99000111": {
+          "totalCount": 0,
+          "items": []
+        },
+        "99901|99000112": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000112",
+              "itemName": "Điện thoại mẫu 112",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "111",
+              "productTypeName": "ĐTDĐ",
+              "price": 0,
+              "finalPrice": 0,
+              "finalPriceHotSale": 0,
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000113": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000113",
+              "itemName": "Điện thoại mẫu 113",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "111",
+              "productTypeName": "ĐTDĐ",
+              "price": 3490000,
+              "finalPrice": 3490000,
+              "finalPriceHotSale": 3290000,
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomCauHinh",
+                  "code": "BCH-MOCK-01",
+                  "typePrintBoomCode": "21"
+                },
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000114": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000114",
+              "itemName": "Điện thoại mẫu 114",
+              "industryCode": "02",
+              "industryName": "ĐTDĐ",
+              "productTypeCode": "111",
+              "productTypeName": "ĐTDĐ",
+              "price": 15990000,
+              "finalPrice": 15990000,
+              "finalPriceHotSale": 15790000,
+              "hotSalePromotionCode": "KM-HS-MOCK-01",
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                },
+                {
+                  "groupCode": "BoomGia_Hotsale",
+                  "code": "BGH-MOCK-01",
+                  "typePrintBoomCode": "12"
+                }
+              ]
+            }
+          ]
+        },
+        "99901|99000115": {
+          "totalCount": 1,
+          "items": [
+            {
+              "itemCode": "99000115",
+              "itemName": "Máy cũ mẫu 115",
+              "industryCode": "04",
+              "industryName": "Máy cũ",
+              "productTypeCode": "513",
+              "productTypeName": "PC-AIO",
+              "price": 3490000,
+              "finalPrice": 3490000,
+              "finalPriceHotSale": 3290000,
+              "priceChangeDate": "2026-11-10T01:00:00Z",
+              "lastModificationTime": "2026-11-12T13:05:00Z",
+              "isDemo": false,
+              "templates": [
+                {
+                  "groupCode": "BoomGia",
+                  "code": "BG-MOCK-01",
+                  "typePrintBoomCode": "11"
+                }
+              ],
+              "hotSalePromotionCode": "KM-HS-MOCK-01"
+            }
+          ]
         }
       },
       "annotations": {
@@ -680,6 +801,80 @@
         },
         "99909": {
           "$tool_error": "call failed, status: 404, response: {\"status\":404,\"code\":\"RSA_ADJUST_ORDER_SHOP_CODE_WRONG\",\"message\":\"Mã shop không đúng\"}"
+        },
+        "99901|99000111": {
+          "inventories": [
+            {
+              "itemCode": "99000111",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 3,
+              "qtyAvailable": 3,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000112": {
+          "inventories": [
+            {
+              "itemCode": "99000112",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 2,
+              "qtyAvailable": 2,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000113": {
+          "inventories": [
+            {
+              "itemCode": "99000113",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 4,
+              "qtyAvailable": 3,
+              "onOrder": 0,
+              "qtyOrder": 0
+            },
+            {
+              "itemCode": "99000113",
+              "whsCode": "99901051",
+              "whsName": "Kho trưng bày shop mẫu",
+              "onHand": 1,
+              "qtyAvailable": 0,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000114": {
+          "inventories": [
+            {
+              "itemCode": "99000114",
+              "whsCode": "99901010",
+              "whsName": "Kho hàng bán shop mẫu",
+              "onHand": 6,
+              "qtyAvailable": 6,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
+        },
+        "99901|99000115": {
+          "inventories": [
+            {
+              "itemCode": "99000115",
+              "whsCode": "99901060",
+              "whsName": "Kho máy cũ shop mẫu",
+              "onHand": 1,
+              "qtyAvailable": 1,
+              "onOrder": 0,
+              "qtyOrder": 0
+            }
+          ]
         }
       },
       "annotations": {

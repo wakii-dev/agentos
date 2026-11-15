@@ -996,7 +996,7 @@
    "tools": {},
    "verdict_pass1": "added",
    "no_step": true,
-   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) D-2 (SOP 4.5): không có API masterdata — team report import vào BoomTemplateIndex và be-rsa đọc lại qua get-boom-data, nên templates của #1 đã là kết quả áp masterdata; kết luận 'chưa có trong masterdata' suy từ #1 + #2 ở bảng dữ kiện (#3) và bảng quyết định (#5), không thêm bước. Workbook cần thêm dòng INC-21.1 TT 4 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) D-2 (SOP 4.5): không có API masterdata — team report import vào BoomTemplateIndex và be-rsa đọc lại qua get-boom-data, nên templates của #1 đã là kết quả áp masterdata; kết luận 'chưa có trong masterdata' suy từ #1 + #2 ở bảng dữ kiện (#3) và bảng quyết định (#5), không thêm bước. SỬA #2120 (B 2026-11-15, bảng AMS 4.5): suy từ templates bỏ sót cặp chưa định nghĩa (SKU không có trong dữ liệu boom ⇒ sai nhánh Data); nay masterdata là bảng gói ams_boom_masterdata (cặp ngành + loại → nhóm boom đã định nghĩa) tra bằng biểu thức trong s03d (#3), vẫn không thêm bước, không tool; AMS sửa ở «Bảng tra cứu», có hiệu lực sau khi phát hành lại wf_ams_inc_21_1. Workbook cần thêm dòng INC-21.1 TT 4 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
   },
   "INC-21.1#5": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",

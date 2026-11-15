@@ -4,7 +4,8 @@
   "_comment": [
     "aegis ict-pim-category-read (spec ams-inc-21-1-aegis R-1 / R-9 / T-1; aegis MR !197, Nacos ict-pim-category-read@1.0.0): kong-routes/apis/ict-pim-product-v2-node/tools.yaml, ONE read tool getProductCategories = GET /api/v1/delivery/product/root-categories?skus= (be-pim-product-v2 DeliveryController). The upstream answers a bare array; the aegis select {items:#.{…}} makes it an object — the keys here, field for field. rootCategories (the online catalogue tree, not the industry / product type of the boom) and screenSize are CUT at aegis (R-9).",
     "Types from the source DTOs (aegis openapi.yaml: GetRootCategoriesBySkusRes, CategoryBySkusDto): level is a number, code (= uniqueId) and name (= categoryName) strings. Every field optional + nullable (GJSON omits). verified_against null until T-7.",
-    "Synthetic records keyed on sku: 99000101…99000109 a level-2 / level-3 / level-1 order (NOT by level, R-4); 99000106 industry 04 (Máy cũ); 99000105 industry 03; 99000110 items [] (PIM has no such SKU). Default carries every field."
+    "Synthetic records keyed on sku: 99000101…99000109 a level-2 / level-3 / level-1 order (NOT by level, R-4); 99000106 industry 04 (Máy cũ); 99000105 industry 03; 99000110 items [] (PIM has no such SKU). Default carries every field.",
+    "#2120: 99000111…99000114 sit on the REAL masterdata pair (ngành 2 = ĐTDĐ, loại 111; MasterdataBomGia defines all three boom groups) — PIM answers the industry as '02', the pair table keys it as '2'; 99000115 = ngành 04 Máy cũ, loại 513 PC-AIO (defines BoomGia only). 99000101…99000109 keep the synthetic pairs 02/202, 03/303, 04/404, which the masterdata does NOT define."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-pim-category-read",
@@ -357,6 +358,131 @@
         },
         "99000110": {
           "items": []
+        },
+        "99000111": {
+          "items": [
+            {
+              "skuCode": "99000111",
+              "skuName": "Điện thoại mẫu 111",
+              "categories": [
+                {
+                  "level": 2,
+                  "code": "111",
+                  "name": "ĐTDĐ"
+                },
+                {
+                  "level": 3,
+                  "code": "11101",
+                  "name": "Nhóm mẫu"
+                },
+                {
+                  "level": 1,
+                  "code": "02",
+                  "name": "ĐTDĐ"
+                }
+              ]
+            }
+          ]
+        },
+        "99000112": {
+          "items": [
+            {
+              "skuCode": "99000112",
+              "skuName": "Điện thoại mẫu 112",
+              "categories": [
+                {
+                  "level": 2,
+                  "code": "111",
+                  "name": "ĐTDĐ"
+                },
+                {
+                  "level": 3,
+                  "code": "11101",
+                  "name": "Nhóm mẫu"
+                },
+                {
+                  "level": 1,
+                  "code": "02",
+                  "name": "ĐTDĐ"
+                }
+              ]
+            }
+          ]
+        },
+        "99000113": {
+          "items": [
+            {
+              "skuCode": "99000113",
+              "skuName": "Điện thoại mẫu 113",
+              "categories": [
+                {
+                  "level": 2,
+                  "code": "111",
+                  "name": "ĐTDĐ"
+                },
+                {
+                  "level": 3,
+                  "code": "11101",
+                  "name": "Nhóm mẫu"
+                },
+                {
+                  "level": 1,
+                  "code": "02",
+                  "name": "ĐTDĐ"
+                }
+              ]
+            }
+          ]
+        },
+        "99000114": {
+          "items": [
+            {
+              "skuCode": "99000114",
+              "skuName": "Điện thoại mẫu 114",
+              "categories": [
+                {
+                  "level": 2,
+                  "code": "111",
+                  "name": "ĐTDĐ"
+                },
+                {
+                  "level": 3,
+                  "code": "11101",
+                  "name": "Nhóm mẫu"
+                },
+                {
+                  "level": 1,
+                  "code": "02",
+                  "name": "ĐTDĐ"
+                }
+              ]
+            }
+          ]
+        },
+        "99000115": {
+          "items": [
+            {
+              "skuCode": "99000115",
+              "skuName": "Máy cũ mẫu 115",
+              "categories": [
+                {
+                  "level": 2,
+                  "code": "513",
+                  "name": "PC-AIO"
+                },
+                {
+                  "level": 3,
+                  "code": "51301",
+                  "name": "Nhóm mẫu"
+                },
+                {
+                  "level": 1,
+                  "code": "04",
+                  "name": "Máy cũ"
+                }
+              ]
+            }
+          ]
         }
       },
       "annotations": {
