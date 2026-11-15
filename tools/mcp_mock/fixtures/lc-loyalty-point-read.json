@@ -6,7 +6,9 @@
     "Refund rule (spec OQ-2, real data): refunded ⇔ an item with transactionCode == the order code, transactionType 1, transactionSubType 6, transactionPoint > 0 ('Hoàn điểm voucher hủy đơn chưa hoàn tất', LoyaltyApp). 'Hoàn điểm voucher đổi quà' is also type 1 sub 6 but carries another code (AAA-…).",
     "SYNTHETIC (phones masked, no real number). Keyed on customerPhone: 090****151 holds the refund line of order 99001…1501; 090****152 holds a gift refund (sub 6, code AAA-MOCK-0001) and a voucher use but NO line of …1502; 090****153 the earn line of the completed …1503; 090****154 no line of …1504; 090****155 totalCount 1200 > the rows returned, none of …1505 (history not read to the end). The mock ignores skipCount / maxResultCount. Any other phone answers the default (the refund line of …1500, every key present).",
     "Stage 2 (golden of wf_ams_inc_15_1): 090****156 = totalCount 1300 > 2 rows read, BOTH newer than order …1506 (created 2026-11-01T02:05Z) and none of it ⇒ 'chưa đọc đủ lịch sử điểm' (090****155 also has more rows left, but its oldest row read is older than order …1505 ⇒ the ledger covers the order: 'chưa hoàn').",
-    "Draft 4.1 (#2035, golden of the ledger window of wf_ams_inc_15_1 1.3.0): 090****161 = 16 rows, TWO of order …1501 (refund line + earn line, sorted positions 7 and 9) ⇒ window positions 2..14, both highlighted; 090****162 = 14 rows, the one row of …1502 at sorted position 2 ⇒ 1 above + 9 below; 090****163 = 15 rows, none of …1504 ⇒ the window around the row nearest the cancel time. Near codes (…1500 / …1502 / …1503 / …1505) sit beside the order's rows: the match is a TEXT compare. 161 is given slightly out of date order (the workflow sorts)."
+    "Draft 4.1 (#2035, golden of the ledger window of wf_ams_inc_15_1 1.3.0): 090****161 = 16 rows, TWO of order …1501 (refund line + earn line, sorted positions 7 and 9) ⇒ window positions 2..14, both highlighted; 090****162 = 14 rows, the one row of …1502 at sorted position 2 ⇒ 1 above + 9 below; 090****163 = 15 rows, none of …1504 ⇒ the window around the row nearest the cancel time. Near codes (…1500 / …1502 / …1503 / …1505) sit beside the order's rows: the match is a TEXT compare. 161 is given slightly out of date order (the workflow sorts).",
+    "Stage 1 of ams-inc-15-2-aegis (golden of wf_ams_inc_15_2 — the ledger is SECONDARY evidence, never decides, spec OQ-3): real CI shows no ledger line for a loyalty-exchange booking. 090****171 (…1561 booked) = only an earn line of an older order …1560, nothing of …1561; 090****172 (…1562 returned) = the refund line of …1562 (+1000); 090****173 (…1563 mixed, still booked by exchange) = a refund line of …1563 too (the ledger disagrees; the exchange record decides); 090****174 (…1564 used, completed) = the earn line of …1564; 090****175 (…1565 booked5) = empty ledger (totalCount 0).",
+    "Stage 2 of ams-inc-15-2-aegis (golden of wf_ams_inc_15_2, ADD only): …1567 cancelled with one USED exchange record (exchange_other); …1568 cancelled, one booked record, the customer has NO phone (ledger skipped, conclusion unchanged); …1569 the aegis empty answer {} (x-aegis-empty-json ⇒ order_not_found; a real unknown order is the 403 of …1509, which fails the run loud)."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-loyalty-point-read",
@@ -1340,6 +1342,251 @@
               "actualPoint": 100,
               "actualExpiredDate": "2027-12-31T16:59:59Z",
               "shopCode": "99001"
+            }
+          ]
+        },
+        "090****171": {
+          "totalCount": 1,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001560",
+              "description": "Tích điểm đơn hàng-99001000000000000001560",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****172": {
+          "totalCount": 2,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001562",
+              "description": "Hoàn điểm voucher hủy đơn chưa hoàn tất",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 6,
+              "transactionDate": "2026-11-01T03:31:00Z",
+              "transactionAmount": 10000,
+              "transactionPoint": 1000,
+              "actualPoint": 1000,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 10000,
+                  "finalPrice": 10000,
+                  "point": 1000,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001560",
+              "description": "Tích điểm đơn hàng-99001000000000000001560",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****173": {
+          "totalCount": 2,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001563",
+              "description": "Hoàn điểm voucher hủy đơn chưa hoàn tất",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 6,
+              "transactionDate": "2026-11-01T03:31:00Z",
+              "transactionAmount": 10000,
+              "transactionPoint": 1000,
+              "actualPoint": 1000,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 10000,
+                  "finalPrice": 10000,
+                  "point": 1000,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001560",
+              "description": "Tích điểm đơn hàng-99001000000000000001560",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****174": {
+          "totalCount": 1,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001564",
+              "description": "Tích điểm đơn hàng-99001000000000000001564",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-11-01T04:00:00Z",
+              "transactionAmount": 120000,
+              "transactionPoint": 120,
+              "actualPoint": 120,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 120000,
+                  "finalPrice": 120000,
+                  "point": 120,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            }
+          ]
+        },
+        "090****175": {
+          "totalCount": 0,
+          "items": []
+        },
+        "090****177": {
+          "totalCount": 2,
+          "items": [
+            {
+              "transactionCode": "99001000000000000001567",
+              "description": "Hoàn điểm voucher hủy đơn chưa hoàn tất",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 6,
+              "transactionDate": "2026-11-01T03:31:00Z",
+              "transactionAmount": 10000,
+              "transactionPoint": 1000,
+              "actualPoint": 1000,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 10000,
+                  "finalPrice": 10000,
+                  "point": 1000,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
+            },
+            {
+              "transactionCode": "99001000000000000001560",
+              "description": "Tích điểm đơn hàng-99001000000000000001560",
+              "fromSystem": "LoyaltyApp",
+              "transactionType": 1,
+              "transactionCodeType": 1,
+              "transactionSubType": 2,
+              "transactionDate": "2026-10-25T03:00:00Z",
+              "transactionAmount": 100000,
+              "transactionPoint": 100,
+              "actualPoint": 100,
+              "actualExpiredDate": "2027-12-31T16:59:59Z",
+              "shopCode": "99001",
+              "details": [
+                {
+                  "code": "MOCK-SKU-1501",
+                  "name": "Sản phẩm mẫu",
+                  "unitName": "Hộp",
+                  "quantity": 1,
+                  "price": 100000,
+                  "finalPrice": 100000,
+                  "point": 100,
+                  "voucherAmount": 0,
+                  "voucherPoint": 0
+                }
+              ]
             }
           ]
         }

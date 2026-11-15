@@ -138,7 +138,8 @@ def _field_names(node):
 
 def test_the_pack_appends_the_four_reads_and_keeps_every_published_entry():
     """1.2.0 = the 1.1.0 entries unchanged (R-20, pinned in test_lc_library_defs) + four new
-    definitions, one per aegis server, at 1.0.0."""
+    definitions, one per aegis server, at 1.0.0; the 1.3.0 definition follows them (spec
+    ams-inc-15-2-aegis, pinned in test_lc_loyalty_exchange_library_defs)."""
     pack = load_pack(PACK_ID)
     keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
     start = keys.index((SKILL_IDS[0], "1.0.0"))  # later packs append after them (1.3.0 …)
