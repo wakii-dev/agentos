@@ -99,3 +99,45 @@ A real ci-agentos run after the publish of 2.3.1 (expect «Log đã hết hạn 
 - EKS (`scripts/test-eks.sh`, the same -k set, -n 8): branch @be980191 58 failed / 6196 passed / 42 skipped; clean ci @f7d9ce1d 58 failed / 6144 passed / 42 skipped; the red lists are identical (`ams-log-trace-2102-eks-reds.txt`), none is log_trace / oms / ict_sales / soft_read.
 - `check_pack_versions.py --base origin/ci` exit 0 (2.2.2 → 2.3.1); `--base HEAD` is the pre-commit gate: 2.3.0 → 2.3.1 is why the version moved again (2.3.0 was never published).
 - Generated pages: `build_mcp_tool_contracts.py` / `build_mcp_requirements.py` re-run, no change.
+
+---
+
+# Delta after the independent review (review-528.md, head c12f35eb) — wf 2.3.1 → 2.3.2
+
+Review: MERGE ĐƯỢC, 0 P0/P1; F-1 and F-7 are P2. The coordinator decided F-1 = option (b); F-3, F-5, F-7, F-8(iii) done; F-2, F-4, F-6 NOT done (one note on #2105, with file:line).
+
+## Reproduced (before any fix) — head c12f35eb
+The review's own case, offline on the fake engine with the real mocks: order 0003 (OMS createdDate 2026-11-03), `as_of` 2026-11-20, window 18→20/11
+(and, separately, one expected event on 19/11) ⇒ `window_mode=input|events`, `window_exact=1`, `head_expired=0` ⇒ `no_action_in_log` «… (log còn hạn lưu)».
+14 of the new tests are red on c12f35eb (`/tmp/k2102c/red-on-c12f35eb-final.txt`, pack of c12f35eb + the new test file).
+
+## Design (≤10 lines)
+1. Root: the window the caller gave outranked the OMS creation hour in the CONCLUSION too, not only in the choice of the window that is read.
+2. One source: `s01a_scope` derives `known_created` ONCE (`order_created_at` → `oms_created_at`); `known_vn` = it in Vietnam time. No new step, table or flag.
+3. Invariant: known creation hour earlier than the retention floor ⇒ `head_expired = 1`; earlier than the head of the window the caller gave ⇒ the window does not cover the order ⇒
+   `window_exact = 0`; `window_exact = 1` also requires `head_expired = 0`. The window that is READ is unchanged. s06 is unchanged: 0 lines ⇒ `log_expired` / `log_incomplete`, never «còn hạn».
+4. F-3: `log_incomplete` label «Chưa đủ căn cứ kết luận» (one label, no new check_id); `log_expired` reason «… đầu khoảng tra nằm trước hạn lưu log»; the `log_incomplete` reason also names «bắt đầu sau giờ tạo đơn».
+5. F-5: `s01q.created_at` = '' unless the OMS `createdDate` matches ISO-8601 (`regex_match`, one place); the scope no longer dies on a bad value.
+6. Changed test (decision for the record): `test_what_the_caller_gave_outranks_the_time_the_oms_read_gave` → `…outranks_the_oms_hour_for_the_window_that_is_read` (window choice unchanged; the conclusion is pinned by new tests).
+
+## Items → where → evidence
+| Item | Fix | Test (red on c12f35eb, red when reverted) |
+|---|---|---|
+| F-1 | `s01a_scope`: `known_created`, `known_vn`, `head_expired`, `window_exact` | `test_a_window_the_caller_gave_cannot_hide_an_order_older_than_the_log` (e2e, window + events), `test_a_known_old_order_is_never_vouched_for_by_a_window_the_caller_gave`, `test_the_known_creation_hour_has_one_source_input_first_then_the_oms`, `test_a_window_that_starts_after_the_known_creation_does_not_cover_the_order`, `test_an_exact_window_never_starts_before_the_retention_floor`; near order + covering window still «còn hạn» (e2e + scope) |
+| F-3 | label + 2 reasons | `test_a_zero_line_card_is_not_labelled_…`, `test_the_log_expired_reason_speaks_about_the_window_head_…` |
+| F-5 | `s01q.created_at` | `test_a_created_date_that_is_not_iso_8601_reads_as_unknown_and_never_kills_the_scope` ×4, `test_an_iso_created_date_the_oms_gave_is_kept` ×4 |
+| F-7 | order code → «…3161» in the spec (T-28) and in the test docstring | — |
+| F-8(iii) | spec Pass 21/22 name the independent review; Pass 23 for this delta | — |
+
+## Not verified / residual
+- A real ci-agentos run after the publish of 2.3.2.
+- The golden lane has no `ict-order-read` mock, so the OMS-hour path is pinned only by `test_ams_2102b_log_trace_order_window` (it runs in the EKS set).
+- A `createdDate` that is a date not in the calendar (e.g. 2026-02-30) still matches the ISO-8601 pattern and would still stop `s01a_scope`; the OMS is not known to emit one.
+- A date-only `createdDate` («2026-11-03») reads as unknown (same pattern as the `order_created_at` input) ⇒ estimate ⇒ `log_incomplete`.
+- In the F-1 case the order is older than the retention but the window the caller gave starts inside it: the `log_expired` reason says «đầu khoảng tra nằm trước hạn lưu log» (the wording the coordinator fixed); strictly it is the order's creation hour that is before the retention.
+
+## Tests (delta)
+- Mutations (single reverts of F-1 ×6, F-3 ×2, F-5 ×1): 9/9 red, pack restored (sha256 checked; `/tmp/k2102c/mutation.txt`).
+- Offline (`--noconftest`, the 15 files of report-2102-b): 411 passed, 4 red — the same 4 as clean `origin/ci` f7d9ce1d (3 `test_table_in_row_cell` `collapse_runs … listed_action`, `test_mcp_requirements_doc::test_no_deferred_tool_is_asked_for`). Golden 30/30.
+- EKS narrow (`-k 'log_trace or oms or 2102'`, -n 8): branch 389 passed / 0 failed / 2 skipped (run 20261115-143125-1994007); clean ci f7d9ce1d 309 passed / 0 failed / 2 skipped (run 20261115-143125-1994009); red lists identical (both empty).
+- `check_pack_versions.py --base origin/ci` and `--base HEAD` exit 0; `build_mcp_tool_contracts.py` / `build_mcp_requirements.py` re-run, no change.

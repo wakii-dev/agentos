@@ -63,3 +63,5 @@ FAILED services/tests/test_table_in_row_cell.py::test_s07a_derive_after_the_save
 FAILED services/tests/test_table_in_row_cell.py::test_s07a_derive_computes_the_same_from_a_spilled_table
 FAILED services/tests/test_transform_explode.py::test_library_skill_table_unnest_is_published_hand_authored
 FAILED services/tests/test_wl_orders_library_defs.py::test_every_family_row_is_answered_by_a_definition_on_its_server
+# after the independent review (wf 2.3.2, review-528) — narrow set -k 'log_trace or oms or 2102', -n 8: branch 57370ad5: 389 passed / 0 failed / 2 skipped (run 20261115-143125-1994007);
+# clean ci @f7d9ce1d: 309 passed / 0 failed / 2 skipped (run 20261115-143125-1994009) — identical red list (empty); none of the 58 above is in this narrow set.
