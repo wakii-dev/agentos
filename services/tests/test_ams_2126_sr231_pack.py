@@ -3,14 +3,18 @@
 
 Ticket → «đủ thông tin» gate (ONE table ``ams_ticket_required_fields``, the order code a hard stop) → RSA ICT order
 (getOrderCheckSnapshot) → user per step + the substitute completion time → ONE conclusion → evidence image →
-WF-W1-02 (the only write path: its approval card). The log worker is only an addition after the conclusion.
+WF-W1-02 (the only hand-off and the only write path: its approval card). No hand-off to the log worker: the engine has
+no soft hand-off, a refused one would fail the run (review !533 F-1, decisions-sr23 T-7; it comes back with #2127).
 Each group is red when its fix is removed (measured, see the stage handoff):
 
 * B1 / B2 — the workflow, its rows in the three shared tables (conclusion ``order_read`` → PL ICT1; the sheet's four
   fields; one pattern per field), the gate, the hand-offs;
 * D-9 / T-5 — ONE way to write the completion time for SR-23.1 / 23.2 / 23.3, read from the DATA column
   ``ams_oms_employee_steps.finish_substitute``, no step number / label inside an expression;
-* D-2 / T-4 — the log is one visible status line, never a conclusion, never ``degraded``;
+* D-2 / T-4 / T-7 — the log is one visible status line, never a conclusion, never ``degraded``, never a claim about a
+  hand-over; the only hand-off step is s03e (review !533 F-1);
+* review !533 F-2 — the retention age counts from the OMS creation time; date_from / date_to (W1-01's «ngày kiểm tra
+  tin PTT») are declared, read by nothing;
 * review !530 Δ-F1 / Δ-F2 — a label followed by a label is not joined; only a line that IS a courtesy is a courtesy;
 * B3 / B4 — W1 routes the FADS «log thao tác» tickets to SR-23.1 (the three rows that named SR-02.1).
 
@@ -69,7 +73,7 @@ def test_the_workflow_is_a_fragment_carried_verbatim_and_equal_to_the_generator(
     assert json.dumps(got, ensure_ascii=False, indent=2) == json.dumps(gen, ensure_ascii=False, indent=2)
     assert pack["deployment"]["workflow_tenants"][SR231] == ["fptshop"]
     assert f"workflow:{SR231}" in pack["intent_labels"]
-    assert got["version"] == "1.0.0" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"
+    assert got["version"] == "1.0.1" and got["golden"] == f"services/tests/fixtures/workflow_golden/{SR231}.jsonl"
 
 
 def test_it_declares_every_input_w1_01_hands_over_and_the_chat_boxes():
@@ -94,24 +98,44 @@ def test_reads_are_two_aegis_tools_and_the_conclusion_never_reads_the_log():
     assert cols == {"code_valid", "order_found", "complete"}  # the log status is no condition of any conclusion
 
 
-def test_the_only_write_path_is_the_w1_02_hand_off_and_the_log_worker_comes_after_it():
+def test_the_only_write_path_is_the_w1_02_hand_off():
     steps = _steps(SR231)
     hand = steps["s03e_handoff"]
     assert hand["params"]["allowed_targets"] == ["wf_ams_w1_02"] == [hand["params"]["target_workflow"]]
     w1_02 = next(w for w in _load(W1)["workflows"] if w["id"] == "wf_ams_w1_02")
     assert set(hand["params"]["handoff_inputs"]) <= {i["name"] for i in w1_02["definition"]["inputs"]}
     assert hand["guard"] == "s03b_conclusion.rows_mapped.0.check_id"  # every conclusion hands over (D-5: questions too)
-    log = steps["s03f_log_trace_handoff"]
-    assert log["params"]["allowed_targets"] == ["wf_ams_log_trace"] == [log["params"]["target_workflow"]]
-    assert log["depends_on"] == ["s03e_handoff"]  # the conclusion path is complete before the log is asked
-    assert log["guard"] == ("s01e_log_scope.rows_derived.0.found == 1 and "
-                            "s01e_log_scope.rows_derived.0.log_expired == 0")  # the s01j mould of SR-02.1
-    lt = next(w for w in _load(LT)["workflows"] if w["id"] == "wf_ams_log_trace")["definition"]["inputs"]
-    assert set(log["params"]["handoff_inputs"]) <= {i["name"] for i in lt}
-    assert {i["name"] for i in lt if i.get("required")} <= set(log["params"]["handoff_inputs"])
-    sr021 = next(s for w in _pack()["workflows"] if w["id"] == "wf_ams_sr_02_1" for s in w["definition"]["steps"]
-                 if s["id"] == "s01j_log_trace_handoff")
-    assert set(log["params"]["handoff_inputs"]) == set(sr021["params"]["handoff_inputs"])  # one shape of the hand-over
+
+
+def test_f1_no_hand_off_step_but_s03e_and_no_way_to_the_log_worker():
+    """Review !533 F-1 / T-7 (A): a hand-off the target refuses fails the run (no soft hand-off in the engine) — so there
+    is none to the log worker. Red when ``s03f`` (or any other hand-off, or LT in any ``allowed_targets``) is back."""
+    wf = next(w for w in _pack()["workflows"] if w["id"] == SR231)
+    steps = wf["definition"]["steps"]
+    assert [s["id"] for s in steps if s["skill_ref"]["skill_id"] == "workflow_handoff"] == ["s03e_handoff"]
+    assert not [s["id"] for s in steps if "target_workflow" in (s.get("params") or {}) and s["id"] != "s03e_handoff"]
+    assert not [s["id"] for s in steps if "allowed_targets" in (s.get("params") or {}) and s["id"] != "s03e_handoff"]
+    assert not [s["id"] for s in steps if s["id"].startswith("s03f")]
+    assert "wf_ams_log_trace" not in json.dumps(wf, ensure_ascii=False)  # no step, no text, no declaration reaches it
+    # the same in the fragment the pack is generated from
+    frag = _load(PACKS / "authoring/fragments/wf_ams_sr_23_1.json")["workflow"]
+    assert "wf_ams_log_trace" not in json.dumps(frag, ensure_ascii=False)
+    # F-5 (only the log worker's own `live` mode wrote to the ticket): no way to it ⇒ the only writer is W1-02's card
+    assert not {"window_from", "window_to", "requester_claim", "expected_events"} & set(re.findall(r"\w+", json.dumps(steps)))
+
+
+def test_f1_no_sentence_of_any_ticket_note_claims_a_hand_over_that_did_not_happen():
+    """Every state of the log line, and every note of the golden: nothing says the log was handed over / is running."""
+    bad = r"đã chuyển|chạy bóng|lượt riêng|chưa ghi lên ticket|\(bổ sung\)"
+    for row in (_log_scope(), _log_scope(as_of="2026-12-01"), _log_scope(order_code=""), _log_scope(code_valid=0, order_code="")):
+        assert not re.search(bad, row["log_note"]), row["log_note"]
+    notes = [c["expect"]["decisions"].get("outputs.s03d_ticket_text.rows_derived.0.ticket_note", "") for c in _cases().values()]
+    assert len([n for n in notes if n]) >= 10  # the golden pins the note of every case that reads a ticket
+    for n in notes:
+        assert not re.search(bad, n, re.I), n
+    # the derivations that write the note carry no such wording either
+    derivs = {d["as"]: d["expr"] for sid in ("s01e_log_scope", "s03d_ticket_text") for d in _steps(SR231)[sid]["params"]["derivations"]}
+    assert not [k for k, e in derivs.items() if re.search(bad, e, re.I)]
 
 
 # ------------------------------------------------------------------- shared tables (B2): one pattern per field
@@ -327,8 +351,7 @@ def test_d9_the_goldens_pin_the_finish_sentence_of_each_workflow():
 # --------------------------------------------------------------------------- D-2 / T-4: the log status line
 def _log_scope(**row) -> dict:
     step = _steps(SR231)["s01e_log_scope"]
-    base = {"as_of": "2026-11-05", "code_valid": 1, "created": "2026-11-04T03:00:00.000Z", "date_from": None,
-            "date_to": None, "order_code": "ICT-MOCK-0201"}
+    base = {"as_of": "2026-11-05", "code_valid": 1, "created": "2026-11-04T03:00:00.000Z", "order_code": "ICT-MOCK-0201"}
     import copy
 
     fixed = copy.deepcopy(step)
@@ -347,33 +370,73 @@ def _log_scope(**row) -> dict:
 
 
 def test_t4_the_log_is_one_status_line_of_three_states_and_none_when_there_was_no_order_to_ask_about():
-    handed = _log_scope()
-    assert handed["log_note"] == "đã chuyển tra log (lượt riêng, chạy bóng, chưa ghi lên ticket)"
-    assert (handed["found"], handed["log_expired"]) == (1, 0)
+    plain = _log_scope()
+    assert plain["log_note"] == "dùng Truy vết thao tác nếu cần"  # T-7: nothing was handed over, so nothing is said to be
+    assert (plain["found"], plain["log_expired"]) == (1, 0)
     expired = _log_scope(as_of="2026-12-01")
-    assert expired["log_expired"] == 1 and expired["log_note"].startswith("log đã hết hạn lưu (")
+    assert expired["log_expired"] == 1 and expired["log_note"].startswith("log đã hết hạn lưu (đơn tạo ngày 04/11/2026, ")
     assert "hạn lưu log 7 ngày" in expired["log_note"]
     missing = _log_scope(order_code="")
-    assert missing["found"] == 0 and missing["log_note"].startswith("không chuyển được tra log")
+    assert missing["found"] == 0 and missing["log_note"] == "không tra log — chưa đọc được đơn"
     assert _log_scope(code_valid=0, order_code="")["log_note"] == ""  # no valid code: nothing was asked, nothing to say
 
 
-def test_t4_the_same_window_rule_as_sr_02_1_one_retention_parameter():
+def test_t4_the_line_in_the_note_is_tra_log_colon_and_one_line_only():
+    row = {"issue_key": "FADS-1", "issue_type": "", "order_code": "ICT-MOCK-0201", "code_valid": 1, "missing": [],
+           "order_sentence": "", "people_text": "", "finish_text": "", "order_found": 0, "check_id": "order_read",
+           "reason": "r", "pl_row": "ICT1", "assignee_row": "", "evidence_ref": "", "evidence_filename": "x.png",
+           "ticket_unread": 0, "ticket_unread_text": ""}
+    for note, line in (("dùng Truy vết thao tác nếu cần", "Tra log: dùng Truy vết thao tác nếu cần."),
+                       ("không tra log — chưa đọc được đơn", "Tra log: không tra log — chưa đọc được đơn.")):
+        got = _derive(SR231, "s03d_ticket_text", [row | {"log_note": note}])[0]["ticket_note"].split("\n")
+        assert got.count(line) == 1 and len([x for x in got if x.startswith("Tra log")]) == 1, got
+    got = _derive(SR231, "s03d_ticket_text", [row | {"log_note": ""}])[0]["ticket_note"]
+    assert "Tra log" not in got  # no valid code ⇒ no line
+
+
+def test_t4_the_retention_rule_is_the_one_of_sr_02_1_the_window_is_not():
     mine = {d["as"]: d["expr"] for d in _steps(SR231)["s01e_log_scope"]["params"]["derivations"]}
     theirs = {d["as"]: d["expr"] for d in _steps("wf_ams_sr_02_1")["s01i_check_facts"]["params"]["derivations"]}
-    for name in ("retention_days", "as_of_eff", "as_of_label", "as_of_text", "window_given", "log_from", "log_age_days",
-                 "retention", "log_expired"):
+    for name in ("retention_days", "log_age_days", "retention", "log_expired"):
         assert mine[name] == theirs[name], name  # the expiry is ONE rule (a copy only because the step cannot be shared)
+    # SR-02.1 reads two chat boxes as the window; SR-23.1 has none (F-2): the names are gone, not just unused
+    assert not {"window_given", "as_of_text"} & set(mine)
 
 
-def test_t4_the_golden_shows_expired_log_as_a_note_without_a_hand_off_and_without_a_new_conclusion():
+def test_f2_the_ptt_dates_of_w1_01_are_declared_and_read_by_nothing_the_age_counts_from_the_oms_creation_time():
+    """Review !533 F-2: ``date_from`` / ``date_to`` of W1-01 are the «ngày kiểm tra tin PTT», not a log window. They stay
+    declared (W1-01 hands over all 44 keys) but nothing reads them; the retention age counts from the order's createdDate."""
+    wf = next(w for w in _pack()["workflows"] if w["id"] == SR231)
+    declared = {i["name"]: i for i in wf["definition"]["inputs"]}
+    for name in ("date_from", "date_to"):
+        assert declared[name]["handoff_only"] is True and "không dùng" in declared[name]["note"]
+        assert "PTT" in declared[name]["label"] and "KHÔNG phải khoảng xem log" in declared[name]["note"]
+        assert name not in json.dumps(wf["definition"]["steps"]), name  # no step reads, maps or hands them over
+    scope = _steps(SR231)["s01e_log_scope"]
+    assert set(scope["inputs"]["rows"][0]) == {"as_of", "code_valid", "created", "order_code"}
+    exprs = {d["as"]: d["expr"] for d in scope["params"]["derivations"]}
+    assert "col['created']" in exprs["log_from"] and "date_" not in exprs["log_from"] + exprs["as_of_eff"]
+    # the age is the order's, whatever the ticket's PTT dates (the golden case i_ gives dates two months before)
+    d = _cases()["i_ptt_check_dates_are_not_the_log_window"]
+    assert (d["trigger"]["inputs"]["date_from"], d["trigger"]["inputs"]["date_to"]) == ("2026-09-01", "2026-09-02")
+    dec = d["expect"]["decisions"]
+    assert dec["outputs.s01e_log_scope.rows_derived.0.log_expired"] == 0
+    assert dec["outputs.s01e_log_scope.rows_derived.0.log_note"] == "dùng Truy vết thao tác nếu cần"
+    # without as_of the age counts from the creation date itself (the label says it cannot be the real one)
+    no_as_of = _log_scope(as_of=None)
+    assert no_as_of["log_expired"] == 0 and "chưa tính được hạn lưu log thật" in no_as_of["as_of_label"]
+
+
+def test_t4_the_golden_shows_expired_log_as_a_note_without_a_new_conclusion():
     d = _cases()["f_log_expired_is_a_note_not_a_conclusion"]["expect"]["decisions"]
     ok = _cases()["c_complete_ticket_reads_the_order_step_5"]["expect"]["decisions"]
-    assert d["outputs.s03f_log_trace_handoff.target_workflow"] == {"$present": False}
-    assert ok["outputs.s03f_log_trace_handoff.target_workflow"] == "wf_ams_log_trace"
     key = "outputs.s03a_detect.decisions.0.check_id"
     assert d[key] == ok[key] == "order_read" and d["run.status"] == ok["run.status"] == "succeeded"
-    assert "log đã hết hạn lưu" in d["outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
+    assert d["outputs.s03e_handoff.target_workflow"] == ok["outputs.s03e_handoff.target_workflow"] == "wf_ams_w1_02"
+    assert "Tra log: log đã hết hạn lưu (" in d["outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
+    assert "Tra log: dùng Truy vết thao tác nếu cần." in ok["outputs.s03d_ticket_text.rows_derived.0.ticket_note"]
+    # no golden case expects a step of the log worker any more
+    assert not [k for c in _cases().values() for k in c["expect"]["decisions"] if k.startswith("outputs.s03f")]
 
 
 # ------------------------------------------------------------------- goldens: the design's cases (red when removed)

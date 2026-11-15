@@ -23110,7 +23110,7 @@
         "employee_identifier",
         "ticket_content"
       ],
-      "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) và một đơn FPT Shop trên RSA ICT qua aegis (trạng thái, giờ tạo / chốt / sửa cuối, mã NV theo từng bước OMS, giờ của bước đứng thay «hoàn tất») để kiểm ticket đã đủ thông tin chưa (số đơn, mô tả hành động, mã user, mong muốn) và trả user thao tác theo bước; chỉ đọc, bằng token của người chạy. Log Center chỉ BỔ SUNG qua nhân viên số Truy vết thao tác (lượt riêng, chạy bóng, không ghi ticket). Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt (không phải ảnh chụp màn hình), chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
+      "data_purpose": "Đọc ticket Jira (kết nối Jira của chủ nhân viên số) và một đơn FPT Shop trên RSA ICT qua aegis (trạng thái, giờ tạo / chốt / sửa cuối, mã NV theo từng bước OMS, giờ của bước đứng thay «hoàn tất») để kiểm ticket đã đủ thông tin chưa (số đơn, mô tả hành động, mã user, mong muốn) và trả user thao tác theo bước; chỉ đọc, bằng token của người chạy. Không đọc Log Center và không chuyển sang nhân viên số khác ngoài WF-W1-02; ghi chú ticket chỉ có một dòng trạng thái tra log (hết hạn lưu / chưa đọc được đơn / dùng Truy vết thao tác nếu cần). Không dữ liệu khách hàng. Một ảnh bằng chứng dựng từ dữ liệu của lượt (không phải ảnh chụp màn hình), chỉ lên ticket qua WF-W1-02 sau khi AMS duyệt.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -23183,7 +23183,7 @@
             },
             "label": "Ngày nhận ticket (mốc tính hạn lưu log)",
             "name": "as_of",
-            "note": "Mặc định hôm nay (ngày chạy). Mốc tính tuổi khoảng cần xem log so với hạn lưu log, và là as_of chuyển cho Truy vết thao tác. Vắng (lượt chuyển việc không kèm) ⇒ lấy ngày kết thúc khoảng xem log, không có thì ngày tạo đơn.",
+            "note": "Mặc định hôm nay (ngày chạy). Mốc tính tuổi của đơn (giờ tạo đơn OMS) so với hạn lưu log. Vắng (lượt chuyển việc không kèm) ⇒ lấy ngày tạo đơn.",
             "required": false,
             "type": "date"
           },
@@ -23264,7 +23264,7 @@
             "handoff_only": true,
             "label": "Từ ngày kiểm tra tin PTT",
             "name": "date_from",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 (ngày kiểm tra tin PTT của W1-01, KHÔNG phải khoảng xem log) — quy trình này không dùng; hạn lưu log tính theo giờ tạo đơn OMS.",
             "required": false,
             "type": "date"
           },
@@ -23273,7 +23273,7 @@
             "handoff_only": true,
             "label": "Đến ngày kiểm tra tin PTT",
             "name": "date_to",
-            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 (ngày kiểm tra tin PTT của W1-01, KHÔNG phải khoảng xem log) — quy trình này không dùng; hạn lưu log tính theo giờ tạo đơn OMS.",
             "required": false,
             "type": "date"
           },
@@ -23930,7 +23930,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#1.4",
-            "title": "Sự kiện kỳ vọng cho Truy vết thao tác (bước OMS, mã NV, giờ) — chỉ để chuyển bổ sung sang Log Center",
+            "title": "Sự kiện kỳ vọng (bước OMS, mã NV, giờ) — CHƯA có bước dùng: dành cho bước chuyển Truy vết thao tác khi engine có handoff mềm (#2127)",
             "type": "ai_generated"
           },
           {
@@ -23944,8 +23944,6 @@
                   "as_of": "${as_of?}",
                   "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
                   "created": "${s01a_get_order_check_snapshot.items.0.createdDate?}",
-                  "date_from": "${date_from?}",
-                  "date_to": "${date_to?}",
                   "order_code": "${s01a_get_order_check_snapshot.items.0.orderCode?}"
                 }
               ]
@@ -23953,9 +23951,7 @@
             "params": {
               "column_formats": {
                 "as_of": "yyyy-MM-dd",
-                "created": "ISO8601",
-                "date_from": "yyyy-MM-dd",
-                "date_to": "yyyy-MM-dd"
+                "created": "ISO8601"
               },
               "derivations": [
                 {
@@ -23968,23 +23964,15 @@
                 },
                 {
                   "as": "as_of_eff",
-                  "expr": "col['as_of'] if not_null(col['as_of']) else (col['date_to'] if not_null(col['date_to']) else dt_at_time(dt_add(col['created'], hours=7), '00:00:00'))"
+                  "expr": "col['as_of'] if not_null(col['as_of']) else dt_at_time(dt_add(col['created'], hours=7), '00:00:00')"
                 },
                 {
                   "as": "as_of_label",
-                  "expr": "'ngày nhận ticket' if not_null(col['as_of']) else ('ngày kết thúc khoảng xem log (lượt không kèm ngày nhận ticket)' if not_null(col['date_to']) else 'ngày tạo đơn (lượt không kèm ngày nhận ticket nên chưa tính được hạn lưu log thật)')"
-                },
-                {
-                  "as": "as_of_text",
-                  "expr": "dt_text(col['as_of_eff'], 'yyyy-MM-dd')"
-                },
-                {
-                  "as": "window_given",
-                  "expr": "1 if not_null(col['date_from']) or not_null(col['date_to']) else 0"
+                  "expr": "'ngày nhận ticket' if not_null(col['as_of']) else 'ngày tạo đơn (lượt không kèm ngày nhận ticket nên chưa tính được hạn lưu log thật)'"
                 },
                 {
                   "as": "log_from",
-                  "expr": "col['date_from'] if not_null(col['date_from']) else (col['date_to'] if not_null(col['date_to']) else dt_at_time(dt_add(col['created'], hours=7), '00:00:00'))"
+                  "expr": "dt_at_time(dt_add(col['created'], hours=7), '00:00:00')"
                 },
                 {
                   "as": "log_age_days",
@@ -24000,7 +23988,7 @@
                 },
                 {
                   "as": "log_note",
-                  "expr": "'' if col['code_valid'] == 0 else ('không chuyển được tra log (chưa đọc được đơn nên chưa có mốc tra)' if col['found'] == 0 else (('log đã hết hạn lưu (' + ('khoảng cần xem log từ ' if col['window_given'] == 1 else 'đơn tạo ngày ') + dt_text(col['log_from'], 'dd/MM/yyyy') + ', ' + cell_text(col['log_age_days']) + ' ngày trước ' + col['as_of_label'] + '; hạn lưu log ' + cell_text(col['retention']) + ' ngày)') if col['log_expired'] == 1 else 'đã chuyển tra log (lượt riêng, chạy bóng, chưa ghi lên ticket)'))"
+                  "expr": "'' if col['code_valid'] == 0 else ('không tra log — chưa đọc được đơn' if col['found'] == 0 else (('log đã hết hạn lưu (đơn tạo ngày ' + dt_text(col['log_from'], 'dd/MM/yyyy') + ', ' + cell_text(col['log_age_days']) + ' ngày trước ' + col['as_of_label'] + '; hạn lưu log ' + cell_text(col['retention']) + ' ngày)') if col['log_expired'] == 1 else 'dùng Truy vết thao tác nếu cần'))"
                 }
               ]
             },
@@ -24009,7 +23997,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#1.5",
-            "title": "Khoảng cần xem log thao tác + hạn lưu log (bảng tham số tenant) và MỘT dòng trạng thái tra log: đã chuyển / hết hạn lưu / không chuyển được — OMS là nguồn chính, log chỉ bổ sung, không đổi kết luận (D-2)",
+            "title": "Hạn lưu log (bảng tham số tenant) tính từ giờ tạo đơn OMS và MỘT dòng trạng thái tra log: hết hạn lưu / chưa đọc được đơn / dùng Truy vết thao tác nếu cần — OMS là nguồn chính, không đổi kết luận (D-2)",
             "type": "ai_generated"
           },
           {
@@ -24346,7 +24334,7 @@
                 },
                 {
                   "as": "log_sentence",
-                  "expr": "('Tra log thao tác (bổ sung): ' + cell_text(col['log_note']) + '.') if cell_text(col['log_note']) != '' else ''"
+                  "expr": "('Tra log: ' + cell_text(col['log_note']) + '.') if cell_text(col['log_note']) != '' else ''"
                 },
                 {
                   "as": "has_pl",
@@ -24379,7 +24367,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.4",
-            "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, một dòng trạng thái tra log, kết luận) và danh sách ảnh bằng chứng",
+            "title": "Viết ghi chú ticket (mỗi bước kiểm một câu, mục ticket còn thiếu + câu hỏi lại, một dòng «Tra log: …», kết luận) và danh sách ảnh bằng chứng",
             "type": "ai_generated"
           },
           {
@@ -24411,42 +24399,12 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.5",
             "title": "Kết luận PL / hướng xử lý → WF-W1-02 (ghi chú + ảnh lên ticket sau khi AMS duyệt)",
             "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03e_handoff"
-            ],
-            "guard": "s01e_log_scope.rows_derived.0.found == 1 and s01e_log_scope.rows_derived.0.log_expired == 0",
-            "id": "s03f_log_trace_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_log_trace"
-              ],
-              "handoff_inputs": {
-                "as_of": "${s01e_log_scope.rows_derived.0.as_of_text}",
-                "expected_events": "${s01d_expected_events.rows_templated?}",
-                "order_code": "${s01a_get_order_check_snapshot.items.0.orderCode}",
-                "order_created_at": "${s01a_get_order_check_snapshot.items.0.createdDate?}",
-                "requester_claim": "${requester_goal?}",
-                "ticket_key": "${issue_key}",
-                "window_from": "${date_from?}",
-                "window_to": "${date_to?}"
-              },
-              "target_workflow": "wf_ams_log_trace"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.1#3.6",
-            "title": "Bổ sung: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace) — lượt riêng, chạy bóng, không ghi lên ticket; chạy SAU khi kết luận đã chuyển W1-02, chỉ khi đọc được đơn và log còn trong hạn lưu",
-            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_23_1"
       },
-      "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn FPT Shop (RSA ICT): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước (tạo / thu tiền / hoàn tất), giờ tạo, giờ thu tiền, giờ hoàn tất (thay thế). Đầu vào: Mã đơn hàng; mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Kết quả: Bước 5: gán PL ICT1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / không tra được đơn / ticket chưa đủ thông tin). Tra Log Center chỉ là bước bổ sung của «Truy vết thao tác» (SR-23.1 phần log), không đổi kết luận.",
+      "description": "Kiểm tra ticket «check log thao tác của user trên đơn hàng» của đơn FPT Shop (RSA ICT): ticket đã đủ số đơn, mô tả hành động, mã user, mong muốn chưa; user thao tác theo bước (tạo / thu tiền / hoàn tất), giờ tạo, giờ thu tiền, giờ hoàn tất (thay thế). Đầu vào: Mã đơn hàng; mô tả hành động của user trên đơn, mã user thao tác, mong muốn. Kết quả: Bước 5: gán PL ICT1 kèm ảnh thông tin đơn; Bước 8: hỏi lại Requester (thiếu mã đơn / không tra được đơn / ticket chưa đủ thông tin). Workflow này không tra Log Center: ghi chú ticket chỉ nêu một dòng trạng thái tra log; muốn tra log thì dùng «Truy vết thao tác».",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_23_1.jsonl",
       "id": "wf_ams_sr_23_1",
@@ -24479,7 +24437,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.0"
+      "version": "1.0.1"
     },
     {
       "data_classes": [
