@@ -41,7 +41,7 @@ import {
 } from "@/lib/approvalAmendments";
 import { REASON_NOTE_MIN, approvalStatusLabel, riskLabel, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime, fmtNumber } from "@/lib/format";
-import { deciderLabel } from "@/lib/approvalDecider";
+import { deciderLabel, isApprovalSettled } from "@/lib/approvalDecider";
 
 /** Đưa con trỏ về ô tìm của một ô sửa (Modal có thể portal ⇒ tìm trên cả document). */
 function focusPicker(name: string) {
@@ -92,7 +92,7 @@ export function ApprovalDecisionDialog({
 
   // Ghi chú chỉ bắt buộc khi Từ chối (ADR-0104); lỗi tự tắt khi đã đủ chữ.
   const noteError = showValidation && note.trim().length < REASON_NOTE_MIN;
-  const settled = approval.status === "approved" || approval.status === "rejected";
+  const settled = isApprovalSettled(approval.status);
   const decider = deciderLabel(approval.decided_by);
   // R-21: phiếu người xem thấy nhưng không phải người duyệt — chỉ xem, không quyết định được.
   const readOnly = approval.can_decide === false;

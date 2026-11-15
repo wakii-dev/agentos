@@ -184,6 +184,7 @@ describe("nhãn tiếng Việt", () => {
     expect(approvalStatusLabel("pending").text).toBe("Chờ duyệt");
     expect(approvalStatusLabel("approved").cls).toContain("status-ok");
     expect(approvalStatusLabel("rejected").cls).toContain("status-err");
+    expect(approvalStatusLabel("cancelled").text).toBe("Đã huỷ");
     expect(approvalStatusLabel("weird").text).toBe("weird");
     expect(approvalStatusLabel(null).text).toBe("—");
   });

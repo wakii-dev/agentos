@@ -11,8 +11,18 @@
  "v09": "Bấm «Xem lượt chạy» để theo dõi từng bước, kể cả bước chờ duyệt.",
  "v10": "Ticket thiếu thông tin thì sao?",
  "v11": "Trợ lý hỏi lại mã shop và mã sản phẩm ngay trong chat.",
- "v99": "Một câu chat... không cần tra tay, có kết luận kèm bằng chứng. Thử ngay nhé!",
+ "v99": "Một câu chat... không cần tra tay, có kết luận kèm bằng chứng, chuyển đúng đội. Thử ngay nhé!",
  "v12": "Cũng gõ mã ticket như bình thường.",
- "v13": "Nhớ: gõ mã ticket, Đồng ý, đọc kết luận... AMS duyệt.",
- "v14": "Điền mã shop và mã sản phẩm... rồi bấm «Tiếp tục» là trợ lý chạy tiếp."
+ "v13": "Nhớ: gõ mã ticket, Đồng ý, đọc kết luận... lỗi thật thì AMS duyệt chuyển team.",
+ "v14": "Điền mã shop và mã sản phẩm... rồi bấm «Tiếp tục» là trợ lý chạy tiếp.",
+ "v20": "Còn lỗi thật thì sao? Ví dụ shop báo: in boom ra trắng.",
+ "v21": "Dữ liệu boom đủ mà in vẫn trắng... trợ lý nghi cấu hình in, đề xuất chuyển đội RSA kèm bằng chứng.",
+ "v22": "Phiếu chuyển team được gửi sang AMS duyệt.",
+ "v23": "Người duyệt AMS bấm «Xem và duyệt» ngay trong khung chat.",
+ "v24": "Xem trước đủ: thông tin ticket và ảnh bằng chứng sẽ đính kèm.",
+ "v25": "Bấm «Đồng ý duyệt» là trợ lý ghi lên ticket và chuyển đúng đội. Không duyệt thì không ghi gì cả.",
+ "v26": "Cũng hỏi và bấm «Đồng ý» như bình thường.",
+ "v27": "Comment tóm tắt cho đội dự án, giao đúng người đội RSA, kèm hạn xử lý.",
+ "v28": "Comment tóm tắt sẵn cho đội dự án: vấn đề, dữ liệu đã kiểm, kết luận.",
+ "v29": "Giao đúng người đội RSA, kèm hạn xử lý."
 }

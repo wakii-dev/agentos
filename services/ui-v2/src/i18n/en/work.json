@@ -12,6 +12,7 @@
   "work.approvals-api.risk-low": "Low risk",
   "work.approvals-api.risk-med": "Medium risk",
   "work.approvals-api.status-approved": "Approved",
+  "work.approvals-api.status-cancelled": "Cancelled",
   "work.approvals-api.status-pending": "Pending approval",
   "work.approvals-api.status-rejected": "Rejected",
   "work.approvals-api.task-captcha": "Solve captcha",

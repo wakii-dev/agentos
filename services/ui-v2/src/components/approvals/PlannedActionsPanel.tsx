@@ -7,7 +7,7 @@ import { Linkify } from "@/components/kb/Linkify";
 import { defineMessages, t } from "@/lib/i18n";
 import { approvalFileSource, plannedActionsOf, previewFilesOf } from "@/lib/approvalPlannedActions";
 import { FilePreviewButton } from "@/components/runs/preview/FilePreviewButton";
-import { deciderLabel } from "@/lib/approvalDecider";
+import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
 import type { Approval } from "@/lib/approvalsApi";
 
 const MSG = defineMessages({
@@ -37,9 +37,9 @@ function executorLine(actor: string, name: string): string {
 export function PlannedActionsPanel({ approval }: { approval: Approval }) {
   const actions = plannedActionsOf(approval);
   if (actions.length === 0) return null;
-  // Phiếu đã xong: "Người duyệt" là người đã quyết định, không phải người đang xem.
-  const settled = approval.status === "approved" || approval.status === "rejected";
-  const decider = settled ? deciderLabel(approval.decided_by) : null;
+  // Phiếu đã có quyết định: "Người duyệt" là người đã quyết định, không phải người đang xem
+  // (phiếu đã huỷ vì ca làm kết thúc không có người quyết định — #2111).
+  const decider = isApprovalDecided(approval.status) ? deciderLabel(approval.decided_by) : null;
   return (
     <section className="rounded-xl border border-line bg-card-2 px-4 py-3">
       <h3 className="mb-2 text-sm font-semibold text-ink">{t(MSG.heading)}</h3>
