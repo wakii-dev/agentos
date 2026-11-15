@@ -123,7 +123,7 @@ def test_a_link_is_one_url_value_and_nothing_inside_it_is_another():
                     "TADS-1", today=date(2026, 10, 28))
     assert [f.value for f in found.urls] == [
         "https://jira.example.test/browse/TADS-65703/2026-10-01"]
-    assert [f.value for f in found.tokens] == ["xem", "nh", "TADS-1"]
+    assert [f.value for f in found.tokens] == ["xem", "TADS-1"]  # «nhé» is no code (#2099)
     assert found.dates == () and found.numbers == ()
 
 
