@@ -373,9 +373,9 @@ def test_versions_bumped_with_the_definition():
     # 2.0.1: s07a last_ts exprs changed after 2.0.0 was already published on dev EKS
     # 2.1.0 (#2081): s06b_result + s07c_main_actions, the result shown in the chat
     # 2.2.0 (#2083, SR-23.1): OMS employee per order step, «Mô tả», evidence PNG + attachment
-    assert versions["order_employee_steps"] == "1.0.0"
+    assert versions["order_employee_steps"] == "1.1.0"  # #2123: + finish_substitute
     # 2.2.1: review fixes + soft OMS read (option C) on the same branch
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.3.2"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run); 2.3.2 (review-528)
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.4.0"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run); 2.3.2 (review-528); 2.4.0 (#2123, OMS first)
 
 
 @pytest.mark.parametrize("bad", [

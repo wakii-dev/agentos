@@ -1,4 +1,4 @@
-"""Pack ``ams-log-trace`` 2.3.2 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
+"""Pack ``ams-log-trace`` 2.4.0 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
 spec ams-log-trace-worker). Offline (fake engine + the pack's own params on the real ops).
 
 Reproduced on CI (run_0c7fe464513940ec, 2.1.0, order 312811048811794648221253): the four main
@@ -75,7 +75,7 @@ def _actions() -> list[dict]:
 
 def test_step_labels_are_the_enum_in_one_table_and_cover_every_catalog_step():
     table = next(t for t in _pack()["tables"] if t["name"] == "order_employee_steps")
-    assert table["version"] == "1.0.0"
+    assert table["version"] == "1.1.0"  # #2123: + finish_substitute (the step standing in for «hoàn tất»)
     rows = table["rows"]
     assert {(r["chain"], r["step"]): r["step_label"] for r in rows} == {
         ("fptshop", n): label for n, label in ENUM.items()}
@@ -295,10 +295,11 @@ def test_result_tables_fit_the_chat_card():
     wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
     declared = wf["definition"]["result_steps"]
     assert len(declared) <= 8
-    assert [r["step"] for r in declared[:3]] == ["s06b_result", "s07c_main_actions",
-                                                 "s01t_oms_table"]
+    assert [r["step"] for r in declared[:4]] == ["s06b_result", "s07c_main_actions",
+                                                 "s01u_order_table", "s01t_oms_table"]
     assert all(len(r["columns"]) <= CHAT_RESULT_MAX_COLUMNS for r in declared)
-    assert _bound_steps()["s01t_oms_table"]["params"]["columns"] == declared[2]["columns"]
+    assert _bound_steps()["s01u_order_table"]["params"]["columns"] == declared[2]["columns"]
+    assert _bound_steps()["s01t_oms_table"]["params"]["columns"] == declared[3]["columns"]
 
 
 # ── live mode: approval → attachment → comment ──────────────────────────────────────────
@@ -416,16 +417,14 @@ def test_seconds_cross_a_month_boundary_as_seconds():
     assert "yyyyMMdd') or 0) * 86400" not in s04c and "dt_days_between(dt_of('1970-01-01'" in s04c
 
 
-#: s07d's order header inputs (s01q) when the snapshot gave nothing (#2102)
-ORDER_NONE = dict.fromkeys(("order_status", "order_status_name", "order_created", "order_commit",
-                            "cancel_reason", "created_by", "modified_by"))
-
-
-def _head(main: list[dict], oms: list[dict], chain_rows: list[dict] | None = None) -> dict:
+def _head(main: list[dict], oms: list[dict], chain_rows: list[dict] | None = None,
+          order_table: list[dict] | None = None) -> dict:
+    """s07d on the pack's own params; ``order_table`` = the rows of s01u2_order_vn (#2123: the
+    order header is built from them, the only source of the order's facts)."""
     frame = pd.DataFrame([{
         "ticket": "FADS-9001", "anchor": "X1", "win_from": "2026-11-03", "win_to": "2026-11-03",
         "reason": "Tìm thấy thao tác", "run_id": "run_x", "oms": oms, "main": main,
-        "limits": [_tables()["log_trace_limits"][0]], "chain": "fptshop", **ORDER_NONE,
+        "limits": [_tables()["log_trace_limits"][0]], "chain": "fptshop", "order_table": order_table,
         "chain_rows": chain_rows if chain_rows is not None else [
             r for r in _tables()["log_index_registry"] if r["tenant_chain"] == "fptshop"]}])
     params = _bound_steps()["s07d_evidence_head"]["params"]
