@@ -488,7 +488,7 @@
               "einvoice_temp_only": "Chỉ có HĐĐT bản tạm",
               "einvoice_issued": "HĐĐT đã phát hành",
               "einvoice_not_compared": "HĐ không phải tạo mới — không đối chiếu",
-              "einvoice_issued_unchecked": "HĐĐT đã phát hành — ticket không nêu số / ngày nên chưa đối chiếu"
+              "einvoice_issued_unchecked": "HĐĐT đã phát hành — chưa đối chiếu được số / ngày (xem lý do)"
             }
           }
         },
@@ -1083,6 +1083,10 @@
               {
                 "as": "compare_text",
                 "expr": "join_text([r['item'] + ': ' + r['status'] + ((' — ' + r['note']) if r['note'] != '' else '') for r in col['check_rows'][2:] if r['expected'] not in ['ticket không nêu']], '; ')"
+              },
+              {
+                "as": "compare_scope",
+                "expr": "[(('đã so: ' + join_text(a, ', ') + (('; chưa so: ' + join_text(b, '; ')) if len(b) > 0 else '')) if len(a) > 0 else ('chưa so được mục nào: ' + join_text(b, '; '))) for a in [[x[0] for x in [['số hoá đơn', col['number_checked']], ['ngày hoá đơn', col['date_checked']]] if x[1] == 1]] for b in [[x[0] + ' — ' + x[2] for x in [['số hoá đơn', col['number_checked'], col['number_why']], ['ngày hoá đơn', col['date_checked'], col['date_why']]] if x[1] == 0]]][0]"
               }
             ]
           }
@@ -1430,7 +1434,7 @@
                   }
                 ],
                 "id": "einvoice_issued_unchecked",
-                "reason": "Bước 5: HĐĐT đã phát hành chính thức; ticket không nêu số / ngày hoá đơn nên chưa đối chiếu (xem bảng kiểm, ảnh bằng chứng) — chuyển PL xác nhận với Requester theo bảng kết luận",
+                "reason": "Bước 5: HĐĐT đã phát hành chính thức nhưng chưa đối chiếu được mục nào — ticket không nêu số / ngày hoá đơn, hoặc chỉ nêu ngày mà ngày trên HĐĐT không đọc được (mục nào, vì sao: «Phạm vi đối chiếu» và bảng kiểm, xem ảnh bằng chứng) — chuyển PL xác nhận với Requester theo bảng kết luận",
                 "severity": "info"
               },
               {
@@ -1472,7 +1476,7 @@
                   }
                 ],
                 "id": "einvoice_issued",
-                "reason": "Bước 5: HĐĐT đã phát hành chính thức, khớp thông tin ticket nêu (xem bảng kiểm, ảnh bằng chứng) — chuyển PL theo bảng kết luận",
+                "reason": "Bước 5: HĐĐT đã phát hành chính thức; mục đã đối chiếu khớp ticket nêu, mục chưa đối chiếu (nếu có: ticket không nêu / ngày trên HĐĐT không đọc được) ghi ở «Phạm vi đối chiếu» và bảng kiểm (xem ảnh bằng chứng) — chuyển PL theo bảng kết luận",
                 "severity": "info"
               }
             ]
@@ -1622,6 +1626,7 @@
                 "people_text": "${s02g_check.rows_derived.0.people_text?}",
                 "einvoice_text": "${s02e_einvoice_facts.rows_derived.0.einvoice_text?}",
                 "compare_text": "${s02e_einvoice_facts.rows_derived.0.compare_text?}",
+                "compare_scope": "${s02e_einvoice_facts.rows_derived.0.compare_scope?}",
                 "order_found": "${s02g_check.rows_derived.0.order_found}",
                 "check_id": "${s03b_conclusion.rows_mapped.0.check_id}",
                 "reason": "${s03b_conclusion.rows_mapped.0.reason}",
@@ -1667,7 +1672,7 @@
               },
               {
                 "as": "conclusion_sentence",
-                "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else '')"
+                "expr": "'Kết luận: ' + cell_text(col['reason']) + '.' + (((' Phạm vi đối chiếu — ' + cell_text(col['compare_scope']) + '.') if col['check_id'] in ['einvoice_issued', 'einvoice_issued_unchecked'] and cell_text(col['compare_scope']) != '' else '') + ((' Chuyển ' + cell_text(col['handoff_pl']) + ((', người phụ trách ' + cell_text(col['handoff_assignee'])) if cell_text(col['handoff_assignee']) != '' else ', người phụ trách theo PL') + '.') if col['has_pl'] == 1 else ''))"
               },
               {
                 "as": "ticket_note",
@@ -1744,7 +1749,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.4"
+    "version": "1.0.5"
   },
   "mcp_servers": [
     {

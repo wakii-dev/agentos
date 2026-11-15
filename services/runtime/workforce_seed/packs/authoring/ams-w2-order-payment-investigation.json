@@ -10210,7 +10210,10 @@
           "số tiền thanh toán trên ticket có khớp với đơn không",
           "mã giao dịch thanh toán này có phải của đơn này không",
           "đơn đã thu đủ tiền chưa, còn thiếu bao nhiêu",
-          "kiểm tra phương thức thanh toán và đối tác của đơn"
+          "kiểm tra phương thức thanh toán và đối tác của đơn",
+          "kiểm tra thời gian tạo và hoàn tất của đơn",
+          "ai tạo đơn và ai thu tiền đơn FPT Shop này",
+          "đơn FPT Shop hoàn tất lúc mấy giờ"
         ],
         "negative_examples": [
           "check INC điểm thưởng của nhân viên trên đơn",
@@ -10223,8 +10226,6 @@
           "check log thao tác của user trên đơn hàng",
           "truy vết thao tác của nhân viên trên đơn hàng",
           "ai đã thao tác trên đơn này",
-          "ai tạo đơn và ai thu tiền đơn FPT Shop này",
-          "đơn FPT Shop hoàn tất lúc mấy giờ",
           "check log thời gian tạo và hoàn tất đơn hàng"
         ]
       },
@@ -10839,7 +10840,7 @@
           }
         }
       },
-      "version": "2.1.1",
+      "version": "2.1.2",
       "tenants": [
         "fptshop"
       ],

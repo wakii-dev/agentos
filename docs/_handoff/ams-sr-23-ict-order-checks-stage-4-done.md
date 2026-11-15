@@ -156,7 +156,7 @@ Chưa kiểm: E2E CI qua ingress — điều phối viên chạy sau merge (quy�
 
 ## Follow-up after the independent review of head 9235a655 (MR !514, 2026-11-15)
 
-Source: `/home/datnm11/Documents/Dev/Git-lab/frt-agent-os/handoff/kiro-review/review-514.md` (Kiro, cross-model, F-1…F-13 with
+Source: `handoff/kiro-review/review-514.md` (Kiro, cross-model, F-1…F-13 with
 repro commands) + the real acceptance run `handoff/kiro-work/report-e2e-ict-2.md` (LỖI 4 of SR-23.2, §4 routing). Spec Reviewer Log: Pass 7.
 This section is the pointer F-6 asked for: the earlier text of this file that says "no standalone report exists" predates the review.
 Every item below was reproduced RED first (on a clean checkout of 9235a655 with the new goldens / tests / mock modes), fixed at the shared
@@ -208,3 +208,36 @@ layer, and measured RED again with the fix removed (mutations, below).
   included `test_mcp_mock_*`, the whole-suite run found it. Re-run on EKS after the fix: see the last line of this section.
 - Re-run after the fix (the working tree of the fix commit, staged on b6563c5e; `test_mcp_mock_*`, `test_ams_2085_sr233_pack`, `test_s3_w2_golden`), run
   20261115-135929-1818394: **698 passed, 10 skipped, 0 failed**. With this the whole-suite failing list = clean ci's (123 + 0).
+
+## Follow-up after the independent review of the DELTA (review-514-delta, head ad743487) + merge of `origin/ci` 561e3956 (MR !514, 2026-11-15)
+
+Source: `handoff/kiro-review/review-514-delta.md` (verdict MERGE ĐƯỢC; F-14…F-21). Spec: Changelog, AD-14 (last bullet), Verification, Reviewer Log Pass 8.
+The review of THIS delta (the step the previous section lists as «NOT done») is that report.
+
+### Merge of ci (561e3956 = !528 log trace) — how it was resolved
+- `docs/integrations/mcp-tool-contracts.html`: the only textual conflict. NOT edited by hand: took one side, re-ran
+  `docs/integrations/_tools/build_mcp_tool_contracts.py` and `build_mcp_requirements.py` on the merged sources (`mcp-requirements.*` unchanged).
+- `scripts/e2e/fixtures/pack_goldens.json`: merged automatically; both sides kept (the log-trace row of ci and the SR-23.x rows of the branch). No generator exists for it.
+- `check_pack_versions.py --base origin/ci` on all 62 packs after the merge: exit 0 (ci only changed `ams-log-trace.json`, no unit the branch also bumps).
+- Two tests of !528 turned red ONLY on the merged tree (green on ci):
+  1. `test_the_chat_examples_do_not_overlap_sr_02_1` — the two MRs decided who owns the plain snapshot questions («ai tạo đơn và ai thu tiền…», «hoàn tất lúc mấy giờ»,
+     «kiểm tra thời gian tạo và hoàn tất của đơn») in OPPOSITE ways: !528 says SR-02.1's (its negatives point back at them), the first cut of this MR moved them to SR-02.1's
+     negatives. Result on the merged tree: a negative example of BOTH workflows = nobody's. Fixed on the SR-02.1 side (our files): SR-02.1 **2.1.2** keeps the three as POSITIVES and
+     only the «log» / «ai đã thao tác» sentences stay negative; routing test `test_sr_02_1_keeps_the_snapshot_sentences_the_log_trace_points_back_at` (no sentence negative in both). Reversible; the owner of the sentences is a coordinator decision.
+  2. `test_only_log_trace_references_a_soft_read_definition` — a deliberate tripwire («a soft read outside log-trace is red until it is reviewed here»). SR-22.3 / SR-23.2 / SR-23.3 use
+     `mcp_jira_jira_get_issue@1.1.0` (F-2, reviewed «ĐẠT» in review-514-delta). The one-line fix is in !528's test file, which this task must not touch ⇒ **left RED, waits for the coordinator**
+     (proposal: `handoff/kiro-work/proposal-2085-c-tripwire.patch`).
+
+### Items
+| # | Fix | Red when removed |
+|---|---|---|
+| F-14 P2 | `.githooks/pre-merge-commit` (a clean `git merge` never runs pre-commit); gate [I] extracted to `scripts/check-pack-versions-gate.sh`, run by BOTH hooks (no copy). The gate is a LOCAL hook; there is no CI job (none added here) | `test_check_pack_versions_gate.py`: real clean merge of `origin/ci` with the F-1 collision is blocked; same merge succeeds without the hook; correct merge not blocked; both hooks name the one script |
+| F-15 P2 | no `origin/ci` ⇒ the gate prints one warning line (does not block); `check_pack_versions.py --base REV` that names no commit ⇒ stderr + exit 2; first stdout line `base=<sha7> (REV)` | warning test, exit-2 test, first-line test |
+| F-16 P3 | `compare_scope` (derived from `number_checked` / `date_checked` / `number_why` / `date_why`, no new `check_id`) is shown as «Phạm vi đối chiếu — …» in the «Kết luận» sentence of `einvoice_issued` / `einvoice_issued_unchecked`; their static reasons no longer name one cause / say «khớp thông tin ticket nêu». SR-23.3 **1.0.5**. Goldens: d3 (= probe p3: number matched, date unreadable), **d9** (= probe p2: ticket named ONLY the date, unreadable), **d10** (number only); the 42 existing issued / unchecked cases re-pinned (only `reason`, `ticket_note`) | golden SR-23.3 + `test_review_f16_*` (4) |
+| F-18 P3 | spec lines for the 10 conclusions (7 → PL ICT1) and AD-6 (Jira 1.1.0 for SR-22.3 / 23.2 / 23.3) | — |
+| F-21 P3 | the absolute path in this file is now `handoff/kiro-review/review-514.md` | — |
+| F-17 / F-19 / F-20 | NOT changed; noted in #2105 with file:line | — |
+
+- Mutations measured (each fix removed ALONE, tree restored byte for byte): F-14 hook runs nothing · pre-commit keeps its own copy · F-15 no else-warning · `--base` unresolved still exit 0 ·
+  no `base=` line · scope sentence removed from the conclusion · issued / unchecked reasons back to the old text · `compare_scope` ignores `date_why`: 8/8 RED.
+- Versions: SR-23.3 1.0.5, SR-02.1 2.1.2; `check_pack_versions.py --base origin/ci` and `--base HEAD`: exit 0.

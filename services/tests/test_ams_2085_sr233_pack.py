@@ -405,6 +405,68 @@ def test_review_f4_khop_needs_something_compared():
     assert one[KEY] == "einvoice_issued" and _compared("d3_unreadable_invoice_date_not_compared") == 1
 
 
+def _conclusion_line(case: str) -> str:
+    note = _d(case)[NOTE]
+    return next(ln for ln in note.split("\n") if ln.startswith("Kết luận: "))
+
+
+def test_review_f16_the_conclusion_says_which_items_were_compared_and_why_not():
+    """F-16 (review-514-delta): the conclusion sentence named neither what was compared nor why not.
+    p2 — the ticket named ONLY the date and the e-invoice date is unreadable: the old reason said
+    «ticket không nêu số / ngày» (wrong cause). p3 — number matched, date unreadable: «khớp thông
+    tin ticket nêu» (date never compared). Now «Phạm vi đối chiếu» is derived from the columns that
+    decide (``number_checked`` / ``date_checked`` and their ``*_why``) and shown in the sentence."""
+    scope = lambda case: _d(case)[_E + "compare_scope"]  # noqa: E731
+    p3 = "d3_unreadable_invoice_date_not_compared"       # number matched, e-invoice date unreadable
+    assert scope(p3) == "đã so: số hoá đơn; chưa so: ngày hoá đơn — ngày trên HĐĐT không đọc được"
+    p2 = "d9_date_only_ticket_unreadable_invoice_date_not_compared"  # ticket named ONLY the date
+    assert _d(p2)[KEY] == "einvoice_issued_unchecked" and _compared(p2) == 0
+    assert scope(p2) == ("chưa so được mục nào: số hoá đơn — ticket không nêu số hoá đơn; "
+                         "ngày hoá đơn — ngày trên HĐĐT không đọc được")
+    assert "ticket không nêu ngày" not in scope(p2)      # the ticket DID name the date
+    number_only = "d10_number_only_ticket_date_not_asked"
+    assert _d(number_only)[KEY] == "einvoice_issued"
+    assert scope(number_only) == "đã so: số hoá đơn; chưa so: ngày hoá đơn — ticket không nêu ngày hoá đơn"
+    both = "c_issued_number_and_date_match"
+    assert scope(both) == "đã so: số hoá đơn, ngày hoá đơn"   # nothing left over to say
+    for case in (p3, p2, number_only, both):                # the sentence AMS reads carries it
+        assert f"Phạm vi đối chiếu — {scope(case)}." in _conclusion_line(case), case
+
+
+def test_review_f16_every_issued_conclusion_carries_the_scope_and_no_other_does():
+    issued = ("einvoice_issued", "einvoice_issued_unchecked")
+    seen = {check: 0 for check in issued}
+    for case, c in _cases().items():
+        d = c["expect"]["decisions"]
+        if NOTE not in d:
+            continue
+        has = "Phạm vi đối chiếu — " in _conclusion_line(case)
+        assert has == (d.get(KEY) in issued), (case, d.get(KEY))
+        if has:
+            seen[d[KEY]] += 1
+    assert seen["einvoice_issued"] >= 3 and seen["einvoice_issued_unchecked"] >= 37
+
+
+def test_review_f16_the_static_reasons_make_no_claim_the_scope_can_contradict():
+    """The rule reasons are static (one per conclusion): they may not say «khớp thông tin ticket nêu»
+    without condition, nor name ONE cause for «chưa đối chiếu» (it has two: the ticket named
+    nothing, or the e-invoice date is unreadable)."""
+    rules = {r["id"]: r["reason"] for r in _steps()["s03a_detect"]["params"]["rules"]}
+    assert "khớp thông tin ticket nêu" not in json.dumps(_wf(_load(W2)), ensure_ascii=False)
+    assert "ngày trên HĐĐT không đọc được" in rules["einvoice_issued_unchecked"]
+    assert "ticket không nêu số / ngày" in rules["einvoice_issued_unchecked"]
+    assert "Phạm vi đối chiếu" in rules["einvoice_issued"] and "Phạm vi đối chiếu" in rules["einvoice_issued_unchecked"]
+    assert "nên chưa đối chiếu" not in json.dumps(_wf(_load(W2)), ensure_ascii=False)
+
+
+def test_review_f16_scope_is_derived_from_the_deciding_columns_one_source():
+    expr = next(d["expr"] for d in _steps()["s02e_einvoice_facts"]["params"]["derivations"]
+                if d["as"] == "compare_scope")
+    for column in ("number_checked", "date_checked", "number_why", "date_why"):
+        assert f"col['{column}']" in expr
+    assert not re.search(r"ticket không nêu|không đọc được", expr)  # the words live in the *_why columns only
+
+
 def test_review_f5_an_unreadable_official_invoice_with_a_temporary_one_is_not_a_missing_issue():
     """F-5: the official read FAILED (FIS 403 / error) and only the temporary one answered: the
     text said «chỉ có bản tạm, chưa phát hành chính thức» (a claim drawn from an error). Now it names

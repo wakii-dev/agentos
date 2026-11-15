@@ -12,6 +12,9 @@ it compares each workflow (by ``id``), library skill (by ``skill_id``) and pack 
 with different rows keeps «that version + both rows» silently (#2085 F-1: the pack then
 stops loading after deploy). Generic: no pack or workflow names here.
 
+A ``--base`` that names no commit exits 2 on stderr (never a silent pass); the first stdout line is
+``base=<sha7> (<rev>)``. The hooks run it through ``scripts/check-pack-versions-gate.sh`` (#2085 F-14).
+
 Usage:  python scripts/check_pack_versions.py [--base REV] [files…]   (default: staged packs)
 """
 from __future__ import annotations
@@ -30,6 +33,13 @@ _PACK_TABLES = Path(__file__).resolve().parents[1] / "services/runtime/workforce
 def _git(*args: str) -> str:
     return subprocess.run(["git", *args], capture_output=True, check=False,
                           encoding="utf-8").stdout
+
+
+def _resolve(base: str) -> str | None:
+    """Full sha of ``base``, or None when it names no commit (a mistyped or never-fetched ref)."""
+    done = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}"],
+                          capture_output=True, check=False, encoding="utf-8")
+    return done.stdout.strip() or None if done.returncode == 0 else None
 
 
 def _staged_packs() -> list[str]:
@@ -157,6 +167,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--base", default="HEAD")
     ap.add_argument("files", nargs="*")
     args = ap.parse_args(argv)
+    sha = _resolve(args.base)
+    if sha is None:
+        # a base that resolves to nothing would make every pack look «new» and pass in silence
+        # (#2085 F-15): refuse out loud instead
+        print(f"check_pack_versions: --base {args.base!r} không resolve được — chưa so được với "
+              "bản đã publish (chạy `git fetch origin ci`, hoặc sửa tên ref).", file=sys.stderr)
+        return 2
+    print(f"base={sha[:7]} ({args.base})")  # which commit the comparison used: a stale ref shows
     bad, warnings = [], []
     for path in args.files or _staged_packs():
         old_text = _git("show", f"{args.base}:{path}")

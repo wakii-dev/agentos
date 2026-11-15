@@ -85,8 +85,10 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
     pack = _pack()
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
     # 2.0.0: promotion conditions moved to SR-23.2; 2.1.0: HĐĐT moved to SR-23.3 (#2085);
-    # 2.1.1: chat text no longer claims the log-trace sentences (#2085 review, routing)
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.1.1"
+    # 2.1.1: chat text no longer claims the log-trace sentences (#2085 review, routing);
+    # 2.1.2: the plain OMS-snapshot sentences stay SR-02.1's (merge of ci 561e3956: !528 owns only
+    # the «log» ones, its negatives point back at these)
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.1.2"
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \

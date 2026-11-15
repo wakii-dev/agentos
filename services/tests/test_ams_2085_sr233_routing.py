@@ -155,10 +155,17 @@ _SR021_OLD_EXAMPLES = [
     "hỗ trợ kiểm tra thông tin đơn hàng giúp em", "ai đã thao tác trên đơn này",
     "kiểm tra tiền thanh toán và mã sản phẩm của đơn", "đối chiếu số tiền khách trả với đơn hàng FPT Shop",
     "ai tạo đơn và ai thu tiền đơn FPT Shop này", "đơn FPT Shop hoàn tất lúc mấy giờ"]
-#: the sentences of review-509 H-5 / the E2E picker, which belong to the log trace
+#: the sentences of review-509 H-5 / the E2E picker that belong to the log trace (a «log» cue, or
+#: «who operated»): SR-02.1 lists them as NEGATIVE examples
 _LOG_TRACE_SENTENCES = [
-    "check log thao tác của user trên đơn hàng", "ai tạo đơn và ai thu tiền đơn FPT Shop này",
-    "đơn FPT Shop hoàn tất lúc mấy giờ", "ai đã thao tác trên đơn này"]
+    "check log thao tác của user trên đơn hàng", "ai đã thao tác trên đơn này"]
+#: the plain OMS-snapshot questions (no «log» cue). Merge of ci 561e3956: !528 (log trace) decided
+#: they are SR-02.1's — its negative examples point back at them and its test pins that — so
+#: SR-02.1 keeps them as POSITIVES (the first cut of this MR moved them to negatives; the result
+#: was a sentence that is a negative of BOTH workflows, i.e. nobody's)
+_SR021_SNAPSHOT_SENTENCES = [
+    "kiểm tra thời gian tạo và hoàn tất của đơn", "ai tạo đơn và ai thu tiền đơn FPT Shop này",
+    "đơn FPT Shop hoàn tất lúc mấy giờ"]
 
 
 def _intent(workflow_id: str, pack_file: str) -> dict:
@@ -180,6 +187,19 @@ def test_sr_02_1_chat_examples_do_not_claim_the_log_trace_sentences():
     assert _claims_log_trace(_SR021_OLD_EXAMPLES)  # red on the 2.1.0 list
     for sentence in _LOG_TRACE_SENTENCES:  # and each one is a NEGATIVE example of SR-02.1
         assert sentence in sr021["negative_examples"], sentence
+
+
+def test_sr_02_1_keeps_the_snapshot_sentences_the_log_trace_points_back_at():
+    """Merge of ci (!528 + !514): no sentence may be a negative example of BOTH workflows — it
+    would belong to neither. The plain snapshot questions are SR-02.1's positives; the log trace
+    (read only) lists them as ITS negatives."""
+    sr021 = _intent("wf_ams_sr_02_1", "ams-w2-order-payment-investigation.json")["intent"]
+    trace = _intent("wf_ams_log_trace", "ams-log-trace.json")["intent"]
+    assert not set(sr021["negative_examples"]) & set(trace["negative_examples"])
+    for sentence in _SR021_SNAPSHOT_SENTENCES:
+        assert sentence in sr021["examples"], sentence
+        assert sentence not in sr021["negative_examples"], sentence
+        assert sentence in trace["negative_examples"], sentence
 
 
 def test_sr_02_1_description_leaves_the_log_to_the_log_trace():
