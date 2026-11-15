@@ -9,7 +9,8 @@
       "S3i-gen: the dispatcher's targets follow the packs — derive.allowed_targets = every PUBLISHED workflow of the route table (finish derive_dispatch), and every required input of those targets the mapping does not pass reads the same-named extraction field (derive.handoff_inputs); s02_detect extracts each such field verbatim from the ticket (scalar types only — a list/object input is refused at run if the text does not fit).",
       "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
       "approver-executor-split (#1837): jira-write = approver_pat in this overlay too (the built pack has carried it since #1831: W1-04 writes with the PAT of the W6 approver it inherits).",
-      "#2062 (2026-11-13): chỉ chuyển ticket sang «1. Confirm» khi use case CẦN xác nhận (cờ dữ liệu ams_use_case_routes.needs_confirmation, 1 = SR-10.1; B 2026-11-13: use case khác cần thì bật ở dòng của nó) và ticket ĐÃ có xác nhận hợp lệ (W1-01 s08k_confirm_gate đọc s08c_confirm_facts) — W1-01 1.31.0 (s07e chờ s08k + truyền confirmed; s07f chỉ chuyển trạng thái khi Monitor đã có), W1-02 1.15.0 (inputs confirmed / transition_only). Sửa ở finished pack như #1774/#1831/#1845/#2054: các bước này và bảng route 1.2.0 chưa có ở draft + overlay; giá trị theo dòng của bảng sinh (needs_confirmation = 1 riêng SR-10.1) không viết được bằng `extends` (một default cho mọi dòng) ⇒ cần sửa generator (scripts/_pack_from_template_tables.py hoặc nguồn route của scripts/pack_from_template.py) khi đồng bộ lại."
+      "#2062 (2026-11-13): chỉ chuyển ticket sang «1. Confirm» khi use case CẦN xác nhận (cờ dữ liệu ams_use_case_routes.needs_confirmation, 1 = SR-10.1; B 2026-11-13: use case khác cần thì bật ở dòng của nó) và ticket ĐÃ có xác nhận hợp lệ (W1-01 s08k_confirm_gate đọc s08c_confirm_facts) — W1-01 1.31.0 (s07e chờ s08k + truyền confirmed; s07f chỉ chuyển trạng thái khi Monitor đã có), W1-02 1.15.0 (inputs confirmed / transition_only). Sửa ở finished pack như #1774/#1831/#1845/#2054: các bước này và bảng route 1.2.0 chưa có ở draft + overlay; giá trị theo dòng của bảng sinh (needs_confirmation = 1 riêng SR-10.1) không viết được bằng `extends` (một default cho mọi dòng) ⇒ cần sửa generator (scripts/_pack_from_template_tables.py hoặc nguồn route của scripts/pack_from_template.py) khi đồng bộ lại.",
+      "#2120 (2026-11-15, B): ams_assignee_by_pl 1.3.0 — FADS · Data → assignee 33409 (the Jira username of the person the AMS sheet names; the earlier ThaoPTT32 is no Jira user), TADS · PL1.1 → TrungTM7 (carries the long_chau admin edit 1.2.1). ams_team_pic 1.2.0 drops FADS · data (only INC-21.1 handed over team data; its Data conclusions now carry PL Data and no team, so the person comes from ams_assignee_by_pl — one source). wf_ams_w1_02 1.15.1: a published workflow binds its tables at install, so it must be re-published to read the new table versions."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -39,7 +40,7 @@
             "assignee_role": "Dev phụ trách Shipment, RSA Offline, Payment – TADS",
             "pl": "PL1.1",
             "project": "TADS",
-            "assignee": "DungDV18"
+            "assignee": "TrungTM7"
           },
           {
             "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
@@ -153,7 +154,7 @@
             "assignee_role": "Phụ trách Data (Report, BI, MRP, Outside) – FADS",
             "pl": "Data",
             "project": "FADS",
-            "assignee": ""
+            "assignee": "33409"
           },
           {
             "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
@@ -204,7 +205,7 @@
             "assignee": ""
           }
         ],
-        "version": "1.2.0"
+        "version": "1.3.0"
       },
       {
         "columns": [
@@ -520,7 +521,7 @@
       },
       {
         "name": "ams_team_pic",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [
           {
@@ -552,12 +553,6 @@
             "team": "payment",
             "assignee": "KhiemHT",
             "assignee_role": "SM team Payment"
-          },
-          {
-            "project": "FADS",
-            "team": "data",
-            "assignee": "ThaoPTT32",
-            "assignee_role": "Xử lý dữ liệu boom ICT (người xử lý ticket boom data_updated trên FADS 2026)"
           },
           {
             "project": "FADS",
@@ -1835,7 +1830,7 @@
         }
       },
       "status": "published",
-      "version": "1.15.0"
+      "version": "1.15.1"
     },
     "wf_ams_w1_03": {
       "data_classes": [
