@@ -10969,7 +10969,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
     &quot;isError&quot;: true
   }
 }</pre>
-<p class=m>Các trạng thái nghiệp vụ AgentOS đã test trên mock (hệ thống thật cần trả được các tình huống tương đương): <code>__error__</code>, <code>__grant_revoked__</code>, <code>__no_number__</code>, <code>__plus7__</code>, <code>__plus7_spaced__</code>, <code>__unreadable_date__</code></p>
+<p class=m>Các trạng thái nghiệp vụ AgentOS đã test trên mock (hệ thống thật cần trả được các tình huống tương đương): <code>__error__</code>, <code>__grant_revoked__</code>, <code>__no_number__</code>, <code>__plus7__</code>, <code>__plus7_spaced__</code>, <code>__replacement__</code>, <code>__slash_date__</code>, <code>__unreadable_date__</code></p>
 <h5>Kiểm thử nghiệm thu</h5><pre>python connectors/agentos-mcps-template/conformance/mcp_conformance.py \
   --url &lt;URL aegis CI&gt;/mcp --server-key ict-einvoice-read --token-file ./ci-token --strict \
   --call 'getEInvoiceByTransCode={&quot;orderCode&quot;: &quot;SAMPLE-ORDERCODE&quot;}'</pre><p>Trên mock: trả đúng ví dụ response ở trên. Trên aegis CI (thay tham số bằng bản ghi test thật do chủ hệ thống cấp): không FAIL, <code>structuredContent</code> hợp lệ với outputSchema, kết quả hợp lệ với outputSchema.</p>

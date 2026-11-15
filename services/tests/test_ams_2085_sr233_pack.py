@@ -241,3 +241,40 @@ def test_chat_result_tables_fit_the_card():
     assert len(result) <= CHAT_RESULT_MAX_TABLES
     assert all(len(r["columns"]) <= CHAT_RESULT_MAX_COLUMNS for r in result)
     assert all(len(_rows(c)) <= min(4, CHAT_RESULT_MAX_ROWS) for c in _cases())  # 4 check rows
+
+
+def test_review_p1_1_an_unreadable_invoice_date_is_never_compared():
+    """Pass 5 P1-1: dd/MM/yyyy is not ISO-8601 either — readability is the declared column, not the
+    display text (red on 6a81d70b: «không đạt» + mismatch_found)."""
+    for case in ("d3_unreadable_invoice_date_not_compared", "d4_slash_invoice_date_not_compared"):
+        row = _rows(case)["Ngày hoá đơn (giờ VN)"]
+        assert (row["status"], row["note"]) == ("không đối chiếu", "ngày trên HĐĐT không đọc được"), case
+        assert _d(case)[KEY] == "einvoice_issued", case
+    assert _d("d4_slash_invoice_date_not_compared")[
+        "outputs.s02e_einvoice_facts.rows_derived.0.date_readable"] == 0
+    exprs = {d["as"]: d["expr"] for d in _steps()["s02e_einvoice_facts"]["params"]["derivations"]}
+    assert "einv_date_vn" not in exprs["date_checked"]  # one source: date_readable
+
+
+def test_review_p1_2_every_vietnamese_spelling_of_the_ticket_reads_the_same():
+    """Pass 5 P1-2: «Hóa» / «Hoá» / NFD / no accents — one folded key (fold_text), table patterns
+    written once on it (red on 6a81d70b: info_incomplete)."""
+    for case in ("h4_hoa_old_tone_counts_as_invoice_info", "h5_nfd_ticket_reads_like_nfc",
+                 "h6_unaccented_invoice_words_count"):
+        assert _d(case)["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [], case
+        assert _d(case)[KEY] == "einvoice_issued", case
+    pats = [r["pattern"] for r in _table("ams_ticket_required_fields")["rows"] if r["pattern"]]
+    assert all(p.isascii() and p == p.lower() for p in pats)  # written on the folded key
+    for wf in ("wf_ams_sr_23_2", WF):
+        exprs = {d["as"]: d["expr"] for d in _steps(wf)["s00b_ticket_facts"]["params"]["derivations"]}
+        assert exprs["key"] == "fold_text(col['text'])", wf
+        assert "regex_match(col['key'], cell_text(map_value('pattern', r)))" in exprs["missing"], wf
+
+
+def test_review_p2_4_a_replacement_invoice_is_shown_never_passed():
+    """Pass 5 P2-4 (OQ-10): only an original issuance can be «đạt» (red on 6a81d70b)."""
+    row = _rows("d5_replacement_invoice_shown_not_passed")["HĐĐT của đơn"]
+    assert row["status"] == "không đối chiếu" and "thay thế" in row["note"] and "OQ-10" in row["note"]
+    assert _rows("d_number_mismatch")["HĐĐT của đơn"]["status"] == "đạt"  # tạo mới still passes
+    exprs = {d["as"]: d["expr"] for d in _steps()["s02e_einvoice_facts"]["params"]["derivations"]}
+    assert "'thay thế'" in exprs["issue_kind_text"] and "'thay thế'" not in exprs["einvoice_detail"]

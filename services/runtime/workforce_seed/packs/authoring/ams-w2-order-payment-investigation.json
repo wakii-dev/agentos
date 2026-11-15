@@ -757,8 +757,8 @@
       },
       {
         "name": "ams_ticket_required_fields",
-        "version": "1.0.0",
-        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
+        "version": "1.1.0",
+        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` đọc trên chữ ticket đã chuẩn hoá `fold_text` (bỏ dấu + viết thường, một nguồn `text_utils`: Hóa / Hoá / hoa / NFD như nhau — rà độc lập P1-2), nên viết không dấu, chữ thường; `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
         "columns": [
           {
             "name": "use_case",
@@ -782,7 +782,7 @@
             "use_case": "SR-23.2",
             "field": "user",
             "label": "mã user thao tác",
-            "pattern": "(?i)(mã\\s*(nv|nhân\\s*viên|user)|user\\s*thao\\s*tác|\\buser\\b)\\s*[:#]?\\s*[A-Za-z0-9._-]{3,}"
+            "pattern": "(ma\\s*(nv|nhan\\s*vien|user)|user\\s*thao\\s*tac|\\buser\\b)\\s*[:#]?\\s*[a-z0-9._-]{3,}"
           },
           {
             "use_case": "SR-23.2",
@@ -800,7 +800,7 @@
             "use_case": "SR-23.2",
             "field": "goal",
             "label": "mong muốn",
-            "pattern": "(?i)mong\\s*mu[ốo]n\\s*[:\\-]\\s*[^\\n]{3}|kết\\s*quả\\s*mong|đề\\s*nghị|nhờ\\s*(kiểm|check|hỗ\\s*trợ|xác\\s*nhận)|cần\\s*(kiểm|check|xác\\s*nhận)"
+            "pattern": "mong\\s*muon\\s*[:\\-]\\s*[^\\n]{3}|ket\\s*qua\\s*mong|de\\s*nghi|nho\\s*(kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(kiem|check|xac\\s*nhan)"
           },
           {
             "use_case": "SR-23.3",
@@ -812,19 +812,19 @@
             "use_case": "SR-23.3",
             "field": "invoice_info",
             "label": "thông tin hoá đơn điện tử",
-            "pattern": "(?i)s[ốo]\\s*(ho[áa]\\s*đơn|HĐ)|ký\\s*hiệu|mẫu\\s*số|ngày\\s*(ho[áa]\\s*đơn|HĐ)|tra\\s*cứu|(HĐ(ĐT)?|ho[áa]\\s*đơn)[^.\\n]{0,40}?\\b(số|chưa|không|lỗi|sai|bị|đã|thiếu|xuất|cấp)"
+            "pattern": "so\\s*(hoa\\s*don|hd\\b)|ky\\s*hieu|mau\\s*so|ngay\\s*(hoa\\s*don|hd\\b)|tra\\s*cuu|(\\bhd(dt)?\\b|hoa\\s*don)[^.\\n]{0,40}?\\b(so|chua|khong|loi|sai|bi|da|thieu|xuat|cap)\\b"
           },
           {
             "use_case": "SR-23.3",
             "field": "user",
             "label": "mã user thao tác tạo / hoàn tất đơn",
-            "pattern": "(?i)(mã\\s*(nv|nhân\\s*viên|user)|user\\s*thao\\s*tác|\\buser\\b)\\s*[:#]?\\s*[A-Za-z0-9._-]{3,}"
+            "pattern": "(ma\\s*(nv|nhan\\s*vien|user)|user\\s*thao\\s*tac|\\buser\\b)\\s*[:#]?\\s*[a-z0-9._-]{3,}"
           },
           {
             "use_case": "SR-23.3",
             "field": "goal",
             "label": "mong muốn",
-            "pattern": "(?i)mong\\s*mu[ốo]n\\s*[:\\-]\\s*[^\\n]{3}|kết\\s*quả\\s*mong|đề\\s*nghị|nhờ\\s*(kiểm|check|hỗ\\s*trợ|xác\\s*nhận)|cần\\s*(kiểm|check|xác\\s*nhận)"
+            "pattern": "mong\\s*muon\\s*[:\\-]\\s*[^\\n]{3}|ket\\s*qua\\s*mong|de\\s*nghi|nho\\s*(kiem|check|ho\\s*tro|xac\\s*nhan)|can\\s*(kiem|check|xac\\s*nhan)"
           }
         ]
       }

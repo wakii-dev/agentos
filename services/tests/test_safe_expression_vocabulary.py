@@ -262,6 +262,19 @@ def test_upper_text_closed_helper_is_null_safe_and_type_checked():
         ENGINE.evaluate("upper_text(x)", {"x": 12})
 
 
+def test_fold_text_makes_every_vietnamese_spelling_one_key():
+    """Review P1-2 (#2085): old / new tone placement, NFD and no accents compare equal."""
+    import unicodedata
+
+    texts = ["Hóa đơn ĐIỆN TỬ", "Hoá đơn điện tử", unicodedata.normalize("NFD", "Hoá đơn điện tử"),
+             "hoa don dien tu"]
+    assert {ENGINE.evaluate("fold_text(x)", {"x": t}) for t in texts} == {"hoa don dien tu"}
+    assert ENGINE.evaluate("regex_match(fold_text(x), 'hoa\\\\s*don')", {"x": "Hóa  đơn"}) is True
+    assert ENGINE.evaluate("fold_text(x)", {"x": None}) is None
+    with pytest.raises(ExprSyntaxError):
+        ENGINE.evaluate("fold_text(x)", {"x": 12})
+
+
 def test_intake_boundary_canonicalizes_known_idioms_and_refuses_unknown_ones():
     base = {
         "goal": "test",

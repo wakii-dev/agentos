@@ -54,6 +54,8 @@ PASSING_MENTIONS = {
     "Nhờ kiểm tra khuyến mãi đơn ICT-0001, HĐĐT đã xuất": "SR-23.2",
 }
 PHRASES = ["hoá đơn điện tử", "HĐĐT", "hóa đơn điện tử đã xuất"]
+#: review P2-7: a PROBLEM of the invoice (a state every order has) beside another use case's words
+PROBLEMS = ["chưa xuất hoá đơn điện tử", "HĐĐT bị lỗi", "chưa có HĐĐT"]
 
 
 @pytest.mark.parametrize("text", list(PASSING_MENTIONS))
@@ -63,7 +65,7 @@ def test_a_passing_einvoice_mention_keeps_the_other_use_cases_route(text):
     assert _route("FADS-5", text) == alone  # the SR-23.3 rows never decide it
 
 
-def _matrix() -> list[tuple[str, str]]:
+def _matrix(phrases: list[str] = PHRASES) -> list[tuple[str, str]]:
     """Every FADS use case a plain-literal keyword row routes to × every passing e-invoice phrase."""
     out = []
     for row in _without_own():
@@ -75,7 +77,7 @@ def _matrix() -> list[tuple[str, str]]:
         text = " ".join(words)
         if _route("FADS-6", text, rules=_without_own()) != row["use_case"]:
             continue
-        out += [(f"{text}, đơn có {phrase}", row["use_case"]) for phrase in PHRASES]
+        out += [(f"{text}, đơn có {phrase}", row["use_case"]) for phrase in phrases]
     return out
 
 
@@ -85,6 +87,31 @@ def test_no_passing_einvoice_phrase_steals_any_fads_use_case():
     stolen = [(t, _route("FADS-6", t)) for t, uc in matrix if _route("FADS-6", t) != uc]
     assert stolen == []
     assert [t for t, uc in matrix if _route("FADS-6", t, rules=_heavy()) != uc]  # red when reverted
+
+
+def _problem_rows_heavy() -> list[dict]:  # the reverted P2-7 form: the problem rows weigh 2
+    return [dict(r, weight=2) if r["use_case"] == "SR-23.3" and r["weight"] == 0.05 else r
+            for r in _rows()]
+
+
+def _kept(text: str, uc: str, rules: list[dict] | None = None) -> bool:
+    """The other use case keeps the ticket, or a VISIBLE tie names it (confirmation, never SR-23.3 alone)."""
+    d = _derived("FADS-6", text, rules=rules)
+    return d["use_case"] == uc or (d["use_case"] == "" and uc in d["kw_hits"])
+
+
+def test_an_einvoice_problem_beside_another_use_case_never_steals_it():
+    matrix = _matrix(PROBLEMS)
+    assert len(matrix) >= 250 and len({uc for _t, uc in matrix}) >= 8
+    assert [(t, _route("FADS-6", t)) for t, uc in matrix if not _kept(t, uc)] == []
+    stolen = [t for t, uc in matrix if not _kept(t, uc, rules=_problem_rows_heavy())]
+    assert len(stolen) >= 250  # red when reverted: 282 / 288 went to SR-23.3 at weight 2
+
+
+@pytest.mark.parametrize("text", ["Đơn 3143000001 chưa xuất hoá đơn điện tử",
+                                  "HĐĐT của đơn 3143000001 bị lỗi", "Đơn ICT-0003 chưa có HĐĐT"])
+def test_an_einvoice_problem_alone_still_routes_to_sr_23_3(text):
+    assert _route("FADS-7", text) == "SR-23.3"
 
 
 @pytest.mark.parametrize("key", ["TADS-3", "VADS-3"])

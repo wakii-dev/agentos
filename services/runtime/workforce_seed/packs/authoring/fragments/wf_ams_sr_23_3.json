@@ -586,8 +586,12 @@
                 "expr": "(cell_text(col['summary']) + '\\n' + cell_text(col['description']))[:10000]"
               },
               {
+                "as": "key",
+                "expr": "fold_text(col['text'])"
+              },
+              {
                 "as": "text_no",
-                "expr": "regex_extract(col['text'], '(?i)(?:số\\\\s*(?:hoá|hóa)\\\\s*đơn|số\\\\s*HĐ(?:ĐT)?|(?:HĐ(?:ĐT)?|(?:hoá|hóa)\\\\s*đơn(?:\\\\s*điện\\\\s*tử)?)\\\\s*số)\\\\s*[:#]?\\\\s*(\\\\d{1,10})\\\\b(?!\\\\s*(?:lần|cái|tờ|bản)\\\\b)', 1)"
+                "expr": "regex_extract(col['key'], '(?:so\\\\s*hoa\\\\s*don|so\\\\s*hd(?:dt)?|(?:hd(?:dt)?|hoa\\\\s*don(?:\\\\s*dien\\\\s*tu)?)\\\\s*so)\\\\s*[:#]?\\\\s*(\\\\d{1,10})\\\\b(?!\\\\s*(?:lan|cai|to|ban)\\\\b)', 1)"
               },
               {
                 "as": "asked_no",
@@ -595,15 +599,15 @@
               },
               {
                 "as": "text_day",
-                "expr": "regex_extract(col['text'], '(?i)(?:ngày\\\\s*(?:hoá|hóa)\\\\s*đơn|ngày\\\\s*HĐ(?:ĐT)?)\\\\s*:?\\\\s*(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', 1)"
+                "expr": "regex_extract(col['key'], '(?:ngay\\\\s*hoa\\\\s*don|ngay\\\\s*hd(?:dt)?)\\\\s*:?\\\\s*(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', 1)"
               },
               {
                 "as": "text_month",
-                "expr": "regex_extract(col['text'], '(?i)(?:ngày\\\\s*(?:hoá|hóa)\\\\s*đơn|ngày\\\\s*HĐ(?:ĐT)?)\\\\s*:?\\\\s*(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', 2)"
+                "expr": "regex_extract(col['key'], '(?:ngay\\\\s*hoa\\\\s*don|ngay\\\\s*hd(?:dt)?)\\\\s*:?\\\\s*(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', 2)"
               },
               {
                 "as": "text_year",
-                "expr": "regex_extract(col['text'], '(?i)(?:ngày\\\\s*(?:hoá|hóa)\\\\s*đơn|ngày\\\\s*HĐ(?:ĐT)?)\\\\s*:?\\\\s*(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', 3)"
+                "expr": "regex_extract(col['key'], '(?:ngay\\\\s*hoa\\\\s*don|ngay\\\\s*hd(?:dt)?)\\\\s*:?\\\\s*(\\\\d{1,2})/(\\\\d{1,2})/(\\\\d{4})', 3)"
               },
               {
                 "as": "asked_date_iso",
@@ -619,7 +623,7 @@
               },
               {
                 "as": "missing",
-                "expr": "[cell_text(map_value('label', r)) for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.3' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['text'], cell_text(map_value('pattern', r))))]"
+                "expr": "[cell_text(map_value('label', r)) for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.3' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
               },
               {
                 "as": "complete",
@@ -970,12 +974,24 @@
                 "expr": "col['inv'] if col['einvoice_state'] == 'issued' else col['tmp']"
               },
               {
+                "as": "issue_kind_text",
+                "expr": "(map_value(int(num(map_value('invoiceType', col['einvoice_doc']))), {1: 'tạo mới', 2: 'thay thế', 3: 'huỷ', 4: 'điều chỉnh'}, 'loại phát hành ' + cell_text(map_value('invoiceType', col['einvoice_doc']))) if not_null(map_value('invoiceType', col['einvoice_doc'])) else '') if not_null(col['einvoice_doc']) else ''"
+              },
+              {
+                "as": "original_issue",
+                "expr": "1 if col['issue_kind_text'] in ['', 'tạo mới'] else 0"
+              },
+              {
                 "as": "date_a",
                 "expr": "dict([[cell_text(map_value('text', r)), cell_text(map_value('vn_a', r))] for r in (map_value('records', col['dates'], col['dates']) or []) if cell_text(map_value('vn_a', r)) != ''])"
               },
               {
                 "as": "einv_date_vn",
                 "expr": "[(((regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1)[8:10] + '/' + regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1)[5:7] + '/' + regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1)[:4]) + ' (chỉ có ngày)') if v != '' and regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else ((v[8:10] + '/' + v[5:7] + '/' + v[:4] + ' ' + v[11:16]) if v != '' else ((t + ' (không đọc được ngày)') if t != '' else ''))) for t in [cell_text(map_value('invoiceDate', col['einvoice_doc']))] for v in [map_value(t, col['date_a'], '')]][0]"
+              },
+              {
+                "as": "date_readable",
+                "expr": "1 if map_value(cell_text(map_value('invoiceDate', col['einvoice_doc'])), col['date_a'], '') != '' else 0"
               },
               {
                 "as": "err_off_raw",
@@ -995,7 +1011,7 @@
               },
               {
                 "as": "einvoice_detail",
-                "expr": "[join_text([t for t in [('số ' + cell_text(map_value('numBill', d))) if cell_text(map_value('numBill', d)) != '' else '', 'ký hiệu ' + cell_text(map_value('symBill', d)), 'mẫu ' + cell_text(map_value('form', d)), 'loại ' + cell_text(map_value('typeBill', d)), ('ngày ' + col['einv_date_vn']) if col['einv_date_vn'] != '' else '', map_value(int(num(map_value('invoiceType', d))), {1: 'tạo mới', 2: 'thay thế', 3: 'huỷ', 4: 'điều chỉnh'}, 'loại phát hành ' + cell_text(map_value('invoiceType', d))) if not_null(map_value('invoiceType', d)) else '', map_value(int(num(map_value('delaySign', d))), {0: 'cấp ngay', 2: 'cấp sau'}, 'mã cấp ' + cell_text(map_value('delaySign', d))) if not_null(map_value('delaySign', d)) else '', 'trạng thái ' + cell_text(map_value('status', d)) + ' / CQT ' + cell_text(map_value('statusCQT', d)) + ' (mã của hệ thống HĐĐT)', ('shop ' + cell_text(map_value('shopCode', d))) if cell_text(map_value('shopCode', d)) != '' else '', ('tổng ' + cell_text(map_value('total', d)) + ' đ') if not_null(map_value('total', d)) else '', ('người mua là doanh nghiệp: MST ' + cell_text(map_value('buyerTaxNumber', d)) + (', ' + cell_text(map_value('buyerCompany', d)) if cell_text(map_value('buyerCompany', d)) != '' else '')) if cell_text(map_value('buyerTaxNumber', d)) != '' else ''] if t != ''], ', ') for d in [col['einvoice_doc']]][0] if col['einvoice_state'] != 'unread' else None"
+                "expr": "[join_text([t for t in [('số ' + cell_text(map_value('numBill', d))) if cell_text(map_value('numBill', d)) != '' else '', 'ký hiệu ' + cell_text(map_value('symBill', d)), 'mẫu ' + cell_text(map_value('form', d)), 'loại ' + cell_text(map_value('typeBill', d)), ('ngày ' + col['einv_date_vn']) if col['einv_date_vn'] != '' else '', col['issue_kind_text'], map_value(int(num(map_value('delaySign', d))), {0: 'cấp ngay', 2: 'cấp sau'}, 'mã cấp ' + cell_text(map_value('delaySign', d))) if not_null(map_value('delaySign', d)) else '', 'trạng thái ' + cell_text(map_value('status', d)) + ' / CQT ' + cell_text(map_value('statusCQT', d)) + ' (mã của hệ thống HĐĐT)', ('shop ' + cell_text(map_value('shopCode', d))) if cell_text(map_value('shopCode', d)) != '' else '', ('tổng ' + cell_text(map_value('total', d)) + ' đ') if not_null(map_value('total', d)) else '', ('người mua là doanh nghiệp: MST ' + cell_text(map_value('buyerTaxNumber', d)) + (', ' + cell_text(map_value('buyerCompany', d)) if cell_text(map_value('buyerCompany', d)) != '' else '')) if cell_text(map_value('buyerTaxNumber', d)) != '' else ''] if t != ''], ', ') for d in [col['einvoice_doc']]][0] if col['einvoice_state'] != 'unread' else None"
               },
               {
                 "as": "einvoice_text",
@@ -1015,7 +1031,7 @@
               },
               {
                 "as": "date_checked",
-                "expr": "1 if col['completed'] == 1 and col['einvoice_state'] == 'issued' and cell_text(col['asked_date_text']) != '' and regex_match(col['einv_date_vn'], '^[0-9]{2}/[0-9]{2}/[0-9]{4}') else 0"
+                "expr": "1 if col['completed'] == 1 and col['einvoice_state'] == 'issued' and cell_text(col['asked_date_text']) != '' and col['date_readable'] == 1 else 0"
               },
               {
                 "as": "date_ok",
@@ -1031,11 +1047,11 @@
               },
               {
                 "as": "date_why",
-                "expr": "'' if col['date_checked'] == 1 else ('ticket không nêu ngày hoá đơn' if col['asked_date_text'] == '' else ('đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('ngày trên HĐĐT không đọc được' if col['einvoice_state'] == 'issued' else 'chưa có HĐ chính thức để so')))"
+                "expr": "'' if col['date_checked'] == 1 else ('ticket không nêu ngày hoá đơn' if col['asked_date_text'] == '' else ('đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('ngày trên HĐĐT không đọc được' if col['einvoice_state'] == 'issued' and col['date_readable'] == 0 else 'chưa có HĐ chính thức để so')))"
               },
               {
                 "as": "check_rows",
-                "expr": "[{'item': 'Đơn hàng', 'expected': 'đã hoàn tất (mới tới bước cấp HĐĐT)', 'actual': col['status_text'], 'status': 'đạt' if col['completed'] == 1 else 'không đối chiếu', 'note': '' if col['completed'] == 1 else 'đơn chưa hoàn tất (hoặc đã huỷ) — chưa tới bước cấp HĐĐT; HĐĐT vẫn đọc bên dưới'}, {'item': 'HĐĐT của đơn', 'expected': 'đã phát hành chính thức', 'actual': cell_text(col['einvoice_text']), 'status': 'không đối chiếu' if col['completed'] == 0 or col['einvoice_state'] == 'unread' else ('đạt' if col['einvoice_state'] == 'issued' else 'không đạt'), 'note': 'đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('không kết luận HĐ chưa cấp khi chưa đọc được' if col['einvoice_state'] == 'unread' else ('' if col['einvoice_state'] == 'issued' else 'chỉ có bản tạm, chưa phát hành chính thức'))}, {'item': 'Số hoá đơn', 'expected': col['asked_no'] or 'ticket không nêu', 'actual': cell_text(col['num']) or 'không có', 'status': ('đạt' if col['number_ok'] == 1 else 'không đạt') if col['number_checked'] == 1 else 'không đối chiếu', 'note': col['number_why']}, {'item': 'Ngày hoá đơn (giờ VN)', 'expected': col['asked_date_text'] or 'ticket không nêu', 'actual': col['einv_date_vn'] or 'không có', 'status': ('đạt' if col['date_ok'] == 1 else 'không đạt') if col['date_checked'] == 1 else 'không đối chiếu', 'note': col['date_why']}]"
+                "expr": "[{'item': 'Đơn hàng', 'expected': 'đã hoàn tất (mới tới bước cấp HĐĐT)', 'actual': col['status_text'], 'status': 'đạt' if col['completed'] == 1 else 'không đối chiếu', 'note': '' if col['completed'] == 1 else 'đơn chưa hoàn tất (hoặc đã huỷ) — chưa tới bước cấp HĐĐT; HĐĐT vẫn đọc bên dưới'}, {'item': 'HĐĐT của đơn', 'expected': 'đã phát hành chính thức', 'actual': cell_text(col['einvoice_text']), 'status': 'không đối chiếu' if col['completed'] == 0 or col['einvoice_state'] == 'unread' else (('đạt' if col['original_issue'] == 1 else 'không đối chiếu') if col['einvoice_state'] == 'issued' else 'không đạt'), 'note': 'đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('không kết luận HĐ chưa cấp khi chưa đọc được' if col['einvoice_state'] == 'unread' else (('' if col['original_issue'] == 1 else 'HĐ ' + col['issue_kind_text'] + ' — AMS xem chi tiết; chưa có luật đối chiếu HĐ thay thế / huỷ / điều chỉnh (OQ-10)') if col['einvoice_state'] == 'issued' else 'chỉ có bản tạm, chưa phát hành chính thức'))}, {'item': 'Số hoá đơn', 'expected': col['asked_no'] or 'ticket không nêu', 'actual': cell_text(col['num']) or 'không có', 'status': ('đạt' if col['number_ok'] == 1 else 'không đạt') if col['number_checked'] == 1 else 'không đối chiếu', 'note': col['number_why']}, {'item': 'Ngày hoá đơn (giờ VN)', 'expected': col['asked_date_text'] or 'ticket không nêu', 'actual': col['einv_date_vn'] or 'không có', 'status': ('đạt' if col['date_ok'] == 1 else 'không đạt') if col['date_checked'] == 1 else 'không đối chiếu', 'note': col['date_why']}]"
               },
               {
                 "as": "compare_text",
@@ -1624,7 +1640,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "mcp_servers": [
     {

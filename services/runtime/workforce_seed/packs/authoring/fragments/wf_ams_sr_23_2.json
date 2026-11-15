@@ -581,6 +581,10 @@
                 "expr": "(cell_text(col['summary']) + '\\n' + cell_text(col['description']))[:10000]"
               },
               {
+                "as": "key",
+                "expr": "fold_text(col['text'])"
+              },
+              {
                 "as": "input_codes",
                 "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(cell_text(col['expected'])), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$')]"
               },
@@ -606,7 +610,7 @@
               },
               {
                 "as": "missing",
-                "expr": "[cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.2' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['text'], cell_text(map_value('pattern', r))))]"
+                "expr": "[cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.2' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
               },
               {
                 "as": "complete",
@@ -1786,7 +1790,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.2.1"
+    "version": "1.2.2"
   },
   "mcp_servers": [
     {

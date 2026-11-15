@@ -14,6 +14,8 @@ from typing import Any
 
 import simpleeval
 
+from services.runtime.text_utils import strip_accents_vi
+
 
 #: Bounds for the regex helpers — re has no native timeout, so we cap the pattern AND
 #: text length before searching to keep the worst case bounded (a real đối-soát BRD pulls
@@ -180,6 +182,19 @@ def _upper_text(value: Any) -> Any:
     if not isinstance(value, str):
         raise ExprSyntaxError("upper_text requires a text value")
     return value.upper()
+
+
+def _fold_text(value: Any) -> Any:
+    """Accent-folded lower-case key of a text (``text_utils.strip_accents_vi``, the one source):
+    ``Hóa`` / ``Hoá`` / ``hoa`` / NFD all compare equal, so a pattern written once on the folded key
+    matches every spelling (spec ams-sr-23-ict-order-checks, review P1-2). For MATCHING only — extract
+    codes from the raw text. Null-safe; a non-text value fails loud."""
+    if value is None:
+        return None
+    ExprSyntaxError, _limit = _expr_errors()
+    if not isinstance(value, str):
+        raise ExprSyntaxError("fold_text requires a text value")
+    return strip_accents_vi(value).lower()
 
 
 _JOIN_SCALARS = (str, int, float, _datetime.date, _datetime.time)
