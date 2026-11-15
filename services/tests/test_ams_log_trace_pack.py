@@ -367,14 +367,15 @@ def test_versions_bumped_with_the_definition():
     assert versions["log_action_catalog"] == "1.10.0"  # #2083: legend points at order_employee_steps
     assert versions["log_source_identity"] == "1.1.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert versions["log_trace_limits"] == "1.6.0"  # #2083: max_image_rows
+    assert versions["log_trace_limits"] == "1.7.0"  # 1.6.0 (#2083) max_image_rows; 1.7.0 (#2102) it counts the remainder line
+    assert versions["order_read_reasons"] == "1.0.0"  # #2102: hub reason → sentence, the one table
     assert versions["log_index_registry"] == "2.0.0"
     # 2.0.1: s07a last_ts exprs changed after 2.0.0 was already published on dev EKS
     # 2.1.0 (#2081): s06b_result + s07c_main_actions, the result shown in the chat
     # 2.2.0 (#2083, SR-23.1): OMS employee per order step, «Mô tả», evidence PNG + attachment
     assert versions["order_employee_steps"] == "1.0.0"
     # 2.2.1: review fixes + soft OMS read (option C) on the same branch
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.2.2"  # 2.2.2 review delta
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.3.2"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run); 2.3.2 (review-528)
 
 
 @pytest.mark.parametrize("bad", [
@@ -536,15 +537,25 @@ def _identify(rows: list[dict]) -> pd.DataFrame:
     return _run(path_template_lookup.execute(steps["s04_identify"]["params"], frames, CTX))
 
 
+def _gate(anchor: str, steps: dict, *, chain: str = TENANT) -> dict:
+    """``s01n_gate`` — what the read and the scope both start from (one step, one source)."""
+    row = {"anchor": anchor, "chain": chain, "log_chain": "",
+           "registry": _tables()["log_index_registry"]}
+    got = _run(derive_column.execute(steps["s01n_gate"]["params"], pd.DataFrame([row]), CTX))
+    return got.iloc[0].to_dict()
+
+
 def _scope(anchor: str, as_of: str, window_from: str, window_to: str, *,
-           saved: list | None = None, env: str = "ci") -> dict:
+           saved: list | None = None, env: str = "ci", **over) -> dict:
     steps = _bound_steps(env)
     tables = _tables()
-    row = {"anchor": anchor, "as_of": as_of, "chain": TENANT, "log_chain": "",
-           "limits": tables["log_trace_limits"], "registry": tables["log_index_registry"],
+    gate = _gate(anchor, steps)
+    row = {"anchor": anchor, "as_of": as_of,
+           **{k: gate[k] for k in ("log_chain", "anchor_ok", "chain_ok", "env_ok", "chain_rows", "stop")},
+           "limits": tables["log_trace_limits"],
            "window_from": window_from, "window_to": window_to,
            "saved": {"records": saved or []},  # s00_saved.rows as the run hands it on
-           "order_created_at": "", "events": None, "started_at": ""}
+           "order_created_at": "", "oms_created_at": "", "events": None, "started_at": "", **over}
     derived = _run(derive_column.execute(steps["s01a_scope"]["params"], pd.DataFrame([row]), CTX))
     decisions = partition(derived, steps["s01b_scope"]["params"]["rules"], "exceptions",
                           CTX.expr, check_form="conditions")

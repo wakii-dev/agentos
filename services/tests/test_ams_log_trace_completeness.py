@@ -70,7 +70,7 @@ def _conclude(**facts) -> list[str]:
     base = {"all_unavailable": 0, "scope": "search", "log_rows": 4, "user_rows": 3, "main_rows": 0, "view_rows": 0,
             "system_key_rows": 0, "expected_missing": 0, "contradicted_expected": 0,
             "unlike_type_expected": 0, "unverifiable_expected": 0,
-            "incomplete_parts": 0, **facts}
+            "incomplete_parts": 0, "window_exact": 1, "head_expired": 0, **facts}
     rules = _bound_steps()["s06_conclusion"]["params"]["rules"]
     out = partition(pd.DataFrame([base]), rules, "exceptions", CTX.expr,
                     check_form="conditions")
