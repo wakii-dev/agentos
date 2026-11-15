@@ -55,7 +55,9 @@ def test_pack_versions_moved_forward_and_stay_ho_shared():
     # 1.22.0: comment_staleness@1.4.1 optional inputs (ams-inc-03-1-aegis R-20)
     # 1.23.0: table_unnest + keyed table_sort/table_group_summary@1.0.1 (ams-inc-08-1-aegis T-27)
     # 1.24.0: plan_time_slices@1.0.0 (ams-log-trace-multi-chain T-9)
-    assert load_pack("library-table")["pack_version"] == "1.25.0"
+    # 1.25.0: plan_time_slices@1.0.0 (ams-log-trace-multi-chain T-9 / R-19)
+    # 1.26.0: comment_staleness@1.5.0 = remind_once_per_day (#2106, W1-03 R-9)
+    assert load_pack("library-table")["pack_version"] == "1.26.0"
     assert load_pack("library-text")["pack_version"] == "1.3.0"
     for pack_id in S2B_DEFS:
         assert load_pack(pack_id)["deployment"] == {"kind": "ho_shared", "tenants": list(TENANTS)}
