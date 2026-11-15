@@ -26,7 +26,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 PACK = "services/runtime/workforce_seed/packs/p.json"
 LINKS = ("scripts/check_pack_versions.py", "scripts/check-pack-versions-gate.sh",
-         ".githooks/pre-merge-commit")
+         "scripts/lib/repo-python.sh", ".githooks/pre-merge-commit")
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -177,3 +177,20 @@ def test_first_line_names_the_commit_compared_against_f15(repo):
     repo.run("git", "update-ref", "refs/remotes/origin/ci", repo.run("git", "rev-parse", "main").stdout.strip())
     again = repo.run("python", "scripts/check_pack_versions.py", "--base", "origin/ci", PACK)
     assert again.stdout.splitlines()[0] != done.stdout.splitlines()[0]
+
+
+def test_the_gate_runs_without_a_bare_python_on_path_f22(repo):
+    """#2085 F-22: the gate picks its interpreter through ``scripts/lib/repo-python.sh`` (TD-0066).
+    A ``python`` that cannot run (exit 127, as on a machine without an activated venv) must not
+    block a clean merge of a correct bump — ``python3`` is used instead."""
+    shim = Path(repo.env["PATH"].split(os.pathsep)[0])
+    (shim / "python").unlink()
+    (shim / "python").write_text("#!/bin/sh\nexit 127\n", encoding="utf-8")
+    (shim / "python").chmod(0o755)
+    (shim / "python3").symlink_to(sys.executable)
+    _ci(repo, _pack("1.1.0", top="from-ci"))
+    repo.write("notes.txt", "branch\n")
+    repo.commit("branch")
+    done = repo.run("git", "merge", "--no-edit", "origin/ci", check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "base=" in done.stdout + done.stderr

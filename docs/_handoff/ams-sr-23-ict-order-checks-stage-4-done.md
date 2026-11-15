@@ -225,8 +225,8 @@ The review of THIS delta (the step the previous section lists as «NOT done») i
      negatives. Result on the merged tree: a negative example of BOTH workflows = nobody's. Fixed on the SR-02.1 side (our files): SR-02.1 **2.1.2** keeps the three as POSITIVES and
      only the «log» / «ai đã thao tác» sentences stay negative; routing test `test_sr_02_1_keeps_the_snapshot_sentences_the_log_trace_points_back_at` (no sentence negative in both). Reversible; the owner of the sentences is a coordinator decision.
   2. `test_only_log_trace_references_a_soft_read_definition` — a deliberate tripwire («a soft read outside log-trace is red until it is reviewed here»). SR-22.3 / SR-23.2 / SR-23.3 use
-     `mcp_jira_jira_get_issue@1.1.0` (F-2, reviewed «ĐẠT» in review-514-delta). The one-line fix is in !528's test file, which this task must not touch ⇒ **left RED, waits for the coordinator**
-     (proposal: `handoff/kiro-work/proposal-2085-c-tripwire.patch`).
+     `mcp_jira_jira_get_issue@1.1.0` (F-2, reviewed «ĐẠT» in review-514-delta). The coordinator admitted exactly these three workflows (+ the SR-22.3 draft) in
+     !528's test file at `e57d810e` ⇒ the tripwire is **green** again (review-514-delta2 F-23).
 
 ### Items
 | # | Fix | Red when removed |
@@ -245,11 +245,18 @@ The review of THIS delta (the step the previous section lists as «NOT done») i
 ### Tests for the delta follow-up (head b3a7ce39; clean ci = origin/ci 561e3956 snapshot)
 - Offline (`--noconftest -n 14`; `test_ams_2*` incl. !528's, `atlassian_aegis_library_defs`, `check_pack_versions*`, `expr_*`, `ict_*`, `mcp_soft_read*`, `s1_w1_*`, `s3_w2_*`, vocabulary,
   `text_utils`, `mcp_mock_*`): branch **2142 passed, 8 failed, 7 errors**; clean ci **2075 passed, 7 failed, 7 errors** (same command, files that exist there). The 7 failures + 7 errors
-  are identical lists; the ONE extra red is `test_ams_2102_log_trace_followups.py::test_only_log_trace_references_a_soft_read_definition` (the tripwire above — waits for the coordinator).
+  are identical lists; the ONE extra red is `test_ams_2102_log_trace_followups.py::test_only_log_trace_references_a_soft_read_definition` (the tripwire above — green since `e57d810e`).
 - EKS narrow set (45 files: 2054 / 2055 / 2077 / 2082 / 2084 / 2085 / 2102 / 2108, `ams_log_trace_*`, `s1_w1_pack`, `s3_w2_pack` + golden + `sr021*` + `inc032`, `check_pack_versions*`,
   `atlassian_aegis_library_defs`, `mcp_soft_read*`, `mcp_mock_*`, vocabulary / expr parity), `DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker`: branch run 20261115-153052-2236958 —
   **1548 passed, 8 failed, 12 skipped**; clean ci run 20261115-153145-2237933 — 1482 passed, 7 failed, 11 skipped. The 7 failing tests are the same on both (#2058 / #2075 / #1793:
-  `atlassian_aegis_library_defs` ×2, `s1_w1_pack` ×3, `s3_w2_pack` finished-pack equality and `installs_per_workflow_tenant_and_publishes_only_once_bound`); the 8th is the tripwire.
+  `atlassian_aegis_library_defs` ×2, `s1_w1_pack` ×3, `s3_w2_pack` finished-pack equality and `installs_per_workflow_tenant_and_publishes_only_once_bound`); the 8th was the tripwire, green since `e57d810e`.
 - Golden SR-23.3 (72 cases) / SR-23.2 / SR-22.3 green; `test_check_pack_versions*` 19 passed; `test_mcp_mock_*` green offline (the one PG-fixture error is red on ci too).
 - Finished W2 pack = generator finish (`_dwf_finish_support`): the 10 workflows that drift are the same 10 as on clean ci (#2075); SR-02.1 / SR-22.3 / SR-23.2 / SR-23.3 and every table equal.
 - Evidence: `handoff/kiro-work/evidence-2085-c/`. NOT done: independent review of this delta (ROOT T); E2E through the ingress; the real generator run (no AMS workbook on this machine).
+
+## Delta after review-514-delta2 (F-22)
+
+- `scripts/check-pack-versions-gate.sh` picks its interpreter through `scripts/lib/repo-python.sh`
+  (TD-0066) instead of a bare `python`: with no runnable `python` on PATH the new
+  `pre-merge-commit` hook used to block every clean merge (exit 127). Test
+  `test_the_gate_runs_without_a_bare_python_on_path_f22` is red without the fix, green with it.
