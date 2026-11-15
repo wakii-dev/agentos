@@ -99,8 +99,8 @@ def _field_names(node):
 
 def test_the_pack_appends_the_invoice_read_and_keeps_every_earlier_entry():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.3.0"
-    assert (pack["skills"][-1]["skill_id"], pack["skills"][-1]["version"]) == (SKILL_ID, "1.0.0")
+    assert pack["pack_version"] == "1.4.0"  # 1.3.0 added it; 1.4.0 appends INC-15.2's (#2055)
+    assert (pack["skills"][-2]["skill_id"], pack["skills"][-2]["version"]) == (SKILL_ID, "1.0.0")
     assert len({(e["skill_id"], e["version"]) for e in pack["skills"]}) == len(pack["skills"])
 
 

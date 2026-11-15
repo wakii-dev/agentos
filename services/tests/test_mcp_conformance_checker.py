@@ -243,6 +243,7 @@ def test_contract_keys_select_by_wire_data():
                 "lc-order-read", "lc-payment-read", "lc-rsa-order-read",
                 "lc-rsa-order-customer-read", "lc-voucher-read", "lc-loyalty-point-read",
                 "lc-rsa-order-invoice-read",
+                "lc-loyalty-exchange-read",
                 "ict-boom-read", "ict-pim-category-read", "ict-einvoice-read",
                 "ict-promotion-read", "vac-order-read"} & keys
 
