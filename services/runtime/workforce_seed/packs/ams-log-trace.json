@@ -24,6 +24,7 @@
     "2.2.1 (#2083): bản sửa sau review lần 1 + đọc mềm (phương án C) trên nhánh, sau 2.2.0 của commit a737438f (chưa phát hành) — tăng version vì cổng scripts/check_pack_versions.py so với commit trước.",
     "2.2.2 (#2083, review delta 35909f13): auth ⇒ câu trung tính (không đoán nguyên nhân: thiếu phiên hoặc chưa được cấp quyền); cột 'Nguồn mã NV' (vào ảnh + Jira) chỉ dùng lý do chuẩn oms_note_public; s08d xét số mục lỗi (failed), không số mục; image_cap mặc định 20; bỏ evidence_ref khỏi thẻ duyệt (minio, người duyệt không mở được).",
     "2.3.0 (#2102, rà chéo Kiro !509 H-2..H-14): đọc đơn OMS ở mọi lượt có mốc tra hợp lệ và chuỗi đã bật (search, use_saved, log_expired, no_source, no_log_coverage — OQ-2083a, B chốt 15/11), lượt dừng vì sai đầu vào / môi trường / chuỗi tắt thì không; ảnh bằng chứng + đính kèm dựng cả khi log không có thao tác chính nhưng đã đọc được đơn, đuôi comment luôn có (s07d không còn guard); phần đầu ảnh «Đơn (đọc lúc chạy)» = trạng thái, giờ tạo, giờ chốt đơn (commitTime, không phải giờ hoàn tất), người tạo / sửa cuối, lý do huỷ — cùng lời gọi getOrderCheckSnapshot; bảng mới order_read_reasons (mã lý do của hub → câu, câu SSO kèm cách đăng nhập lại) là nơi DUY NHẤT giữ câu lý do; oms_note = oms_note_public + câu lỗi thô (chỉ ở lượt chạy); bước OMS không có nhãn ⇒ dòng «chưa có nhãn», không bỏ; ảnh tối đa max_image_rows dòng kể cả dòng '… và N khác' (log_trace_limits 1.7.0); dòng Nguồn ghi dịch vụ log, không ghi tên máy chủ nội bộ; data_classes thêm sales_data; ví dụ chat đều nêu log, câu hỏi snapshot của SR-02.1 là ví dụ âm.",
+    "2.3.2 (#2102, rà độc lập review-528 F-1/F-3/F-5): giờ tạo đơn đã biết (order_created_at, rồi createdDate OMS của lần đọc trả đúng đơn — known_created, tính một lần ở s01a_scope) thắng khoảng ngày / sự kiện người gọi truyền vào ở KẾT LUẬN (khoảng đọc log không đổi): sớm hơn hạn lưu log ⇒ head_expired = 1, sớm hơn đầu khoảng tra ⇒ khoảng không phủ cả đơn ⇒ window_exact = 0, nên không bao giờ ra «log còn hạn lưu»; nhãn log_incomplete là «Chưa đủ căn cứ kết luận» (ca 0 dòng, khoảng không đủ); lý do log_expired nói «đầu khoảng tra nằm trước hạn lưu log»; s01q.created_at rỗng khi createdDate của OMS không theo ISO-8601 (không còn làm chết s01a_scope). Các bảng dữ liệu không đổi.",
     "Chú thích nội bộ của bước s04c_timeline (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Nhật ký thao tác (đủ mọi dòng, làm căn cứ): đọc giờ theo ISO-8601 (mọi số lẻ, mọi múi giờ, #1915), ts_utc = một dạng duy nhất để sắp xếp và so sánh, giờ Việt Nam (UTC+7), mốc giây để lọc trùng, nhãn dòng (thao tác / hệ thống gọi ra / không có method-path), listed_action = tên thao tác trong câu trả lời; nhóm lượt xem: số lần (group_count) + giờ cuối (end_utc / end_vn); tổng + số dòng chưa đọc của nguồn (source_total / source_unread) đi cùng từng dòng để lượt dùng lại bảng đã lưu vẫn biết nhật ký có đủ không; keep_key = khoá gom khi vượt max_detail_rows (rỗng = dòng ghi gom được; dòng lỗi / hệ thống / nhóm lượt xem giữ riêng)",
     "Chú thích nội bộ của bước s04s_saved_timeline (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Nhật ký thao tác đã lưu (log nguồn hết hạn): bảng của lượt chạy trước, ghi rõ lượt nào, kết thúc lúc nào; giờ và tên thao tác tính lại từ dòng đã lưu để bảng của bản cũ cũng đúng (#1915)",
     "Chú thích nội bộ của bước s05_compare (tiêu đề hiển thị đã rút gọn thành câu nghiệp vụ; mô tả kỹ thuật giữ ở đây): Đối chiếu sự kiện kỳ vọng (bước quy trình + mã người thao tác cùng loại định danh, lệch giờ trong cửa sổ) với thao tác trong log",
@@ -2207,7 +2208,7 @@
             "name": "window_from",
             "required": false,
             "type": "date",
-            "note": "Ngày bắt đầu khoảng tra khi không có giờ tạo đơn. Có giờ tạo đơn (order_created_at) ⇒ khoảng tra tính từ giờ tạo đơn, không dùng ngày này (R-12)."
+            "note": "Ngày bắt đầu khoảng tra khi không có giờ tạo đơn. Có giờ tạo đơn (order_created_at) ⇒ khoảng tra tính từ giờ tạo đơn, không dùng ngày này (R-12). Khoảng ngày chỉ là khoảng đọc log: giờ tạo đơn đã biết (truyền vào hoặc đọc từ OMS) sớm hơn hạn lưu log hoặc sớm hơn ngày này ⇒ không kết luận \"log còn hạn lưu\"."
           },
           {
             "label": "Đến ngày (giờ hoàn tất / hủy đơn)",
@@ -2303,7 +2304,7 @@
                 "action_found": "Tìm thấy thao tác",
                 "claim_contradicted": "Mâu thuẫn lời khai",
                 "env_unknown": "Môi trường chưa có bảng index log",
-                "log_incomplete": "Chưa đọc hết log",
+                "log_incomplete": "Chưa đủ căn cứ kết luận",
                 "log_source_unavailable": "Chưa đọc được nguồn log của chuỗi"
               }
             }
@@ -2728,7 +2729,7 @@
                 },
                 {
                   "as": "created_at",
-                  "expr": "cell_text(col['order_created']) if col['read_ok'] == 1 else ''"
+                  "expr": "cell_text(col['order_created']) if col['read_ok'] == 1 and regex_match(cell_text(col['order_created']), '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](\\\\.[0-9]{1,7})?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])?$') else ''"
                 },
                 {
                   "as": "emps",
@@ -2988,12 +2989,20 @@
                   "expr": "1 if not_null(col['from_req']) and dt_lt(col['from_req'], col['win_from']) else 0"
                 },
                 {
+                  "as": "known_created",
+                  "expr": "col['order_created_at'] if not_null(col['order_created_at']) else (col['oms_created_at'] if not_null(col['oms_created_at']) else None)"
+                },
+                {
+                  "as": "known_vn",
+                  "expr": "dt_add(col['known_created'], hours=7) if not_null(col['known_created']) else None"
+                },
+                {
                   "as": "head_expired",
-                  "expr": "1 if not_null(col['from_req']) and dt_lt(col['from_req'], col['ret_floor']) else 0"
+                  "expr": "1 if (not_null(col['from_req']) and dt_lt(col['from_req'], col['ret_floor'])) or (not_null(col['known_vn']) and dt_lt(col['known_vn'], col['ret_floor'])) else 0"
                 },
                 {
                   "as": "window_exact",
-                  "expr": "1 if col['window_mode'] != 'estimate' and col['clipped'] == 0 else 0"
+                  "expr": "1 if col['window_mode'] != 'estimate' and col['clipped'] == 0 and col['head_expired'] == 0 and not (not_null(col['known_vn']) and not_null(col['from_req']) and dt_lt(col['known_vn'], col['from_req'])) else 0"
                 },
                 {
                   "as": "from_day",
@@ -6624,7 +6633,7 @@
                       "value": 1
                     }
                   ],
-                  "reason": "Log của khoảng tra đã hết hạn lưu từ giờ tạo đơn — phần còn lưu không có dòng nào của mốc tra, không đủ log để kết luận có hay không có thao tác"
+                  "reason": "Log của khoảng tra đã hết hạn lưu: đầu khoảng tra nằm trước hạn lưu log — phần còn lưu không có dòng nào của mốc tra, không đủ log để kết luận có hay không có thao tác"
                 },
                 {
                   "id": "log_incomplete",
@@ -6664,7 +6673,7 @@
                       "value": 0
                     }
                   ],
-                  "reason": "Không thấy dòng log nào, nhưng khoảng tra chỉ là ước lượng hoặc đã bị cắt (chưa biết giờ tạo đơn hoặc vượt số ngày tối đa) — chưa đủ căn cứ kết luận không có thao tác"
+                  "reason": "Không thấy dòng log nào, nhưng khoảng tra chỉ là ước lượng hoặc đã bị cắt (chưa biết giờ tạo đơn, vượt số ngày tối đa hoặc bắt đầu sau giờ tạo đơn) — chưa đủ căn cứ kết luận không có thao tác"
                 }
               ]
             },
@@ -7138,7 +7147,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.3.1"
+      "version": "2.3.2"
     }
   ]
 }

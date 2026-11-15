@@ -375,7 +375,7 @@ def test_versions_bumped_with_the_definition():
     # 2.2.0 (#2083, SR-23.1): OMS employee per order step, «Mô tả», evidence PNG + attachment
     assert versions["order_employee_steps"] == "1.0.0"
     # 2.2.1: review fixes + soft OMS read (option C) on the same branch
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.3.1"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run)
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.3.2"  # 2.2.2 review delta; 2.3.0 (#2102); 2.3.1 (#2102, real acceptance run); 2.3.2 (review-528)
 
 
 @pytest.mark.parametrize("bad", [

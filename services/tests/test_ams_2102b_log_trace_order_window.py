@@ -1,6 +1,6 @@
 """#2102 after the real acceptance run (run_45d2c4d5e9354730, ci-agentos, wf 2.2.2, 2026-11-15).
 
-Reproduced on CI: order 314381061191793593393161 created 2026-11-02, looked up 2026-11-15, log
+Reproduced on CI: order …3161 (24 digits) created 2026-11-02, looked up 2026-11-15, log
 retention 4 days. ``s01a_scope`` / ``s01b_scope`` ran BEFORE ``s01p_order_snapshot`` read the order,
 so ``order_created_at`` was empty ⇒ window_mode ``estimate`` (the last 4 days) ⇒ ``search`` ⇒ 0 log
 lines ⇒ «Không có thao tác … (log còn hạn lưu)» — wrong, the order is older than the log.
@@ -15,11 +15,23 @@ Pinned here (each test is red when its fix is reverted, see the MR):
     «log còn hạn lưu» when no line was found: old order ⇒ ``log_expired``; estimate / cut window ⇒
     ``log_incomplete``; only an exact window may say «không có thao tác (log còn hạn lưu)»;
   * the titles a user sees carry neither an internal issue code nor a column name.
+
+Delta after the independent review (review-528.md, F-1 / F-3 / F-5), wf 2.3.2:
+  * the hour the order was created, when known (the input ``order_created_at``, else the OMS
+    ``createdDate`` of a read that returned this order — ``known_created``, derived ONCE in
+    ``s01a_scope``), outranks the window the caller gave for the CONCLUSION: an order older than
+    the log retention is never «log còn hạn lưu», and a window that starts after the order was
+    created does not cover the order (``window_exact`` = 0). The window that is READ is unchanged;
+  * a «0 line» card with an inexact window is labelled as «not enough to conclude», not as «log
+    not fully read»; the ``log_expired`` reason does not say «từ giờ tạo đơn»;
+  * an OMS ``createdDate`` that is not ISO-8601 reads as «unknown» (``s01q.created_at`` = '') and
+    can no longer kill the scope step.
 """
 from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 
 import pandas as pd
 import pytest
@@ -65,6 +77,14 @@ def runs(tmp_path_factory) -> dict[str, dict]:
         _case("recent_order_no_window", as_of="2026-11-04"),  # created the day before
         _case("explicit_order_time", as_of="2026-11-20",
               order_created_at="2026-11-19T08:00:00+07:00"),  # the input wins over the OMS
+        # review-528 F-1: the caller's window is READ as given, but the OMS says the order is 17
+        # days old (retention 4): the window can not vouch for the order
+        _case("old_order_given_window", as_of="2026-11-20",
+              window_from="2026-11-18", window_to="2026-11-20"),
+        _case("old_order_given_events", as_of="2026-11-20", expected_events=[
+            {"employee_code": "NV000123", "process_step": 1, "ts": "2026-11-19T10:00:00+07:00"}]),
+        _case("recent_order_given_window", as_of="2026-11-04",
+              window_from="2026-11-03", window_to="2026-11-04"),  # window covers the order
     ]
     golden = tmp_path_factory.mktemp("w") / "window.jsonl"
     golden.write_text("\n".join([lines[0]] + [json.dumps(c, ensure_ascii=False) for c in cases])
@@ -124,6 +144,27 @@ def test_an_order_time_given_as_input_wins_over_the_oms_one(runs):
     assert scope["window_mode"] == "order"
     assert scope["order_created_at"].startswith("2026-11-19T01:00:00") or (
         scope["order_created_at"].startswith("2026-11-19T08:00:00")), scope["order_created_at"]
+
+
+@pytest.mark.parametrize("case", ["old_order_given_window", "old_order_given_events"])
+def test_a_window_the_caller_gave_cannot_hide_an_order_older_than_the_log(runs, case):
+    """review-528 F-1 (the review's own case): order …0003 created 2026-11-03, as_of 2026-11-20,
+    window 18→20/11 (or an event of 19/11) ⇒ the log was read as given and is empty, but the
+    order is older than the retention ⇒ never «log còn hạn lưu»."""
+    run = runs[case]
+    scope = _scope_of(run)
+    assert scope["window_mode"] in ("input", "events"), scope["window_note"]  # read as given
+    assert (scope["window_exact"], scope["head_expired"]) == (0, 1), scope
+    assert _conclusion(run)["check_id"] == "log_expired"
+    assert CLAIM not in _reply(run)
+
+
+def test_a_window_that_covers_a_recent_order_still_says_the_log_is_in_retention(runs):
+    run = runs["recent_order_given_window"]
+    scope = _scope_of(run)
+    assert (scope["window_mode"], scope["window_exact"], scope["head_expired"]) == ("input", 1, 0)
+    assert _conclusion(run)["check_id"] == "no_action_in_log"
+    assert CLAIM in _reply(run)
 
 
 # ── one gate, one creation time: the wiring ─────────────────────────────────────────────
@@ -246,9 +287,11 @@ def test_the_scope_says_when_a_window_cannot_vouch_for_the_whole_log():
     assert (too_long["window_exact"], too_long["head_expired"]) == (0, 1)
 
 
-def test_what_the_caller_gave_outranks_the_time_the_oms_read_gave():
-    """order_created_at (hand-off) → an explicit window → the earliest expected event → the OMS
-    hour → the estimate: the OMS only fills the hole that used to be an estimate."""
+def test_what_the_caller_gave_outranks_the_oms_hour_for_the_window_that_is_read():
+    """CHANGED by review-528 F-1 (was «…outranks the time the OMS read gave», which also let the
+    caller's window decide the conclusion). order_created_at (hand-off) → an explicit window → the
+    earliest expected event → the OMS hour → the estimate decide the window that is READ — unchanged.
+    What that window may CONCLUDE is decided by the known creation hour: see the tests below."""
     oms = "2026-11-03T02:15:04Z"
     assert _scope_row("2026-11-04", oms_created_at=oms, order_created_at="2026-11-03T05:00:00Z")[
         "window_mode"] == "order"
@@ -258,6 +301,76 @@ def test_what_the_caller_gave_outranks_the_time_the_oms_read_gave():
     assert _scope_row("2026-11-04", oms_created_at=oms, events=events)["window_mode"] == "events"
     assert _scope_row("2026-11-04", oms_created_at=oms)["window_mode"] == "oms"
     assert _scope_row("2026-11-04")["window_mode"] == "estimate"
+
+
+OLD_OMS = "2026-11-03T02:15:04Z"  # 17 days before 2026-11-20, the retention is 4 days
+
+
+def _secs(iso: str) -> int:
+    """ts_secs as s01e_events gives it: seconds since 2000-01-01 (UTC)."""
+    return int((datetime.fromisoformat(iso.replace("Z", "+00:00"))
+                - datetime(2000, 1, 1, tzinfo=timezone.utc)).total_seconds())
+
+
+@pytest.mark.parametrize("given", [
+    {"window_from": "2026-11-18", "window_to": "2026-11-20"},
+    {"window_from": "2026-11-18"},
+    {"events": {"records": [{"ts_secs": _secs("2026-11-19T03:00:00Z")}]}},
+], ids=["window", "window_from_only", "events"])
+def test_a_known_old_order_is_never_vouched_for_by_a_window_the_caller_gave(given):
+    """F-1 invariant: known creation hour earlier than the retention floor ⇒ head_expired = 1 and
+    window_exact = 0, whatever window is read ⇒ s06 can only say log_expired for 0 lines."""
+    scope = _scope_row("2026-11-20", oms_created_at=OLD_OMS, **given)
+    assert scope["window_mode"] in ("input", "events")  # the window that is read is the caller's
+    assert (scope["window_exact"], scope["head_expired"]) == (0, 1), scope
+    [(check, reason)] = _conclude(window_exact=scope["window_exact"], head_expired=scope["head_expired"])
+    assert check == "log_expired" and CLAIM not in reason
+
+
+def test_the_known_creation_hour_has_one_source_input_first_then_the_oms():
+    both = _scope_row("2026-11-20", order_created_at="2026-11-19T01:00:00Z", oms_created_at=OLD_OMS)
+    assert "2026-11-19" in str(both["known_created"]) and "01:00:00" in str(both["known_created"])
+    assert (both["window_mode"], both["window_exact"], both["head_expired"]) == ("order", 1, 0)
+    oms_only = _scope_row("2026-11-20", oms_created_at=OLD_OMS, window_from="2026-11-18")
+    assert "2026-11-03" in str(oms_only["known_created"])
+    nothing = _scope_row("2026-11-20", window_from="2026-11-18")
+    assert str(nothing["known_created"]) in ("", "None", "NaT", "nan")  # nothing known
+    # unknown creation hour: the caller's window is all there is (an exact window, as before)
+    assert (nothing["window_exact"], nothing["head_expired"]) == (1, 0)
+
+
+def test_a_window_that_starts_after_the_known_creation_does_not_cover_the_order():
+    """Inside the retention, but the order was created before the window starts ⇒ not exact (never
+    «log còn hạn lưu»), not expired ⇒ «not enough to conclude»."""
+    inside = "2026-11-17T02:00:00Z"  # as_of 2026-11-20, retention 4 days ⇒ floor 2026-11-16
+    scope = _scope_row("2026-11-20", oms_created_at=inside, window_from="2026-11-18", window_to="2026-11-20")
+    assert (scope["window_exact"], scope["head_expired"]) == (0, 0)
+    [(check, reason)] = _conclude(window_exact=0, head_expired=0)
+    assert check == "log_incomplete" and CLAIM not in reason
+    covered = _scope_row("2026-11-20", oms_created_at=inside, window_from="2026-11-17", window_to="2026-11-20")
+    assert (covered["window_exact"], covered["head_expired"]) == (1, 0)
+
+
+@pytest.mark.parametrize("row", [
+    {"window_from": "2026-11-03", "window_to": "2026-11-03"},  # the whole window is before the floor
+    {"window_from": "2026-10-25", "window_to": "2026-11-03"},
+    {"window_from": "2026-11-18"},
+    {"oms_created_at": OLD_OMS},
+    {"oms_created_at": OLD_OMS, "window_from": "2026-11-18"},
+    {"order_created_at": "2026-11-03T05:00:00Z", "window_from": "2026-11-18"},
+    {"window_from": "2026-11-18", "events": {"records": [{"ts_secs": _secs("2026-11-19T03:00:00Z")}]}},
+    {},
+])
+def test_an_exact_window_never_starts_before_the_retention_floor(row):
+    """The one invariant s06 relies on: window_exact = 1 ⇒ head_expired = 0 (also for a window that
+    lies wholly before the floor, where the read window is not clipped but still expired)."""
+    scope = _scope_row("2026-11-20", **row)
+    assert not (scope["window_exact"] == 1 and scope["head_expired"] == 1), scope
+
+
+def test_a_recent_order_with_a_window_that_covers_it_stays_exact():
+    scope = _scope_row("2026-11-04", oms_created_at=OLD_OMS, window_from="2026-11-03", window_to="2026-11-04")
+    assert (scope["window_exact"], scope["head_expired"]) == (1, 0)
 
 
 def test_the_scope_facts_reach_the_conclusion():
@@ -302,3 +415,59 @@ def test_every_step_comes_after_the_steps_it_depends_on():
     late = [(s["id"], dep) for s in _wf()["definition"]["steps"]
             for dep in s.get("depends_on", []) if position[dep] >= position[s["id"]]]
     assert late == []
+
+
+# ── review-528 F-3: the words of the two inexact-window conclusions ──────────────────────
+
+
+def _check_id_labels() -> dict[str, str]:
+    """The labels of the conclusion card (the first result step)."""
+    return _wf()["definition"]["result_steps"][0]["value_labels"]["check_id"]
+
+
+def test_a_zero_line_card_is_not_labelled_as_a_log_that_was_not_fully_read():
+    """F-3: log_incomplete is also the verdict of «0 line, inexact window» — no line is unread
+    there, so the label says «not enough to conclude» (ONE label, no extra check_id)."""
+    labels = _check_id_labels()
+    assert labels["log_incomplete"] == "Chưa đủ căn cứ kết luận"
+    assert "Chưa đọc hết log" not in labels.values()
+
+
+def test_the_log_expired_reason_speaks_about_the_window_head_not_the_order_creation():
+    [(_, reason)] = _conclude(window_exact=0, head_expired=1)
+    assert "đầu khoảng tra nằm trước hạn lưu log" in reason
+    assert "từ giờ tạo đơn" not in reason
+
+
+# ── review-528 F-5: a createdDate the OMS gave that is not ISO-8601 ──────────────────────
+
+
+def _oms_created_at(created: str, **over) -> str:
+    params = _bound_steps()["s01q_oms_facts"]["params"]
+    frame = pd.DataFrame([{"anchor": OLD_ORDER, "lookup": [OLD_ORDER], "skip_reason": "",
+                           "found": OLD_ORDER, "employees": [], "error": None, "tool_error": None,
+                           "reasons": [r for r in _tables()["order_read_reasons"]
+                                       if r["chain"] == "fptshop"],
+                           "steps": _tables()["order_employee_steps"],
+                           "order_created": created, **over}])
+    return _run(derive_column.execute(params, frame, CTX)).iloc[0]["created_at"]
+
+
+@pytest.mark.parametrize("created", ["2026-11-03T02:15:04Z", "2026-11-02T04:23:13.1612345+00:00",
+                                     "2026-11-03T09:15:04+07:00", "2026-11-03T02:15:04"])
+def test_an_iso_created_date_the_oms_gave_is_kept(created):
+    assert _oms_created_at(created) == created
+
+
+@pytest.mark.parametrize("created", ["not-a-date", "03/11/2026", "2026-13-45T25:61:61Z", "2026-11-03"])
+def test_a_created_date_that_is_not_iso_8601_reads_as_unknown_and_never_kills_the_scope(created):
+    got = _oms_created_at(created)
+    assert got == ""
+    scope = _scope_row("2026-11-20", oms_created_at=got)  # does not raise
+    assert (scope["window_mode"], scope["window_exact"]) == ("estimate", 0)
+    [(check, _)] = _conclude(window_exact=scope["window_exact"], head_expired=scope["head_expired"])
+    assert check == "log_incomplete"
+
+
+def test_a_created_date_is_never_read_from_an_order_the_read_did_not_return():
+    assert _oms_created_at("2026-11-03T02:15:04Z", found="OTHER-ORDER") == ""
