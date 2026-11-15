@@ -474,7 +474,8 @@
             "check_id": {
               "missing_info": "Thiếu mã đơn",
               "order_not_found": "Chưa tra được đơn",
-              "no_promotion": "Đơn không có KM",
+              "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
+              "not_compared": "Chưa đối chiếu được mã ticket nêu",
               "mismatch_found": "Mã KM ticket nêu không có trên đơn",
               "conditions_not_met": "Có điều kiện CTKM không đạt",
               "promotion_not_read": "Chưa đọc được CTKM",
@@ -583,7 +584,7 @@
               },
               {
                 "as": "text_codes",
-                "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*km)?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*([\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$')]"
+                "expr": "[c for c in [upper_text(x) for x in split_text(text_replace(text_replace(text_replace(text_replace(text_replace(cell_text(regex_extract(col['text'], '(?i)(?:m[ãa]\\\\s*(?:km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|ctkm|c[ơo]\\\\s*c[ấa]u(?:\\\\s*(?:km|khuy[ếe]n\\\\s*m[ãa]i))?)\\\\s*(?:l[àa]|s[ốo])?\\\\s*[:#]?\\\\s*((?=[\\\\w-]*\\\\d)[\\\\w-]{3,40}(?:\\\\s*(?:[,;/]|v[àa])\\\\s*[\\\\w-]{3,40})*)', 1)), ';', ','), '/', ','), ' và ', ','), ' VÀ ', ','), ' ', ','), ',')] if regex_match(c, '^[A-Z0-9_-]*[0-9][A-Z0-9_-]*$') and c != upper_text(col['code'])]"
               },
               {
                 "as": "asked_codes",
@@ -736,7 +737,7 @@
               },
               {
                 "as": "final",
-                "expr": "1 if cell_text(col['order_status_code']) in ['2', '4'] else 0"
+                "expr": "1 if cell_text(col['order_status_code']) in ['2', '3', '4', '5'] else 0"
               },
               {
                 "as": "applied_rows",
@@ -1795,7 +1796,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "mcp_servers": [
     {

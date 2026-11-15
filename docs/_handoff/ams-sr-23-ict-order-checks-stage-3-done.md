@@ -6,7 +6,7 @@
 
 ## Versions
 
-`wf_ams_sr_23_2` 1.1.0 · `wf_ams_sr_02_1` 2.0.2 · `wf_ams_w1_01` 1.33.2 · W1 `ams_use_case_keywords` 1.4.2 · W2 new
+`wf_ams_sr_23_2` 1.1.1 · `wf_ams_sr_02_1` 2.0.2 · `wf_ams_w1_01` 1.33.2 · W1 `ams_use_case_keywords` 1.4.2 · W2 new
 table `ams_tool_error_labels` 1.0.0 · `ams_w2_conclusions` 1.9.0 (SR-23.2 rows: mismatch_found, not_compared,
 conditions_not_met, promotion_not_read, conditions_met — PL ICT1). New closed-vocabulary function `upper_text`
 (`services/runtime/specs/expr_text.py` + `expr_engine.py`, test in `test_safe_expression_vocabulary.py`).
@@ -27,6 +27,12 @@ conditions_not_met, promotion_not_read, conditions_met — PL ICT1). New closed-
 | P2-7 exclusion semantics unproven | `PromotionExcludeTypeEnum` (RAI gitlab:1333) ⇒ overlap always "không đối chiếu" | golden d + unit test |
 | P2-8 no not-met case for a code on the order | mock orders 2311 / 2312 / 2313 | golden m, m2, m3 |
 | P3-3, P3-6 | `dt_in_zone`; bindings formatting restored | — |
+
+## Review pass 3 (independent, delta 4d454e9d..68f18db1)
+
+P1 in the P1-1 fix (a generic word after the first label hid the code) — reviewer's patch ported into the fragment
+generator (a rebuild reproduces it byte-for-byte); returned orders (FullReturn 3 / PartialReturn 5, ict-nest-oms enum,
+RAI gitlab:1018) are final for OQ-4 + test; value_labels, `.upper()` hint; draft description ⇒ OQ-8; remaining P3 ⇒ #2096.
 
 ## Evidence (local)
 

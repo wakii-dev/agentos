@@ -319,3 +319,49 @@ def test_no_exclusion_type_concludes_an_exclusion():
 
     assert {status(k) for k in ("ByOrder", "ByProduct", "ByPayment", "Option", "2", 2, None)} == {
         "không đối chiếu"}
+
+
+def _ticket_codes(summary: str, description: str) -> list[str]:
+    from services.runtime.specs.expr_engine import evaluate
+
+    col = {"summary": summary, "description": description, "order_code": "ICT-MOCK-0201",
+           "expected": None, "goal": None}
+    for d in _steps()["s00b_ticket_facts"]["params"]["derivations"]:
+        col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
+    return col["asked_codes"]
+
+
+def test_a_generic_promotion_word_before_the_label_does_not_hide_the_code():
+    """Review of 68f18db1: regex_extract keeps only the FIRST label match, so a summary like
+    'Check CTKM đơn …' (the very wording W1 routes on) or the sheet label 'Mã cơ cấu khuyến mãi:'
+    captured a plain word and lost the code. Red when the digit lookahead is reverted."""
+    assert _ticket_codes("Check CTKM đơn hàng ICT-MOCK-0201",
+                         "Mã CTKM: KM-MOCK-99. Mong muốn: xác nhận") == ["KM-MOCK-99"]
+    assert _ticket_codes("Kiểm tra thông tin khuyến mãi",
+                         "Mã cơ cấu khuyến mãi: KM-MOCK-99") == ["KM-MOCK-99"]
+    assert _ticket_codes("Kiểm tra cơ cấu khuyến mãi đơn", "Mã CTKM: km01, KM02") == [
+        "KM01", "KM02"]
+    assert _ticket_codes("Check CTKM ICT-MOCK-0201", "Đơn bị sai KM") == []  # never the order
+
+
+def test_owner_oq4_a_returned_order_is_final_a_deposit_order_is_not():
+    """ict-nest-oms OrderStatus (RAI gitlab:1018 order-button.enum.ts:6-7): FullReturn 3 /
+    PartialReturn 5 follow a completed order ⇒ final like Completed 4 / Cancel 2; Confirmed 1 /
+    FinishDeposit 6 ⇒ not completed."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    ders = _steps()["s01b_order_facts"]["params"]["derivations"]
+
+    def state(status):
+        col = dict.fromkeys(("error", "order_status", "created", "modified", "commit", "created_by",
+                             "total_bill"))
+        col.update({"lookup": [{"order_code": "X1"}], "order_code": "X1", "found_code": "X1",
+                    "order_status_code": status, "err_labels": [], "asked": ["KM-9"],
+                    "promotions": [{"promotionCode": "KM-1"}]})
+        for d in ders:
+            col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
+        return col["asked_rows"][0]["state"]
+
+    assert {s: state(s) for s in (1, 2, 3, 4, 5, 6)} == {
+        1: "missing_open", 2: "missing_final", 3: "missing_final", 4: "missing_final",
+        5: "missing_final", 6: "missing_open"}
