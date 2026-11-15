@@ -18,7 +18,15 @@ Pinned (red when the property is broken):
   * R-5: on every consistent combination of the fact flags exactly ONE rule fires; removing any
     rule changes the conclusion of at least one golden facts row;
   * R-7: one hand-over, to WF-W1-02 only, with declared inputs; ams_w2_conclusions rows = spec
-    (PL ICT1 + team on the hand-over branches, priorities 1…8).
+    (PL Data, no team, on the two Data branches; PL ICT1 + team be_rsa on the print one; priorities 1…8);
+  * #2120 (AMS sheet step 4.5, B 2026-11-15): the pair (ngành, loại) is looked up in the pack table
+    ``ams_boom_masterdata`` inside s03d — the PIM code "05" joins the table key "5", a code that is no
+    digit string is compared as it is, never as 0; a missing group the pair does NOT define is 8d, a
+    defined group the boom data lacks is Data; with no boom type named the SKU is judged on the groups
+    its pair defines; the rules are exclusive by predicate over the REAL facts of every combination;
+  * #2120 fix 2 (code review P2-1 / P2-3): the pair join trims + normalises BOTH sides — a table row
+    typed "05" / " 124" (a portal edit) joins the PIM "5" / "124"; an EMPTY table (``md_loaded`` = 0)
+    never makes 8d: the SKU that would have become 8d is ``lookup_failed`` naming the table.
 """
 from __future__ import annotations
 
@@ -42,13 +50,15 @@ STEPS = ("s00a_jira_get_issue", "s00b_media_check", "s00c_ticket_fields", "s01_g
          "s03d_sku_facts", "s05a_detect", "s05b_conclusion", "s05c_conclusion_order",
          "s05d_sku_lines", "s05e_evidence", "s05f_ticket_text", "s05g_result", "s05h_handoff")
 #: spec §Design "Bảng kết luận → PL / đội": (priority, PL, team)
-CONCLUSIONS = {"need_info": (1, "", ""), "not_in_boom_data": (2, "ICT1", "data"),
-               "price_not_positive": (3, "ICT1", "data"),
+CONCLUSIONS = {"need_info": (1, "", ""), "not_in_boom_data": (2, "Data", ""),
+               "price_not_positive": (3, "Data", ""),
                "print_config_suspect": (4, "ICT1", "be_rsa"), "no_masterdata": (5, "", ""),
                "no_stock": (6, "", ""), "no_hotsale_promotion": (7, "", ""),
                "boom_shown": (8, "", "")}
-FLAGS = ("lookup_ok", "need_info", "stock_ok", "in_boom", "price_issue", "missing_count",
-         "unexplained_count", "missing_hotsale", "print_symptom")
+FLAGS = ("lookup_ok", "need_info", "stock_ok", "in_boom", "price_def", "missing_count",
+         "undefined_count", "defined_unexplained_count", "missing_hotsale", "print_symptom",
+         "md_loaded")
+ALL3 = ("BoomGia", "BoomGia_Hotsale", "BoomCauHinh")
 
 
 def _pack() -> dict:
@@ -111,7 +121,7 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.3.2")
+    assert (wf["status"], wf["version"]) == ("published", "1.4.0")
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
     assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",
@@ -179,7 +189,13 @@ def test_ticket_fields_are_read_by_step_data_and_the_run_inputs_win():
     assert _fields("Mã shop: 99901 boom cấu hình 99000101")["groups_wanted"] == ["BoomCauHinh"]
     assert _fields("shop 99901 boom giá 99000101")["groups_wanted"] == ["BoomGia"]
     assert _fields("shop 99901 SKU 99000101 không in")["groups_wanted"] == [
-        "BoomGia", "BoomGia_Hotsale", "BoomCauHinh"]  # none named ⇒ all three
+        "BoomGia", "BoomGia_Hotsale", "BoomCauHinh"]  # none named ⇒ all three here; s03d narrows
+    # #2120: groups_named says whether a type WAS named (s03d judges an unnamed ticket on the groups
+    # the pair defines, a named one on the named groups)
+    assert _fields("shop 99901 SKU 99000101 không in")["groups_named"] == 0
+    assert _fields("shop 99901 boom giá 99000101")["groups_named"] == 1
+    assert _fields("Shop 99902 SKU 99000101", groups_typed=["BoomCauHinh"])["groups_named"] == 1
+    assert _fields("Shop 99902 SKU 99000101", groups_typed=[])["groups_named"] == 0
     assert _fields("shop 99901 SKU 99000101 hiện nhưng in ra không có")["print_symptom"] == 1
     assert _fields("shop 99901 SKU 99000101 không hiện")["print_symptom"] == 0
     typed = _fields("Shop 99902 SKU 99000101", shop_typed="99901", skus_typed=["99000108"],
@@ -298,8 +314,13 @@ def test_an_image_name_a_link_or_a_brand_word_is_never_a_sku_or_a_shop():
 
 # ── R-4 facts ───────────────────────────────────────────────────────────────────
 
+#: masterdata rows as the pack table writes them (codes = integer strings without a leading zero)
+MASTERDATA = [{"industry_code": "4", "product_type_code": "404", "boom_groups": list(ALL3)},
+              {"industry_code": "5", "product_type_code": "124", "boom_groups": list(ALL3)},
+              {"industry_code": "4", "product_type_code": "513", "boom_groups": ["BoomGia"]}]
 USED = {"use_case": "INC-21.1", "project": "FADS", "shop": "99901", "ready": 1, "missing_text": "",
-        "groups_wanted": ["BoomGia", "BoomGia_Hotsale", "BoomCauHinh"], "print_symptom": 0,
+        "groups_wanted": ["BoomGia", "BoomGia_Hotsale", "BoomCauHinh"], "groups_named": 0,
+        "md_table": MASTERDATA, "md_loaded": 1, "print_symptom": 0,
         "sku": "99000106", "lookup_error": "", "last_modified": None, "price_changed": None,
         "boom": {"totalCount": 1, "items": [{"price": 4290000, "hotSalePromotionCode": "KM-1",
                  "templates": [{"groupCode": g} for g in ("BoomGia", "BoomGia_Hotsale",
@@ -352,12 +373,13 @@ def test_the_price_reply_names_the_groups_the_price_does_not_explain():
     row["boom"]["items"][0]["price"] = 0
     row["boom"]["items"][0]["templates"] = [{"groupCode": "BoomGia_Hotsale"}]
     facts = _derive(_step("s03d_sku_facts")["params"], row)
-    assert (facts["price_issue"], facts["unexplained"]) == (1, ["BoomCauHinh"])
+    assert (facts["price_def"], facts["defined_unexplained"]) == (1, ["BoomCauHinh"])
     lines = _step("s05d_sku_lines")
     assert lines["inputs"]["rows"] == "${s05c_conclusion_order.rows_sorted}"  # sorted rows
     got = _derive(lines["params"], {**facts, "check_id": "price_not_positive", "reason": "r"})
-    assert "thiếu mẫu BoomCauHinh" in got["reply"]
-    facts["unexplained"], facts["unexplained_count"] = [], 0
+    assert "thiếu mẫu BoomCauHinh" in got["reply"] and "đã định nghĩa" in got["reply"]
+    facts["defined_unexplained"], facts["defined_unexplained_count"] = [], 0
+    facts["defined_unexplained_text"] = "không có"
     got = _derive(lines["params"], {**facts, "check_id": "price_not_positive", "reason": "r"})
     assert "Ngoài ra" not in got["reply"]
 
@@ -366,17 +388,27 @@ def test_the_price_reply_names_the_groups_the_price_does_not_explain():
 
 
 def _consistent(f: dict) -> bool:
-    """A flag row the facts step can produce: a missing group is explained by the price, by no
-    hotsale promotion, or is unexplained (lookup_ok / need_info combine freely)."""
-    if f["price_issue"] and not (f["in_boom"] and f["missing_count"]):
+    """A flag row the facts step can produce (``missing_count`` = checked groups the boom data
+    lacks, split into those the pair does not define — ``undefined_count`` — and those it does,
+    each explained by the price (``price_def``), by no hotsale promotion (``missing_hotsale`` once
+    the rest is explained) or unexplained — ``defined_unexplained_count``). The price / promotion
+    explanations exist only for a SKU on the boom data (``in_boom``); a SKU off it lacks every
+    checked group."""
+    if not f["in_boom"] and not f["missing_count"]:
+        return False  # nothing is present, and a SKU is always judged on at least one group
+    if not f["md_loaded"] and (f["price_def"] or f["defined_unexplained_count"]
+                               or f["missing_count"] != f["undefined_count"]):
+        return False  # an empty table defines nothing: every missing group is an undefined one
+    if (f["price_def"] or f["undefined_count"] or f["defined_unexplained_count"]
+            or f["missing_hotsale"]) and not f["missing_count"]:
         return False
-    if (f["unexplained_count"] or f["missing_hotsale"]) and not f["missing_count"]:
+    if f["price_def"] and not f["in_boom"]:
         return False
-    if f["unexplained_count"] and not f["in_boom"]:
-        return False
-    if f["in_boom"] and f["missing_count"] and not (
-            f["price_issue"] or f["unexplained_count"] or f["missing_hotsale"]):
-        return False  # every missing group is one of the three causes
+    if not f["in_boom"] and not f["undefined_count"] and not f["defined_unexplained_count"]:
+        return False  # off the boom data a defined missing group is never "explained"
+    if (f["missing_count"] and not f["undefined_count"] and not f["defined_unexplained_count"]
+            and not (f["price_def"] or f["missing_hotsale"])):
+        return False  # every missing group is undefined, unexplained or explained by price / promo
     return True
 
 
@@ -388,6 +420,99 @@ def test_every_consistent_flag_combination_concludes_exactly_once():
     assert len(rows) > 50 and all(g and ";" not in g for g in got), [
         (r, g) for r, g in zip(rows, got) if not g or ";" in g][:5]
     assert set(got) == {*CONCLUSIONS, "lookup_failed"}
+    # the empty table: a stocked SKU with a missing group is "not looked up", never 8d / Data
+    empty = [(r, g) for r, g in zip(rows, got) if not r["md_loaded"] and r["lookup_ok"]
+             and not r["need_info"] and r["stock_ok"] and r["missing_count"]]
+    assert empty and {g for _r, g in empty} == {"lookup_failed"}
+
+
+def _subsets(nonempty: bool = True) -> list[list[str]]:
+    return [list(c) for n in range(1 if nonempty else 0, 4)
+            for c in itertools.combinations(ALL3, n)]
+
+
+def _derive_many(params: dict, rows: list[dict]) -> list[dict]:
+    from services.runtime.operations import derive_column
+    from services.runtime.operations.base import OpContext
+    from services.runtime.specs.expr_engine import ExprEngine
+
+    out = asyncio.run(derive_column.execute(params, pd.DataFrame(rows),
+                                            OpContext(expr=ExprEngine())))
+    return out.to_dict("records")
+
+
+def _combinations() -> list[dict]:
+    """Every SKU the facts step can see: stock yes / no × on the boom data (not at all, or any
+    template subset × price 0 / > 0 × hotsale promotion yes / no) × a pair the masterdata defines
+    with any non-empty group subset, or does not define at all × no boom type named, or any
+    non-empty subset named — or an EMPTY table. The print symptom alternates (it only splits the
+    no-missing-group rows)."""
+    pairs = [{"industry_code": "9", "product_type_code": str(100 + i), "boom_groups": g}
+             for i, g in enumerate(_subsets())]
+    booms = [None] + [(g, price, promo) for g in _subsets(False) for price in (0, 1990000)
+                      for promo in ("", "KM-1")]
+    rows = []
+    # the last table is EMPTY (md_loaded = 0): s03b derives the flag from the bound table, so the
+    # rows say the same
+    for n, (stock, boom, (code, table), named) in enumerate(itertools.product(
+            (0, 1), booms, [(p["product_type_code"], pairs) for p in pairs] + [("999", pairs),
+                                                                              ("999", [])],
+            [None] + _subsets())):
+        row = copy.deepcopy(USED)
+        row.update(md_table=table, md_loaded=1 if table else 0,
+                   groups_named=0 if named is None else 1,
+                   groups_wanted=list(ALL3) if named is None else named, print_symptom=n % 2)
+        row["pim"]["items"][0]["categories"] = [{"level": 2, "code": code},
+                                                {"level": 1, "code": "09"}]  # "09" ⇒ key "9"
+        row["stock"] = {"inventories": [{"whsCode": "99901010", "onHand": stock,
+                                         "qtyAvailable": stock}]}
+        row["boom"] = {"totalCount": 0, "items": []} if boom is None else {
+            "totalCount": 1, "items": [{"price": boom[1], **(
+                {"hotSalePromotionCode": boom[2]} if boom[2] else {}),
+                "templates": [{"groupCode": g} for g in boom[0]]}]}
+        rows.append(row)
+    # the three situations the stock / boom axes do not reach: a lookup error, a SKU not on PIM,
+    # a SKU on PIM without an industry
+    errors = copy.deepcopy(USED)
+    errors["lookup_error"] = "RSA In Bom: 500"
+    no_pim = copy.deepcopy(USED)
+    no_pim["pim"] = {"items": []}
+    no_industry = copy.deepcopy(USED)
+    no_industry["pim"]["items"][0]["categories"] = [{"level": 2, "code": "404"}]
+    return rows + [errors, no_pim, no_industry]
+
+
+def test_every_real_fact_combination_concludes_exactly_once_and_as_the_sheet_says():
+    """The brute force over what s03d REALLY derives (not over hand-written flags): on all 4,700+
+    combinations exactly one rule fires, the model ``_consistent`` is not tighter than the facts,
+    and the conclusion follows the AMS sheet step 4.5 / 4.6."""
+    params = _step("s03d_sku_facts")["params"]
+    rules = _step("s05a_detect")["params"]["rules"]
+    facts = _derive_many(params, _combinations())
+    got = _decide(rules, [{f: r[f] for f in FLAGS} for r in facts])
+    assert len(facts) > 4700
+    assert not [(r, g) for r, g in zip(facts, got) if not g or ";" in g][:3]
+    assert set(got) == {*CONCLUSIONS, "lookup_failed"}
+    assert all(r["md_table"] is None for r in facts)  # dropped: no 197 rows in every state
+    for r, concl in zip(facts, got):
+        if r["lookup_ok"] and not r["need_info"]:
+            assert _consistent({f: r[f] for f in FLAGS}), r  # the model covers every real row
+        defined_missing = [g for g in r["missing_defined"]]
+        if r["md_loaded"] == 0 and r["lookup_ok"] and not r["need_info"]:
+            # an empty table: never 8d / Data; "not looked up" exactly when 8d would have fired
+            assert concl not in ("no_masterdata", "not_in_boom_data", "price_not_positive"), (concl, r)
+            assert (concl == "lookup_failed") == bool(r["stock_ok"] and r["missing_undefined"]), (
+                concl, r["stock_ok"], r["groups_missing"])
+            assert r["md_text"] == "bảng tra cứu rỗng" and not r["md_found"]
+            continue
+        if concl in ("not_in_boom_data", "price_not_positive"):
+            assert r["stock_ok"] == 1 and defined_missing, (concl, r["md_text"])  # Data ⇒ a DEFINED group is missing
+        if concl == "no_masterdata":
+            assert r["stock_ok"] == 1 and r["missing_undefined"] and not r["defined_unexplained"]
+        if r["stock_ok"] == 1 and r["lookup_ok"] and not r["need_info"] and not defined_missing:
+            # nothing the pair defines is missing: a group it does not define is 8d, else it is
+            # the hotsale / print / shown branches
+            assert (concl == "no_masterdata") == bool(r["missing_undefined"]), (concl, r)
 
 
 def _golden_facts() -> list[tuple[str, dict]]:
@@ -399,7 +524,8 @@ def _golden_facts() -> list[tuple[str, dict]]:
             key = f"outputs.s05a_detect.decisions.{n}."
             if key + "check_id" not in dec:
                 break
-            out.append((dec[key + "check_id"], {f: dec[key + f] for f in FLAGS}))
+            out.append((dec[key + "check_id"], {**{f: dec[key + f] for f in FLAGS if f != "md_loaded"},
+                                                "md_loaded": 1}))  # the goldens bind the shipped table
     return out
 
 
@@ -437,6 +563,10 @@ def test_one_hand_over_to_w1_02_with_declared_inputs_and_the_spec_conclusions():
     assert {r["conclusion"]: (r["priority"], r["pl"], r["team"]) for r in rows} == CONCLUSIONS
     assert all(r["project"] == "FADS" and r["in_masterdata"] == bool(r["pl"])
                and r["labels"] == [] and r["assignee"] == "" for r in rows)
+    assert table["version"] == "1.14.0"  # #2120: INC-21.1 Data rows PL ICT1 / data -> Data / ''
+    # be_rsa stays ICT1 + team be_rsa (W2 hands the person over by team); the Data PL has no team, so
+    # W1-02 takes the person from ams_assignee_by_pl (PL Data) — one source
+    assert CONCLUSIONS["print_config_suspect"] == (4, "ICT1", "be_rsa")
 
 
 @pytest.mark.parametrize(("last_modified", "age"), [
@@ -455,16 +585,22 @@ def test_the_boom_data_age_reads_in_days_over_48_hours(last_modified, age):
     assert _derive(_step("s03d_sku_facts")["params"], row)["last_modified_text"] == age
 
 
-def test_every_team_inc_21_1_hands_over_to_has_a_fads_pic_in_w1():
-    """AD-11: a hand-over to `data` / `be_rsa` must reach a person in W1-02 (`ams_team_pic`), and
-    the boom age is measured against the ticket's creation time (AD-7), never a run clock."""
+def test_every_hand_over_of_inc_21_1_reaches_a_fads_person_in_w1_from_one_source():
+    """AD-11 / #2120: a hand-over by team (`be_rsa`) must reach a person in W1-02 (`ams_team_pic`); a
+    hand-over by PL only (`Data`, no team) takes the person from `ams_assignee_by_pl` — and the
+    team table no longer carries a `data` row (one source per fact). The boom age is measured against
+    the ticket's creation time (AD-7), never a run clock."""
     teams = {team for _prio, _pl, team in CONCLUSIONS.values() if team}
-    assert teams == {"data", "be_rsa"}
+    pls = {pl for _prio, pl, team in CONCLUSIONS.values() if pl and not team}
+    assert (teams, pls) == ({"be_rsa"}, {"Data"})
     w1 = json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))
-    rows = next(t for t in w1["tables"] if t["name"] == "ams_team_pic")["rows"]
-    pic = {r["team"]: r["assignee"] for r in rows if r["project"] == "FADS"}
-    assert all(pic.get(team) for team in teams), pic
+    tables = {t["name"]: t for t in w1["tables"]}
+    pic = {r["team"]: r["assignee"] for r in tables["ams_team_pic"]["rows"] if r["project"] == "FADS"}
+    assert all(pic.get(team) for team in teams) and "data" not in pic, pic
+    by_pl = {(r["project"], r["pl"]): r["assignee"] for r in tables["ams_assignee_by_pl"]["rows"]}
+    assert all(by_pl.get(("FADS", pl)) for pl in pls), by_pl  # the Jira username, not ""
     facts = next(s for s in _wf()["definition"]["steps"] if s["id"] == "s03d_sku_facts")
     age = next(d["expr"] for d in facts["params"]["derivations"] if d["as"] == "data_age_hours")
     assert "ticket_created" in age and "now" not in age
     assert facts["params"]["column_formats"]["ticket_created"] == "ISO8601"
+

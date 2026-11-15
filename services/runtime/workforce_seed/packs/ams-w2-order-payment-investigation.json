@@ -32,7 +32,8 @@
     "#2109 (2026-11-15): wf_ams_inc_15_2 2.2.0 — the ledger guards test s03b_get_point_transactions_by_phone.items.0.totalCount, not the items list: a guard inlines the value it names, and a real CI ledger of 237 rows made a 184836-char expression (> MAX_EXPRESSION_LENGTH 4000) ⇒ GUARD_UNEVALUABLE (run_464e59f088774923). 2.2.0 > the 2.1.0 published by hand on CI.",
     "#2107 (2026-11-15): wf_ams_inc_21_1 1.3.1 — the shop label may carry Jira inline markup ('|h3. +_*Mã shop*_+|30807|', '|h3. _*Shop*_|30757|'): the separator class after the label in shop_code x-agentos-derive and s00c shop_pattern adds _ + ~ ^ (it had only | * : # . -, so the h3 template of FADS was never read, T-8 G1a).; the lookbehind before the label is (?<![^\\W_]) so a label with a leading _ (||_Shop_|…|, *_Shop_*) is read",
     "#2114 (2026-11-15, B): wf_ams_inc_21_1 1.3.2 — s03d last_modified_text shows the boom data age in whole days, rounded half up, when it is over 48 hours ('trước khi tạo ticket 311 ngày', was '7459.5 giờ', run_7973877cb6fb434a); ≤ 48 hours stay hours; data_age_hours (AD-7) unchanged.",
-    "#2112 (2026-11-15): the shop pattern stays in two places (shop_code x-agentos-derive + s00c shop_pattern) — a step reads only run inputs, step outputs and ${table.<name>} (workflow vars = the inputs), and x-agentos-derive takes only a literal pattern, so one source needs an engine change; left to the owner, the test pins the two equal."
+    "#2112 (2026-11-15): the shop pattern stays in two places (shop_code x-agentos-derive + s00c shop_pattern) — a step reads only run inputs, step outputs and ${table.<name>} (workflow vars = the inputs), and x-agentos-derive takes only a literal pattern, so one source needs an engine change; left to the owner, the test pins the two equal.",
+    "#2120 (2026-11-15, B): wf_ams_inc_21_1 1.4.0 — INC-21.1 step 4.5 (AMS sheet «Bước»): the pair (Ngành hàng, Loại hàng) is looked up in the new table ams_boom_masterdata 1.0.0 (197 pairs, keys = PIM codes without leading zeros) inside s03d; a group the pair does not define is Bước 8d (no_masterdata), a defined group the boom data lacks is Data (not_in_boom_data), price ≤ 0 on a defined BoomGia stays price_not_positive; when the ticket names no boom type the SKU is judged on the groups its pair defines. ams_w2_conclusions 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, team '' (the person comes from wf_ams_w1_02 ams_assignee_by_pl, PL Data), as the AMS sheet says (OQ-9). One new result column «Định nghĩa in boom». Fix 2 (same 1.4.0): the pair join trims + normalises BOTH sides (a table row typed \"05\" / \" 124\" joins the PIM \"5\" / \"124\"); an EMPTY ams_boom_masterdata (md_loaded = 0) never makes 8d — the SKU that would have become 8d is lookup_failed with the text «Bảng tra cứu định nghĩa in boom (ams_boom_masterdata) đang rỗng»."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -598,10 +599,10 @@
           "conclusion": "not_in_boom_data",
           "in_masterdata": true,
           "labels": [],
-          "pl": "ICT1",
+          "pl": "Data",
           "priority": 2,
           "project": "FADS",
-          "team": "data",
+          "team": "",
           "use_case": "INC-21.1"
         },
         {
@@ -609,10 +610,10 @@
           "conclusion": "price_not_positive",
           "in_masterdata": true,
           "labels": [],
-          "pl": "ICT1",
+          "pl": "Data",
           "priority": 3,
           "project": "FADS",
-          "team": "data",
+          "team": "",
           "use_case": "INC-21.1"
         },
         {
@@ -836,7 +837,7 @@
           "use_case": "INC-15.2"
         }
       ],
-      "version": "1.13.0"
+      "version": "1.14.0"
     },
     {
       "columns": [
@@ -1194,6 +1195,1614 @@
         }
       ],
       "version": "1.1.1"
+    },
+    {
+      "columns": [
+        {
+          "name": "industry_code",
+          "type": "string"
+        },
+        {
+          "name": "product_type_code",
+          "type": "string"
+        },
+        {
+          "name": "boom_groups",
+          "type": "array"
+        }
+      ],
+      "description": "MasterdataBomGia: cặp Ngành hàng + Loại hàng (mã PIM, số nguyên viết không số 0 đầu) → các nhóm boom đã được định nghĩa (BoomGia, BoomGia_Hotsale, BoomCauHinh). INC-21.1 bước 4.5: cặp chưa có dòng / chưa định nghĩa nhóm ⇒ Bước 8d (ngành hàng log CR). AMS sửa ở «Bảng tra cứu»; có hiệu lực sau khi phát hành lại quy trình.",
+      "name": "ams_boom_masterdata",
+      "rows": [
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "562"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "564"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "454"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "384"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "479"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "385"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "431"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "525"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "432"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "25",
+          "product_type_code": "547"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "17",
+          "product_type_code": "542"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "17",
+          "product_type_code": "558"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "17",
+          "product_type_code": "572"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "17",
+          "product_type_code": "602"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "17",
+          "product_type_code": "630"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "17",
+          "product_type_code": "631"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "17",
+          "product_type_code": "645"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "1",
+          "product_type_code": "104"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "1",
+          "product_type_code": "106"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "1",
+          "product_type_code": "108"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "1",
+          "product_type_code": "110"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "1",
+          "product_type_code": "289"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "1",
+          "product_type_code": "305"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "2",
+          "product_type_code": "111"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "2",
+          "product_type_code": "298"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "2",
+          "product_type_code": "362"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "212"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "270"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "295"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "517"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "297"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "211"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "296"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "402"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "489"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "513"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "125"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "294"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "401"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "124"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "518"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "362"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "516"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "520"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "521"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "519"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "483"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomCauHinh"
+          ],
+          "industry_code": "4",
+          "product_type_code": "110"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "124"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "121"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "335"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "302"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "388"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "125"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "389"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "414"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "453"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "457"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "496"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "499"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "497"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "498"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "493"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "483"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "495"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "492"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "491"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "494"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "475"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "5",
+          "product_type_code": "613"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "5",
+          "product_type_code": "610"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "12",
+          "product_type_code": "257"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "127"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "132"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "133"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "134"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "138"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "152"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "153"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "155"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "156"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "157"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "160"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "161"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "162"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "163"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "170"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "234"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "240"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "241"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "253"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "300"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "303"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "306"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "320"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "354"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "421"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "455"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "473"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "522"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "523"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "603"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "605"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "606"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "607"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "611"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "612"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "176"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "177"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "179"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "180"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "182"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "186"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "188"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "190"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "191"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "193"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "194"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "198"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "243"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "245"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "267"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "286"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "309"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "348"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "363"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "416"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "419"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "7",
+          "product_type_code": "544"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "391"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "430"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "434"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "563"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "511"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "565"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "436"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "390"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "534"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "428"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "6",
+          "product_type_code": "142"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "477"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "386"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "6",
+          "product_type_code": "141"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "6",
+          "product_type_code": "628"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale",
+            "BoomCauHinh"
+          ],
+          "industry_code": "2",
+          "product_type_code": "640"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "387"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "446"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "392"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "463"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "573"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "683"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "394"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "439"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "461"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "440"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "536"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "535"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "537"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "472"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "476"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "462"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "458"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "395"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "444"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "442"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "524"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "470"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "508"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "636"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "478"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "648"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "500"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "396"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "551"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "681"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "680"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "679"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "459"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "482"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "429"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "445"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "449"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "438"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "427"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "435"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "441"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "397"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "514"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "647"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "512"
+        },
+        {
+          "boom_groups": [
+            "BoomGia"
+          ],
+          "industry_code": "4",
+          "product_type_code": "608"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "480"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "415"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "460"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "448"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "538"
+        },
+        {
+          "boom_groups": [
+            "BoomGia",
+            "BoomGia_Hotsale"
+          ],
+          "industry_code": "25",
+          "product_type_code": "464"
+        }
+      ],
+      "version": "1.0.0"
     }
   ],
   "worker": {
@@ -15894,6 +17503,7 @@
               "sku_name",
               "industry_text",
               "product_type_text",
+              "md_text",
               "groups_present_text",
               "groups_missing_text",
               "price_text",
@@ -15920,6 +17530,7 @@
               "hotsale_text": "CTKM hotsale",
               "industry_text": "Ngành hàng",
               "last_modified_text": "Dữ liệu boom cập nhật lúc",
+              "md_text": "Định nghĩa in boom",
               "price_text": "Giá",
               "product_type_text": "Loại hàng",
               "required_whs": "Kho cần xét",
@@ -15936,9 +17547,9 @@
                 "lookup_failed": "Chưa tra được",
                 "need_info": "Thiếu thông tin (8a)",
                 "no_hotsale_promotion": "Chưa có CTKM hotsale",
-                "no_masterdata": "Chưa có mẫu trong masterdata (8d)",
+                "no_masterdata": "Chưa có định nghĩa mẫu trong masterdata (8d)",
                 "no_stock": "Không có tồn (8c)",
-                "not_in_boom_data": "Chuyển Data: không có trong dữ liệu boom",
+                "not_in_boom_data": "Chuyển Data: thiếu dữ liệu boom",
                 "price_not_positive": "Chuyển Data: giá ≤ 0",
                 "print_config_suspect": "Chuyển be-rsa: nghi cấu hình in"
               }
@@ -16080,6 +17691,10 @@
                   "expr": "col['groups_asked'] if len(col['groups_asked']) > 0 else col['all_groups']"
                 },
                 {
+                  "as": "groups_named",
+                  "expr": "1 if len(col['groups_asked']) > 0 else 0"
+                },
+                {
                   "as": "print_symptom",
                   "expr": "(1 if col['print_typed'] == True else 0) if col['print_typed'] in [True, False] else (1 if regex_match(col['text'], col['print_pattern']) else 0)"
                 },
@@ -16199,7 +17814,9 @@
                   "boom_items": "${s01_get_boom_status.items}",
                   "boom_report": "${s01_get_boom_status.report}",
                   "codes": "${s00c_ticket_fields.rows_derived.0.run_skus}",
+                  "groups_named": "${s00c_ticket_fields.rows_derived.0.groups_named}",
                   "groups_wanted": "${s00c_ticket_fields.rows_derived.0.groups_wanted}",
+                  "md_table": "${table.ams_boom_masterdata}",
                   "missing_text": "${s00c_ticket_fields.rows_derived.0.missing_text}",
                   "pim_items": "${s02_get_product_categories.items}",
                   "pim_report": "${s02_get_product_categories.report}",
@@ -16231,8 +17848,12 @@
                   "expr": "len(col['failed'])"
                 },
                 {
+                  "as": "md_loaded",
+                  "expr": "1 if len(col['md_table'] or []) > 0 else 0"
+                },
+                {
                   "as": "failed_text",
-                  "expr": "join_text(col['failed'], ' · ')"
+                  "expr": "join_text(col['failed'] + (['Bảng tra cứu định nghĩa in boom (ams_boom_masterdata) đang rỗng'] if col['md_loaded'] == 0 else []), ' · ')"
                 },
                 {
                   "as": "sku_count",
@@ -16264,8 +17885,11 @@
                 "ready",
                 "missing_text",
                 "groups_wanted",
+                "groups_named",
                 "print_symptom",
-                "ticket_created"
+                "ticket_created",
+                "md_table",
+                "md_loaded"
               ],
               "column": "skus"
             },
@@ -16309,6 +17933,10 @@
                   "expr": "'onHand'"
                 },
                 {
+                  "as": "all_groups",
+                  "expr": "['BoomGia', 'BoomGia_Hotsale', 'BoomCauHinh']"
+                },
+                {
                   "as": "lookup_ok",
                   "expr": "1 if cell_text(col['lookup_error']) == '' else 0"
                 },
@@ -16345,6 +17973,22 @@
                   "expr": "([cell_text(map_value('name', c, '')) for c in col['cats'] if num(map_value('level', c)) == 2] or [''])[0]"
                 },
                 {
+                  "as": "md_industry",
+                  "expr": "[(cell_text(int(t)) if regex_match(t, '^[0-9]+$') else t) for t in [first_text(split_text(col['industry_code'], '\\n'))]][0]"
+                },
+                {
+                  "as": "md_type",
+                  "expr": "[(cell_text(int(t)) if regex_match(t, '^[0-9]+$') else t) for t in [first_text(split_text(col['product_type_code'], '\\n'))]][0]"
+                },
+                {
+                  "as": "md_groups",
+                  "expr": "[g for g in col['all_groups'] if g in [x for r in (col['md_table'] or []) for a in [first_text(split_text(r['industry_code'], '\\n'))] for b in [first_text(split_text(r['product_type_code'], '\\n'))] if col['md_industry'] != '' and col['md_type'] != '' and (cell_text(int(a)) if regex_match(a, '^[0-9]+$') else a) == col['md_industry'] and (cell_text(int(b)) if regex_match(b, '^[0-9]+$') else b) == col['md_type'] for x in (r['boom_groups'] or [])]]"
+                },
+                {
+                  "as": "md_found",
+                  "expr": "1 if len(col['md_groups']) > 0 else 0"
+                },
+                {
                   "as": "industry_known",
                   "expr": "1 if col['industry_code'] != '' else 0"
                 },
@@ -16378,11 +18022,23 @@
                 },
                 {
                   "as": "groups_present",
-                  "expr": "[g for g in ['BoomGia', 'BoomGia_Hotsale', 'BoomCauHinh'] if g in [cell_text(map_value('groupCode', t, '')) for t in col['templates']]]"
+                  "expr": "[g for g in col['all_groups'] if g in [cell_text(map_value('groupCode', t, '')) for t in col['templates']]]"
+                },
+                {
+                  "as": "groups_checked",
+                  "expr": "col['groups_wanted'] if col['groups_named'] == 1 else (col['md_groups'] if col['md_found'] == 1 else col['all_groups'])"
                 },
                 {
                   "as": "groups_missing",
-                  "expr": "[g for g in (col['groups_wanted'] or []) if g not in col['groups_present']]"
+                  "expr": "[g for g in col['groups_checked'] if g not in col['groups_present']]"
+                },
+                {
+                  "as": "missing_undefined",
+                  "expr": "[g for g in col['groups_missing'] if g not in col['md_groups']]"
+                },
+                {
+                  "as": "missing_defined",
+                  "expr": "[g for g in col['groups_missing'] if g in col['md_groups']]"
                 },
                 {
                   "as": "price",
@@ -16401,20 +18057,24 @@
                   "expr": "1 if col['hotsale_code'] != '' else 0"
                 },
                 {
-                  "as": "price_issue",
-                  "expr": "1 if col['in_boom'] == 1 and 'BoomGia' in col['groups_missing'] and col['price_pos'] == 0 else 0"
+                  "as": "price_def",
+                  "expr": "1 if col['in_boom'] == 1 and 'BoomGia' in col['missing_defined'] and col['price_pos'] == 0 else 0"
                 },
                 {
-                  "as": "unexplained",
-                  "expr": "[g for g in col['groups_missing'] if not (g == 'BoomGia' and col['price_pos'] == 0) and not (g == 'BoomGia_Hotsale' and col['has_hotsale_promo'] == 0)] if col['in_boom'] == 1 else []"
+                  "as": "defined_unexplained",
+                  "expr": "[g for g in col['missing_defined'] if not (col['in_boom'] == 1 and g == 'BoomGia' and col['price_pos'] == 0) and not (col['in_boom'] == 1 and g == 'BoomGia_Hotsale' and col['has_hotsale_promo'] == 0)]"
                 },
                 {
                   "as": "missing_count",
                   "expr": "len(col['groups_missing'])"
                 },
                 {
-                  "as": "unexplained_count",
-                  "expr": "len(col['unexplained'])"
+                  "as": "undefined_count",
+                  "expr": "len(col['missing_undefined'])"
+                },
+                {
+                  "as": "defined_unexplained_count",
+                  "expr": "len(col['defined_unexplained'])"
                 },
                 {
                   "as": "missing_hotsale",
@@ -16429,6 +18089,10 @@
                   "expr": "col['missing_text'] if col['ready'] == 0 else ('' if col['need_info'] == 0 else ('mã sản phẩm ' + cell_text(col['sku']) + ' không có trên PIM (nhờ kiểm lại mã)') if col['pim_found'] == 0 else ('mã sản phẩm ' + cell_text(col['sku']) + ': PIM chưa có ngành hàng (cấp 1) nên chưa biết kho cần xét 010 / 060 (nhờ ngành hàng bổ sung trên PIM)'))"
                 },
                 {
+                  "as": "lookup_note",
+                  "expr": "col['lookup_error'] if col['lookup_ok'] == 0 else 'Bảng tra cứu định nghĩa in boom (ams_boom_masterdata) đang rỗng'"
+                },
+                {
                   "as": "sku_name",
                   "expr": "cell_text(map_value('itemName', col['boom_item'], '')) or cell_text(map_value('skuName', col['pim_item'], '')) or 'chưa có'"
                 },
@@ -16441,6 +18105,10 @@
                   "expr": "(col['product_type_code'] + ((' ' + col['product_type_name']) if col['product_type_name'] != '' else '')) if col['product_type_code'] != '' else (col['product_type_name'] or 'chưa có')"
                 },
                 {
+                  "as": "md_text",
+                  "expr": "'bảng tra cứu rỗng' if col['md_loaded'] == 0 else 'chưa có' if col['industry_known'] == 0 else (('ngành ' + col['md_industry'] + ' / loại ' + col['md_type'] + ': ' + join_text(col['md_groups'], ', ')) if col['md_found'] == 1 else 'chưa có định nghĩa')"
+                },
+                {
                   "as": "groups_present_text",
                   "expr": "join_text(col['groups_present'], ', ') or 'không có'"
                 },
@@ -16449,8 +18117,12 @@
                   "expr": "join_text(col['groups_missing'], ', ') or 'không thiếu'"
                 },
                 {
-                  "as": "unexplained_text",
-                  "expr": "join_text(col['unexplained'], ', ') or 'không có'"
+                  "as": "defined_unexplained_text",
+                  "expr": "join_text(col['defined_unexplained'], ', ') or 'không có'"
+                },
+                {
+                  "as": "undefined_text",
+                  "expr": "join_text(col['missing_undefined'], ', ') or 'không có'"
                 },
                 {
                   "as": "price_text",
@@ -16487,6 +18159,10 @@
                 {
                   "as": "stock_text",
                   "expr": "('có (' + col['stock_qty_text'] + ')') if col['stock_ok'] == 1 else ('không (' + col['stock_qty_text'] + ')')"
+                },
+                {
+                  "as": "md_table",
+                  "expr": "None"
                 }
               ]
             },
@@ -16555,13 +18231,18 @@
                       "value": 1
                     },
                     {
-                      "column": "in_boom",
+                      "column": "defined_unexplained_count",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "price_def",
                       "op": "==",
                       "value": 0
                     }
                   ],
                   "id": "not_in_boom_data",
-                  "reason": "Bước 5/6 (Data): SKU có tồn ở kho cần xét mà dữ liệu boom của shop không có SKU — nghi pipeline cập nhật danh sách boom hoặc lệch nguồn tồn",
+                  "reason": "Bước 5/6 (Data): SKU có tồn ở kho cần xét, ngành hàng / loại hàng đã định nghĩa mẫu boom (MasterdataBomGia) mà dữ liệu boom của shop không có SKU hoặc thiếu mẫu đã định nghĩa — nghi pipeline cập nhật danh sách boom hoặc lệch nguồn tồn",
                   "severity": "info"
                 },
                 {
@@ -16582,12 +18263,7 @@
                       "value": 1
                     },
                     {
-                      "column": "in_boom",
-                      "op": "==",
-                      "value": 1
-                    },
-                    {
-                      "column": "price_issue",
+                      "column": "price_def",
                       "op": "==",
                       "value": 1
                     }
@@ -16646,23 +18322,60 @@
                       "value": 1
                     },
                     {
-                      "column": "in_boom",
+                      "column": "md_loaded",
                       "op": "==",
                       "value": 1
                     },
                     {
-                      "column": "price_issue",
+                      "column": "undefined_count",
+                      "op": ">",
+                      "value": 0
+                    },
+                    {
+                      "column": "defined_unexplained_count",
                       "op": "==",
                       "value": 0
                     },
                     {
-                      "column": "unexplained_count",
-                      "op": ">",
+                      "column": "price_def",
+                      "op": "==",
                       "value": 0
                     }
                   ],
                   "id": "no_masterdata",
-                  "reason": "Bước 8d: SKU có giá, có tồn mà vẫn thiếu mẫu boom — cặp ngành hàng / loại hàng chưa có mẫu trong định nghĩa in boom (masterdata)",
+                  "reason": "Bước 8d: SKU có tồn mà thiếu mẫu boom requester cần, ngành hàng / loại hàng không có định nghĩa mẫu đó trong MasterdataBomGia — nhờ ngành hàng log CR",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "lookup_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "need_info",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "stock_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "md_loaded",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "undefined_count",
+                      "op": ">",
+                      "value": 0
+                    }
+                  ],
+                  "id": "lookup_failed",
+                  "reason": "Chưa tra được — bảng định nghĩa in boom (ams_boom_masterdata) đang rỗng nên chưa biết ngành hàng / loại hàng đã định nghĩa mẫu boom hay chưa: không kết luận Bước 8d / Data; AMS bổ sung bảng tra cứu rồi chạy lại",
                   "severity": "info"
                 },
                 {
@@ -16747,12 +18460,17 @@
                       "value": 1
                     },
                     {
-                      "column": "price_issue",
+                      "column": "price_def",
                       "op": "==",
                       "value": 0
                     },
                     {
-                      "column": "unexplained_count",
+                      "column": "undefined_count",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "defined_unexplained_count",
                       "op": "==",
                       "value": 0
                     },
@@ -16873,16 +18591,20 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "undefined_note",
+                  "expr": "(' Ngoài ra ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu ' + col['undefined_text'] + ' trong định nghĩa in boom (nhờ ngành hàng log CR bổ sung).') if col['undefined_count'] > 0 else ''"
+                },
+                {
                   "as": "branch",
                   "expr": "'8a' if col['check_id'] == 'need_info' else '8b' if col['check_id'] == 'boom_shown' else '8c' if col['check_id'] == 'no_stock' else '8d' if col['check_id'] == 'no_masterdata' else '8' if col['check_id'] == 'no_hotsale_promotion' else '5/6 Data' if col['check_id'] == 'not_in_boom_data' else '5/6 Data' if col['check_id'] == 'price_not_positive' else '5/6 be-rsa' if col['check_id'] == 'print_config_suspect' else 'chưa tra được' if col['check_id'] == 'lookup_failed' else ''"
                 },
                 {
                   "as": "reply",
-                  "expr": "('Ticket chưa đủ thông tin để kiểm tra: thiếu ' + col['missing_info'] + '. Nhờ anh/chị bổ sung mã shop, mã sản phẩm, loại boom và ảnh màn hình In Bom.') if col['check_id'] == 'need_info' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' đang có boom ' + col['groups_present_text'] + ' trên dữ liệu In Bom. Nhờ anh/chị chọn lý do in \"Thường\" (lý do \"Thay đổi …\" chỉ hiện sản phẩm có thay đổi từ 20:00 hôm trước), đúng loại boom và đúng shop.') if col['check_id'] == 'boom_shown' else ('SKU ' + col['sku'] + ' không có tồn ở kho ' + col['required_whs'] + ' của shop ' + col['shop'] + ' (các kho có bản ghi: ' + col['stock_whs'] + '), nên màn In Bom không hiện boom. Đây là thiết kế của hệ thống.') if col['check_id'] == 'no_stock' else ('Ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu ' + col['unexplained_text'] + ' trong định nghĩa in boom. Nhờ anh/chị liên hệ ngành hàng log CR để dự án bổ sung.') if col['check_id'] == 'no_masterdata' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' chưa có chương trình khuyến mãi hotsale áp cho shop, nên màn In Bom không có boom hotsale. Đây là thiết kế của hệ thống.') if col['check_id'] == 'no_hotsale_promotion' else ('Chuyển Data: SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' nhưng dữ liệu boom của shop ' + col['shop'] + ' không có SKU — nghi pipeline cập nhật danh sách boom (update-boom-list-ict) chưa chạy hoặc lệch nguồn tồn giữa POS và pipeline boom.') if col['check_id'] == 'not_in_boom_data' else ('Chuyển Data: giá bán của SKU ' + col['sku'] + ' là ' + col['price_text'] + ' (đổi giá lúc ' + col['price_changed_text'] + ') nên không có boom giá.' + ((' Ngoài ra còn thiếu mẫu ' + col['unexplained_text'] + ' không do giá / CTKM — nghi ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu trong định nghĩa in boom.') if col['unexplained_count'] > 0 else '')) if col['check_id'] == 'price_not_positive' else ('Chuyển be-rsa: SKU ' + col['sku'] + ' có đủ mẫu boom (' + col['groups_present_text'] + ', typePrintBoomCode ' + col['type_print_text'] + ') mà requester báo in ra không có — nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG thiếu mã loại in của mẫu.') if col['check_id'] == 'print_config_suspect' else ('Chưa tra được SKU ' + col['sku'] + ': ' + col['lookup_error'] + ' — AMS tra lại SKU này.') if col['check_id'] == 'lookup_failed' else ''"
+                  "expr": "('Ticket chưa đủ thông tin để kiểm tra: thiếu ' + col['missing_info'] + '. Nhờ anh/chị bổ sung mã shop, mã sản phẩm, loại boom và ảnh màn hình In Bom.') if col['check_id'] == 'need_info' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' đang có boom ' + col['groups_present_text'] + ' trên dữ liệu In Bom. Nhờ anh/chị chọn lý do in \"Thường\" (lý do \"Thay đổi …\" chỉ hiện sản phẩm có thay đổi từ 20:00 hôm trước), đúng loại boom và đúng shop.') if col['check_id'] == 'boom_shown' else ('SKU ' + col['sku'] + ' không có tồn ở kho ' + col['required_whs'] + ' của shop ' + col['shop'] + ' (các kho có bản ghi: ' + col['stock_whs'] + '), nên màn In Bom không hiện boom. Đây là thiết kế của hệ thống.') if col['check_id'] == 'no_stock' else ('Ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' chưa có mẫu ' + col['undefined_text'] + ' trong định nghĩa in boom. Nhờ anh/chị liên hệ ngành hàng log CR để dự án bổ sung.') if col['check_id'] == 'no_masterdata' else ('SKU ' + col['sku'] + ' tại shop ' + col['shop'] + ' chưa có chương trình khuyến mãi hotsale áp cho shop, nên màn In Bom không có boom hotsale. Đây là thiết kế của hệ thống.') if col['check_id'] == 'no_hotsale_promotion' else (('Chuyển Data: SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' nhưng dữ liệu boom của shop ' + col['shop'] + ' không có SKU, trong khi ngành hàng / loại hàng đã định nghĩa mẫu ' + col['defined_unexplained_text'] + ' — nghi pipeline cập nhật danh sách boom (update-boom-list-ict) chưa chạy hoặc lệch nguồn tồn giữa POS và pipeline boom.') if col['in_boom'] == 0 else ('Chuyển Data: SKU ' + col['sku'] + ' có tồn ' + col['stock_qty_text'] + ' ở kho ' + col['required_whs'] + ' và có trên dữ liệu boom của shop ' + col['shop'] + ' nhưng thiếu mẫu ' + col['defined_unexplained_text'] + ' dù ngành hàng / loại hàng đã định nghĩa — nghi pipeline cập nhật dữ liệu boom.')) + col['undefined_note'] if col['check_id'] == 'not_in_boom_data' else ('Chuyển Data: giá bán của SKU ' + col['sku'] + ' là ' + col['price_text'] + ' (đổi giá lúc ' + col['price_changed_text'] + ') nên không có boom giá.' + ((' Ngoài ra còn thiếu mẫu ' + col['defined_unexplained_text'] + ' không do giá / CTKM dù ngành hàng ' + col['industry_text'] + ' / loại hàng ' + col['product_type_text'] + ' đã định nghĩa mẫu đó — Data kiểm tra cùng.') if col['defined_unexplained_count'] > 0 else '') + col['undefined_note']) if col['check_id'] == 'price_not_positive' else ('Chuyển be-rsa: SKU ' + col['sku'] + ' có đủ mẫu boom (' + col['groups_present_text'] + ', typePrintBoomCode ' + col['type_print_text'] + ') mà requester báo in ra không có — nghi cấu hình in PRINT_BOOM_TEMPLATE_CONFIG thiếu mã loại in của mẫu.') if col['check_id'] == 'print_config_suspect' else ('Chưa tra được SKU ' + col['sku'] + ': ' + col['lookup_note'] + ' — AMS tra lại SKU này.') if col['check_id'] == 'lookup_failed' else ''"
                 },
                 {
                   "as": "detail",
-                  "expr": "('Chưa tra được: ' + cell_text(col['lookup_error'])) if col['check_id'] == 'lookup_failed' else (('Thiếu: ' + col['missing_info']) if col['check_id'] == 'need_info' else ('Trên In Bom: ' + col['in_boom_text'] + '; nhóm có: ' + col['groups_present_text'] + '; nhóm thiếu: ' + col['groups_missing_text'] + '; giá ' + col['price_text'] + '; CTKM hotsale: ' + col['hotsale_text'] + '; kho cần xét ' + col['required_whs'] + ' có tồn: ' + col['stock_text'] + '; dữ liệu boom cập nhật lúc ' + col['last_modified_text']))"
+                  "expr": "('Chưa tra được: ' + cell_text(col['lookup_note'])) if col['check_id'] == 'lookup_failed' else (('Thiếu: ' + col['missing_info']) if col['check_id'] == 'need_info' else ('Trên In Bom: ' + col['in_boom_text'] + '; nhóm có: ' + col['groups_present_text'] + '; nhóm thiếu: ' + col['groups_missing_text'] + '; định nghĩa in boom: ' + col['md_text'] + '; giá ' + col['price_text'] + '; CTKM hotsale: ' + col['hotsale_text'] + '; kho cần xét ' + col['required_whs'] + ' có tồn: ' + col['stock_text'] + '; dữ liệu boom cập nhật lúc ' + col['last_modified_text']))"
                 },
                 {
                   "as": "note_line",
@@ -16939,6 +18661,10 @@
                   "from": "product_type_text"
                 },
                 {
+                  "as": "Định nghĩa in boom",
+                  "from": "md_text"
+                },
+                {
                   "as": "Nhóm có",
                   "from": "groups_present_text"
                 },
@@ -16980,6 +18706,7 @@
                 "Tên",
                 "Ngành hàng",
                 "Loại hàng",
+                "Định nghĩa in boom",
                 "Nhóm có",
                 "Nhóm thiếu",
                 "Giá",
@@ -17096,6 +18823,7 @@
                 "sku_name",
                 "industry_text",
                 "product_type_text",
+                "md_text",
                 "groups_present_text",
                 "groups_missing_text",
                 "price_text",
@@ -17192,7 +18920,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.2"
+      "version": "1.4.0"
     },
     {
       "data_classes": [

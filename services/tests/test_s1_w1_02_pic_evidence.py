@@ -455,7 +455,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.15.0"  # #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.15.1"  # #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
@@ -469,13 +469,33 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
                                                                  "filename": EVIDENCE_FILE_2}]})
 
 
+def test_pl_data_on_fads_maps_to_the_data_person_from_the_one_source():
+    """#2120 (AMS sheet: PL Data): FADS · Data → the Jira username of the person the sheet names
+    (33409 — "ThaoPTT32" is no Jira user), carried from ``ams_assignee_by_pl`` only; the team table
+    has no `data` row any more (INC-21.1's Data conclusions hand over a PL, no team); the long_chau
+    admin edit of TADS · PL1.1 is carried. The golden case pins the Jira write."""
+    pack = _pack()
+    assert "ThaoPTT32" not in json.dumps(pack["tables"])  # the wrong username is in no table
+    by_pl = next(t for t in pack["tables"] if t["name"] == "ams_assignee_by_pl")
+    assert by_pl["version"] == "1.3.0"  # live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
+    assignee = {(r["project"], r["pl"]): r["assignee"] for r in by_pl["rows"]}
+    assert assignee[("FADS", "Data")] == "33409" and assignee[("TADS", "PL1.1")] == "TrungTM7"
+    assert "data" not in {r["team"] for r in _table(pack, "ams_team_pic") if r["project"] == "FADS"}
+    golden = [json.loads(x) for x in (GOLDEN / "wf_ams_w1_02.jsonl").read_text(
+        "utf-8").splitlines()[1:]]
+    case = next(c for c in golden if c["id"] == "pl_data_fads_assigns_the_data_person")
+    assert case["trigger"]["inputs"]["pl"] == "Data" and case["trigger"]["inputs"]["project_key"] == "FADS"
+    assert case["expect"]["decisions"]["outputs.s02e_transform.rows_derived.0.fields"][
+        "assignee"] == {"name": "33409"}
+
+
 def test_team_table_and_write_server_are_declared():
     from services.runtime.workforce_seed.pack_tables import table_problems
 
     pack = _pack()
     assert table_problems(pack) == []
     table = next(t for t in pack["tables"] if t["name"] == "ams_team_pic")
-    assert table["version"] == "1.1.0"  # + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11)
+    assert table["version"] == "1.2.0"  # 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
     assert {c["name"] for c in table["columns"]} == {"project", "team", "assignee", "assignee_role"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-files-write")
     assert (server["token_strategy"], server["transport"], server["credential_system"],
