@@ -45,5 +45,45 @@ Design review: `ams-sr-23-ict-order-checks.md` § "SR-23.3 design review". Spec:
 - Offline related set (91 files, `--noconftest`): failing list ⊆ clean `origin/ci` 87979930 list
   (only DB-needing errors + known reds).
 
-Chưa kiểm: pytest trên EKS — sẽ chạy ở chốt chặn trước MR (local-overrides).
+## Rebase on origin/ci 98dddde3 (SR-23.1 !509 + SR-22.3 fix #2082 merged), 2026-11-15
+- Commits cherry-picked in order: design review 7f58a38f → d5c06547 (clean), build 6a81d70b → f743c819.
+  6a81d70b already carried (and refined) the design-review content; nothing of 7f58a38f was dropped.
+- Conflicts and how they were resolved:
+  - `packs/authoring/ams-w2-order-payment-investigation.json`: 3-way merge base 87979930 / ours ci /
+    theirs 6a81d70b — clean (`git merge-file`, 0 markers); the conflict was only the design-review
+    hunk applied twice.
+  - `packs/authoring/fragments/wf_ams_sr_23_2.json`: ci did not touch it since 87979930 ⇒ 6a81d70b's.
+  - `docs/integrations/mcp-requirements.{html,xlsx}`, `mcp-tool-contracts.html`: taken from ci, then
+    REGENERATED (`build_mcp_requirements.py`, `build_mcp_tool_contracts.py`; both reproduce ci's
+    checked-in bytes on clean ci first). Workflows 76 → 77.
+  - Auto-merged (no conflict): finished W1 / W2 packs, drafts, bindings, `pack_goldens.json`, goldens,
+    mock, tests. The SR-02.1 / SR-22.3 / SR-23.2 / SR-23.3 workflows of the finished W2 equal the
+    finish of draft + overlay (`_dwf_finish_support`); the other AMS workflows that differ from it
+    differ identically on clean ci (pre-existing, not this branch).
+- Not regenerated: `gen-dwf-inventory.py` (needs the AMS/HR xlsx templates, not on this machine);
+  no rendered table there mentions ict-einvoice-read, so the bindings change has no rendered effect.
+
+## Tests after the rebase
+- Offline (`--noconftest -n 8`, 20 files: 2085 / 2084 / 2077 / 2054, s1_w1_pack, s3_w2_*):
+  497 passed, 4 failed, 2 errors. The same 4 failed + 2 errors on clean origin/ci 98dddde3
+  (466 passed): s1_w1_pack generator_structure / only_lint (SR-05.1 hand-off missing `shop_value`) /
+  golden wf_ams_w1_03, s3_w2_pack finished-pack equality; the 2 errors need the PG fixture.
+  ⇒ the branch adds no new red.
+- EKS (`scripts/test-eks.sh`, same 20 files, image test-dev-f743c819c4ec, run
+  20261115-060712-142504): 498 passed, 5 failed, 1 skipped. Clean origin/ci 98dddde3 on EKS
+  (s1_w1_pack + s3_w2_pack): the same 5 failed — the 4 above + s3_w2_pack
+  `test_installs_per_workflow_tenant_and_publishes_only_once_bound` (seed REFUSED:
+  wf_ams_inc_08_1 needs mcp_jira_requester_read_jira_get_issue@1.0.1 in the tenant library).
+  All tracked: #2058, #2075, #1793. ⇒ no new red on EKS.
+
+## Pending
+- **Console grant `ict-einvoice-read` for UC-AO-001 is being revoked:** until it is granted again
+  every real run reads no e-invoice and the HĐĐT cell / ticket note / evidence image must say
+  «chờ cấp quyền Console» (label row `match` of `ams_tool_error_labels`); conclusion stays
+  `einvoice_not_read` (#1916). The golden only simulates the gateway text (`__grant_revoked__`).
+- Independent review Pass 5 (P1-1 unreadable dd/MM/yyyy date compared, P1-2 «hóa» spelling,
+  P2-4 replacement invoice shown as «đạt», P2-7 problem phrases routing) was being applied by the
+  previous agent and is NOT in this branch: saved unverified on local ref
+  `wip/2085-partial-reapply` (bebc01b1). Rest of that review → #2105.
+
 Chưa kiểm: E2E CI qua ingress — điều phối viên chạy sau merge (Console grant ict-einvoice-read đang thu hồi ⇒ kỳ vọng «chờ cấp quyền Console» hiện ra).
