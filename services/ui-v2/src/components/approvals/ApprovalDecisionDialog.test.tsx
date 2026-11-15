@@ -315,3 +315,13 @@ describe("Hộp duyệt — phiếu chỉ xem (R-21, can_decide=false)", () => {
     expect(screen.getByRole("button", { name: "Đồng ý duyệt" })).toBeTruthy();
   });
 });
+
+describe("Hộp duyệt — phiếu đã huỷ vì ca làm kết thúc (#2111)", () => {
+  it("chỉ đọc: không còn nút Đồng ý duyệt / Từ chối, không ô ghi chú", () => {
+    renderDialog({ ...BASE, status: "cancelled", decided_by: "system:run_ended" } as Approval);
+    expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Từ chối" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^Ghi chú/ })).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("đã huỷ");
+  });
+});

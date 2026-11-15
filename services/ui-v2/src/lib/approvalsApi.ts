@@ -20,7 +20,8 @@ import { APPROVALS_API_MSG as M } from "@/lib/approvalsApi.messages";
 
 // ── Phiếu duyệt ────────────────────────────────────────────────────────────
 
-export type ApprovalStatus = "pending" | "approved" | "rejected";
+/** `cancelled` = lượt chạy đã kết thúc trước khi có người quyết định (#2111). */
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "cancelled";
 
 /** Phần `payload` tự do của phiếu (do bước workflow sinh ra — mọi field đều optional). */
 export interface ApprovalPayload {
@@ -228,6 +229,7 @@ const APPROVAL_STATUS: Record<string, LabelDef> = {
   pending: { message: M.statusPending, cls: "bg-status-warn-bg text-status-warn" },
   approved: { message: M.statusApproved, cls: "bg-status-ok-bg text-status-ok" },
   rejected: { message: M.statusRejected, cls: "bg-status-err-bg text-status-err" },
+  cancelled: { message: M.statusCancelled, cls: "bg-line-soft text-muted" },
 };
 
 export function approvalStatusLabel(status: string | null | undefined): StatusLabel {

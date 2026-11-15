@@ -18,6 +18,7 @@ export const APPROVALS_API_MSG = defineMessages({
   statusPending: { id: "work.approvals-api.status-pending", defaultMessage: "Chờ duyệt", description: "Trạng thái phiếu duyệt: đang chờ" },
   statusApproved: { id: "work.approvals-api.status-approved", defaultMessage: "Đã duyệt", description: "Trạng thái phiếu duyệt: đã duyệt" },
   statusRejected: { id: "work.approvals-api.status-rejected", defaultMessage: "Đã từ chối", description: "Trạng thái phiếu duyệt: đã từ chối" },
+  statusCancelled: { id: "work.approvals-api.status-cancelled", defaultMessage: "Đã huỷ", description: "Trạng thái phiếu duyệt: lượt chạy đã kết thúc trước khi có người quyết định (#2111)" },
   riskLow: { id: "work.approvals-api.risk-low", defaultMessage: "Rủi ro thấp", description: "Huy hiệu mức rủi ro thấp" },
   riskMed: { id: "work.approvals-api.risk-med", defaultMessage: "Rủi ro trung bình", description: "Huy hiệu mức rủi ro trung bình" },
   riskHigh: { id: "work.approvals-api.risk-high", defaultMessage: "Rủi ro cao", description: "Huy hiệu mức rủi ro cao" },

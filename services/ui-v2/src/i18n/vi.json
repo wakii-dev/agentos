@@ -459,6 +459,10 @@
     "defaultMessage": "Tự duyệt (dưới ngưỡng)",
     "description": "Nhãn loại sự kiện nhật ký `approval.auto_approved_below_threshold`"
   },
+  "admin.audit.event.approval-cancelled": {
+    "defaultMessage": "Đóng phiếu vì ca làm đã kết thúc",
+    "description": "Nhãn loại sự kiện nhật ký `approval.cancelled` (#2111)"
+  },
   "admin.audit.event.approval-created": {
     "defaultMessage": "Tạo phiếu duyệt",
     "description": "Nhãn loại sự kiện nhật ký `approval.created`"
@@ -20826,6 +20830,10 @@
   "work.approvals-api.status-approved": {
     "defaultMessage": "Đã duyệt",
     "description": "Trạng thái phiếu duyệt: đã duyệt"
+  },
+  "work.approvals-api.status-cancelled": {
+    "defaultMessage": "Đã huỷ",
+    "description": "Trạng thái phiếu duyệt: lượt chạy đã kết thúc trước khi có người quyết định (#2111)"
   },
   "work.approvals-api.status-pending": {
     "defaultMessage": "Chờ duyệt",

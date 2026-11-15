@@ -16,6 +16,7 @@ from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
+from ._approval_run_ended import refuse_if_run_ended
 
 logger = logging.getLogger("agentos.api.routes_approvals")
 
@@ -234,6 +235,7 @@ def _decidable(store, approval_id: str, p: Principal) -> dict:
     _assert_approver_role(appr, p, via=via, approval_id=approval_id)
     if appr.get("run_id"):
         _assert_not_initiator(_runs_get_store(), appr["run_id"], p, approval_id)
+    refuse_if_run_ended(_runs_get_store(), appr, approval_id)  # #2111: 409, nothing written
     return appr
 
 
@@ -315,6 +317,7 @@ async def decide(approval_id: str, body: ApprovalDecision,
     result = store.decide_approval(approval_id, body.status, decided_by=p.username, comment=combined_comment)
     if result is None:
         raise HTTPException(404, "approval not found")
+    refuse_if_run_ended(store, result, approval_id)  # #2111: the run ended behind the gate
     # Quorum gate (governance-policy enforcement): decide_approval is the SINGLE
     # source of terminal truth. ``result["terminal"]`` is the SIGNAL-GATING flag —
     # True ONLY when THIS decision transitioned the row terminal (quorum reached or

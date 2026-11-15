@@ -92,3 +92,12 @@ describe("PlannedActionsPanel — xem trước tệp sẽ đính kèm (run-form-
     expect(screen.queryByTestId("planned-files")).toBeNull();
   });
 });
+
+describe("PlannedActionsPanel — phiếu đã huỷ vì ca làm kết thúc (#2111)", () => {
+  it("không ghi 'Người duyệt: Hệ thống' cho phiếu không ai quyết định", () => {
+    const cancelled = { ...approvalWith([{ ...ACTION, actor: "owner", actor_name: "ams.lead" }]),
+      status: "cancelled", decided_by: "system:run_ended" } as Approval;
+    render(<PlannedActionsPanel approval={cancelled} />);
+    expect(screen.getByTestId("planned-roles").textContent).not.toContain("Hệ thống");
+  });
+});

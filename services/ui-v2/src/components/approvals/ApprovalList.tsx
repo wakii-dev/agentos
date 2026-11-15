@@ -7,7 +7,7 @@
  * TanStack Query — rules.md §3.7). Mỗi dòng là một `<button>` để mở hộp quyết định — bấm
  * được bằng bàn phím, có `aria-label` nói rõ mở phiếu nào.
  */
-import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { Ban, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
@@ -15,7 +15,7 @@ import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/componen
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
 import { fmtDateTime } from "@/lib/format";
-import { deciderLabel } from "@/lib/approvalDecider";
+import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
 import { RoleName } from "@/components/admin/RoleName";
 
 const MSG = defineMessages({
@@ -36,6 +36,9 @@ function StatusIcon({ status }: { status: string }) {
   if (status === "rejected") {
     return <XCircle className="h-4 w-4 shrink-0 text-status-err" aria-hidden="true" />;
   }
+  if (status === "cancelled") {  // #2111: ca làm đã kết thúc, phiếu không còn quyết định được
+    return <Ban className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />;
+  }
   return <Clock className="h-4 w-4 shrink-0 text-status-warn" aria-hidden="true" />;
 }
 
@@ -44,9 +47,8 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
-  // Phiếu đã xong: hiện đúng người đã quyết định thay cho vai trò bắt buộc.
-  const settled = approval.status === "approved" || approval.status === "rejected";
-  const decider = settled ? deciderLabel(approval.decided_by) : null;
+  // Phiếu đã có quyết định: hiện đúng người đã quyết định thay cho vai trò bắt buộc.
+  const decider = isApprovalDecided(approval.status) ? deciderLabel(approval.decided_by) : null;
   // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
 
