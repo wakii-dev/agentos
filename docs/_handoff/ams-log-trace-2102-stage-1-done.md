@@ -45,3 +45,9 @@ header) is pinned offline in `test_ams_2102_log_trace_followups` (fake engine + 
 ## Acceptance still open (as on #2083)
 Real ci-agentos run (SSO persona) of a log-expired / empty-log order: the OMS table, the image and the comment tail carry the employee
 codes; live attach needs `reviewed_by` in the catalog. Not verified here: OMS / Jira for real.
+
+## Tests
+- Offline (`--noconftest`): the 4 main files 141 passed; wider set 854 passed, 5 red + 14 PG errors, all the same on clean ci
+  (3 `test_table_in_row_cell` — `collapse_runs … listed_action`, 1 `test_mcp_requirements_doc`, PG-only errors).
+- EKS (`scripts/test-eks.sh`, the stage-4 `-k` set + `table_in_row or capability`, `-n 8`): branch 58 failed / 6175 passed; clean ci
+  0b80750d 58 failed / 6144 passed; **red lists identical** (`ams-log-trace-2102-eks-reds.txt`), +31 passed = the new tests.
