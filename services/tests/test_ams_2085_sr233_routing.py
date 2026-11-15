@@ -1,0 +1,119 @@
+"""#2085 — spec ams-sr-23-ict-order-checks R-8: W1 routes a FADS e-invoice ticket to SR-23.3
+(``wf_ams_sr_23_3``); log-thao-tác stays SR-02.1, promotions SR-23.2, TADS HĐĐT stays SR-22.3.
+
+Same data path and helpers as the #2084 test (``ams_use_case_keywords`` read by W1-01 through
+the real ``column_derive`` op). Red when the SR-23.3 rows are reverted (``_without_sr233``: the
+pre-#2085 SR-02.1 row comes back) and, for the passing-mention matrix, when every SR-23.3 row
+weighs 2 (``_heavy``).
+"""
+from __future__ import annotations
+
+import pytest
+
+from services.tests.test_ams_2077_sr223_routing import _derived, _pack, _route, _steps, _table
+from services.tests.test_ams_2084_sr232_routing import _literal
+
+SR233 = "wf_ams_sr_23_3"
+EINVOICE_TEXTS = [
+    "Check log cấp phát hóa đơn điện tử đơn 31430001",  # the sheet's own title
+    "Đơn ICT-0003 chưa có hoá đơn điện tử",
+    "Nhờ kiểm tra giúp HĐĐT của đơn 3143000001",
+    "Đơn 3143000001 đã xuất hoá đơn điện tử chưa?",
+    "kiem tra hoa don dien tu don hang",  # no diacritics
+    "Hoá đơn điện tử của đơn 3143000001 bị lỗi, khách chưa nhận được",
+]
+
+
+def _rows() -> list[dict]:
+    return _table("ams_use_case_keywords")["rows"]
+
+
+def _without_own() -> list[dict]:
+    return [r for r in _rows() if r["use_case"] != "SR-23.3"]
+
+
+def _without_sr233() -> list[dict]:
+    return _without_own() + [{"use_case": "SR-02.1", "all_of": ["(?i)hoá\\ đơn\\ điện\\ tử"], "weight": 1,
+                              "project": "FADS"}]  # the pre-#2085 row
+
+
+def _heavy() -> list[dict]:  # the reverted form: every SR-23.3 row at weight 2
+    return [dict(r, weight=2) if r["use_case"] == "SR-23.3" else r for r in _rows()]
+
+
+@pytest.mark.parametrize("text", EINVOICE_TEXTS)
+def test_fads_einvoice_ticket_routes_to_sr_23_3(text):
+    assert _route("FADS-1", text) == "SR-23.3"
+    assert _route("FADS-1", text, rules=_without_sr233()) != "SR-23.3"  # red when reverted
+
+
+#: tickets of OTHER use cases that only mention an e-invoice in passing, with the route they keep
+PASSING_MENTIONS = {
+    "Lệch trạng thái đơn RSA, đơn đã xuất hoá đơn điện tử": "INC-18.1",
+    "Check log thao tác user trên đơn hàng, đơn đã có hoá đơn điện tử": "SR-02.1",
+    "Nhờ kiểm tra khuyến mãi đơn ICT-0001, HĐĐT đã xuất": "SR-23.2",
+}
+PHRASES = ["hoá đơn điện tử", "HĐĐT", "hóa đơn điện tử đã xuất"]
+
+
+@pytest.mark.parametrize("text", list(PASSING_MENTIONS))
+def test_a_passing_einvoice_mention_keeps_the_other_use_cases_route(text):
+    alone = _route("FADS-5", text, rules=_without_own())
+    assert alone == PASSING_MENTIONS[text]
+    assert _route("FADS-5", text) == alone  # the SR-23.3 rows never decide it
+
+
+def _matrix() -> list[tuple[str, str]]:
+    """Every FADS use case a plain-literal keyword row routes to × every passing e-invoice phrase."""
+    out = []
+    for row in _without_own():
+        if row["project"] not in ("", "FADS"):
+            continue
+        words = [_literal(p) for p in row["all_of"]]
+        if None in words:
+            continue
+        text = " ".join(words)
+        if _route("FADS-6", text, rules=_without_own()) != row["use_case"]:
+            continue
+        out += [(f"{text}, đơn có {phrase}", row["use_case"]) for phrase in PHRASES]
+    return out
+
+
+def test_no_passing_einvoice_phrase_steals_any_fads_use_case():
+    matrix = _matrix()
+    assert len({uc for _t, uc in matrix}) >= 8  # the matrix really spans the FADS use cases
+    stolen = [(t, _route("FADS-6", t)) for t, uc in matrix if _route("FADS-6", t) != uc]
+    assert stolen == []
+    assert [t for t, uc in matrix if _route("FADS-6", t, rules=_heavy()) != uc]  # red when reverted
+
+
+@pytest.mark.parametrize("key", ["TADS-3", "VADS-3"])
+def test_einvoice_rows_score_on_fads_only(key):
+    hit = {r["use_case"] for r in _derived(key, EINVOICE_TEXTS[0])["kw_hit_rules"]}
+    assert "SR-23.3" not in hit
+
+
+def test_tads_einvoice_still_routes_to_sr_22_3():
+    assert _route("TADS-4", "Nhờ kiểm tra log cấp phát hoá đơn điện tử cho đơn 99001") == "SR-22.3"
+
+
+def test_fads_log_ticket_stays_sr_02_1():
+    assert _route("FADS-2", "Nhờ kiểm tra đơn hàng, log thao tác của user trên đơn ICT-0002") == "SR-02.1"
+
+
+def test_sr_02_1_no_longer_owns_the_einvoice_keyword():
+    rows = _rows()
+    assert not [r for r in rows if r["use_case"] == "SR-02.1" and r["project"] == "FADS"
+                and any("đơn\\ điện" in p for p in r["all_of"])]
+    own = [r for r in rows if r["use_case"] == "SR-23.3"]
+    assert own and {r["project"] for r in own} == {"FADS"}
+    assert all(all(p.startswith("(?i)") and len(p) <= 200 for p in r["all_of"]) for r in own)
+
+
+def test_route_fields_and_dispatch_carry_sr_23_3():
+    pack = _pack()
+    assert {"use_case": "SR-23.3", "workflow_id": SR233, "needs_confirmation": 0} in _table("ams_use_case_routes", pack)["rows"]
+    assert {"project": "FADS", "use_case": "SR-23.3", "pl": "", "epic": "", "assignee": "",
+            "monitor_only": True} in _table("ams_use_case_fields", pack)["rows"]
+    allowed = _steps(pack)["s07c_action"]["params"]["allowed_targets"]
+    assert SR233 in allowed and len(allowed) == len(set(allowed))

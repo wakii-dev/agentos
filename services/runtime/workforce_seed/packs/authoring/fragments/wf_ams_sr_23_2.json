@@ -597,20 +597,12 @@
                 "expr": "1 if regex_match(col['text'], '(?i)m[ãa]\\\\s*(km|ctkm|khuy[ếe]n\\\\s*m[ãa]i)|\\\\bctkm\\\\b|c[ơo]\\\\s*c[ấa]u\\\\s*(km|khuy)') else 0"
               },
               {
-                "as": "goal_text",
-                "expr": "cell_text(col['goal']) or regex_extract(col['text'], '(?i)mong\\\\s*mu[ốo]n\\\\s*[:\\\\-]\\\\s*([^\\\\n]{3,300})', 1)"
-              },
-              {
                 "as": "has_promo",
                 "expr": "1 if len(col['asked_codes']) > 0 else 0"
               },
               {
-                "as": "has_goal",
-                "expr": "1 if col['goal_text'] != '' or regex_match(col['text'], '(?i)kết\\\\s*quả\\\\s*mong|đề\\\\s*nghị|nhờ\\\\s*(kiểm|check|hỗ\\\\s*trợ|xác\\\\s*nhận)|cần\\\\s*(kiểm|check|xác\\\\s*nhận)') else 0"
-              },
-              {
                 "as": "computed",
-                "expr": "{'promo_code': col['has_promo'], 'goal': col['has_goal']}"
+                "expr": "dict([['promo_code', col['has_promo']]] + ([['goal', 1]] if cell_text(col['goal']) != '' else []))"
               },
               {
                 "as": "missing",
@@ -691,7 +683,7 @@
             "derivations": [
               {
                 "as": "err_map",
-                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('label', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != ''])"
+                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('label', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != '' and cell_text(map_value('server', r)) == ''])"
               },
               {
                 "as": "looked",
@@ -828,8 +820,7 @@
                 "as": "step_named",
                 "table": "replacements",
                 "from": "step",
-                "to": "label",
-                "expr": ""
+                "to": "label"
               },
               {
                 "as": "step_label",
@@ -999,7 +990,7 @@
             "derivations": [
               {
                 "as": "err_map",
-                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('label', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != ''])"
+                "expr": "dict([[cell_text(map_value('status', r)), cell_text(map_value('label', r))] for r in (col['err_labels'] or []) if cell_text(map_value('status', r)) != '' and cell_text(map_value('server', r)) == ''])"
               },
               {
                 "as": "created_vn",

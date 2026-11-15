@@ -1,5 +1,5 @@
 """#2077 — spec ams-sr-22-3-aegis R-1 / AD-6 / AD-7 (OQ-4): W1 routes a TADS e-invoice ticket
-to SR-22.3 (``wf_ams_sr_22_3``) without taking FADS tickets from SR-02.1.
+to SR-22.3 (``wf_ams_sr_22_3``) without taking FADS tickets (SR-02.1; FADS HĐĐT is SR-23.3 since #2085).
 
 AD-7 is generic DATA + one expression: ``ams_use_case_keywords.project`` ("" = every project,
 the old behaviour); W1-01 ``s07a_project_key.kw_hit_rules`` counts a rule only when its project
@@ -116,26 +116,25 @@ def test_template_keywords_route_a_tads_ticket_to_sr_22_3(text):
     assert _route("TADS-1", text) == "SR-22.3"
 
 
-@pytest.mark.parametrize("text", FADS_TEXTS + [
-    "Nhờ kiểm tra đơn hàng: hoá đơn điện tử và log thao tác của đơn 99001000000000000003"])
-def test_fads_ticket_with_the_same_text_stays_sr_02_1(text):
+@pytest.mark.parametrize("text,owner", [(FADS_TEXTS[0], "SR-23.3"),  # #2085: FADS HĐĐT → SR-23.3
+    ("Nhờ kiểm tra đơn hàng: hoá đơn điện tử và log thao tác của đơn 99001000000000000003", "SR-02.1")])
+def test_fads_ticket_with_the_same_text_stays_on_fads_use_cases(text, owner):
     col = _derived("FADS-7", text)
-    assert col["use_case"] == "SR-02.1"
+    assert col["use_case"] == owner
     assert "SR-22.3" not in {r["use_case"] for r in col["kw_hit_rules"]}
     # red when reverted: unscoped, SR-22.3's TADS rules score on FADS too
     assert "SR-22.3" in {r["use_case"] for r in
                         _derived("FADS-7", text, step=_unfiltered_step())["kw_hit_rules"]}
-    assert _route("FADS-7", FADS_TEXTS[0], step=_unfiltered_step()) == ""
 
 
 def test_another_project_counts_neither_scoped_use_case():
     col = _derived("VADS-3", EINVOICE)
     hit = {r["use_case"] for r in col["kw_hit_rules"]}
-    assert not hit & {"SR-02.1", "SR-22.3"}
-    assert col["use_case"] not in ("SR-02.1", "SR-22.3")
+    assert not hit & {"SR-23.3", "SR-22.3"}  # #2085: the FADS e-invoice rows are SR-23.3's
+    assert col["use_case"] not in ("SR-23.3", "SR-22.3")
     unfiltered = {r["use_case"] for r in
                   _derived("VADS-3", EINVOICE, step=_unfiltered_step())["kw_hit_rules"]}
-    assert {"SR-02.1", "SR-22.3"} <= unfiltered  # red when reverted
+    assert {"SR-23.3", "SR-22.3"} <= unfiltered  # red when reverted
 
 
 def test_a_blank_project_rule_still_counts_on_every_project():

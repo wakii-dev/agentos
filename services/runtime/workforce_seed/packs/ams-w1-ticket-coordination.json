@@ -209,6 +209,11 @@
           "needs_confirmation": 0
         },
         {
+          "use_case": "SR-23.3",
+          "workflow_id": "wf_ams_sr_23_3",
+          "needs_confirmation": 0
+        },
+        {
           "use_case": "SR-03.1",
           "needs_confirmation": 0,
           "workflow_id": "wf_ams_sr_03_1"
@@ -394,7 +399,7 @@
           "workflow_id": "wf_ams_sr_08_1"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "columns": [
@@ -1345,14 +1350,6 @@
           "project": "FADS"
         },
         {
-          "use_case": "SR-02.1",
-          "all_of": [
-            "(?i)hoá\\ đơn\\ điện\\ tử"
-          ],
-          "weight": 1,
-          "project": "FADS"
-        },
-        {
           "use_case": "SR-22.3",
           "all_of": [
             "(?i)h(oá|óa)\\ đơn\\ điện\\ tử"
@@ -1460,6 +1457,46 @@
           "use_case": "SR-23.2",
           "all_of": [
             "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)\\ n[àa]o|c[óo]\\ [áa]p[^.?\\n]{0,40}kh[ôo]ng\\s*\\?"
+          ],
+          "weight": 2,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-23.3",
+          "all_of": [
+            "(?i)(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
+          ],
+          "weight": 0.2,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-23.3",
+          "all_of": [
+            "(?i)(ki[ểe]m\\ tra|check|xem|tra\\ c[ứu]u|x[áa]c\\ nh[ậa]n)\\ (gi[úu]p\\ )?(l[ạa]i\\ )?(th[ôo]ng\\ tin\\ |log\\ (c[ấa]p\\ ph[áa]t\\ )?)?(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
+          ],
+          "weight": 2,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-23.3",
+          "all_of": [
+            "(?i)c[ấa]p\\ ph[áa]t\\ h(o[áa]|óa|oa)\\ [đd][ơo]n"
+          ],
+          "weight": 2,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-23.3",
+          "all_of": [
+            "(?i)(ch[ưu]a|kh[ôo]ng)\\ (được\\ |đc\\ )?(xu[ấa]t|c[óo]|c[ấa]p|nh[ậa]n|l[êe]n|ph[áa]t\\ h[àa]nh)\\ (được\\ |đc\\ )?(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
+          ],
+          "weight": 2,
+          "project": "FADS"
+        },
+        {
+          "use_case": "SR-23.3",
+          "all_of": [
+            "(?i)(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)[^.?\\n]{0,30}(ch[ưu]a\\ (xu[ấa]t|c[óo]|c[ấa]p|l[êe]n|ph[áa]t)|b[ịi]\\ l[ỗo]i|\\bsai\\b|\\bl[ỗo]i\\b|ch[ưu]a\\s*\\?)"
           ],
           "weight": 2,
           "project": "FADS"
@@ -2435,7 +2472,7 @@
           "project": ""
         }
       ],
-      "version": "1.4.2"
+      "version": "1.5.0"
     },
     {
       "columns": [
@@ -2583,9 +2620,17 @@
           "epic": "",
           "assignee": "",
           "monitor_only": true
+        },
+        {
+          "project": "FADS",
+          "use_case": "SR-23.3",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     }
   ],
   "worker": {
@@ -4199,6 +4244,7 @@
                 "wf_ams_sr_02_1",
                 "wf_ams_sr_22_3",
                 "wf_ams_sr_23_2",
+                "wf_ams_sr_23_3",
                 "wf_ams_sr_03_1",
                 "wf_ams_sr_13_1",
                 "wf_ams_inc_12_1",
@@ -4323,7 +4369,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.33.3"
+      "version": "1.34.0"
     },
     {
       "data_classes": [

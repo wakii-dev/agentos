@@ -949,14 +949,10 @@
     "ict-order-read": [
      "getOrderCheckSnapshot",
      "getOrderByOrderCode"
-    ],
-    "ict-einvoice-read": [
-     "getEInvoiceByTransCode",
-     "getTempEInvoiceByTransCode"
     ]
    },
    "verdict_pass1": "missing_tool",
-   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10/R-15/R-16: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1), HĐĐT qua ict-einvoice-read (getEInvoiceByTransCode; lỗi ⇒ getTempEInvoiceByTransCode — đọc thuần, thay ict-order-read.getEInvoiceByOrderCode có tác dụng phụ, 1.3.0). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), mã cần tra thêm (column_derive), các mốc thời gian đọc theo định dạng ISO-8601 khai báo về giờ VN (column_derive ×2), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật). 2.0.0 (spec ams-sr-23-ict-order-checks, #2084): đối chiếu điều kiện CTKM chuyển sang SR-23.2 (wf_ams_sr_23_2) — không còn ict-promotion-read ở đây.",
+   "note": "FADS (FPTShop, RSA ICT), spec ams-sr-02-1-aegis R-1/R-10/R-15/R-16: tra ngược mã giao dịch → đơn (ict-payment-read.getPaymentByTransCode, chỉ khi có mã giao dịch), ảnh chụp đơn để đối chiếu (ict-order-read.getOrderCheckSnapshot: dòng hàng, KM, tổng tiền, giờ, người theo bước — chỉ mã NV), thanh toán theo đơn (ict-order-read.getOrderByOrderCode, dùng lại của INC-08.1), HĐĐT qua ict-einvoice-read (getEInvoiceByTransCode; lỗi ⇒ getTempEInvoiceByTransCode — đọc thuần, thay ict-order-read.getEInvoiceByOrderCode có tác dụng phụ, 1.3.0). Log thao tác đầy đủ không có API ⇒ không có tool: chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace). Sau các lời gọi, tất định: bảng người theo bước + sự kiện kỳ vọng (column_derive, template_columns_select), bảng thanh toán + tổng (column_derive, table_totals), mã cần tra thêm (column_derive), các mốc thời gian đọc theo định dạng ISO-8601 khai báo về giờ VN (column_derive ×2), bảng đối chiếu ticket ↔ hệ thống và một dòng dữ kiện cho kết luận (column_derive), chuyển việc Truy vết thao tác (workflow_handoff). Trước 06/11: rsa-by-project get_order / list_user_actions / get_order_lines (mock, không chạy được hệ thật). 2.0.0 (spec ams-sr-23-ict-order-checks, #2084): đối chiếu điều kiện CTKM chuyển sang SR-23.2 (wf_ams_sr_23_2) — không còn ict-promotion-read ở đây. 2.1.0 (#2085): HĐĐT chuyển sang SR-23.3 (wf_ams_sr_23_3, «Check log cấp phát hoá đơn điện tử») — không còn ict-einvoice-read, mã cần tra thêm và các mốc thời gian HĐĐT ở đây.",
    "verdict_pass2": "fixed",
    "after": {
     "ict-order-read.getOrderCheckSnapshot": [
@@ -981,23 +977,6 @@
       "definition": "table_totals",
       "suffix": "payment_totals",
       "title": "Tổng thanh toán của đơn (số mã, đã thu, còn thiếu)"
-     },
-     {
-      "definition": "column_derive",
-      "suffix": "lookup_keys",
-      "title": "Mã cần tra thêm: mã đơn cho HĐĐT"
-     }
-    ],
-    "ict-einvoice-read.getTempEInvoiceByTransCode": [
-     {
-      "definition": "column_derive",
-      "suffix": "date_rows",
-      "title": "Các mốc thời gian cần đọc (giờ tạo đơn, ngày HĐĐT) thành một bảng"
-     },
-     {
-      "definition": "column_derive",
-      "suffix": "dates_vn",
-      "title": "Đọc các mốc thời gian theo định dạng ISO-8601 khai báo, quy về giờ Việt Nam (không đọc được ⇒ trống)"
      },
      {
       "definition": "column_derive",

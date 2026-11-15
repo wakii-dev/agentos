@@ -1,10 +1,12 @@
 {
   "_comment": [
     "AUTHORING overlay of drafts/ams-w2-order-payment-investigation.json (factory Stage 3 W2): ONLY authored values — owner, params, bindings, guards, approver role, intent, golden, inputs, status. `scripts/pack_from_template.py --finish` merges it into packs/ams-w2-order-payment-investigation.json; never edit the finished pack.",
-    "#2084 (spec ams-sr-23-ict-order-checks): wf_ams_sr_02_1 2.0.0 — the CTKM condition check (getPromotionByCode, s01n/s01o of 1.3.0) MOVED to wf_ams_sr_23_2 (fragment, include_workflows), one source; OMS step labels from the new table ams_oms_employee_steps (column_derive 1.1.0 replace_by_table); ams_w2_conclusions 1.9.0 + SR-23.2 rows (PL ICT1; the person comes from W1-02 ams_assignee_by_pl FADS·ICT1 = VanLTB8)."
+    "#2084 (spec ams-sr-23-ict-order-checks): wf_ams_sr_02_1 2.0.0 — the CTKM condition check (getPromotionByCode, s01n/s01o of 1.3.0) MOVED to wf_ams_sr_23_2 (fragment, include_workflows), one source; OMS step labels from the new table ams_oms_employee_steps (column_derive 1.1.0 replace_by_table); ams_w2_conclusions 1.9.0 + SR-23.2 rows (PL ICT1; the person comes from W1-02 ams_assignee_by_pl FADS·ICT1 = VanLTB8).",
+    "#2085 (spec ams-sr-23-ict-order-checks): wf_ams_sr_02_1 2.1.0 — the HĐĐT reads (ict-einvoice-read, s01h–s01l of 2.0.2) and texts MOVED to wf_ams_sr_23_3 (fragment), one source; ams_tool_error_labels 1.1.0 (match / kind / server) and the new ams_ticket_required_fields (sheet Bước 4.1) are read by SR-23.2 and SR-23.3."
   ],
   "include_workflows": [
-    "wf_ams_sr_23_2"
+    "wf_ams_sr_23_2",
+    "wf_ams_sr_23_3"
   ],
   "pack": {
     "_comment": [
@@ -107,11 +109,6 @@
         "base_url": "http://mcp-mock-jira.agentos.svc.cluster.local:8000/mcp/jira",
         "display_name": "Jira"
       },
-      "ict-einvoice-read": {
-        "base_url": "http://mcp-mock-ict-einvoice-read.agentos.svc.cluster.local:8000/mcp/ict-einvoice-read",
-        "token_strategy": "user",
-        "transport": "aegis"
-      },
       "lc-rsa-order-invoice-read": {
         "base_url": "http://mcp-mock-lc-rsa-order-invoice-read.agentos.svc.cluster.local:8000/mcp/lc-rsa-order-invoice-read",
         "token_strategy": "user",
@@ -132,7 +129,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.9.0",
+        "version": "1.10.0",
         "columns": [
           {
             "name": "team",
@@ -469,6 +466,61 @@
             "team": "",
             "priority": null,
             "assignee": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "order_not_completed",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "einvoice_not_read",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "mismatch_found",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "einvoice_temp_only",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "einvoice_issued",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
           }
         ]
       },
@@ -615,7 +667,7 @@
       {
         "name": "ams_tool_error_labels",
         "version": "1.1.0",
-        "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi (spec ams-sr-23-ict-order-checks): dòng có `match` khớp lỗi trước (vd cổng aegis trả «not allowed on tools» khi use case chưa được Console cấp công cụ ⇒ «chờ cấp quyền Console»), không thì theo mã HTTP trong lỗi (`status: nnn` hoặc `(HTTP nnn)`). Ghi chú Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị, không bao giờ quyết định kết luận (#1916). Không khớp dòng nào ⇒ câu mặc định.",
+        "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi (spec ams-sr-23-ict-order-checks): dòng có `match` khớp lỗi trước (cổng aegis trả «not allowed on tools» khi use case chưa được Console cấp công cụ ⇒ «chờ cấp quyền Console»), không thì theo mã HTTP trong lỗi (`status: nnn` hoặc `(HTTP nnn)`); dòng có `server` thay nhãn chung cho riêng công cụ đó (FIS trả 403 cả khi chưa có hoá đơn). Ghi chú Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị (#1916). Không khớp dòng nào ⇒ câu mặc định.",
         "columns": [
           {
             "name": "status",
@@ -623,6 +675,10 @@
           },
           {
             "name": "match",
+            "type": "string"
+          },
+          {
+            "name": "server",
             "type": "string"
           },
           {
@@ -634,59 +690,75 @@
           {
             "status": "400",
             "match": "",
+            "server": "",
             "label": "hệ thống từ chối yêu cầu (dữ liệu tra không hợp lệ)"
           },
           {
             "status": "401",
             "match": "",
+            "server": "",
             "label": "phiên đăng nhập không hợp lệ — đăng nhập lại rồi chạy lại"
           },
           {
             "status": "403",
             "match": "",
+            "server": "",
             "label": "tài khoản chạy chưa có quyền xem dữ liệu này"
           },
           {
             "status": "404",
             "match": "",
+            "server": "",
             "label": "không tìm thấy, hoặc công cụ chưa được mở ở hub"
           },
           {
             "status": "429",
             "match": "",
+            "server": "",
             "label": "quá giới hạn số lần tra — chạy lại sau ít phút"
           },
           {
             "status": "500",
             "match": "",
+            "server": "",
             "label": "hệ thống nguồn lỗi"
           },
           {
             "status": "502",
             "match": "",
+            "server": "",
             "label": "hệ thống nguồn không trả lời"
           },
           {
             "status": "503",
             "match": "",
+            "server": "",
             "label": "hệ thống nguồn tạm ngừng"
           },
           {
             "status": "504",
             "match": "",
+            "server": "",
             "label": "hệ thống nguồn trả lời quá lâu"
           },
           {
             "status": "",
             "match": "not allowed on tools",
+            "server": "",
             "label": "chờ cấp quyền Console — use case chưa được cấp công cụ này trên aegis"
+          },
+          {
+            "status": "403",
+            "match": "",
+            "server": "ict-einvoice-read",
+            "label": "hệ thống HĐĐT trả 403 — chưa có hoá đơn hoặc lỗi hệ thống HĐĐT (FIS trả cùng một mã cho cả hai)"
           }
         ]
       },
       {
         "name": "ams_ticket_required_fields",
         "version": "1.0.0",
-        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` rỗng ⇒ bước tự tính (mã đã tách, mong muốn). Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
+        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` rỗng ⇒ bước tự tính (mã CTKM đã tách); ô chat đã điền (mong muốn, số / ngày HĐ) tính là có. Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
         "columns": [
           {
             "name": "use_case",
@@ -728,7 +800,7 @@
             "use_case": "SR-23.2",
             "field": "goal",
             "label": "mong muốn",
-            "pattern": ""
+            "pattern": "(?i)mong\\s*mu[ốo]n\\s*[:\\-]\\s*[^\\n]{3}|kết\\s*quả\\s*mong|đề\\s*nghị|nhờ\\s*(kiểm|check|hỗ\\s*trợ|xác\\s*nhận)|cần\\s*(kiểm|check|xác\\s*nhận)"
           },
           {
             "use_case": "SR-23.3",
@@ -740,7 +812,7 @@
             "use_case": "SR-23.3",
             "field": "invoice_info",
             "label": "thông tin hoá đơn điện tử",
-            "pattern": "(?i)(số\\s*(hoá|hóa)\\s*đơn|số\\s*HĐ|ký\\s*hiệu|mẫu\\s*số|ngày\\s*(hoá|hóa)\\s*đơn|ngày\\s*HĐ|mã\\s*tra\\s*cứu|\\bMST\\b|mã\\s*số\\s*thuế)"
+            "pattern": "(?i)s[ốo]\\s*(ho[áa]\\s*đơn|HĐ)|ký\\s*hiệu|mẫu\\s*số|ngày\\s*(ho[áa]\\s*đơn|HĐ)|tra\\s*cứu|(HĐ(ĐT)?|ho[áa]\\s*đơn)[^.\\n]{0,40}?\\b(số|chưa|không|lỗi|sai|bị|đã|thiếu|xuất|cấp)"
           },
           {
             "use_case": "SR-23.3",
@@ -752,7 +824,7 @@
             "use_case": "SR-23.3",
             "field": "goal",
             "label": "mong muốn",
-            "pattern": ""
+            "pattern": "(?i)mong\\s*mu[ốo]n\\s*[:\\-]\\s*[^\\n]{3}|kết\\s*quả\\s*mong|đề\\s*nghị|nhờ\\s*(kiểm|check|hỗ\\s*trợ|xác\\s*nhận)|cần\\s*(kiểm|check|xác\\s*nhận)"
           }
         ]
       }
@@ -9288,7 +9360,7 @@
         "sales_data",
         "employee_identifier"
       ],
-      "data_purpose": "Đọc ảnh chụp một đơn FPTShop (RSA ICT) qua aegis — trạng thái, giờ tạo / sửa cuối, lý do huỷ, tổng tiền, dòng hàng, khuyến mãi đang áp, mã NV theo từng bước (không tên NV) — thanh toán theo đơn và, khi requester đưa mã giao dịch, giao dịch ở cổng thanh toán ICT (mã đơn, shop, số tiền, trạng thái; không SĐT / chữ ký / IP / link), để đối chiếu tất định với thông tin requester nêu trên ticket và chuyển nhân viên số Truy vết thao tác khi cần lịch sử thao tác; chỉ đọc. HĐĐT của đơn qua dịch vụ HĐĐT chỉ đọc (ict-einvoice-read: bản chính thức, không có thì bản tạm — số, ký hiệu, ngày, loại, trạng thái; MST + tên công ty người mua chỉ với HĐ doanh nghiệp). Điều kiện CTKM được kiểm ở SR-23.2 (wf_ams_sr_23_2), không ở đây. Không dữ liệu khách hàng.",
+      "data_purpose": "Đọc ảnh chụp một đơn FPTShop (RSA ICT) qua aegis — trạng thái, giờ tạo / sửa cuối, lý do huỷ, tổng tiền, dòng hàng, khuyến mãi đang áp, mã NV theo từng bước (không tên NV) — thanh toán theo đơn và, khi requester đưa mã giao dịch, giao dịch ở cổng thanh toán ICT (mã đơn, shop, số tiền, trạng thái; không SĐT / chữ ký / IP / link), để đối chiếu tất định với thông tin requester nêu trên ticket và chuyển nhân viên số Truy vết thao tác khi cần lịch sử thao tác; chỉ đọc. Điều kiện CTKM được kiểm ở SR-23.2 (wf_ams_sr_23_2), hoá đơn điện tử ở SR-23.3 (wf_ams_sr_23_3), không ở đây. Không dữ liệu khách hàng.",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1.jsonl",
       "inputs": [
         {
@@ -9393,7 +9465,9 @@
           "đơn TTOL không đẩy thẳng shop",
           "xuất dữ liệu đơn hàng theo tháng",
           "kiểm tra khuyến mãi của đơn",
-          "kiểm tra điều kiện chương trình khuyến mãi trên đơn"
+          "kiểm tra điều kiện chương trình khuyến mãi trên đơn",
+          "kiểm tra hoá đơn điện tử của đơn",
+          "check log cấp phát hoá đơn điện tử đơn FPT Shop"
         ]
       },
       "status": "published",
@@ -9554,96 +9628,7 @@
             ]
           }
         },
-        "s01h_lookup_keys": {
-          "guard": "s01b_get_order_check_snapshot.orderCode",
-          "inputs": {
-            "rows": [
-              {
-                "order_code": "${s01b_get_order_check_snapshot.orderCode?}"
-              }
-            ]
-          },
-          "params": {
-            "column_formats": {},
-            "derivations": [
-              {
-                "as": "invoice_codes",
-                "expr": "[cell_text(col['order_code'])] if cell_text(col['order_code']) != '' else []"
-              },
-              {
-                "as": "invoice_count",
-                "expr": "len(col['invoice_codes'])"
-              }
-            ]
-          }
-        },
-        "s01i_get_einvoice_by_trans_code": {
-          "guard": "s01b_get_order_check_snapshot.orderCode",
-          "params": {
-            "order_code": "${inv_code}"
-          },
-          "for_each": {
-            "over": "${s01h_lookup_keys.rows_derived.0.invoice_codes}",
-            "as": "inv_code",
-            "max_items": 1,
-            "on_item_error": "continue"
-          }
-        },
-        "s01j_get_temp_einvoice_by_trans_code": {
-          "guard": "s01b_get_order_check_snapshot.orderCode and (s01i_get_einvoice_by_trans_code.failed or not s01i_get_einvoice_by_trans_code.items.0.numBill)",
-          "params": {
-            "order_code": "${inv_code}"
-          },
-          "for_each": {
-            "over": "${s01h_lookup_keys.rows_derived.0.invoice_codes}",
-            "as": "inv_code",
-            "max_items": 1,
-            "on_item_error": "continue"
-          }
-        },
-        "s01k_date_rows": {
-          "guard": "s01b_get_order_check_snapshot.orderCode",
-          "inputs": {
-            "rows": [
-              {
-                "created": "${s01b_get_order_check_snapshot.createdDate?}",
-                "inv_items": "${s01i_get_einvoice_by_trans_code.items?}",
-                "tmp_items": "${s01j_get_temp_einvoice_by_trans_code.items?}"
-              }
-            ]
-          },
-          "params": {
-            "column_formats": {},
-            "derivations": [
-              {
-                "as": "texts",
-                "expr": "[cell_text(v) for v in [col['created']] + [map_value('invoiceDate', x) for x in (col['inv_items'] or []) + (col['tmp_items'] or []) if not_null(x)] if cell_text(v) != '']"
-              },
-              {
-                "as": "date_rows",
-                "expr": "[{'text': t, 'iso': t, 'bare': 1 if regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else 0} for i, t in enumerate(col['texts']) if t not in col['texts'][:i]]"
-              }
-            ]
-          }
-        },
-        "s01l_dates_vn": {
-          "guard": "s01b_get_order_check_snapshot.orderCode",
-          "inputs": {
-            "rows": "${s01k_date_rows.rows_derived.0.date_rows}"
-          },
-          "params": {
-            "column_formats": {
-              "iso": "ISO8601"
-            },
-            "derivations": [
-              {
-                "as": "vn_a",
-                "expr": "dt_text(dt_in_zone(iso, run_zone), 'yyyy-MM-dd HH:mm') if not_null(iso) else ''"
-              }
-            ]
-          }
-        },
-        "s01m_check_table": {
+        "s01h_check_table": {
           "guard": "s01b_get_order_check_snapshot.orderCode",
           "inputs": {
             "rows": [
@@ -9707,7 +9692,7 @@
             ]
           }
         },
-        "s01n_check_facts": {
+        "s01i_check_facts": {
           "inputs": {
             "rows": [
               {
@@ -9732,7 +9717,7 @@
                 "modified_by": "${s01b_get_order_check_snapshot.modifiedBy?}",
                 "total_bill": "${s01b_get_order_check_snapshot.totalBill?}",
                 "total_wo_voucher": "${s01b_get_order_check_snapshot.totalBillWithoutVoucher?}",
-                "checks": "${s01m_check_table.rows_derived?}",
+                "checks": "${s01h_check_table.rows_derived?}",
                 "people": "${s01c_step_people.rows_derived?}",
                 "pay_codes": "${s01g_payment_totals.totals.0.Tổng số mã?}",
                 "pay_paid_codes": "${s01g_payment_totals.totals.0.Số mã đã thu?}",
@@ -9743,13 +9728,6 @@
                 "date_to": "${date_to?}",
                 "as_of": "${as_of?}",
                 "goal": "${requester_goal?}",
-                "inv_items": "${s01i_get_einvoice_by_trans_code.items?}",
-                "inv_failed": "${s01i_get_einvoice_by_trans_code.failed?}",
-                "tmp_items": "${s01j_get_temp_einvoice_by_trans_code.items?}",
-                "tmp_failed": "${s01j_get_temp_einvoice_by_trans_code.failed?}",
-                "inv_report": "${s01i_get_einvoice_by_trans_code.report?}",
-                "tmp_report": "${s01j_get_temp_einvoice_by_trans_code.report?}",
-                "dates": "${s01l_dates_vn.rows_derived?}",
                 "expected_promotion": "${expected_promotion_code?}"
               }
             ]
@@ -9848,48 +9826,8 @@
                 "expr": "('đã hoàn tất (trạng thái ' + cell_text(col['order_status']) + '), hệ thống không lưu giờ hoàn tất riêng; giờ sửa cuối không phải giờ hoàn tất') if cell_text(col['order_status_code']) == '4' else (('chưa hoàn tất (trạng thái ' + cell_text(col['order_status']) + ')') if cell_text(col['order_status_code']) in ['1', '6'] else ('trạng thái ' + cell_text(col['order_status']) + ', hệ thống không lưu giờ hoàn tất riêng'))"
               },
               {
-                "as": "inv",
-                "expr": "([x for x in (col['inv_items'] or []) if not_null(x)] + [None])[0]"
-              },
-              {
-                "as": "tmp",
-                "expr": "([x for x in (col['tmp_items'] or []) if not_null(x)] + [None])[0]"
-              },
-              {
-                "as": "einvoice_state",
-                "expr": "'issued' if cell_text(map_value('numBill', col['inv'])) != '' else ('temp' if cell_text(map_value('transactionCode', col['tmp'])) != '' or cell_text(map_value('symBill', col['tmp'])) != '' else 'unread')"
-              },
-              {
-                "as": "einvoice_doc",
-                "expr": "col['inv'] if col['einvoice_state'] == 'issued' else col['tmp']"
-              },
-              {
-                "as": "date_a",
-                "expr": "dict([[cell_text(map_value('text', r)), cell_text(map_value('vn_a', r))] for r in (map_value('records', col['dates'], col['dates']) or []) if cell_text(map_value('vn_a', r)) != ''])"
-              },
-              {
-                "as": "einv_date_vn",
-                "expr": "[(((regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1)[8:10] + '/' + regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1)[5:7] + '/' + regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1)[:4]) + ' (chỉ có ngày)') if v != '' and regex_match(regex_extract(t, '^\\\\s*(.*?)\\\\s*$', 1), '^[0-9]{4}-[0-9]{2}-[0-9]{2}$') else ((v[8:10] + '/' + v[5:7] + '/' + v[:4] + ' ' + v[11:16]) if v != '' else ((t + ' (không đọc được ngày)') if t != '' else ''))) for t in [cell_text(map_value('invoiceDate', col['einvoice_doc']))] for v in [map_value(t, col['date_a'], '')]][0]"
-              },
-              {
-                "as": "einv_err_off",
-                "expr": "cell_text(map_value('error', ([r for r in (col['inv_report'] or []) if not_null(r)] + [None])[0]))[:200]"
-              },
-              {
-                "as": "einv_err_tmp",
-                "expr": "cell_text(map_value('error', ([r for r in (col['tmp_report'] or []) if not_null(r)] + [None])[0]))[:200]"
-              },
-              {
-                "as": "einvoice_detail",
-                "expr": "[join_text([t for t in [('số ' + cell_text(map_value('numBill', d))) if cell_text(map_value('numBill', d)) != '' else '', 'ký hiệu ' + cell_text(map_value('symBill', d)), 'mẫu ' + cell_text(map_value('form', d)), 'loại ' + cell_text(map_value('typeBill', d)), ('ngày ' + col['einv_date_vn']) if col['einv_date_vn'] != '' else '', map_value(int(num(map_value('invoiceType', d))), {1: 'tạo mới', 2: 'thay thế', 3: 'huỷ', 4: 'điều chỉnh'}, 'loại phát hành ' + cell_text(map_value('invoiceType', d))) if not_null(map_value('invoiceType', d)) else '', map_value(int(num(map_value('delaySign', d))), {0: 'cấp ngay', 2: 'cấp sau'}, 'mã cấp ' + cell_text(map_value('delaySign', d))) if not_null(map_value('delaySign', d)) else '', 'trạng thái ' + cell_text(map_value('status', d)) + ' / CQT ' + cell_text(map_value('statusCQT', d)) + ' (mã của hệ thống HĐĐT)', ('shop ' + cell_text(map_value('shopCode', d))) if cell_text(map_value('shopCode', d)) != '' else '', ('tổng ' + cell_text(map_value('total', d)) + ' đ') if not_null(map_value('total', d)) else '', ('người mua là doanh nghiệp: MST ' + cell_text(map_value('buyerTaxNumber', d)) + (', ' + cell_text(map_value('buyerCompany', d)) if cell_text(map_value('buyerCompany', d)) != '' else '')) if cell_text(map_value('buyerTaxNumber', d)) != '' else ''] if t != ''], ', ') for d in [col['einvoice_doc']]][0] if col['einvoice_state'] != 'unread' else None"
-              },
-              {
-                "as": "einvoice_text",
-                "expr": "None if col['found'] == 0 else (('đã phát hành: ' + cell_text(col['einvoice_detail'])) if col['einvoice_state'] == 'issued' else (('chỉ có bản tạm, chưa phát hành chính thức: ' + cell_text(col['einvoice_detail'])) if col['einvoice_state'] == 'temp' else ('chưa đọc được HĐĐT — có thể chưa có HĐ hoặc lỗi hệ thống HĐĐT (' + (('bản chính thức và bản tạm đều báo lỗi khi đọc: ' + col['einv_err_off']) if (num(col['inv_failed']) or 0) > 0 and (num(col['tmp_failed']) or 0) > 0 else (('bản chính thức chưa có số hoá đơn, không đọc được bản tạm: ' + col['einv_err_tmp']) if (num(col['tmp_failed']) or 0) > 0 else (('không đọc được bản chính thức (' + col['einv_err_off'] + '), bản tạm không có dữ liệu') if (num(col['inv_failed']) or 0) > 0 else 'bản chính thức chưa có số hoá đơn, bản tạm không có dữ liệu'))) + '); không kết luận HĐ chưa cấp')))"
-              },
-              {
                 "as": "source_text",
-                "expr": "'Nguồn: RSA ICT qua aegis (ict-order-read' + (', ict-payment-read' if cell_text(col['payment_trans_code']) != '' else '') + (', ict-einvoice-read' if col['found'] == 1 else '') + '), giờ Việt Nam (UTC+7).'"
+                "expr": "'Nguồn: RSA ICT qua aegis (ict-order-read' + (', ict-payment-read' if cell_text(col['payment_trans_code']) != '' else '') + '), giờ Việt Nam (UTC+7).'"
               },
               {
                 "as": "txn_text",
@@ -9905,13 +9843,13 @@
               },
               {
                 "as": "reply",
-                "expr": "join_text([x for x in [col['source_text'], ('Không tìm thấy: ' + cell_text(col['not_found_text']) + '.') if col['found'] == 0 else None, ('Đơn ' + cell_text(col['order_code']) + ': trạng thái ' + cell_text(col['order_status']) + ', tạo lúc ' + cell_text(col['created_vn']) + ' (mã NV ' + cell_text(col['created_by']) + '), sửa cuối lúc ' + cell_text(col['modified_vn']) + ' (mã NV ' + cell_text(col['modified_by']) + ')' + ('; lý do huỷ: ' + cell_text(col['reason_cancel']) if cell_text(col['reason_cancel']) != '' else '') + '.') if col['found'] == 1 else None, ('Hoàn tất: ' + cell_text(col['completion_text']) + '.') if col['found'] == 1 else None, ('Khuyến mãi: ' + cell_text(col['promo_text']) + '.') if col['found'] == 1 else None, ('Điều kiện CTKM: kiểm ở việc «Check thông tin khuyến mãi» (cùng nhân viên số).') if col['found'] == 1 and (len(col['promo_unique']) > 0 or cell_text(col['expected_promotion']) != '') else None, ('Đối chiếu ' + cell_text(col['compared']) + ' mục requester nêu: ' + ('lệch ' + cell_text(col['mismatches']) + ' — ' + cell_text(col['mismatch_text']) if col['mismatches'] > 0 else 'khớp hết') + '.') if col['found'] == 1 and col['compared'] > 0 else None, ('Giao dịch: ' + cell_text(col['txn_text']) + '.') if col['found'] == 1 and not_null(col['txn_text']) else None, ('Người theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if col['found'] == 1 and cell_text(col['people_text']) != '' else None, ('Thanh toán: ' + cell_text(col['payment_text']) + '.') if col['found'] == 1 else None, ('HĐĐT: ' + cell_text(col['einvoice_text']) + '.') if col['found'] == 1 else None, ('Log thao tác: ' + cell_text(col['log_text']) + '.') if not_null(col['log_text']) else None, ('Mong muốn của requester: ' + cell_text(col['goal']) + '.') if cell_text(col['goal']) != '' else None] if not_null(x)], '\\n')"
+                "expr": "join_text([x for x in [col['source_text'], ('Không tìm thấy: ' + cell_text(col['not_found_text']) + '.') if col['found'] == 0 else None, ('Đơn ' + cell_text(col['order_code']) + ': trạng thái ' + cell_text(col['order_status']) + ', tạo lúc ' + cell_text(col['created_vn']) + ' (mã NV ' + cell_text(col['created_by']) + '), sửa cuối lúc ' + cell_text(col['modified_vn']) + ' (mã NV ' + cell_text(col['modified_by']) + ')' + ('; lý do huỷ: ' + cell_text(col['reason_cancel']) if cell_text(col['reason_cancel']) != '' else '') + '.') if col['found'] == 1 else None, ('Hoàn tất: ' + cell_text(col['completion_text']) + '.') if col['found'] == 1 else None, ('Khuyến mãi: ' + cell_text(col['promo_text']) + '.') if col['found'] == 1 else None, ('Điều kiện CTKM: kiểm ở việc «Check thông tin khuyến mãi» (cùng nhân viên số).') if col['found'] == 1 and (len(col['promo_unique']) > 0 or cell_text(col['expected_promotion']) != '') else None, ('Đối chiếu ' + cell_text(col['compared']) + ' mục requester nêu: ' + ('lệch ' + cell_text(col['mismatches']) + ' — ' + cell_text(col['mismatch_text']) if col['mismatches'] > 0 else 'khớp hết') + '.') if col['found'] == 1 and col['compared'] > 0 else None, ('Giao dịch: ' + cell_text(col['txn_text']) + '.') if col['found'] == 1 and not_null(col['txn_text']) else None, ('Người theo bước (chỉ lần cuối mỗi bước, không phải lịch sử): ' + cell_text(col['people_text']) + '.') if col['found'] == 1 and cell_text(col['people_text']) != '' else None, ('Thanh toán: ' + cell_text(col['payment_text']) + '.') if col['found'] == 1 else None, ('Hoá đơn điện tử: kiểm ở việc «Check log cấp phát hoá đơn điện tử» (cùng nhân viên số).') if col['found'] == 1 else None, ('Log thao tác: ' + cell_text(col['log_text']) + '.') if not_null(col['log_text']) else None, ('Mong muốn của requester: ' + cell_text(col['goal']) + '.') if cell_text(col['goal']) != '' else None] if not_null(x)], '\\n')"
               }
             ]
           }
         },
-        "s01o_log_trace_handoff": {
-          "guard": "s01n_check_facts.rows_derived.0.found == 1 and s01n_check_facts.rows_derived.0.log_expired == 0",
+        "s01j_log_trace_handoff": {
+          "guard": "s01i_check_facts.rows_derived.0.found == 1 and s01i_check_facts.rows_derived.0.log_expired == 0",
           "params": {
             "target_workflow": "wf_ams_log_trace",
             "allowed_targets": [
@@ -9920,7 +9858,7 @@
             "handoff_inputs": {
               "ticket_key": "${issue_key}",
               "order_code": "${s01b_get_order_check_snapshot.orderCode}",
-              "as_of": "${s01n_check_facts.rows_derived.0.as_of_text}",
+              "as_of": "${s01i_check_facts.rows_derived.0.as_of_text}",
               "window_from": "${date_from?}",
               "window_to": "${date_to?}",
               "requester_claim": "${requester_goal?}",
@@ -9931,7 +9869,7 @@
         },
         "s02a_select": {
           "inputs": {
-            "rows": "${s01n_check_facts.rows_derived}"
+            "rows": "${s01i_check_facts.rows_derived}"
           },
           "params": {
             "columns": [
@@ -10002,10 +9940,6 @@
               {
                 "field": "as_of_text",
                 "as": "as_of_text"
-              },
-              {
-                "field": "einvoice_text",
-                "as": "einvoice_text"
               }
             ]
           }
@@ -10147,7 +10081,7 @@
           }
         }
       },
-      "version": "2.0.2",
+      "version": "2.1.0",
       "tenants": [
         "fptshop"
       ],
@@ -10169,8 +10103,7 @@
             "not_found_text",
             "log_age_days",
             "retention",
-            "log_text",
-            "einvoice_text"
+            "log_text"
           ],
           "labels": {
             "check_id": "Kết luận",
@@ -10187,8 +10120,7 @@
             "not_found_text": "Không tìm thấy",
             "log_age_days": "Tuổi khoảng cần xem log (ngày)",
             "retention": "Hạn lưu log (ngày)",
-            "log_text": "Log thao tác",
-            "einvoice_text": "HĐĐT"
+            "log_text": "Log thao tác"
           },
           "value_labels": {
             "check_id": {
@@ -10210,7 +10142,7 @@
           ]
         },
         {
-          "step": "s01m_check_table",
+          "step": "s01h_check_table",
           "columns": [
             "item",
             "expected",
@@ -10249,7 +10181,7 @@
           ]
         },
         {
-          "step": "s01n_check_facts",
+          "step": "s01i_check_facts",
           "columns": [
             "reply"
           ],
