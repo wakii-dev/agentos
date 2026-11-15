@@ -16,3 +16,8 @@
   real `assert_requester_identity` on the compiled pack: 1.1.0 ⇒ the run starts; 1.0.0 (no on_tool_error) ⇒
   `CredentialNotReady` sso_required.
 - Acceptance (on #2083, coordinator runs it after merge): real ci-agentos run with factory.admin.fpt.
+- EKS related suite (`-k "log_trace or ict_sales or ict_sr021 or mcp_tool_contracts or pack or w2 or golden or mcp or
+  library or report_png or soft_read or for_each or requester or sr232" -n 8`): branch @b0223538 run
+  `20261115-041222-3764060` = 58 failed / 5885 passed; clean ci c38b1331 run `20261115-041302-3765420` = 58 failed /
+  5856 passed; **red lists identical** (pre-existing on ci).
+- Independent review of the rebase delta: OK, 2 stale spec lines fixed in 50771458 (docs only).
