@@ -51,3 +51,51 @@ codes; live attach needs `reviewed_by` in the catalog. Not verified here: OMS / 
   (3 `test_table_in_row_cell` — `collapse_runs … listed_action`, 1 `test_mcp_requirements_doc`, PG-only errors).
 - EKS (`scripts/test-eks.sh`, the stage-4 `-k` set + `table_in_row or capability`, `-n 8`): branch 58 failed / 6175 passed; clean ci
   0b80750d 58 failed / 6144 passed; **red lists identical** (`ams-log-trace-2102-eks-reds.txt`), +31 passed = the new tests.
+
+---
+
+# Delta after the real acceptance run (run_45d2c4d5e9354730, ci-agentos, wf 2.2.2, 2026-11-15) — wf 2.3.0 → 2.3.1
+
+The acceptance order (24 digits, ends …3161; created 2026-11-02, looked up 2026-11-15, CI log retention 4 days) concluded
+«Không có thao tác … (log còn hạn lưu)». Wrong: the log had expired.
+
+## Reproduced (before any fix) — head d44957cc
+Offline, on the fake engine with the real mocks (`ict-order-read` order 0003, createdDate 2026-11-03, as_of 2026-11-20, no window, no order time):
+`s01b` `window_mode: estimate` · `win_label 2026-11-16 → 2026-11-20, khoảng tra ước lượng` · `s06` `no_action_in_log` · reply «Không có thao tác người dùng nào của mốc tra trong khoảng tra (log còn hạn lưu)».
+Same shape as the CI run: `s01a`/`s01b` ran before `s01p` read the order, so the hour OMS gave never reached the window / the retention check / the conclusion.
+16 of the first 24 tests of `test_ams_2102b_log_trace_order_window` are red on d44957cc (the 8 green ones pin behaviour that was already right, e.g. an exact window, an explicit order time); the file ends with 26.
+
+## Design (≤10 lines)
+1. Root: the scope was computed BEFORE the only source of the order's creation time was read, and the conclusion said «còn hạn» for any empty
+   window. Two causes, one place each: the data flow (s01n_gate → read → scope) and the conclusion rule (s06).
+2. One source per fact. `s01n_gate` = «can we look at all»: `anchor_ok`, `log_chain`, `chain_ok`, `env_ok`, `chain_rows`, `stop` (moved out of `s01a`, not copied).
+   `s01o` (read), `s01a` (window), `s07d` (image head) read it; `s01b`'s three stop rules match `stop`. The read decides from the gate ALONE.
+3. Creation time, in order: `order_created_at` (hand-off) → explicit `window_from` → earliest expected event → OMS `createdDate` (`window_mode = 'oms'`,
+   `s01q.created_at`, only when the read answered THIS order) → estimate. The OMS only fills what used to be an estimate: the cases that already had a window / events are unchanged.
+4. `s01a` adds `head_expired` (window start before the retention floor) and `window_exact` (not an estimate, not cut). `s06`, no line found:
+   exact ⇒ `no_action_in_log` (the only «log còn hạn lưu»); head expired ⇒ `log_expired`; estimate / cut ⇒ `log_incomplete`. Lines found ⇒ unchanged.
+5. Titles shown to the user: a short business sentence. The technical text moved to the pack `_comment`. Not touched: W1/W2 (!514), library-lc, LC.
+
+## Items → where → evidence
+| Item | Fix | Test (red when reverted) |
+|---|---|---|
+| LỖI 1 «log còn hạn» on an expired order | `s01n_gate`; `s01a` `oms_created_at` + `head_expired` + `window_exact`; `s01q.created_at`; `s06` 3 rules | `test_ams_2102b_log_trace_order_window` (26 tests), golden `order_older_than_the_log_retention_is_log_expired` (30/30); 17 single-revert mutations, 17 red |
+| LỖI 3 internal text / issue code in a title | 5 step titles shortened; text in `_comment` | `test_a_table_title_the_user_sees_*` (no `#\d+` in ANY step title, ≤120 chars, no column names for the visible tables) |
+| LỖI 2 «Tóm tắt tự động» says «không thành công» | NOT this pack: it is the chat run-summary layer (`ai/run_summary_narrative`, off by default per tenant); the pack's own conclusion line is correct | own issue |
+
+## Changed vs 2.3.0 (decision for the owner)
+`bad_window` no longer stops before the read: whether a window is bad can depend on the order's own hour, so the order is read first
+(one OMS call on a reversed-window run). `missing_anchor`, `env_unknown`, `chain_off` still read nothing. Cost: the log profile waits for the OMS read
+(on CI the read took 9 s) — the price of one window source.
+
+## Not verified
+A real ci-agentos run after the publish of 2.3.1 (expect «Log đã hết hạn lưu», the OMS table and the image of the order).
+
+## Tests (delta)
+- Mutations: 17 single reverts of the delta (OMS hour source, wait for the read, `created_at`, `window_exact`, `head_expired`, the 3 `s06` rules ×3 shapes,
+  titles ×2, `s01o` waits for the scope, gate derived twice, stop rule, chain read from the scope, OMS outranks the caller, OMS outside `from_req`, scope step placed before the read) — 17/17 red, pack restored (sha256 checked).
+- Offline (`--noconftest`, 15 files: log_trace ×9, 2102 ×2, table_in_row_cell, mcp_requirements_doc, mcp_tool_contracts, dwf_pack_lint): 383 passed, 4 red — the 4 are in the clean-ci red list
+  (3 `test_table_in_row_cell` `collapse_runs … listed_action`, `test_mcp_requirements_doc::test_no_deferred_tool_is_asked_for`). Golden 30/30.
+- EKS (`scripts/test-eks.sh`, the same -k set, -n 8): branch @be980191 58 failed / 6196 passed / 42 skipped; clean ci @f7d9ce1d 58 failed / 6144 passed / 42 skipped; the red lists are identical (`ams-log-trace-2102-eks-reds.txt`), none is log_trace / oms / ict_sales / soft_read.
+- `check_pack_versions.py --base origin/ci` exit 0 (2.2.2 → 2.3.1); `--base HEAD` is the pre-commit gate: 2.3.0 → 2.3.1 is why the version moved again (2.3.0 was never published).
+- Generated pages: `build_mcp_tool_contracts.py` / `build_mcp_requirements.py` re-run, no change.

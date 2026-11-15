@@ -2,6 +2,9 @@
 # branch fix/2102-ams-log-trace-p2p3 @5343ce22: 58 failed / 6175 passed / 42 skipped (run 20261115-111732-1157466)
 # clean ci @0b80750d: 58 failed / 6144 passed / 42 skipped (run 20261115-111732-1157467)
 # -k 'log_trace or ict_sales or ict_sr021 or mcp_tool_contracts or pack or w2 or golden or mcp or library or report_png or soft_read or for_each or requester or sr232 or table_in_row or capability' -n 8
+# after the real acceptance run (wf 2.3.1) — same -k set, -n 8, DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker:
+# branch fix/2102-ams-log-trace-p2p3 @be980191: 58 failed / 6196 passed / 42 skipped (run 20261115-130805-1645638)
+# clean ci @f7d9ce1d: 58 failed / 6144 passed / 42 skipped (run 20261115-130846-1647547) — the red list is the one below, identical in both runs
 FAILED services/tests/test_atlassian_aegis_library_defs.py::test_the_read_back_follow_up_is_guarded_like_the_read_it_follows
 FAILED services/tests/test_atlassian_aegis_library_defs.py::test_the_role_members_read_exists_only_to_read_a_grant_back
 FAILED services/tests/test_config_owner_split_4p.py::TestSizeGate::test_the_owner_keeps_headroom_for_package_4a
