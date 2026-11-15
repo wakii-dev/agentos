@@ -386,11 +386,10 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             unknown = getattr(exc, "code", "") == OUTCOME_UNKNOWN
             _finish(store, connection, key=key, status="failed",
                     error_reason=OUTCOME_UNKNOWN if unknown else exc.reason)
-            # mcp-enabler T-5/T-7: a refusal records whom the call WOULD act as (no secret).
-            from ..tools.mcp_credential_gate import acting_identity
+            from ..tools.mcp_credential_gate import acting_identity  # T-5/T-7: would act as
             acting = acting_identity(connection, tenant_id=tenant_id, server_key=server_key,
                                      run_id=run_id, requester=principal_sub, step_id=usage_id)
-            from ..tools.mcp_soft_read import degrade_now, degraded_output
+            from ..tools.mcp_soft_read import count_degraded, degrade_now, degraded_output
             degrade = degrade_now(inputs, exc.reason)  # the read op declared it: the run goes on
             activity_audit(
                 ctx, store, connection=connection, run_id=run_id,
@@ -405,6 +404,7 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             )
             connection.commit()
             if degrade:
+                count_degraded(exc.reason)  # after the ledger + audit commit: never a rolled-back try
                 return _result(output=degraded_output(exc.reason), key=key, server_key=server_key,
                                tool_name=tool_name, latency_ms=0, reused=False,
                                delegation_level=str(inputs.get("delegation_level") or ""))

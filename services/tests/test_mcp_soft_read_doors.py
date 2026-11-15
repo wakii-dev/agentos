@@ -111,11 +111,15 @@ def test_only_a_genuine_read_is_optional(op_kind, effects, optional):
     assert bool(usages[0].get("optional")) is optional
 
 
-def test_the_publish_gate_refuses_a_degrading_write():
+@pytest.mark.parametrize("stamp", ["read", "write", None])
+def test_the_publish_gate_refuses_a_degrading_write(stamp):
+    """Whatever ``compiled_effects`` says (or none): a write never carries the declaration."""
     def lookup(server, tool):
         return {"effects": "write", "delegation_level": "L2", "destructive": False}
 
-    step = _compiled("tool_call", "read")
+    step = _compiled("tool_call", stamp or "read")
+    if stamp is None:
+        del step["inputs"]["compiled_effects"]
     step["mcp_for"]["skill_type"] = "action"
     with pytest.raises(McpGateError, match="on_tool_error"):
         mcp_step_levels({"steps": [step]}, tool_lookup=lookup)
@@ -144,3 +148,15 @@ def test_both_doors_read_the_one_helper(monkeypatch):
                                        definition=definition,
                                        scope=resolve.SCOPE_WORKFLOW) == []  # a door's scope
     assert len(asked) == 2
+
+
+def test_pack_lint_and_data_flow_let_a_workflow_read_the_degrade_marks():
+    """The signal is usable: a degrading read declares ``tool_error`` + ``degraded`` (pack
+    result lint, data flow) and a ``for_each`` declares its ``degraded`` count."""
+    from services.runtime.workforce_seed import data_flow, pack_checks
+
+    keys = pack_checks.mcp_result_keys(_compiled("fetch"), {"output_schema": {
+        "type": "object", "properties": {"x": {}}}})
+    assert {"tool_error", "degraded", "x"} <= keys
+    assert "degraded" in pack_checks.mcp_result_keys(STEP, None)
+    assert data_flow.FOR_EACH_OUTPUTS["degraded"] == "number"

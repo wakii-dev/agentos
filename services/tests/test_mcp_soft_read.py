@@ -133,9 +133,13 @@ def test_a_sso_required_refusal_ends_a_declared_read_degraded_and_marked(failing
     ``failed``, audit marked ``degraded``, result ``tool_error``), NOT that nothing is sent.
     "Never dials for a password sign-in" is pinned through the real hub and wire by
     ``test_mcp_aegis_transport.py::test_aegis_password_sign_in_is_sso_required_and_never_dials``."""
-    from services.runtime.tools.mcp_soft_read import MCP_DEGRADED
+    from prometheus_client import REGISTRY
 
-    before = MCP_DEGRADED.labels("sso_required")._value.get()
+    def degraded_count() -> float:
+        return REGISTRY.get_sample_value("agentos_mcp_degraded_total",
+                                         {"reason": "sso_required"}) or 0.0
+
+    before = degraded_count()
     from services.runtime.tools import mcp_client_hub
 
     async def hub(*_a, **_k):
@@ -149,7 +153,7 @@ def test_a_sso_required_refusal_ends_a_declared_read_degraded_and_marked(failing
             for a in failing_call.written["audit"]] == [("sso_required", True)]
     assert [f["status"] for f in failing_call.written["finish"]] == ["failed"]
     assert result["degraded"] is True
-    assert MCP_DEGRADED.labels("sso_required")._value.get() == before + 1
+    assert degraded_count() == before + 1
     with pytest.raises(activity.McpCallActivityError) as exc:  # undeclared: the step fails
         failing_call(compiled_effects="read")
     assert exc.value.non_retryable  # only a new sign-in helps: Temporal must not repeat it

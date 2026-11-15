@@ -24,3 +24,11 @@ Not verified: real CI run with a password user (F-3, condition on #2083); Tempor
 
 ## Pass 3 — delta review (independent, opus): APPROVED, 0 P0/P1
 Patched P2-1 (for_each degraded detection via the activity's own `output`, + test that a tool field `degraded` stays a success), P3-1 (metric after commit), P3-2 (spy test instead of source grep), P3-3 (file list). EKS 23 files: 476 passed, 0 failed — `tmp/test-eks/20261114-201333-3284027`.
+
+## Pass 4 — Kiro delta review (`handoff/kiro-review/review-504-delta.md`), 0 P0/P1
+- D-1: `services/tests/test_for_each_degraded_replay.py` + fixtures `run_workflow_for_each_degraded_{prepatch,patched}_history.json`, recorded once in EKS test Jobs (pre-change body = merge-base `c9360f0c`, ran `s4` on `s3.succeeded == 2`; current body ran `s5` on `s3.degraded == 2`). Both replay on the branch; with the patch wiring forced to `True` both raise `NondeterminismError` (`tmp/test-eks/20261115-034353-3650740`).
+- D-2: 133 test files touching `for_each` / packs / golden engine / gate / data flow, run on the branch (`20261114-203503-3416076`: 61 failed, 2787 passed) and on a clean worktree at the merge-base `c9360f0c` (`20261114-204341-3450326`: 61 failed, 2766 passed). Red lists IDENTICAL (`comm` both ways empty) ⇒ 0 new red; the 61 are pre-existing on the base.
+- D-5: publish gate refuses `on_tool_error` whenever resolved effects ≠ read (stamp read / write / none — parametrized test). D-6: `degraded_output` pure; `count_degraded` called in `mcp_call` after the commit; test reads `REGISTRY.get_sample_value`. D-7: test that pack lint / data flow declare `tool_error` + `degraded` and the for_each `degraded` count.
+- Final related set (26 files incl. replay suites `test_s1c_fix_replay`, `test_run_workflow_replay`, `test_for_each_degraded_replay`): 489 passed, 0 failed, 2 skipped (recorders) — `20261115-034813-3682178`.
+- D-9: MR description states the widened scope (#2095, shared `for_each` result shape, reserved key `degraded`).
+- Logged, not fixed here: D-3 (pack must read `degraded` — condition on #2083), D-4 (op kind is also compiler data; backstop = catalog + hub), D-8 (three status vocabularies for one degrade).

@@ -96,14 +96,17 @@ def degrade_now(inputs: dict[str, Any], reason: Any) -> bool:
 
 
 def degraded_output(reason: Any) -> dict[str, Any]:
-    """The step output of a degraded read, built once per degrade AFTER its ledger row and audit
-    committed (``activities.mcp_call``) — so the metric counts it here, never for a rolled-back
-    attempt Temporal repeats."""
-    reason = str(reason or "unknown")
-    MCP_DEGRADED.labels(reason).inc()
-    return {TOOL_ERROR_FIELD: reason, DEGRADED_FIELD: True}
+    """The step output of a degraded read (pure: no metric)."""
+    return {TOOL_ERROR_FIELD: str(reason or "unknown"), DEGRADED_FIELD: True}
+
+
+def count_degraded(reason: Any) -> None:
+    """Count one degrade. The activity calls it once, AFTER the ledger row and the audit
+    committed, so a rolled-back attempt Temporal repeats is never counted."""
+    MCP_DEGRADED.labels(str(reason or "unknown")).inc()
 
 
 __all__ = ["DEGRADE", "DEGRADED_FIELD", "DEGRADED_KEYS", "MCP_DEGRADED", "ON_ERROR_KEY",
-           "TOOL_ERROR_FIELD", "TRANSIENT_REASONS", "declared_optional", "degrade_now",
+           "TOOL_ERROR_FIELD", "TRANSIENT_REASONS", "count_degraded", "declared_optional",
+           "degrade_now",
            "degraded_output", "degrades", "mandatory_usages", "problem"]
