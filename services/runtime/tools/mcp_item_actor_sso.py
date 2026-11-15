@@ -18,8 +18,10 @@ Fail-closed rules, in order:
 * a bearer issued for another (home) tenant ⇒ a live cross-tenant grant, else FINAL
   (spec cross-tenant-staff R-6, ``mcp_person_pat_home.guard_session``).
 
-:func:`refused_for_item_actor` maps the gateway's answer: 401 ⇒ the same session wait,
-403 ⇒ the R-4 final sentence (no retry, no identity change).
+:func:`refused_for_item_actor` maps the gateway's answer: 401, or a 403 that says the
+person's company sign-in could not be used (#2082) ⇒ the same session wait; the system's own
+403 ⇒ a neutral final sentence; any other 403 ⇒ the R-4 final sentence (no retry, no
+identity change).
 """
 from __future__ import annotations
 
@@ -31,6 +33,8 @@ from .mcp_person_session import PersonSessionExpired, bearer_expired
 ITEM_ACTOR_SSO = "item_actor_sso"
 #: The only delegation level this strategy may run at (ADR-0103 §Phạm vi).
 ALLOWED_LEVEL = "L0"
+#: The tool-contract code of the system's OWN 403 (``mcp_aegis_result.STATUS_REASONS``).
+UPSTREAM_FORBIDDEN = "upstream_forbidden"
 
 
 def _final(message: str, reason: str = "auth") -> McpCallError:
@@ -75,9 +79,20 @@ def item_actor_sso_identity(policy: Any, *, vault: Any, worker_id: str | None, c
 
 def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
                            identity: CallIdentity | None) -> McpCallError:
-    """How a refused ``item_actor_sso`` call reads (``exc`` unchanged for any other call)."""
+    """How a refused ``item_actor_sso`` call reads (``exc`` unchanged for any other call):
+
+    * gateway 401 ⇒ :class:`PersonSessionExpired` (that person signs in again);
+    * gateway 403 whose own reason says it could not use the person's company sign-in
+      (``mcp_gateway_deny.gateway_cannot_use_sign_in``, #2082) ⇒ the same wait, with the
+      sentence asking for a sign-out + company sign-in (``MAX_LOGIN_WAITS`` then fail loud);
+    * the system's OWN 403 (``upstream_forbidden``) ⇒ FINAL ``not_permitted`` with a neutral
+      sentence (#2082: it also covers a record the system will not show — never "the Monitor
+      lacks the permission");
+    * any other gateway 403 / ``not_permitted`` (a real grant denial) ⇒ the R-4 sentence."""
     from .mcp_gateway_deny import (
-        GATEWAY_FORBIDDEN, GATEWAY_UNAUTHENTICATED, item_actor_forbidden_message,
+        GATEWAY_FORBIDDEN, GATEWAY_UNAUTHENTICATED, gateway_cannot_use_sign_in,
+        item_actor_forbidden_message, item_actor_relogin_message,
+        item_actor_upstream_forbidden_message,
     )
 
     if (policy.token_strategy != ITEM_ACTOR_SSO or identity is None
@@ -86,13 +101,21 @@ def refused_for_item_actor(exc: McpCallError, conn: Any, policy: Any,
     person = identity.sub or ""
     if exc.code == GATEWAY_UNAUTHENTICATED:
         return PersonSessionExpired(person, item_actor=True)
-    if exc.code in (GATEWAY_FORBIDDEN, "upstream_forbidden") or exc.reason == "not_permitted":
-        from .mcp_person_pat import system_label, system_of
+    if not (exc.code in (GATEWAY_FORBIDDEN, UPSTREAM_FORBIDDEN)
+            or exc.reason == "not_permitted"):
+        return exc
+    from .mcp_person_pat import system_label, system_of
 
-        system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
-        label = system_label(conn, tenant_id=policy.tenant_id, system=system)
-        return _final(item_actor_forbidden_message(person, label), reason="not_permitted")
-    return exc
+    system = system_of(conn, tenant_id=policy.tenant_id, server_key=policy.server_key)
+    label = system_label(conn, tenant_id=policy.tenant_id, system=system)
+    if gateway_cannot_use_sign_in(exc):
+        return PersonSessionExpired(person, item_actor=True,
+                                    message=item_actor_relogin_message(person, label))
+    message = (item_actor_upstream_forbidden_message(label) if exc.code == UPSTREAM_FORBIDDEN
+               else item_actor_forbidden_message(person, label))
+    final = _final(message, reason="not_permitted")
+    final.code = exc.code  # #2082: WHO refused (system vs gateway) stays readable downstream
+    return final
 
 
 __all__ = ["ALLOWED_LEVEL", "ITEM_ACTOR_SSO", "item_actor_sso_identity",

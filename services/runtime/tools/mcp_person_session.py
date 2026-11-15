@@ -98,11 +98,13 @@ def bearer_expired(token: str | None, *, now: float | None = None,
 class PersonSessionExpired(McpCallError):
     """``person``'s bearer for this step is absent or expired — resolvable by THAT person
     signing in again. ``approval_id`` set ⇒ the approver slot of that approval;
-    ``item_actor`` ⇒ ``person``'s own per-item slot (``item_actor_sso``)."""
+    ``item_actor`` ⇒ ``person``'s own per-item slot (``item_actor_sso``). ``message`` replaces
+    :func:`session_message` when the cause is known to need more than a reload (#2082)."""
 
     def __init__(self, person: str, *, approval_id: str | None = None,
-                 item_actor: bool = False) -> None:
-        super().__init__(session_message(person), reason="auth", code=SESSION_EXPIRED_CODE)
+                 item_actor: bool = False, message: str | None = None) -> None:
+        super().__init__(message or session_message(person), reason="auth",
+                         code=SESSION_EXPIRED_CODE)
         self.person, self.approval_id, self.item_actor = person, approval_id, item_actor
 
     @property

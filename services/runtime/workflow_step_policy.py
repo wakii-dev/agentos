@@ -8,6 +8,7 @@ sandbox, imported plainly like ``workflow_frontier``.
 from __future__ import annotations
 
 from datetime import timedelta
+from typing import Any
 
 from temporalio.common import RetryPolicy
 from temporalio.exceptions import ApplicationError
@@ -85,6 +86,45 @@ def _describe_failure(exc: BaseException) -> str:
             return str(exc) or type(exc).__name__
         except Exception:  # noqa: BLE001
             return "unknown error"
+
+
+#: ``tools.mcp_client_hub.CALL_REASONS`` (named, not imported: sandbox; a test pins equality).
+MCP_CALL_REASONS = ("policy", "schema", "http", "ssrf", "timeout", "auth", "not_permitted",
+                    "sso_required", "sso_relogin")
+#: Every ``McpCallError.code`` the hub sets (named, not imported: sandbox; a test pins it):
+#: the tool-contract codes (``mcp_wire.TOOL_ERROR_REASONS``) + the gateway's 401/403
+#: (``mcp_gateway_deny``) + session/PAT waits, egress block, outcome unknown.
+MCP_CALL_CODES = ("invalid_arguments", "not_found", "conflict", "upstream_unauthorized",
+                  "upstream_forbidden", "upstream_rate_limited", "upstream_unavailable",
+                  "upstream_timeout", "upstream_bad_response", "internal", "unauthenticated",
+                  "forbidden", "session_expired", "pat_missing", "egress_blocked",
+                  "outcome_unknown")
+#: ``activities.mcp_call.McpCallActivityError`` — its ``type``; its details carry these keys.
+_MCP_ERROR_TYPE, _BOUNDED = "McpCallActivityError", {"reason": MCP_CALL_REASONS,
+                                                     "code": MCP_CALL_CODES}
+
+
+def item_error_fields(exc: BaseException) -> dict[str, str]:
+    """The bounded MCP ``reason`` / ``code`` of a for_each item's failure (``step_for_each``
+    ``report[]``, #2082); ``{}`` when the cause is not an MCP call. Walks the cause chain
+    (``.cause`` on Temporal, ``__cause__``): a Temporal ``ApplicationError`` of type
+    ``McpCallActivityError`` carries them in its details; an in-process ``McpCallError`` /
+    ``McpCallActivityError`` (dev executor) as attributes. A value outside its bounded set
+    (or empty) is dropped — never text, never a guess."""
+    cur: BaseException | None = exc
+    for _ in range(16):  # cause chains are short; bounded against a cycle
+        if cur is None:
+            return {}
+        raw: Any = None
+        if {k.__name__ for k in type(cur).__mro__} & {"McpCallError", _MCP_ERROR_TYPE}:
+            raw = {key: getattr(cur, key, None) for key in _BOUNDED}
+        elif getattr(cur, "type", None) == _MCP_ERROR_TYPE:
+            details = getattr(cur, "details", None) or ()
+            raw = details[0] if len(details) and isinstance(details[0], dict) else None
+        if raw is not None and raw.get("reason") is not None:
+            return {k: raw[k] for k, allowed in _BOUNDED.items() if raw.get(k) in allowed}
+        cur = getattr(cur, "cause", None) or cur.__cause__
+    return {}
 
 
 # Activities that talk to external portals — retry on transient failures.
@@ -188,6 +228,6 @@ def _retry_policy_for(activity_name: str, worker_retry: dict | None = None) -> R
     )
 
 
-__all__ = ["_BI_FETCH_ACTIVITIES", "_CQT_FETCH_ACTIVITIES", "_FETCH_ACTIVITIES",
-           "_PRICE_CRAWLER_ACTIVITIES", "_describe_failure", "_is_fetch_step",
-           "_retry_policy_for"]
+__all__ = ["MCP_CALL_CODES", "MCP_CALL_REASONS", "_BI_FETCH_ACTIVITIES", "_CQT_FETCH_ACTIVITIES",
+           "_FETCH_ACTIVITIES", "_PRICE_CRAWLER_ACTIVITIES", "_describe_failure",
+           "_is_fetch_step", "_retry_policy_for", "item_error_fields"]

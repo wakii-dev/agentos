@@ -70,10 +70,11 @@ class McpCallActivityError(ApplicationError):
     again — an external-zone call already had every retry it may get (reads: the adapter
     per the vendor profile + the hub; writes: none, AD-T5-1 d)."""
 
-    def __init__(self, message: str, *, reason: str = "http",
-                 non_retryable: bool = False) -> None:
-        self.reason = reason
-        super().__init__(message, type="McpCallActivityError", non_retryable=non_retryable)
+    def __init__(self, message: str, *, reason: str = "http", non_retryable: bool = False,
+                 code: str = "") -> None:  # reason + code ALSO in details: they cross (#2082)
+        self.reason, self.code, kind = reason, code, "McpCallActivityError"
+        super().__init__(message, {"reason": reason, "code": code}, type=kind,
+                         non_retryable=non_retryable)
 
 
 def idempotency_key(run_id: str | None, step_id: str | None) -> str:
@@ -418,9 +419,8 @@ async def mcp_call(ctx: Any, **inputs: Any) -> dict:
             from ..tools.mcp_external_call import zone_lookup
             external = zone_lookup(connection, tenant_id)(server_key) == "external"
             # A password sign-in, or a refused personal PAT (R-11 b): re-running cannot fix either.
-            raise McpCallActivityError(str(shown), reason=exc.reason,
-                                       non_retryable=external or call_is_final(exc)
-                                       ) from exc
+            raise McpCallActivityError(str(shown), reason=exc.reason, code=exc.code,
+                                       non_retryable=external or call_is_final(exc)) from exc
 
         response_redacted = _redact(dict(outcome.output), tenant_id)
         _finish(store, connection, key=key, status="succeeded",
