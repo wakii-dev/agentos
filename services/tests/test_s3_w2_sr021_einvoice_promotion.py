@@ -172,9 +172,9 @@ def test_the_temporary_invoice_follows_the_official_reads_own_result_not_its_tex
                                           "CQT 1 (mã của hệ thống HĐĐT), shop SHOP-MOCK-02, tổng "
                                           "2490000 đ, người mua là doanh nghiệp: MST MST-MOCK-0205, "
                                           "Công ty Mock 0205"),
-    ("einvoice_temporary_only_no_promotion", 1, 1,  # +00:00 offset ⇒ 15:05 VN
-     "chỉ có bản tạm, chưa phát hành chính thức: ký hiệu C26TTM, mẫu 1, loại 01GTKT, "
-     "ngày 05/11/2026 15:05"),
+    # +00:00 offset ⇒ 15:05 VN; the official read FAILED here (FIS 403), so the text says so (#2085 F-5)
+    ("einvoice_temporary_only_no_promotion", 1, 1,
+     "có bản tạm: ký hiệu C26TTM, mẫu 1, loại 01GTKT, ngày 05/11/2026 15:05"),
     # #2085: the FIS 403 reads as its label (ams_tool_error_labels, server row), raw text on the run page
     ("cancelled_order_nothing_to_compare", 1, 1,
      "chưa đọc được HĐĐT (bản chính thức và bản tạm đều báo lỗi khi đọc: hệ thống HĐĐT trả 403 — "

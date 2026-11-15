@@ -8,6 +8,7 @@
     "#2054 (2026-11-13): ams_use_case_fields 1.2.0 gains monitor_only (TADS · INC-03.1 = true) — W1-01 1.29.0 hands W1-02 no PL/Assignee for such a row and W1-02 1.14.0 (input monitor_only) neither reads ams_assignee_by_pl nor writes PL/Assignee nor transitions the ticket (B 2026-11-13: due date, labels, Monitor still written); the use case's own hand-off after its conclusion does. W1-04 1.7.0: the LLM draft (s02_narrative) is gone — s01b_reply_check gates the run inputs result + cause (empty, or an internal Jira status name like '1. Confirm' ⇒ no card, no comment, no transition, run degraded with the reason for AMS) and the reply is built from those fields only.",
     "#2062 (2026-11-13): ams_use_case_routes 1.2.0 gains needs_confirmation (integer; 1 = SR-10.1 only, B 2026-11-13: another use case opts in on its own row, no rule for all). W1-01 1.31.0: s08k_confirm_gate (column_derive, runs for every ticket) — confirmed = route needs no confirmation, or s08c_confirm_facts shows a valid one (quote + confirmer ≠ reporter + approval word + quote in the confirmer's own comment/image); s07e_fields_handoff waits for it and hands W1-02 `confirmed`; s07f_transition_handoff (ticket already has a Monitor, needs_confirmation = 1, confirmed, status 0. OPEN / 8. Re-Open; same item_key as s07e, so a W1-02 run still open or succeeded (it already transitioned) dedupes it, while an unconfirmed fields run ends degraded (transition skipped) and the transition hand-off may follow; no hand-off once the status moved ⇒ no loop) hands W1-02 `transition_only`. W1-02 1.15.0: inputs confirmed (default true ⇒ old/manual runs unchanged) + transition_only; s07a/s07b/s07c transition only when confirmed (skip reason «Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.»); transition_only ⇒ no narrative, comment nor field write (Monitor/Assignee/PL/Epic stay as the fields run wrote them). Edited in the finished pack like #1774/#1831/#1845/#2054 (finished ≠ draft + overlay since then); the per-row value of a generated table cannot be authored (`extends` adds a column with ONE default).",
     "#2055 (2026-11-14): ams_use_case_fields 1.8.0 adds TADS · INC-15.2 monitor_only = true (INC-15.2 looks up aegis as the Monitor, like INC-03.1 / INC-15.1 #2065) ⇒ W1-01 1.33.4 so the installed workflow binds the new row (#2066: table rows pin to the workflow version). Edited in the finished pack like #2054/#2062/#2065.",
+    "#2085 (2026-11-15, independent review F-1): ams_use_case_fields 1.9.0 = 1.8.0 of ci (INC-15.2) + the SR-23.3 row. The branch and ci had BOTH bumped 1.7.0 → 1.8.0 with a different row each, so the merge kept «1.8.0 + 9 rows» while ci already shipped «1.8.0 + 8 rows»: the loader refuses that ('already installed with DIFFERENT rows — bump the table version') and the whole W1 pack stops loading after deploy. scripts/check_pack_versions.py --base origin/ci now flags a same-version / different-rows table (pre-commit [I] and test_check_pack_versions).",
     "#2106 (2026-11-15): W1-03 1.10.4 pins comment_staleness@1.5.0 (remind_once_per_day, spec ams-w1-03-stale-comment-remind R-9 / OQ-7b): at most one reminder per ticket per day — a ticket already reminded today is skipped until tomorrow; the fast test cadence keeps reminding every cycle."
   ],
   "built_by": "scripts/pack_from_template.py",
@@ -2640,7 +2641,7 @@
           "monitor_only": true
         }
       ],
-      "version": "1.8.0"
+      "version": "1.9.0"
     }
   ],
   "worker": {
@@ -4379,7 +4380,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.34.2"
+      "version": "1.34.3"
     },
     {
       "data_classes": [

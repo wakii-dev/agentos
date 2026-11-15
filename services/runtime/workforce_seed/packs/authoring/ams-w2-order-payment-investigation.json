@@ -145,7 +145,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.12.0",
+        "version": "1.13.0",
         "columns": [
           {
             "name": "team",
@@ -509,6 +509,28 @@
             "use_case": "SR-23.3",
             "project": "FADS",
             "conclusion": "einvoice_issued",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "einvoice_not_compared",
+            "pl": "ICT1",
+            "in_masterdata": true,
+            "labels": [],
+            "team": "",
+            "priority": null,
+            "assignee": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "project": "FADS",
+            "conclusion": "einvoice_issued_unchecked",
             "pl": "ICT1",
             "in_masterdata": true,
             "labels": [],
@@ -10181,14 +10203,14 @@
       ],
       "intent": {
         "examples": [
-          "check log thao tác của user trên đơn hàng",
-          "kiểm tra thời gian tạo và hoàn tất của đơn",
           "hỗ trợ kiểm tra thông tin đơn hàng giúp em",
-          "ai đã thao tác trên đơn này",
           "kiểm tra tiền thanh toán và mã sản phẩm của đơn",
           "đối chiếu số tiền khách trả với đơn hàng FPT Shop",
-          "ai tạo đơn và ai thu tiền đơn FPT Shop này",
-          "đơn FPT Shop hoàn tất lúc mấy giờ"
+          "đối chiếu mã sản phẩm trên ticket với đơn hàng FPT Shop",
+          "số tiền thanh toán trên ticket có khớp với đơn không",
+          "mã giao dịch thanh toán này có phải của đơn này không",
+          "đơn đã thu đủ tiền chưa, còn thiếu bao nhiêu",
+          "kiểm tra phương thức thanh toán và đối tác của đơn"
         ],
         "negative_examples": [
           "check INC điểm thưởng của nhân viên trên đơn",
@@ -10197,7 +10219,13 @@
           "kiểm tra khuyến mãi của đơn",
           "kiểm tra điều kiện chương trình khuyến mãi trên đơn",
           "kiểm tra hoá đơn điện tử của đơn",
-          "check log cấp phát hoá đơn điện tử đơn FPT Shop"
+          "check log cấp phát hoá đơn điện tử đơn FPT Shop",
+          "check log thao tác của user trên đơn hàng",
+          "truy vết thao tác của nhân viên trên đơn hàng",
+          "ai đã thao tác trên đơn này",
+          "ai tạo đơn và ai thu tiền đơn FPT Shop này",
+          "đơn FPT Shop hoàn tất lúc mấy giờ",
+          "check log thời gian tạo và hoàn tất đơn hàng"
         ]
       },
       "status": "published",
@@ -10811,7 +10839,7 @@
           }
         }
       },
-      "version": "2.1.0",
+      "version": "2.1.1",
       "tenants": [
         "fptshop"
       ],
@@ -11603,7 +11631,8 @@
                 "order_code": "${order_code?}",
                 "summary": "${s00a_jira_get_issue.summary?}",
                 "description": "${s00a_jira_get_issue.description?}",
-                "monitor_email": "${s00a_jira_get_issue.monitor_email?}"
+                "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
+                "ticket_error": "${s00a_jira_get_issue.tool_error?}"
               }
             ]
           },
@@ -11627,8 +11656,16 @@
                 "expr": "1 if regex_match(col['code'], '^\\\\d{23}$') else 0"
               },
               {
+                "as": "ticket_unread",
+                "expr": "1 if cell_text(col['ticket_error']) != '' else 0"
+              },
+              {
+                "as": "ticket_unread_text",
+                "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
+              },
+              {
                 "as": "can_conclude",
-                "expr": "1 if col['has_monitor'] == 1 or col['code_valid'] == 0 else 0"
+                "expr": "1 if col['ticket_unread'] == 0 and (col['has_monitor'] == 1 or col['code_valid'] == 0) else 0"
               },
               {
                 "as": "text",
@@ -11690,7 +11727,11 @@
           "degrade_when_skipped": {
             "cases": [
               {
-                "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1",
+                "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1",
+                "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor của ticket — SR-22.3 tra đơn và hoá đơn điện tử trên RSA bằng phiên đăng nhập của Monitor, nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại."
+              },
+              {
+                "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1",
                 "reason": "Ticket chưa có Monitor — SR-22.3 tra đơn và hoá đơn điện tử trên RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
               }
             ],
@@ -12329,7 +12370,7 @@
           }
         }
       },
-      "version": "1.2.2",
+      "version": "1.2.3",
       "result_steps": [
         {
           "step": "s03a_detect",

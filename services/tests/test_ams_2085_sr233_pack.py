@@ -28,7 +28,8 @@ FRAGMENT = PACKS / "authoring/fragments/wf_ams_sr_23_3.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_sr_23_3.jsonl"
 WF = "wf_ams_sr_23_3"
 CONCLUSIONS = {"missing_info", "order_not_found", "info_incomplete", "order_not_completed",
-               "einvoice_not_read", "mismatch_found", "einvoice_temp_only", "einvoice_issued"}
+               "einvoice_not_read", "mismatch_found", "einvoice_temp_only", "einvoice_not_compared",
+               "einvoice_issued_unchecked", "einvoice_issued"}
 BUOC_8 = {"missing_info", "order_not_found", "info_incomplete"}
 KEY, NOTE = "outputs.s03a_detect.decisions.0.check_id", "outputs.s03d_ticket_text.rows_derived.0.ticket_note"
 EINVOICE_FACTS = {"einvoice_state", "einvoice_doc", "einvoice_detail", "einvoice_text", "einv_date_vn"}
@@ -125,13 +126,21 @@ def test_reads_are_the_aegis_tools_and_nothing_is_written():
 def test_conclusions_are_exclusive_and_cover_every_reachable_fact_row():
     rules = _steps()["s03a_detect"]["params"]["rules"]
     assert {r["id"] for r in rules} == CONCLUSIONS
+    #: the e-invoice situations of s02g (review F-3 / F-4 / F-5): an issued created-new invoice
+    #: with something compared (and a mismatch or not) / with nothing to compare, an issued
+    #: one that is not a created-new, only the temporary one, nothing readable (an unreadable
+    #: official + a temporary one is «unread» too)
+    states = {"issued": dict(issued=1, not_compared=0, unchecked=0, temp_only=0, unread=0),
+              "issued_unchecked": dict(issued=1, not_compared=0, unchecked=1, temp_only=0, unread=0),
+              "issued_not_original": dict(issued=1, not_compared=1, unchecked=0, temp_only=0, unread=0),
+              "temp_only": dict(issued=0, not_compared=0, unchecked=0, temp_only=1, unread=0),
+              "unread": dict(issued=0, not_compared=0, unchecked=0, temp_only=0, unread=1)}
     for cv, found, complete, completed, state, mism in itertools.product(
-            (0, 1), (0, 1), (0, 1), (0, 1), ("issued", "temp_only", "unread"), (0, 1)):
+            (0, 1), (0, 1), (0, 1), (0, 1), states, (0, 1)):
         if (cv == 0 and found == 1) or (found == 0 and completed == 1) or (state != "issued" and mism):
-            continue  # unreachable: no code ⇒ no read; mismatches need an issued invoice
+            continue  # unreachable: no code ⇒ no read; a mismatch needs a compared created-new invoice
         row = {"code_valid": cv, "order_found": found, "complete": complete, "completed": completed,
-               "issued": int(state == "issued"), "temp_only": int(state == "temp_only"),
-               "unread": int(state == "unread"), "mismatches": mism}
+               "mismatches": mism, **states[state]}
         hit = [r["id"] for r in rules if all(
             row[c["column"]] > c["value"] if c["op"] == ">" else row[c["column"]] == c["value"]
             for c in r["conditions"])]
@@ -262,7 +271,8 @@ def test_review_p1_2_every_vietnamese_spelling_of_the_ticket_reads_the_same():
     for case in ("h4_hoa_old_tone_counts_as_invoice_info", "h5_nfd_ticket_reads_like_nfc",
                  "h6_unaccented_invoice_words_count"):
         assert _d(case)["outputs.s00b_ticket_facts.rows_derived.0.missing"] == [], case
-        assert _d(case)[KEY] == "einvoice_issued", case
+        # the ticket names an invoice but no number / date ⇒ nothing is compared (review F-4)
+        assert _d(case)[KEY] == "einvoice_issued_unchecked", case
     pats = [r["pattern"] for r in _table("ams_ticket_required_fields")["rows"] if r["pattern"]]
     assert all(p.isascii() and p == p.lower() for p in pats)  # written on the folded key
     for wf in ("wf_ams_sr_23_2", WF):
@@ -339,4 +349,99 @@ def test_review_p2_4_the_issue_kind_is_decoded_exactly_never_by_truncation():
         assert kind({"invoiceType": code}) == word, code
     for odd in (1.5, 2.9, True, 5, "abc", ""):
         assert kind({"invoiceType": odd}).startswith("loại phát hành"), odd
-    assert kind({"invoiceType": None}) == "" and kind({"numBill": "1"}) == "" and kind(None) == ""
+    # an ABSENT type is «không rõ loại phát hành» (review F-9), never the original issue
+    assert kind({"invoiceType": None}) == kind({"numBill": "1"}) == "không rõ loại phát hành"
+    assert kind(None) == ""
+
+
+# ── independent review 15/11 (review-514.md F-2 … F-5, F-9) ─────────────────────────────────────
+
+_E = "outputs.s02e_einvoice_facts.rows_derived.0."
+
+
+def test_review_f3_replacement_cancelled_adjusted_are_never_compared_nor_called_matching():
+    """F-3: a thay thế (2) / huỷ (3) / điều chỉnh (4) invoice whose number and date equal the ticket's
+    was «Số hoá đơn: đạt» and ended as «đã phát hành chính thức, khớp». Fail-closed (owner of the
+    use case decides OQ-10): not compared, its own conclusion, and the reason never says «khớp»."""
+    for case, kind in (("d5_replacement_invoice_shown_not_passed", "thay thế"),
+                       ("d6_cancelled_invoice_not_compared", "huỷ"),
+                       ("d7_adjusted_invoice_not_compared", "điều chỉnh")):
+        d = _d(case)
+        assert d[KEY] == "einvoice_not_compared", case
+        assert (d[_E + "number_checked"], d[_E + "date_checked"], d[_E + "mismatches"]) == (0, 0, 0), case
+        rows = _rows(case)
+        for item in ("Số hoá đơn", "Ngày hoá đơn (giờ VN)", "HĐĐT của đơn"):
+            assert (rows[item]["status"], rows[item]["note"]) == (
+                "không đối chiếu", f"HĐ {kind} — chưa có luật đối chiếu (OQ-10)"), (case, item)
+        assert "khớp" not in d["outputs.s03a_detect.decisions.0.reason"], case
+        assert d["outputs.s03b_conclusion.rows_mapped.0.pl"] == "ICT1", case  # AMS looks at it
+
+
+def test_review_f9_an_absent_invoice_type_is_not_the_original_issue():
+    d = _d("d8_invoice_without_type_not_compared")
+    assert d[KEY] == "einvoice_not_compared" and d[_E + "original_issue"] == 0
+    assert d[_E + "issue_kind_text"] == "không rõ loại phát hành"
+    assert _rows("d8_invoice_without_type_not_compared")["Số hoá đơn"]["note"].startswith(
+        "không rõ loại phát hành")
+
+
+def _compared(case: str) -> int:
+    d = _d(case)
+    return d[_E + "number_checked"] + d[_E + "date_checked"]
+
+
+def test_review_f4_khop_needs_something_compared():
+    """F-4: nothing to compare ⇒ «đã phát hành chính thức; ticket không nêu số / ngày nên chưa đối
+    chiếu», never «khớp thông tin ticket nêu». «Khớp» only when ≥ 1 item compared and 0 differ."""
+    unchecked = _d("c4_ticket_names_invoice_without_number")
+    assert unchecked[KEY] == "einvoice_issued_unchecked" and _compared(
+        "c4_ticket_names_invoice_without_number") == 0
+    reason = unchecked["outputs.s03a_detect.decisions.0.reason"]
+    assert "khớp" not in reason and "chưa đối chiếu" in reason and "ticket không nêu số / ngày" in reason
+    matched = _d("c_issued_number_and_date_match")
+    assert matched[KEY] == "einvoice_issued" and _compared("c_issued_number_and_date_match") == 2
+    assert "khớp" in matched["outputs.s03a_detect.decisions.0.reason"]
+    one = _d("d3_unreadable_invoice_date_not_compared")  # the number was compared, the date unreadable
+    assert one[KEY] == "einvoice_issued" and _compared("d3_unreadable_invoice_date_not_compared") == 1
+
+
+def test_review_f5_an_unreadable_official_invoice_with_a_temporary_one_is_not_a_missing_issue():
+    """F-5: the official read FAILED (FIS 403 / error) and only the temporary one answered: the
+    text said «chỉ có bản tạm, chưa phát hành chính thức» (a claim drawn from an error). Now it names
+    the failed read, the row is «không đối chiếu» and the conclusion is «chưa đọc được»."""
+    case = "g5_official_unreadable_temp_readable_completed_order"
+    d = _d(case)
+    assert d[KEY] == "einvoice_not_read" and d[_E + "einvoice_state"] == "temp"
+    assert d[_E + "einvoice_text"].startswith("bản chính thức không đọc được (")
+    assert ", có bản tạm: " in d[_E + "einvoice_text"]
+    assert _rows(case)["HĐĐT của đơn"]["status"] == "không đối chiếu"
+    assert d["outputs.s02g_check.rows_derived.0.unread"] == 1
+    # the official read ANSWERED without a number: a real «chỉ có bản tạm» (nothing failed)
+    temp = _d("e_completed_temp_only")
+    assert temp[KEY] == "einvoice_temp_only"
+    assert temp[_E + "einvoice_text"].startswith("chỉ có bản tạm, chưa phát hành chính thức: ")
+
+
+def test_review_f2_one_pattern_for_the_three_workflows_that_read_a_ticket():
+    """F-2 / acceptance LỖI 4: SR-22.3, SR-23.2 and SR-23.3 read the ticket with the SAME soft
+    definition (mcp_jira_jira_get_issue@1.1.0, on_tool_error = degrade); each s00b reads the
+    bounded ``tool_error`` into ``ticket_unread``; the reader says so and never fails the run."""
+    for wf in ("wf_ams_sr_22_3", "wf_ams_sr_23_2", WF):
+        steps = _steps(wf)
+        assert steps["s00a_jira_get_issue"]["skill_ref"] == {
+            "skill_id": "mcp_jira_jira_get_issue", "version": "1.1.0"}, wf
+        facts = steps["s00b_ticket_facts"]
+        assert facts["inputs"]["rows"][0]["ticket_error"] == "${s00a_jira_get_issue.tool_error?}", wf
+        names = [d["as"] for d in facts["params"]["derivations"]]
+        assert names.index("ticket_unread") < names.index("ticket_unread_text"), wf
+        assert "for_each" not in steps["s00a_jira_get_issue"]  # one definition, not a per-workflow loop
+    for wf in ("wf_ams_sr_23_2", WF):  # the two that conclude «chưa đủ thông tin» (OQ-3)
+        missing = next(d["expr"] for d in _steps(wf)["s00b_ticket_facts"]["params"]["derivations"]
+                       if d["as"] == "missing")
+        assert missing.startswith("([col['ticket_unread_text']] if col['ticket_unread'] == 1 else [])"), wf
+    d = _d("i_jira_unreadable_still_reads_order_and_einvoice")
+    assert d["outputs.s00a_jira_get_issue.degraded"] is True and d["run.status"] == "succeeded"
+    assert d["outputs.s00b_ticket_facts.rows_derived.0.missing"][0].startswith("chưa đọc được ticket Jira")
+    assert d["calls.ict-order-read.getOrderCheckSnapshot"] == 1 == d[
+        "calls.ict-einvoice-read.getEInvoiceByTransCode"]
+    assert d[KEY] == "info_incomplete"

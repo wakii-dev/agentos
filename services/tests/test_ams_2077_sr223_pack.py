@@ -93,8 +93,8 @@ def _value(case: str, path: str):
 def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers():
     pack = _load(W2)
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.2.2", "published")  # 1.1.0: #2082, 1.2.0: #2108,
-    # 1.2.1: #2110, 1.2.2: #2116 (giờ VN)
+    assert (wf["version"], wf["status"]) == ("1.2.3", "published")  # 1.1.0: #2082, 1.2.0: #2108,
+    # 1.2.1: #2110, 1.2.2: #2116 (giờ VN), 1.2.3: #2085 review F-2 (Jira unreadable degrades)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert [s["id"] for s in wf["definition"]["steps"]] == STEPS
@@ -266,7 +266,8 @@ def test_only_a_labelled_invoice_number_is_the_requester_s_number():
               "Hóa đơn số 0000123 của đơn": "0000123",
               "hoá đơn điện tử số 124": "124",
               "số HĐ: 0000456": "0000456"}
-    rows = [{"summary": t, "description": "", "order_code": "", "monitor_email": ""}
+    rows = [{"summary": t, "description": "", "order_code": "", "monitor_email": "",
+             "ticket_error": None}
             for t in expect]
     out = asyncio.run(derive_column.execute(params, pd.DataFrame(rows),
                                             OpContext(expr=ExprEngine())))

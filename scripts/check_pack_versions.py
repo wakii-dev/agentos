@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""Published workflow / library-skill versions are immutable (#1939).
+"""Published workflow / library-skill / pack-table versions are immutable (#1939, #2085).
 
 A pack sync refuses a workflow or library skill whose definition changed while its
 ``version`` did not ("already published with a DIFFERENT definition") — and it only
 finds out after deploy, when the whole pack stops loading. This gate catches it at
 commit time: for every staged shipped pack (``services/runtime/workforce_seed/packs/*.json``)
-it compares each workflow (by ``id``) and library skill (by ``skill_id``) with the same
-file at ``--base`` (default ``HEAD``); same version + different content ⇒ exit 1 with
-the list. Generic: no pack or workflow names here.
+it compares each workflow (by ``id``), library skill (by ``skill_id``) and pack table (by
+``name``; its rows as the installer hashes them) with the same file at ``--base`` (default
+``HEAD``); same version + different content ⇒ exit 1 with the list. Run it with
+``--base origin/ci`` too: a merge of ci where both sides bumped a table to the SAME version
+with different rows keeps «that version + both rows» silently (#2085 F-1: the pack then
+stops loading after deploy). Generic: no pack or workflow names here.
 
 Usage:  python scripts/check_pack_versions.py [--base REV] [files…]   (default: staged packs)
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import subprocess
 import sys
 from pathlib import Path
 
 PACK_DIR = "services/runtime/workforce_seed/packs/"
+_PACK_TABLES = Path(__file__).resolve().parents[1] / "services/runtime/workforce_seed/pack_tables.py"
 
 
 def _git(*args: str) -> str:
@@ -33,9 +38,23 @@ def _staged_packs() -> list[str]:
             if p.startswith(PACK_DIR) and p.count("/") == PACK_DIR.count("/") and p.endswith(".json")]
 
 
+def _table_digest(table: dict) -> str:
+    """The digest the installer compares (``pack_tables.content_hash``: columns + rows, not the
+    description) — loaded from that file, so there is ONE definition of «different rows»
+    (the package ``__init__`` pulls psycopg, which a commit hook may not have)."""
+    spec = importlib.util.spec_from_file_location("_pack_tables_digest", _PACK_TABLES)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.content_hash({"columns": table.get("columns") or [],
+                                "rows": table.get("rows") or []})
+
+
 def _index(doc: dict) -> dict[tuple[str, str], dict]:
     """(kind, id) → entry for every versioned unit of a pack."""
     units: dict[tuple[str, str], dict] = {}
+    for tb in doc.get("tables") or []:
+        if isinstance(tb, dict) and tb.get("name"):
+            units[("table", str(tb["name"]))] = tb
     for wf in doc.get("workflows") or []:
         if isinstance(wf, dict) and wf.get("id"):
             units[("workflow", str(wf["id"]))] = wf
@@ -45,13 +64,22 @@ def _index(doc: dict) -> dict[tuple[str, str], dict]:
     return units
 
 
+def _differs(kind: str, prev: dict, unit: dict) -> bool:
+    if kind == "table":  # only what ``pack_tables._install`` refuses (#2085 F-1)
+        return _table_digest(prev) != _table_digest(unit)
+    return prev != unit
+
+
 def unbumped(old: dict, new: dict) -> list[str]:
-    """Units whose content changed while their version stayed the same."""
+    """Units (workflow, library skill, pack table) whose content changed while their version
+    stayed the same. Against ``HEAD`` it is an edit without a bump; against ``origin/ci`` it is
+    the silent merge — both sides bumped to the same version, each with different content."""
     before, after = _index(old), _index(new)
     found = []
     for key, unit in after.items():
         prev = before.get(key)
-        if prev is not None and prev != unit and prev.get("version") == unit.get("version"):
+        if (prev is not None and prev.get("version") == unit.get("version")
+                and _differs(key[0].split("@")[0], prev, unit)):
             found.append(f"{key[0].split('@')[0]} {key[1]} v{unit.get('version')}")
     return found
 
@@ -146,7 +174,8 @@ def main(argv: list[str] | None = None) -> int:
               "không đổi nên không chặn, #2068):")
         print("\n".join(f"  - {w}" for w in warnings))
     if bad:
-        print("Pack đổi định nghĩa mà KHÔNG tăng version, hoặc đổi hợp đồng kỹ năng dưới cùng skill_id:")
+        print(f"So với {args.base}: pack đổi định nghĩa / dòng bảng mà KHÔNG tăng version, hoặc đổi "
+              "hợp đồng kỹ năng dưới cùng skill_id:")
         print("\n".join(f"  - {b}" for b in bad))
         return 1
     return 0

@@ -34,7 +34,8 @@
 #                board (docs/project/tracker.md, dated today) is staged too, and
 #                every generated status page ships with its source (rules §1.10).
 #   I. PACKS   — scripts/check_pack_versions.py: a staged shipped pack may not change a
-#                published workflow / library skill without bumping its version (#1939).
+#                published workflow / library skill / pack table without bumping its version
+#                (#1939) — against HEAD and against origin/ci (#2085 F-1, silent merge of ci).
 #
 # Install: git config core.hooksPath .githooks   (run `bash scripts/install-pre-commit.sh`)
 # Bypass once: git commit --no-verify  — STRONGLY discouraged; the secret scan
@@ -274,8 +275,17 @@ fi
 #    library skill changed while its version did not is refused by pack sync after deploy.
 bold "[I] pack versions (scripts/check_pack_versions.py)"
 if ! python scripts/check_pack_versions.py; then
-  err "bump workflow.version / skill version for every changed unit above."
+  err "bump workflow.version / skill version / table version for every changed unit above."
   FAIL=1
+fi
+# …and against the integration branch (#2085 F-1): a merge of ci where both sides bumped the
+# same table / workflow to the SAME version with different content keeps one version with
+# both contents — ci already deployed its half, so the pack stops loading. Skipped without ref.
+if git rev-parse --verify --quiet origin/ci >/dev/null 2>&1; then
+  if ! python scripts/check_pack_versions.py --base origin/ci; then
+    err "the same version already ships on origin/ci with other content — bump past it."
+    FAIL=1
+  fi
 fi
 
 echo ""

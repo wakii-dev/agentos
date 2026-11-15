@@ -4755,7 +4755,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_02_1"
       },
-      "description": "Check log thao tác của user trên đơn hàng Check log thời gian tạo, hoàn tất đơn hàng – kiểm tra đơn hàng, log thao tác, thời gian tạo/hoàn tất, thanh toán. Đầu vào: Mã đơn hàng; mã sản phẩm; tiền thanh toán. Kết quả: Bước 8: phản hồi Requester kết quả kiểm tra.",
+      "description": "Kiểm tra thông tin đơn hàng – kiểm tra đơn hàng, thanh toán. Đầu vào: Mã đơn hàng; mã sản phẩm; tiền thanh toán. Kết quả: Bước 8: phản hồi Requester kết quả kiểm tra. Log thao tác của user, thời gian tạo / hoàn tất đơn do «Truy vết thao tác theo mã đơn» (SR-23.1) trả lời — không phải quy trình này (ticket vào thì quy trình này chuyển việc sang đó).",
       "domain": "ams",
       "id": "wf_ams_sr_02_1",
       "name": "Hỗ trợ kiểm tra thông tin đơn hàng",
@@ -5195,7 +5195,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.3"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#0.1",
             "title": "Đọc ticket Jira: thông tin requester cung cấp (0.1)",

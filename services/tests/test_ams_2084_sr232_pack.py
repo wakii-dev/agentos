@@ -325,7 +325,7 @@ def _ticket_codes(summary: str, description: str) -> list[str]:
     from services.runtime.specs.expr_engine import evaluate
 
     col = {"summary": summary, "description": description, "order_code": "ICT-MOCK-0201",
-           "expected": None, "goal": None, "required": []}
+           "expected": None, "goal": None, "required": [], "ticket_error": None}
     for d in _steps()["s00b_ticket_facts"]["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
     return col["asked_codes"]

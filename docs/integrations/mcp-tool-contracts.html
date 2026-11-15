@@ -1182,9 +1182,9 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
   &quot;issue_key&quot;: &quot;${issue_key}&quot;
 }</code></td></tr><tr><td><b>SR-22.3</b><br><small>SR-22.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin xuất hóa đơn điện tử</small></td><td><code>s00a_jira_get_issue</code><br><small>Đọc ticket Jira: thông tin requester cung cấp (0.1)</small></td><td><code>{
   &quot;issue_key&quot;: &quot;${issue_key}&quot;
-}</code></td></tr><tr><td><b>SR-23.2</b><br><small>SR-23.2 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin khuyến mãi</small></td><td><code>s00a_jira_get_issue</code><br><small>Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1)</small></td><td><code>{
+}</code></td></tr><tr><td><b>SR-23.2</b><br><small>SR-23.2 - Hỗ trợ kiểm tra thông tin đơn hàng – Check thông tin khuyến mãi</small></td><td><code>s00a_jira_get_issue</code><br><small>Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ (#2085 F-2)</small></td><td><code>{
   &quot;issue_key&quot;: &quot;${issue_key}&quot;
-}</code></td></tr><tr><td><b>SR-23.3</b><br><small>SR-23.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check log cấp phát hóa đơn điện tử</small></td><td><code>s00a_jira_get_issue</code><br><small>Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1)</small></td><td><code>{
+}</code></td></tr><tr><td><b>SR-23.3</b><br><small>SR-23.3 - Hỗ trợ kiểm tra thông tin đơn hàng – Check log cấp phát hóa đơn điện tử</small></td><td><code>s00a_jira_get_issue</code><br><small>Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ (#2085 F-2)</small></td><td><code>{
   &quot;issue_key&quot;: &quot;${issue_key}&quot;
 }</code></td></tr><tr><td><b>WF-W1-01</b><br><small>Tiếp nhận &amp; phân loại ticket (bước 1–3)</small></td><td><code>s01a_jira_get_issue</code><br><small>Đọc ticket mới (tiêu đề, mô tả, đính kèm) (1.1)</small></td><td><code>{
   &quot;issue_key&quot;: &quot;${ticket.key}&quot;
@@ -1286,6 +1286,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
     &quot;isError&quot;: true
   }
 }</pre>
+<p class=m>Các trạng thái nghiệp vụ AgentOS đã test trên mock (hệ thống thật cần trả được các tình huống tương đương): <code>__not_found__</code></p>
 <h5>Kiểm thử nghiệm thu</h5><pre>python connectors/agentos-mcps-template/conformance/mcp_conformance.py \
   --url &lt;URL aegis CI&gt;/mcp --server-key jira --token-file ./ci-token --strict \
   --call 'jira_get_issue={&quot;issue_key&quot;: &quot;SAMPLE-ISSUE_KEY&quot;}'</pre><p>Trên mock: trả đúng ví dụ response ở trên. Trên aegis CI (thay tham số bằng bản ghi test thật do chủ hệ thống cấp): không FAIL, <code>structuredContent</code> hợp lệ với outputSchema, các trường AgentOS dùng có mặt: <code>attachments</code>, <code>comments</code>, <code>created</code>, <code>description</code>, <code>issuetype</code>, <code>monitor</code>, <code>monitor_email</code>, <code>monitor_name</code>, <code>pl</code>, <code>priority</code>, <code>reporter</code>, <code>reporter_name</code>, <code>status</code>, <code>summary</code>.</p>
@@ -10960,7 +10961,7 @@ poll ticket chạy cả ngày theo chu kỳ khai trong trigger; mỗi bước 1 
     &quot;isError&quot;: true
   }
 }</pre>
-<p class=m>Các trạng thái nghiệp vụ AgentOS đã test trên mock (hệ thống thật cần trả được các tình huống tương đương): <code>__error__</code>, <code>__grant_revoked__</code>, <code>__no_number__</code>, <code>__plus7__</code>, <code>__plus7_spaced__</code>, <code>__replacement__</code>, <code>__slash_date__</code>, <code>__unreadable_date__</code></p>
+<p class=m>Các trạng thái nghiệp vụ AgentOS đã test trên mock (hệ thống thật cần trả được các tình huống tương đương): <code>__adjusted__</code>, <code>__cancelled__</code>, <code>__error__</code>, <code>__grant_revoked__</code>, <code>__no_number__</code>, <code>__no_type__</code>, <code>__plus7__</code>, <code>__plus7_spaced__</code>, <code>__replacement__</code>, <code>__slash_date__</code>, <code>__unreadable_date__</code></p>
 <h5>Kiểm thử nghiệm thu</h5><pre>python connectors/agentos-mcps-template/conformance/mcp_conformance.py \
   --url &lt;URL aegis CI&gt;/mcp --server-key ict-einvoice-read --token-file ./ci-token --strict \
   --call 'getEInvoiceByTransCode={&quot;orderCode&quot;: &quot;SAMPLE-ORDERCODE&quot;}'</pre><p>Trên mock: trả đúng ví dụ response ở trên. Trên aegis CI (thay tham số bằng bản ghi test thật do chủ hệ thống cấp): không FAIL, <code>structuredContent</code> hợp lệ với outputSchema, kết quả hợp lệ với outputSchema.</p>

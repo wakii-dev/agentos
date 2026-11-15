@@ -144,3 +144,54 @@ def test_route_fields_and_dispatch_carry_sr_23_3():
             "monitor_only": True} in _table("ams_use_case_fields", pack)["rows"]
     allowed = _steps(pack)["s07c_action"]["params"]["allowed_targets"]
     assert SR233 in allowed and len(allowed) == len(set(allowed))
+
+
+# ── chat routing: SR-02.1 does not claim the «log thao tác» sentences of wf_ams_log_trace ────
+# (acceptance report e2e-ict-2 §4 + review-509 H-5, SR-02.1 side; ams-log-trace.json is MR !528's)
+
+#: what SR-02.1 2.1.0 listed as positives while wf_ams_log_trace listed the same sentences
+_SR021_OLD_EXAMPLES = [
+    "check log thao tác của user trên đơn hàng", "kiểm tra thời gian tạo và hoàn tất của đơn",
+    "hỗ trợ kiểm tra thông tin đơn hàng giúp em", "ai đã thao tác trên đơn này",
+    "kiểm tra tiền thanh toán và mã sản phẩm của đơn", "đối chiếu số tiền khách trả với đơn hàng FPT Shop",
+    "ai tạo đơn và ai thu tiền đơn FPT Shop này", "đơn FPT Shop hoàn tất lúc mấy giờ"]
+#: the sentences of review-509 H-5 / the E2E picker, which belong to the log trace
+_LOG_TRACE_SENTENCES = [
+    "check log thao tác của user trên đơn hàng", "ai tạo đơn và ai thu tiền đơn FPT Shop này",
+    "đơn FPT Shop hoàn tất lúc mấy giờ", "ai đã thao tác trên đơn này"]
+
+
+def _intent(workflow_id: str, pack_file: str) -> dict:
+    import json
+
+    from services.tests._golden_fake_engine import PACKS
+
+    pack = json.loads((PACKS / pack_file).read_text(encoding="utf-8"))
+    return next(w for w in pack["workflows"] if w["id"] == workflow_id)
+
+
+def _claims_log_trace(examples: list[str]) -> list[str]:
+    return [e for e in examples if "log thao tác" in e.lower() or e in _LOG_TRACE_SENTENCES]
+
+
+def test_sr_02_1_chat_examples_do_not_claim_the_log_trace_sentences():
+    sr021 = _intent("wf_ams_sr_02_1", "ams-w2-order-payment-investigation.json")["intent"]
+    assert _claims_log_trace(sr021["examples"]) == []
+    assert _claims_log_trace(_SR021_OLD_EXAMPLES)  # red on the 2.1.0 list
+    for sentence in _LOG_TRACE_SENTENCES:  # and each one is a NEGATIVE example of SR-02.1
+        assert sentence in sr021["negative_examples"], sentence
+
+
+def test_sr_02_1_description_leaves_the_log_to_the_log_trace():
+    wf = _intent("wf_ams_sr_02_1", "ams-w2-order-payment-investigation.json")
+    text = wf["description"].lower()
+    assert not text.startswith("check log")
+    assert "check log thao tác" not in text and "check log thời gian" not in text
+    assert "sr-23.1" in text  # it names the owner instead
+
+
+def test_the_log_trace_still_owns_the_sentences_sr_02_1_gave_up():
+    """The positives must live on the other side (read only — ams-log-trace.json is MR !528's)."""
+    trace = _intent("wf_ams_log_trace", "ams-log-trace.json")["intent"]["examples"]
+    assert "check log thao tác của đơn FPT Shop: ai tạo đơn, ai thu tiền, hoàn tất lúc mấy giờ" in trace
+    assert any("log thao tác" in e for e in trace)

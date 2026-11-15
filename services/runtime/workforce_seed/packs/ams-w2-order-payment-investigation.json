@@ -804,6 +804,28 @@
         },
         {
           "assignee": "",
+          "conclusion": "einvoice_not_compared",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "priority": null,
+          "project": "FADS",
+          "team": "",
+          "use_case": "SR-23.3"
+        },
+        {
+          "assignee": "",
+          "conclusion": "einvoice_issued_unchecked",
+          "in_masterdata": true,
+          "labels": [],
+          "pl": "ICT1",
+          "priority": null,
+          "project": "FADS",
+          "team": "",
+          "use_case": "SR-23.3"
+        },
+        {
+          "assignee": "",
           "conclusion": "points_booked",
           "in_masterdata": true,
           "labels": [],
@@ -814,7 +836,7 @@
           "use_case": "INC-15.2"
         }
       ],
-      "version": "1.12.0"
+      "version": "1.13.0"
     },
     {
       "columns": [
@@ -18541,20 +18563,20 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_02_1"
       },
-      "description": "Check log thao tác của user trên đơn hàng Check log thời gian tạo, hoàn tất đơn hàng – kiểm tra đơn hàng, log thao tác, thời gian tạo/hoàn tất, thanh toán. Đầu vào: Mã đơn hàng; mã sản phẩm; tiền thanh toán. Kết quả: Bước 8: phản hồi Requester kết quả kiểm tra.",
+      "description": "Kiểm tra thông tin đơn hàng – kiểm tra đơn hàng, thanh toán. Đầu vào: Mã đơn hàng; mã sản phẩm; tiền thanh toán. Kết quả: Bước 8: phản hồi Requester kết quả kiểm tra. Log thao tác của user, thời gian tạo / hoàn tất đơn do «Truy vết thao tác theo mã đơn» (SR-23.1) trả lời — không phải quy trình này (ticket vào thì quy trình này chuyển việc sang đó).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_sr_02_1.jsonl",
       "id": "wf_ams_sr_02_1",
       "intent": {
         "examples": [
-          "check log thao tác của user trên đơn hàng",
-          "kiểm tra thời gian tạo và hoàn tất của đơn",
           "hỗ trợ kiểm tra thông tin đơn hàng giúp em",
-          "ai đã thao tác trên đơn này",
           "kiểm tra tiền thanh toán và mã sản phẩm của đơn",
           "đối chiếu số tiền khách trả với đơn hàng FPT Shop",
-          "ai tạo đơn và ai thu tiền đơn FPT Shop này",
-          "đơn FPT Shop hoàn tất lúc mấy giờ"
+          "đối chiếu mã sản phẩm trên ticket với đơn hàng FPT Shop",
+          "số tiền thanh toán trên ticket có khớp với đơn không",
+          "mã giao dịch thanh toán này có phải của đơn này không",
+          "đơn đã thu đủ tiền chưa, còn thiếu bao nhiêu",
+          "kiểm tra phương thức thanh toán và đối tác của đơn"
         ],
         "negative_examples": [
           "check INC điểm thưởng của nhân viên trên đơn",
@@ -18563,7 +18585,13 @@
           "kiểm tra khuyến mãi của đơn",
           "kiểm tra điều kiện chương trình khuyến mãi trên đơn",
           "kiểm tra hoá đơn điện tử của đơn",
-          "check log cấp phát hoá đơn điện tử đơn FPT Shop"
+          "check log cấp phát hoá đơn điện tử đơn FPT Shop",
+          "check log thao tác của user trên đơn hàng",
+          "truy vết thao tác của nhân viên trên đơn hàng",
+          "ai đã thao tác trên đơn này",
+          "ai tạo đơn và ai thu tiền đơn FPT Shop này",
+          "đơn FPT Shop hoàn tất lúc mấy giờ",
+          "check log thời gian tạo và hoàn tất đơn hàng"
         ]
       },
       "name": "Hỗ trợ kiểm tra thông tin đơn hàng",
@@ -18574,7 +18602,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.1.1"
     },
     {
       "data_classes": [
@@ -20311,7 +20339,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.3"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#0.1",
             "title": "Đọc ticket Jira: thông tin requester cung cấp (0.1)",
@@ -20328,7 +20356,8 @@
                   "description": "${s00a_jira_get_issue.description?}",
                   "monitor_email": "${s00a_jira_get_issue.monitor_email?}",
                   "order_code": "${order_code?}",
-                  "summary": "${s00a_jira_get_issue.summary?}"
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
                 }
               ]
             },
@@ -20352,8 +20381,16 @@
                   "expr": "1 if regex_match(col['code'], '^\\\\d{23}$') else 0"
                 },
                 {
+                  "as": "ticket_unread",
+                  "expr": "1 if cell_text(col['ticket_error']) != '' else 0"
+                },
+                {
+                  "as": "ticket_unread_text",
+                  "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
+                },
+                {
                   "as": "can_conclude",
-                  "expr": "1 if col['has_monitor'] == 1 or col['code_valid'] == 0 else 0"
+                  "expr": "1 if col['ticket_unread'] == 0 and (col['has_monitor'] == 1 or col['code_valid'] == 0) else 0"
                 },
                 {
                   "as": "text",
@@ -20432,8 +20469,12 @@
             "degrade_when_skipped": {
               "cases": [
                 {
+                  "reason": "Chưa đọc được ticket Jira (mã lý do ${s00a_jira_get_issue.tool_error}) nên chưa biết Monitor của ticket — SR-22.3 tra đơn và hoá đơn điện tử trên RSA bằng phiên đăng nhập của Monitor, nên chưa tra đơn ${order_code}, chưa kết luận. Kiểm tra mã ticket / quyền đọc Jira rồi chạy lại.",
+                  "when": "s00b_ticket_facts.rows_derived.0.ticket_unread == 1"
+                },
+                {
                   "reason": "Ticket chưa có Monitor — SR-22.3 tra đơn và hoá đơn điện tử trên RSA bằng phiên đăng nhập của Monitor (không bao giờ bằng người khác), nên chưa tra đơn ${order_code}, chưa kết luận. AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại.",
-                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1"
+                  "when": "s00b_ticket_facts.rows_derived.0.can_conclude != 1 and s00b_ticket_facts.rows_derived.0.ticket_unread != 1"
                 }
               ],
               "reason": "Ticket chưa có Monitor — chưa tra đơn, chưa kết luận; AMS gắn Monitor cho ticket (phiếu WF-W1-02) rồi chạy lại."
@@ -21226,7 +21267,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.2"
+      "version": "1.2.3"
     },
     {
       "data_classes": [
@@ -21760,10 +21801,10 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.3"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.2#0.1",
-            "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1)",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ (#2085 F-2)",
             "type": "ai_generated"
           },
           {
@@ -21779,7 +21820,8 @@
                   "goal": "${requester_goal?}",
                   "order_code": "${order_code?}",
                   "required": "${table.ams_ticket_required_fields}",
-                  "summary": "${s00a_jira_get_issue.summary?}"
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
                 }
               ]
             },
@@ -21793,6 +21835,14 @@
                 {
                   "as": "code_valid",
                   "expr": "1 if regex_match(col['code'], '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$') else 0"
+                },
+                {
+                  "as": "ticket_unread",
+                  "expr": "1 if cell_text(col['ticket_error']) != '' else 0"
+                },
+                {
+                  "as": "ticket_unread_text",
+                  "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
                 },
                 {
                   "as": "text",
@@ -21828,7 +21878,7 @@
                 },
                 {
                   "as": "missing",
-                  "expr": "[cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.2' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
+                  "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) + (' (ticket có nhắc nhưng chưa đọc được mã)' if cell_text(map_value('field', r)) == 'promo_code' and col['code_label'] == 1 else '') for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.2' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
                 },
                 {
                   "as": "complete",
@@ -22892,7 +22942,9 @@
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
                   "promo_more": "${s01b_order_facts.rows_derived.0.promo_more?}",
                   "promo_summary": "${s02e_promo_conditions.rows_derived.0.promo_summary?}",
-                  "reason": "${s03b_conclusion.rows_mapped.0.reason}"
+                  "reason": "${s03b_conclusion.rows_mapped.0.reason}",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
                 }
               ]
             },
@@ -22905,7 +22957,7 @@
                 },
                 {
                   "as": "missing_sentence",
-                  "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '. Đề nghị Requester bổ sung: ' + join_text(col['missing'], '; ') + ' (Bước 4.1).') if len(col['missing'] or []) > 0 else ''] if x != ''], ' ')"
+                  "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Ticket: ' + col['ticket_unread_text'] + ' — chưa biết ticket đã nêu những gì; AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại Requester nếu cần (Bước 4.1).') if col['ticket_unread'] == 1 else (('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '. Đề nghị Requester bổ sung: ' + join_text(col['missing'], '; ') + ' (Bước 4.1).') if len(col['missing'] or []) > 0 else '')] if x != ''], ' ')"
                 },
                 {
                   "as": "people_sentence",
@@ -23015,7 +23067,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.2.3"
+      "version": "1.2.4"
     },
     {
       "data_classes": [
@@ -23495,6 +23547,8 @@
             "value_labels": {
               "check_id": {
                 "einvoice_issued": "HĐĐT đã phát hành",
+                "einvoice_issued_unchecked": "HĐĐT đã phát hành — ticket không nêu số / ngày nên chưa đối chiếu",
+                "einvoice_not_compared": "HĐ không phải tạo mới — không đối chiếu",
                 "einvoice_not_read": "Chưa đọc được HĐĐT",
                 "einvoice_temp_only": "Chỉ có HĐĐT bản tạm",
                 "info_incomplete": "Ticket chưa đủ thông tin — chưa kết luận",
@@ -23554,10 +23608,10 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.3"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-23.3#0.1",
-            "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1)",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp (Bước 4.1) — đọc mềm: không đọc được ticket thì lượt vẫn chạy và nói rõ (#2085 F-2)",
             "type": "ai_generated"
           },
           {
@@ -23574,7 +23628,8 @@
                   "goal": "${requester_goal?}",
                   "order_code": "${order_code?}",
                   "required": "${table.ams_ticket_required_fields}",
-                  "summary": "${s00a_jira_get_issue.summary?}"
+                  "summary": "${s00a_jira_get_issue.summary?}",
+                  "ticket_error": "${s00a_jira_get_issue.tool_error?}"
                 }
               ]
             },
@@ -23588,6 +23643,14 @@
                 {
                   "as": "code_valid",
                   "expr": "1 if regex_match(col['code'], '^(?=[A-Za-z0-9_-]*[0-9])[A-Za-z0-9][A-Za-z0-9_-]{5,63}$') else 0"
+                },
+                {
+                  "as": "ticket_unread",
+                  "expr": "1 if cell_text(col['ticket_error']) != '' else 0"
+                },
+                {
+                  "as": "ticket_unread_text",
+                  "expr": "('chưa đọc được ticket Jira (mã lý do ' + cell_text(col['ticket_error']) + ')') if col['ticket_unread'] == 1 else ''"
                 },
                 {
                   "as": "text",
@@ -23631,7 +23694,7 @@
                 },
                 {
                   "as": "missing",
-                  "expr": "[cell_text(map_value('label', r)) for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.3' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
+                  "expr": "([col['ticket_unread_text']] if col['ticket_unread'] == 1 else []) + [cell_text(map_value('label', r)) for r in (col['required'] or []) if cell_text(map_value('use_case', r)) == 'SR-23.3' and ((map_value(cell_text(map_value('field', r)), col['computed'], 1) == 0) if cell_text(map_value('field', r)) in col['computed'] else not regex_match(col['key'], cell_text(map_value('pattern', r))))]"
                 },
                 {
                   "as": "complete",
@@ -23978,16 +24041,28 @@
                   "expr": "'issued' if cell_text(map_value('numBill', col['inv'])) != '' else ('temp' if cell_text(map_value('transactionCode', col['tmp'])) != '' or cell_text(map_value('symBill', col['tmp'])) != '' else 'unread')"
                 },
                 {
+                  "as": "official_failed",
+                  "expr": "1 if (num(col['inv_failed']) or 0) > 0 else 0"
+                },
+                {
                   "as": "einvoice_doc",
                   "expr": "col['inv'] if col['einvoice_state'] == 'issued' else col['tmp']"
                 },
                 {
                   "as": "issue_kind_text",
-                  "expr": "(map_value(cell_text(map_value('invoiceType', col['einvoice_doc'])), {'1': 'tạo mới', '2': 'thay thế', '3': 'huỷ', '4': 'điều chỉnh'}, 'loại phát hành ' + cell_text(map_value('invoiceType', col['einvoice_doc']))) if not_null(map_value('invoiceType', col['einvoice_doc'])) else '') if not_null(col['einvoice_doc']) else ''"
+                  "expr": "(map_value(cell_text(map_value('invoiceType', col['einvoice_doc'])), {'1': 'tạo mới', '2': 'thay thế', '3': 'huỷ', '4': 'điều chỉnh'}, 'loại phát hành ' + cell_text(map_value('invoiceType', col['einvoice_doc']))) if not_null(map_value('invoiceType', col['einvoice_doc'])) else 'không rõ loại phát hành') if not_null(col['einvoice_doc']) else ''"
                 },
                 {
                   "as": "original_issue",
-                  "expr": "1 if col['issue_kind_text'] in ['', 'tạo mới'] else 0"
+                  "expr": "1 if col['issue_kind_text'] == 'tạo mới' else 0"
+                },
+                {
+                  "as": "kind_why",
+                  "expr": "('' if col['einvoice_state'] != 'issued' or col['original_issue'] == 1 else ('không rõ loại phát hành (hệ thống HĐĐT không trả invoiceType)' if col['issue_kind_text'] == 'không rõ loại phát hành' else 'HĐ ' + col['issue_kind_text'] + ' — chưa có luật đối chiếu (OQ-10)'))"
+                },
+                {
+                  "as": "official_unreadable",
+                  "expr": "1 if col['einvoice_state'] == 'temp' and col['official_failed'] == 1 else 0"
                 },
                 {
                   "as": "date_a",
@@ -24023,7 +24098,7 @@
                 },
                 {
                   "as": "einvoice_text",
-                  "expr": "None if col['order_found'] == 0 else (('đã phát hành: ' + cell_text(col['einvoice_detail'])) if col['einvoice_state'] == 'issued' else (('chỉ có bản tạm, chưa phát hành chính thức: ' + cell_text(col['einvoice_detail'])) if col['einvoice_state'] == 'temp' else 'chưa đọc được HĐĐT (' + (('bản chính thức và bản tạm đều báo lỗi khi đọc: ' + col['einv_err_off']) if (num(col['inv_failed']) or 0) > 0 and (num(col['tmp_failed']) or 0) > 0 else (('bản chính thức chưa có số hoá đơn, không đọc được bản tạm: ' + col['einv_err_tmp']) if (num(col['tmp_failed']) or 0) > 0 else (('không đọc được bản chính thức (' + col['einv_err_off'] + '), bản tạm không có dữ liệu') if (num(col['inv_failed']) or 0) > 0 else 'bản chính thức chưa có số hoá đơn, bản tạm không có dữ liệu'))) + '); không kết luận HĐ chưa cấp'))"
+                  "expr": "None if col['order_found'] == 0 else (('đã phát hành: ' + cell_text(col['einvoice_detail'])) if col['einvoice_state'] == 'issued' else ((('bản chính thức không đọc được (' + col['einv_err_off'] + '), có bản tạm: ' + cell_text(col['einvoice_detail'])) if col['official_unreadable'] == 1 else ('chỉ có bản tạm, chưa phát hành chính thức: ' + cell_text(col['einvoice_detail']))) if col['einvoice_state'] == 'temp' else 'chưa đọc được HĐĐT (' + (('bản chính thức và bản tạm đều báo lỗi khi đọc: ' + col['einv_err_off']) if (num(col['inv_failed']) or 0) > 0 and (num(col['tmp_failed']) or 0) > 0 else (('bản chính thức chưa có số hoá đơn, không đọc được bản tạm: ' + col['einv_err_tmp']) if (num(col['tmp_failed']) or 0) > 0 else (('không đọc được bản chính thức (' + col['einv_err_off'] + '), bản tạm không có dữ liệu') if (num(col['inv_failed']) or 0) > 0 else 'bản chính thức chưa có số hoá đơn, bản tạm không có dữ liệu'))) + '); không kết luận HĐ chưa cấp'))"
                 },
                 {
                   "as": "num",
@@ -24031,7 +24106,7 @@
                 },
                 {
                   "as": "number_checked",
-                  "expr": "1 if col['completed'] == 1 and col['einvoice_state'] == 'issued' and cell_text(col['asked_no']) != '' else 0"
+                  "expr": "1 if col['completed'] == 1 and col['einvoice_state'] == 'issued' and col['original_issue'] == 1 and cell_text(col['asked_no']) != '' else 0"
                 },
                 {
                   "as": "number_ok",
@@ -24039,7 +24114,7 @@
                 },
                 {
                   "as": "date_checked",
-                  "expr": "1 if col['completed'] == 1 and col['einvoice_state'] == 'issued' and cell_text(col['asked_date_text']) != '' and col['date_readable'] == 1 else 0"
+                  "expr": "1 if col['completed'] == 1 and col['einvoice_state'] == 'issued' and col['original_issue'] == 1 and cell_text(col['asked_date_text']) != '' and col['date_readable'] == 1 else 0"
                 },
                 {
                   "as": "date_ok",
@@ -24050,16 +24125,20 @@
                   "expr": "(1 if col['number_checked'] == 1 and col['number_ok'] == 0 else 0) + (1 if col['date_checked'] == 1 and col['date_ok'] == 0 else 0)"
                 },
                 {
+                  "as": "compared",
+                  "expr": "col['number_checked'] + col['date_checked']"
+                },
+                {
                   "as": "number_why",
-                  "expr": "'' if col['number_checked'] == 1 else ('ticket không nêu số hoá đơn' if col['asked_no'] == '' else ('đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('ngày trên HĐĐT không đọc được' if col['einvoice_state'] == 'issued' else 'chưa có HĐ chính thức để so')))"
+                  "expr": "'' if col['number_checked'] == 1 else ('ticket không nêu số hoá đơn' if col['asked_no'] == '' else ('đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else (col['kind_why'] if col['kind_why'] != '' else ('ngày trên HĐĐT không đọc được' if col['einvoice_state'] == 'issued' else 'chưa có HĐ chính thức để so'))))"
                 },
                 {
                   "as": "date_why",
-                  "expr": "'' if col['date_checked'] == 1 else ('ticket không nêu ngày hoá đơn' if col['asked_date_text'] == '' else ('đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('ngày trên HĐĐT không đọc được' if col['einvoice_state'] == 'issued' and col['date_readable'] == 0 else 'chưa có HĐ chính thức để so')))"
+                  "expr": "'' if col['date_checked'] == 1 else ('ticket không nêu ngày hoá đơn' if col['asked_date_text'] == '' else ('đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else (col['kind_why'] if col['kind_why'] != '' else ('ngày trên HĐĐT không đọc được' if col['einvoice_state'] == 'issued' and col['date_readable'] == 0 else 'chưa có HĐ chính thức để so'))))"
                 },
                 {
                   "as": "check_rows",
-                  "expr": "[{'item': 'Đơn hàng', 'expected': 'đã hoàn tất (mới tới bước cấp HĐĐT)', 'actual': col['status_text'], 'status': 'đạt' if col['completed'] == 1 else 'không đối chiếu', 'note': '' if col['completed'] == 1 else 'đơn chưa hoàn tất (hoặc đã huỷ) — chưa tới bước cấp HĐĐT; HĐĐT vẫn đọc bên dưới'}, {'item': 'HĐĐT của đơn', 'expected': 'đã phát hành chính thức', 'actual': cell_text(col['einvoice_text']), 'status': 'không đối chiếu' if col['completed'] == 0 or col['einvoice_state'] == 'unread' else (('đạt' if col['original_issue'] == 1 else 'không đối chiếu') if col['einvoice_state'] == 'issued' else 'không đạt'), 'note': 'đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('không kết luận HĐ chưa cấp khi chưa đọc được' if col['einvoice_state'] == 'unread' else (('' if col['original_issue'] == 1 else 'HĐ ' + col['issue_kind_text'] + ' — AMS xem chi tiết; chưa có luật đối chiếu HĐ thay thế / huỷ / điều chỉnh (OQ-10)') if col['einvoice_state'] == 'issued' else 'chỉ có bản tạm, chưa phát hành chính thức'))}, {'item': 'Số hoá đơn', 'expected': col['asked_no'] or 'ticket không nêu', 'actual': cell_text(col['num']) or 'không có', 'status': ('đạt' if col['number_ok'] == 1 else 'không đạt') if col['number_checked'] == 1 else 'không đối chiếu', 'note': col['number_why']}, {'item': 'Ngày hoá đơn (giờ VN)', 'expected': col['asked_date_text'] or 'ticket không nêu', 'actual': col['einv_date_vn'] or 'không có', 'status': ('đạt' if col['date_ok'] == 1 else 'không đạt') if col['date_checked'] == 1 else 'không đối chiếu', 'note': col['date_why']}]"
+                  "expr": "[{'item': 'Đơn hàng', 'expected': 'đã hoàn tất (mới tới bước cấp HĐĐT)', 'actual': col['status_text'], 'status': 'đạt' if col['completed'] == 1 else 'không đối chiếu', 'note': '' if col['completed'] == 1 else 'đơn chưa hoàn tất (hoặc đã huỷ) — chưa tới bước cấp HĐĐT; HĐĐT vẫn đọc bên dưới'}, {'item': 'HĐĐT của đơn', 'expected': 'đã phát hành chính thức', 'actual': cell_text(col['einvoice_text']), 'status': 'không đối chiếu' if col['completed'] == 0 or col['einvoice_state'] == 'unread' or col['official_unreadable'] == 1 else (('đạt' if col['original_issue'] == 1 else 'không đối chiếu') if col['einvoice_state'] == 'issued' else 'không đạt'), 'note': 'đơn chưa hoàn tất / đã huỷ' if col['completed'] == 0 else ('không kết luận HĐ chưa cấp khi chưa đọc được' if col['einvoice_state'] == 'unread' else (('' if col['original_issue'] == 1 else col['kind_why']) if col['einvoice_state'] == 'issued' else ('bản chính thức không đọc được — không kết luận HĐ chưa phát hành' if col['official_unreadable'] == 1 else 'chỉ có bản tạm, chưa phát hành chính thức')))}, {'item': 'Số hoá đơn', 'expected': col['asked_no'] or 'ticket không nêu', 'actual': cell_text(col['num']) or 'không có', 'status': ('đạt' if col['number_ok'] == 1 else 'không đạt') if col['number_checked'] == 1 else 'không đối chiếu', 'note': col['number_why']}, {'item': 'Ngày hoá đơn (giờ VN)', 'expected': col['asked_date_text'] or 'ticket không nêu', 'actual': col['einv_date_vn'] or 'không có', 'status': ('đạt' if col['date_ok'] == 1 else 'không đạt') if col['date_checked'] == 1 else 'không đối chiếu', 'note': col['date_why']}]"
                 },
                 {
                   "as": "compare_text",
@@ -24126,6 +24205,7 @@
                 {
                   "code_valid": "${s00b_ticket_facts.rows_derived.0.code_valid}",
                   "commit_vn": "${s01b_order_facts.rows_derived.0.commit_vn?}",
+                  "compared": "${s02e_einvoice_facts.rows_derived.0.compared?}",
                   "complete": "${s00b_ticket_facts.rows_derived.0.complete}",
                   "completed": "${s01b_order_facts.rows_derived.0.completed}",
                   "created_by_text": "${s01b_order_facts.rows_derived.0.created_by_text?}",
@@ -24133,8 +24213,10 @@
                   "einvoice_text": "${s02e_einvoice_facts.rows_derived.0.einvoice_text?}",
                   "mism": "${s02e_einvoice_facts.rows_derived.0.mismatches?}",
                   "modified_by_text": "${s01b_order_facts.rows_derived.0.modified_by_text?}",
+                  "off_unread": "${s02e_einvoice_facts.rows_derived.0.official_unreadable?}",
                   "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
                   "order_found": "${s01b_order_facts.rows_derived.0.order_found}",
+                  "orig": "${s02e_einvoice_facts.rows_derived.0.original_issue?}",
                   "people": "${s01c_step_people.rows_derived?}",
                   "project": "${project_key}",
                   "state": "${s02e_einvoice_facts.rows_derived.0.einvoice_state?}",
@@ -24152,11 +24234,19 @@
                 },
                 {
                   "as": "temp_only",
-                  "expr": "1 if cell_text(col['state']) == 'temp' else 0"
+                  "expr": "1 if cell_text(col['state']) == 'temp' and (num(col['off_unread']) or 0) == 0 else 0"
                 },
                 {
                   "as": "unread",
-                  "expr": "1 if cell_text(col['state']) == 'unread' else 0"
+                  "expr": "1 if cell_text(col['state']) == 'unread' or (num(col['off_unread']) or 0) == 1 else 0"
+                },
+                {
+                  "as": "not_compared",
+                  "expr": "1 if cell_text(col['state']) == 'issued' and (num(col['orig']) or 0) == 0 else 0"
+                },
+                {
+                  "as": "unchecked",
+                  "expr": "1 if cell_text(col['state']) == 'issued' and (num(col['orig']) or 0) == 1 and (num(col['compared']) or 0) == 0 else 0"
                 },
                 {
                   "as": "mismatches",
@@ -24367,12 +24457,76 @@
                       "value": 1
                     },
                     {
+                      "column": "not_compared",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "einvoice_not_compared",
+                  "reason": "Bước 5: không đối chiếu — HĐĐT của đơn đã phát hành nhưng không phải HĐ tạo mới (thay thế / huỷ / điều chỉnh / không rõ loại phát hành): chưa có luật đối chiếu số, ngày hoá đơn (OQ-10) — xem bảng kiểm, ảnh bằng chứng; chuyển PL kiểm theo bảng kết luận",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "complete",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "completed",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "unchecked",
+                      "op": "==",
+                      "value": 1
+                    }
+                  ],
+                  "id": "einvoice_issued_unchecked",
+                  "reason": "Bước 5: HĐĐT đã phát hành chính thức; ticket không nêu số / ngày hoá đơn nên chưa đối chiếu (xem bảng kiểm, ảnh bằng chứng) — chuyển PL xác nhận với Requester theo bảng kết luận",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "order_found",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "complete",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
+                      "column": "completed",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
                       "column": "issued",
                       "op": "==",
                       "value": 1
                     },
                     {
                       "column": "mismatches",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "not_compared",
+                      "op": "==",
+                      "value": 0
+                    },
+                    {
+                      "column": "unchecked",
                       "op": "==",
                       "value": 0
                     }
@@ -24534,7 +24688,9 @@
                   "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence?}",
                   "people_text": "${s02g_check.rows_derived.0.people_text?}",
                   "pl_row": "${s03b_conclusion.rows_mapped.0.pl?}",
-                  "reason": "${s03b_conclusion.rows_mapped.0.reason}"
+                  "reason": "${s03b_conclusion.rows_mapped.0.reason}",
+                  "ticket_unread": "${s00b_ticket_facts.rows_derived.0.ticket_unread}",
+                  "ticket_unread_text": "${s00b_ticket_facts.rows_derived.0.ticket_unread_text}"
                 }
               ]
             },
@@ -24547,7 +24703,7 @@
                 },
                 {
                   "as": "missing_sentence",
-                  "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '. Đề nghị Requester bổ sung: ' + join_text(col['missing'], '; ') + ' (Bước 4.1).') if len(col['missing'] or []) > 0 else ''] if x != ''], ' ')"
+                  "expr": "join_text([x for x in [('Ticket chưa có mã đơn hợp lệ' + ((' (mã đọc được: ' + cell_text(col['order_code']) + ')') if cell_text(col['order_code']) != '' else '') + ' — chưa tra RSA ICT.') if col['code_valid'] == 0 else '', ('Ticket: ' + col['ticket_unread_text'] + ' — chưa biết ticket đã nêu những gì; AMS kiểm tra mã ticket / quyền đọc rồi hỏi lại Requester nếu cần (Bước 4.1).') if col['ticket_unread'] == 1 else (('Ticket chưa nêu: ' + join_text(col['missing'], ', ') + '. Đề nghị Requester bổ sung: ' + join_text(col['missing'], '; ') + ' (Bước 4.1).') if len(col['missing'] or []) > 0 else '')] if x != ''], ' ')"
                 },
                 {
                   "as": "people_sentence",
@@ -24655,7 +24811,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.0.2"
+      "version": "1.0.4"
     }
   ]
 }
