@@ -367,14 +367,15 @@ def test_versions_bumped_with_the_definition():
     assert versions["log_action_catalog"] == "1.10.0"  # #2083: legend points at order_employee_steps
     assert versions["log_source_identity"] == "1.1.0"
     assert versions["log_record_kinds"] == "1.1.0"
-    assert versions["log_trace_limits"] == "1.6.0"  # #2083: max_image_rows
+    assert versions["log_trace_limits"] == "1.7.0"  # 1.6.0 (#2083) max_image_rows; 1.7.0 (#2102) it counts the remainder line
+    assert versions["order_read_reasons"] == "1.0.0"  # #2102: hub reason → sentence, the one table
     assert versions["log_index_registry"] == "2.0.0"
     # 2.0.1: s07a last_ts exprs changed after 2.0.0 was already published on dev EKS
     # 2.1.0 (#2081): s06b_result + s07c_main_actions, the result shown in the chat
     # 2.2.0 (#2083, SR-23.1): OMS employee per order step, «Mô tả», evidence PNG + attachment
     assert versions["order_employee_steps"] == "1.0.0"
     # 2.2.1: review fixes + soft OMS read (option C) on the same branch
-    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.2.2"  # 2.2.2 review delta
+    assert next(w for w in _pack()["workflows"] if w["id"] == WF)["version"] == "2.3.0"  # 2.2.2 review delta; 2.3.0 (#2102)
 
 
 @pytest.mark.parametrize("bad", [
