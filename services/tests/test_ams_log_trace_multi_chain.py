@@ -167,7 +167,8 @@ def test_a_heavy_order_reads_every_write_and_failure_and_groups_the_views(tmp_pa
         "— số liệu: 5000 dòng log, 32 thao tác ghi, 2 lỗi, 3062 lượt xem đã gom:")  # R-18
     assert "Tiếp tục mua / tiếp tục thanh toán đơn ×1900" in reply
     assert "\nPhiên 1 · " in reply  # the journal by session (AD-17)
-    assert engine.called == {"ict-log-read", "ict-log-errors"}  # through the bound steps
+    # through the bound steps; + the OMS order read of an FPTShop order (#2083, SR-23.1)
+    assert engine.called == {"ict-log-read", "ict-log-errors", "ict-order-read"}
 
 
 def test_over_max_detail_rows_writes_are_grouped_failures_never(tmp_path):

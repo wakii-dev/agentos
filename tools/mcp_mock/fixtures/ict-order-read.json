@@ -19,7 +19,8 @@
     "SR-02.1 review pass 4 (#2061 N4): getOrderCheckSnapshot mode __offsetless_created_2000__ (ICT-MOCK-0201 created 2026-11-04T20:00:00 without an offset — UTC, i.e. 05/11 03:00 VN: the conversion changes the order's VN day). Fixture data only.",
     "SR-23.2 (#2084, ADD-only): getOrderCheckSnapshot ICT-MOCK-2302 = ICT-MOCK-0201 + an order-level KM-MOCK-23 (which excludes KM-MOCK-01 ⇒ the exclusion row fails); ICT-MOCK-2309 = a 403 refusal (the run concludes order_not_found and quotes the error).",
     "SR-23.2 (#2084, ADD-only): ICT-MOCK-2302 also has a step-8 (Xem chi tiết) and an unknown step-9 employee; ICT-MOCK-2303 = 0201 with KM-MOCK-98 applied (its configuration read is refused); ICT-MOCK-2304 = 0201 with KM-MOCK-24 applied (its rules read is a 404).",
-    "SR-23.2 review (#2084, ADD-only): ICT-MOCK-2305 = 0201 whose KM-MOCK-01 line carries discountCode VC-MOCK-0201 (a requester naming VC-MOCK-0201 matches only the voucher code ⇒ 'không đối chiếu', G-ICT-9); ICT-MOCK-2311 / 2312 / 2313 = 0201 with KM-MOCK-02 (ended) / 04 (other SKU) / 05 (minimum bill) APPLIED ⇒ conditions_not_met for a code that is on the order."
+    "SR-23.2 review (#2084, ADD-only): ICT-MOCK-2305 = 0201 whose KM-MOCK-01 line carries discountCode VC-MOCK-0201 (a requester naming VC-MOCK-0201 matches only the voucher code ⇒ 'không đối chiếu', G-ICT-9); ICT-MOCK-2311 / 2312 / 2313 = 0201 with KM-MOCK-02 (ended) / 04 (other SKU) / 05 (minimum bill) APPLIED ⇒ conditions_not_met for a code that is on the order.",
+    "SR-23.1 (#2083, wf_ams_log_trace 2.2.0): getOrderCheckSnapshot answers three log-trace golden orders — 00000TEST00000001 (rsa-v2 order, steps 1 + 2 by NV000123 at the log times), 00000TEST00000009 (online order whose rsa-ecom log has no employee code: step 1 NV000990 at the POST /order time, step 5 NV000992) 00000TEST00000002 = no order ({} — aegis 'không đọc được đơn với mã này') and 00000TEST00000021 = a tool error with the text CI returned for a password login (run_4143b3d7709e4302). Other log-trace codes get the default ICT-MOCK-0200 ⇒ the workflow says 'OMS trả đơn khác'. Fixture data only."
   ],
   "wire": {
     "mcp_path": "/mcp/ict-order-read",
@@ -2747,6 +2748,56 @@
               "orderCancelChannel": 0
             }
           ]
+        },
+        "00000TEST00000001": {
+          "orderCode": "00000TEST00000001",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-03T02:15:04.120Z",
+          "commitTime": "2026-11-03T02:15:04.120Z",
+          "createdBy": "NV000123",
+          "employees": [
+            {
+              "employeeCode": "NV000123",
+              "step": 1,
+              "createdDate": "2026-11-03T02:15:04.120Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV000123",
+              "step": 2,
+              "createdDate": "2026-11-03T02:19:02.317Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "00000TEST00000002": {},
+        "00000TEST00000009": {
+          "orderCode": "00000TEST00000009",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "createdDate": "2026-11-03T03:00:30.000Z",
+          "commitTime": "2026-11-03T03:00:30.000Z",
+          "createdBy": "NV000990",
+          "employees": [
+            {
+              "employeeCode": "NV000990",
+              "step": 1,
+              "createdDate": "2026-11-03T03:00:30.000Z",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV000992",
+              "step": 5,
+              "createdDate": "2026-11-03T03:05:00.000Z",
+              "orderCancelChannel": 0
+            }
+          ]
+        },
+        "00000TEST00000021": {
+          "$tool_error": "FPTShop — đọc đơn hàng và thanh toán chỉ nhận yêu cầu từ tài khoản công ty, nhưng anh chị đang đăng nhập bằng tên đăng nhập và mật khẩu. Anh chị đăng xuất rồi đăng nhập lại bằng «FPTShop» hoặc «Long Châu» để em làm tiếp nhé."
         }
       },
       "annotations": {

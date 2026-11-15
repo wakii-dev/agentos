@@ -17,7 +17,12 @@
     "#1915 + #1880 + #1881 (bản 2.13, wf 1.9.0, log_action_catalog 1.8.0): (1) giờ .NET (7 chữ số lẻ, +00:00) không khớp định dạng cố định của s04c nên ts_vn rỗng, ts_sec = 0; s04c + s04s đọc ts theo ISO8601 (định dạng chung của parse_series) và sinh ts_utc = một dạng duy nhất để sắp xếp + so với parent_started_at. (2) importance system_key: liệt kê 'Hệ thống: …', không tính vào main_rows, một mình nó ⇒ no_action_in_log. (3) collapse_runs (specs/expr_rows.py): các dòng liền nhau cùng listed_action + mã NV + HTTP gộp một dòng ×N; max_listed_actions tính sau khi gộp.",
     "#1923 (bản 2.14, wf 1.10.0, log_action_catalog 1.9.0, log_source_identity 1.0.0): mã trong log rsa_order = claim inside_id của JWT người gọi (logging.interceptor.ts:38@1377245d); employees[].employeeCode của đơn = createdBy/modifiedBy trong body do client gửi (orders.service.ts:1011@1377245d, OrderService.cs:1948@01298cba). Khác loại định danh ⇒ bảng log_source_identity khai loại cho từng nguồn + phía đơn; s05a_like_ids chỉ cho khớp khi cùng loại; s05c tách unlike_type_expected; khác loại ⇒ employee_unverifiable nêu mỗi bên ghi gì, không bao giờ claim_contradicted. Câu trả lời hiện nhãn của mã theo bảng ('ID Inside …' thay cho 'NV …'). Nhật ký đã lưu từ bản cũ không có loại ⇒ 'mã chưa rõ loại', không so được.",
     "#1879 (bản 2.15, wf 1.11.0, log_trace_limits 1.4.0): thao tác lỗi hiện câu báo lỗi. s03h_failed đếm dòng gọi vào HTTP ≥ 400 theo nguồn; s03i_err_* (search*ErrorLogs, on_tool_error = degrade) chỉ chạy khi nguồn đó có dòng lỗi, lượt không lỗi không gọi thêm; câu lỗi được che ngay ở hub (redact_items) nên câu thô không vào audit, lịch sử Temporal, output bước; s03j_err_table lấy message rồi detail, cắt theo max_error_message_chars; s03k + s03l nối vào đúng dòng log theo id (cùng tài liệu Elasticsearch: payment-gateway 69/245 dòng lỗi không có trace, 8/485 cặp trace + path của rsa-v2 lặp). Thiếu câu (tool lỗi, body rỗng, chưa gắn khoá, chưa được cấp tool) ⇒ 'chưa lấy được câu lỗi', không làm hỏng lượt chạy. Sau review !364: tool trả 20 dòng mới nhất còn pack giữ dòng cũ nhất ⇒ dedupe_rows prefer_column và collapse_runs text_column lấy câu từ nhóm, không tách nhóm theo câu; s03j đọc tool_error + total để câu trả lời nói rõ công cụ lỗi hay dòng lỗi nằm ngoài các dòng mới nhất.",
-    "ams-log-trace-multi-chain (wf 2.0.0, #2034 — R-5..R-8, R-12..R-18, AD-4..AD-8, AD-11..AD-17): MỘT workflow cho mọi chuỗi, không bước / cột nào mang tên nguồn. Chuỗi của lượt = input log_chain (mặc định = tenant, chỉ chuỗi trong deployment.tenant_params.<tenant>.log_chains: fptshop → fptshop; long_chau → long_chau, vaccine — OQ-1). s01a lọc log_index_registry theo chuỗi × môi trường; khoảng tra từ giờ tạo đơn (order_created_at → sự kiện sớm nhất → nguyên ngày 'ước lượng'), đủ giờ phút giây. s02p_profile thăm dò từng nguồn (for_each, máy chủ + tool từ dòng bảng trong allowed_targets của library-log-center) → s02s_slices (plan_time_slices) → s02_search đọc tầng A theo lát → hai vòng chia đôi cố định (s02x1..s02y2) cho lát lỗi / một phần → s02v/s02w gom lượt xem (2 trang) → s02f_found + s02g_lines = MỘT bảng có cột source, s02t_rows chuẩn hoá. Lỗi một nguồn không làm đỏ lượt: tool lỗi / thiếu khoá ⇒ nguồn đó chưa đọc được, mọi nguồn chưa đọc được ⇒ log_source_unavailable (R-8). Câu lỗi lấy ở <chuỗi>-log-errors cho nguồn mà thăm dò thấy có dòng lỗi. Vượt max_detail_rows ⇒ dòng ghi trùng mẫu gom (s04f/s04g, R-17). Câu trả lời: dòng số liệu + nhật ký theo phiên (R-18)."
+    "ams-log-trace-multi-chain (wf 2.0.0, #2034 — R-5..R-8, R-12..R-18, AD-4..AD-8, AD-11..AD-17): MỘT workflow cho mọi chuỗi, không bước / cột nào mang tên nguồn. Chuỗi của lượt = input log_chain (mặc định = tenant, chỉ chuỗi trong deployment.tenant_params.<tenant>.log_chains: fptshop → fptshop; long_chau → long_chau, vaccine — OQ-1). s01a lọc log_index_registry theo chuỗi × môi trường; khoảng tra từ giờ tạo đơn (order_created_at → sự kiện sớm nhất → nguyên ngày 'ước lượng'), đủ giờ phút giây. s02p_profile thăm dò từng nguồn (for_each, máy chủ + tool từ dòng bảng trong allowed_targets của library-log-center) → s02s_slices (plan_time_slices) → s02_search đọc tầng A theo lát → hai vòng chia đôi cố định (s02x1..s02y2) cho lát lỗi / một phần → s02v/s02w gom lượt xem (2 trang) → s02f_found + s02g_lines = MỘT bảng có cột source, s02t_rows chuẩn hoá. Lỗi một nguồn không làm đỏ lượt: tool lỗi / thiếu khoá ⇒ nguồn đó chưa đọc được, mọi nguồn chưa đọc được ⇒ log_source_unavailable (R-8). Câu lỗi lấy ở <chuỗi>-log-errors cho nguồn mà thăm dò thấy có dòng lỗi. Vượt max_detail_rows ⇒ dòng ghi trùng mẫu gom (s04f/s04g, R-17). Câu trả lời: dòng số liệu + nhật ký theo phiên (R-18).",
+    "SR-23.1 (wf 2.2.0, #2083, order_employee_steps 1.0.0): log nguồn rsa_ecom / payment_gateway không ghi mã NV (CI run_0c7fe464513940ec: 4 thao tác chính đều 'chưa có mã NV'). s01o–s01t đọc đơn OMS (ict-order-read.getOrderCheckSnapshot, token người chạy, lỗi ⇒ tiếp tục và nêu lý do) → bảng 'Nhân viên theo bước của đơn (OMS)'; s07a gắn mã NV của bước OMS cho thao tác chính mà catalog ghi process_step và log không có mã (cột 'Nguồn mã NV': log / OMS bước N / chưa có + lý do; lệch giờ OMS – log quá match_window_seconds ⇒ nêu ra, vì OMS chỉ giữ lần cuối mỗi bước) + cột 'Mô tả' (màn hình + nghĩa bước OMS). s07d/s07e dựng ảnh PNG nhật ký thao tác chính (table_evidence_image 1.1.0); s08c đính kèm lên ticket sau duyệt s08a (chỉ live), s08b comment nêu tệp ảnh.",
+    "#2083 review (vẫn wf 2.2.0, chưa phát hành; log_trace_limits 1.6.0, log_action_catalog 1.10.0): ảnh bằng chứng vẽ tối đa max_image_rows thao tác + một dòng '… và N thao tác khác, xem lượt chạy'; ô dài cắt 140 ký tự; dòng nguồn ghi đúng máy chủ log của chuỗi; Jira chỉ nhận lý do chuẩn (oms_note_public), không câu lỗi thô; dòng HTTP ≥ 400 không mượn mã NV của bước OMS; ts_sec / created_sec = giây từ 1970 (không còn yyyyMMdd × 86400 lệch qua đầu tháng); duyệt s08a chờ s07d/s07e; s08c lỗi ⇒ s08d ghi 'chưa đính kèm được' và s08b vẫn comment (SR-23.1 bước 4.2 sai → Bước 8).",
+    "#2083 + option C (#2094, MR !504): s01p dùng mcp_ict_order_read_get_order_check_snapshot@1.1.0 (on_tool_error degrade) ⇒ cổng người yêu cầu không từ chối cả lượt vì usage này; đọc lỗi trả items.0.tool_error, s01q nêu 'cần đăng nhập SSO công ty để đọc OMS' cho sso_required / sso_relogin, lý do khác nêu mã lý do.",
+    "2.2.1 (#2083): bản sửa sau review lần 1 + đọc mềm (phương án C) trên nhánh, sau 2.2.0 của commit a737438f (chưa phát hành) — tăng version vì cổng scripts/check_pack_versions.py so với commit trước.",
+    "2.2.2 (#2083, review delta 35909f13): auth ⇒ câu trung tính (không đoán nguyên nhân: thiếu phiên hoặc chưa được cấp quyền); cột 'Nguồn mã NV' (vào ảnh + Jira) chỉ dùng lý do chuẩn oms_note_public; s08d xét số mục lỗi (failed), không số mục; image_cap mặc định 20; bỏ evidence_ref khỏi thẻ duyệt (minio, người duyệt không mở được)."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -174,6 +179,32 @@
       "delegation_level": "L3",
       "display_name": "Jira (ghi)",
       "server_key": "jira-write",
+      "token_strategy": "approver_pat",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "getOrderCheckSnapshot"
+      ],
+      "base_url": "http://mcp-mock-ict-order-read.agentos.svc.cluster.local:8000/mcp/ict-order-read",
+      "delegation_level": "L0",
+      "display_name": "FPTShop — đọc đơn hàng và thanh toán",
+      "server_key": "ict-order-read",
+      "token_strategy": "user",
+      "transport": "aegis"
+    },
+    {
+      "allow_tools": [
+        "jira_add_attachment"
+      ],
+      "base_url": "http://mcp-mock-jira-files-write.agentos.svc.cluster.local:8000/mcp/jira-files-write",
+      "credential_headers": [
+        "X-Jira-Token"
+      ],
+      "credential_system": "jira",
+      "delegation_level": "L3",
+      "display_name": "Jira — đính kèm tệp",
+      "server_key": "jira-files-write",
       "token_strategy": "approver_pat",
       "transport": "aegis"
     }
@@ -546,8 +577,8 @@
     },
     {
       "name": "log_action_catalog",
-      "version": "1.9.0",
-      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 60 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (1 tạo đơn · 2 hoàn tất · 3 gán NV · 4 hủy · 5 cọc), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_derive. #1878 (1.4.0): thêm 3 dòng lượt xem/tra cứu thấy trên log thật — POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom, mã đơn trên query); rsa_order không có route /order-online. #1899: thêm 3 dòng payment_gateway (đọc mã nguồn @7981786e): get-list-redis + es-history + get-by-orderCode = view; es-history confidence medium vì SearchESHistory (PaymentCoreService.cs:303) có nhánh đồng bộ read-model ElasticSearchSyncPayooHistoryAsync (:407), không đổi đơn; get-by-orderCode là lời gọi ra do HttpLoggingHandler ghi (Path chỉ có phần đường dẫn nên trông như gọi vào), tiền tố /ict-oms-service lấy từ log thật, không từ mã nguồn (confidence medium). #1915 (1.8.0): thêm GET order-rule/can-create-internal-rotation/{orderCode} (rsa_order, rsa_ecom; chỉ đọc đơn + tồn, trả kết quả kiểm, OrderRuleService.canCreateInternalRotation) và POST notification/all (rsa_order, rsa_ecom; getNotifications chỉ đọc danh sách thông báo) = view. #1880 (1.8.0): mức system_key = kết quả quan trọng phía hệ thống, người hỗ trợ cần thấy dù không có mã NV (cổng thanh toán báo kết quả, trạng thái thanh toán ghi vào đơn online, hoá đơn điện tử phát hành / điều chỉnh / huỷ / FIS báo kết quả); liệt kê dạng 'Hệ thống: …', không phải thao tác của người dùng nên không làm kết luận thành action_found. Lời gọi nội bộ vẫn là system và bị lọc. Log chỉ có mã HTTP, kết quả nghiệp vụ nằm trong body nên tên thao tác ghi 'báo kết quả', không khẳng định thành công. #1923 (1.9.0): POST payment-method (rsa_order v1 + v2, rsa_ecom v1; rsa_ecom không có v2) chỉ đọc danh sách phương thức ⇒ view; POST ewallets/create-qr tạo QR ví ⇒ change; POST core/missed-webhook-deposits (API vận hành PH-2869) ghi nhận tiền ⇒ change. Hai dòng payment_gateway đọc ở nhánh ci @30ebfbbd (missed-webhook-deposits chưa có ở main).",
+      "version": "1.10.0",
+      "description": "Bản đồ thao tác (Action Catalog, R-4): service · method · mẫu path → tên thao tác, màn hình, bước quy trình. Bản có căn cứ mã nguồn (T-R, 60 dòng, docs/_handoff/ams-log-trace-catalog-seed.md): source_ref = file:dòng@sha của route decorator; process_step = số bước OMS ghi StepEmployeeInfor (nhãn + nghĩa của từng bước ở bảng order_employee_steps), null khi endpoint không ghi bước; reviewed_by rỗng = chưa người duyệt ⇒ chỉ được chạy bóng (validator trong test). Khớp theo service + method + mẫu path (cùng path ở rsa_order và rsa_ecom là hai dòng khác nhau). Cột method tên http_method để không trùng cột method của dòng log khi ghép. Đổi bảng = dữ liệu, không sửa code. Cột importance (#1875, B 06/11 — chỉ thao tác quan trọng): change = thao tác người dùng thay đổi đơn/giỏ/thanh toán/hoá đơn · key_read = lượt đọc có ý nghĩa nghiệp vụ cho kiểm toán (nút người dùng bấm mở lại luồng xử lý đơn) · view = xem/tra cứu/tính thử, không đổi trạng thái (KHÔNG BAO GIỜ là thao tác chính; câu trả lời chỉ đếm + liệt kê mã NV) · system = hệ thống/đối tác tự ghi nhận (callback, webhook, polling, gọi máy-máy). Thao tác chính = change + key_read (+ dòng chưa định danh, + lỗi ≥ 400 trừ view) — s07a_derive. #1878 (1.4.0): thêm 3 dòng lượt xem/tra cứu thấy trên log thật — POST /order/search (rsa_order, rsa_ecom) và GET /order-online (rsa_ecom, mã đơn trên query); rsa_order không có route /order-online. #1899: thêm 3 dòng payment_gateway (đọc mã nguồn @7981786e): get-list-redis + es-history + get-by-orderCode = view; es-history confidence medium vì SearchESHistory (PaymentCoreService.cs:303) có nhánh đồng bộ read-model ElasticSearchSyncPayooHistoryAsync (:407), không đổi đơn; get-by-orderCode là lời gọi ra do HttpLoggingHandler ghi (Path chỉ có phần đường dẫn nên trông như gọi vào), tiền tố /ict-oms-service lấy từ log thật, không từ mã nguồn (confidence medium). #1915 (1.8.0): thêm GET order-rule/can-create-internal-rotation/{orderCode} (rsa_order, rsa_ecom; chỉ đọc đơn + tồn, trả kết quả kiểm, OrderRuleService.canCreateInternalRotation) và POST notification/all (rsa_order, rsa_ecom; getNotifications chỉ đọc danh sách thông báo) = view. #1880 (1.8.0): mức system_key = kết quả quan trọng phía hệ thống, người hỗ trợ cần thấy dù không có mã NV (cổng thanh toán báo kết quả, trạng thái thanh toán ghi vào đơn online, hoá đơn điện tử phát hành / điều chỉnh / huỷ / FIS báo kết quả); liệt kê dạng 'Hệ thống: …', không phải thao tác của người dùng nên không làm kết luận thành action_found. Lời gọi nội bộ vẫn là system và bị lọc. Log chỉ có mã HTTP, kết quả nghiệp vụ nằm trong body nên tên thao tác ghi 'báo kết quả', không khẳng định thành công. #1923 (1.9.0): POST payment-method (rsa_order v1 + v2, rsa_ecom v1; rsa_ecom không có v2) chỉ đọc danh sách phương thức ⇒ view; POST ewallets/create-qr tạo QR ví ⇒ change; POST core/missed-webhook-deposits (API vận hành PH-2869) ghi nhận tiền ⇒ change. Hai dòng payment_gateway đọc ở nhánh ci @30ebfbbd (missed-webhook-deposits chưa có ở main). 1.10.0 (#2083): chú thích process_step trỏ sang bảng order_employee_steps (nhãn bước ở một nơi); dòng không đổi.",
       "columns": [
         {
           "name": "service",
@@ -1678,8 +1709,8 @@
     },
     {
       "name": "log_trace_limits",
-      "version": "1.5.0",
-      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ. page_size (#1899): số dòng đọc tối đa MỖI NGUỒN trong một lần gọi; quá số này thì câu trả lời nêu nguồn + số dòng chưa đọc và kết luận không khẳng định vắng mặt. Trần trên = maximum của size trong hợp đồng ict-log-read; 4 nguồn × page_size × 2 vòng lặp mỗi biểu thức phải ≤ trần 5000 của biểu thức (test_ams_log_trace_pack ép). unknown_total_cut_rows (#1899): nguồn không rõ tổng mà đã đọc từ số dòng này trở lên ⇒ coi như có thể bị cắt, không kết luận vắng mặt (100 = page_size nhỏ nhất từng phát hành, bảng đã lưu từ bản cũ). max_listed_actions (#1899): câu trả lời liệt kê tối đa số thao tác này (nửa đầu + nửa cuối), nêu số còn lại; bảng nhật ký vẫn giữ đủ. max_error_message_chars (#1879): độ dài tối đa của câu báo lỗi trên một dòng câu trả lời, cắt sau khi đã ẩn tên/số. max_calls = 4 nguồn + tối đa 4 lần lấy câu lỗi (#1879). ams-log-trace-multi-chain (1.5.0, AD-16): pre_buffer_minutes / post_buffer_minutes = khoảng tra tính từ giờ tạo đơn (R-12); slice_target_hits / max_slices = cắt lát (plan_time_slices; tham số bước là hằng lúc cài, test_ams_log_trace_multi_chain ép bằng giá trị bảng); es_timeout_seconds = timeout aegis đặt cho mọi query (< readMs, AD-15; AgentOS không gửi); bisect_depth = số vòng chia đôi lát lỗi (workflow có đúng 2 vòng cố định: giá trị > 2 không có tác dụng, < 2 tắt bớt vòng); max_detail_rows = quá số dòng này thì dòng ghi trùng mẫu được gom theo (thao tác, mã NV, HTTP) giữ giờ đầu/cuối, dòng lỗi không bao giờ gom (R-17); max_view_groups = số nhóm lượt xem tối đa thành dòng nhật ký, phần còn lại chỉ đếm; session_gap_minutes = khoảng lặng mở phiên mới trong nhật ký (R-18); max_calls nâng 8 → 40 (OQ-6, ước tính thăm dò + lát + gom + câu lỗi; chưa có bước nào chặn theo số này — chỉnh ở T-13).",
+      "version": "1.6.0",
+      "description": "Giới hạn tra (AD-5, R-5/R-7): khoảng tra tối đa (ngày), số vòng tra, số lần gọi mỗi lượt, số dòng mỗi lần gọi. Đổi giới hạn = đổi dữ liệu. match_window_seconds: lệch giờ tối đa (giây) giữa sự kiện kỳ vọng và dòng log khi đối chiếu (s05, #1850). dedupe_seconds: hai dòng cùng thao tác (method + path + mã NV + HTTP) cách nhau ≤ số giây này ⇒ câu trả lời chỉ giữ dòng đầu (s07a, #1866); bảng nhật ký vẫn giữ đủ. page_size (#1899): số dòng đọc tối đa MỖI NGUỒN trong một lần gọi; quá số này thì câu trả lời nêu nguồn + số dòng chưa đọc và kết luận không khẳng định vắng mặt. Trần trên = maximum của size trong hợp đồng ict-log-read; 4 nguồn × page_size × 2 vòng lặp mỗi biểu thức phải ≤ trần 5000 của biểu thức (test_ams_log_trace_pack ép). unknown_total_cut_rows (#1899): nguồn không rõ tổng mà đã đọc từ số dòng này trở lên ⇒ coi như có thể bị cắt, không kết luận vắng mặt (100 = page_size nhỏ nhất từng phát hành, bảng đã lưu từ bản cũ). max_listed_actions (#1899): câu trả lời liệt kê tối đa số thao tác này (nửa đầu + nửa cuối), nêu số còn lại; bảng nhật ký vẫn giữ đủ. max_error_message_chars (#1879): độ dài tối đa của câu báo lỗi trên một dòng câu trả lời, cắt sau khi đã ẩn tên/số. max_calls = 4 nguồn + tối đa 4 lần lấy câu lỗi (#1879). ams-log-trace-multi-chain (1.5.0, AD-16): pre_buffer_minutes / post_buffer_minutes = khoảng tra tính từ giờ tạo đơn (R-12); slice_target_hits / max_slices = cắt lát (plan_time_slices; tham số bước là hằng lúc cài, test_ams_log_trace_multi_chain ép bằng giá trị bảng); es_timeout_seconds = timeout aegis đặt cho mọi query (< readMs, AD-15; AgentOS không gửi); bisect_depth = số vòng chia đôi lát lỗi (workflow có đúng 2 vòng cố định: giá trị > 2 không có tác dụng, < 2 tắt bớt vòng); max_detail_rows = quá số dòng này thì dòng ghi trùng mẫu được gom theo (thao tác, mã NV, HTTP) giữ giờ đầu/cuối, dòng lỗi không bao giờ gom (R-17); max_view_groups = số nhóm lượt xem tối đa thành dòng nhật ký, phần còn lại chỉ đếm; session_gap_minutes = khoảng lặng mở phiên mới trong nhật ký (R-18); max_calls nâng 8 → 40 (OQ-6, ước tính thăm dò + lát + gom + câu lỗi; chưa có bước nào chặn theo số này — chỉnh ở T-13). max_image_rows (1.6.0, #2083): số thao tác chính tối đa vẽ trong ảnh bằng chứng và max_image_cell_chars: số ký tự tối đa mỗi ô trong ảnh (table_evidence_image dừng khi quá 10 trang A3 / 5 MB — đo bằng trình vẽ thật: 30 dòng × 80 ký tự = 10 trang, nên 20 × 80 để chừa khối thông tin); phần còn lại là một dòng '… và N thao tác khác, xem lượt chạy' — bảng chat và nhật ký vẫn đủ.",
       "columns": [
         {
           "name": "max_window_days",
@@ -1752,6 +1783,14 @@
         {
           "name": "session_gap_minutes",
           "type": "integer"
+        },
+        {
+          "name": "max_image_rows",
+          "type": "integer"
+        },
+        {
+          "name": "max_image_cell_chars",
+          "type": "integer"
         }
       ],
       "rows": [
@@ -1773,7 +1812,9 @@
           "bisect_depth": 2,
           "max_detail_rows": 3000,
           "max_view_groups": 300,
-          "session_gap_minutes": 15
+          "session_gap_minutes": 15,
+          "max_image_rows": 20,
+          "max_image_cell_chars": 80
         }
       ]
     },
@@ -1931,6 +1972,91 @@
           "source_ref": "ict-oms-service src/FRTTMO.OMSAPI.Application/OMSService/OrderService.cs:1948@01298cba"
         }
       ]
+    },
+    {
+      "name": "order_employee_steps",
+      "version": "1.0.0",
+      "description": "Bước nhân viên trên đơn (SR-23.1, #2083): OMS giữ bảng EmployeeInfor (OrderCode, EmployeeCode, Step) — mỗi bước một mã NV, CHỈ lần cuối mỗi bước; số bước theo enum StepEmployeeInfor (ict-osr OSRAPIUtilities.cs:263@51c777b9, cùng giá trị OMS dùng ở ElasticSearchService.cs:231 và rsa-v2 EmployeeStep, printers.service.ts:818). Đây là nơi DUY NHẤT giữ nhãn + nghĩa nghiệp vụ của từng bước; thao tác nào ghi bước nào là cột process_step của log_action_catalog (đọc mã nguồn), không lặp ở đây. chain = chuỗi log của lượt (log_index_registry.tenant_chain): chỉ chuỗi có dòng ở bảng này mới đọc đơn OMS (ict-order-read.getOrderCheckSnapshot, chỉ FPTShop); chuỗi khác ⇒ câu trả lời nêu 'chuỗi chưa có nguồn nhân viên theo bước của đơn'. Thêm chuỗi = thêm dòng + bước đọc đơn của chuỗi đó.",
+      "columns": [
+        {
+          "name": "chain",
+          "type": "string"
+        },
+        {
+          "name": "step",
+          "type": "integer"
+        },
+        {
+          "name": "step_label",
+          "type": "string"
+        },
+        {
+          "name": "description_vi",
+          "type": "string"
+        },
+        {
+          "name": "source_ref",
+          "type": "string"
+        }
+      ],
+      "rows": [
+        {
+          "chain": "fptshop",
+          "step": 1,
+          "step_label": "Nhân viên tạo đơn hàng",
+          "description_vi": "Tạo đơn: OMS ghi mã NV lập đơn khi đặt hàng từ giỏ (CreateOrder)",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        },
+        {
+          "chain": "fptshop",
+          "step": 2,
+          "step_label": "Nhân viên xác nhận thu tiền",
+          "description_vi": "Xác nhận thu tiền và hoàn tất đơn: OMS ghi mã NV bấm hoàn tất (FinishOrder)",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        },
+        {
+          "chain": "fptshop",
+          "step": 3,
+          "step_label": "Nhân viên đảm trách",
+          "description_vi": "Gán / đổi nhân viên đảm trách đơn (UpdateOrderAssign)",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        },
+        {
+          "chain": "fptshop",
+          "step": 4,
+          "step_label": "Nhân viên hủy đơn hàng",
+          "description_vi": "Hủy đơn: OMS ghi mã NV hủy đơn kèm kênh hủy (CancelOrder)",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        },
+        {
+          "chain": "fptshop",
+          "step": 5,
+          "step_label": "Thanh toán online thành công",
+          "description_vi": "Hoàn tất thu tiền đặt cọc / thanh toán online của đơn (finish-deposit)",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        },
+        {
+          "chain": "fptshop",
+          "step": 6,
+          "step_label": "Nhân viên soạn hàng",
+          "description_vi": "Soạn hàng: nhánh hoàn tất của đơn giao từ kho tổng (hub)",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        },
+        {
+          "chain": "fptshop",
+          "step": 7,
+          "step_label": "Người hưởng doanh thu",
+          "description_vi": "Nhân viên được ghi nhận doanh thu của đơn",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        },
+        {
+          "chain": "fptshop",
+          "step": 8,
+          "step_label": "Nhân viên xem chi tiết đơn hàng",
+          "description_vi": "Nhân viên mở xem chi tiết đơn (OMS chỉ giữ lần cuối)",
+          "source_ref": "ict-osr src/FRTTMO.ICT.OSRAPI.Domain.Shared/OSRAPIUtilities.cs:263@51c777b9"
+        }
+      ]
     }
   ],
   "worker": {
@@ -1951,7 +2077,7 @@
         "payment",
         "employee_identifier"
       ],
-      "data_purpose": "Đọc log HTTP (chỉ trường tầng ngoài: giờ, method, path, mã HTTP, mã NV, trace id, và câu báo lỗi đã ẩn tên/số của request thất bại — không body, không header) của các service bán hàng của chuỗi (FPTShop, Long Châu, Vaccine) trong khoảng tra quanh một mã đơn / mã giao dịch, để dựng nhật ký thao tác có căn cứ và đối chiếu với sự kiện kỳ vọng của ticket AMS; chỉ đọc, ghi duy nhất comment Jira sau duyệt khi hết chạy bóng.",
+      "data_purpose": "Đọc log HTTP (chỉ trường tầng ngoài: giờ, method, path, mã HTTP, mã NV, trace id, và câu báo lỗi đã ẩn tên/số của request thất bại — không body, không header) của các service bán hàng của chuỗi (FPTShop, Long Châu, Vaccine) trong khoảng tra quanh một mã đơn / mã giao dịch, để dựng nhật ký thao tác có căn cứ và đối chiếu với sự kiện kỳ vọng của ticket AMS; đọc ảnh chụp đơn OMS (ict-order-read.getOrderCheckSnapshot: trạng thái, tổng tiền, dòng hàng, khuyến mãi, mã NV theo bước — chỉ mã, không tên; lưu ở kết quả bước của lượt chạy, workflow chỉ dùng mã NV + giờ của từng bước) để biết ai làm bước nào khi log nguồn không ghi mã NV (SR-23.1); chỉ đọc, ghi duy nhất comment + ảnh bằng chứng nhật ký lên ticket Jira sau duyệt khi hết chạy bóng.",
       "definition": {
         "domain": "ams",
         "inputs": [
@@ -2101,7 +2227,9 @@
             "columns": [
               "ts_vn",
               "action",
+              "description",
               "employee",
+              "employee_source",
               "status",
               "log_id"
             ],
@@ -2110,7 +2238,24 @@
               "action": "Thao tác",
               "employee": "Người thao tác (mã)",
               "status": "HTTP",
-              "log_id": "Mã dòng log"
+              "log_id": "Mã dòng log",
+              "description": "Mô tả",
+              "employee_source": "Nguồn mã NV"
+            }
+          },
+          {
+            "step": "s01t_oms_table",
+            "columns": [
+              "step_label",
+              "employee_code",
+              "created_vn",
+              "note"
+            ],
+            "labels": {
+              "step_label": "Bước trên đơn (OMS)",
+              "employee_code": "Mã NV",
+              "created_vn": "Giờ (Việt Nam)",
+              "note": "Ghi chú"
             }
           },
           {
@@ -2926,6 +3071,203 @@
             "source_ref": "spec:ams-log-trace-multi-chain#s01b_scope",
             "title": "Kết luận phạm vi: thiếu mốc / môi trường chưa có bảng index / chuỗi chưa bật / chuỗi chưa có nguồn cho môi trường / khoảng sai / không có nguồn log thao tác / dùng nhật ký đã lưu / hết hạn lưu / tra",
             "type": "ai_generated"
+          },
+          {
+            "id": "s01o_oms_lookup",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01b_scope"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "anchor": "${order_code || ''}",
+                  "chain": "${s01a_scope.rows_derived.0.log_chain}",
+                  "scope": "${s01b_scope.decisions.0.check_id}",
+                  "steps": "${table.order_employee_steps}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "chain_steps",
+                  "expr": "[r for r in (col['steps'] or []) if cell_text(map_value('chain', r, '')) == cell_text(col['chain'])]"
+                },
+                {
+                  "as": "lookup",
+                  "expr": "[cell_text(col['anchor'])] if cell_text(col['anchor']) != '' and len(col['chain_steps']) > 0 and cell_text(col['scope']) == 'search' else []"
+                },
+                {
+                  "as": "skip_reason",
+                  "expr": "'' if len(col['lookup']) > 0 else (('lượt không tra log mới (' + cell_text(col['scope']) + ')') if cell_text(col['scope']) != 'search' else 'lượt tra không có mã đơn hàng (chỉ có mã giao dịch)' if cell_text(col['anchor']) == '' else ('chuỗi ' + cell_text(col['chain']) + ' chưa có nguồn nhân viên theo bước của đơn'))"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01o_oms_lookup",
+            "title": "Có đọc đơn OMS không (SR-23.1 bước 2): chỉ khi lượt tra log mới (không ở lượt dừng sớm hay dùng nhật ký đã lưu), có mã đơn và chuỗi có bảng bước nhân viên; không ⇒ ghi rõ lý do"
+          },
+          {
+            "id": "s01p_order_snapshot",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01o_oms_lookup"
+            ],
+            "for_each": {
+              "as": "order",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s01o_oms_lookup.rows_derived.0.lookup}"
+            },
+            "params": {
+              "order_code": "${order}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_ict_order_read_get_order_check_snapshot",
+              "version": "1.1.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01p_order_snapshot",
+            "title": "Đọc đơn trên RSA ICT (OMS): nhân viên theo từng bước (SR-23.1 bước 2); đọc mềm (định nghĩa 1.1.0, on_tool_error degrade) — lỗi / cần SSO ⇒ lượt vẫn chạy, nêu lý do"
+          },
+          {
+            "id": "s01q_oms_facts",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01p_order_snapshot"
+            ],
+            "inputs": {
+              "rows": [
+                {
+                  "anchor": "${order_code || ''}",
+                  "lookup": "${s01o_oms_lookup.rows_derived.0.lookup}",
+                  "skip_reason": "${s01o_oms_lookup.rows_derived.0.skip_reason}",
+                  "steps": "${s01o_oms_lookup.rows_derived.0.chain_steps}",
+                  "found": "${s01p_order_snapshot.items.0.orderCode?}",
+                  "employees": "${s01p_order_snapshot.items.0.employees?}",
+                  "error": "${s01p_order_snapshot.report.0.error?}",
+                  "tool_error": "${s01p_order_snapshot.items.0.tool_error?}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "sso",
+                  "expr": "1 if cell_text(col['tool_error']) in ['sso_required', 'sso_relogin'] else 0"
+                },
+                {
+                  "as": "reason_text",
+                  "expr": "'cần đăng nhập SSO công ty để đọc OMS' if col['sso'] == 1 else ('OMS không nhận tài khoản chạy lượt (lượt không mang phiên đăng nhập của người chạy — vd chuyển việc / chạy theo lịch — hoặc tài khoản chưa được cấp quyền đọc OMS) — chi tiết ở lượt chạy' if cell_text(col['tool_error']) == 'auth' else '')"
+                },
+                {
+                  "as": "read_ok",
+                  "expr": "1 if len(col['lookup'] or []) > 0 and cell_text(col['error']) == '' and cell_text(col['tool_error']) == '' and cell_text(col['found']) == cell_text(col['anchor']) else 0"
+                },
+                {
+                  "as": "oms_note",
+                  "expr": "('đã đọc đơn ' + cell_text(col['anchor']) + ' trên OMS') if col['read_ok'] == 1 else (('chưa đọc OMS: ' + cell_text(col['skip_reason'])) if len(col['lookup'] or []) == 0 else ('chưa đọc được OMS (' + ((col['reason_text'] if col['reason_text'] != '' else ('công cụ đọc đơn báo lỗi: ' + cell_text(col['tool_error'])) if cell_text(col['tool_error']) != '' else regex_extract(cell_text(col['error']), '^(?:[A-Za-z]+Error: )?(.*)$', 1)[:300]) if (cell_text(col['error']) != '' or cell_text(col['tool_error']) != '') else ('OMS không trả đơn ' + cell_text(col['anchor']) if cell_text(col['found']) == '' else 'OMS trả đơn khác ' + cell_text(col['found']))) + ')'))"
+                },
+                {
+                  "as": "oms_note_public",
+                  "expr": "('đã đọc đơn ' + cell_text(col['anchor']) + ' trên OMS') if col['read_ok'] == 1 else (('chưa đọc OMS: ' + cell_text(col['skip_reason'])) if len(col['lookup'] or []) == 0 else ('chưa đọc được OMS (' + ((col['reason_text'] or 'công cụ đọc đơn báo lỗi — chi tiết ở lượt chạy') if (cell_text(col['error']) != '' or cell_text(col['tool_error']) != '') else ('OMS không trả đơn ' + cell_text(col['anchor']) if cell_text(col['found']) == '' else 'OMS trả đơn khác mã đã tra')) + ')'))"
+                },
+                {
+                  "as": "emp_rows",
+                  "expr": "[{'step': int(num(map_value('step', s, 0))), 'step_label': 'Bước ' + cell_text(map_value('step', s, '')) + ' – ' + cell_text(map_value('step_label', s, '')), 'description': cell_text(map_value('description_vi', s, '')), 'employee_code': (([cell_text(map_value('employeeCode', e, '')) for e in (col['employees'] or []) if int(num(map_value('step', e, 0) or 0)) == int(num(map_value('step', s, 0)))] + [''])[0]) if col['read_ok'] == 1 else '', 'created': (([cell_text(map_value('createdDate', e, '')) for e in (col['employees'] or []) if int(num(map_value('step', e, 0) or 0)) == int(num(map_value('step', s, 0)))] + [''])[0]) if col['read_ok'] == 1 else '', 'read_ok': col['read_ok'], 'oms_note': col['oms_note'], 'oms_note_public': col['oms_note_public'], 'first': 1 if i == 0 else 0} for i, s in enumerate(col['steps'] or [])] or [{'step': 0, 'step_label': 'Không có', 'description': '', 'employee_code': '', 'created': '', 'read_ok': 0, 'oms_note': col['oms_note'], 'oms_note_public': col['oms_note_public'], 'first': 1}]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01q_oms_facts",
+            "title": "Nhân viên theo bước của đơn (OMS) + một câu nêu đã đọc / chưa đọc được OMS và lý do — không bao giờ để trống"
+          },
+          {
+            "id": "s01r_oms_rows",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01q_oms_facts"
+            ],
+            "inputs": {
+              "rows": "${s01q_oms_facts.rows_derived}"
+            },
+            "params": {
+              "carry": [],
+              "column": "emp_rows"
+            },
+            "skill_ref": {
+              "skill_id": "table_unnest",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01r_oms_rows",
+            "title": "Mỗi bước nhân viên của đơn một dòng"
+          },
+          {
+            "id": "s01s_oms_steps",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01r_oms_rows"
+            ],
+            "inputs": {
+              "rows": "${s01r_oms_rows.rows_unnested}"
+            },
+            "params": {
+              "column_formats": {
+                "created": "ISO8601"
+              },
+              "derivations": [
+                {
+                  "as": "created_vn",
+                  "expr": "dt_text(dt_add(col['created'], hours=7), 'dd/MM/yyyy HH:mm:ss') if not_null(col['created']) else ''"
+                },
+                {
+                  "as": "created_sec",
+                  "expr": "(int(dt_days_between(dt_of('1970-01-01', 'yyyy-MM-dd'), col['created']) or 0) * 86400 + (dt_hour(col['created']) or 0) * 3600 + (dt_minute(col['created']) or 0) * 60 + (dt_second(col['created']) or 0)) if not_null(col['created']) else 0"
+                },
+                {
+                  "as": "note",
+                  "expr": "('đã đọc OMS' if cell_text(col['employee_code']) != '' else 'đơn không ghi nhân viên ở bước này') if col['read_ok'] == 1 else (cell_text(col['oms_note']) if col['first'] == 1 else 'như dòng đầu')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01s_oms_steps",
+            "title": "Giờ của từng bước theo giờ Việt Nam (đọc ISO-8601 ở biên)"
+          },
+          {
+            "id": "s01t_oms_table",
+            "type": "ai_generated",
+            "depends_on": [
+              "s01s_oms_steps"
+            ],
+            "inputs": {
+              "rows": "${s01s_oms_steps.rows_derived}"
+            },
+            "params": {
+              "columns": [
+                "step_label",
+                "employee_code",
+                "created_vn",
+                "note"
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "template_columns_select",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s01t_oms_table",
+            "title": "Nhân viên theo bước của đơn (OMS)"
           },
           {
             "id": "s02p_profile",
@@ -4394,7 +4736,7 @@
                 },
                 {
                   "as": "ts_sec",
-                  "expr": "int(dt_text(col['ts'], 'yyyyMMdd') or 0) * 86400 + (dt_hour(col['ts']) or 0) * 3600 + (dt_minute(col['ts']) or 0) * 60 + (dt_second(col['ts']) or 0)"
+                  "expr": "int(dt_days_between(dt_of('1970-01-01', 'yyyy-MM-dd'), col['ts']) or 0) * 86400 + (dt_hour(col['ts']) or 0) * 3600 + (dt_minute(col['ts']) or 0) * 60 + (dt_second(col['ts']) or 0)"
                 },
                 {
                   "as": "action_label",
@@ -4495,7 +4837,7 @@
                 },
                 {
                   "as": "ts_sec",
-                  "expr": "int(dt_text(col['ts'], 'yyyyMMdd') or 0) * 86400 + (dt_hour(col['ts']) or 0) * 3600 + (dt_minute(col['ts']) or 0) * 60 + (dt_second(col['ts']) or 0)"
+                  "expr": "int(dt_days_between(dt_of('1970-01-01', 'yyyy-MM-dd'), col['ts']) or 0) * 86400 + (dt_hour(col['ts']) or 0) * 3600 + (dt_minute(col['ts']) or 0) * 60 + (dt_second(col['ts']) or 0)"
                 },
                 {
                   "as": "action_label",
@@ -5190,7 +5532,8 @@
               "s04b_log_summary",
               "s01b_scope",
               "s02f_found",
-              "s02q_profiles"
+              "s02q_profiles",
+              "s01s_oms_steps"
             ],
             "inputs": {
               "rows": [
@@ -5208,7 +5551,8 @@
                   "view_note": "${s02f_found.rows_derived.0.view_note || ''}",
                   "views_cut": "${s02f_found.rows_derived.0.views_cut || 0}",
                   "grouped_flag": "${s04g_grouped.summary.0.grp_flag || ''}",
-                  "detail_rows": "${s04b_log_summary.verdict.by_check.log_row || 0}"
+                  "detail_rows": "${s04b_log_summary.verdict.by_check.log_row || 0}",
+                  "oms_steps": "${s01s_oms_steps.rows_derived || null}"
                 }
               ]
             },
@@ -5320,8 +5664,36 @@
                   "expr": "[{'ts_vn': cell_text(map_value('ts_vn', r, '')) or ('giờ gốc ' + cell_text(map_value('ts', r, '')) + ' (chưa đọc được giờ)'), 'n': (int(num(map_value('run_count', r, 1))) if num(map_value('run_count', r, 1)) > 1 else max(1, int(num(cell_text(map_value('group_count', r, '')) or 1)))), 'last': cell_text(map_value('run_last', r, '')) if num(map_value('run_count', r, 1)) > 1 else cell_text(map_value('end_vn', r, '')), 'label': cell_text(map_value('listed_action', r, '')), 'employee': (((cell_text(map_value('employee_id_label', r, '')) or 'mã chưa rõ loại') + ' ' + cell_text(map_value('employee_code', r, '')) + (' (theo trace)' if map_value('employee_from', r, '') == 'trace' else '')) if cell_text(map_value('employee_code', r, '')) else ('hệ thống' if cell_text(map_value('importance', r, '')) == 'system_key' else 'chưa có mã NV')), 'status': int(num(map_value('status', r, 0))) if cell_text(map_value('status', r, '')) != '' else None, 'log_id': (cell_text(map_value('id', r, '')) + ((' … ' + cell_text(map_value('run_ids', r, [])[-1]) + ' (' + cell_text(map_value('run_count', r, 1)) + ' dòng)') if num(map_value('run_count', r, 1)) > 1 else ((' … ' + cell_text(map_value('last_id', r, '')) + ' (' + cell_text(max(1, int(num(cell_text(map_value('group_count', r, '')) or 1)))) + ' dòng)') if (max(1, int(num(cell_text(map_value('group_count', r, '')) or 1))) > 1 and cell_text(map_value('last_id', r, '')) != '') else ''))) if cell_text(map_value('id', r, '')) else 'không có mã dòng (lượt đã gom ở Log Center)'} for r in sort_rows(col['runs'], 'ts_utc')]"
                 },
                 {
+                  "as": "match_win",
+                  "expr": "num(map_value('match_window_seconds', (col['limits'] or [{}])[0], 600))"
+                },
+                {
+                  "as": "oms_rows",
+                  "expr": "map_value('records', map_value('oms_steps', col, None), map_value('oms_steps', col, None)) or []"
+                },
+                {
+                  "as": "oms_note",
+                  "expr": "cell_text(map_value('oms_note_public', (col['oms_rows'] or [{}])[0], '')) or 'chưa đọc OMS'"
+                },
+                {
+                  "as": "oms_ok",
+                  "expr": "1 if len([o for o in col['oms_rows'] if int(num(map_value('read_ok', o, 0) or 0)) == 1]) > 0 else 0"
+                },
+                {
+                  "as": "oms_by_step",
+                  "expr": "dict([(cell_text(int(num(map_value('step', o, 0) or 0))), o) for o in col['oms_rows'] if int(num(map_value('step', o, 0) or 0)) > 0])"
+                },
+                {
+                  "as": "main_extra",
+                  "expr": "[{'st': int(num(cell_text(map_value('process_step', r, '')) or 0)), 'code': cell_text(map_value('employee_code', r, '')), 'trace': map_value('employee_from', r, '') == 'trace', 'sys': cell_text(map_value('importance', r, '')) == 'system_key', 'src_log': cell_text(map_value('log_source', r, '')), 'screen': cell_text(map_value('screen_vi', r, '')), 'sec': int(num(map_value('ts_sec', r, 0) or 0)), 'failed': num(map_value('status', r, 0) or 0) >= 400, 'o': map_value(cell_text(int(num(cell_text(map_value('process_step', r, '')) or 0))), col['oms_by_step'], None)} for r in sort_rows(col['runs'], 'ts_utc')]"
+                },
+                {
+                  "as": "main_who",
+                  "expr": "[{'employee': ('mã NV trên đơn ' + cell_text(map_value('employee_code', x['o'], ''))) if (x['code'] == '' and not x['sys'] and not x['failed'] and x['o'] is not None and cell_text(map_value('employee_code', x['o'], '')) != '') else None, 'employee_source': ('log' + (' (theo trace)' if x['trace'] else '')) if x['code'] != '' else ('hệ thống tự ghi nhận, không phải người thao tác' if x['sys'] else (('chưa có: thao tác lỗi — OMS chỉ ghi bước thành công nên không lấy mã NV của bước OMS') if (x['failed'] and x['o'] is not None) else (('OMS ' + cell_text(map_value('step_label', x['o'], '')) + (' · giờ OMS ' + cell_text(map_value('created_vn', x['o'], '')) + ' lệch log ' + cell_text(round(abs(x['sec'] - int(num(map_value('created_sec', x['o'], 0) or 0))) / 60)) + ' phút, có thể không phải lần này' if (x['sec'] > 0 and int(num(map_value('created_sec', x['o'], 0) or 0)) > 0 and abs(x['sec'] - int(num(map_value('created_sec', x['o'], 0) or 0))) > col['match_win']) else '')) if (x['o'] is not None and cell_text(map_value('employee_code', x['o'], '')) != '') else (('chưa có: log ' + (x['src_log'] or 'nguồn') + ' không ghi mã NV; thao tác này không ứng với bước nhân viên nào trên đơn OMS') if x['st'] == 0 else (('chưa có: ' + col['oms_note']) if col['oms_ok'] == 0 else ('chưa có: đơn OMS không ghi nhân viên ' + (cell_text(map_value('step_label', x['o'], '')) if x['o'] is not None else ('bước ' + cell_text(x['st']))))))))), 'description': ((x['screen'] + (' · ' if x['o'] is not None else '')) if x['screen'] else '') + (('OMS ' + cell_text(map_value('step_label', x['o'], '')) + ': ' + cell_text(map_value('description', x['o'], ''))) if x['o'] is not None else ('' if x['screen'] else 'bản đồ thao tác chưa ghi màn hình / bước của thao tác này'))} for x in col['main_extra']]"
+                },
+                {
                   "as": "main_table",
-                  "expr": "[{'ts_vn': m['ts_vn'], 'action': (m['label'] if len(m['label']) <= 160 else m['label'][:159] + '…') + ((' ×' + cell_text(m['n']) + ((' (đến ' + m['last'] + ')') if m['last'] != '' and m['last'] != m['ts_vn'] else '')) if m['n'] > 1 else ''), 'employee': m['employee'], 'status': m['status'], 'log_id': m['log_id']} for m in col['main_raw']]"
+                  "expr": "[{'ts_vn': m['ts_vn'], 'action': (m['label'] if len(m['label']) <= 160 else m['label'][:159] + '…') + ((' ×' + cell_text(m['n']) + ((' (đến ' + m['last'] + ')') if m['last'] != '' and m['last'] != m['ts_vn'] else '')) if m['n'] > 1 else ''), 'description': w['description'], 'employee': w['employee'] or m['employee'], 'employee_source': w['employee_source'], 'status': m['status'], 'log_id': m['log_id']} for m, w in zip(col['main_raw'], col['main_who'])]"
                 },
                 {
                   "as": "unreadable_ts_rows",
@@ -5482,7 +5854,8 @@
             "type": "ai_generated",
             "depends_on": [
               "s07a_derive",
-              "s07a_shown"
+              "s07a_shown",
+              "s01s_oms_steps"
             ],
             "guard": "s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0",
             "inputs": {
@@ -5492,7 +5865,9 @@
               "columns": [
                 "ts_vn",
                 "action",
+                "description",
                 "employee",
+                "employee_source",
                 "status",
                 "log_id"
               ]
@@ -6102,6 +6477,177 @@
             "title": "Kết luận truy vết thao tác"
           },
           {
+            "id": "s07d_evidence_head",
+            "type": "ai_generated",
+            "depends_on": [
+              "s07c_main_actions",
+              "s06_conclusion",
+              "s01s_oms_steps",
+              "s01a_scope"
+            ],
+            "guard": "s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0",
+            "inputs": {
+              "rows": [
+                {
+                  "ticket": "${ticket_key}",
+                  "anchor": "${order_code || payment_trans_code || ''}",
+                  "win_from": "${s01b_scope.decisions.0.win_from_text || ''}",
+                  "win_to": "${s01b_scope.decisions.0.win_to_text || ''}",
+                  "reason": "${s06_conclusion.decisions.0.reason}",
+                  "run_id": "${run_id}",
+                  "oms": "${s01s_oms_steps.rows_derived || null}",
+                  "main": "${s07c_main_actions.rows_templated}",
+                  "limits": "${table.log_trace_limits}",
+                  "chain_rows": "${s01a_scope.rows_derived.0.chain_rows}",
+                  "chain": "${s01a_scope.rows_derived.0.log_chain}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "main_rows_all",
+                  "expr": "map_value('records', col['main'], col['main']) or []"
+                },
+                {
+                  "as": "image_cap",
+                  "expr": "int(num(map_value('max_image_rows', (col['limits'] or [{}])[0], 20)))"
+                },
+                {
+                  "as": "image_cut",
+                  "expr": "int(num(map_value('max_image_cell_chars', (col['limits'] or [{}])[0], 80)))"
+                },
+                {
+                  "as": "image_rows",
+                  "expr": "[{c: ((cell_text(map_value(c, m, ''))[:col['image_cut'] - 1] + '…') if len(cell_text(map_value(c, m, ''))) > col['image_cut'] else map_value(c, m, None)) for c in ['ts_vn', 'action', 'description', 'employee', 'employee_source', 'status', 'log_id']} for m in col['main_rows_all'][:col['image_cap']]] + ([{'ts_vn': '', 'action': '… và ' + cell_text(len(col['main_rows_all']) - col['image_cap']) + ' thao tác chính khác, xem lượt chạy ' + cell_text(col['run_id']), 'description': '', 'employee': '', 'employee_source': '', 'status': None, 'log_id': ''}] if len(col['main_rows_all']) > col['image_cap'] else [])"
+                },
+                {
+                  "as": "image_name",
+                  "expr": "'log-trace-' + cell_text(col['run_id']) + '.png'"
+                },
+                {
+                  "as": "oms_rows",
+                  "expr": "map_value('records', col['oms'], col['oms']) or []"
+                },
+                {
+                  "as": "window_text",
+                  "expr": "(cell_text(col['win_from']) + ' → ' + cell_text(col['win_to'])) if cell_text(col['win_from']) != '' else 'chưa có'"
+                },
+                {
+                  "as": "oms_people",
+                  "expr": "join_text([cell_text(map_value('step_label', o, '')) + ': ' + cell_text(map_value('employee_code', o, '')) + ((' (' + cell_text(map_value('created_vn', o, '')) + ')') if cell_text(map_value('created_vn', o, '')) != '' else '') for o in col['oms_rows'] if cell_text(map_value('employee_code', o, '')) != ''], ' · ') or ((cell_text(map_value('oms_note_public', (col['oms_rows'] or [{}])[0], '')) + ', đơn chưa ghi nhân viên ở bước nào') if int(num(map_value('read_ok', (col['oms_rows'] or [{}])[0], 0) or 0)) == 1 else cell_text(map_value('oms_note_public', (col['oms_rows'] or [{}])[0], 'chưa đọc OMS')))"
+                },
+                {
+                  "as": "source",
+                  "expr": "'Log Center chuỗi ' + cell_text(col['chain']) + ' (' + join_text(sorted(set([cell_text(map_value('server', r, '')) for r in (col['chain_rows'] or []) if cell_text(map_value('server', r, '')) != ''])), ', ') + ')' + (' và dữ liệu đơn OMS' if int(num(map_value('read_ok', (col['oms_rows'] or [{}])[0], 0) or 0)) == 1 else '') + ' đọc qua aegis lúc chạy lượt ' + cell_text(col['run_id']) + '; không phải ảnh chụp màn hình'"
+                },
+                {
+                  "as": "comment_tail",
+                  "expr": "'\\n\\nNhân viên theo bước của đơn (OMS): ' + col['oms_people'] + '.'"
+                },
+                {
+                  "as": "attach_names",
+                  "expr": "[col['image_name']]"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s07d_evidence_head",
+            "title": "Phần đầu ảnh bằng chứng: ticket, mốc tra, khoảng tra, kết luận, nhân viên theo bước (OMS), nguồn"
+          },
+          {
+            "id": "s07e_evidence",
+            "type": "ai_generated",
+            "depends_on": [
+              "s07d_evidence_head"
+            ],
+            "guard": "s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0",
+            "inputs": {
+              "filename": "${s07d_evidence_head.rows_derived.0.image_name}",
+              "header": "${s07d_evidence_head.rows_derived}",
+              "rows": "${s07d_evidence_head.rows_derived.0.image_rows}",
+              "source_note": "${s07d_evidence_head.rows_derived.0.source}.",
+              "title": "Nhật ký thao tác chính — ${ticket_key}"
+            },
+            "params": {
+              "column_map": [
+                {
+                  "as": "Giờ (Việt Nam)",
+                  "from": "ts_vn"
+                },
+                {
+                  "as": "Thao tác",
+                  "from": "action"
+                },
+                {
+                  "as": "Mô tả",
+                  "from": "description"
+                },
+                {
+                  "as": "Người thao tác (mã)",
+                  "from": "employee"
+                },
+                {
+                  "as": "Nguồn mã NV",
+                  "from": "employee_source"
+                },
+                {
+                  "as": "HTTP",
+                  "from": "status"
+                },
+                {
+                  "as": "Mã dòng log",
+                  "from": "log_id"
+                }
+              ],
+              "columns": [
+                "Giờ (Việt Nam)",
+                "Thao tác",
+                "Mô tả",
+                "Người thao tác (mã)",
+                "Nguồn mã NV",
+                "HTTP",
+                "Mã dòng log"
+              ],
+              "info": [
+                {
+                  "from": "ticket",
+                  "label": "Ticket"
+                },
+                {
+                  "from": "anchor",
+                  "label": "Mốc tra (mã đơn / mã giao dịch)"
+                },
+                {
+                  "from": "window_text",
+                  "label": "Khoảng tra"
+                },
+                {
+                  "from": "reason",
+                  "label": "Kết luận"
+                },
+                {
+                  "from": "oms_people",
+                  "label": "Nhân viên theo bước (OMS)"
+                },
+                {
+                  "from": "source",
+                  "label": "Nguồn"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s07e_evidence",
+            "title": "Ảnh bằng chứng (PNG) nhật ký thao tác chính, dựng từ dữ liệu của lượt (SR-23.1 bước 3)"
+          },
+          {
             "depends_on": [
               "s06_conclusion",
               "s07a_shown",
@@ -6193,15 +6739,18 @@
           {
             "approver_role": "ams.approver",
             "depends_on": [
-              "s07_reply"
+              "s07_reply",
+              "s07d_evidence_head",
+              "s07e_evidence"
             ],
             "guard": "'${tenant.log_trace_mode}' == 'live' and s07_reply.rows_derived.0.conclusion",
             "id": "s08a_comment_approval",
             "payload": {
               "approver_hint": "AMS xem nhật ký thao tác và kết luận trước khi ghi lên ticket",
               "notice": {
-                "comment_body": "${s07_reply.rows_derived.0.reply}",
-                "issue_key": "${ticket_key}"
+                "comment_body": "${s07_reply.rows_derived.0.reply}${s07d_evidence_head.rows_derived.0.comment_tail || ''}",
+                "issue_key": "${ticket_key}",
+                "attachment": "${s07d_evidence_head.rows_derived.0.image_name || ''}"
               },
               "summary": "Duyệt ghi kết quả truy vết thao tác lên ticket ${ticket_key}"
             },
@@ -6210,13 +6759,73 @@
             "type": "approval"
           },
           {
+            "id": "s08c_jira_add_attachment",
+            "type": "ai_generated",
             "depends_on": [
-              "s08a_comment_approval"
+              "s08a_comment_approval",
+              "s07e_evidence"
+            ],
+            "guard": "'${tenant.log_trace_mode}' == 'live' and s07_reply.rows_derived.0.conclusion and (s07a_shown.rows_templated.0.main_rows > 0 or s07a_shown.rows_templated.0.system_key_rows > 0)",
+            "params": {
+              "file_ref": "${s07e_evidence.report.ref}",
+              "filename": "${image}",
+              "issue_key": "${ticket_key}",
+              "mime": "image/png"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_files_write_jira_add_attachment",
+              "version": "1.0.0"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s08c_jira_add_attachment",
+            "title": "Đính kèm ảnh bằng chứng nhật ký thao tác lên ticket (sau duyệt, chỉ khi hết chạy bóng); lỗi ⇒ comment vẫn ghi và nêu chưa đính kèm được (SR-23.1 bước 4.2 sai → Bước 8)",
+            "for_each": {
+              "as": "image",
+              "max_items": 1,
+              "on_item_error": "continue",
+              "over": "${s07d_evidence_head.rows_derived.0.attach_names}"
+            }
+          },
+          {
+            "id": "s08d_attach_note",
+            "type": "ai_generated",
+            "depends_on": [
+              "s08c_jira_add_attachment"
+            ],
+            "guard": "'${tenant.log_trace_mode}' == 'live' and s07_reply.rows_derived.0.conclusion",
+            "inputs": {
+              "rows": [
+                {
+                  "failed": "${s08c_jira_add_attachment.failed?}",
+                  "ok": "${s08c_jira_add_attachment.succeeded?}",
+                  "name": "${s07d_evidence_head.rows_derived.0.image_name || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "note",
+                  "expr": "('\\n\\nẢnh bằng chứng nhật ký thao tác chính: ' + cell_text(col['name']) + ' (đã đính kèm trên ticket).') if int(num(col['ok'] or 0)) > 0 else (('\\n\\nChưa xác nhận được việc đính kèm ảnh bằng chứng ' + cell_text(col['name']) + ' lên ticket — AMS kiểm tra ticket và đính kèm từ trang lượt chạy nếu còn thiếu.') if int(num(col['failed'] or 0)) > 0 else '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "spec:ams-log-trace-worker#s08d_attach_note",
+            "title": "Câu nêu kết quả đính kèm ảnh cho comment (đã đính kèm / chưa đính kèm được)"
+          },
+          {
+            "depends_on": [
+              "s08a_comment_approval",
+              "s08d_attach_note"
             ],
             "id": "s08b_jira_add_comment",
             "guard": "'${tenant.log_trace_mode}' == 'live' and s07_reply.rows_derived.0.conclusion",
             "params": {
-              "comment_body": "${s07_reply.rows_derived.0.reply}",
+              "comment_body": "${s07_reply.rows_derived.0.reply}${s07d_evidence_head.rows_derived.0.comment_tail || ''}${s08d_attach_note.rows_derived.0.note || ''}",
               "issue_key": "${ticket_key}"
             },
             "skill_ref": {
@@ -6244,7 +6853,10 @@
           "check log thời gian tạo và hoàn tất đơn hàng",
           "kiểm tra log cấp phát hoá đơn điện tử của đơn",
           "tra log giao dịch thanh toán theo mã giao dịch",
-          "đối chiếu lời khai của shop với log thao tác trên đơn"
+          "đối chiếu lời khai của shop với log thao tác trên đơn",
+          "check log thao tác của đơn FPT Shop: ai tạo đơn, ai thu tiền, hoàn tất lúc mấy giờ",
+          "nhân viên có tạo đơn này không, xem user thao tác và thời gian hoàn tất",
+          "ticket FADS kiểm tra lịch sử thao tác của nhân viên trên đơn hàng"
         ],
         "negative_examples": [
           "tra cứu trạng thái thanh toán isPayment của đơn",
@@ -6261,7 +6873,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.0"
+      "version": "2.2.2"
     }
   ]
 }
