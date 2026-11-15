@@ -29,7 +29,8 @@
     "#2082 (2026-11-15): wf_ams_sr_22_3 1.1.0 — a conclusion only from facts: the order read concludes order_not_found only on RSA's own 403 (for_each report[].reason not_permitted + code upstream_forbidden) or an empty answer; any other failure of the order or invoice read (http, timeout, gateway refusal, no reason) degrades the run at s02c with the reason named, no conclusion, no WF-W1-02 hand-off (as no Monitor). asks_who only on a real 'who did it' question (ai / NV nào … thêm|sửa|xuất|huỷ…); order_not_found worded neutrally; evidence 'Ghi chú' empty unless preview / unknown code.",
     "ams-inc-15-2-aegis (#2055, B 2026-11-14): INC-15.2 2.0.0 on the INC-15.1 1.4.2 frame (owner Jira, Monitor SSO item_actor_sso on the 4 lc-* servers it calls, W1-02 hand-off with monitor_name, W1-04 omitted) — the conclusion reads the order's ACTIVE loyalty-exchange records (new lc-loyalty-exchange-read; class booked ⇔ status in the step's booked_status data [2,5], used ⇔ [1]); never totalVoucher / voucherSerials (always 0 / [] on CI); the ledger is secondary evidence only; ams_w2_conclusions 1.10.0 + INC-15.2 points_booked PL2.2, assignee empty.",
     "#2108 (spec ams-sr-22-3-aegis bản sửa 2, B 2026-11-15): wf_ams_sr_22_3 1.2.0 — R-10 reads the e-invoice buyer (lc-rsa-order-invoice-buyer-read, Monitor SSO like the two other reads; a failed read degrades at s03a, never a conclusion — AD-11); R-11 the evidence image is the RSA 'Thông tin xuất hóa đơn' form (Trường | Giá trị, popup order, then invoice and order rows, empty = '—', unmasked); R-12 ams_w2_conclusions 1.11.0 (1.10.0 = INC-15.2 on ci): order_not_completed / einvoice_not_read are Bước 8 (no PL row); R-13 new table ams_order_employee_steps (step labels) — completion time = timeline status 4 else the latest step-2 'xác nhận thu tiền' time, NV hoàn tất = the step-2 employee; R-14 ticket_note carries no buyer value ('Thông tin người mua: xem ảnh bằng chứng.').",
-    "#2109 (2026-11-15): wf_ams_inc_15_2 2.2.0 — the ledger guards test s03b_get_point_transactions_by_phone.items.0.totalCount, not the items list: a guard inlines the value it names, and a real CI ledger of 237 rows made a 184836-char expression (> MAX_EXPRESSION_LENGTH 4000) ⇒ GUARD_UNEVALUABLE (run_464e59f088774923). 2.2.0 > the 2.1.0 published by hand on CI."
+    "#2109 (2026-11-15): wf_ams_inc_15_2 2.2.0 — the ledger guards test s03b_get_point_transactions_by_phone.items.0.totalCount, not the items list: a guard inlines the value it names, and a real CI ledger of 237 rows made a 184836-char expression (> MAX_EXPRESSION_LENGTH 4000) ⇒ GUARD_UNEVALUABLE (run_464e59f088774923). 2.2.0 > the 2.1.0 published by hand on CI.",
+    "#2107 (2026-11-15): wf_ams_inc_21_1 1.3.1 — the shop label may carry Jira inline markup ('|h3. +_*Mã shop*_+|30807|', '|h3. _*Shop*_|30757|'): the separator class after the label in shop_code x-agentos-derive and s00c shop_pattern adds _ + ~ ^ (it had only | * : # . -, so the h3 template of FADS was never read, T-8 G1a).; the lookbehind before the label is (?<![^\\W_]) so a label with a leading _ (||_Shop_|…|, *_Shop_*) is read"
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -15252,7 +15253,7 @@
                   "args": {
                     "issue_key": "{slot.issue_key}"
                   },
-                  "pattern": "(?i)(?:(?<![\\w])(?:m[ãa][ \\t]*shop|shop|c[ửu]a[ \\t]*h[àa]ng)[ \\t|*:#.\\-]*|^\\s*\\[)(?P<value>[0-9]{5})(?![0-9])",
+                  "pattern": "(?i)(?:(?<![^\\W_])(?:m[ãa][ \\t]*shop|shop|c[ửu]a[ \\t]*h[àa]ng)[ \\t|*_+~^:#.\\-]*|^\\s*\\[)(?P<value>[0-9]{5})(?![0-9])",
                   "server": "jira-requester-read",
                   "take": [
                     "/summary",
@@ -15818,7 +15819,7 @@
               "derivations": [
                 {
                   "as": "shop_pattern",
-                  "expr": "'(?i)(?:(?<![\\\\w])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*:#.\\\\-]*|^\\\\s*\\\\[)([0-9]{5})(?![0-9])'"
+                  "expr": "'(?i)(?:(?<![^\\\\W_])(?:m[ãa][ \\\\t]*shop|shop|c[ửu]a[ \\\\t]*h[àa]ng)[ \\\\t|*_+~^:#.\\\\-]*|^\\\\s*\\\\[)([0-9]{5})(?![0-9])'"
                 },
                 {
                   "as": "sku_pattern",
@@ -16997,7 +16998,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.3.1"
     },
     {
       "data_classes": [
