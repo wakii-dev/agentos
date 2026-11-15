@@ -10,6 +10,10 @@
   latest step-2 row); completion time = timeline status 4, else the step-2 time labelled
   "xác nhận thu tiền lúc …"; a missing step 2 never makes the order incomplete.
 * R-14 — no buyer value ever reaches ``ticket_note`` (W1-02 hands it to a model).
+* #2116 (1.2.2, B: "Sử dụng giờ VN") — RSA times carry no offset and are already Vietnam time
+  (Log Center CI 2026-11-15) ⇒ shown as is, labelled "giờ VN", never shifted, never " UTC"; an
+  offset-0 or other-offset time is shown raw with its offset (no expression primitive converts
+  a nested ISO text — ``coerce_scalar`` refuses text, ``dt_of`` takes literals).
 
 Every rule is pack data (P1.2). Red when reverted: each test below.
 """
@@ -33,8 +37,9 @@ POPUP = ["Mã nhận hóa đơn", "Mã KH xuất HĐ", "Mã số thuế", "Số 
          "Căn cước công dân", "Số hộ chiếu", "Địa chỉ"]
 INVOICE_ROWS = ["Ngày hóa đơn", "Loại hóa đơn", "Hình thức hóa đơn", "Trạng thái hóa đơn",
                 "Trạng thái CQT", "Tính chất hóa đơn", "Ghi chú hóa đơn"]
-ORDER_ROWS = ["Số đơn", "Trạng thái đơn", "Giờ tạo đơn", "NV tạo đơn", "Giờ hoàn tất",
-              "NV hoàn tất (xác nhận thu tiền)", "Người theo bước"]
+ORDER_ROWS = ["Số đơn", "Trạng thái đơn", "Giờ tạo đơn (giờ VN)", "NV tạo đơn",
+              "Giờ hoàn tất (giờ VN)", "NV hoàn tất (xác nhận thu tiền)",
+              "Người theo bước (giờ VN)"]  # "(giờ VN)": #2116
 
 
 def _pack() -> dict:
@@ -98,7 +103,8 @@ def test_r12_only_a_complete_order_with_an_official_invoice_goes_to_a_pl():
 
 # ── R-13 ─────────────────────────────────────────────────────────────────────────────────
 
-def _order_facts(employees: list, done_at: str | None) -> dict:
+def _order_facts(employees: list, done_at: str | None, created: str = "2026-11-02T02:05:00",
+                 commit: str = "2026-11-02T09:59:00") -> dict:
     """s01b's derivations through the real derive_column op on one synthetic order."""
     import pandas as pd
 
@@ -108,7 +114,7 @@ def _order_facts(employees: list, done_at: str | None) -> dict:
 
     row = {"order_code": "9" * 23, "lookup": [{"order_code": "9" * 23}], "monitor_email": "m",
            "found_code": "9" * 23, "status": 4, "status_name": "Completed",
-           "created": "2026-11-02T02:05:00Z", "commit": "2026-11-02T09:59:00Z",
+           "created": created, "commit": commit,
            "timeline": [{"status": 4, "originTime": done_at}], "created_by": "NV-A",
            "employees": employees, "steps": _table("ams_order_employee_steps")["rows"],
            "item_status": "succeeded", "item_reason": None, "item_code": None, "source": "s"}
@@ -129,25 +135,24 @@ def test_r13_step_labels_are_table_data_and_an_unknown_step_says_its_number():
         8: "xem chi tiết đơn", 11: "cập nhật ngày dự sinh"}
     assert _value("o_step_labels_latest_step2_completer",
                   "outputs.s01b_order_facts.rows_derived.0.people_text") == (
-        "tạo đơn: NV-MOCK-2201 lúc 02/11/2026 02:05 UTC; xác nhận thu tiền: NV-MOCK-2210 lúc "
-        "02/11/2026 02:20 UTC; soạn hàng: NV-MOCK-2213 lúc 02/11/2026 02:30 UTC; xác nhận thu "
-        "tiền: NV-MOCK-2211 lúc 02/11/2026 02:40 UTC; bước 99: NV-MOCK-2214 lúc 02/11/2026 "
-        "02:50 UTC")
+        "tạo đơn: NV-MOCK-2201 lúc 02/11/2026 02:05; xác nhận thu tiền: NV-MOCK-2210 lúc "
+        "02/11/2026 02:20; soạn hàng: NV-MOCK-2213 lúc 02/11/2026 02:30; xác nhận thu "
+        "tiền: NV-MOCK-2211 lúc 02/11/2026 02:40; bước 99: NV-MOCK-2214 lúc 02/11/2026 02:50")
 
 
 def test_r13_completer_is_the_latest_step_2_and_the_time_falls_back_to_it_labelled():
-    two = [_emp("NV-1", 1, "2026-11-02T02:05:00Z"), _emp("NV-LATE", 2, "2026-11-02T02:40:00Z"),
-           _emp("NV-EARLY", 2, "2026-11-02T02:20:00Z")]
-    facts = _order_facts(two, "2026-11-02T03:00:00Z")
-    assert (facts["completer_code"], facts["completed_text"]) == ("NV-LATE", "02/11/2026 03:00 UTC")
+    two = [_emp("NV-1", 1, "2026-11-02T02:05:00"), _emp("NV-LATE", 2, "2026-11-02T02:40:00"),
+           _emp("NV-EARLY", 2, "2026-11-02T02:20:00")]
+    facts = _order_facts(two, "2026-11-02T03:00:00")
+    assert (facts["completer_code"], facts["completed_text"]) == ("NV-LATE", "02/11/2026 03:00")
     facts = _order_facts(two, None)  # no status-4 time ⇒ the step-2 time, labelled
-    assert facts["completed_text"] == "xác nhận thu tiền lúc 02/11/2026 02:40 UTC"
-    facts = _order_facts([_emp("NV-1", 1, "2026-11-02T02:05:00Z")], None)
+    assert facts["completed_text"] == "xác nhận thu tiền lúc 02/11/2026 02:40"
+    facts = _order_facts([_emp("NV-1", 1, "2026-11-02T02:05:00")], None)
     assert (facts["completer_code"], facts["completed"]) == ("", 1)  # no step 2: still complete
     assert facts["completed_text"] == "hệ thống không trả giờ hoàn tất"  # never commitTime (09:59)
     assert _value("p_completion_time_from_step2",
                   "outputs.s01b_order_facts.rows_derived.0.completed_text") == \
-        "xác nhận thu tiền lúc 02/11/2026 02:45 UTC"
+        "xác nhận thu tiền lúc 2026-11-02T02:45:00Z"  # …2211 keeps Z: raw (#2116)
     assert _value("q_no_step2_still_bước5", "outputs.s03a_detect.decisions.0.check_id") == \
         "einvoice_issued"
 
@@ -230,3 +235,47 @@ def test_r10_the_invoice_state_is_never_inferred_from_the_buyer_answer():
     assert users == ["s02e_buyer_facts"]
     for sid in ("s02b_invoice_facts", "s02c_check_table", "s03a_detect"):
         assert "s02e_buyer_facts.rows_derived.0.form" not in json.dumps(_steps()[sid]), sid
+
+
+# ── #2116 giờ VN ─────────────────────────────────────────────────────────────────────────
+
+def _texts(facts: dict) -> tuple:
+    return (facts["created_text"], facts["commit_text"], facts["completed_text"],
+            facts["people_text"])
+
+
+def test_2116_no_expression_or_output_of_sr223_says_utc():
+    wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
+    assert "UTC" not in json.dumps(wf, ensure_ascii=False)
+    for case in _views():
+        for path in (NOTE, "outputs.s03c_evidence.report.frame",
+                     "outputs.s01b_order_facts.rows_derived.0"):
+            assert "UTC" not in json.dumps(_value(case, path), ensure_ascii=False), (case, path)
+
+
+def test_2116_an_offset_less_rsa_time_is_vietnam_time_shown_unchanged():
+    """The real RSA shapes (fractions of 2, 3 and 7 digits, no offset): never +7 h."""
+    emps = [_emp("NV-1", 1, "2026-11-13T23:58:10.12"), _emp("NV-2", 2, "2026-11-13T10:05:23")]
+    facts = _order_facts(emps, "2026-11-14T00:30:00.1234567", created="2026-11-13T23:58:10.123",
+                         commit="2026-11-13T23:59:00+07:00")
+    assert _texts(facts) == (
+        "13/11/2026 23:58", "13/11/2026 23:59", "14/11/2026 00:30",
+        "tạo đơn: NV-1 lúc 13/11/2026 23:58; xác nhận thu tiền: NV-2 lúc 13/11/2026 10:05")
+    assert _order_facts(emps, None)["completed_text"] == "xác nhận thu tiền lúc 13/11/2026 10:05"
+    assert _value("d_einvoice_issued", NOTE).count("trên RSA (giờ VN): ") == 1
+    assert "tạo lúc 02/11/2026 02:05 (mã NV tạo" in _value("d_einvoice_issued", NOTE)
+    form = _form("d_einvoice_issued")
+    assert (form["Giờ tạo đơn (giờ VN)"], form["Giờ hoàn tất (giờ VN)"]) == (
+        "02/11/2026 02:05", "02/11/2026 03:00")
+
+
+def test_2116_an_offset_0_or_other_offset_time_is_shown_raw_never_shifted_silently():
+    emps = [_emp("NV-1", 1, "2026-11-13T16:58:10.123+00:00")]
+    facts = _order_facts(emps, "2026-11-13T17:30:00+08:00", created="2026-11-13T16:58:10Z",
+                         commit="hôm qua")
+    assert _texts(facts) == ("2026-11-13T16:58:10Z", "hôm qua", "2026-11-13T17:30:00+08:00",
+                             "tạo đơn: NV-1 lúc 2026-11-13T16:58:10.123+00:00")
+    # …2211 is the mock's one 'Z' order: raw on the image and in the note
+    form = _form("p_completion_time_from_step2")
+    assert form["Giờ tạo đơn (giờ VN)"] == "2026-11-02T02:05:00Z"
+    assert "giờ chốt đơn 2026-11-02T02:10:00Z" in _value("p_completion_time_from_step2", NOTE)

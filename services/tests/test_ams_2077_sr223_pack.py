@@ -93,7 +93,8 @@ def _value(case: str, path: str):
 def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers():
     pack = _load(W2)
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.2.1", "published")  # 1.1.0: #2082, 1.2.0: #2108, 1.2.1: #2110
+    assert (wf["version"], wf["status"]) == ("1.2.2", "published")  # 1.1.0: #2082, 1.2.0: #2108,
+    # 1.2.1: #2110, 1.2.2: #2116 (giờ VN)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert [s["id"] for s in wf["definition"]["steps"]] == STEPS
@@ -226,8 +227,8 @@ def test_ad8_completion_time_is_the_status_4_timeline_step_only():
     # …2202: modifiedDate + commitTime present, the status-4 step has no originTime
     assert _value("e_einvoice_not_read_reduced", reduced + "completed_text") == \
         "hệ thống không trả giờ hoàn tất"
-    assert _value("e_einvoice_not_read_reduced", reduced + "commit_text") == "02/11/2026 02:10 UTC"
-    assert _value("d_einvoice_issued", reduced + "completed_text") == "02/11/2026 03:00 UTC"
+    assert _value("e_einvoice_not_read_reduced", reduced + "commit_text") == "02/11/2026 02:10"
+    assert _value("d_einvoice_issued", reduced + "completed_text") == "02/11/2026 03:00"
 
 
 def test_ad9_the_invoice_is_matched_by_the_code_sent_not_the_answer_s_order_code():
