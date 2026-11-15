@@ -73,6 +73,12 @@ after the temporary role was revoked ⇒ 3 W1-02 runs waiting on Jira writes (`r
 - Form note "Em không tra được «FADS-…»" when the ticket was read but a value is missing (open since 14/11).
 - Chat shows raw `McpCallActivityError … request_id` (open since 14/11).
 
+## G1a re-check after deploy (2026-11-15)
+!519 merged (00260351), pipeline 58137 `deploy-eks` green, CI `wf_ams_inc_21_1` 1.3.1 published. Chat only (no run, no Jira write): FADS-42864 / 42607 / 42457 / 40363 ⇒ confirm card (shop read); FADS-48617 ⇒ form asks shop — its description lists two shops (`|Shop |30854, 30290 |`), asking is correct.
+
+## Video HDSD
+`docs/guide/videos/ams-inc-21-1-boom-print/` — main scenario on FADS-52079 (`run_7973877cb6fb434a`, 8b, data age «trước khi tạo ticket 7459.5 giờ» ⇒ AD-7 verified live; #2114 for readability), variant FADS-33283 (form, not submitted).
+
 ## B decisions (2026-11-15)
 - G1a: design approved ⇒ #2107 (MR !519), 1.3.1; independent review 2 passes, 0 P0–P1.
 - G1b: keep asking SKU in chat for máy cũ (no IMEI → SKU lookup for now).
