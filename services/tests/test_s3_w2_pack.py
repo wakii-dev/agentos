@@ -242,7 +242,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR232)]:  # own files
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR232, "wf_ams_inc_11_1")]:  # own files
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]

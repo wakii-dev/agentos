@@ -522,31 +522,47 @@
    "verdict_pass1": "ok",
    "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
   },
+  "INC-11.1#0": {
+   "skill": "Đọc ticket Jira: tệp đính kèm",
+   "tools": {
+    "jira-requester-read": [
+     "jira_get_issue"
+    ]
+   },
+   "verdict_pass1": "added",
+   "after": {"jira-requester-read.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Dữ kiện ticket: đã có ảnh/clip lỗi chưa, Monitor, mã phiếu khám; đủ để tra RSA VAC chưa (một lý do dừng)"}]},
+   "note": "Spec ams-inc-11-1-aegis R-12/R-13/R-11 (B 2026-11-14, AD-6/AD-8/AD-11/AD-12): trước mọi lời gọi RSA VAC, đọc ticket (jira-requester-read, aegis jira, L0) bằng thông tin xác thực Jira của chủ nhân viên số (mcp_server_strategies của workflow ghi đè thành skill_owner_secret, như INC-03.1) để biết tên tệp đính kèm, Monitor của ticket và mã phiếu khám. Bước column_derive sau (tất định) ra has_media (đuôi jpg, jpeg, png, heic, webp, mp4, mov, không phân biệt hoa thường — cùng biểu thức INC-08.1), has_monitor, ticket_code, go và stop_reason (thứ tự ảnh/clip → Monitor → mã phiếu khám, một lý do duy nhất) và lookup = [{order_code, ticket_code, monitor_email}] khi go = 1. Chưa đủ thì mọi bước sau bị bỏ qua bằng guard và lượt degraded kèm lý do (overlay). Workbook cần thêm dòng TT 0 của INC-11.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0, OQ-13)."
+  },
   "INC-11.1#1": {
    "skill": "Tra RSA VAC: Trạng thái đơn; PTTT; số tiền thanh toán; tổng tiền đơn",
    "tools": {
-    "rsa-vaccine": [
-     "get_order"
+    "vac-order-read": [
+     "getVaccineOrderByTicket"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "after": {"vac-order-read.getVaccineOrderByTicket": [{"definition": "column_derive", "suffix": "order_facts", "title": "Dữ kiện đơn và mã thanh toán của đợt: trạng thái, số tiền, mã thanh toán duy nhất chưa trả xong hoặc mã AMS chọn"}]},
+   "note": "Spec ams-inc-11-1-aegis R-2/R-4/R-5 (B 2026-11-14): aegis vac-order-read.getVaccineOrderByTicket (vac-rsa-be-v2, GET orders/es/{orderCode}?ticketCode=) trả trạng thái đơn, tổng tiền, depositedAmount / remainingAmount phía RSA và orderPayments[] trong một lời gọi, bằng phiên SSO của Monitor ticket (item_actor_sso, ADR-0103; for_each + actor_from nằm ở overlay). Thay hai lời gọi trùng nhau mcp_rsa_get_order trên alias rsa-by-project (không có transport). Bước column_derive ngay sau chọn mã thanh toán của đợt (OQ-3, AD-5): đầu vào payment_code nếu có; không có thì đúng một mã và mã đó chưa trả xong; còn lại degrade liệt kê các mã."
   },
   "INC-11.1#2": {
    "skill": "Tra RSA VAC: isPayment",
    "tools": {
-    "rsa-vaccine": [
-     "get_order"
+    "lc-payment-read": [
+     "getPaymentHistory"
     ]
    },
    "verdict_pass1": "ok",
-   "note": "Tool khớp dữ liệu bước nguồn: get_order"
+   "verdict_pass2": "fixed",
+   "after": {"lc-payment-read.getPaymentHistory": [{"definition": "column_derive", "suffix": "payment_facts", "title": "Số tiền đợt, số còn lại phía Payment và phía RSA, chênh lệch và cờ vượt / khớp ba trạng thái"}]},
+   "note": "Spec ams-inc-11-1-aegis R-4/R-6 (B 2026-11-14): aegis lc-payment-read.getPaymentHistory (core/es-history của chính Payment Gateway, tool có sẵn của INC-03.1) đọc phía báo Pay_Core.0090x: total (phải thu), totalRealAmount (đã thu), remainingAmount (còn thiếu), isPayment của mã thanh toán đã chọn, bằng phiên SSO của Monitor (for_each + actor_from ở overlay). Bước column_derive sau (tất định) ra các số (số tiền đợt, còn lại phía Payment và phía RSA, chênh lệch, remaining_payment_calc = total − totalRealAmount) và hai cờ ba trạng thái over / rem_match để bảng kết luận chỉ so cột với hằng; số vắng giữ null, không thành 0."
   },
   "INC-11.1#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
    "tools": {},
    "verdict_pass1": "ok",
-   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống"
+   "after": {"definition:rule_table_decision": [{"definition": "table_lookup", "suffix": "conclusion", "title": "Tra PL + đội theo kết luận (bảng ams_w2_conclusions)"}]},
+   "note": "Chỉ suy luận/duyệt nội bộ, không cần gọi hệ thống · Spec ams-inc-11-1-aegis R-4/R-7/R-10 (B 2026-11-14): năm kết luận loại trừ nhau theo hai cờ over / rem_match (rule_table_decision), mọi lý do ghi 'tại thời điểm chạy lượt'; sau kết luận tra PL + đội ở bảng ams_w2_conclusions (OQ-10: AMS khai PL, chưa có dòng của INC-11.1) rồi chuyển WF-W1-02 chỉ khi có PL (đầu vào pl hoặc bảng)."
   },
   "INC-14.1#1": {
    "skill": "Tra RSA/mRSA Thuốc: Trạng thái đơn; phương thức thanh toán",

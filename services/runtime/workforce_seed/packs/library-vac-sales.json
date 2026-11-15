@@ -1,0 +1,153 @@
+{
+  "pack_id": "library-vac-sales",
+  "pack_version": "1.0.0",
+  "schema": 2,
+  "_comment": [
+    "Shared skill-library definitions for the Long Châu vaccination (RSA VAC) sales reads served by aegis (spec ams-inc-11-1-aegis T-2; aegis MR !154, kong-routes/apis/vac-rsa-be-v2): vac-order-read (getVaccineOrderByTicket — the order of an examination ticket: status, amounts, its payment codes, payment methods, vaccine lines). The payment side of a payment code is mcp_lc_payment_read_get_payment_history@1.1.0 of library-lc, not redefined here.",
+    "One definition = one tool = one job; skill_id = mcp_<server>_<tool> in snake case (SKILL_ID_RE is lowercase); tool contract = tools/mcp_mock/fixtures/vac-order-read.json (the aegis response.select). The snake-case inputs order_code / ticket_code map to the aegis camelCase arguments orderCode / ticketCode, like library-ict-sales.",
+    "Read only (L0); auth lc-sso-user tenant lc ⇒ credential required = the caller's own SSO token (INC-11.1: the ticket Monitor's, ADR-0103 item_actor_sso). No customer / employee / accounting / screening field reaches AgentOS (cut at aegis); lines[] are vaccine names tied to an order ⇒ a workflow using this declares health_data (spec AD-9).",
+    "Every output is OPTIONAL (SkillSpecOutput has no optional flag — name/type/schema only): the tool's output_schema has required [] and nullable types, because GJSON multipath omits a missing field; a consumer reads a field it needs through a guard / ${ref?} (a missing key resolves to None), never assumes it. An unknown order / ticket pair answers {}.",
+    "Deployment ho_shared fptshop + long_chau like every library pack: a definition is inert in a tenant without the server row; the tenant scope of a workflow is its pack's deployment.workflow_tenants (INC-11.1 = long_chau).",
+    "Contract test: services/tests/test_vac_sales_library_defs.py."
+  ],
+  "deployment": {
+    "kind": "ho_shared",
+    "tenants": [
+      "fptshop",
+      "long_chau"
+    ]
+  },
+  "skills": [
+    {
+      "skill_id": "mcp_vac_order_read_get_vaccine_order_by_ticket",
+      "version": "1.0.0",
+      "status": "published",
+      "mcp_server": "vac-order-read",
+      "tools": [
+        "getVaccineOrderByTicket"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "order_code",
+          "description": "Mã đơn hàng tiêm chủng Long Châu",
+          "required": true
+        },
+        {
+          "name": "ticket_code",
+          "description": "Mã phiếu khám của đợt thanh toán",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_vac_order_read_get_vaccine_order_by_ticket",
+        "name": "Đọc đơn tiêm chủng Long Châu theo mã đơn và mã phiếu khám (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) theo mã đơn và mã phiếu khám qua aegis (vac-order-read): trạng thái đơn (orderStatus, orderStatusName, isCompleted), tổng tiền (totalBill, total), số tiền thanh toán (payment), tiền cọc (totalDeposit), số khách đã trả (depositedAmount), số cần trả thêm (remainingAmount), các mã thanh toán của đơn (orderPayments: paymentCode, số tiền, loại, trạng thái, ngày), các lần thu theo phương thức (paymentMethods) và các dòng mũi tiêm (lines) — chỉ đọc; không có thông tin khách hàng, nhân viên, hạch toán hay dữ liệu khám sàng lọc; mọi trường có thể vắng: không đọc được đơn với cặp mã ⇒ {} (orderCode vắng), đơn chưa có mã thanh toán ⇒ orderPayments vắng, null hoặc rỗng.",
+        "inputs": [
+          {
+            "name": "order_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã đơn hàng tiêm chủng Long Châu"
+          },
+          {
+            "name": "ticket_code",
+            "type": "string",
+            "required": true,
+            "description": "Mã phiếu khám của đợt thanh toán"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "orderCode",
+            "type": "string"
+          },
+          {
+            "name": "orderStatus",
+            "type": "number"
+          },
+          {
+            "name": "orderStatusName",
+            "type": "string"
+          },
+          {
+            "name": "orderType",
+            "type": "string"
+          },
+          {
+            "name": "isCompleted",
+            "type": "boolean"
+          },
+          {
+            "name": "totalBill",
+            "type": "number"
+          },
+          {
+            "name": "total",
+            "type": "number"
+          },
+          {
+            "name": "payment",
+            "type": "number"
+          },
+          {
+            "name": "totalDeposit",
+            "type": "number"
+          },
+          {
+            "name": "paymentRequestCode",
+            "type": "string"
+          },
+          {
+            "name": "depositedAmount",
+            "type": "number"
+          },
+          {
+            "name": "remainingAmount",
+            "type": "number"
+          },
+          {
+            "name": "totalBillAfterVoucher",
+            "type": "number"
+          },
+          {
+            "name": "orderPayments",
+            "type": "array"
+          },
+          {
+            "name": "paymentMethods",
+            "type": "array"
+          },
+          {
+            "name": "lines",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_get_vaccine_order_by_ticket",
+            "kind": "fetch",
+            "description": "Đọc một đơn tiêm chủng Long Châu (RSA VAC) theo mã đơn và mã phiếu khám qua aegis (vac-order-read): trạng thái đơn (orderStatus, orderStatusName, isCompleted), tổng tiền (totalBill, total), số tiền thanh toán (payment), tiền cọc (totalDeposit), số khách đã trả (depositedAmount), số cần trả thêm (remainingAmount), các mã thanh toán của đơn (orderPayments: paymentCode, số tiền, loại, trạng thái, ngày), các lần thu theo phương thức (paymentMethods) và các dòng mũi tiêm (lines) — chỉ đọc; không có thông tin khách hàng, nhân viên, hạch toán hay dữ liệu khám sàng lọc; mọi trường có thể vắng: không đọc được đơn với cặp mã ⇒ {} (orderCode vắng), đơn chưa có mã thanh toán ⇒ orderPayments vắng, null hoặc rỗng.",
+            "params": {
+              "source": "mcp",
+              "server": "vac-order-read",
+              "tool": "getVaccineOrderByTicket",
+              "idempotency": "none",
+              "arguments": {
+                "orderCode": "${order_code}",
+                "ticketCode": "${ticket_code}"
+              }
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:vac-order-read.getVaccineOrderByTicket"
+        }
+      }
+    }
+  ]
+}
