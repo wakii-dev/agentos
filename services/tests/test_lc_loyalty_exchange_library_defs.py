@@ -100,8 +100,11 @@ def _klass(record: dict) -> str:
 
 def test_the_pack_appends_the_exchange_read_last_at_1_3_0():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.4.0"
-    assert (pack["skills"][-1]["skill_id"], pack["skills"][-1]["version"]) == (SKILL_ID, "1.0.0")
+    keys = [(e["skill_id"], e["version"]) for e in pack["skills"]]
+    # appended by 1.4.0 right after the 1.3.0 invoice read; later packs append after it (the
+    # pack version is pinned by the newest contract test — 1.5.0 SR-22.3 buyer read, #2108)
+    assert keys[keys.index((SKILL_ID, "1.0.0")) - 1] == (
+        "mcp_lc_rsa_order_invoice_read_get_order_invoice", "1.0.0")
     assert len({(e["skill_id"], e["version"]) for e in pack["skills"]}) == len(pack["skills"])
 
 

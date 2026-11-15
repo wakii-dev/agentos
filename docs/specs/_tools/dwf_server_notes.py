@@ -23,6 +23,7 @@ SERVER_NOTES: dict[str, str] = {
     "lc-rsa-order-read": "qua aegis (server lc-rsa-order-read, lc-rsa-ecom-api: màn chi tiết đơn RSA, không có khách), chỉ đọc",
     "lc-rsa-order-customer-read": "qua aegis (server lc-rsa-order-customer-read, cùng API đơn RSA, CHỈ SĐT + tên + mã khách của đơn — PII cao, cấp có chủ đích), chỉ đọc",
     "lc-rsa-order-invoice-read": "qua aegis (server lc-rsa-order-invoice-read, cùng lc-rsa-ecom-api: HĐĐT của đơn như RSA đọc từ FIS, không có người mua; vắng numBill = chưa đọc được HĐ chính thức), chỉ đọc",
+    "lc-rsa-order-invoice-buyer-read": "qua aegis (server lc-rsa-order-invoice-buyer-read, cùng API HĐĐT lc-rsa-ecom-api, CHỈ khối người mua của popup Thông tin xuất hóa đơn: MST, tên người mua / đơn vị, SĐT, email, địa chỉ, PO, mã ĐVQHNS, CCCD, hộ chiếu — PII cao, chỉ cấp cho use case AMS), chỉ đọc",
     "lc-voucher-read": "qua aegis (server lc-voucher-read, lc-voucher-integration: tra voucher theo serial; 404 = không tìm thấy), chỉ đọc",
     "lc-loyalty-point-read": "qua aegis (server lc-loyalty-point-read, lc-be-helpdesk-service: lịch sử điểm theo SĐT, ≤ 1000 dòng một trang), chỉ đọc",
     "vac-order-read": "qua aegis (server vac-order-read, RSA VAC vac-rsa-be-v2: đơn tiêm chủng theo mã đơn + mã phiếu khám, số tiền và các mã thanh toán của đơn, dòng mũi tiêm; không khách / nhân viên), chỉ đọc",

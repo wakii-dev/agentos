@@ -209,7 +209,7 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_fact_row():
 
 def test_the_conclusion_row_and_the_hand_off_to_w1_02():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.10.0"
+    assert table["version"] == "1.11.0"  # 1.10.0 added this row; 1.11.0 = SR-22.3 R-12 (#2108)
     assert [r for r in table["rows"] if r["use_case"] == "INC-15.2"] == [{
         "use_case": "INC-15.2", "project": "TADS", "conclusion": "points_booked", "pl": "PL2.2",
         "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": ""}]

@@ -201,6 +201,15 @@
     },
     {
       "allow_tools": [
+        "getOrderInvoiceBuyer"
+      ],
+      "delegation_level": "L0",
+      "display_name": "Long Châu — người mua trên HĐĐT của đơn hàng",
+      "server_key": "lc-rsa-order-invoice-buyer-read",
+      "token_strategy": "skill_owner_secret"
+    },
+    {
+      "allow_tools": [
         "getOrderInvoice"
       ],
       "delegation_level": "L0",
@@ -5265,6 +5274,7 @@
           }
         ],
         "mcp_server_strategies": {
+          "lc-rsa-order-invoice-buyer-read": "item_actor_sso",
           "lc-rsa-order-invoice-read": "item_actor_sso",
           "lc-rsa-order-read": "item_actor_sso"
         },
@@ -5331,7 +5341,7 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#1.2",
-            "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline), giờ chốt đơn, mã NV tạo, người theo bước",
+            "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline, không có thì giờ xác nhận thu tiền), giờ chốt đơn, mã NV tạo, NV hoàn tất (bước 2), người theo bước (nhãn bước)",
             "type": "ai_generated"
           },
           {
@@ -5388,6 +5398,39 @@
             "depends_on": [
               "s02c_check_table"
             ],
+            "id": "s02d_get_order_invoice_buyer",
+            "params": {
+              "order_code": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#2.4",
+            "title": "Tra RSA Thuốc: thông tin người mua trên HĐĐT của đơn (bản sửa 2, R-10)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_get_order_invoice_buyer"
+            ],
+            "id": "s02e_buyer_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#2.5",
+            "title": "Dữ kiện người mua + form ảnh bằng chứng như popup RSA \"Thông tin xuất hóa đơn\" (R-11); đọc người mua lỗi ⇒ chưa kết luận",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02e_buyer_facts"
+            ],
             "id": "s03a_detect",
             "params": {
               "rules": "TODO_AUTHOR"
@@ -5430,7 +5473,7 @@
               "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#3.3",
-            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo / hoàn tất, mã NV tạo, nguồn), lưới HĐĐT",
+            "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: form \"Thông tin xuất hóa đơn\" (Trường | Giá trị, thứ tự popup RSA, rồi phần HĐ và phần đơn)",
             "type": "ai_generated"
           },
           {
