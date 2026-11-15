@@ -241,3 +241,15 @@ The review of THIS delta (the step the previous section lists as «NOT done») i
 - Mutations measured (each fix removed ALONE, tree restored byte for byte): F-14 hook runs nothing · pre-commit keeps its own copy · F-15 no else-warning · `--base` unresolved still exit 0 ·
   no `base=` line · scope sentence removed from the conclusion · issued / unchecked reasons back to the old text · `compare_scope` ignores `date_why`: 8/8 RED.
 - Versions: SR-23.3 1.0.5, SR-02.1 2.1.2; `check_pack_versions.py --base origin/ci` and `--base HEAD`: exit 0.
+
+### Tests for the delta follow-up (head b3a7ce39; clean ci = origin/ci 561e3956 snapshot)
+- Offline (`--noconftest -n 14`; `test_ams_2*` incl. !528's, `atlassian_aegis_library_defs`, `check_pack_versions*`, `expr_*`, `ict_*`, `mcp_soft_read*`, `s1_w1_*`, `s3_w2_*`, vocabulary,
+  `text_utils`, `mcp_mock_*`): branch **2142 passed, 8 failed, 7 errors**; clean ci **2075 passed, 7 failed, 7 errors** (same command, files that exist there). The 7 failures + 7 errors
+  are identical lists; the ONE extra red is `test_ams_2102_log_trace_followups.py::test_only_log_trace_references_a_soft_read_definition` (the tripwire above — waits for the coordinator).
+- EKS narrow set (45 files: 2054 / 2055 / 2077 / 2082 / 2084 / 2085 / 2102 / 2108, `ams_log_trace_*`, `s1_w1_pack`, `s3_w2_pack` + golden + `sr021*` + `inc032`, `check_pack_versions*`,
+  `atlassian_aegis_library_defs`, `mcp_soft_read*`, `mcp_mock_*`, vocabulary / expr parity), `DEV_EKS_TEST_IMAGE_REPO=frt/agentos/agentos-worker`: branch run 20261115-153052-2236958 —
+  **1548 passed, 8 failed, 12 skipped**; clean ci run 20261115-153145-2237933 — 1482 passed, 7 failed, 11 skipped. The 7 failing tests are the same on both (#2058 / #2075 / #1793:
+  `atlassian_aegis_library_defs` ×2, `s1_w1_pack` ×3, `s3_w2_pack` finished-pack equality and `installs_per_workflow_tenant_and_publishes_only_once_bound`); the 8th is the tripwire.
+- Golden SR-23.3 (72 cases) / SR-23.2 / SR-22.3 green; `test_check_pack_versions*` 19 passed; `test_mcp_mock_*` green offline (the one PG-fixture error is red on ci too).
+- Finished W2 pack = generator finish (`_dwf_finish_support`): the 10 workflows that drift are the same 10 as on clean ci (#2075); SR-02.1 / SR-22.3 / SR-23.2 / SR-23.3 and every table equal.
+- Evidence: `handoff/kiro-work/evidence-2085-c/`. NOT done: independent review of this delta (ROOT T); E2E through the ingress; the real generator run (no AMS workbook on this machine).
