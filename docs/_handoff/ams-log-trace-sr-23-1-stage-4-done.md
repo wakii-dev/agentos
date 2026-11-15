@@ -21,3 +21,14 @@
   `20261115-041222-3764060` = 58 failed / 5885 passed; clean ci c38b1331 run `20261115-041302-3765420` = 58 failed /
   5856 passed; **red lists identical** (pre-existing on ci).
 - Independent review of the rebase delta: OK, 2 stale spec lines fixed in 50771458 (docs only).
+
+## Rebase 2 (onto ci 87979930, after INC-11.1 #2091/#2092/#2099) — 15/11
+- Only conflict: the GENERATED `docs/integrations/mcp-tool-contracts.html` ⇒ took ci's file, re-ran
+  `docs/integrations/_tools/build_mcp_tool_contracts.py` (deterministic, verified by the reviewer). Also regenerated
+  `mcp-requirements.html/.xlsx` (`build_mcp_requirements.py`). H-7 doc drift fixed (2.2.2 everywhere, 80 chars, T-26
+  status, pack_goldens ref, 4 golden orders, Reviewer Log Pass 20). H-1..H-5 are separate issues (not started here).
+- EKS related suite (same `-k` as above, `-n 8`): branch run `20261115-050201-4002487` = 54 failed / 5953 passed;
+  clean ci 87979930 run `20261115-050241-4010469` = 54 failed / 5924 passed; **red lists identical** — kept as evidence
+  (H-13): `ams-log-trace-sr-23-1-eks-reds-branch.txt`, `ams-log-trace-sr-23-1-eks-reds-base.txt` (the junit.xml files,
+  ~1 MB each, stay in each run's `tmp/test-eks/<run>/`).
+- Independent review of the rebase delta: no P0–P2; 2 P3 doc items fixed in a963ca43.
