@@ -1,5 +1,7 @@
 # ams-log-trace-sr-23-1 — Stage 2 (build) — BLOCKED on an owner decision, NO MR yet
 
+> Final shipped version: `wf_ams_log_trace` **2.2.2** (MR !509); 2.2.0 / 2.2.1 below were never published.
+
 > Issue #2083 · branch `feat/2083-ams-log-trace-oms-employee` · worktree `agentos/tmp/wt-2083` ·
 > spec `docs/specs/ams-log-trace-worker.html` (§Design "SR-23.1", T-25, OQ-2083a/b) · design review: stage-1 file.
 

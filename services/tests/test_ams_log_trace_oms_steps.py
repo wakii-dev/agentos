@@ -1,4 +1,4 @@
-"""Pack ``ams-log-trace`` 2.2.0 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
+"""Pack ``ams-log-trace`` 2.2.2 — SR-23.1 «Check log thao tác của user trên đơn hàng» (#2083,
 spec ams-log-trace-worker). Offline (fake engine + the pack's own params on the real ops).
 
 Reproduced on CI (run_0c7fe464513940ec, 2.1.0, order 312811048811794648221253): the four main

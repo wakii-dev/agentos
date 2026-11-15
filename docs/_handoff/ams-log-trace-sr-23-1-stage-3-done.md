@@ -1,5 +1,7 @@
 # ams-log-trace-sr-23-1 — Stage 3 (review fixes) — waits for the platform MR (option C), NO MR yet
 
+> Final shipped version: `wf_ams_log_trace` **2.2.2** (MR !509); 2.2.0 / 2.2.1 below were never published.
+
 > Issue #2083 · branch `feat/2083-ams-log-trace-oms-employee` · worktree `agentos/tmp/wt-2083` · reads stage-2.
 
 ## Owner decision (14/11): option C — platform MR !504 (#2094, `feat/2094-requester-gate-soft-read`, NOT merged)

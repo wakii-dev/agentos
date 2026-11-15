@@ -1,5 +1,7 @@
 # ams-log-trace-sr-23-1 — Stage 1 done (design review, before code)
 
+> Final shipped version: `wf_ams_log_trace` **2.2.2** (MR !509); 2.2.0 / 2.2.1 below were never published.
+
 > Issue #2083 · branch `feat/2083-ams-log-trace-oms-employee` · worktree `agentos/tmp/wt-2083` ·
 > spec `docs/specs/ams-log-trace-worker.html` (owner: "approve spec ams-log-trace-worker", 2026-11-14) ·
 > pack `services/runtime/workforce_seed/packs/ams-log-trace.json`, workflow `wf_ams_log_trace` 2.1.0 → 2.2.0.
