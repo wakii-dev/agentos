@@ -136,6 +136,14 @@ def _apply_approvals_signal_state_postgres(conn) -> None:
     apply_appr_signal_pg(conn)
 
 
+def _apply_approvals_run_ended_postgres(conn) -> None:
+    """``chk_approvals_status`` admits ``cancelled`` + close the approvals still pending
+    on a run that already ended (#2111; the runtime closes new ones in
+    ``Store.set_run_status``). Idempotent."""
+    from .approvals_run_ended import apply_postgres as apply_appr_run_ended_pg
+    apply_appr_run_ended_pg(conn)
+
+
 def _apply_domain_schema_postgres(conn) -> None:
     """Create the 'domain' Postgres schema for domain-specific output tables.
     db_insert activities write to domain.* tables only — platform tables

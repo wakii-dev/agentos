@@ -56,7 +56,7 @@ from ._steps_core import (
     _apply_team_chat_messages_postgres,
     _apply_recording_sessions_live_postgres,
     _apply_recording_sessions_live_owner_pod_postgres,
-    _apply_approvals_signal_state_postgres,
+    _apply_approvals_signal_state_postgres, _apply_approvals_run_ended_postgres,
     _apply_domain_schema_postgres,
     _apply_domain_tax_reconciliation_postgres,
     _apply_domain_fx_reconciliation_postgres,
@@ -345,11 +345,11 @@ def _apply_all(conn) -> None:
     # create_approval TOCTOU) is rejected at the data layer. Runs after the
     # approvals quorum columns exist.
     _apply_approvals_pending_unique_postgres(conn)
-    # Approvals signal-delivery state: signal_delivered_at + signal_pending (+
-    # partial index) so a terminal approval whose durable approve-signal delivery
-    # FAILED is queued + re-delivered by the background reconciler instead of
-    # wedging the run forever. Additive; after the quorum/pending columns.
-    _apply_approvals_signal_state_postgres(conn)
+    # Approvals signal-delivery state: signal_delivered_at + signal_pending (+ partial index)
+    # so a terminal approval whose durable approve-signal delivery FAILED is queued +
+    # re-delivered by the background reconciler instead of wedging the run forever.
+    _apply_approvals_signal_state_postgres(conn)  # additive; after quorum/pending columns
+    _apply_approvals_run_ended_postgres(conn)  # #2111: 'cancelled' + close orphaned rows
     from .ai_team_audit import apply_postgres as apply_ai_team_audit_pg
     apply_ai_team_audit_pg(conn)
     # Persistent chat transcript for the AI-native team chat (R-02/AC-2.1).

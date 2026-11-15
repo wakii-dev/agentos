@@ -249,7 +249,9 @@ VOCAB: dict[str, dict[str, Enum]] = {
         "scope": Enum(("read",), name="chk_device_site_grants_scope"),
     },
     "approvals": {
-        "status": Enum(("pending", "approved", "rejected")),
+        # 'cancelled' = the run ended before anyone decided (#2111, ``runtime.run_waits``);
+        # existing DBs get it through ``migrations/approvals_run_ended.py``.
+        "status": Enum(("pending", "approved", "rejected", "cancelled")),
     },
     "ai_invocations": {
         "status": Enum(("success", "failure", "circuit_open")),
@@ -277,6 +279,13 @@ VOCAB: dict[str, dict[str, Enum]] = {
         "state": Enum(("materialized", "replaced", "removed")),
     },
 }
+
+
+#: ``runs.status`` values where a shift is PARKED waiting for a PERSON (approval / login):
+#: non-terminal, resumed by signal, legitimately waiting for days — so the stale-run reaper
+#: never fails it (#2111) and the chat relay ends the turn on it. ONE source for
+#: ``Store.reap_stale_runs`` and ``chat_card_schema.PARKED_RUN_PHASES``.
+RUN_PARKED_STATUSES: tuple[str, ...] = ("awaiting_approval", "awaiting_login")
 
 
 def values(table: str, column: str) -> tuple[str, ...]:
@@ -312,6 +321,7 @@ def tables() -> tuple[str, ...]:
 
 __all__ = [
     "Enum",
+    "RUN_PARKED_STATUSES",
     "VOCAB",
     "check_clause",
     "constraint_name",

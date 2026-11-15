@@ -259,6 +259,16 @@ describe("ApprovalsPage — quyết định", () => {
     expect(within(list).queryByText(/Người duyệt:/)).toBeNull();
   });
 
+  it("phiếu đã huỷ (#2111): nhãn Đã huỷ, không nói 'Đã duyệt bởi' hệ thống", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([
+      { ...PENDING, approval_id: "a9", status: "cancelled", decided_by: "system:run_ended" },
+    ]);
+    renderPage();
+    const list = await screen.findByRole("list", { name: "Danh sách phiếu duyệt" });
+    expect(within(list).getByText("Đã huỷ")).toBeTruthy();
+    expect(within(list).queryByText(/Đã duyệt bởi|Từ chối bởi/)).toBeNull();
+  });
+
   it("thiếu quyền approvals.decide ⇒ cảnh báo rõ, vẫn xem được danh sách", async () => {
     const cap = await import("@/lib/useCapability");
     vi.spyOn(cap, "useCapability").mockReturnValue({ allowed: false, resolved: true, loading: false });
