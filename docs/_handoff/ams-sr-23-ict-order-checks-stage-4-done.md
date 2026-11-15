@@ -130,7 +130,17 @@ Design reviewed before code (Pass 6, independent sub-agent): accepted with the c
 - Independent review of D-1..D-3 (the delta of this commit): NOT done — the sub-agent reviewer could
   not be started in this session (permission request failed). Own review only; an independent
   review is still required before merge (ROOT T).
-- Tests: OFFLINE_RESULT
-- EKS: EKS2_RESULT
+- Tests, offline (`--noconftest -n 8`: 2085 / 2084 / 2077 / 2055 / 2108 / 2082, s1_w1_pack, s3_w2_*,
+  test_expr_*, safe_expression_vocabulary, text_utils*): this branch 1151 passed, 4 failed, 2 errors;
+  clean `origin/ci` 0d0913f4 (same files minus 2085): 1108 passed, 4 failed, 2 errors. The failing
+  lists are identical: s1_w1_pack generator_structure / only_lint / golden wf_ams_w1_03, s3_w2_pack
+  finished-pack equality, 2 errors that need the PG fixture ⇒ no new red; +43 new green tests.
+- EKS, full suite (`scripts/test-eks.sh`, pytest services -n 8, image test-dev-fe87cf99797b, run
+  20261115-111021-1079145): 124 failed, 31651 passed, 120 skipped. Clean ci 0d0913f4 (run
+  20261115-111021-1079147): 123 failed, 31606 passed, 120 skipped. The 123 failing tests of ci all
+  fail here too; the one extra, `test_run_form_options::test_choices_with_hints_are_read_as_the_caller_for_the_sourced_inputs_only`,
+  is a one-second race (the two JWTs differ only in iat / exp by 1 s) — alone on EKS it is 8 passed
+  (run 20261115-113925-1253752). The files of this work inside that run: 1014 passed, 5 failed, 1
+  skipped vs ci 971 / 5 / 1 — the 5 are the known #2058 / #2075 / #1793 reds ⇒ no new red.
 
 Chưa kiểm: E2E CI qua ingress — điều phối viên chạy sau merge (quyền Console ict-einvoice-read đã cấp lại ⇒ kỳ vọng lượt chạy đọc được HĐĐT).
