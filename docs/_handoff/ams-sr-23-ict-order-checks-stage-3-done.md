@@ -30,8 +30,10 @@ conditions_not_met, promotion_not_read, conditions_met — PL ICT1). New closed-
 
 ## Review pass 3 (independent, delta 4d454e9d..68f18db1)
 
-P1 in the P1-1 fix (a generic word after the first label hid the code) — reviewer's patch ported into the fragment
-generator (a rebuild reproduces it byte-for-byte); returned orders (FullReturn 3 / PartialReturn 5, ict-nest-oms enum,
+P1 in the P1-1 fix (a generic word after the first label hid the code) — reviewer's patch kept as is. Note: the
+fragment `packs/authoring/fragments/wf_ams_sr_23_2.json` is HAND-WRITTEN (spec AD-1) and is the source of truth in the
+repo; the helper script used in this session to edit it is not part of the repo, so edit the fragment directly and
+re-splice the finished pack with the finish (`services/tests/_dwf_finish_support.finished_text`); returned orders (FullReturn 3 / PartialReturn 5, ict-nest-oms enum,
 RAI gitlab:1018) are final for OQ-4 + test; value_labels, `.upper()` hint; draft description ⇒ OQ-8; remaining P3 ⇒ #2096.
 
 ## Evidence (local)
@@ -44,6 +46,11 @@ RAI gitlab:1018) are final for OQ-4 + test; value_labels, `.upper()` hint; draft
   HEAD clean; ruff clean; MCP docs regenerated (no change).
 - SR-02.1 golden changes: 28 cases whose requester code is not on the order now conclude `all_match` there (the
   promotion fact belongs to SR-23.2); reply points to «Check thông tin khuyến mãi».
+
+## Open after pass 4 (P3)
+
+`mismatch_found.reason` says "đơn đã hoàn tất / đã huỷ" — returned orders (3 / 5) also reach it; wording only, next
+touch. Rest in #2096 / OQ-8.
 
 ## Next
 
