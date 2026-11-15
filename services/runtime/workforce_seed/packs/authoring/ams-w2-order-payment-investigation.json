@@ -33,7 +33,8 @@
       "#2074 (2026-11-14): wf_ams_inc_21_1 1.2.1 — the shop is read as the FADS template writes it: a Jira table cell, plain or bold ('||Shop|30258|', '||*Shop*|31221|'), or the '[31221]' prefix of the summary. run_689b4e84048d4a5b on FADS-51027 fell to 8a 'thiếu mã shop', aegis never called.",
       "#2074 (2026-11-14, B: 'lấy ticket ra thiếu thì yêu cầu user chat thêm'): wf_ams_inc_21_1 1.3.0 — shop_code + skus are read BEFORE the run from the ticket's summary + description (x-agentos-derive from_tool jira_get_issue as the asker, take [/summary, /description] + pattern; skus takes every 8-digit code) and are x-agentos-chat-required: not in the ticket ⇒ the chat form asks them; a W1-01 hand-off still runs without them (s00c reads the ticket, 8a names what is missing). sku / skus items are 8 digits (a 6–20 letter word like 'hotsale' was read as a SKU).",
       "#2077 (2026-11-14): wf_ams_sr_22_3 1.0.0 (spec ams-sr-22-3-aegis, TADS, long_chau, read-only) — ticket + order code → getOrderHistory → getOrderInvoice (new aegis lc-rsa-order-invoice-read) by the Monitor's SSO (item_actor_sso) → one conclusion of 6 (missing_info, order_not_found, order_not_completed, einvoice_not_read, mismatch_found, einvoice_issued) → one evidence image → WF-W1-02. No numBill ⇒ 'chưa đọc được HĐ chính thức', never 'not issued' (AD-3); codes decoded by the new table ams_einvoice_codes 1.0.0 (AD-4); ams_w2_conclusions 1.8.0 (+4 SR-22.3 rows, PL1.1, assignee left to WF-W1-02's ams_assignee_by_pl, OQ-3).",
-      "ams-inc-11-1-aegis (#2091, B 2026-11-14, spec ams-inc-11-1-aegis T-3): wf_ams_inc_11_1 2.0.0 — INC-11.1 (Pay_Core.0090x, đối soát đợt thanh toán từng phần của đơn tiêm chủng) reads for real through aegis, read-only, NO model: s00a/s00b read the ticket with the workflow OWNER's Jira credential (definition.mcp_server_strategies jira-requester-read = skill_owner_secret, as INC-03.1) and derive has_media (the very expression of INC-08.1), the Monitor, ticket_code (typed input; OQ-11 no ticket pattern yet), go + ONE stop_reason (image/clip → Monitor → ticket code, AD-12); s01a vac-order-read.getVaccineOrderByTicket and s02a lc-payment-read.getPaymentHistory are one-item for_each with actor_from = the Monitor (item_actor_sso, ADR-0103; pack-level server strategy stays user); s01b picks the payment code of the round (typed payment_code, else the ONE code that is not paid — paymentStatus 2 = paid is the mock's convention, OQ-2/OQ-3) and degrades with the codes listed; s02b computes the money and two tri-state flags (over = amount_rsa > remaining_payment, rem_match), s03a five exclusive rules over the flags only, s03b ams_w2_conclusions (no INC-11.1 row yet: PL = AMS input, OQ-10), s03c hands over to WF-W1-02 only with a PL and not for amount_unknown. Every reason says 'tại thời điểm chạy lượt'. The amounts of a conclusion sit in the facts column money_text (a rule reason is a fixed sentence). Review fixes (G8): a typed payment_code must be one of the order's orderPayments codes, else the run stops with that one reason (no payment read); a payment the gateway does not know ({}) stops at s03a with its own reason instead of amount_unknown."
+      "ams-inc-11-1-aegis (#2091, B 2026-11-14, spec ams-inc-11-1-aegis T-3): wf_ams_inc_11_1 2.0.0 — INC-11.1 (Pay_Core.0090x, đối soát đợt thanh toán từng phần của đơn tiêm chủng) reads for real through aegis, read-only, NO model: s00a/s00b read the ticket with the workflow OWNER's Jira credential (definition.mcp_server_strategies jira-requester-read = skill_owner_secret, as INC-03.1) and derive has_media (the very expression of INC-08.1), the Monitor, ticket_code (typed input; OQ-11 no ticket pattern yet), go + ONE stop_reason (image/clip → Monitor → ticket code, AD-12); s01a vac-order-read.getVaccineOrderByTicket and s02a lc-payment-read.getPaymentHistory are one-item for_each with actor_from = the Monitor (item_actor_sso, ADR-0103; pack-level server strategy stays user); s01b picks the payment code of the round (typed payment_code, else the ONE code that is not paid — paymentStatus 2 = paid is the mock's convention, OQ-2/OQ-3) and degrades with the codes listed; s02b computes the money and two tri-state flags (over = amount_rsa > remaining_payment, rem_match), s03a five exclusive rules over the flags only, s03b ams_w2_conclusions (no INC-11.1 row yet: PL = AMS input, OQ-10), s03c hands over to WF-W1-02 only with a PL and not for amount_unknown. Every reason says 'tại thời điểm chạy lượt'. The amounts of a conclusion sit in the facts column money_text (a rule reason is a fixed sentence). Review fixes (G8): a typed payment_code must be one of the order's orderPayments codes, else the run stops with that one reason (no payment read); a payment the gateway does not know ({}) stops at s03a with its own reason instead of amount_unknown.",
+      "#2082 (2026-11-15): wf_ams_sr_22_3 1.1.0 — a conclusion only from facts: the order read concludes order_not_found only on RSA's own 403 (for_each report[].reason not_permitted + code upstream_forbidden) or an empty answer; any other failure of the order or invoice read (http, timeout, gateway refusal, no reason) degrades the run at s02c with the reason named, no conclusion, no WF-W1-02 hand-off (as no Monitor). asks_who only on a real 'who did it' question (ai / NV nào … thêm|sửa|xuất|huỷ…); order_not_found worded neutrally; evidence 'Ghi chú' empty unless preview / unknown code."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.4.0",
@@ -10909,7 +10910,7 @@
               },
               {
                 "as": "asks_who",
-                "expr": "1 if regex_match(col['text'], '(?i)log thao tác|log cấp phát|(?:\\\\buser\\\\b|nhân viên|\\\\bNV\\\\b|\\\\bai\\\\b)[^.?\\\\n]{0,40}(?:thao tác|xuất|thêm|sửa|cập nhật)') else 0"
+                "expr": "1 if regex_match(col['text'], '(?i)(?:(?-i:\\\\b[Aa]i\\\\b)|\\\\b(?:NV|nhân viên|user|tài khoản|người)\\\\s+nào\\\\b)[^.?\\\\n]{0,40}?(?:thêm|sửa|xuất|huỷ|hủy|điều chỉnh|cập nhật)') else 0"
               },
               {
                 "as": "lookup",
@@ -10955,7 +10956,9 @@
                 "timeline": "${s01a_get_order_history.items.0.timeline?}",
                 "created_by": "${s01a_get_order_history.items.0.createdBy?}",
                 "employees": "${s01a_get_order_history.items.0.employees?}",
-                "error": "${s01a_get_order_history.report.0.error?}",
+                "item_status": "${s01a_get_order_history.report.0.status?}",
+                "item_reason": "${s01a_get_order_history.report.0.reason?}",
+                "item_code": "${s01a_get_order_history.report.0.code?}",
                 "source": "Đọc từ RSA (lc-rsa-ecom-api) qua aegis lúc chạy lượt ${run_id}, không phải ảnh chụp màn hình"
               }
             ]
@@ -10968,12 +10971,24 @@
                 "expr": "1 if len(col['lookup'] or []) > 0 else 0"
               },
               {
-                "as": "read_error",
-                "expr": "cell_text(col['error'])"
+                "as": "read_failed",
+                "expr": "1 if col['looked'] == 1 and cell_text(col['item_status']) != 'succeeded' else 0"
+              },
+              {
+                "as": "rsa_refused",
+                "expr": "1 if col['read_failed'] == 1 and cell_text(col['item_reason']) == 'not_permitted' and cell_text(col['item_code']) == 'upstream_forbidden' else 0"
+              },
+              {
+                "as": "lookup_failed",
+                "expr": "1 if col['read_failed'] == 1 and col['rsa_refused'] == 0 else 0"
+              },
+              {
+                "as": "failure_text",
+                "expr": "('hết thời gian chờ' if cell_text(col['item_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['item_reason']) == 'http' else ('bị từ chối' if cell_text(col['item_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['lookup_failed'] == 1 else ''"
               },
               {
                 "as": "order_found",
-                "expr": "1 if col['read_error'] == '' and cell_text(col['found_code']) != '' else 0"
+                "expr": "1 if col['read_failed'] == 0 and cell_text(col['found_code']) != '' else 0"
               },
               {
                 "as": "completed",
@@ -11017,7 +11032,7 @@
               },
               {
                 "as": "order_sentence",
-                "expr": "'' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa đọc được trên RSA (' + col['read_error'][:200] + ') — đơn không có, không được xem hoặc lỗi tra cứu; chưa kiểm được giờ tạo / hoàn tất và hoá đơn điện tử.') if col['read_error'] != '' else (('Đơn ' + col['order_code'] + ': RSA trả về đơn rỗng — chưa kiểm được giờ tạo / hoàn tất và hoá đơn điện tử.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_text'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_text'] + ', giờ hoàn tất: ' + col['completed_text'] + (('; người theo bước (mã bước: mã NV): ' + col['people_text']) if col['people_text'] != '' else '') + '.')))"
+                "expr": "'' if col['looked'] == 0 else (('Đơn ' + col['order_code'] + ': chưa tra được đơn trên RSA (' + col['failure_text'] + ') — chưa kết luận; chạy lại sau.') if col['lookup_failed'] == 1 else (('RSA không trả đơn ' + col['order_code'] + ' (không có đơn hoặc đơn không được xem) — chưa kiểm được giờ tạo / hoàn tất và hoá đơn điện tử.') if col['order_found'] == 0 else ('Đơn ' + col['order_code'] + ' trên RSA: trạng thái ' + col['status_text'] + ', tạo lúc ' + col['created_text'] + ' (mã NV tạo ' + col['created_by_text'] + '), giờ chốt đơn ' + col['commit_text'] + ', giờ hoàn tất: ' + col['completed_text'] + (('; người theo bước (mã bước: mã NV): ' + col['people_text']) if col['people_text'] != '' else '') + '.')))"
               }
             ]
           }
@@ -11042,6 +11057,7 @@
               {
                 "order_code": "${s00b_ticket_facts.rows_derived.0.code}",
                 "run_invoice": "${s01b_order_facts.rows_derived.0.run_invoice}",
+                "order_lookup_failed": "${s01b_order_facts.rows_derived.0.lookup_failed}",
                 "type_bill": "${s02a_get_order_invoice.items.0.typeBill?}",
                 "form": "${s02a_get_order_invoice.items.0.form?}",
                 "sym": "${s02a_get_order_invoice.items.0.symBill?}",
@@ -11053,7 +11069,8 @@
                 "form_type": "${s02a_get_order_invoice.items.0.invoiceFormType?}",
                 "status": "${s02a_get_order_invoice.items.0.status?}",
                 "status_cqt": "${s02a_get_order_invoice.items.0.statusCQT?}",
-                "error": "${s02a_get_order_invoice.report.0.error?}",
+                "item_status": "${s02a_get_order_invoice.report.0.status?}",
+                "item_reason": "${s02a_get_order_invoice.report.0.reason?}",
                 "codes": "${table.ams_einvoice_codes}"
               }
             ]
@@ -11066,12 +11083,20 @@
                 "expr": "1 if len(col['run_invoice'] or []) > 0 else 0"
               },
               {
-                "as": "read_error",
-                "expr": "cell_text(col['error'])"
+                "as": "read_failed",
+                "expr": "1 if col['looked'] == 1 and cell_text(col['item_status']) != 'succeeded' else 0"
+              },
+              {
+                "as": "failure_text",
+                "expr": "('hết thời gian chờ' if cell_text(col['item_reason']) == 'timeout' else ('lỗi kết nối' if cell_text(col['item_reason']) == 'http' else ('bị từ chối' if cell_text(col['item_reason']) in ['not_permitted', 'auth', 'policy', 'sso_required', 'sso_relogin'] else 'lỗi tra cứu'))) if col['read_failed'] == 1 else ''"
+              },
+              {
+                "as": "ready",
+                "expr": "1 if cell_text(col['order_lookup_failed']) != '1' and col['read_failed'] == 0 else 0"
               },
               {
                 "as": "answered",
-                "expr": "1 if col['looked'] == 1 and col['read_error'] == '' else 0"
+                "expr": "1 if col['looked'] == 1 and col['read_failed'] == 0 else 0"
               },
               {
                 "as": "has_number",
@@ -11110,8 +11135,12 @@
                 "expr": "('RSA trả số HĐ ' + cell_text(col['num']) + ' nhưng hình thức là ' + col['form_type_text'] + ' — chưa đọc được HĐ chính thức; AMS xem HĐĐT của đơn trên RSA') if col['has_number'] == 1 else (('RSA chỉ trả ' + col['form_type_text'] + ', trạng thái ' + col['status_text'] + ', không có số HĐ — chưa đọc được HĐ chính thức; AMS xem HĐĐT của đơn trên RSA') if cell_text(col['form_type']) != '' else 'RSA không trả số HĐ (chỉ trả thông tin rút gọn của đơn) — chưa đọc được HĐ chính thức; AMS xem HĐĐT của đơn trên RSA')"
               },
               {
+                "as": "unknown_codes",
+                "expr": "join_text([n for n in [('Hình thức' if regex_match(col['form_type_text'], 'chưa có nghĩa$') else ''), ('Trạng thái' if regex_match(col['status_text'], 'chưa có nghĩa$') else ''), ('Tính chất' if regex_match(col['nature_text'], 'chưa có nghĩa$') else '')] if n != ''], ', ')"
+              },
+              {
                 "as": "grid_note",
-                "expr": "('Chưa đọc được HĐĐT: ' + col['read_error'][:200]) if col['read_error'] != '' else ('HĐ chính thức' if col['official'] == 1 else col['not_official_text'])"
+                "expr": "join_text([x for x in [('bản xem trước, chưa phải HĐ chính thức — AMS xem HĐĐT của đơn trên RSA' if cell_text(col['form_type']) == '1' else ''), (('mã chưa có nghĩa ở cột ' + col['unknown_codes'] + ' — AMS xem trên RSA') if col['unknown_codes'] != '' else '')] if x != ''], '; ')"
               },
               {
                 "as": "grid",
@@ -11119,13 +11148,27 @@
               },
               {
                 "as": "invoice_sentence",
-                "expr": "'' if col['looked'] == 0 else (('Hoá đơn điện tử của đơn ' + col['order_code'] + ': chưa đọc được trên RSA (' + col['read_error'][:200] + ') — chưa đọc được HĐ chính thức; AMS xem HĐĐT của đơn trên RSA.') if col['read_error'] != '' else (('Hoá đơn điện tử của đơn ' + col['order_code'] + ' trên RSA: HĐ chính thức mẫu ' + cell_text(col['form']) + ', ký hiệu ' + cell_text(col['sym']) + ', số ' + cell_text(col['num']) + ', ngày ' + col['date_text'] + ', loại ' + cell_text(col['type_bill']) + ', mã tra cứu ' + cell_text(col['search']) + '; trạng thái ' + col['status_text'] + ', tính chất ' + col['nature_text'] + ', trạng thái CQT ' + col['cqt_text'] + ', loại HĐ ' + col['inv_type_text'] + '.') if col['official'] == 1 else ('Hoá đơn điện tử của đơn ' + col['order_code'] + ': ' + col['not_official_text'] + '.')))"
+                "expr": "'' if col['looked'] == 0 or col['read_failed'] == 1 else (('Hoá đơn điện tử của đơn ' + col['order_code'] + ' trên RSA: HĐ chính thức mẫu ' + cell_text(col['form']) + ', ký hiệu ' + cell_text(col['sym']) + ', số ' + cell_text(col['num']) + ', ngày ' + col['date_text'] + ', loại ' + cell_text(col['type_bill']) + ', mã tra cứu ' + cell_text(col['search']) + '; trạng thái ' + col['status_text'] + ', tính chất ' + col['nature_text'] + ', trạng thái CQT ' + col['cqt_text'] + ', loại HĐ ' + col['inv_type_text'] + '.') if col['official'] == 1 else ('Hoá đơn điện tử của đơn ' + col['order_code'] + ': ' + col['not_official_text'] + '.'))"
               }
             ]
           }
         },
         "s02c_check_table": {
-          "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
+          "guard": "s02b_invoice_facts.rows_derived.0.ready == 1",
+          "degrade_when_skipped": {
+            "unless": "s00b_ticket_facts.rows_derived.0.can_conclude != 1",
+            "cases": [
+              {
+                "when": "s02b_invoice_facts.rows_derived.0.order_lookup_failed == 1",
+                "reason": "Chưa tra được đơn ${s00b_ticket_facts.rows_derived.0.code} trên RSA (${s01b_order_facts.rows_derived.0.failure_text}) — chưa kết luận, chưa chuyển WF-W1-02; chạy lại sau."
+              },
+              {
+                "when": "s02b_invoice_facts.rows_derived.0.read_failed == 1",
+                "reason": "Chưa đọc được hoá đơn điện tử của đơn ${s00b_ticket_facts.rows_derived.0.code} trên RSA (${s02b_invoice_facts.rows_derived.0.failure_text}) — chưa kết luận, chưa chuyển WF-W1-02; chạy lại sau."
+              }
+            ],
+            "reason": "Chưa tra được đơn hoặc hoá đơn điện tử trên RSA — chưa kết luận, chưa chuyển WF-W1-02; chạy lại sau."
+          },
           "inputs": {
             "rows": [
               {
@@ -11181,7 +11224,7 @@
           }
         },
         "s03a_detect": {
-          "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
+          "guard": "s02b_invoice_facts.rows_derived.0.ready == 1",
           "inputs": {
             "facts": "${s02c_check_table.rows_derived}"
           },
@@ -11214,7 +11257,7 @@
                     "value": 0
                   }
                 ],
-                "reason": "Bước 8: RSA không trả được đơn (không có đơn, không được xem hoặc lỗi tra cứu) — AMS kiểm lại mã đơn trên ticket rồi hỏi lại Requester"
+                "reason": "Bước 8: RSA không trả đơn (không có đơn hoặc đơn không được xem) — AMS kiểm lại mã đơn trên ticket rồi hỏi lại Requester"
               },
               {
                 "id": "order_not_completed",
@@ -11298,7 +11341,7 @@
           }
         },
         "s03b_conclusion": {
-          "guard": "s00b_ticket_facts.rows_derived.0.can_conclude == 1",
+          "guard": "s02b_invoice_facts.rows_derived.0.ready == 1",
           "inputs": {
             "rows": "${s03a_detect.decisions}",
             "reference": "${table.ams_w2_conclusions}"
@@ -11317,7 +11360,7 @@
           }
         },
         "s03c_evidence": {
-          "guard": "s01b_order_facts.rows_derived.0.order_found == 1",
+          "guard": "s01b_order_facts.rows_derived.0.order_found == 1 and s02b_invoice_facts.rows_derived.0.ready == 1",
           "inputs": {
             "rows": "${s02b_invoice_facts.rows_derived.0.grid}",
             "header": "${s01b_order_facts.rows_derived}",
@@ -11454,7 +11497,7 @@
           "omit": true
         }
       },
-      "version": "1.0.0",
+      "version": "1.1.0",
       "result_steps": [
         {
           "step": "s03a_detect",
@@ -11477,7 +11520,7 @@
           "value_labels": {
             "check_id": {
               "missing_info": "Thiếu mã đơn",
-              "order_not_found": "Chưa tra được đơn",
+              "order_not_found": "RSA không trả đơn",
               "order_not_completed": "Đơn chưa hoàn tất",
               "einvoice_not_read": "Chưa đọc được HĐ chính thức",
               "mismatch_found": "Lệch với thông tin trên ticket",

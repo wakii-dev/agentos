@@ -486,8 +486,9 @@ class GoldenEngine:
         from services.runtime import step_for_each as fe
         from services.runtime.executor import _resolve_value
         from services.runtime.specs.guard import eval_guard_strict
+        from services.runtime.workflow_step_policy import item_error_fields
 
-        results = []
+        results, fields = [], {}
         for i, item in enumerate(fe.resolve_items(step, state["vars"], _resolve_value)):
             child = fe.child_step(step, i)
             scope = {**state["vars"], fe.item_var(step): item}
@@ -499,8 +500,10 @@ class GoldenEngine:
                 results.append(("succeeded", self._execute(run, {**state, "vars": scope},
                                                            child), None))
             except Exception as exc:  # noqa: BLE001 — reported per item, as the engine does
+                if found := item_error_fields(exc):  # report[].reason/code, as run_items (#2082)
+                    fields[i] = found
                 results.append(("failed", None, f"{type(exc).__name__}: {exc}"))
-        out = fe.collect(results, step["for_each"].get("gather"))
+        out = fe.collect(results, step["for_each"].get("gather"), fields=fields)
         if out["failed"] and step["for_each"].get("on_item_error", "fail") == "fail":
             raise fe.ForEachError(f"step {step['id']!r}: {out['failed']} item(s) failed")
         return out

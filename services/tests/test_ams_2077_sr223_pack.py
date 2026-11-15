@@ -91,7 +91,7 @@ def _value(case: str, path: str):
 def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers():
     pack = _load(W2)
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.0.0", "published")
+    assert (wf["version"], wf["status"]) == ("1.1.0", "published")  # 1.1.0: #2082
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert [s["id"] for s in wf["definition"]["steps"]] == STEPS
@@ -112,8 +112,9 @@ def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers()
 
 
 def test_every_rsa_lookup_runs_as_the_ticket_s_monitor_and_a_failed_item_is_reported():
-    """ADR-0103 like INC-15.1; an item error (403 = no order / not permitted) is carried to the
-    facts (degrade-to-resolvable), never swallowed into an empty order."""
+    """ADR-0103 like INC-15.1; an item failure is carried to the facts by its bounded
+    ``report[]`` status / reason / code (#2082, never its text), never swallowed into an empty
+    order — the classification itself is ``test_ams_2082_sr223_errors``."""
     wf = _wf(_load(W2))
     assert wf["definition"]["mcp_server_strategies"] == {k: "item_actor_sso" for k in SERVERS}
     steps = _steps()
@@ -121,11 +122,11 @@ def test_every_rsa_lookup_runs_as_the_ticket_s_monitor_and_a_failed_item_is_repo
         each = steps[sid]["for_each"]
         assert each["actor_from"] == "${%s.monitor_email}" % item
         assert (each["as"], each["max_items"], each["on_item_error"]) == (item, 1, "continue")
-    assert steps["s01b_order_facts"]["inputs"]["rows"][0]["error"] == \
-        "${s01a_get_order_history.report.0.error?}"
-    assert steps["s02b_invoice_facts"]["inputs"]["rows"][0]["error"] == \
-        "${s02a_get_order_invoice.report.0.error?}"
-    assert "col['read_error'] == ''" in _derivation("s01b_order_facts", "order_found")
+    assert steps["s01b_order_facts"]["inputs"]["rows"][0]["item_status"] == \
+        "${s01a_get_order_history.report.0.status?}"
+    assert steps["s02b_invoice_facts"]["inputs"]["rows"][0]["item_status"] == \
+        "${s02a_get_order_invoice.report.0.status?}"
+    assert "col['read_failed'] == 0" in _derivation("s01b_order_facts", "order_found")
 
 
 def test_the_rules_conclude_exactly_once_on_every_reachable_fact_row():
