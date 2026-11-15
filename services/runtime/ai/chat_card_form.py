@@ -167,6 +167,24 @@ def derived_from_asked(inputs: Iterable[Any], asked: set[str], params: Mapping[s
     return out
 
 
+def _derived_hints(inputs: Iterable[Any], from_source: Mapping[str, str]) -> dict[str, str]:
+    """#2113: ONE note per source, on the first field read from it (definition order),
+    naming the other fields read from the same source — never the same sentence under
+    every field. The other fields carry no note (still not required)."""
+    labels = {_name(i): _label(i) for i in inputs
+              if isinstance(i, Mapping) and _name(i) and not _handoff_only(i)}
+    groups: dict[str, list[str]] = {}
+    for name in labels:
+        if name in from_source:
+            groups.setdefault(from_source[name], []).append(name)
+    out: dict[str, str] = {}
+    for source, names in groups.items():
+        others = ", ".join(f"«{labels[n]}»" for n in names[1:])
+        out[names[0]] = (f"Để trống ô này và {others}, em tự lấy từ «{source}»." if others
+                         else f"Để trống, em tự lấy từ «{source}».")
+    return out
+
+
 def form_from_definition(
     definition: Mapping[str, Any] | None, *, form_id: str, turn_id: str,
     plan_hash: str, title: str, params: Mapping[str, Any] | None = None,
@@ -203,6 +221,7 @@ def form_from_definition(
     asked = None if only is None else {str(n) for n in only} | conditional
     from_source = {} if asked is None else derived_from_asked(inputs, asked - conditional,
                                                               given, notes or {})
+    hints = _derived_hints(inputs, from_source)
     fields: list[dict[str, Any]] = []
     advanced: list[dict[str, Any]] = []
     for spec in inputs:
@@ -213,12 +232,11 @@ def form_from_definition(
         name = _name(spec)
         if not name or (asked is not None and name not in asked):
             continue
-        hint = (f"Để trống, em tự lấy từ «{from_source[name]}»."
-                if name in from_source else None)
+        hint = hints.get(name)
         built = _build_field(spec, params=given, text=text, today=today,
                              note=(notes or {}).get(name) or hint,
                              required=True if name in conditional
-                             else (False if hint else None))
+                             else (False if name in from_source else None))
         bucket = advanced if (asked is None and spec.get("advanced")) else fields
         if len(bucket) < MAX_FIELDS:
             bucket.append(built)

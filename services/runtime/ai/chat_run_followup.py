@@ -177,7 +177,9 @@ def skip_notice(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
     predicted = {str(s.get("id")): {"skipped": True} for s in certain}
     _status, _out, reason = terminal_run_status(certain, predicted, degrade_enabled=True,
                                                 vars_=vars_)
-    return reason or None
+    from .chat_run_chain import public_reason  # the chat quotes a reason one way (#2113)
+
+    return public_reason(reason) or None
 
 
 def recheck_offered(definition: Mapping[str, Any] | None, run: Mapping[str, Any],
@@ -261,7 +263,9 @@ def _headline(phase: str, run: Mapping[str, Any], notice: str | None,
         reason = str(_as_dict(run.get("outcome_detail")).get("reason") or "").strip()
         return REJECTED_TEXT + (f" Lý do: {reason}" if reason else "")
     if phase == "degraded":
-        reason = str(run.get("error") or "").strip()
+        from .chat_run_chain import public_reason
+
+        reason = public_reason(run.get("error"))
         lead = "Đã dừng giữa chừng." if recheck else DEGRADED_HANDOFF_TEXT
         return lead + (f" {reason}" if reason else "")
     if phase == "awaiting_approval":
