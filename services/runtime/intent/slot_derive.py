@@ -25,8 +25,9 @@ from typing import Any, Callable, Mapping, Sequence
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .slot_derive_spec import (
-    _PLACEHOLDER, DERIVE_KEY, READ_LATER, READ_LOOKUP, SLOT_PREFIX, Derive, DeriveSpecError,
-    FromSlot, ToolStep, ask_reason, failure_kind, parse, slot_based, step_values, taken,
+    _PLACEHOLDER, DERIVE_KEY, NO_VALUE, READ_LATER, READ_LOOKUP, READ_MISSING, SLOT_PREFIX,
+    Derive, DeriveSpecError, FromSlot, ToolStep, ask_reason, failure_kind, not_derived, parse,
+    slot_based, step_values, taken,
 )
 from .slot_options import REASONS_KEY, _run, workflow_worker
 from .slot_values import extract
@@ -131,8 +132,7 @@ def run_steps(steps: Sequence[ToolStep], bound: dict[str, str],
                 return None, f"không thấy «{current}» trên hệ thống"
             bound["value"] = same[0]
         elif len(values) != 1:
-            return None, ("hệ thống không trả về giá trị" if not values
-                          else "hệ thống trả về nhiều giá trị")
+            return None, (NO_VALUE if not values else "hệ thống trả về nhiều giá trị")
         else:
             bound["value"] = values[0]
     return bound.get("value"), None
@@ -287,12 +287,12 @@ def _one_slot(spec: SlotSpec, raw: Any, links: Sequence[str], *, tenant_id: str,
             failures.append(ask_reason(READ_LATER, source=_LINK_SOURCE, title=title))
             continue
         if why:
-            failures.append(f"Em chưa suy ra được «{title}» từ link ({why}).")
+            failures.append(not_derived(title=title, source="link", why=why))
         elif value is not None:
             checked = _checked(spec, value)
             if checked is None:
-                failures.append(f"Em chưa suy ra được «{title}» từ link "
-                                f"(«{value}» không đúng định dạng).")
+                failures.append(not_derived(title=title, source="link",
+                                            why=f"«{value}» không đúng định dạng"))
             elif checked not in values:
                 values.append(checked)
     if len(values) == 1:
@@ -405,7 +405,7 @@ def _from_slot_value(derive: Derive, params: Mapping[str, Any],
             return None, None  # nothing to read from yet: no read
         match = derive.from_slot.pattern.search(source)
         if not match or not match.group("value"):
-            return None, "pattern"  # the source has not the declared shape
+            return None, "pattern"  # the source has not the declared shape: no read
         bound["value"] = match.group("value")
     return run_steps(derive.slot_steps, bound, call, many=many)
 
@@ -458,10 +458,13 @@ def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
             logger.error("slot derive: %s reads an input read from another one", name)
             count(INTENT_SLOT_FILL, source=SOURCE_SLOT, outcome="bad_declaration")
             continue
-        kind, outcome = READ_LOOKUP, "not_derived"
+        outcome = "not_derived"
         try:
             value, why = _from_slot_value(derive, trusted, reads,
                                           many=spec.kind == KIND_PATTERN_LIST)
+            # Read, but no usable value ≠ "could not look it up" (#2113); any other answer
+            # (several values, not on the system, refused) is said in its own words.
+            kind = {"pattern": READ_LOOKUP, NO_VALUE: READ_MISSING}.get(str(why))
         except (McpCallError, OptionsSourceError) as exc:  # raw text: the log only
             logger.warning("slot derive: %s not read from %s (%s: %s)", name, sources[0],
                            getattr(exc, "reason", type(exc).__name__), exc)
@@ -476,7 +479,9 @@ def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
         elif why or value is not None:  # a fault, no usable answer, or a refused value
             count(INTENT_SLOT_FILL, source=SOURCE_SLOT, outcome=outcome)
             shown = trusted.get(sources[0], titles.get(sources[0], sources[0]))
-            reasons[name] = ask_reason(kind, source=f"«{shown}»", title=titles[name])
+            reasons[name] = (ask_reason(kind, source=f"«{shown}»", title=titles[name]) if kind
+                             else not_derived(title=titles[name], source=f"«{shown}»",
+                                              why=why or f"«{value}» không đúng định dạng"))
     return FromSlots(values, derived_from, reasons)
 
 

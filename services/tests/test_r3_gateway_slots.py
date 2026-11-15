@@ -172,7 +172,10 @@ def test_a_form_without_the_ticket_lets_its_inputs_be_left_blank(intent_db, monk
     fields = {f["name"]: f for f in card["fields"]}
     assert fields["issue_key"]["required"] is True
     assert [fields[n]["required"] for n in ("project_key", "issue_type")] == [False, False]
-    assert fields["issue_type"]["note"] == "Để trống, em tự lấy từ «Mã ticket Jira»."
+    # #2113: one note per source, on the first field read from it — never repeated.
+    assert fields["project_key"]["note"] == (
+        "Để trống ô này và «Loại ticket», em tự lấy từ «Mã ticket Jira».")
+    assert "note" not in fields["issue_type"]
     second = turn("", inputs={"order_code": "314381061191793593393161",
                               "issue_key": "FADS-1234", "project_key": "",
                               "issue_type": ""})
