@@ -83,16 +83,6 @@
     },
     {
       "allow_tools": [
-        "getEInvoiceByTransCode",
-        "getTempEInvoiceByTransCode"
-      ],
-      "delegation_level": "L0",
-      "display_name": "FPTShop — đọc hoá đơn điện tử",
-      "server_key": "ict-einvoice-read",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
         "getOrderByOrderCode",
         "getOrderCheckSnapshot"
       ],
@@ -4635,7 +4625,7 @@
             "depends_on": [
               "s01g_payment_totals"
             ],
-            "id": "s01h_lookup_keys",
+            "id": "s01h_check_table",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -4645,97 +4635,14 @@
               "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.8",
-            "title": "Mã cần tra thêm: mã đơn cho HĐĐT",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01h_lookup_keys"
-            ],
-            "id": "s01i_get_einvoice_by_trans_code",
-            "params": {
-              "order_code": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_ict_einvoice_read_get_e_invoice_by_trans_code",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.9",
-            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.9)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01i_get_einvoice_by_trans_code"
-            ],
-            "id": "s01j_get_temp_einvoice_by_trans_code",
-            "params": {
-              "order_code": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "mcp_ict_einvoice_read_get_temp_e_invoice_by_trans_code",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.10",
-            "title": "Tra RSA/mRSA: Mã đơn, khuyến mãi, tiền thanh toán, mã sản phẩm; log thao tác/thời gian/HĐĐT (1.10)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01j_get_temp_einvoice_by_trans_code"
-            ],
-            "id": "s01k_date_rows",
-            "params": {
-              "column_formats": "TODO_AUTHOR",
-              "derivations": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.11",
-            "title": "Các mốc thời gian cần đọc (giờ tạo đơn, ngày HĐĐT) thành một bảng",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01k_date_rows"
-            ],
-            "id": "s01l_dates_vn",
-            "params": {
-              "column_formats": "TODO_AUTHOR",
-              "derivations": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.12",
-            "title": "Đọc các mốc thời gian theo định dạng ISO-8601 khai báo, quy về giờ Việt Nam (không đọc được ⇒ trống)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s01l_dates_vn"
-            ],
-            "id": "s01m_check_table",
-            "params": {
-              "column_formats": "TODO_AUTHOR",
-              "derivations": "TODO_AUTHOR"
-            },
-            "skill_ref": {
-              "skill_id": "column_derive",
-              "version": "1.0.1"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.13",
             "title": "Bảng đối chiếu ticket ↔ hệ thống (SKU, khuyến mãi, số tiền, giao dịch ↔ đơn)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01m_check_table"
+              "s01h_check_table"
             ],
-            "id": "s01n_check_facts",
+            "id": "s01i_check_facts",
             "params": {
               "column_formats": "TODO_AUTHOR",
               "derivations": "TODO_AUTHOR"
@@ -4744,15 +4651,15 @@
               "skill_id": "column_derive",
               "version": "1.0.1"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.14",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.9",
             "title": "Dữ kiện kết luận: đơn có/không, số mục lệch, tuổi đơn so với hạn lưu log, giờ VN",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01n_check_facts"
+              "s01i_check_facts"
             ],
-            "id": "s01o_log_trace_handoff",
+            "id": "s01j_log_trace_handoff",
             "params": {
               "allowed_targets": "TODO_AUTHOR",
               "handoff_inputs": "TODO_AUTHOR",
@@ -4762,13 +4669,13 @@
               "skill_id": "workflow_handoff",
               "version": "1.0.0"
             },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.15",
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-02.1#1.10",
             "title": "Chuyển nhân viên số Truy vết thao tác (wf_ams_log_trace) kèm sự kiện kỳ vọng",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01o_log_trace_handoff"
+              "s01j_log_trace_handoff"
             ],
             "id": "s02a_select",
             "inputs": {
@@ -4848,7 +4755,7 @@
         "tenant_timezone": "Asia/Ho_Chi_Minh",
         "workflow_id": "wf_ams_sr_02_1"
       },
-      "description": "Check log thao tác của user trên đơn hàng Check log thời gian tạo, hoàn tất đơn hàng Check log cấp phát hóa đơn điện tử – kiểm tra đơn hàng, log thao tác, thời gian tạo/hoàn tất, thanh toán, hoá đơn điện tử. Đầu vào: Mã đơn hàng; mã sản phẩm; tiền thanh toán. Kết quả: Bước 8: phản hồi Requester kết quả kiểm tra.",
+      "description": "Kiểm tra thông tin đơn hàng – kiểm tra đơn hàng, thanh toán. Đầu vào: Mã đơn hàng; mã sản phẩm; tiền thanh toán. Kết quả: Bước 8: phản hồi Requester kết quả kiểm tra. Log thao tác của user, thời gian tạo / hoàn tất đơn do «Truy vết thao tác theo mã đơn» (SR-23.1) trả lời — không phải quy trình này (ticket vào thì quy trình này chuyển việc sang đó).",
       "domain": "ams",
       "id": "wf_ams_sr_02_1",
       "name": "Hỗ trợ kiểm tra thông tin đơn hàng",
@@ -5288,7 +5195,7 @@
             },
             "skill_ref": {
               "skill_id": "mcp_jira_jira_get_issue",
-              "version": "1.0.3"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:SR-22.3#0.1",
             "title": "Đọc ticket Jira: thông tin requester cung cấp (0.1)",

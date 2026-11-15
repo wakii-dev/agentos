@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# .githooks/pre-merge-commit — a clean `git merge` commits WITHOUT running pre-commit, so the
+# pack-version gate [I] would never see it (#2085 F-14: the F-1 table collision was born from
+# exactly such a merge). Same script as pre-commit's gate [I] — one source, no copy.
+# Local hook only: there is no CI job for it yet. bash 3.2 safe.
+set -u
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+exec bash "$REPO_ROOT/scripts/check-pack-versions-gate.sh"

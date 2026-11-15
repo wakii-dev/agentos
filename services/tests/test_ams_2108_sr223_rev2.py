@@ -82,7 +82,7 @@ def _form(case: str) -> dict[str, str]:
 
 def test_r12_only_a_complete_order_with_an_official_invoice_goes_to_a_pl():
     table = _table("ams_w2_conclusions")
-    assert table["version"] == "1.11.0"  # 1.10.0 = INC-15.2 on origin/ci (#2055)
+    assert table["version"] == "1.13.0"  # 1.10.0 = INC-15.2 (#2055); 1.11.0 SR-22.3 R-12; 1.12.0 + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4)
     assert {r["conclusion"]: r["pl"] for r in table["rows"] if r["use_case"] == "SR-22.3"} == {
         "einvoice_issued": "PL1.1", "mismatch_found": "PL1.1"}
     rules = {r["id"]: r["reason"] for r in _steps()["s03a_detect"]["params"]["rules"]}

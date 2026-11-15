@@ -3,11 +3,13 @@
 Pinned (red when the property is broken):
   * FADS only (AD-5); every read goes through aegis with the REQUESTER's token (R-12) —
     ict-payment-read.getPaymentByTransCode, ict-order-read.getOrderCheckSnapshot /
-    getOrderByOrderCode, ict-einvoice-read (R-15) — and nothing (2.0.0, #2084: the CTKM
-    condition check, ict-promotion-read, moved to SR-23.2)
+    getOrderByOrderCode — and nothing (2.0.0, #2084: the CTKM condition check,
+    ict-promotion-read, moved to SR-23.2; 2.1.0, #2085: the HĐĐT reads, ict-einvoice-read,
+    moved to SR-23.3)
     reads rsa-by-project (R-1) nor the side-effecting rsa-v2 getEInvoiceByOrderCode (R-15);
   * the golden covers every conclusion of R-8 and the payment-transaction lookup (R-7);
-  * R-15 (and R-16, now SR-23.2's) — pinned in ``test_s3_w2_sr021_einvoice_promotion.py``;
+  * R-15 / R-16 are SR-23.3's / SR-23.2's now — pinned in ``test_s3_w2_sr021_einvoice_promotion.py``
+    (SR-23.3 golden cases p_*) and ``test_ams_2084_sr232_pack.py``;
   * the log retention is DATA (AD-4 / R-5): the same run concludes log_expired once the
     tenant's retention is shorter than the order's age, and then hands nothing off;
   * the hand-off to wf_ams_log_trace passes only inputs that workflow declares, with the
@@ -36,10 +38,8 @@ CONCLUSIONS = {"order_not_found", "mismatch_found", "log_expired", "needs_log_tr
                "all_match"}
 READS = [("ict-payment-read", "getPaymentByTransCode"),
          ("ict-order-read", "getOrderCheckSnapshot"),
-         ("ict-order-read", "getOrderByOrderCode"),
-         ("ict-einvoice-read", "getEInvoiceByTransCode"),
-         ("ict-einvoice-read", "getTempEInvoiceByTransCode")]
-TRACE, FACTS = "s01o_log_trace_handoff", "s01n_check_facts"
+         ("ict-order-read", "getOrderByOrderCode")]
+TRACE, FACTS = "s01j_log_trace_handoff", "s01i_check_facts"
 
 
 def _pack() -> dict:
@@ -84,8 +84,11 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
 
     pack = _pack()
     assert pack_v2.workflow_scope(pack, WF) == [TENANT]
-    # 1.3.0: HĐĐT via ict-einvoice-read (R-15); 2.0.0: promotion conditions moved to SR-23.2
-    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.0.2"
+    # 2.0.0: promotion conditions moved to SR-23.2; 2.1.0: HĐĐT moved to SR-23.3 (#2085);
+    # 2.1.1: chat text no longer claims the log-trace sentences (#2085 review, routing);
+    # 2.1.2: the plain OMS-snapshot sentences stay SR-02.1's (merge of ci 561e3956: !528 owns only
+    # the «log» ones, its negatives point back at these)
+    assert next(w for w in pack["workflows"] if w["id"] == WF)["version"] == "2.1.2"
     calls = [st["inputs"] for st in compiled_definition(pack, WF)["steps"]
              if st.get("activity") == "mcp_call"]
     assert [(c["server"], c["tool"], c["compiled_effects"]) for c in calls] == \
@@ -138,13 +141,13 @@ def test_the_log_trace_handoff_carries_the_snapshot_employees():
     assert set(params["handoff_inputs"]) <= declared
     assert params["handoff_inputs"]["expected_events"] == \
         "${s01d_expected_events.rows_templated?}"
-    assert step["guard"] == ("s01n_check_facts.rows_derived.0.found == 1 and "
-                             "s01n_check_facts.rows_derived.0.log_expired == 0")
+    assert step["guard"] == ("s01i_check_facts.rows_derived.0.found == 1 and "
+                             "s01i_check_facts.rows_derived.0.log_expired == 0")
     columns = [c["as"] for c in _steps()["s01d_expected_events"]["params"]["columns"]]
     assert columns == ["process_step", "employee_code", "ts"]  # wf_ams_log_trace's table
     for c in _cases().values():
         d = c["expect"]["decisions"]
-        issued = d["steps.s01o_log_trace_handoff.status"] == "succeeded"
+        issued = d["steps.s01j_log_trace_handoff.status"] == "succeeded"
         row = d[CONCLUSION]
         assert issued == (row["found"] == 1 and row["log_expired"] == 0), c["id"]
         if issued:
@@ -221,7 +224,7 @@ def test_the_reply_names_the_vendor_and_never_claims_a_transaction_code():
     wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
     assert "mã giao dịch đối tác" not in json.dumps(wf["definition"]["steps"], ensure_ascii=False)
     reply = _cases()["all_match_sku_promotion_amount"]["expect"]["decisions"][
-        "outputs.s01n_check_facts.rows_derived.0.reply"]
+        "outputs.s01i_check_facts.rows_derived.0.reply"]
     assert "(đối tác: MoMo)" in reply
 
 

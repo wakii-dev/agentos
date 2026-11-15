@@ -1,5 +1,5 @@
 """#2084 — spec ams-sr-23-ict-order-checks R-8: W1 routes a FADS promotion ticket to SR-23.2
-(``wf_ams_sr_23_2``); log-thao-tác / HĐĐT tickets on FADS stay SR-02.1, TADS HĐĐT stays SR-22.3.
+(``wf_ams_sr_23_2``); log-thao-tác tickets on FADS stay SR-02.1 (HĐĐT → SR-23.3, #2085), TADS HĐĐT stays SR-22.3.
 
 Routing is DATA (``ams_use_case_keywords`` rows scoped by project, #2077 AD-7) read by W1-01
 ``s07a_project_key`` through the real ``column_derive`` op — the helpers of the #2077 test.
@@ -53,7 +53,7 @@ PASSING_MENTIONS = {
     "Đơn hàng đã được ghi nhận thanh toán bằng Phương thức đã chọn, đơn có áp CTKM": "INC-08.1",
     "Lệch trạng thái đơn RSA, đơn có mã KM giảm giá": "INC-18.1",
     "Check log thao tác user trên đơn hàng, đơn có áp CTKM": "SR-02.1",
-    "Hoá đơn điện tử chưa xuất cho đơn có áp CTKM": "SR-02.1",
+    "Hoá đơn điện tử chưa xuất cho đơn có áp CTKM": "SR-23.3",  # #2085: HĐĐT moved to SR-23.3
 }
 PHRASES = ["CTKM KM123", "mã KM KM123", "cơ cấu KM", "chương trình khuyến mãi", "khuyến mãi"]
 
@@ -110,9 +110,8 @@ def test_no_passing_promotion_phrase_steals_any_fads_use_case():
 
 @pytest.mark.parametrize("text", [
     "Nhờ kiểm tra đơn hàng, log thao tác của user trên đơn ICT-0002",
-    "Đơn ICT-0003 chưa có hoá đơn điện tử",
 ])
-def test_fads_log_and_einvoice_tickets_stay_sr_02_1(text):
+def test_fads_log_tickets_stay_sr_02_1(text):  # HĐĐT tickets: test_ams_2085_sr233_routing
     col = _derived("FADS-2", text)
     assert col["use_case"] == "SR-02.1"
     assert "SR-23.2" not in {r["use_case"] for r in col["kw_hit_rules"]}

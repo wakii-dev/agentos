@@ -1,6 +1,6 @@
 {
   "pack_id": "library-atlassian-aegis",
-  "pack_version": "1.10.0",
+  "pack_version": "1.11.0",
   "schema": 2,
   "_comment": [
     "Shared skill-library definitions for Jira/Confluence served by aegis (spec mcp-aegis-jira-confluence T-2 / R-3): five servers jira · confluence (read) · jira-write · jira-admin · confluence-admin.",
@@ -16,7 +16,8 @@
     "mcp_jira_jira_list_project_roles declares a follow-up (entry_link_id, library-table): every usage takes the requested role's id by name, deterministically.",
     "Contract test: services/tests/test_atlassian_aegis_library_defs.py.",
     "1.9.0 (spec ams-w1-auto-access-monitor R-25, aegis !127): jira_get_issue answers pl (mcp_jira_jira_get_issue 1.0.3, mcp_jira_requester_read_jira_get_issue 1.0.1) — the PL values (customfield_10530) already on the ticket; absent/empty = none.",
-    "1.10.0 (spec ams-w1-auto-access-monitor R-28, aegis !130): jira_get_user_access answers last_login (Jira lastLoginTime) — empty = never signed in to Jira (an AD-synced account); mcp_jira_jira_get_user_access 1.0.2."
+    "1.10.0 (spec ams-w1-auto-access-monitor R-28, aegis !130): jira_get_user_access answers last_login (Jira lastLoginTime) — empty = never signed in to Jira (an AD-synced account); mcp_jira_jira_get_user_access 1.0.2.",
+    "1.11.0 (#2085 review F-2, SR-22.3 / SR-23.2 / SR-23.3): mcp_jira_jira_get_issue@1.1.0 APPENDED = 1.0.3 + op params on_tool_error = 'degrade' (tools/mcp_soft_read, as mcp_ict_order_read_get_order_check_snapshot@1.1.0): a ticket that cannot be read (Jira 404 / no permission / 5xx / timeout) ends the step with {tool_error, degraded} instead of failing the whole run, so the workflow can still read the order and the e-invoice it already has the code of and say «chưa đọc được ticket» (OQ-3: missing information ⇒ «chưa đủ thông tin»). The published 1.0.3 is untouched: every other usage keeps its hard read. A transient failure (http / timeout) still takes the activity's own retries first."
   ],
   "deployment": {
     "kind": "ho_shared",
@@ -1714,6 +1715,146 @@
         "version": 1,
         "provenance": {
           "library_key": "mcp:confluence-admin.confluence_add_user_to_group"
+        }
+      }
+    },
+    {
+      "skill_id": "mcp_jira_jira_get_issue",
+      "version": "1.1.0",
+      "status": "published",
+      "mcp_server": "jira",
+      "tools": [
+        "jira_get_issue"
+      ],
+      "credential": "required",
+      "delegation_level": "L0",
+      "parameters": [
+        {
+          "name": "issue_key",
+          "description": "Mã issue, ví dụ AMS-123",
+          "required": true
+        }
+      ],
+      "spec": {
+        "skill_id": "mcp_jira_jira_get_issue",
+        "name": "Đọc ticket Jira (aegis)",
+        "skill_type": "fetch",
+        "mission": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis — chỉ đọc. Đọc mềm (bản 1.1.0, on_tool_error = degrade): ticket không đọc được ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được ticket.",
+        "inputs": [
+          {
+            "name": "issue_key",
+            "type": "string",
+            "required": true,
+            "description": "Mã issue, ví dụ AMS-123"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "key",
+            "type": "string"
+          },
+          {
+            "name": "summary",
+            "type": "string"
+          },
+          {
+            "name": "issuetype",
+            "type": "string"
+          },
+          {
+            "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "priority",
+            "type": "string"
+          },
+          {
+            "name": "assignee",
+            "type": "string"
+          },
+          {
+            "name": "reporter",
+            "type": "string"
+          },
+          {
+            "name": "assignee_name",
+            "type": "string"
+          },
+          {
+            "name": "reporter_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor",
+            "type": "string"
+          },
+          {
+            "name": "monitor_name",
+            "type": "string"
+          },
+          {
+            "name": "monitor_email",
+            "type": "string"
+          },
+          {
+            "name": "pl",
+            "type": "array"
+          },
+          {
+            "name": "created",
+            "type": "string"
+          },
+          {
+            "name": "updated",
+            "type": "string"
+          },
+          {
+            "name": "duedate",
+            "type": "string"
+          },
+          {
+            "name": "labels",
+            "type": "array"
+          },
+          {
+            "name": "description",
+            "type": "string"
+          },
+          {
+            "name": "comments",
+            "type": "array"
+          },
+          {
+            "name": "attachments",
+            "type": "array"
+          },
+          {
+            "name": "links",
+            "type": "array"
+          }
+        ],
+        "operations": [
+          {
+            "id": "call_jira_get_issue",
+            "kind": "fetch",
+            "description": "Đọc một ticket Jira (trường, bình luận, tệp đính kèm, liên kết) qua aegis — chỉ đọc. Đọc mềm (bản 1.1.0, on_tool_error = degrade): ticket không đọc được ⇒ bước không đỏ, trả {tool_error: <lý do>}; workflow tự nói vì sao chưa đọc được ticket.",
+            "params": {
+              "source": "mcp",
+              "server": "jira",
+              "tool": "jira_get_issue",
+              "idempotency": "none",
+              "arguments": {
+                "issue_key": "${issue_key}"
+              },
+              "on_tool_error": "degrade"
+            }
+          }
+        ],
+        "acceptance_criteria": [],
+        "version": 1,
+        "provenance": {
+          "library_key": "mcp:jira.jira_get_issue"
         }
       }
     }

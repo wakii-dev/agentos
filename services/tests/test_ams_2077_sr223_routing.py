@@ -1,5 +1,5 @@
 """#2077 — spec ams-sr-22-3-aegis R-1 / AD-6 / AD-7 (OQ-4): W1 routes a TADS e-invoice ticket
-to SR-22.3 (``wf_ams_sr_22_3``) without taking FADS tickets from SR-02.1.
+to SR-22.3 (``wf_ams_sr_22_3``) without taking FADS tickets (SR-02.1; FADS HĐĐT is SR-23.3 since #2085).
 
 AD-7 is generic DATA + one expression: ``ams_use_case_keywords.project`` ("" = every project,
 the old behaviour); W1-01 ``s07a_project_key.kw_hit_rules`` counts a rule only when its project
@@ -90,10 +90,11 @@ def test_kw_hit_rules_reads_the_project_derived_before_it():
     assert "col['project_key']" in expr and "'project' in r" in expr
 
 
-#: synthetic TADS ticket texts; each one ties or goes to SR-02.1 when the filter is removed
+#: synthetic TADS ticket texts; unfiltered, FADS rows score on each of them (the OQ-4 problem)
 TADS_TEXTS = [
-    "Đơn 99001000000000000000005 chưa có hoá đơn điện tử",  # unfiltered: tie ⇒ no route
-    "Nhờ kiểm tra đơn hàng, hoá đơn điện tử và log thao tác",  # unfiltered: SR-02.1 3 > 2
+    # unfiltered: SR-23.3's FADS rows score 0.25 (problem row 0.05 since #2085 review P2-7) < SR-22.3
+    "Đơn 99001000000000000000005 chưa có hoá đơn điện tử",
+    "Nhờ kiểm tra đơn hàng, hoá đơn điện tử và log thao tác",  # unfiltered: SR-02.1 ties SR-22.3
 ]
 FADS_TEXTS = [
     "Đơn 99001000000000000000006 chưa có hoá đơn điện tử",  # unfiltered: tie ⇒ no route
@@ -103,7 +104,14 @@ FADS_TEXTS = [
 @pytest.mark.parametrize("text", TADS_TEXTS)
 def test_tads_einvoice_ticket_routes_to_sr_22_3(text):
     assert _route("TADS-1", text) == "SR-22.3"
-    assert _route("TADS-1", text, step=_unfiltered_step()) != "SR-22.3"  # the OQ-4 problem
+    hit = {r["use_case"] for r in _derived("TADS-1", text)["kw_hit_rules"]}
+    unscoped = {r["use_case"] for r in _derived("TADS-1", text, step=_unfiltered_step())["kw_hit_rules"]}
+    assert hit == {"SR-22.3"}
+    assert unscoped - hit  # red when reverted: unscoped, FADS rules score on a TADS ticket (OQ-4)
+
+
+def test_unscoped_fads_rules_take_a_tads_ticket_from_sr_22_3():
+    assert _route("TADS-1", TADS_TEXTS[1], step=_unfiltered_step()) != "SR-22.3"  # the OQ-4 problem
 
 
 @pytest.mark.parametrize("text", [
@@ -116,26 +124,25 @@ def test_template_keywords_route_a_tads_ticket_to_sr_22_3(text):
     assert _route("TADS-1", text) == "SR-22.3"
 
 
-@pytest.mark.parametrize("text", FADS_TEXTS + [
-    "Nhờ kiểm tra đơn hàng: hoá đơn điện tử và log thao tác của đơn 99001000000000000003"])
-def test_fads_ticket_with_the_same_text_stays_sr_02_1(text):
+@pytest.mark.parametrize("text,owner", [(FADS_TEXTS[0], "SR-23.3"),  # #2085: FADS HĐĐT → SR-23.3
+    ("Nhờ kiểm tra đơn hàng: hoá đơn điện tử và log thao tác của đơn 99001000000000000003", "SR-02.1")])
+def test_fads_ticket_with_the_same_text_stays_on_fads_use_cases(text, owner):
     col = _derived("FADS-7", text)
-    assert col["use_case"] == "SR-02.1"
+    assert col["use_case"] == owner
     assert "SR-22.3" not in {r["use_case"] for r in col["kw_hit_rules"]}
     # red when reverted: unscoped, SR-22.3's TADS rules score on FADS too
     assert "SR-22.3" in {r["use_case"] for r in
                         _derived("FADS-7", text, step=_unfiltered_step())["kw_hit_rules"]}
-    assert _route("FADS-7", FADS_TEXTS[0], step=_unfiltered_step()) == ""
 
 
 def test_another_project_counts_neither_scoped_use_case():
     col = _derived("VADS-3", EINVOICE)
     hit = {r["use_case"] for r in col["kw_hit_rules"]}
-    assert not hit & {"SR-02.1", "SR-22.3"}
-    assert col["use_case"] not in ("SR-02.1", "SR-22.3")
+    assert not hit & {"SR-23.3", "SR-22.3"}  # #2085: the FADS e-invoice rows are SR-23.3's
+    assert col["use_case"] not in ("SR-23.3", "SR-22.3")
     unfiltered = {r["use_case"] for r in
                   _derived("VADS-3", EINVOICE, step=_unfiltered_step())["kw_hit_rules"]}
-    assert {"SR-02.1", "SR-22.3"} <= unfiltered  # red when reverted
+    assert {"SR-23.3", "SR-22.3"} <= unfiltered  # red when reverted
 
 
 def test_a_blank_project_rule_still_counts_on_every_project():

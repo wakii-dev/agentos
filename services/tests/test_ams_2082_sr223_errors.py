@@ -199,7 +199,8 @@ def test_asks_who_is_only_a_real_who_did_it_question():
               "cho hỏi ai hủy HĐ": 1,
               "Ai đã xuất HĐ của đơn này?": 1,  # sentence start (review pass 3)
               "AI xuất hoá đơn điện tử cho đơn": 0}  # the tag 'AI', not the word 'ai'
-    rows = [{"summary": t, "description": "", "order_code": "", "monitor_email": ""}
+    rows = [{"summary": t, "description": "", "order_code": "", "monitor_email": "",
+             "ticket_error": None}
             for t in expect]
     got = [r["asks_who"] for r in _derive("s00b_ticket_facts", rows)]
     assert dict(zip(expect, got)) == expect

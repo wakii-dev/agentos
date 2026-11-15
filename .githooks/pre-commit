@@ -34,7 +34,9 @@
 #                board (docs/project/tracker.md, dated today) is staged too, and
 #                every generated status page ships with its source (rules §1.10).
 #   I. PACKS   — scripts/check_pack_versions.py: a staged shipped pack may not change a
-#                published workflow / library skill without bumping its version (#1939).
+#                published workflow / library skill / pack table without bumping its version
+#                (#1939) — against HEAD and against origin/ci (#2085 F-1, silent merge of ci);
+#                scripts/check-pack-versions-gate.sh, shared with .githooks/pre-merge-commit.
 #
 # Install: git config core.hooksPath .githooks   (run `bash scripts/install-pre-commit.sh`)
 # Bypass once: git commit --no-verify  — STRONGLY discouraged; the secret scan
@@ -271,10 +273,11 @@ if ! bash scripts/check-status-sync.sh; then
 fi
 
 # ── I. Published pack versions are immutable (#1939): a shipped pack whose workflow /
-#    library skill changed while its version did not is refused by pack sync after deploy.
-bold "[I] pack versions (scripts/check_pack_versions.py)"
-if ! python scripts/check_pack_versions.py; then
-  err "bump workflow.version / skill version for every changed unit above."
+#    library skill / table changed while its version did not is refused by pack sync after
+#    deploy. Logic in scripts/check-pack-versions-gate.sh — the SAME script runs from
+#    .githooks/pre-merge-commit (a clean `git merge` skips pre-commit, #2085 F-14).
+bold "[I] pack versions (scripts/check-pack-versions-gate.sh)"
+if ! bash scripts/check-pack-versions-gate.sh; then
   FAIL=1
 fi
 

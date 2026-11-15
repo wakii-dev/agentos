@@ -1,14 +1,16 @@
-"""SR-02.1 — HĐĐT via the read-only ict-einvoice-read (R-15, spec ams-sr-02-1-aegis T-11, #2061) —
-and the deterministic promotion condition table (R-16), which MOVED to SR-23.2
-(``wf_ams_sr_23_2``, spec ams-sr-23-ict-order-checks AD-2, #2084: one source). The promotion tests
-below run the SR-23.2 golden, whose ``p_<case>`` cases are the SR-02.1 1.3.0 cases carried over.
+"""SR-02.1's former HĐĐT read via the read-only ict-einvoice-read (R-15, spec ams-sr-02-1-aegis T-11,
+#2061) and its deterministic promotion condition table (R-16) — both MOVED out of SR-02.1 (spec
+ams-sr-23-ict-order-checks AD-2, one source): the promotion check to SR-23.2 (``wf_ams_sr_23_2``,
+#2084), the HĐĐT to SR-23.3 (``wf_ams_sr_23_3``, #2085). The tests below run those goldens, whose
+``p_<case>`` cases are the SR-02.1 cases carried over (answering to their SR-02.1 names).
 
 Pinned (red when the property is broken):
   * the side-effecting rsa-v2 ``getEInvoiceByOrderCode`` is never called (no step, no golden
     call) and no tenant flag guards the e-invoice any more;
   * the official invoice is read first; the temporary one ONLY when the official read failed or
     has no number — decided on the read's own result (``failed``), never on the gateway's error
-    text (#1916); both failing ⇒ "chưa đọc được HĐĐT", never "chưa cấp" stated as a fact;
+    text (#1916: the text only picks the shown reason label); both failing ⇒ "chưa đọc được
+    HĐĐT", never "chưa cấp" stated as a fact;
   * a company invoice shows the buyer's MST + company name, a personal one shows neither; no
     customer field reaches any output of the run;
   * promotion codes = the requester's + those applied on the order, distinct, at most 5 (the
@@ -31,11 +33,14 @@ from services.tests._golden_fake_engine import (
 )
 
 PACK_FILE = "ams-w2-order-payment-investigation.json"
-WF, PWF, TENANT = "wf_ams_sr_02_1", "wf_ams_sr_23_2", "fptshop"
+WF, PWF, EWF, TENANT = "wf_ams_sr_02_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3", "fptshop"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{WF}.jsonl"
 PGOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{PWF}.jsonl"
-INV, TMP = "s01i_get_einvoice_by_trans_code", "s01j_get_temp_einvoice_by_trans_code"
-FACTS = "s01n_check_facts"  # SR-02.1 2.0.0 reply
+EGOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / f"{EWF}.jsonl"
+FACTS = "s01i_check_facts"  # SR-02.1 2.1.0 reply
+# SR-23.3 (the moved HĐĐT read)
+INV, TMP = "s02a_get_einvoice_by_trans_code", "s02b_get_temp_einvoice_by_trans_code"
+EFACTS, ENOTE = "s02e_einvoice_facts", "s03d_ticket_text"
 # SR-23.2 (the moved promotion check)
 KEYS, PRO, DATES, VN = ("s01b_order_facts", "s02a_get_promotion_by_code", "s02c_date_rows",
                         "s02d_dates_vn")
@@ -112,6 +117,20 @@ def pruns(tmp_path_factory) -> dict[str, dict]:
     return dict(zip(ids, engine.runs.values(), strict=True))
 
 
+@pytest.fixture(scope="module")
+def eruns(tmp_path_factory) -> dict[str, dict]:
+    """Every SR-23.3 golden case run once; a carried-over case answers to its SR-02.1 name."""
+    out = tmp_path_factory.mktemp("sr233")
+    _, _, engine = run_golden(EGOLDEN, out / "o", compile_workflows(_pack(), TENANT),
+                              tenant=TENANT)
+    ids = [c["id"].removeprefix("p_") for c in load_golden(EGOLDEN).cases]
+    return dict(zip(ids, engine.runs.values(), strict=True))
+
+
+def _einvoice_text(run: dict) -> str:
+    return _records(run["outputs"][EFACTS]["rows_derived"])[0]["einvoice_text"]
+
+
 def _note(run: dict) -> str:
     return _records(run["outputs"][NOTE]["rows_derived"])[0]["ticket_note"]
 
@@ -121,58 +140,63 @@ def _status(run: dict) -> dict[str, str]:
 
 
 def test_the_rsa_einvoice_read_and_its_flag_are_gone():
-    text = json.dumps(compiled_definition(_pack(), WF))
+    text = json.dumps(compiled_definition(_pack(), WF)) + json.dumps(compiled_definition(_pack(), EWF))
     assert "getEInvoiceByOrderCode" not in text and "sr021_einvoice_check" not in text
+    assert "ict-einvoice-read" not in json.dumps(compiled_definition(_pack(), WF))  # moved, #2085
     assert "sr021_einvoice_check" not in _pack()["deployment"]["tenant_params"][TENANT]
     for case in _cases().values():
         assert case["expect"]["decisions"][CALL("ict-order-read", "getEInvoiceByOrderCode")] == 0
 
 
 def test_the_temporary_invoice_follows_the_official_reads_own_result_not_its_text():
-    steps = _steps(WF)
-    assert steps[TMP]["guard"] == (f"s01b_get_order_check_snapshot.orderCode and ({INV}.failed "
-                                   f"or not {INV}.items.0.numBill)")
+    steps = _steps(EWF)
+    assert steps[TMP]["guard"] == ("s01b_order_facts.rows_derived.0.order_found == 1 and "
+                                   f"({INV}.failed or not {INV}.items.0.numBill)")
     for sid in (INV, TMP):  # one order code, an upstream error is a resolvable item
         assert steps[sid]["for_each"]["on_item_error"] == "continue"
-    # #1916: no step reads the gateway's error text
-    assert not [s for s in steps.values() if "status:" in json.dumps(s) or "403" in json.dumps(s)]
+    # #1916: the error text only picks a shown label (ams_tool_error_labels); no decision reads it
+    readers = {(sid, d["as"]) for sid, s in steps.items()
+               for d in (s.get("params") or {}).get("derivations") or [] if "status:" in d.get("expr", "")}
+    assert readers == {("s01b_order_facts", "read_reason"), (EFACTS, "einv_err_off"),
+                       (EFACTS, "einv_err_tmp")}
+    state = next(d for d in steps[EFACTS]["params"]["derivations"] if d["as"] == "einvoice_state")
+    assert "err" not in state["expr"]
 
 
 @pytest.mark.parametrize(("case", "official", "temporary", "said"), [
     ("all_match_sku_promotion_amount", 1, 0,  # a Z invoice date ⇒ VN time
-     "HĐĐT: đã phát hành: số 0000201, ký hiệu C26TMK, mẫu 1, loại 01GTKT, ngày 04/11/2026 10:26,"),
+     "đã phát hành: số 0000201, ký hiệu C26TMK, mẫu 1, loại 01GTKT, ngày 04/11/2026 10:26,"),
     # owner 2026-11-14 (AD-S3-15): an invoice date WITHOUT an offset is UTC ⇒ VN time
     ("einvoice_company_tax_number", 1, 0, "ngày 01/10/2026 09:31, tạo mới, "
                                           "cấp sau, trạng thái 1 / "
                                           "CQT 1 (mã của hệ thống HĐĐT), shop SHOP-MOCK-02, tổng "
                                           "2490000 đ, người mua là doanh nghiệp: MST MST-MOCK-0205, "
                                           "Công ty Mock 0205"),
-    ("einvoice_temporary_only_no_promotion", 1, 1,  # +00:00 offset ⇒ 15:05 VN
-     "HĐĐT: chỉ có bản tạm, chưa phát hành chính thức: ký hiệu C26TTM, mẫu 1, loại 01GTKT, "
-     "ngày 05/11/2026 15:05"),
+    # +00:00 offset ⇒ 15:05 VN; the official read FAILED here (FIS 403), so the text says so (#2085 F-5)
+    ("einvoice_temporary_only_no_promotion", 1, 1,
+     "có bản tạm: ký hiệu C26TTM, mẫu 1, loại 01GTKT, ngày 05/11/2026 15:05"),
+    # #2085: the FIS 403 reads as its label (ams_tool_error_labels, server row), raw text on the run page
     ("cancelled_order_nothing_to_compare", 1, 1,
-     "HĐĐT: chưa đọc được HĐĐT — có thể chưa có HĐ hoặc lỗi hệ thống HĐĐT (bản chính thức và "
-     "bản tạm đều báo lỗi khi đọc: McpCallError: ict-einvoice-read.getEInvoiceByTransCode báo lỗi: "
-     "call failed, status: 403"),
+     "chưa đọc được HĐĐT (bản chính thức và bản tạm đều báo lỗi khi đọc: hệ thống HĐĐT trả 403 — "
+     "chưa có hoá đơn hoặc lỗi hệ thống HĐĐT (FIS trả cùng một mã cho cả hai)); không kết luận HĐ"),
     # review P3: an official answer without a number, the temporary read fails
     ("einvoice_official_without_number_temp_error", 1, 1,
-     "HĐĐT: chưa đọc được HĐĐT — có thể chưa có HĐ hoặc lỗi hệ thống HĐĐT (bản chính thức chưa "
-     "có số hoá đơn, không đọc được bản tạm: McpCallError: "
-     "ict-einvoice-read.getTempEInvoiceByTransCode"),
+     "chưa đọc được HĐĐT (bản chính thức chưa có số hoá đơn, không đọc được bản tạm: hệ thống HĐĐT "
+     "trả 403"),
 ])
-def test_each_einvoice_outcome(runs, case, official, temporary, said):
-    run = runs[case]
+def test_each_einvoice_outcome(eruns, case, official, temporary, said):
+    run = eruns[case]
     calls = [sum(1 for r in run["outputs"][sid]["report"] if r["status"] != "skipped")
              for sid in (INV, TMP)]
     assert calls == [official, temporary]
-    reply = _records(run["outputs"][FACTS]["rows_derived"])[0]["reply"]
-    assert said in reply
+    reply = _records(run["outputs"][ENOTE]["rows_derived"])[0]["ticket_note"]
+    assert said in reply and said in _einvoice_text(run)
     if case != "einvoice_company_tax_number":
         assert "người mua là doanh nghiệp" not in reply  # a personal / unread invoice
     assert "chưa cấp" not in reply.replace("không kết luận HĐ chưa cấp", "")
 
 
-def test_no_customer_field_reaches_any_output(runs, pruns):
+def test_no_customer_field_reaches_any_output(eruns, pruns):
     def keys(node):
         if isinstance(node, dict):
             for k, v in node.items():
@@ -182,7 +206,7 @@ def test_no_customer_field_reaches_any_output(runs, pruns):
             for v in node:
                 yield from keys(v)
 
-    for case, run in [(c, runs[c]) for c in ("einvoice_company_tax_number",
+    for case, run in [(c, eruns[c]) for c in ("einvoice_company_tax_number",
                                              "einvoice_temporary_only_no_promotion")] + list(
             pruns.items()):
         outputs = {k: v for k, v in run["outputs"].items()  # the ticket's staff Monitor: no
@@ -342,7 +366,7 @@ def test_non_numeric_bounds_and_line_quantities_are_not_checked(pruns):
     assert (row["actual"], row["status"]) == ("MOCK-SKU-001: chưa có số lượng", "không đối chiếu")
 
 
-def test_one_date_column_reads_each_value_by_its_own_offset(runs, pruns):
+def test_one_date_column_reads_each_value_by_its_own_offset(eruns, pruns):
     """Review 2 N1: an offset-less order time, a +07:00 invoice date, offset-less KM-MOCK-16
     dates and Z KM-MOCK-01 dates share ONE ISO-8601 column (s01m) — no value borrows an offset."""
     case = "mixed_offsets_in_one_date_column"
@@ -350,8 +374,7 @@ def test_one_date_column_reads_each_value_by_its_own_offset(runs, pruns):
     row = _date_row(pruns, case, "KM-MOCK-16")
     assert (row["required"], row["status"]) == ("từ 01/11/2026 00:00 đến 04/11/2026 16:30", "đạt")
     assert _date_row(pruns, case, "KM-MOCK-01")["status"] == "đạt"
-    reply = _records(runs[case]["outputs"][FACTS]["rows_derived"])[0]["reply"]
-    assert "ngày 04/11/2026 10:26," in reply  # the +07:00 invoice date, exact (SR-02.1 HĐĐT)
+    assert "ngày 04/11/2026 10:26," in _einvoice_text(eruns[case])  # +07:00 invoice date (SR-23.3)
 
 
 def test_the_date_rows_mark_bare_dates():
@@ -360,11 +383,10 @@ def test_the_date_rows_mark_bare_dates():
     assert "'bare'" in rows["expr"] and "'^[0-9]{4}-[0-9]{2}-[0-9]{2}$'" in rows["expr"]
 
 
-def test_a_spaced_offset_is_exact_and_leaks_nowhere(runs, pruns):
+def test_a_spaced_offset_is_exact_and_leaks_nowhere(eruns, pruns):
     """Review 4 N1: invoice date '2026-11-04T10:26:00 +07:00' (blank before the offset)."""
     case = "spaced_offset_in_date_column"
-    reply = _records(runs[case]["outputs"][FACTS]["rows_derived"])[0]["reply"]
-    assert "ngày 04/11/2026 10:26," in reply
+    assert "ngày 04/11/2026 10:26," in _einvoice_text(eruns[case])
     assert _date_row(pruns, case, "KM-MOCK-16")["status"] == "đạt"
 
 
@@ -455,12 +477,12 @@ def test_every_reply_that_read_a_promotion_says_it_is_todays_configuration(pruns
 
 
 def test_the_result_tables_stay_within_the_chat_cap():
-    for wf_id in (WF, PWF):
+    for wf_id in (WF, PWF, EWF):
         wf = next(w for w in _pack()["workflows"] if w["id"] == wf_id)
         result = wf["definition"]["result_steps"]
         assert all(len(r["columns"]) <= CHAT_RESULT_MAX_COLUMNS for r in result)
     sr021 = next(w for w in _pack()["workflows"] if w["id"] == WF)["definition"]["result_steps"]
-    assert "einvoice_text" in sr021[0]["columns"]
+    assert "einvoice_text" not in sr021[0]["columns"]  # moved to SR-23.3 (#2085)
     assert TABLE not in {r if isinstance(r, str) else r["step"] for r in sr021}  # moved
     assert _steps()[TABLE]["params"]["columns"] == [
         {"as": c, "field": c} for c in ("code", "condition", "required", "actual", "status")]

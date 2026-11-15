@@ -75,7 +75,7 @@ def test_one_source_for_the_ctkm_rules_and_the_oms_step_labels():
     assert [r["step"] for r in table["rows"]] == [str(i) for i in range(1, 9)]
     readers = {w["id"] for w in pack["workflows"] for s in w["definition"]["steps"]
                if "${table.ams_oms_employee_steps}" in json.dumps(s.get("inputs"))}
-    assert readers == {WF, "wf_ams_sr_02_1"}
+    assert readers == {WF, "wf_ams_sr_02_1", "wf_ams_sr_23_3"}  # + SR-23.3 (#2085)
 
 
 def test_step_labels_come_from_the_table_and_an_unknown_step_says_so():
@@ -225,7 +225,7 @@ def test_sr_02_1_no_longer_advertises_or_checks_promotions():
     """Kiro P2-6 / P2-4: SR-02.1's description and its check table hold no promotion fact."""
     wf = _wf(_load(W2), "wf_ams_sr_02_1")
     assert "khuyến mãi" not in wf["description"].lower()
-    table = next(s for s in wf["definition"]["steps"] if s["id"] == "s01m_check_table")
+    table = next(s for s in wf["definition"]["steps"] if s["id"] == "s01h_check_table")
     assert {r["kind"] for r in table["inputs"]["rows"]} == {"sku", "amount", "transaction"}
 
 
@@ -325,7 +325,7 @@ def _ticket_codes(summary: str, description: str) -> list[str]:
     from services.runtime.specs.expr_engine import evaluate
 
     col = {"summary": summary, "description": description, "order_code": "ICT-MOCK-0201",
-           "expected": None, "goal": None}
+           "expected": None, "goal": None, "required": [], "ticket_error": None}
     for d in _steps()["s00b_ticket_facts"]["params"]["derivations"]:
         col[d["as"]] = evaluate(d["expr"], {"col": col, **col})
     return col["asked_codes"]

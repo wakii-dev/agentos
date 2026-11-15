@@ -470,6 +470,9 @@ def test_monitor_and_field_tables_are_data_usernames_only():
          "assignee": "", "monitor_only": False},
         # #2084: SR-23.2 hands PL ICT1 over from its own conclusion ⇒ Monitor first
         {"project": "FADS", "use_case": "SR-23.2", "pl": "", "epic": "",
+         "assignee": "", "monitor_only": True},
+        # #2085: SR-23.3 likewise (PL ICT1 from its own conclusion)
+        {"project": "FADS", "use_case": "SR-23.3", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True}]
 
 
@@ -676,9 +679,10 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
     assert {t["name"]: t["version"] for t in pack["tables"]
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
-        "ams_use_case_routes": "1.4.0", "ams_use_case_keywords": "1.4.2",
-        "ams_use_case_fields": "1.8.0"}  # #2077 SR-22.3 + keyword project; #2084 SR-23.2;
-    # #2091 INC-11.1; #2055 INC-15.2
+        "ams_use_case_routes": "1.5.0", "ams_use_case_keywords": "1.5.1",
+        "ams_use_case_fields": "1.9.0"}  # #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+    # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
+    # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
                     for st in w["definition"]["steps"] if st["id"] == "s07c_action")
     assert "wf_ams_inc_21_1" in dispatch["params"]["allowed_targets"]
