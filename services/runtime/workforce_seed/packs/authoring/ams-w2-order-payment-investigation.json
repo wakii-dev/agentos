@@ -614,11 +614,15 @@
       },
       {
         "name": "ams_tool_error_labels",
-        "version": "1.0.0",
-        "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi, theo mã HTTP trong lỗi của công cụ (spec ams-sr-23-ict-order-checks, Kiro P2-3): ghi chú lên Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị, không bao giờ quyết định kết luận (#1916). Mã ngoài bảng ⇒ câu mặc định.",
+        "version": "1.1.0",
+        "description": "Lý do ngắn cho người đọc của một lần đọc hệ thống bị lỗi (spec ams-sr-23-ict-order-checks): dòng có `match` khớp lỗi trước (vd cổng aegis trả «not allowed on tools» khi use case chưa được Console cấp công cụ ⇒ «chờ cấp quyền Console»), không thì theo mã HTTP trong lỗi (`status: nnn` hoặc `(HTTP nnn)`). Ghi chú Jira và ảnh bằng chứng chỉ mang nhãn này, lỗi nguyên văn ở trang lượt chạy. Chỉ để hiển thị, không bao giờ quyết định kết luận (#1916). Không khớp dòng nào ⇒ câu mặc định.",
         "columns": [
           {
             "name": "status",
+            "type": "string"
+          },
+          {
+            "name": "match",
             "type": "string"
           },
           {
@@ -629,39 +633,126 @@
         "rows": [
           {
             "status": "400",
+            "match": "",
             "label": "hệ thống từ chối yêu cầu (dữ liệu tra không hợp lệ)"
           },
           {
             "status": "401",
+            "match": "",
             "label": "phiên đăng nhập không hợp lệ — đăng nhập lại rồi chạy lại"
           },
           {
             "status": "403",
+            "match": "",
             "label": "tài khoản chạy chưa có quyền xem dữ liệu này"
           },
           {
             "status": "404",
+            "match": "",
             "label": "không tìm thấy, hoặc công cụ chưa được mở ở hub"
           },
           {
             "status": "429",
+            "match": "",
             "label": "quá giới hạn số lần tra — chạy lại sau ít phút"
           },
           {
             "status": "500",
+            "match": "",
             "label": "hệ thống nguồn lỗi"
           },
           {
             "status": "502",
+            "match": "",
             "label": "hệ thống nguồn không trả lời"
           },
           {
             "status": "503",
+            "match": "",
             "label": "hệ thống nguồn tạm ngừng"
           },
           {
             "status": "504",
+            "match": "",
             "label": "hệ thống nguồn trả lời quá lâu"
+          },
+          {
+            "status": "",
+            "match": "not allowed on tools",
+            "label": "chờ cấp quyền Console — use case chưa được cấp công cụ này trên aegis"
+          }
+        ]
+      },
+      {
+        "name": "ams_ticket_required_fields",
+        "version": "1.0.0",
+        "description": "Thông tin ticket phải có theo sheet AMS Bước 4.1, mỗi use case một bộ (spec ams-sr-23-ict-order-checks, một nguồn cho SR-23.2 và SR-23.3). `pattern` rỗng ⇒ bước tự tính (mã đã tách, mong muốn). Mã đơn hàng thiếu là điểm dừng cứng, không nằm ở đây. Thiếu ⇒ vẫn đọc dữ liệu, kết luận «chưa đủ thông tin» và soạn câu hỏi lại người yêu cầu (OQ-3).",
+        "columns": [
+          {
+            "name": "use_case",
+            "type": "string"
+          },
+          {
+            "name": "field",
+            "type": "string"
+          },
+          {
+            "name": "label",
+            "type": "string"
+          },
+          {
+            "name": "pattern",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          {
+            "use_case": "SR-23.2",
+            "field": "user",
+            "label": "mã user thao tác",
+            "pattern": "(?i)(mã\\s*(nv|nhân\\s*viên|user)|user\\s*thao\\s*tác|\\buser\\b)\\s*[:#]?\\s*[A-Za-z0-9._-]{3,}"
+          },
+          {
+            "use_case": "SR-23.2",
+            "field": "promo_code",
+            "label": "mã / tên cơ cấu khuyến mãi",
+            "pattern": ""
+          },
+          {
+            "use_case": "SR-23.2",
+            "field": "time",
+            "label": "thời gian áp dụng",
+            "pattern": "\\b\\d{1,2}[:h]\\d{2}\\b|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b"
+          },
+          {
+            "use_case": "SR-23.2",
+            "field": "goal",
+            "label": "mong muốn",
+            "pattern": ""
+          },
+          {
+            "use_case": "SR-23.3",
+            "field": "time",
+            "label": "thời gian tạo, hoàn tất đơn hàng",
+            "pattern": "\\b\\d{1,2}[:h]\\d{2}\\b|\\b\\d{1,2}/\\d{1,2}(/\\d{2,4})?\\b"
+          },
+          {
+            "use_case": "SR-23.3",
+            "field": "invoice_info",
+            "label": "thông tin hoá đơn điện tử",
+            "pattern": "(?i)(số\\s*(hoá|hóa)\\s*đơn|số\\s*HĐ|ký\\s*hiệu|mẫu\\s*số|ngày\\s*(hoá|hóa)\\s*đơn|ngày\\s*HĐ|mã\\s*tra\\s*cứu|\\bMST\\b|mã\\s*số\\s*thuế)"
+          },
+          {
+            "use_case": "SR-23.3",
+            "field": "user",
+            "label": "mã user thao tác tạo / hoàn tất đơn",
+            "pattern": "(?i)(mã\\s*(nv|nhân\\s*viên|user)|user\\s*thao\\s*tác|\\buser\\b)\\s*[:#]?\\s*[A-Za-z0-9._-]{3,}"
+          },
+          {
+            "use_case": "SR-23.3",
+            "field": "goal",
+            "label": "mong muốn",
+            "pattern": ""
           }
         ]
       }
