@@ -111,7 +111,7 @@ def test_fptshop_only_published_and_generated_by_the_one_finish_path():
     pack = _pack()
     wf = _wf(pack)
     assert pack_v2.workflow_scope(pack, WF) == ["fptshop"]
-    assert (wf["status"], wf["version"]) == ("published", "1.3.0")
+    assert (wf["status"], wf["version"]) == ("published", "1.3.1")
     assert tuple(s["id"] for s in wf["definition"]["steps"]) == STEPS
     assert _wf(json.loads(finished_text(PACK_FILE[:-5]))) == wf  # never hand-edited
     assert set(wf["data_classes"]) == {"sales_data", "shop_master_data", "ticket_content",
@@ -232,6 +232,27 @@ def test_the_shop_is_read_from_the_jira_table_of_the_fads_template():
     assert _fields("[99901] Không in được boom giá SKU 99000101")["shop"] == "99901"
     # a word after the label still stops it: "shop có tồn 10:36" is no shop code
     assert _fields("Shop có tồn từ 10:36 SKU 99000101")["missing"] == ["mã shop"]
+
+
+#: #2107 (T-8 G1a): FADS writes the shop in every template; h3 = Jira inline markup ``+ _ *``.
+FADS_SHOP_CELLS = [("|h3. +_*Mã shop*_+|99907|", "99907"), ("|h3. _*Shop*_|99908|", "99908"),
+                   ("||_Shop_|99909|", "99909"), ("|h3. *_Shop_*|99910|", "99910"),
+                   ("||*Shop*|99911|", "99911"), ("||Shop|99912|", "99912"),
+                   ("[99913] Không in được boom giá", "99913")]
+
+
+@pytest.mark.parametrize(("text", "shop"), FADS_SHOP_CELLS)
+def test_the_shop_is_read_from_every_fads_template_before_and_during_the_run(text, shop):
+    """#2107: the REAL shop_code ``x-agentos-derive`` pattern of the finished pack (before the
+    run) and s00c (during it) read the shop through Jira inline markup around the label."""
+    from services.runtime.intent.slot_derive_spec import parse, step_values
+
+    item = next(i for i in _wf()["definition"]["inputs"]
+                if isinstance(i, dict) and i["name"] == "shop_code")
+    step = parse(item["x-agentos-derive"]).slot_steps[0]
+    assert step_values(step, {"summary": text, "description": ""}) == [shop]
+    assert step_values(step, {"summary": "Không in được boom giá", "description": text}) == [shop]
+    assert _fields(text)["shop"] == shop
 
 
 def test_the_shop_and_skus_are_read_before_the_run_and_asked_in_chat_when_absent():
