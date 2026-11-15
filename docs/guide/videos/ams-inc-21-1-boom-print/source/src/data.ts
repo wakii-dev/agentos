@@ -59,10 +59,11 @@ export const ITEMS: Item[] = [
   { kind: 'clip', clip: 'k3', from: 9.5, to: 21.5, vo: 'v26', voDur: 3.0, step: '1', caption: 'Hỏi + «Đồng ý» như bình thường', badge: K3, focus: [62, 62], zoom: 1.1, box: [66.1, 61.7, 52.5, 22.6], boxAt: 0.6, vx: 62, vy: 60 },
   { kind: 'clip', clip: 'k3', from: 43.5, to: 45.5, vo: 'v21', voDur: 6.84, step: '🛠️', caption: 'Nghi cấu hình in → chuyển đội RSA', badge: K3, focus: [58, 36], zoom: 1.15, box: [51, 40, 21, 3.2], boxAt: 0.15, vx: 54, vy: 40, vs: 0.92 },
   { kind: 'clip', clip: 'k3', from: 45.5, to: 47.5, vo: 'v22', voDur: 3.0, step: '2', caption: 'Phiếu chuyển team chờ AMS duyệt', badge: K3, focus: [60, 58], zoom: 1.1, vx: 64, vy: 58 },
-  { kind: 'clip', clip: 'k4', from: 9.0, to: 14.0, vo: 'v23', voDur: 1.96, step: '3', caption: 'AMS mở «Phiếu duyệt»', badge: K3, focus: [54, 70], zoom: 1.1, box: [54.5, 74.3, 64.5, 5.6], boxAt: 0.2, vx: 54, vy: 70 },
-  { kind: 'clip', clip: 'k4', from: 14.0, to: 22.0, vo: 'v24', voDur: 4.36, step: '4', caption: 'Xem trước ticket + ảnh bằng chứng', badge: K3, focus: [49, 60], zoom: 1.05, box: [49, 81, 53.5, 9.5], boxAt: 0.35, vx: 49, vy: 62, vs: 0.92 },
-  { kind: 'clip', clip: 'k4', from: 29.0, to: 38.0, vo: 'v27', voDur: 5.25, step: '5', caption: 'Comment + giao đội RSA + hạn xử lý', badge: K3, focus: [49, 45], zoom: 1.05, box: [49, 60, 53.5, 19.5], boxAt: 0.55, vx: 49, vy: 48, vs: 0.92 },
-  { kind: 'clip', clip: 'k4', from: 38.0, to: 43.0, vo: 'v25', voDur: 6.27, step: '✅', caption: '«Đồng ý duyệt» → ghi ticket, chuyển đội', badge: K3, focus: [64, 80], zoom: 1.15, box: [72, 91.5, 9, 4.6], boxAt: 0.2, vx: 66, vy: 82 },
+  { kind: 'clip', clip: 'k5', from: 60.0, to: 64.5, vo: 'v23', voDur: 4.21, step: '3', caption: '«Xem và duyệt» ngay trong chat', badge: K3, focus: [80, 50], zoom: 1.2, box: [87, 50, 9.6, 4], boxAt: 0.2, vx: 80, vy: 50 },
+  { kind: 'clip', clip: 'k5', from: 66.0, to: 76.0, vo: 'v24', voDur: 4.52, step: '4', caption: 'Xem trước ticket + ảnh bằng chứng', badge: K3, focus: [49, 62], zoom: 1.05, box: [49.3, 79.6, 52.5, 7.5], boxAt: 0.25, vx: 49, vy: 66, vs: 0.92 },
+  { kind: 'clip', clip: 'k5', from: 81.0, to: 85.5, vo: 'v28', voDur: 5.33, step: '5', caption: 'Comment tóm tắt cho đội dự án', badge: K3, focus: [49, 55], zoom: 1.05, vx: 49, vy: 55, vs: 0.92 },
+  { kind: 'clip', clip: 'k5', from: 86.0, to: 90.5, vo: 'v29', voDur: 3.4, step: '6', caption: 'Giao đội RSA + hạn xử lý', badge: K3, focus: [48, 58], zoom: 1.1, box: [47.9, 58.1, 49.5, 17], boxAt: 0.15, vx: 48, vy: 58, vs: 0.92 },
+  { kind: 'clip', clip: 'k5', from: 90.5, to: 95.0, vo: 'v25', voDur: 6.27, step: '✅', caption: '«Đồng ý duyệt» → ghi ticket, chuyển đội', badge: K3, focus: [64, 80], zoom: 1.15, box: [71.9, 91.5, 9, 4.4], boxAt: 0.2, vx: 66, vy: 82 },
   { kind: 'card', title: 'Nhớ', sub: 'Gõ mã ticket → «Đồng ý» → đọc kết luận → lỗi thật: AMS duyệt chuyển đội', emoji: '✅', dur: 7.7, vo: 'v13', voDur: 7.0 },
 ];
 
