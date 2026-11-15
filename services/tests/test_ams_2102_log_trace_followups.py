@@ -144,10 +144,15 @@ def test_the_image_steps_share_one_guard():
 def test_the_order_header_comes_from_the_snapshot_and_never_calls_commit_completion(runs):  # noqa: F811
     run = runs["00000TEST00000001"]
     head = _records(run["outputs"]["s07d_evidence_head"]["rows_derived"])[0]
+    # #2123 (D-9): the header is the rows of the order table (one source, s01q.order_rows); no
+    # orderStatus enum decides «hoàn tất» — the OMS has no completion time, the time of the step
+    # the table names (finish_substitute) stands in and says so
     assert head["order_head"] == (
-        "Trạng thái Completed · giờ tạo 03/11/2026 09:15:04 · giờ chốt đơn 03/11/2026 09:15:04 "
-        "(không phải giờ hoàn tất) · đã hoàn tất — hệ thống không lưu giờ hoàn tất riêng, xem "
-        "giờ Bước 2 (xác nhận thu tiền) · người tạo NV000123")
+        "Trạng thái đơn: Completed · Giờ tạo: 03/11/2026 09:15:04 · "
+        "Giờ xác nhận thu tiền (Bước 2): 03/11/2026 09:19:02 · "
+        "Giờ hoàn tất (thay thế: giờ xác nhận thu tiền — OMS không lưu giờ hoàn tất): "
+        "03/11/2026 09:19:02 · Giờ chốt đơn (không phải giờ hoàn tất): 03/11/2026 09:15:04 · "
+        "Người tạo: NV000123 · Người sửa cuối: chưa có")
     assert "Đơn (đọc lúc chạy): " + head["order_head"] in head["comment_tail"]
     info = {i["from"]: i["label"] for i in _bound_steps()["s07e_evidence"]["params"]["info"]}
     assert info["order_head"] == "Đơn (đọc lúc chạy)"
@@ -338,7 +343,6 @@ def test_s07d_reads_a_spilled_main_actions_table_like_an_inline_one(fake_s3):  #
                  "s07c_main_actions": {"rows_templated": rows},
                  "s06_conclusion": {"decisions": [{"reason": "r"}]},
                  "s01s_oms_steps": {"rows_derived": [_oms_row(1, "NV9", 1)]},
-                 "s01q_oms_facts": {"rows_derived": [{"read_ok": 1}]},
                  "s01a_scope": {"rows_derived": [{"chain_rows": [], "log_chain": "fptshop"}]},
                  "s01b_scope": {"decisions": [{}]}, "table": _tables()}
         data = _resolve(step["inputs"], board, fail_loud=False)
