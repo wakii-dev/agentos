@@ -68,6 +68,13 @@ after the temporary role was revoked ⇒ 3 W1-02 runs waiting on Jira writes (`r
 `run_6db637fcd1ca4b43` (8c) → W1-02 `run_428921739c8d464e` awaiting approval `appr_ace80b99456d4d75`
 (attachment + comment + duedate on FADS-52077 only); approver thanhntq2 asked via chatbot 2026-11-15.
 
+## Final round (2026-11-15, B: "fix all rồi quay final đủ case")
+- Merged: !522 #2114 (data age in days, 1.3.2) · !523 #2113 (form note by read state, no technical error in chat; rest → #2117) · !524 #2111 (approvals of ended runs → «Đã huỷ», /decide 409, reaper skips parked runs; migration closes 10 live orphans, keeps 72 reaper-failed decidable).
+- #2115 («in boom bị trắng»): 2 pattern attempts failed review (screen name «In Bom» false positives) ⇒ ROOT stop; B chose: ask AMS when the text is ambiguous (print_issue on the confirm card) — design first, after #2113. #2112: needs an engine change (B).
+- Live: be-rsa transfer branch on FADS-52082 (`run_cac0fd9292f245b1`, W1-02 plans attachment + comment + assignee + PL + duedate). W1-01 `ticket_poll` routed the new test tickets to INC-21.1 by itself (second W1-02 per ticket with Epic + another PL — to review). Writes after approval run with the PAT of the ticket's Monitor from `ams_monitors` ⇒ not shown on test tickets (B: option 3).
+- Data-team branch not reachable on CI: ICT inventory core reads stock only from Redis (`inventory:shopcode:{shop}`), empty on CI ⇒ every `getShopStock` = [] (aegis mapping verified correct against the ICT source). Needs ICT inventory to load stock for a test shop, or UAT.
+- Video re-recorded on 1.3.2: 3 scenarios + approver view, `docs/guide/videos/ams-inc-21-1-boom-print/` (mp4 not in git).
+
 ## Findings to file
 - Approval of a cancelled run stays `pending` in the `ams.approver` inbox (decide on it should be refused).
 - Form note "Em không tra được «FADS-…»" when the ticket was read but a value is missing (open since 14/11).
