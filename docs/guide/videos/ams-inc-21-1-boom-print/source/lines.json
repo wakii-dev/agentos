@@ -1,0 +1,18 @@
+{
+ "v00": "Shop báo không in được boom? Không cần tra tay In Bom, PIM, tồn kho nữa... chỉ cần một câu chat!",
+ "v01": "Mở trang Hỏi đáp, bấm «Câu hỏi mới».",
+ "v02": "Gõ mã ticket và lỗi shop báo... vậy là đủ.",
+ "v03": "Trợ lý nhận đúng loại lỗi, tự đọc mã shop và mã sản phẩm ngay trong ticket.",
+ "v04": "Bấm «Đồng ý» để trợ lý bắt đầu kiểm.",
+ "v05": "Trợ lý tự tra In Bom, PIM và tồn kho của shop.",
+ "v06": "Kết quả hiện cho từng mã sản phẩm, kèm kết luận rõ ràng.",
+ "v07": "Đủ nhóm boom, có giá, có khuyến mãi hotsale. Kết luận: dữ liệu đã đủ... shop chỉ cần in lại!",
+ "v08": "Muốn ghi lên ticket? Phải có người duyệt AMS đồng ý. Trợ lý không tự ghi.",
+ "v09": "Bấm «Xem lượt chạy» để theo dõi từng bước, kể cả bước chờ duyệt.",
+ "v10": "Ticket thiếu thông tin thì sao?",
+ "v11": "Trợ lý hỏi lại mã shop và mã sản phẩm ngay trong chat.",
+ "v99": "Một câu chat... không cần tra tay, có kết luận kèm bằng chứng. Thử ngay nhé!",
+ "v12": "Cũng gõ mã ticket như bình thường.",
+ "v13": "Nhớ: gõ mã ticket, Đồng ý, đọc kết luận... AMS duyệt.",
+ "v14": "Điền mã shop và mã sản phẩm... rồi bấm «Tiếp tục» là trợ lý chạy tiếp."
+}
