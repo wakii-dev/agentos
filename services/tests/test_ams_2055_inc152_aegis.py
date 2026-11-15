@@ -103,7 +103,7 @@ def test_servers_strategies_and_calls_are_the_monitor_s_on_five_servers():
     from services.tests._golden_fake_engine import compiled_definition
 
     pack, wf = _pack(), _wf()
-    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"] and wf["version"] == "2.0.0"
+    assert pack_v2.workflow_scope(pack, WF) == ["long_chau"] and wf["version"] == "2.2.0"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     new = servers[NEW]
     assert (new["transport"], new["token_strategy"], new["delegation_level"]) == \
@@ -254,3 +254,34 @@ def test_the_golden_is_red_when_booked_records_are_no_longer_booked(tmp_path):
     assert code == 1
     assert {"c_booked_unused", "g_booked_status5_empty_ledger"} <= {
         c["id"] for c in scores["cases"] if not c["strict"]}
+
+
+def _ledger_vars(rows: int, total: int | None = None) -> dict:
+    """A blackboard where the order has an exchange and the customer's ledger has ``rows`` lines
+    (SYNTHETIC; the shape of getPointTransactionsByPhone: totalCount + items, each row with details)."""
+    line = {"transactionCode": "T0000", "transactionDate": "2026-11-12T09:06:00+07:00",
+            "transactionType": 1, "transactionSubType": 2, "transactionCodeType": 3,
+            "transactionPoint": 100, "actualPoint": 100, "transactionAmount": 10000,
+            "description": "Tích điểm đơn hàng mẫu", "shopCode": "99001", "fromSystem": "RSA",
+            "actualExpiredDate": "2027-11-12", "details": [{"k": "v"}, {"k": "w"}]}
+    return {"customer_phone": None,
+            "s02b_exchange_facts": {"rows_derived": [{"has_exchange": 1}]},
+            "s03a_get_order_customer": {"items": [{"phone": "090****171"}]},
+            "s03b_get_point_transactions_by_phone": {"items": [{
+                "totalCount": rows if total is None else total, "items": [dict(line)] * rows}]}}
+
+
+def test_ledger_guards_stay_short_on_a_large_ledger_2109():
+    """#2109: a guard inlines the value it names. Naming the ledger LIST made a 237-row CI ledger a
+    184836-char expression (> MAX_EXPRESSION_LENGTH) ⇒ GUARD_UNEVALUABLE (run_464e59f088774923).
+    Every ledger guard must evaluate (True) on a large ledger and be False on an empty one."""
+    from services.runtime.specs.guard import guard_verdict
+
+    ledger = {sid: s["guard"] for sid, s in _steps().items()
+              if "s03b_get_point_transactions_by_phone" in str(s.get("guard") or "")}
+    assert set(ledger) >= {"s03c_points_ledger", "s03d_points_marks", "s03f_points_sorted",
+                           "s03g_points_window", "s04c_points_evidence"}, ledger
+    for sid, guard in ledger.items():
+        assert not guard.rstrip().endswith(".items"), (sid, guard)
+        assert guard_verdict(guard, _ledger_vars(300)) == (True, None), sid
+        assert guard_verdict(guard, _ledger_vars(0))[0] is False, sid

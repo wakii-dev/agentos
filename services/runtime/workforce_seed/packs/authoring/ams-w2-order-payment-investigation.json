@@ -36,7 +36,8 @@
       "ams-inc-11-1-aegis (#2091, B 2026-11-14, spec ams-inc-11-1-aegis T-3): wf_ams_inc_11_1 2.0.0 — INC-11.1 (Pay_Core.0090x, đối soát đợt thanh toán từng phần của đơn tiêm chủng) reads for real through aegis, read-only, NO model: s00a/s00b read the ticket with the workflow OWNER's Jira credential (definition.mcp_server_strategies jira-requester-read = skill_owner_secret, as INC-03.1) and derive has_media (the very expression of INC-08.1), the Monitor, ticket_code (typed input; OQ-11 no ticket pattern yet), go + ONE stop_reason (image/clip → Monitor → ticket code, AD-12); s01a vac-order-read.getVaccineOrderByTicket and s02a lc-payment-read.getPaymentHistory are one-item for_each with actor_from = the Monitor (item_actor_sso, ADR-0103; pack-level server strategy stays user); s01b picks the payment code of the round (typed payment_code, else the ONE code that is not paid — paymentStatus 2 = paid is the mock's convention, OQ-2/OQ-3) and degrades with the codes listed; s02b computes the money and two tri-state flags (over = amount_rsa > remaining_payment, rem_match), s03a five exclusive rules over the flags only, s03b ams_w2_conclusions (no INC-11.1 row yet: PL = AMS input, OQ-10), s03c hands over to WF-W1-02 only with a PL and not for amount_unknown. Every reason says 'tại thời điểm chạy lượt'. The amounts of a conclusion sit in the facts column money_text (a rule reason is a fixed sentence). Review fixes (G8): a typed payment_code must be one of the order's orderPayments codes, else the run stops with that one reason (no payment read); a payment the gateway does not know ({}) stops at s03a with its own reason instead of amount_unknown.",
       "#2082 (2026-11-15): wf_ams_sr_22_3 1.1.0 — a conclusion only from facts: the order read concludes order_not_found only on RSA's own 403 (for_each report[].reason not_permitted + code upstream_forbidden) or an empty answer; any other failure of the order or invoice read (http, timeout, gateway refusal, no reason) degrades the run at s02c with the reason named, no conclusion, no WF-W1-02 hand-off (as no Monitor). asks_who only on a real 'who did it' question (ai / NV nào … thêm|sửa|xuất|huỷ…); order_not_found worded neutrally; evidence 'Ghi chú' empty unless preview / unknown code.",
       "ams-inc-15-2-aegis (#2055, B 2026-11-14): INC-15.2 2.0.0 on the INC-15.1 1.4.2 frame (owner Jira, Monitor SSO item_actor_sso on the 4 lc-* servers it calls, W1-02 hand-off with monitor_name, W1-04 omitted) — the conclusion reads the order's ACTIVE loyalty-exchange records (new lc-loyalty-exchange-read; class booked ⇔ status in the step's booked_status data [2,5], used ⇔ [1]); never totalVoucher / voucherSerials (always 0 / [] on CI); the ledger is secondary evidence only; ams_w2_conclusions 1.10.0 + INC-15.2 points_booked PL2.2, assignee empty.",
-      "#2108 (spec ams-sr-22-3-aegis bản sửa 2, B 2026-11-15): wf_ams_sr_22_3 1.2.0 — R-10 reads the e-invoice buyer (lc-rsa-order-invoice-buyer-read, Monitor SSO like the two other reads; a failed read degrades at s03a, never a conclusion — AD-11); R-11 the evidence image is the RSA 'Thông tin xuất hóa đơn' form (Trường | Giá trị, popup order, then invoice and order rows, empty = '—', unmasked); R-12 ams_w2_conclusions 1.11.0 (1.10.0 = INC-15.2 on ci): order_not_completed / einvoice_not_read are Bước 8 (no PL row); R-13 new table ams_order_employee_steps (step labels) — completion time = timeline status 4 else the latest step-2 'xác nhận thu tiền' time, NV hoàn tất = the step-2 employee; R-14 ticket_note carries no buyer value ('Thông tin người mua: xem ảnh bằng chứng.')."
+      "#2108 (spec ams-sr-22-3-aegis bản sửa 2, B 2026-11-15): wf_ams_sr_22_3 1.2.0 — R-10 reads the e-invoice buyer (lc-rsa-order-invoice-buyer-read, Monitor SSO like the two other reads; a failed read degrades at s03a, never a conclusion — AD-11); R-11 the evidence image is the RSA 'Thông tin xuất hóa đơn' form (Trường | Giá trị, popup order, then invoice and order rows, empty = '—', unmasked); R-12 ams_w2_conclusions 1.11.0 (1.10.0 = INC-15.2 on ci): order_not_completed / einvoice_not_read are Bước 8 (no PL row); R-13 new table ams_order_employee_steps (step labels) — completion time = timeline status 4 else the latest step-2 'xác nhận thu tiền' time, NV hoàn tất = the step-2 employee; R-14 ticket_note carries no buyer value ('Thông tin người mua: xem ảnh bằng chứng.').",
+      "#2109 (2026-11-15): wf_ams_inc_15_2 2.2.0 — the ledger guards test s03b_get_point_transactions_by_phone.items.0.totalCount, not the items list: a guard inlines the value it names, and a real CI ledger of 237 rows made a 184836-char expression (> MAX_EXPRESSION_LENGTH 4000) ⇒ GUARD_UNEVALUABLE (run_464e59f088774923). 2.2.0 > the 2.1.0 published by hand on CI."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.4.0",
@@ -7953,7 +7954,7 @@
           }
         },
         "s03c_points_ledger": {
-          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.items",
+          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.totalCount",
           "inputs": {
             "rows": [
               {
@@ -7971,7 +7972,7 @@
           "title": "Trải lịch sử điểm đã đọc thành bảng (mỗi giao dịch một dòng, kèm mã đơn)"
         },
         "s03d_points_marks": {
-          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.items",
+          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.totalCount",
           "inputs": {
             "rows": "${s03c_points_ledger.rows_unnested}"
           },
@@ -8041,7 +8042,7 @@
           "title": "Lịch sử điểm của khách (bằng chứng phụ): các dòng của đơn, số giao dịch đã đọc, câu ghi chú"
         },
         "s03f_points_sorted": {
-          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.items",
+          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.totalCount",
           "inputs": {
             "rows": "${s03d_points_marks.rows_derived}"
           },
@@ -8055,7 +8056,7 @@
           }
         },
         "s03g_points_window": {
-          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.items",
+          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.totalCount",
           "inputs": {
             "rows": "${s03f_points_sorted.rows_sorted}",
             "match_value": "${order_code}",
@@ -8218,7 +8219,7 @@
           "guard": "s00b_ticket_facts.rows_derived.0.has_monitor == 1"
         },
         "s04c_points_evidence": {
-          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.items",
+          "guard": "s02b_exchange_facts.rows_derived.0.has_exchange == 1 and (customer_phone or s03a_get_order_customer.items.0.phone) and s03b_get_point_transactions_by_phone.items.0.totalCount",
           "inputs": {
             "rows": "${s03g_points_window.rows_window}",
             "header": "${s04b_conclusion.rows_mapped}",
@@ -8391,7 +8392,7 @@
           "omit": true
         }
       },
-      "version": "2.0.0",
+      "version": "2.2.0",
       "result_steps": [
         {
           "step": "s04a_detect",
