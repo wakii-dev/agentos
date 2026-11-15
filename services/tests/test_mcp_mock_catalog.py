@@ -237,6 +237,25 @@ def test_the_manifest_serves_every_fixture_from_one_deployment():
     assert {"mcp-mock-inside", "mcp-mock-ssc"} <= set(deploys)
 
 
+PACKS_DIR = ROOT / "services" / "runtime" / "workforce_seed" / "packs"
+#: An in-cluster mock host a pack points a server at (``mcp_servers`` / authoring overlays).
+_PACK_MOCK_HOST = re.compile(r"http://(mcp-mock-[a-z0-9-]+)\.agentos\.svc\.cluster\.local")
+
+
+def test_every_mock_host_a_pack_names_has_a_service():
+    """GitLab #2092: a pack whose ``base_url`` names ``mcp-mock-<key>`` with no Service of that
+    name in the manifest calls a host that does not exist on mock. Every pack file (incl.
+    ``authoring/`` + ``drafts/``) is scanned, so a new pack cannot ship a dangling host."""
+    services = {d["metadata"]["name"] for d in _docs(MANIFEST) if d["kind"] == "Service"}
+    named: dict[str, set[str]] = {}
+    for path in sorted(PACKS_DIR.rglob("*.json")):
+        for host in _PACK_MOCK_HOST.findall(path.read_text(encoding="utf-8")):
+            named.setdefault(host, set()).add(str(path.relative_to(PACKS_DIR)))
+    assert named, "no pack names an in-cluster mock host — the scan pattern is stale"
+    missing = {h: sorted(p) for h, p in sorted(named.items()) if h not in services}
+    assert not missing, f"pack base_url host(s) with no Service in {MANIFEST.name}: {missing}"
+
+
 def test_the_gateway_registers_every_mock_server():
     values = yaml.safe_load(GATEWAY_LOCAL.read_text(encoding="utf-8"))
     targets = {t["name"]: t for t in values["agentgateway-standalone"]["config"]["mcp"]["targets"]}
