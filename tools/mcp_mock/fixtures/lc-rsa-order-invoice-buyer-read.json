@@ -1,0 +1,224 @@
+{
+  "server_key": "lc-rsa-order-invoice-buyer-read",
+  "display_name": "Long Châu — người mua trên hoá đơn điện tử của đơn hàng (aegis lc-rsa-order-invoice-buyer-read)",
+  "_comment": [
+    "aegis lc-rsa-order-invoice-buyer-read (spec ams-sr-22-3-aegis bản sửa 2 R-10 / AD-12, T-8; aegis MR !223): ONE tool, getOrderInvoiceBuyer(orderCode), the SAME upstream operation as lc-rsa-order-invoice-read.getOrderInvoice (lc-rsa-ecom-api GET /api/v1/invoice-integration/{orderCode}) with a select of ONLY the buyer block of RSA's 'Thông tin xuất hóa đơn' popup {orderCode, custCode, taxCode, custBuy, custName, phone, email, address, poCode, budgetUnitCode, idNumber, passportNumber} — PII high, so its own server (lc-rsa-order-invoice-read stays PII-free; gppData cut). OQ-8: custName = 'Tên đơn vị mua hàng', custBuy = 'Tên người mua hàng' (equal for a person buyer). Wire = aegis's (no annotations, no outputSchema, text JSON in content[0].text); auth lc-sso-user tenant lc ⇒ the call carries the runner's own token. output_schema = the platform contract = the aegis response.select (connectors/aegis kong-routes tools.yaml branch feat/lc-rsa-order-invoice-buyer-fields, MR !223, 2026-11-15), keys in the select's order; GJSON multipath OMITS a missing field ⇒ every field optional and nullable; all strings (openapi InvoiceIntegrationResponse200). verified_against stays null until the first real answer through AgentOS on CI.",
+    "SYNTHETIC. Order codes = the lc-rsa-order-invoice-read codes (99001 + zero padding + case, 23 digits; shop 99001 does not exist). Names 'Khách Mẫu …' / 'Công ty Mẫu …', phones masked 090****2nn, emails mau22nn@example.com, ids KH-MOCK-* / MST-MOCK-* / CCCD-MOCK-* / HC-MOCK-* / PO-MOCK-* (no run of 9+ digits), budget unit 7 digits 1002nnn. Keyed on orderCode (fixture_by_argument): …2201 company buyer (custName = company ≠ custBuy = person, all 12 keys; orderCode = the 24-digit path code + '1', AD-9, like the invoice); …2202 person buyer (custBuy == custName; poCode / budgetUnitCode / passportNumber empty strings); …2203 person buyer (the same three null); …2204 a sparse answer (only orderCode, custCode, taxCode, custBuy, custName — the rest ABSENT); …2205 company buyer, every key; …2209 upstream 403 tool error; any other code answers the default …2200 (every key — the contract trial).",
+    "Not the same answer as the invoice fixture for every code: lc-rsa-order-invoice-read …2202 is the REDUCED invoice (no official invoice). A workflow reads the buyer only for the evidence form and must not infer the invoice state from this server.",
+    "#2108 stage 2 (ADD-only): …2208 = the same upstream 403 tool error as …2209, for an order whose order read (lc-rsa-order-read …2208) and invoice read (default) succeed — wf_ams_sr_22_3 must degrade (no conclusion, no hand-off), AD-11."
+  ],
+  "wire": {
+    "mcp_path": "/mcp/lc-rsa-order-invoice-buyer-read",
+    "annotations": false,
+    "output_schema": false,
+    "structured_content": false
+  },
+  "tools": [
+    {
+      "name": "getOrderInvoiceBuyer",
+      "description": "Đọc người mua ghi trên hoá đơn điện tử của một đơn Long Châu theo mã đơn (khối người mua của popup RSA 'Thông tin xuất hóa đơn'): orderCode, custCode (mã KH xuất HĐ), taxCode (mã số thuế), custBuy (tên người mua hàng), custName (tên đơn vị mua hàng; bằng custBuy khi người mua là cá nhân), phone, email, address, poCode (số PO / hợp đồng), budgetUnitCode (mã đơn vị quan hệ ngân sách), idNumber (CCCD), passportNumber (hộ chiếu). Dữ liệu cá nhân mức cao: chỉ gọi khi cần người mua của đúng đơn đó. Đơn không tồn tại / không có quyền ⇒ lỗi 403. Trường thiếu thì vắng. Chỉ đọc.",
+      "effects": "read",
+      "delegation_level": "L0",
+      "idempotency": "none",
+      "verified_against": null,
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "orderCode"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": "string",
+            "description": "Mã đơn hàng Long Châu, 23 chữ số, không dấu cách"
+          }
+        }
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [],
+        "additionalProperties": false,
+        "properties": {
+          "orderCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn (có thể 24 chữ số: mã đơn + 1 chữ số)"
+          },
+          "custCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã KH xuất HĐ"
+          },
+          "taxCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã số thuế người mua (10 / 10-3 chữ số = doanh nghiệp / chi nhánh; 12 chữ số = MST cá nhân trùng số CCCD) (PII)"
+          },
+          "custBuy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên người mua hàng (PII)"
+          },
+          "custName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tên đơn vị mua hàng; bằng custBuy khi người mua là cá nhân (PII)"
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Số điện thoại người mua ghi trên HĐ (PII)"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Email nhận HĐ (PII)"
+          },
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Địa chỉ người mua ghi trên HĐ (PII)"
+          },
+          "poCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Số PO / hợp đồng"
+          },
+          "budgetUnitCode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Mã đơn vị quan hệ ngân sách (7 chữ số)"
+          },
+          "idNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Số căn cước công dân (PII)"
+          },
+          "passportNumber": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Số hộ chiếu (PII)"
+          }
+        }
+      },
+      "fixtures": {
+        "default": {
+          "orderCode": "99001000000000000002200",
+          "custCode": "KH-MOCK-2200",
+          "taxCode": "MST-MOCK-2200",
+          "custBuy": "Khách Mẫu Hai Hai Không Không",
+          "custName": "Công ty Mẫu Hai Hai Không Không",
+          "phone": "090****200",
+          "email": "mau2200@example.com",
+          "address": "Số 0 Đường Mẫu, Phường Mẫu, TP Mẫu",
+          "poCode": "PO-MOCK-2200",
+          "budgetUnitCode": "1002200",
+          "idNumber": "CCCD-MOCK-2200",
+          "passportNumber": "HC-MOCK-2200"
+        }
+      },
+      "fixture_by_argument": "orderCode",
+      "fixture_overrides": {
+        "99001000000000000002201": {
+          "orderCode": "990010000000000000022011",
+          "custCode": "KH-MOCK-2201",
+          "taxCode": "MST-MOCK-2201",
+          "custBuy": "Khách Mẫu Hai Hai Không Một",
+          "custName": "Công ty Mẫu Hai Hai Không Một",
+          "phone": "090****201",
+          "email": "mau2201@example.com",
+          "address": "Số 1 Đường Mẫu, Phường Mẫu, TP Mẫu",
+          "poCode": "PO-MOCK-2201",
+          "budgetUnitCode": "1002201",
+          "idNumber": "CCCD-MOCK-2201",
+          "passportNumber": "HC-MOCK-2201"
+        },
+        "99001000000000000002202": {
+          "orderCode": "99001000000000000002202",
+          "custCode": "KH-MOCK-2202",
+          "taxCode": "MST-MOCK-2202",
+          "custBuy": "Khách Mẫu Hai Hai Không Hai",
+          "custName": "Khách Mẫu Hai Hai Không Hai",
+          "phone": "090****202",
+          "email": "mau2202@example.com",
+          "address": "Số 2 Đường Mẫu, Phường Mẫu, TP Mẫu",
+          "poCode": "",
+          "budgetUnitCode": "",
+          "idNumber": "CCCD-MOCK-2202",
+          "passportNumber": ""
+        },
+        "99001000000000000002203": {
+          "orderCode": "99001000000000000002203",
+          "custCode": "KH-MOCK-2203",
+          "taxCode": "MST-MOCK-2203",
+          "custBuy": "Khách Mẫu Hai Hai Không Ba",
+          "custName": "Khách Mẫu Hai Hai Không Ba",
+          "phone": "090****203",
+          "email": "mau2203@example.com",
+          "address": "Số 3 Đường Mẫu, Phường Mẫu, TP Mẫu",
+          "poCode": null,
+          "budgetUnitCode": null,
+          "idNumber": "CCCD-MOCK-2203",
+          "passportNumber": null
+        },
+        "99001000000000000002204": {
+          "orderCode": "99001000000000000002204",
+          "custCode": "KH-MOCK-2204",
+          "taxCode": "MST-MOCK-2204",
+          "custBuy": "Khách Mẫu Hai Hai Không Bốn",
+          "custName": "Khách Mẫu Hai Hai Không Bốn"
+        },
+        "99001000000000000002205": {
+          "orderCode": "99001000000000000002205",
+          "custCode": "KH-MOCK-2205",
+          "taxCode": "MST-MOCK-2205",
+          "custBuy": "Khách Mẫu Hai Hai Không Năm",
+          "custName": "Công ty Mẫu Hai Hai Không Năm",
+          "phone": "090****205",
+          "email": "mau2205@example.com",
+          "address": "Số 5 Đường Mẫu, Phường Mẫu, TP Mẫu",
+          "poCode": "PO-MOCK-2205",
+          "budgetUnitCode": "1002205",
+          "idNumber": "CCCD-MOCK-2205",
+          "passportNumber": "HC-MOCK-2205"
+        },
+        "99001000000000000002209": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMS_ORDER_NOT_FOUND\",\"message\":\"Đơn hàng không tồn tại hoặc không có quyền (mock)\"}}"
+        },
+        "99001000000000000002208": {
+          "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMS_ORDER_NOT_FOUND\",\"message\":\"Đơn hàng không tồn tại hoặc không có quyền (mock)\"}}"
+        }
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      }
+    }
+  ]
+}

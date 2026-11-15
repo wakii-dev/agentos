@@ -69,7 +69,9 @@ def test_every_aegis_lookup_runs_as_the_monitor_and_only_in_inc_15_1():
         "wf_ams_inc_15_2": {"lc-loyalty-exchange-read", *LC[:3]},
         # #2091 / #2077: INC-11.1 and SR-22.3 too (their own test files)
         "wf_ams_inc_11_1": {"lc-payment-read", "vac-order-read"},
-        "wf_ams_sr_22_3": {"lc-rsa-order-invoice-read", "lc-rsa-order-read"}}
+        # #2108: SR-22.3 1.2.0 reads the e-invoice buyer as the Monitor too (R-10)
+        "wf_ams_sr_22_3": {"lc-rsa-order-invoice-buyer-read", "lc-rsa-order-invoice-read",
+                           "lc-rsa-order-read"}}
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     assert {servers[k]["token_strategy"] for k in LC} == {"user"}  # INC-08.1, SR-02.1 …
     calls = {sid: s for sid, s in _steps().items() if _server(s)}

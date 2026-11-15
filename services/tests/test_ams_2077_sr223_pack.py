@@ -11,7 +11,8 @@ TADS ticket + order code → order facts (lc-rsa-order-read.getOrderHistory) →
 * AD-8 — the completion time is the timeline step of status 4 only (never modifiedDate,
   never commitTime, which is "giờ chốt đơn");
 * AD-9 — the invoice answer's ``orderCode`` (may carry 24 digits) is never read;
-* AD-2 / R-9 — the buyer server is not used; a ticket asking MST / who did it gets a sentence.
+* R-9 — a ticket asking who did it gets a sentence. Bản sửa 2 (#2108: buyer read, R-12 Bước 8,
+  the evidence form) is pinned in ``test_ams_2108_sr223_rev2``; here only what it changed.
 
 The golden (``wf_ams_sr_22_3.jsonl``) runs on the fake engine once per module here; the
 R-8 gate itself is ``test_s3_w2_golden``. Red when reverted: each test below.
@@ -33,10 +34,11 @@ GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden" / "wf_ams_sr_22_
 INVOICE_FIXTURE = ROOT / "tools/mcp_mock/fixtures/lc-rsa-order-invoice-read.json"
 WF = "wf_ams_sr_22_3"
 SERVERS = {"lc-rsa-order-read": "getOrderHistory",
-           "lc-rsa-order-invoice-read": "getOrderInvoice"}
+           "lc-rsa-order-invoice-read": "getOrderInvoice",
+           "lc-rsa-order-invoice-buyer-read": "getOrderInvoiceBuyer"}  # + buyer: #2108
 STEPS = ["s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_order_history",
          "s01b_order_facts", "s02a_get_order_invoice", "s02b_invoice_facts", "s02c_check_table",
-         "s03a_detect", "s03b_conclusion", "s03c_evidence", "s03d_ticket_text", "s03e_handoff"]
+         "s02d_get_order_invoice_buyer", "s02e_buyer_facts", "s03a_detect", "s03b_conclusion", "s03c_evidence", "s03d_ticket_text", "s03e_handoff"]
 CONCLUSIONS = {"missing_info", "order_not_found", "order_not_completed", "einvoice_not_read",
                "mismatch_found", "einvoice_issued"}
 #: words that would claim the e-invoice was NOT issued (AD-3 forbids them)
@@ -91,7 +93,7 @@ def _value(case: str, path: str):
 def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers():
     pack = _load(W2)
     wf = _wf(pack)
-    assert (wf["version"], wf["status"]) == ("1.1.0", "published")  # 1.1.0: #2082
+    assert (wf["version"], wf["status"]) == ("1.2.0", "published")  # 1.1.0: #2082, 1.2.0: #2108
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
     assert f"workflow:{WF}" in pack["intent_labels"]
     assert [s["id"] for s in wf["definition"]["steps"]] == STEPS
@@ -101,9 +103,6 @@ def test_a_published_read_only_long_chau_workflow_on_the_two_rsa_aegis_servers()
         assert tool in servers[key]["allow_tools"]
         assert (servers[key]["transport"], servers[key]["token_strategy"]) == ("aegis", "user")
         assert servers[key]["delegation_level"] == "L0"
-    # AD-2 / OQ-7: never the buyer server
-    assert "lc-rsa-order-invoice-buyer-read" not in servers
-    assert "invoice_buyer" not in json.dumps(wf) and "buyer-read" not in json.dumps(wf)
     steps = _steps()
     assert steps["s02a_get_order_invoice"]["skill_ref"] == {
         "skill_id": "mcp_lc_rsa_order_invoice_read_get_order_invoice", "version": "1.0.0"}
@@ -118,7 +117,8 @@ def test_every_rsa_lookup_runs_as_the_ticket_s_monitor_and_a_failed_item_is_repo
     wf = _wf(_load(W2))
     assert wf["definition"]["mcp_server_strategies"] == {k: "item_actor_sso" for k in SERVERS}
     steps = _steps()
-    for sid, item in (("s01a_get_order_history", "lookup"), ("s02a_get_order_invoice", "invoice")):
+    for sid, item in (("s01a_get_order_history", "lookup"), ("s02a_get_order_invoice", "invoice"),
+                      ("s02d_get_order_invoice_buyer", "buyer")):
         each = steps[sid]["for_each"]
         assert each["actor_from"] == "${%s.monitor_email}" % item
         assert (each["as"], each["max_items"], each["on_item_error"]) == (item, 1, "continue")
@@ -146,12 +146,11 @@ def test_the_rules_conclude_exactly_once_on_every_reachable_fact_row():
 
 
 def test_pl_comes_from_the_conclusion_table_and_the_person_from_w1_02_mapping():
-    """R-7 / OQ-3: PL1.1 for the 4 'Bước 5' conclusions (data); assignee empty ⇒ WF-W1-02 maps
-    PL1.1 TADS through ams_assignee_by_pl (the existing row)."""
+    """R-7 / OQ-3: PL1.1 for the 'Bước 5' conclusions (data; 2 since #2108 R-12); assignee empty
+    ⇒ WF-W1-02 maps PL1.1 TADS through ams_assignee_by_pl (the existing row)."""
     table = next(t for t in _load(W2)["tables"] if t["name"] == "ams_w2_conclusions")
     rows = {r["conclusion"]: r for r in table["rows"] if r["use_case"] == "SR-22.3"}
-    assert set(rows) == {"order_not_completed", "einvoice_not_read", "mismatch_found",
-                         "einvoice_issued"}  # missing_info / order_not_found: Bước 8, no PL
+    assert set(rows) == {"mismatch_found", "einvoice_issued"}  # the rest: Bước 8, no PL (R-12)
     assert all((r["project"], r["pl"], r["assignee"], r["in_masterdata"]) ==
                ("TADS", "PL1.1", "", True) for r in rows.values())
     w1 = _load(W1)
@@ -275,10 +274,10 @@ def test_only_a_labelled_invoice_number_is_the_requester_s_number():
 
 def test_buyer_and_who_questions_get_their_sentences_and_no_buyer_data():
     note = _value("j_buyer_and_who_asked", "outputs.s03d_ticket_text.rows_derived.0.ticket_note")
-    assert "không đối chiếu nội dung người mua (MST, tên đơn vị) — AMS xem trên RSA" in note
+    assert "Thông tin người mua: xem ảnh bằng chứng. (Ticket hỏi thông tin người mua" in note
     assert "cần Truy vết thao tác — chưa tra được log" in note
     plain = _value("d_einvoice_issued", "outputs.s03d_ticket_text.rows_derived.0.ticket_note")
-    assert "người mua" not in plain and "Truy vết" not in plain
+    assert "Ticket hỏi thông tin người mua" not in plain and "Truy vết" not in plain
 
 
 def test_no_monitor_means_no_rsa_call_and_a_degraded_run_but_missing_info_still_concludes():
@@ -291,16 +290,15 @@ def test_no_monitor_means_no_rsa_call_and_a_degraded_run_but_missing_info_still_
                 if t.startswith("lc-")}
 
 
-def test_one_evidence_image_built_from_the_run_without_customer_data():
+def test_one_evidence_image_built_from_the_run():
     step = _steps()["s03c_evidence"]
     assert step["inputs"]["filename"] == "einvoice-evidence-${run_id}.png"
-    assert [i["from"] for i in step["params"]["info"]] == [
-        "order_code", "status_text", "created_text", "completed_text", "commit_text",
-        "created_by_text"]
+    assert step["params"]["columns"] == ["Trường", "Giá trị"]  # the R-11 form (#2108)
     assert "không phải ảnh chụp màn hình" in _steps()["s01b_order_facts"]["inputs"]["rows"][0][
         "source"]
     frame = _value("d_einvoice_issued", "outputs.s03c_evidence.report.frame")
-    assert frame[0]["Số HĐ"] == "0000123" and frame[0]["Hình thức"] == "HĐ chính thức"
+    form = {r["Trường"]: r["Giá trị"] for r in frame}
+    assert form["Số hóa đơn đỏ"] == "0000123" and form["Hình thức hóa đơn"] == "HĐ chính thức"
     assert _value("b_order_not_found", "outputs.s03c_evidence.report") is None
 
 

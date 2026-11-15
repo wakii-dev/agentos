@@ -1201,7 +1201,7 @@
      {
       "definition": "column_derive",
       "suffix": "order_facts",
-      "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline), giờ chốt đơn, mã NV tạo, người theo bước"
+      "title": "Dữ kiện đơn: trạng thái, giờ tạo, giờ hoàn tất (mốc timeline, không có thì giờ xác nhận thu tiền), giờ chốt đơn, mã NV tạo, NV hoàn tất (bước 2), người theo bước (nhãn bước)"
      }
     ]
    },
@@ -1226,10 +1226,20 @@
       "definition": "column_derive",
       "suffix": "check_table",
       "title": "Đối chiếu ticket ↔ hệ thống (số HĐ, ngày HĐ requester nêu) và một dòng dữ kiện cho kết luận"
+     },
+     {
+      "definition": "mcp_lc_rsa_order_invoice_buyer_read_get_order_invoice_buyer",
+      "suffix": "get_order_invoice_buyer",
+      "title": "Tra RSA Thuốc: thông tin người mua trên HĐĐT của đơn (bản sửa 2, R-10)"
+     },
+     {
+      "definition": "column_derive",
+      "suffix": "buyer_facts",
+      "title": "Dữ kiện người mua + form ảnh bằng chứng như popup RSA \"Thông tin xuất hóa đơn\" (R-11); đọc người mua lỗi ⇒ chưa kết luận"
      }
     ]
    },
-   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-4 (bước 4.1b): aegis lc-rsa-order-invoice-read.getOrderInvoice (mới, MR aegis !216). Không có numBill ⇒ 'chưa đọc được HĐ chính thức', không bao giờ 'chưa cấp' (AD-3); HĐ chính thức ⇔ invoiceFormType 2 và có numBill (AD-5); status / invoiceFormType / nature diễn giải bằng bảng dữ liệu, statusCQT / invoiceType giữ mã (AD-4); so khớp theo mã đơn đã gửi, không theo orderCode trả về (AD-9). Không dùng server người mua (AD-2)."
+   "note": "Spec ams-sr-22-3-aegis (#2077, B 2026-11-14). Workbook AMS-Top20-v02 has no SR-22.3 row offline: the workbook needs this row with the same text in 'skill' (precedent INC-21.1, OQ-12). R-4 (bước 4.1b): aegis lc-rsa-order-invoice-read.getOrderInvoice (mới, MR aegis !216). Không có numBill ⇒ 'chưa đọc được HĐ chính thức', không bao giờ 'chưa cấp' (AD-3); HĐ chính thức ⇔ invoiceFormType 2 và có numBill (AD-5); status / invoiceFormType / nature diễn giải bằng bảng dữ liệu, statusCQT / invoiceType giữ mã (AD-4); so khớp theo mã đơn đã gửi, không theo orderCode trả về (AD-9). Server người mua: xem bản sửa 2. Bản sửa 2 (#2108, AD-12, OQ-7 = có): sau check_table đọc thêm aegis lc-rsa-order-invoice-buyer-read.getOrderInvoiceBuyer (cùng API, chỉ khối người mua, PII cao, không che theo B) bằng phiên SSO của Monitor, rồi một bước column_derive dựng form ảnh bằng chứng đúng thứ tự popup RSA; người mua chỉ lên ảnh, không vào ghi chú ticket (R-14); đọc người mua lỗi ⇒ chưa kết luận (AD-11)."
   },
   "SR-22.3#3": {
    "skill": "Kết luận PL/Label/hướng xử lý → WF-W1-02",
@@ -1245,7 +1255,7 @@
      {
       "definition": "table_evidence_image",
       "suffix": "evidence",
-      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: phần đầu (mã đơn, trạng thái, giờ tạo / hoàn tất, mã NV tạo, nguồn), lưới HĐĐT"
+      "title": "Tạo ảnh bằng chứng từ dữ liệu của lượt: form \"Thông tin xuất hóa đơn\" (Trường | Giá trị, thứ tự popup RSA, rồi phần HĐ và phần đơn)"
      },
      {
       "definition": "column_derive",
