@@ -43,7 +43,8 @@
     "library-atlassian-aegis",
     "library-ict-sales",
     "library-lc",
-    "library-log-center"
+    "library-log-center",
+    "library-vac-sales"
   ],
   "workers": [
     "ams-w1-ticket-coordination",

@@ -2561,6 +2561,14 @@
           "monitor_only": true
         },
         {
+          "project": "TADS",
+          "use_case": "INC-11.1",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true
+        },
+        {
           "project": "FADS",
           "use_case": "INC-21.1",
           "pl": "",
@@ -2577,7 +2585,7 @@
           "monitor_only": true
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     }
   ],
   "worker": {
@@ -4315,7 +4323,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.33.2"
+      "version": "1.33.3"
     },
     {
       "data_classes": [
