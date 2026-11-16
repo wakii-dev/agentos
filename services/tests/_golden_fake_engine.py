@@ -361,8 +361,17 @@ class GoldenEngine:
             from services.runtime.run_outcome import derive_outcome
 
             _record(run, approval["step_id"], "succeeded", {"status": body["status"]})
+            from services.tests import _golden_fake_reject as rej  # #2149 on_reject_steps
+
+            step = next(s for s in state["compiled"].definition["steps"]
+                        if s["id"] == approval["step_id"])
+            if step.get("on_reject_steps"):
+                state["vars"][step["id"]] = rej.reject_vars(step, body, user)
+                if not rej.run_reject_steps(self, run, state, step):
+                    return httpx.Response(200, json={"ok": True})
             outcome, detail = derive_outcome(
-                {**approval, "comment": body.get("comment")}, run["outputs"])
+                {**approval, "comment": body.get("comment") or body.get("reason_note")},
+                run["outputs"])
             run.update(status="succeeded", outcome=outcome, outcome_detail=detail)
             return httpx.Response(200, json={"ok": True})
         if body.get("amendments"):
@@ -444,6 +453,11 @@ class GoldenEngine:
         while state["cursor"] < len(steps):
             step = steps[state["cursor"]]
             sid, guard = step["id"], step.get("guard")
+            from services.tests import _golden_fake_reject as rej
+
+            if rej.skipped_unless_rejected(step, steps, vars_):  # #2149: reject-only step
+                state["cursor"] += 1
+                continue
             try:
                 if step["type"] == "approval":
                     if guard and eval_guard_tristate(guard, vars_) is False:

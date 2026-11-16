@@ -29,7 +29,8 @@ A case::
     as_user          a role of ``users``: who starts the run
     mock             {"fixtures": {server_key: {"<server>.<tool>": "<mode>"}},
                       "records": {server_key: [<record>, …]}}  (records: tools/mcp_mock/records.py)
-    approvals        ordered [{"step_id", "decision": approved|rejected, "as_user"}]
+    approvals        ordered [{"step_id", "decision": approved|rejected, "as_user"}]; a rejection
+                     may add "reason_category" / "reason_note" (the decide body)
     expect.decisions {path: expected} — the business decision, scored strict per case
     expect.evidence  [{"conclusion": path, "tools": ["<server>.<tool>", ...]}] (≥ 1); a
                      conclusion reached BEFORE any tool by design (a stop on missing input /

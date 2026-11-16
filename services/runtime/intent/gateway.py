@@ -384,12 +384,11 @@ def gateway_turn(
 
 
 def _status_of(label: str, text: str, allowed: AllowedLabels) -> str:
-    """``status:<the workflow the turn names>`` or bare ``status`` (read-only either way)."""
-    from .grounding import named_workflow
+    """``status:<the workflow the turn names>`` or bare ``status`` (read-only either way);
+    a COMMAND that landed on a status label is the run instead (#2147)."""
+    from .grounding import status_or_run
 
-    ident = label.split(":", 1)[1] if ":" in label else None
-    named = named_workflow(text, allowed.names, prefer=ident)
-    return f"status:{named}" if named else "status"
+    return status_or_run(label, text, allowed)
 
 
 def _confusable(

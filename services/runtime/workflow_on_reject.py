@@ -23,6 +23,7 @@ from typing import Any, Awaitable, Callable
 from temporalio import workflow
 from temporalio.exceptions import ActivityError, CancelledError
 
+from .reject_steps import decision_vars  # noqa: F401 — re-exported for workflow.py (#2149)
 from .workflow_resolve import _resolve
 
 logger = logging.getLogger("agentos.workflow")

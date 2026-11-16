@@ -28,7 +28,8 @@ _ALLOWED_IMPORT_ROOTS = {"__future__", "asyncio", "json", "logging", "re", "typi
                          "operator", "temporalio"}
 # ``map_step`` (teach-recorded R-7): the frontier binds a map's collect step through it;
 # its MODULE-LEVEL imports are stdlib only — pinned in test_teach_rec_map_compile.
-_ALLOWED_RELATIVE = {"refs", "map_step"}
+# ``reject_steps`` (#2149): pure stdlib (typing only) — the frontier's on_reject_steps rule.
+_ALLOWED_RELATIVE = {"refs", "map_step", "reject_steps"}
 
 
 @pytest.mark.parametrize("fname", _SPLIT_MODULES)

@@ -5247,6 +5247,10 @@
                 {
                   "as": "ticket_note_block",
                   "expr": "('\\n\\nTóm tắt kết quả kiểm tra (do quy trình kiểm tra chuyển sang):\\n' + col['note_text'][:4000] + (' …(đã cắt, xem đầy đủ trong lượt chạy)' if len(col['note_text']) > 4000 or len(cell_text(col['ticket_note'])) > 9000 else '')) if col['note_text'] else ''"
+                },
+                {
+                  "as": "monitor_only_block",
+                  "expr": "'\\n\\nLượt này chỉ gắn Monitor; PL và người phụ trách sẽ được gắn sau khi có kết luận.' if cell_text(map_value('monitor_only', col, '')) in ['True', 'true', '1'] else ''"
                 }
               ]
             },
@@ -5485,7 +5489,7 @@
             "payload": {
               "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.ticket_note_block || ''}",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.monitor_only_block || ''}${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -5528,7 +5532,108 @@
               "ams.operator",
               "ams.approver",
               "ams.auditor"
+            ],
+            "on_reject_steps": [
+              "s05r_rejecter",
+              "s05r_jira_add_comment",
+              "s05r_jira_update_issue"
             ]
+          },
+          {
+            "depends_on": [
+              "s05_approval"
+            ],
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run",
+            "id": "s05r_rejecter",
+            "inputs": {
+              "rows": [
+                {
+                  "who": "${s05_approval.decided_by || ''}",
+                  "reason": "${s05_approval.reason_note || ''}",
+                  "reporter_name": "${s02a_jira_get_issue.reporter_name || ''}",
+                  "monitors": "${table.ams_monitors}",
+                  "edit_fields": "${s02b_jira_get_edit_fields.items}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "rejecter_username",
+                  "expr": "first_text([cell_text(map_value('username', m, '')) for m in (col['monitors'] or []) if cell_text(col['who']) != '' and fold_text(cell_text(map_value('label', m, '')))[-len(fold_text(' - ' + cell_text(col['who']))):] == fold_text(' - ' + cell_text(col['who']))])"
+                },
+                {
+                  "as": "monitor_ok",
+                  "expr": "bool(col['rejecter_username']) and 'customfield_11114' in dict([[map_value('id', f, ''), f] for f in (col['edit_fields'] or []) if f])"
+                },
+                {
+                  "as": "fields",
+                  "expr": "{k: v for k, v in [['assignee', ({'name': col['rejecter_username']} if col['rejecter_username'] else None)], ['customfield_11114', ({'name': col['rejecter_username']} if bool(col['monitor_ok']) else None)]] if v}"
+                },
+                {
+                  "as": "comment_body",
+                  "expr": "(('[~' + cell_text(col['reporter_name']) + '] ') if cell_text(col['reporter_name']) != '' else '') + 'AMS đã từ chối xử lý ticket này trên AgentOS. Lý do: ' + (cell_text(col['reason']) or 'không nêu') + '. Nhờ anh/chị bổ sung/làm rõ nếu cần.' + ('' if col['rejecter_username'] else ' (Chưa gắn Assignee/Monitor: không tìm thấy tài khoản Jira của người từ chối trong danh sách AMS.)')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5r.1",
+            "title": "AMS từ chối thẻ: tìm tài khoản Jira của người từ chối (theo danh sách Monitor AMS) + soạn comment lý do",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s05r_rejecter"
+            ],
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run",
+            "id": "s05r_jira_add_comment",
+            "params": {
+              "comment_body": "${s05r_rejecter.rows_derived.0.comment_body}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_add_comment",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5r.2",
+            "title": "AMS từ chối thẻ: comment lý do lên ticket (đứng tên Monitor)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s04c_actor.rows_derived}"
+            }
+          },
+          {
+            "depends_on": [
+              "s05r_jira_add_comment"
+            ],
+            "guard": "s05_approval.status == 'rejected' and not s00_run_inputs.rows_derived.0.transition_only_run and s05r_rejecter.rows_derived.0.fields",
+            "id": "s05r_jira_update_issue",
+            "params": {
+              "fields": "${s05r_rejecter.rows_derived.0.fields}",
+              "issue_key": "${item.key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_update_issue",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5r.3",
+            "title": "AMS từ chối thẻ: gán Assignee + Monitor = người từ chối (đứng tên Monitor)",
+            "type": "ai_generated",
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s04c_actor.rows_derived}"
+            }
           },
           {
             "depends_on": [
@@ -5838,7 +5943,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.19.2"
+      "version": "1.21.0"
     },
     {
       "data_classes": [
