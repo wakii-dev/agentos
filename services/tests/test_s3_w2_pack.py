@@ -77,7 +77,7 @@ INC08_STEPS = (INC08_ORDER, INC08_FOLD, "s01c_order_rows", INC08_PAYMENTS, INC08
 #: has_media; then (v1.7.0) the order codes of the run; no comment, no write of any kind
 INC08_ENTRY = ("s00a_jira_get_issue", "s00b_media_check", "s00c_order_codes")
 #: spec ams-sr-02-1-aegis R-10: SR-02.1 adds two reads on the same aegis server
-SR021, SR021_READS, SR231, SR232, SR233 = "wf_ams_sr_02_1", ("getOrderCheckSnapshot",), "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3"
+SR021, SR021_READS, SR231, SR232, SR233, SR222 = "wf_ams_sr_02_1", ("getOrderCheckSnapshot",), "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3", "wf_ams_sr_22_2"
 #: no owner credential gates publish (aegis user token: INC-08.1 R-4, SR-02.1 R-12)
 USER_TOKEN_ONLY = {INC08, SR021, "wf_ams_inc_21_1"}
 #: spec ams-inc-15-1-aegis (#2032): INC-15.1 reads these Long Châu aegis servers (one tool each)
@@ -159,8 +159,8 @@ def test_the_pack_lints_with_no_finding():
 def test_only_author_data_differs_from_the_generator_draft():
     draft = json.loads(DRAFT.read_text(encoding="utf-8"))
     pack, authored = _pack(), json.loads(OVERLAY.read_text(encoding="utf-8"))["workflows"]
-    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]] + [SR231, SR232, SR233]
-    for wf in pack["workflows"][:-3]:  # the last three are the SR-23.1 / SR-23.2 / SR-23.3 fragments: no draft
+    assert [w["id"] for w in pack["workflows"]] == [w["id"] for w in draft["workflows"]] + [SR231, SR232, SR233, SR222]
+    for wf in pack["workflows"][:-4]:  # the last four are the SR-23.1 / SR-23.2 / SR-23.3 / SR-22.2 fragments: no draft
         src = _wf(draft, wf["id"])
         # ``version`` is authored since S3i-gen; ``name`` may be (#2057: 'INC-15.1 - …')
         for key in ("name", "source_ref", "triggers", "description"):
@@ -182,7 +182,7 @@ def test_only_author_data_differs_from_the_generator_draft():
     # HO-shared, per-workflow scope (G-c); spec ams-sr-02-1-aegis AD-5 / AD-4 / OQ-6: the
     # author scopes SR-02.1 to fptshop and gives fptshop its data (retention; 1.3.0 no flag)
     authored = {**draft["deployment"], "workflow_tenants": {
-        **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"], SR231: ["fptshop"], SR232: ["fptshop"], SR233: ["fptshop"]},
+        **draft["deployment"]["workflow_tenants"], SR021: ["fptshop"], SR231: ["fptshop"], SR232: ["fptshop"], SR233: ["fptshop"], SR222: ["long_chau"]},
         "tenant_params": {"fptshop": {"sr021_log_retention_days": "7"}}}
     assert pack["deployment"] == authored
 
@@ -241,7 +241,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233)]:  # own files
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222)]:  # own files
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -266,13 +266,13 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.15.0"  # 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.16.0"  # 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"]
             if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]
-            if r["use_case"] not in ("INC-03.1", "INC-03.2", "INC-21.1", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")} == {
+            if r["use_case"] not in ("INC-03.1", "INC-03.2", "INC-21.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")} == {  # own files pin theirs
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
         ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", ""),
         ("INC-15.2", "PL2.2", "")}

@@ -145,7 +145,7 @@ def test_required_field_pattern_one_per_field():
     for field in ("user", "goal"):
         pats = {r["pattern"] for r in rows if r["field"] == field}
         assert len(pats) == 1, (field, pats)
-        assert {r["use_case"] for r in rows if r["field"] == field} == {"SR-23.1", "SR-23.2", "SR-23.3"}
+        assert {r["use_case"] for r in rows if r["field"] == field} == {"SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"}  # + SR-22.2 (#2090)
     assert [r["field"] for r in rows if r["use_case"] == "SR-23.1"] == ["action", "user", "goal"]  # the sheet's Bước 1
 
 
@@ -153,7 +153,7 @@ def test_the_conclusion_row_and_the_pl():
     table = _table("ams_w2_conclusions")
     mine = [r for r in table["rows"] if r["use_case"] == "SR-23.1"]
     assert {(r["project"], r["conclusion"], r["pl"], r["assignee"]) for r in mine} == {("FADS", "order_read", "ICT1", "")}
-    assert table["version"] == "1.15.0"
+    assert table["version"] == "1.16.0"  # 1.16.0: + SR-22.2 (#2090)
     # Bước 8 conclusions have NO row: no PL, the question only travels in the note (D-5)
     assert not {"missing_info", "order_not_found", "info_incomplete"} & {r["conclusion"] for r in mine}
 
@@ -515,7 +515,7 @@ def test_w1_routes_fields_dispatch_and_keywords_carry_sr_23_1():
     assert SR231 in send["params"]["allowed_targets"]
     assert {t["name"]: t["version"] for t in w1["tables"] if t["name"] in (
         "ams_use_case_routes", "ams_use_case_fields", "ams_use_case_keywords")} == {
-        "ams_use_case_routes": "1.6.0", "ams_use_case_fields": "1.10.0", "ams_use_case_keywords": "1.6.0"}
+        "ams_use_case_routes": "1.7.0", "ams_use_case_fields": "1.11.0", "ams_use_case_keywords": "1.7.0"}  # 1.7.0 / 1.11.0 / 1.7.0: + SR-22.2 (#2090)
     draft = _load(PACKS / "drafts/ams-w1-ticket-coordination.json")
     assert {"use_case": "SR-23.1", "workflow_id": SR231} in next(
         t for t in draft["tables"] if t["name"] == "ams_use_case_routes")["rows"]

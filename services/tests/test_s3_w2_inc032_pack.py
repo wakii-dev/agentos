@@ -81,7 +81,7 @@ def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
 
 def test_the_conclusion_rows_of_inc_03_2():
     table = next(t for t in _pack()["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.15.0"  # 1.15.0: + SR-23.1 order_read (#2126); 1.10.0: + INC-15.2 (#2055); 1.11.0: SR-22.3 R-12 (#2108); 1.12.0: + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.16.0"  # 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.10.0: + INC-15.2 (#2055); 1.11.0: SR-22.3 R-12 (#2108); 1.12.0: + SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     rows = [r for r in table["rows"] if r["use_case"] == "INC-03.2"]
     assert {r["conclusion"]: (r["pl"], r["team"]) for r in rows} == {
         "paid_voucher_used": ("PL1.2", "rsa_ecom_be"), "not_paid": ("PL1.1", "payment"),

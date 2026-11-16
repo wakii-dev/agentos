@@ -136,7 +136,7 @@ def test_the_pack_ships_exactly_the_three_reads_shared_like_every_library():
     one (spec ams-inc-15-2-aegis — pinned in ``test_lc_loyalty_exchange_library_defs.py``), then
     the 1.5.0 one (SR-22.3 bản sửa 2 — pinned in ``test_lc_order_invoice_buyer_library_defs.py``)."""
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.5.0"
+    assert pack["pack_version"] == "1.6.0"  # 1.6.0 = SR-22.2 promotion reads (test_lc_promotion_library_defs)
     assert pack["deployment"] == {"kind": "ho_shared", "tenants": ["fptshop", "long_chau"]}
     assert [(e["skill_id"], e["version"])
             for e in pack["skills"]][:len(ENTRY_KEYS)] == ENTRY_KEYS
