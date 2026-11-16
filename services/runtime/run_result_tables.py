@@ -344,7 +344,8 @@ def load_results(run_id: str, *, run: dict, store: Any) -> list[dict[str, Any]] 
 
 
 __all__ = ["RESULT_COLUMNS_KEY", "RESULT_COLUMNS_ONLY_KEY", "RESULT_HEADLINE_KEY",
-           "RESULT_ITEM_KEYS", "RESULT_KEY_COLUMNS_KEY", "RESULT_KEY_COLUMNS_MAX", "RESULT_LABELS_KEY",
+           "RESULT_ITEM_KEYS", "RESULT_KEY_COLUMNS_KEY", "RESULT_KEY_COLUMNS_MAX",
+           "RESULT_LABELS_KEY",
            "RESULT_LABEL_MAX_CHARS", "RESULT_MAX_ROWS", "RESULT_METADATA_KEYS",
            "RESULT_STEPS_KEY", "RESULT_STEP_ID_KEY", "RESULT_VALUE_LABELS_KEY",
            "ResultEntry", "declared_result_entries", "declared_result_steps",
