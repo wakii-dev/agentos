@@ -311,3 +311,38 @@ def test_install_check_refuses_misplaced_or_columnless_metadata():
         check_result_steps(_definition({"step": "s1", "labels": {"key": "Mã"}}))
     with pytest.raises(ValueError, match="result_steps"):  # unknown item key
         check_result_steps(_definition({**_META, "label": {"key": "Mã"}}))
+
+
+def test_columns_only_hides_undeclared_columns_and_keeps_missing_declared(caplog):
+    declared = {"step": "s1", "columns": ["paid", "absent", "key"], "columns_only": True}
+    (entry,) = result_tables([_row("s1", outputs={"t": ROWS})], _definition(declared))
+    assert entry["columns"] == ["paid", "absent", "key"]
+    assert entry["rows"] == [[True, None, "A1"], [False, None, "A2"]]
+    assert "absent" in caplog.text
+
+
+@pytest.mark.parametrize("extra", [{}, {"columns_only": False}])
+def test_columns_only_false_or_absent_keeps_the_default_order(extra):
+    (entry,) = result_tables([_row("s1", outputs={"t": ROWS})],
+                             _definition({"step": "s1", "columns": ["paid"], **extra}))
+    assert entry["columns"] == ["paid", "key", "amount", "note", "extra"]
+
+
+def test_at_run_time_an_invalid_columns_only_is_dropped_and_logged(caplog):
+    item = {"step": "s1", "columns": ["paid"], "columns_only": "yes"}
+    (entry,) = result_tables([_row("s1", outputs={"t": ROWS})], _definition(item))
+    assert entry["columns"] == ["paid", "key", "amount", "note", "extra"]
+    assert "columns_only" in caplog.text
+
+
+@pytest.mark.parametrize("bad", ["yes", 1])
+def test_install_check_refuses_a_non_bool_columns_only(bad):
+    with pytest.raises(ValueError, match="columns_only must be true or false"):
+        check_result_steps(_definition({"step": "s1", "columns": ["key"],
+                                        "columns_only": bad}))
+
+
+def test_install_check_refuses_columns_only_without_columns_and_accepts_valid():
+    with pytest.raises(ValueError, match="columns_only needs the item's columns"):
+        check_result_steps(_definition({"step": "s1", "columns_only": True}))
+    check_result_steps(_definition({"step": "s1", "columns": ["key"], "columns_only": True}))
