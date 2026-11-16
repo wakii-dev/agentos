@@ -14,6 +14,7 @@ import { defineMessages, t, tNode } from "@/lib/i18n";
 import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
+import { ticketViewOf } from "@/lib/approvalTicketView";
 import { fmtDateTime } from "@/lib/format";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
 import { RoleName } from "@/components/admin/RoleName";
@@ -44,6 +45,9 @@ function StatusIcon({ status }: { status: string }) {
 
 function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
   const title = useApprovalTitle(approval);
+  // Tiêu đề ticket (Jira) để người duyệt biết phiếu nói về ticket nào ngay trên danh sách.
+  const ticket = ticketViewOf(approval);
+  const ticketLine = ticket?.title ? [ticket.issue_key, ticket.title].filter(Boolean).join(" · ") : null;
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
@@ -65,6 +69,9 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
             <StatusIcon status={String(approval.status)} />
             <span className="truncate font-semibold text-ink" data-i18n="user-content">{title}</span>
           </span>
+          {ticketLine && ticketLine !== title && (
+            <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
+          )}
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
             {approval.escalated && <EscalatedBadge />}
