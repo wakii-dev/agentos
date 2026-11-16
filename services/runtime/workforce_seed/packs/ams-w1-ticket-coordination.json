@@ -979,9 +979,93 @@
           "assignee_role": "SM team RSA Ecom BE",
           "project": "TADS",
           "team": "rsa_ecom_be"
+        },
+        {
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách Shipment – TADS",
+          "project": "TADS",
+          "team": "shipment"
+        },
+        {
+          "assignee": "TrungTM7",
+          "assignee_role": "Dev phụ trách RSA Offline – TADS",
+          "project": "TADS",
+          "team": "rsa_offline"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Promotion – TADS",
+          "project": "TADS",
+          "team": "promotion"
+        },
+        {
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách Callcenter, BApp/PTT – TADS",
+          "project": "TADS",
+          "team": "callcenter_bapp"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Notification, SMS/ZNS – TADS",
+          "project": "TADS",
+          "team": "notification"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Loyalty, Core customer – TADS",
+          "project": "TADS",
+          "team": "loyalty"
+        },
+        {
+          "assignee": "TaiMT3",
+          "assignee_role": "Dev phụ trách RWA – TADS",
+          "project": "TADS",
+          "team": "rwa"
+        },
+        {
+          "assignee": "TranTNN",
+          "assignee_role": "Dev phụ trách POMS MRP – TADS",
+          "project": "TADS",
+          "team": "poms_mrp"
+        },
+        {
+          "assignee": "VanLTB8",
+          "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion – FADS",
+          "project": "FADS",
+          "team": "rsa_promotion"
+        },
+        {
+          "assignee": "VietHQ3",
+          "assignee_role": "Dev phụ trách Callcenter – FADS",
+          "project": "FADS",
+          "team": "callcenter"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
+          "project": "VADS",
+          "team": "rsa_vaccine"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Web/App (chuỗi DS) – VADS",
+          "project": "VADS",
+          "team": "web_app"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Callcenter/Omni Vaccine – VADS",
+          "project": "VADS",
+          "team": "callcenter_omni"
+        },
+        {
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách PTT/BApp – VADS",
+          "project": "VADS",
+          "team": "ptt_bapp"
         }
       ],
-      "version": "1.3.0"
+      "version": "1.4.0"
     },
     {
       "columns": [
@@ -5524,7 +5608,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.15.2"
+      "version": "1.15.3"
     },
     {
       "data_classes": [
