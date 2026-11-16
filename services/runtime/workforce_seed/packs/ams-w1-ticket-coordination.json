@@ -1055,7 +1055,7 @@
           "team": "rsa_offline"
         },
         {
-          "assignee": "",
+          "assignee": "LanTTP",
           "assignee_role": "Dev phụ trách Promotion – TADS",
           "project": "TADS",
           "team": "promotion"
@@ -1067,13 +1067,13 @@
           "team": "callcenter_bapp"
         },
         {
-          "assignee": "",
+          "assignee": "VietHQ3",
           "assignee_role": "Dev phụ trách Notification, SMS/ZNS – TADS",
           "project": "TADS",
           "team": "notification"
         },
         {
-          "assignee": "",
+          "assignee": "45857",
           "assignee_role": "Dev phụ trách Loyalty, Core customer – TADS",
           "project": "TADS",
           "team": "loyalty"
@@ -1127,7 +1127,7 @@
           "team": "ptt_bapp"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "columns": [
@@ -5838,7 +5838,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.19.1"
+      "version": "1.19.2"
     },
     {
       "data_classes": [

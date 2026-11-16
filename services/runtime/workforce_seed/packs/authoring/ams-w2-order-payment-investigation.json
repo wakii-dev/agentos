@@ -9559,22 +9559,23 @@
           "inputs": {
             "rows": [
               {
+                "assignee_row": "${s04b_conclusion.rows_mapped.0.assignee?}",
+                "check_id": "${s04b_conclusion.rows_mapped.0.check_id}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${s00a_jira_get_issue.issuetype?}",
                 "order_code": "${order_code}",
-                "check_id": "${s04b_conclusion.rows_mapped.0.check_id}",
-                "reason": "${s04b_conclusion.rows_mapped.0.reason}",
-                "pl_row": "${s04b_conclusion.rows_mapped.0.pl?}",
-                "assignee_row": "${s04b_conclusion.rows_mapped.0.assignee?}",
-                "pl_in": "${pl?}",
                 "order_sentence": "${s01b_order_facts.rows_derived.0.order_sentence}",
-                "voucher_sentence": "${s02b_voucher_rows.rows_derived.0.voucher_sentence?}",
-                "points_sentence": "${s03e_points_rows.rows_derived.0.points_sentence?}",
-                "voucher_ref": "${s02c_voucher_evidence.report.ref?}",
-                "points_ref": "${s04c_points_evidence.report.ref?}",
-                "voucher_filename": "voucher-evidence-${run_id}.png",
+                "pl_in": "${pl?}",
+                "pl_row": "${s04b_conclusion.rows_mapped.0.pl?}",
                 "points_filename": "points-evidence-${run_id}.png",
-                "requester_sentence": "${s00c_requester_info.rows_derived.0.requester_sentence}"
+                "points_ref": "${s04c_points_evidence.report.ref?}",
+                "points_sentence": "${s03e_points_rows.rows_derived.0.points_sentence?}",
+                "reason": "${s04b_conclusion.rows_mapped.0.reason}",
+                "reporter": "${s00a_jira_get_issue.reporter_name || s00a_jira_get_issue.reporter || ''}",
+                "requester_sentence": "${s00c_requester_info.rows_derived.0.requester_sentence}",
+                "voucher_filename": "voucher-evidence-${run_id}.png",
+                "voucher_ref": "${s02c_voucher_evidence.report.ref?}",
+                "voucher_sentence": "${s02b_voucher_rows.rows_derived.0.voucher_sentence?}"
               }
             ]
           },
@@ -9595,7 +9596,7 @@
               },
               {
                 "as": "handoff_assignee",
-                "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                "expr": "(cell_text(col['reporter']) or None) if col['check_id'] == 'missing_requester_info' else (col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None)"
               },
               {
                 "as": "conclusion_sentence",
@@ -9686,7 +9687,7 @@
           }
         }
       },
-      "version": "1.5.0",
+      "version": "1.5.1",
       "result_steps": [
         {
           "step": "s04a_detect",
