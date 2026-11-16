@@ -584,7 +584,7 @@
       },
       {
         "name": "ams_team_pic",
-        "version": "1.4.0",
+        "version": "1.5.0",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [
           {
@@ -648,7 +648,7 @@
             "team": "rsa_offline"
           },
           {
-            "assignee": "",
+            "assignee": "LanTTP",
             "assignee_role": "Dev phụ trách Promotion – TADS",
             "project": "TADS",
             "team": "promotion"
@@ -660,13 +660,13 @@
             "team": "callcenter_bapp"
           },
           {
-            "assignee": "",
+            "assignee": "VietHQ3",
             "assignee_role": "Dev phụ trách Notification, SMS/ZNS – TADS",
             "project": "TADS",
             "team": "notification"
           },
           {
-            "assignee": "",
+            "assignee": "45857",
             "assignee_role": "Dev phụ trách Loyalty, Core customer – TADS",
             "project": "TADS",
             "team": "loyalty"
