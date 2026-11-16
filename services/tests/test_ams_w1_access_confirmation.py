@@ -178,10 +178,12 @@ def test_confirmation_feeds_the_existing_ask_back_and_writes_follow_one_approval
         "s03_evaluator.verdict.blocked > 0 and "
         "not s05a_ask_text.rows_derived.0.posted_before and not "
         "(s07d_fields.rows_derived.0.applies == 1 and "
-        "(s07d_fields.rows_derived.0.monitor or '') == '')")
+        "(s07d_fields.rows_derived.0.monitor or '') == '') and "
+        "(s07b_route.rows_mapped.0.workflow_id or '') != ''")  # #2154: no route ⇒ not asked
     # R-23: s07d_fields is an ancestor of the ask-back card so its guard reads only
-    # steps decided before the barrier (mcp_gate._decided_before)
+    # steps decided before the barrier (mcp_gate._decided_before); #2154: so is s07b_route
     assert "s07d_fields" in steps["s04_approval"]["depends_on"]
+    assert "s07b_route" in steps["s04_approval"]["depends_on"]
     for sid in ("s08a_confirm_source", "s08b_confirm_extract", "s08c_confirm_facts"):
         assert steps[sid]["guard"] == f"(s07b_route.rows_mapped.0.workflow_id or '') == '{W6}'"
     for sid in IMAGE_STEPS:
@@ -235,7 +237,8 @@ def _guard(expr: str, vars_: dict) -> bool | None:
         ("wf_ams_inc_01_1", 0, "", 0, False, False, True, False),   # other use case complete
         ("wf_ams_inc_01_1", 0, "", 1, False, True, False, False),   # other use case blocked
         ("", 0, "", 0, False, False, False, False),                 # no route
-        (None, 0, "", 1, False, True, False, False),                # no route row: still asks
+        ("", 0, "", 1, False, False, False, False),                 # #2154 no route blocked: not asked
+        (None, 0, "", 1, False, False, False, False),               # #2154 no route row: not asked
         (W6, 1, "", 1, True, False, False, True),    # (a) no Monitor blocked -> W1-02
         (W6, 1, "", 0, True, False, False, True),    # (a) no Monitor complete -> W1-02
         (W6, 1, "70480", 1, True, True, False, False),   # (b) Monitor + blocked -> comment

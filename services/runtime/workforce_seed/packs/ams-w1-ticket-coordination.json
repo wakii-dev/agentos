@@ -14,7 +14,8 @@
     "#2126 (spec ams-sr-23-ict-order-checks, SR-23.1 MR-B; decisions-sr23 D-3, T-2): route SR-23.1 → wf_ams_sr_23_1 (ams_use_case_routes 1.6.0), ams_use_case_fields 1.10.0 (FADS · SR-23.1, monitor_only), the three FADS keyword rows «kiểm tra đơn hàng» / «log thao tác» / «thời gian tạo/hoàn tất» now name SR-23.1 instead of SR-02.1 (ams_use_case_keywords 1.6.0; in the AMS sheet SR-02.1 is project VADS — no VADS row, wf_ams_sr_02_1 or its tenant is touched), wf_ams_w1_01 1.35.0 adds wf_ams_sr_23_1 to the allowed targets of s07c_action.",
     "#2090 (rà soát sau merge): ams_use_case_keywords 1.8.0 thêm dòng TADS · SR-22.2 «voucher» + «khuyến mãi / CTKM» 0,5 (spec ams-sr-22-2-lc-promotion R-1: Voucher có trọng số < 1 và phải đi kèm KM). Trước đó ticket «đơn … dùng voucher khuyến mãi KM-1 không giảm» về INC-01.1 (dòng chung «voucher» 0,25 > dòng nhắc KM 0,2); ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về INC-10.1 / INC-15.1 vì dòng mới cần cả hai từ. wf_ams_w1_01 1.37.0 bind bảng mới.",
     "#2132 (spec ams-sr-22-1-aegis R-1, OQ-3): route SR-22.1 → wf_ams_sr_22_1 (ams_use_case_routes 1.8.0), ams_use_case_fields 1.12.0 (TADS · SR-22.1, monitor_only), the TADS keyword row «log thao tác» now names SR-22.1 instead of SR-22.3 (SR-22.3 keeps «log cấp phát» and every HĐĐT row) and two TADS rows «lịch sử thao tác» / «user thao tác» name SR-22.1 (no «kiểm tra đơn hàng» row: both LC titles say «kiểm tra thông tin đơn hàng», so it would take a mixed HĐĐT + log ticket from SR-22.3 instead of the tie that asks AMS) (ams_use_case_keywords 1.9.0 = 1.8.0 of ci (#2090 voucher + KM row) + these rows), wf_ams_w1_01 1.38.0 adds wf_ams_sr_22_1 to the allowed targets of s07c_action.",
-    "#2135 (2026-11-16, SR-10.1 TADS-67060 / TADS-66937): W1-04 1.8.0 — mọi ghi Jira (s04 comment, s05c/s06c/s07c chuyển trạng thái) đứng tên Monitor của ticket: s01c_actor đọc s01_jira_get_issue.monitor_email, mỗi bước ghi là for_each một dòng với actor_from, definition.mcp_server_strategies jira-write = item_actor_pat (Monitor chưa có / chưa có PAT ⇒ bước lỗi, không dùng PAT người khác). s03_approval thêm auto_approve_from_parent (#1831): lượt chuyển giao từ quy trình cha đã có người duyệt thật (SR-10.1 phiếu cấp quyền) được duyệt thay mặt người đó, không hiện phiếu thứ hai; chạy tay (không cha) vẫn có phiếu. Không đổi guard của phiếu: mcp_gate (_enforces) đòi mọi ghi L3 có một phiếu được thi hành phía trước. Lý do dừng của s04 chuyển vào degrade_when_skipped.cases (run_terminal chỉ render ${…} trong cases; reason trần in nguyên chuỗi). Sửa ở finished pack như #2054/#2062. W1-02 1.16.0 (B 2026-11-16, hướng (a)): lượt transition_only không còn hiện phiếu s05_approval (guard = not transition_only_run; phiếu này có editable_inputs Monitor/PL) mà hiện phiếu riêng s05t_confirm_approval (guard = transition_only_run, không editable_inputs, auto_approve_allowed — AMS bật «tự duyệt từ lần sau» là các lượt sau không còn phiếu). Chuyển trạng thái tách hai nhánh để mcp_gate thấy mỗi lệnh ghi L3 có phiếu được thi hành phía trước: nhánh cũ s07a/b/c (sau s05, guard thêm «and not transition_only_run»; s06a/s06b cũng thêm conjunct đó) và nhánh mới s07t1/s07t2/s07t3 (sau s05t, guard thêm transition_only_run; s07t3 for_each actor_from Monitor, degrade_when_skipped như s07c). Luật gate không đổi."
+    "#2135 (2026-11-16, SR-10.1 TADS-67060 / TADS-66937): W1-04 1.8.0 — mọi ghi Jira (s04 comment, s05c/s06c/s07c chuyển trạng thái) đứng tên Monitor của ticket: s01c_actor đọc s01_jira_get_issue.monitor_email, mỗi bước ghi là for_each một dòng với actor_from, definition.mcp_server_strategies jira-write = item_actor_pat (Monitor chưa có / chưa có PAT ⇒ bước lỗi, không dùng PAT người khác). s03_approval thêm auto_approve_from_parent (#1831): lượt chuyển giao từ quy trình cha đã có người duyệt thật (SR-10.1 phiếu cấp quyền) được duyệt thay mặt người đó, không hiện phiếu thứ hai; chạy tay (không cha) vẫn có phiếu. Không đổi guard của phiếu: mcp_gate (_enforces) đòi mọi ghi L3 có một phiếu được thi hành phía trước. Lý do dừng của s04 chuyển vào degrade_when_skipped.cases (run_terminal chỉ render ${…} trong cases; reason trần in nguyên chuỗi). Sửa ở finished pack như #2054/#2062. W1-02 1.16.0 (B 2026-11-16, hướng (a)): lượt transition_only không còn hiện phiếu s05_approval (guard = not transition_only_run; phiếu này có editable_inputs Monitor/PL) mà hiện phiếu riêng s05t_confirm_approval (guard = transition_only_run, không editable_inputs, auto_approve_allowed — AMS bật «tự duyệt từ lần sau» là các lượt sau không còn phiếu). Chuyển trạng thái tách hai nhánh để mcp_gate thấy mỗi lệnh ghi L3 có phiếu được thi hành phía trước: nhánh cũ s07a/b/c (sau s05, guard thêm «and not transition_only_run»; s06a/s06b cũng thêm conjunct đó) và nhánh mới s07t1/s07t2/s07t3 (sau s05t, guard thêm transition_only_run; s07t3 for_each actor_from Monitor, degrade_when_skipped như s07c). Luật gate không đổi.",
+    "#2154 (2026-11-16): W1-01 1.39.0 — a ticket with NO route (s07b_route.rows_mapped.0.workflow_id empty: the use case has no row in ams_use_case_routes, or none was recognised) is no longer asked back: s04_approval and s05_jira_add_comment gain «and (s07b_route.rows_mapped.0.workflow_id or '') != ''» (+ s07b_route in their depends_on), so no card and no comment reach the requester; use_case_unknown still blocks (s03_evaluator unchanged). s07c_action degrade cases: «Chưa nhận diện được quy trình…» now comes before «Ticket còn thiếu thông tin…», and the latter needs a route — a no-route run says it was left to AMS, not that the requester was asked. A ticket WITH a route and missing data is asked back as before. Edited in the finished pack like #2062/#2054 (authoring/ W1-01 is older than the finished pack: its s07b_route runs only when s03 is not blocked, so the same guard there would silence every ask-back)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -4448,9 +4449,10 @@
             "approver_role": "ams.approver",
             "depends_on": [
               "s05a_ask_text",
+              "s07b_route",
               "s07d_fields"
             ],
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
             "id": "s04_approval",
             "payload": {
               "approver_hint": "AMS xác nhận trên AgentOS",
@@ -4465,6 +4467,7 @@
             "depends_on": [
               "s04_approval",
               "s05a_ask_text",
+              "s07b_route",
               "s07d_fields"
             ],
             "for_each": {
@@ -4474,7 +4477,7 @@
               "on_item_error": "fail",
               "over": "${s05a_ask_text.rows_derived}"
             },
-            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')",
+            "guard": "s03_evaluator.verdict.blocked > 0 and not s05a_ask_text.rows_derived.0.posted_before and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''",
             "id": "s05_jira_add_comment",
             "params": {
               "comment_body": "${item.body}",
@@ -4496,12 +4499,12 @@
                   "when": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == ''"
                 },
                 {
-                  "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
-                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '')"
-                },
-                {
                   "reason": "Chưa nhận diện được quy trình xử lý cho ticket này (${s07a_project_key.rows_derived.0.route_reason || 'mã use case không có trong bảng quy trình'}) — AMS chọn quy trình và chạy tay.",
                   "when": "not s07b_route.rows_mapped.0.workflow_id"
+                },
+                {
+                  "reason": "Ticket còn thiếu thông tin — đã hỏi lại requester, chưa chuyển sang workflow use case.",
+                  "when": "s03_evaluator.verdict.blocked > 0 and not (s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == '') and (s07b_route.rows_mapped.0.workflow_id or '') != ''"
                 }
               ],
               "reason": "Chưa chuyển sang quy trình xử lý."
@@ -4666,7 +4669,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.38.0"
+      "version": "1.39.0"
     },
     {
       "data_classes": [
