@@ -277,7 +277,9 @@ def test_a_transition_only_run_writes_no_field_and_no_comment():
                   vars_) is True                      # expected skip, not a degraded run
     for sid in ("s04_narrative", "s06b_jira_add_comment"):
         assert _guard(steps[sid]["guard"], vars_) is False, sid
-    assert _transitions(vars_) == {sid: True for sid in TRANSITION_STEPS}
+    # #2135: transition_only runs the own branch behind s05t, never s07a/b/c behind s05
+    assert _transitions(vars_) == {sid: False for sid in TRANSITION_STEPS}
+    assert _skip_reasons(vars_) == []                 # expected skip, not a degraded run
     # a normal run still writes its fields
     assert _guard(steps["s06c_jira_update_issue"]["guard"], _w1_02_vars()) is True
 

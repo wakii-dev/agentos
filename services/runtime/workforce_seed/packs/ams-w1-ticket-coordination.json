@@ -13,7 +13,8 @@
     "#2120 (2026-11-15, B): ams_assignee_by_pl 1.3.0 — FADS · Data → assignee 33409 (the Jira username of the person the AMS sheet names; the earlier ThaoPTT32 is no Jira user), TADS · PL1.1 → TrungTM7 (carries the long_chau admin edit 1.2.1). ams_team_pic 1.2.0 drops FADS · data (only INC-21.1 handed over team data; its Data conclusions now carry PL Data and no team, so the person comes from ams_assignee_by_pl — one source). wf_ams_w1_02 1.15.1: a published workflow binds its tables at install, so it must be re-published to read the new table versions.",
     "#2126 (spec ams-sr-23-ict-order-checks, SR-23.1 MR-B; decisions-sr23 D-3, T-2): route SR-23.1 → wf_ams_sr_23_1 (ams_use_case_routes 1.6.0), ams_use_case_fields 1.10.0 (FADS · SR-23.1, monitor_only), the three FADS keyword rows «kiểm tra đơn hàng» / «log thao tác» / «thời gian tạo/hoàn tất» now name SR-23.1 instead of SR-02.1 (ams_use_case_keywords 1.6.0; in the AMS sheet SR-02.1 is project VADS — no VADS row, wf_ams_sr_02_1 or its tenant is touched), wf_ams_w1_01 1.35.0 adds wf_ams_sr_23_1 to the allowed targets of s07c_action.",
     "#2090 (rà soát sau merge): ams_use_case_keywords 1.8.0 thêm dòng TADS · SR-22.2 «voucher» + «khuyến mãi / CTKM» 0,5 (spec ams-sr-22-2-lc-promotion R-1: Voucher có trọng số < 1 và phải đi kèm KM). Trước đó ticket «đơn … dùng voucher khuyến mãi KM-1 không giảm» về INC-01.1 (dòng chung «voucher» 0,25 > dòng nhắc KM 0,2); ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về INC-10.1 / INC-15.1 vì dòng mới cần cả hai từ. wf_ams_w1_01 1.37.0 bind bảng mới.",
-    "#2132 (spec ams-sr-22-1-aegis R-1, OQ-3): route SR-22.1 → wf_ams_sr_22_1 (ams_use_case_routes 1.8.0), ams_use_case_fields 1.12.0 (TADS · SR-22.1, monitor_only), the TADS keyword row «log thao tác» now names SR-22.1 instead of SR-22.3 (SR-22.3 keeps «log cấp phát» and every HĐĐT row) and two TADS rows «lịch sử thao tác» / «user thao tác» name SR-22.1 (no «kiểm tra đơn hàng» row: both LC titles say «kiểm tra thông tin đơn hàng», so it would take a mixed HĐĐT + log ticket from SR-22.3 instead of the tie that asks AMS) (ams_use_case_keywords 1.9.0 = 1.8.0 of ci (#2090 voucher + KM row) + these rows), wf_ams_w1_01 1.38.0 adds wf_ams_sr_22_1 to the allowed targets of s07c_action."
+    "#2132 (spec ams-sr-22-1-aegis R-1, OQ-3): route SR-22.1 → wf_ams_sr_22_1 (ams_use_case_routes 1.8.0), ams_use_case_fields 1.12.0 (TADS · SR-22.1, monitor_only), the TADS keyword row «log thao tác» now names SR-22.1 instead of SR-22.3 (SR-22.3 keeps «log cấp phát» and every HĐĐT row) and two TADS rows «lịch sử thao tác» / «user thao tác» name SR-22.1 (no «kiểm tra đơn hàng» row: both LC titles say «kiểm tra thông tin đơn hàng», so it would take a mixed HĐĐT + log ticket from SR-22.3 instead of the tie that asks AMS) (ams_use_case_keywords 1.9.0 = 1.8.0 of ci (#2090 voucher + KM row) + these rows), wf_ams_w1_01 1.38.0 adds wf_ams_sr_22_1 to the allowed targets of s07c_action.",
+    "#2135 (2026-11-16, SR-10.1 TADS-67060 / TADS-66937): W1-04 1.8.0 — mọi ghi Jira (s04 comment, s05c/s06c/s07c chuyển trạng thái) đứng tên Monitor của ticket: s01c_actor đọc s01_jira_get_issue.monitor_email, mỗi bước ghi là for_each một dòng với actor_from, definition.mcp_server_strategies jira-write = item_actor_pat (Monitor chưa có / chưa có PAT ⇒ bước lỗi, không dùng PAT người khác). s03_approval thêm auto_approve_from_parent (#1831): lượt chuyển giao từ quy trình cha đã có người duyệt thật (SR-10.1 phiếu cấp quyền) được duyệt thay mặt người đó, không hiện phiếu thứ hai; chạy tay (không cha) vẫn có phiếu. Không đổi guard của phiếu: mcp_gate (_enforces) đòi mọi ghi L3 có một phiếu được thi hành phía trước. Lý do dừng của s04 chuyển vào degrade_when_skipped.cases (run_terminal chỉ render ${…} trong cases; reason trần in nguyên chuỗi). Sửa ở finished pack như #2054/#2062. W1-02 1.16.0 (B 2026-11-16, hướng (a)): lượt transition_only không còn hiện phiếu s05_approval (guard = not transition_only_run; phiếu này có editable_inputs Monitor/PL) mà hiện phiếu riêng s05t_confirm_approval (guard = transition_only_run, không editable_inputs, auto_approve_allowed — AMS bật «tự duyệt từ lần sau» là các lượt sau không còn phiếu). Chuyển trạng thái tách hai nhánh để mcp_gate thấy mỗi lệnh ghi L3 có phiếu được thi hành phía trước: nhánh cũ s07a/b/c (sau s05, guard thêm «and not transition_only_run»; s06a/s06b cũng thêm conjunct đó) và nhánh mới s07t1/s07t2/s07t3 (sau s05t, guard thêm transition_only_run; s07t3 for_each actor_from Monitor, degrade_when_skipped như s07c). Luật gate không đổi."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5438,7 +5439,7 @@
               "s04c_actor",
               "s04d_evidence_items"
             ],
-            "guard": "True",
+            "guard": "not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s05_approval",
             "payload": {
               "title": "${s00_run_inputs.rows_derived.0.card_title}",
@@ -5491,7 +5492,7 @@
             "depends_on": [
               "s05_approval"
             ],
-            "guard": "evidence_ref or evidence_files",
+            "guard": "(evidence_ref or evidence_files) and not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s06a_jira_add_attachment",
             "params": {
               "file_ref": "${item.ref}",
@@ -5530,7 +5531,7 @@
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#6.2",
             "title": "Cập nhật 7 trường + comment lên ticket (6.2)",
             "type": "ai_generated",
-            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run",
+            "guard": "not s00_run_inputs.rows_derived.0.fields_only_run and not s00_run_inputs.rows_derived.0.transition_only_run",
             "for_each": {
               "as": "item",
               "actor_from": "${item.monitor_email}",
@@ -5572,7 +5573,7 @@
             "depends_on": [
               "s06c_jira_update_issue"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -5589,7 +5590,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -5621,12 +5622,12 @@
                 }
               ],
               "reason": "Chưa chuyển trạng thái ticket sang team dự án — AMS chuyển trên Jira.",
-              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run"
+              "unless": "s00_run_inputs.rows_derived.0.monitor_only_run or s00_run_inputs.rows_derived.0.transition_only_run"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s07b_transition.matched.0.id",
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and not s00_run_inputs.rows_derived.0.transition_only_run and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -5646,6 +5647,116 @@
               "on_item_error": "fail",
               "over": "${s04c_actor.rows_derived}"
             }
+          },
+          {
+            "approver_role": "ams.approver",
+            "auto_approve_allowed": true,
+            "depends_on": [
+              "s02a_jira_get_issue",
+              "s04c_actor"
+            ],
+            "guard": "s00_run_inputs.rows_derived.0.transition_only_run",
+            "id": "s05t_confirm_approval",
+            "payload": {
+              "title": "Kéo ticket ${issue_key} sang 1. Confirm (đã có xác nhận của TBP)",
+              "approver_hint": "AMS xác nhận trên AgentOS — chỉ chuyển trạng thái, không ghi trường, không comment; ghi bằng tài khoản Monitor của ticket",
+              "summary": "Ticket ${issue_key} đã có Monitor và vừa có xác nhận đồng ý cấp quyền: AMS xác nhận chuyển ticket sang 1. Confirm.",
+              "ticket_view": {
+                "issue_key": "${issue_key}",
+                "title": "${s02a_jira_get_issue.summary}",
+                "priority": "${s02a_jira_get_issue.priority}",
+                "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
+                "status": "${s02a_jira_get_issue.status}"
+              }
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5t",
+            "title": "AMS xác nhận kéo ticket sang 1. Confirm (lượt chỉ chuyển trạng thái)",
+            "type": "approval",
+            "visible_to_roles": [
+              "ams.lead",
+              "ams.operator",
+              "ams.approver",
+              "ams.auditor"
+            ]
+          },
+          {
+            "depends_on": [
+              "s05t_confirm_approval"
+            ],
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run",
+            "id": "s07t1_jira_get_transitions",
+            "params": {
+              "issue_key": "${issue_key}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_transitions",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7t.1",
+            "title": "Lượt chỉ chuyển trạng thái: đọc bước chuyển (7t.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s07t1_jira_get_transitions"
+            ],
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run",
+            "id": "s07t2_transition",
+            "inputs": {
+              "entries": "${s07t1_jira_get_transitions.items}",
+              "name": "1. Confirm"
+            },
+            "params": {},
+            "skill_ref": {
+              "skill_id": "entry_by_name",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7t.2",
+            "title": "Lượt chỉ chuyển trạng thái: lấy bước chuyển «1. Confirm» (7t.2)",
+            "type": "ai_generated"
+          },
+          {
+            "degrade_when_skipped": {
+              "cases": [
+                {
+                  "reason": "Ticket đang ở trạng thái ${s02a_jira_get_issue.status} (không phải Open/Re-Open) — giữ nguyên trạng thái.",
+                  "when": "s02a_jira_get_issue.status not in ['0. OPEN', '8. Re-Open']"
+                },
+                {
+                  "reason": "Ticket chưa được xác nhận đồng ý cấp quyền — giữ nguyên trạng thái, chưa chuyển 1. Confirm.",
+                  "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.confirmed_run"
+                },
+                {
+                  "reason": "Ticket không có bước chuyển '1. Confirm' — AMS chuyển trạng thái trên Jira.",
+                  "when": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and s00_run_inputs.rows_derived.0.confirmed_run and not s07t2_transition.matched.0.id"
+                }
+              ],
+              "reason": "Chưa chuyển ticket sang 1. Confirm — AMS chuyển trên Jira.",
+              "unless": "not s00_run_inputs.rows_derived.0.transition_only_run or s00_run_inputs.rows_derived.0.monitor_only_run"
+            },
+            "depends_on": [
+              "s07t2_transition"
+            ],
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s04c_actor.rows_derived}"
+            },
+            "guard": "s02a_jira_get_issue.status in ['0. OPEN', '8. Re-Open'] and not s00_run_inputs.rows_derived.0.monitor_only_run and s00_run_inputs.rows_derived.0.confirmed_run and s00_run_inputs.rows_derived.0.transition_only_run and s07t2_transition.matched.0.id",
+            "id": "s07t3_jira_transition",
+            "params": {
+              "issue_key": "${item.key}",
+              "transition_id": "${s07t2_transition.matched.0.id}"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_write_jira_transition",
+              "version": "1.0.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#7t.3",
+            "title": "Lượt chỉ chuyển trạng thái: chuyển ticket sang «1. Confirm», đứng tên Monitor (7t.3)",
+            "type": "ai_generated"
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
@@ -5685,7 +5796,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.16.0"
+      "version": "1.17.0"
     },
     {
       "data_classes": [
@@ -5963,10 +6074,42 @@
             "type": "ai_generated"
           },
           {
+            "depends_on": [
+              "s01_jira_get_issue"
+            ],
+            "id": "s01c_actor",
+            "inputs": {
+              "rows": [
+                {
+                  "key": "${issue_key}",
+                  "monitor_email": "${s01_jira_get_issue.monitor_email || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "monitor_email",
+                  "expr": "cell_text(col['monitor_email'])"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-04#2b",
+            "title": "Danh sách 1 dòng (mã ticket + email Monitor của ticket) để mọi ghi Jira đứng tên Monitor",
+            "type": "ai_generated"
+          },
+          {
             "auto_approve_allowed": true,
+            "auto_approve_from_parent": true,
             "approver_role": "ams.approver",
             "depends_on": [
-              "s01b_reply_check"
+              "s01b_reply_check",
+              "s01c_actor"
             ],
             "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s03_approval",
@@ -5980,16 +6123,29 @@
           },
           {
             "degrade_when_skipped": {
-              "reason": "Không soạn, không gửi phản hồi requester: ${s01b_reply_check.rows_derived.0.stop_reason} — AMS kiểm tra kết luận của ticket rồi phản hồi trên Jira."
+              "cases": [
+                {
+                  "reason": "Không soạn, không gửi phản hồi requester: ${s01b_reply_check.rows_derived.0.stop_reason} — AMS kiểm tra kết luận của ticket rồi phản hồi trên Jira.",
+                  "when": "s01b_reply_check.rows_derived.0.ready != 1"
+                }
+              ],
+              "reason": "Không soạn, không gửi phản hồi requester — AMS kiểm tra kết luận của ticket rồi phản hồi trên Jira."
             },
             "depends_on": [
               "s03_approval"
             ],
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s01c_actor.rows_derived}"
+            },
             "guard": "s01b_reply_check.rows_derived.0.ready == 1",
             "id": "s04_jira_add_comment",
             "params": {
               "comment_body": "${s01b_reply_check.rows_derived.0.reply_text}",
-              "issue_key": "${issue_key}"
+              "issue_key": "${item.key}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_write_jira_add_comment",
@@ -6042,8 +6198,15 @@
             "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s05b_transition.matched.0.id",
             "id": "s05c_jira_transition",
             "params": {
-              "issue_key": "${issue_key}",
+              "issue_key": "${item.key}",
               "transition_id": "${s05b_transition.matched.0.id}"
+            },
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s01c_actor.rows_derived}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_write_jira_transition",
@@ -6096,8 +6259,15 @@
             "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s06b_transition.matched.0.id",
             "id": "s06c_jira_transition",
             "params": {
-              "issue_key": "${issue_key}",
+              "issue_key": "${item.key}",
               "transition_id": "${s06b_transition.matched.0.id}"
+            },
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s01c_actor.rows_derived}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_write_jira_transition",
@@ -6160,8 +6330,15 @@
             "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
-              "issue_key": "${issue_key}",
+              "issue_key": "${item.key}",
               "transition_id": "${s07b_transition.matched.0.id}"
+            },
+            "for_each": {
+              "as": "item",
+              "actor_from": "${item.monitor_email}",
+              "max_items": 1,
+              "on_item_error": "fail",
+              "over": "${s01c_actor.rows_derived}"
             },
             "skill_ref": {
               "skill_id": "mcp_jira_write_jira_transition",
@@ -6173,7 +6350,10 @@
           }
         ],
         "tenant_timezone": "Asia/Ho_Chi_Minh",
-        "workflow_id": "wf_ams_w1_04"
+        "workflow_id": "wf_ams_w1_04",
+        "mcp_server_strategies": {
+          "jira-write": "item_actor_pat"
+        }
       },
       "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, Comment kết quả lên ticket.",
       "domain": "ams",
@@ -6205,7 +6385,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     }
   ]
 }
