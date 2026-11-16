@@ -604,8 +604,8 @@
     ]
    },
    "verdict_pass1": "added",
-   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"}]},
-   "note": "Spec ams-inc-15-1-aegis R-1 (bước 2.1 của template AMS) + R-22 (#2057, B 2026-11-13): đọc ticket bằng kết nối của chủ worker (jira, aegis client-pat, skill_owner_secret, L0) như SR-10.1#1 — lượt tự động (W1-01 → handoff) không có người chạy đăng nhập nên không dùng jira-requester-read/runner_pat; tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
+   "after": {"jira.jira_get_issue": [{"definition": "column_derive", "suffix": "ticket_facts", "title": "Monitor của ticket: người đứng tên mọi lời tra cứu aegis (phiên SSO của Monitor, #2065)"}, {"definition": "column_derive", "suffix": "requester_info", "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — thiếu thì Bước 8 (#2150)"}]},
+   "note": "Spec ams-inc-15-1-aegis R-1 (bước 2.1 của template AMS) + R-22 (#2057, B 2026-11-13): đọc ticket bằng kết nối của chủ worker (jira, aegis client-pat, skill_owner_secret, L0) như SR-10.1#1 — lượt tự động (W1-01 → handoff) không có người chạy đăng nhập nên không dùng jira-requester-read/runner_pat; tiêu đề, loại ticket — trước khi tra RSA; mã đơn và SĐT khách là đầu vào của lượt. #2150 (template 2.1): bước column_derive thứ hai (tất định) tính từ NỘI DUNG ticket (mô tả + bình luận + tệp đính kèm) bốn cờ có mã đơn / có SĐT / có điểm cần hoàn / có ảnh và requester_ok; thiếu bất kỳ ⇒ kết luận missing_requester_info (Bước 8). Workbook cần thêm dòng TT 0 của INC-15.1 với đúng chữ ở 'skill', hệ thống Jira (như INC-08.1#0)."
   },
   "INC-15.1#1": {
    "skill": "Tra RSA Thuốc: Trạng thái đơn (huỷ?); line thanh toán Voucher; thời gian huỷ",

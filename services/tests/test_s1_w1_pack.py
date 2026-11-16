@@ -508,14 +508,15 @@ def test_w1_01_hands_fields_to_w1_02_before_the_completeness_check():
     steps = {s["id"]: s for s in next(w for w in pack["workflows"]
                                       if w["id"] == "wf_ams_w1_01")["definition"]["steps"]}
     early = steps["s07e_fields_handoff"]
-    assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate"]
+    # #2141: + s03_evaluator, whose missing-info text travels as ticket_note
+    assert early["depends_on"] == ["s07d_fields", "s08k_confirm_gate", "s03_evaluator"]
     assert early["params"]["target_workflow"] == "wf_ams_w1_02"
     # R-23: the hand-off carries the ticket key so a re-run of W1-01 does not spawn a
     # second W1-02 for the same ticket (dedupe by (tenant, target, item_key)).
     assert early["skill_ref"] == {"skill_id": "workflow_handoff", "version": "1.1.0"}
     assert early["params"]["item_key"] == "${ticket.key}"
     order = list(steps)
-    assert order.index("s07e_fields_handoff") < order.index("s03_evaluator")
+    assert order.index("s07e_fields_handoff") == order.index("s03_evaluator") + 1  # #2141
     w2 = next(w for w in pack["workflows"] if w["id"] == "wf_ams_w1_02")["definition"]
     check_declared_inputs(w2, {"issue_key": "TADS-1", "project_key": "TADS",
                                "issue_type": "Incident", "pl": "", "epic": "",
@@ -627,7 +628,7 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
         gate + " and not s00_run_inputs.rows_derived.0.transition_only_run")
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
-        "${s00_run_inputs.rows_derived.0.card_title}"
+        "${s02g_card_title.rows_derived.0.card_title}"  # #2145: + ticket summary
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]
     assert early["fields_only"] is True
     row = _step(pack, "wf_ams_w1_02", "s02e_transform")["inputs"]["rows"][0]

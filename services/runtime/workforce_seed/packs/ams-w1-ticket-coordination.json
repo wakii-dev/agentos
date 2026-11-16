@@ -3367,7 +3367,8 @@
                   "route": "${s07b_route.rows_mapped.0.workflow_id || ''}",
                   "ticket_monitor": "${s01a_jira_get_issue.monitor_name || ''}",
                   "fields_cfg": "${table.ams_use_case_fields}",
-                  "ticket_pl": "${s01a_jira_get_issue.pl || ''}"
+                  "ticket_pl": "${s01a_jira_get_issue.pl || ''}",
+                  "ticket_assignee": "${s01a_jira_get_issue.assignee_name || ''}"
                 }
               ]
             },
@@ -3405,6 +3406,10 @@
                 {
                   "as": "assignee_from_monitor",
                   "expr": "not col['monitor_only'] and col['applies'] == 1 and len([r for r in col['uc_rows'] if cell_text(r['assignee']) == 'monitor']) > 0"
+                },
+                {
+                  "as": "assign_pending",
+                  "expr": "col['applies'] == 1 and cell_text(col['ticket_monitor']) != '' and cell_text(col['assignee']) != '' and cell_text(map_value('ticket_assignee', col, '')) == ''"
                 },
                 {
                   "as": "pl",
@@ -3739,42 +3744,7 @@
               "s07d_fields",
               "s08k_confirm_gate"
             ],
-            "guard": "s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') == ''",
-            "id": "s07e_fields_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_02"
-              ],
-              "handoff_inputs": {
-                "issue_key": "${ticket.key}",
-                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
-                "issue_type": "${s01a_jira_get_issue.issuetype}",
-                "pl": "${s07d_fields.rows_derived.0.pl || ''}",
-                "epic": "${s07d_fields.rows_derived.0.epic || ''}",
-                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
-                "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
-                "fields_only": true,
-                "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
-                "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
-                "confirmed": "${s08k_confirm_gate.rows_derived.0.confirmed}"
-              },
-              "target_workflow": "wf_ams_w1_02",
-              "item_key": "${ticket.key}"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.1.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.5",
-            "title": "Chuyển sang gắn trường (WF-W1-02): Monitor, Assignee, PL, Epic — không chờ kiểm đủ; use case cần xác nhận ⇒ chỉ chuyển «1. Confirm» khi đã xác nhận (dòng monitor_only ⇒ chỉ Monitor)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s07d_fields",
-              "s08k_confirm_gate"
-            ],
-            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and s08k_confirm_gate.rows_derived.0.transition_due and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != ''",
+            "guard": "(s07b_route.rows_mapped.0.needs_confirmation or 0) == 1 and s08k_confirm_gate.rows_derived.0.transition_due and s07d_fields.rows_derived.0.applies == 1 and (s07d_fields.rows_derived.0.monitor or '') != '' and not s07d_fields.rows_derived.0.assign_pending",
             "id": "s07f_transition_handoff",
             "params": {
               "allowed_targets": [
@@ -4406,6 +4376,43 @@
           },
           {
             "depends_on": [
+              "s07d_fields",
+              "s08k_confirm_gate",
+              "s03_evaluator"
+            ],
+            "guard": "s07d_fields.rows_derived.0.applies == 1 and ((s07d_fields.rows_derived.0.monitor or '') == '' or s07d_fields.rows_derived.0.assign_pending)",
+            "id": "s07e_fields_handoff",
+            "params": {
+              "allowed_targets": [
+                "wf_ams_w1_02"
+              ],
+              "handoff_inputs": {
+                "issue_key": "${ticket.key}",
+                "project_key": "${s07a_project_key.rows_derived.0.project_key}",
+                "issue_type": "${s01a_jira_get_issue.issuetype}",
+                "pl": "${s07d_fields.rows_derived.0.pl || ''}",
+                "epic": "${s07d_fields.rows_derived.0.epic || ''}",
+                "monitor": "${s07d_fields.rows_derived.0.monitor || ''}",
+                "assignee": "${s07d_fields.rows_derived.0.assignee || ''}",
+                "fields_only": true,
+                "assignee_from_monitor": "${s07d_fields.rows_derived.0.assignee_from_monitor}",
+                "monitor_only": "${s07d_fields.rows_derived.0.monitor_only}",
+                "confirmed": "${s08k_confirm_gate.rows_derived.0.confirmed}",
+                "ticket_note": "${s03_evaluator.verdict.reasons_text || ''}"
+              },
+              "target_workflow": "wf_ams_w1_02",
+              "item_key": "${ticket.key}"
+            },
+            "skill_ref": {
+              "skill_id": "workflow_handoff",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-01#7.5",
+            "title": "Chuyển sang gắn trường (WF-W1-02): Monitor, Assignee, PL, Epic — không chờ kiểm đủ; use case cần xác nhận ⇒ chỉ chuyển «1. Confirm» khi đã xác nhận (dòng monitor_only ⇒ chỉ Monitor) · ticket đã có Monitor mà chưa có Assignee ⇒ cũng chuyển để ghi Assignee (#2140) · mang theo nội dung thiếu thông tin (ticket_note) để AMS thấy trên phiếu (#2141)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s03_evaluator"
             ],
             "id": "s05a_ask_text",
@@ -4669,7 +4676,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.39.0"
+      "version": "1.41.0"
     },
     {
       "data_classes": [
@@ -5294,6 +5301,36 @@
           },
           {
             "depends_on": [
+              "s02a_jira_get_issue"
+            ],
+            "id": "s02g_card_title",
+            "inputs": {
+              "rows": [
+                {
+                  "card_title_base": "${s00_run_inputs.rows_derived.0.card_title}",
+                  "ticket_summary": "${s02a_jira_get_issue.summary || ''}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "card_title",
+                  "expr": "cell_text(col['card_title_base']) + ((' — ' + cell_text(col['ticket_summary'])[:120]) if cell_text(col['ticket_summary']) else '')"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#2.7",
+            "title": "Tiêu đề phiếu duyệt: mã ticket + tóm tắt ticket (#2145)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
               "s02f_assignee_line"
             ],
             "id": "s03_mapping",
@@ -5440,14 +5477,15 @@
             "depends_on": [
               "s04_narrative",
               "s04c_actor",
-              "s04d_evidence_items"
+              "s04d_evidence_items",
+              "s02g_card_title"
             ],
             "guard": "not s00_run_inputs.rows_derived.0.transition_only_run",
             "id": "s05_approval",
             "payload": {
-              "title": "${s00_run_inputs.rows_derived.0.card_title}",
+              "title": "${s02g_card_title.rows_derived.0.card_title}",
               "approver_hint": "AMS xác nhận trên AgentOS",
-              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)",
+              "summary": "AMS xác nhận đề xuất phân loại (chế độ đề xuất)${s02e_transform.rows_derived.0.ticket_note_block || ''}",
               "ticket_view": {
                 "issue_key": "${issue_key}",
                 "title": "${s02a_jira_get_issue.summary}",
@@ -5799,7 +5837,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.17.0"
+      "version": "1.19.0"
     },
     {
       "data_classes": [

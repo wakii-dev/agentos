@@ -15,6 +15,8 @@ export interface TicketView {
   priority?: string | null;
   reporter?: string | null;
   status?: string | null;
+  /** Tài khoản Monitor đã gắn (#2144); vắng/rỗng ⇒ không hiện. */
+  monitor?: string | null;
 }
 
 /** Một giá trị ticket đã có mặt: string khác rỗng (sau trim). Dùng để quyết "chưa có". */
@@ -36,6 +38,7 @@ export function ticketViewOf(approval: Approval | null | undefined): TicketView 
     priority: ticketFieldValue(raw.priority),
     reporter: ticketFieldValue(raw.reporter),
     status: ticketFieldValue(raw.status),
+    monitor: ticketFieldValue(raw.monitor),
   };
   // Epic để GĐ-2 (OQ-5): chưa đọc, chưa hiện — không tính vào "có gì để xem".
   const hasAny = Object.values(view).some((v) => v !== null);

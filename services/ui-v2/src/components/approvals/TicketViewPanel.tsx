@@ -20,6 +20,7 @@ const MSG = defineMessages({
   priority: { id: "work.approvals.ticket-view.priority", defaultMessage: "Mức ưu tiên", description: "Nhãn mức ưu tiên ticket" },
   reporter: { id: "work.approvals.ticket-view.reporter", defaultMessage: "Người tạo", description: "Nhãn người tạo ticket" },
   status: { id: "work.approvals.ticket-view.status", defaultMessage: "Trạng thái", description: "Nhãn trạng thái ticket" },
+  monitor: { id: "work.approvals.ticket-view.monitor", defaultMessage: "Monitor", description: "Nhãn tài khoản Monitor đã gắn cho ticket" },
   empty: { id: "work.approvals.ticket-view.empty", defaultMessage: "chưa có", description: "Giá trị ticket chưa có" },
 });
 
@@ -48,6 +49,7 @@ export function TicketViewPanel({ approval }: { approval: Approval }) {
         <Row label={t(MSG.reporter)} value={view.reporter} />
         <Row label={t(MSG.status)} value={view.status} />
         <Row label={t(MSG.key)} value={view.issue_key} />
+        {view.monitor && <Row label={t(MSG.monitor)} value={view.monitor} />}
       </dl>
     </section>
   );

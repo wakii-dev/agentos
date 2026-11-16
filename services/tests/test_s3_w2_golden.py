@@ -783,7 +783,7 @@ def _serial_only_voucher_line(steps: dict) -> None:
 @pytest.mark.parametrize(("mutate", "red"), [
     (_refund_any_code, {"d_cancelled_not_refunded_no_serial", "manual_pl_wins_on_not_refunded"}),
     (_short_ignores_dates, {"long_ledger_covers_order"}),
-    (_serial_only_voucher_line, {"d_cancelled_not_refunded_no_serial", "e_no_phone_anywhere",
+    (_serial_only_voucher_line, {"d_cancelled_not_refunded_no_serial", "e2_phone_on_ticket_only",
                                  "g_ledger_newer_than_order"}),
 ])
 def test_inc15_golden_is_red_when_a_reviewed_rule_is_reverted(tmp_path, mutate, red):

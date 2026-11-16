@@ -3028,6 +3028,23 @@
             "depends_on": [
               "s00b_ticket_facts"
             ],
+            "id": "s00c_requester_info",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.3",
+            "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — thiếu thì Bước 8 (#2150)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_requester_info"
+            ],
             "id": "s01a_get_order_history",
             "params": {
               "order_code": "TODO_AUTHOR"

@@ -82,6 +82,7 @@ from .workflow_resolve import (  # noqa: E402,F401
 from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E402
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
+from .workflow_on_reject import ON_REJECT_PATCH, run_on_reject  # noqa: E402
 from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
 from .run_vars import (  # noqa: E402
     DECLARED_INPUTS_PATCH, RELATIVE_DEFAULTS_PATCH, seed_declared_inputs)
@@ -1495,6 +1496,16 @@ class RunWorkflow(FrontierSchedulerMixin):
                     )
                     return "continue"
                 vars_[step_id] = {"status": decision.get("status", "rejected")}
+                if (branch == APPROVAL_REJECT and step.get("on_reject")
+                        and workflow.patched(ON_REJECT_PATCH)):  # #2148: reject-side dispatch
+                    extra, ctl = await run_on_reject(
+                        step["on_reject"], vars_, step_id=step_id, run_id=run_id, inputs=inputs,
+                        approval_id=appr_id, decision=decision, activity_timeout=_activity_timeout(),
+                        pre_action_gate=lambda s: self._pre_action_gate(
+                            s, vars_, outputs, run_id=run_id, inputs=inputs))
+                    if ctl is not None:
+                        return ctl
+                    vars_[step_id].update(extra)
                 outputs[step_id] = vars_[step_id]
                 await workflow.execute_activity(
                     "finish_approval_step",

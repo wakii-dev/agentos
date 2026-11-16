@@ -677,7 +677,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.4.3"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.5.0"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]
@@ -691,8 +691,8 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     assert servers["jira"]["token_strategy"] == "skill_owner_secret"  # like SR-10.1, not runner
     steps = _steps(INC15)
     assert list(steps) == [
-        "s00a_jira_get_issue", "s00b_ticket_facts", "s01a_get_order_history", "s01b_order_facts",
-        "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
+        "s00a_jira_get_issue", "s00b_ticket_facts", "s00c_requester_info", "s01a_get_order_history",
+        "s01b_order_facts", "s02a_get_voucher_by_series_code", "s02b_voucher_rows", "s02c_voucher_evidence",
         "s03a_get_order_customer", "s03b_get_point_transactions_by_phone", "s03c_points_ledger",
         "s03d_points_marks", "s03e_points_rows", "s03f_points_sorted", "s03g_points_window",
         "s04a_detect", "s04b_conclusion", "s04c_points_evidence", "s04d_ticket_text",
@@ -714,13 +714,13 @@ def test_inc15_concludes_exactly_once_on_every_reachable_fact_row():
         if (read and not (found and cancelled and voucher)) or (not read and (refunded or short)):
             continue  # the ledger is read only for a cancelled order with a voucher line
         fact = {"order_found": found, "cancelled": cancelled, "voucher_line": voucher,
-                "points_read": read, "refunded": refunded, "history_short": short}
+                "points_read": read, "refunded": refunded, "history_short": short, "requester_ok": 1}
         if not found:
             fact.update(cancelled=0, voucher_line=0)
         fired = _fires(rules, fact)
         assert len(fired) == 1, (fact, fired)
         seen.update(fired)
-    assert seen == {r["id"] for r in rules}
+    assert seen == {r["id"] for r in rules} - {"missing_requester_info"}  # #2150: its own file
 
 
 # ── PG: install → publish refused → bind → published ─────────────────────────
