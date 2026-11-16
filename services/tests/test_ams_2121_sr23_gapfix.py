@@ -133,8 +133,8 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_ticket_required_fields")
-    assert table["version"] == "1.4.0"  # 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
-    assert {r["use_case"] for r in table["rows"]} == {"SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"}
+    assert table["version"] == "1.5.0"  # 1.5.0 (#2132): + the SR-22.1 set; 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert {r["use_case"] for r in table["rows"]} == {"SR-22.1", "SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"}  # + SR-22.1 (#2132)
     for sid in ("s00b_ticket_facts",):
         for wf_id in (SR231, SR232, SR233):
             assert "${table.ams_ticket_required_fields}" in json.dumps(_steps(wf_id)[sid]["inputs"])
@@ -313,7 +313,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_ticket_required_fields")["version"] == "1.4.0"  # + SR-22.2 (#2090)
+    assert _table("ams_ticket_required_fields")["version"] == "1.5.0"  # + SR-22.2 (#2090), SR-22.1 (#2132)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»

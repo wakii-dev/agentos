@@ -13,7 +13,8 @@
     "Stage 2 of ams-inc-15-2-aegis (golden of wf_ams_inc_15_2, ADD only): …1567 cancelled with one USED exchange record (exchange_other); …1568 cancelled, one booked record, the customer has NO phone (ledger skipped, conclusion unchanged); …1569 the aegis empty answer {} (x-aegis-empty-json ⇒ order_not_found; a real unknown order is the 403 of …1509, which fails the run loud).",
     "SR-22.3 bản sửa 2 (#2108, R-13): orders with employees step 2 (xác nhận thu tiền), all completed (orderStatus 4) with the default invoice answer: …2208 one step-2 employee (NV-MOCK-2208) — its BUYER read is the upstream 403 (lc-rsa-order-invoice-buyer-read …2208); …2210 timeline status-4 originTime 03:00Z, two step-2 rows (NV-MOCK-2210 at 02:20Z, NV-MOCK-2211 at 02:40Z: the LATEST is NV hoàn tất), a step 6 and an unknown step 99 (label 'bước 99'); …2211 the status-4 step has NO originTime, step 2 NV-MOCK-2215 at 02:45Z ⇒ completion 'xác nhận thu tiền lúc …'. …2201…2206 have no step 2 (NV hoàn tất 'không có'; never makes the order incomplete).",
     "SR-22.3 #2116 (v1.2.2): real RSA times carry NO offset and are already Vietnam wall-clock time (Log Center CI 2026-11-15, getOrderHistory, 140 calls) ⇒ the SR-22.3 orders …2201…2210 send offset-less times like RSA; …2211 keeps 'Z' on purpose so the golden shows how an offset-0 time is displayed (raw, offset included — never shifted silently).",
-    "SR-22.2 (spec ams-sr-22-2-lc-promotion, #2090), ADD-only: 99001…2249 = 403 (order not found); 2251 completed with KM-MOCK-2201 (SKU 00099001) · 2252 KM-MOCK-2202 expired · 2253 KM-MOCK-2201 + KM-MOCK-2203 (2203 excludes 2201) · 2254 KM-MOCK-2204 (only shop 99002, order shop 99001) · 2255 KM-MOCK-2205 edited after the order · 2256 completed with KM-MOCK-2201 (ticket asks KM-MOCK-2299) · 2257 Confirmed, no promotion · 2258 KM-MOCK-2206 not found · 2259 KM-MOCK-2208 403 Promotion.View · 2260 KM-MOCK-2207 duplicate code. Times VN local without offset (SR-22.3 AD-16)."
+    "SR-22.2 (spec ams-sr-22-2-lc-promotion, #2090), ADD-only: 99001…2249 = 403 (order not found); 2251 completed with KM-MOCK-2201 (SKU 00099001) · 2252 KM-MOCK-2202 expired · 2253 KM-MOCK-2201 + KM-MOCK-2203 (2203 excludes 2201) · 2254 KM-MOCK-2204 (only shop 99002, order shop 99001) · 2255 KM-MOCK-2205 edited after the order · 2256 completed with KM-MOCK-2201 (ticket asks KM-MOCK-2299) · 2257 Confirmed, no promotion · 2258 KM-MOCK-2206 not found · 2259 KM-MOCK-2208 403 Promotion.View · 2260 KM-MOCK-2207 duplicate code. Times VN local without offset (SR-22.3 AD-16).",
+    "SR-22.1 (#2132, spec ams-sr-22-1-aegis R-9), ADD only: …2101 completed with steps 1/3/2/6/7 (NV-MOCK-2101…2104), two payment details (08:15, 08:18), last edit NV-MOCK-2109 at 15:40, delivery target 17:00; …2102 open, no step 2, no status-4 step, step 11 (cập nhật ngày dự sinh) and step 99 (outside the table), isPayment false, no shipment; …2103 completed on 2026-10-01 (the log-retention case), no employees, no payment, no shipment. Offset-less VN wall-clock times like RSA (SR-22.3 #2116). Errors reuse …2209 (RSA 403), …2207 (aegis 504), …1569 (empty {})."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-rsa-order-read",
@@ -4595,6 +4596,256 @@
         },
         "99001000000000000002249": {
           "$tool_error": "call failed, status: 403, response: {\"status\":403,\"error\":{\"code\":\"OMS_ORDER_NOT_FOUND\",\"message\":\"Đơn hàng không tồn tại hoặc đã bị ẩn (mock)\"}}"
+        },
+        "99001000000000000002101": {
+          "orderCode": "99001000000000000002101",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-10T08:05:00",
+          "modifiedDate": "2026-11-10T15:40:00",
+          "commitTime": "2026-11-10T08:10:00",
+          "createdBy": "NV-MOCK-2101",
+          "modifiedBy": "NV-MOCK-2109",
+          "total": 148200,
+          "totalDiscount": 0,
+          "totalVoucher": 0,
+          "totalTax": 0,
+          "totalBill": 148200,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-10T08:10:00",
+              "enable": true
+            },
+            {
+              "status": 4,
+              "statusName": "Delivered",
+              "displayName": "Đã giao hàng",
+              "originTime": "2026-11-10T09:30:00",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2201",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 148200,
+              "discount": 0,
+              "total": 148200,
+              "totalBill": 148200
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-2101",
+              "step": 1,
+              "createdDate": "2026-11-10T08:05:00",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-2102",
+              "step": 3,
+              "createdDate": "2026-11-10T08:06:00",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-2103",
+              "step": 2,
+              "createdDate": "2026-11-10T08:20:00",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-2104",
+              "step": 6,
+              "createdDate": "2026-11-10T08:40:00",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-2101",
+              "step": 7,
+              "createdDate": "2026-11-10T08:05:00",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-2101",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 148200,
+            "remainingAmount": 0,
+            "totalCash": 48200,
+            "totalVoucher": 0,
+            "methods": [
+              {
+                "paymentMethodId": 1,
+                "details": [
+                  {
+                    "name": "Tiền mặt",
+                    "amount": 48200,
+                    "createdDate": "2026-11-10T08:18:00",
+                    "transactionId": "TXN-MOCK-2101",
+                    "transactionVendor": "CASH-MOCK"
+                  }
+                ]
+              },
+              {
+                "paymentMethodId": 2,
+                "details": [
+                  {
+                    "name": "Chuyển khoản",
+                    "amount": 100000,
+                    "createdDate": "2026-11-10T08:15:00",
+                    "transactionId": "TXN-MOCK-2102",
+                    "transactionVendor": "BANK-MOCK"
+                  }
+                ]
+              }
+            ]
+          },
+          "shipment": {
+            "carrierName": "Hãng giao mẫu",
+            "deliveryOrderCode": "VD-MOCK-2101",
+            "statusName": "Đã giao",
+            "statusLastTime": "2026-11-10T09:30:00",
+            "deliveryTargetAt": "2026-11-10T17:00:00"
+          }
+        },
+        "99001000000000000002102": {
+          "orderCode": "99001000000000000002102",
+          "orderStatus": 1,
+          "orderStatusName": "Confirmed",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-11-11T10:00:00",
+          "modifiedDate": "2026-11-11T10:30:00",
+          "commitTime": "2026-11-11T10:02:00",
+          "createdBy": "NV-MOCK-2111",
+          "modifiedBy": "NV-MOCK-2111",
+          "total": 148200,
+          "totalDiscount": 0,
+          "totalVoucher": 0,
+          "totalTax": 0,
+          "totalBill": 148200,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Confirmed",
+              "displayName": "Đã xác nhận",
+              "originTime": "2026-11-11T10:02:00",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2201",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 148200,
+              "discount": 0,
+              "total": 148200,
+              "totalBill": 148200
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-2111",
+              "step": 1,
+              "createdDate": "2026-11-11T10:00:00",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-2112",
+              "step": 11,
+              "createdDate": "2026-11-11T10:20:00",
+              "orderCancelChannel": 0
+            },
+            {
+              "employeeCode": "NV-MOCK-2113",
+              "step": 99,
+              "createdDate": "2026-11-11T10:25:00",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PAY-MOCK-2102",
+            "isPayment": false,
+            "isPaymentCompleted": false,
+            "total": 148200,
+            "remainingAmount": 148200,
+            "totalCash": 0,
+            "totalVoucher": 0,
+            "methods": []
+          },
+          "shipment": null
+        },
+        "99001000000000000002103": {
+          "orderCode": "99001000000000000002103",
+          "orderStatus": 4,
+          "orderStatusName": "Completed",
+          "orderType": "1",
+          "orderChanel": "POS",
+          "shopCode": "99001",
+          "shopName": "Nhà thuốc Mẫu 99001",
+          "createdDate": "2026-10-01T09:00:00",
+          "modifiedDate": "2026-10-01T09:30:00",
+          "commitTime": "2026-10-01T09:01:00",
+          "createdBy": "NV-MOCK-2121",
+          "modifiedBy": "NV-MOCK-2121",
+          "total": 148200,
+          "totalDiscount": 0,
+          "totalVoucher": 0,
+          "totalTax": 0,
+          "totalBill": 148200,
+          "remain": 0,
+          "isCOD": false,
+          "amountCOD": 0,
+          "timeline": [
+            {
+              "status": 4,
+              "statusName": "Delivered",
+              "displayName": "Đã giao hàng",
+              "originTime": "2026-10-01T09:20:00",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "MOCK-SKU-2201",
+              "itemName": "Sản phẩm mẫu",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 148200,
+              "discount": 0,
+              "total": 148200,
+              "totalBill": 148200
+            }
+          ],
+          "promotions": [],
+          "employees": [],
+          "payment": null,
+          "shipment": null
         }
       },
       "annotations": {

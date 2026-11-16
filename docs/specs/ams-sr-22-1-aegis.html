@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SR-22.1 kiểm tra log thao tác của user trên đơn Long Châu (TADS) qua aegis</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .diagram { margin: 20px 0; }
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 110px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 8px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SR-22.1 kiểm tra log thao tác của user trên đơn Long Châu (TADS) qua aegis</h1>
+  <div class="sub">Spec slug <code>ams-sr-22-1-aegis</code> · Issue #2132 · Owner <code>HungNT49</code> · Born 2026-11-16 · Khuôn: <code>wf_ams_sr_23_1</code> (bản FADS cùng use case, spec <code>ams-sr-23-ict-order-checks</code> R-10) và <code>wf_ams_sr_22_3</code> (đơn LC qua aegis, Monitor SSO, bảng bước LC, giờ VN)</div>
+
+  <h2>Changelog</h2>
+  <section class="card">
+    <table>
+      <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-16</td><td>Bản nháp 1. Nghiên cứu chỉ đọc trên <code>origin/ci</code> <code>f9176edb</code>: template AMS v02 (dòng SR-22.1), contract <code>lc-rsa-order-read.getOrderHistory</code> (fixture mock, chưa có <code>verified_against</code>), pack W1 (<code>ams_use_case_routes</code> 1.6.0, <code>ams_use_case_keywords</code> 1.6.0, <code>ams_use_case_fields</code> 1.10.0), pack W2 (<code>wf_ams_sr_23_1</code> 1.0.1, <code>wf_ams_sr_22_3</code> 1.2.3, <code>ams_order_employee_steps</code> 1.0.0, <code>ams_w2_conclusions</code> 1.15.0), ticket mẫu TADS-66053. Chưa gọi thật aegis cho đơn mẫu (T-0). </td></tr>
+      <tr><td>2026-11-16</td><td>B duyệt (<code>approve spec ams-sr-22-1-aegis</code>, chọn phương án a: OQ-1 / OQ-3 / OQ-4 theo đề xuất). Code trên <code>origin/ci</code> <code>10bf13bb</code> (đã có SR-22.2 #2090): <code>wf_ams_sr_22_1</code> 1.0.0 (fragment, 12 bước), <code>ams_ticket_required_fields</code> 1.5.0, <code>ams_w2_conclusions</code> 1.17.0, tham số tenant <code>long_chau</code>; W1 <code>ams_use_case_routes</code> 1.8.0, <code>ams_use_case_keywords</code> 1.8.0, <code>ams_use_case_fields</code> 1.12.0, <code>wf_ams_w1_01</code> 1.37.0; golden 15 ca + <code>_broken</code>; test mới + sửa test ghim version. T-0, pytest trên EKS và E2E chưa chạy (xem §Tasks).</td></tr>
+      <tr><td>2026-11-16</td><td>Senior review (G8, Reviewer Log Pass 2–3). Rebase lên <code>origin/ci</code> <code>02dc96fb</code> (ci đã ship <code>ams_use_case_keywords</code> 1.8.0 có dòng voucher SR-22.2 và <code>wf_ams_w1_01</code> 1.37.0): W1 tăng thành keywords <b>1.9.0</b>, W1-01 <b>1.38.0</b>. Mẫu mã user (<code>asked_user</code> và dòng <code>user</code> dùng chung của <code>ams_ticket_required_fields</code> 1.5.0) không nhận mã đơn 23 số. Câu «Tra log» của SR-22.1 không gợi ý Truy vết thao tác (log LC không có mã NV). Việc tiếp: #2133.</td></tr>
+    </table>
+  </section>
+
+  <h2>Context</h2>
+  <section class="card">
+    <p><b>Use case (template v02, sheet "Use case" r38 + "Bước" r129–131):</b> Support Request, project <b>TADS</b> (Nhà thuốc Long Châu), "Check log thao tác của user trên đơn hàng", hệ thống RSA / mRSA LC, chỉ đọc, có dữ liệu cá nhân, khoảng 0,8 ticket/tháng, PIC nghiệp vụ QuyenLT26. Bản FADS cùng use case đang chạy là <code>wf_ams_sr_23_1</code> (tenant <code>fptshop</code>).</p>
+    <table>
+      <tr><th>Bước template</th><th>Thao tác (rút gọn)</th><th>Hệ thống</th></tr>
+      <tr><td>2.1</td><td>Kiểm ticket đủ: số đơn hàng, mô tả hành động cần check, mã user thao tác, mong muốn. Thiếu ⇒ Bước 8</td><td>Jira (đọc)</td></tr>
+      <tr><td>4.1</td><td>RSA Thuốc › Lịch sử đơn hàng, tìm theo số đơn / SĐT / mã đơn thuốc; xem user thao tác, giờ tạo, giờ thu tiền, giờ hoàn tất. Ghi chú v01: "chỉ 1 bước chung; không nêu kết quả/nhánh"</td><td>RSA Thuốc (đọc)</td></tr>
+      <tr><td>4.2</td><td>Chụp thông tin, đính kèm ticket ⇒ Bước 5 (PL1.1, Assignee RSA) ⇒ Bước 8</td><td>Jira (ghi)</td></tr>
+    </table>
+    <p><b>Ánh xạ sheet → <code>getOrderHistory</code></b> (theo contract, chưa đối chiếu trên đơn thật):</p>
+    <table>
+      <tr><th>Ô sheet</th><th>Trường</th></tr>
+      <tr><td>User thao tác</td><td><code>employees[].{employeeCode, step, createdDate}</code>, <code>createdBy</code>, <code>modifiedBy</code> (chỉ mã NV, aegis cắt tên)</td></tr>
+      <tr><td>Thời gian tạo đơn</td><td><code>createdDate</code></td></tr>
+      <tr><td>Thời gian thu tiền</td><td>NV bước 2 "xác nhận thu tiền" (<code>employees[step=2].createdDate</code>) + từng lần thu <code>payment.methods[].details[].createdDate</code>, <code>payment.isPayment</code></td></tr>
+      <tr><td>Thời gian hoàn tất</td><td>Mốc <code>timeline[]</code> status 4 (<code>originTime</code>); không có thì giờ bước 2 (luật SR-22.3 R-13 / AD-8). <code>commitTime</code> = "giờ chốt đơn", không phải hoàn tất</td></tr>
+    </table>
+    <p><b>Hiện trạng (đã kiểm 2026-11-16):</b> W2 chưa có <code>wf_ams_sr_22_1</code>; W1 không có route SR-22.1. <b>Từ khoá <code>log thao tác</code> (project TADS) đang trỏ SR-22.3</b>, nên ticket SR-22.1 hiện bị xếp nhầm sang SR-22.3. Bảng <code>ams_order_employee_steps</code> 1.0.0 (LC, 9 dòng gồm bước 11 "cập nhật ngày dự sinh") đã có trong W2 và dùng lại được.</p>
+    <p><b>Ticket mẫu TADS-66053</b> (CLOSED) hỏi "user nào cập nhật thời gian hẹn giao". Assignee RSA trả một mã NV kèm ảnh giờ hẹn ban đầu. Mã đó <b>khác</b> trường "User" của ticket: trường này là user shop gửi ticket. Contract <code>getOrderHistory</code> không có lịch sử từng trường; chỉ có <code>modifiedBy</code>/<code>modifiedDate</code> (sửa đơn lần cuối) và <code>shipment.deliveryTargetAt</code> (giờ hẹn hiện tại). Log Center LC giữ 7 ngày, và nguồn <code>lc_rsa_order</code>/<code>lc_oms</code> không mang mã NV (<code>log_source_identity</code> = <code>none</code>).</p>
+  </section>
+
+  <h2>Requirements</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Requirement</th><th>Acceptance criteria</th><th>Priority</th></tr>
+      <tr><td>R-0</td><td>Chốt shape thật trước khi viết pack.</td><td>T-0 gọi thật <code>getOrderHistory</code> trên CI cho ≥ 2 đơn LC (gồm đơn của TADS-66053). Ghi vào §Design chỉ tên trường, kiểu và có/không, không ghi giá trị: <code>employees[].step</code> có những mã nào, <code>payment.methods[].details[].createdDate</code> có không, <code>modifiedBy</code>/<code>modifiedDate</code> có không, mã NV đáp án của TADS-66053 nằm ở trường nào (nếu có).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-1</td><td>W1 xếp ticket TADS "log thao tác" vào SR-22.1, không tranh với SR-22.3.</td><td><code>ams_use_case_routes</code> thêm <code>SR-22.1 → wf_ams_sr_22_1</code>. <code>ams_use_case_keywords</code> chuyển dòng <code>log thao tác</code> (TADS) từ SR-22.3 sang SR-22.1 và thêm từ khoá template ("lịch sử thao tác", "user thao tác"); từ khoá HĐĐT vẫn về SR-22.3. Không thêm "kiểm tra đơn hàng" (AD-8). <code>ams_use_case_fields</code> thêm <code>TADS · SR-22.1</code> <code>monitor_only</code>. <code>allowed_targets</code> của bước chuyển việc W1 có <code>wf_ams_sr_22_1</code>. Test: ticket TADS hỏi log thao tác ⇒ SR-22.1; ticket TADS hỏi "log cấp phát / xuất HĐĐT" ⇒ SR-22.3; ticket FADS ⇒ SR-23.1.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-2</td><td>Bước 2.1: kiểm đủ thông tin ticket.</td><td>Chỉ thiếu / sai mã đơn (23 chữ số) mới chặn ⇒ <code>missing_info</code> (Bước 8, không gọi RSA). Thiếu mô tả hành động / mã user thao tác / mong muốn ⇒ <code>info_incomplete</code>: vẫn đọc đơn, ghi chú liệt kê mục thiếu và câu hỏi lại (giống SR-23.1 R-2). Chỉ nhận mã đơn; không tra theo SĐT / mã đơn thuốc (AD-4).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-3</td><td>Bước 4.1: đọc đơn LC qua aegis.</td><td>Dùng lại kỹ năng <code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code>, tra bằng phiên SSO của Monitor ticket (<code>item_actor_sso</code>, như SR-22.3 AD-6). Không có Monitor ⇒ không gọi RSA, lượt degraded nêu lý do. RSA trả 403 hoặc đơn rỗng ⇒ <code>order_not_found</code>. Lỗi khác (504, hết thời gian chờ, cổng từ chối) ⇒ degraded, không kết luận (SR-22.3 AD-11).</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-4</td><td>User thao tác theo bước và các mốc giờ.</td><td>Bảng "bước · nhãn · mã NV · lúc (giờ VN)", nhãn lấy từ <code>ams_order_employee_steps</code>. Mã bước ngoài bảng hiển thị "bước N chưa có nghĩa", không đoán. Giờ tạo, giờ thu tiền (bước 2 + từng lần thu), giờ hoàn tất theo luật ở §Context, giờ chốt đơn. Thêm dòng "Sửa đơn lần cuối: mã NV, lúc" từ <code>modifiedBy</code>/<code>modifiedDate</code>, ghi rõ hệ thống không cho biết trường nào được sửa. Giờ VN theo luật SR-22.3 AD-16.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-5</td><td>Đối chiếu mã user thao tác của ticket (nếu có).</td><td>Chỉ đối chiếu với mã do requester <b>nêu trong nội dung</b> là người cần tra; <b>không</b> dùng trường "User" của ticket (đó là người gửi, AD-3). Kết quả tất định: mã có trên đơn ở bước nào và lúc nào, hoặc "không có trên đơn". Không có mã ⇒ bỏ qua dòng này.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-6</td><td>Kết luận là gợi ý cho AMS, tập đóng, không LLM.</td><td><code>order_read</code> (đọc được đơn ⇒ Bước 5, PL1.1, assignee do W1-02 tra <code>ams_assignee_by_pl</code>) · <code>missing_info</code> / <code>order_not_found</code> / <code>info_incomplete</code> (Bước 8, không PL). Không kết luận "đạt / không đạt" khi AMS chưa chốt quy tắc (OQ-1). Logic bằng <code>rule_table_decision</code> + dòng mới trong <code>ams_w2_conclusions</code>.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-7</td><td>Bước 4.2: ảnh bằng chứng dựng từ dữ liệu của lượt.</td><td><code>table_evidence_image</code>: phần đầu là mã đơn, trạng thái, giờ tạo / thu tiền / hoàn tất / chốt, sửa lần cuối; tiếp theo là bảng user theo bước. Chú thích nguồn "đọc từ RSA (lc-rsa-ecom-api) qua aegis lúc …, không phải ảnh chụp màn hình". Không có PII khách.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-8</td><td>Bước 5 / 8 qua W1-02, AMS duyệt trước khi ghi.</td><td>Chuyển <code>wf_ams_w1_02</code> kèm <code>ticket_note</code> + ảnh. W1-02 gắn ảnh vào ticket (cùng cơ chế với 22.3, đường <code>jira-files-write</code>), không ghi Jira trước khi AMS duyệt. Ghi chú có một dòng "Tra log: …" (hạn lưu log LC tính từ giờ tạo đơn, như SR-23.1 <code>s01e_log_scope</code>); không chuyển việc sang Truy vết thao tác.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-9</td><td>Golden + E2E.</td><td>Golden synthetic (mã <code>99…</code>, thêm dòng vào fixture <code>lc-rsa-order-read.json</code>) ≥ 8 ca: thiếu mã đơn · 403 · lỗi 504 (degraded) · không Monitor · đủ thông tin ⇒ <code>order_read</code> · thiếu mô tả ⇒ <code>info_incomplete</code> · mã user nêu có / không có trên đơn · bước ngoài bảng. Có thêm một bản <code>_broken</code> phải rc 1. E2E CI qua ingress với SSO công ty thật: ticket [AI TEST] TADS dạng SR-22.1 ⇒ W1 xếp SR-22.1 ⇒ <code>order_read</code> ⇒ W1-02, sau khi duyệt thì có comment + ảnh. Không duyệt ⇒ 0 ghi Jira.</td><td><span class="pill p1">Must</span></td></tr>
+    </table>
+  </section>
+
+  <h2>Design</h2>
+  <section class="card">
+    <h3>Luồng</h3>
+    <div class="diagram">
+      <div class="flow">
+        <div class="fnode act"><span class="t">W1-01</span><span class="d">từ khoá TADS → SR-22.1, gắn Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s00 ticket</span><span class="d">jira_get_issue · kiểm 2.1</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode"><span class="t">s01 đơn</span><span class="d">getOrderHistory (SSO Monitor)</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s02 dữ kiện</span><span class="d">user theo bước · giờ · sửa cuối · đối chiếu mã</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode good"><span class="t">s03 kết luận</span><span class="d">rule_table_decision · ảnh · ghi chú</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode act"><span class="t">W1-02</span><span class="d">AMS duyệt → comment + ảnh + PL1.1</span></div>
+      </div>
+      <div class="flabel">Nhánh không kết luận</div>
+      <div class="flow">
+        <div class="fnode"><span class="t">s01 lỗi</span><span class="d">504 / timeout / cổng từ chối / chưa có Monitor</span></div>
+        <span class="farrow">→</span>
+        <div class="fnode bad"><span class="t">degraded</span><span class="d">nêu lý do, không chuyển W1-02</span></div>
+      </div>
+      <div class="legend"><span class="l-accent">Sửa (thêm dòng dữ liệu)</span><span class="l-ok">Mới</span><span class="l-err">Dừng có lý do</span></div>
+    </div>
+
+    <h3>Bước của <code>wf_ams_sr_22_1</code> 1.0.0 (mỗi bước một kỹ năng, một việc)</h3>
+    <table>
+      <tr><th>Bước</th><th>Kỹ năng (đều đã có)</th><th>Việc</th></tr>
+      <tr><td>s00a</td><td><code>mcp_jira_jira_get_issue</code></td><td>Đọc ticket (đọc mềm), lấy Monitor</td></tr>
+      <tr><td>s00b</td><td><code>column_derive</code></td><td>Mã đơn 23 chữ số, Monitor, mục thiếu (biểu thức đọc ticket của SR-23.1, dòng bảng SR-22.1), mã user requester viết (<code>asked_user</code>)</td></tr>
+      <tr><td>s01a</td><td><code>mcp_lc_rsa_order_read_get_order_history@1.0.0</code></td><td>Đọc đơn bằng SSO của Monitor (<code>for_each</code> của SR-22.3)</td></tr>
+      <tr><td>s01b</td><td><code>column_derive</code></td><td>Dữ kiện đơn của SR-22.3 + từng lần thu, sửa lần cuối, hẹn giao hiện tại, <code>people_rows</code> (nhãn bước từ <code>ams_order_employee_steps</code>); <code>degrade_when_skipped</code> khi không có Monitor / không đọc được ticket</td></tr>
+      <tr><td>s01e</td><td><code>column_derive</code></td><td>Một dòng "Tra log: …" (hạn lưu tính từ giờ tạo đơn, giờ RSA không offset)</td></tr>
+      <tr><td>s02a</td><td><code>template_columns_select</code></td><td>Bảng bước · mã NV · lúc</td></tr>
+      <tr><td>s02b</td><td><code>column_derive</code></td><td>Dòng dữ kiện cho kết luận + phần đầu ảnh + đối chiếu mã user (R-5); <code>degrade_when_skipped</code> khi RSA lỗi khác 403</td></tr>
+      <tr><td>s03a…e</td><td><code>rule_table_decision</code> · <code>table_lookup</code> · <code>table_evidence_image</code> · <code>column_derive</code> · <code>workflow_handoff</code></td><td>Kết luận, PL, ảnh, ghi chú, chuyển W1-02</td></tr>
+    </table>
+    <p class="muted">Không có loại kỹ năng mới, không code theo ca (P1.2): mọi logic là dữ liệu trong pack. Các biểu thức dùng chung được test ép bằng nhau với SR-23.1 / SR-22.3.</p>
+
+    <h3>Data model / contract thay đổi</h3>
+    <table>
+      <tr><th>Nơi</th><th>Thay đổi</th><th>Hai phía phải khớp</th></tr>
+      <tr><td><code>packs/ams-w2-order-payment-investigation.json</code> (+ <code>authoring/</code>, <code>drafts/</code> theo đường finish)</td><td>Workflow mới <code>wf_ams_sr_22_1</code> 1.0.0, tenant <code>long_chau</code>, <code>mcp_server_strategies</code> <code>lc-rsa-order-read: item_actor_sso</code>; <code>ams_w2_conclusions</code> thêm dòng SR-22.1 (TADS)</td><td>bảng kết luận ↔ <code>rule_table_decision</code>; output kỹ năng ↔ biểu thức <code>column_derive</code></td></tr>
+      <tr><td><code>packs/ams-w1-ticket-coordination.json</code></td><td>Route, từ khoá (chuyển <code>log thao tác</code> TADS), <code>ams_use_case_fields</code>, <code>allowed_targets</code></td><td>route ↔ <code>workflow_tenants</code></td></tr>
+      <tr><td><code>tools/mcp_mock/fixtures/lc-rsa-order-read.json</code></td><td>Chỉ thêm đơn synthetic cho golden, không sửa dòng cũ</td><td>fixture ↔ <code>output_schema</code> (không đổi)</td></tr>
+      <tr><td><code>services/tests/</code></td><td>Test pack + golden <code>wf_ams_sr_22_1{,_broken}.jsonl</code> (khuôn <code>test_ams_2126_sr231_pack.py</code>, <code>test_ams_2077_sr223_pack.py</code>)</td><td>golden ↔ runner</td></tr>
+    </table>
+
+    <h3>Quyết định thiết kế (nháp)</h3>
+    <ul>
+      <li><b>AD-1 Workflow riêng <code>wf_ams_sr_22_1</code></b>, cùng hình với <code>wf_ams_sr_23_1</code> nhưng tool LC. Không mở rộng <code>wf_ams_log_trace</code>: sheet SR-22.1 chỉ đòi đọc đơn ở bước 4.1, và log LC không mang mã NV.</li>
+      <li><b>AD-2 Một bảng bước LC</b>: dùng <code>ams_order_employee_steps</code> đang có trong W2 (SR-22.3). Không mở bảng thứ hai.</li>
+      <li><b>AD-3 Trường "User" của ticket là người gửi</b> (TADS-66053: mã người gửi ≠ mã đáp án). Chỉ đối chiếu mã do requester nêu trong nội dung. Mã này đọc tất định từ chữ ticket (mẫu "user/mã NV/mã nhân viên &lt;số&gt;"); không chắc thì xem như không có mã.</li>
+      <li><b>AD-4 Chỉ mã đơn</b>: tra theo SĐT / mã đơn thuốc cần tool danh sách đơn có PII mà aegis không mở; bước 2.1 đã bắt buộc số đơn.</li>
+      <li><b>AD-5 Sửa thông tin đơn ngoài bảng bước</b> (ví dụ giờ hẹn giao như TADS-66053): hệ thống chỉ có "sửa đơn lần cuối". Workflow hiển thị dòng này cùng giờ hẹn giao hiện tại, <b>không</b> khẳng định ai sửa trường đó; AMS kết luận. Nếu T-0 cho thấy LC có mã bước riêng cho thao tác này, thêm một dòng vào <code>ams_order_employee_steps</code>, không phải một nhánh code.</li>
+      <li><b>AD-6 Chỉ đọc + Monitor SSO + giờ VN + lỗi không kết luận</b>: chép nguyên hành vi đã duyệt của SR-22.3 (AD-6, AD-11, AD-16), không viết lại.</li>
+    </ul>
+
+    <h3>Autonomous Decisions (khi code, 2026-11-16)</h3>
+    <ul>
+      <li><b>AD-7 Bỏ bước <code>s01c</code> riêng.</b> <code>replace_by_table</code> của <code>column_derive</code> đòi cột <code>step</code> của bảng là chữ, còn <code>ams_order_employee_steps</code> khai <code>integer</code>. Nhãn bước tính trong <code>s01b.people_rows</code> bằng đúng cách tra bảng của SR-22.3 (<code>people_text</code>), không đổi kiểu cột của bảng đang dùng.</li>
+      <li><b>AD-8 Không thêm từ khoá "kiểm tra đơn hàng" cho TADS.</b> Cả hai tiêu đề LC (SR-22.1, SR-22.3) đều có "kiểm tra thông tin đơn hàng". Có dòng đó thì ticket hỏi cả HĐĐT lẫn log thao tác về SR-22.1; không có thì hoà điểm và W1 hỏi AMS xác nhận, đó là phía an toàn.</li>
+      <li><b>AD-9 Mã user cần tra</b> đọc bằng đúng mẫu <code>user</code> của bảng thông tin bắt buộc, lấy phần mã (bỏ dấu câu cuối); so sánh không phân biệt hoa thường; hiển thị theo chữ trên đơn khi có.</li>
+      <li><b>AD-10 Hạn lưu log LC = 7 ngày</b> qua <code>tenant_params.long_chau.sr021_log_retention_days</code> (cùng khoá và giá trị với fptshop).</li>
+      <li><b>AD-11 Version.</b> SR-22.2 (#2090) vào <code>ci</code> trước với cùng các lần bump; nhánh bump tiếp một bậc (bảng W2 1.17.0 / 1.5.0, W1 routes 1.8.0 / fields 1.12.0). Sau rebase lên <code>02dc96fb</code> (ci thêm dòng voucher, keywords 1.8.0, W1-01 1.37.0): keywords <b>1.9.0</b>, W1-01 <b>1.38.0</b>. Kiểm: <code>PYTHONIOENCODING=utf-8 python scripts/check_pack_versions.py --base origin/ci services/runtime/workforce_seed/packs/ams-w1-ticket-coordination.json services/runtime/workforce_seed/packs/ams-w2-order-payment-investigation.json</code> exit 0 (phải truyền path dạng <code>/</code>; không truyền path thì script chỉ đọc pack đã stage, path <code>\</code> thì <code>git show</code> rỗng nên pack bị coi là mới, cả hai đều qua mà không kiểm gì).</li>
+      <li><b>AD-12 Mã đơn không phải mã user</b> (review F-2). <code>asked_user</code> và dòng <code>user</code> dùng chung của <code>ams_ticket_required_fields</code> 1.5.0 có thêm <code>(?![0-9]{15,}(?![0-9a-z_-]))</code> trước phần mã: «user tạo đơn &lt;mã đơn&gt;» ⇒ không có mã, «mã user thao tác» vào danh sách thiếu. Sửa ở dòng dùng chung, không làm dòng riêng (luật một mẫu cho một trường). SR-23.1/23.2/23.3/22.2 chưa tăng version nên bản đã publish vẫn giữ dòng cũ (không hồi quy). Bind lại: #2133.</li>
+      <li><b>AD-13 «Tra log» của SR-22.1</b> (review F-4). Dùng chung biểu thức <code>s01e</code> với SR-23.1, trừ 3 chỗ: giờ LC không cộng 7, và nhánh cuối ghi «không dùng Truy vết thao tác (log Long Châu không ghi mã NV); người thao tác xem ở bảng user theo bước» (AD-1). Test ép đúng 3 chỗ khác này.</li>
+      <li><b>OQ-1, OQ-3, OQ-4</b> theo đề xuất (B chọn a): <code>order_read</code> chỉ là gợi ý; "log thao tác" TADS chuyển sang SR-22.1; PL1.1 TADS theo Bảng tra cứu (TrungTM7).</li>
+    </ul>
+
+    <h3>Harness (G0)</h3>
+    <p>Context: dữ kiện đơn qua aegis, nhãn bước và luật là dữ liệu. Validation: kết luận tập đóng, golden + <code>_broken</code>. Security: aegis cắt PII khách, ảnh không có PII. Governance: AMS duyệt ở W1-02 trước khi ghi Jira. Số đo: thời gian xử lý một ticket SR-22.1 (AMS làm tay so với lượt tự động) và tỉ lệ kết luận khớp đáp án AMS trên ticket thật.</p>
+
+    <h3>Technology verification</h3>
+    <table>
+      <tr><th>Thành phần</th><th>Phiên bản</th><th>Status</th></tr>
+      <tr><td>Không thêm thư viện; dùng loại kỹ năng có sẵn</td><td>—</td><td><span class="ok">N/A</span></td></tr>
+      <tr><td>aegis <code>lc-rsa-order-read.getOrderHistory</code> (đã có trên Nacos CI, dùng bởi INC-15.1 / SR-22.3)</td><td>contract mock (không đổi)</td><td>shape thật: chờ T-0 (<code>unverified</code>)</td></tr>
+    </table>
+  </section>
+
+  <h2>Tasks</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Task</th><th>Owner</th><th>Depends</th><th>Status</th></tr>
+      <tr><td>T-0</td><td>Gọi thật <code>getOrderHistory</code> trên CI (SSO công ty) cho ≥ 2 đơn LC, gồm đơn của TADS-66053; ghi shape vào §Design (R-0)</td><td>B + M</td><td>—</td><td>❌ chờ B (máy dev không có kubeconfig EKS / phiên SSO)</td></tr>
+      <tr><td>T-1</td><td>W1: route, từ khoá (chuyển <code>log thao tác</code> TADS), <code>ams_use_case_fields</code>, <code>allowed_targets</code> + test định tuyến (R-1)</td><td>M</td><td>—</td><td>✅ pack W1 + test định tuyến (TADS log → SR-22.1, HĐĐT → SR-22.3, cả hai → hoà, FADS → SR-23.1)</td></tr>
+      <tr><td>T-2</td><td><code>wf_ams_sr_22_1</code> 1.0.0 trong W2 + dòng <code>ams_w2_conclusions</code>, sinh lại draft/authoring bằng generator thật (R-2…R-8)</td><td>M</td><td>T-0</td><td>✅ theo contract mock; shape thật chờ T-0</td></tr>
+      <tr><td>T-3</td><td>Fixture synthetic + golden ≥ 8 ca + <code>_broken</code> + test pack; pytest trên EKS (<code>scripts/test-eks.sh</code>) (R-9)</td><td>M</td><td>T-2</td><td>🔄 offline (<code>--noconftest</code>, chưa có PG), nhánh so với merge-base <code>02dc96fb</code>: <code>test_ams_2132</code> 30 pass (file mới); <code>test_ams_2126</code> 92 pass cả hai bên; golden W2 <code>-k sr_22</code> 6 pass (merge-base 4, thêm <code>wf_ams_sr_22_1</code> + <code>_broken</code>), <code>-k sr_23</code> 6 pass cả hai bên. Không có test đỏ mới. Golden <code>wf_ams_sr_22_1</code> rc 0, <code>_broken</code> rc 1. <b>Pytest Job EKS chưa chạy</b> (máy dev thiếu kubeconfig <code>eks-agentos-dev</code>, <code>aws</code>, <code>kubectl</code>, docker); chạy <code>scripts/test-eks.sh</code> cho cả nhánh lẫn merge-base để so danh sách đỏ đầy đủ (gồm test cần PG)</td></tr>
+      <tr><td>T-4</td><td>Deploy CI, E2E ticket [AI TEST] TADS (R-9)</td><td>M</td><td>T-1, T-3</td><td>❌ chờ kubeconfig EKS + phiên SSO</td></tr>
+      <tr><td>T-5</td><td>Senior review (G8), scan (G9), cập nhật issue / §Tasks, MR <code>Closes #2132</code></td><td>M</td><td>T-4</td><td>🔄 senior review xong (0 P0–P1, Reviewer Log Pass 2–3), scan sạch, MR vào <code>ci</code> kèm <code>Closes #2132</code>; chờ T-4 và người duyệt</td></tr>
+    </table>
+    <p class="muted">Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked</p>
+  </section>
+
+  <h2>Verification</h2>
+  <section class="card">
+    <ul>
+      <li>R-0: bảng shape trong §Design có ngày gọi và mã lượt chạy.</li>
+      <li>R-1: test pack W1 với ba ticket mẫu (TADS log thao tác, TADS HĐĐT, FADS log thao tác) xếp đúng SR-22.1 / SR-22.3 / SR-23.1. Test đỏ khi bỏ dòng từ khoá mới.</li>
+      <li>R-2…R-7: golden mỗi kết luận một ca + ca đối chiếu mã + ca bước ngoài bảng; <code>_broken</code> rc 1; scan PII trên ảnh và ghi chú = 0.</li>
+      <li>R-8, R-9: E2E CI qua ingress, SSO công ty thật; không duyệt ⇒ 0 ghi Jira.</li>
+      <li>So với cách AMS làm tay: chạy lại trên TADS-66053 (không ghi Jira, từ chối thẻ duyệt). Bảng user theo bước và dòng "sửa đơn lần cuối" phải có đủ dữ kiện để AMS đi tới đáp án trong comment ticket; nếu không đủ thì ghi rõ thiếu gì (AD-5).</li>
+      <li>Pytest Job EKS: không có test đỏ mới so với merge-base (P2.2).</li>
+    </ul>
+  </section>
+
+  <h2>Open Questions</h2>
+  <section class="card">
+    <table>
+      <tr><th>ID</th><th>Question</th><th>Decision</th><th>Date</th></tr>
+      <tr><td>OQ-1</td><td>Quy tắc kết luận: sheet ghi "chỉ 1 bước chung; không nêu kết quả/nhánh". Đề xuất <code>order_read</code> = gợi ý, AMS kết luận (như SR-23.1). AMS (QuyenLT26) có muốn thêm "khớp" khi mã user nêu có trong <code>employees</code> không?</td><td>Theo đề xuất: chỉ gợi ý (B chọn a)</td><td>2026-11-16</td></tr>
+      <tr><td>OQ-2</td><td>Ticket kiểu TADS-66053 (sửa giờ hẹn giao): Assignee RSA tra ra người sửa ở màn / log nào? Nếu là một API RSA khác, có thể xin aegis mở thêm tool sau.</td><td>—</td><td>—</td></tr>
+      <tr><td>OQ-3</td><td>Chuyển từ khoá <code>log thao tác</code> (TADS) từ SR-22.3 sang SR-22.1 (R-1): SR-22.3 vẫn giữ "log cấp phát" và các từ HĐĐT. Đồng ý?</td><td>Chuyển (B chọn a); không thêm "kiểm tra đơn hàng" (AD-8)</td><td>2026-11-16</td></tr>
+      <tr><td>OQ-4</td><td>Assignee PL1.1 TADS: template ghi TrungTM7; Bảng tra cứu CI <code>ams_assignee_by_pl</code> 1.2.1 hiện cũng là TrungTM7 (SR-22.3 AD-13). Giữ theo bảng?</td><td>Giữ theo bảng (B chọn a)</td><td>2026-11-16</td></tr>
+      <tr><td>OQ-5</td><td>Ai chạy T-0 trên CI (cần phiên SSO công ty LC; SR-22.3 đọc bằng SSO của Monitor ticket)?</td><td>—</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <h2>References</h2>
+  <section class="card">
+    <ul>
+      <li>Issue #2132.</li>
+      <li><code>docs/specs/ams-sr-23-ict-order-checks.html</code> (R-10 SR-23.1), <code>docs/specs/ams-sr-22-3-aegis.html</code> (AD-6, AD-8, AD-11, AD-16, R-13), <code>docs/specs/ams-inc-15-1-aegis.html</code>, <code>docs/specs/ams-inc-15-1-monitor-sso.html</code>.</li>
+      <li>Contract: <code>tools/mcp_mock/fixtures/lc-rsa-order-read.json</code>, <code>docs/specs/_tools/dwf-tool-bindings.json</code>.</li>
+      <li>Template AMS <code>AMS-Top20-usecase-v02</code>, sheet "Use case" r38, "Bước" r129–131. Ticket mẫu TADS-66053.</li>
+    </ul>
+  </section>
+
+  <h2>Reviewer Log</h2>
+  <section class="card">
+    <h3>Pass 1 — 2026-11-16</h3>
+    <p>Chưa review. B đã duyệt spec 2026-11-16; senior review (G8) làm trước khi mở MR.</p>
+    <h3>Pass 2 — 2026-11-16</h3>
+    <p>Senior review (sub-agent, toàn diff so với <code>origin/ci</code>). Phạm vi R-1…R-8 đủ; R-0 / T-0 và E2E (R-9) bị chặn như §Tasks ghi. Boundary đã so: dữ kiện <code>s02b</code> ↔ <code>rule_table_decision</code>, ↔ <code>ams_w2_conclusions</code>, route W1 ↔ workflow / tenant, <code>s03e</code> ↔ input W1-02, mock ↔ <code>output_schema</code> (jsonschema 0 lỗi). Không có PII hay secret.</p>
+    <table>
+      <tr><th>ID</th><th>Sev</th><th>Phát hiện</th><th>Sửa</th></tr>
+      <tr><td>F-1</td><td>P0</td><td><code>origin/ci</code> đã đi tới <code>02dc96fb</code> (keywords 1.8.0 có dòng voucher, W1-01 1.37.0). Nhánh cũng dùng đúng hai version đó với nội dung khác ⇒ loader từ chối pack W1. Kiểm có path: rc 1.</td><td>Rebase. Keywords 1.9.0 (195 dòng của ci + 2 dòng mới, dòng «log thao tác» chuyển use case), W1-01 1.38.0, sửa version ghim trong 4 test. Kiểm lại: rc 0.</td></tr>
+      <tr><td>F-2</td><td>P1</td><td>«user tạo đơn &lt;mã đơn 23 số&gt;» bị đọc thành mã user: ticket được tính là đủ thông tin, ghi chú báo mã đơn «không có trên đơn».</td><td>AD-12. Thêm 2 ca tham số + 1 test cổng; các ca này đỏ khi gỡ phần chặn.</td></tr>
+      <tr><td>F-3</td><td>P2</td><td>Bằng chứng «check_pack_versions exit 0» trong handoff là rỗng: lệnh chạy không truyền path.</td><td>Ghi lại lệnh đúng (AD-11, handoff).</td></tr>
+      <tr><td>F-4</td><td>P3</td><td>«Tra log» gợi ý Truy vết thao tác cho đơn LC, trong khi log LC không có mã NV.</td><td>AD-13; golden cập nhật đúng câu này (13 dòng).</td></tr>
+      <tr><td>F-5</td><td>P3</td><td>Test chưa ép các biểu thức <code>s01e</code> bằng với SR-23.1.</td><td>Test mới: các biểu thức phải bằng, trừ 3 chỗ khác có chủ ý (đỏ khi lệch).</td></tr>
+    </table>
+    <h3>Pass 3 — 2026-11-16</h3>
+    <p>Re-review phần sửa: F-1, F-2, F-4, F-5 đã sửa. Còn 0 P0–P1. Phát hiện mới:</p>
+    <ul>
+      <li><b>N-1 (P2, giữ lại, theo dõi ở #2133):</b> dòng <code>user</code> của SR-23.1/23.2/23.3/22.2 đổi mà workflow của chúng không tăng version. Mẫu phải dùng chung: test một mẫu cho một trường của #2126 ép điều này. Bản đã publish giữ dòng cũ nên không hồi quy; #2133 bind lại.</li>
+      <li><b>N-2 (P3):</b> mô tả bảng 1.5.0 chưa ghi việc đổi dòng user. Đã thêm một câu (pack đã hoàn tất + overlay).</li>
+      <li><b>N-3 (P3):</b> câu «Tra log» có hai dấu hai chấm. Đã viết lại câu; golden theo.</li>
+    </ul>
+    <p>Đo sau sửa (offline, <code>--noconftest</code>): <code>test_ams_2132</code> 30 pass; <code>test_ams_2126</code> 92, <code>test_ams_2121</code> 80, <code>test_ams_2090</code> 10, <code>test_ams_2085</code> 29, <code>test_ams_2054</code> 39, <code>test_ams_2077</code> 17, <code>test_ams_2055</code> 10, <code>test_ams_2065</code> 6, <code>test_ams_2108</code> 10, <code>test_s3_w2_inc032</code> 9, <code>test_s3_w2_inc211</code> 38 (trước rebase); golden W2 SR-22.x/23.x 13 pass. Đỏ còn lại đều đỏ trên <code>origin/ci</code> sạch: <code>test_s1_w1_pack</code> ×3, <code>test_s3_w2_pack::finished_pack_is_the_draft_plus_the_overlay</code>, <code>test_ams_2102::soft_read_definition</code>, <code>test_mcp_requirements_doc::no_deferred_tool</code>, ERROR cần PG. Chưa chạy: pytest Job EKS, E2E (T-3, T-4).</p>
+  </section>
+
+</div>
+</body>
+</html>
