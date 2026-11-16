@@ -4177,6 +4177,10 @@ class ResultSteps(BaseModel):
     """
     Optional: column -> {raw cell value -> display label} (a string cell matches whole, an integer cell by its decimal text; anything else is shown raw). Needs `columns`; every column named must be in this item's `columns` (pack_checks.check_result_steps).
     """
+    columns_only: bool | None = None
+    """
+    Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps).
+    """
     headline: Annotated[str | None, Field(min_length=1)] = None
     """
     Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).

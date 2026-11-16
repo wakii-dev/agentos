@@ -3,7 +3,8 @@
     "SR-23.3 «Check log cấp phát hóa đơn điện tử» (spec ams-sr-23-ict-order-checks, #2085): hand-written workflow (the AMS workbook has no SR-23.x row) — this file is the source. The HĐĐT reads and texts are MOVED from wf_ams_sr_02_1 2.0.2 (s01h–s01l, einvoice_* of s01n; one source); OMS step labels from ams_oms_employee_steps, error reasons from ams_tool_error_labels (a revoked Console grant ⇒ «chờ cấp quyền Console», shown, never a decision — #1916), sheet Bước 4.1 fields from ams_ticket_required_fields; ticket invoice-number / date regexes = SR-22.3's; hand-off to WF-W1-02 like wf_ams_sr_23_2.",
     "1.0.6 (#2121): Bước 4.1 patterns read the CONTENT of a field (ams_ticket_required_fields 1.2.0); one «đơn đã hoàn tất» definition from the table ams_oms_order_status (shared with SR-23.2): the completion text no longer disagrees with `completed` for the two return statuses.",
     "1.0.7 (review !530 F-1 / F-2): s00b_ticket_facts normalises the ticket text ONCE (`ticket_raw` → `ticket_lines` → `text`: wiki / markdown / table marks → space; one line break after «label:» joined when the next line is not another label), the same three derivations as SR-23.2; `key` (patterns, invoice number / date) reads it.",
-    "1.1.0 (#2126, SR-23.1 MR-B; D-9 / T-5, review !530 Δ-F2): same substitute completion time as wf_ams_sr_23_1 / 23_2 (ams_oms_employee_steps.finish_substitute, no constant in an expression); the closing-courtesy branch of the ticket text joins only when the WHOLE next line is a courtesy."
+    "1.1.0 (#2126, SR-23.1 MR-B; D-9 / T-5, review !530 Δ-F2): same substitute completion time as wf_ams_sr_23_1 / 23_2 (ams_oms_employee_steps.finish_substitute, no constant in an expression); the closing-courtesy branch of the ticket text joins only when the WHOLE next line is a courtesy.",
+    "1.1.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns."
   ],
   "workflow": {
     "data_classes": [
@@ -469,6 +470,7 @@
             "check_id",
             "reason"
           ],
+          "columns_only": true,
           "headline": "reason",
           "key_columns": [
             "order_code",
@@ -1815,7 +1817,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "mcp_servers": [
     {

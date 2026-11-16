@@ -54,7 +54,7 @@ def test_the_workflow_ships_for_long_chau_only_and_asks_to_publish():
     pack = _pack()
     wf = _wf(pack)
     assert pack["deployment"]["workflow_tenants"][WF] == ["long_chau"]
-    assert wf["status"] == "published" and wf["version"] == "1.0.0"
+    assert wf["status"] == "published" and wf["version"] == "1.0.1"
     assert wf["golden"] == "services/tests/fixtures/workflow_golden/wf_ams_sr_22_2.jsonl"
     assert f"workflow:{WF}" in pack["intent_labels"]
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "lc-promotion-read")

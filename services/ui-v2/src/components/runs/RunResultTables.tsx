@@ -122,8 +122,15 @@ export function formatResultCell(value: unknown): string {
 /** Lớp chữ của ô: số canh phải; ô có cấu trúc giữ xuống dòng giữa các mục. */
 export function resultCellClass(value: unknown): string {
   if (typeof value === "number") return "whitespace-nowrap px-2 py-1 text-right tabular-nums text-ink";
-  return isStructured(value) ? "whitespace-pre-line px-2 py-1 text-ink" : "px-2 py-1 text-ink";
+  if (isStructured(value)) return "whitespace-pre-line px-2 py-1 text-ink";
+  if (typeof value === "string" && value.length > LONG_TEXT_MIN_LENGTH) {
+    return "min-w-[16rem] max-w-[28rem] whitespace-normal break-words px-2 py-1 text-ink";
+  }
+  return "px-2 py-1 text-ink";
 }
+
+/** Chuỗi dài hơn ngưỡng này được coi là chữ dài (câu lý do): có độ rộng tối thiểu. */
+const LONG_TEXT_MIN_LENGTH = 40;
 
 /** Nhãn cột thứ `index`: nhãn khai (`column_labels`) hoặc tên cột gốc. */
 export function resultHeader(table: RunSummaryResultTable, index: number): string {

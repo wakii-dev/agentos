@@ -18237,6 +18237,9 @@ pub enum WorkerPackDefinitionResultStepsItem {
         columns: ::std::option::Option<
             ::std::vec::Vec<WorkerPackDefinitionResultStepsItemObjectColumnsItem>,
         >,
+        #[doc = "Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps)."]
+        #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+        columns_only: ::std::option::Option<bool>,
         #[doc = "Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as \"Kết luận: …\"). Must be in this item's `columns` (pack_checks.check_result_steps)."]
         #[serde(skip_serializing_if = "::std::option::Option::is_none")]
         headline: ::std::option::Option<WorkerPackDefinitionResultStepsItemObjectHeadline>,
