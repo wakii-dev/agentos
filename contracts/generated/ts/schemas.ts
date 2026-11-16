@@ -3798,6 +3798,10 @@ export interface WorkerPackDefinition {
             };
           };
           /**
+           * Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps).
+           */
+          columns_only?: boolean;
+          /**
            * Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).
            */
           headline?: string;
@@ -3842,6 +3846,10 @@ export interface WorkerPackDefinition {
               [k: string]: string;
             };
           };
+          /**
+           * Optional: true shows ONLY the declared `columns` (undeclared stored columns are hidden). Needs `columns` (pack_checks.check_result_steps).
+           */
+          columns_only?: boolean;
           /**
            * Optional, FIRST item only: the column whose cell is the run's conclusion sentence (the chat shows it verbatim as "Kết luận: …"). Must be in this item's `columns` (pack_checks.check_result_steps).
            */
