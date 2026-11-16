@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { RESULT_CELL_MAX_ITEMS, RunResultTables, formatResultCell } from "@/components/runs/RunResultTables";
+import { RESULT_CELL_MAX_ITEMS, RunResultTables, formatResultCell, resultCellClass } from "@/components/runs/RunResultTables";
 import { teachRunResultApi, type RunSummary, type RunSummaryResultTable } from "@/lib/teachRunResultApi";
 
 vi.mock("@/lib/teachRunResultApi", async (importOriginal) => {
@@ -173,5 +173,22 @@ describe("RunResultTables (T-15)", () => {
   it("lượt chưa kết thúc ⇒ chưa gọi tóm tắt", () => {
     renderCard(false);
     expect(teachRunResultApi.summary).not.toHaveBeenCalled();
+  });
+});
+
+describe("resultCellClass (cột chữ dài)", () => {
+  it("chuỗi dài có min-width và xuống dòng", () => {
+    const cls = resultCellClass("RSA không trả đơn cho mã này nên không thể đối chiếu thanh toán");
+    expect(cls).toContain("min-w-[16rem]");
+    expect(cls).toContain("max-w-");
+    expect(cls).toContain("whitespace-normal");
+    expect(cls).toContain("break-words");
+  });
+  it("số và chuỗi ngắn giữ nguyên", () => {
+    expect(resultCellClass(12)).not.toContain("min-w-");
+    expect(resultCellClass("Có")).toBe("px-2 py-1 text-ink");
+  });
+  it("ô có cấu trúc vẫn giữ xuống dòng giữa các mục", () => {
+    expect(resultCellClass(["a", "b"])).toContain("whitespace-pre-line");
   });
 });
