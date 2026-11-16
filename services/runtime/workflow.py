@@ -57,6 +57,11 @@ with workflow.unsafe.imports_passed_through():
     from .approval_amendments import (  # R-10: approver amendments (pure, stdlib + guard)
         AMEND_PATCH, AMENDMENTS_KEY, EDITABLE_KEY, PROBLEM_KEY, dependent_steps,
         recheck_problem)
+    # #2128: ``run_vars`` resolves a relative-date default in a zone (zoneinfo + dateutil, via
+    # ``relative_date`` / ``run_param_check``): pure — no I/O, no clock, ``workflow.now()`` is
+    # passed in. It MUST be the host module: copied into the sandbox it binds the sandbox's
+    # restricted ``zoneinfo.ZoneInfo``, whose instances ``datetime.astimezone`` refuses.
+    from .run_vars import seed_declared_inputs as _host_seed_declared_inputs  # noqa: F401
 
 logger = logging.getLogger("agentos.workflow")
 
@@ -78,7 +83,8 @@ from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
 from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
-from .run_vars import DECLARED_INPUTS_PATCH, seed_declared_inputs  # noqa: E402
+from .run_vars import (  # noqa: E402
+    DECLARED_INPUTS_PATCH, RELATIVE_DEFAULTS_PATCH, seed_declared_inputs)
 from .tools.mcp_egress_bindings import (  # noqa: E402
     CANDIDATES_KEY, egress_candidates, strip_authored,
 )
@@ -1919,7 +1925,12 @@ class RunWorkflow(FrontierSchedulerMixin):
             vars_: dict[str, Any] = dict(inputs)
             vars_.setdefault("run_id", run_id)
             if workflow.patched(DECLARED_INPUTS_PATCH):  # R-16: an unsupplied input owns its name
-                seed_declared_inputs(vars_, wf_def.get("inputs"))
+                seed_now = workflow.now() if workflow.patched(RELATIVE_DEFAULTS_PATCH) else None
+                try:
+                    seed_declared_inputs(vars_, wf_def.get("inputs"), now=seed_now)
+                except ValueError as exc:  # a bad relative default / clock: end the run, no task retry
+                    raise ApplicationError(str(exc), type="InvalidInputDefault",
+                                           non_retryable=True) from exc
             outputs: dict[str, Any] = {}
 
             # P1-11: ONE shared, compound-correct guard evaluator (the legacy

@@ -321,13 +321,16 @@ class GoldenEngine:
             return httpx.Response(404, json={"detail": "workflow not found"})
         definition = compiled.definition
         run_id = f"run_{len(self.runs) + 1:03d}"
+        from datetime import datetime, timezone
+
         from services.runtime.run_param_check import typed_run_inputs
         from services.runtime.run_vars import seed_declared_inputs
         # the run door's typing (_run_start_service.typed_inputs), on the caller's values only
         vars_ = {k: self._read_upload(v) for k, v in
                  typed_run_inputs(definition, body.get("inputs")).items()}
-        # R-16: every declared input owns its name (default, else None) as the engines seed it
-        seed_declared_inputs(vars_, definition.get("inputs"))
+        # R-16: every declared input owns its name (default, else None) as the engines seed it;
+        # #2128: a relative-date default is its date text, the day the case runs
+        seed_declared_inputs(vars_, definition.get("inputs"), now=datetime.now(timezone.utc))
         vars_.update(run_id=run_id, initiator=user)
         if self.tenant:  # the server-authoritative chain (_run_start_service: inputs["chain"])
             vars_["chain"] = self.tenant
