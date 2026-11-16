@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Iterable, Mapping
+from typing import Any, Iterable, Mapping
 
 #: Function words that carry no identity when they appear in a workflow name or a
 #: turn (procedure nouns, connectives, calendar words). Folded.
@@ -198,6 +198,24 @@ def named_workflow(text: str, names: Mapping[str, str], *,
     return prefer if prefer in winners else None
 
 
+def status_or_run(label: str, text: str, allowed: Any) -> str:
+    """The label a chosen ``status`` / ``status:<id>`` becomes: the workflow the turn
+    NAMES (else bare ``status``), or ``workflow:<id>`` when the turn is a COMMAND.
+
+    "Chạy quy trình INC-15.1 cho ticket X" shares every content word with the
+    workflow's ``status:`` twin (both are generated from the same name), so whichever
+    stage chose the status label, an imperative that asks no progress
+    (:func:`is_command`) is the run (#2147) — it still meets the confirm card, the
+    near-duplicate check and the S5 gate. Only a workflow the caller may run
+    (``allowed``, RBAC) counts; none named ⇒ stays a read.
+    """
+    ident = label.split(":", 1)[1] if ":" in label else None
+    named = named_workflow(text, allowed.names, prefer=ident)
+    if named and is_command(text) and f"workflow:{named}" in allowed:
+        return f"workflow:{named}"
+    return f"status:{named}" if named else "status"
+
+
 def near_duplicate(a: str, b: str) -> bool:
     """``True`` when names ``a`` and ``b`` share most of the shorter one's words."""
     ta, tb = tokens(a), tokens(b)
@@ -239,5 +257,5 @@ __all__ = [
     "INTERROGATIVES", "MIN_OVERLAP", "NEAR_DUPLICATE_SHARE", "STOP_TOKENS",
     "WORK_VERBS", "YES_NO_SURFACES", "asks_wh", "asks_yes_no", "confusable_with", "is_command", "is_question",
     "bigrams", "leads_with_work_verb", "named_workflow", "near_duplicate", "overlaps",
-    "separates", "tokens",
+    "separates", "status_or_run", "tokens",
 ]

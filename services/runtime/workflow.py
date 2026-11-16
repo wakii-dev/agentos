@@ -82,7 +82,7 @@ from .workflow_resolve import (  # noqa: E402,F401
 from .triggers.workflows import run_handoff_step as _run_handoff_step  # noqa: E402
 from .approval_decision import (  # noqa: E402
     APPROVAL_DISPATCH, APPROVAL_REJECT, approval_branch)
-from .workflow_on_reject import ON_REJECT_PATCH, run_on_reject  # noqa: E402
+from .workflow_on_reject import ON_REJECT_PATCH, decision_vars, run_on_reject  # noqa: E402
 from .step_for_each import FOR_EACH_KEY, FOR_EACH_PATCH  # noqa: E402
 from .run_vars import (  # noqa: E402
     DECLARED_INPUTS_PATCH, RELATIVE_DEFAULTS_PATCH, seed_declared_inputs)
@@ -1495,7 +1495,7 @@ class RunWorkflow(FrontierSchedulerMixin):
                         start_to_close_timeout=timedelta(seconds=30),
                     )
                     return "continue"
-                vars_[step_id] = {"status": decision.get("status", "rejected")}
+                vars_[step_id] = decision_vars(step, decision, workflow.patched)  # #2149
                 if (branch == APPROVAL_REJECT and step.get("on_reject")
                         and workflow.patched(ON_REJECT_PATCH)):  # #2148: reject-side dispatch
                     extra, ctl = await run_on_reject(

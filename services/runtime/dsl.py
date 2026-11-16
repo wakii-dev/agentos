@@ -56,6 +56,9 @@ class WorkflowStep(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
     on_approve: ApprovalBranch | None = None
     on_reject: ApprovalBranch | None = None
+    # Steps that run when this approval is REJECTED (GitLab #2149) — ordinary steps that
+    # depend on it; every other pending step is skipped. See ``reject_steps``.
+    on_reject_steps: list[str] | None = None
     # Governance-policy enforcement: an approval/governance_gate step may declare
     # an expression resolved against ctx to a monetary amount, which the platform
     # thresholds (auto_approve_below / escalation_threshold) act on. Absent/
@@ -114,6 +117,11 @@ class WorkflowDefinition(BaseModel):
                         raise ValidationError(
                             f"Step '{step.id}' depends_on '{dep}' which does not exist in template"
                         )
+        from .reject_steps import validate_reject_steps
+
+        problems = validate_reject_steps(self.steps)
+        if problems:
+            raise ValidationError("; ".join(problems))
         # Cycle detection via Kahn's algorithm
         graph: dict[str, list[str]] = {s.id: [] for s in self.steps}
         in_degree: dict[str, int] = {s.id: 0 for s in self.steps}

@@ -71,6 +71,16 @@ FOLDED_WORKFLOW_TEMPLATES: tuple[str, ...] = (
 FOLDED_STATUS_TEMPLATES: tuple[str, ...] = (
     "{folded} chay toi dau roi", "{folded} xong chua",
 )
+#: A workflow named by its CODE ("INC-15.1 - Đơn hàng hủy …"): people say the code, not
+#: the title ("chạy quy trình INC-15.1 cho ticket TADS-67090"), and a long title is far
+#: from that sentence in embedding space. ``{code}`` is the leading code of the name
+#: (:data:`CODE_RE`), lower-cased; names without one get none of these (#2147).
+CODE_WORKFLOW_TEMPLATES: tuple[str, ...] = (
+    "chạy quy trình {code}", "chạy quy trình {code} cho ticket", "khởi chạy {code} cho ticket",
+    "làm quy trình {code} cho ticket",
+)
+CODE_STATUS_TEMPLATES: tuple[str, ...] = ("{code} chạy tới đâu rồi", "{code} xong chưa")
+CODE_RE = re.compile(r"^\s*([A-Za-z]{2,6}-\d+(?:\.\d+)*)(?=\s|$|[-–:])")
 #: Bare labels no workflow can produce. Classes, not transcripts.
 PLATFORM_PACK: dict[str, tuple[str, ...]] = {
     "teach": (
@@ -155,6 +165,11 @@ def workflow_example_texts(name: str, description: str = "") -> dict[str, tuple[
         commands.append(sentence[0].lower() + sentence[1:])
     commands += [t.format(folded=folded) for t in FOLDED_WORKFLOW_TEMPLATES]
     status = [t.format(name=lowered) for t in STATUS_TEMPLATES]
+    code = CODE_RE.match(name or "")
+    if code:
+        coded = code.group(1).lower()
+        commands += [t.format(code=coded) for t in CODE_WORKFLOW_TEMPLATES]
+        status += [t.format(code=coded) for t in CODE_STATUS_TEMPLATES]
     status += [t.format(folded=folded) for t in FOLDED_STATUS_TEMPLATES]
     return {"workflow": tuple(dict.fromkeys(commands)),
             "status": tuple(dict.fromkeys(status))}
@@ -316,7 +331,7 @@ def refresh_workflow_examples_safely(
 
 
 __all__ = [
-    "FOLDED_STATUS_TEMPLATES", "FOLDED_WORKFLOW_TEMPLATES", "MAX_KB_EXAMPLES",
+    "CODE_RE", "CODE_STATUS_TEMPLATES", "CODE_WORKFLOW_TEMPLATES", "FOLDED_STATUS_TEMPLATES", "FOLDED_WORKFLOW_TEMPLATES", "MAX_KB_EXAMPLES",
     "ORIGIN_GENERATED", "PACK_SOURCE_REF", "PLATFORM_PACK",
     "STATUS_TEMPLATES", "WORKFLOW_TEMPLATES", "ensure_platform_pack",
     "refresh_tenant_examples", "refresh_workflow_examples",

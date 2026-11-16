@@ -319,6 +319,11 @@ def assert_mcp_gate(definition: dict, *, tool_lookup: ToolLookup | None = None,
     approval branch and authored platform keys. Raises :class:`McpGateError`; a
     definition with nothing to govern is a no-op."""
     _assert_no_hidden_governed_calls(definition)
+    from ..reject_steps import validate_reject_steps  # #2149: a malformed reject list is refused
+
+    problems = validate_reject_steps(s for s in definition.get("steps") or [] if isinstance(s, dict))
+    if problems:
+        raise McpGateError(ERR_BINDING, "; ".join(problems))
     if not mcp_steps(definition) and not external_writes:
         return
     _assert_no_reserved_inputs(definition)
