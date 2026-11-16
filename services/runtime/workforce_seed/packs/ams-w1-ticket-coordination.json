@@ -11,7 +11,8 @@
     "#2085 (2026-11-15, independent review F-1): ams_use_case_fields 1.9.0 = 1.8.0 of ci (INC-15.2) + the SR-23.3 row. The branch and ci had BOTH bumped 1.7.0 → 1.8.0 with a different row each, so the merge kept «1.8.0 + 9 rows» while ci already shipped «1.8.0 + 8 rows»: the loader refuses that ('already installed with DIFFERENT rows — bump the table version') and the whole W1 pack stops loading after deploy. scripts/check_pack_versions.py --base origin/ci now flags a same-version / different-rows table (pre-commit [I] and test_check_pack_versions).",
     "#2106 (2026-11-15): W1-03 1.10.4 pins comment_staleness@1.5.0 (remind_once_per_day, spec ams-w1-03-stale-comment-remind R-9 / OQ-7b): at most one reminder per ticket per day — a ticket already reminded today is skipped until tomorrow; the fast test cadence keeps reminding every cycle.",
     "#2120 (2026-11-15, B): ams_assignee_by_pl 1.3.0 — FADS · Data → assignee 33409 (the Jira username of the person the AMS sheet names; the earlier ThaoPTT32 is no Jira user), TADS · PL1.1 → TrungTM7 (carries the long_chau admin edit 1.2.1). ams_team_pic 1.2.0 drops FADS · data (only INC-21.1 handed over team data; its Data conclusions now carry PL Data and no team, so the person comes from ams_assignee_by_pl — one source). wf_ams_w1_02 1.15.1: a published workflow binds its tables at install, so it must be re-published to read the new table versions.",
-    "#2126 (spec ams-sr-23-ict-order-checks, SR-23.1 MR-B; decisions-sr23 D-3, T-2): route SR-23.1 → wf_ams_sr_23_1 (ams_use_case_routes 1.6.0), ams_use_case_fields 1.10.0 (FADS · SR-23.1, monitor_only), the three FADS keyword rows «kiểm tra đơn hàng» / «log thao tác» / «thời gian tạo/hoàn tất» now name SR-23.1 instead of SR-02.1 (ams_use_case_keywords 1.6.0; in the AMS sheet SR-02.1 is project VADS — no VADS row, wf_ams_sr_02_1 or its tenant is touched), wf_ams_w1_01 1.35.0 adds wf_ams_sr_23_1 to the allowed targets of s07c_action."
+    "#2126 (spec ams-sr-23-ict-order-checks, SR-23.1 MR-B; decisions-sr23 D-3, T-2): route SR-23.1 → wf_ams_sr_23_1 (ams_use_case_routes 1.6.0), ams_use_case_fields 1.10.0 (FADS · SR-23.1, monitor_only), the three FADS keyword rows «kiểm tra đơn hàng» / «log thao tác» / «thời gian tạo/hoàn tất» now name SR-23.1 instead of SR-02.1 (ams_use_case_keywords 1.6.0; in the AMS sheet SR-02.1 is project VADS — no VADS row, wf_ams_sr_02_1 or its tenant is touched), wf_ams_w1_01 1.35.0 adds wf_ams_sr_23_1 to the allowed targets of s07c_action.",
+    "#2090 (rà soát sau merge): ams_use_case_keywords 1.8.0 thêm dòng TADS · SR-22.2 «voucher» + «khuyến mãi / CTKM» 0,5 (spec ams-sr-22-2-lc-promotion R-1: Voucher có trọng số < 1 và phải đi kèm KM). Trước đó ticket «đơn … dùng voucher khuyến mãi KM-1 không giảm» về INC-01.1 (dòng chung «voucher» 0,25 > dòng nhắc KM 0,2); ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về INC-10.1 / INC-15.1 vì dòng mới cần cả hai từ. wf_ams_w1_01 1.37.0 bind bảng mới."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -983,7 +984,7 @@
           "type": "string"
         }
       ],
-      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ.",
+      "description": "Luật nhận diện use case (dữ liệu, R-1): mỗi dòng = một tổ hợp regex phải CÙNG khớp (không cần liền nhau) + trọng số; điểm use case = tổng trọng số các dòng khớp; đúng một use case điểm cao nhất mới được chọn, hoà ⇒ không chọn và nêu tên các use case hoà. Từ chung (space, project, role, PO, shop…) trọng số 0.25. Sinh từ cột 'Từ khoá nhận diện' của template AMS v02 + tổ hợp 'phân quyền' + tên hệ thống. Cột project (#2077, AD-7 spec ams-sr-22-3-aegis): rỗng = luật áp cho mọi project (như cũ); có giá trị ⇒ luật chỉ tính khi bằng project của ticket (W1-01 s07a_project_key.project_key) — cùng từ khoá, khác project ⇒ khác use case (SR-02.1 = FADS, SR-22.3 = TADS). #2084 (spec ams-sr-23-ict-order-checks, Kiro P1-2): FADS SR-23.2 = một dòng 'nhắc tới KM' 0,2 (nhỏ hơn mọi tín hiệu thật, kể cả từ chung 0,25 — chỉ thắng khi không use case nào khác khớp) + ba dòng 2 điểm cho YÊU CẦU về KM (động từ kiểm tra/xem + KM), VẤN ĐỀ của chính KM (không áp được / áp sai) và CÂU HỎI (KM nào, có áp … không?) — ticket của use case khác chỉ nhắc KM thoáng qua giữ route; 'khuyến mãi' không còn ở SR-02.1. #2085 (spec ams-sr-23-ict-order-checks, rà độc lập P2-7): FADS SR-23.3 = một dòng 'nhắc HĐĐT' 0,2 + hai dòng 2 điểm cho YÊU CẦU (kiểm tra / xem / tra cứu HĐĐT, 'cấp phát hoá đơn') + hai dòng VẤN ĐỀ 0,05. Luật chung: dòng chỉ mô tả một TRẠNG THÁI mà mọi đơn đều có (HĐĐT chưa xuất / chưa có / lỗi) là dòng phân xử 0,05 — dưới từ chung 0,25 và dòng nhắc 0,2: ticket chỉ nói vấn đề đó vẫn về use case của nó (0,25), đi cạnh từ của use case khác thì use case kia thắng hoặc hoà (hoà ⇒ không chọn, nêu tên các use case hoà để xác nhận), không bao giờ cướp. Vấn đề của chính đối tượng yêu cầu (KM không áp được) không thuộc loại này. Dòng 'hoá đơn điện tử' 1 điểm của SR-02.1 bỏ. #2090: TADS SR-22.2 có dòng 'voucher' + 'khuyến mãi / CTKM' 0,5 (cả hai cùng khớp) — thắng dòng chung 'voucher' 0,25 của INC-01.1 khi ticket hỏi về KM, nhưng ticket chỉ nói voucher (ORCA, đổi điểm) vẫn về use case của nó; 'Check thao tác' đứng riêng là của SR-22.1 nên không có dòng cho SR-22.2.",
       "name": "ams_use_case_keywords",
       "rows": [
         {
@@ -1530,6 +1531,15 @@
           "use_case": "SR-22.2",
           "all_of": [
             "(?i)\\bPMH\\b|phi[ếe]u\\ mua\\ h[àa]ng"
+          ],
+          "weight": 0.5,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)voucher",
+            "(?i)khuy[ếe]n\\ m[ãa]i|\\bCTKM\\b"
           ],
           "weight": 0.5,
           "project": "TADS"
@@ -2545,7 +2555,7 @@
           "project": ""
         }
       ],
-      "version": "1.7.0"
+      "version": "1.8.0"
     },
     {
       "columns": [
@@ -4468,7 +4478,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.36.0"
+      "version": "1.37.0"
     },
     {
       "data_classes": [
