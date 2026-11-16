@@ -442,12 +442,24 @@
           "type": "string"
         }
       ],
-      "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động, đúng chữ hoa/thường AMS đưa; PL có nhiều SM theo module hoặc chưa kiểm username ⇒ để trống, AMS chọn) + vai trò (masterdata AMS)",
+      "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động) + vai trò (masterdata AMS). Một dòng mỗi PL × SM: PL có nhiều dòng ⇒ W1-02 không tự gán (AMS chọn theo module/đội); username chưa kiểm ⇒ để trống.",
       "name": "ams_assignee_by_pl",
       "rows": [
         {
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách Shipment – TADS",
+          "pl": "PL1.1",
+          "project": "TADS"
+        },
+        {
           "assignee": "TrungTM7",
-          "assignee_role": "Dev phụ trách Shipment, RSA Offline, Payment – TADS",
+          "assignee_role": "Dev phụ trách RSA Offline – TADS",
+          "pl": "PL1.1",
+          "project": "TADS"
+        },
+        {
+          "assignee": "KhiemHT",
+          "assignee_role": "Dev phụ trách Payment – TADS",
           "pl": "PL1.1",
           "project": "TADS"
         },
@@ -465,7 +477,25 @@
         },
         {
           "assignee": "",
-          "assignee_role": "Dev phụ trách Promotion, Callcenter, BApp/PTT – TADS",
+          "assignee_role": "Dev phụ trách Promotion – TADS",
+          "pl": "PL2.2",
+          "project": "TADS"
+        },
+        {
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách Callcenter, BApp/PTT – TADS",
+          "pl": "PL2.2",
+          "project": "TADS"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Notification, SMS/ZNS – TADS",
+          "pl": "PL2.2",
+          "project": "TADS"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Loyalty, Core customer – TADS",
           "pl": "PL2.2",
           "project": "TADS"
         },
@@ -494,8 +524,14 @@
           "project": "TADS"
         },
         {
-          "assignee": "",
-          "assignee_role": "Dev phụ trách RWA, POMS MRP – TADS",
+          "assignee": "TaiMT3",
+          "assignee_role": "Dev phụ trách RWA – TADS",
+          "pl": "WMS",
+          "project": "TADS"
+        },
+        {
+          "assignee": "TranTNN",
+          "assignee_role": "Dev phụ trách POMS MRP – TADS",
           "pl": "WMS",
           "project": "TADS"
         },
@@ -548,6 +584,12 @@
           "project": "FADS"
         },
         {
+          "assignee": "VietHQ3",
+          "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
+          "pl": "ICT5",
+          "project": "FADS"
+        },
+        {
           "assignee": "LinhNH15",
           "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, Oneapp, DSMS) – FADS",
           "pl": "BO1",
@@ -573,7 +615,25 @@
         },
         {
           "assignee": "",
-          "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS; Dev phụ trách Web/App (chuỗi DS) – VADS; Dev phụ trách Callcenter/Omni Vaccine – VADS; Dev phụ trách PTT/BApp – VADS",
+          "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
+          "pl": "Vaccine",
+          "project": "VADS"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Web/App (chuỗi DS) – VADS",
+          "pl": "Vaccine",
+          "project": "VADS"
+        },
+        {
+          "assignee": "",
+          "assignee_role": "Dev phụ trách Callcenter/Omni Vaccine – VADS",
+          "pl": "Vaccine",
+          "project": "VADS"
+        },
+        {
+          "assignee": "DungDV18",
+          "assignee_role": "Dev phụ trách PTT/BApp – VADS",
           "pl": "Vaccine",
           "project": "VADS"
         },
@@ -614,7 +674,7 @@
           "project": "ADS247"
         }
       ],
-      "version": "1.4.0"
+      "version": "1.5.0"
     },
     {
       "columns": [
@@ -5036,7 +5096,7 @@
             "inputs": {
               "rows": [
                 {
-                  "assignee": "${s00_run_inputs.rows_derived.0.assignee_in || s01_mapping.rows_mapped.0.assignee || ''}",
+                  "assignee": "${s00_run_inputs.rows_derived.0.assignee_in || ''}",
                   "assignee_team": "${assignee_team || ''}",
                   "chain_map": "${table.ams_pl_chain}",
                   "created": "${s02a_jira_get_issue.created}",
@@ -5051,7 +5111,8 @@
                   "ticket_note": "${ticket_note || ''}",
                   "epic": "${epic || ''}",
                   "pl_all": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
-                  "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}"
+                  "monitor_only": "${s00_run_inputs.rows_derived.0.monitor_only_run}",
+                  "pl_rows": "${s01_mapping.rows_mapped?}"
                 }
               ]
             },
@@ -5060,6 +5121,18 @@
                 "created": "%Y-%m-%dT%H:%M:%S.%f%z"
               },
               "derivations": [
+                {
+                  "as": "pl_people",
+                  "expr": "[cell_text(map_value('assignee', r, '')) for r in (col['pl_rows'] or []) if r]"
+                },
+                {
+                  "as": "pl_assignee",
+                  "expr": "col['pl_people'][0] if len(col['pl_people']) == 1 else ''"
+                },
+                {
+                  "as": "assignee_final",
+                  "expr": "col['assignee'] or col['pl_assignee']"
+                },
                 {
                   "as": "sla_days",
                   "expr": "map_value(col['priority'], {'Critical': 0, 'High': 7, 'Medium': 14, 'Low': 20})"
@@ -5154,7 +5227,7 @@
                 },
                 {
                   "as": "fields",
-                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee']} if col['assignee'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
+                  "expr": "{k: v for k, v in [['duedate', col['due_date']], ['labels', col['labels']], ['assignee', ({'name': col['team_person']} if col['team_given'] and col['team_person'] else ({'name': col['assignee_final']} if col['assignee_final'] and not col['team_given'] else None))], ['customfield_10101', (cell_text(col['epic']) if bool(col['epic_ok']) else None)], ['customfield_10530', ([({'id': map_value('id', o, None)} if map_value('id', o, None) else {'value': map_value('value', o, None)}) for o in col['pl_options']] or None)], ['customfield_11408', ([({'id': map_value('id', col['chain_option'], None)} if map_value('id', col['chain_option'], None) else {'value': map_value('value', col['chain_option'], None)})] if bool(col['chain_option']) else None)], ['customfield_11114', ({'name': col['monitor']} if bool(col['monitor_ok']) else None)]] if v}"
                 },
                 {
                   "as": "note_text",
@@ -5182,10 +5255,10 @@
             "inputs": {
               "rows": [
                 {
-                  "fields": "${s02e_transform.rows_derived.0.fields?}",
-                  "team_given": "${s02e_transform.rows_derived.0.team_given?}",
                   "assignee_given": "${s00_run_inputs.rows_derived.0.assignee_in || ''}",
-                  "assignee_role": "${s01_mapping.rows_mapped.0.assignee_role || ''}",
+                  "fields": "${s02e_transform.rows_derived.0.fields?}",
+                  "pl_rows": "${s01_mapping.rows_mapped?}",
+                  "team_given": "${s02e_transform.rows_derived.0.team_given?}",
                   "team_role": "${s02c_team_pic.rows_mapped.0.assignee_role || ''}"
                 }
               ]
@@ -5194,12 +5267,16 @@
               "column_formats": {},
               "derivations": [
                 {
+                  "as": "pl_role",
+                  "expr": "join_text([cell_text(map_value('assignee_role', x, '')) for x in (col['pl_rows'] or []) if x], '; ')"
+                },
+                {
                   "as": "assignee_written",
                   "expr": "cell_text(map_value('name', map_value('assignee', col['fields'] or {}, {}), '')) or None"
                 },
                 {
                   "as": "assignee_source",
-                  "expr": "(cell_text(col['team_role']) if col['team_given'] else ('do quy trình chuyển giao chỉ định' if cell_text(col['assignee_given']) and col['assignee_written'] else cell_text(col['assignee_role']))) or None"
+                  "expr": "(cell_text(col['team_role']) if col['team_given'] else ('do quy trình chuyển giao chỉ định' if cell_text(col['assignee_given']) and col['assignee_written'] else cell_text(col['pl_role']))) or None"
                 }
               ]
             },
@@ -5608,7 +5685,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.15.3"
+      "version": "1.16.0"
     },
     {
       "data_classes": [

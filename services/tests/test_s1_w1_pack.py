@@ -94,7 +94,7 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
     import re
 
     rows = _table(_pack(), "ams_assignee_by_pl")
-    assert len(rows) == 28 and {frozenset(r) for r in rows} == \
+    assert len(rows) == 38 and {frozenset(r) for r in rows} == \
         {frozenset({"project", "pl", "assignee_role", "assignee"})}
     assert all(re.match(r"^(Dev )?[Pp]hụ trách", r["assignee_role"]) for r in rows)
     named = [r for r in rows if r["assignee"]]
@@ -166,7 +166,7 @@ def test_masterdata_lookup_maps_pl_to_role_and_flags_unknown_pl(ctx):
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": rows, "reference": pd.DataFrame(_table(pack, "ams_assignee_by_pl"))},
         extra={"run_id": "t", "step_id": "t"})).outputs["rows_mapped"]
-    assert list(out["_join_status"]) == ["both", "left_only"]
+    assert list(out["_join_status"]) == ["both"] * 4 + ["left_only"]  # Vaccine: one row per SM (#2139)
     assert out["assignee_role"].iloc[0].startswith("Dev phụ trách RSA Vaccine")
 
 
@@ -212,7 +212,7 @@ def _custom_fields(ctx, chain: str, monitor: str, pl: str = "PL1.2", epic: str =
            # every column the step's ``inputs.rows`` declares (s00_run_inputs: one PL ⇒
            # pl_all == pl; a hand-off without the flag ⇒ monitor_only False)
            "pl_all": pl, "monitor_only": False,
-           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}]}
+           "chain_map": [{"project": "TADS", "pl": "PL1.2", "chain": chain}], "pl_rows": []}
     out = asyncio.run(Interpreter().run_skill_spec(
         spec, {"rows": pd.DataFrame([row])}, extra={"run_id": "t", "step_id": "t"}))
     return out.outputs["rows_derived"].iloc[0].to_dict()
