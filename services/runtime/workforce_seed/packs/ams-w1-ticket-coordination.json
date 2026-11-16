@@ -5491,7 +5491,8 @@
                 "title": "${s02a_jira_get_issue.summary}",
                 "priority": "${s02a_jira_get_issue.priority}",
                 "reporter": "${s02a_jira_get_issue.reporter_name || s02a_jira_get_issue.reporter}",
-                "status": "${s02a_jira_get_issue.status}"
+                "status": "${s02a_jira_get_issue.status}",
+                "monitor": "${s02a_jira_get_issue.monitor_name?}"
               }
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:WF-W1-02#5",
@@ -5837,7 +5838,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.19.0"
+      "version": "1.19.1"
     },
     {
       "data_classes": [

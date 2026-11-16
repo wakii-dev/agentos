@@ -12,7 +12,7 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1] / "runtime/workforce_seed/packs/ams-w1-ticket-coordination.json"
 
-TICKET_KEYS = {"issue_key", "title", "priority", "reporter", "status"}
+TICKET_KEYS = {"issue_key", "title", "priority", "reporter", "status", "monitor"}  # #2144: monitor
 
 
 def _wf(wid: str) -> dict:
@@ -50,9 +50,11 @@ def test_ticket_view_resolves_from_the_issue_already_read() -> None:
     payload = _step("wf_ams_w1_02", "s05_approval")["payload"]
     view = _resolve(payload, _vars(summary="Lỗi thanh toán ví", priority="High",
                                    reporter="nva", reporter_name="Nguyễn Văn A",
-                                   status="Open"))["ticket_view"]
+                                   status="Open", monitor_name="monitor.mau"))["ticket_view"]
     assert view == {"issue_key": "TADS-1001", "title": "Lỗi thanh toán ví", "priority": "High",
-                    "reporter": "Nguyễn Văn A", "status": "Open"}
+                    "reporter": "Nguyễn Văn A", "status": "Open", "monitor": "monitor.mau"}
+    # #2144: a ticket without a Monitor ⇒ monitor null (the FE shows no Monitor line)
+    assert _resolve(payload, _vars(summary="x"))["ticket_view"]["monitor"] is None
 
 
 def test_reporter_falls_back_to_the_account_then_empty() -> None:
