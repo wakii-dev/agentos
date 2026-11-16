@@ -77,6 +77,24 @@ def test_a_tads_voucher_ticket_is_not_taken(text):
     assert _route("TADS-1", text) != "SR-22.2"
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Đơn 99001000000000000000001 dùng voucher khuyến mãi KM-1 nhưng không giảm giá",
+        "Đơn 99001000000000000000001 áp voucher CTKM KM-1 không lên",
+    ],
+)
+def test_a_tads_voucher_ticket_about_a_promotion_routes_to_sr222(text):
+    # spec R-1: «Voucher» < 1 and only with KM / CTKM — beats INC-01.1's generic «voucher» 0.25
+    assert _route("TADS-1", text) == "SR-22.2"
+
+
+def test_a_voucher_ticket_of_another_use_case_keeps_its_route():
+    assert _route("TADS-1", "Khách không nhận voucher ORCA của chương trình khuyến mãi") == "INC-10.1"
+    # «voucher đổi điểm» ties INC-07.1 / INC-15.1 / INC-15.2 (AMS picks) — the KM word must not tip it
+    assert _route("TADS-1", "Voucher đổi điểm của đơn khuyến mãi huỷ chưa hoàn") == ""
+
+
 def test_the_route_field_and_dispatch_rows_exist():
     routes = _table("ams_use_case_routes")["rows"]
     assert any(r["use_case"] == "SR-22.2" and r["workflow_id"] == SR222 for r in routes)
