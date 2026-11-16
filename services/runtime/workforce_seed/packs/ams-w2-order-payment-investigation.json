@@ -13816,6 +13816,7 @@
             "value_labels": {
               "check_id": {
                 "history_incomplete": "Chưa đọc đủ lịch sử điểm",
+                "missing_requester_info": "Requester chưa cung cấp đủ thông tin",
                 "no_phone": "Không có SĐT khách",
                 "no_voucher_line": "Đơn không dùng voucher",
                 "not_refunded": "Chưa hoàn điểm",
@@ -13883,6 +13884,71 @@
           {
             "depends_on": [
               "s00b_ticket_facts"
+            ],
+            "id": "s00c_requester_info",
+            "inputs": {
+              "rows": [
+                {
+                  "attachments": "${s00a_jira_get_issue.attachments?}",
+                  "comments": "${s00a_jira_get_issue.comments?}",
+                  "customer_phone": "${customer_phone?}",
+                  "description": "${s00a_jira_get_issue.description?}",
+                  "order_code": "${order_code}"
+                }
+              ]
+            },
+            "params": {
+              "column_formats": {},
+              "derivations": [
+                {
+                  "as": "ticket_text",
+                  "expr": "join_text([col['description']] + [map_value('body', c, '') for c in (col['comments'] or []) if c], '\\n')"
+                },
+                {
+                  "as": "has_order",
+                  "expr": "1 if cell_text(col['order_code']) != '' else 0"
+                },
+                {
+                  "as": "has_phone",
+                  "expr": "1 if cell_text(col['customer_phone']) != '' or regex_match(cell_text(col['ticket_text']), '(?<!\\\\d)(0|\\\\+?84)[ .\\\\-]?[35789](?:[ .\\\\-]?\\\\d){8}(?!\\\\d)') else 0"
+                },
+                {
+                  "as": "has_points",
+                  "expr": "1 if regex_match(cell_text(col['ticket_text']), '(?i)(?<![\\\\d.,])\\\\d[\\\\d.,]*[ \\\\t]*điểm|điểm(?:[ \\\\t]+cần[ \\\\t]+hoàn)?[ \\\\t]*[:=\\\\-]?[ \\\\t]*\\\\d') else 0"
+                },
+                {
+                  "as": "has_image",
+                  "expr": "1 if any([regex_match(cell_text(map_value('mime_type', a, '')), '(?i)^image/') or regex_match(cell_text(map_value('filename', a, '')), '(?i)\\\\.(png|jpe?g|gif|webp|heic|bmp)$') for a in (col['attachments'] or []) if a]) else 0"
+                },
+                {
+                  "as": "requester_ok",
+                  "expr": "1 if col['has_order'] == 1 and col['has_phone'] == 1 and col['has_points'] == 1 and col['has_image'] == 1 else 0"
+                },
+                {
+                  "as": "missing_list",
+                  "expr": "[x for x in ['mã đơn hàng' if col['has_order'] == 0 else '', 'SĐT khách hàng' if col['has_phone'] == 0 else '', 'điểm cần hoàn' if col['has_points'] == 0 else '', 'ảnh đính kèm' if col['has_image'] == 0 else ''] if x != '']"
+                },
+                {
+                  "as": "missing_text",
+                  "expr": "join_text(col['missing_list'], ', ')"
+                },
+                {
+                  "as": "requester_sentence",
+                  "expr": "('Requester chưa cung cấp đủ thông tin trên ticket, còn thiếu: ' + col['missing_text'] + '.') if col['requester_ok'] == 0 else ''"
+                }
+              ]
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#0.3",
+            "title": "Bước 2.1: requester đã cung cấp đủ 4 thông tin trên ticket chưa (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — thiếu thì Bước 8 (#2150)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00c_requester_info"
             ],
             "for_each": {
               "actor_from": "${lookup.monitor_email}",
@@ -14452,6 +14518,7 @@
                   "points_read": "${s03e_points_rows.rows_derived.0.points_read || 0}",
                   "project": "${project_key}",
                   "refunded": "${s03e_points_rows.rows_derived.0.refunded || 0}",
+                  "requester_ok": "${s00c_requester_info.rows_derived.0.requester_ok}",
                   "source": "Đọc từ lịch sử điểm (Helpdesk loyalty) qua aegis lúc chạy lượt ${run_id} — không phải ảnh chụp màn hình",
                   "use_case": "INC-15.1",
                   "voucher_line": "${s01b_order_facts.rows_derived.0.voucher_line}"
@@ -14462,6 +14529,23 @@
               "rules": [
                 {
                   "conditions": [
+                    {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 0
+                    }
+                  ],
+                  "id": "missing_requester_info",
+                  "reason": "Bước 8: requester chưa cung cấp đủ 4 thông tin trên ticket (mã đơn hàng, SĐT khách hàng, điểm cần hoàn, ảnh đính kèm) — phản hồi Requester bổ sung",
+                  "severity": "info"
+                },
+                {
+                  "conditions": [
+                    {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 1
+                    },
                     {
                       "column": "order_found",
                       "op": "==",
@@ -14474,6 +14558,11 @@
                 },
                 {
                   "conditions": [
+                    {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 1
+                    },
                     {
                       "column": "order_found",
                       "op": "==",
@@ -14491,6 +14580,11 @@
                 },
                 {
                   "conditions": [
+                    {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 1
+                    },
                     {
                       "column": "order_found",
                       "op": "==",
@@ -14513,6 +14607,11 @@
                 },
                 {
                   "conditions": [
+                    {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 1
+                    },
                     {
                       "column": "order_found",
                       "op": "==",
@@ -14541,6 +14640,11 @@
                 {
                   "conditions": [
                     {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 1
+                    },
+                    {
                       "column": "points_read",
                       "op": "==",
                       "value": 1
@@ -14557,6 +14661,11 @@
                 },
                 {
                   "conditions": [
+                    {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 1
+                    },
                     {
                       "column": "points_read",
                       "op": "==",
@@ -14579,6 +14688,11 @@
                 },
                 {
                   "conditions": [
+                    {
+                      "column": "requester_ok",
+                      "op": "==",
+                      "value": 1
+                    },
                     {
                       "column": "points_read",
                       "op": "==",
@@ -14769,6 +14883,7 @@
                   "points_ref": "${s04c_points_evidence.report.ref?}",
                   "points_sentence": "${s03e_points_rows.rows_derived.0.points_sentence?}",
                   "reason": "${s04b_conclusion.rows_mapped.0.reason}",
+                  "requester_sentence": "${s00c_requester_info.rows_derived.0.requester_sentence}",
                   "voucher_filename": "voucher-evidence-${run_id}.png",
                   "voucher_ref": "${s02c_voucher_evidence.report.ref?}",
                   "voucher_sentence": "${s02b_voucher_rows.rows_derived.0.voucher_sentence?}"
@@ -14800,7 +14915,7 @@
                 },
                 {
                   "as": "ticket_note",
-                  "expr": "join_text([x for x in [col['ticket_sentence'], col['order_sentence'], col['voucher_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
+                  "expr": "join_text([x for x in [col['ticket_sentence'], col['requester_sentence'], col['order_sentence'], col['voucher_sentence'], col['points_sentence'], col['conclusion_sentence']] if cell_text(x) != ''], '\\n')"
                 },
                 {
                   "as": "evidence_files",
@@ -14880,7 +14995,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.3"
+      "version": "1.5.0"
     },
     {
       "data_classes": [

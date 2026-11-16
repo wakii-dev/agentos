@@ -143,7 +143,7 @@ def test_the_fields_hand_off_waits_for_the_gate_and_passes_confirmed():
     assert set(w1["s08k_confirm_gate"]["depends_on"]) >= {"s08c_confirm_facts"}
     order = list(w1)
     assert order.index("s08c_confirm_facts") < order.index("s08k_confirm_gate") \
-        < order.index("s07e_fields_handoff") < order.index("s03_evaluator")
+        < order.index("s03_evaluator") < order.index("s07e_fields_handoff")  # #2141
 
 
 @pytest.mark.parametrize("facts,want", [(VALID, True), (SELF, False), (MISSING, False)])

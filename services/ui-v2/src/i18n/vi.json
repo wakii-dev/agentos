@@ -21131,6 +21131,10 @@
     "defaultMessage": "Danh sách phiếu duyệt",
     "description": "aria-label danh sách phiếu duyệt"
   },
+  "work.approvals.list.monitor": {
+    "defaultMessage": "Monitor: {name}",
+    "description": "Tài khoản Monitor đã gắn của ticket trên dòng phiếu duyệt; {name} = tài khoản"
+  },
   "work.approvals.list.open": {
     "defaultMessage": "Mở phiếu duyệt: {title}",
     "description": "aria-label nút mở một phiếu duyệt; {title} = tiêu đề phiếu"
@@ -21314,6 +21318,10 @@
   "work.approvals.ticket-view.key": {
     "defaultMessage": "Mã ticket",
     "description": "Nhãn mã ticket Jira"
+  },
+  "work.approvals.ticket-view.monitor": {
+    "defaultMessage": "Monitor",
+    "description": "Nhãn tài khoản Monitor đã gắn cho ticket"
   },
   "work.approvals.ticket-view.priority": {
     "defaultMessage": "Mức ưu tiên",

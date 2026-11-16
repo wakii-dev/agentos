@@ -130,7 +130,7 @@ def test_four_closed_conclusions_and_order_read_goes_to_pl1_1():
     assert rows == [{"use_case": UC, "project": "TADS", "conclusion": "order_read", "pl": "PL1.1",
                      "in_masterdata": True, "labels": [], "team": "", "priority": None, "assignee": ""}]
     w1_tbl = next(t for t in _load(W1)["tables"] if t["name"] == "ams_assignee_by_pl")
-    assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["TrungTM7"]
+    assert [r["assignee"] for r in w1_tbl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")] == ["DungDV18", "TrungTM7", "KhiemHT"]  # #2139: one row per SM
 
 
 # ------------------------------------------------------------------------------- one source (R-2, R-3, R-4)
@@ -287,7 +287,7 @@ def test_w1_routes_fields_and_dispatch_carry_sr_22_1():
     act = next(s for s in w01["definition"]["steps"] if s["id"] == "s07c_action")
     # 1.38.0 / keywords 1.9.0: ci shipped 1.37.0 / 1.8.0 with the SR-22.2 voucher row (review F-1)
     # 1.38.0 / keywords 1.9.0: ci đã ship 1.37.0 / 1.8.0 có dòng voucher SR-22.2 (review F-1)
-    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.39.0"  # #2154: 1.39.0 (no route ⇒ no ask-back)
+    assert WF in act["params"]["allowed_targets"] and w01["version"] == "1.41.0"
     assert _w1_table("ams_use_case_keywords")["version"] == "1.9.0"
     assert any(r["use_case"] == "SR-22.2" and r["all_of"][0] == "(?i)voucher" and r["project"] == "TADS"
                for r in _w1_table("ams_use_case_keywords")["rows"])  # the #2090 row survived the merge

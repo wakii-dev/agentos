@@ -26,6 +26,7 @@ const MSG = defineMessages({
   approvedBy: { id: "work.approvals.list.approved-by", defaultMessage: "Đã duyệt bởi <b>{name}</b>", description: "Người đã duyệt phiếu; {name} = tên tài khoản người duyệt, in đậm qua thẻ <b>" },
   rejectedBy: { id: "work.approvals.list.rejected-by", defaultMessage: "Từ chối bởi <b>{name}</b>", description: "Người đã từ chối phiếu; {name} = tên tài khoản người từ chối, in đậm qua thẻ <b>" },
   submittedBy: { id: "work.approvals.list.submitted-by", defaultMessage: "Người gửi: {name}", description: "Người gửi phiếu; {name} = tên người gửi" },
+  monitor: { id: "work.approvals.list.monitor", defaultMessage: "Monitor: {name}", description: "Tài khoản Monitor đã gắn của ticket trên dòng phiếu duyệt; {name} = tài khoản" },
   viewRun: { id: "work.approvals.list.view-run", defaultMessage: "Xem ca làm →", description: "Liên kết tới ca làm của phiếu" },
   list: { id: "work.approvals.list.aria", defaultMessage: "Danh sách phiếu duyệt", description: "aria-label danh sách phiếu duyệt" },
   viewOnly: { id: "work.approvals.list.view-only", defaultMessage: "Chỉ xem", description: "Huy hiệu phiếu anh chị thấy nhưng không phải người duyệt (can_decide=false)" },
@@ -78,6 +79,11 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           </span>
           {ticketLine && ticketLine !== title && (
             <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
+          )}
+          {ticket?.monitor && (
+            <span className="mt-0.5 block truncate text-xs text-muted" data-i18n="user-content">
+              {t(MSG.monitor, { name: ticket.monitor })}
+            </span>
           )}
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {risk && <Badge className={risk.cls}>{risk.text}</Badge>}

@@ -52,6 +52,13 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
     expect(titleRow?.querySelector("svg")).toBeTruthy();
   });
 
+  it("ticket_view có monitor ⇒ hiện dòng Monitor; vắng ⇒ không hiện (#2144)", () => {
+    renderList([row({ title: "Phiếu A", ticket_view: { issue_key: "TADS-3", title: "Đơn lỗi", monitor: "svc.monitor" } })]);
+    expect(screen.getByText("Monitor: svc.monitor")).toBeTruthy();
+    renderList([row({ title: "Phiếu B", ticket_view: { issue_key: "TADS-4", title: "Đơn khác" } })]);
+    expect(screen.getAllByText(/^Monitor:/)).toHaveLength(1);
+  });
+
   it("phiếu không có ticket_view ⇒ không thêm dòng", () => {
     renderList([row({ title: "Phiếu thường" })]);
     expect(screen.queryByText(/·/)).toBeNull();
