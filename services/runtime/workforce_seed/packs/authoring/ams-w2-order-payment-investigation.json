@@ -45,7 +45,8 @@
       "#2107 (2026-11-15): wf_ams_inc_21_1 1.3.1 — the shop label may carry Jira inline markup ('|h3. +_*Mã shop*_+|30807|', '|h3. _*Shop*_|30757|'): the separator class after the label in shop_code x-agentos-derive and s00c shop_pattern adds _ + ~ ^ (it had only | * : # . -, so the h3 template of FADS was never read, T-8 G1a).; the lookbehind before the label is (?<![^\\W_]) so a label with a leading _ (||_Shop_|…|, *_Shop_*) is read",
       "#2114 (2026-11-15, B): wf_ams_inc_21_1 1.3.2 — s03d last_modified_text shows the boom data age in whole days, rounded half up, when it is over 48 hours ('trước khi tạo ticket 311 ngày', was '7459.5 giờ', run_7973877cb6fb434a); ≤ 48 hours stay hours; data_age_hours (AD-7) unchanged.",
       "#2112 (2026-11-15): the shop pattern stays in two places (shop_code x-agentos-derive + s00c shop_pattern) — a step reads only run inputs, step outputs and ${table.<name>} (workflow vars = the inputs), and x-agentos-derive takes only a literal pattern, so one source needs an engine change; left to the owner, the test pins the two equal.",
-      "#2120 (2026-11-15, B): wf_ams_inc_21_1 1.4.0 — INC-21.1 step 4.5 (AMS sheet «Bước»): the pair (Ngành hàng, Loại hàng) is looked up in the new table ams_boom_masterdata 1.0.0 (197 pairs, keys = PIM codes without leading zeros) inside s03d; a group the pair does not define is Bước 8d (no_masterdata), a defined group the boom data lacks is Data (not_in_boom_data), price ≤ 0 on a defined BoomGia stays price_not_positive; when the ticket names no boom type the SKU is judged on the groups its pair defines. ams_w2_conclusions 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, team '' (the person comes from wf_ams_w1_02 ams_assignee_by_pl, PL Data), as the AMS sheet says (OQ-9). One new result column «Định nghĩa in boom». Fix 2 (same 1.4.0): the pair join trims + normalises BOTH sides (a table row typed \"05\" / \" 124\" joins the PIM \"5\" / \"124\"); an EMPTY ams_boom_masterdata (md_loaded = 0) never makes 8d — the SKU that would have become 8d is lookup_failed with the text «Bảng tra cứu định nghĩa in boom (ams_boom_masterdata) đang rỗng»."
+      "#2120 (2026-11-15, B): wf_ams_inc_21_1 1.4.0 — INC-21.1 step 4.5 (AMS sheet «Bước»): the pair (Ngành hàng, Loại hàng) is looked up in the new table ams_boom_masterdata 1.0.0 (197 pairs, keys = PIM codes without leading zeros) inside s03d; a group the pair does not define is Bước 8d (no_masterdata), a defined group the boom data lacks is Data (not_in_boom_data), price ≤ 0 on a defined BoomGia stays price_not_positive; when the ticket names no boom type the SKU is judged on the groups its pair defines. ams_w2_conclusions 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, team '' (the person comes from wf_ams_w1_02 ams_assignee_by_pl, PL Data), as the AMS sheet says (OQ-9). One new result column «Định nghĩa in boom». Fix 2 (same 1.4.0): the pair join trims + normalises BOTH sides (a table row typed \"05\" / \" 124\" joins the PIM \"5\" / \"124\"); an EMPTY ams_boom_masterdata (md_loaded = 0) never makes 8d — the SKU that would have become 8d is lookup_failed with the text «Bảng tra cứu định nghĩa in boom (ams_boom_masterdata) đang rỗng».",
+      "#2129 (2026-11-16, B): wf_ams_inc_21_1 1.5.0 — INC-21.1 step 4.2 (AMS sheet «Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng») is read through the be-rsa-v2 layer, not PIM direct: s02_get_product_by_sku calls mcp_ict_boom_read_get_product_by_sku@1.0.0 (aegis ict-boom-read.getProductBySku = GET /api/v1/sales-consultant/product-redis/{sku}, path-only, flat {skuCode, skuName, industryCode, industryName, productTypeCode, productTypeName}; {} = unknown SKU; productSector.uniqueId / productType.uniqueId = PIM level 1 / 2, never rootIndustry / rootProductType — on a laptop rootIndustry is 04 while the industry is 05). The step was s02_get_product_categories (ict-pim-category-read); the server entry is removed with it (no step calls it; allow_tools of ict-boom-read is derived), the published PIM library skill and its mock fixture stay. s03d keeps every column name and reads the flat keys; pim_found = the answer carries skuCode; the SKU lookup error label is «Ngành/loại hàng (RSA):». Evidence: POST …/product/get-by-sku = HTTP 500 for every real SKU on CI (rejected: a 500 also trips Kong AI's per-API breaker for all be-rsa tools); product-redis = 200 on 6/6 SKUs."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "pack_version": "0.4.0",
@@ -100,11 +101,6 @@
       },
       "ict-boom-read": {
         "base_url": "http://mcp-mock-ict-boom-read.agentos.svc.cluster.local:8000/mcp/ict-boom-read",
-        "token_strategy": "user",
-        "transport": "aegis"
-      },
-      "ict-pim-category-read": {
-        "base_url": "http://mcp-mock-ict-pim-category-read.agentos.svc.cluster.local:8000/mcp/ict-pim-category-read",
         "token_strategy": "user",
         "transport": "aegis"
       },
@@ -10609,7 +10605,7 @@
     },
     "wf_ams_inc_21_1": {
       "status": "published",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_inc_21_1.jsonl",
       "data_classes": [
         "sales_data",
@@ -10884,7 +10880,7 @@
           },
           "title": "Tra RSA ICT > In Bom: SKU có boom giá / hotsale / cấu hình ở shop không (mỗi SKU một lần)"
         },
-        "s02_get_product_categories": {
+        "s02_get_product_by_sku": {
           "guard": "s00c_ticket_fields.rows_derived.0.ready == 1",
           "for_each": {
             "over": "${s00c_ticket_fields.rows_derived.0.run_skus}",
@@ -10925,8 +10921,8 @@
                 "print_symptom": "${s00c_ticket_fields.rows_derived.0.print_symptom}",
                 "boom_items": "${s01_get_boom_status.items}",
                 "boom_report": "${s01_get_boom_status.report}",
-                "pim_items": "${s02_get_product_categories.items}",
-                "pim_report": "${s02_get_product_categories.report}",
+                "pim_items": "${s02_get_product_by_sku.items}",
+                "pim_report": "${s02_get_product_by_sku.report}",
                 "stock_items": "${s03a_get_shop_stock.items}",
                 "stock_report": "${s03a_get_shop_stock.report}",
                 "use_case": "INC-21.1",
@@ -10941,7 +10937,7 @@
             "derivations": [
               {
                 "as": "skus",
-                "expr": "[{'sku': c, 'boom': col['boom_items'][i] if i < len(col['boom_items'] or []) else None, 'pim': col['pim_items'][i] if i < len(col['pim_items'] or []) else None, 'stock': col['stock_items'][i] if i < len(col['stock_items'] or []) else None, 'lookup_error': join_text([t for t in ['RSA In Bom: ' + e1 if e1 != '' else '', 'PIM: ' + e2 if e2 != '' else '', 'tồn kho: ' + e3 if e3 != '' else ''] if t != ''], '; '), 'last_modified': map_value('lastModificationTime', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0]), 'price_changed': map_value('priceChangeDate', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0])} for i, c in enumerate(col['codes']) for e1 in [cell_text(map_value('error', col['boom_report'][i], '')) if i < len(col['boom_report'] or []) and map_value('status', col['boom_report'][i], '') == 'failed' else ''] for e2 in [cell_text(map_value('error', col['pim_report'][i], '')) if i < len(col['pim_report'] or []) and map_value('status', col['pim_report'][i], '') == 'failed' else ''] for e3 in [cell_text(map_value('error', col['stock_report'][i], '')) if i < len(col['stock_report'] or []) and map_value('status', col['stock_report'][i], '') == 'failed' else '']] if col['ready'] == 1 else [{'sku': col['skus_text'], 'boom': None, 'pim': None, 'stock': None, 'lookup_error': '', 'last_modified': None, 'price_changed': None}]"
+                "expr": "[{'sku': c, 'boom': col['boom_items'][i] if i < len(col['boom_items'] or []) else None, 'pim': col['pim_items'][i] if i < len(col['pim_items'] or []) else None, 'stock': col['stock_items'][i] if i < len(col['stock_items'] or []) else None, 'lookup_error': join_text([t for t in ['RSA In Bom: ' + e1 if e1 != '' else '', 'Ngành/loại hàng (RSA): ' + e2 if e2 != '' else '', 'tồn kho: ' + e3 if e3 != '' else ''] if t != ''], '; '), 'last_modified': map_value('lastModificationTime', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0]), 'price_changed': map_value('priceChangeDate', (map_value('items', col['boom_items'][i] if i < len(col['boom_items'] or []) else None, []) or [None])[0])} for i, c in enumerate(col['codes']) for e1 in [cell_text(map_value('error', col['boom_report'][i], '')) if i < len(col['boom_report'] or []) and map_value('status', col['boom_report'][i], '') == 'failed' else ''] for e2 in [cell_text(map_value('error', col['pim_report'][i], '')) if i < len(col['pim_report'] or []) and map_value('status', col['pim_report'][i], '') == 'failed' else ''] for e3 in [cell_text(map_value('error', col['stock_report'][i], '')) if i < len(col['stock_report'] or []) and map_value('status', col['stock_report'][i], '') == 'failed' else '']] if col['ready'] == 1 else [{'sku': col['skus_text'], 'boom': None, 'pim': None, 'stock': None, 'lookup_error': '', 'last_modified': None, 'price_changed': None}]"
               },
               {
                 "as": "failed",
@@ -11028,31 +11024,27 @@
               },
               {
                 "as": "pim_item",
-                "expr": "(map_value('items', col['pim'], []) or [None])[0]"
+                "expr": "col['pim']"
               },
               {
                 "as": "pim_found",
-                "expr": "1 if col['pim_item'] != None else 0"
-              },
-              {
-                "as": "cats",
-                "expr": "[c for c in (map_value('categories', col['pim_item'], []) or []) if c]"
+                "expr": "1 if cell_text(map_value('skuCode', col['pim'], '')) != '' else 0"
               },
               {
                 "as": "industry_code",
-                "expr": "([cell_text(map_value('code', c, '')) for c in col['cats'] if num(map_value('level', c)) == 1] or [''])[0]"
+                "expr": "cell_text(map_value('industryCode', col['pim'], ''))"
               },
               {
                 "as": "industry_name",
-                "expr": "([cell_text(map_value('name', c, '')) for c in col['cats'] if num(map_value('level', c)) == 1] or [''])[0]"
+                "expr": "cell_text(map_value('industryName', col['pim'], ''))"
               },
               {
                 "as": "product_type_code",
-                "expr": "([cell_text(map_value('code', c, '')) for c in col['cats'] if num(map_value('level', c)) == 2] or [''])[0]"
+                "expr": "cell_text(map_value('productTypeCode', col['pim'], ''))"
               },
               {
                 "as": "product_type_name",
-                "expr": "([cell_text(map_value('name', c, '')) for c in col['cats'] if num(map_value('level', c)) == 2] or [''])[0]"
+                "expr": "cell_text(map_value('productTypeName', col['pim'], ''))"
               },
               {
                 "as": "md_industry",

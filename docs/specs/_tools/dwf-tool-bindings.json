@@ -955,12 +955,12 @@
   "INC-21.1#2": {
    "skill": "Tra PIM > Quản lý sản phẩm: Ngành hàng, Loại hàng",
    "tools": {
-    "ict-pim-category-read": [
-     "getProductCategories"
+    "ict-boom-read": [
+     "getProductBySku"
     ]
    },
    "verdict_pass1": "added",
-   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.2): aegis ict-pim-category-read.getProductCategories (be-pim-product-v2), mỗi SKU một lời gọi; ngành / loại hàng lọc theo level, không theo thứ tự. Workbook cần thêm dòng INC-21.1 TT 2 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
+   "note": "Spec ams-inc-21-1-aegis (#2051, B duyệt 2026-11-13) R-4 (SOP 4.2); #2129 (B chốt 2026-11-16): ngành / loại hàng đọc qua tầng be-rsa-v2 — aegis ict-boom-read.getProductBySku (GET /api/v1/sales-consultant/product-redis/{sku}, productSector.uniqueId = ngành, productType.uniqueId = loại; không đọc rootIndustry / rootProductType), mỗi SKU một lời gọi, không gọi thẳng PIM. Trước đây ict-pim-category-read.getProductCategories (#2051) — bỏ khỏi workflow, skill đã publish giữ nguyên. Workbook cần thêm dòng INC-21.1 TT 2 với đúng chữ ở 'skill' (OQ-12; dòng chưa có thì bộ sinh báo binding mồ côi)."
   },
   "INC-21.1#3": {
    "skill": "Tra POS ICT > Xem tồn kho: tồn của SKU theo kho của shop",

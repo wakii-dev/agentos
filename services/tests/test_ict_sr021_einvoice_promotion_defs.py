@@ -88,7 +88,7 @@ def mock():
 
 def test_the_pack_appends_the_three_reads_and_keeps_the_published_ones():
     pack = load_pack(PACK_ID)
-    assert pack["pack_version"] == "1.6.0"  # 1.5.0 SR-23.2, 1.6.0 #2083: reads after these
+    assert pack["pack_version"] == "1.7.0"  # 1.5.0 SR-23.2, 1.6.0 #2083: reads after these, 1.7.0 #2129
     assert [(e["skill_id"], e["version"]) for e in pack["skills"]][8:11] == [
         (sid, "1.0.0") for sid, _p, _a in SKILLS.values()]
 
