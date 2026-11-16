@@ -94,7 +94,7 @@ def test_w1_04_every_jira_write_runs_as_the_tickets_monitor():
     )
 
     wf = _wf(W1, W1_04)
-    assert wf["version"] == "1.8.0"
+    assert wf["version"] == "1.9.0"  # 1.9.0: #2158 keep_status (no transition on a question)
     assert wf["definition"]["mcp_server_strategies"] == {"jira-write": "item_actor_pat"}
     steps = _steps(W1, W1_04)
     writers = {sid for sid, s in steps.items()

@@ -294,7 +294,7 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
         "assignee_from_monitor": False, "monitor_only": True})
     versions = {w["id"]: w["version"] for w in _load(W1)["workflows"]}
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
-        "1.41.0", "1.22.0", "1.8.0")  # #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
+        "1.41.0", "1.22.0", "1.9.0")  # #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
     # #2055 INC-15.2 tables, #2085 SR-23.3 (+ review Pass 5 routing; 1.34.3 = fields 1.9.0, review F-1)
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
     assert tuple(map(int, table["version"].split("."))) >= (1, 3, 0)  # #2063, #2065 1.4.0
@@ -387,10 +387,12 @@ def test_w1_04_declares_the_conclusion_inputs_inc_03_1_hands_over():
     assert hand == {
         "cause": "${s06f_ticket_text.rows_derived.0.reply_cause}",
         "issue_key": "${issue_key}",
+        "keep_status": True,   # #2158: a question / a note never moves the ticket's status
         "requester_action": "${s06f_ticket_text.rows_derived.0.reply_action}",
         "result": "${s06f_ticket_text.rows_derived.0.reply_result}"}
     check_declared_inputs(_wf(W1, "wf_ams_w1_04")["definition"], {
-        "issue_key": "TADS-1", "result": "r", "cause": "c", "requester_action": "a"})
+        "issue_key": "TADS-1", "result": "r", "cause": "c", "requester_action": "a",
+        "keep_status": True})
 
 
 # ── 4. a failed download is fetch_failed, never "ảnh không đọc được" ──────────
@@ -541,7 +543,7 @@ def test_the_ocr_op_codes_a_non_self_hosted_vision_tier_and_an_empty_image(monke
 
 def _order_state(**kw) -> str:
     step = _steps(W2, INC031)["s04i_order_facts"]
-    order = {"orderCode": "LC-1", "found": 1, "permission_denied": 0, "not_found": 0,
+    order = {"orderCode": "LC-1", "found": 1, "unviewable": 0, "not_found": 0,
              "error_text": "", "order_status": "x", "total_bill": 100000,
              "created_at": "", "payment_code": "P1", "order_is_payment": True,
              "order_txns": [{"code": "TX-1", "amounts": [100000]}], "h": None}
@@ -581,7 +583,8 @@ def test_fetch_failed_is_its_own_conclusion_and_never_reaches_the_requester():
     assert "image_fetch_failed" not in facts["n_problem"]
     j = steps["s06j_handoff"]
     assert j["guard"] == ("s06c_ticket_decision.decisions.0.check_id in "
-                          "['needs_requester', 'no_order_code']")
+                          "['needs_requester', 'no_order_code'] "
+                          "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
     assert "'fetch_failed'" in j["degrade_when_skipped"]["cases"][0]["when"]
 
 
@@ -596,7 +599,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.1.1"
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.2.0"  # 2.2.0: #2158
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"
 
@@ -625,7 +628,9 @@ def test_inc031_reply_fields_say_what_the_requester_must_do():
                   requester_action=got["reply_action"])["ready"] == 1
 
 
-def test_inc031_has_no_reply_fields_outside_the_requester_branches():
+def test_inc031_has_no_reply_fields_outside_the_requester_branches_without_a_monitor():
+    """#2158 item 2: a stop WITH a Monitor gets a note for the Monitor (see
+    test_ams_2158_inc03_unviewable_order_code.py); without one (row has no has_monitor) nothing."""
     for decision in ("fetch_failed", "lookup_error", "paid", "no_image"):
         got = _ticket_text(decision)
         assert (got["reply_result"], got["reply_cause"], got["reply_action"]) == ("", "", "")
