@@ -596,7 +596,8 @@ def test_w1_01_ask_back_is_written_as_the_ticket_monitor_or_the_approver():
              "(s07d_fields.rows_derived.0.monitor or '') == ''")
     assert cmt["guard"] == ("s03_evaluator.verdict.blocked > 0 and "
                             "not s05a_ask_text.rows_derived.0.posted_before "
-                            f"and not ({nomon})")
+                            f"and not ({nomon}) "
+                            "and (s07b_route.rows_mapped.0.workflow_id or '') != ''")  # #2154
     # the ask-back email now comes only from the ticket's own Monitor (s05a), s07f removed
     monemail = {d["as"]: d["expr"] for d in steps["s05a_ask_text"]["params"]["derivations"]}
     assert monemail["monitor_email"] == "cell_text(col['ticket_monitor_email'])"

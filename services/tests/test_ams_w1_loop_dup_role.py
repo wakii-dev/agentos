@@ -75,9 +75,10 @@ def test_the_same_ask_back_text_is_posted_once_per_ticket(comments, want):
 @pytest.mark.parametrize("posted,want", [(0, True), (1, False)])
 def test_the_ask_back_is_written_once(posted, want):
     step = _w1()["s05_jira_add_comment"]
-    assert "s05a_ask_text" in step["depends_on"]
+    assert "s05a_ask_text" in step["depends_on"] and "s07b_route" in step["depends_on"]
     assert step["params"]["comment_body"] == "${s05a_ask_text.rows_derived.0.body}"
     vars_ = {"s03_evaluator": {"verdict": {"blocked": 1}},
+             "s07b_route": {"rows_mapped": [{"workflow_id": "wf_ams_inc_01_1"}]},  # #2154: routed
              "s05a_ask_text": {"rows_derived": [{"posted_before": posted}]}}
     assert _guard(step["guard"], vars_) is want
 
