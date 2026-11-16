@@ -1,4 +1,4 @@
-"""INC-11.1 2.0.0 in the W2 pack (spec ams-inc-11-1-aegis T-4, R-4…R-8, R-12, R-13): the
+"""INC-11.1 2.0.1 in the W2 pack (spec ams-inc-11-1-aegis T-4, R-4…R-8, R-12, R-13): the
 Pay_Core.0090x check of one partial-payment round of a vaccination order, read-only, no model.
 
 * R-13 / ADR-0103 — the order (vac-order-read) and the payment (lc-payment-read) are read as the
@@ -7,11 +7,17 @@ Pay_Core.0090x check of one partial-payment round of a vaccination order, read-o
 * R-4 / R-7 — five conclusions + ``amount_unknown`` decided on two flags only; equal is NOT an
   error (the condition is ``amount > remaining``); the numbers are exact to the đồng.
 * R-5 — every stop is ONE reason and no later call.
-* Red-on-revert: no ``go`` guard, no ``actor_from``, ``>`` turned into ``>=``.
+* #2097 — ``orderPayments[].paymentStatus`` is the RSA VAC ``PaymentStatus``: 1 = open, 2 = canceled,
+  4 = paid. ONE source (the s01b ``status_roles`` derivation): a canceled code is never the round, a
+  paid code is not the round either.
+* Red-on-revert: no ``go`` guard, no ``actor_from``, ``>`` turned into ``>=``, the 2.0.0 reading of
+  the statuses (2 = paid) and each half of the meaning dropped.
 
 The image/clip rule shared with INC-08.1 lives in test_s3_w2_inc08_media.py. Split from
 test_s3_w2_pack.py (size budget)."""
 from __future__ import annotations
+
+import ast
 
 import pytest
 
@@ -163,7 +169,10 @@ def test_every_stop_is_one_reason_and_makes_no_call_after_it():
                   "no_ticket_code_makes_no_aegis_call", "media_then_monitor_then_code_one_reason_only")
     after_order = ("order_not_found_degrades", "order_without_payment_codes_degrades",
                    "two_codes_without_payment_code_lists_both", "single_code_already_paid_is_not_the_round",
-                   "typed_code_of_another_order_degrades")
+                   "typed_code_of_another_order_degrades", "all_codes_canceled_stops",
+                   "canceled_and_paid_names_only_the_paid_code", "code_without_a_status_is_never_picked",
+                   "status_outside_the_enum_blocks_the_pick_of_its_sibling",
+                   "several_live_codes_list_only_the_live_ones", "typed_canceled_code_stops_with_its_own_reason")
     pay = "calls.lc-payment-read.getPaymentHistory"
     vac = "calls.vac-order-read.getVaccineOrderByTicket"
     for cid in aegis_free + after_order:
@@ -184,6 +193,46 @@ def test_every_stop_is_one_reason_and_makes_no_call_after_it():
     # the first missing thing wins: image/clip, then Monitor, then the ticket code (AD-12)
     assert _decisions("media_then_monitor_then_code_one_reason_only")["run.error"].startswith(
         "Ticket chưa có ảnh/clip")
+
+
+def test_a_canceled_code_is_never_the_round_and_the_status_meaning_has_one_source():
+    """#2097: VAC-MOCK-1112 = a canceled code (2) + an open one (1) ⇒ the run picks the open one
+    untyped and concludes as 1101 does; the meaning of paymentStatus is ONE derivation."""
+    s01b = "outputs.s01b_order_facts.rows_derived.0."
+    canceled = _decisions("canceled_code_is_never_the_round")
+    boundary = _decisions("equal_boundary_is_within_not_an_error")
+    assert (canceled[s01b + "pick"], canceled[s01b + "payment_code"]) == (1, "PC-MOCK-1122")
+    assert canceled[D + "check_id"] == boundary[D + "check_id"] == "within_remaining"
+    assert {k: v for k, v in canceled.items() if k != s01b + "payment_code"} == {
+        k: v for k, v in boundary.items() if k != s01b + "payment_code"}
+    derivations = [d["as"] for d in _steps()[FOLD]["params"]["derivations"]]
+    assert derivations.count("status_roles") == 1 and "paid_status" not in derivations
+    roles = next(d for d in _steps()[FOLD]["params"]["derivations"] if d["as"] == "status_roles")
+    assert ast.literal_eval(roles["expr"]) == {"1": "open", "2": "canceled", "4": "paid"}
+
+
+def test_the_pick_never_passes_a_doubt_and_never_lists_a_canceled_code():
+    """#2097 round 2: only role ``open`` is auto-picked; a status outside 1/2/4 (3, absent) is a
+    live candidate that blocks the pick and is NAMED with its value; a canceled code is never
+    listed as a candidate, and a typed canceled code stops with its own reason."""
+    s01b = "outputs.s01b_order_facts.rows_derived.0."
+    for cid in ("all_codes_canceled_stops", "canceled_and_paid_names_only_the_paid_code",
+                "code_without_a_status_is_never_picked", "status_outside_the_enum_blocks_the_pick_of_its_sibling",
+                "several_live_codes_list_only_the_live_ones", "typed_canceled_code_stops_with_its_own_reason"):
+        d = _decisions(cid)
+        assert (d[s01b + "pick"], d[s01b + "pay_items"]) == (0, []), cid
+    err = {cid: _decisions(cid)["run.error"] for cid in _cases(INC11)
+           if "run.error" in _decisions(cid)}
+    assert "tất cả đã huỷ" in err["all_codes_canceled_stops"]
+    paid_only = err["canceled_and_paid_names_only_the_paid_code"]
+    assert "PC-MOCK-1144" in paid_only and "PC-MOCK-1143" not in paid_only
+    assert "PC-MOCK-1145 (không có trạng thái)" in err["code_without_a_status_is_never_picked"]
+    sibling = err["status_outside_the_enum_blocks_the_pick_of_its_sibling"]
+    assert "PC-MOCK-1147 (3)" in sibling and "không tự chọn mã" in sibling
+    live = err["several_live_codes_list_only_the_live_ones"]
+    assert "PC-MOCK-1149, PC-MOCK-1150" in live and "PC-MOCK-1148" not in live
+    assert err["typed_canceled_code_stops_with_its_own_reason"].startswith(
+        "Mã thanh toán PC-MOCK-1121 của đơn VAC-MOCK-1112 đã huỷ")
 
 
 def test_a_conclusion_without_a_pl_says_so_and_a_pl_hands_over_but_never_amount_unknown():
@@ -235,6 +284,41 @@ def _no_pick_check(steps: dict) -> None:
     steps[FACTS].pop("guard")
 
 
+def _status_roles(expr: str):
+    def mutate(steps: dict) -> None:
+        for d in steps[FOLD]["params"]["derivations"]:
+            if d["as"] == "status_roles":
+                d["expr"] = expr
+    return mutate
+
+
+def _replace_in(derivation: str, old: str, new: str):
+    def mutate(steps: dict) -> None:
+        for d in steps[FOLD]["params"]["derivations"]:
+            if d["as"] == derivation:
+                assert old in d["expr"], (derivation, old)
+                d["expr"] = d["expr"].replace(old, new)
+    return mutate
+
+
+#: each branch of the pick broken once: an unknown status read as open · the all-canceled stop gone ·
+#: the paid stop naming every code · a typed canceled code accepted · the several-codes stop listing
+#: the canceled ones · the unknown-status stop gone
+_unknown_is_open = _replace_in("pay_rows", "'unknown')", "'open')")
+_no_all_canceled_stop = _replace_in("pick_reason", "len(col['live_codes']) == 0", "1 == 0")
+_paid_stop_names_all = _replace_in("pick_reason", "' chỉ có mã thanh toán ' + col['live_text']",
+                                   "' chỉ có mã thanh toán ' + col['codes_text']")
+_typed_canceled_accepted = _replace_in("typed_ok", " and col['typed_code'] not in col['canceled_codes']", "")
+_several_stop_lists_all = _replace_in("pick_reason", "' mã thanh toán (' + col['live_text']",
+                                      "' mã thanh toán (' + col['codes_text']")
+_no_unknown_stop = _replace_in("pick_reason", "col['unknown_text'] != ''", "1 == 0")
+
+#: the 2.0.0 reading (2 = paid, no canceled) and each half of the real meaning dropped
+_was_two_is_paid = _status_roles("{'1': 'open', '2': 'paid'}")
+_canceled_unknown = _status_roles("{'1': 'open', '4': 'paid'}")
+_paid_unknown = _status_roles("{'1': 'open', '2': 'canceled'}")
+
+
 @pytest.mark.parametrize(("mutate", "red"), [
     (_no_go_guard, {"media_no_attachment_stops", "no_monitor_makes_no_aegis_call",
                     "no_ticket_code_makes_no_aegis_call"}),
@@ -242,6 +326,17 @@ def _no_pick_check(steps: dict) -> None:
     (_typed_code_unchecked, {"typed_code_of_another_order_degrades"}),
     (_no_pick_check, {"two_codes_without_payment_code_lists_both",
                       "single_code_already_paid_is_not_the_round"}),
+    (_was_two_is_paid, {"canceled_code_is_never_the_round", "single_code_already_paid_is_not_the_round"}),
+    (_canceled_unknown, {"canceled_code_is_never_the_round"}),
+    (_paid_unknown, {"single_code_already_paid_is_not_the_round"}),
+    (_unknown_is_open, {"code_without_a_status_is_never_picked",
+                        "status_outside_the_enum_blocks_the_pick_of_its_sibling"}),
+    (_no_all_canceled_stop, {"all_codes_canceled_stops"}),
+    (_paid_stop_names_all, {"canceled_and_paid_names_only_the_paid_code"}),
+    (_typed_canceled_accepted, {"typed_canceled_code_stops_with_its_own_reason"}),
+    (_several_stop_lists_all, {"several_live_codes_list_only_the_live_ones"}),
+    (_no_unknown_stop, {"code_without_a_status_is_never_picked",
+                        "status_outside_the_enum_blocks_the_pick_of_its_sibling"}),
 ])
 def test_the_golden_is_red_when_a_guard_or_the_comparison_is_reverted(tmp_path, mutate, red):
     code, failed = _golden_failures(tmp_path, mutate)

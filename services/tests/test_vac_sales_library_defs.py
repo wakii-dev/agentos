@@ -205,6 +205,11 @@ def test_an_output_outside_the_aegis_select_fails_the_trial(mock):
         trial(mock, broken)
 
 
+#: RSA VAC ``PaymentStatus`` (order.enum, read on the VAC source — spec ams-inc-11-1-aegis OQ-2,
+#: #2097): the meaning of ``orderPayments[].paymentStatus``. 3 is not defined.
+PENDING, CANCELED, PAID = 1, 2, 4
+
+
 def _order(mock, order: str, ticket: str) -> dict:
     t = _tool()
     out = mock.resolve_output(SERVER, TOOL, {"orderCode": order, "ticketCode": ticket})
@@ -225,9 +230,9 @@ def test_the_golden_orders(mock):
     assert _codes(unpaid) == [("PC-MOCK-1101", 500000, 1)]
     paid = _order(mock, "VAC-MOCK-1102", "TK-MOCK-1102")
     assert (paid["remainingAmount"], paid["isCompleted"]) == (0, True)
-    assert _codes(paid) == [("PC-MOCK-1102", 500000, 2)]
+    assert _codes(paid) == [("PC-MOCK-1102", 500000, PAID)]
     two = _order(mock, "VAC-MOCK-1103", "TK-MOCK-1103")
-    assert _codes(two) == [("PC-MOCK-1131", 500000, 2), ("PC-MOCK-1132", 1000000, 1)]
+    assert _codes(two) == [("PC-MOCK-1131", 500000, PAID), ("PC-MOCK-1132", 1000000, PENDING)]
     no_codes = _order(mock, "VAC-MOCK-1104", "TK-MOCK-1104")
     assert no_codes["orderCode"] == "VAC-MOCK-1104" and "orderPayments" not in no_codes
     assert _order(mock, "VAC-MOCK-1105", "TK-MOCK-1105") == {}
@@ -245,10 +250,27 @@ def test_the_golden_orders(mock):
     assert "payment" not in no_amount and "depositedAmount" not in no_amount
     assert (no_amount["remainingAmount"], _codes(no_amount)) == (
         500000, [("PC-MOCK-1110", 500000, 1)])
+    # 1112 (#2097): a CANCELED code (2) next to the open one (1) — a canceled code is never the round
+    canceled = _order(mock, "VAC-MOCK-1112", "TK-MOCK-1112")
+    assert _codes(canceled) == [("PC-MOCK-1121", 500000, CANCELED), ("PC-MOCK-1122", 500000, PENDING)]
+    assert (canceled["payment"], canceled["remainingAmount"], canceled["depositedAmount"]) == (
+        500000, 500000, 0)
+    # 1113-1117 (#2097 round 2): the stops of the pick — only canceled · canceled + paid · a code whose
+    # status is ABSENT (GJSON omits a missing key) · an open code beside a status outside the enum (3)
+    # · canceled + paid + open. No payment record exists for any of these codes.
+    for n, codes in {
+            1113: [("PC-MOCK-1141", CANCELED), ("PC-MOCK-1142", CANCELED)],
+            1114: [("PC-MOCK-1143", CANCELED), ("PC-MOCK-1144", PAID)],
+            1116: [("PC-MOCK-1146", PENDING), ("PC-MOCK-1147", 3)],
+            1117: [("PC-MOCK-1148", CANCELED), ("PC-MOCK-1149", PAID), ("PC-MOCK-1150", PENDING)]}.items():
+        assert _codes(_order(mock, f"VAC-MOCK-{n}", f"TK-MOCK-{n}")) == [(c, 500000, st) for c, st in codes]
+    no_status = _order(mock, "VAC-MOCK-1115", "TK-MOCK-1115")
+    assert [(p["paymentCode"], "paymentStatus" in p) for p in no_status["orderPayments"]] == [
+        ("PC-MOCK-1145", False)]
     # the key is the PAIR: a known order with another ticket answers the default
     other = _order(mock, "VAC-MOCK-1101", "TK-MOCK-9999")
     assert other["orderCode"] == "VAC-MOCK-1100" and _codes(other) == [
-        ("PC-MOCK-1100", 1500000, 2)]
+        ("PC-MOCK-1100", 1500000, PAID)]
 
 
 # ── vac-order-read (ams-inc-11-1-aegis T-1) ─────────────────────────────────────────────
