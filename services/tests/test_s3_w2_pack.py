@@ -269,24 +269,18 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.17.0"  # 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
-    assert {r["conclusion"]: r["priority"] for r in table["rows"]
-            if r["use_case"] == "INC-08.1"} == {
+    assert table["version"] == "1.18.0"  # 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
-    assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"]
-            if r["use_case"] not in ("INC-03.1", "INC-03.2", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2",
-                                     "SR-23.3")} == {  # own files pin theirs (SR-22.1: #2132)
-        ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""),
-        ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"), ("INC-15.1", "PL2.2", ""),
-        ("INC-15.2", "PL2.2", "")}
-    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"]
-            if r["assignee"]} == set()  # #2068: INC-15.1 assignee trống (CuongVD14 không có trên Jira)
+    own = ("INC-03.1", "INC-03.2", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")
+    assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
+        ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
+        ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132); #2138 Loyalty SM
+    assert {(r["use_case"], r["project"], r["conclusion"], r["assignee"]) for r in table["rows"] if r["assignee"]} == set()  # #2068: CuongVD14 không có trên Jira
     assert {r["conclusion"]: r["team"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
-        "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment",
-        "not_paid": "payment"}
-    assert all(r["project"] == "FADS" and r["in_masterdata"] and r["labels"] == []
-               for r in table["rows"] if r["use_case"] == "INC-08.1")
+        "paid": "ict", "oms_gateway_mismatch": "ict", "partly_paid": "payment", "not_paid": "payment"}
+    assert all(r["project"] == "FADS" and r["in_masterdata"] and r["labels"] == [] for r in table["rows"] if r["use_case"] == "INC-08.1")
 
 
 # ── INC-08.1 on aegis (spec ams-inc-08-1-aegis R-1, R-3, R-4) ─────────────────
@@ -683,7 +677,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.4.2"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.4.3"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]

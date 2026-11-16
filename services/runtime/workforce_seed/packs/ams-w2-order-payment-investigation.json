@@ -521,7 +521,7 @@
           "pl": "PL2.2",
           "priority": null,
           "project": "TADS",
-          "team": "",
+          "team": "loyalty",
           "use_case": "INC-15.1"
         },
         {
@@ -873,7 +873,7 @@
           "pl": "PL2.2",
           "priority": null,
           "project": "TADS",
-          "team": "",
+          "team": "loyalty",
           "use_case": "INC-15.2"
         },
         {
@@ -932,7 +932,7 @@
           "use_case": "SR-22.2"
         }
       ],
-      "version": "1.17.0"
+      "version": "1.18.0"
     },
     {
       "columns": [
@@ -14828,6 +14828,7 @@
               ],
               "handoff_inputs": {
                 "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s04b_conclusion.rows_mapped.0.team?}",
                 "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
@@ -14879,7 +14880,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.4.2"
+      "version": "1.4.3"
     },
     {
       "data_classes": [
@@ -16311,6 +16312,7 @@
               ],
               "handoff_inputs": {
                 "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
+                "assignee_team": "${s04b_conclusion.rows_mapped.0.team?}",
                 "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
@@ -16362,7 +16364,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.0"
+      "version": "2.2.1"
     },
     {
       "data_classes": [

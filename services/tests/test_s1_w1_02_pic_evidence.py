@@ -448,14 +448,14 @@ def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_p
     assert added and all(not v for v in added.values()), added
     text = json.dumps(context, ensure_ascii=False, default=str)
     assert ATTACHED_MARK not in text
-    assert all(r["assignee"] not in text for r in _table(_pack(), "ams_team_pic"))
+    assert all(r["assignee"] not in text for r in _table(_pack(), "ams_team_pic") if r["assignee"])
 
 
 def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.15.2"  # #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.15.3"  # #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
@@ -495,7 +495,7 @@ def test_team_table_and_write_server_are_declared():
     pack = _pack()
     assert table_problems(pack) == []
     table = next(t for t in pack["tables"] if t["name"] == "ams_team_pic")
-    assert table["version"] == "1.3.0"  # 1.3.0 + TADS payment / rsa_ecom_be; 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
+    assert table["version"] == "1.4.0"  # 1.4.0 module rows (#2138); 1.3.0 + TADS payment / rsa_ecom_be; 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
     assert {c["name"] for c in table["columns"]} == {"project", "team", "assignee", "assignee_role"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-files-write")
     assert (server["token_strategy"], server["transport"], server["credential_system"],

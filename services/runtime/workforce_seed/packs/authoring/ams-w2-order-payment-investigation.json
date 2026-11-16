@@ -151,7 +151,7 @@
       {
         "name": "ams_w2_conclusions",
         "extends": true,
-        "version": "1.17.0",
+        "version": "1.18.0",
         "columns": [
           {
             "name": "team",
@@ -221,7 +221,7 @@
             "pl": "PL2.2",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "loyalty",
             "priority": null,
             "assignee": ""
           },
@@ -573,7 +573,7 @@
             "pl": "PL2.2",
             "in_masterdata": true,
             "labels": [],
-            "team": "",
+            "team": "loyalty",
             "priority": null,
             "assignee": ""
           },
@@ -9567,14 +9567,15 @@
           "guard": "s04b_conclusion.rows_mapped.0.check_id",
           "params": {
             "handoff_inputs": {
+              "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
+              "assignee_team": "${s04b_conclusion.rows_mapped.0.team?}",
+              "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "project_key": "${project_key}",
-              "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}",
-              "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
-              "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
-              "monitor": "${s00a_jira_get_issue.monitor_name?}"
+              "project_key": "${project_key}",
+              "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             }
           }
         },
@@ -9582,7 +9583,7 @@
           "omit": true
         }
       },
-      "version": "1.4.2",
+      "version": "1.4.3",
       "result_steps": [
         {
           "step": "s04a_detect",
@@ -10409,14 +10410,15 @@
           "guard": "s04b_conclusion.rows_mapped.0.check_id",
           "params": {
             "handoff_inputs": {
+              "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
+              "assignee_team": "${s04b_conclusion.rows_mapped.0.team?}",
+              "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
               "issue_type": "${issue_type}",
-              "project_key": "${project_key}",
-              "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}",
-              "evidence_files": "${s04d_ticket_text.rows_derived.0.evidence_files}",
+              "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
-              "assignee": "${s04d_ticket_text.rows_derived.0.handoff_assignee?}",
-              "monitor": "${s00a_jira_get_issue.monitor_name?}"
+              "project_key": "${project_key}",
+              "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
             }
           }
         },
@@ -10424,7 +10426,7 @@
           "omit": true
         }
       },
-      "version": "2.2.0",
+      "version": "2.2.1",
       "result_steps": [
         {
           "step": "s04a_detect",
