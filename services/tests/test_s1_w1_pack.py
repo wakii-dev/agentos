@@ -532,11 +532,11 @@ def test_w1_02_and_w1_04_approve_by_their_own_flag():
     """R-10/R-20: W1-04 s03 still carries auto_approve_allowed; W1-02 s05 no longer does
     (R-20: a Monitor must be chosen on it, so it is always decided by hand) and declares a
     required editable ``monitor`` sourced from ams_monitors, visible to the AMS room (R-21).
-    W1-04 no longer follows the parent's card (auto_approve_from_parent gone)."""
+    W1-04 follows the parent's human approver again (#2135: no second card after SR-10.1)."""
     s05 = _step(_pack(), "wf_ams_w1_02", "s05_approval")
     s03 = _step(_pack(), "wf_ams_w1_04", "s03_approval")
     assert "auto_approve_allowed" not in s05 and s03.get("auto_approve_allowed") is True
-    assert "auto_approve_from_parent" not in s03
+    assert s03.get("auto_approve_from_parent") is True
     assert s05["editable_inputs"] == [{
         "name": "monitor", "required": True,
         "x-agentos-options-from": {"table": "ams_monitors", "value": "username",
@@ -622,7 +622,9 @@ def test_w1_02_fields_only_card_title_and_inputs_read_before_the_ticket():
     assert steps[0]["id"] == "s00_run_inputs" and steps[0]["depends_on"] == []
     gate = "not s00_run_inputs.rows_derived.0.fields_only_run"
     assert _step(pack, "wf_ams_w1_02", "s04_narrative")["guard"] == gate
-    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == gate
+    # #2135: the comment also carries the transition_only conjunct (mcp_gate: implied by s05)
+    assert _step(pack, "wf_ams_w1_02", "s06b_jira_add_comment")["guard"] == (
+        gate + " and not s00_run_inputs.rows_derived.0.transition_only_run")
     assert _step(pack, "wf_ams_w1_02", "s05_approval")["payload"]["title"] == \
         "${s00_run_inputs.rows_derived.0.card_title}"
     early = _step(pack, "wf_ams_w1_01", "s07e_fields_handoff")["params"]["handoff_inputs"]

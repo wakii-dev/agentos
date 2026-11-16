@@ -14,7 +14,8 @@
     "SR-10.1 1.9.3 (spec access-request-chat-self-service T-20, owner option A, ADR-0099): every READ (s01 ticket, s02a/s02b/s02e/s02f before the approval, read-backs s04e/s04g/s04h) runs on the OWNER's connection (servers jira + confluence = skill_owner_secret, bound per usage like Tailieu; mcp_credential_gate refuses publish until bound) — the requester needs NO PAT; every grant keeps approver_pat (jira-admin, confluence-admin), the AMS-ticket comment keeps runner_pat (jira-write). The role-group suggestion steps (s02d/s02e) and the s04a cases test s02b.items (every contract has it) instead of the presence key found, which a catalog row older than its contract lacks (kind: s02d skipped silently ⇒ no suggestions). The 'Kết nối của tôi' chip after a confirm is gone (no PAT needed to start); the guide card still comes with a run waiting for a missing PAT (awaiting_login).",
     "R-21 (2026-11-04, spec access-request-chat-self-service R-21 (#1832), OQ-14/OQ-15): the ticket envelope fills itself from the chat — issue_key from a pasted Jira link (x-agentos-derive from_url /browse/{value}, hosts intent.derive_hosts.jira) or the typed key (pattern), project_key = the key prefix (from_slot), issue_type = jira_get_issue /issuetype read with the ASKER's own Jira PAT on the read-only server jira-requester-read (runner_pat, L0, generator workflow_inputs.read_servers); not derivable ⇒ asked with the reason. Every envelope workflow +1 patch (R-16). SR-10.1 keeps OQ-7: its issue_key is the access-request ticket, so the link derive is removed (\"x-agentos-derive\": null — the finish drops null keys); project_key / issue_type still derive from the key typed for that ticket.",
     "approver-executor-split R-9 (2026-11-05, #1837): the 'AMS duyệt' approvals now name the AMS realm role ams.approver (golden user ams.approver) instead of a stand-in (finance.approver / platform.admin); approvals by another authority and the human tasks keep their role. Only a holder of the card's approver_role decides it (R-8). Every changed workflow +1 patch (R-16).",
-    "SR-10.1 1.19.1 (approver-executor-split R-1/R-6, #1837): approver ≠ executor — the grants (jira-admin, confluence-admin) run on the workflow OWNER's connection (skill_owner_secret, bound per usage; mcp_credential_gate refuses publish until bound), so the AMS approver needs no admin PAT; the AMS-ticket comment keeps the approver's PAT (jira-write = approver_pat, as built since #1745). Above 1.19.0 of #1835 (R-16)."
+    "SR-10.1 1.19.1 (approver-executor-split R-1/R-6, #1837): approver ≠ executor — the grants (jira-admin, confluence-admin) run on the workflow OWNER's connection (skill_owner_secret, bound per usage; mcp_credential_gate refuses publish until bound), so the AMS approver needs no admin PAT; the AMS-ticket comment keeps the approver's PAT (jira-write = approver_pat, as built since #1745). Above 1.19.0 of #1835 (R-16).",
+    "SR-10.1 1.25.0 (#2135, 2026-11-16): s05c_handoff gives W1-04 the conclusion it needs (#2054 gate s01b_reply_check) — result = s05a0_comment_text.result_text (new derivation: user + systems + the granted Jira/Confluence/Tailieu lines, from the same columns as the ticket comment), cause = 'Theo yêu cầu cấp quyền của ticket <key>, đã có xác nhận của người có thẩm quyền.' (no internal Jira status name). Before, W1-04 got issue_key only and stopped degraded (thiếu kết quả, nguyên nhân). Hand-edited in the finished pack (the overlay still omits s05c_handoff)."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -3837,6 +3838,10 @@
                 {
                   "as": "body",
                   "expr": "join_text(['Dear Anh/chị ' + (('[~' + cell_text(col['reporter']) + ']') if cell_text(col['reporter']) else ''), 'Em đã hỗ trợ phân quyền cho User ' + cell_text(col['username']) + ' vào ' + (col['systems'] or 'hệ thống') + ' rồi nhé', col['jira_line'], col['conf_line'], col['doc_line']], '\\n')"
+                },
+                {
+                  "as": "result_text",
+                  "expr": "'Đã cấp quyền cho User ' + cell_text(col['username']) + ' trên ' + (col['systems'] or 'hệ thống') + (('. ' + join_text([col['jira_line'], col['conf_line'], col['doc_line']], '; ')) if col['systems'] else '') + '.'"
                 }
               ]
             }
@@ -3920,7 +3925,9 @@
                 "wf_ams_w1_04"
               ],
               "handoff_inputs": {
-                "issue_key": "${issue_key}"
+                "issue_key": "${issue_key}",
+                "result": "${s05a0_comment_text.rows_derived.0.result_text}",
+                "cause": "Theo yêu cầu cấp quyền của ticket ${issue_key}, đã có xác nhận của người có thẩm quyền."
               },
               "target_workflow": "wf_ams_w1_04"
             },
@@ -3993,7 +4000,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.24.0"
+      "version": "1.25.0"
     },
     {
       "data_classes": [
