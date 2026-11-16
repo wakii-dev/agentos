@@ -33,14 +33,26 @@
             "type": "string"
           }
         ],
-        "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động, đúng chữ hoa/thường AMS đưa; PL có nhiều SM theo module hoặc chưa kiểm username ⇒ để trống, AMS chọn) + vai trò (masterdata AMS)",
+        "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động) + vai trò (masterdata AMS). Một dòng mỗi PL × SM: PL có nhiều dòng ⇒ W1-02 không tự gán (AMS chọn theo module/đội); username chưa kiểm ⇒ để trống.",
         "name": "ams_assignee_by_pl",
         "rows": [
           {
-            "assignee_role": "Dev phụ trách Shipment, RSA Offline, Payment – TADS",
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách Shipment – TADS",
             "pl": "PL1.1",
-            "project": "TADS",
-            "assignee": "TrungTM7"
+            "project": "TADS"
+          },
+          {
+            "assignee": "TrungTM7",
+            "assignee_role": "Dev phụ trách RSA Offline – TADS",
+            "pl": "PL1.1",
+            "project": "TADS"
+          },
+          {
+            "assignee": "KhiemHT",
+            "assignee_role": "Dev phụ trách Payment – TADS",
+            "pl": "PL1.1",
+            "project": "TADS"
           },
           {
             "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
@@ -55,10 +67,28 @@
             "assignee": ""
           },
           {
-            "assignee_role": "Dev phụ trách Promotion, Callcenter, BApp/PTT – TADS",
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Promotion – TADS",
             "pl": "PL2.2",
-            "project": "TADS",
-            "assignee": ""
+            "project": "TADS"
+          },
+          {
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách Callcenter, BApp/PTT – TADS",
+            "pl": "PL2.2",
+            "project": "TADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Notification, SMS/ZNS – TADS",
+            "pl": "PL2.2",
+            "project": "TADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Loyalty, Core customer – TADS",
+            "pl": "PL2.2",
+            "project": "TADS"
           },
           {
             "assignee_role": "Dev phụ trách Loyalty, OmniSupport, Notification, Core customer – TADS",
@@ -85,10 +115,16 @@
             "assignee": "TranTNN"
           },
           {
-            "assignee_role": "Dev phụ trách RWA, POMS MRP – TADS",
+            "assignee": "TaiMT3",
+            "assignee_role": "Dev phụ trách RWA – TADS",
             "pl": "WMS",
-            "project": "TADS",
-            "assignee": ""
+            "project": "TADS"
+          },
+          {
+            "assignee": "TranTNN",
+            "assignee_role": "Dev phụ trách POMS MRP – TADS",
+            "pl": "WMS",
+            "project": "TADS"
           },
           {
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, EDUX, One App, DSMS) – TADS",
@@ -115,10 +151,10 @@
             "assignee": ""
           },
           {
+            "assignee": "VanLTB8",
             "assignee_role": "Dev phụ trách mRSA/RSA/RSAEcom/Promotion, Callcenter – FADS",
             "pl": "ICT1",
-            "project": "FADS",
-            "assignee": "VanLTB8"
+            "project": "FADS"
           },
           {
             "assignee_role": "Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS",
@@ -133,10 +169,16 @@
             "assignee": "VietHQ3"
           },
           {
+            "assignee": "VanLTB8",
             "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
             "pl": "ICT5",
-            "project": "FADS",
-            "assignee": "VanLTB8"
+            "project": "FADS"
+          },
+          {
+            "assignee": "VietHQ3",
+            "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
+            "pl": "ICT5",
+            "project": "FADS"
           },
           {
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, Oneapp, DSMS) – FADS",
@@ -163,10 +205,28 @@
             "assignee": "LinhNH15"
           },
           {
-            "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS; Dev phụ trách Web/App (chuỗi DS) – VADS; Dev phụ trách Callcenter/Omni Vaccine – VADS; Dev phụ trách PTT/BApp – VADS",
+            "assignee": "",
+            "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS",
             "pl": "Vaccine",
-            "project": "VADS",
-            "assignee": ""
+            "project": "VADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Web/App (chuỗi DS) – VADS",
+            "pl": "Vaccine",
+            "project": "VADS"
+          },
+          {
+            "assignee": "",
+            "assignee_role": "Dev phụ trách Callcenter/Omni Vaccine – VADS",
+            "pl": "Vaccine",
+            "project": "VADS"
+          },
+          {
+            "assignee": "DungDV18",
+            "assignee_role": "Dev phụ trách PTT/BApp – VADS",
+            "pl": "Vaccine",
+            "project": "VADS"
           },
           {
             "assignee_role": "Phụ trách Data vaccine/Report (Goric) – VADS",
@@ -205,7 +265,7 @@
             "assignee": ""
           }
         ],
-        "version": "1.4.0"
+        "version": "1.5.0"
       },
       {
         "columns": [
@@ -1926,7 +1986,7 @@
         }
       },
       "status": "published",
-      "version": "1.15.3"
+      "version": "1.16.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

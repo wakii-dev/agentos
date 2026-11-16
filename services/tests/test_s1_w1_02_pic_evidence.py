@@ -374,7 +374,9 @@ DUE_COLUMNS_BEFORE = {
     "due_date_rule", "duedate_override", "edit_fields", "ef", "fields", "labels", "monitor",
     "monitor_ok", "note_chain", "note_monitor", "note_pl", "note_text", "pl", "pl_option",
     "priority", "project_key", "skip_note", "sla_days", "ticket_note", "ticket_note_block",
-    "train_days"}
+    "train_days",
+    # #2139: the PL rows already in the context as ``assignee``; only one person ⇒ assigned
+    "pl_rows", "pl_people", "pl_assignee", "assignee_final"}
 ATTACHED_MARK = "ten-tep-rieng-cua-ticket.png"
 
 
@@ -455,7 +457,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.15.3"  # #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.16.0"  # #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
@@ -477,9 +479,11 @@ def test_pl_data_on_fads_maps_to_the_data_person_from_the_one_source():
     pack = _pack()
     assert "ThaoPTT32" not in json.dumps(pack["tables"])  # the wrong username is in no table
     by_pl = next(t for t in pack["tables"] if t["name"] == "ams_assignee_by_pl")
-    assert by_pl["version"] == "1.4.0"  # live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
+    assert by_pl["version"] == "1.5.0"  # live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
     assignee = {(r["project"], r["pl"]): r["assignee"] for r in by_pl["rows"]}
-    assert assignee[("FADS", "Data")] == "33409" and assignee[("TADS", "PL1.1")] == "TrungTM7"
+    assert assignee[("FADS", "Data")] == "33409"
+    sms = {r["assignee"] for r in by_pl["rows"] if (r["project"], r["pl"]) == ("TADS", "PL1.1")}
+    assert sms == {"DungDV18", "TrungTM7", "KhiemHT"}  # #2139: one row per SM, W1-02 assigns none
     assert "data" not in {r["team"] for r in _table(pack, "ams_team_pic") if r["project"] == "FADS"}
     golden = [json.loads(x) for x in (GOLDEN / "wf_ams_w1_02.jsonl").read_text(
         "utf-8").splitlines()[1:]]
