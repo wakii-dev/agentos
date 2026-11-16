@@ -29,6 +29,8 @@ import { Modal } from "@/components/sessions/Modal";
 import { Badge, Button, ErrorNote } from "@/components/ui";
 import { EgressBindingsPanel } from "@/components/approvals/EgressBindingsPanel";
 import { PlannedActionsPanel } from "@/components/approvals/PlannedActionsPanel";
+import { ApprovalActorReadiness } from "@/components/approvals/ApprovalActorReadiness";
+import { isWaitingForActor } from "@/lib/approvalActorReadiness";
 import { TicketViewPanel } from "@/components/approvals/TicketViewPanel";
 import { AutoApproveToggle } from "@/components/approvals/AutoApproveControls";
 import { EscalatedBadge, QuorumProgress } from "@/components/approvals/GovernanceBadges";
@@ -100,6 +102,9 @@ export function ApprovalDecisionDialog({
   const risk = riskLabel(approval.payload?.risk);
   const editable = editableInputsOf(approval);
   const amendmentProblem = amendmentProblemOf(approval);
+  // #2156: người phụ trách chưa có PAT ⇒ khoá Đồng ý, trừ khi đã sửa ô (người mới — AD-W2-14).
+  const actorBlocked = isWaitingForActor(approval)
+    && Object.keys(changedAmendments(editable, edits)).length === 0;
 
   function decide(status: "approved" | "rejected") {
     if (deciding || readOnly) return;
@@ -144,7 +149,7 @@ export function ApprovalDecisionDialog({
             <Button variant="danger" disabled={deciding} onClick={() => decide("rejected")}>
               {t(M.reject)}
             </Button>
-            <Button disabled={deciding} onClick={() => decide("approved")}>
+            <Button disabled={deciding || actorBlocked} onClick={() => decide("approved")}>
               {deciding ? t(M.sending) : t(M.approve)}
             </Button>
           </div>
@@ -190,6 +195,7 @@ export function ApprovalDecisionDialog({
 
         <TicketViewPanel approval={approval} />
         <PlannedActionsPanel approval={approval} />
+        {!settled && <ApprovalActorReadiness approval={approval} />}
         <AutoApproveToggle approval={approval} />
         <EgressBindingsPanel approval={approval} />
 

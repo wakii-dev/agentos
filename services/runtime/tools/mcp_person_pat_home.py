@@ -36,19 +36,37 @@ def home_pat(conn, policy: Any, *, person: str, system: str,
     they hold a live grant for the run's tenant; ``None`` when there is no grant row or no
     such PAT (the caller keeps its resolvable "register a PAT" wait). A REVOKED grant is a
     final refusal with the R-4 sentence (who revoked, when)."""
-    from .mcp_person_pat import person_credential
-
     xts = _xts()
     found = xts.access(conn, person_sub=person, target_tenant=policy.tenant_id)
     if found.state == "revoked" and found.grant is not None:
         xts.count("pat", "revoked")
         raise _final(xts.revoked_message(found.grant))
+    cred = _granted_pat(conn, found, person=person, server_key=policy.server_key,
+                        system=system, consent=consent)
+    return (cred, found.grant) if cred is not None else None
+
+
+def home_ready(conn, *, tenant_id: str, person: str, server_key: str, system: str,
+               consent: str | None) -> bool:
+    """Whether :func:`home_pat` would serve ``person`` on a run of ``tenant_id`` — a live
+    grant + their own live HOME PAT (``mcp_person_pat.actor_can_comment``, OQ-9 #2156).
+    Read-only: a revoked grant (the call's final refusal) is ``False``, nothing is counted
+    or audited (no call is made)."""
+    found = _xts().access(conn, person_sub=person, target_tenant=tenant_id)
+    return _granted_pat(conn, found, person=person, server_key=server_key, system=system,
+                        consent=consent) is not None
+
+
+def _granted_pat(conn, found: Any, *, person: str, server_key: str, system: str,
+                 consent: str | None) -> dict | None:
+    """``person``'s live PAT in the home tenant of the ACTIVE grant ``found``, else ``None``."""
+    from .mcp_person_pat import person_credential
+
     if not found.active:
         return None
-    cred = person_credential(conn, tenant_id=found.grant.tenant_id, person=person,
-                             server_key=policy.server_key, system=system,
+    return person_credential(conn, tenant_id=found.grant.tenant_id, person=person,
+                             server_key=server_key, system=system,
                              consent_text_version=consent)
-    return (cred, found.grant) if cred is not None else None
 
 
 def note_use(conn, policy: Any, *, grant: Any, kind: str, usage: dict[str, Any]) -> None:
@@ -109,4 +127,5 @@ def park_refusal(store: Any, *, person: str, tenant_id: str) -> McpCallError | N
                                      home_tenant=home))
 
 
-__all__ = ["bearer_tenant", "guard_session", "home_pat", "note_use", "park_refusal"]
+__all__ = ["bearer_tenant", "guard_session", "home_pat", "home_ready", "note_use",
+           "park_refusal"]

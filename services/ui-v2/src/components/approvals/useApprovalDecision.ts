@@ -11,6 +11,7 @@
 import { useCallback, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { defineMessages, t } from "@/lib/i18n";
+import { ApiError } from "@/lib/http";
 import {
   approvalErrorMessage,
   approvalsApi,
@@ -81,6 +82,11 @@ export function useApprovalDecision({ onDecided, onFailed }: {
     onError: (error) => {
       setErrorMessage(approvalErrorMessage(error));
       setFieldErrors(amendmentFieldErrors(error));
+      // 409 (phiếu chờ người phụ trách đăng ký PAT #2156, ca làm đã kết thúc #2111): đọc lại
+      // danh sách để phiếu hiện đúng trạng thái server vừa nêu (khung vàng / đã đóng).
+      if (error instanceof ApiError && error.status === 409) {
+        queryClient.invalidateQueries({ queryKey: ["approvals"] });
+      }
       onFailed?.(error);
     },
   });

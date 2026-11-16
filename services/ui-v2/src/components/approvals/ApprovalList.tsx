@@ -16,7 +16,8 @@ import { EscalatedBadge, ExternalContentBadge, QuorumProgress } from "@/componen
 import { useApprovalTitle } from "@/components/approvals/useApprovalTitle";
 import { approvalStatusLabel, egressBindingsOf, riskLabel, type Approval } from "@/lib/approvalsApi";
 import { ticketViewOf } from "@/lib/approvalTicketView";
-import { fmtDateTime } from "@/lib/format";
+import { isWaitingForActor } from "@/lib/approvalActorReadiness";
+import { cn, fmtDateTime } from "@/lib/format";
 import { deciderLabel, isApprovalDecided } from "@/lib/approvalDecider";
 import { RoleName } from "@/components/admin/RoleName";
 
@@ -30,6 +31,7 @@ const MSG = defineMessages({
   viewRun: { id: "work.approvals.list.view-run", defaultMessage: "Xem ca làm →", description: "Liên kết tới ca làm của phiếu" },
   list: { id: "work.approvals.list.aria", defaultMessage: "Danh sách phiếu duyệt", description: "aria-label danh sách phiếu duyệt" },
   viewOnly: { id: "work.approvals.list.view-only", defaultMessage: "Chỉ xem", description: "Huy hiệu phiếu anh chị thấy nhưng không phải người duyệt (can_decide=false)" },
+  waitingPat: { id: "work.approvals.list.waiting-pat", defaultMessage: "Chờ người phụ trách đăng ký PAT", description: "Huy hiệu vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT nên chưa duyệt được (#2156)" },
 });
 
 function StatusIcon({ status }: { status: string }) {
@@ -60,9 +62,17 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
   const decider = isApprovalDecided(approval.status) ? deciderLabel(approval.decided_by) : null;
   // Cờ R-7 hiện ngay ở dòng danh sách để người duyệt thấy trước khi mở phiếu.
   const externalContent = egressBindingsOf(approval).some((b) => b.external_content);
+  // #2156: người phụ trách chưa có PAT ⇒ dòng tô vàng (token status-warn) + huy hiệu.
+  const waitingPat = isWaitingForActor(approval);
 
   return (
-    <li className="rounded-2xl border border-line bg-card shadow-[var(--shadow-card)] transition duration-200 hover:border-accent/35">
+    <li
+      data-waiting-pat={waitingPat ? "true" : undefined}
+      className={cn(
+        "rounded-2xl border shadow-[var(--shadow-card)] transition duration-200 hover:border-accent/35",
+        waitingPat ? "border-status-warn bg-status-warn-bg" : "border-line bg-card",
+      )}
+    >
       <div className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
         <button
           type="button"
@@ -112,6 +122,9 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
 
         <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
           <Badge className={st.cls}>{st.text}</Badge>
+          {waitingPat && (
+            <Badge className="bg-status-warn-bg text-status-warn">{t(MSG.waitingPat)}</Badge>
+          )}
           {approval.can_decide === false && (
             <Badge className="bg-line-soft text-muted">{t(MSG.viewOnly)}</Badge>
           )}

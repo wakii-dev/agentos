@@ -63,4 +63,21 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
     renderList([row({ title: "Phiếu thường" })]);
     expect(screen.queryByText(/·/)).toBeNull();
   });
+
+  it("#2156: phiếu chờ người phụ trách đăng ký PAT ⇒ viền + nền vàng (token) + huy hiệu", () => {
+    renderList([{ ...row({ title: "Gắn Monitor TADS-1" }),
+      actor_readiness: { ready: false, missing: [{ actor: "anhhh30", system: "jira", system_label: "Jira" }] },
+    } as Approval]);
+    expect(screen.getByText("Chờ người phụ trách đăng ký PAT")).toBeTruthy();
+    const item = screen.getByRole("listitem");
+    expect(item.getAttribute("data-waiting-pat")).toBe("true");
+    expect(item.className).toContain("border-status-warn");
+    expect(item.className).not.toContain("border-line");
+  });
+
+  it("#2156: ready=true hoặc khoá vắng ⇒ dòng như cũ", () => {
+    renderList([{ ...row({ title: "A" }), actor_readiness: { ready: true, missing: [] } } as Approval]);
+    expect(screen.queryByText("Chờ người phụ trách đăng ký PAT")).toBeNull();
+    expect(screen.getByRole("listitem").className).toContain("border-line");
+  });
 });

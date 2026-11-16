@@ -17,6 +17,7 @@ from pydantic import BaseModel, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from ._approval_run_ended import refuse_if_run_ended
+from ._approval_actor_ready import refuse_if_actor_not_ready
 
 logger = logging.getLogger("agentos.api.routes_approvals")
 
@@ -48,7 +49,8 @@ async def list_approvals(status: str | None = None, p: Principal = Depends(curre
     from . import _approval_cross_tenant as xt  # cross-tenant-person-pat R-10
     rows = xt.merge(rows, xt.assigned_elsewhere(store, p, status=status, home=tenant))
     from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
-    return with_editable_inputs(store, _only_assigned(rows, p))
+    from ._approval_actor_ready import with_actor_readiness  # #2156: read live, never stored
+    return with_actor_readiness(store, with_editable_inputs(store, _only_assigned(rows, p)))
 
 
 def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
@@ -256,7 +258,8 @@ def decide_refusal(store, approval_id: str, p: Principal) -> str | None:
     if not authorize(p, "approvals.decide", _telemetry=False).allow:
         return _NO_DECIDE_PERMISSION
     try:
-        _decidable(store, approval_id, p)
+        appr = _decidable(store, approval_id, p)
+        refuse_if_actor_not_ready(store, appr, approval_id)  # #2156: the card's «Đồng ý»
     except AppException as exc:
         return exc.safe_detail
     except HTTPException:
@@ -311,6 +314,10 @@ async def decide(approval_id: str, body: ApprovalDecision,
     # filled (effective value + this decision's amendments) — refused (422) with
     # nothing recorded/decided. Runs BEFORE amendments are recorded.
     _assert_required_filled(store, appr, body)
+    # #2156: approving would act as a person with no usable PAT ⇒ 409, the approval stays
+    # pending and nothing below is written (no amendment, decision or signal).
+    refuse_if_actor_not_ready(store, appr, approval_id, status=body.status,
+                              amendments=body.amendments)
     if body.amendments:  # R-10: validated + recorded BEFORE the decision is written
         await _take_amendments(store, appr, body, p, creds)
 

@@ -20895,6 +20895,22 @@
     "defaultMessage": "{name} — cần anh/chị duyệt",
     "description": "Tiêu đề dự phòng của phiếu duyệt; {name} = tên quy trình"
   },
+  "work.approvals.actor-ready.after": {
+    "defaultMessage": "Phiếu vẫn ở «Chờ duyệt». Người đó đăng ký xong thì khung này tự tắt và nút Đồng ý duyệt mở lại. Hoặc đổi người phụ trách ở ô sửa bên dưới (nếu phiếu có) rồi duyệt.",
+    "description": "Câu cuối khung vàng: phiếu giữ ở tab Chờ duyệt, tự hết khi đăng ký PAT, hoặc đổi người ở ô sửa"
+  },
+  "work.approvals.actor-ready.heading": {
+    "defaultMessage": "Chưa duyệt được — người phụ trách ticket chưa đăng ký PAT",
+    "description": "Tiêu đề khung vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT dùng được"
+  },
+  "work.approvals.actor-ready.missing": {
+    "defaultMessage": "<b>{actor}</b> chưa có PAT {system} kèm đồng ý tự động ghi. Nhờ người đó vào <link>Kết nối của tôi</link> → {system}, đăng ký PAT và tick ô đồng ý tự động ghi.",
+    "description": "Một người còn thiếu PAT; {actor} = tên người phụ trách (in đậm qua <b>), {system} = tên hệ thống; <link> = liên kết tới trang Kết nối của tôi"
+  },
+  "work.approvals.actor-ready.unknown": {
+    "defaultMessage": "Người phụ trách của một lần ghi chưa có PAT dùng được. Nhờ họ vào <link>Kết nối của tôi</link> để đăng ký.",
+    "description": "Khi server báo chưa sẵn sàng nhưng không nêu được ai; <link> = liên kết tới trang Kết nối của tôi"
+  },
   "work.approvals.amend.changed": {
     "defaultMessage": "· Đã sửa (trước: {before})",
     "description": "Ô đã đổi so với giá trị của ca làm; {before} = giá trị cũ"
@@ -21154,6 +21170,10 @@
   "work.approvals.list.view-run": {
     "defaultMessage": "Xem ca làm →",
     "description": "Liên kết tới ca làm của phiếu"
+  },
+  "work.approvals.list.waiting-pat": {
+    "defaultMessage": "Chờ người phụ trách đăng ký PAT",
+    "description": "Huy hiệu vàng: người đứng tên các lần ghi (vd Monitor) chưa có PAT nên chưa duyệt được (#2156)"
   },
   "work.approvals.page.approved": {
     "defaultMessage": "Đã duyệt phiếu.",

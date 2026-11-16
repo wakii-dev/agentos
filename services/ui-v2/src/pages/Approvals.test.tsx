@@ -396,3 +396,35 @@ describe("ApprovalsPage — phiếu chỉ xem (R-21, can_decide=false)", () => {
     expect(screen.queryByText("Chỉ xem")).toBeNull();
   });
 });
+
+describe("ApprovalsPage — người phụ trách chưa đăng ký PAT (#2156)", () => {
+  const WAITING = {
+    ...PENDING,
+    actor_readiness: { ready: false, missing: [{ actor: "giamsat.mau", system: "jira", system_label: "Jira" }] },
+  } as Approval;
+
+  it("409 APPROVAL_ACTOR_NOT_READY ⇒ đọc lại danh sách, hộp đang mở hiện khung vàng + khoá Đồng ý", async () => {
+    vi.mocked(approvalsApi.decide).mockImplementation(async () => {
+      vi.mocked(approvalsApi.list).mockResolvedValue([WAITING]);  // server giờ báo chưa sẵn sàng
+      throw new ApiError(409, "Conflict", JSON.stringify({
+        status: 409, code: "APPROVAL_ACTOR_NOT_READY", reason: "actor_not_ready",
+        detail: "Chưa duyệt được: người đứng tên các lần ghi chưa đăng ký PAT kèm đồng ý tự động ghi — giamsat.mau (Jira).",
+      }));
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Mở phiếu duyệt/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Đồng ý duyệt" }));
+    const box = await screen.findByTestId("actor-readiness");
+    expect(box.textContent).toContain("giamsat.mau");
+    expect((screen.getByRole("button", { name: "Đồng ý duyệt" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(screen.getByRole("dialog")).getByText(/Chưa duyệt được: người đứng tên/)).toBeTruthy();
+  });
+
+  it("dòng chờ PAT có huy hiệu vàng; mở phiếu thì nút Đồng ý bị khoá", async () => {
+    vi.mocked(approvalsApi.list).mockResolvedValue([WAITING]);
+    renderPage();
+    expect(await screen.findByText("Chờ người phụ trách đăng ký PAT")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Mở phiếu duyệt/ }));
+    expect((await screen.findByRole("button", { name: "Đồng ý duyệt" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
