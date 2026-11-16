@@ -204,6 +204,11 @@
           "workflow_id": "wf_ams_sr_02_1"
         },
         {
+          "use_case": "SR-22.2",
+          "workflow_id": "wf_ams_sr_22_2",
+          "needs_confirmation": 0
+        },
+        {
           "use_case": "SR-22.3",
           "workflow_id": "wf_ams_sr_22_3",
           "needs_confirmation": 0
@@ -409,7 +414,7 @@
           "workflow_id": "wf_ams_sr_08_1"
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -1466,6 +1471,70 @@
           "project": "FADS"
         },
         {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)khuy[ếe]n\\ m[ãa]i|\\bCTKM\\b|c[ơo]\\ c[ấa]u\\ (KM|khuy[ếe]n\\ m[ãa]i)|m[ãa]\\ (KM|CTKM)"
+          ],
+          "weight": 0.2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)(ki[ểe]m\\ tra|check|xem|x[áa]c\\ nh[ậa]n|tra\\ c[ứu]u)\\ (gi[úu]p\\ )?(l[ạa]i\\ )?(th[ôo]ng\\ tin\\ )?(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)(kh[ôo]ng\\ (được\\ |đc\\ )?[áa]p|[áa]p\\ (sai|nh[ầa]m))[^.\\n]{0,20}(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)[^.\\n]{0,30}(kh[ôo]ng\\ [áa]p\\ (được|đc)|kh[ôo]ng\\ được\\ [áa]p|[áa]p\\ sai)"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)(KM|khuy[ếe]n\\ m[ãa]i|CTKM|c[ơo]\\ c[ấa]u|ch[ươ]+ng\\ tr[ìi]nh\\ khuy)\\ n[àa]o|c[óo]\\ [áa]p[^.?\\n]{0,40}kh[ôo]ng\\s*\\?"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)(b[ỏo]\\ tick|g[ỡo])\\ (CTKM|KM|khuy[ếe]n\\ m[ãa]i)"
+          ],
+          "weight": 2,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)ch[ọo]n\\ khuy[ếe]n\\ m[ãa]i"
+          ],
+          "weight": 1,
+          "project": "TADS"
+        },
+        {
+          "use_case": "SR-22.2",
+          "all_of": [
+            "(?i)\\bPMH\\b|phi[ếe]u\\ mua\\ h[àa]ng"
+          ],
+          "weight": 0.5,
+          "project": "TADS"
+        },
+        {
           "use_case": "SR-23.3",
           "all_of": [
             "(?i)(h(o[áa]|óa|oa)\\ [đd][ơo]n\\ [đd]i[ệe]n\\ t[ửu]|\\bH[ĐD][ĐD]T\\b)"
@@ -2476,7 +2545,7 @@
           "project": ""
         }
       ],
-      "version": "1.6.0"
+      "version": "1.7.0"
     },
     {
       "columns": [
@@ -2595,6 +2664,14 @@
         },
         {
           "project": "TADS",
+          "use_case": "SR-22.2",
+          "pl": "",
+          "epic": "",
+          "assignee": "",
+          "monitor_only": true
+        },
+        {
+          "project": "TADS",
           "use_case": "SR-22.3",
           "pl": "",
           "epic": "",
@@ -2650,7 +2727,7 @@
           "monitor_only": true
         }
       ],
-      "version": "1.10.0"
+      "version": "1.11.0"
     }
   ],
   "worker": {
@@ -4262,6 +4339,7 @@
                 "wf_ams_inc_20_1",
                 "wf_ams_inc_21_1",
                 "wf_ams_sr_02_1",
+                "wf_ams_sr_22_2",
                 "wf_ams_sr_22_3",
                 "wf_ams_sr_23_1",
                 "wf_ams_sr_23_2",
@@ -4390,7 +4468,7 @@
           "tool": "jira_search"
         }
       ],
-      "version": "1.35.0"
+      "version": "1.36.0"
     },
     {
       "data_classes": [

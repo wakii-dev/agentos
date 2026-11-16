@@ -30,6 +30,7 @@ W2 = PACKS / "ams-w2-order-payment-investigation.json"
 W1 = PACKS / "ams-w1-ticket-coordination.json"
 GOLDEN = Path(__file__).parent / "fixtures" / "workflow_golden"
 SR231, SR232, SR233 = "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3"  # SR-23.1 joined in #2126
+SR222 = "wf_ams_sr_22_2"  # SR-22.2 (#2090) reads the same OMS status table
 
 
 def _pack(path: Path = W2) -> dict:
@@ -132,8 +133,8 @@ def test_b1_one_table_feeds_both_workflows_and_every_pattern_fits_the_expression
     from services.runtime.specs.expr_text import _MAX_REGEX_PATTERN
 
     table = _table("ams_ticket_required_fields")
-    assert table["version"] == "1.3.0"  # 1.3.0 (#2126): + the SR-23.1 set
-    assert {r["use_case"] for r in table["rows"]} == {"SR-23.1", "SR-23.2", "SR-23.3"}
+    assert table["version"] == "1.4.0"  # 1.4.0 (#2090): + the SR-22.2 set; 1.3.0 (#2126): + the SR-23.1 set
+    assert {r["use_case"] for r in table["rows"]} == {"SR-22.2", "SR-23.1", "SR-23.2", "SR-23.3"}
     for sid in ("s00b_ticket_facts",):
         for wf_id in (SR231, SR232, SR233):
             assert "${table.ams_ticket_required_fields}" in json.dumps(_steps(wf_id)[sid]["inputs"])
@@ -312,7 +313,7 @@ def test_b1_f1_f2_the_other_readers_of_the_ticket_text_see_the_same_normalised_t
 
 
 def test_b1_f1_f2_versions_and_the_provenance_line_numbers():
-    assert _table("ams_ticket_required_fields")["version"] == "1.3.0"
+    assert _table("ams_ticket_required_fields")["version"] == "1.4.0"  # + SR-22.2 (#2090)
     status = _table("ams_oms_order_status")
     assert status["version"] == "1.0.1"
     # review F-7: OrderStatus is at :2-9 of order-status.enum.ts (:159 is EmployeeStep), still «Chưa xác minh»
@@ -374,7 +375,7 @@ def test_b2_the_status_table_is_the_one_source_with_its_provenance():
 
 
 def test_b2_both_workflows_read_it_and_no_status_constant_is_left_in_an_expression():
-    for wf_id in (SR231, SR232, SR233):
+    for wf_id in (SR231, SR232, SR233, SR222):
         step = _steps(wf_id)["s01b_order_facts"]
         assert "${table.ams_oms_order_status}" in json.dumps(step["inputs"])
         for d in step["params"]["derivations"]:
@@ -382,7 +383,7 @@ def test_b2_both_workflows_read_it_and_no_status_constant_is_left_in_an_expressi
             assert not re.search(r"\[\s*'[1-6]'\s*(,\s*'[1-6]'\s*)*\]", d["expr"]), (wf_id, d["as"])
     readers = {w["id"] for w in _pack()["workflows"] for s in w["definition"]["steps"]
                if "${table.ams_oms_order_status}" in json.dumps(s.get("inputs"))}
-    assert readers == {SR231, SR232, SR233}
+    assert readers == {SR231, SR232, SR233, SR222}  # + SR-22.2 (#2090): RSA đơn LC = the same OMS codes
 
 
 @pytest.mark.parametrize("code", [1, 2, 3, 4, 5, 6, 7, None])

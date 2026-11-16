@@ -72,7 +72,7 @@ def test_one_source_for_the_ctkm_rules_and_the_oms_step_labels():
     owners = {w["id"] for w in pack["workflows"] for s in w["definition"]["steps"]
               for d in (s.get("params") or {}).get("derivations") or []
               if d.get("as") in RULE_NAMES}
-    assert owners == {WF}  # SR-02.1 1.3.0 carried them (red on the old pack)
+    assert owners == {WF, "wf_ams_sr_22_2"}  # SR-02.1 1.3.0 carried them (red on the old pack); SR-22.2 (#2090) = the LC promotion shape, own expressions
     text = json.dumps(pack["workflows"], ensure_ascii=False)
     assert "'Xác nhận thu tiền'" not in text  # no inline step list left anywhere
     table = next(t for t in pack["tables"] if t["name"] == "ams_oms_employee_steps")
@@ -80,7 +80,7 @@ def test_one_source_for_the_ctkm_rules_and_the_oms_step_labels():
     assert [r["step"] for r in table["rows"]] == [str(i) for i in range(1, 9)]
     readers = {w["id"] for w in pack["workflows"] for s in w["definition"]["steps"]
                if "${table.ams_oms_employee_steps}" in json.dumps(s.get("inputs"))}
-    assert readers == {WF, "wf_ams_sr_02_1", "wf_ams_sr_23_1", "wf_ams_sr_23_3"}  # + SR-23.3 (#2085), SR-23.1 (#2126)
+    assert readers == {WF, "wf_ams_sr_02_1", "wf_ams_sr_23_1", "wf_ams_sr_23_3", "wf_ams_sr_22_2"}  # + SR-23.3 (#2085), SR-23.1 (#2126), SR-22.2 (#2090)
 
 
 def test_step_labels_come_from_the_table_and_an_unknown_step_says_so():
