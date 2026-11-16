@@ -80,7 +80,7 @@ def test_one_source_for_the_ctkm_rules_and_the_oms_step_labels():
     assert [r["step"] for r in table["rows"]] == [str(i) for i in range(1, 9)]
     readers = {w["id"] for w in pack["workflows"] for s in w["definition"]["steps"]
                if "${table.ams_oms_employee_steps}" in json.dumps(s.get("inputs"))}
-    assert readers == {WF, "wf_ams_sr_02_1", "wf_ams_sr_23_3"}  # + SR-23.3 (#2085)
+    assert readers == {WF, "wf_ams_sr_02_1", "wf_ams_sr_23_1", "wf_ams_sr_23_3"}  # + SR-23.3 (#2085), SR-23.1 (#2126)
 
 
 def test_step_labels_come_from_the_table_and_an_unknown_step_says_so():

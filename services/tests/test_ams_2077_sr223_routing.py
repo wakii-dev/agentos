@@ -125,7 +125,7 @@ def test_template_keywords_route_a_tads_ticket_to_sr_22_3(text):
 
 
 @pytest.mark.parametrize("text,owner", [(FADS_TEXTS[0], "SR-23.3"),  # #2085: FADS HĐĐT → SR-23.3
-    ("Nhờ kiểm tra đơn hàng: hoá đơn điện tử và log thao tác của đơn 99001000000000000003", "SR-02.1")])
+    ("Nhờ kiểm tra đơn hàng: hoá đơn điện tử và log thao tác của đơn 99001000000000000003", "SR-23.1")])  # #2126
 def test_fads_ticket_with_the_same_text_stays_on_fads_use_cases(text, owner):
     col = _derived("FADS-7", text)
     assert col["use_case"] == owner
@@ -167,9 +167,11 @@ def test_existing_tads_routes_are_unchanged_by_the_filter():
 
 # ── data rows (R-1, AD-6) ─────────────────────────────────────────────────────
 
-def test_einvoice_rows_are_scoped_sr_02_1_fads_sr_22_3_tads():
+def test_einvoice_rows_are_scoped_sr_23_1_fads_sr_22_3_tads():
     rows = _table("ams_use_case_keywords")["rows"]
-    assert {r["project"] for r in rows if r["use_case"] == "SR-02.1"} == {"FADS"}
+    # #2126 (T-2): the three FADS rows that named SR-02.1 now name SR-23.1; SR-02.1 (project VADS in the AMS sheet) has none
+    assert {r["project"] for r in rows if r["use_case"] == "SR-23.1"} == {"FADS"}
+    assert not [r for r in rows if r["use_case"] == "SR-02.1"]
     sr223 = [r for r in rows if r["use_case"] == "SR-22.3"]
     assert sr223 and {r["project"] for r in sr223} == {"TADS"}
     assert {r["weight"] for r in sr223} <= {1, 0.25}
