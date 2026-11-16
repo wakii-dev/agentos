@@ -18,6 +18,11 @@ const LEVELS: Record<string, { Icon: LucideIcon; cls: string }> = {
   trivial: { Icon: ChevronsDown, cls: "text-status-info" },
 };
 
+/** Mức này có biểu tượng không (mức lạ / trống ⇒ không) — để nơi gọi chọn icon khác thay thế. */
+export function hasPriorityIcon(priority?: string | null): boolean {
+  return Boolean(priority && LEVELS[priority.trim().toLowerCase()]);
+}
+
 export function TicketPriorityIcon({ priority }: { priority?: string | null }) {
   const level = priority ? LEVELS[priority.trim().toLowerCase()] : undefined;
   if (!level) return null;

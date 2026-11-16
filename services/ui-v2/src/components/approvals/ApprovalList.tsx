@@ -8,7 +8,7 @@
  * được bằng bàn phím, có `aria-label` nói rõ mở phiếu nào.
  */
 import { Ban, CheckCircle2, Clock, XCircle } from "lucide-react";
-import { TicketPriorityIcon } from "@/components/approvals/TicketPriorityIcon";
+import { TicketPriorityIcon, hasPriorityIcon } from "@/components/approvals/TicketPriorityIcon";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
@@ -70,14 +70,14 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
           className="min-w-0 flex-1 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span className="flex items-center gap-2">
-            <StatusIcon status={String(approval.status)} />
+            {/* #2152: phiếu có mức ưu tiên ⇒ icon ưu tiên thay icon trạng thái (trạng thái vẫn ở badge bên phải). */}
+            {hasPriorityIcon(ticket?.priority)
+              ? <TicketPriorityIcon priority={ticket?.priority} />
+              : <StatusIcon status={String(approval.status)} />}
             <span className="truncate font-semibold text-ink" data-i18n="user-content">{title}</span>
           </span>
           {ticketLine && ticketLine !== title && (
-            <span className="mt-1 flex min-w-0 items-center gap-1 text-sm text-ink">
-              <TicketPriorityIcon priority={ticket?.priority} />
-              <span className="truncate" data-i18n="user-content">{ticketLine}</span>
-            </span>
+            <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
           )}
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {risk && <Badge className={risk.cls}>{risk.text}</Badge>}

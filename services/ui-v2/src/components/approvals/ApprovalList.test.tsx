@@ -34,8 +34,10 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
       ticket_view: { issue_key: "TADS-1", title: "Voucher hoàn điểm sai", priority: "High" },
     })]);
     const line = screen.getByText("High · TADS-1 · Voucher hoàn điểm sai");
-    // Biểu tượng kiểu Jira (mũi tên lên) đứng ngay trước chữ, trên cùng dòng.
-    expect(line.parentElement?.querySelector('svg[data-priority="High"]')).toBeTruthy();
+    // #2152: icon ưu tiên đứng đầu dòng TIÊU ĐỀ thay icon trạng thái; dòng phụ chỉ còn chữ.
+    const titleRow = screen.getByText("[AUTO ASSIGN][TADS-1] Gắn trường monitor").parentElement;
+    expect(titleRow?.querySelector('svg[data-priority="High"]')).toBeTruthy();
+    expect(line.querySelector("svg")).toBeNull();
   });
 
   it("mức ưu tiên lạ ⇒ chữ vẫn hiện, không có biểu tượng (#2151)", () => {
@@ -43,8 +45,11 @@ describe("ApprovalList — tiêu đề ticket trên dòng chờ duyệt", () => 
       title: "[AUTO ASSIGN][TADS-2] Gắn trường monitor",
       ticket_view: { issue_key: "TADS-2", title: "Đơn huỷ", priority: "P9" },
     })]);
-    const line = screen.getByText("P9 · TADS-2 · Đơn huỷ");
-    expect(line.parentElement?.querySelector("svg[data-priority]")).toBeNull();
+    screen.getByText("P9 · TADS-2 · Đơn huỷ");
+    // Mức lạ ⇒ giữ icon trạng thái ở đầu tiêu đề, không có icon ưu tiên.
+    const titleRow = screen.getByText("[AUTO ASSIGN][TADS-2] Gắn trường monitor").parentElement;
+    expect(titleRow?.querySelector("svg[data-priority]")).toBeNull();
+    expect(titleRow?.querySelector("svg")).toBeTruthy();
   });
 
   it("phiếu không có ticket_view ⇒ không thêm dòng", () => {
