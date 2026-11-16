@@ -87,7 +87,7 @@ def test_masterdata_carries_roles_and_only_verified_single_usernames():
     """spec ams-w1-02-aegis (B 2026-10-28, option A): the AMS Masterdata Assignee usernames
     enter the pack ONLY when checked on Jira (exists + active) and the PL names ONE person;
     several roles on a PL ⇒ no username (AMS assigns by hand). Never a display name.
-    A Jira Server username keeps the case AMS gave (Q-PL-02, ``DungDV18``) — letters and
+    A Jira Server username keeps the case AMS gave (Q-PL-02, ``TrungTM7``) — letters and
     digits, no space / diacritic / ``@``; it may be all digits (FADS · Data = ``33409``, the user
     FADS-48617 / 48625 carry as assignee — an employee number, like the monitor ids of the W1-02
     golden)."""

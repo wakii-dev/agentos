@@ -33,7 +33,7 @@
             "type": "string"
           }
         ],
-        "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động, chỉ PL một người) + vai trò (masterdata AMS)",
+        "description": "Project + PL → người phụ trách (username Jira đã kiểm tồn tại + đang hoạt động, đúng chữ hoa/thường AMS đưa; PL có nhiều SM theo module hoặc chưa kiểm username ⇒ để trống, AMS chọn) + vai trò (masterdata AMS)",
         "name": "ams_assignee_by_pl",
         "rows": [
           {
@@ -46,7 +46,7 @@
             "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
             "pl": "PL1.2",
             "project": "TADS",
-            "assignee": "DungDV18"
+            "assignee": "TrungTM7"
           },
           {
             "assignee_role": "Dev phụ trách Web/App KHLC (chuỗi DS) – TADS",
@@ -58,13 +58,13 @@
             "assignee_role": "Dev phụ trách Promotion, Callcenter, BApp/PTT – TADS",
             "pl": "PL2.2",
             "project": "TADS",
-            "assignee": "DungDV18"
+            "assignee": ""
           },
           {
             "assignee_role": "Dev phụ trách Loyalty, OmniSupport, Notification, Core customer – TADS",
             "pl": "PL2.3",
             "project": "TADS",
-            "assignee": "viethq3"
+            "assignee": "VietHQ3"
           },
           {
             "assignee_role": "Dev phụ trách ESM/EHO – TADS",
@@ -82,19 +82,19 @@
             "assignee_role": "Dev phụ trách PIM – TADS",
             "pl": "PL5.3",
             "project": "TADS",
-            "assignee": "trantnn"
+            "assignee": "TranTNN"
           },
           {
             "assignee_role": "Dev phụ trách RWA, POMS MRP – TADS",
             "pl": "WMS",
             "project": "TADS",
-            "assignee": "TaiMT3"
+            "assignee": ""
           },
           {
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, EDUX, One App, DSMS) – TADS",
             "pl": "BO1",
             "project": "TADS",
-            "assignee": "linhnh15"
+            "assignee": "LinhNH15"
           },
           {
             "assignee_role": "Dev phụ trách Inside, SSO, IAM – TADS",
@@ -124,13 +124,13 @@
             "assignee_role": "Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS",
             "pl": "ICT2.1",
             "project": "FADS",
-            "assignee": "doannt19"
+            "assignee": "DoanNT19"
           },
           {
             "assignee_role": "Dev phụ trách Loyalty, Noti, PTT – FADS",
             "pl": "ICT2.2",
             "project": "FADS",
-            "assignee": "viethq3"
+            "assignee": "VietHQ3"
           },
           {
             "assignee_role": "Dev phụ trách PIM, SOM-PIS, Shipment – FADS",
@@ -142,7 +142,7 @@
             "assignee_role": "Dev phụ trách nhóm BO1 (Calllog, Uservice, Oneapp, DSMS) – FADS",
             "pl": "BO1",
             "project": "FADS",
-            "assignee": "linhnh15"
+            "assignee": "LinhNH15"
           },
           {
             "assignee_role": "Dev phụ trách Inside, SSO, IAM – FADS",
@@ -160,7 +160,7 @@
             "assignee_role": "Dev phụ trách FPTChat, ePurchase, ePayment – FADS",
             "pl": "PL8. Hệ thống khác",
             "project": "FADS",
-            "assignee": "linhnh15"
+            "assignee": "LinhNH15"
           },
           {
             "assignee_role": "Dev phụ trách RSA Vaccine/RSA Ecom – VADS; Dev phụ trách Web/App (chuỗi DS) – VADS; Dev phụ trách Callcenter/Omni Vaccine – VADS; Dev phụ trách PTT/BApp – VADS",
@@ -184,7 +184,7 @@
             "assignee_role": "Dev phụ trách LAB – LADS",
             "pl": "LAB",
             "project": "LADS",
-            "assignee": "thuanbtm"
+            "assignee": "ThuanBTM"
           },
           {
             "assignee_role": "Phụ trách Bravo, BCQ, giá vốn (Goric) – LADS",
@@ -205,7 +205,7 @@
             "assignee": ""
           }
         ],
-        "version": "1.3.0"
+        "version": "1.4.0"
       },
       {
         "columns": [
@@ -521,7 +521,7 @@
       },
       {
         "name": "ams_team_pic",
-        "version": "1.2.0",
+        "version": "1.3.0",
         "description": "Project + đội → người phụ trách (username Jira) + vai trò (masterdata AMS). Thiếu dòng hoặc thiếu người ⇒ không gán, nêu lý do trên ticket.",
         "columns": [
           {
@@ -559,6 +559,18 @@
             "team": "be_rsa",
             "assignee": "VanLTB8",
             "assignee_role": "SM team ICT (lỗi be-rsa In Bom sửa theo bản phát hành ICT)"
+          },
+          {
+            "assignee": "KhiemHT",
+            "assignee_role": "SM team Payment",
+            "project": "TADS",
+            "team": "payment"
+          },
+          {
+            "assignee": "TrungTM7",
+            "assignee_role": "SM team RSA Ecom BE",
+            "project": "TADS",
+            "team": "rsa_ecom_be"
           }
         ]
       }
@@ -1830,7 +1842,7 @@
         }
       },
       "status": "published",
-      "version": "1.15.1"
+      "version": "1.15.2"
     },
     "wf_ams_w1_03": {
       "data_classes": [

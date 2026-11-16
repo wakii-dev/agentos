@@ -172,7 +172,7 @@ def test_w1_02_lookup_derive_lookup_draft_get_real_rows_and_a_pack_table(db, eng
     assignees = _w1("wf_ams_w1_02", "mapping", "ams_assignee_by_pl")
     mapped = _out(steps[assignees])["rows_mapped"]
     assert mapped == [{"project_key": "TADS", "pl": "PL1.2", "issue_key": "TADS-9101",
-                       "project": "TADS", "assignee": "DungDV18",
+                       "project": "TADS", "assignee": "TrungTM7",
                        "assignee_role": "Dev phụ trách RSA Ecom, CTV – TADS",
                        "_join_status": "both"}]
     derived = _out(steps[_w1("wf_ams_w1_02", "transform")])["rows_derived"][0]

@@ -77,7 +77,7 @@ def _proposal(writes: list[tuple[str, dict]]) -> str:
                                                       ("payment", "KhiemHT", "SM team Payment")])
 def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp_path, monkeypatch,
                                                                 team, person, role):
-    """R-10: the PL of this case maps to doannt19; the team's person wins, on the Jira field AND
+    """R-10: the PL of this case maps to DoanNT19; the team's person wins, on the Jira field AND
     on the comment. No PL lookup ran, so no step can read the PL person."""
     writes = _w1_02_writes(definitions, tmp_path, monkeypatch, "no_team_no_evidence_stays_as_before",
                            inputs={"assignee_team": team},
@@ -88,7 +88,7 @@ def test_a_team_with_a_row_assigns_its_person_not_the_pl_person(definitions, tmp
                                    "steps.s02c_team_pic.status": "succeeded",
                                    "calls.jira-files-write.jira_add_attachment": 0})
     assert f"Người phụ trách: {person} ({role}) ·" in _proposal(writes)
-    assert "doannt19" not in str(writes)
+    assert "DoanNT19" not in str(writes)
 
 
 @pytest.mark.parametrize(("team", "project", "reason_team"), [("ops", "FADS", "ops"),
@@ -155,7 +155,7 @@ def test_a_team_of_spaces_assigns_nobody_not_the_pl_person(definitions, tmp_path
                            expect={"outputs.s02e_transform.rows_derived.0.note_team": None})
     assert "assignee" not in _sent(writes, "jira_update_issue")["fields"]
     assert "Người phụ trách: AMS chọn (chưa có trong masterdata) ·" in _proposal(writes)
-    assert "chưa có người phụ trách đội" in _proposal(writes) and "doannt19" not in str(writes)
+    assert "chưa có người phụ trách đội" in _proposal(writes) and "DoanNT19" not in str(writes)
 
 
 def test_a_padded_team_still_finds_its_row(definitions, tmp_path, monkeypatch):
@@ -189,12 +189,12 @@ def test_no_team_no_evidence_writes_exactly_as_before(definitions, tmp_path, mon
     assert [t for t, _ in writes] == list(W1_02_WRITES[1:])
     assert _proposal(writes) == (
         "Đề xuất của nhân viên số AgentOS — PL: ICT2.1 · Chuỗi: fptshop · Hạn xử lý: 2026-11-05 · "
-        "Người phụ trách: doannt19 (Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS) · "
+        "Người phụ trách: DoanNT19 (Dev phụ trách WebFPTShop, CMS, OmniSupport – FADS) · "
         "Epic: AMS gắn. · Trường chưa ghi lên Jira: chưa có ánh xạ Project+PL → Chuỗi cho "
         "FADS/ICT2.1 (chờ AMS) — không ghi Chuỗi · không có username Monitor hợp lệ — không ghi "
         "Monitor.")
     assert _sent(writes, "jira_update_issue")["fields"] == {**ANSWER_ICT21,
-                                                            "assignee": {"name": "doannt19"}}
+                                                            "assignee": {"name": "DoanNT19"}}
 
 
 def test_after_approval_the_order_is_attach_comment_fields_transition(definitions, tmp_path,
@@ -427,7 +427,7 @@ def test_a_team_run_never_shows_the_model_another_teams_row(definitions, tmp_pat
     rows = {r["team"]: r for r in _table(_pack(), "ams_team_pic")}
     assert rows[other]["assignee"] not in text and rows[other]["assignee_role"] not in text
     assert rows[own]["assignee"] in text  # the person actually used
-    assert "doannt19" not in text and ATTACHED_MARK not in text and "evidence-" not in text
+    assert "DoanNT19" not in text and ATTACHED_MARK not in text and "evidence-" not in text
     assert "ams_team_pic" not in text and "team_map" not in text
 
 
@@ -455,7 +455,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.15.1"  # #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.15.2"  # #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)
@@ -477,7 +477,7 @@ def test_pl_data_on_fads_maps_to_the_data_person_from_the_one_source():
     pack = _pack()
     assert "ThaoPTT32" not in json.dumps(pack["tables"])  # the wrong username is in no table
     by_pl = next(t for t in pack["tables"] if t["name"] == "ams_assignee_by_pl")
-    assert by_pl["version"] == "1.3.0"  # live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
+    assert by_pl["version"] == "1.4.0"  # live: fptshop 1.2.0, long_chau admin edit 1.2.1 ⇒ minor
     assignee = {(r["project"], r["pl"]): r["assignee"] for r in by_pl["rows"]}
     assert assignee[("FADS", "Data")] == "33409" and assignee[("TADS", "PL1.1")] == "TrungTM7"
     assert "data" not in {r["team"] for r in _table(pack, "ams_team_pic") if r["project"] == "FADS"}
@@ -495,7 +495,7 @@ def test_team_table_and_write_server_are_declared():
     pack = _pack()
     assert table_problems(pack) == []
     table = next(t for t in pack["tables"] if t["name"] == "ams_team_pic")
-    assert table["version"] == "1.2.0"  # 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
+    assert table["version"] == "1.3.0"  # 1.3.0 + TADS payment / rsa_ecom_be; 1.1.0 + FADS data / be_rsa (spec ams-inc-21-1-aegis AD-11); 1.2.0 drops FADS data (#2120: PL Data → ams_assignee_by_pl)
     assert {c["name"] for c in table["columns"]} == {"project", "team", "assignee", "assignee_role"}
     server = next(s for s in pack["mcp_servers"] if s["server_key"] == "jira-files-write")
     assert (server["token_strategy"], server["transport"], server["credential_system"],
