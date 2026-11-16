@@ -154,8 +154,30 @@ def validate_raw_result(result: Any, fields: list[dict[str, str]], *,
         raise _error("AI trả kết quả extraction sai cấu trúc data/evidence.")
     data, evidence = result.get("data"), result.get("evidence")
     names = [field["name"] for field in fields]
-    if not isinstance(data, dict) or set(data) != set(names) or not isinstance(evidence, dict) or set(evidence) != set(names):
-        raise _error("Kết quả extraction thiếu hoặc thừa trường cấu hình.")
+    if not isinstance(data, dict) or not isinstance(evidence, dict):
+        raise _error("AI trả kết quả extraction sai cấu trúc data/evidence.")
+    # #2137: the self-hosted tier randomly drops or invents a field key in ``data`` /
+    # ``evidence`` (same family as #1993). A configured field with no entry is "no value,
+    # no proof", and a key outside the configuration is noise: neither is a broken
+    # envelope, so degrade per field instead of failing the run (#1717). The envelope
+    # shape check above still fails loud.
+    wanted = set(names)
+    extra = (set(data) | set(evidence)) - wanted
+    for _ in extra:
+        EXTRACTION_SPAN_RECOVERED.labels("extra_field").inc()
+    if extra:
+        # Count only: the keys are model-controlled text and are never logged.
+        logger.warning("extraction dropped %d key(s) outside the configured fields", len(extra))
+    for name in names:
+        if name not in data:
+            data[name], evidence[name] = None, {"source_span": None}
+            EXTRACTION_DEMOTED.labels("missing_field").inc()
+            logger.warning("extraction field %s demoted: missing from model result", name)
+        elif name not in evidence:
+            # Value without a span entry: no proof yet. Phase below grounds it in the
+            # source or demotes it.
+            evidence[name] = {"source_span": None}
+            logger.warning("extraction field %s has no evidence entry", name)
     by_name = {field["name"]: field for field in fields}
     for name in names:
         value = data[name]
