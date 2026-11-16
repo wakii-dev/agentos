@@ -564,7 +564,7 @@ def test_one_hand_over_to_w1_02_with_declared_inputs_and_the_spec_conclusions():
     assert {r["conclusion"]: (r["priority"], r["pl"], r["team"]) for r in rows} == CONCLUSIONS
     assert all(r["project"] == "FADS" and r["in_masterdata"] == bool(r["pl"])
                and r["labels"] == [] and r["assignee"] == "" for r in rows)
-    assert table["version"] == "1.16.0"  # 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.14.0 #2120: INC-21.1 Data rows PL ICT1 / data -> Data / ''
+    assert table["version"] == "1.17.0"  # 1.17.0: + SR-22.1 order_read (#2132); 1.16.0: + SR-22.2 (#2090); 1.15.0: + SR-23.1 order_read (#2126); 1.14.0 #2120: INC-21.1 Data rows PL ICT1 / data -> Data / ''
     # be_rsa stays ICT1 + team be_rsa (W2 hands the person over by team); the Data PL has no team, so
     # W1-02 takes the person from ams_assignee_by_pl (PL Data) — one source
     assert CONCLUSIONS["print_config_suspect"] == (4, "ICT1", "be_rsa")

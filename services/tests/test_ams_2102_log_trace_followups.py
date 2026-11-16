@@ -323,7 +323,8 @@ def test_only_log_trace_references_a_soft_read_definition():
     # reviewed (MR !514, review-514-delta F-2; SR-23.1 #2126; SR-22.2 #2090): the five workflows that read a Jira ticket read
     # ``tool_error`` into ``ticket_unread`` and say so (s00b), the run never fails on a ticket read
     reviewed = {f"ams-w2-order-payment-investigation.json:{w}"
-                for w in ("wf_ams_sr_22_2", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "wf_ams_sr_23_2", "wf_ams_sr_23_3")}
+                for w in ("wf_ams_sr_22_1", "wf_ams_sr_22_2", "wf_ams_sr_22_3", "wf_ams_sr_23_1", "wf_ams_sr_23_2",
+                          "wf_ams_sr_23_3")}  # + SR-22.1 (#2132)
     reviewed |= {"drafts/ams-w2-order-payment-investigation.json:wf_ams_sr_22_3"}  # SR-22.3 draft step s00a
     assert users == {f"ams-log-trace.json:{WF}"} | reviewed, users
     assert not [w for sid, ver, w in found if sid in soft_ids and not ver]
