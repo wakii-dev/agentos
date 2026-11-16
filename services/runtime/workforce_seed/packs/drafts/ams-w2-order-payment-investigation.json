@@ -74,6 +74,7 @@
     {
       "allow_tools": [
         "getBoomStatus",
+        "getProductBySku",
         "getShopStock"
       ],
       "delegation_level": "L0",
@@ -98,15 +99,6 @@
       "delegation_level": "L0",
       "display_name": "FPTShop — tra giao dịch thanh toán",
       "server_key": "ict-payment-read",
-      "token_strategy": "skill_owner_secret"
-    },
-    {
-      "allow_tools": [
-        "getProductCategories"
-      ],
-      "delegation_level": "L0",
-      "display_name": "FPTShop — ngành hàng, loại hàng trên PIM",
-      "server_key": "ict-pim-category-read",
       "token_strategy": "skill_owner_secret"
     },
     {
@@ -4208,12 +4200,12 @@
             "depends_on": [
               "s01_get_boom_status"
             ],
-            "id": "s02_get_product_categories",
+            "id": "s02_get_product_by_sku",
             "params": {
               "sku": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_ict_pim_category_read_get_product_categories",
+              "skill_id": "mcp_ict_boom_read_get_product_by_sku",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-21.1#2",
@@ -4222,7 +4214,7 @@
           },
           {
             "depends_on": [
-              "s02_get_product_categories"
+              "s02_get_product_by_sku"
             ],
             "id": "s03a_get_shop_stock",
             "params": {

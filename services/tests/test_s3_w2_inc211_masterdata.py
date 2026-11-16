@@ -15,12 +15,12 @@ from services.tests.test_s3_w2_inc211 import (  # noqa: F401 — shared helpers,
 
 def _sku(*, md=None, pair=("04", "404"), named=None, present=ALL3, price=4290000, promo="KM-1",
          in_boom=True, stock=1, **extra) -> dict:
-    """One SKU as s03c hands it to s03d: its PIM pair, boom item, stock row, the groups the ticket
+    """One SKU as s03c hands it to s03d: its pair (be-rsa product-redis, flat), boom item, stock row, the groups the ticket
     named (``None`` ⇒ none) and the masterdata table (default :data:`MASTERDATA`)."""
     row = copy.deepcopy(USED)
     row["md_table"] = copy.deepcopy(MASTERDATA if md is None else md)
     row["md_loaded"] = 1 if row["md_table"] else 0  # s03b: 1 if the bound table has a row
-    row["pim"]["items"][0]["categories"] = [{"level": 2, "code": pair[1]}, {"level": 1, "code": pair[0]}]
+    row["pim"].update(industryCode=pair[0], productTypeCode=pair[1])  # the flat getProductBySku answer
     row["groups_named"] = 0 if named is None else 1
     row["groups_wanted"] = list(ALL3) if named is None else list(named)
     row["stock"]["inventories"][0]["onHand"] = stock

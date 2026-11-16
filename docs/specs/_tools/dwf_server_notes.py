@@ -32,7 +32,7 @@ SERVER_NOTES: dict[str, str] = {
     "ict-payment-read": "qua aegis (server ict-payment-read, ict-payment-gateway), chỉ đọc",
     "ict-einvoice-read": "qua aegis (server ict-einvoice-read, ict-einvoice-integration-api: HĐĐT chính thức / tạm theo mã đơn, đọc thuần phía FRT; MST + tên công ty người mua chỉ với HĐ doanh nghiệp), chỉ đọc",
     "ict-promotion-read": "qua aegis (server ict-promotion-read, ict-promotion-service: cấu hình HIỆN TẠI của CTKM theo mã), chỉ đọc",
-    "ict-boom-read": "qua aegis (server ict-boom-read, ict-be-rsa-v2-service: dữ liệu màn In Bom + tồn kho theo kho của shop; không gọi lệnh in), chỉ đọc",
+    "ict-boom-read": "qua aegis (server ict-boom-read, ict-be-rsa-v2-service: dữ liệu màn In Bom + tồn kho theo kho của shop + ngành / loại hàng của SKU qua product-redis, #2129; không gọi lệnh in), chỉ đọc",
     "ict-pim-category-read": "qua aegis (server ict-pim-category-read, be-pim-product-v2: ngành hàng / loại hàng của SKU; service không tự kiểm token (A0), Kong AI là chốt duy nhất), chỉ đọc",
     "dsms-master-data": "qua aegis (server dsms-master-data, lc-master-data-api), chỉ đọc; service không tự kiểm token (A0), Kong AI là chốt duy nhất",
     "dsms-shop-read": "qua aegis (server dsms-shop-read, lc-master-data-be), chỉ đọc, allowlist trường; chỉ chuỗi Long Châu (templateId cố định)",
