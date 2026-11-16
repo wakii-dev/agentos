@@ -55,7 +55,10 @@ RESULT_HEADLINE_KEY = "headline"
 RESULT_KEY_COLUMNS_KEY = "key_columns"
 RESULT_METADATA_KEYS = (RESULT_LABELS_KEY, RESULT_VALUE_LABELS_KEY, RESULT_HEADLINE_KEY,
                         RESULT_KEY_COLUMNS_KEY)
-RESULT_ITEM_KEYS = frozenset({RESULT_STEP_ID_KEY, RESULT_COLUMNS_KEY, *RESULT_METADATA_KEYS})
+#: Optional bool: show ONLY the declared ``columns`` (undeclared stored columns hidden).
+RESULT_COLUMNS_ONLY_KEY = "columns_only"
+RESULT_ITEM_KEYS = frozenset({RESULT_STEP_ID_KEY, RESULT_COLUMNS_KEY, RESULT_COLUMNS_ONLY_KEY,
+                              *RESULT_METADATA_KEYS})
 #: Longest column / value label (characters) — same cap in worker-pack.schema.json.
 RESULT_LABEL_MAX_CHARS = 80
 #: Most key fields the conclusion table may declare — same cap in the schemas.
@@ -79,6 +82,7 @@ class ResultEntry:
     value_labels: dict[str, dict[str, str]] | None = None
     headline: str | None = None
     key_columns: list[str] | None = None
+    columns_only: bool = False
 
 
 def _is_label(value: Any) -> bool:
@@ -95,13 +99,15 @@ def metadata_problems(item: dict, *, first: bool) -> dict[str, str]:
     = all valid). The ONE rule set: the install check raises the first problem, the
     runtime drops exactly the keys named here. ``first`` = the item is ``result_steps[0]``
     (``headline`` / ``key_columns`` belong to the conclusion table only)."""
-    present = [k for k in RESULT_METADATA_KEYS if k in item]
+    present = [k for k in (*RESULT_METADATA_KEYS, RESULT_COLUMNS_ONLY_KEY) if k in item]
     if not present:
         return {}
     columns = item.get(RESULT_COLUMNS_KEY)
     if not isinstance(columns, list) or not columns:
         return {k: f"{k} needs the item's {RESULT_COLUMNS_KEY}" for k in present}
     out: dict[str, str] = {}
+    if RESULT_COLUMNS_ONLY_KEY in item and not isinstance(item[RESULT_COLUMNS_ONLY_KEY], bool):
+        out[RESULT_COLUMNS_ONLY_KEY] = f"{RESULT_COLUMNS_ONLY_KEY} must be true or false"
     labels = item.get(RESULT_LABELS_KEY)
     if RESULT_LABELS_KEY in item:
         if not isinstance(labels, dict) or not labels \
@@ -170,7 +176,8 @@ def _entry(item: dict, *, first: bool) -> ResultEntry:
         columns=[str(c) for c in columns] if isinstance(columns, list) else None,
         labels=dict(labels) if labels else None,
         value_labels={c: dict(m) for c, m in values.items()} if values else None,
-        headline=ok(RESULT_HEADLINE_KEY), key_columns=list(keys) if keys else None)
+        headline=ok(RESULT_HEADLINE_KEY), key_columns=list(keys) if keys else None,
+        columns_only=ok(RESULT_COLUMNS_ONLY_KEY) is True)
 
 
 def declared_result_entries(definition: dict | None) -> list[ResultEntry]:
@@ -210,16 +217,19 @@ def _metadata(entry: ResultEntry, columns: list[str]) -> dict[str, Any]:
     return out
 
 
-def _ordered_columns(step_id: str, stored: list[str], declared: list[str] | None
-                     ) -> list[str]:
+def _ordered_columns(step_id: str, stored: list[str], declared: list[str] | None,
+                     columns_only: bool = False) -> list[str]:
     """Display order: the declared columns first (listed even when the table lacks them —
-    logged, cells null), then the table's undeclared columns in stored order."""
+    logged, cells null), then the table's undeclared columns in stored order — unless
+    ``columns_only``, which shows the declared columns alone."""
     if not declared:
         return stored
     missing = [c for c in declared if c not in stored]
     if missing:
         logger.warning("result step %r declares column(s) %r its table does not have",
                        step_id, missing)
+    if columns_only:
+        return list(declared)
     return [*declared, *(c for c in stored if c not in declared)]
 
 
@@ -313,7 +323,8 @@ def result_tables(steps: list[dict], definition: dict | None, *,
             logger.warning("result step %r: spilled table unreadable", step_id, exc_info=True)
             entry["status"] = UNREADABLE
             continue
-        columns = _ordered_columns(step_id, columns, declared_columns)
+        columns = _ordered_columns(step_id, columns, declared_columns,
+                                   result_entry.columns_only)
         entry.update(columns=columns, row_count=total, truncated=total > len(records),
                      rows=[[r.get(c) for c in columns] for r in records],
                      **_metadata(result_entry, columns))
@@ -332,7 +343,7 @@ def load_results(run_id: str, *, run: dict, store: Any) -> list[dict[str, Any]] 
     return result_tables(store.list_steps(run_id), definition)
 
 
-__all__ = ["RESULT_COLUMNS_KEY", "RESULT_HEADLINE_KEY", "RESULT_ITEM_KEYS",
+__all__ = ["RESULT_COLUMNS_KEY", "RESULT_COLUMNS_ONLY_KEY", "RESULT_HEADLINE_KEY", "RESULT_ITEM_KEYS",
            "RESULT_KEY_COLUMNS_KEY", "RESULT_KEY_COLUMNS_MAX", "RESULT_LABELS_KEY",
            "RESULT_LABEL_MAX_CHARS", "RESULT_MAX_ROWS", "RESULT_METADATA_KEYS",
            "RESULT_STEPS_KEY", "RESULT_STEP_ID_KEY", "RESULT_VALUE_LABELS_KEY",
