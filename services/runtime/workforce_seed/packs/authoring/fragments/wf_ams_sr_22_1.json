@@ -1,7 +1,8 @@
 {
   "_comment": [
     "SR-22.1 «Check log thao tác của user trên đơn hàng», Long Châu / TADS (spec ams-sr-22-1-aegis, #2132; template AMS v02 Use case r38, Bước r129–131): hand-written workflow, the LC twin of wf_ams_sr_23_1 (FADS). Ticket reading, the «đủ thông tin» gate (ONE table ams_ticket_required_fields, rows SR-22.1 = the same patterns as SR-23.1), the log line and the note are SR-23.1's expressions; the order read is SR-22.3's (lc-rsa-order-read.getOrderHistory as the ticket's Monitor, item_actor_sso; RSA's own 403 / empty ⇒ order_not_found; any other read failure, no Monitor or an unreadable ticket ⇒ degraded, no conclusion, no hand-off; times are VN wall clock shown as sent, SR-22.3 AD-16). Step labels from ams_order_employee_steps (SR-22.3 R-13); a step outside the table says so.",
-    "1.0.0 (#2132): s00a read ticket → s00b gate + Monitor + the user code the requester WRITES (AD-3: the ticket's «User» field is the sender) → s01a getOrderHistory → s01b order facts (+ last edit, payment details, current delivery target — the system keeps no per-field history, AD-5) → s01e one log line → s02a/s02b people table (labels from ams_order_employee_steps) + facts + the asked-user match (R-5) → s03a conclusion (missing_info / order_not_found / info_incomplete / order_read) → s03b PL (ams_w2_conclusions SR-22.1 TADS PL1.1) → s03c PNG built from data → s03d note → s03e hand-off to WF-W1-02 (the only hand-off, the only write path)."
+    "1.0.0 (#2132): s00a read ticket → s00b gate + Monitor + the user code the requester WRITES (AD-3: the ticket's «User» field is the sender) → s01a getOrderHistory → s01b order facts (+ last edit, payment details, current delivery target — the system keeps no per-field history, AD-5) → s01e one log line → s02a/s02b people table (labels from ams_order_employee_steps) + facts + the asked-user match (R-5) → s03a conclusion (missing_info / order_not_found / info_incomplete / order_read) → s03b PL (ams_w2_conclusions SR-22.1 TADS PL1.1) → s03c PNG built from data → s03d note → s03e hand-off to WF-W1-02 (the only hand-off, the only write path).",
+    "1.0.1: result_steps[0] (s03a_detect) columns_only - the decision table shows only order_code / check_id / reason, no raw fact columns."
   ],
   "workflow": {
     "data_classes": [
@@ -468,6 +469,7 @@
             "check_id",
             "reason"
           ],
+          "columns_only": true,
           "headline": "reason",
           "key_columns": [
             "order_code",
@@ -1357,7 +1359,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.0"
+    "version": "1.0.1"
   },
   "mcp_servers": [],
   "intent_labels": [
