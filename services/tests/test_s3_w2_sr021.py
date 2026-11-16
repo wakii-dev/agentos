@@ -50,6 +50,15 @@ def _cases() -> dict[str, dict]:
     return {c["id"]: c for c in load_golden(GOLDEN).cases}
 
 
+def _conclusion(decisions: dict) -> dict:
+    """The conclusion row a case pins: the whole row, or — a case with no ``as_of``, whose row
+    carries the day the run starts (the input's default, GitLab #2128) — its fields one by one."""
+    whole = decisions.get(CONCLUSION)
+    prefix = CONCLUSION + "."
+    return whole if whole is not None else {
+        k[len(prefix):]: v for k, v in decisions.items() if k.startswith(prefix)}
+
+
 def _steps() -> dict[str, dict]:
     wf = next(w for w in _pack()["workflows"] if w["id"] == WF)
     return {s["id"]: s for s in wf["definition"]["steps"]}
@@ -106,10 +115,10 @@ def test_fads_only_and_every_read_is_aegis_with_the_requester_token():
 
 def test_the_golden_covers_every_conclusion_and_the_transaction_lookup():
     cases = _cases()
-    got = {c["expect"]["decisions"][CONCLUSION]["check_id"] for c in cases.values()}
+    got = {_conclusion(c["expect"]["decisions"])["check_id"] for c in cases.values()}
     assert got == CONCLUSIONS
     by_txn = [c for c in cases.values() if "payment_trans_code" in c["trigger"]["inputs"]]
-    assert {c["expect"]["decisions"][CONCLUSION]["check_id"] for c in by_txn} == \
+    assert {_conclusion(c["expect"]["decisions"])["check_id"] for c in by_txn} == \
         {"needs_log_trace", "mismatch_found", "order_not_found", "all_match"}  # 2.0.2: a code
     # the requester names is SR-23.2's to check (one rule, #2084) — no longer a mismatch here
     for c in cases.values():
@@ -148,7 +157,7 @@ def test_the_log_trace_handoff_carries_the_snapshot_employees():
     for c in _cases().values():
         d = c["expect"]["decisions"]
         issued = d["steps.s01j_log_trace_handoff.status"] == "succeeded"
-        row = d[CONCLUSION]
+        row = _conclusion(d)
         assert issued == (row["found"] == 1 and row["log_expired"] == 0), c["id"]
         if issued:
             assert d["outputs.s01d_expected_events.rows_templated.0"]["ts"].endswith("+07:00")
