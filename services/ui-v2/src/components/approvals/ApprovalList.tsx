@@ -8,6 +8,7 @@
  * được bằng bàn phím, có `aria-label` nói rõ mở phiếu nào.
  */
 import { Ban, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { TicketPriorityIcon } from "@/components/approvals/TicketPriorityIcon";
 import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui";
 import { defineMessages, t, tNode } from "@/lib/i18n";
@@ -45,9 +46,12 @@ function StatusIcon({ status }: { status: string }) {
 
 function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => void }) {
   const title = useApprovalTitle(approval);
-  // Tiêu đề ticket (Jira) để người duyệt biết phiếu nói về ticket nào ngay trên danh sách.
+  // Tiêu đề ticket (Jira) để người duyệt biết phiếu nói về ticket nào ngay trên danh sách;
+  // mức ưu tiên đứng đầu dòng (#2151) để thấy độ gấp trước khi mở phiếu.
   const ticket = ticketViewOf(approval);
-  const ticketLine = ticket?.title ? [ticket.issue_key, ticket.title].filter(Boolean).join(" · ") : null;
+  const ticketLine = ticket?.title
+    ? [ticket.priority, ticket.issue_key, ticket.title].filter(Boolean).join(" · ")
+    : null;
   const st = approvalStatusLabel(approval.status);
   const risk = riskLabel(approval.payload?.risk);
   const submittedBy = approval.payload?.submittedBy;
@@ -70,7 +74,10 @@ function ApprovalRow({ approval, onOpen }: { approval: Approval; onOpen: () => v
             <span className="truncate font-semibold text-ink" data-i18n="user-content">{title}</span>
           </span>
           {ticketLine && ticketLine !== title && (
-            <span className="mt-1 block truncate text-sm text-ink" data-i18n="user-content">{ticketLine}</span>
+            <span className="mt-1 flex min-w-0 items-center gap-1 text-sm text-ink">
+              <TicketPriorityIcon priority={ticket?.priority} />
+              <span className="truncate" data-i18n="user-content">{ticketLine}</span>
+            </span>
           )}
           <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {risk && <Badge className={risk.cls}>{risk.text}</Badge>}
