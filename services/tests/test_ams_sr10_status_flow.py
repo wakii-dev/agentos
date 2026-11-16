@@ -271,7 +271,7 @@ def test_w1_02_transition_only_shows_only_the_confirm_card():
     from services.runtime import approval_auto_rules as rules
 
     wf = _wf(W1, W1_02)
-    assert wf["version"] == "1.17.0"
+    assert wf["version"] == "1.22.0"  # #2157 (rebase on #2149/#2162 W1-02 1.21.0) (monitor_only: Assignee = Monitor, no PL / due date); 1.17.0 = #2135
     steps = _steps(W1, W1_02)
     card = steps["s05t_confirm_approval"]
     assert card["type"] == "approval" and "editable_inputs" not in card
