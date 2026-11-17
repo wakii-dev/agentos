@@ -12,6 +12,8 @@ export const FEEDBACK_KEYS = {
   mine: ["feedback", "mine"] as const,
   /** Tab "Của mảng" (1c); bộ lọc nằm trong khoá để đổi lọc ⇒ tải lại từ trang đầu. */
   domain: (filters: { status?: string; category?: string }) => ["feedback", "domain", filters] as const,
+  /** Tab "Tất cả" của team AI (R-25) — hàng đợi triage, cùng bộ lọc. */
+  triage: (filters: { status?: string; category?: string }) => ["feedback", "triage", filters] as const,
   detail: (feedbackId: string) => ["feedback", "detail", feedbackId] as const,
 };
 

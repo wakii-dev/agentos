@@ -18,7 +18,7 @@ vi.mock("@/lib/feedbackApi", async (importOriginal) => {
   return {
     ...actual,
     feedbackApi: {
-      ...actual.feedbackApi, settings: vi.fn(), listMine: vi.fn(), listDomain: vi.fn(), exportFile: vi.fn(),
+      ...actual.feedbackApi, settings: vi.fn(), listMine: vi.fn(), listDomain: vi.fn(), listTriage: vi.fn(), exportFile: vi.fn(),
       get: vi.fn(), reply: vi.fn(),
     },
   };
@@ -280,6 +280,10 @@ describe("1c — tab \"Của mảng\" (R-21)", () => {
       items: [summary({ feedback_id: "fb_0000000000000077", code: "FB-0077", reporter_sub: "hr.operator1" })],
       next_cursor: null, has_more: false,
     });
+    vi.mocked(feedbackApi.listTriage).mockResolvedValue({
+      items: [summary({ feedback_id: "fb_0000000000000088", code: "FB-0088", reporter_sub: "lc.operator", tenant_id: "long_chau" })],
+      next_cursor: null, has_more: false,
+    });
   });
 
   it("không có feedback.view_domain ⇒ không có tab, không gọi /feedback/domain (kể cả ?tab=domain)", async () => {
@@ -321,6 +325,22 @@ describe("1c — tab \"Của mảng\" (R-21)", () => {
     expect(screen.getByText(/Mọi báo cáo của mọi mảng và pháp nhân/)).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Của mảng" })).toBeNull();
     expect(feedbackApi.listDomain).toHaveBeenCalled();
+  });
+
+  it("team AI (feedback.triage, R-25) ⇒ tab \"Tất cả\" đọc /feedback/triage, mở báo cáo người khác vẫn trả lời được", async () => {
+    me.caps = ["feedback.submit", "feedback.triage"];
+    vi.mocked(feedbackApi.get).mockResolvedValue(detail({ code: "FB-0088", status: "need_info", reporter_sub: "lc.operator" }));
+    renderAt("/feedback");
+    fireEvent.click(await screen.findByRole("tab", { name: "Tất cả" }));
+    const table = await screen.findByRole("table", { name: "Danh sách mọi báo cáo" });
+    expect(screen.getByText(/Mở một báo cáo để trả lời người báo/)).toBeTruthy();
+    expect(within(table).getByText("lc.operator")).toBeTruthy();
+    expect(vi.mocked(feedbackApi.listTriage).mock.calls[0]![0]).toEqual({ cursor: null });
+    expect(feedbackApi.listDomain).not.toHaveBeenCalled();
+    fireEvent.click(within(table).getByRole("link", { name: "FB-0088" }));
+    const dialog = await screen.findByRole("dialog", { name: "Báo cáo FB-0088" });
+    expect(await within(dialog).findByRole("button", { name: "Gửi trả lời" })).toBeTruthy();
+    expect(within(dialog).queryByText(/chỉ xem, không trả lời được/)).toBeNull();
   });
 
   it("lead mở báo cáo của người khác ⇒ chỉ xem: không có form trả lời, người báo không ghi \"Bạn\"", async () => {

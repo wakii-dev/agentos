@@ -75,6 +75,14 @@ export const feedbackApi = {
   },
 
   /**
+   * Hàng đợi của team AI (R-25): mọi báo cáo mọi tenant, lọc trạng thái/loại. Chỉ `feedback.triage` (khác ⇒ 403).
+   */
+  listTriage(params: FeedbackListFilters & { cursor?: string | null; limit?: number } = {}): Promise<FeedbackPage> {
+    const { status, category, cursor, limit } = params;
+    return call(`/feedback/triage${qs({ status, category, cursor, limit })}`);
+  },
+
+  /**
    * Xuất báo cáo cho team AI (1d, R-22/R-23): `xlsx` (sheet "Báo cáo" + "Tổng hợp") hoặc `csv`, cùng bộ lọc
    * với hàng đợi triage. Chỉ `feedback.triage`. Quá trần ⇒ 422 `FEEDBACK_EXPORT_TOO_LARGE` kèm số dòng khớp
    * trong `detail.detail` (fail-loud, không cắt bớt). Phản hồi nhị phân: `call()` trả `Blob`; lưu bằng

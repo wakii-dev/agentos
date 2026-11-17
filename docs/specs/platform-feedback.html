@@ -101,6 +101,7 @@
       <tr><td>2026-11-17</td><td>Bản nháp giai đoạn 1c (GitLab #2168): lead của mảng xem báo lỗi của mảng mình. B chốt trong chat: "lead" = role nghiệp vụ <code>&lt;mảng&gt;.lead</code> (không theo phòng SSO của ADR-0097); điều kiện xem = có role cấp <code>lead</code> của mảng đó. Thêm R-18…R-21, AD-32…AD-37, T-18…T-23, OQ-12…OQ-14. Chờ <code>approve spec platform-feedback</code>.</td></tr>
       <tr><td>2026-11-17</td><td>B duyệt đề xuất trong chat ("ok làm theo e đề xuất nha"): 1c bỏ index GIN; OQ-13, OQ-14 theo đề xuất; thêm giai đoạn 1d (GitLab #2170) — xuất Excel/CSV + sheet "Tổng hợp" cho team AI thay cho đồng bộ tự động lên Google Sheet; Jira giữ ở giai đoạn 2 (OQ-1). R-22, R-23, AD-38…AD-40, T-24…T-26, OQ-15. <span class="lock">APPROVED</span></td></tr>
       <tr><td>2026-11-17</td><td>Sau E2E 1c trên ci-agentos: báo cáo trước bản 1c không có mảng và team AMS làm cho cả hai pháp nhân ⇒ <code>datnm11</code> (<code>ams.lead</code>) chỉ thấy 2 báo cáo test. B chốt trong chat: "ams lead là thấy toàn bộ lỗi" (GitLab #2194) — quyền mới <code>feedback.view_all</code>, mặc định <code>ams.lead</code>, chỉ xem. R-24, AD-41, T-27, T-28, OQ-17. <span class="lock">APPROVED</span></td></tr>
+      <tr><td>2026-11-17</td><td>B: "admin vào cũng k thấy" — team AI (<code>feedback.triage</code>) không có danh sách mọi báo cáo trên <code>/feedback</code> (chỉ có API <code>/feedback/triage</code>). GitLab #2206: R-25, T-29.</td></tr>
 </table>
   </section>
 
@@ -181,6 +182,8 @@
           <td>Pytest: tổng mỗi bảng = số dòng sheet "Báo cáo". Vitest: không triage ⇒ không có nút; có ⇒ tải file qua client typed.</td><td><span class="pill p2">Should</span></td></tr>
       <tr><td>R-24</td><td><b>Xem mọi báo cáo (chỉ xem)</b>: người có quyền <code>feedback.view_all</code> (mặc định <code>ams.lead</code>, sửa được ở <code>/admin/rbac</code>) xem được mọi báo cáo của mọi mảng và mọi pháp nhân, kể cả báo cáo không có mảng; mở chi tiết và tải tệp (có audit) nhưng không trả lời, không đổi trạng thái, không xuất Excel. Trên <code>/feedback</code> tab đổi nhãn thành "Tất cả".</td>
           <td>Pytest: luật đọc không lọc tenant/mảng với <code>view_all</code>; cổng trả lời vẫn 404; <code>/feedback/domain</code> dùng truy vấn của <code>list_triage</code>; export/triage vẫn 403. Vitest: tab "Tất cả". E2E: <code>datnm11</code> thấy báo cáo của long_chau và báo cáo không mảng.</td><td><span class="pill p1">Must</span></td></tr>
+      <tr><td>R-25</td><td><b>Danh sách cho team AI</b>: người có <code>feedback.triage</code> thấy tab <b>"Tất cả"</b> trên <code>/feedback</code>, đọc hàng đợi <code>GET /feedback/triage</code> (đã có), lọc trạng thái/loại; mở báo cáo từ tab này trả lời được (như team AI). Không đổi backend.</td>
+          <td>Vitest: caps <code>feedback.triage</code> ⇒ tab "Tất cả" gọi <code>listTriage</code>, không gọi <code>listDomain</code>; modal có nút "Gửi trả lời". E2E: <code>factory.admin.fpt</code> thấy danh sách.</td><td><span class="pill p1">Must</span></td></tr>
 </table>
   </section>
 
@@ -416,7 +419,8 @@ CREATE TABLE IF NOT EXISTS platform_feedback_attachments (
       <tr><td>T-25</td><td>FE nút "Xuất Excel" + <code>feedbackApi.exportFile</code> + i18n + vitest; HDSD VI/EN (R-23)</td><td>B</td><td>T-24 (contract)</td><td>✅ code + unit test (check:fe + vitest xanh local; E2E qua ingress chưa chạy — T-22) — <code>docs/_handoff/platform-feedback-1c-stage-2-done.md</code></td></tr>
       <tr><td>T-26</td><td>Gộp vào T-22/T-23: cùng MR (Closes #2168 #2170)</td><td>Orchestrator</td><td>T-24, T-25</td><td>✅ cùng MR !564</td></tr>
       <tr><td>T-27</td><td>Quyền <code>feedback.view_all</code>, <code>Viewer.view_all</code>, <code>/feedback/domain</code> dùng <code>list_triage</code>, contract; FE tab "Tất cả" + i18n + HDSD VI/EN; pytest + vitest (R-24, AD-41)</td><td>Orchestrator</td><td>T-23</td><td>✅ code + unit test (pytest không PG 27 xanh; vitest 206 xanh; check:fe + contracts-check OK). Pytest PG chưa chạy.</td></tr>
-      <tr><td>T-28</td><td>MR (Closes #2194) → merge → E2E trên ci-agentos với <code>datnm11</code> (<code>ams.lead</code>)</td><td>Orchestrator</td><td>T-27</td><td>🔄 B duyệt ("ok nha"): commit → MR → merge → E2E</td></tr>
+      <tr><td>T-28</td><td>MR (Closes #2194) → merge → E2E trên ci-agentos với <code>datnm11</code> (<code>ams.lead</code>)</td><td>Orchestrator</td><td>T-27</td><td>✅ MR !570 merge (<code>73d64784</code>); E2E 13/13 với <code>factory.ams.lead</code> sau khi deploy lại (image bị ghi đè — #2203)</td></tr>
+      <tr><td>T-29</td><td>FE: tab "Tất cả" cho <code>feedback.triage</code> qua <code>feedbackApi.listTriage</code>; HDSD VI/EN; vitest (R-25, #2206)</td><td>Orchestrator</td><td>T-28</td><td>🔄 code + vitest 207 xanh, check:fe OK; chờ MR + E2E</td></tr>
 </table>
     <p class="muted">"✅ code + unit test" = code xong, ruff/tsc/eslint sạch, unit test thuần (pytest không PG / vitest) xanh; pytest cần PostgreSQL <b>chưa chạy</b> (xem §Verification). Status: ⬜ Pending · 🔄 In-progress · ✅ Done · ❌ Blocked. DAG + file từng agent: <code>docs/_handoff/platform-feedback.md</code>.</p>
   </section>
