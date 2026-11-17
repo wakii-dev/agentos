@@ -25,9 +25,9 @@
 #   PROD_FPTCHAT_ESCALATION_GROUP / PROD_FPTCHAT_ESCALATION_EMAIL   FPT Chat escalation (OQ-4)
 #   PROD_LOG_CENTER_INDEX_PREFIX   Log Center index prefix: <prefix>-{api,worker}-{yyyy.MM.dd}
 #   PROD_EGRESS_LLM / _OIDC / _S3 / _HTTPS / _MCP   egress allow-lists "CIDR:PORT[,CIDR:PORT…]"
-#                          (N7): LLM→api+worker, OIDC→api+worker+bff, S3→api+worker,
+#                          (N7): LLM→api+worker, OIDC→api+worker+bff+mcp-gateway, S3→api+worker,
 #                          HTTPS (Anthropic/FPT Chat/Log Center/Jira, CIDR or proxy)→api+worker,
-#                          MCP backends→worker. IPv4 CIDRs only, never a /0.
+#                          MCP backends→worker+mcp-gateway. IPv4 CIDRs only, never a /0.
 #   PROD_MCP_GATEWAY_VALUES           values file: internal gateway targets + RBAC rules (prod)
 #   PROD_MCP_EXTERNAL_GATEWAY_VALUES  values file: render_external_gateway_values.py --env prod
 #   PROD_OIDC_JWKS_FILE    realm JWKS JSON (public keys) for the external gateway
@@ -58,7 +58,7 @@ _ha_required_env() {
     agentos-worker) echo "$_HA_IMAGE_ENV $_HA_APP_ENV PROD_EGRESS_MCP" ;;
     agentos-bff) echo "$_HA_IMAGE_ENV PROD_HOST AGENTOS_KEYCLOAK_ISSUER PROD_EGRESS_OIDC" ;;
     agentos-edge-gateway|agentos-ui-v2) echo "$_HA_IMAGE_ENV" ;;
-    agentos-mcp-gateway) echo "PROD_ECR_PREFIX AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL PROD_OTEL_ENDPOINT PROD_MCP_GATEWAY_VALUES" ;;
+    agentos-mcp-gateway) echo "PROD_ECR_PREFIX AGENTOS_KEYCLOAK_ISSUER AGENTOS_KEYCLOAK_JWKS_URL PROD_OTEL_ENDPOINT PROD_MCP_GATEWAY_VALUES PROD_EGRESS_OIDC PROD_EGRESS_MCP" ;;
     agentos-mcp-external-gateway) echo "$_HA_IMAGE_ENV AGENTOS_KEYCLOAK_ISSUER PROD_OIDC_JWKS_FILE PROD_MCP_EXTERNAL_GATEWAY_VALUES" ;;
     agentos-public-route) echo "PROD_HOST" ;;
     *) return 1 ;;
@@ -225,9 +225,11 @@ helm_args() {
         --set-string "agentgateway-standalone.config.mcp.policies.jwtAuth.issuer=$issuer")
       if [ "$chart" = agentos-mcp-gateway ]; then
         c="${PROD_OTEL_ENDPOINT#*://}"; c="${c%/}"
+        egress="$(_ha_egress_json PROD_EGRESS_OIDC PROD_EGRESS_MCP)" || return 1
         HELM_ARGS+=(-f "$PROD_MCP_GATEWAY_VALUES"
           --set-string "agentgateway-standalone.config.mcp.policies.jwtAuth.jwks.url=$jwks"
-          --set-string "agentgateway-standalone.config.frontendPolicies.tracing.host=$c")
+          --set-string "agentgateway-standalone.config.frontendPolicies.tracing.host=$c"
+          --set-json "networkPolicy.egressCidrs=$egress")
       else
         HELM_ARGS+=(-f "$PROD_MCP_EXTERNAL_GATEWAY_VALUES"
           --set-string "image.agentgateway.repository=$PROD_ECR_PREFIX/agentgateway"

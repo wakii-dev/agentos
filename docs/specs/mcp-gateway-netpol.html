@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>mcp-gateway-netpol</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73;
+    --line: #e3e3e6; --accent: #0071e3; --ok: #1d8a4e; --warn: #b25000; --err: #c4264a;
+    --code-bg: #f2f2f4;
+    font-synthesis: none; -webkit-font-smoothing: antialiased;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000; --card: #1c1c1e; --ink: #f5f5f7; --muted: #98989d;
+      --line: #2c2c2e; --accent: #2997ff; --ok: #30d158; --warn: #ff9f0a; --err: #ff453a;
+      --code-bg: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    line-height: 1.6; padding: 48px 20px; }
+  .wrap { max-width: 880px; margin: 0 auto; }
+  h1 { font-size: 32px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; }
+  h2 { font-size: 22px; letter-spacing: -0.01em; margin: 40px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 24px 0 8px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 28px; margin-bottom: 20px; }
+  code, pre { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  code { background: var(--code-bg); padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  pre { background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 12.5px; line-height: 1.5; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .pill { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .p1 { background: rgba(178,80,0,.14); color: var(--warn); }
+  .p2 { background: rgba(0,113,227,.12); color: var(--accent); }
+  .p3 { background: rgba(110,110,115,.12); color: var(--muted); }
+  .ok { color: var(--ok); font-weight: 600; }
+  .muted { color: var(--muted); }
+  ul, ol { padding-left: 22px; } li { margin: 4px 0; }
+  .tag { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; }
+  .gate { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(178,80,0,.14); color: var(--warn); }
+  .lock { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; background: rgba(29,138,78,.12); color: var(--ok); }
+
+  /* ── Diagram components ── */
+  .diagram { margin: 20px 0; }
+  .layers { display: flex; flex-direction: column; gap: 12px; }
+  .layer { display: flex; align-items: stretch; gap: 10px; padding: 12px; background: var(--code-bg); border: 1px solid var(--line); border-radius: 12px; }
+  .layer .label { writing-mode: vertical-rl; text-orientation: mixed; font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 6px; }
+  .layer .nodes { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .node { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; font-size: 13px; min-width: 120px; }
+  .node .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .node .d { color: var(--muted); font-size: 12px; }
+
+  .flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 16px 0; }
+  .fnode { flex: 1 1 0; min-width: 120px; background: var(--code-bg); border: 1px solid var(--line);
+    border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+  .fnode .t { font-weight: 600; display: block; margin-bottom: 2px; }
+  .fnode .d { color: var(--muted); font-size: 12px; }
+  .fnode.bad { border-color: var(--err); }
+  .fnode.good { border-color: var(--ok); }
+  .fnode.act { border-color: var(--accent); }
+  .farrow { align-self: center; color: var(--muted); font-size: 20px; padding: 0 10px; flex: 0 0 auto; }
+  .flabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 8px 0 2px; }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; margin: 12px 0; font-size: 12px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+  .legend .l-ok::before { background: var(--ok); }
+  .legend .l-warn::before { background: var(--warn); }
+  .legend .l-err::before { background: var(--err); }
+  .legend .l-accent::before { background: var(--accent); }
+</style>
+</head><body><div class="wrap">
+<h1>Chart agentos-mcp-gateway: NetworkPolicy default-deny + allowlist</h1>
+<div class="sub">Spec slug <code>mcp-gateway-netpol</code> · Owner <code>KhoiPD@fpt.com</code> · Born 2026-11-17 · Issue #2235 · Implement: kiro-cli Opus 5.5 · Review: Claude</div>
+<h2>Changelog</h2><section class="card"><table><tr><th>Date</th><th>Change</th></tr><tr><td>2026-11-17</td><td>Bản đầu. B cho phép làm hết việc dev-side tối 2026-11-17 ("làm hết luôn").</td></tr></table></section>
+<h2>Context · Requirements · Design</h2><section class="card"><pre>## TASK
+Issue #2235 (TD-2338). Chart infra/helm/agentos-mcp-gateway (umbrella over agentgateway-standalone v1.6.0 subchart) renders no NetworkPolicy, so the gateway pods have unrestricted egress. Add a values-gated NetworkPolicy (default ENABLED only where other agentos charts default it — read agentos-api/bff/worker networkpolicy + values to copy the exact convention, incl. `networkPolicy.egressCidrs` hook that refuses /0 and `ingressControllerNamespace` style) that: allows ingress only from agentos-worker pods (and api if api calls the gateway — grep services for the gateway URL) on the gateway port; egress to kube-dns, to Keycloak/JWKS and MCP targets via `networkPolicy.egressCidrs` list (CIDR:port) plus in-cluster MCP mock services on dev (read values-dev-eks.yaml/values-local.yaml targets to derive selectors). Pod selector must match the subchart's pod labels exactly (render and check). Dev EKS must keep working: values-dev-eks.yaml supplies whatever allowlist dev needs (in-cluster mcp-mock pods in ns agentos). Prod overlay infra/helm/agentos-mcp-gateway/values-prod-eks.yaml: enable it; CIDRs come from helm-args env (scripts/deploy/lib/helm-args.sh already passes PROD_EGRESS_MCP / OIDC for other charts — reuse, do not invent new env names unless needed; if needed add to helm-args.sh and its test).
+</pre></section>
+<h2>Tasks</h2><section class="card"><p>Theo TASK ở trên; chi tiết + bằng chứng trong handoff <code>docs/_handoff/mcp-gateway-netpol-done.md</code>.</p>
+<table><tr><th>T</th><th>Việc</th><th>Trạng thái (2026-11-17)</th></tr>
+<tr><td>T-1</td><td><code>templates/networkpolicy.yaml</code> mới: default-deny Ingress+Egress, selector = <code>agentgateway-standalone.selectorLabels</code> của subchart, ingress từ worker+api trên <code>config.mcp.port</code>, egress kube-dns · OTel · <code>extraEgress</code> · <code>egressCidrs</code> (từ chối /0)</td><td class="ok">✅ code + test</td></tr>
+<tr><td>T-2</td><td><code>values.yaml</code>: khối <code>networkPolicy</code> (enabled: true như api/bff/worker)</td><td class="ok">✅</td></tr>
+<tr><td>T-3</td><td><code>values-dev-eks.yaml</code>: egress tới pod <code>app: mcp-mock</code>:8000 + HTTPS công khai 443 (JWKS realm CI)</td><td class="ok">✅ render + test phủ mọi target</td></tr>
+<tr><td>T-4</td><td><code>values-prod-eks.yaml</code> bật; <code>helm-args.sh</code> truyền <code>networkPolicy.egressCidrs</code> = PROD_EGRESS_OIDC ∪ PROD_EGRESS_MCP (env sẵn có, không thêm tên mới)</td><td class="ok">✅ render-helm G4 PASS</td></tr>
+<tr><td>T-5</td><td>Test <code>services/tests/test_mcp_gateway_netpol_render.py</code> + bổ sung <code>test_deploy_render_helm.py</code>; chứng minh đỏ khi revert</td><td class="ok">✅ 46 passed</td></tr>
+<tr><td>T-6</td><td>Áp lên dev EKS + kiểm thực tế</td><td>❌ ngoài HARD LIMITS (không ghi cluster) — chờ <code>install-all.sh</code> do người chạy</td></tr></table></section>
+<h2>Verification</h2><section class="card"><pre>
+helm lint + helm template with dev and prod-like values (see services/tests/test_deploy_render_helm.py for the fake prod env); test asserts selector matches subchart pod labels, /0 refused, default-deny present; pytest test_deploy_render_helm.py + new test --noconftest; bash -n/shellcheck if helm-args.sh touched.</pre></section>
+<h2>Autonomous Decisions</h2><section class="card"><ul>
+<li><b>AD-1 Selector:</b> gọi helper <code>agentgateway-standalone.selectorLabels</code> với ngữ cảnh <code>.Subcharts</code> của subchart (không chép nhãn tay) ⇒ đúng bằng <code>Deployment.spec.selector</code>; test so cả hai.</li>
+<li><b>AD-2 Callers:</b> worker <em>và</em> api (api gọi gateway cho admin catalog refresh; egress của chart api đã chọn <code>app.kubernetes.io/instance: agentos-mcp-gateway</code>:4000). Danh sách rỗng ⇒ render fail.</li>
+<li><b>AD-3 DNS:</b> theo chart external gateway: ns <code>kube-system</code> + pod <code>k8s-app: kube-dns</code>, 53 UDP/TCP.</li>
+<li><b>AD-4 OTel:</b> chỉ khi có <code>tracing.host</code>; cổng đọc từ host, đích = ns <code>networkPolicy.infraNamespace</code> (agentos-infra). Host không có cổng ⇒ fail.</li>
+<li><b>AD-5 Prod:</b> dùng lại PROD_EGRESS_OIDC (JWKS) + PROD_EGRESS_MCP (backend MCP); thêm cả hai vào env bắt buộc của chart mcp-gateway. Không thêm tên env mới.</li>
+<li><b>AD-6 Dev:</b> JWKS realm CI là HTTPS công khai ⇒ 0.0.0.0/0:443 trừ dải private (y hệt BFF dev EKS); mock qua podSelector <code>app: mcp-mock</code>:8000. <code>/0</code> chỉ cấm trong <code>egressCidrs</code> (như các chart khác), không cấm trong <code>extraEgress</code>.</li>
+<li><b>AD-7 ingressControllerNamespace:</b> không áp dụng — gateway không có Ingress/không nhận traffic từ ingress controller.</li></ul></section>
+<h2>Reviewer Log</h2><section class="card"><h3>Pass 1 — (Claude, sau implement)</h3></section>
+</div></body></html>
