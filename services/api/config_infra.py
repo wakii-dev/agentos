@@ -361,6 +361,43 @@ def get_s3_bucket_if_set() -> str | None:
     return os.environ.get("AGENTOS_S3_BUCKET")
 
 
+S3_ADDRESSING_STYLES: tuple[str, ...] = ("auto", "virtual", "path")
+
+
+def get_s3_region() -> str:
+    """Signing region for EVERY S3 client (``AGENTOS_S3_REGION``, default ``us-east-1``
+    — what MinIO and the dev stores accept). FPT Cloud S3 sets its own region."""
+    return os.environ.get("AGENTOS_S3_REGION", "").strip() or "us-east-1"
+
+
+def get_s3_addressing_style() -> str | None:
+    """``AGENTOS_S3_ADDRESSING_STYLE`` (auto|virtual|path), or ``None`` when unset so each
+    client keeps its own default (internal: botocore's; presign: path). Fail loud on typos."""
+    raw = os.environ.get("AGENTOS_S3_ADDRESSING_STYLE", "").strip().lower()
+    if raw and raw not in S3_ADDRESSING_STYLES:
+        raise ValueError(f"AGENTOS_S3_ADDRESSING_STYLE must be one of {S3_ADDRESSING_STYLES}")
+    return raw or None
+
+
+def assert_no_dev_s3_fallback(environment: str, *, endpoint: str | None,
+                              access_key: str | None, secret_key: str | None) -> None:
+    """R-2 boot guard: a production process may not run on the dev S3 fallbacks
+    (``config_fallback.DEV_S3_ENDPOINT`` / ``DEV_S3_ACCESS_KEY`` / ``DEV_S3_SECRET_KEY``).
+    Raises naming the KEY, never its value. Non-production tiers pass untouched (dev keeps
+    its defaults)."""
+    from .config_fallback import DEV_S3_ACCESS_KEY, DEV_S3_ENDPOINT, DEV_S3_SECRET_KEY
+
+    if not is_production_environment(environment):
+        return
+    bad = [key for key, value, dev in (("AGENTOS_S3_ENDPOINT", endpoint, DEV_S3_ENDPOINT),
+                                       ("AGENTOS_S3_ACCESS_KEY", access_key, DEV_S3_ACCESS_KEY),
+                                       ("AGENTOS_S3_SECRET_KEY", secret_key, DEV_S3_SECRET_KEY))
+           if not (value or "").strip() or value == dev]
+    if bad:
+        raise RuntimeError(f"refusing to boot in production: {', '.join(bad)} unset or still "
+                           "the dev fallback — set the real value (ExternalSecret)")
+
+
 # ── Vault (session secrets envelope key) ─────────────────────────────────────
 
 
