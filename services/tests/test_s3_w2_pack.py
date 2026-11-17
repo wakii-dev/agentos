@@ -4,7 +4,7 @@ Pinned (red when the property is broken):
   * the finished pack is the generator draft + the authoring overlay, merged by the ONE
     finish path, lints with 0 findings and differs from the draft ONLY in author data;
   * read-only investigation: every MCP tool is a READ except the templated Jira comment
-    (L2); INC-14.1's payment check is the dry-run read and runs after AMS's approval;
+    (L2); INC-14.1 2.0.0 only reads isPayment (no dry-run payment, #2171 — own file);
   * no comment carries the customer's phone; PL comes from the template (INC-07.1) or the
     AMS run input ``pl`` — never invented — and an absent PL skips the hand-back loudly;
   * INC-10.1 / INC-15.x stay ``tested`` (Promotion lookup by SĐT has no definition yet);
@@ -29,7 +29,7 @@ import pytest
 
 from services.tests._golden_fake_engine import (
     PACKS, ROOT, bind_owner_credentials, compiled_definition, install_libraries, publish,
-    realm_roles, seed_cli, set_header_names, workflow_row,
+    seed_cli, set_header_names, workflow_row,
 )
 from services.tests._dwf_finish_support import omitted_steps, without_notice_gates
 
@@ -220,17 +220,6 @@ def test_read_only_but_the_templated_comment():
                    for s in calls if s["inputs"]["compiled_effects"] != "read"), wf["id"]
 
 
-def test_inc14_dry_run_payment_check_only_after_ams_approval():
-    steps = _steps("wf_ams_inc_14_1")
-    assert steps["s02_approval"]["type"] == "approval"
-    assert steps["s02_approval"]["approver_role"] == "ams.approver"  # approver-executor-split R-9
-    assert "ams.approver" in set().union(*realm_roles().values())
-    assert steps["s03_check_order_payment"]["depends_on"] == ["s02_approval"]
-    lib = json.loads((PACKS / "library-rsa.json").read_text(encoding="utf-8"))
-    check = next(d for d in lib["skills"] if d["skill_id"] == "mcp_rsa_check_order_payment")
-    assert check["delegation_level"] == "L0" and check["tools"] == ["check_order_payment"]
-
-
 def test_no_comment_carries_the_customer_phone():
     for wf in _pack()["workflows"]:
         phone = {i["name"] for i in wf["definition"]["inputs"] if "SĐT" in i.get("label", "")}
@@ -244,7 +233,7 @@ def test_no_comment_carries_the_customer_phone():
 
 def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
     pack = _pack()
-    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1")]:  # own files (SR-22.1: #2132)
+    for wf in [w for w in pack["workflows"] if w["id"] not in (INC031, "wf_ams_inc_03_2", INC21, "wf_ams_sr_22_3", SR231, SR232, "wf_ams_inc_11_1", SR233, SR222, "wf_ams_sr_22_1", "wf_ams_inc_14_1")]:  # own files (SR-22.1: #2132; INC-14.1: #2171)
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
@@ -271,11 +260,11 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
             assert decl["required"] is False
         assert hand["degrade_when_skipped"]["reason"], wf["id"]
     table = next(t for t in pack["tables"] if t["name"] == "ams_w2_conclusions")
-    assert table["version"] == "1.18.0"  # 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
+    assert table["version"] == "1.19.0"  # 1.19.0: + INC-14.1 paid → PL1.1 · payment · PayNT (#2171); 1.18.0: INC-15.1 / INC-15.2 team loyalty (#2138); 1.17.0: + SR-22.1 order_read → PL1.1 (#2132); 1.16.0: + SR-22.2 → PL1.1 (#2090); 1.15.0: + SR-23.1 order_read → ICT1 (#2126); …1.10.0 INC-15.2 (#2055); 1.11.0 SR-22.3 R-12 (#2108); 1.12.0 SR-23.3 (#2085); 1.13.0: + einvoice_not_compared, einvoice_issued_unchecked (review F-3 / F-4); 1.14.0: INC-21.1 not_in_boom_data / price_not_positive → PL Data, no team (#2120)
     assert {r["conclusion"]: r["priority"] for r in table["rows"] if r["use_case"] == "INC-08.1"} == {
         "oms_gateway_mismatch": 1, "not_paid": 2, "partly_paid": 3, "paid": 4}
     assert all(r["priority"] is None for r in table["rows"] if r["use_case"] not in ("INC-08.1", "INC-21.1"))
-    own = ("INC-03.1", "INC-03.2", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")
+    own = ("INC-03.1", "INC-03.2", "INC-14.1", "INC-21.1", "SR-22.1", "SR-22.2", "SR-22.3", "SR-23.1", "SR-23.2", "SR-23.3")
     assert {(r["use_case"], r["pl"], r["team"]) for r in table["rows"] if r["use_case"] not in own} == {
         ("INC-07.1", "PL1", ""), ("INC-07.1", "PL2.2", ""), ("INC-08.1", "ICT1", "ict"), ("INC-08.1", "ICT1", "payment"),
         ("INC-15.1", "PL2.2", "loyalty"), ("INC-15.2", "PL2.2", "loyalty")}  # own files pin theirs (SR-22.1: #2132); #2138 Loyalty SM

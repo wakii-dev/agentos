@@ -473,6 +473,9 @@ def test_monitor_and_field_tables_are_data_usernames_only():
         # #2055: INC-15.2 looks up aegis as the Monitor too ⇒ Monitor first
         {"project": "TADS", "use_case": "INC-15.2", "pl": "", "epic": "",
          "assignee": "", "monitor_only": True},
+        # #2171: INC-14.1 2.0.0 likewise (PL1.1 · team payment from its own conclusion paid)
+        {"project": "TADS", "use_case": "INC-14.1", "pl": "", "epic": "",
+         "assignee": "", "monitor_only": True},
         # spec ams-inc-21-1-aegis R-15: the use case's Epic; PL blank = AMS picks on the card
         {"project": "FADS", "use_case": "INC-21.1", "pl": "", "epic": "FADS-2740",
          "assignee": "", "monitor_only": False},
@@ -705,7 +708,7 @@ def test_inc21_boom_tickets_route_to_their_workflow_and_exclusions_do_not():
             if t["name"] in ("ams_use_case_routes", "ams_use_case_keywords",
                              "ams_use_case_fields")} == {
         "ams_use_case_routes": "1.8.0", "ams_use_case_keywords": "1.9.0",
-        "ams_use_case_fields": "1.12.0"}  # #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
+        "ams_use_case_fields": "1.13.0"}  # #2171 INC-14.1 monitor_only; #2132 SR-22.1 (route, TADS «log thao tác» row, fields); #2090 SR-22.2 (route, its TADS keyword rows, fields; keywords 1.8.0 voucher + KM); #2126 SR-23.1 (T-2: its 3 FADS keyword rows); #2077 SR-22.3 + keyword project; #2084 SR-23.2;
     # #2091 INC-11.1; #2055 INC-15.2; #2085 SR-23.3 (1.5.1: problem rows 0.05, review P2-7;
     # fields 1.9.0: ci already ships 1.8.0 with the INC-15.2 row — review F-1)
     dispatch = next(st for w in pack["workflows"] if w["id"] == "wf_ams_w1_01"
