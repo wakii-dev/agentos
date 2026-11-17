@@ -1,13 +1,18 @@
-"""INC-11.1 in W1-01 (spec ams-inc-11-1-aegis R-13, OQ-16 provisional; #2091): the Monitor comes
-FIRST, like INC-03.1 (#2000) and INC-15.1 (#2065) — a ticket of TADS · INC-11.1 without a Monitor
-goes to W1-02 (Monitor only, no PL / Assignee: ``monitor_only``) and only a ticket that already has
-one goes straight to ``wf_ams_inc_11_1``, which reads as the Monitor and stops without one.
+"""INC-11.1 in W1-01 (spec ams-inc-11-1-aegis R-13, OQ-16; #2091): the Monitor comes FIRST, like
+INC-03.1 (#2000) and INC-15.1 (#2065) — a ticket of VADS · INC-11.1 without a Monitor goes to W1-02
+(Monitor only, no PL / Assignee: ``monitor_only``) and only a ticket that already has one goes
+straight to ``wf_ams_inc_11_1``, which reads as the Monitor and stops without one.
 
-What the single ``TADS · INC-11.1`` row of ``ams_use_case_fields`` does to OTHER projects is pinned
-too, because it is not what happened before this change: ``s07d_fields`` ``applies`` is "the use
-case has a row in the table" (any project), so an INC-11.1 ticket of another project now also goes
-Monitor-first, with the note that no PL / Epic is configured for it (nothing is written) — exactly
-what INC-03.1 does today. Before this change (no row) it ran INC-11.1 at once.
+VADS, not TADS (2026-11-17, spec Pass 4): the real INC-11.1 tickets (Pay_Core.0090x on RSA VAC) are
+in Jira project VADS (e.g. VADS-34224, VADS-34248); OQ-16 had assumed TADS. ``s07d_fields`` keys
+``monitor_only`` by (project, use case), so with the TADS row a real VADS ticket without a Monitor
+took the "no PL/Epic configuration" detour instead of Monitor-only — pinned below, red on revert.
+
+What the single ``VADS · INC-11.1`` row does to OTHER projects is pinned too: ``s07d_fields``
+``applies`` is "the use case has a row in the table" (any project), so an INC-11.1 ticket of another
+project also goes Monitor-first, with the note that no PL / Epic is configured for it (nothing is
+written) — exactly what INC-03.1 does in a project without its row. Before the row existed it ran
+INC-11.1 at once.
 
 Helpers of test_ams_w1_inc031_monitor_first.py (the same ``s07d_fields`` evaluation). Offline."""
 from __future__ import annotations
@@ -34,22 +39,22 @@ def _decision(fields: dict) -> tuple[bool | None, bool | None]:
             _guard(steps["s07c_action"]["guard"], vars_))
 
 
-def test_the_tads_inc_11_1_row_is_monitor_only_with_nothing_to_write():
+def test_the_vads_inc_11_1_row_is_monitor_only_with_nothing_to_write():
     table = _table("ams_use_case_fields")
     rows = [r for r in table["rows"] if r["use_case"] == "INC-11.1"]
-    assert rows == [{"project": "TADS", "use_case": "INC-11.1", "pl": "", "epic": "",
+    assert rows == [{"project": "VADS", "use_case": "INC-11.1", "pl": "", "epic": "",
                      "assignee": "", "monitor_only": True,
                      "monitor_ams_required": False}]  # #2218: only INC-15.1 sets it
 
 
-def test_tads_inc_11_1_without_a_monitor_goes_to_w1_02_first_and_with_one_straight_on():
-    nomon = _fields(project_key="TADS", use_case="INC-11.1", route=ROUTE, ticket_monitor="")
+def test_vads_inc_11_1_without_a_monitor_goes_to_w1_02_first_and_with_one_straight_on():
+    nomon = _fields(project_key="VADS", use_case="INC-11.1", route=ROUTE, ticket_monitor="")
     assert {k: nomon[k] for k in KEYS} == {
         "applies": 1, "monitor_only": True, "assignee_from_monitor": False,
         "pl": "", "epic": "", "assignee": ""}
     assert nomon["fields_note"] == "" and nomon["monitor"] == ""
     assert _decision(nomon) == (True, False)            # W1-02 first (Monitor only)
-    with_mon = _fields(project_key="TADS", use_case="INC-11.1", route=ROUTE,
+    with_mon = _fields(project_key="VADS", use_case="INC-11.1", route=ROUTE,
                        ticket_monitor="66096")
     assert (with_mon["monitor"], with_mon["monitor_only"], with_mon["assignee"]) == (
         "66096", True, "")
@@ -59,13 +64,13 @@ def test_tads_inc_11_1_without_a_monitor_goes_to_w1_02_first_and_with_one_straig
 def test_without_the_row_the_use_case_ran_at_once_whatever_the_monitor_was():
     """The behaviour BEFORE this change (the row removed): not 'applies', never a detour."""
     for monitor in ("", "66096"):
-        before = _fields(project_key="TADS", use_case="INC-11.1", route=ROUTE,
+        before = _fields(project_key="VADS", use_case="INC-11.1", route=ROUTE,
                          ticket_monitor=monitor, fields_cfg=_without_inc_11_1())
         assert before["applies"] == 0 and before["monitor_only"] is False
         assert _decision(before) == (False, True)
 
 
-@pytest.mark.parametrize("project", ["FADS", "VADS"])
+@pytest.mark.parametrize("project", ["FADS", "LADS"])
 def test_another_project_now_takes_the_monitor_first_detour_like_inc_03_1(project):
     """Pinned CHANGE: the table keys the PL / Epic by (project, use case) but ``applies`` only by
     use case, so INC-11.1 of another project goes to W1-02 first when it has no Monitor, with
@@ -85,3 +90,15 @@ def test_another_project_now_takes_the_monitor_first_detour_like_inc_03_1(projec
     with_mon = _fields(project_key=project, use_case="INC-11.1", route=ROUTE,
                        ticket_monitor="66096")
     assert _decision(with_mon) == (False, True)
+
+
+def test_a_real_vads_ticket_is_monitor_only_and_a_tads_one_is_not():
+    """OQ-16 (Pass 4): the row's project is the real tickets' project. Red when the row goes back
+    to TADS: a VADS INC-11.1 ticket without a Monitor would get ``monitor_only`` False and the
+    "no PL/Epic configuration" note instead of the Monitor-only hand-off."""
+    vads = _fields(project_key="VADS", use_case="INC-11.1", route=ROUTE, ticket_monitor="")
+    assert (vads["monitor_only"], vads["fields_note"]) == (True, "")
+    tads = _fields(project_key="TADS", use_case="INC-11.1", route=ROUTE, ticket_monitor="")
+    assert (tads["applies"], tads["monitor_only"]) == (1, False)
+    assert tads["fields_note"] == (
+        "chưa có cấu hình PL/Epic cho project TADS — không ghi PL, Epic")
