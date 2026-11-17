@@ -7,7 +7,8 @@
     "SR-22.2 (spec ams-sr-22-2-lc-promotion, #2090): include fragment wf_ams_sr_22_2 (LC port of wf_ams_sr_23_2, server lc-promotion-read); ams_w2_conclusions 1.16.0 adds the five SR-22.2 / TADS rows (PL1.1, assignee empty ⇒ WF-W1-02 reads ams_assignee_by_pl TADS·PL1.1); ams_ticket_required_fields 1.4.0 copies the four SR-23.2 field rows for SR-22.2 (same sheet step 2.1 list).",
     "#2132 (spec ams-sr-22-1-aegis): wf_ams_sr_22_1 1.0.0 (fragment, include_workflows) — SR-22.1 «Check log thao tác của user trên đơn hàng» for Long Châu / TADS, the LC twin of wf_ams_sr_23_1: ams_ticket_required_fields 1.5.0 + SR-22.1 rows (= SR-23.1's patterns), ams_w2_conclusions 1.17.0 + SR-22.1 TADS order_read → PL1.1 (the person from W1-02 ams_assignee_by_pl TADS·PL1.1), tenant_params long_chau sr021_log_retention_days = 7 (Log Center LC keeps 7 days, the same value as fptshop). The order read is SR-22.3's tool and Monitor SSO.",
     "#2177 (spec ams-inc-07-1-aegis): wf_ams_inc_07_1 2.0.0 — lỗi hoàn tất \"đính kèm danh sách voucher\" qua aegis, chỉ long_chau, chỉ đọc: Jira (chủ worker) → lần lượt từng đơn (tối đa 10, mã đơn từ ô nhập + ticket) lc-rsa-order-read.getOrderHistory → lc-loyalty-exchange-read.getLoyaltyExchangesByOrderCode, cả hai bằng SSO của Monitor (item_actor_sso); voucher treo (2, 5) ⇒ pl_pl2_2, đã dùng (1) ⇒ pl_pl1 (hàng sẵn có của ams_w2_conclusions), còn lại Bước 8 / AMS; PL của ticket theo thứ hạng là dữ liệu của bước; ≥ 3 đơn vướng voucher ⇒ câu nghi sự cố hệ thống; mọi nhánh → WF-W1-02 (W1-04 bỏ). Bỏ mock rsa-by-project / promotion / jira-confluence của 1.1.5.",
-    "#2171 (spec ams-inc-14-1-aegis, AMS v02): wf_ams_inc_14_1 2.0.0 — the dry-run 'bấm Thanh toán' check_order_payment (rsa-pharmacy, mock only) and rsa-by-project.get_order are gone; read-only on aegis as the ticket's Monitor (item_actor_sso): s00b reads shop / order code / error image from the ticket (sheet Bước 2.1), lc-rsa-order-read.getOrderHistory then lc-payment-read.getPaymentHistory(payment.paymentCode), one rule table missing_info → order_not_found (none / 403 / shop differs) → paid (isPayment true) → not_paid; paid ⇒ WF-W1-02 with ams_w2_conclusions 1.19.0 TADS · INC-14.1 · paid = PL1.1 · team payment (KhiemHT, ams_team_pic) · label PayNT + the isPayment evidence image; the others ⇒ WF-W1-04 reply (no SR, OQ-4). No cause diagnosis (ThanhNTQ2)."
+    "#2171 (spec ams-inc-14-1-aegis, AMS v02): wf_ams_inc_14_1 2.0.0 — the dry-run 'bấm Thanh toán' check_order_payment (rsa-pharmacy, mock only) and rsa-by-project.get_order are gone; read-only on aegis as the ticket's Monitor (item_actor_sso): s00b reads shop / order code / error image from the ticket (sheet Bước 2.1), lc-rsa-order-read.getOrderHistory then lc-payment-read.getPaymentHistory(payment.paymentCode), one rule table missing_info → order_not_found (none / 403 / shop differs) → paid (isPayment true) → not_paid; paid ⇒ WF-W1-02 with ams_w2_conclusions 1.19.0 TADS · INC-14.1 · paid = PL1.1 · team payment (KhiemHT, ams_team_pic) · label PayNT + the isPayment evidence image; the others ⇒ WF-W1-04 reply (no SR, OQ-4). No cause diagnosis (ThanhNTQ2).",
+    "#2177 fix (INC-07.1 2.0.1, test vận hành 17/11): chuyển W1-02 bằng loại ticket ĐỌC TỪ JIRA (${s00a_jira_get_issue.issuetype || issue_type}) — W1-02 chỉ nhận đúng Incident / Support Request, chữ người dùng gõ «INCIDENT» làm hỏng bước chuyển; ô PL có pattern mã ngắn không dấu ≤ 25 ký tự để chatbot không điền câu lỗi «Đơn hàng của bạn có đính kèm…» vào PL (PL nhập tay thắng PL của bảng)."
   ],
   "include_workflows": [
     "wf_ams_sr_23_1",
@@ -6423,7 +6424,9 @@
           "label": "PL (AMS chọn tay)",
           "required": false,
           "type": "string",
-          "note": "Tuỳ chọn: PL AMS muốn chuyển, thắng PL tra từ bảng kết luận."
+          "note": "Tuỳ chọn: PL AMS muốn chuyển, thắng PL tra từ bảng kết luận.",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9 .:_-]{0,24}$",
+          "x-agentos-pattern-reason": "Chỉ nhập mã PL ngắn, không dấu, tối đa 25 ký tự (ví dụ PL2.2, PL1.1, ICT1); để trống để em tự lấy PL theo kết luận."
         }
       ],
       "intent": {
@@ -7014,7 +7017,7 @@
               "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
               "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
               "issue_key": "${issue_key}",
-              "issue_type": "${issue_type}",
+              "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
               "monitor": "${s00a_jira_get_issue.monitor_name?}",
               "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
@@ -7024,7 +7027,7 @@
           }
         }
       },
-      "version": "2.0.0",
+      "version": "2.0.1",
       "result_steps": [
         {
           "step": "s03a_detect",
