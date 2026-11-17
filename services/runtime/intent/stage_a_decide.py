@@ -367,7 +367,10 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
             # task/status family (R-8 amended, TD-2128) — the cascade decides; never a
             # canned end-turn reply or a "which work?" card on a coin flip.
             return _to_kb(scored, settings, out, "ambiguous_question")
-        return clarify("ambiguous")
+        # work_turn read the turn as work but the top label is a question one (a KB
+        # scope, smalltalk): offer the work family of the nearest rival, never the
+        # end-turn chips ("Chào hỏi" / "Ngoài phạm vi") alone (#2169).
+        return clarify("ambiguous", second.family if best.family == FAMILY_QUESTION else None)
     if best.label in END_TURN_LABELS and best.best < settings.tau_short_circuit:
         return out(DECISION_FALLBACK, FALLBACK_LABEL, "short_circuit_guard")
     if question and is_effectful_prefix(best.label):

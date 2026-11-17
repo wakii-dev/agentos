@@ -133,3 +133,15 @@ def test_the_decision_is_deterministic():
     pairs = (("workflow:wf_a", 0.91), ("kb:default", 0.90), ("teach", 0.89))
     first = _resolve(*pairs, text="việc a")
     assert all(_resolve(*pairs, text="việc a") == first for _ in range(5))
+
+
+def test_a_work_turn_whose_top_label_is_a_kb_scope_offers_the_workflows_not_end_turn_chips():
+    """#2169 — CI 2026-11-17: ticket + order + 'chưa hoàn điểm' scored kb:default 0.8817 over
+    INC-14.1 / INC-15.1 / INC-19.1 (margin 0.0036, tier off). The chips were taken from the
+    KB family (smalltalk / out_of_scope / kb) — RED when the work family is not offered."""
+    res = _resolve(("kb:default", 0.8817, 0.8813), ("workflow:wf_a", 0.8781, 0.8684),
+                   ("workflow:wf_b", 0.8774, 0.8756), ("workflow:wf_c", 0.8733, 0.8663),
+                   ("smalltalk", 0.80), ("out_of_scope", 0.79),
+                   text="đơn đã hủy nhưng hệ thống chưa hoàn điểm cho khách")
+    assert res.decision == "clarify" and res.reason == "ambiguous"
+    assert res.chips == ("workflow:wf_a", "workflow:wf_b", "workflow:wf_c", "kb:default")
