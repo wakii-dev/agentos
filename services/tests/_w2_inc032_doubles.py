@@ -10,7 +10,7 @@ from services.tests._w2_inc031_doubles import INC031, doubles as _doubles031
 __all__ = ["INC031", "INC032", "doubles"]  # INC031 re-exported: test_s3_w2_golden's one import
 
 INC032 = "wf_ams_inc_03_2"
-#: file name → the four allowlisted fields the OCR + extractor read from that image (the
+#: file name → the allowlisted fields the OCR + extractor read from that image (the
 #: orders of tools/mcp_mock/fixtures/lc-rsa-order-read.json LC-MOCK-0321…0326); an unlisted
 #: file is unreadable.
 INC032_IMAGES: dict[str, dict[str, str | None]] = {
@@ -39,6 +39,21 @@ INC032_IMAGES: dict[str, dict[str, str | None]] = {
                                     "transaction_ref": "EWREF-MOCK-0327-1"},
     "momo-ten-vi-0327.png": {"amount": "250.000 đ", "paid_at": "11:03 06/11/2026",
                              "transaction_ref": "MoMo"},
+    # #2217 (TADS-67115, B phương án A): matched by wallet name + amount + time against
+    # getPaymentHistory eWallets[] of PC-MOCK-0327 (MoMo 250000, createdDate
+    # 2026-11-06T11:03:00); X = wallet_minutes 15 of s04b
+    "momo-vi-khop-0327.png": {"wallet": "MoMo", "amount": "250.000 đ",
+                              "paid_at": "11:05 06/11/2026",
+                              "transaction_ref": "MOMO-MOCK-0327-A"},
+    "zalopay-sai-vi-0327.png": {"wallet": "ZaloPay", "amount": "250.000 đ",
+                                "paid_at": "11:05 06/11/2026",
+                                "transaction_ref": "ZALO-MOCK-0327-B"},
+    "momo-lech-gio-0327.png": {"wallet": "MoMo", "amount": "250.000 đ",
+                               "paid_at": "11:30 06/11/2026",   # 27 min > 15
+                               "transaction_ref": "MOMO-MOCK-0327-C"},
+    "momo-lech-tien-0327.png": {"wallet": "MoMo", "amount": "260.000 đ",   # 10000 > 5000
+                                "paid_at": "11:05 06/11/2026",
+                                "transaction_ref": "MOMO-MOCK-0327-D"},
 }
 
 
@@ -47,7 +62,8 @@ def _ocr_text(name: str) -> str | None:
     if f is None:
         return None
     return (f"Giao dịch thành công\nSố tiền: {f['amount']}\nThời gian: {f['paid_at']}\n"
-            f"Mã giao dịch: {f['transaction_ref']}")
+            f"Mã giao dịch: {f['transaction_ref']}"
+            + (f"\nVí: {f['wallet']}" if f.get("wallet") else ""))
 
 
 def _read_document(data, params, ctx) -> dict:
@@ -70,8 +86,8 @@ def _read_document(data, params, ctx) -> dict:
 
 
 def _model(vars_: dict, step: dict, spec: dict) -> dict:
-    """The grounded extractor of ``s02d_image_fields`` (one image per item): the four
-    allowlisted fields of that image, nothing else."""
+    """The grounded extractor of ``s02d_image_fields`` (one image per item): the allowlisted
+    fields of that image (#2217: five — + ``wallet``), nothing else."""
     kinds = {op["kind"] for op in spec["operations"]}
     assert "extract" in kinds and str(step["id"]).startswith("s02d_image_fields"), (
         step["id"], sorted(kinds))
