@@ -24,6 +24,7 @@ from services.runtime.feedback import export as fb_export
 from services.runtime.feedback import listing as fb_listing
 
 from .auth import Principal
+from .config_integrations import get_portal_public_url
 from .routes_feedback import _errors, _feature_gate, _get_store, require_triage
 
 router = APIRouter(prefix="/feedback", tags=["feedback"],
@@ -38,7 +39,8 @@ def export_feedback(
     tenant_id: str | None = Query(None),
     p: Principal = Depends(require_triage),
 ) -> Response:
-    """Filtered reports as ``xlsx`` ("Báo cáo" + "Tổng hợp") or ``csv``, newest first."""
+    """Filtered reports as ``xlsx`` ("Báo cáo" + "Tổng hợp" + "Tệp đính kèm") or
+    ``csv``, newest first, with absolute report + file download links (R-26)."""
     filters = {"status": status, "category": category, "tenant_id": tenant_id or None}
     with _errors():
         if format not in fb_export.FORMATS:
@@ -56,7 +58,9 @@ def export_feedback(
                            f"{fb_export.MAX_ROWS} dòng mỗi lần xuất. Hãy lọc theo trạng "
                            "thái, loại hoặc tenant rồi xuất lại."),
                 "total": total, "max_rows": fb_export.MAX_ROWS})
-        body = fb_export.render(rows, format)
+        files = fb_listing.export_attachments(store, [r["feedback_id"] for r in rows])
+        rows, files = fb_export.with_links(rows, files, get_portal_public_url())
+        body = fb_export.render(rows, format, files)
     store.audit(event_type="feedback.exported", actor=p.username,
                 tenant_id=tenant_id or "",
                 payload={"format": format, "filters": filters, "row_count": len(rows)})

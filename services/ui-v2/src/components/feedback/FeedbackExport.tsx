@@ -18,7 +18,7 @@ import { FeedbackFilters } from "@/components/feedback/FeedbackFilters";
 
 const MSG = defineMessages({
   heading: { id: "feedback.export.heading", defaultMessage: "Xuất báo cáo cho team AI", description: "Tiêu đề khối xuất Excel trên /feedback (chỉ team AI thấy)" },
-  hint: { id: "feedback.export.hint", defaultMessage: "Tệp Excel gồm sheet \"Báo cáo\" (từng báo cáo, mô tả đã che) và \"Tổng hợp\" (đếm theo trạng thái, loại, mức độ, mảng, pháp nhân, tuần).", description: "Giải thích nội dung tệp xuất" },
+  hint: { id: "feedback.export.hint", defaultMessage: "Tệp Excel gồm sheet \"Báo cáo\" (từng báo cáo, mô tả đã che, link mở báo cáo), \"Tệp đính kèm\" (link tải từng ảnh, video, tệp — cần đăng nhập) và \"Tổng hợp\" (đếm theo trạng thái, loại, mức độ, mảng, pháp nhân, tuần).", description: "Giải thích nội dung tệp xuất" },
   xlsx: { id: "feedback.export.xlsx", defaultMessage: "Xuất Excel", description: "Nút tải tệp xlsx" },
   running: { id: "feedback.export.running", defaultMessage: "Đang xuất…", description: "Nút Xuất Excel khi đang tải" },
   error: { id: "feedback.export.error", defaultMessage: "Không xuất được báo cáo.", description: "Lỗi xuất khi server không trả câu cụ thể" },

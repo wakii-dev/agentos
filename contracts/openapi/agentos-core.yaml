@@ -3393,9 +3393,13 @@ paths:
         silent truncation. `422 FEEDBACK_INVALID` for a bad `format` / filter value.
         One row per report: code, tenant, created / updated (Asia/Ho_Chi_Minh
         `YYYY-MM-DD HH:MM`), category, severity, status, reporter domains, reporter,
-        route, the redacted description, the number of stored files, `jira_key` and
-        the portal path `/feedback/{feedback_id}` — no file content or download link.
-        `xlsx` has two sheets: "Báo cáo" (the rows) and "Tổng hợp" (counts by status,
+        route, the redacted description, the number of stored files, `jira_key`, the
+        report link `<portal>/feedback/{feedback_id}` and one link per active file
+        `<portal>/bff/api/feedback/{feedback_id}/attachments/{attachment_id}` (the
+        authenticated download route — never a presigned URL, object key or file
+        content; `<portal>` = `AGENTOS_PORTAL_PUBLIC_URL`, unset ⇒ site-relative).
+        `xlsx` has three sheets: "Báo cáo" (the rows), "Tệp đính kèm" (one line per
+        file with a clickable link) and "Tổng hợp" (counts by status,
         category, severity, domain, tenant and ISO week of creation, computed from the
         same rows). Text cells starting with `= + - @`, TAB or CR are prefixed with
         `'`. CSV is UTF-8 with BOM. Headers: `Content-Disposition: attachment;

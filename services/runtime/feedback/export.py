@@ -7,9 +7,12 @@ query), so the two sheets always agree.
 
 What a row carries (R-22): code, tenant, created/updated (business-local time),
 category, severity, status, the reporter's domains, the reporter, the route from the
-redacted context, the redacted description, the count of stored files, ``jira_key``
-and the portal path ``/feedback/{feedback_id}``. Never a file, object key or download
-URL. Every text cell goes through the ONE spreadsheet guard
+redacted context, the redacted description, the count of stored files, ``jira_key``,
+the portal link ``<portal>/feedback/{feedback_id}`` and (R-26) one link per active file
+``<portal>/bff/api/feedback/{feedback_id}/attachments/{attachment_id}`` — the same
+authenticated download route the portal uses (login / Bearer + the read rule), never a
+presigned URL or object key; xlsx adds sheet "Tệp đính kèm" (one line per file).
+``<portal>`` = ``AGENTOS_PORTAL_PUBLIC_URL``; unset ⇒ links stay site-relative. Every text cell goes through the ONE spreadsheet guard
 (``report_delivery.cell_safety.safe_text``): a formula trigger gets ``'``.
 """
 from __future__ import annotations
@@ -32,6 +35,13 @@ MAX_ROWS = 5_000
 BUSINESS_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 DETAIL_SHEET = "Báo cáo"
 SUMMARY_SHEET = "Tổng hợp"
+FILES_SHEET = "Tệp đính kèm"
+#: Header → attachment key of sheet "Tệp đính kèm" (R-26).
+FILE_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("Mã báo cáo", "code"), ("Tên tệp", "file_name"), ("Loại tệp", "kind"),
+    ("Định dạng", "content_type"), ("Dung lượng (byte)", "size_bytes"),
+    ("Tải lên lúc", "created_at"), ("Link tải", "url"),
+)
 NO_DOMAIN = "(không có mảng)"
 
 #: Header → row key (Vietnamese: the file is read by people).
@@ -50,6 +60,7 @@ COLUMNS: tuple[tuple[str, str], ...] = (
     ("Số tệp", "attachment_count"),
     ("Jira", "jira_key"),
     ("Liên kết", "link"),
+    ("Link tệp", "attachment_links"),
 )
 
 MEDIA_TYPES = {
@@ -66,9 +77,39 @@ def _local(value: Any) -> datetime | None:
     return None
 
 
+def report_url(base_url: str, feedback_id: str) -> str:
+    return f"{base_url}/feedback/{feedback_id}"
+
+
+def attachment_url(base_url: str, feedback_id: str, attachment_id: str) -> str:
+    """The portal's own authenticated download path (BFF → ``GET /feedback/{id}/
+    attachments/{att}``): still needs a session / Bearer and passes the read rule."""
+    return f"{base_url}/bff/api/feedback/{feedback_id}/attachments/{attachment_id}"
+
+
+def with_links(rows: list[dict], attachments: list[dict], base_url: str
+               ) -> tuple[list[dict], list[dict]]:
+    """Rows + files enriched with absolute links (R-26). ``base_url`` = the portal's
+    public origin; empty ⇒ site-relative links (still resolvable on the portal)."""
+    base = (base_url or "").rstrip("/")
+    codes = {r["feedback_id"]: r.get("code") for r in rows}
+    files = [{**a, "code": codes.get(a["feedback_id"], ""),
+              "url": attachment_url(base, a["feedback_id"], a["attachment_id"])}
+             for a in attachments if a["feedback_id"] in codes]
+    by_report: dict[str, list[str]] = {}
+    for f in files:
+        by_report.setdefault(f["feedback_id"], []).append(f["url"])
+    # "Số tệp" counts the SAME files the links list (one read, the two never disagree).
+    out = [{**r, "link": report_url(base, r["feedback_id"]),
+            "attachment_count": len(by_report.get(r["feedback_id"], [])),
+            "attachment_links": "\n".join(by_report.get(r["feedback_id"], []))}
+           for r in rows]
+    return out, files
+
+
 def _value(row: dict, key: str) -> Any:
     if key == "link":
-        return f"/feedback/{row['feedback_id']}"
+        return row.get("link") or report_url("", row["feedback_id"])
     if key == "reporter_domains":
         return ", ".join(row.get("reporter_domains") or [])
     return row.get(key)
@@ -133,8 +174,17 @@ def csv_bytes(rows: list[dict]) -> bytes:
     return buf.getvalue().encode("utf-8-sig")
 
 
-def xlsx_bytes(rows: list[dict]) -> bytes:
-    """Sheet "Báo cáo" (one line per report) + sheet "Tổng hợp" (R-23)."""
+def _hyperlink(ws, column: int, url_key: str, rows: list[dict]) -> None:
+    """Make column ``column`` clickable (row 2.. = ``rows``); text stays the URL."""
+    for i, row in enumerate(rows, start=2):
+        url = row.get(url_key)
+        if url and url.startswith(("https://", "http://")):
+            ws.cell(row=i, column=column).hyperlink = url
+
+
+def xlsx_bytes(rows: list[dict], files: list[dict] | None = None) -> bytes:
+    """Sheets "Báo cáo" (one line per report), "Tệp đính kèm" (one line per active
+    file, clickable link — R-26) and "Tổng hợp" (R-23)."""
     from openpyxl import Workbook
 
     workbook = Workbook()
@@ -143,6 +193,12 @@ def xlsx_bytes(rows: list[dict]) -> bytes:
     detail.append([header for header, _ in COLUMNS])
     for row in rows:
         detail.append([cell(row, key) for _, key in COLUMNS])
+    _hyperlink(detail, [k for _, k in COLUMNS].index("link") + 1, "link", rows)
+    sheet = workbook.create_sheet(FILES_SHEET)
+    sheet.append([header for header, _ in FILE_COLUMNS])
+    for f in files or []:
+        sheet.append([cell(f, key) for _, key in FILE_COLUMNS])
+    _hyperlink(sheet, len(FILE_COLUMNS), "url", files or [])
     totals = workbook.create_sheet(SUMMARY_SHEET)
     for title, counts in summary(rows):
         totals.append([title])
@@ -154,10 +210,11 @@ def xlsx_bytes(rows: list[dict]) -> bytes:
     return buf.getvalue()
 
 
-def render(rows: list[dict], fmt: str) -> bytes:
-    return xlsx_bytes(rows) if fmt == "xlsx" else csv_bytes(rows)
+def render(rows: list[dict], fmt: str, files: list[dict] | None = None) -> bytes:
+    return xlsx_bytes(rows, files) if fmt == "xlsx" else csv_bytes(rows)
 
 
-__all__ = ["BUSINESS_TZ", "COLUMNS", "DETAIL_SHEET", "FORMATS", "MAX_ROWS", "MEDIA_TYPES",
-           "NO_DOMAIN", "SUMMARY_SHEET", "cell", "csv_bytes", "iso_week", "render",
-           "summary", "xlsx_bytes"]
+__all__ = ["BUSINESS_TZ", "COLUMNS", "DETAIL_SHEET", "FILES_SHEET", "FILE_COLUMNS", "FORMATS",
+           "MAX_ROWS", "MEDIA_TYPES", "NO_DOMAIN", "SUMMARY_SHEET", "attachment_url", "cell",
+           "csv_bytes", "iso_week", "render", "report_url", "summary", "with_links",
+           "xlsx_bytes"]
