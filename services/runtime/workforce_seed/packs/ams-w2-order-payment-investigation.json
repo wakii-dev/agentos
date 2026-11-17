@@ -15077,11 +15077,12 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.1#4.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
@@ -15120,7 +15121,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.1"
+      "version": "1.5.2"
     },
     {
       "data_classes": [
@@ -16561,11 +16562,12 @@
                 "project_key": "${project_key}",
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
               },
+              "item_key": "${issue_key}:conclusion",
               "target_workflow": "wf_ams_w1_02"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
-              "version": "1.0.0"
+              "version": "1.1.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-15.2#4.5",
             "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (4.5)",
@@ -16604,7 +16606,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.1"
+      "version": "2.2.2"
     },
     {
       "data_classes": [

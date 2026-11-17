@@ -9750,7 +9750,12 @@
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion"
+          },
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.1.0"
           }
         },
         "s04f_handoff": {
@@ -9811,7 +9816,7 @@
           }
         }
       },
-      "version": "1.5.1",
+      "version": "1.5.2",
       "result_steps": [
         {
           "step": "s04a_detect",
@@ -10648,14 +10653,19 @@
               "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
               "project_key": "${project_key}",
               "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
-            }
+            },
+            "item_key": "${issue_key}:conclusion"
+          },
+          "skill_ref": {
+            "skill_id": "workflow_handoff",
+            "version": "1.1.0"
           }
         },
         "s04f_handoff": {
           "omit": true
         }
       },
-      "version": "2.2.1",
+      "version": "2.2.2",
       "result_steps": [
         {
           "step": "s04a_detect",
