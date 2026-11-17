@@ -293,7 +293,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.2.2", "2.1.2")  # #2190
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.2.3", "2.1.3")  # #2212
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────

@@ -38,7 +38,8 @@
     "#2158 (spec ams-inc-03-1-aegis R-15…R-18 + ams-inc-03-2-aegis R-10…R-13, B approve 2026-11-16, TADS-67046): INC-03.1 2.2.0 + INC-03.2 2.1.0 — (1) an order read refused with for_each report[].reason = not_permitted (any code: the gateway's forbidden or RSA's own upstream_forbidden) is its own order state unviewable ⇒ order_unviewable ('chưa xem được đơn — Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng', B: neither a sure permission gap nor not found); never classified from error TEXT (the denied_text regex and the '403' regex are gone); order_not_found only on an answer with no order; no reason ⇒ lookup_error. (2) ticket order_unviewable ⇒ WF-W1-04 (comment as the Monitor, Monitor PAT, no requester tag), never a bare degraded run; the other stops stay degraded for AMS. (3) every WF-W1-04 hand-off (needs_requester, no_order_code, order_unviewable) passes keep_status = true ⇒ W1-04 1.9.0 keeps the ticket's status. (4) s02e reads the image's order code by the R-8 rule (23 digits standalone, after removing spaces / dots / dashes): valid / invalid (digits but not 23) / none; s04i order_imgs: an image coded for another ticket order is not this order's, a valid code on no ticket order ⇒ code_mismatch (order_code_mismatch, 'mã đơn'), an invalid code ⇒ code_invalid (order_code_invalid, 'mã đơn trên ảnh không hợp lệ'), both needs_requester; an image without a code is never an error; a matching image still wins (state order ok → fetch_failed → code_mismatch → code_invalid → unreadable / no_image).",
     "#2158 issue item 2 (2026-11-16): EVERY stop of INC-03.1 / INC-03.2 (text_too_long, too_many_codes, no_image, too_many_images, order_unviewable, lookup_error, fetch_failed, no_voucher, no_result — one list, s06f stop_ids) with a Monitor on the ticket (s06f stop_to_monitor) hands WF-W1-04 a note FOR THE MONITOR through the same s06j_handoff (comment as the Monitor with the Monitor's PAT, no requester tag, keep_status = true): result 'Quy trình kiểm tra thanh toán chưa kết luận được …', cause = the ticket rule's reason + the order details, action 'Monitor kiểm tra và xử lý theo lý do trên …' (order_unviewable keeps its own sentences). The run still ends degraded with the same reason for AMS (s06i_handoff degrade case on stop_to_monitor). no_monitor (nobody to write as) and a stop without a Monitor keep the old degraded run, no hand-off.",
     "#2175 (spec ams-inc-03-1-aegis T-15 + ams-inc-03-2-aegis T-12, B 2026-11-17, TADS-67115; the fields arrive with aegis#305): INC-03.1 2.2.1 + INC-03.2 2.1.1 — s04i_order_facts orders_tx reads a wallet's transaction codes (getPaymentHistory eWallets[] / eWalletsOnline[]) from the element's transactionId and referenceId, as the QR / transfer lists read theirs; transactionVendor is the wallet's NAME (MoMo, Zalopay), no longer a code. Before: an order paid by a wallet always read 'mã giao dịch' mismatch (the picture's wallet code ≠ 'MoMo') and a picture that printed 'MoMo' as its code matched. An element without either field has no code (the picture then finds none ⇒ txn_missing, never a silent match). One expression, no per-wallet branch; the other sources (qr txnCode / referenceId, transfers, payoo, order transactionId) are unchanged.",
-    "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — per the aegis contract (lc-rsa-ecom-api getOrderHistory) a 403 with a message means the order does not exist or the customer hid it, and NT confirmed no permission block. s03b_order_list reads report[i].code too: reason not_permitted AND code upstream_forbidden (RSA's own 403; derivations refused_reason / not_found_code, pack data) ⇒ the order is not_found ⇒ order_not_found ⇒ ticket needs_requester ⇒ WF-W1-04 asks the requester to check the order code (tagged, keep_status). The gateway's own refusal (code forbidden) or no reason/code ⇒ lookup_error, as before. The order state unviewable and every order_unviewable branch are gone (s04i state, s06a rule, s06b n_unviewable, s06c row + its n_unviewable == 0 conditions, s06e conclusion_text / monitor_line, s06f monitor_lines / unviewable_lines / stop_ids / reply_* branch, value_labels). Requester sentence: 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (no new RAI, B 2026-11-17)."
+    "#2190 (spec ams-inc-03-1-aegis R-20 + ams-inc-03-2-aegis R-15, B approve 2026-11-17, TADS-67107; reverses the #2158 403 decision): INC-03.1 2.2.2 + INC-03.2 2.1.2 — per the aegis contract (lc-rsa-ecom-api getOrderHistory) a 403 with a message means the order does not exist or the customer hid it, and NT confirmed no permission block. s03b_order_list reads report[i].code too: reason not_permitted AND code upstream_forbidden (RSA's own 403; derivations refused_reason / not_found_code, pack data) ⇒ the order is not_found ⇒ order_not_found ⇒ ticket needs_requester ⇒ WF-W1-04 asks the requester to check the order code (tagged, keep_status). The gateway's own refusal (code forbidden) or no reason/code ⇒ lookup_error, as before. The order state unviewable and every order_unviewable branch are gone (s04i state, s06a rule, s06b n_unviewable, s06c row + its n_unviewable == 0 conditions, s06e conclusion_text / monitor_line, s06f monitor_lines / unviewable_lines / stop_ids / reply_* branch, value_labels). Requester sentence: 'không tìm thấy đơn trên RSA Long Châu (đơn không tồn tại hoặc khách đã ẩn đơn)'. pack_version stays 0.4.0 (no new RAI, B 2026-11-17).",
+    "#2212 (spec ams-inc-03-1-aegis + ams-inc-03-2-aegis, owner 2026-11-17, TADS-67103): INC-03.1 2.2.3 + INC-03.2 2.1.3 — s06i_handoff (WF-W1-02) passes monitor = ${s00a_jira_get_issue.monitor_name?} (the Jira USERNAME). It passed .monitor = the display name ('Nguyễn …'), which W1-02 s04b_monitor_email (jira_get_user_access) rejects against ^[A-Za-z0-9._@-]{1,128}$ ⇒ W1-02 failed and the paid / not_paid / mixed branch never set the PL or the result comment. The other W2 hand-offs to WF-W1-02 already pass monitor_name. pack_version stays 0.4.0."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -5358,7 +5359,7 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s06d_conclusion.rows_mapped.0.labels?}",
-                "monitor": "${s00a_jira_get_issue.monitor?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${pl || s06d_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
@@ -5444,7 +5445,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.2.2"
+      "version": "2.2.3"
     },
     {
       "data_classes": [
@@ -8055,7 +8056,7 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "labels": "${s06d_conclusion.rows_mapped.0.labels?}",
-                "monitor": "${s00a_jira_get_issue.monitor?}",
+                "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${pl || s06d_conclusion.rows_mapped.0.pl}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s06f_ticket_text.rows_derived.0.ticket_note}"
@@ -8141,7 +8142,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.1.2"
+      "version": "2.1.3"
     },
     {
       "data_classes": [
