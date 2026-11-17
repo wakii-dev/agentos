@@ -39,7 +39,12 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "order_without_voucher_degrades_for_ams": ("no_voucher", None, "degraded"),
         "voucher_amount_without_serial_degrades_for_ams": ("no_voucher", None, "degraded"),
         "unknown_voucher_serial_degrades_never_used": ("lookup_error", None, "degraded"),
-        "two_orders_used_and_unused_mixed_pl1_1": ("mixed", "PL1.1", "succeeded")}
+        "two_orders_used_and_unused_mixed_pl1_1": ("mixed", "PL1.1", "succeeded"),
+        # #2158 (R-10…R-13): RSA's 403 is its own conclusion (a note for the Monitor via
+        # WF-W1-04), a foreign order code on the image asks the requester; neither reads a voucher
+        "order_unviewable_rsa_403_goes_to_monitor_no_voucher_read": (
+            "order_unviewable", None, "degraded"),
+        "image_other_order_code_mismatch_no_voucher_read": ("needs_requester", None, "succeeded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -52,7 +57,9 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
     assert never_read == {  # read only for an order that matched its image and is paid
         "not_paid_never_reads_the_voucher", "image_mismatch_goes_to_requester_not_w1_02",
         "order_without_voucher_degrades_for_ams",
-        "voucher_amount_without_serial_degrades_for_ams"}
+        "voucher_amount_without_serial_degrades_for_ams",
+        "order_unviewable_rsa_403_goes_to_monitor_no_voucher_read",
+        "image_other_order_code_mismatch_no_voucher_read"}
 
 
 def _workflow() -> dict:
@@ -61,7 +68,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.0.1"  # 2.0.1: one payment_proof_attachment_id input
+    assert wf["version"] == "2.1.0"  # 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -73,10 +80,13 @@ def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     reply = next(s for s in wf["definition"]["steps"] if s["id"] == "s06j_handoff")
     assert "wf_ams_w1_04" in reply["params"]["allowed_targets"]
     assert reply["guard"] == (
-        "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code']")
-    # W1-04 replies only from real conclusion fields (#2054 mục 6): result / cause / action
+        "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code'] "
+        "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
+    # W1-04 replies only from real conclusion fields (#2054 mục 6): result / cause / action;
+    # #2158: every reply keeps the ticket's status (a question / a note, not a conclusion)
     assert set(reply["params"]["handoff_inputs"]) == {
-        "issue_key", "result", "cause", "requester_action"}
+        "issue_key", "result", "cause", "requester_action", "keep_status"}
+    assert reply["params"]["handoff_inputs"]["keep_status"] is True
 
 
 def test_the_conclusion_rows_of_inc_03_2():
@@ -170,8 +180,8 @@ def _order_fact(state: str, pay_flag: str, voucher_state: str) -> dict:
 
 def test_inc032_order_rules_conclude_exactly_once_on_every_reachable_fact_row():
     rules = _steps(INC032)["s06a_detect"]["params"]["rules"]
-    states = ("permission_denied", "lookup_error", "fetch_failed", "not_found", "unreadable",
-              "no_image", "txn_missing", "amount_mismatch", "ok")
+    states = ("unviewable", "lookup_error", "fetch_failed", "not_found", "unreadable",
+              "no_image", "txn_missing", "amount_mismatch", "code_mismatch", "code_invalid", "ok")
     seen: set[str] = set()
     for state, pay, voucher in itertools.product(
             states, ("yes", "no", "unknown"),
@@ -198,19 +208,19 @@ def test_inc032_order_rules_conclude_exactly_once_on_every_reachable_fact_row():
 
 def _ticket(**counts: int) -> dict:
     fact = {"n_codes": 1, "text_too_long": 0, "codes_over": 0, "n_images": 1, "images_over": 0,
-            "has_monitor": 1, "ready": 1, "n_permission": 0, "n_lookup": 0, "n_fetch": 0,
+            "has_monitor": 1, "ready": 1, "n_unviewable": 0, "n_lookup": 0, "n_fetch": 0,
             "n_problem": 0, "n_no_voucher": 0, "n_used": 0, "n_unused": 0, "n_not_paid": 0}
     fact.update(counts)
     kinds = [fact["n_used"], fact["n_unused"], fact["n_not_paid"]]
     fact["n_kinds"] = sum(1 for n in kinds if n > 0)
-    fact["n_orders"] = sum(fact[k] for k in ("n_permission", "n_lookup", "n_fetch", "n_problem",
+    fact["n_orders"] = sum(fact[k] for k in ("n_unviewable", "n_lookup", "n_fetch", "n_problem",
                                               "n_no_voucher", "n_used", "n_unused", "n_not_paid"))
     return fact
 
 
 def test_inc032_ticket_rules_conclude_exactly_once_and_route_as_the_owner_decided():
     rules = _steps(INC032)["s06c_ticket_decision"]["params"]["rules"]
-    names = ("n_permission", "n_lookup", "n_fetch", "n_problem", "n_no_voucher", "n_used",
+    names = ("n_unviewable", "n_lookup", "n_fetch", "n_problem", "n_no_voucher", "n_used",
              "n_unused", "n_not_paid")
     seen: set[str] = set()
     for values in itertools.product((0, 1), repeat=len(names)):
@@ -233,6 +243,7 @@ def test_inc032_ticket_rules_conclude_exactly_once_and_route_as_the_owner_decide
         "mixed": _ticket(n_used=1, n_unused=1),
         "needs_requester": _ticket(n_used=1, n_problem=1),  # an image problem beats the rest
         "no_voucher": _ticket(n_used=1, n_no_voucher=1),    # degrade for AMS, no PL guessed
-        "lookup_error": _ticket(n_used=1, n_lookup=1)}      # voucher_unknown counts as a lookup
+        "lookup_error": _ticket(n_used=1, n_lookup=1),      # voucher_unknown counts as a lookup
+        "order_unviewable": _ticket(n_used=1, n_unviewable=1)}  # #2158: a note for the Monitor
     assert {name: _fires(rules, fact) for name, fact in route.items()} == {
         name: [name] for name in route}

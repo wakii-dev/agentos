@@ -16,7 +16,8 @@
     "#2132 (spec ams-sr-22-1-aegis R-1, OQ-3): route SR-22.1 → wf_ams_sr_22_1 (ams_use_case_routes 1.8.0), ams_use_case_fields 1.12.0 (TADS · SR-22.1, monitor_only), the TADS keyword row «log thao tác» now names SR-22.1 instead of SR-22.3 (SR-22.3 keeps «log cấp phát» and every HĐĐT row) and two TADS rows «lịch sử thao tác» / «user thao tác» name SR-22.1 (no «kiểm tra đơn hàng» row: both LC titles say «kiểm tra thông tin đơn hàng», so it would take a mixed HĐĐT + log ticket from SR-22.3 instead of the tie that asks AMS) (ams_use_case_keywords 1.9.0 = 1.8.0 of ci (#2090 voucher + KM row) + these rows), wf_ams_w1_01 1.38.0 adds wf_ams_sr_22_1 to the allowed targets of s07c_action.",
     "#2135 (2026-11-16, SR-10.1 TADS-67060 / TADS-66937): W1-04 1.8.0 — mọi ghi Jira (s04 comment, s05c/s06c/s07c chuyển trạng thái) đứng tên Monitor của ticket: s01c_actor đọc s01_jira_get_issue.monitor_email, mỗi bước ghi là for_each một dòng với actor_from, definition.mcp_server_strategies jira-write = item_actor_pat (Monitor chưa có / chưa có PAT ⇒ bước lỗi, không dùng PAT người khác). s03_approval thêm auto_approve_from_parent (#1831): lượt chuyển giao từ quy trình cha đã có người duyệt thật (SR-10.1 phiếu cấp quyền) được duyệt thay mặt người đó, không hiện phiếu thứ hai; chạy tay (không cha) vẫn có phiếu. Không đổi guard của phiếu: mcp_gate (_enforces) đòi mọi ghi L3 có một phiếu được thi hành phía trước. Lý do dừng của s04 chuyển vào degrade_when_skipped.cases (run_terminal chỉ render ${…} trong cases; reason trần in nguyên chuỗi). Sửa ở finished pack như #2054/#2062. W1-02 1.16.0 (B 2026-11-16, hướng (a)): lượt transition_only không còn hiện phiếu s05_approval (guard = not transition_only_run; phiếu này có editable_inputs Monitor/PL) mà hiện phiếu riêng s05t_confirm_approval (guard = transition_only_run, không editable_inputs, auto_approve_allowed — AMS bật «tự duyệt từ lần sau» là các lượt sau không còn phiếu). Chuyển trạng thái tách hai nhánh để mcp_gate thấy mỗi lệnh ghi L3 có phiếu được thi hành phía trước: nhánh cũ s07a/b/c (sau s05, guard thêm «and not transition_only_run»; s06a/s06b cũng thêm conjunct đó) và nhánh mới s07t1/s07t2/s07t3 (sau s05t, guard thêm transition_only_run; s07t3 for_each actor_from Monitor, degrade_when_skipped như s07c). Luật gate không đổi.",
     "#2154 (2026-11-16): W1-01 1.39.0 — a ticket with NO route (s07b_route.rows_mapped.0.workflow_id empty: the use case has no row in ams_use_case_routes, or none was recognised) is no longer asked back: s04_approval and s05_jira_add_comment gain «and (s07b_route.rows_mapped.0.workflow_id or '') != ''» (+ s07b_route in their depends_on), so no card and no comment reach the requester; use_case_unknown still blocks (s03_evaluator unchanged). s07c_action degrade cases: «Chưa nhận diện được quy trình…» now comes before «Ticket còn thiếu thông tin…», and the latter needs a route — a no-route run says it was left to AMS, not that the requester was asked. A ticket WITH a route and missing data is asked back as before. Edited in the finished pack like #2062/#2054 (authoring/ W1-01 is older than the finished pack: its s07b_route runs only when s03 is not blocked, so the same guard there would silence every ask-back).",
-    "#2157 (2026-11-16, B approve): W1-02 1.22.0 — lượt monitor_only (lúc quét) ghi Assignee = Monitor, KHÔNG ghi PL, KHÔNG ghi Due date (đảo một phần quyết định B 2026-11-13 của #2054: lượt quét không ghi hạn nữa). s02e_transform: monitor_only_on (một chỗ, note_pl dùng lại), monitor_user (Monitor đúng dạng username), assignee_final = monitor_user khi monitor_only_on, due_write (rỗng khi monitor_only_on) thay due_date trong fields.duedate; s02f assignee_source nêu «Monitor của ticket lúc quét, chờ kết luận»; s06b nêu Hạn xử lý theo due_write (không nói hạn mà không ghi). Lượt có kết luận (không monitor_only) không đổi: ghi PL, Due date, đổi Assignee sang người phụ trách theo PL / đội. Cờ monitor_only là dữ liệu (ams_use_case_fields), biểu thức không chứa mã use case. Sửa ở finished pack như #2054/#2062/#2135 (overlay chưa có s00_run_inputs của W1-02; overlay chỉ nâng version)."
+    "#2157 (2026-11-16, B approve): W1-02 1.22.0 — lượt monitor_only (lúc quét) ghi Assignee = Monitor, KHÔNG ghi PL, KHÔNG ghi Due date (đảo một phần quyết định B 2026-11-13 của #2054: lượt quét không ghi hạn nữa). s02e_transform: monitor_only_on (một chỗ, note_pl dùng lại), monitor_user (Monitor đúng dạng username), assignee_final = monitor_user khi monitor_only_on, due_write (rỗng khi monitor_only_on) thay due_date trong fields.duedate; s02f assignee_source nêu «Monitor của ticket lúc quét, chờ kết luận»; s06b nêu Hạn xử lý theo due_write (không nói hạn mà không ghi). Lượt có kết luận (không monitor_only) không đổi: ghi PL, Due date, đổi Assignee sang người phụ trách theo PL / đội. Cờ monitor_only là dữ liệu (ams_use_case_fields), biểu thức không chứa mã use case. Sửa ở finished pack như #2054/#2062/#2135 (overlay chưa có s00_run_inputs của W1-02; overlay chỉ nâng version).",
+    "#2158 (2026-11-16, spec ams-inc-03-1-aegis R-17, B approve 2026-11-16 — no new RAI signature for W1-04 1.9.0): W1-04 1.9.0 — input keep_status (boolean, advanced, handoff_only): the hand-off sets it when the comment asks the requester again or is a note for the Monitor (INC-03.1 / INC-03.2 needs_requester, no_order_code, order_unviewable); s01b_reply_check derives keep_status_run; s05a…s07c are guarded by «and not keep_status_run» and s07c's degrade unless adds «or keep_status_run», so the card + the comment (as the Monitor) run as before and the ticket keeps its status, never moved towards 3. Testing on a question. Absent ⇒ unchanged (three rounds). Edited in the finished pack like #2054/#2062/#2135."
   ],
   "built_by": "scripts/pack_from_template.py",
   "deployment": {
@@ -6152,6 +6153,15 @@
             "note": "#2054: câu nhờ requester làm tiếp (vd gửi lại ảnh thanh toán rõ nét). Trống ⇒ phản hồi chỉ có kết quả + nguyên nhân.",
             "required": false,
             "type": "string"
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giữ nguyên trạng thái ticket",
+            "name": "keep_status",
+            "note": "#2158: quy trình chuyển giao đặt true khi comment là câu hỏi lại requester hoặc ghi chú cho Monitor (chưa có kết luận xử lý) — vẫn duyệt và comment như cũ (đứng tên Monitor), nhưng KHÔNG chuyển trạng thái (không sang 1. Confirm / 2. In Progress / 3. Testing). Trống ⇒ như cũ.",
+            "required": false,
+            "type": "boolean"
           }
         ],
         "name": "Phản hồi kết quả cho requester (bước 8)",
@@ -6181,13 +6191,18 @@
                   "issue_key": "${issue_key}",
                   "result": "${result?}",
                   "cause": "${cause?}",
-                  "requester_action": "${requester_action?}"
+                  "requester_action": "${requester_action?}",
+                  "keep_status": "${keep_status?}"
                 }
               ]
             },
             "params": {
               "column_formats": {},
               "derivations": [
+                {
+                  "as": "keep_status_run",
+                  "expr": "cell_text(map_value('keep_status', col, '')) in ['True', 'true', '1']"
+                },
                 {
                   "as": "status_pattern",
                   "expr": "'(?i)(^|[^0-9])[0-9]{1,2}[.] *(open|re-open|reopen|confirm|in progress|testing|done|closed|resolved|cancel+ed)([^a-z]|$)'"
@@ -6320,7 +6335,7 @@
             "depends_on": [
               "s04_jira_add_comment"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
             "id": "s05a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -6337,7 +6352,7 @@
             "depends_on": [
               "s05a_jira_get_transitions"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
             "id": "s05b_transition",
             "inputs": {
               "entries": "${s05a_jira_get_transitions.items}",
@@ -6356,7 +6371,7 @@
             "depends_on": [
               "s05b_transition"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s05b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s05b_transition.matched.0.id",
             "id": "s05c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -6381,7 +6396,7 @@
             "depends_on": [
               "s05c_jira_transition"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
             "id": "s06a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -6398,7 +6413,7 @@
             "depends_on": [
               "s06a_jira_get_transitions"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
             "id": "s06b_transition",
             "inputs": {
               "entries": "${s06a_jira_get_transitions.items}",
@@ -6417,7 +6432,7 @@
             "depends_on": [
               "s06b_transition"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s06b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s06b_transition.matched.0.id",
             "id": "s06c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -6442,7 +6457,7 @@
             "depends_on": [
               "s06c_jira_transition"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
             "id": "s07a_jira_get_transitions",
             "params": {
               "issue_key": "${issue_key}"
@@ -6459,7 +6474,7 @@
             "depends_on": [
               "s07a_jira_get_transitions"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run",
             "id": "s07b_transition",
             "inputs": {
               "entries": "${s07a_jira_get_transitions.items}",
@@ -6483,12 +6498,12 @@
                 }
               ],
               "reason": "Chưa chuyển được ticket tới 3. Testing — AMS chuyển trạng thái trên Jira.",
-              "unless": "s01_jira_get_issue.status in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed'] or s01b_reply_check.rows_derived.0.ready != 1"
+              "unless": "s01_jira_get_issue.status in ['3. TESTING', '3. Testing', '9. CLOSED', '9. Closed'] or s01b_reply_check.rows_derived.0.ready != 1 or s01b_reply_check.rows_derived.0.keep_status_run"
             },
             "depends_on": [
               "s07b_transition"
             ],
-            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and s07b_transition.matched.0.id",
+            "guard": "s01b_reply_check.rows_derived.0.ready == 1 and not s01b_reply_check.rows_derived.0.keep_status_run and s07b_transition.matched.0.id",
             "id": "s07c_jira_transition",
             "params": {
               "issue_key": "${item.key}",
@@ -6516,7 +6531,7 @@
           "jira-write": "item_actor_pat"
         }
       },
-      "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, Comment kết quả lên ticket.",
+      "description": "Phản hồi kết quả cho requester (bước 8): Đọc ticket, kiểm đầu vào (kết quả + nguyên nhân do quy trình kiểm tra chuyển sang, không rỗng, không tên trạng thái Jira nội bộ — thiếu ⇒ không soạn, không gửi, báo AMS), dựng phản hồi chỉ từ các trường kết luận đó, AMS xác nhận phản hồi trước khi gửi requester, Comment kết quả lên ticket (đứng tên Monitor); chuyển tới 3. Testing trừ khi bên chuyển giao đặt Giữ nguyên trạng thái ticket (hỏi lại requester / ghi chú cho Monitor).",
       "domain": "ams",
       "golden": "services/tests/fixtures/workflow_golden/wf_ams_w1_04.jsonl",
       "id": "wf_ams_w1_04",
@@ -6546,7 +6561,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.8.0"
+      "version": "1.9.0"
     }
   ]
 }
