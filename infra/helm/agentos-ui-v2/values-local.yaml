@@ -1,4 +1,4 @@
 # kind-only overrides (auto-applied by scripts/deploy-fast.sh --helm; never used on CI).
-endpoints:
-  # Local agentos-api Service listens on 8000 (infra/helm/agentos-api/values.yaml).
-  apiUpstream: "agentos-api.agentos.svc.cluster.local:8000"
+# Intentionally empty: the only key (endpoints.apiUpstream) went away with the ui-v2
+# nginx /api proxy (spec prod-istio-routing T-4). Kept because deploy-fast.sh passes
+# `-f values-local.yaml` for every chart.
