@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from . import auth as _auth
 from .auth import Principal, bearer, current_principal, login, refresh
 from .config import settings
-from .config_infra import get_keycloak_idp_aliases
+from .config_infra import get_keycloak_idp_aliases, get_trust_proxy_hops
 from .rate_limit_redis import limiter
 
 #: Pre-auth throttle on the two credential-exchange routes (TD-0567), on the ONE shared
@@ -44,8 +44,11 @@ PUBLIC_ROUTE = {"security": []}
 def validate_auth_config() -> None:
     """Boot-time fail-loud (spec v3-sso-login R-2/R-8): a malformed
     ``AGENTOS_KEYCLOAK_IDP_ALIASES`` raises HERE, at import, so the API never starts
-    serving a login page from a silently-empty provider seed."""
+    serving a login page from a silently-empty provider seed. Same for a malformed
+    ``AGENTOS_TRUST_PROXY_HOPS`` (spec prod-istio-routing T-3): read per login inside the
+    non-fatal audit block it would only drop audit rows, never stop the API."""
     get_keycloak_idp_aliases()
+    get_trust_proxy_hops()
 
 
 validate_auth_config()
@@ -122,13 +125,34 @@ def record_login(actor: str, *, client_ip: str, user_agent: str,
                        payload=payload)
 
 
+def client_ip_from_forwarded(xff: str, peer: str, hops: int | None) -> str:
+    """Client IP of a request behind ``hops`` trusted reverse proxies — the SAME rule as
+    the BFF's Fastify ``trustProxy`` hop function (``services/bff/src/clientIp.ts``).
+
+    The chain is ``XFF entries… + peer`` (the socket address). Each trusted hop vouches
+    for the address to its left; the client is the first untrusted one. So with ``hops``
+    = N the answer is the N-th XFF entry from the right (an Envoy edge APPENDS, so a
+    client-forged prefix is never reached); ``0`` = the peer; fewer entries than hops =
+    the leftmost. ``None`` = legacy rule (leftmost entry, ingress-nginx overwrote XFF).
+    """
+    entries = [part.strip() for part in xff.split(",") if part.strip()]
+    if hops is None:
+        return entries[0] if entries else peer
+    if hops == 0 or not entries:
+        return peer
+    return entries[max(len(entries) - hops, 0)]
+
+
 @router.post("/auth/login")
 async def auth_login(req: LoginRequest, request: Request) -> dict:
     throttle_login(req.username)
     result = login(req.username, req.password)
+    # Outside the non-fatal block: config errors are boot errors (validate_auth_config).
+    client_ip = client_ip_from_forwarded(
+        request.headers.get("x-forwarded-for", ""),
+        request.client.host if request.client else "",
+        get_trust_proxy_hops())
     try:
-        xff = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-        client_ip = xff or (request.client.host if request.client else "")
         record_login(req.username, client_ip=client_ip,
                      user_agent=request.headers.get("user-agent", ""))
     except Exception:

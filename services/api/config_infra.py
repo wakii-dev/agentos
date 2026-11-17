@@ -226,6 +226,21 @@ def get_bff_internal_token(default: str = "") -> str:
     return os.environ.get("AGENTOS_BFF_INTERNAL_TOKEN", default)
 
 
+def get_trust_proxy_hops() -> int | None:
+    """Trusted reverse-proxy hops in front of the api (``AGENTOS_TRUST_PROXY_HOPS``, spec
+    prod-istio-routing T-3). Same rule as the BFF's ``AGENTOS_BFF_TRUST_PROXY_HOPS``: with
+    N hops the client IP is the N-th ``X-Forwarded-For`` entry from the RIGHT, so an Envoy
+    edge that APPENDS to a client-supplied XFF cannot be spoofed. ``None`` (unset) = legacy
+    leftmost-entry rule (ingress-nginx overwrote XFF). Malformed ⇒ ``ValueError`` (fail
+    loud: a silently-wrong hop count is a spoofable audit IP)."""
+    raw = (os.environ.get("AGENTOS_TRUST_PROXY_HOPS") or "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit() or len(raw) > 2:
+        raise ValueError("AGENTOS_TRUST_PROXY_HOPS must be an integer 0..99")
+    return int(raw)
+
+
 def get_deploy_environment(default: str = "development") -> str:
     """The deployment environment this process believes it is running in, normalised.
 

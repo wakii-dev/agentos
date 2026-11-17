@@ -21,6 +21,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import type { Writable } from 'node:stream';
 
 import { createProvidersSource } from './authProviders.js';
+import { trustProxyOption } from './clientIp.js';
 import { registerAuthRoutes } from './authRoutes.js';
 import { BFF_SERVICE_NAME, type BffConfig } from './config.js';
 import { createCoreClient, type CoreClient } from './coreClient.js';
@@ -146,7 +147,8 @@ export function createServer(config: BffConfig, options: CreateServerOptions = {
     // `cookieSecure: 'auto'` so `request.protocol === 'https'`; sau ingress
     // TLS-terminating pod chỉ thấy HTTP, nên không đọc `X-Forwarded-Proto` thì
     // cookie `__Host-` không bao giờ có `Secure` và bị trình duyệt loại.
-    trustProxy: config.trustProxy,
+    // Số hop (T-3) ⇒ hàm tin N mắt đầu (Fastify 5 coi number là fail-closed).
+    trustProxy: trustProxyOption(config.trustProxy),
   });
 
   // Cookie: secret để ký cookie phiên (`signed: true`). `parseOptions` để
