@@ -90,12 +90,12 @@ def _meta() -> dict[str, Any]:
 
 
 def build_request(method: str, params: dict[str, Any], *, request_id: int,
-                  token: str, extra_headers: dict[str, str] | None = None,
+                  token: str, extra_headers: dict[str, str] | None = None, anonymous_ok: bool = False,
                   ) -> tuple[dict[str, Any], dict[str, str]]:
     """The JSON-RPC body + headers for one stateless request (pure — unit-tested)."""
-    if not token:
-        # The gateway runs jwtAuth ``strict``: an anonymous call would only earn a
-        # 401, so refuse before dialling with the hub's own "auth" reason.
+    if not token and not anonymous_ok:
+        # jwtAuth ``strict``: an anonymous call only earns a 401, so refuse before dialling;
+        # ``anonymous_ok``: the caller wants that 401 from the gateway itself (#2244).
         raise McpCallError("Thiếu thông tin đăng nhập để gọi cổng MCP.", reason="auth")
     body = {"jsonrpc": "2.0", "id": request_id, "method": method,
             "params": {**params, "_meta": {**_meta(), **(params.get("_meta") or {})}}}
@@ -107,7 +107,7 @@ def build_request(method: str, params: dict[str, Any], *, request_id: int,
         "Accept": "application/json, text/event-stream",
         "MCP-Protocol-Version": PROTOCOL_VERSION,
         "Mcp-Method": method,
-        "Authorization": f"Bearer {token}",
+        **({"Authorization": f"Bearer {token}"} if token else {}),
     }
     name = params.get("name")
     if name is not None:
@@ -238,7 +238,7 @@ async def _post_once(endpoint: str, body: dict, headers: dict, *, timeout_s: flo
 
 
 async def rpc(endpoint: str, method: str, params: dict[str, Any], *, token: str,
-              timeout_s: float, repeatable: bool,
+              timeout_s: float, repeatable: bool, anonymous_ok: bool = False,
               extra_headers: dict[str, str] | None = None) -> dict[str, Any]:
     """One JSON-RPC request through the shared door; returns ``result``.
 
@@ -248,7 +248,7 @@ async def rpc(endpoint: str, method: str, params: dict[str, Any], *, token: str,
     403 :data:`GATEWAY_FORBIDDEN` = refused for this caller. Other HTTP errors ⇒ ``"http"``."""
     request_id = random.randint(1, 2**31 - 1)  # noqa: S311 - correlation id, not a secret
     body, headers = build_request(method, params, request_id=request_id, token=token,
-                                  extra_headers=extra_headers)
+                                  extra_headers=extra_headers, anonymous_ok=anonymous_ok)
     attempts = 1 + (MAX_RETRIES if repeatable else 0)
     started = time.monotonic()
     outcome = "error"
@@ -430,7 +430,7 @@ def tool_output(result: dict[str, Any], *, qualified: str, empty_ok: bool = Fals
 
 async def call_tool(endpoint: str, gateway_name: str, arguments: dict[str, Any], *,
                     token: str, timeout_s: float, repeatable: bool,
-                    idempotency_key: str | None = None,
+                    idempotency_key: str | None = None, anonymous_ok: bool = False,
                     extra_headers: dict[str, str] | None = None,
                     empty_ok: bool = False, tool_error: Any = None) -> dict[str, Any]:
     """``tools/call`` for the gateway-qualified name (``<target>_<tool>``). A write's
@@ -440,7 +440,8 @@ async def call_tool(endpoint: str, gateway_name: str, arguments: dict[str, Any],
     if idempotency_key:
         params["_meta"] = {IDEMPOTENCY_META_KEY: idempotency_key}
     result = await rpc(endpoint, "tools/call", params, token=token, timeout_s=timeout_s,
-                       repeatable=repeatable, extra_headers=extra_headers)
+                       repeatable=repeatable, extra_headers=extra_headers,
+                       anonymous_ok=anonymous_ok)
     return tool_output(result, qualified=gateway_name, empty_ok=empty_ok,
                        tool_error=tool_error)
 

@@ -2,8 +2,10 @@
 ADR-0103). Real PostgreSQL clone + real DDL (``seed``), the in-memory vault double. Red when
 reverted:
   * no person named           → ``test_no_item_actor_is_a_final_error``
-  * no / expired session      → ``test_absent_session_waits_for_that_person``,
-                                ``test_expired_session_waits_for_that_person``
+  * no local verdict on exp   → ``test_expired_bearer_is_sent_not_judged`` (#2244 R-1),
+                                ``test_absent_bearer_is_dialled_without_one``
+  * the gateway's 401 waits   → ``test_gateway_401_on_a_sent_bearer_waits_for_that_person``
+    for THAT person (R-2)
   * refill only by that person→ ``test_that_person_signing_in_refills_their_slot``,
                                 ``test_another_person_signing_in_refills_nothing``
   * park on the ACTOR's slot  → ``test_park_waits_on_the_actor_slot_and_only_that_person_refills``
@@ -20,10 +22,11 @@ from dataclasses import replace
 import pytest
 
 from services.runtime import directory_subject, session_resume
-from services.runtime.tools import mcp_policy
+from services.runtime.tools import http_gateway, mcp_client_hub, mcp_policy, mcp_wire
 from services.runtime.tools.mcp_client_hub import CallIdentity, McpCallError
 from services.runtime.tools.mcp_gateway_deny import GATEWAY_FORBIDDEN, GATEWAY_UNAUTHENTICATED
 from services.runtime.tools.mcp_item_actor_sso import (
+    BEARER_SENT,
     ITEM_ACTOR_SSO,
     item_actor_sso_identity,
     refused_for_item_actor,
@@ -84,22 +87,63 @@ def test_no_item_actor_is_a_final_error(db, vault):  # noqa: F811
     assert "người đứng tên" in str(caught.value) and f"{SERVER}.search" in str(caught.value)
 
 
-def test_absent_session_waits_for_that_person(db, vault):  # noqa: F811
+def _sent(local: str) -> float:
+    return BEARER_SENT.labels(local)._value.get()  # noqa: SLF001 - prometheus test read
+
+
+def test_absent_bearer_is_dialled_without_one(db, vault):  # noqa: F811
+    """#2244 OQ-1 (B): no token at all is still the gateway's call to refuse."""
     store_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=OTHER, token=LIVE,
                       worker_id=WORKER)  # another person's slot is never read
+    before = _sent("none")
+    identity = _identity(db, vault)
+    assert (identity.kind, identity.sub, identity.token) == ("user", MONITOR, "")
+    assert _sent("none") == before + 1
+
+
+def test_expired_bearer_is_sent_not_judged(db, vault):  # noqa: F811
+    """Red when ``item_actor_sso_identity`` judges ``exp`` itself again (#2244 R-1): the
+    gateway accepts a token to ``exp + 15 s`` and exchanges it for the company SSO token."""
+    store_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR, token=DEAD,
+                      worker_id=WORKER)
+    before = _sent("stale")
+    assert _identity(db, vault).token == DEAD
+    assert _sent("stale") == before + 1
+
+
+@pytest.fixture
+def gateway(monkeypatch):
+    """The wire answers like aegis refusing the bearer (401); records what was sent."""
+    sent: list[dict] = []
+
+    async def _post_once(endpoint, body, headers, *, timeout_s):
+        sent.append(dict(headers))
+        return http_gateway.HttpFetchResult(status_code=401, content_type="application/json",
+                                            body=b'{"error":"unauthorized"}')
+
+    monkeypatch.setattr(mcp_wire, "_post_once", _post_once)
+    return sent
+
+
+@pytest.mark.parametrize("slot", [DEAD, None], ids=["stale-bearer", "no-bearer"])
+@pytest.mark.asyncio
+async def test_gateway_401_on_a_sent_bearer_waits_for_that_person(
+        db, vault, gateway, slot):  # noqa: F811
+    """#2244 R-2 through the hub: the call goes out (with the stale bearer, or with no
+    Authorization at all) and only the gateway's 401 parks the step on THAT person."""
+    if slot:
+        store_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR, token=slot,
+                          worker_id=WORKER)
     with pytest.raises(PersonSessionExpired) as caught:
-        _identity(db, vault)
+        await mcp_client_hub.call_tool(
+            db, tenant_id=TENANT, server_key=SERVER, tool_name="search", arguments={"q": "x"},
+            vault=vault, run_id=RUN, usage_id="s_read", worker_id=WORKER,
+            item_actor_sub=MONITOR)
+    assert len(gateway) == 1  # dialled once: the gateway decided, not a local guess
+    assert gateway[0].get("Authorization") == (f"Bearer {slot}" if slot else None)
     assert caught.value.person == MONITOR and caught.value.item_actor
     assert caught.value.source == f"mcp-session:actor:{MONITOR}" == wait_source(
         item_actor=MONITOR)
-
-
-def test_expired_session_waits_for_that_person(db, vault):  # noqa: F811
-    store_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR, token=DEAD,
-                      worker_id=WORKER)
-    with pytest.raises(PersonSessionExpired) as caught:
-        _identity(db, vault)
-    assert caught.value.person == MONITOR
 
 
 def _waits(monkeypatch, assignee: str) -> None:
@@ -173,10 +217,12 @@ async def test_park_waits_on_the_actor_slot_and_only_that_person_refills(
     from services.runtime.operations.base import AwaitingLoginError
     from services.runtime.tools.mcp_person_pat import park_if_person_wait
 
-    with pytest.raises(PersonSessionExpired) as caught:  # no slot yet for the Monitor
-        _identity(db, vault)
+    # no slot yet for the Monitor: the gateway's 401 is what the step parks on (#2244)
+    refused = refused_for_item_actor(
+        McpCallError("x", reason="auth", code=GATEWAY_UNAUTHENTICATED), db, _policy(db),
+        _identity(db, vault))
     with pytest.raises(AwaitingLoginError):
-        await park_if_person_wait(caught.value, pg_store, run_id=RUN, tenant_id=TENANT,
+        await park_if_person_wait(refused, pg_store, run_id=RUN, tenant_id=TENANT,
                                   step_id="s_read", worker_id=WORKER)
     task = _login_task(pg_store)
     assert (task["assignee"], task["source_system"], task["step_id"], task["status"]) == (
@@ -249,18 +295,19 @@ def test_another_persons_refresh_token_is_never_used(db, vault, monkeypatch):  #
     calls = _refresh_on(monkeypatch, (200, {"access_token": LIVE, "expires_in": 300}))
     _store_refresh(vault, person=OTHER)
 
-    with pytest.raises(PersonSessionExpired) as caught:
-        _identity(db, vault)
-    assert caught.value.person == MONITOR and calls == []
+    identity = _identity(db, vault)
+    assert (identity.sub, identity.token) == (MONITOR, "") and calls == []
 
 
-def test_ended_sso_session_falls_back_to_the_sign_in_wait(db, vault, monkeypatch):  # noqa: F811
+def test_ended_sso_session_leaves_the_verdict_to_the_gateway(db, vault, monkeypatch):  # noqa: F811
+    """``invalid_grant`` drops the slot; the dead run-slot token is still sent (#2244) and
+    the gateway's refusal is what parks the step (``test_gateway_401_on_a_sent_bearer…``)."""
     _refresh_on(monkeypatch, (400, {"error": "invalid_grant"}))
     _store_refresh(vault)
+    store_actor_token(vault, tenant_id=TENANT, run_id=RUN, person=MONITOR, token=DEAD,
+                      worker_id=WORKER)
 
-    with pytest.raises(PersonSessionExpired) as caught:
-        _identity(db, vault)
-    assert caught.value.person == MONITOR and caught.value.item_actor
+    assert _identity(db, vault).token == DEAD
 
 
 def test_keycloak_down_uses_a_live_run_slot_else_is_retryable(db, vault, monkeypatch):  # noqa: F811
