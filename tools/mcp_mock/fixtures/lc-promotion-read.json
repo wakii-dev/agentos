@@ -149,26 +149,27 @@
                 },
                 "drugAttrExclusions": {
                   "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Thuộc tính thuốc loại trừ (một chuỗi, như PromotionDto.DrugAttrExclusions; rỗng = không loại trừ)"
+                },
+                "customerGroup": {
+                  "type": [
                     "array",
                     "null"
                   ],
-                  "description": "Thuộc tính thuốc loại trừ",
-                  "items": {}
+                  "description": "Nhóm khách hàng (danh sách, như PromotionDto.CustomerGroup)",
+                  "items": {
+                    "type": "string"
+                  }
                 },
-                "customerGroup": {
+                "channelIds": {
                   "type": [
                     "string",
                     "null"
                   ],
-                  "description": "Nhóm khách hàng"
-                },
-                "channelIds": {
-                  "type": [
-                    "array",
-                    "null"
-                  ],
-                  "description": "Mã kênh áp dụng",
-                  "items": {}
+                  "description": "Mã kênh áp dụng (một chuỗi id, như PromotionDto.ChannelIds)"
                 },
                 "channelName": {
                   "type": [
@@ -338,13 +339,11 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "KM-MOCK-2299",
-              "drugAttrExclusions": [
-                "A"
+              "drugAttrExclusions": "A",
+              "customerGroup": [
+                "Tất cả"
               ],
-              "customerGroup": "Tất cả",
-              "channelIds": [
-                "1"
-              ],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
@@ -395,11 +394,9 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "",
-              "drugAttrExclusions": [],
-              "customerGroup": "",
-              "channelIds": [
-                "1"
-              ],
+              "drugAttrExclusions": "",
+              "customerGroup": [],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
@@ -437,11 +434,9 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "",
-              "drugAttrExclusions": [],
-              "customerGroup": "",
-              "channelIds": [
-                "1"
-              ],
+              "drugAttrExclusions": "",
+              "customerGroup": [],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
@@ -479,11 +474,9 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "KM-MOCK-2201",
-              "drugAttrExclusions": [],
-              "customerGroup": "",
-              "channelIds": [
-                "1"
-              ],
+              "drugAttrExclusions": "",
+              "customerGroup": [],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
@@ -521,11 +514,9 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "",
-              "drugAttrExclusions": [],
-              "customerGroup": "",
-              "channelIds": [
-                "1"
-              ],
+              "drugAttrExclusions": "",
+              "customerGroup": [],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
@@ -569,11 +560,9 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "",
-              "drugAttrExclusions": [],
-              "customerGroup": "",
-              "channelIds": [
-                "1"
-              ],
+              "drugAttrExclusions": "",
+              "customerGroup": [],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
@@ -615,11 +604,9 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "",
-              "drugAttrExclusions": [],
-              "customerGroup": "",
-              "channelIds": [
-                "1"
-              ],
+              "drugAttrExclusions": "",
+              "customerGroup": [],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
@@ -652,11 +639,9 @@
               "promotionClassName": "Khuyến mãi sản phẩm",
               "campaignName": "Chiến dịch mẫu",
               "promotionExclude": "",
-              "drugAttrExclusions": [],
-              "customerGroup": "",
-              "channelIds": [
-                "1"
-              ],
+              "drugAttrExclusions": "",
+              "customerGroup": [],
+              "channelIds": "1",
               "channelName": "Tại shop",
               "applicableMethod": 1,
               "typeApply": 1,
