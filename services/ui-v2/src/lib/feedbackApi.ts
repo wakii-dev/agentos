@@ -7,8 +7,10 @@
  * `formatApiError` dùng chung (đọc `detail.detail`); mã máy đọc bằng `feedbackErrorCode`.
  */
 import { ApiError, BASE, call, qs } from "@/lib/http";
+import { datedExportFilename, type ExportFile } from "@/lib/fileDownload";
 import type {
-  Feedback, FeedbackCreateInput, FeedbackDetail, FeedbackEvent, FeedbackPage, FeedbackSettings,
+  Feedback, FeedbackCreateInput, FeedbackDetail, FeedbackEvent, FeedbackExportParams, FeedbackListFilters,
+  FeedbackPage, FeedbackSettings,
 } from "@/lib/feedbackTypes";
 
 const one = (feedbackId: string): string => `/feedback/${encodeURIComponent(feedbackId)}`;
@@ -62,7 +64,28 @@ export const feedbackApi = {
     return call(`/feedback/mine${qs({ cursor: params.cursor, limit: params.limit })}`);
   },
 
-  /** Chi tiết lồng `{feedback, events, attachments}`; không phải của mình ⇒ 404. */
+  /**
+   * Báo cáo của MẢNG mình (1c, R-21): người có `feedback.view_domain` thấy báo cáo của người cùng mảng, cùng
+   * tenant — chỉ xem. Không có quyền ⇒ 403; không lead mảng nào ⇒ trang rỗng.
+   */
+  listDomain(params: FeedbackListFilters & { cursor?: string | null; limit?: number } = {}): Promise<FeedbackPage> {
+    const { status, category, cursor, limit } = params;
+    return call(`/feedback/domain${qs({ status, category, cursor, limit })}`);
+  },
+
+  /**
+   * Xuất báo cáo cho team AI (1d, R-22/R-23): `xlsx` (sheet "Báo cáo" + "Tổng hợp") hoặc `csv`, cùng bộ lọc
+   * với hàng đợi triage. Chỉ `feedback.triage`. Quá trần ⇒ 422 `FEEDBACK_EXPORT_TOO_LARGE` kèm số dòng khớp
+   * trong `detail.detail` (fail-loud, không cắt bớt). Phản hồi nhị phân: `call()` trả `Blob`; lưu bằng
+   * `saveExportFile` của `lib/fileDownload.ts` (đường tải duy nhất).
+   */
+  async exportFile(params: FeedbackExportParams = {}): Promise<ExportFile> {
+    const { format = "xlsx", status, category, tenant_id } = params;
+    const blob = await call<Blob>(`/feedback/export${qs({ format, status, category, tenant_id })}`);
+    return { blob, filename: datedExportFilename("feedback", format) };
+  },
+
+  /** Chi tiết lồng `{feedback, events, attachments}`; không phải của mình (và không thuộc mảng mình lead) ⇒ 404. */
   get(feedbackId: string): Promise<FeedbackDetail> {
     return call(one(feedbackId));
   },

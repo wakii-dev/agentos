@@ -1372,9 +1372,11 @@ export interface paths {
         };
         /**
          * One report with its timeline and attachments.
-         * @description The reporter (`feedback.submit`, own reports only) or triage
-         *     (`feedback.triage`); a service principal is `403` in phase 1. Someone
-         *     else's report is `404 FEEDBACK_NOT_FOUND` (no existence oracle).
+         * @description The reporter (`feedback.submit`, own reports only), a lead of the reporter's
+         *     domain in the same tenant (`feedback.view_domain`, read-only, audited
+         *     `feedback.viewed_by_domain_lead`) or triage (`feedback.triage`); a service
+         *     principal is `403` in phase 1. Any other report is `404 FEEDBACK_NOT_FOUND`
+         *     (no existence oracle).
          */
         get: operations["get_feedback"];
         put?: never;
@@ -1433,11 +1435,73 @@ export interface paths {
         /**
          * Reply on a report (with optional files).
          * @description The reporter or triage (`feedback.triage`; a service principal is `403` in
-         *     phase 1). Multipart, same file rules as `create_feedback`.
+         *     phase 1). A domain lead reading someone else's report cannot reply (`404`).
+         *     Multipart, same file rules as `create_feedback`.
          *     The reporter replying while `need_info` moves the report back to
          *     `triaging` (a `system` event). A `closed` report ⇒ `409`.
          */
         post: operations["create_feedback_reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/domain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports of the domains the caller leads (read-only, phase 1c).
+         * @description Requires the `feedback.view_domain` permission (default: every domain lead
+         *     role, derived from the legacy role map); a service principal is `403`; a
+         *     token without a tenant is `403`. Returns the caller's tenant's reports whose
+         *     `reporter_domains` (the reporter's domains frozen at submit) meet the domains
+         *     the caller holds at lead rank. No such domain ⇒ an empty page. Filtering
+         *     happens in SQL before the page limit. A lead may open these reports with
+         *     `get_feedback` and download their files (audited
+         *     `feedback.viewed_by_domain_lead`) but never reply or change their status.
+         */
+        get: operations["list_feedback_domain"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/feedback/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The filtered reports as an xlsx / csv file, for the AI team (phase 1d).
+         * @description Requires `feedback.triage` (a human; service principals are `403`). Same
+         *     filters as `list_feedback_triage`, newest first, the WHOLE matched set capped
+         *     at 5000 rows: over the cap the request fails with
+         *     `422 FEEDBACK_EXPORT_TOO_LARGE` (`total`, `max_rows` in the body) — never a
+         *     silent truncation. `422 FEEDBACK_INVALID` for a bad `format` / filter value.
+         *     One row per report: code, tenant, created / updated (Asia/Ho_Chi_Minh
+         *     `YYYY-MM-DD HH:MM`), category, severity, status, reporter domains, reporter,
+         *     route, the redacted description, the number of stored files, `jira_key` and
+         *     the portal path `/feedback/{feedback_id}` — no file content or download link.
+         *     `xlsx` has two sheets: "Báo cáo" (the rows) and "Tổng hợp" (counts by status,
+         *     category, severity, domain, tenant and ISO week of creation, computed from the
+         *     same rows). Text cells starting with `= + - @`, TAB or CR are prefixed with
+         *     `'`. CSV is UTF-8 with BOM. Headers: `Content-Disposition: attachment;
+         *     filename="feedback-YYYYMMDD.<format>"`, `Cache-Control: no-store`. Audited as
+         *     `feedback.exported` (filters + row count).
+         */
+        get: operations["export_feedback"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -7490,7 +7554,7 @@ export interface components {
         /** @enum {string} */
         FeedbackStatus: "received" | "triaging" | "need_info" | "in_progress" | "resolved" | "not_a_bug" | "duplicate" | "closed";
         /**
-         * @description A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+         * @description A list row (`list_my_feedback`, `list_feedback_domain`, `list_feedback_triage`): every `Feedback`
          *     property except `context` (up to 64 KiB per report — read it from `get_feedback`).
          */
         FeedbackSummary: {
@@ -15306,6 +15370,68 @@ export interface operations {
                     "application/json": components["schemas"]["KbErrorEnvelope"];
                 };
             };
+        };
+    };
+    list_feedback_domain: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["FeedbackCategory"];
+                /** @description Opaque cursor from a previous page's `next_cursor`. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+                status?: components["schemas"]["FeedbackStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the domain's reports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackPage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
+        };
+    };
+    export_feedback: {
+        parameters: {
+            query?: {
+                category?: components["schemas"]["FeedbackCategory"];
+                format?: "xlsx" | "csv";
+                status?: components["schemas"]["FeedbackStatus"];
+                tenant_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The spreadsheet. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["KbNotFound"];
+            422: components["responses"]["KbUnprocessable"];
         };
     };
     list_my_feedback: {

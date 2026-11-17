@@ -333,7 +333,19 @@ footer{grid-column:1/-1; border-top:1px solid var(--line); padding:30px 40px 60p
   <li>Nhập vào ô <b>Trả lời team AI</b> (tối đa 4000 ký tự), đính kèm thêm ảnh/tệp nếu cần, rồi bấm <b>Gửi trả lời</b>. Trả lời xuất hiện trong <b>Dòng thời gian</b> và báo cáo tự chuyển về <b>Đang xem xét</b> (dòng của <b>Hệ thống</b>).</li>
   <li>Bạn vẫn trả lời được ở các trạng thái khác, trừ <b>Đã đóng</b>: khi đó trang báo <b>“Báo cáo đã đóng — không trả lời thêm được. Gửi báo cáo mới nếu vẫn còn vấn đề.”</b></li>
 </ol>
-<div class="callout role"><b>Quyền.</b> Mọi người dùng đã đăng nhập đều dùng được, không cần quyền riêng; bạn chỉ thấy báo cáo của chính mình. Khi quản trị nền tảng tắt tính năng này, nút <b>Báo lỗi</b> không hiện và trang <code>/feedback</code> không mở được — đây là cấu hình, không phải lỗi.</div></section></div><div class="group" id="grp-daily"><div class="group-band">Vận hành hằng ngày</div><section id="overview" class="feature"><h2>Giới thiệu chung (Overview)</h2>
+<h3>Báo cáo của mảng (dành cho lead mảng)</h3>
+<ol class="steps">
+  <li>Nếu bạn là lead của một mảng nghiệp vụ (vai trò <code>&lt;mảng&gt;.lead</code>, vd <code>hr.lead</code>), trang <b>Báo cáo của tôi</b> có thêm hai tab <b>Của tôi</b> và <b>Của mảng</b>. Người không phải lead không thấy tab này.</li>
+  <li>Tab <b>Của mảng</b> liệt kê báo cáo do những người có cùng vai trò nghiệp vụ (cùng mảng) với bạn gửi, trong cùng pháp nhân; có cột <b>Người báo</b> và hai ô lọc <b>Trạng thái</b>, <b>Loại</b>. Bấm <b>Xem thêm</b> để tải tiếp.</li>
+  <li>Bấm mã <b>FB-xxxx</b> để mở chi tiết. Báo cáo của người khác chỉ xem được: trang báo <b>“Bạn đang xem báo cáo của người cùng mảng — chỉ xem, không trả lời được.”</b>, không có ô trả lời; người gửi hiện là <b>Người báo</b> trên dòng thời gian. Mỗi lần lead mở báo cáo hay tải tệp của người khác đều được ghi nhật ký.</li>
+</ol>
+<h3>Xuất Excel (dành cho team AI)</h3>
+<ol class="steps">
+  <li>Người có quyền xử lý báo cáo (team AI) thấy khối <b>Xuất báo cáo cho team AI</b> trên đầu trang <b>Báo cáo của tôi</b>.</li>
+  <li>Chọn <b>Trạng thái</b> và/hoặc <b>Loại</b> nếu cần, rồi bấm <b>Xuất Excel</b>. Tệp <code>feedback-YYYYMMDD.xlsx</code> có hai sheet: <b>Báo cáo</b> (mỗi dòng một báo cáo: mã, pháp nhân, thời điểm, loại, mức độ, trạng thái, mảng người báo, người báo, màn hình, mô tả đã che, số tệp, liên kết) và <b>Tổng hợp</b> (đếm theo trạng thái, loại, mức độ, mảng, pháp nhân và tuần). Tệp không chứa ảnh, video hay link tải tệp.</li>
+  <li>Mỗi lần xuất tối đa 5000 báo cáo. Nhiều hơn, trang báo số báo cáo khớp bộ lọc và không tải tệp — hãy lọc hẹp hơn rồi xuất lại. Mỗi lần xuất được ghi nhật ký.</li>
+</ol>
+<div class="callout role"><b>Quyền.</b> Mọi người dùng đã đăng nhập đều dùng được, không cần quyền riêng; bạn chỉ thấy báo cáo của chính mình — trừ lead mảng (tab <b>Của mảng</b>, chỉ xem) và team AI (nút <b>Xuất Excel</b>). Khi quản trị nền tảng tắt tính năng này, nút <b>Báo lỗi</b> không hiện và trang <code>/feedback</code> không mở được — đây là cấu hình, không phải lỗi.</div></section></div><div class="group" id="grp-daily"><div class="group-band">Vận hành hằng ngày</div><section id="overview" class="feature"><h2>Giới thiệu chung (Overview)</h2>
 
 <p class="meta">Vị trí: <b>Giới thiệu chung</b> · Đường dẫn <code>/overview</code> (cũng là trang mở đầu khi bạn vào <code>/</code>) · Vai trò: <b>Mọi người</b> (không cần quyền quản trị)</p>
 

@@ -292,6 +292,18 @@
   <li>Type in <b>Trả lời team AI</b> (Reply to the AI team) — up to 4000 characters — add images or files if needed, then click <b>Gửi trả lời</b> (Send reply). The reply appears on the timeline and the report moves back to <b>Đang xem xét</b> (Under review) as a <b>Hệ thống</b> (System) entry.</li>
   <li>You can also reply in any other status except <b>Đã đóng</b> (Closed), where the page reads <b>“Báo cáo đã đóng — không trả lời thêm được. Gửi báo cáo mới nếu vẫn còn vấn đề.”</b> (This report is closed — send a new report if the problem is still there).</li>
 </ul>
+<h4 id="feedback-domain">Reports of my area (Của mảng) — for area leads</h4>
+<ul class="steps">
+  <li>If you lead a business area (role <code>&lt;area&gt;.lead</code>, e.g. <code>hr.lead</code>), the <b>Báo cáo của tôi</b> (My reports) page shows two tabs, <b>Của tôi</b> (Mine) and <b>Của mảng</b> (My area). People who are not leads do not see them.</li>
+  <li><b>Của mảng</b> lists reports sent by people holding a business role of your area, in the same legal entity, with a <b>Người báo</b> (Reported by) column and the filters <b>Trạng thái</b> (Status) and <b>Loại</b> (Type). Click <b>Xem thêm</b> (Show more) to load more.</li>
+  <li>Click a <b>FB-xxxx</b> code to open it. Someone else's report is view only: the page reads <b>“Bạn đang xem báo cáo của người cùng mảng — chỉ xem, không trả lời được.”</b> (You are viewing a report from someone in your area — view only), there is no reply box, and the sender shows as <b>Người báo</b> (Reporter) on the timeline. Every time a lead opens a report or file of someone else, it is written to the audit log.</li>
+</ul>
+<h4 id="feedback-export">Export to Excel — for the AI team</h4>
+<ul class="steps">
+  <li>People who handle reports (the AI team) see a <b>Xuất báo cáo cho team AI</b> (Export reports for the AI team) block at the top of <b>Báo cáo của tôi</b>.</li>
+  <li>Pick a <b>Trạng thái</b> (Status) and/or <b>Loại</b> (Type) if needed, then click <b>Xuất Excel</b> (Export to Excel). The file <code>feedback-YYYYMMDD.xlsx</code> has two sheets: <b>Báo cáo</b> (one row per report: code, legal entity, times, type, severity, status, reporter's areas, reporter, screen, masked description, file count, link) and <b>Tổng hợp</b> (counts by status, type, severity, area, legal entity and week). It holds no images, videos or file links.</li>
+  <li>One export holds at most 5000 reports. With more, the page shows how many reports match and no file is downloaded — narrow the filters and export again. Every export is written to the audit log.</li>
+</ul>
 
 <!-- ════════════════════ 3. DẠY VIỆC ════════════════════ -->
 <h2 id="s3">Dạy việc — tạo quy trình mới (<code>/workflows/new</code>)</h2>

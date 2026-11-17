@@ -8,6 +8,7 @@
  * Mọi page/component gọi qua đây (rules.md §3.7: cấm raw fetch ngoài lib).
  */
 import { call, qs } from "@/lib/http";
+import { datedExportFilename } from "@/lib/fileDownload";
 import type {
   KbApprovalChain, KbApprovalQueue, KbApprovalStageInput, KbApprovalStageList,
   KbApprovalStagePatch, KbApprovalStageRow, KbConflict, KbDocumentRelease, KbExportFile,
@@ -337,41 +338,13 @@ export const kbFaqApi = {
     const blob = await call<Blob>(`/kb/unanswered/export${qs({
       date_from, date_to, reason, category_id, include_resolved, group, format,
     })}`);
-    return { blob, filename: exportFilename(format) };
+    return { blob, filename: datedExportFilename("kb-unanswered", format) };
   },
 };
 
-/**
- * Tên tệp tải về. Backend đặt tên chuẩn trong `Content-Disposition`, nhưng `call()`
- * chỉ trả THÂN phản hồi (header không ra tới đây) nên tên được dựng lại theo đúng
- * quy ước đó — `kb-unanswered-<YYYYMMDD>.<ext>`, tiếng Anh kebab-case (rules.md
- * §13.1). Nợ: cho `lib/http.ts` trả kèm header để chỉ còn một nguồn tên tệp.
- */
-function exportFilename(format: KbExportFormat): string {
-  const d = new Date();
-  const stamp = [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, "0"),
-    String(d.getDate()).padStart(2, "0"),
-  ].join("");
-  return `kb-unanswered-${stamp}.${format}`;
-}
-
-/**
- * Lưu tệp đã tải về. Tách khỏi `exportUnanswered` vì đây là việc của DOM, không
- * phải của tầng HTTP — và để test khẳng định được "đã xin đúng tệp" mà không cần
- * dựng `URL.createObjectURL` trong jsdom.
- */
-export function saveExportFile(file: KbExportFile): void {
-  const href = URL.createObjectURL(file.blob);
-  const a = document.createElement("a");
-  a.href = href;
-  a.download = file.filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(href);
-}
+// Lưu tệp + tên tệp theo ngày: một nguồn ở `lib/fileDownload.ts` (dùng chung với nút xuất báo lỗi).
+// Re-export để caller import `@/lib/kbFaqApi` vẫn thấy `saveExportFile`.
+export { saveExportFile } from "@/lib/fileDownload";
 
 // ── Nhãn tiếng Việt cho từ vựng đóng của backend ─────────────────────────────
 // Tách sang `lib/kbFaqLabels.ts` (rules.md §6.2 budget). Re-export để caller

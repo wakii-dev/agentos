@@ -34,6 +34,9 @@ const M = defineMessages({
   peopleCrossTenantRevoked: { id: "admin.audit.event.people-cross-tenant-revoked", defaultMessage: "Gỡ quyền làm việc ở đơn vị khác", description: "Nhãn loại sự kiện nhật ký `people.cross_tenant.revoked`" },
   peopleCrossTenantUsed: { id: "admin.audit.event.people-cross-tenant-used", defaultMessage: "Dùng mã truy cập/phiên của đơn vị gốc ở đơn vị khác", description: "Nhãn loại sự kiện nhật ký `people.cross_tenant.used`" },
   peopleCrossTenantNotified: { id: "admin.audit.event.people-cross-tenant-notified", defaultMessage: "Gửi tin FPT Chat báo cấp/gỡ quyền làm việc ở đơn vị khác", description: "Nhãn loại sự kiện nhật ký `people.cross_tenant.notified`" },
+  // spec platform-feedback 1c/1d (R-21, R-22) — lead mảng xem báo cáo; team AI xuất Excel/CSV.
+  feedbackViewedByDomainLead: { id: "admin.audit.event.feedback-viewed-by-domain-lead", defaultMessage: "Lead mảng xem báo lỗi & góp ý của người cùng mảng", description: "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình" },
+  feedbackExported: { id: "admin.audit.event.feedback-exported", defaultMessage: "Xuất danh sách báo lỗi & góp ý", description: "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV" },
 });
 
 export const EXTRA_EVENT_META = {
@@ -60,4 +63,6 @@ export const EXTRA_EVENT_META = {
   "people.cross_tenant.revoked": { label: M.peopleCrossTenantRevoked, severity: "warn" },
   "people.cross_tenant.used": { label: M.peopleCrossTenantUsed, severity: "ok" },
   "people.cross_tenant.notified": { label: M.peopleCrossTenantNotified, severity: "ok" },
+  "feedback.viewed_by_domain_lead": { label: M.feedbackViewedByDomainLead, severity: "ok" },
+  "feedback.exported": { label: M.feedbackExported, severity: "ok" },
 } satisfies Record<string, { label: (typeof M)[keyof typeof M]; severity: CatalogSeverity }>;
