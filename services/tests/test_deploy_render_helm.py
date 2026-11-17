@@ -22,7 +22,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "deploy" / "render-helm.sh"
-CHARTS = ("agentos-api", "agentos-worker", "agentos-ui-v2", "agentos-bff", "agentos-edge-gateway")
+CHARTS = (
+    "agentos-api", "agentos-worker", "agentos-ui-v2", "agentos-bff", "agentos-edge-gateway",
+    "agentos-public-route",
+)
 
 pytestmark = pytest.mark.skipif(
     shutil.which("helm") is None, reason="helm is not installed in this environment"
@@ -73,6 +76,34 @@ def test_prod_env_renders_every_v3_chart_and_passes(tmp_path: Path) -> None:
     assert 'cors-allow-origin: "https://agentos.example.com"' in api
     bff = (tmp_path / "out" / "agentos-bff.yaml").read_text()
     assert "agentos-api.agentos-prod.svc.cluster.local" in bff
+    # Behind the Istio gateway the BFF sees http (TLS ends at the ALB): Secure + origin are
+    # stated, never inferred (spec prod-istio-routing Design "Scheme/origin").
+    assert '- name: AGENTOS_BFF_COOKIE_SECURE\n              value: "true"' in bff
+    assert ('- name: AGENTOS_BFF_ALLOWED_ORIGINS\n              value: "https://agentos.example.com"'
+            in bff)
+    # R-6: public ingress only from the Istio external gateway pods, never ingress-nginx.
+    for chart in ("agentos-api", "agentos-bff", "agentos-edge-gateway"):
+        text = (tmp_path / "out" / f"{chart}.yaml").read_text()
+        assert "kubernetes.io/metadata.name: istio-system" in text, chart
+        assert "istio: external-gateway" in text, chart
+        assert "kubernetes.io/metadata.name: ingress-nginx" not in text, chart
+    # Hop count is measured per env: unset ⇒ not rendered (apps keep the legacy rule).
+    assert "TRUST_PROXY_HOPS" not in api + bff
+
+
+def test_trust_proxy_hops_reaches_api_and_bff(tmp_path: Path) -> None:
+    result = _run(tmp_path, TRUST_PROXY_HOPS="3")
+    assert result.returncode == 0, result.stderr
+    out = tmp_path / "out"
+    assert 'AGENTOS_TRUST_PROXY_HOPS: "3"' in (out / "agentos-api.yaml").read_text()
+    assert ('- name: AGENTOS_BFF_TRUST_PROXY_HOPS\n              value: "3"'
+            in (out / "agentos-bff.yaml").read_text())
+
+
+def test_malformed_trust_proxy_hops_fails(tmp_path: Path) -> None:
+    result = _run(tmp_path, TRUST_PROXY_HOPS="two")
+    assert result.returncode == 1
+    assert "TRUST_PROXY_HOPS" in result.stderr
 
 
 @pytest.mark.parametrize(

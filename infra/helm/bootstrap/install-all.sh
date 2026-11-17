@@ -32,16 +32,27 @@
 #   install-all.sh --remove-local-keycloak
 #       ONLY that: uninstall the env's former Keycloak release + its PVC. Refuses unless the
 #       api already runs on the CI realm.
+#   install-all.sh --public-route-rollback
+#       ONLY that: back to the pre-T-6 public entry (spec prod-istio-routing): uninstall chart
+#       agentos-public-route, re-apply VS agentos-public → ingress-nginx (needs ingress-nginx,
+#       i.e. before T-9). Also revert networkPolicy.ingressController* in the api/bff/edge-gateway
+#       values-dev-eks.yaml and re-deploy them (scripts/deploy-fast.sh --target eks --helm …).
+#   DEV_EKS_TRUST_PROXY_HOPS: trusted proxy hops in front of api + BFF (AGENTOS_TRUST_PROXY_HOPS
+#     / AGENTOS_BFF_TRUST_PROXY_HOPS, measured per env; unset ⇒ not rendered, old behaviour).
+#   COWORK_FEED_SCHEME / COWORK_FEED_HOST: upstream of the Cowork update feed (step 10b;
+#     unset ⇒ the in-cluster MinIO as today). See infra/k8s/local/cowork-updates.yaml header.
 set -euo pipefail
 
 TARGET="eks"
 REMOVE_LOCAL_KC=0
+ROUTE_ROLLBACK=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --target) TARGET="${2:-}"; shift 2 ;;
     --target=*) TARGET="${1#--target=}"; shift ;;
     --remove-local-keycloak) REMOVE_LOCAL_KC=1; shift ;;
-    *) echo "unknown arg: $1 (usage: $0 [--target eks] [--remove-local-keycloak])" >&2; exit 1 ;;
+    --public-route-rollback) ROUTE_ROLLBACK=1; shift ;;
+    *) echo "unknown arg: $1 (usage: $0 [--target eks] [--remove-local-keycloak] [--public-route-rollback])" >&2; exit 1 ;;
   esac
 done
 [ "$TARGET" = "eks" ] || { echo "--target must be eks (the kind target was removed, GitLab #1579), got '$TARGET'" >&2; exit 1; }
@@ -71,7 +82,7 @@ HOST_VALUES_DIR="$REPO_ROOT/tmp/dev-eks/host-values"
 . "$REPO_ROOT/scripts/lib/dev-eks.sh"
 dev_eks_check_host
 # Auth = the CI realm: the BFF client file must be there BEFORE anything is written.
-[ "$REMOVE_LOCAL_KC" -eq 1 ] || dev_eks_oidc_client
+[ "$REMOVE_LOCAL_KC" -eq 1 ] || [ "$ROUTE_ROLLBACK" -eq 1 ] || dev_eks_oidc_client
 DEV_EKS_LOCAL_CA=0; dev_eks_local_ca_host && DEV_EKS_LOCAL_CA=1
 DEV_EKS_LB_SCHEME="${DEV_EKS_LB_SCHEME:-internal}"
 case "$DEV_EKS_LB_SCHEME" in internal|internet-facing|none) ;;
@@ -101,6 +112,7 @@ assert_target_cluster
 kc()   { kube_run "$KCTX" "$@"; }
 hlm()  { helm_run "$KCTX" "$@"; }
 if [ "$REMOVE_LOCAL_KC" -eq 1 ]; then dev_eks_remove_local_keycloak "$KCTX" "$INFRA_NS" "$APP_NS"; exit 0; fi
+if [ "$ROUTE_ROLLBACK" -eq 1 ]; then dev_eks_public_route_rollback "$KCTX" "$APP_NS" "$INGRESS_NS"; exit 0; fi
 
 # psql as the postgres superuser INSIDE the PG pod. The password is read in the pod from
 # the chart's own mounted secret file (Bitnami usePasswordFiles), so it never crosses this
@@ -289,7 +301,7 @@ hlm upgrade --install ingress-nginx ingress-nginx/ingress-nginx \
   -n "$INGRESS_NS" "${INGRESS_ARGS[@]}" \
   --set-string "controller.extraArgs.default-ssl-certificate=$INFRA_NS/agentos-local-tls" \
   --wait --timeout 6m
-dev_eks_public_route "$KCTX" "$INGRESS_NS"
+# The public route itself is installed after the apps (step 10c): it targets their Services.
 # CI deployer (spec ci-deploy-eks): ECR push token from External Secrets + least-privilege SA.
 kc apply -f "$REPO_ROOT/infra/eks/ci-deployer.yaml" >/dev/null
 if [ "$DEV_EKS_LB_SCHEME" != "none" ]; then
@@ -448,12 +460,34 @@ fi
 # cowork-releases/updates (infra/k8s/local/cowork-updates.yaml). The bucket itself is
 # created by scripts/cowork-release.sh on the first release (mc runs inside the MinIO
 # pod, so root credentials never leave it).
+# Upstream swap (spec prod-istio-routing T-7): COWORK_FEED_HOST (host[:port]) and
+# COWORK_FEED_SCHEME (http|https, default http) replace the documented anchors of the manifest
+# (its header); unset ⇒ the manifest as committed (in-cluster MinIO). An https/external upstream
+# also needs a NetworkPolicy egress rule for it (the manifest's egress allows MinIO :9000 only) —
+# a prod concern, not created here; this cluster does not enforce policies today.
+COWORK_SED=(-e "s#host: agentos.test#host: $DEV_EKS_HOST#")
+if [ -n "${COWORK_FEED_HOST:-}" ]; then
+  COWORK_FEED_SCHEME="${COWORK_FEED_SCHEME:-http}"
+  case "$COWORK_FEED_SCHEME" in http|https) ;; *) die "COWORK_FEED_SCHEME must be http or https" ;; esac
+  printf '%s' "$COWORK_FEED_HOST" | grep -E >/dev/null '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$' \
+    || die "COWORK_FEED_HOST='$COWORK_FEED_HOST' is not host[:port]"
+  COWORK_SED+=(-e "s#proxy_pass http://minio.agentos-infra.svc.cluster.local:9000/#proxy_pass $COWORK_FEED_SCHEME://$COWORK_FEED_HOST/#"
+               -e "s#\"minio.agentos-infra.svc.cluster.local:9000\";#\"$COWORK_FEED_HOST\";#")
+  say "Cowork update feed upstream: $COWORK_FEED_SCHEME://$COWORK_FEED_HOST"
+elif [ -n "${COWORK_FEED_SCHEME:-}" ]; then
+  die "COWORK_FEED_SCHEME is set but COWORK_FEED_HOST is empty"
+fi
 say "Apply Cowork update feed (/cowork/updates — GET/HEAD only)"
-sed "s#host: agentos.test#host: $DEV_EKS_HOST#" "$REPO_ROOT/infra/k8s/local/cowork-updates.yaml" | kc apply -n "$APP_NS" -f -
+sed "${COWORK_SED[@]}" "$REPO_ROOT/infra/k8s/local/cowork-updates.yaml" | kc apply -n "$APP_NS" -f -
 COWORK_DEPLOY="$(kc get -f "$REPO_ROOT/infra/k8s/local/cowork-updates.yaml" -n "$APP_NS" -o name | grep '^deployment' || true)"
 if [ -n "$COWORK_DEPLOY" ]; then
   kc patch "$COWORK_DEPLOY" -n "$APP_NS" --type merge -p "{\"spec\":{\"template\":{\"spec\":$EKS_POD_SCHEDULING}}}" >/dev/null
 fi
+
+# 10c. Public route (spec prod-istio-routing T-6): chart agentos-public-route in the app
+# namespace on DevOps' Istio gateway → the app Services directly; removes the pre-T-6 objects
+# from the ingress-nginx namespace. Rollback: install-all.sh --public-route-rollback.
+dev_eks_public_route "$KCTX" "$APP_NS" "$INGRESS_NS"
 
 # 10d. MCP: mock company systems + the ONE MCP gateway (spec mcp-enablement R-11)
 # The mocks (infra/eks/mcp-mocks.yaml) stand in
