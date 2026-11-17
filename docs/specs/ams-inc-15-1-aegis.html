@@ -71,6 +71,7 @@
   <section class="card">
     <table>
       <tr><th>Date</th><th>Change</th></tr>
+      <tr><td>2026-11-17</td><td>#2178 (B yêu cầu): kết luận <code>missing_requester_info</code> (thiếu ảnh / SĐT / điểm / mã đơn) bàn giao W1-02 với <code>monitor_only=true</code> ⇒ Assignee = Monitor, gắn Monitor, comment phản hồi, KHÔNG chuyển <code>1. Confirm</code> (giữ Open). Thay quyết định #2164 (assignee = người báo). INC-15.1 1.5.3 (<code>s04d.monitor_only</code>, <code>s04e</code> truyền <code>monitor_only</code>); W1-02 không đổi.</td></tr>
       <tr><td>2026-11-12</td><td>Draft 1: đơn → serial → tra voucher theo serial; bước Outbound để sau.</td></tr>
       <tr><td>2026-11-12</td><td>Draft 2 (B): đầu vào = ticket Jira + mã đơn (SĐT khách tuỳ chọn); làm đủ 6 bước template (2.1, 4.1–4.5); bước điểm dùng <code>lc-loyalty-point-read</code> (đã lên aegis); 2 bước chụp màn hình thay bằng <b>ảnh bằng chứng dựng từ dữ liệu của lượt</b> như INC-08.1; bước cuối comment ticket kèm các ảnh. Kết luận theo template: Bước 8 hoặc Bước 5 PL2.2 + assign. Phần aegis (T-1..T-3 của Draft 1) đã xong.</td></tr>
       <tr><td>2026-11-12</td><td>Draft 3 (B trả lời OQ): OQ-2 chốt từ dữ liệu thật (dòng "Hoàn điểm voucher hủy đơn chưa hoàn tất", mã giao dịch = mã đơn); OQ-3 nhánh Bước 8 đi qua <b>W1-02</b>; OQ-4 ảnh <b>không che</b> SĐT / tên; OQ-5 cấp vào <b><code>UC-AO-001</code></b> (cùng UC với Inside LC). R-2 / R-4 sửa theo phát hiện: đơn huỷ có voucher có thể không có <code>voucherSerials</code>, timeline không có mốc "Cancel". </td></tr>

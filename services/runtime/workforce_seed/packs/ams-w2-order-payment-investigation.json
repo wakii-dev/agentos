@@ -15033,7 +15033,11 @@
                 },
                 {
                   "as": "handoff_assignee",
-                  "expr": "(cell_text(col['reporter']) or None) if col['check_id'] == 'missing_requester_info' else (col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None)"
+                  "expr": "col['assignee_row'] if col['has_pl'] == 1 and cell_text(col['assignee_row']) != '' else None"
+                },
+                {
+                  "as": "monitor_only",
+                  "expr": "col['check_id'] == 'missing_requester_info'"
                 },
                 {
                   "as": "conclusion_sentence",
@@ -15074,6 +15078,7 @@
                 "issue_key": "${issue_key}",
                 "issue_type": "${issue_type}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
+                "monitor_only": "${s04d_ticket_text.rows_derived.0.monitor_only}",
                 "pl": "${s04d_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
                 "ticket_note": "${s04d_ticket_text.rows_derived.0.ticket_note}"
@@ -15122,7 +15127,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.5.2"
+      "version": "1.5.3"
     },
     {
       "data_classes": [
