@@ -43,4 +43,4 @@ def test_card_payload_title_reads_the_built_title_from_the_ticket_summary():
     assert s["s05_approval"]["payload"]["title"] == "${s02g_card_title.rows_derived.0.card_title}"
     row = s["s02g_card_title"]["inputs"]["rows"][0]
     assert row["ticket_summary"] == "${s02a_jira_get_issue.summary || ''}"
-    assert row["card_title_base"] == "${s00_run_inputs.rows_derived.0.card_title}"
+    assert row["card_title_base"] == "${s00_run_inputs.rows_derived.0.card_title_run}"  # #2226
