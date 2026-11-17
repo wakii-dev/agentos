@@ -40,7 +40,7 @@ OVERLAY = PACKS / "authoring" / PACK_FILE
 TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the repo (B's files)
 #: ``title``: an author may reword a stale template cell (INC-08.1 "RSA Thuốc" → "RSA ICT")
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
-               "title"}
+               "title", "skill_ref"}
 #: S3i-gen: the phone lookup (mcp_promotion_find_vouchers_by_phone) closed the last gap.
 TESTED: set[str] = set()
 COMMENT = ("jira-confluence", "jira_add_comment")
@@ -677,7 +677,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.5.1"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.5.2"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]

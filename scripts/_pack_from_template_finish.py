@@ -40,7 +40,7 @@ an id, a skill) goes to the generator. Shape::
                             "steps": {"<step id>": {"params" (merged by key),
                                       "config" (merged by key, an activity step's
                                       config), "approver_role", "guard",
-                                      "degrade_when_skipped", "inputs", "for_each",
+                                      "degrade_when_skipped", "inputs", "for_each", "skill_ref",
                                       "payload" (merged by key, an approval card),
                                       "editable_inputs" (an approval: the inputs the
                                       approver may change on the card, R-10),
@@ -95,7 +95,8 @@ WF_KEYS = {"deploy", "status", "name", "data_purpose", "data_classes", "intent",
 #: table the run page shows, ``run_result_tables`` — checked by ``pack_checks``).
 DEFINITION_KEYS = {"next_steps", "result_steps"}
 STEP_KEYS = {"params", "config", "approver_role", "approver_from", "guard", "degrade_when_skipped",
-             "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title"}
+             "inputs", "for_each", "derive", "payload", "editable_inputs", "omit", "title",
+             "skill_ref"}
 #: ``derive.allowed_targets`` value: every PUBLISHED finished workflow of the dispatcher's
 #: own route table (S3i-gen) — the list follows the packs, never hand-typed.
 PUBLISHED_ROUTES = "published_routes"

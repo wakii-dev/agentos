@@ -56,7 +56,7 @@ STEPS = {
     "s04b_conclusion": ("table_lookup", "1.0.0"),
     "s04c_points_evidence": ("table_evidence_image", "1.1.0"),
     "s04d_ticket_text": ("column_derive", "1.0.1"),
-    "s04e_handoff": ("workflow_handoff", "1.0.0"),
+    "s04e_handoff": ("workflow_handoff", "1.1.0"),
 }
 
 
