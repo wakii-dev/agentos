@@ -303,7 +303,7 @@
 <h4 id="feedback-export">Export to Excel — for the AI team</h4>
 <ul class="steps">
   <li>People who handle reports (the AI team) see a <b>Xuất báo cáo cho team AI</b> (Export reports for the AI team) block at the top of <b>Báo cáo của tôi</b>.</li>
-  <li>Pick a <b>Trạng thái</b> (Status) and/or <b>Loại</b> (Type) if needed, then click <b>Xuất Excel</b> (Export to Excel). The file <code>feedback-YYYYMMDD.xlsx</code> has two sheets: <b>Báo cáo</b> (one row per report: code, legal entity, times, type, severity, status, reporter's areas, reporter, screen, masked description, file count, link) and <b>Tổng hợp</b> (counts by status, type, severity, area, legal entity and week). It holds no images, videos or file links.</li>
+  <li>Pick a <b>Trạng thái</b> (Status) and/or <b>Loại</b> (Type) if needed, then click <b>Xuất Excel</b> (Export to Excel). The file <code>feedback-YYYYMMDD.xlsx</code> has three sheets: <b>Báo cáo</b> (one row per report: code, legal entity, times, type, severity, status, reporter's areas, reporter, screen, masked description, file count, report link, a download link per file), <b>Tệp đính kèm</b> (Attachments: one row per image/video/file with a clickable download link) and <b>Tổng hợp</b> (counts by status, type, severity, area, legal entity and week). The workbook holds no images or videos; the download links still require a portal sign-in (or token) and the same access check as the portal.</li>
   <li>One export holds at most 5000 reports. With more, the page shows how many reports match and no file is downloaded — narrow the filters and export again. Every export is written to the audit log.</li>
 </ul>
 

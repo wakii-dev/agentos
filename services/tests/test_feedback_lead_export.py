@@ -234,7 +234,7 @@ def test_xlsx_has_detail_and_summary_sheets_counted_from_the_same_rows():
     from openpyxl import load_workbook
     data = _export_rows()
     book = load_workbook(io.BytesIO(fb_export.xlsx_bytes(data)))
-    assert book.sheetnames == ["Báo cáo", "Tổng hợp"]
+    assert book.sheetnames == ["Báo cáo", "Tệp đính kèm", "Tổng hợp"]
     detail = list(book["Báo cáo"].iter_rows())
     assert len(detail) == len(data) + 1
     assert all(c.data_type != "f" for row in detail for c in row)
@@ -243,6 +243,57 @@ def test_xlsx_has_detail_and_summary_sheets_counted_from_the_same_rows():
     assert ("received", 3) in flat and ("triaging", 3) in flat
     assert ("hr", 4) in flat and (fb_export.NO_DOMAIN, 2) in flat
     assert ("2026-W47", 6) in flat and (TENANT, 6) in flat
+
+
+# ── T-30 (R-26): absolute report + file links, sheet "Tệp đính kèm" ──────────
+
+PORTAL = "https://portal.example.com"
+
+
+def _files() -> list[dict]:
+    return [{"attachment_id": f"fba_{i:016x}", "feedback_id": "fb_0000000000000001",
+             "kind": "screenshot", "file_name": f"=shot{i}.png", "content_type": "image/png",
+             "size_bytes": 10 + i, "created_at": NOW} for i in range(2)] + [
+        {"attachment_id": "fba_orphan", "feedback_id": "fb_not_exported", "kind": "file",
+         "file_name": "x.pdf", "content_type": "application/pdf", "size_bytes": 1,
+         "created_at": NOW}]
+
+
+def test_with_links_builds_the_authenticated_download_path_per_file():
+    rows, files = fb_export.with_links(_export_rows(), _files(), PORTAL + "/")
+    assert rows[0]["link"] == f"{PORTAL}/feedback/fb_0000000000000000"
+    assert rows[1]["attachment_links"].split("\n") == [
+        f"{PORTAL}/bff/api/feedback/fb_0000000000000001/attachments/fba_{i:016x}"
+        for i in range(2)]
+    assert rows[0]["attachment_links"] == "" and rows[0]["attachment_count"] == 0
+    assert rows[1]["attachment_count"] == 2
+    assert [f["code"] for f in files] == ["FB-0001", "FB-0001"]  # not-exported file dropped
+    relative, _ = fb_export.with_links(_export_rows(), [], "")
+    assert relative[0]["link"] == "/feedback/fb_0000000000000000"
+
+
+def test_xlsx_files_sheet_has_one_clickable_line_per_file_and_guarded_names():
+    from openpyxl import load_workbook
+    rows, files = fb_export.with_links(_export_rows(), _files(), PORTAL)
+    book = load_workbook(io.BytesIO(fb_export.xlsx_bytes(rows, files)))
+    sheet = list(book["Tệp đính kèm"].iter_rows())
+    assert [c.value for c in sheet[0]] == [h for h, _ in fb_export.FILE_COLUMNS]
+    assert len(sheet) == 3
+    assert sheet[1][1].value == "'=shot0.png"
+    assert sheet[1][-1].hyperlink.target == files[0]["url"]
+    link_col = [h for h, _ in fb_export.COLUMNS].index("Liên kết")
+    assert list(book["Báo cáo"].iter_rows())[1][link_col].hyperlink.target == rows[0]["link"]
+    csv_rows = list(csv.reader(io.StringIO(fb_export.csv_bytes(rows).decode("utf-8-sig"))))
+    assert dict(zip(csv_rows[0], csv_rows[2]))["Link tệp"] == rows[1]["attachment_links"]
+
+
+def test_export_attachments_reads_active_files_of_the_exported_reports_only():
+    store = RecordingStore(many=[[_files()[0]]])
+    assert fb_listing.export_attachments(store, []) == [] and store.calls == []
+    fb_listing.export_attachments(store, ["fb_0000000000000001"])
+    sql, params = store.calls[-1]
+    assert "feedback_id = ANY(%s) AND status = 'active'" in sql and "object_key" not in sql
+    assert params == (["fb_0000000000000001"],)
 
 
 def test_summary_counts_a_report_once_per_domain():
@@ -303,11 +354,13 @@ def test_export_over_the_cap_fails_loud_with_the_matched_count(export_api):
 
 
 def test_export_returns_the_file_and_audits_filters_and_count(export_api):
-    client, store, _, _ = export_api
-    store.many = [_export_rows()[:2]]
+    client, store, _, monkeypatch = export_api
+    store.many = [_export_rows()[:2], _files()[:1]]
+    monkeypatch.setenv("AGENTOS_PORTAL_PUBLIC_URL", PORTAL)
     resp = client.get("/feedback/export",
                       params={"format": "csv", "status": "received", "tenant_id": TENANT})
     assert resp.status_code == 200, resp.text
+    assert f"{PORTAL}/bff/api/feedback/fb_0000000000000001/attachments/" in resp.text
     assert resp.headers["content-type"].startswith("text/csv")
     assert resp.headers["content-disposition"].startswith('attachment; filename="feedback-')
     assert store.audits[-1]["event_type"] == "feedback.exported"

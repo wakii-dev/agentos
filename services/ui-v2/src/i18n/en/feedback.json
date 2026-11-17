@@ -48,7 +48,7 @@
   "feedback.detail.title-loading": "Report details",
   "feedback.export.error": "Could not export the reports.",
   "feedback.export.heading": "Export reports for the AI team",
-  "feedback.export.hint": "The Excel file has a \"Báo cáo\" sheet (one row per report, description masked) and a \"Tổng hợp\" sheet (counts by status, type, severity, area, legal entity and week).",
+  "feedback.export.hint": "The Excel file has a \"Báo cáo\" sheet (one line per report, masked description, report link), \"Tệp đính kèm\" (a download link per image, video or file — sign-in required) and \"Tổng hợp\" (counts by status, type, severity, area, legal entity, week).",
   "feedback.export.running": "Exporting…",
   "feedback.export.xlsx": "Export to Excel",
   "feedback.files.bad-type": "File {name} is not an allowed type (PNG/JPEG/GIF/WEBP images, WEBM/MP4 videos, TXT/LOG/JSON files).",
