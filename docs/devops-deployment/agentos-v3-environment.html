@@ -1168,8 +1168,8 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <tr><td>Hiệu năng</td><td><code>GRANIAN_WORKERS</code> · <code>OMP_NUM_THREADS</code> · <code>MKL_NUM_THREADS</code> · <code>AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES</code> · <code>AGENTOS_WORKER_METRICS_PORT</code></td></tr>
 <tr><td>Trích xuất</td><td><code>AGENTOS_EXTRACT_MAX_INPUT_TOKENS</code> · <code>_MAX_OUTPUT_TOKENS</code> · <code>_MAX_FIELDS</code> · <code>_MAX_FIELD_NAME_CHARS</code> · <code>_MAX_INSTRUCTION_CHARS</code></td></tr>
 <tr><td>Thiết bị / Edge</td><td><code>AGENTOS_EDGE_GATEWAY_URL</code> · <code>AGENTOS_EDGE_SIGNING_KID</code> · <code>AGENTOS_EDGE_BIND_ADDR</code> · <code>_LOG_LEVEL</code> · <code>_SHUTDOWN_GRACE_SECS</code> · <code>_CORE_API_URL</code> · <code>_CREDENTIAL_ISSUER</code> · <code>_CREDENTIAL_AUDIENCE</code> · <code>_OUTBOX_POLL_MS</code> · <code>_PRESENCE_INTERVAL_SECS</code></td></tr>
-<tr><td>BFF</td><td><code>AGENTOS_BFF_ENV</code> (<b>production</b> ⇒ fail-loud khi thiếu core URL) · <code>_HOST</code> · <code>_PORT</code> · <code>_LOG_LEVEL</code> · <code>_CORE_BASE_URL</code> · <code>_SESSION_STORE</code> (<b>redis</b> bắt buộc ở production) · <code>_REDIS_URL</code> · <code>_SESSION_TTL_SECONDS</code> · <code>_SESSION_IDLE_TTL_SECONDS</code> · <code>_COOKIE_HOST_PREFIX</code> · <code>_COOKIE_SECURE</code> · <code>_TRUST_PROXY</code> (<b>true</b> sau ingress) · <code>_ALLOWED_ORIGINS</code> · <code>_PUBLIC_BASE_PATH</code> · <code>_OIDC_ISSUER</code> · <code>_OIDC_CLIENT_ID</code> · <code>_OIDC_REDIRECT_URI</code> · <code>_OIDC_POST_LOGOUT_URI</code></td></tr>
-<tr><td>Portal</td><td><code>AGENTOS_API_BASE</code> · <code>AGENTOS_WS_BASE</code> · <code>AGENTOS_API_UPSTREAM</code></td></tr>
+<tr><td>BFF</td><td><code>AGENTOS_BFF_ENV</code> (<b>production</b> ⇒ fail-loud khi thiếu core URL) · <code>_HOST</code> · <code>_PORT</code> · <code>_LOG_LEVEL</code> · <code>_CORE_BASE_URL</code> · <code>_SESSION_STORE</code> (<b>redis</b> bắt buộc ở production) · <code>_REDIS_URL</code> · <code>_SESSION_TTL_SECONDS</code> · <code>_SESSION_IDLE_TTL_SECONDS</code> · <code>_COOKIE_HOST_PREFIX</code> · <code>_COOKIE_SECURE</code> · <code>_TRUST_PROXY</code> (<b>true</b> sau ingress) · <code>_TRUST_PROXY_HOPS</code> (số proxy tin cậy trước BFF; cùng giá trị với <code>AGENTOS_TRUST_PROXY_HOPS</code> của api — dev EKS đo được <b>3</b>) · <code>_ALLOWED_ORIGINS</code> · <code>_PUBLIC_BASE_PATH</code> · <code>_OIDC_ISSUER</code> · <code>_OIDC_CLIENT_ID</code> · <code>_OIDC_REDIRECT_URI</code> · <code>_OIDC_POST_LOGOUT_URI</code></td></tr>
+<tr><td>Portal</td><td><code>AGENTOS_API_BASE</code> · <code>AGENTOS_WS_BASE</code> (nginx của ui-v2 <b>không</b> còn proxy <code>/api</code> — biến <code>AGENTOS_API_UPSTREAM</code> đã gỡ, spec <code>prod-istio-routing</code> T-4)</td></tr>
 <tr><td>Nội bộ</td><td><code>AGENTOS_API_INTERNAL_URL</code> · <code>AGENTOS_BROWSER_WORKER_URL</code></td></tr>
 <tr><td>Browser pool (opt-in)</td><td><code>AGENTOS_RECORDING_ISOLATION_ENABLED</code> (mặc định <code>false</code>) · <code>AGENTOS_BROWSER_POOL_WS_ENDPOINT</code> (khớp tên Service pool của môi trường)</td></tr>
 <tr><td>MCP</td><td><code>AGENTOS_MCP_GATEWAY_URL</code> · <code>AGENTOS_MCP_TRANSPORT</code> (<code>legacy_http</code> | <code>gateway</code>)</td></tr>
@@ -1189,7 +1189,7 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <div class="tw"><table>
 <thead><tr><th>Path</th><th>Backend</th><th>Rewrite</th><th>Annotation đáng chú ý</th></tr></thead>
 <tbody>
-<tr><td><code>/</code></td><td><code>agentos-ui-v2:80</code></td><td>không</td><td><code>proxy-read/send-timeout: 600</code> · <code>proxy-body-size: 80m</code>. nginx trong pod proxy tiếp <code>/api</code> sang <code>agentos-api</code></td></tr>
+<tr><td><code>/</code></td><td><code>agentos-ui-v2:80</code></td><td>không</td><td><code>proxy-read/send-timeout: 600</code> · <code>proxy-body-size: 80m</code>. nginx trong pod <b>không</b> proxy <code>/api</code> (đã gỡ, spec <code>prod-istio-routing</code> T-4)</td></tr>
 <tr><td><code>/api(/|$)(.*)</code></td><td><code>agentos-api:8000</code></td><td><b>strip</b> <code>rewrite-target: /$2</code></td><td><code>proxy-read/send-timeout: 600</code> (WS ghi/replay có thể idle lâu) · <code>proxy-body-size: 80m</code></td></tr>
 <tr><td><code>/healthz</code></td><td><code>agentos-api:8000</code></td><td><b>không</b> strip (pathType Prefix)</td><td>—</td></tr>
 <tr><td><code>/bff(/|$)(.*)</code></td><td><code>agentos-bff:8081</code></td><td><b>strip</b> <code>/$2</code></td><td><code>proxy-read/send-timeout: 600</code> · <b><code>proxy-buffering: off</code></b> (SSE)</td></tr>
@@ -1204,6 +1204,17 @@ cd services/ui-v2        &amp;&amp; npm run e2e:kb       # KB golden E2E (Playwr
 <ul style="margin-bottom:0">
   <li>Vì <code>/api</code> bị <b>strip</b>, route trong code <b>không</b> mang prefix <code>/api</code>. Khi test: <code>404</code> = sai route · <code>401/403</code> = route đúng + RBAC · <code>5xx</code> = lỗi backend.</li>
   <li>Vì <code>/edge</code> <b>không</b> rewrite, <code>/healthz</code> và <code>/metrics</code> của edge-gateway <b>không reachable từ ngoài</b> — đó là thiết kế (an toàn hơn là mở rồi chặn). Health chứng minh bằng probe của kubelet; metrics bằng scraper trong cụm.</li>
+</ul>
+</div>
+
+<div class="note">
+<b>Trên EKS (dev, prod) — Istio thay ingress-nginx</b> (spec <code>docs/specs/prod-istio-routing.html</code>, chart <code>infra/helm/agentos-public-route</code>): Cloudflare (TLS) → ALB → Istio external gateway (HTTP :80, pod <code>istio=external-gateway</code>) → <b>một</b> VirtualService <code>agentos-public</code> (ns <code>agentos</code>) → thẳng Service của AgentOS. Giữ nguyên hợp đồng path ở bảng trên; khác biệt:
+<ul style="margin-bottom:0">
+  <li>Chặn ở VS, trước catch-all: path chứa <code>%2F</code>/<code>%5C</code> → <b>400</b>; <code>/api/metrics[/…]</code>, <code>/api/internal/bff[/…]</code>, <code>/bff/metrics[/…]</code> (mọi hoa/thường, <code>//</code>) → <b>403</b>.</li>
+  <li><b>Không</b> route nào đặt <code>timeout</code> (Istio 1.30 từ chối <code>timeout: 0s</code>; bỏ trống = không có trần tổng) — thay cho các annotation <code>proxy-*-timeout</code> ở trên.</li>
+  <li><code>s3.&lt;host&gt;</code> đi thẳng MinIO (<code>minio.agentos-infra:9000</code>), CORS đặt trên VS.</li>
+  <li>Dev EKS (<code>ci-agentos.frt.vn</code>, 2026-11-17): Gateway của DevOps <code>istio-system/istio-external-gateway</code>; chuỗi XFF tới app = <code>&lt;client&gt;, &lt;Cloudflare&gt;, &lt;ALB&gt;</code> ⇒ <code>AGENTOS_TRUST_PROXY_HOPS</code> / <code>AGENTOS_BFF_TRUST_PROXY_HOPS</code> = <b>3</b>. ingress-nginx vẫn cài để rollback (<code>install-all.sh --public-route-rollback</code>) và cho harness E2E; gỡ ở T-9.</li>
+  <li>Prod: chart tự tạo Gateway (<code>values-prod.example.yaml</code>) trừ khi DevOps sở hữu Gateway (<code>PUBLIC_ROUTE_GATEWAY_REF</code>).</li>
 </ul>
 </div>
 

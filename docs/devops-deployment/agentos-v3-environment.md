@@ -447,8 +447,8 @@ cd services/ui-v2        && npm run e2e:kb       # KB golden E2E (Playwright)
 | Hiệu năng | `GRANIAN_WORKERS` · `OMP_NUM_THREADS` · `MKL_NUM_THREADS` · `AGENTOS_WORKER_MAX_CONCURRENT_ACTIVITIES` · `AGENTOS_WORKER_METRICS_PORT` |
 | Trích xuất | `AGENTOS_EXTRACT_MAX_INPUT_TOKENS` · `_MAX_OUTPUT_TOKENS` · `_MAX_FIELDS` · `_MAX_FIELD_NAME_CHARS` · `_MAX_INSTRUCTION_CHARS` |
 | Thiết bị / Edge | `AGENTOS_EDGE_GATEWAY_URL` · `AGENTOS_EDGE_SIGNING_KID` · `AGENTOS_EDGE_BIND_ADDR` · `_LOG_LEVEL` · `_SHUTDOWN_GRACE_SECS` · `_CORE_API_URL` · `_CREDENTIAL_ISSUER` · `_CREDENTIAL_AUDIENCE` · `_OUTBOX_POLL_MS` · `_PRESENCE_INTERVAL_SECS` |
-| BFF | `AGENTOS_BFF_ENV` (**production** ⇒ fail-loud khi thiếu core URL) · `_HOST` · `_PORT` · `_LOG_LEVEL` · `_CORE_BASE_URL` · `_SESSION_STORE` (**redis** bắt buộc ở production) · `_REDIS_URL` · `_SESSION_TTL_SECONDS` · `_SESSION_IDLE_TTL_SECONDS` · `_COOKIE_HOST_PREFIX` · `_COOKIE_SECURE` · `_TRUST_PROXY` (**true** sau ingress) · `_ALLOWED_ORIGINS` · `_PUBLIC_BASE_PATH` · `_OIDC_ISSUER` · `_OIDC_CLIENT_ID` · `_OIDC_REDIRECT_URI` · `_OIDC_POST_LOGOUT_URI` |
-| Portal | `AGENTOS_API_BASE` · `AGENTOS_WS_BASE` · `AGENTOS_API_UPSTREAM` |
+| BFF | `AGENTOS_BFF_ENV` (**production** ⇒ fail-loud khi thiếu core URL) · `_HOST` · `_PORT` · `_LOG_LEVEL` · `_CORE_BASE_URL` · `_SESSION_STORE` (**redis** bắt buộc ở production) · `_REDIS_URL` · `_SESSION_TTL_SECONDS` · `_SESSION_IDLE_TTL_SECONDS` · `_COOKIE_HOST_PREFIX` · `_COOKIE_SECURE` · `_TRUST_PROXY` (**true** sau ingress) · `_TRUST_PROXY_HOPS` (số proxy tin cậy trước BFF; đặt cùng giá trị với `AGENTOS_TRUST_PROXY_HOPS` của api — dev EKS đo được **3**) · `_ALLOWED_ORIGINS` · `_PUBLIC_BASE_PATH` · `_OIDC_ISSUER` · `_OIDC_CLIENT_ID` · `_OIDC_REDIRECT_URI` · `_OIDC_POST_LOGOUT_URI` |
+| Portal | `AGENTOS_API_BASE` · `AGENTOS_WS_BASE` (nginx của ui-v2 **không** còn proxy `/api` — biến `AGENTOS_API_UPSTREAM` đã gỡ, spec `prod-istio-routing` T-4) |
 | Nội bộ | `AGENTOS_API_INTERNAL_URL` · `AGENTOS_BROWSER_WORKER_URL` |
 | Browser pool (opt-in) | `AGENTOS_RECORDING_ISOLATION_ENABLED` (mặc định `false`) · `AGENTOS_BROWSER_POOL_WS_ENDPOINT` (phải khớp tên Service pool của môi trường, xem §2.2) |
 | MCP | `AGENTOS_MCP_GATEWAY_URL` · `AGENTOS_MCP_TRANSPORT` (`legacy_http` \| `gateway`; sai giá trị ⇒ api dừng khi boot) |
@@ -470,7 +470,7 @@ Khi provision client `agentos-admin`, giá trị secret truyền qua env `KC_AGE
 
 | Path | Backend | Rewrite | Annotation đáng chú ý |
 |---|---|---|---|
-| `/` | `agentos-ui-v2:80` | không | `proxy-read/send-timeout: 600` · `proxy-body-size: 80m`. nginx trong pod proxy tiếp `/api` sang `agentos-api` |
+| `/` | `agentos-ui-v2:80` | không | `proxy-read/send-timeout: 600` · `proxy-body-size: 80m`. nginx trong pod **không** proxy `/api` (đã gỡ, spec `prod-istio-routing` T-4) |
 | `/api(/\|$)(.*)` | `agentos-api:8000` | **strip** `rewrite-target: /$2` | `proxy-read/send-timeout: 600` (WS ghi/replay có thể idle lâu) · `proxy-body-size: 80m` |
 | `/healthz` | `agentos-api:8000` | **không** strip (pathType Prefix) | — |
 | `/bff(/\|$)(.*)` | `agentos-bff:8081` | **strip** `/$2` | `proxy-read/send-timeout: 600` · **`proxy-buffering: off`** (SSE) |
@@ -483,6 +483,13 @@ Khi provision client `agentos-admin`, giá trị secret truyền qua env `KC_AGE
 
 - Vì `/api` bị **strip**, route trong code **không** mang prefix `/api`. Khi test: `404` = sai route · `401/403` = route đúng + RBAC · `5xx` = lỗi backend.
 - Vì `/edge` **không** rewrite, `/healthz` và `/metrics` của edge-gateway **không reachable từ ngoài** — đó là thiết kế (an toàn hơn là mở rồi chặn). Health chứng minh bằng probe của kubelet; metrics bằng scraper trong cụm.
+
+**Trên EKS (dev, prod) — Istio thay ingress-nginx** (spec `docs/specs/prod-istio-routing.html`, chart `infra/helm/agentos-public-route`): Cloudflare (TLS) → ALB → Istio external gateway (HTTP :80, pod `istio=external-gateway`) → **một** VirtualService `agentos-public` (ns `agentos`) → thẳng Service của AgentOS. Giữ nguyên hợp đồng path ở bảng trên; khác biệt:
+- Chặn ở VS, trước catch-all: path chứa `%2F`/`%5C` → **400**; `/api/metrics[/…]`, `/api/internal/bff[/…]`, `/bff/metrics[/…]` (mọi hoa/thường, `//`) → **403**.
+- **Không** route nào đặt `timeout` (Istio 1.30 từ chối `timeout: 0s`; bỏ trống = không có trần tổng) — thay cho các annotation `proxy-*-timeout` ở trên.
+- `s3.<host>` đi thẳng MinIO (`minio.agentos-infra:9000`), CORS đặt trên VS.
+- Dev EKS (`ci-agentos.frt.vn`, 2026-11-17): Gateway của DevOps `istio-system/istio-external-gateway`; chuỗi XFF tới app = `<client>, <Cloudflare>, <ALB>` ⇒ `AGENTOS_TRUST_PROXY_HOPS` / `AGENTOS_BFF_TRUST_PROXY_HOPS` = **3**. ingress-nginx vẫn cài để rollback (`install-all.sh --public-route-rollback`) và cho harness E2E; gỡ ở T-9.
+- Prod: chart tự tạo Gateway (`values-prod.example.yaml`) trừ khi DevOps sở hữu Gateway (`PUBLIC_ROUTE_GATEWAY_REF`).
 
 ### 8.2 Chặn `/metrics` ở edge
 
