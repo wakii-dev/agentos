@@ -62,6 +62,14 @@ env:
   AGENTOS_DB_POOL_MAX_SIZE: "30"
   AGENTOS_PACK_SYNC_MAINTAINER: "khoipd"
 networkPolicy:
+  # Public entry = the Istio external gateway (spec prod-istio-routing T-6: Envoy → the app
+  # Services directly, no ingress-nginx hop). Rolling back to nginx
+  # (install-all.sh --public-route-rollback) MUST revert these two keys (→ "ingress-nginx", {})
+  # and re-deploy with --helm. (Policies are declared but not enforced on this cluster today —
+  # aws-node --enable-network-policy=false.)
+  ingressControllerNamespace: "istio-system"
+  ingressControllerPodLabels:
+    istio: external-gateway
   # values-local.yaml's list minus the Docker Desktop host blocks (kind-only); H100 kept.
   extraEgress:
     - to:

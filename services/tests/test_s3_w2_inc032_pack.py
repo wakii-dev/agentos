@@ -39,7 +39,18 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "order_without_voucher_degrades_for_ams": ("no_voucher", None, "degraded"),
         "voucher_amount_without_serial_degrades_for_ams": ("no_voucher", None, "degraded"),
         "unknown_voucher_serial_degrades_never_used": ("lookup_error", None, "degraded"),
-        "two_orders_used_and_unused_mixed_pl1_1": ("mixed", "PL1.1", "succeeded")}
+        "two_orders_used_and_unused_mixed_pl1_1": ("mixed", "PL1.1", "succeeded"),
+        # #2158 (R-13): a foreign order code on the image asks the requester. #2190 (R-15): RSA's
+        # 403 = the order does not exist / is hidden ⇒ order_not_found ⇒ asks the requester
+        # (was #2158's order_unviewable note for the Monitor); neither reads a voucher
+        "order_rsa_403_not_found_asks_requester_no_voucher_read": (
+            "needs_requester", None, "succeeded"),
+        "image_other_order_code_mismatch_no_voucher_read": ("needs_requester", None, "succeeded"),
+        # #2175: a wallet's codes are its transactionId / referenceId, never its NAME
+        "paid_ewallet_code_is_the_wallet_reference_id": (
+            "paid_voucher_used", "PL1.2", "succeeded"),
+        "ewallet_name_on_the_image_is_not_a_transaction_code": (
+            "needs_requester", None, "succeeded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -52,7 +63,10 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
     assert never_read == {  # read only for an order that matched its image and is paid
         "not_paid_never_reads_the_voucher", "image_mismatch_goes_to_requester_not_w1_02",
         "order_without_voucher_degrades_for_ams",
-        "voucher_amount_without_serial_degrades_for_ams"}
+        "voucher_amount_without_serial_degrades_for_ams",
+        "order_rsa_403_not_found_asks_requester_no_voucher_read",
+        "image_other_order_code_mismatch_no_voucher_read",
+        "ewallet_name_on_the_image_is_not_a_transaction_code"}
 
 
 def _workflow() -> dict:
@@ -61,7 +75,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.0.1"  # 2.0.1: one payment_proof_attachment_id input
+    assert wf["version"] == "2.1.3"  # 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175; 2.1.2: #2190; 2.1.3: #2212
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"
@@ -73,10 +87,13 @@ def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     reply = next(s for s in wf["definition"]["steps"] if s["id"] == "s06j_handoff")
     assert "wf_ams_w1_04" in reply["params"]["allowed_targets"]
     assert reply["guard"] == (
-        "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code']")
-    # W1-04 replies only from real conclusion fields (#2054 mục 6): result / cause / action
+        "s06c_ticket_decision.decisions.0.check_id in ['needs_requester', 'no_order_code'] "
+        "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
+    # W1-04 replies only from real conclusion fields (#2054 mục 6): result / cause / action;
+    # #2158: every reply keeps the ticket's status (a question / a note, not a conclusion)
     assert set(reply["params"]["handoff_inputs"]) == {
-        "issue_key", "result", "cause", "requester_action"}
+        "issue_key", "result", "cause", "requester_action", "keep_status"}
+    assert reply["params"]["handoff_inputs"]["keep_status"] is True
 
 
 def test_the_conclusion_rows_of_inc_03_2():
@@ -170,8 +187,8 @@ def _order_fact(state: str, pay_flag: str, voucher_state: str) -> dict:
 
 def test_inc032_order_rules_conclude_exactly_once_on_every_reachable_fact_row():
     rules = _steps(INC032)["s06a_detect"]["params"]["rules"]
-    states = ("permission_denied", "lookup_error", "fetch_failed", "not_found", "unreadable",
-              "no_image", "txn_missing", "amount_mismatch", "ok")
+    states = ("lookup_error", "fetch_failed", "not_found", "unreadable",   # #2190: no unviewable
+              "no_image", "txn_missing", "amount_mismatch", "code_mismatch", "code_invalid", "ok")
     seen: set[str] = set()
     for state, pay, voucher in itertools.product(
             states, ("yes", "no", "unknown"),
@@ -198,20 +215,20 @@ def test_inc032_order_rules_conclude_exactly_once_on_every_reachable_fact_row():
 
 def _ticket(**counts: int) -> dict:
     fact = {"n_codes": 1, "text_too_long": 0, "codes_over": 0, "n_images": 1, "images_over": 0,
-            "has_monitor": 1, "ready": 1, "n_permission": 0, "n_lookup": 0, "n_fetch": 0,
+            "has_monitor": 1, "ready": 1, "n_lookup": 0, "n_fetch": 0,
             "n_problem": 0, "n_no_voucher": 0, "n_used": 0, "n_unused": 0, "n_not_paid": 0}
     fact.update(counts)
     kinds = [fact["n_used"], fact["n_unused"], fact["n_not_paid"]]
     fact["n_kinds"] = sum(1 for n in kinds if n > 0)
-    fact["n_orders"] = sum(fact[k] for k in ("n_permission", "n_lookup", "n_fetch", "n_problem",
+    fact["n_orders"] = sum(fact[k] for k in ("n_lookup", "n_fetch", "n_problem",
                                               "n_no_voucher", "n_used", "n_unused", "n_not_paid"))
     return fact
 
 
 def test_inc032_ticket_rules_conclude_exactly_once_and_route_as_the_owner_decided():
     rules = _steps(INC032)["s06c_ticket_decision"]["params"]["rules"]
-    names = ("n_permission", "n_lookup", "n_fetch", "n_problem", "n_no_voucher", "n_used",
-             "n_unused", "n_not_paid")
+    names = ("n_lookup", "n_fetch", "n_problem", "n_no_voucher", "n_used",
+             "n_unused", "n_not_paid")   # #2190: n_unviewable is gone
     seen: set[str] = set()
     for values in itertools.product((0, 1), repeat=len(names)):
         fired = _fires(rules, _ticket(**dict(zip(names, values, strict=True))))

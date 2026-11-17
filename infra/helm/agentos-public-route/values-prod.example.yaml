@@ -1,0 +1,15 @@
+# agentos-public-route — PROD example (copy, do not use as-is).
+#
+# Prod (han1a-prod-agentos, surveyed 2026-11-17): Istio 1.30.0 ambient; the external
+# gateway pods carry `istio=external-gateway`; NO Gateway object exists for them yet,
+# so this chart creates one (spec OQ-3: if DevOps wants to own it, set create=false
+# and ref=<their-namespace>/<their-gateway>).
+host: REPLACE-ME-PROD-HOST
+gateway:
+  create: true
+  selector:
+    istio: external-gateway
+backends:
+  coworkUpdates:
+    # Feed reads cowork-releases on FCI (spec T-7 / OQ-4); disable if not deployed.
+    enabled: true

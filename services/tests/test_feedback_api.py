@@ -75,13 +75,15 @@ class FakeS3:
 
 @pytest.fixture
 def api(pg_store):
-    """``(client, headers, store, s3)`` on a local app carrying the /feedback router."""
-    from services.api import routes_feedback
+    """``(client, headers, store, s3)`` on a local app carrying the /feedback routers, in
+    the ``_v2_bootstrap`` order (export first — ``/{feedback_id}`` would capture it)."""
+    from services.api import routes_feedback, routes_feedback_export
     from services.api.auth import make_dev_token
     from services.api.error_handlers import app_exception_handler
     from services.api.errors import AppException
 
     app = FastAPI()
+    app.include_router(routes_feedback_export.router)
     app.include_router(routes_feedback.router)
     app.add_exception_handler(AppException, app_exception_handler)
     s3 = FakeS3()
@@ -132,6 +134,7 @@ def _service(scopes: tuple[str, ...]):
 class TestRouting:
     ROUTES = [("get", "/feedback/settings"), ("post", "/feedback"),
               ("get", "/feedback/mine"), ("get", "/feedback/triage"),
+              ("get", "/feedback/domain"), ("get", "/feedback/export"),
               ("get", "/feedback/fb_x"), ("patch", "/feedback/fb_x"),
               ("post", "/feedback/fb_x/replies"),
               ("get", "/feedback/fb_x/attachments/fba_x")]
@@ -473,7 +476,8 @@ class TestGates:
     """``require_triage`` / ``require_viewer`` in isolation (no DB)."""
 
     @pytest.mark.parametrize("scopes", SERVICE_SCOPES)
-    @pytest.mark.parametrize("gate", ["require_triage", "require_viewer"])
+    @pytest.mark.parametrize("gate", ["require_triage", "require_viewer",
+                                      "require_domain_lead"])
     def test_any_service_principal_is_refused(self, gate, scopes):
         from services.api import routes_feedback
         from services.api.errors import AppException

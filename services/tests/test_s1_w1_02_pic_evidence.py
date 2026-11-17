@@ -445,7 +445,12 @@ def test_a_no_team_no_evidence_run_adds_nothing_for_the_model(definitions, tmp_p
     multi_pl = {"pl_all": due["pl"], "pl_list": [due["pl"]], "pl_options": [due["pl_option"]],
                 "pl_unmatched": []}
     assert {k: due[k] for k in multi_pl} == multi_pl
-    added = {k: v for k, v in due.items() if k not in DUE_COLUMNS_BEFORE and k not in multi_pl}
+    # #2157: ``due_write`` is what the run writes as the due date — the rule's date (``due_date``)
+    # on this conclusion run, empty on a monitor_only run; nothing new for the model
+    restated = {"due_write": due["due_date"]}
+    assert {k: due[k] for k in restated} == restated
+    added = {k: v for k, v in due.items()
+             if k not in DUE_COLUMNS_BEFORE and k not in multi_pl and k not in restated}
     assert set(DUE_COLUMNS_BEFORE) <= set(due)
     assert added and all(not v for v in added.values()), added
     text = json.dumps(context, ensure_ascii=False, default=str)
@@ -457,7 +462,7 @@ def test_new_inputs_are_declared_optional_advanced_handoff_only():
     from services.runtime.triggers.targets import check_declared_inputs
 
     wf = next(w for w in _pack()["workflows"] if w["id"] == "wf_ams_w1_02")
-    assert wf["version"] == "1.21.0"  # #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
+    assert wf["version"] == "1.23.1"  # #2192 PL Yet to be assigned; #2160 PL giữ chỗ + gắn lại Monitor; #2157 monitor_only Assignee = Monitor; #2149 s05r_* reject steps; #2162 monitor_only card line; merge 1.19.0; #2135 s05t transition-only card; #2145 card title carries the ticket summary; #2141 payload.summary carries ticket_note_block; #2120 re-bind of ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2062 confirmed/transition_only; #2054 monitor_only (1.12.4: evidence_files, R-5)
     names = ("assignee_team", "evidence_ref", "evidence_filename", "evidence_files")
     items = {i["name"]: i for i in wf["definition"]["inputs"] if i["name"] in names}
     assert sorted(items) == sorted(names)

@@ -133,7 +133,14 @@ networkPolicy:
   # Default-deny egress with an explicit allowlist: DNS + core API + Redis +
   # Keycloak. The BFF must not be a free-roaming HTTP client.
   enabled: true
+  # Prod / dev EKS: the Istio ingress gateway — namespace "istio-system" plus
+  # ingressControllerPodLabels {istio: external-gateway} (label verified on prod
+  # 2026-11-17; spec prod-istio-routing R-6).
   ingressControllerNamespace: "ingress-nginx"
+  # Pod labels of the ingress controller. Non-empty ⇒ the same `from` element also
+  # carries podSelector.matchLabels (AND: only those pods in that namespace).
+  # Empty ⇒ any pod in ingressControllerNamespace (unchanged behaviour).
+  ingressControllerPodLabels: {}
   # Namespace holding Postgres/Keycloak/Redis/… (infra/helm/bootstrap).
   infraNamespace: "agentos-infra"
   # Matches the `app:` label on the Redis pod (infra/k8s/local/redis.yaml).

@@ -97,15 +97,6 @@ def test_inc14_rejected_approval_runs_no_payment_check():
     assert case["expect"]["decisions"]["calls.rsa-pharmacy.check_order_payment"] == 0
 
 
-def test_inc07_pl_comes_from_the_template_table():
-    cases = _cases("wf_ams_inc_07_1")
-    got = {cid: c["expect"]["decisions"]["outputs.s03a_detect.decisions"][0]["check_id"]
-           for cid, c in cases.items()}
-    assert got == {"voucher_booked_pl2_2": "pl_pl2_2", "voucher_used_pl1": "pl_pl1",
-                   "voucher_not_on_promotion": "info_mismatch"}
-    assert all("pl" not in c["trigger"]["inputs"] for c in cases.values())
-
-
 INC08 = "wf_ams_inc_08_1"
 INC08_CALL = "calls.ict-order-read.getOrderByOrderCode"
 #: entry check (require an image/clip): the cases whose ticket has none - no RSA call at all

@@ -17,7 +17,9 @@ from pydantic import BaseModel, field_validator
 
 from .auth import Principal, bearer, current_principal, require_permission, tenant_of
 from ._approval_run_ended import refuse_if_run_ended
-from ._approval_actor_ready import refuse_if_actor_not_ready
+from ._approval_actor_ready import refuse_if_actor_not_ready, with_actor_readiness
+from ._approval_filters import QueryList, approval_facets, parse_filter_params
+from ._approval_visibility import only_assigned
 
 logger = logging.getLogger("agentos.api.routes_approvals")
 
@@ -38,47 +40,37 @@ def _get_store():
     return get_store()
 
 
-@router.get("/approvals")
-async def list_approvals(status: str | None = None, p: Principal = Depends(current_principal)) -> list[dict]:
-    # Hard tenant isolation (same defect class as /inbox): a non-admin sees ONLY
-    # their tenant's approvals (+ legacy NULL/'' rows); admin sees all. Tenant
-    # comes ONLY from the verified identity (fail-closed via tenant_of).
-    tenant = None if p.is_admin else tenant_of(p)
-    store = _get_store()
-    rows = store.list_approvals(status=status, tenant_id=tenant)
+def _visible_rows(store, p: Principal, status: str | None) -> list[dict]:
+    """The approvals ``p`` may see, before any filter/enrichment (list + facets share it)."""
+    tenant = None if p.is_admin else tenant_of(p)  # hard tenant isolation, fail-closed
     from . import _approval_cross_tenant as xt  # cross-tenant-person-pat R-10
-    rows = xt.merge(rows, xt.assigned_elsewhere(store, p, status=status, home=tenant))
+    rows = xt.merge(store.list_approvals(status=status, tenant_id=tenant),
+                    xt.assigned_elsewhere(store, p, status=status, home=tenant))
+    return _only_assigned(rows, p)
+
+
+@router.get("/approvals")
+async def list_approvals(status: str | None = None, p: Principal = Depends(current_principal),
+                         priority: QueryList = None, project: QueryList = None,
+                         decided_by: QueryList = None, created_from: str | None = None,
+                         created_to: str | None = None, ticket: str | None = None) -> list[dict]:
+    f = parse_filter_params(priority=priority, project=project, decided_by=decided_by,
+                            created_from=created_from, created_to=created_to, ticket=ticket)
+    store = _get_store()
+    rows = f.apply(_visible_rows(store, p, status))  # approvals-filter R-12: only NARROWS
     from ._approval_options import with_editable_inputs  # R-10: the card's editable fields
-    from ._approval_actor_ready import with_actor_readiness  # #2156: read live, never stored
-    return with_actor_readiness(store, with_editable_inputs(store, _only_assigned(rows, p)))
+    return with_actor_readiness(store, with_editable_inputs(store, rows))  # #2156: live
+
+
+@router.get("/approvals/facets")
+async def approval_facet_options(status: str | None = None,
+                                 p: Principal = Depends(current_principal)) -> dict:
+    return approval_facets(_visible_rows(_get_store(), p, status))  # R-13: the list's rows
 
 
 def _only_assigned(rows: list[dict], p: Principal) -> list[dict]:
-    """Drop approvals whose owning digital worker has OTHER assigned approvers.
-
-    Spec O-4: "phiếu chỉ hiện ở hộp của người duyệt được giao". The filter is the
-    read-side twin of the ``decide`` gate below and shares its rule
-    (``workers/membership.visible_approvals``) — if the two disagreed, a user would
-    see a card that 403s when clicked, which is worse than not seeing it.
-
-    Batched: one query resolves every run's owning worker, then the rule is applied
-    once per distinct worker. A row with no ``run_id``, a run with no owning worker,
-    or a worker with no assigned approvers keeps the pre-O-4 role-based behaviour.
-    """
-    if p.is_admin or not rows:
-        return rows
-    # ams-w1 R-9: a row stamped ``assigned_sub`` shows ONLY to that subject — same
-    # rule as the decide gate (``membership.visible_approvals`` ⇄ ``may_decide``).
-    from ..runtime.workers.membership import visible_approvals
-
-    store = _get_store()
-    visible = visible_approvals(store, p, rows)
-    # ams-w1 R-21: a PENDING card dropped above is still SHOWN (read-only) to a
-    # principal holding one of the step's ``visible_to_roles`` — the decide/options
-    # gates stay unchanged (still 403 for them).
-    from ._approval_visibility import readmit_by_role
-
-    return readmit_by_role(store, p, rows, visible)
+    """O-4 / R-9 / R-21 read filter (``_approval_visibility.only_assigned``)."""
+    return only_assigned(_get_store(), rows, p)
 
 
 class ApprovalDecision(BaseModel):

@@ -396,3 +396,128 @@ def test_opted_in_handoff_uses_derived_value_before_required_check(store, tmp_pa
                              (out['run_id'],))
     assert row['inputs_json']['project_key'] == 'AMS'
     assert row['inputs_json']['_on_behalf_of'] == ACTOR
+
+
+# ── #2190: the dedupe is per item VERSION (spec ams-inc-03-1-aegis R-19, TADS-67103) ─────────
+
+T_END = "2026-11-17T03:00:00+00:00"          # the old hand's run finished (10:00 VN)
+BEFORE = "2026-11-17T09:30:00.000+0700"      # Jira ``updated`` before that end
+AFTER = "2026-11-17T10:36:00.000+0700"       # the requester changed the image after it
+
+
+def _finish(store, run_id: str, at: str = T_END, status: str = "succeeded") -> None:
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status=%s, finished_at=%s::timestamptz "
+                          "WHERE run_id=%s", (status, at, run_id))
+
+
+def _audits(store, event: str) -> list[dict]:
+    with store._conn() as conn:
+        rows = store._fetchall(conn, "SELECT payload_json::text AS j FROM audit_events "
+                                     "WHERE event_type=%s ORDER BY id", (event,))
+    return [json.loads(r["j"]) for r in rows or []]
+
+
+def _versioned(store, tmp_path, version: str | None, **kw) -> dict:
+    extra = {} if version is None else {"item_version": version}
+    return _handoff(store, _run(store, "wf_ho_a", tmp_path), "wf_ho_b", item_key="TADS-1",
+                    **extra, **kw)
+
+
+def test_an_item_updated_after_its_hand_ended_is_handed_again(store, tmp_path):
+    """Red without the version rule: the succeeded hand was reused forever (#1835 only)."""
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _versioned(store, tmp_path, None)     # a hand made before #2190: no version
+    _finish(store, first["run_id"])
+    again = _versioned(store, tmp_path, AFTER)
+    assert again["run_id"] != first["run_id"]
+    with store._conn() as conn:
+        row = store._fetchone(conn, "SELECT item_version FROM run_spawns WHERE run_id=%s",
+                              (again["run_id"],))
+    assert row["item_version"] == AFTER
+    started = _audits(store, "run.handoff")[-1]
+    assert (started["item_version"], started["supersedes_run_id"]) == (AFTER, first["run_id"])
+    # the new hand is live: a re-scan of the same version reuses it (#1835 kept)
+    assert _versioned(store, tmp_path, AFTER)["run_id"] == again["run_id"]
+
+
+def test_the_same_version_reuses_whatever_the_clock_says(store, tmp_path):
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _versioned(store, tmp_path, AFTER)
+    _finish(store, first["run_id"])               # ended BEFORE its own version's moment
+    assert _versioned(store, tmp_path, AFTER)["run_id"] == first["run_id"]
+    assert _audits(store, "run.handoff.reused")[-1]["reuse_reason"] == "same_version"
+
+
+def test_an_update_written_by_the_chain_itself_does_not_reopen_the_item(store, tmp_path):
+    """W1-04 (a child of the use-case run) writes its comment after its parent finished; that
+    comment bumps Jira ``updated``. Red when the chain is not read (parent's end only)."""
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    _wf(store, "wf_ho_c")
+    first = _versioned(store, tmp_path, BEFORE)
+    _finish(store, first["run_id"])                                   # use case ends 10:00 VN
+    child = _run(store, "wf_ho_c", tmp_path, parent=first["run_id"])  # W1-04, still open
+    assert _versioned(store, tmp_path, AFTER)["run_id"] == first["run_id"]
+    assert _audits(store, "run.handoff.reused")[-1]["reuse_reason"] == "live"
+    _finish(store, child, at="2026-11-17T03:40:00+00:00")             # comment at 10:40 VN
+    assert _versioned(store, tmp_path, AFTER)["run_id"] == first["run_id"]   # 10:36 < 10:40
+    assert _audits(store, "run.handoff.reused")[-1]["reuse_reason"] == "not_newer"
+    later = _versioned(store, tmp_path, "2026-11-17T10:51:00.000+0700")      # the requester
+    assert later["run_id"] != first["run_id"]
+
+
+@pytest.mark.parametrize(("version", "reason"), [
+    (None, "no_version"), ("", "no_version"), ("not a moment", "version_unparsed"),
+    (BEFORE, "not_newer")])
+def test_an_unknown_or_older_version_keeps_the_old_reuse(store, tmp_path, version, reason):
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _versioned(store, tmp_path, None)
+    _finish(store, first["run_id"])
+    assert _versioned(store, tmp_path, version)["run_id"] == first["run_id"]
+    reused = _audits(store, "run.handoff.reused")[-1]
+    assert reused["reuse_reason"] == reason
+    assert reused["item_version"] == (version or "").strip()
+
+
+def test_a_rejected_hand_ignores_the_version(store, tmp_path):
+    _wf(store, "wf_ho_a")
+    _wf(store, "wf_ho_b")
+    first = _versioned(store, tmp_path, BEFORE)
+    with store._conn() as conn:
+        store._exec(conn, "UPDATE runs SET status='succeeded', outcome='rejected', "
+                          "finished_at=%s::timestamptz WHERE run_id=%s",
+                    (T_END, first["run_id"]))
+    assert _versioned(store, tmp_path, AFTER)["run_id"] == first["run_id"]
+    assert _audits(store, "run.handoff.reused")[-1]["reuse_reason"] == "rejected_same_inputs"
+
+
+def test_a_non_string_item_version_fails_loud(store, tmp_path):
+    parent = _run(store, _wf(store, "wf_ho_a"), tmp_path)
+    _wf(store, "wf_ho_b")
+    _refused(lambda: _handoff(store, parent, "wf_ho_b", item_key="K", item_version=20261117),
+             "HandoffInputInvalid")
+
+
+def test_the_payload_and_the_compiled_step_carry_item_version_only_when_named():
+    from services.runtime.activities.handoff_compile import HandoffStepError, compile_handoff_step
+    from services.runtime.triggers.workflows import handoff_payload
+
+    step = {"id": "h", "inputs": {"target_workflow": "wf_b"}}
+    base = {"target_workflow": "wf_b", "inputs": {}, "item_key": "K"}
+    assert "item_version" not in handoff_payload(step, base, run_id="r")
+    assert "item_version" not in handoff_payload(step, {**base, "item_version": ""}, run_id="r")
+    assert handoff_payload(step, {**base, "item_version": AFTER}, run_id="r")[
+        "item_version"] == AFTER
+    stored = {"id": "h", "type": "handoff",
+              "inputs": {"target_workflow": "wf_b", "item_key": "${ticket.key}",
+                         "item_version": "${ticket.updated}"}}
+    assert compile_handoff_step(stored)["inputs"]["item_version"] == "${ticket.updated}"
+    assert "item_version" not in compile_handoff_step(
+        {"id": "h", "type": "handoff", "inputs": {"target_workflow": "wf_b"}})["inputs"]
+    with pytest.raises(HandoffStepError):
+        compile_handoff_step({"id": "h", "type": "handoff",
+                              "inputs": {"target_workflow": "wf_b", "item_version": 1}})

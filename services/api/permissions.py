@@ -41,6 +41,7 @@ from ._people_permissions import people_permissions
 from ._skill_permissions import skill_permissions
 from ._workforce_permissions import workforce_permissions
 from .auth import IMPLICIT_ROLES, TENANT_MEMBER_ROLE, VALID_ROLES
+from .legacy_role_map import LEGACY_ROLE_MAP
 
 # Canonical finance read group (metrics / diagnosis / goals / inbox read / sse run
 # share this exact 5-role set — kept as one constant so the catalog can't drift).
@@ -132,6 +133,11 @@ _ALL_ROLES = tuple(sorted(VALID_ROLES - IMPLICIT_ROLES))
 # intent.confirm): every app role AND the server-derived ``tenant.member``. Data in
 # the matrix like any other default — an admin may narrow/widen it on /admin/rbac.
 _BASELINE_ROLES = (*_ALL_ROLES, TENANT_MEMBER_ROLE)
+# Domain leads (spec platform-feedback AD-34): DERIVED from the legacy role map —
+# every valid role whose skill_type is ``lead`` — never a hand list, so a new
+# domain pack's lead role gets ``feedback.view_domain`` without touching this file.
+_DOMAIN_LEAD_ROLES = tuple(role for role, pair in LEGACY_ROLE_MAP.items()
+                           if pair is not None and pair[1] == "lead" and role in VALID_ROLES)
 
 
 @dataclass(frozen=True)
@@ -344,6 +350,14 @@ _PERMISSION_LIST: tuple[Permission, ...] = (
                "Gửi báo lỗi / góp ý và theo dõi báo cáo của mình"),
     Permission("feedback.triage", _ADMIN_ONLY, "Phân loại và trả lời báo lỗi / góp ý (team AI)",
                admin_floor=True),
+    # view_domain (1c, R-19): a domain lead reads (only) the reports of their domain's
+    # reporters in their tenant. Not admin-class; editable on /admin/rbac.
+    Permission("feedback.view_domain", _DOMAIN_LEAD_ROLES,
+               "Xem báo lỗi / góp ý của mảng mình (lead)"),
+    # view_all (R-24, B 2026-11-17 "ams lead là thấy toàn bộ lỗi"): read-only over EVERY
+    # report (all domains, all tenants) — no reply, status or export. Editable on /admin/rbac.
+    Permission("feedback.view_all", ("ams.lead",),
+               "Xem mọi báo lỗi / góp ý (chỉ xem)"),
 )
 
 # Public registry: key → Permission. The authoritative code-default + seed source.

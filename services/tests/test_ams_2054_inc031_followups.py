@@ -4,7 +4,9 @@ Offline, no DB: the pack's own expressions run through ``specs.expr_engine`` (as
 ``column_derive`` op runs them) and its guards through ``specs.guard``.
 
 1. ``ams_use_case_fields.monitor_only`` (DATA, not an ``if`` on a use-case code): W1-01 hands
-   W1-02 the Monitor only, W1-02 neither reads ``ams_assignee_by_pl`` nor writes PL/Assignee.
+   W1-02 the Monitor only, W1-02 does not read ``ams_assignee_by_pl`` and writes no PL / due date;
+   #2157: it writes the Monitor as Assignee (and as the Monitor field) until the use case's own
+   hand-off after its conclusion writes PL, due date and the responsible person.
 2. INC-03.1 reads the ticket / images with the owner's credential (per-workflow override),
    only the RSA reads keep the Monitor's SSO — see test_s3_w2_inc031_pack.py.
 4. A failed attachment download is ``fetch_failed``, never "ảnh không đọc được".
@@ -16,6 +18,7 @@ Red when reverted: each test below.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -107,7 +110,43 @@ def _w1_02_inputs(**kw) -> dict:
     return _derive(_steps(W1, "wf_ams_w1_02")["s00_run_inputs"], row)
 
 
-def test_w1_02_monitor_only_reads_no_masterdata_and_writes_no_pl_or_assignee():
+#: s02e columns the date op computes (the offline run takes ``due_date`` preset instead)
+DATE_COLUMNS = {"sla_days", "base_date", "train_days", "due_date_rule", "due_date"}
+EDIT_FIELDS = [{"id": "customfield_10530", "allowed_values": [{"id": "10", "value": "PL1.2"}]},
+               {"id": "customfield_11114"}]
+RULE_DUE = "2026-11-20"
+PL_PERSON = {"assignee": "TrungTM7", "assignee_role": "Dev phụ trách Mẫu – TADS"}
+
+
+def _s02e(monitor_only, *, monitor="39668", pl="PL1.2", labels=None, duedate="",
+          pl_rows=None, assignee_team="", team_assignee="") -> dict:
+    """W1-02 ``s02e_transform`` on one run: the row is built from ``s00_run_inputs`` as the
+    pack wires it (a ``monitor_only`` run has no PL there), the date op's columns are replaced
+    by ``due_date`` = the override or :data:`RULE_DUE`."""
+    from services.runtime.specs.expr_engine import evaluate
+
+    s00 = _w1_02_inputs(monitor_only=monitor_only, monitor=monitor, pl=pl, labels=labels,
+                        duedate=duedate, assignee_from_monitor="")
+    col = {"assignee": s00["assignee_in"] or "", "assignee_team": assignee_team,
+           "chain_map": [], "edit_fields": EDIT_FIELDS, "labels": s00["labels_in"],
+           "monitor": monitor, "pl": s00["pl_first"], "pl_all": s00["pl_all"],
+           "project_key": "TADS", "team_assignee": team_assignee, "ticket_note": "",
+           "epic": "", "pl_rows": pl_rows or [], "monitor_only": s00["monitor_only_run"],
+           "duedate_override": s00["duedate_in"] or "", "due_date": s00["duedate_in"] or RULE_DUE}
+    for d in _steps(W1, "wf_ams_w1_02")["s02e_transform"]["params"]["derivations"]:
+        if d["as"] not in DATE_COLUMNS:
+            col[d["as"]] = evaluate(d["expr"], {"col": col})
+    return col
+
+
+def _s02f(s02e: dict, pl_rows=None) -> dict:
+    return _derive(_steps(W1, "wf_ams_w1_02")["s02f_assignee_line"],
+                   {"assignee_given": s02e["assignee"], "fields": s02e["fields"],
+                    "pl_rows": pl_rows or [], "team_given": s02e["team_given"],
+                    "team_role": "", "monitor_only_on": s02e["monitor_only_on"]})
+
+
+def test_w1_02_monitor_only_reads_no_masterdata_and_s00_hands_no_pl_or_assignee():
     steps = _steps(W1, "wf_ams_w1_02")
     off = _w1_02_inputs(monitor_only=True)
     assert off["monitor_only_run"] is True
@@ -123,35 +162,38 @@ def test_w1_02_monitor_only_reads_no_masterdata_and_writes_no_pl_or_assignee():
 
 
 def test_w1_02_monitor_only_fields_carry_the_monitor_only():
-    from services.runtime.specs.expr_engine import evaluate
-
+    """#2157: the scan run writes the Monitor as Monitor AND as Assignee, no PL, no due date."""
     step = _steps(W1, "wf_ams_w1_02")["s02e_transform"]
     assert step["inputs"]["rows"][0]["monitor_only"] == \
         "${s00_run_inputs.rows_derived.0.monitor_only_run}"
-    edit = {"customfield_10530": {"id": "customfield_10530", "allowed_values": [
-        {"id": "10", "value": "PL1.2"}]}, "customfield_11114": {"id": "customfield_11114"}}
-    col = {"assignee": "", "assignee_team": "", "chain_map": [], "pl_rows": [],
-           "edit_fields": list(edit.values()),
-           "labels": None, "monitor": "39668", "pl": "", "project_key": "TADS",
-           "team_assignee": "", "ticket_note": "", "epic": "", "pl_all": "",
-           "monitor_only": True, "due_date": "2026-11-20"}
-    dates = {"sla_days", "base_date", "train_days", "due_date_rule", "due_date"}  # need the op
-    for d in step["params"]["derivations"]:
-        if d["as"] not in dates:
-            col[d["as"]] = evaluate(d["expr"], {"col": col})
-    assert set(col["fields"]) == {"duedate", "customfield_11114"}
-    assert col["fields"]["customfield_11114"] == {"name": "39668"}
+    col = _s02e(True)
+    assert col["fields"] == {"assignee": {"name": "39668"},
+                             "customfield_11114": {"name": "39668"}}
+    assert col["due_write"] == "" and col["due_date"] == "2026-11-20"   # computed, not written
     assert col["note_pl"].startswith("chỉ gắn Monitor lúc quét")   # said, not silent
     assert col["skip_note"].startswith("chỉ gắn Monitor lúc quét")
+    assert "Assignee = Monitor" in col["note_pl"] and "Hạn xử lý" in col["note_pl"]
 
 
-# ── 1b. monitor_only: W1-02 writes due date, labels, Monitor but never transitions ──
+# ── 1b. monitor_only: labels + Monitor + Assignee, no PL / due date (#2157), no transition ──
 
 TRANSITION_STEPS = ("s07a_jira_get_transitions", "s07b_transition", "s07c_jira_transition")
 
 
+def _ticket_state(status: str) -> dict:
+    """``s02h_ticket_state`` (#2160) on the ticket read: the Open group from its table."""
+    from services.runtime.executor import _resolve_value
+
+    step = _steps(W1, "wf_ams_w1_02")["s02h_ticket_state"]
+    vars_ = {"table": {t["name"]: t["rows"] for t in _load(W1)["tables"]},
+             "s02a_jira_get_issue": {"status": status, "monitor_name": "39668"}}
+    row = _resolve_value(step["inputs"]["rows"][0], vars_, fail_loud=True)
+    return {"rows_derived": [_derive(step, row)]}
+
+
 def _transition_vars(monitor_only: bool, status: str = "0. OPEN") -> dict:
     return {"s02a_jira_get_issue": {"status": status},
+            "s02h_ticket_state": _ticket_state(status),
             "s00_run_inputs": {"rows_derived": [_w1_02_inputs(monitor_only=monitor_only)]},
             "s07b_transition": {"matched": [{"id": "161"}]},
             "s02e_transform": {"rows_derived": [{"fields": {"duedate": "2026-11-20"}}]}}
@@ -174,14 +216,82 @@ def test_w1_02_monitor_only_does_not_transition_the_ticket():
                   _transition_vars(False, status="1. Confirm")) is False
 
 
-def test_w1_02_monitor_only_still_writes_due_date_labels_and_monitor():
+def test_w1_02_monitor_only_writes_labels_monitor_and_assignee_but_no_due_date():
+    """#2157 (reverses B 2026-11-13 for the due date): the scan run keeps writing the labels and
+    the Monitor and now also the Assignee, but not the due date — even one AMS typed."""
     steps = _steps(W1, "wf_ams_w1_02")
-    vars_ = _transition_vars(True)
+    col = _s02e(True, labels=["Data_Bravo"], duedate="2026-11-20")
+    assert "duedate" not in col["fields"] and col["due_write"] == ""
+    assert col["fields"] == {"labels": ["Data_Bravo"], "assignee": {"name": "39668"},
+                             "customfield_11114": {"name": "39668"}}
+    vars_ = {**_transition_vars(True),
+             "s02e_transform": {"rows_derived": [{"fields": col["fields"]}]}}
     assert _guard(steps["s06c_jira_update_issue"]["guard"], vars_) is True
     assert "monitor_only" not in steps["s06c_jira_update_issue"]["guard"]
     got = _w1_02_inputs(monitor_only=True, labels=["Data_Bravo"], duedate="2026-11-20")
     assert got["labels_in"] == ["Data_Bravo"] and got["duedate_in"] == "2026-11-20"
     assert got["monitor_in"] == "39668"
+
+
+@pytest.mark.parametrize("monitor", ["", "a b", "x", "a/b"])
+def test_w1_02_monitor_only_without_a_valid_monitor_assigns_nobody(monitor):
+    """No guess: an empty / malformed Monitor is no Assignee (and no Monitor field)."""
+    col = _s02e(True, monitor=monitor, labels=["Data_Bravo"])
+    assert col["monitor_user"] == "" and col["assignee_final"] == ""
+    assert col["fields"] == {"labels": ["Data_Bravo"]}
+
+
+def test_w1_02_monitor_only_assigns_the_monitor_whatever_the_pl_masterdata_says():
+    """The Monitor is read from the run input, not from ``ams_assignee_by_pl``: a PL person (or
+    a project with no PL row at all) never changes the scan run's Assignee."""
+    for rows in ([PL_PERSON], []):
+        assert _s02e(True, pl_rows=rows)["fields"]["assignee"] == {"name": "39668"}
+
+
+def test_w1_02_a_conclusion_run_sets_pl_due_date_and_the_responsible_assignee():
+    """R-12: the same row as the scan run, only without the flag ⇒ PL + due date + the person
+    of the PL (not the Monitor) — the branch is the flag alone."""
+    row = {"pl_rows": [PL_PERSON], "labels": ["Data_Bravo"], "duedate": ""}
+    scan, conclusion = _s02e(True, **row), _s02e(False, **row)
+    assert set(scan["fields"]) == {"labels", "assignee", "customfield_11114"}
+    assert conclusion["fields"] == {
+        "duedate": RULE_DUE, "labels": ["Data_Bravo"], "assignee": {"name": "TrungTM7"},
+        "customfield_10530": [{"id": "10"}], "customfield_11114": {"name": "39668"}}
+    assert conclusion["due_write"] == RULE_DUE and not conclusion["monitor_only_on"]
+    # a typed due date wins over the rule on a conclusion run, as before
+    assert _s02e(False, duedate="2026-12-01")["fields"]["duedate"] == "2026-12-01"
+
+
+def test_w1_02_a_conclusion_run_by_team_assigns_the_team_person_not_the_monitor():
+    got = _s02e(False, assignee_team="ict", team_assignee="VanLTB8")
+    assert got["fields"]["assignee"] == {"name": "VanLTB8"} and got["fields"]["duedate"]
+    # no person for the PL (several SMs): no Assignee is sent, the scan run's Monitor stays
+    many = _s02e(False, pl_rows=[PL_PERSON, {"assignee": "KhiemHT"}])
+    assert "assignee" not in many["fields"]
+
+
+def test_w1_02_the_comment_says_what_was_written():
+    """R-13: no due date / source claimed that the run did not write."""
+    steps = _steps(W1, "wf_ams_w1_02")
+    line = steps["s02f_assignee_line"]
+    assert line["inputs"]["rows"][0]["monitor_only_on"] == \
+        "${s02e_transform.rows_derived.0.monitor_only_on?}"
+    scan = _s02f(_s02e(True))
+    assert scan["assignee_written"] == "39668"
+    assert scan["assignee_source"] == "Monitor của ticket lúc quét, chờ kết luận"
+    conclusion = _s02f(_s02e(False, pl_rows=[PL_PERSON]), [PL_PERSON])
+    assert conclusion["assignee_written"] == "TrungTM7"
+    assert conclusion["assignee_source"] == PL_PERSON["assignee_role"]
+    body = steps["s06b_jira_add_comment"]["params"]["comment_body"]
+    assert "Hạn xử lý: ${s02e_transform.rows_derived.0.due_write || 'chưa ghi'}" in body
+    assert "rows_derived.0.due_date" not in body
+
+
+def test_w1_02_the_scan_branch_holds_no_use_case_code():
+    """G0 inv. 3: the flag is data (ams_use_case_fields); no mapping by use case here."""
+    steps = _steps(W1, "wf_ams_w1_02")
+    for sid in ("s00_run_inputs", "s02e_transform", "s02f_assignee_line"):
+        assert re.search(r"\b(?:INC|SR)-\d", json.dumps(steps[sid], ensure_ascii=False)) is None
 
 
 def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
@@ -195,8 +305,9 @@ def test_w1_02_declares_the_monitor_only_input_and_the_versions_moved():
         "epic": "", "monitor": "", "assignee": "", "fields_only": True,
         "assignee_from_monitor": False, "monitor_only": True})
     versions = {w["id"]: w["version"] for w in _load(W1)["workflows"]}
+    # #2160: W1-01 1.42.0 + W1-02 1.20.0 (Monitor re-assign, PL placeholders, open statuses)
     assert (versions["wf_ams_w1_01"], versions["wf_ams_w1_02"], versions["wf_ams_w1_04"]) == (
-        "1.41.0", "1.21.0", "1.8.0")  # merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
+        "1.43.0", "1.23.1", "1.9.0")  # #2190 W1-01 1.43.0 (s07c_action item_version); #2192 PL Yet to be assigned; #2160 W1-01 1.42.0 + W1-02 1.23.0; #2158 W1-04 1.9.0 (keep_status); #2157 W1-02 1.22.0; merge of #2154/#2135 with #2140/#2141/#2145: W1-01 1.41.0, W1-02 1.19.0; #2145 W1-02 1.18.0; #2141 W1-01 1.40.0 + W1-02 1.17.0; #2140 W1-01 1.39.0; #2132 W1-01 1.38.0 (+ wf_ams_sr_22_1 target, keywords 1.9.0); #2090 W1-01 1.37.0 (keywords 1.8.0: voucher + KM row), 1.36.0 (+ wf_ams_sr_22_2 target); #2126 W1-01 1.35.0 (+ wf_ams_sr_23_1 target); #2120 W1-02 re-binds ams_assignee_by_pl 1.3.0 / ams_team_pic 1.2.0; #2066 table rebinds; #2077 SR-22.3, #2084 SR-23.2, #2091 INC-11.1,
     # #2055 INC-15.2 tables, #2085 SR-23.3 (+ review Pass 5 routing; 1.34.3 = fields 1.9.0, review F-1)
     table = next(t for t in _load(W1)["tables"] if t["name"] == "ams_use_case_fields")
     assert tuple(map(int, table["version"].split("."))) >= (1, 3, 0)  # #2063, #2065 1.4.0
@@ -289,10 +400,12 @@ def test_w1_04_declares_the_conclusion_inputs_inc_03_1_hands_over():
     assert hand == {
         "cause": "${s06f_ticket_text.rows_derived.0.reply_cause}",
         "issue_key": "${issue_key}",
+        "keep_status": True,   # #2158: a question / a note never moves the ticket's status
         "requester_action": "${s06f_ticket_text.rows_derived.0.reply_action}",
         "result": "${s06f_ticket_text.rows_derived.0.reply_result}"}
     check_declared_inputs(_wf(W1, "wf_ams_w1_04")["definition"], {
-        "issue_key": "TADS-1", "result": "r", "cause": "c", "requester_action": "a"})
+        "issue_key": "TADS-1", "result": "r", "cause": "c", "requester_action": "a",
+        "keep_status": True})
 
 
 # ── 4. a failed download is fetch_failed, never "ảnh không đọc được" ──────────
@@ -443,7 +556,7 @@ def test_the_ocr_op_codes_a_non_self_hosted_vision_tier_and_an_empty_image(monke
 
 def _order_state(**kw) -> str:
     step = _steps(W2, INC031)["s04i_order_facts"]
-    order = {"orderCode": "LC-1", "found": 1, "permission_denied": 0, "not_found": 0,
+    order = {"orderCode": "LC-1", "found": 1, "not_found": 0,
              "error_text": "", "order_status": "x", "total_bill": 100000,
              "created_at": "", "payment_code": "P1", "order_is_payment": True,
              "order_txns": [{"code": "TX-1", "amounts": [100000]}], "h": None}
@@ -483,7 +596,8 @@ def test_fetch_failed_is_its_own_conclusion_and_never_reaches_the_requester():
     assert "image_fetch_failed" not in facts["n_problem"]
     j = steps["s06j_handoff"]
     assert j["guard"] == ("s06c_ticket_decision.decisions.0.check_id in "
-                          "['needs_requester', 'no_order_code']")
+                          "['needs_requester', 'no_order_code'] "
+                          "or s06f_ticket_text.rows_derived.0.stop_to_monitor == 1")
     assert "'fetch_failed'" in j["degrade_when_skipped"]["cases"][0]["when"]
 
 
@@ -498,7 +612,7 @@ def test_the_finished_pack_matches_the_overlay_for_the_changed_steps():
         for part in ("params", "inputs"):
             for key, value in (overlay["steps"][sid].get(part) or {}).items():
                 assert finished[sid][part][key] == value, (sid, part, key)
-    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.1.1"
+    assert overlay["version"] == _wf(W2, INC031)["version"] == "2.2.3"  # 2.2.0: #2158; 2.2.1: #2175; 2.2.2: #2190; 2.2.3: #2212
     # 0.3.0 (#2054); 0.4.0 = SR-02.1 1.3.0 (#2061) — overlay and finished pack stay in step
     assert _load(W2_OVERLAY)["pack"]["pack_version"] == _load(W2)["pack_version"] == "0.4.0"
 
@@ -527,7 +641,9 @@ def test_inc031_reply_fields_say_what_the_requester_must_do():
                   requester_action=got["reply_action"])["ready"] == 1
 
 
-def test_inc031_has_no_reply_fields_outside_the_requester_branches():
+def test_inc031_has_no_reply_fields_outside_the_requester_branches_without_a_monitor():
+    """#2158 item 2: a stop WITH a Monitor gets a note for the Monitor (see
+    test_ams_2158_inc03_unviewable_order_code.py); without one (row has no has_monitor) nothing."""
     for decision in ("fetch_failed", "lookup_error", "paid", "no_image"):
         got = _ticket_text(decision)
         assert (got["reply_result"], got["reply_cause"], got["reply_action"]) == ("", "", "")

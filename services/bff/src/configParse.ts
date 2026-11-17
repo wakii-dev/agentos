@@ -115,3 +115,25 @@ export function parseAbsoluteUrl(
   }
   return parsed.toString().replace(/\/+$/, '');
 }
+
+/**
+ * `trustProxy` của Fastify (spec prod-istio-routing T-3). `rawHops` (số proxy tin
+ * cậy, nguyên ≥0) THẮNG `rawBoolean`: sau Envoy (nối thêm vào `X-Forwarded-For`,
+ * khác ingress-nginx ghi đè) `true` lấy entry trái nhất — client tự đặt được.
+ * Không đặt hops ⇒ giữ nguyên ngữ nghĩa boolean cũ; môi trường sau Envoy PHẢI đặt.
+ */
+export function parseTrustProxy(
+  rawBoolean: string | undefined,
+  rawHops: string | undefined,
+  fallback: boolean,
+  problems: string[],
+): boolean | number {
+  if (rawHops === undefined) {
+    return parseBoolean(rawBoolean, 'AGENTOS_BFF_TRUST_PROXY', fallback, problems);
+  }
+  if (!/^[0-9]{1,2}$/.test(rawHops)) {
+    problems.push('AGENTOS_BFF_TRUST_PROXY_HOPS phải là số nguyên 0..99');
+    return false;
+  }
+  return Number.parseInt(rawHops, 10);
+}

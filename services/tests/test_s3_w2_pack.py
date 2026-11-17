@@ -40,7 +40,7 @@ OVERLAY = PACKS / "authoring" / PACK_FILE
 TEMPLATES = ROOT.parents[1] / "tmp"  # the use-case workbooks live outside the repo (B's files)
 #: ``title``: an author may reword a stale template cell (INC-08.1 "RSA Thuốc" → "RSA ICT")
 AUTHOR_KEYS = {"params", "approver_role", "guard", "degrade_when_skipped", "inputs", "for_each",
-               "title"}
+               "title", "skill_ref"}
 #: S3i-gen: the phone lookup (mcp_promotion_find_vouchers_by_phone) closed the last gap.
 TESTED: set[str] = set()
 COMMENT = ("jira-confluence", "jira_add_comment")
@@ -248,9 +248,11 @@ def test_pl_is_the_template_s_or_the_ams_input_and_its_absence_is_said():
         hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                     and "wf_ams_w1_02" in s["params"]["allowed_targets"])
         pl = hand["params"]["handoff_inputs"]["pl"]
-        if wf["id"] == "wf_ams_inc_07_1":  # PL1 / PL2.2 from the template (ams_w2_conclusions)
-            assert pl == "${s03b_conclusion.rows_mapped.0.pl}"
-            assert hand["guard"] == "s03b_conclusion.rows_mapped.0._join_status == 'both'"
+        if wf["id"] == "wf_ams_inc_07_1":  # 2.0.0 (#2177): PL1 / PL2.2 from the table, ranked per ticket
+            assert pl == "${s03c_ticket_text.rows_derived.0.handoff_pl?}"
+            assert hand["guard"] == "s00b_ticket_facts.rows_derived.0.has_monitor == 1"
+            assert not hand.get("degrade_when_skipped")  # every conclusion hands over to W1-02
+            continue
         elif wf["id"] in (INC15, "wf_ams_inc_15_2"):  # R-8: every conclusion hands over; PL: table
             text = "${s04d_ticket_text.rows_derived.0.handoff_pl?}"
             assert pl == text and hand["guard"] == "s04b_conclusion.rows_mapped.0.check_id"
@@ -677,7 +679,7 @@ def test_inc15_reads_four_lc_aegis_servers_as_the_monitor():
     from services.runtime.workforce_seed import pack_v2
 
     pack, wf = _pack(), _wf(_pack(), INC15)
-    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.5.1"
+    assert pack_v2.workflow_scope(pack, INC15) == ["long_chau"] and wf["version"] == "1.5.3"
     servers = {s["server_key"]: s for s in pack["mcp_servers"]}
     for key, tool in INC15_SERVERS.items():
         s = servers[key]

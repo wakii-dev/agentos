@@ -1,0 +1,114 @@
+{{- $host := required "host is required (public host of this environment)" .Values.host -}}
+{{- $b := .Values.backends -}}
+# ONE VirtualService for the public host. Istio merges several VirtualServices for the
+# same host in an UNDEFINED order, so the deny routes would not reliably precede the
+# catch-all — every route of the host therefore lives here, evaluated top to bottom.
+#
+# No route sets `timeout`: Istio's route timeout is a TOTAL response ceiling and is disabled
+# when unset (Istio 1.30 also rejects an explicit 0s). nginx's proxy-read-timeout was an
+# IDLE limit, not a total one, and streams live on many paths (SSE via /bff and straight
+# on /api; WS /api/v2/...; WSS /edge/connect) — a per-path list would drift. Hung
+# requests are bounded by the gateway's stream idle timeout and by the apps themselves.
+#
+# Regex matches are RE2 FULL matches on the path (query string excluded); `/+` covers
+# `//` because the default BASE path normalization does not merge slashes.
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ .Values.virtualService.name }}
+  labels:
+    app.kubernetes.io/part-of: agentos
+    app.kubernetes.io/name: {{ .Chart.Name }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+spec:
+  hosts:
+    - {{ $host | quote }}
+  gateways:
+    - {{ include "agentos-public-route.gatewayRef" . | quote }}
+  http:
+    # #0 BASE normalization does NOT decode %2F / %5C, so `/api%2Fmetrics` would slip
+    # past the deny regexes below and land on a backend that decodes it. No legitimate
+    # AgentOS path carries an encoded slash/backslash → refuse them all.
+    - name: deny-encoded-slash
+      match:
+        - uri:
+            regex: '(?i).*%(2f|5c).*'
+      directResponse:
+        status: 400
+        body:
+          string: "bad request"
+    # #1 /metrics is an unauthenticated inventory for in-cluster scrapers, and
+    # /internal/bff is the BFF↔core channel: neither is public (was ingress-*-deny).
+    - name: deny-api-internal
+      match:
+        - uri:
+            regex: '(?i)/+api/+(metrics|internal/+bff)(/.*)?'
+      directResponse:
+        status: 403
+        body:
+          string: "forbidden"
+    # #2 Same for the BFF's own /metrics.
+    - name: deny-bff-metrics
+      match:
+        - uri:
+            regex: '(?i)/+bff/+metrics(/.*)?'
+      directResponse:
+        status: 403
+        body:
+          string: "forbidden"
+    # #3 Core API: strip /api. A prefix match replaces only the matched prefix, so the
+    # match is "/api/" (rewrite "/" → /api/x becomes /x, never //x); bare "/api" is an
+    # exact match whose whole path becomes "/".
+    - name: api
+      match:
+        - uri:
+            prefix: /api/
+        - uri:
+            exact: /api
+      rewrite:
+        uri: /
+      route:
+        {{- include "agentos-public-route.dest" (list . $b.api) | nindent 8 }}
+    # #4 Public health check of the core API (no rewrite; the pod serves /healthz).
+    - name: healthz
+      match:
+        - uri:
+            prefix: /healthz
+      route:
+        {{- include "agentos-public-route.dest" (list . $b.api) | nindent 8 }}
+    # #5 BFF registers bare routes: strip /bff exactly like /api above.
+    - name: bff
+      match:
+        - uri:
+            prefix: /bff/
+        - uri:
+            exact: /bff
+      rewrite:
+        uri: /
+      route:
+        {{- include "agentos-public-route.dest" (list . $b.bff) | nindent 8 }}
+    # #6 Device WSS surface. NO rewrite: the in-pod path stays /edge/connect, and the
+    # gateway's /healthz + /metrics stay unreachable from outside (no path maps to them).
+    - name: edge-gateway
+      match:
+        - uri:
+            prefix: /edge/
+      route:
+        {{- include "agentos-public-route.dest" (list . $b.edgeGateway) | nindent 8 }}
+    {{- if $b.coworkUpdates.enabled }}
+    # #7 Cowork updater feed. No rewrite (the feed's nginx serves /cowork/updates/...)
+    # and no method match: the feed itself answers 403 to anything but GET/HEAD.
+    - name: cowork-updates
+      match:
+        - uri:
+            prefix: /cowork/updates
+      route:
+        {{- include "agentos-public-route.dest" (list . $b.coworkUpdates) | nindent 8 }}
+    {{- end }}
+    # #8 Portal SPA catch-all — must stay last.
+    - name: ui-v2
+      match:
+        - uri:
+            prefix: /
+      route:
+        {{- include "agentos-public-route.dest" (list . $b.uiV2) | nindent 8 }}

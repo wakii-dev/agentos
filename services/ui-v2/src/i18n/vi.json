@@ -675,6 +675,10 @@
     "defaultMessage": "Nhận báo lỗi & góp ý mới",
     "description": "Nhãn loại sự kiện nhật ký `feedback.created` (spec platform-feedback)"
   },
+  "admin.audit.event.feedback-exported": {
+    "defaultMessage": "Xuất danh sách báo lỗi & góp ý",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV"
+  },
   "admin.audit.event.feedback-replied": {
     "defaultMessage": "Trả lời báo lỗi & góp ý",
     "description": "Nhãn loại sự kiện nhật ký `feedback.replied`"
@@ -682,6 +686,10 @@
   "admin.audit.event.feedback-status-changed": {
     "defaultMessage": "Đổi trạng thái báo lỗi & góp ý",
     "description": "Nhãn loại sự kiện nhật ký `feedback.status_changed`"
+  },
+  "admin.audit.event.feedback-viewed-by-domain-lead": {
+    "defaultMessage": "Lead mảng xem báo lỗi & góp ý của người cùng mảng",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình"
   },
   "admin.audit.event.governance-denied": {
     "defaultMessage": "Cổng quản trị từ chối thao tác",
@@ -5639,6 +5647,10 @@
     "defaultMessage": "Tên đăng nhập",
     "description": "Nhãn ô tên đăng nhập"
   },
+  "feedback.actor.lead": {
+    "defaultMessage": "Lead mảng",
+    "description": "Người thực hiện trên dòng thời gian: lead mảng / người xem mọi báo cáo (không phải người báo, không phải team AI)"
+  },
   "feedback.actor.reporter": {
     "defaultMessage": "Bạn",
     "description": "Người thực hiện trên dòng thời gian: chính người báo"
@@ -5823,6 +5835,26 @@
     "defaultMessage": "Chi tiết báo cáo",
     "description": "Tiêu đề Modal khi chưa tải xong"
   },
+  "feedback.export.error": {
+    "defaultMessage": "Không xuất được báo cáo.",
+    "description": "Lỗi xuất khi server không trả câu cụ thể"
+  },
+  "feedback.export.heading": {
+    "defaultMessage": "Xuất báo cáo cho team AI",
+    "description": "Tiêu đề khối xuất Excel trên /feedback (chỉ team AI thấy)"
+  },
+  "feedback.export.hint": {
+    "defaultMessage": "Tệp Excel gồm sheet \"Báo cáo\" (từng báo cáo, mô tả đã che, link mở báo cáo), \"Tệp đính kèm\" (link tải từng ảnh, video, tệp — cần đăng nhập) và \"Tổng hợp\" (đếm theo trạng thái, loại, mức độ, mảng, pháp nhân, tuần).",
+    "description": "Giải thích nội dung tệp xuất"
+  },
+  "feedback.export.running": {
+    "defaultMessage": "Đang xuất…",
+    "description": "Nút Xuất Excel khi đang tải"
+  },
+  "feedback.export.xlsx": {
+    "defaultMessage": "Xuất Excel",
+    "description": "Nút tải tệp xlsx"
+  },
   "feedback.files.bad-type": {
     "defaultMessage": "Tệp {name} không thuộc loại được gửi (ảnh PNG/JPEG/GIF/WEBP, video WEBM/MP4, tệp TXT/LOG/JSON).",
     "description": "Chặn trước khi gửi: loại tệp lạ; {name} = tên tệp"
@@ -5835,9 +5867,37 @@
     "defaultMessage": "Tối đa {max} tệp mỗi lần gửi.",
     "description": "Chặn trước khi gửi: quá số tệp; {max} = số tệp tối đa"
   },
+  "feedback.filters.any-category": {
+    "defaultMessage": "Mọi loại",
+    "description": "Lựa chọn: không lọc loại"
+  },
+  "feedback.filters.any-status": {
+    "defaultMessage": "Mọi trạng thái",
+    "description": "Lựa chọn: không lọc trạng thái"
+  },
+  "feedback.filters.category": {
+    "defaultMessage": "Loại",
+    "description": "Nhãn ô lọc loại báo cáo"
+  },
+  "feedback.filters.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn ô lọc trạng thái"
+  },
   "feedback.my-reports": {
     "defaultMessage": "Báo cáo của tôi",
     "description": "Tên trang /feedback + link từ panel báo lỗi"
+  },
+  "feedback.page.all-desc": {
+    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.",
+    "description": "Giải thích tab Tất cả"
+  },
+  "feedback.page.all-empty": {
+    "defaultMessage": "Chưa có báo cáo nào khớp bộ lọc",
+    "description": "Trạng thái trống tab Tất cả"
+  },
+  "feedback.page.all-table": {
+    "defaultMessage": "Danh sách mọi báo cáo",
+    "description": "aria-label bảng mọi báo cáo"
   },
   "feedback.page.col-category": {
     "defaultMessage": "Loại",
@@ -5846,6 +5906,10 @@
   "feedback.page.col-code": {
     "defaultMessage": "Mã",
     "description": "Cột mã báo cáo"
+  },
+  "feedback.page.col-reporter": {
+    "defaultMessage": "Người báo",
+    "description": "Cột người gửi báo cáo (tab Của mảng)"
   },
   "feedback.page.col-status": {
     "defaultMessage": "Trạng thái",
@@ -5858,6 +5922,18 @@
   "feedback.page.desc": {
     "defaultMessage": "Các lỗi và góp ý bạn đã gửi cho team AI. Mở một báo cáo để xem tiến độ, tải tệp và trả lời khi team cần thêm thông tin.",
     "description": "Mô tả trang Báo cáo của tôi"
+  },
+  "feedback.page.domain-desc": {
+    "defaultMessage": "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn trả lời được, nhưng không đổi trạng thái.",
+    "description": "Giải thích tab Của mảng"
+  },
+  "feedback.page.domain-empty": {
+    "defaultMessage": "Chưa có báo cáo nào của mảng khớp bộ lọc",
+    "description": "Trạng thái trống tab Của mảng"
+  },
+  "feedback.page.domain-table": {
+    "defaultMessage": "Danh sách báo cáo của mảng",
+    "description": "aria-label bảng báo cáo của mảng"
   },
   "feedback.page.empty-hint": {
     "defaultMessage": "Bấm nút \"Báo lỗi\" ở góc phải dưới màn hình để gửi lỗi hoặc góp ý.",
@@ -5887,9 +5963,29 @@
     "defaultMessage": "Đang tải thêm…",
     "description": "Nút Xem thêm khi đang tải"
   },
+  "feedback.page.tab-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Tab mọi báo cáo (người có quyền xem mọi báo lỗi)"
+  },
+  "feedback.page.tab-domain": {
+    "defaultMessage": "Của mảng",
+    "description": "Tab báo cáo của người cùng mảng (chỉ lead mảng thấy)"
+  },
+  "feedback.page.tab-mine": {
+    "defaultMessage": "Của tôi",
+    "description": "Tab báo cáo do chính người dùng gửi"
+  },
   "feedback.page.table": {
     "defaultMessage": "Danh sách báo cáo của tôi",
     "description": "aria-label bảng báo cáo"
+  },
+  "feedback.page.tabs": {
+    "defaultMessage": "Phạm vi báo cáo",
+    "description": "aria-label dải tab Của tôi / Của mảng"
+  },
+  "feedback.page.triage-desc": {
+    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Mở một báo cáo để trả lời người báo.",
+    "description": "Giải thích tab Tất cả cho team AI"
   },
   "feedback.panel.another": {
     "defaultMessage": "Gửi báo cáo khác",
@@ -5973,7 +6069,11 @@
   },
   "feedback.reply.label": {
     "defaultMessage": "Trả lời team AI",
-    "description": "Nhãn ô trả lời trong chi tiết báo cáo"
+    "description": "Nhãn ô trả lời trong chi tiết báo cáo (người báo)"
+  },
+  "feedback.reply.label-other": {
+    "defaultMessage": "Trả lời",
+    "description": "Nhãn ô trả lời khi người xem không phải người báo (team AI, lead mảng — R-27)"
   },
   "feedback.reply.need-info": {
     "defaultMessage": "Team AI cần thêm thông tin — hãy trả lời bên dưới.",
@@ -6059,6 +6159,10 @@
     "defaultMessage": "Trả lời",
     "description": "Sự kiện trả lời"
   },
+  "feedback.timeline.reporter-other": {
+    "defaultMessage": "Người báo",
+    "description": "Người thực hiện trên dòng thời gian khi người xem KHÔNG phải người báo (lead xem báo cáo của mảng)"
+  },
   "feedback.timeline.status-changed": {
     "defaultMessage": "Đổi trạng thái: {from} → {to}",
     "description": "Sự kiện đổi trạng thái; {from},{to} = nhãn trạng thái"
@@ -6066,6 +6170,54 @@
   "feedback.timeline.status-set": {
     "defaultMessage": "Trạng thái: {to}",
     "description": "Sự kiện đổi trạng thái khi không có trạng thái cũ"
+  },
+  "feedback.triage.closed-hint": {
+    "defaultMessage": "Báo cáo đã đóng — chọn \"Đang xem xét\" để mở lại thì mới gửi lời nhắn được.",
+    "description": "Gợi ý khi báo cáo đóng: lời nhắn chỉ đi kèm việc mở lại"
+  },
+  "feedback.triage.error": {
+    "defaultMessage": "Không cập nhật được — vui lòng thử lại.",
+    "description": "Lỗi chung khi cập nhật"
+  },
+  "feedback.triage.heading": {
+    "defaultMessage": "Xử lý (team AI)",
+    "description": "Tiêu đề khối đổi trạng thái trong chi tiết báo cáo (chỉ team AI thấy)"
+  },
+  "feedback.triage.keep": {
+    "defaultMessage": "Giữ nguyên ({current})",
+    "description": "Lựa chọn không đổi trạng thái; {current} = trạng thái hiện tại"
+  },
+  "feedback.triage.message": {
+    "defaultMessage": "Lời nhắn cho người báo (tuỳ chọn)",
+    "description": "Nhãn ô lời nhắn công khai gửi kèm khi cập nhật"
+  },
+  "feedback.triage.message-hint": {
+    "defaultMessage": "Người báo thấy lời nhắn này trên dòng thời gian. Tối đa {max} ký tự.",
+    "description": "Gợi ý ô lời nhắn"
+  },
+  "feedback.triage.no-move": {
+    "defaultMessage": "Trạng thái này không chuyển tiếp được.",
+    "description": "Khi trạng thái hiện tại không có bước kế tiếp"
+  },
+  "feedback.triage.saved": {
+    "defaultMessage": "Đã cập nhật báo cáo.",
+    "description": "Thông báo cập nhật thành công"
+  },
+  "feedback.triage.status": {
+    "defaultMessage": "Chuyển trạng thái",
+    "description": "Nhãn ô chọn trạng thái kế tiếp"
+  },
+  "feedback.triage.submit": {
+    "defaultMessage": "Cập nhật",
+    "description": "Nút lưu thay đổi xử lý"
+  },
+  "feedback.triage.submitting": {
+    "defaultMessage": "Đang cập nhật…",
+    "description": "Nút Cập nhật khi đang gửi"
+  },
+  "feedback.triage.work-key": {
+    "defaultMessage": "Mã việc (Jira / GitLab)",
+    "description": "Nhãn ô mã việc liên kết, vd TADS-123 hoặc #2196"
   },
   "kb.admin-page.badge": {
     "defaultMessage": "{n} việc cần xử lý",
@@ -21135,6 +21287,114 @@
     "defaultMessage": "(đã rút gọn) — nội dung dài, chỉ hiện phần đầu.",
     "description": "Tham số đã bị rút gọn vì quá dài"
   },
+  "work.approvals.filter.active-region": {
+    "defaultMessage": "Bộ lọc đang áp dụng",
+    "description": "Tên (aria-label) của hàng chip bộ lọc đang bật"
+  },
+  "work.approvals.filter.chip-date-from": {
+    "defaultMessage": "Ngày tạo: từ {from}",
+    "description": "Chip bộ lọc ngày tạo chỉ có đầu bắt đầu; {from} = ngày dd/mm/yyyy"
+  },
+  "work.approvals.filter.chip-date-range": {
+    "defaultMessage": "Ngày tạo: {from} – {to}",
+    "description": "Chip bộ lọc khoảng ngày tạo có cả hai đầu; {from}/{to} = ngày dd/mm/yyyy"
+  },
+  "work.approvals.filter.chip-date-to": {
+    "defaultMessage": "Ngày tạo: đến {to}",
+    "description": "Chip bộ lọc ngày tạo chỉ có đầu kết thúc; {to} = ngày dd/mm/yyyy"
+  },
+  "work.approvals.filter.chip-decider": {
+    "defaultMessage": "Người duyệt: {value}",
+    "description": "Chip bộ lọc đang bật theo người duyệt; {value} = tên tài khoản"
+  },
+  "work.approvals.filter.chip-priority": {
+    "defaultMessage": "Priority: {value}",
+    "description": "Chip bộ lọc đang bật theo priority; {value} = mức ưu tiên"
+  },
+  "work.approvals.filter.chip-project": {
+    "defaultMessage": "Project: {value}",
+    "description": "Chip bộ lọc đang bật theo project; {value} = mã project"
+  },
+  "work.approvals.filter.chip-remove": {
+    "defaultMessage": "Gỡ bộ lọc {label}",
+    "description": "aria-label/tooltip của chip bộ lọc; bấm để gỡ bộ lọc đó; {label} = chữ trên chip"
+  },
+  "work.approvals.filter.clear-all": {
+    "defaultMessage": "Xoá tất cả",
+    "description": "Nút xoá toàn bộ bộ lọc phiếu duyệt"
+  },
+  "work.approvals.filter.date-from": {
+    "defaultMessage": "Từ ngày",
+    "description": "Nhãn ô ngày bắt đầu của khoảng ngày tạo"
+  },
+  "work.approvals.filter.date-order": {
+    "defaultMessage": "“Từ ngày” phải trước hoặc bằng “Đến ngày”. Bộ lọc ngày chưa được áp dụng.",
+    "description": "Lỗi dưới ô ngày khi Từ ngày lớn hơn Đến ngày"
+  },
+  "work.approvals.filter.date-to": {
+    "defaultMessage": "Đến ngày",
+    "description": "Nhãn ô ngày kết thúc của khoảng ngày tạo"
+  },
+  "work.approvals.filter.done": {
+    "defaultMessage": "Xong",
+    "description": "Nút đóng bảng bộ lọc phiếu duyệt"
+  },
+  "work.approvals.filter.group-date": {
+    "defaultMessage": "Ngày tạo",
+    "description": "Tên nhóm lọc theo ngày tạo phiếu"
+  },
+  "work.approvals.filter.group-decider": {
+    "defaultMessage": "Người duyệt",
+    "description": "Tên nhóm lọc theo người đã duyệt/từ chối phiếu (chỉ ở tab đã quyết định và tab Tất cả)"
+  },
+  "work.approvals.filter.group-priority": {
+    "defaultMessage": "Priority",
+    "description": "Tên nhóm lọc theo mức ưu tiên Jira (priority); giữ nguyên chữ Priority như trên Jira"
+  },
+  "work.approvals.filter.group-project": {
+    "defaultMessage": "Project",
+    "description": "Tên nhóm lọc theo mã project Jira (TADS, FADS…); giữ nguyên chữ Project như trên Jira"
+  },
+  "work.approvals.filter.no-options": {
+    "defaultMessage": "Chưa có giá trị nào để chọn.",
+    "description": "Chữ trong một nhóm lọc khi không có lựa chọn nào (danh sách rỗng)"
+  },
+  "work.approvals.filter.popover-title": {
+    "defaultMessage": "Bộ lọc phiếu duyệt",
+    "description": "Tên (aria-label) của bảng bộ lọc phiếu duyệt"
+  },
+  "work.approvals.filter.preset-30": {
+    "defaultMessage": "30 ngày",
+    "description": "Nút chọn nhanh khoảng ngày tạo: 30 ngày gần nhất tính cả hôm nay"
+  },
+  "work.approvals.filter.preset-7": {
+    "defaultMessage": "7 ngày",
+    "description": "Nút chọn nhanh khoảng ngày tạo: 7 ngày gần nhất tính cả hôm nay"
+  },
+  "work.approvals.filter.preset-today": {
+    "defaultMessage": "Hôm nay",
+    "description": "Nút chọn nhanh khoảng ngày tạo: hôm nay"
+  },
+  "work.approvals.filter.search-label": {
+    "defaultMessage": "Tìm phiếu theo mã ticket",
+    "description": "Nhãn (chỉ cho trình đọc màn hình) của ô tìm phiếu duyệt"
+  },
+  "work.approvals.filter.search-placeholder": {
+    "defaultMessage": "Mã ticket, ví dụ TADS-123",
+    "description": "Placeholder ô tìm phiếu duyệt; TADS-123 là mã ticket Jira mẫu, giữ nguyên"
+  },
+  "work.approvals.filter.trigger": {
+    "defaultMessage": "Bộ lọc",
+    "description": "Nút mở bảng bộ lọc phiếu duyệt khi chưa bật bộ lọc nào"
+  },
+  "work.approvals.filter.trigger-count": {
+    "defaultMessage": "Bộ lọc ({count})",
+    "description": "Nút mở bảng bộ lọc phiếu duyệt; {count} = số nhóm bộ lọc đang bật"
+  },
+  "work.approvals.filter.unset": {
+    "defaultMessage": "Không xác định",
+    "description": "Lựa chọn lọc các phiếu không có giá trị priority / project (không phải phiếu ticket)"
+  },
   "work.approvals.list.approved-by": {
     "defaultMessage": "Đã duyệt bởi <b>{name}</b>",
     "description": "Người đã duyệt phiếu; {name} = tên tài khoản người duyệt, in đậm qua thẻ <b>"
@@ -21179,6 +21439,10 @@
     "defaultMessage": "Đã duyệt phiếu.",
     "description": "Thông báo sau khi duyệt"
   },
+  "work.approvals.page.clear-filters": {
+    "defaultMessage": "Xoá bộ lọc",
+    "description": "Nút xoá mọi bộ lọc và ô tìm khi không có phiếu nào khớp"
+  },
   "work.approvals.page.desc": {
     "defaultMessage": "Những việc nhân viên số đã làm xong nhưng cần một người thật đồng ý trước khi chạy tiếp. Đồng ý duyệt không bắt buộc ghi chú; Từ chối phải kèm ghi chú nói rõ vì sao để sau này tra lại được.",
     "description": "Mô tả trang Phiếu duyệt"
@@ -21190,6 +21454,14 @@
   "work.approvals.page.empty-approved": {
     "defaultMessage": "Chưa có phiếu nào được duyệt.",
     "description": "Trống: chưa có phiếu đã duyệt"
+  },
+  "work.approvals.page.empty-filtered": {
+    "defaultMessage": "Không có phiếu nào khớp bộ lọc.",
+    "description": "Trống vì bộ lọc/ô tìm đang bật loại hết phiếu (khác với chưa có phiếu nào)"
+  },
+  "work.approvals.page.empty-filtered-hint": {
+    "defaultMessage": "Thử bỏ bớt bộ lọc hoặc đổi từ khoá tìm kiếm.",
+    "description": "Gợi ý dưới thông báo không có phiếu khớp bộ lọc"
   },
   "work.approvals.page.empty-hint": {
     "defaultMessage": "Phiếu duyệt sinh ra từ bước cần người xác nhận trong quy trình đang chạy.",

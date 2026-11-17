@@ -93,8 +93,12 @@ afterEach(async () => {
 });
 
 /** `token: null` = BFF chưa có `AGENTOS_BFF_INTERNAL_TOKEN`. */
-function app(core: FakeCore, token: string | null = 'bff-internal-test-token'): FastifyInstance {
-  const config = testConfig({ coreInternalToken: token ?? undefined });
+function app(
+  core: FakeCore,
+  token: string | null = 'bff-internal-test-token',
+  trustProxy: boolean | number = true,
+): FastifyInstance {
+  const config = testConfig({ coreInternalToken: token ?? undefined, trustProxy });
   active = createServer(config, {
     sessionStore: createSessionStore(config),
     coreClient: core,
@@ -214,5 +218,33 @@ describe('config', () => {
   it('AGENTOS_BFF_INTERNAL_TOKEN ⇒ coreInternalToken; vắng ⇒ undefined (đăng nhập mật khẩu fail-closed)', () => {
     expect(loadConfig({ AGENTOS_BFF_INTERNAL_TOKEN: ' tok ' }).coreInternalToken).toBe('tok');
     expect(loadConfig({}).coreInternalToken).toBeUndefined();
+  });
+});
+
+describe('audit client_ip sau Envoy (prod-istio-routing T-3)', () => {
+  /** Envoy NỐI THÊM IP thật vào XFF client tự đặt ⇒ entry trái nhất là đồ giả. */
+  function loginVia(server: FastifyInstance) {
+    return server.inject({
+      method: 'POST',
+      url: '/auth/login',
+      headers: { 'user-agent': 'UA-test/1.0', 'x-forwarded-for': '1.2.3.4, 203.0.113.7' },
+      payload: { username: 'finance.lead', password: 'pw-SECRET-123' },
+    });
+  }
+  const auditIp = (core: Guarded) =>
+    core.bodies.find((body) => body.path === LOGIN_AUDIT_PATH)?.client_ip;
+
+  it('trustProxy = 1 hop ⇒ audit ghi IP thật (phải nhất), không phải IP giả', async () => {
+    stubKeycloak(GRANT_OK);
+    const core = guardedCore();
+    expect((await loginVia(app(core, undefined, 1))).statusCode).toBe(200);
+    expect(auditIp(core)).toBe('203.0.113.7');
+  });
+
+  it('chưa đặt hops (trustProxy true) ⇒ giữ hành vi cũ: entry trái nhất', async () => {
+    stubKeycloak(GRANT_OK);
+    const core = guardedCore();
+    expect((await loginVia(app(core))).statusCode).toBe(200);
+    expect(auditIp(core)).toBe('1.2.3.4');
   });
 });

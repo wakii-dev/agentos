@@ -221,7 +221,7 @@ VOCAB: dict[str, dict[str, Enum]] = {
                         "not_a_bug", "duplicate", "closed")),
     },
     "platform_feedback_events": {
-        "actor_kind": Enum(("reporter", "team", "system")),
+        "actor_kind": Enum(("reporter", "team", "system", "lead")),
         "kind": Enum(("created", "status_changed", "reply")),
     },
     "platform_feedback_attachments": {

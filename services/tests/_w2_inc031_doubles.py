@@ -4,7 +4,8 @@ from __future__ import annotations
 
 #: spec ams-inc-03-1-aegis (wf 2.0.0): the OCR (``read_ref`` document mode) and the grounded
 #: extractor (op ``extract``) have no offline stand-in in the fake engine, so the test supplies
-#: both, keyed by the golden's image FILE NAME (synthetic); an unlisted file is unreadable.
+#: both, keyed by the golden's image FILE NAME (synthetic); an unlisted file is unreadable. A
+#: file without ``order_code`` is an image that prints no order code (#2158: never an error).
 INC031 = "wf_ams_inc_03_1"
 INC031_IMAGES: dict[str, dict[str, str | None]] = {
     "ck-thanh-cong-0301.png": {"amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
@@ -25,6 +26,24 @@ INC031_IMAGES: dict[str, dict[str, str | None]] = {
                         "transaction_ref": "TF-MOCK-0303-1"},
     "ck-hai-don.png": {"amount": "700.000 đ", "paid_at": "10:30 04/11/2026",
                        "transaction_ref": "TF-MOCK-0300-1"},
+    # #2158 (R-18): the order code the extractor reads on the image (synthetic 23-digit codes
+    # of the non-existent shop 99001; 22 digits = an invalid code)
+    "ck-ma-don-dung-0331.png": {"order_code": "99001000000000000000331",
+                                "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
+                                "transaction_ref": "TF-MOCK-0301-2"},
+    "ck-ma-don-khac-0301.png": {"order_code": "99001000000000000000999",
+                                "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
+                                "transaction_ref": "TF-MOCK-0301-2"},
+    "ck-ma-don-thieu-so-0301.png": {"order_code": "9900100000000000000033",
+                                    "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
+                                    "transaction_ref": "TF-MOCK-0301-2"},
+    # #2175 (TADS-67115): an order paid by a wallet — the picture shows the wallet's own
+    # transaction code (getPaymentHistory eWalletsOnline[].transactionId); a picture whose
+    # "code" is the wallet's NAME (transactionVendor) is a mismatch, never a match
+    "momo-ma-giao-dich-0305.png": {"amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
+                                   "transaction_ref": "EW-MOCK-0305-1"},
+    "momo-ten-vi-0305.png": {"amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
+                             "transaction_ref": "MoMo"},
 }
 
 

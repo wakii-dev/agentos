@@ -29,6 +29,23 @@
 # APPLY: infra/helm/bootstrap/install-all.sh (step 10b) on dev EKS — it swaps the host for
 # $DEV_EKS_HOST and patches the node placement in; re-run install-all rather than applying
 # this file by hand. The node pulls the image from Docker Hub on first apply.
+#
+# UPSTREAM IS SUBSTITUTABLE (spec prod-istio-routing T-7) the same way the host is: the
+# file carries the dev values literally (in-cluster MinIO, plain http) and the applier
+# swaps literal strings with sed. No swap ⇒ dev EKS keeps the same upstream and behaviour.
+# Each anchor has exactly ONE non-comment occurrence (the trailing `;`/quotes make it so;
+# the copies in this comment get rewritten too, which is harmless):
+#   scheme+host  `proxy_pass http://minio.agentos-infra.svc.cluster.local:9000/`
+#                  → `proxy_pass ${SCHEME}://${HOST}/`
+#   Host header  `"minio.agentos-infra.svc.cluster.local:9000";`  → `"${HOST}";`
+#   bucket/prefix `/cowork-releases/updates/;`  → `/${BUCKET}/${PREFIX}/;`
+# e.g. prod (FCI S3, path-style, anonymous read of cowork-releases/updates/*):
+#   sed -e "s#proxy_pass http://minio.agentos-infra.svc.cluster.local:9000/#proxy_pass https://$HOST/#" \
+#       -e "s#\"minio.agentos-infra.svc.cluster.local:9000\";#\"$HOST\";#" cowork-updates.yaml
+# https needs no other edit: the proxy_ssl_* lines below are inert for an http upstream and
+# give SNI + certificate verification for an https one. NOT swappable by sed: the
+# NetworkPolicy egress rule (MinIO pods :9000) — an external https upstream needs an
+# ipBlock egress on 443 instead, or that object must be left out where egress is enforced.
 # Changing the ConfigMap does NOT restart nginx by itself:
 #   kubectl --context eks-agentos-dev rollout restart -n agentos deploy/cowork-updates
 #
@@ -105,8 +122,18 @@ data:
           # means a stolen or stray credential cannot be replayed through the
           # public path to reach a privileged S3 operation.
           proxy_set_header Authorization "";
+          # Path-style S3: Host must be the endpoint itself (sed anchor, see header).
           proxy_set_header Host "minio.agentos-infra.svc.cluster.local:9000";
           proxy_http_version 1.1;
+
+          # Only take effect when proxy_pass is https (prod object store); an http
+          # upstream (dev MinIO) never reads them. SNI = the proxy_pass host, and the
+          # store's certificate is verified against the image's CA bundle (Alpine
+          # ca-certificates) — a feed answered by an impostor must fail, not serve.
+          proxy_ssl_server_name on;
+          proxy_ssl_verify on;
+          proxy_ssl_verify_depth 3;
+          proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
 
           # Do not leak object-store internals to the client.
           proxy_hide_header x-amz-id-2;
@@ -275,7 +302,15 @@ spec:
     - Ingress
     - Egress
   ingress:
+    # Public entry is the Istio external gateway (spec prod-istio-routing); ingress-nginx
+    # stays allowed only for the rollback window until T-9 removes it.
     - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: istio-system
+          podSelector:
+            matchLabels:
+              istio: external-gateway
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: ingress-nginx

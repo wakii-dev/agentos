@@ -32,7 +32,7 @@ from ..workflow_resolve import _REF_RE
 OP_KIND = "workflow_call"
 STEP_TYPE = "handoff"
 OUTPUTS = ["run_id", "target_workflow"]
-_KEYS = ("target_workflow", "inputs", "item_key", "allowed_targets")
+_KEYS = ("target_workflow", "inputs", "item_key", "item_version", "allowed_targets")
 ALLOWED = "allowed_targets"
 
 
@@ -84,6 +84,13 @@ def _handoff_inputs(params: dict[str, Any], where: str) -> dict[str, Any]:
     if not isinstance(item_key, str):
         raise HandoffStepError(f"{where}: handoff 'item_key' must be a string")
     out = {"target_workflow": target.strip(), "inputs": inputs, "item_key": item_key}
+    # #2190: the item's version (an ISO-8601 moment, e.g. Jira ``updated``) — optional;
+    # ``start_handoff_run`` hands an item again only when it changed after the old hand.
+    if "item_version" in params:
+        item_version = params.get("item_version") or ""
+        if not isinstance(item_version, str):
+            raise HandoffStepError(f"{where}: handoff 'item_version' must be a string")
+        out["item_version"] = item_version
     allowed = _allowed_targets(params, target.strip(), where)
     if allowed is not None:
         out[ALLOWED] = allowed

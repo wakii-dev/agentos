@@ -1217,6 +1217,8 @@
   "admin.audit.event.feedback-status-changed": "Problem report status changed",
   "admin.audit.event.feedback-replied": "Problem report replied",
   "admin.audit.event.feedback-attachment-expired": "Problem report attachment expired",
+  "admin.audit.event.feedback-viewed-by-domain-lead": "Area lead viewed a problem report from their area",
+  "admin.audit.event.feedback-exported": "Problem reports exported",
   "admin.audit.event.kb-approval-stage-write": "Document library approval stages changed",
   "admin.audit.event.kb-chat-switch-message": "Q&A switch message changed",
   "admin.audit.event.kb-chat-switch-off": "Policy Q&A switched off",

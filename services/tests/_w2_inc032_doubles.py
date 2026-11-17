@@ -28,6 +28,17 @@ INC032_IMAGES: dict[str, dict[str, str | None]] = {
                                  "transaction_ref": "TF-MOCK-0325-1"},
     "ck-voucher-404-0326.png": {"amount": "600.000 đ", "paid_at": "15:03 05/11/2026",
                                 "transaction_ref": "TF-MOCK-0326-1"},
+    # #2158 (ams-inc-03-2-aegis R-13): a 23-digit order code on the image that is no order
+    # of the ticket (synthetic shop 99001)
+    "ck-ma-don-khac-0321.png": {"order_code": "99001000000000000000999",
+                                "amount": "500.000 đ", "paid_at": "10:03 05/11/2026",
+                                "transaction_ref": "TF-MOCK-0321-1"},
+    # #2175 (TADS-67115, LC-MOCK-0327): paid by a wallet — the picture shows the wallet's
+    # reference code (getPaymentHistory eWallets[].referenceId); the wallet's NAME is no code
+    "momo-ma-tham-chieu-0327.png": {"amount": "250.000 đ", "paid_at": "11:03 06/11/2026",
+                                    "transaction_ref": "EWREF-MOCK-0327-1"},
+    "momo-ten-vi-0327.png": {"amount": "250.000 đ", "paid_at": "11:03 06/11/2026",
+                             "transaction_ref": "MoMo"},
 }
 
 

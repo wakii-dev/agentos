@@ -1395,7 +1395,7 @@ class Feedback(BaseModel):
 
 class FeedbackSummary(BaseModel):
     """
-    A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+    A list row (`list_my_feedback`, `list_feedback_domain`, `list_feedback_triage`): every `Feedback`
     property except `context` (up to 64 KiB per report — read it from `get_feedback`).
 
     """
@@ -1431,6 +1431,7 @@ class ActorKind(StrEnum):
     reporter = 'reporter'
     team = 'team'
     system = 'system'
+    lead = 'lead'
 
 
 class Kind(StrEnum):
@@ -1532,6 +1533,10 @@ class FeedbackSettings(BaseModel):
         extra='forbid',
     )
     enabled: Literal[True]
+    transitions: dict[str, list[FeedbackStatus]]
+    """
+    Status transition table (R-28): status → the statuses `update_feedback` may move it to. The ONE source is the server (`feedback.TRANSITIONS`); an illegal move is `409 FEEDBACK_ILLEGAL_TRANSITION`.
+    """
     limits: Limits
 
 
