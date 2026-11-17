@@ -46,6 +46,7 @@ from typing import Any
 
 import httpx
 import websockets
+from websockets.exceptions import InvalidStatus, WebSocketException
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import device_e2e_policy as policy
@@ -421,6 +422,48 @@ class Machine:
         if self.socket is not None:
             await self.socket.close()
             self.socket = None
+
+
+# ── The gateway's refusal before the upgrade ─────────────────────────────────
+
+@dataclass(frozen=True)
+class Refusal:
+    """What `services/edge-gateway/src/app.rs::refusal_response` answers instead of
+    upgrading: a problem with the TOKEN — missing, invalid, superseded, or minted for
+    another ``device_id`` (`channel/mod.rs::authorize`, ``CredentialDeviceMismatch``) —
+    is ``401 unauthorized`` with no ``X-Edge-Refusal``; a problem with THIS machine is
+    ``403 forbidden`` whose ``X-Edge-Refusal`` names it (``revoked|not_owner|unknown``)."""
+
+    status: int
+    reason: str | None
+    body: str
+
+
+TOKEN_REFUSAL = Refusal(401, None, "unauthorized")
+
+
+def machine_refusal(reason: str) -> Refusal:
+    return Refusal(403, reason, "forbidden")
+
+
+async def expect_refusal(machine: Machine, expected: Refusal) -> tuple[bool, str]:
+    """Dial ``machine`` and pass only on the gateway's own pre-upgrade ``expected`` answer.
+
+    Not being connected is NOT the pass condition: a transport error (connection
+    refused/reset, timeout, TLS) means the gateway never answered, and another HTTP
+    answer (a 404/502 from the ingress, the other kind of refusal) is not this one —
+    both are a FAIL carrying their cause. A channel that opens is closed and a FAIL.
+    """
+    try:
+        await machine.connect()
+    except InvalidStatus as exc:
+        got = Refusal(exc.response.status_code, exc.response.headers.get("X-Edge-Refusal"),
+                      exc.response.body.decode("utf-8", "replace").strip())
+        return got == expected, f"HTTP {got.status} X-Edge-Refusal={got.reason} {got.body!r}"
+    except (OSError, WebSocketException) as exc:
+        return False, f"gateway never answered: {type(exc).__name__}: {exc}"
+    await machine.close()
+    return False, "channel opened"
 
 
 # ── The work a Cowork host would do ──────────────────────────────────────────
