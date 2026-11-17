@@ -13,6 +13,9 @@ from typing import Any
 from ..object_refs import SCHEMES
 
 PLANNED_KEY = "planned_actions"
+#: A PAT-attributed per-item card row's raw acting-person reference (``item_actor_pat``,
+#: e.g. the Monitor's email) — what the decide gate checks the PAT of (#2156).
+ACTOR_REF_KEY = "actor_ref"
 #: A card row's files the approver can open (spec run-form-inputs-image-preview R-6):
 #: ``[{file_id, filename, content_type}]`` — only on a row that attaches a readable file.
 PREVIEW_FILES_KEY = "preview_files"
@@ -61,6 +64,10 @@ def describe_action(candidate: dict[str, Any], *, strategy: str | None, owner: s
             "actor_name": {"owner": owner, "runner": runner,
                            "item": _item_actor_name(candidate)}.get(actor, ""),
             "ticket": key, "ticket_url": link}
+    if strategy == "item_actor_pat" and str(candidate.get("actor") or "").strip():
+        # #2156: the raw per-item reference of a PAT-attributed write, read by the decide
+        # gate (``_approval_actor_ready``) — the same value ``actor_name`` already shows.
+        row[ACTOR_REF_KEY] = str(candidate["actor"]).strip()
     if previews:
         row[PREVIEW_FILES_KEY] = [{k: p[k] for k in ("file_id", "filename", "content_type")}
                                   for p in previews]

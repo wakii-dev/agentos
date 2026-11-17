@@ -27,6 +27,10 @@ import { decisionNotice, useApprovalDecision } from "@/components/approvals/useA
 import { WriteConfirmationsSection } from "@/components/devices/WriteConfirmationsSection";
 import { TabCountBadge } from "@/components/TabCountBadge";
 import { listLoadErrorMessage, approvalsApi, type Approval } from "@/lib/approvalsApi";
+import { isWaitingForActor } from "@/lib/approvalActorReadiness";
+
+/** Nhịp đọc lại danh sách khi có phiếu chờ người phụ trách đăng ký PAT (#2156). */
+const ACTOR_WAIT_POLL_MS = 15_000;
 
 const MSG = defineMessages({
   tabPending: { id: "work.approvals.page.tab-pending", defaultMessage: "Chờ duyệt", description: "Tab phiếu đang chờ duyệt" },
@@ -73,6 +77,10 @@ export function ApprovalsPage() {
   const list = useQuery({
     queryKey: ["approvals", tab],
     queryFn: () => approvalsApi.list(tab === "all" ? undefined : tab),
+    // #2156: phiếu chờ người phụ trách đăng ký PAT ⇒ đọc lại định kỳ để khung vàng tự tắt khi
+    // họ đăng ký xong (server tính lại mỗi lần đọc); không có phiếu như vậy ⇒ không poll.
+    refetchInterval: (query) => (query.state.data ?? []).some(isWaitingForActor)
+      ? ACTOR_WAIT_POLL_MS : false,
   });
 
   // Cùng queryKey với `list` khi đang ở tab "Chờ duyệt" ⇒ TanStack Query dedupe,
@@ -91,6 +99,8 @@ export function ApprovalsPage() {
   });
 
   const items = list.data ?? [];
+  // Hộp quyết định đọc bản mới nhất của phiếu đang mở (khung vàng #2156 tắt khi đọc lại).
+  const current = items.find((a) => a.approval_id === selected?.approval_id) ?? selected;
   const activeTab = TABS.find((item) => item.id === tab) ?? TABS[0];
   const count = pendingCount.data;
 
@@ -165,7 +175,7 @@ export function ApprovalsPage() {
       </div>
 
       <ApprovalDecisionDialog
-        approval={selected}
+        approval={current}
         onClose={() => {
           setSelected(null);
           decision.clearErrors();
