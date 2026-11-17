@@ -1118,7 +1118,7 @@
               },
               {
                 "as": "rows_other",
-                "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh, nhóm khách, vùng / tỉnh, cách áp', 'required': join_text(o, '; '), 'actual': 'đơn không có dữ liệu để đối chiếu (chưa có bảng ánh xạ kênh CTKM ↔ kênh đơn)', 'status': 'không đối chiếu'} for x in col['promos'] if x['found'] == 1 for o in [[t for t in [('kênh ' + cell_text(map_value('channelName', x['p']))) if cell_text(map_value('channelName', x['p'])) != '' else '', ('nhóm khách ' + cell_text(map_value('customerGroup', x['p']))) if cell_text(map_value('customerGroup', x['p'])) != '' else '', ('vùng ' + join_text([cell_text(v) for v in (map_value('activeAreas', x['p']) or [])], ', ')) if len(map_value('activeAreas', x['p']) or []) > 0 else '', ('tỉnh ' + join_text([cell_text(v) for v in (map_value('activeProvinces', x['p']) or [])], ', ')) if len(map_value('activeProvinces', x['p']) or []) > 0 else '', ('cách áp ' + map_value(cell_text(map_value('applicableMethod', x['p'])), {'1': 'đơn hàng', '2': 'khách hàng', '3': 'sau hoàn tất đơn hàng', '6': 'Ftel'}, cell_text(map_value('applicableMethod', x['p'])))) if cell_text(map_value('applicableMethod', x['p'])) != '' else ''] if t != '']] if len(o) > 0]"
+                "expr": "[{'i': x['i'], 'code': x['code'], 'condition': 'Kênh, nhóm khách, vùng / tỉnh, cách áp', 'required': join_text(o, '; '), 'actual': 'đơn không có dữ liệu để đối chiếu (chưa có bảng ánh xạ kênh CTKM ↔ kênh đơn)', 'status': 'không đối chiếu'} for x in col['promos'] if x['found'] == 1 for o in [[t for t in [('kênh ' + cell_text(map_value('channelName', x['p']))) if cell_text(map_value('channelName', x['p'])) != '' else '', ('nhóm khách ' + join_text([cell_text(v) for v in (map_value('customerGroup', x['p']) or [])], ', ')) if len(map_value('customerGroup', x['p']) or []) > 0 else '', ('vùng ' + join_text([cell_text(v) for v in (map_value('activeAreas', x['p']) or [])], ', ')) if len(map_value('activeAreas', x['p']) or []) > 0 else '', ('tỉnh ' + join_text([cell_text(v) for v in (map_value('activeProvinces', x['p']) or [])], ', ')) if len(map_value('activeProvinces', x['p']) or []) > 0 else '', ('cách áp ' + map_value(cell_text(map_value('applicableMethod', x['p'])), {'1': 'đơn hàng', '2': 'khách hàng', '3': 'sau hoàn tất đơn hàng', '6': 'Ftel'}, cell_text(map_value('applicableMethod', x['p'])))) if cell_text(map_value('applicableMethod', x['p'])) != '' else ''] if t != '']] if len(o) > 0]"
               },
               {
                 "as": "rows_excl",
@@ -1855,7 +1855,7 @@
         "kind": "chat"
       }
     ],
-    "version": "1.0.1"
+    "version": "1.0.2"
   },
   "mcp_servers": [
     {
