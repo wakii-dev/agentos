@@ -1,3 +1,4 @@
+{{- if .Values.minio.ingress.enabled -}}
 apiVersion: v1
 kind: Service
 metadata:
@@ -7,3 +8,4 @@ spec:
   externalName: minio.agentos-infra.svc.cluster.local
   ports:
     - port: 9000
+{{- end }}

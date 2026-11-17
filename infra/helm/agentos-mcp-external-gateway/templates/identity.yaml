@@ -19,6 +19,8 @@ bearer equal to this key (constant time) — Prometheus may reach the same port 
 the NetworkPolicy (adapter ingress = gateway pods + the scrape) is the second layer. Kept
 across upgrades (lookup), generated once, never in values, never printed.
 */}}
+{{- /* ESO mode (prod): templates/externalsecret.yaml owns this Secret instead (one source). */}}
+{{- if not .Values.externalSecrets.useExternalSecrets }}
 {{- $name := "agentos-mcp-ext-adapter-key" }}
 {{- $existing := lookup "v1" "Secret" (include "ext.ns" .) $name }}
 apiVersion: v1
@@ -35,6 +37,7 @@ data:
   {{- else }}
   key: {{ randAlphaNum 48 | b64enc }}
   {{- end }}
+{{- end }}
 {{- with .Values.adapter.appCredentials.sampleValues }}
 ---
 # kind/ci placeholders only (guard: environment=ci + SAMPLE- values). Real app secrets are

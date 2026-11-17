@@ -1,0 +1,42 @@
+# agentos-mcp-gateway overlay for PRODUCTION on AWS EKS (spec prod-readiness R-4).
+#
+# Layering: values.yaml → THIS file → per-environment args from scripts/deploy/lib/helm-args.sh:
+#   * image.registry / image.repository: the prod ECR mirror of agentgateway (PROD_ECR_PREFIX;
+#     promote-images.sh copies cr.agentgateway.dev/agentgateway:v1.6.0 there);
+#   * jwtAuth.issuer / jwks.url (AGENTOS_KEYCLOAK_ISSUER / _JWKS_URL), tracing host (PROD_OTEL_ENDPOINT);
+#   * targets + mcpAuthorization.rules: PROD_MCP_GATEWAY_VALUES, a values file rendered for the
+#     prod rows of the MCP endpoint registry (environment data — prod endpoints differ from CI,
+#     and no mock target may reach prod). templates/guard.yaml refuses a render without rules.
+agentgateway-standalone:
+  replicaCount: 1   # devops-prod-requirements §9
+  image:
+    registry: REPLACE-ME-PROD-ECR-REGISTRY   # helm-args.sh
+    repository: REPLACE-ME-PROD-ECR-PATH/agentgateway
+    tag: v1.6.0
+    pullPolicy: IfNotPresent
+  nodeSelector:
+    karpenter.sh/nodepool: eks-agentos
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: agentos
+      effect: NoSchedule
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  config:
+    frontendPolicies:
+      tracing:
+        protocol: grpc
+        randomSampling: true
+        # host: helm-args.sh (PROD_OTEL_ENDPOINT, host:port)
+      accessLog:
+        add:
+          user: 'jwt.preferred_username'
+          client: 'jwt.azp'
+    mcp:
+      policies:
+        jwtAuth:
+          mode: strict
+          audiences: [agentos-api]
+          # issuer + jwks.url: helm-args.sh

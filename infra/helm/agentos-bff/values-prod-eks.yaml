@@ -1,0 +1,53 @@
+# agentos-bff overlay for PRODUCTION on AWS EKS (han1a-prod-agentos; spec prod-readiness R-4).
+#
+# Layering: values.yaml → THIS file → per-environment args (scripts/deploy/lib/helm-args.sh:
+# image, OIDC issuer, redirect/logout URIs, allowed origin, egress CIDRs — all from validated
+# env, a missing one fails the render naming the env var). No secret here.
+
+replicaCount: 2   # devops-prod-requirements §9
+image:
+  repository: REPLACE-ME-PROD-ECR-PREFIX/agentos-bff   # helm-args.sh
+  tag: REPLACE-ME-IMAGE-TAG                           # helm-args.sh
+  pullPolicy: IfNotPresent
+
+nodeSelector:
+  karpenter.sh/nodepool: eks-agentos
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: agentos
+    effect: NoSchedule
+
+ingress:
+  enabled: false   # public entry = Istio (agentos-public-route)
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
+pdb:
+  enabled: true
+
+externalSecrets:
+  useExternalSecrets: true
+
+networkPolicy:
+  enabled: true
+  ingressControllerNamespace: "istio-system"
+  ingressControllerPodLabels:
+    istio: external-gateway
+  # Keycloak is off-cluster in prod: networkPolicy.egressCidrs from PROD_EGRESS_OIDC
+  # (helm-args.sh). No 0.0.0.0/0.
+  extraEgress: []
+
+env:
+  # Session store URL carries the Redis AUTH password ⇒ ExternalSecret only. null drops the
+  # base kind default (the chart refuses an ESO-owned key that is also a literal env).
+  AGENTOS_BFF_REDIS_URL: null
+  AGENTOS_BFF_OIDC_CLIENT_ID: "agentos-bff"
+  AGENTOS_BFF_OIDC_ALLOW_INSECURE: "false"
+  # TLS ends at the edge (Cloudflare → ALB → Istio, HTTP inside): state Secure, never infer it.
+  AGENTOS_BFF_COOKIE_SECURE: "true"
