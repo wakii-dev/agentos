@@ -44,7 +44,12 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         # WF-W1-04), a foreign order code on the image asks the requester; neither reads a voucher
         "order_unviewable_rsa_403_goes_to_monitor_no_voucher_read": (
             "order_unviewable", None, "degraded"),
-        "image_other_order_code_mismatch_no_voucher_read": ("needs_requester", None, "succeeded")}
+        "image_other_order_code_mismatch_no_voucher_read": ("needs_requester", None, "succeeded"),
+        # #2175: a wallet's codes are its transactionId / referenceId, never its NAME
+        "paid_ewallet_code_is_the_wallet_reference_id": (
+            "paid_voucher_used", "PL1.2", "succeeded"),
+        "ewallet_name_on_the_image_is_not_a_transaction_code": (
+            "needs_requester", None, "succeeded")}
     mismatch = cases["image_mismatch_goes_to_requester_not_w1_02"]
     assert mismatch["trigger"]["inputs"]["pl"]
     decisions = mismatch["expect"]["decisions"]
@@ -59,7 +64,8 @@ def test_inc032_pl_follows_the_voucher_and_a_missing_voucher_is_never_guessed():
         "order_without_voucher_degrades_for_ams",
         "voucher_amount_without_serial_degrades_for_ams",
         "order_unviewable_rsa_403_goes_to_monitor_no_voucher_read",
-        "image_other_order_code_mismatch_no_voucher_read"}
+        "image_other_order_code_mismatch_no_voucher_read",
+        "ewallet_name_on_the_image_is_not_a_transaction_code"}
 
 
 def _workflow() -> dict:
@@ -68,7 +74,7 @@ def _workflow() -> dict:
 
 def test_the_w1_02_hand_off_takes_the_tables_pl_by_the_ticket_conclusion():
     wf = _workflow()
-    assert wf["version"] == "2.1.0"  # 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158
+    assert wf["version"] == "2.1.1"  # 2.0.1: one payment_proof_attachment_id input; 2.1.0: #2158; 2.1.1: #2175
     hand = next(s for s in wf["definition"]["steps"] if s["id"].endswith("_handoff")
                 and "wf_ams_w1_02" in s["params"]["allowed_targets"])
     assert hand["id"] == "s06i_handoff"

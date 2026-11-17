@@ -37,6 +37,13 @@ INC031_IMAGES: dict[str, dict[str, str | None]] = {
     "ck-ma-don-thieu-so-0301.png": {"order_code": "9900100000000000000033",
                                     "amount": "400.000 đ", "paid_at": "10:04 04/11/2026",
                                     "transaction_ref": "TF-MOCK-0301-2"},
+    # #2175 (TADS-67115): an order paid by a wallet — the picture shows the wallet's own
+    # transaction code (getPaymentHistory eWalletsOnline[].transactionId); a picture whose
+    # "code" is the wallet's NAME (transactionVendor) is a mismatch, never a match
+    "momo-ma-giao-dich-0305.png": {"amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
+                                   "transaction_ref": "EW-MOCK-0305-1"},
+    "momo-ten-vi-0305.png": {"amount": "184.000 đ", "paid_at": "10:05 06/11/2026",
+                             "transaction_ref": "MoMo"},
 }
 
 
