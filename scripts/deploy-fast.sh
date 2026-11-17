@@ -30,6 +30,11 @@
 # (clients only); a .dockerignore at repo root (keeps images slim).
 
 set -euo pipefail
+# The CI deploy died here twice with no message, 2 s in, before any output (pipelines 59195,
+# 59333, #2228). -E lets the ERR trap fire inside functions and sourced libs too; the trap
+# names file:line and the unexpanded command (BASH_COMMAND), so no secret value is printed.
+set -E
+trap 'printf "\033[1;31m ✗\033[0m %s:%s exited %s: %s\n" "${BASH_SOURCE[0]##*/}" "$LINENO" "$?" "$BASH_COMMAND" >&2' ERR
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=lib/sandbox-targets.sh
