@@ -4,7 +4,8 @@
  * - Tab "Của tôi": báo cáo của chính người dùng, mới nhất trước, "Xem thêm" theo cursor.
  * - Tab "Của mảng" (chỉ khi `capabilities` có `feedback.view_domain`): báo cáo của người cùng mảng, lọc
  *   trạng thái/loại — CHỈ XEM (Modal ẩn form trả lời khi không phải báo cáo của mình). Có `feedback.view_all`
- *   (R-24): cùng tab, nhãn "Tất cả", backend trả mọi báo cáo.
+ *   (R-24): cùng tab, nhãn "Tất cả", backend trả mọi báo cáo. Team AI (`feedback.triage`, R-25): tab "Tất cả"
+ *   đọc hàng đợi `/feedback/triage` và trả lời được trong Modal.
  * - Khối "Xuất Excel" (chỉ khi có `feedback.triage`).
  * `:feedbackId` mở chi tiết trong Modal trên trang này; tab giữ ở `?tab=domain` để đóng Modal quay đúng tab.
  *
@@ -44,21 +45,22 @@ const MSG = defineMessages({
   tabAll: { id: "feedback.page.tab-all", defaultMessage: "Tất cả", description: "Tab mọi báo cáo (người có quyền xem mọi báo lỗi)" },
   allDesc: { id: "feedback.page.all-desc", defaultMessage: "Mọi báo cáo của mọi mảng và pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.", description: "Giải thích tab Tất cả" },
   allTable: { id: "feedback.page.all-table", defaultMessage: "Danh sách mọi báo cáo", description: "aria-label bảng mọi báo cáo" },
+  triageDesc: { id: "feedback.page.triage-desc", defaultMessage: "Mọi báo cáo của mọi mảng và pháp nhân. Mở một báo cáo để trả lời người báo.", description: "Giải thích tab Tất cả cho team AI" },
   allEmpty: { id: "feedback.page.all-empty", defaultMessage: "Chưa có báo cáo nào khớp bộ lọc", description: "Trạng thái trống tab Tất cả" },
 });
 
 type TabId = "mine" | "domain";
 const TAB_PARAM = "tab";
 
-function DomainTab({ viewAll }: { viewAll: boolean }) {
+function DomainTab({ viewAll, triage }: { viewAll: boolean; triage: boolean }) {
   const [filters, setFilters] = useState<FeedbackListFilters>({});
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted">{t(viewAll ? MSG.allDesc : MSG.domainDesc)}</p>
+      <p className="text-sm text-muted">{t(triage ? MSG.triageDesc : viewAll ? MSG.allDesc : MSG.domainDesc)}</p>
       <FeedbackFilters value={filters} onChange={setFilters} />
       <FeedbackList
-        queryKey={FEEDBACK_KEYS.domain(filters)}
-        fetchPage={(cursor) => feedbackApi.listDomain({ ...filters, cursor })}
+        queryKey={triage ? FEEDBACK_KEYS.triage(filters) : FEEDBACK_KEYS.domain(filters)}
+        fetchPage={(cursor) => (triage ? feedbackApi.listTriage : feedbackApi.listDomain)({ ...filters, cursor })}
         tableLabel={t(viewAll ? MSG.allTable : MSG.domainTable)}
         emptyTitle={t(viewAll ? MSG.allEmpty : MSG.domainEmpty)}
         showReporter
@@ -73,9 +75,9 @@ export function MyFeedbackPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const caps = useCapabilitySet();
-  const canViewAll = caps.resolved && caps.can("feedback.view_all");
-  const canViewDomain = canViewAll || (caps.resolved && caps.can("feedback.view_domain"));
   const canExport = caps.resolved && caps.can("feedback.triage");
+  const canViewAll = canExport || (caps.resolved && caps.can("feedback.view_all"));
+  const canViewDomain = canViewAll || (caps.resolved && caps.can("feedback.view_domain"));
   const tab: TabId = canViewDomain && params.get(TAB_PARAM) === "domain" ? "domain" : "mine";
   const tabs: { id: TabId; label: string }[] = [
     { id: "mine", label: t(MSG.tabMine) },
@@ -110,7 +112,7 @@ export function MyFeedbackPage() {
         aria-labelledby={canViewDomain ? `feedback-tab-${tab}` : undefined}
       >
         {tab === "domain" ? (
-          <DomainTab viewAll={canViewAll} />
+          <DomainTab viewAll={canViewAll} triage={canExport} />
         ) : (
           <FeedbackList
             queryKey={FEEDBACK_KEYS.mine}
@@ -124,7 +126,7 @@ export function MyFeedbackPage() {
       {feedbackId && (
         <FeedbackDetailModal
           key={feedbackId} feedbackId={feedbackId} onClose={() => navigate(listPath)}
-          viewerSub={caps.username} readOnlyFallback={tab === "domain"} viewerCanTriage={canExport}
+          viewerSub={caps.username} readOnlyFallback={tab === "domain" && !canExport} viewerCanTriage={canExport}
         />
       )}
     </div>

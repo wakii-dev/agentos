@@ -5983,6 +5983,10 @@
     "defaultMessage": "Phạm vi báo cáo",
     "description": "aria-label dải tab Của tôi / Của mảng"
   },
+  "feedback.page.triage-desc": {
+    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Mở một báo cáo để trả lời người báo.",
+    "description": "Giải thích tab Tất cả cho team AI"
+  },
   "feedback.panel.another": {
     "defaultMessage": "Gửi báo cáo khác",
     "description": "Nút bắt đầu báo cáo mới sau khi gửi"

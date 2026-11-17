@@ -83,6 +83,7 @@
   "feedback.page.tab-mine": "Mine",
   "feedback.page.table": "My reports",
   "feedback.page.tabs": "Report scope",
+  "feedback.page.triage-desc": "Every report from every area and legal entity. Open a report to reply to the reporter.",
   "feedback.panel.another": "Send another report",
   "feedback.panel.cancel": "Cancel",
   "feedback.panel.category": "Type",
