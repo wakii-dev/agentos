@@ -345,6 +345,60 @@ def test_domain_route_lists_the_callers_lead_domains_in_their_tenant(export_api,
     assert store.calls[-1][1] == ("bug", TENANT, ["hr"], 51)
 
 
+# ── T-27 (R-24): feedback.view_all — read every report, write nothing ───────
+
+def test_view_all_defaults_to_ams_lead_only():
+    perm = PERMISSIONS["feedback.view_all"]
+    assert perm.default_roles == ("ams.lead",)
+    assert not perm.admin_floor and not perm.open_to_all
+
+
+def test_load_with_view_all_has_no_tenant_or_domain_filter():
+    store = RecordingStore(one=[_report(tenant_id="long_chau", reporter_domains=[])])
+    viewer = fb_store.Viewer(sub="ams.boss", tenant_id=TENANT, view_all=True)
+    fb_store._load(store, "fb_0000000000000001", viewer)
+    sql, params = store.calls[-1]
+    assert "tenant_id" not in sql and "reporter_domains" not in sql
+    assert params == ("fb_0000000000000001",)
+
+
+def test_a_view_all_read_is_audited_and_never_opens_the_reply_door():
+    viewer = fb_store.Viewer(sub="ams.boss", tenant_id=TENANT, view_all=True)
+    store = RecordingStore(one=[_report(), {"n": 0}])
+    fb_store.detail(store, "fb_0000000000000001", viewer)
+    assert store.audits[0]["event_type"] == "feedback.viewed_by_domain_lead"
+    assert store.audits[0]["payload"]["view_all"] is True
+    assert store.audits[0]["payload"]["viewer_tenant"] == TENANT
+    write = RecordingStore(one=[None])
+    with pytest.raises(fb.FeedbackNotFound):
+        fb_store.add_reply(write, "fb_0000000000000001", viewer, body="để anh xem")
+    assert "tenant_id = %s AND (reporter_sub = %s" in write.calls[-1][0]
+
+
+def test_viewer_gets_view_all_from_the_permission_only(export_api):
+    from services.api import routes_feedback
+    assert routes_feedback.require_viewer(_human(["ams.lead"])).view_all is True
+    assert routes_feedback.require_viewer(_human(["hr.lead"])).view_all is False
+    # The list needs no tenant, so neither does opening a row of it (review P2).
+    tenantless = routes_feedback.require_viewer(_human(["ams.lead"], tenant=None))
+    assert tenantless.view_all is True and tenantless.tenant_id is None
+
+
+def test_domain_route_lists_every_tenant_for_view_all(export_api, monkeypatch):
+    client, store, who, _ = export_api
+    monkeypatch.setattr(authz_evaluator, "principal_pairs", lambda p: {("ams", "lead")})
+    who["p"] = _human(["ams.lead"])
+    store.many = [[]]
+    resp = client.get("/feedback/domain", params={"category": "bug"})
+    assert resp.status_code == 200, resp.text
+    sql, params = store.calls[-1]
+    assert "reporter_domains" not in sql and TENANT not in params
+    assert params == ("bug", 51)
+    who["p"] = _human(["ams.lead"])
+    assert client.get("/feedback/export").status_code == 403
+    assert client.get("/feedback/triage").status_code == 403
+
+
 def test_export_router_is_registered_before_the_feedback_router():
     """``/feedback/{feedback_id}`` would capture ``/feedback/export`` otherwise."""
     src = (Path(__file__).resolve().parents[1] / "api" / "_v2_bootstrap.py").read_text()

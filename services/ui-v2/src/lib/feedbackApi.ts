@@ -66,7 +66,8 @@ export const feedbackApi = {
 
   /**
    * Báo cáo của MẢNG mình (1c, R-21): người có `feedback.view_domain` thấy báo cáo của người cùng mảng, cùng
-   * tenant — chỉ xem. Không có quyền ⇒ 403; không lead mảng nào ⇒ trang rỗng.
+   * tenant — chỉ xem; có `feedback.view_all` (R-24) ⇒ mọi báo cáo mọi tenant. Không có quyền ⇒ 403; không lead
+   * mảng nào ⇒ trang rỗng.
    */
   listDomain(params: FeedbackListFilters & { cursor?: string | null; limit?: number } = {}): Promise<FeedbackPage> {
     const { status, category, cursor, limit } = params;

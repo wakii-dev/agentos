@@ -1374,7 +1374,8 @@ export interface paths {
          * One report with its timeline and attachments.
          * @description The reporter (`feedback.submit`, own reports only), a lead of the reporter's
          *     domain in the same tenant (`feedback.view_domain`, read-only, audited
-         *     `feedback.viewed_by_domain_lead`) or triage (`feedback.triage`); a service
+         *     `feedback.viewed_by_domain_lead`), a `feedback.view_all` holder (any report,
+         *     read-only, same audit) or triage (`feedback.triage`); a service
          *     principal is `403` in phase 1. Any other report is `404 FEEDBACK_NOT_FOUND`
          *     (no existence oracle).
          */
@@ -1464,6 +1465,8 @@ export interface paths {
          *     happens in SQL before the page limit. A lead may open these reports with
          *     `get_feedback` and download their files (audited
          *     `feedback.viewed_by_domain_lead`) but never reply or change their status.
+         *     A caller holding `feedback.view_all` (default `ams.lead`, R-24) gets every
+         *     tenant's reports instead (any domain, including none), still read-only.
          */
         get: operations["list_feedback_domain"];
         put?: never;

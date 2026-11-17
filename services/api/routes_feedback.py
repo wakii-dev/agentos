@@ -117,12 +117,17 @@ def _lead_domains(p: Principal) -> frozenset[str]:
 def require_viewer(p: Principal = Depends(current_principal)) -> fb_store.Viewer:
     """Triage first (any report, tenant optional), else the reporter gate
     (``feedback.submit`` + tenant, own reports — plus, read-only, the reports of the
-    domains the caller leads when it holds ``feedback.view_domain``). A service
+    domains the caller leads when it holds ``feedback.view_domain``, or every report
+    with ``feedback.view_all``). A service
     principal is neither a reporter nor a triager ⇒ 403 ``feedback.triage``."""
     if p.is_service:
         raise permission_denied("feedback.triage")
     if _is_triager(p):
         return fb_store.Viewer(sub=p.username, tenant_id=p.tenant_id, is_triage=True)
+    if _allowed(p, "feedback.view_all"):
+        # Same gate as the "Tất cả" list (no tenant / submit needed to READ); the reply
+        # door drops ``view_all`` and then needs the tenant like any reporter.
+        return fb_store.Viewer(sub=p.username, tenant_id=p.tenant_id, view_all=True)
     if not _allowed(p, "feedback.submit"):
         raise permission_denied("feedback.submit")
     return fb_store.Viewer(sub=p.username, tenant_id=tenant_of(p),
@@ -130,8 +135,10 @@ def require_viewer(p: Principal = Depends(current_principal)) -> fb_store.Viewer
 
 
 def require_domain_lead(p: Principal = Depends(current_principal)) -> Principal:
-    """1c lead list: a HUMAN with ``feedback.view_domain``; service principals ⇒ 403."""
-    if not p.is_service and _allowed(p, "feedback.view_domain"):
+    """1c lead list: a HUMAN with ``feedback.view_domain`` or ``feedback.view_all``;
+    service principals ⇒ 403."""
+    if not p.is_service and (_allowed(p, "feedback.view_domain")
+                             or _allowed(p, "feedback.view_all")):
         return p
     raise permission_denied("feedback.view_domain")
 
@@ -211,7 +218,12 @@ def list_feedback_domain(
     p: Principal = Depends(require_domain_lead),
 ) -> dict:
     """Reports of the caller's tenant whose reporter was in a domain the caller leads
-    (``FeedbackPage``, R-19). Declared before ``/{feedback_id}``."""
+    (``FeedbackPage``, R-19) — every tenant's reports with ``feedback.view_all``
+    (R-24, the triage list read-only). Declared before ``/{feedback_id}``."""
+    if _allowed(p, "feedback.view_all"):
+        with _errors():
+            return _page(fb_store.list_triage(_get_store(), status=status, category=category,
+                                              cursor=cursor, limit=limit))
     tenant_id = tenant_of(p)
     with _errors():
         return _page(fb_store.list_domain(_get_store(), tenant_id, _lead_domains(p),

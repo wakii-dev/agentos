@@ -5816,8 +5816,8 @@
     "description": "Spinner tải chi tiết"
   },
   "feedback.detail.read-only": {
-    "defaultMessage": "Bạn đang xem báo cáo của người cùng mảng — chỉ xem, không trả lời được.",
-    "description": "Lead mở báo cáo của người khác trong mảng (chỉ xem)"
+    "defaultMessage": "Bạn đang xem báo cáo của người khác — chỉ xem, không trả lời được.",
+    "description": "Lead (tab Của mảng / Tất cả) mở báo cáo của người khác (chỉ xem)"
   },
   "feedback.detail.severity": {
     "defaultMessage": "Mức độ",
@@ -5887,6 +5887,18 @@
     "defaultMessage": "Báo cáo của tôi",
     "description": "Tên trang /feedback + link từ panel báo lỗi"
   },
+  "feedback.page.all-desc": {
+    "defaultMessage": "Mọi báo cáo của mọi mảng và pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.",
+    "description": "Giải thích tab Tất cả"
+  },
+  "feedback.page.all-empty": {
+    "defaultMessage": "Chưa có báo cáo nào khớp bộ lọc",
+    "description": "Trạng thái trống tab Tất cả"
+  },
+  "feedback.page.all-table": {
+    "defaultMessage": "Danh sách mọi báo cáo",
+    "description": "aria-label bảng mọi báo cáo"
+  },
   "feedback.page.col-category": {
     "defaultMessage": "Loại",
     "description": "Cột loại"
@@ -5950,6 +5962,10 @@
   "feedback.page.more-loading": {
     "defaultMessage": "Đang tải thêm…",
     "description": "Nút Xem thêm khi đang tải"
+  },
+  "feedback.page.tab-all": {
+    "defaultMessage": "Tất cả",
+    "description": "Tab mọi báo cáo (người có quyền xem mọi báo lỗi)"
   },
   "feedback.page.tab-domain": {
     "defaultMessage": "Của mảng",
