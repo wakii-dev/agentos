@@ -426,3 +426,30 @@ def test_web_origin_required_and_validated(prov, realm, capsys):
     with pytest.raises(SystemExit):
         prov.main(["--url", "http://127.0.0.1:18080", "--plan",
                    "--web-origin", _ORIGIN + "/bff/auth/callback"])
+
+
+# ── 3. agentos-web is no longer managed (spec prod-readiness R-10) ───────────
+
+def test_plan_has_no_agentos_web(prov):
+    assert "agentos-web" not in {c["clientId"] for c in prov.desired_clients()}
+    assert "agentos-web" not in json.dumps(prov.plan(_ORIGIN))
+
+
+def test_existing_agentos_web_is_left_untouched(prov, realm, capsys):
+    """Removed from the desired state = stop managing, NOT delete: a live realm that still
+    has it (ain-dev) sees no line and no write for it; the client survives."""
+    fake = realm()
+    out, _ = _run(prov, capsys, "--apply")
+    assert "agentos-web" not in out
+    assert not [p for m, p in fake.calls if "c-agentos-web" in p], "agentos-web was touched"
+    assert any(c["clientId"] == "agentos-web" for c in fake.s["clients"])
+
+
+def test_realm_without_agentos_web_never_gets_one(prov, realm, capsys):
+    """A prod realm has no agentos-web: apply converges without creating it."""
+    state = _fixture_realm(prov)
+    state["clients"] = [c for c in state["clients"] if c["clientId"] != "agentos-web"]
+    fake = realm(state)
+    out, _ = _run(prov, capsys, "--apply")
+    assert "verify OK" in out and "agentos-web" not in out
+    assert all(c["clientId"] != "agentos-web" for c in fake.s["clients"])

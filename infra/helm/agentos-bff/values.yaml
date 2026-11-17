@@ -106,6 +106,17 @@ env:
 # generates one on first install. See that file for why it must be stable.
 secrets: {}
 
+# ExternalSecrets (spec prod-readiness R-3). false (LOCAL / dev EKS, default) ⇒
+# templates/secret.yaml renders {release}-secret; true (PROD) ⇒ templates/externalsecret.yaml
+# syncs the SAME Secret from Vault (<keyPrefix>/<path>; layout in that file) and
+# templates/secret.yaml is NOT rendered.
+externalSecrets:
+  useExternalSecrets: false
+  storeName: vault-backend
+  storeKind: ClusterSecretStore
+  keyPrefix: kv/agentos
+  refreshInterval: 1h
+
 # Node + Fastify idle at ~60-80 MB RSS. Request small, limit generous enough that
 # a burst of JSON shaping cannot OOMKill the pod.
 resources:

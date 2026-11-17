@@ -1,8 +1,8 @@
 """T-5 of spec ``prod-istio-routing``: the public VirtualService keeps the path/deny contract.
 
 Renders ``infra/helm/agentos-public-route`` with ``helm template`` (no cluster contacted),
-then replays a PROBE TABLE of public paths through the rendered ``http`` routes in order,
-the way Envoy does: first match wins; ``regex`` is an RE2 full match on the path (query
+then replays the PROBE TABLE ``probes.yaml`` (chart root, the one source — spec
+prod-readiness T-5) through the rendered ``http`` routes in order, the way Envoy does: first match wins; ``regex`` is an RE2 full match on the path (query
 excluded), ``prefix``/``exact`` are case-sensitive; ``rewrite.uri`` replaces the matched
 prefix (prefix match) or the whole path (exact match).
 
@@ -28,41 +28,36 @@ pytestmark = pytest.mark.skipif(
     shutil.which("helm") is None, reason="helm is not installed in this environment"
 )
 
-API = f"agentos-api.{NS}.svc.cluster.local"
-BFF = f"agentos-bff.{NS}.svc.cluster.local"
-EDGE = f"agentos-edge-gateway.{NS}.svc.cluster.local"
 UI = f"agentos-ui-v2.{NS}.svc.cluster.local"
-COWORK = f"cowork-updates.{NS}.svc.cluster.local"
+PROBES_FILE = CHART / "probes.yaml"
 
-# path → (status, None, None) for a direct response, or (None, backend host, upstream path).
-PROBES: list[tuple[str, tuple[int | None, str | None, str | None]]] = [
-    ("/api/healthz", (None, API, "/healthz")),
-    ("/api", (None, API, "/")),
-    ("/api/runs/r1/events", (None, API, "/runs/r1/events")),
-    ("/healthz", (None, API, "/healthz")),
-    ("/api/metrics", (403, None, None)),
-    ("/api/Metrics/", (403, None, None)),
-    ("//api/metrics", (403, None, None)),
-    ("/api//metrics", (403, None, None)),
-    ("/api/metrics/x", (403, None, None)),
-    ("/api/internal/bff/login/check", (403, None, None)),
-    ("/API/INTERNAL/BFF", (403, None, None)),
-    ("/api%2Fmetrics", (400, None, None)),
-    ("/api%2fmetrics", (400, None, None)),
-    ("/api/internal%2Fbff/login/check", (400, None, None)),
-    ("/api%5Cmetrics", (400, None, None)),
-    ("/bff/metrics", (403, None, None)),
-    ("/BFF/Metrics/x", (403, None, None)),
-    ("/bff/api/x", (None, BFF, "/api/x")),
-    ("/bff", (None, BFF, "/")),
-    ("/bff/healthz", (None, BFF, "/healthz")),
-    ("/edge/connect", (None, EDGE, "/edge/connect")),
-    ("/cowork/updates/latest.json", (None, COWORK, "/cowork/updates/latest.json")),
-    ("/", (None, UI, "/")),
-    ("/teach", (None, UI, "/teach")),
-    # Not a deny path: /api/metricsfoo is a (non-existent) api route, not /metrics.
-    ("/api/metricsfoo", (None, API, "/metricsfoo")),
-]
+
+def _load_probes() -> list[tuple[str, tuple[int | None, str | None, str | None]]]:
+    """Load the ONE probe table (also read by scripts/deploy/smoke-prod.sh); fail loud on shape.
+
+    Returns path → (status, None, None) for a direct response, or (None, backend FQDN, upstream).
+    """
+    raw = yaml.safe_load(PROBES_FILE.read_text())
+    assert isinstance(raw, list) and raw, f"{PROBES_FILE} must be a non-empty list"
+    probes = []
+    for e in raw:
+        assert set(e) == {"path", "expect", "live_status"}, e
+        live = e["live_status"]
+        assert live is None or (isinstance(live, int) and 100 <= live <= 599), e
+        exp = e["expect"]
+        if set(exp) == {"status"}:
+            assert isinstance(exp["status"], int), e
+            probes.append((e["path"], (exp["status"], None, None)))
+        else:
+            assert set(exp) == {"backend", "path"}, e
+            host = f"{exp['backend']}.{NS}.svc.cluster.local"
+            probes.append((e["path"], (None, host, exp["path"])))
+    paths = [p for p, _ in probes]
+    assert len(paths) == len(set(paths)), "duplicate probe path"
+    return probes
+
+
+PROBES = _load_probes()
 
 
 def _render(*args: str) -> list[dict]:
@@ -117,6 +112,13 @@ def dev_docs() -> list[dict]:
 @pytest.mark.parametrize(("path", "expected"), PROBES, ids=[p for p, _ in PROBES])
 def test_probe_table(dev_docs: list[dict], path: str, expected: tuple) -> None:
     assert _route(_vs(dev_docs)["spec"]["http"], path) == expected
+
+
+def test_live_status_matches_direct_response() -> None:
+    # A deny probe's live answer IS the rendered status; smoke-prod relies on it.
+    for e in yaml.safe_load(PROBES_FILE.read_text()):
+        if "status" in e["expect"]:
+            assert e["live_status"] == e["expect"]["status"], e
 
 
 def test_every_forwarding_route_has_no_overall_timeout(dev_docs: list[dict]) -> None:

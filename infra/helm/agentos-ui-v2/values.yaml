@@ -23,3 +23,20 @@ resources:
     memory: 32Mi
   limits:
     memory: 128Mi
+# spec prod-readiness R-11: kubelet probes on the static nginx (no backend call).
+probes:
+  enabled: true
+  path: /config.js
+  timeoutSeconds: 2
+  readinessInitialDelaySeconds: 2
+  readinessPeriodSeconds: 10
+  readinessFailureThreshold: 3
+  livenessInitialDelaySeconds: 5
+  livenessPeriodSeconds: 20
+  livenessFailureThreshold: 3
+# spec prod-readiness R-11: PodDisruptionBudget. Off by default (dev EKS unchanged);
+# the prod overlay turns it on with replicaCount >= 2 (minAvailable 1 on a single
+# replica would block every node drain).
+pdb:
+  enabled: false
+  minAvailable: 1

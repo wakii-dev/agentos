@@ -13,6 +13,7 @@ from __future__ import annotations
 import time
 
 from services.api.config import settings
+from services.api.config_infra import get_s3_addressing_style, get_s3_region
 
 # S3 operations that hit the network — only these are metered. Everything else
 # (meta, exceptions, get_paginator, generate_presigned_url which is local, …)
@@ -68,28 +69,40 @@ def get_s3_client_for(
     endpoint: str,
     access_key: str | None,
     secret_key: str | None,
-    region: str = "us-east-1",
+    region: str | None = None,
+    *,
+    addressing_style: str | None = None,
+    **config_kwargs,
 ):
     """S3 client for an EXPLICITLY supplied endpoint + credential pair.
 
     Same metering proxy and same non-AWS checksum portability as
-    :func:`get_s3_client`, but it reads NOTHING from ``settings`` — the caller owns
-    the coordinates. That is what the v2→v3 ETL needs (ADR-0069 §4.4): it talks to
-    the *source* store with ``AGENTOS_ETL_SOURCE_S3_*`` credentials while the
-    destination keeps using the settings-bound client, so a long-lived v3 process can
-    never pick up v2 credentials and "copy" can never degenerate into "copy onto
-    itself". Added for the ETL integration request rather than letting that module
-    keep its own boto3 call (rules.md §6.4: one gateway).
+    :func:`get_s3_client`, but the caller owns the coordinates (endpoint + creds) —
+    nothing credential-shaped is read from ``settings``. That is what the v2→v3 ETL
+    needs (ADR-0069 §4.4): it talks to the *source* store with
+    ``AGENTOS_ETL_SOURCE_S3_*`` credentials while the destination keeps using the
+    settings-bound client, so a long-lived v3 process can never pick up v2 credentials
+    and "copy" can never degenerate into "copy onto itself". Added for the ETL
+    integration request rather than letting that module keep its own boto3 call
+    (rules.md §6.4: one gateway).
+
+    ``region`` / ``addressing_style`` left ``None`` resolve to the deployment's
+    ``AGENTOS_S3_REGION`` / ``AGENTOS_S3_ADDRESSING_STYLE`` (prod-readiness R-1); an
+    unset addressing style sets none (botocore default). ``config_kwargs`` are extra
+    ``botocore.config.Config`` options (retries, timeouts) for callers that need them.
     """
     import boto3
     from botocore.config import Config
+    style = addressing_style or get_s3_addressing_style()
+    if style:
+        config_kwargs["s3"] = {**config_kwargs.get("s3", {}), "addressing_style": style}
     client = boto3.client(
         "s3",
         endpoint_url=endpoint,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
-        region_name=region,
-        config=Config(**_PORTABLE_CHECKSUMS),
+        region_name=region or get_s3_region(),
+        config=Config(**_PORTABLE_CHECKSUMS, **config_kwargs),
     )
     return _MeteredS3Client(client)
 
@@ -102,22 +115,15 @@ def get_s3_client():
 
 
 def get_s3_presign_client():
-    """S3 client using external URL for browser-accessible presigned URLs."""
-    import boto3
-    from botocore.config import Config
-    client = boto3.client(
-        "s3",
-        endpoint_url=settings.s3_external_url or settings.s3_endpoint,
-        aws_access_key_id=settings.s3_access_key,
-        aws_secret_access_key=settings.s3_secret_key,
-        region_name="us-east-1",
-        # Presigning needs its OWN signature/addressing config, so this factory keeps
-        # a separate Config() — but the checksum portability flags come from the one
-        # shared mapping above (same note as get_s3_client).
-        config=Config(
-            signature_version="s3v4",
-            s3={"addressing_style": "path"},
-            **_PORTABLE_CHECKSUMS,
-        ),
+    """S3 client using external URL for browser-accessible presigned URLs.
+
+    Same gateway as every other client; presigning needs its OWN signature config and
+    keeps path addressing unless ``AGENTOS_S3_ADDRESSING_STYLE`` says otherwise.
+    """
+    return get_s3_client_for(
+        settings.s3_external_url or settings.s3_endpoint,
+        settings.s3_access_key,
+        settings.s3_secret_key,
+        addressing_style=get_s3_addressing_style() or "path",
+        signature_version="s3v4",
     )
-    return _MeteredS3Client(client)

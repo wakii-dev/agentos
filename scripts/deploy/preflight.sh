@@ -1,121 +1,159 @@
 #!/usr/bin/env bash
+# preflight.sh — AgentOS v3 prod preflight (spec docs/specs/prod-readiness.html R-7 / T-8b).
+#
+# Checks, in order, and prints a PASS/FAIL checklist (exit 1 when any check fails):
+#   context    PROD_KUBE_CONTEXT resolves (kubeconfig only) to $PROD_CLUSTER_NAME and to nothing
+#              that looks like dev/nonprod/agentops — checked FIRST, before any API call; a
+#              refusal stops here.
+#   env        the helm-args.sh env contract (the validation the render and the deploy use).
+#   tools      kubectl, helm >= 4 (rollback uses --force-conflicts), crane unless --skip-images.
+#   namespace  every release namespace (agentos, agentos-external) exists.
+#   crd        externalsecrets.external-secrets.io is installed.
+#   store      every SecretStore/ClusterSecretStore the rendered ExternalSecrets reference is Ready
+#              (names read from the chart render, never guessed).
+#   storage    exactly one default StorageClass, not the in-tree gp2 (kubernetes.io/aws-ebs).
+#   istio      external gateway pods Running (istio-system, istio=external-gateway — the selector
+#              the charts' NetworkPolicy admits in values-prod-eks.yaml).
+#   images     every image of the rendered manifests exists in the prod ECR: `crane digest`
+#              (read-only; needs a crane login to the prod ECR). --skip-images skips it — the
+#              deploy does when PROMOTE=1, since promote-images.sh --apply verifies every digest.
+#
+# Usage: scripts/deploy/preflight.sh [--skip-images]
+# Env:   PROD_KUBE_CONTEXT (required), PROD_CLUSTER_NAME (default han1a-prod-agentos),
+#        the helm-args.sh contract (scripts/deploy/lib/helm-args.sh), PREFLIGHT_SKIP_IMAGES=1.
 set -Eeuo pipefail
 
-usage() {
-  cat <<'USAGE'
-Usage: scripts/deploy/preflight.sh [--strict]
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/deploy/lib/helm-args.sh
+. "$ROOT/scripts/deploy/lib/helm-args.sh"
+# shellcheck source=scripts/deploy/lib/prod-common.sh
+. "$ROOT/scripts/deploy/lib/prod-common.sh"
+prod_err_trap preflight.sh
 
-Validates operator access, production configuration, middleware reachability,
-and obvious unsafe defaults before rendering or deploying HO AgentOS.
-
-Required env:
-  KUBE_CONTEXT                 Target Kubernetes context.
-  APP_NAMESPACE                Application namespace. Default: ho-agentos
-  INFRA_NAMESPACE              Middleware namespace. Default: ho-agentos-infra
-  PROD_HOST                    Public production host, for example agentos.example.com.
-  API_IMAGE, UI_IMAGE, WORKER_IMAGE, BROWSER_WORKER_IMAGE,
-  BFF_IMAGE, EDGE_GATEWAY_IMAGE
-  AGENTOS_DB_URL
-  AGENTOS_TEMPORAL_HOST
-  AGENTOS_KEYCLOAK_ISSUER
-  AGENTOS_KEYCLOAK_JWKS_URL
-  AGENTOS_S3_ENDPOINT
-  AGENTOS_S3_EXTERNAL_URL      Browser-reachable object-store URL (presigned downloads).
-  AGENTOS_S3_BUCKET
-
-Optional env:
-  AGENTOS_DEV_AUTH            Must be 0 when set. Default: 0
-  STRICT=1                     Same as --strict; also fails on missing optional tools.
-  DRY_RUN=1                    Print gates without remote network probes that need secrets.
-USAGE
-}
-
-APP_NAMESPACE="${APP_NAMESPACE:-ho-agentos}"
-INFRA_NAMESPACE="${INFRA_NAMESPACE:-ho-agentos-infra}"
-AGENTOS_DEV_AUTH="${AGENTOS_DEV_AUTH:-0}"
-STRICT="${STRICT:-0}"
-DRY_RUN="${DRY_RUN:-0}"
-
+usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
+SKIP_IMAGES="${PREFLIGHT_SKIP_IMAGES:-0}"
 for arg in "$@"; do
   case "$arg" in
-    --strict) STRICT=1 ;;
+    --skip-images) SKIP_IMAGES=1 ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown argument: $arg" >&2; usage; exit 2 ;;
+    *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
 
-say() { printf '\n==> %s\n' "$*"; }
-pass() { printf 'PASS: %s\n' "$*"; }
-fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
-need() { command -v "$1" >/dev/null 2>&1 || fail "Missing required command: $1"; }
-need_env() { [ -n "${!1:-}" ] || fail "Missing required env: $1"; }
+ROWS=""; FAILED=0
+check() {  # <name> <PASS|FAIL> <detail>
+  ROWS="$ROWS$(printf '%-4s  %-10s %s' "$2" "$1" "$3")
+"
+  [ "$2" = PASS ] || FAILED=1
+}
+report() {
+  printf '\nPREFLIGHT CHECKLIST (context %s)\n' "${PROD_KUBE_CONTEXT:-?}"
+  printf '%s' "$ROWS"
+  if [ "$FAILED" -ne 0 ]; then echo " ✗ preflight FAILED" >&2; exit 1; fi
+  echo " ✓ preflight PASS"
+}
 
-say "G0 - operator tools and context"
-for bin in kubectl helm curl awk sed; do need "$bin"; done
-if [ "$STRICT" = "1" ]; then
-  for bin in jq yq nc; do need "$bin"; done
-fi
-need_env KUBE_CONTEXT
-kubectl config use-context "$KUBE_CONTEXT" >/dev/null
-kubectl cluster-info >/dev/null
-kubectl auth can-i get pods -n "$APP_NAMESPACE" >/dev/null || fail "No pod read access in $APP_NAMESPACE"
-kubectl auth can-i create deployments -n "$APP_NAMESPACE" >/dev/null || fail "No deployment write access in $APP_NAMESPACE"
-kubectl auth can-i get secrets -n "$APP_NAMESPACE" >/dev/null || fail "No secret read access in $APP_NAMESPACE"
-pass "Kubernetes context and RBAC are usable"
+# 1. context — a refusal exits here: no API call ever reaches a wrong cluster.
+ctx="$(prod_context_guard)" || exit 1
+check context PASS "$ctx"
 
-say "G1 - required production values"
-for var in PROD_HOST API_IMAGE UI_IMAGE WORKER_IMAGE BROWSER_WORKER_IMAGE \
-  BFF_IMAGE EDGE_GATEWAY_IMAGE \
-  AGENTOS_DB_URL AGENTOS_TEMPORAL_HOST AGENTOS_KEYCLOAK_ISSUER \
-  AGENTOS_KEYCLOAK_JWKS_URL AGENTOS_S3_ENDPOINT AGENTOS_S3_EXTERNAL_URL \
-  AGENTOS_S3_BUCKET; do
-  need_env "$var"
-done
-need_env AGENTOS_ENVIRONMENT
-if [ "$AGENTOS_ENVIRONMENT" != "production" ]; then
-  fail "AGENTOS_ENVIRONMENT must be 'production', got '$AGENTOS_ENVIRONMENT'"
-fi
-[ "$AGENTOS_DEV_AUTH" = "0" ] || fail "AGENTOS_DEV_AUTH must be 0 in production"
-# The accepted schemes must match ``services/api/_teams_session_backend.is_postgres_url``
-# exactly. 2026-07-27 audit: this gate used to PASS ``postgresql+psycopg://``, which the
-# team-session store refuses at construction (no in-memory fallback any more) and which
-# psycopg itself cannot parse — so the gate blessed a DSN that makes every /teams/* request
-# fail. A deploy gate must never accept configuration the application rejects.
-case "$AGENTOS_DB_URL" in
-  postgresql://*|postgres://*) pass "AGENTOS_DB_URL is PostgreSQL" ;;
-  postgresql+*://*) fail "AGENTOS_DB_URL must be a libpq DSN (postgresql:// or postgres://), not a SQLAlchemy driver URL — psycopg cannot parse it and the team-session store refuses it" ;;
-  *) fail "AGENTOS_DB_URL must point to PostgreSQL, not SQLite or a local file" ;;
-esac
-for image_var in API_IMAGE UI_IMAGE WORKER_IMAGE BROWSER_WORKER_IMAGE; do
-  image="${!image_var}"
-  case "$image" in
-    *:dev|*:latest|agentos-*|*:main) fail "$image_var must be an immutable production tag or digest, got $image" ;;
-    *@sha256:*|*:*[0-9A-Za-z._-]) pass "$image_var is set: $image" ;;
-    *) fail "$image_var must include an immutable tag or digest" ;;
-  esac
-done
-
-say "G2 - cluster namespaces and workload surface"
-kubectl get namespace "$APP_NAMESPACE" >/dev/null || fail "Missing namespace $APP_NAMESPACE"
-kubectl get namespace "$INFRA_NAMESPACE" >/dev/null || fail "Missing namespace $INFRA_NAMESPACE"
-kubectl get ingressclass >/dev/null || fail "No ingress class visible to operator"
-pass "Namespaces and ingress API are visible"
-
-say "G3 - middleware probes"
-if [ "$DRY_RUN" = "1" ]; then
-  pass "DRY_RUN=1: skipped network probes"
+# 2. env contract (local)
+# shellcheck disable=SC2086  # the chart list is a word list by design
+if errs="$(helm_args_check $HELM_ARGS_CHARTS 2>&1)"; then
+  check env PASS "helm-args.sh contract"
 else
-  kubectl run agentos-preflight-curl-$$ --rm -i --restart=Never -n "$APP_NAMESPACE" \
-    --image=curlimages/curl:8.8.0 --quiet -- \
-    curl -fsS "$AGENTOS_KEYCLOAK_JWKS_URL" >/dev/null || fail "JWKS URL is not reachable from cluster"
-  pass "Keycloak JWKS reachable from cluster"
+  check env FAIL "$(printf '%s' "$errs" | tr '\n' ';')"
+  report
 fi
 
-say "G4 - unsafe default scan"
-unsafe_values="$(env | grep -E 'PASSWORD|SECRET|TOKEN|KEY' || true)"
-if printf '%s\n' "$unsafe_values" | grep -E 'minioadmin|admin$|demo|dev-secret-do-not-use-in-prod' >/dev/null; then
-  fail "Detected known dev/demo secret in environment"
+# 3. tools (local)
+command -v kubectl >/dev/null 2>&1 || { check tools FAIL "kubectl not on PATH"; report; }
+helm_ver="$(helm version --template '{{.Version}}' 2>/dev/null || true)"
+case "$helm_ver" in
+  v[4-9].*|v[1-9][0-9].*) check tools PASS "helm $helm_ver" ;;
+  *) check tools FAIL "helm >= 4 required (got '${helm_ver:-none}'): rollback uses --force-conflicts" ;;
+esac
+if [ "$SKIP_IMAGES" != 1 ] && ! command -v crane >/dev/null 2>&1; then
+  check tools FAIL "crane not on PATH (go-containerregistry v0.22.1) — or pass --skip-images"
 fi
-pass "No known demo secrets found in current environment"
 
-say "Preflight complete"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/agentos-preflight.XXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+
+# 4. namespaces
+for ns in $(prod_namespaces); do
+  if kube get namespace "$ns" -o name >/dev/null 2>&1; then
+    check namespace PASS "$ns"
+  else
+    check namespace FAIL "$ns missing — create: kubectl --context $PROD_KUBE_CONTEXT create namespace $ns"
+  fi
+done
+
+# 5. ESO CRD
+if kube get crd externalsecrets.external-secrets.io -o name >/dev/null 2>&1; then
+  check crd PASS "externalsecrets.external-secrets.io"
+else
+  check crd FAIL "externalsecrets.external-secrets.io missing — install External Secrets Operator"
+fi
+
+# 6. secret stores referenced by the rendered ExternalSecrets (render is local helm template)
+eso_files=""
+for c in $(prod_eso_charts); do
+  if prod_render_eso "$c" "$WORK/$c.eso.yaml" 2>"$WORK/$c.eso.err"; then
+    eso_files="$eso_files $WORK/$c.eso.yaml"
+  else
+    check store FAIL "$c: ExternalSecret render failed: $(tr '\n' ' ' < "$WORK/$c.eso.err")"
+  fi
+done
+if [ -n "$eso_files" ]; then
+  # shellcheck disable=SC2086
+  prod_store_refs $eso_files > "$WORK/stores"
+  [ -s "$WORK/stores" ] || check store FAIL "no secretStoreRef in the rendered ExternalSecrets"
+  while read -r kind name ns; do
+    [ -n "$kind" ] || continue
+    case "$kind" in
+      ClusterSecretStore) ready="$(kube get clustersecretstore "$name" \
+        -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)" ;;
+      SecretStore) ready="$(kube get secretstore "$name" -n "$ns" \
+        -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null || true)" ;;
+      *) ready="unknown kind" ;;
+    esac
+    if [ "$ready" = True ]; then check store PASS "$kind/$name Ready"
+    else check store FAIL "$kind/$name not Ready (${ready:-absent})"; fi
+  done < "$WORK/stores"
+fi
+
+# 7. default StorageClass, not in-tree gp2
+sc="$(kube get storageclass -o jsonpath='{range .items[*]}{.metadata.annotations.storageclass\.kubernetes\.io/is-default-class}{"\t"}{.metadata.name}{"\t"}{.provisioner}{"\n"}{end}' 2>/dev/null || true)"
+default_sc="$(printf '%s\n' "$sc" | awk -F'\t' '$1 == "true" { print $2 " " $3 }')"
+case "$(printf '%s' "$default_sc" | grep -c . || true)" in
+  0) check storage FAIL "no default StorageClass (want gp3 on ebs.csi.aws.com)" ;;
+  1) case "$default_sc" in
+       "gp2 "*|*" kubernetes.io/aws-ebs") check storage FAIL "default StorageClass is in-tree gp2: $default_sc" ;;
+       *) check storage PASS "default $default_sc" ;;
+     esac ;;
+  *) check storage FAIL "more than one default StorageClass: $(printf '%s' "$default_sc" | tr '\n' ';')" ;;
+esac
+
+# 8. istio external gateway
+gw="$(kube get pods -n istio-system -l istio=external-gateway \
+  --field-selector=status.phase=Running -o name 2>/dev/null | grep -c . || true)"
+if [ "${gw:-0}" -gt 0 ]; then check istio PASS "$gw external-gateway pod(s) Running"
+else check istio FAIL "no Running pod istio=external-gateway in istio-system"; fi
+
+# 9. images in prod ECR (read-only)
+if [ "$SKIP_IMAGES" = 1 ]; then
+  check images PASS "skipped (--skip-images)"
+elif command -v crane >/dev/null 2>&1; then
+  : > "$WORK/all.yaml"
+  for c in $HELM_ARGS_CHARTS; do
+    helm_command template "$c"
+    helm "${HELM_CMD[@]}" >> "$WORK/all.yaml"
+  done
+  for img in $(sed -nE 's/^[[:space:]-]*image:[[:space:]]*"?([^"[:space:]]+)"?.*$/\1/p' "$WORK/all.yaml" | sort -u); do
+    if d="$(crane digest "$img" 2>/dev/null)" && [ -n "$d" ]; then check images PASS "$img"
+    else check images FAIL "$img not readable in prod ECR (promote-images.sh --apply / crane auth login)"; fi
+  done
+fi
+
+report

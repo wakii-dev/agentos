@@ -165,19 +165,34 @@ env:
 # MinIO credentials are now sourced from ExternalSecret (see templates/externalsecret-minio.yaml)
 # which syncs from Vault path kv/agentos/api/minio. See docs/devops-deployment/secrets-architecture.md.
 externalSecrets:
-  # Master ESO switch for this chart (secrets-architecture.md §4.1):
-  #   false (LOCAL, default) — templates/secret.yaml renders {release}-secret
+  # Master ESO switch for this chart (spec prod-readiness R-3):
+  #   false (LOCAL / dev EKS, default) — templates/secret.yaml renders {release}-secret
   #     from the `secrets:` block (real values via the gitignored secret.yaml).
   #     NO ExternalSecret is rendered.
-  #   true (PROD)            — templates/secret.yaml is NOT rendered;
-  #     templates/externalsecret.yaml creates the SAME {release}-secret from
-  #     Vault, and templates/externalsecret-minio.yaml provides MinIO creds
-  #     (bound into the Deployment via secretKeyRef).
+  #   true (PROD) — templates/secret.yaml is NOT rendered; templates/externalsecret.yaml
+  #     creates the SAME {release}-secret from Vault (key list + Vault layout in that file).
+  #     S3 keys come from the SAME Secret (Vault <keyPrefix>/s3, shared with the worker);
+  #     the former separate agentos-api-minio CRD is gone (one S3 path).
   useExternalSecrets: false
-  # Name of the dedicated MinIO ExternalSecret (separate from {release}-secret;
-  # consumed via secretKeyRef in the Deployment). The MAIN ExternalSecret uses
-  # {release}-secret directly (see templates/externalsecret.yaml).
-  externalSecretName: agentos-api-minio
+  storeName: vault-backend
+  storeKind: ClusterSecretStore
+  # Vault KV mount + base path every remoteRef key is built from (<keyPrefix>/<path>).
+  keyPrefix: kv/agentos
+  refreshInterval: 1h
+  # DSN parts for AGENTOS_DB_URL / AGENTOS_DB_MIGRATE_URL (credentials from
+  # <keyPrefix>/db). host/name/directHost have NO default: they are environment facts,
+  # so the render fails loud (`required`) until the overlay sets them.
+  db:
+    host: ""        # runtime host (pooler or rw Service)
+    port: "5432"
+    name: ""
+    directHost: ""  # DIRECT (non-pooler) host for the migrate Job (TD-0318)
+    directPort: "5432"
+  # Conditional keys (only when the environment needs them), e.g.
+  #   - {env: LLM_API_KEY_STANDARD, path: llm, property: api_key_standard}
+  #   - {env: AGENTOS_EMBEDDING_API_KEY, path: llm, property: embedding_api_key}
+  #   - {env: AGENTOS_REDIS_CACHE_URL, path: redis, property: cache_url}
+  extraData: []
 secrets:
   # ─── PLACEHOLDERS ONLY — NEVER commit a real secret value here ───────────────
   # LOCAL: real values come from a gitignored override passed with -f (on dev EKS:
@@ -186,9 +201,9 @@ secrets:
   # PROD: this block is NOT rendered (externalSecrets.useExternalSecrets=true);
   #   templates/externalsecret.yaml syncs the SAME {release}-secret from Vault.
   #
-  # NOTE: AGENTOS_S3_ACCESS_KEY + AGENTOS_S3_SECRET_KEY are NOT here — they are
-  # injected via the dedicated MinIO ExternalSecret (see externalSecrets above)
-  # and bound into the Deployment via secretKeyRef.
+  # NOTE: AGENTOS_S3_ACCESS_KEY + AGENTOS_S3_SECRET_KEY are NOT placeholders here —
+  # locally they come from the gitignored secret.yaml; PROD: Vault <keyPrefix>/s3
+  # through templates/externalsecret.yaml (same path as the worker).
   #
   # DB connection string (postgresql://user:pass@host:5432/db). A credential, so
   # it lives in the Secret, NOT the ConfigMap (secrets-architecture.md §10).
@@ -222,7 +237,7 @@ secrets:
   # calls the Keycloak Admin REST API for /admin/users). MUST equal the secret on
   # the agentos-admin client in Keycloak (provision-keycloak.sh
   # KC_AGENTOS_ADMIN_SECRET). If missing/wrong → /admin/users → 503 (fail-safe).
-  # PROD: Vault kv/agentos/keycloak (property client_secret).
+  # PROD: Vault kv/agentos/keycloak (property admin_client_secret).
   AGENTOS_KEYCLOAK_ADMIN_CLIENT_SECRET: "REPLACE-ME-ADMIN-CLIENT-SECRET"
 
 # psycopg connection-pool tuning (services/api/config.py:
@@ -327,6 +342,9 @@ pdb:
 # See: infra/helm/agentos-api/templates/minio-ingress.yaml
 minio:
   ingress:
+    # Gates minio-ingress.yaml AND minio-external-svc.yaml (in-cluster MinIO exposure).
+    # true = today's dev behaviour; the prod overlay sets false (object storage = FCI S3).
+    enabled: true
     host: s3.agentos.test
     # Portal origin(s) allowed to fetch() presigned URLs (comma-separated).
     # scripts/deploy/render-helm.sh sets it to https://$PROD_HOST.

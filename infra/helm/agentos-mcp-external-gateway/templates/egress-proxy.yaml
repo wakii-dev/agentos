@@ -55,6 +55,15 @@ spec:
       serviceAccountName: {{ include "ext.proxy" . }}
       automountServiceAccountToken: false
       {{- include "ext.imagePullSecrets" . | nindent 6 }}
+      {{- /* scheduling (prod: the eks-agentos NodePool + its taint; empty ⇒ unchanged) */}}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         {{- include "ext.podSecurity" .Values.podSecurity.runAsUserAgentgateway | nindent 8 }}
       containers:

@@ -36,5 +36,26 @@ spec:
               value: {{ .Values.endpoints.wsBase | quote }}
           ports:
             - containerPort: 80
+          {{- if .Values.probes.enabled }}
+          # spec prod-readiness R-11. /config.js is written by ui-entrypoint.sh at start and
+          # served by its own exact nginx location (`try_files $uri =404`, no SPA fallback),
+          # so a 200 proves nginx is up AND the runtime config was baked. Static, no backend.
+          readinessProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: 80
+            initialDelaySeconds: {{ .Values.probes.readinessInitialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.readinessPeriodSeconds }}
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readinessFailureThreshold }}
+          livenessProbe:
+            httpGet:
+              path: {{ .Values.probes.path }}
+              port: 80
+            initialDelaySeconds: {{ .Values.probes.livenessInitialDelaySeconds }}
+            periodSeconds: {{ .Values.probes.livenessPeriodSeconds }}
+            timeoutSeconds: {{ .Values.probes.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.livenessFailureThreshold }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

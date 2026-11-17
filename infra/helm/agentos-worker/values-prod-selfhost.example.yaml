@@ -1,3 +1,5 @@
+# SUPERSEDED by infra/helm/<chart>/values-prod-eks.yaml + scripts/deploy/lib/helm-args.sh
+# (spec prod-readiness R-5). Kept only because docs still reference it; do not use for prod.
 # EXAMPLE prod overlay (ADR-0057 / TD-0306 / TD-0307): point the WORKER's LLM tiers at the
 # in-cluster self-hosted vLLM services instead of Anthropic. Reference only.
 #

@@ -52,6 +52,22 @@ adapter:
     requests: { cpu: 50m, memory: 96Mi }
     limits: { cpu: 500m, memory: 256Mi }
 
+# ── ExternalSecrets (spec prod-readiness R-3) ──
+# false (kind / ci, default): templates/identity.yaml generates the gateway→adapter key
+#   (lookup + randAlphaNum) and app credentials come from existingSecret / sampleValues.
+# true (prod): templates/externalsecret.yaml syncs from Vault (<keyPrefix>/<path>):
+#   mcp-external             adapter_key            → Secret agentos-mcp-ext-adapter-key, key `key`
+#   mcp-external/<server>    app_key, app_secret    → Secret adapter.appCredentials.existingSecret,
+#                            (client_id)              keys `<server>.app_key` / `.app_secret`
+#                                                     (`.client_id` for clientIdServers)
+#   identity.yaml then renders no adapter-key Secret, and sampleValues must stay empty.
+externalSecrets:
+  useExternalSecrets: false
+  storeName: vault-backend
+  storeKind: ClusterSecretStore
+  keyPrefix: kv/agentos
+  refreshInterval: 1h
+
 # ── egress proxy (T-2 AD-T2-1: agentgateway CONNECT route mode) ──
 egressProxy:
   # Exact Internet FQDNs this environment may CONNECT to — render_gateway_values(env)

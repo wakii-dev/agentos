@@ -14,7 +14,9 @@ REPO = Path(__file__).resolve().parents[2]
 #: Local, gitignored (``tmp/``) progress + report files of the mirror runs.
 STATE_DIR = REPO / "tmp" / "dev-eks" / "mirror"
 
-#: kubectl coordinates of the dev EKS cluster (same allowlist as deploy-fast/e2e).
+#: kubectl coordinates of the dev EKS cluster (same allowlist as deploy-fast/e2e) — the
+#: DEFAULT target; ``--target-context`` / ``--kubeconfig`` / ``--state-dir`` override
+#: them, and a non-default target turns on the write guards (``_mirror_guard``).
 EKS_CONTEXT = "eks-agentos-dev"
 EKS_KUBECONFIG_DEFAULT = Path.home() / ".kube" / "agentos-eks-dev.yaml"
 
@@ -43,7 +45,8 @@ def eks_kubeconfig() -> str:
     return os.environ.get("DEV_EKS_KUBECONFIG", "") or str(EKS_KUBECONFIG_DEFAULT)
 
 
-def kubectl_env() -> dict[str, str]:
+def kubectl_env(kubeconfig: str | None = None) -> dict[str, str]:
     """The caller's environment (AWS profile for the exec credential, PATH) with the
-    dev EKS kubeconfig forced — kubectl never falls back to the default context file."""
-    return {**os.environ, "KUBECONFIG": eks_kubeconfig()}
+    named kubeconfig forced (default: the dev EKS one) — kubectl never falls back to
+    the default context file."""
+    return {**os.environ, "KUBECONFIG": kubeconfig or eks_kubeconfig()}

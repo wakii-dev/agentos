@@ -42,6 +42,22 @@ def jittered_delay(delay: float) -> float:
     return delay + random.uniform(0, min(1.0, delay))
 
 
+def assert_boot_config() -> None:
+    """Config guards every api/worker boot must pass BEFORE the Store connects.
+
+    ``store_with_retry`` is the ONE boot step the api (``app.py``) and the worker
+    (``worker.py``) share, so the guard lives here instead of being copied into both
+    entrypoints. Prod-readiness R-2: production refuses the dev S3 fallbacks (the
+    error names the key, never the value). Not retried — a config fault is not transient.
+    """
+    from services.api.config import settings
+    from services.api.config_infra import assert_no_dev_s3_fallback, get_deploy_environment
+
+    assert_no_dev_s3_fallback(get_deploy_environment(), endpoint=settings.s3_endpoint,
+                              access_key=settings.s3_access_key,
+                              secret_key=settings.s3_secret_key)
+
+
 def store_with_retry(
     dsn: str | None = None,
     *,
@@ -80,7 +96,9 @@ def store_with_retry(
     Raises:
         psycopg.OperationalError: after ``attempts`` exhausted (PG never recovered).
         Exception: any non-``OperationalError`` from the factory, re-raised at once.
+        RuntimeError: :func:`assert_boot_config` refused the configuration.
     """
+    assert_boot_config()
     if store_factory is None:
         # Lazy import: avoids a circular import (store imports config which may
         # transitively import this) and keeps module import cheap.
