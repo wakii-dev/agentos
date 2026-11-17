@@ -1589,24 +1589,55 @@
             "required": true,
             "type": "string",
             "x-agentos-pattern-reason": "Mã đơn hàng gồm chữ và số (có ít nhất một chữ số), 6–64 ký tự, không có khoảng trắng."
-          },
-          {
-            "label": "Mã voucher",
-            "name": "voucher_code",
-            "required": true,
-            "type": "string"
           }
         ],
+        "mcp_server_strategies": {
+          "lc-loyalty-exchange-read": "item_actor_sso",
+          "lc-rsa-order-read": "item_actor_sso"
+        },
         "name": "Lỗi hoàn tất báo \"Đơn hàng của bạn có đính kèm danh sách voucher\"",
         "steps": [
           {
             "depends_on": [],
-            "id": "s01a_get_order",
+            "id": "s00a_jira_get_issue",
+            "params": {
+              "issue_key": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "mcp_jira_jira_get_issue",
+              "version": "1.0.3"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#0.1",
+            "title": "Đọc ticket Jira: thông tin requester cung cấp (0.1)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00a_jira_get_issue"
+            ],
+            "id": "s00b_ticket_facts",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#0.2",
+            "title": "Dữ kiện ticket: danh sách mã đơn Long Châu (23 chữ số, từ ô nhập + ticket, giữ thứ tự, tối đa 10), mã voucher LCP_ nêu trong ticket, Monitor của ticket (phiên SSO tra aegis)",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s00b_ticket_facts"
+            ],
+            "id": "s01a_get_order_history",
             "params": {
               "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_rsa_get_order",
+              "skill_id": "mcp_lc_rsa_order_read_get_order_history",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1.1",
@@ -1615,31 +1646,31 @@
           },
           {
             "depends_on": [
-              "s01a_get_order"
+              "s01a_get_order_history"
             ],
-            "id": "s01b_jira_get_attachment",
+            "id": "s01b_order_facts",
             "params": {
-              "attachment_id": "TODO_AUTHOR",
-              "issue_key": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_jira_confluence_jira_get_attachment",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#1.2",
-            "title": "Đối chiếu: Line thanh toán voucher; số tiền line; tổng tiền các line so với tổng tiền đơn; ảnh của Requester (1.2)",
+            "title": "Dữ kiện từng đơn: tìm thấy / lỗi tra cứu / trạng thái; danh sách đơn đọc được để tra bản ghi đổi điểm",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s01b_jira_get_attachment"
+              "s01b_order_facts"
             ],
-            "id": "s02a_get_voucher_status",
+            "id": "s02a_get_loyalty_exchanges_by_order_code",
             "params": {
-              "voucher_code": "TODO_AUTHOR"
+              "order_code": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "mcp_promotion_get_voucher_status",
+              "skill_id": "mcp_lc_loyalty_exchange_read_get_loyalty_exchanges_by_order_code",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#2.1",
@@ -1648,25 +1679,57 @@
           },
           {
             "depends_on": [
-              "s02a_get_voucher_status"
+              "s02a_get_loyalty_exchanges_by_order_code"
             ],
-            "id": "s02b_compare",
+            "id": "s02b_exchange_facts",
             "params": {
-              "compare_fields": "TODO_AUTHOR",
-              "keys": "TODO_AUTHOR",
-              "tolerance": "TODO_AUTHOR"
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
             },
             "skill_ref": {
-              "skill_id": "keyed_reconcile",
-              "version": "1.0.0"
+              "skill_id": "column_derive",
+              "version": "1.0.1"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#2.2",
-            "title": "Tra Web Promotion: Trạng thái voucher đổi điểm (2.2)",
+            "title": "Xếp lớp từng voucher đổi điểm của từng đơn (treo = chưa dùng / giữ chỗ; đã dùng; khác — mã trạng thái là dữ liệu của bước), một dòng dữ kiện cho mỗi đơn",
             "type": "ai_generated"
           },
           {
             "depends_on": [
-              "s02b_compare"
+              "s02b_exchange_facts"
+            ],
+            "id": "s02c_exchange_rows",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#2.3",
+            "title": "Bảng voucher đổi điểm cho ảnh: mã đơn, serial, tên phiếu, điểm, mệnh giá, trạng thái, giờ đổi / giờ dùng theo múi giờ lượt, lớp",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02c_exchange_rows"
+            ],
+            "id": "s02d_exchange_evidence",
+            "params": {
+              "columns": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "table_evidence_image",
+              "version": "1.1.0"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#2.4",
+            "title": "Tạo ảnh bằng chứng voucher đổi điểm của các đơn từ dữ liệu của lượt",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s02d_exchange_evidence"
             ],
             "id": "s03a_detect",
             "params": {
@@ -1685,64 +1748,46 @@
               "s03a_detect"
             ],
             "id": "s03b_conclusion",
-            "inputs": {
-              "reference": "${table.ams_w2_conclusions}",
-              "rows": [
-                {
-                  "conclusion": "TODO_AUTHOR",
-                  "use_case": "INC-07.1"
-                }
-              ]
-            },
             "params": {
-              "left_on": [
-                "use_case",
-                "conclusion"
-              ],
-              "right_on": [
-                "use_case",
-                "conclusion"
-              ]
+              "left_on": "TODO_AUTHOR",
+              "right_on": "TODO_AUTHOR"
             },
             "skill_ref": {
               "skill_id": "table_lookup",
               "version": "1.0.0"
             },
             "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.2",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.2)",
+            "title": "Tra PL + người phụ trách theo kết luận từng đơn (bảng ams_w2_conclusions)",
             "type": "ai_generated"
           },
           {
             "depends_on": [
               "s03b_conclusion"
             ],
-            "id": "s03c_handoff",
+            "id": "s03c_ticket_text",
+            "params": {
+              "column_formats": "TODO_AUTHOR",
+              "derivations": "TODO_AUTHOR"
+            },
+            "skill_ref": {
+              "skill_id": "column_derive",
+              "version": "1.0.1"
+            },
+            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.3",
+            "title": "Kết luận ticket (PL theo thứ hạng là dữ liệu của bước), cờ nghi sự cố hệ thống, ghi chú ticket mỗi đơn một dòng, ảnh bằng chứng",
+            "type": "ai_generated"
+          },
+          {
+            "depends_on": [
+              "s03c_ticket_text"
+            ],
+            "id": "s03d_handoff",
             "params": {
               "allowed_targets": [
                 "wf_ams_w1_02"
               ],
               "handoff_inputs": "TODO_AUTHOR",
               "target_workflow": "wf_ams_w1_02"
-            },
-            "skill_ref": {
-              "skill_id": "workflow_handoff",
-              "version": "1.0.0"
-            },
-            "source_ref": "AMS-Top20-v02!Worker-Workflow-Skill:INC-07.1#3.3",
-            "title": "Kết luận PL/Label/hướng xử lý → WF-W1-02 (3.3)",
-            "type": "ai_generated"
-          },
-          {
-            "depends_on": [
-              "s03c_handoff"
-            ],
-            "id": "s03d_handoff",
-            "params": {
-              "allowed_targets": [
-                "wf_ams_w1_04"
-              ],
-              "handoff_inputs": "TODO_AUTHOR",
-              "target_workflow": "wf_ams_w1_04"
             },
             "skill_ref": {
               "skill_id": "workflow_handoff",
