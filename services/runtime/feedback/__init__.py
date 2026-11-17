@@ -25,7 +25,9 @@ SEVERITIES = ("blocker", "major", "minor")
 STATUSES = ("received", "triaging", "need_info", "in_progress", "resolved",
             "not_a_bug", "duplicate", "closed")
 #: ``platform_feedback_events.actor_kind`` / ``.kind`` CHECKs.
-ACTOR_KINDS = ("reporter", "team", "system")
+#: ``lead`` (R-27): someone who may OPEN the report (domain lead / view-all) and is
+#: neither its reporter nor the AI team.
+ACTOR_KINDS = ("reporter", "team", "system", "lead")
 EVENT_KINDS = ("created", "status_changed", "reply")
 #: ``platform_feedback_attachments.kind`` / ``.status`` CHECKs. ``removed`` = taken off
 #: by a person (object kept); ``expired`` = retention sweep deleted the object (R-16).

@@ -1431,6 +1431,7 @@ class ActorKind(StrEnum):
     reporter = 'reporter'
     team = 'team'
     system = 'system'
+    lead = 'lead'
 
 
 class Kind(StrEnum):

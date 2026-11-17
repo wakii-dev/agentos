@@ -36,6 +36,7 @@ const ACTOR = defineMessages({
   reporter: { id: "feedback.actor.reporter", defaultMessage: "Bạn", description: "Người thực hiện trên dòng thời gian: chính người báo" },
   team: { id: "feedback.actor.team", defaultMessage: "Team AI", description: "Người thực hiện trên dòng thời gian: team AI xử lý báo cáo" },
   system: { id: "feedback.actor.system", defaultMessage: "Hệ thống", description: "Người thực hiện trên dòng thời gian: tự động" },
+  lead: { id: "feedback.actor.lead", defaultMessage: "Lead mảng", description: "Người thực hiện trên dòng thời gian: lead mảng / người xem mọi báo cáo (không phải người báo, không phải team AI)" },
 });
 
 const CAPTURE_ERROR = defineMessages({

@@ -11,7 +11,7 @@ Gates, in order: the kill switch (router dependency — EVERY route answers
 ``404 FEEDBACK_DISABLED`` while ``AGENTOS_FEEDBACK_ENABLED`` is off, even before
 auth) → the permission (``feedback.submit`` for reporters; ``feedback.triage`` for
 humans of the AI team — platform admin by default; ``feedback.view_domain`` for domain
-leads, read-only (1c); a ``kind=service`` principal is refused on every
+leads and ``feedback.view_all`` (read + reply, never status — R-27); a ``kind=service`` principal is refused on every
 triage/viewer/lead route, AD-5) → ``tenant_of`` fail-closed. A person's domains come
 from ``authz_evaluator.principal_pairs`` — the authz scope itself (AD-32).
 Rules live in ``services/runtime/feedback``; these handlers resolve the caller and
@@ -116,17 +116,17 @@ def _lead_domains(p: Principal) -> frozenset[str]:
 
 def require_viewer(p: Principal = Depends(current_principal)) -> fb_store.Viewer:
     """Triage first (any report, tenant optional), else the reporter gate
-    (``feedback.submit`` + tenant, own reports — plus, read-only, the reports of the
-    domains the caller leads when it holds ``feedback.view_domain``, or every report
-    with ``feedback.view_all``). A service
+    (``feedback.submit`` + tenant, own reports — plus the reports of the domains the
+    caller leads when it holds ``feedback.view_domain``, or every report with
+    ``feedback.view_all``; read and reply alike, R-27). A service
     principal is neither a reporter nor a triager ⇒ 403 ``feedback.triage``."""
     if p.is_service:
         raise permission_denied("feedback.triage")
     if _is_triager(p):
         return fb_store.Viewer(sub=p.username, tenant_id=p.tenant_id, is_triage=True)
     if _allowed(p, "feedback.view_all"):
-        # Same gate as the "Tất cả" list (no tenant / submit needed to READ); the reply
-        # door drops ``view_all`` and then needs the tenant like any reporter.
+        # Same gate as the "Tất cả" list (no tenant / submit needed): reads and replies
+        # follow the read rule (R-27); the reply is stored under the REPORT's tenant.
         return fb_store.Viewer(sub=p.username, tenant_id=p.tenant_id, view_all=True)
     if not _allowed(p, "feedback.submit"):
         raise permission_denied("feedback.submit")
