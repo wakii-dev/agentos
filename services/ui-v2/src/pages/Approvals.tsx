@@ -24,6 +24,7 @@ import { cn } from "@/lib/format";
 import { defineMessages, t } from "@/lib/i18n";
 import { TAB_STRIP_CLASS, useTabStrip } from "@/lib/useTabStrip";
 import { useApprovalFilters } from "@/lib/useApprovalFilters";
+import { useApprovalDeepLink } from "@/lib/useApprovalDeepLink";
 import { dateRangeInvalid, isFilterActive } from "@/lib/approvalFilters";
 import { Button, EmptyState, ErrorNote, PageHeader, Spinner } from "@/components/ui";
 import { ApprovalFilterBar } from "@/components/approvals/ApprovalFilterBar";
@@ -123,6 +124,14 @@ export function ApprovalsPage() {
     },
   });
 
+  const openApproval = (a: Approval) => {
+    setSelected(a);
+    decision.clearErrors();
+    setNotice("");
+  };
+  // `?id=` từ thông báo "Phiếu duyệt mới" (spec portal-notifications R-3) — chỉ xét danh sách thật của tab.
+  useApprovalDeepLink({ items: list.isPlaceholderData ? undefined : list.data, tab, setTab, onOpen: openApproval });
+
   const items = list.data ?? [];
   // Đang chờ dữ liệu của khoá mới mà chỉ có danh sách cũ (placeholderData) và danh sách cũ trống ⇒ chưa được
   // kết luận "không có phiếu" (sẽ nói sai trong lúc tải).
@@ -211,11 +220,7 @@ export function ApprovalsPage() {
         {items.length > 0 && (
           <ApprovalList
             items={items}
-            onOpen={(a) => {
-              setSelected(a);
-              decision.clearErrors();
-              setNotice("");
-            }}
+            onOpen={openApproval}
           />
         )}
       </div>

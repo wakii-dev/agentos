@@ -15827,6 +15827,90 @@
     "defaultMessage": "Nhân viên số",
     "description": "Mục điều hướng chính /workforce"
   },
+  "notifications.bell.label-unread": {
+    "defaultMessage": "Thông báo, {count} chưa đọc",
+    "description": "aria-label nút chuông khi có thông báo chưa đọc; {count} = số chưa đọc"
+  },
+  "notifications.bell.title": {
+    "defaultMessage": "Thông báo",
+    "description": "Tiêu đề panel thông báo và nhãn chuông khi không có mục chưa đọc"
+  },
+  "notifications.desc.unknown-workflow": {
+    "defaultMessage": "Quy trình không rõ tên",
+    "description": "Mô tả dự phòng khi server không trả tên quy trình"
+  },
+  "notifications.desc.workflow-step": {
+    "defaultMessage": "{workflow} — bước {step}",
+    "description": "Mô tả thông báo; {workflow} = tên quy trình, {step} = tên bước"
+  },
+  "notifications.kind.approval-new": {
+    "defaultMessage": "Phiếu duyệt mới",
+    "description": "Tiêu đề: có phiếu mới chờ người dùng duyệt"
+  },
+  "notifications.kind.run-failed": {
+    "defaultMessage": "Ca làm lỗi",
+    "description": "Tiêu đề: ca làm tự động lỗi/dừng/huỷ"
+  },
+  "notifications.kind.run-started": {
+    "defaultMessage": "Ca làm bắt đầu",
+    "description": "Tiêu đề: ca làm tự động vừa bắt đầu"
+  },
+  "notifications.kind.run-succeeded": {
+    "defaultMessage": "Ca làm hoàn thành",
+    "description": "Tiêu đề: ca làm tự động chạy xong"
+  },
+  "notifications.kind.run-waiting": {
+    "defaultMessage": "Ca làm chờ người xử lý",
+    "description": "Tiêu đề: ca làm tự động đang chờ duyệt hoặc chờ đăng nhập"
+  },
+  "notifications.link.open-approval": {
+    "defaultMessage": "Mở phiếu",
+    "description": "Link mở phiếu duyệt từ thông báo"
+  },
+  "notifications.link.view-result": {
+    "defaultMessage": "Xem kết quả",
+    "description": "Link mở kết quả ca làm đã hoàn thành"
+  },
+  "notifications.link.view-run": {
+    "defaultMessage": "Xem ca làm",
+    "description": "Link mở trang ca làm từ thông báo"
+  },
+  "notifications.panel.empty": {
+    "defaultMessage": "Không có thông báo mới",
+    "description": "Panel trống"
+  },
+  "notifications.panel.load-error": {
+    "defaultMessage": "Không tải được thông báo — sẽ thử lại sau ít phút.",
+    "description": "Lỗi khi đọc feed thông báo"
+  },
+  "notifications.panel.mark-all": {
+    "defaultMessage": "Đánh dấu tất cả đã đọc",
+    "description": "Nút đánh dấu mọi thông báo đã đọc"
+  },
+  "notifications.panel.mark-read": {
+    "defaultMessage": "Đánh dấu đã đọc",
+    "description": "aria-label nút chấm xanh đánh dấu một thông báo đã đọc"
+  },
+  "notifications.panel.unread-count": {
+    "defaultMessage": "{count} chưa đọc",
+    "description": "Dòng phụ cạnh tiêu đề panel; {count} = số chưa đọc"
+  },
+  "notifications.panel.window": {
+    "defaultMessage": "Hiển thị thông báo trong {days} ngày gần nhất",
+    "description": "Chân panel; {days} = số ngày của cửa sổ feed"
+  },
+  "notifications.toast.dismiss": {
+    "defaultMessage": "Đóng thông báo",
+    "description": "aria-label nút X đóng một toast"
+  },
+  "notifications.toast.overflow": {
+    "defaultMessage": "+{count} thông báo khác",
+    "description": "Viên gộp khi có hơn 3 toast; bấm mở panel; {count} = số toast bị ẩn"
+  },
+  "notifications.toast.region": {
+    "defaultMessage": "Thông báo mới",
+    "description": "aria-label vùng hiện toast"
+  },
   "overview.flow.badge": {
     "defaultMessage": "Có kiểm soát",
     "description": "Nhãn trạng thái của khung sơ đồ"

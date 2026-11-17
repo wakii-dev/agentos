@@ -519,3 +519,23 @@ describe("ApprovalsPage — bộ lọc + tìm kiếm (spec approvals-filter)", (
     expect(screen.queryByText("Không có phiếu nào khớp bộ lọc.")).toBeNull();
   });
 });
+
+describe("ApprovalsPage — deep-link ?id= từ thông báo (spec portal-notifications R-3)", () => {
+  it("?id=<approval_id> mở sẵn hộp quyết định của đúng phiếu", async () => {
+    renderPage("/approvals?id=ap_1");
+    expect(await screen.findByRole("button", { name: "Đồng ý duyệt" })).toBeTruthy();
+  });
+
+  it("đang ở tab khác mà không thấy phiếu ⇒ chuyển sang Chờ duyệt rồi mở phiếu", async () => {
+    vi.mocked(approvalsApi.list).mockImplementation(async (status) => (status === "pending" ? [PENDING] : []));
+    renderPage("/approvals?tab=approved&id=ap_1");
+    expect(await screen.findByRole("button", { name: "Đồng ý duyệt" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Chờ duyệt/ }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("id không có trong Chờ duyệt ⇒ không mở hộp nào, danh sách vẫn hiện", async () => {
+    renderPage("/approvals?id=ap_missing");
+    await screen.findByText("Duyệt bảng đối soát tháng 9");
+    expect(screen.queryByRole("button", { name: "Đồng ý duyệt" })).toBeNull();
+  });
+});
