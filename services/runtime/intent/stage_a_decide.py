@@ -21,6 +21,7 @@ BEFORE Stage B, through the router's own helpers — one rule set, not a copy.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Mapping, Sequence
 
@@ -133,6 +134,15 @@ def _end_turn_reading(ranked: Sequence[Scored], settings: IntentSettings) -> boo
     top = ranked[0] if ranked else None
     return (top is not None and top.label == OUT_OF_SCOPE_LABEL
             and top.best >= settings.tau_short_circuit)
+
+
+_RECORD_RE = re.compile(r"https?://\S+|\b[A-Za-z]{2,}-\d+\b|\b\d{8,}\b")
+
+
+def names_a_record(question: str) -> bool:
+    """The turn carries a concrete record reference: a link, a ticket key (ABC-123) or a
+    long code (an order / document number). Pure, no per-use-case vocabulary."""
+    return bool(question and _RECORD_RE.search(question))
 
 
 def work_turn(best: Scored, question: str) -> bool:
@@ -361,8 +371,15 @@ def resolve(scored: Sequence[Scored], settings: IntentSettings, *, question: str
         if tier_enabled:
             return out(DECISION_T1, best.label, "ambiguous")
         second = rival
+        # A turn that names a concrete record (link / ticket key / order code) and is not
+        # phrased as a question reports a case to handle: when its top label is a KB scope
+        # but the nearest rival is a work label, read it as work (#2174). Plain
+        # statements without a record stay with the KB cascade (R-8 golden).
+        reading = (second if best.family == FAMILY_QUESTION
+                   and second.family in (FAMILY_TASK, FAMILY_STATUS)
+                   and names_a_record(question) else best)
         if (best.family == FAMILY_QUESTION and second.family == FAMILY_QUESTION) \
-                or not work_turn(best, question):
+                or not work_turn(reading, question):
             # two question labels (KB scopes / end-turn), or a turn that is not in the
             # task/status family (R-8 amended, TD-2128) — the cascade decides; never a
             # canned end-turn reply or a "which work?" card on a coin flip.
