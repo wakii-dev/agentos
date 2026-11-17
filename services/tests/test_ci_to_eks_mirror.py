@@ -318,37 +318,8 @@ def test_retry_backs_off_reconnects_then_gives_up():
 # ── objects ──────────────────────────────────────────────────────────────────
 
 
-class _NotFound(Exception):
-    response = {"Error": {"Code": "404"}}
-
-
-class FakeS3:
-    """head/get/put/head_bucket/create_bucket over a dict ``{(bucket, key): bytes}``."""
-
-    def __init__(self, objects=None, etag_prefix="src"):
-        self.store = dict(objects or {})
-        self.meta: dict = {}
-        self.puts = 0
-        self.etag_prefix = etag_prefix
-
-    def head_object(self, Bucket, Key):
-        if (Bucket, Key) not in self.store:
-            raise _NotFound()
-        body = self.store[(Bucket, Key)]
-        return {"ContentLength": len(body), "Metadata": self.meta.get((Bucket, Key), {}),
-                "ETag": f'"{self.etag_prefix}-{hashlib.md5(body).hexdigest()}"'}
-
-    def get_object(self, Bucket, Key):
-        body = self.store[(Bucket, Key)]
-        return {"Body": SimpleNamespace(read=lambda: body)}
-
-    def put_object(self, Bucket, Key, Body, Metadata=None, **_):
-        self.store[(Bucket, Key)] = Body
-        self.meta[(Bucket, Key)] = Metadata or {}
-        self.puts += 1
-
-    def head_bucket(self, Bucket):
-        return {}
+# One in-memory S3 fake (managed transfer + list + buckets) shared with the guard tests.
+from services.tests.test_ci_to_eks_mirror_guards import FakeS3  # noqa: E402
 
 
 OBJECTS_DDL = """
@@ -387,7 +358,7 @@ def test_object_plan_apply_verify_is_idempotent(throwaway_dbs, monkeypatch, caps
     keys = {k for _, k in found.objects}
     source = FakeS3({("ci-bucket", k): f"bytes of {k}".encode() for k in keys
                      if k != "tenants/t1/mcp/y.csv"})  # one row names a lost object
-    dest = FakeS3(etag_prefix="dst")
+    dest = FakeS3(etag_prefix="dst", buckets={"ci-bucket"})  # no implicit create
     args = SimpleNamespace(plan=False, verify=False, apply=True)
 
     assert objects.run(args, source, "ci-bucket", dest, "ci-bucket", found) == 0
