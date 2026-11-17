@@ -56,6 +56,8 @@ from typing import NamedTuple
 
 _ENV = os.environ  # guardrail-ignore: standalone E2E CLI, runs outside the app (no Settings import) — TD-0366
 _FORBIDDEN = "agentops"            # AgentOps v2 is LIVE on this machine
+#: Cloudflare in front of the CI realm refuses urllib's default UA (403 "error code: 1010", #2248).
+E2E_USER_AGENT = "agentos-e2e/1.0"
 _RESERVED_LOCAL_PORTS = {80, 443, 8080, 8443}   # v2 (80/443) + other local tools (8080/8443)
 #: The ONE sandbox context (scripts/lib/sandbox-targets.sh); kubectl reads KUBECONFIG from env.
 SANDBOX_KCTX = "eks-agentos-dev"
@@ -237,7 +239,8 @@ def token_request(name: str) -> tuple[str, dict[str, str], dict[str, str], bool]
         raise SystemExit("E2E_OIDC_CLIENT_FILE needs client_id and client_secret")
     form["client_id"] = str(client["client_id"])
     form["client_secret"] = str(client["client_secret"])
-    return f"{issuer}/protocol/openid-connect/token", form, {}, True
+    return (f"{issuer}/protocol/openid-connect/token", form,
+            {"User-Agent": E2E_USER_AGENT}, True)
 
 
 def mint_token(name: str, timeout: float = 30.0) -> str:

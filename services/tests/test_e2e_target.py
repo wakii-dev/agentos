@@ -196,7 +196,10 @@ def test_eks_token_request_targets_the_realm_with_the_env_client(monkeypatch, tm
     url, form, headers, verify = t.token_request("finance.lead")
     assert url == f"{ISSUER}/protocol/openid-connect/token"
     assert (form["username"], form["client_id"]) == ("e2e.finance.lead", "bff-dev")
-    assert headers == {} and verify is True        # the realm's public cert IS verified
+    assert verify is True                          # the realm's public cert IS verified
+    # urllib's default UA is refused by Cloudflare (1010) before Keycloak sees it (#2248)
+    assert headers == {"User-Agent": t.E2E_USER_AGENT}
+    assert not headers["User-Agent"].lower().startswith("python-urllib")
 
 
 def _shell(target: str, extra: str = "") -> dict[str, str]:
