@@ -322,6 +322,19 @@ def read_fault(exc: BaseException) -> str:
     return FAULT_REFUSED if isinstance(exc, OptionsSourceError) else FAULT_TRANSIENT
 
 
+#: Severity of a field's fault: none < refused < transient (#2167 delta review 3).
+_FAULT_RANK = {FAULT_REFUSED: 1, FAULT_TRANSIENT: 2}
+
+
+def note_fault(faults: dict[str, str], name: str, exc: BaseException) -> None:
+    """THE one writer of a field's fault: ``faults[name]`` becomes the MAX severity over
+    every raised read of that input, across links and both passes (transient > refused >
+    none) — a later, weaker answer never erases an earlier transient fault."""
+    kind = read_fault(exc)
+    if _FAULT_RANK[kind] > _FAULT_RANK.get(faults.get(name, ""), 0):
+        faults[name] = kind
+
+
 def ask_reason(kind: str, *, source: str, title: str) -> str:
     """Short, plain words for the person (no system text — that goes to the log only).
     ``source`` is already quoted (``«FADS-1»``) or a phrase (``link anh chị gửi``)."""
@@ -378,7 +391,7 @@ def check_slot_sources(inputs: Sequence[Any]) -> None:
 __all__ = ["DERIVE_KEY", "FAULT_REFUSED", "FAULT_TRANSIENT", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "READ_MISSING",
            "SLOT_PREFIX", "Derive",
            "DeriveSpecError", "FromSlot", "NO_VALUE", "ToolStep", "ask_reason",
-           "check_slot_sources", "failure_kind", "not_derived", "parse", "read_fault",
+           "check_slot_sources", "failure_kind", "not_derived", "note_fault", "parse", "read_fault",
            "slot_based",
            "step_values", "taken"]
 

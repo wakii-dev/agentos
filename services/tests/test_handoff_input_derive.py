@@ -409,3 +409,83 @@ def test_an_item_keyed_account_refusal_leaves_the_field_blank_and_hands(
     assert 'tài khoản' in result['input_derive_reasons']['space_key']
     assert [e[0] for e in events] == ['runnable', 'mint']
     assert 'space_key' not in events[-1][1]['inputs']
+
+
+# ── #2167 delta review 3: a field's fault is the WORST over all its reads ────────────────
+
+HEALTHY, REFUSING = 'https://wiki.example.test/x/TBhZF', 'https://wiki.example.test/x/FjLqBg'
+
+
+def _two_links(monkeypatch, up):
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    async def read(conn, step, args, **kw):
+        if args['page_id'] == '116011542':  # REFUSING: a permanent account answer
+            raise McpCallError('denied', reason='not_permitted')
+        if not up['on']:
+            raise McpCallError('gateway 503', reason='http')
+        return {'space': 'AIN'}
+    monkeypatch.setattr(slot_derive, 'call_read_tool', read)
+
+
+@pytest.mark.parametrize('order', ['outage_first', 'refusal_first'])
+def test_two_links_mixed_outage_and_refusal_never_re_propose_a_rejected_hand(
+        handoff_boundary, monkeypatch, order):
+    """Rejection → outage on one link + refusal on the other (either order): no mint →
+    recovery: the rejected run is reused. Red when reverted (outage_first): the later
+    refusal overwrote the transient fault, so the outage hand was minted."""
+    handoff, store, payload, target, events = handoff_boundary
+    target.definition['inputs'][-1]['required'] = False
+    links = [HEALTHY, REFUSING] if order == 'outage_first' else [REFUSING, HEALTHY]
+    payload['inputs']['access_request'] = ' '.join(links)
+    payload['item_key'] = 'AMS-10'
+    rejected = {'spawn_key': 'k1', 'run_id': 'run_rejected', 'dispatched_at': 'x',
+                'item_version': '', 'status': 'succeeded', 'outcome': 'rejected',
+                'inputs_json': {'access_request': ' '.join(links), 'space_key': 'AIN'}}
+    monkeypatch.setattr(handoff, 'latest_hand', lambda *a, **kw: rejected)
+    store.audit = lambda **kw: events.append(('audit', kw))
+    up = {'on': False}
+    _two_links(monkeypatch, up)
+    with pytest.raises(SpawnRefused) as err:
+        handoff.start_handoff(store, dict(payload))
+    assert err.value.code == 'HandoffInputReadFailed' and err.value.retryable
+    assert events == []
+    up['on'] = True
+    assert handoff.start_handoff(store, dict(payload))['run_id'] == 'run_rejected'
+    assert [e[0] for e in events] == ['runnable', 'audit']
+
+
+def test_two_links_both_refused_leave_the_field_blank_and_hand(handoff_boundary, monkeypatch):
+    handoff, store, payload, target, events = handoff_boundary
+    target.definition['inputs'][-1]['required'] = False
+    payload['inputs']['access_request'] = f'{HEALTHY} {REFUSING}'
+    payload['item_key'] = 'AMS-11'
+    monkeypatch.setattr(handoff, 'latest_hand', lambda *a, **kw: None)
+    pages = []
+
+    async def refuse(conn, step, args, **kw):
+        from services.runtime.tools.mcp_client_hub import McpCallError
+
+        pages.append(args['page_id'])
+        raise McpCallError('denied', reason='not_permitted')
+    monkeypatch.setattr(slot_derive, 'call_read_tool', refuse)
+    result = handoff.start_handoff(store, payload)
+    assert 'tài khoản' in result['input_derive_reasons']['space_key']
+    assert [e[0] for e in events] == ['runnable', 'mint']
+    assert 'space_key' not in events[-1][1]['inputs']
+    assert sorted(pages) == ['116011542', '341383244']  # both links were read
+
+
+@pytest.mark.parametrize('first,second', [('http', 'not_permitted'), ('not_permitted', 'http')])
+def test_note_fault_keeps_the_worst_kind_in_either_order(first, second):
+    """The one merge helper: transient > refused > none, whatever order the reads raise.
+    Red when reverted: there is no merge (the last read wins)."""
+    from services.runtime.intent.slot_derive_spec import note_fault
+    from services.runtime.tools.mcp_client_hub import McpCallError
+
+    faults: dict[str, str] = {}
+    for reason in (first, second):
+        note_fault(faults, 'space_key', McpCallError('x', reason=reason))
+    assert faults == {'space_key': 'transient'}
+    note_fault(faults, 'space_key', McpCallError('x', reason='auth'))
+    assert faults == {'space_key': 'transient'}
