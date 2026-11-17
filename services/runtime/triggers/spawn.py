@@ -32,6 +32,10 @@ logger = logging.getLogger("agentos.runtime.triggers.spawn")
 
 #: Run-input key carrying the spawn key (the orphan-adoption lookup reads it).
 SPAWN_KEY_INPUT = "_spawn_key"
+#: Platform keys :func:`mint_spawned_run` (and its callers) stamp into a spawned run's inputs
+#: WITHOUT the ``_`` prefix — the tenant chain and the owning worker. Not business inputs:
+#: a reader comparing two hands' inputs strips them (``activities.handoff._business_inputs``).
+STAMPED_INPUT_KEYS = ("chain", "worker_id")
 
 
 def spawn_key(origin: str, *parts: str) -> str:
@@ -208,5 +212,5 @@ async def mark_spawns_dispatched(keys: list[str]) -> dict:
     return {"marked": mark_dispatched(Store(), list(keys or []))}
 
 
-__all__ = ["SPAWN_KEY_INPUT", "SpawnedRun", "mark_dispatched", "mark_spawns_dispatched",
+__all__ = ["SPAWN_KEY_INPUT", "STAMPED_INPUT_KEYS", "SpawnedRun", "mark_dispatched", "mark_spawns_dispatched",
            "mint_spawned_run", "open_spawned_run", "pending_spawns", "spawn_key"]

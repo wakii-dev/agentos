@@ -5,16 +5,19 @@ Offline, no DB: the pack's own expressions run through ``specs.expr_engine`` (as
 ``column_derive`` op runs them), its rules through the vectorised condition mask and its guards
 through ``specs.guard``. Both workflows share the step frame, so every test runs on both.
 
-1. An order read refused with ``report[].reason = not_permitted`` (any code) is ``unviewable``
-   — "chưa xem được đơn: Monitor thiếu quyền RSA Long Châu hoặc mã đơn không đúng" — never
-   ``not_found`` and never read from the error TEXT; an empty answer is ``not_found``.
-2. A ticket ``order_unviewable`` hands WF-W1-04 a note for the Monitor (no requester tag).
+1. An order read refused with ``report[].reason = not_permitted`` is classified from the bounded
+   ``code`` only, never from the error TEXT. #2190 (B approve 2026-11-17, reverses #2158 here):
+   RSA's own 403 (``upstream_forbidden``) is ``not_found`` — the order does not exist or the
+   customer hid it (aegis contract) — and the gateway's ``forbidden`` is a ``lookup_error``;
+   the ``unviewable`` state is gone. An empty answer is ``not_found``.
+2. (#2158, removed by #2190: the ``order_unviewable`` note for the Monitor.)
 3. Every WF-W1-04 hand-off keeps the ticket's status (``keep_status``); W1-04 then skips the
    three transition rounds.
 4. The order code on the image (R-8 rule, 23 digits): a code on no ticket order ⇒
    ``code_mismatch``, digits that are not 23 ⇒ ``code_invalid``, no code ⇒ no error.
 
-Red when reverted: each test below.
+Red when reverted: each test below. The #2190 ticket-level routing of the 403 lives in
+``test_ams_2190_handoff_version_rsa_403.py``.
 """
 from __future__ import annotations
 
@@ -68,25 +71,31 @@ RSA_403 = ("call failed, status: 403, response: {\"message\": \"Đơn hàng khô
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-@pytest.mark.parametrize(("code", "error"), [
-    ("upstream_forbidden", RSA_403),                                         # TADS-67046
-    ("forbidden", "Monitor m không có quyền xem đơn trên lc-rsa-order-read"),  # the gateway
-    ("forbidden", "any other wording"),                                      # text never read
+@pytest.mark.parametrize(("code", "error", "want"), [
+    ("upstream_forbidden", RSA_403, (0, 1)),               # TADS-67107: not found
+    ("upstream_forbidden", "any other wording", (0, 1)),   # text never read
+    ("forbidden", "Monitor m không có quyền xem đơn trên lc-rsa-order-read", (0, 0)),  # gateway
+    ("forbidden", RSA_403, (0, 0)),                        # ⇒ lookup_error
 ])
-def test_a_not_permitted_refusal_is_unviewable_whatever_the_code_or_text(wf, code, error):
+def test_a_not_permitted_refusal_is_classified_by_its_code_never_its_text(
+        wf, code, error, want):
     order = _orders(wf, [None], [{"index": 0, "status": "failed", "error": error,
                                   "reason": "not_permitted", "code": code}])[0]
-    assert (order["found"], order["unviewable"], order["not_found"]) == (0, 1, 0)
+    assert (order["found"], order["not_found"]) == want
+    assert "unviewable" not in order
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
 def test_an_empty_answer_is_not_found_and_a_failure_without_reason_is_a_lookup_error(wf):
     empty = _orders(wf, [{}], [{"index": 0, "status": "succeeded"}])[0]
-    assert (empty["found"], empty["unviewable"], empty["not_found"]) == (0, 0, 1)
-    # a 403 TEXT without the bounded reason (a run recorded before ITEM_REASON_PATCH, or not an
-    # MCP failure) is never guessed: neither unviewable nor not_found ⇒ lookup_error
+    assert (empty["found"], empty["not_found"]) == (0, 1)
+    # a 403 TEXT without the bounded reason / code (a run recorded before ITEM_REASON_PATCH, or
+    # not an MCP failure) is never guessed: not not_found ⇒ lookup_error
     bare = _orders(wf, [None], [{"index": 0, "status": "failed", "error": RSA_403}])[0]
-    assert (bare["found"], bare["unviewable"], bare["not_found"]) == (0, 0, 0)
+    assert (bare["found"], bare["not_found"]) == (0, 0)
+    no_code = _orders(wf, [None], [{"index": 0, "status": "failed", "error": RSA_403,
+                                    "reason": "not_permitted"}])[0]
+    assert (no_code["found"], no_code["not_found"]) == (0, 0)
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -94,6 +103,7 @@ def test_the_order_read_no_longer_matches_error_text(wf):
     text = json.dumps(_steps(W2, wf)["s03b_order_list"], ensure_ascii=False)
     assert "denied_text" not in text and "'403'" not in text
     assert "map_value('reason', col['report'][i], '')" in text
+    assert "map_value('code', col['report'][i], '')" in text   # #2190
     assert "regex_match(r['error']" not in text
 
 
@@ -124,7 +134,7 @@ def test_the_image_order_code_follows_the_23_digit_rule(wf, raw, code, state):
 def _facts(wf: str, orders: list[dict], usable: list[dict], **kw) -> list[dict]:
     base = {"error_text": "", "order_status": "x", "total_bill": 100000, "created_at": "",
             "payment_code": "P1", "order_is_payment": True, "h": None, "found": 1,
-            "unviewable": 0, "not_found": 0, "serials": [], "total_voucher": 0,
+            "not_found": 0, "serials": [], "total_voucher": 0,
             "order_txns": [{"code": "TX-1", "amounts": [100000]}]}
     row = {"orders": [{**base, **o} for o in orders], "usable": usable, "unusable_count": 0,
            "fetch_failed_count": 0, "matched": None, "windows": None, "amb_rows": None,
@@ -177,9 +187,9 @@ def test_an_image_coded_for_another_order_of_the_ticket_belongs_to_that_order(wf
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-def test_the_order_state_order_unviewable_then_fetch_failed_then_code(wf):
-    assert _facts(wf, [{"orderCode": LC1, "found": 0, "unviewable": 1}], [])[0]["state"] == \
-        "unviewable"
+def test_the_order_state_not_found_then_fetch_failed_then_code(wf):
+    assert _facts(wf, [{"orderCode": LC1, "found": 0, "not_found": 1}], [])[0]["state"] == \
+        "not_found"
     assert _facts(wf, [{"orderCode": LC1}], [_img(OTHER, "valid")],
                   fetch_failed_count=1)[0]["state"] == "fetch_failed"   # a system fault first
 
@@ -191,58 +201,30 @@ def test_the_new_order_states_have_their_own_conclusion(wf):
     rules = _steps(W2, wf)["s06a_detect"]["params"]["rules"]
     fact = {"pay_flag": "yes", "voucher_state": "not_checked"}
     assert {s: _fires(rules, {**fact, "state": s}) for s in (
-        "unviewable", "code_mismatch", "code_invalid")} == {
-        "unviewable": ["order_unviewable"], "code_mismatch": ["order_code_mismatch"],
+        "not_found", "code_mismatch", "code_invalid")} == {
+        "not_found": ["order_not_found"], "code_mismatch": ["order_code_mismatch"],
         "code_invalid": ["order_code_invalid"]}
-    assert "permission_denied" not in json.dumps(_steps(W2, wf), ensure_ascii=False)
+    text = json.dumps(_steps(W2, wf), ensure_ascii=False)
+    assert "permission_denied" not in text and "unviewable" not in text   # #2190
     problem = next(d["expr"] for d in _steps(W2, wf)["s06b_ticket_facts"]["params"][
         "derivations"] if d["as"] == "n_problem")
     assert "'order_code_mismatch', 'order_code_invalid'" in problem
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
-def test_order_unviewable_goes_to_w1_04_keeping_the_status(wf):
-    steps = _steps(W2, wf)
-    hand = steps["s06j_handoff"]
-    text = _ticket_text(wf, "order_unviewable", monitor_lines=["chưa xem được đơn LC-1 — x"],
-                        has_monitor=1)
-    decision = {"s06c_ticket_decision": {"decisions": [{"check_id": "order_unviewable"}]},
-                "s06f_ticket_text": {"rows_derived": [text]}}
-    assert text["stop_to_monitor"] == 1
-    assert _guard(hand["guard"], decision) is True
+def test_every_w1_04_hand_off_keeps_the_status(wf):
+    hand = _steps(W2, wf)["s06j_handoff"]
     assert hand["params"]["handoff_inputs"]["keep_status"] is True
-    assert "order_unviewable" not in hand["degrade_when_skipped"]["cases"][0]["when"]
     assert "'lookup_error', 'fetch_failed'" in hand["degrade_when_skipped"]["cases"][0]["when"]
-    assert _guard(steps["s06i_handoff"]["guard"], {**decision, "pl": "PL1.2"}) is False
 
 
-def _ticket_text(wf: str, decision: str, monitor_lines=None, **kw) -> dict:
+def _ticket_text(wf: str, decision: str, **kw) -> dict:
     row = {"note_lines": None, "image_lines": None, "fields": None, "decision": decision,
            "decision_reason": "r", "reporter_name": "nv.mau", "reporter": "nv.mau",
            "unusable_text": "", "fetch_failed_text": "", "requester_lines": None, "asks": None,
-           "monitor_lines": monitor_lines, "codes_phrase": "đơn LC-1"}
+           "codes_phrase": "đơn LC-1"}
     row.update(kw)
     return _derive(_steps(W2, wf)["s06f_ticket_text"], row)
-
-
-@pytest.mark.parametrize("wf", WORKFLOWS)
-def test_the_unviewable_note_is_for_the_monitor_and_tags_no_requester(wf):
-    line = _derive(_steps(W2, wf)["s06e_order_lines"], {
-        "orderCode": "LC-1", "check_id": "order_unviewable", "image_amounts": None,
-        "image_refs": None, "matched_ref": None, "is_payment": "chưa có", "total_bill": None,
-        "error_text": None, "mismatch_field": None, "voucher_text": None})
-    assert line["monitor_line"] == ("chưa xem được đơn LC-1 — Monitor thiếu quyền RSA Long Châu "
-                                    "hoặc mã đơn không đúng")
-    assert (line["requester_line"], line["requester_ask"]) == ("", "")
-    got = _ticket_text(wf, "order_unviewable", monitor_lines=[line["monitor_line"]])
-    reply = (got["reply_result"], got["reply_cause"], got["reply_action"])
-    assert reply[0] == ("Chưa kiểm tra được thanh toán: chưa xem được đơn LC-1 — Monitor thiếu "
-                        "quyền RSA Long Châu hoặc mã đơn không đúng.")
-    assert all(r and "[~" not in r and "nv.mau" not in r for r in reply)
-    gate = _derive(_steps(W1, "wf_ams_w1_04")["s01b_reply_check"], {
-        "issue_key": "TADS-1", "result": reply[0], "cause": reply[1],
-        "requester_action": reply[2], "keep_status": True})
-    assert (gate["ready"], gate["keep_status_run"]) == (1, True)
 
 
 @pytest.mark.parametrize("wf", WORKFLOWS)
@@ -311,13 +293,13 @@ def test_the_finished_pack_matches_the_overlay_for_the_2158_steps():
                 for key, value in (overlay["steps"][sid].get(part) or {}).items():
                     assert finished[sid][part][key] == value, (wf, sid, part, key)
     versions = {w["id"]: w["version"] for w in _load(W2)["workflows"]}
-    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.2.1", "2.1.1")  # #2175
+    assert (versions["wf_ams_inc_03_1"], versions["wf_ams_inc_03_2"]) == ("2.2.2", "2.1.2")  # #2190
 
 
 # ── #2158 item 2: every stop of the ticket ⇒ a note for the Monitor via WF-W1-04 ────────
 
-STOPS = ("text_too_long", "too_many_codes", "no_image", "too_many_images", "order_unviewable",
-         "lookup_error", "fetch_failed", "no_result")
+STOPS = ("text_too_long", "too_many_codes", "no_image", "too_many_images",
+         "lookup_error", "fetch_failed", "no_result")   # #2190: order_unviewable is gone
 STOPS_BY_WF = {"wf_ams_inc_03_1": STOPS, "wf_ams_inc_03_2": STOPS + ("no_voucher",)}
 
 
@@ -325,7 +307,7 @@ def _route(wf: str, decision: str, has_monitor: int) -> dict:
     """Which hand-off runs and whether the run degrades, for one ticket decision."""
     from services.runtime.specs.run_terminal import degrade_causes
 
-    text = _ticket_text(wf, decision, monitor_lines=["chưa xem được đơn LC-1 — x"],
+    text = _ticket_text(wf, decision,
                         has_monitor=has_monitor, decision_reason="Lý do mẫu — việc cần làm mẫu",
                         note_lines=["Đơn LC-1 — chi tiết mẫu."])
     steps = _steps(W2, wf)
