@@ -9,8 +9,10 @@ are :func:`.slot_derive.prepare` (links) and :func:`.slot_derive.prepare_from_sl
 The contract is DATA on a workflow ``definition.inputs`` item (code knows no use case)::
 
     "x-agentos-derive": {
+      "on_handoff": false,                            # strict boolean; default false
       "from_url":  {"hosts_config": "<name>",          # intent.derive_hosts.<name>
                     "path":  ["/browse/{value}-{_}", "/display/{value}/"],  # optional
+                    "decoder": "confluence_tiny",     # optional; /x/code → query.pageId
                     "query": "<param>"},                # optional: value = ?param=…
       "from_tool": [{"server": "<server_key>", "tool": "<read tool>",   # optional,
                      "args": {"<arg>": "{query.pageId}"},              # in order
@@ -46,6 +48,7 @@ The contract is DATA on a workflow ``definition.inputs`` item (code knows no use
 """
 from __future__ import annotations
 
+import base64
 import re
 from dataclasses import dataclass
 from typing import Any, Mapping, Sequence
@@ -89,6 +92,8 @@ class Derive:
     steps: tuple[ToolStep, ...] = ()  # link steps (first pass)
     from_slot: FromSlot | None = None  # R-21 (second pass: slot_derive.prepare_from_slots)
     slot_steps: tuple[ToolStep, ...] = ()
+    on_handoff: bool = False
+    decoder: str = ""
 
     @property
     def sources(self) -> tuple[str, ...]:
@@ -240,6 +245,9 @@ def parse(raw: Any) -> Derive:
     """The declaration, or :class:`DeriveSpecError` naming what is wrong."""
     if not isinstance(raw, Mapping):
         raise DeriveSpecError(f"{DERIVE_KEY} phải là đối tượng.")
+    if type(raw.get("on_handoff", False)) is not bool:
+        raise DeriveSpecError(f"{DERIVE_KEY}.on_handoff must be boolean.")
+    decoder = ""
     url, hosts, compiled, query, link = raw.get("from_url"), "", [], "", None
     if url is not None:
         if not isinstance(url, Mapping):
@@ -247,6 +255,9 @@ def parse(raw: Any) -> Derive:
         hosts = url.get("hosts_config")
         if not isinstance(hosts, str) or not hosts:
             raise DeriveSpecError(f"{DERIVE_KEY}.from_url thiếu hosts_config.")
+        decoder = url.get("decoder", "")
+        if decoder not in ("", "confluence_tiny"):
+            raise DeriveSpecError(f"{DERIVE_KEY}.from_url.decoder is unknown.")
         templates = url.get("path") or ()
         templates = [templates] if isinstance(templates, str) else list(templates)
         compiled = [_path_rx(t) for t in templates]
@@ -265,7 +276,7 @@ def parse(raw: Any) -> Derive:
         raise DeriveSpecError(f"{DERIVE_KEY} không khai cách lấy giá trị nào "
                               "(from_url, from_slot hoặc {slot.<ô>}).")
     return Derive(hosts, tuple(rx for rx, _ in compiled), query, tuple(link_steps),
-                  from_slot, tuple(slot_steps))
+                  from_slot, tuple(slot_steps), raw.get("on_handoff", False), decoder)
 
 
 # ── the reason a person reads when a value could not be read (wording, R-21 review) ──
@@ -288,6 +299,40 @@ def failure_kind(exc: BaseException) -> str:
     if reason in _ACCOUNT_REASONS:
         return READ_ACCOUNT
     return READ_LOOKUP if reason == "schema" else READ_LATER
+
+
+#: :func:`read_fault` kinds: a fault a repeat may heal / a permanent answer (#2167).
+FAULT_TRANSIENT, FAULT_REFUSED = "transient", "refused"
+
+
+def read_fault(exc: BaseException) -> str:
+    """Whether a raised read may heal by retrying — the hub's own classification, never a
+    new list: ``McpCallError`` with a ``mcp_soft_read.TRANSIENT_REASONS`` reason (``http``,
+    ``timeout``) or the server's ``retryable`` verdict ⇒ :data:`FAULT_TRANSIENT`; any other
+    ``McpCallError`` (account, policy, schema, ssrf) or an ``OptionsSourceError`` (the
+    tenant's policy) ⇒ :data:`FAULT_REFUSED`; any other fault (vault, worker, DB) ⇒
+    transient."""
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.runtime.tools.mcp_options import OptionsSourceError
+    from services.runtime.tools.mcp_soft_read import TRANSIENT_REASONS
+
+    if isinstance(exc, McpCallError):
+        transient = exc.retryable or exc.reason in TRANSIENT_REASONS
+        return FAULT_TRANSIENT if transient else FAULT_REFUSED
+    return FAULT_REFUSED if isinstance(exc, OptionsSourceError) else FAULT_TRANSIENT
+
+
+#: Severity of a field's fault: none < refused < transient (#2167 delta review 3).
+_FAULT_RANK = {FAULT_REFUSED: 1, FAULT_TRANSIENT: 2}
+
+
+def note_fault(faults: dict[str, str], name: str, exc: BaseException) -> None:
+    """THE one writer of a field's fault: ``faults[name]`` becomes the MAX severity over
+    every raised read of that input, across links and both passes (transient > refused >
+    none) — a later, weaker answer never erases an earlier transient fault."""
+    kind = read_fault(exc)
+    if _FAULT_RANK[kind] > _FAULT_RANK.get(faults.get(name, ""), 0):
+        faults[name] = kind
 
 
 def ask_reason(kind: str, *, source: str, title: str) -> str:
@@ -343,8 +388,29 @@ def check_slot_sources(inputs: Sequence[Any]) -> None:
                                       "ô khác (không suy dây chuyền).")
 
 
-__all__ = ["DERIVE_KEY", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "READ_MISSING",
+__all__ = ["DERIVE_KEY", "FAULT_REFUSED", "FAULT_TRANSIENT", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "READ_MISSING",
            "SLOT_PREFIX", "Derive",
            "DeriveSpecError", "FromSlot", "NO_VALUE", "ToolStep", "ask_reason",
-           "check_slot_sources", "failure_kind", "not_derived", "parse", "slot_based",
+           "check_slot_sources", "failure_kind", "not_derived", "note_fault", "parse", "read_fault",
+           "slot_based",
            "step_values", "taken"]
+
+
+def decode_url(parts: Any, derive: Derive, bound: dict[str, str]) -> dict[str, str] | None:
+    """Opt-in Confluence tiny codec: 32-bit little endian, omitted zero symbols.
+
+    Declare ``from_url.decoder = "confluence_tiny"`` alongside the ordinary paths.
+    Only /x/<code> is decoded; other URLs retain the existing bindings.
+    Noncanonical codes and conflicting page IDs are refused before any read.
+    """
+    if derive.decoder != "confluence_tiny" or not parts.path.startswith("/x/"):
+        return bound
+    code = parts.path[3:]
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,6}", code):
+        return None
+    data = base64.urlsafe_b64decode(code.ljust(8, "A"))
+    page = int.from_bytes(data[:4], "little")
+    canonical = base64.urlsafe_b64encode(data[:4]).decode().rstrip("=A")
+    if not page or canonical != code or parts.query:
+        return None
+    return {**bound, "query.pageId": str(page)}

@@ -79,7 +79,20 @@ def _load(conn: Any, raw: Mapping[str, Any], *, label: str, tenant_id: str,
           cache: dict[Any, Any]) -> list[Choice]:
     from services.runtime.tools.mcp_options import load_options, parse_source
 
-    source = parse_source(raw, default_server=_default_server(label))
+    definition = None
+    if "exclude_policy" in raw:
+        from .labels import ref_of, split
+
+        if "definition" not in cache:
+            definition = {}
+            if conn is not None and split(label)[0] == "run_workflow":
+                with conn.cursor() as cur:
+                    cur.execute("SELECT definition_json FROM workflows "
+                                "WHERE id = %s AND tenant_id = %s", (ref_of(label), tenant_id))
+                    definition = (cur.fetchone() or {}).get("definition_json") or {}
+            cache["definition"] = definition
+        definition = cache["definition"]
+    source = parse_source(raw, default_server=_default_server(label), definition=definition)
     if source not in cache:  # one call per source per turn
         if "worker" not in cache:
             cache["worker"] = workflow_worker(conn, label, tenant_id=tenant_id)

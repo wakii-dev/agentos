@@ -90,11 +90,15 @@ async def input_options(store: Any, workflow: Mapping[str, Any], *, wf_id: str,
         return {"options": {}}
     options: dict[str, dict[str, Any]] = {}
     cache: dict[OptionsSource, Any] = {}
+    # #2167 F8: the served definition carries the workflow's option_exclusions, which an
+    # ``exclude_policy`` source resolves against (same contract as pack_checks/slot_options).
+    definition = workflow.get("definition")
+    definition = definition if isinstance(definition, Mapping) else {}
     with store._conn() as conn:  # noqa: SLF001 - runtime store boundary
         worker = workflow_worker(conn, f"workflow:{wf_id}", tenant_id=tenant_id)
         for name, (raw, title) in sources.items():
             try:
-                source = parse_source(raw, default_server=None)
+                source = parse_source(raw, default_server=None, definition=definition)
                 choices = await _load_once(conn, source, cache, tenant_id=tenant_id,
                                            token=token, sub=sub, worker_id=worker)
             except (OptionsSourceError, McpCallError) as exc:

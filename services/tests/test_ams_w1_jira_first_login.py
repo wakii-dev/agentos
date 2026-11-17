@@ -59,9 +59,10 @@ def test_w1_01_check_blocks_on_never_logged_in():
 
 def _comment(**row) -> str:
     base = {"reporter": "110199", "username": "42113", "jira_project": "", "jira_group_added": "",
-            "jira_role_added": "", "space_key": "", "conf_done": None, "conf_group": "",
-            "doc_group": "", "doc_audit": ""}
-    step = _step("ams-w6-access-config-admin", "wf_ams_sr_10_1", "s05a0_comment_text")
+            "jira_role_added": "", "space_key": "", "conf_done": None, "conf_ops": None,
+            "doc_group": "", "doc_audit": "", "system": "jira"}
+    # #2167: the comment is composed by the per-system child; Confluence = user space rights
+    step = _step("ams-w6-access-config-admin", "wf_ams_access_grant", "s05a0_comment_text")
     return _derive(step, {**base, **row})["body"]
 
 
@@ -74,19 +75,20 @@ def test_comment_tads_66736_jira_group_only():
 
 def test_comment_jira_and_confluence():
     body = _comment(jira_project="TADS", jira_group_added="DX all team", jira_role_added="BO_User",
-                    conf_done={"ok": True}, conf_group="dx-team", space_key="AIX")
+                    conf_done=True, conf_ops=["space.read"], space_key="AIX")
     lines = body.split("\n")
     assert lines[1].endswith("vào Jira/Confluence rồi nhé")
     assert lines[2] == "Jira: group DX all team, vai trò BO_User — project TADS"
-    assert lines[3] == "Confluence: group dx-team — space AIX"
+    assert lines[3] == "Confluence: quyền space space.read cho đúng tài khoản — space AIX"
 
 
 def test_comment_confluence_line_only_when_the_grant_ran():
-    body = _comment(jira_group_added="DX all team", conf_group="dx-team")  # chosen, not granted
+    body = _comment(jira_group_added="DX all team", conf_ops=["space.read"], space_key="AIX")
+    # planned, not verified (conf_done unset) ⇒ no Confluence line
     assert "Confluence" not in body
 
 
 def test_sr_10_1_posts_the_composed_text():
-    step = _step("ams-w6-access-config-admin", "wf_ams_sr_10_1", "s05a_jira_add_comment")
+    step = _step("ams-w6-access-config-admin", "wf_ams_access_grant", "s05a_jira_add_comment")
     assert step["params"]["comment_body"] == "${s05a0_comment_text.rows_derived.0.body}"
     assert "s05a0_comment_text" in step["depends_on"]

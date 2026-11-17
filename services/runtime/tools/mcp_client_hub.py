@@ -362,7 +362,7 @@ async def call_tool(
     workflow_id: str | None = None,
     egress: Any = None,
     keep_items: Any = None, item_actor_sub: str | None = None, redact_items: Any = None,
-    item_actor_fallback: str | None = None,
+    item_actor_fallback: str | None = None, step_config: Any = None,
 ) -> McpCallOutcome:
     """Resolve → validate input → authenticate → ONE call → validate output → bring
     declared system files into the object store (AD-S5-2, ``mcp_file_ingest``).
@@ -412,6 +412,11 @@ async def call_tool(
         arguments = checked_arguments(  # names the tool + argument (T-2c); final (R-7)
             arguments, schema,
             lambda a: _validate(a, schema, what=f"Tham số đầu vào của {tool}"))
+        from .option_exclusions import declared_constraints, guard_write  # #2167 R-4
+        constraints = declared_constraints(step_config)  # the engine's ``_step_config``
+        if policy.is_write and constraints is not None:  # undeclared: no extra query
+            guard_write(conn, run_id=run_id, workflow_id=workflow_id,
+                        constraints=constraints, arguments=arguments)
         identity = await _resolve_token(
             policy, principal_token=principal_token, vault=vault, worker_id=worker_id,
             conn=conn, principal_sub=principal_sub,

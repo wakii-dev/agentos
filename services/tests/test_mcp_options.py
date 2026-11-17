@@ -319,3 +319,77 @@ def test_a_malformed_exclude_is_refused_naming_the_key(bad, expected):
     with pytest.raises(OptionsSourceError, match=expected) as err:
         _src(**TEXTS, exclude=bad)
     assert "exclude" in str(err.value)
+
+
+# SR-10 R-5: opt-in paging, local key/name search, explicit incomplete scans.
+SPACE_SOURCE = {"server": "confluence", "tool": "confluence_list_spaces", "items": "/results",
+                "value": "key", "label": "name", "search": "space_key",
+                "label_fields": ["name", "key"],
+                "paging": {"start": "start", "limit": "limit",
+                           "results": "/results", "size": "/size"}}
+
+
+def _paged(rows, query="", *, cap=None, error=None):
+    from services.runtime.tools.mcp_options import load_paged_options
+
+    calls = []
+
+    async def call(conn, **kw):
+        calls.append(kw["arguments"])
+        if error:
+            raise error
+        start, limit = kw["arguments"]["start"], kw["arguments"]["limit"]
+        batch = rows[start:start + limit]
+        return SimpleNamespace(output={"results": batch, "size": len(batch)})
+
+    kwargs = {} if cap is None else {"target": cap}
+    result = asyncio.run(load_paged_options(
+        None, tenant_id="t", source=parse_source(SPACE_SOURCE, default_server=None),
+        query=query, principal_token="token", vault=VAULT,
+        resolve=lambda *a, **kw: _policy(), call=call, **kwargs))
+    return result, calls
+
+
+def test_paged_space_name_beyond_default_page_and_option_twenty():
+    rows = [{"key": f"K{i}", "name": f"Space {i}"} for i in range(60)]
+    rows[45]["name"] = "Engineering Knowledge"
+    result, calls = _paged(rows, "engineering KNOW")
+    assert result == [Choice("K45", "Engineering Knowledge (K45)")]
+    assert not result.has_more and result.reason is None
+    assert [c["start"] for c in calls] == [0, 25, 50]
+    assert all(set(c) == {"start", "limit"} for c in calls)  # no name as spaceKey
+    assert _paged(rows, "k45")[0] == result
+
+
+def test_duplicate_space_names_have_distinct_key_labels():
+    result, _ = _paged([{"key": "A", "name": "Same"}, {"key": "B", "name": "Same"}])
+    assert result == [Choice("A", "Same (A)"), Choice("B", "Same (B)")]
+
+
+def test_paged_empty_exhaustion_error_and_scan_cap_are_distinct():
+    result, _ = _paged([])
+    assert result == [] and not result.has_more and result.reason is None
+    result, calls = _paged([{"key": f"K{i}", "name": str(i)} for i in range(1100)], "missing")
+    assert result == [] and result.has_more and "refine query" in result.reason
+    assert len(calls) == 40
+    with pytest.raises(OptionsSourceError, match="cannot verify with this credential"):
+        _paged([], error=OptionsSourceError("403: cannot verify with this credential"))
+
+
+def test_enough_matches_stops_scan_with_more_results():
+    rows = [{"key": f"K{i}", "name": str(i)} for i in range(100)]
+    result, calls = _paged(rows, cap=21)
+    assert len(result) == 25 and result.has_more and len(calls) == 1
+
+
+@pytest.mark.parametrize("extra", [{"paging": {}}, {"paging": {"start": "start"}},
+                                   {"label_fields": ["name"]}])
+def test_malformed_paging_declaration_refuses(extra):
+    with pytest.raises(OptionsSourceError):
+        parse_source({**SPACE_SOURCE, **extra}, default_server=None)
+
+
+def test_paged_source_remains_hashable_for_existing_slot_cache():
+    src = parse_source(SPACE_SOURCE, default_server=None)
+    cache = {src: "loaded"}
+    assert cache[parse_source(SPACE_SOURCE, default_server=None)] == "loaded"

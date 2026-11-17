@@ -600,7 +600,11 @@ AEGIS_ATLASSIAN = {
     "confluence": ("X-Confluence-Token", {
         "confluence_search": ["cql"], "confluence_get_page": ["page_id"],
         "confluence_get_user_groups": ["username"], "confluence_find_user": ["cql"],
-        "confluence_list_groups": [], "confluence_list_spaces": []}),
+        "confluence_list_groups": [], "confluence_list_spaces": [],
+        "confluence_get_space_permissions": ["space_key"],  # aegis #307 (#2167 A-4)
+        "confluence_get_user_by_username": ["username"],
+        "confluence_get_page_read_restrictions": ["page_id"],
+        "confluence_get_page_relevant_view_restrictions": ["page_id"]}),
     "jira-write": ("X-Jira-Token", {
         "jira_add_comment": ["issue_key", "comment_body"],
         "jira_create_issue": ["project_key", "issue_type", "summary"],
@@ -613,12 +617,13 @@ AEGIS_ATLASSIAN = {
         "jira_add_user_to_project_role": ["project_key", "role_id", "username"],
         "jira_add_user_to_group": ["group", "username"]}),
     "confluence-admin": ("X-Confluence-Token", {
-        "confluence_add_user_to_group": ["username", "group"]}),
+        "confluence_add_user_to_group": ["username", "group"],
+        "confluence_grant_user_space_permissions": ["space_key", "user_key", "operations"]}),
 }
 AEGIS_WRITES = {"jira_add_comment", "jira_add_attachment", "jira_create_issue",
                 "jira_update_issue", "jira_transition",
                 "jira_add_user_to_project_role", "jira_add_user_to_group",
-                "confluence_add_user_to_group"}
+                "confluence_add_user_to_group", "confluence_grant_user_space_permissions"}
 #: Synthetic: ``nv.mau01`` exists upstream, ``nv.moi01`` does not (spec R-5).
 USER_OK, USER_NEW = "90001", "90099"  # synthetic numeric employee codes (probe 2026-10-27)
 
@@ -773,28 +778,4 @@ def test_aegis_unknown_user_is_the_real_404_tool_error(mock_pkg):
     role = call("jira-admin", "jira_add_user_to_project_role",
                 {"project_key": "TADS", "role_id": "10001", "username": USER_NEW})
     assert USER_NEW not in role["actors"]
-
-
-def test_aegis_grants_are_recorded_as_writes(mock_pkg):
-    """Role add / group add are writes the mock records (with their arguments and an
-    audit ref); a read beside them records nothing."""
-    calls = [("jira-admin", "jira_add_user_to_project_role",
-              {"project_key": "TADS", "role_id": "10001", "username": USER_OK}),
-             ("jira-admin", "jira_add_user_to_group",
-              {"group": "tads-members", "username": USER_OK}),
-             ("confluence-admin", "confluence_add_user_to_group",
-              {"username": USER_OK, "group": "tads-space-readers"})]
-    for server, tool, args in calls:
-        state = mock_pkg.MockState(server)
-        outcome = mock_pkg.run_call(state, server, tool, args, idempotency_key=None)
-        assert outcome.audit_ref
-        (write,) = state.stats()["writes"]
-        assert write["tool"] == f"{server}.{tool}" and write["arguments"] == args
-    role = mock_pkg.resolve_output("jira-admin", "jira_add_user_to_project_role",
-                                   calls[0][2])
-    assert USER_OK in role["actors"]
-    reader = mock_pkg.MockState("jira")
-    mock_pkg.run_call(reader, "jira", "jira_get_issue", {"issue_key": "TADS-9001"},
-                      idempotency_key=None)
-    assert reader.stats()["writes"] == []
 

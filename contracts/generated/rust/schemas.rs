@@ -19672,6 +19672,149 @@ impl<'de> ::serde::Deserialize<'de> for WorkerPackId {
             })
     }
 }
+#[doc = "Argument (dotted path in the tool arguments) → the definition's `option_exclusions` policy that refuses its value; `value_from` reads the value from a blackboard path instead (copied-permission provenance)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(transparent)]
+pub struct WorkerPackInputConstraints(
+    pub ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>,
+);
+impl ::std::ops::Deref for WorkerPackInputConstraints {
+    type Target =
+        ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>;
+    fn deref(
+        &self,
+    ) -> &::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue> {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackInputConstraints>
+    for ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>
+{
+    fn from(value: WorkerPackInputConstraints) -> Self {
+        value.0
+    }
+}
+impl
+    ::std::convert::From<
+        ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>,
+    > for WorkerPackInputConstraints
+{
+    fn from(
+        value: ::std::collections::HashMap<::std::string::String, WorkerPackInputConstraintsValue>,
+    ) -> Self {
+        Self(value)
+    }
+}
+#[doc = "`WorkerPackInputConstraintsValue`"]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackInputConstraintsValue {
+    pub exclude_policy: WorkerPackInputConstraintsValueExcludePolicy,
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub value_from: ::std::option::Option<WorkerPackInputConstraintsValueValueFrom>,
+}
+#[doc = "`WorkerPackInputConstraintsValueExcludePolicy`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackInputConstraintsValueExcludePolicy(::std::string::String);
+impl ::std::ops::Deref for WorkerPackInputConstraintsValueExcludePolicy {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackInputConstraintsValueExcludePolicy> for ::std::string::String {
+    fn from(value: WorkerPackInputConstraintsValueExcludePolicy) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackInputConstraintsValueExcludePolicy {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackInputConstraintsValueExcludePolicy {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String>
+    for WorkerPackInputConstraintsValueExcludePolicy
+{
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackInputConstraintsValueExcludePolicy {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
+#[doc = "`WorkerPackInputConstraintsValueValueFrom`"]
+#[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[serde(transparent)]
+pub struct WorkerPackInputConstraintsValueValueFrom(::std::string::String);
+impl ::std::ops::Deref for WorkerPackInputConstraintsValueValueFrom {
+    type Target = ::std::string::String;
+    fn deref(&self) -> &::std::string::String {
+        &self.0
+    }
+}
+impl ::std::convert::From<WorkerPackInputConstraintsValueValueFrom> for ::std::string::String {
+    fn from(value: WorkerPackInputConstraintsValueValueFrom) -> Self {
+        value.0
+    }
+}
+impl ::std::str::FromStr for WorkerPackInputConstraintsValueValueFrom {
+    type Err = self::error::ConversionError;
+    fn from_str(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        if value.chars().count() < 1usize {
+            return Err("shorter than 1 characters".into());
+        }
+        Ok(Self(value.to_string()))
+    }
+}
+impl ::std::convert::TryFrom<&str> for WorkerPackInputConstraintsValueValueFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(value: &str) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl ::std::convert::TryFrom<::std::string::String> for WorkerPackInputConstraintsValueValueFrom {
+    type Error = self::error::ConversionError;
+    fn try_from(
+        value: ::std::string::String,
+    ) -> ::std::result::Result<Self, self::error::ConversionError> {
+        value.parse()
+    }
+}
+impl<'de> ::serde::Deserialize<'de> for WorkerPackInputConstraintsValueValueFrom {
+    fn deserialize<D>(deserializer: D) -> ::std::result::Result<Self, D::Error>
+    where
+        D: ::serde::Deserializer<'de>,
+    {
+        ::std::string::String::deserialize(deserializer)?
+            .parse()
+            .map_err(|e: self::error::ConversionError| {
+                <D::Error as ::serde::de::Error>::custom(e.to_string())
+            })
+    }
+}
 #[doc = "Author-written routing examples (R-7), seeded via intent.events.upsert_example(origin='seed', source_ref='pack:<pack_id>')."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -20935,10 +21078,12 @@ pub struct WorkerPackSkillRef {
     pub skill_id: WorkerPackId,
     pub version: WorkerPackSemver,
 }
-#[doc = "One USAGE of a library skill in a v2 workflow. Closed: there is no `config`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader."]
+#[doc = "One USAGE of a library skill in a v2 workflow. Closed: `config` admits only `input_constraints`, so a v2 step cannot embed a `skill_spec` (R-19). `params` may only fill parameters the definition declares — enforced by the loader."]
 #[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct WorkerPackSkillUsageStep {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub config: ::std::option::Option<WorkerPackSkillUsageStepConfig>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
     pub degrade_when_skipped: ::std::option::Option<WorkerPackDegrade>,
     #[serde(skip_serializing_if = "::std::option::Option::is_none")]
@@ -20965,6 +21110,13 @@ pub struct WorkerPackSkillUsageStep {
     pub title: ::std::option::Option<::std::string::String>,
     #[serde(rename = "type")]
     pub type_: ::std::string::String,
+}
+#[doc = "Usage-side config. Closed to `input_constraints` only (never a `skill_spec`, R-19): the declared argument constraints the workflow precheck and the hub write guard enforce (#2167 R-4, services/runtime/tools/option_exclusions.py)."]
+#[derive(:: serde :: Deserialize, :: serde :: Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerPackSkillUsageStepConfig {
+    #[serde(skip_serializing_if = "::std::option::Option::is_none")]
+    pub input_constraints: ::std::option::Option<WorkerPackInputConstraints>,
 }
 #[doc = "`WorkerPackSkillUsageStepGuard`"]
 #[derive(:: serde :: Serialize, Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

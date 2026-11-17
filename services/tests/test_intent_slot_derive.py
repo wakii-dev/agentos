@@ -745,3 +745,12 @@ def test_the_redactor_keeps_links_and_account_codes(derive_db):
         redacted, _, blocked = intent_gateway._guard_and_redact(
             derive_db, text, surface="cowork", tenant_id=TENANT, turn_id="turn_t")
         assert not blocked and redacted == text
+
+
+@pytest.mark.parametrize('code,page', [('TBhZF', '341383244'), ('FjLqBg', '116011542')])
+def test_opt_in_confluence_tiny_binding(code, page):
+    raw = {'from_url': {'hosts_config': 'confluence', 'decoder': 'confluence_tiny'},
+           'from_tool': [{'server': 'confluence', 'tool': 'confluence_get_page',
+                          'args': {'page_id': '{query.pageId}'}, 'take': '/space'}]}
+    assert slot_derive.link_bindings(f'https://{WIKI}/x/{code}', slot_derive.parse(raw),
+                                     HOSTS['confluence']) == {'query.pageId': page}

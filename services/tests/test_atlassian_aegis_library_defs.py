@@ -201,7 +201,7 @@ def test_an_unknown_role_name_gives_nothing_never_a_guess():
 
 
 def _sr10(pack: dict) -> dict[str, dict]:
-    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_sr_10_1")
+    wf = next(w for w in pack["workflows"] if w["id"] == "wf_ams_access_grant")  # #2167
     return {s["id"]: s for s in wf["definition"]["steps"]}
 
 
