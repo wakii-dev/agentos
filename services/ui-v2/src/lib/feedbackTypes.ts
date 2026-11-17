@@ -118,3 +118,19 @@ export interface FeedbackCreateInput {
   context?: unknown;
   files?: File[];
 }
+
+/** Lọc danh sách (`/feedback/domain`, `/feedback/export`) — cùng một luật lọc với hàng đợi triage (AD-40). */
+export interface FeedbackListFilters {
+  status?: FeedbackStatus;
+  category?: FeedbackCategory;
+}
+
+/** Định dạng tệp xuất `GET /feedback/export?format=` (giá trị khác ⇒ 422 `FEEDBACK_INVALID`). */
+export const FEEDBACK_EXPORT_FORMATS = ["xlsx", "csv"] as const;
+export type FeedbackExportFormat = (typeof FEEDBACK_EXPORT_FORMATS)[number];
+
+/** Query của `GET /feedback/export` (1d, R-22): lọc như hàng đợi triage + `tenant_id`. */
+export interface FeedbackExportParams extends FeedbackListFilters {
+  format?: FeedbackExportFormat;
+  tenant_id?: string;
+}

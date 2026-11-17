@@ -1395,7 +1395,7 @@ class Feedback(BaseModel):
 
 class FeedbackSummary(BaseModel):
     """
-    A list row (`list_my_feedback`, `list_feedback_triage`): every `Feedback`
+    A list row (`list_my_feedback`, `list_feedback_domain`, `list_feedback_triage`): every `Feedback`
     property except `context` (up to 64 KiB per report — read it from `get_feedback`).
 
     """

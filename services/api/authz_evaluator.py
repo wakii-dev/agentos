@@ -64,6 +64,21 @@ def _matrix_roles(permission_key: str) -> tuple[str, ...]:
     return tuple(get_roles(permission_key))
 
 
+def principal_pairs(p) -> set[tuple[str, str]]:
+    """THE (domain, skill_type) scope of a principal: virtual assignments translated
+    from the JWT's composite roles ∪ the real ``user_domain_assignments`` rows of its
+    tenant (none without a tenant). The one source the evaluator and every caller that
+    asks "which domains is this person in / a lead of" read (spec platform-feedback
+    AD-32) — never a second role→domain table."""
+    pairs = virtual_assignments(p.roles)
+    tenant_id = getattr(p, "tenant_id", None)
+    if tenant_id:
+        from services.runtime.user_domain_assignments_store import assigned_pairs
+
+        pairs = pairs | assigned_pairs(p.username, tenant_id)
+    return pairs
+
+
 def _parameterized_allow(p, allowed_roles: tuple[str, ...],
                          domain_ctx: str | None) -> bool:
     """The new-model verdict.
@@ -100,13 +115,7 @@ def _parameterized_allow(p, allowed_roles: tuple[str, ...],
     if not allowed_pairs and not allowed_skill_types:
         return False  # admin-only permission and principal is not admin
 
-    # Scope = real assignment rows ∪ virtual (JWT-derived) assignments.
-    pairs = virtual_assignments(p.roles)
-    tenant_id = getattr(p, "tenant_id", None)
-    if tenant_id:
-        from services.runtime.user_domain_assignments_store import assigned_pairs
-
-        pairs = pairs | assigned_pairs(p.username, tenant_id)
+    pairs = principal_pairs(p)
 
     def _matches(dom: str, arch: str) -> bool:
         return (dom, arch) in allowed_pairs or arch in allowed_skill_types

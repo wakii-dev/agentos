@@ -37,6 +37,7 @@ from services.api import routes_kb_unanswered as backlog
 from services.api._kb_db import kb_connection
 from services.api.app import app
 from services.api.auth import make_dev_token
+from services.runtime.report_delivery.cell_safety import FORMULA_TRIGGERS
 
 #: finance.lead → finance.tax_lead + finance.operator ⇒ kb.admin (authoring group).
 ADMIN = "finance.lead"
@@ -396,7 +397,7 @@ def test_csv_never_ships_a_live_formula_cell(client):
                                 headers=_hdr(ADMIN)).content)
 
     assert {r[1] for r in rows[1:]} == {f"'{q}" for q in INJECTIONS}
-    assert not any(r[1][:1] in backlog._FORMULA_TRIGGERS for r in rows[1:])
+    assert not any(r[1][:1] in FORMULA_TRIGGERS for r in rows[1:])
 
 
 def test_a_trigger_in_any_other_text_column_is_neutralised_too(client):

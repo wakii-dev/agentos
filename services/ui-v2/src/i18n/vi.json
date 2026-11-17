@@ -675,6 +675,10 @@
     "defaultMessage": "Nhận báo lỗi & góp ý mới",
     "description": "Nhãn loại sự kiện nhật ký `feedback.created` (spec platform-feedback)"
   },
+  "admin.audit.event.feedback-exported": {
+    "defaultMessage": "Xuất danh sách báo lỗi & góp ý",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.exported` (spec platform-feedback R-22): team AI tải tệp Excel/CSV"
+  },
   "admin.audit.event.feedback-replied": {
     "defaultMessage": "Trả lời báo lỗi & góp ý",
     "description": "Nhãn loại sự kiện nhật ký `feedback.replied`"
@@ -682,6 +686,10 @@
   "admin.audit.event.feedback-status-changed": {
     "defaultMessage": "Đổi trạng thái báo lỗi & góp ý",
     "description": "Nhãn loại sự kiện nhật ký `feedback.status_changed`"
+  },
+  "admin.audit.event.feedback-viewed-by-domain-lead": {
+    "defaultMessage": "Lead mảng xem báo lỗi & góp ý của người cùng mảng",
+    "description": "Nhãn loại sự kiện nhật ký `feedback.viewed_by_domain_lead` (spec platform-feedback R-21): lead mở chi tiết hoặc tải tệp của báo cáo không phải của mình"
   },
   "admin.audit.event.governance-denied": {
     "defaultMessage": "Cổng quản trị từ chối thao tác",
@@ -5807,6 +5815,10 @@
     "defaultMessage": "Đang tải báo cáo…",
     "description": "Spinner tải chi tiết"
   },
+  "feedback.detail.read-only": {
+    "defaultMessage": "Bạn đang xem báo cáo của người cùng mảng — chỉ xem, không trả lời được.",
+    "description": "Lead mở báo cáo của người khác trong mảng (chỉ xem)"
+  },
   "feedback.detail.severity": {
     "defaultMessage": "Mức độ",
     "description": "Nhãn mức độ"
@@ -5823,6 +5835,26 @@
     "defaultMessage": "Chi tiết báo cáo",
     "description": "Tiêu đề Modal khi chưa tải xong"
   },
+  "feedback.export.error": {
+    "defaultMessage": "Không xuất được báo cáo.",
+    "description": "Lỗi xuất khi server không trả câu cụ thể"
+  },
+  "feedback.export.heading": {
+    "defaultMessage": "Xuất báo cáo cho team AI",
+    "description": "Tiêu đề khối xuất Excel trên /feedback (chỉ team AI thấy)"
+  },
+  "feedback.export.hint": {
+    "defaultMessage": "Tệp Excel gồm sheet \"Báo cáo\" (từng báo cáo, mô tả đã che) và \"Tổng hợp\" (đếm theo trạng thái, loại, mức độ, mảng, pháp nhân, tuần).",
+    "description": "Giải thích nội dung tệp xuất"
+  },
+  "feedback.export.running": {
+    "defaultMessage": "Đang xuất…",
+    "description": "Nút Xuất Excel khi đang tải"
+  },
+  "feedback.export.xlsx": {
+    "defaultMessage": "Xuất Excel",
+    "description": "Nút tải tệp xlsx"
+  },
   "feedback.files.bad-type": {
     "defaultMessage": "Tệp {name} không thuộc loại được gửi (ảnh PNG/JPEG/GIF/WEBP, video WEBM/MP4, tệp TXT/LOG/JSON).",
     "description": "Chặn trước khi gửi: loại tệp lạ; {name} = tên tệp"
@@ -5834,6 +5866,22 @@
   "feedback.files.too-many": {
     "defaultMessage": "Tối đa {max} tệp mỗi lần gửi.",
     "description": "Chặn trước khi gửi: quá số tệp; {max} = số tệp tối đa"
+  },
+  "feedback.filters.any-category": {
+    "defaultMessage": "Mọi loại",
+    "description": "Lựa chọn: không lọc loại"
+  },
+  "feedback.filters.any-status": {
+    "defaultMessage": "Mọi trạng thái",
+    "description": "Lựa chọn: không lọc trạng thái"
+  },
+  "feedback.filters.category": {
+    "defaultMessage": "Loại",
+    "description": "Nhãn ô lọc loại báo cáo"
+  },
+  "feedback.filters.status": {
+    "defaultMessage": "Trạng thái",
+    "description": "Nhãn ô lọc trạng thái"
   },
   "feedback.my-reports": {
     "defaultMessage": "Báo cáo của tôi",
@@ -5847,6 +5895,10 @@
     "defaultMessage": "Mã",
     "description": "Cột mã báo cáo"
   },
+  "feedback.page.col-reporter": {
+    "defaultMessage": "Người báo",
+    "description": "Cột người gửi báo cáo (tab Của mảng)"
+  },
   "feedback.page.col-status": {
     "defaultMessage": "Trạng thái",
     "description": "Cột trạng thái"
@@ -5858,6 +5910,18 @@
   "feedback.page.desc": {
     "defaultMessage": "Các lỗi và góp ý bạn đã gửi cho team AI. Mở một báo cáo để xem tiến độ, tải tệp và trả lời khi team cần thêm thông tin.",
     "description": "Mô tả trang Báo cáo của tôi"
+  },
+  "feedback.page.domain-desc": {
+    "defaultMessage": "Báo cáo do người cùng mảng nghiệp vụ với bạn gửi, trong cùng pháp nhân. Bạn chỉ xem được, không trả lời hay đổi trạng thái.",
+    "description": "Giải thích tab Của mảng"
+  },
+  "feedback.page.domain-empty": {
+    "defaultMessage": "Chưa có báo cáo nào của mảng khớp bộ lọc",
+    "description": "Trạng thái trống tab Của mảng"
+  },
+  "feedback.page.domain-table": {
+    "defaultMessage": "Danh sách báo cáo của mảng",
+    "description": "aria-label bảng báo cáo của mảng"
   },
   "feedback.page.empty-hint": {
     "defaultMessage": "Bấm nút \"Báo lỗi\" ở góc phải dưới màn hình để gửi lỗi hoặc góp ý.",
@@ -5887,9 +5951,21 @@
     "defaultMessage": "Đang tải thêm…",
     "description": "Nút Xem thêm khi đang tải"
   },
+  "feedback.page.tab-domain": {
+    "defaultMessage": "Của mảng",
+    "description": "Tab báo cáo của người cùng mảng (chỉ lead mảng thấy)"
+  },
+  "feedback.page.tab-mine": {
+    "defaultMessage": "Của tôi",
+    "description": "Tab báo cáo do chính người dùng gửi"
+  },
   "feedback.page.table": {
     "defaultMessage": "Danh sách báo cáo của tôi",
     "description": "aria-label bảng báo cáo"
+  },
+  "feedback.page.tabs": {
+    "defaultMessage": "Phạm vi báo cáo",
+    "description": "aria-label dải tab Của tôi / Của mảng"
   },
   "feedback.panel.another": {
     "defaultMessage": "Gửi báo cáo khác",
@@ -6058,6 +6134,10 @@
   "feedback.timeline.reply": {
     "defaultMessage": "Trả lời",
     "description": "Sự kiện trả lời"
+  },
+  "feedback.timeline.reporter-other": {
+    "defaultMessage": "Người báo",
+    "description": "Người thực hiện trên dòng thời gian khi người xem KHÔNG phải người báo (lead xem báo cáo của mảng)"
   },
   "feedback.timeline.status-changed": {
     "defaultMessage": "Đổi trạng thái: {from} → {to}",

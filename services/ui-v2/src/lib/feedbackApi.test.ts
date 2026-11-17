@@ -77,6 +77,24 @@ describe("vốn từ ↔ hợp đồng sinh ra", () => {
   });
 });
 
+/** Tên tham số query cấp 1 (thụt 16 dấu cách) của một operation trong client sinh ra. */
+function queryParams(operation: string): string[] {
+  const body = new RegExp(`\\n {4}${operation}: \\{[\\s\\S]*?query\\?: \\{([\\s\\S]*?)\\n {12}\\};`).exec(GENERATED)?.[1];
+  if (!body) throw new Error(`không thấy query của ${operation} trong openapi.ts`);
+  return [...body.matchAll(/^ {16}(\w+)\??:/gm)].map((m) => m[1]!).sort();
+}
+
+describe("1c/1d — tham số query ↔ hợp đồng sinh ra", () => {
+  it("list_feedback_domain: category, cursor, limit, status", () => {
+    expect(queryParams("list_feedback_domain")).toEqual(["category", "cursor", "limit", "status"]);
+  });
+
+  it("export_feedback: category, format, status, tenant_id; format = FEEDBACK_EXPORT_FORMATS", () => {
+    expect(queryParams("export_feedback")).toEqual(["category", "format", "status", "tenant_id"]);
+    expect([...types.FEEDBACK_EXPORT_FORMATS].sort()).toEqual(enumOf(/\n {4}export_feedback: \{[\s\S]*?format\?: ([^;]*);/));
+  });
+});
+
 describe("form multipart", () => {
   it("POST /feedback: category, severity, description, context (chuỗi JSON), files lặp lại", () => {
     const a = new File(["a"], "screenshot.png", { type: "image/png" });
@@ -121,6 +139,25 @@ describe("đường gọi", () => {
     expect(callMock).toHaveBeenLastCalledWith("/feedback/fb_0123456789abcdef");
     await feedbackApi.reply("fb/x", form);
     expect(callMock).toHaveBeenLastCalledWith("/feedback/fb%2Fx/replies", { method: "POST", body: form });
+  });
+
+  it("1c listDomain: GET /feedback/domain với status/category/cursor/limit; bỏ khoá rỗng", async () => {
+    callMock.mockResolvedValue({ items: [], next_cursor: null, has_more: false });
+    await feedbackApi.listDomain({ status: "need_info", category: "bug", cursor: "c1", limit: 20 });
+    expect(callMock).toHaveBeenLastCalledWith("/feedback/domain?status=need_info&category=bug&cursor=c1&limit=20");
+    await feedbackApi.listDomain();
+    expect(callMock).toHaveBeenLastCalledWith("/feedback/domain");
+  });
+
+  it("1d exportFile: GET /feedback/export (mặc định xlsx) + lọc, trả Blob + tên feedback-YYYYMMDD.<fmt>", async () => {
+    const blob = new Blob(["x"]);
+    callMock.mockResolvedValue(blob);
+    const file = await feedbackApi.exportFile({ status: "received", category: "bug", tenant_id: "t1" });
+    expect(callMock).toHaveBeenLastCalledWith("/feedback/export?format=xlsx&status=received&category=bug&tenant_id=t1");
+    expect(file.blob).toBe(blob);
+    expect(file.filename).toMatch(/^feedback-\d{8}\.xlsx$/);
+    expect((await feedbackApi.exportFile({ format: "csv" })).filename).toMatch(/^feedback-\d{8}\.csv$/);
+    expect(callMock).toHaveBeenLastCalledWith("/feedback/export?format=csv");
   });
 
   it("attachmentUrl đi qua BFF, không gọi call()", () => {
