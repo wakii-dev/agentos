@@ -17,7 +17,8 @@
       "#2157 (2026-11-16, B approve): W1-02 1.22.0 sửa ở finished pack (như #2135): lượt monitor_only ghi Assignee = Monitor, không ghi PL, không ghi Due date (s02e_transform monitor_only_on / monitor_user / due_write, s02f assignee_source, s06b Hạn xử lý). Version ở đây nâng theo để khớp finished pack.",
       "#2160 (2026-11-16, spec ams-w1-monitor-reassign-pl-placeholder): W1-01 1.42.0 (s07d_fields: Monitor ngoài ams_monitors ở ticket nhóm Open ⇒ AMS gắn lại ở phiếu W1-02; PL giữ chỗ ⇒ PL mặc định của use case; s08k_confirm_gate, s07c_action), W1-02 1.20.0 (s00_run_inputs lọc PL giữ chỗ, s02h_ticket_state mới, guard chuyển trạng thái đọc bảng) và hai bảng mới ams_open_statuses / ams_pl_placeholders chỉ sửa ở finished pack, như #2062/#2154: overlay này chưa có s07d_fields / s08k_confirm_gate / s00_run_inputs. Đưa về template trước khi --finish lại.",
       "#2190 (2026-11-17, spec ams-inc-03-1-aegis R-19): W1-01 1.43.0 — s07c_action ghim workflow_handoff@1.2.0 và truyền item_version = ${ticket.updated || s01a_jira_get_issue.updated || ''} (ticket cập nhật sau khi cả chuỗi lượt use case cũ kết thúc ⇒ chuyển lại). Sửa ở finished pack như #2154/#2160: s07c_action của overlay này cũ hơn (8 đích, chưa có s05a/s07d), version W1-01 ở đây không theo finished pack từ #2154. Đưa về template trước khi --finish lại.",
-      "#2226 (2026-11-17, B approve, spec ams-w1-02-aegis R-16…R-21): W1-02 1.24.0 sửa ở finished pack (như #2135/#2157): lượt có kết luận (s00 conclusion_run + s02h conclusion_lane) có phiếu riêng s05c_conclusion_approval (không editable_inputs, auto_approve_allowed), nhánh ghi riêng s06ka/kb/kc + s07ka/kb/kc và nhánh từ chối s05kr_*; s05_approval / s05r_* / s06* / s07* thêm «not conclusion_lane». Overlay này chưa có s00_run_inputs / s02h_ticket_state của W1-02; version ở đây nâng theo để khớp finished pack."
+      "#2226 (2026-11-17, B approve, spec ams-w1-02-aegis R-16…R-21): W1-02 1.24.0 sửa ở finished pack (như #2135/#2157): lượt có kết luận (s00 conclusion_run + s02h conclusion_lane) có phiếu riêng s05c_conclusion_approval (không editable_inputs, auto_approve_allowed), nhánh ghi riêng s06ka/kb/kc + s07ka/kb/kc và nhánh từ chối s05kr_*; s05_approval / s05r_* / s06* / s07* thêm «not conclusion_lane». Overlay này chưa có s00_run_inputs / s02h_ticket_state của W1-02; version ở đây nâng theo để khớp finished pack.",
+      "#2241 (2026-11-17): W1-02 1.25.0 sửa ở finished pack: s04_narrative.context.due chọn cột của s02e_transform (hạn, SLA, người nhận, PL/Chuỗi, ghi chú) thay vì nguyên rows_derived — dòng đó mang edit_fields + ef (Jira editmeta ~180K ký tự) làm prompt ~98K token và worker OOM ở lớp NER; overlay này đổi theo."
     ],
     "requested_by": "KhoiPD@fpt.com",
     "tables": [
@@ -1922,7 +1923,21 @@
               "pl": "${pl}",
               "labels": "${labels?}",
               "assignee": "${s01_mapping.rows_mapped?}",
-              "due": "${s02e_transform.rows_derived}",
+              "due": {
+                "priority": "${s02a_jira_get_issue.priority || ''}",
+                "sla_days": "${s02e_transform.rows_derived.0.sla_days}",
+                "due_date": "${s02e_transform.rows_derived.0.due_date}",
+                "due_date_rule": "${s02e_transform.rows_derived.0.due_date_rule}",
+                "due_write": "${s02e_transform.rows_derived.0.due_write}",
+                "assignee_final": "${s02e_transform.rows_derived.0.assignee_final}",
+                "team_person": "${s02e_transform.rows_derived.0.team_person}",
+                "pl_list": "${s02e_transform.rows_derived.0.pl_list}",
+                "pl_unmatched": "${s02e_transform.rows_derived.0.pl_unmatched}",
+                "chain_value": "${s02e_transform.rows_derived.0.chain_value}",
+                "skip_note": "${s02e_transform.rows_derived.0.skip_note}",
+                "ticket_note_block": "${s02e_transform.rows_derived.0.ticket_note_block}",
+                "monitor_only_block": "${s02e_transform.rows_derived.0.monitor_only_block}"
+              },
               "scope": "${s03_mapping.rows_mapped}"
             }
           },
@@ -1993,7 +2008,7 @@
         }
       },
       "status": "published",
-      "version": "1.24.0"
+      "version": "1.25.0"
     },
     "wf_ams_w1_03": {
       "data_classes": [

@@ -184,7 +184,7 @@ def test_conclusion_approval_is_auto_approvable_and_old_one_is_not():
 
 
 def test_conclusion_card_title():
-    assert _wf()["version"] == "1.24.0"
+    assert _wf()["version"] == "1.25.0"  # #2241
     s00 = _run_vars()["s00_run_inputs"]["rows_derived"][0]
     assert s00["card_title_run"] == ("[AUTO ASSIGN][" + KEY + "] Gắn PL theo kết luận và "
                                      "chuyển team dự án (bước 5)")

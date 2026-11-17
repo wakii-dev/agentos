@@ -5576,7 +5576,21 @@
               "context": {
                 "assignee": "${s01_mapping.rows_mapped?}",
                 "description": "${s02a_jira_get_issue.description}",
-                "due": "${s02e_transform.rows_derived}",
+                "due": {
+                  "priority": "${s02a_jira_get_issue.priority || ''}",
+                  "sla_days": "${s02e_transform.rows_derived.0.sla_days}",
+                  "due_date": "${s02e_transform.rows_derived.0.due_date}",
+                  "due_date_rule": "${s02e_transform.rows_derived.0.due_date_rule}",
+                  "due_write": "${s02e_transform.rows_derived.0.due_write}",
+                  "assignee_final": "${s02e_transform.rows_derived.0.assignee_final}",
+                  "team_person": "${s02e_transform.rows_derived.0.team_person}",
+                  "pl_list": "${s02e_transform.rows_derived.0.pl_list}",
+                  "pl_unmatched": "${s02e_transform.rows_derived.0.pl_unmatched}",
+                  "chain_value": "${s02e_transform.rows_derived.0.chain_value}",
+                  "skip_note": "${s02e_transform.rows_derived.0.skip_note}",
+                  "ticket_note_block": "${s02e_transform.rows_derived.0.ticket_note_block}",
+                  "monitor_only_block": "${s02e_transform.rows_derived.0.monitor_only_block}"
+                },
                 "issue_key": "${issue_key}",
                 "labels": "${s00_run_inputs.rows_derived.0.labels_in?}",
                 "pl": "${s00_run_inputs.rows_derived.0.pl_all || ''}",
@@ -6442,7 +6456,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.24.0"
+      "version": "1.25.0"
     },
     {
       "data_classes": [
