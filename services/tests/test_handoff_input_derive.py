@@ -305,13 +305,13 @@ def _outage(kind):
     from services.runtime.tools.mcp_client_hub import McpCallError
 
     async def down(*a, **kw):
-        if kind == 'tool':
-            raise McpCallError('gateway 503', reason='unavailable')
+        if kind in ('http', 'timeout', 'not_permitted', 'auth'):
+            raise McpCallError(f'gateway {kind}', reason=kind)
         raise RuntimeError('vault unreachable')
     return down
 
 
-@pytest.mark.parametrize('kind', ['tool', 'infra'])
+@pytest.mark.parametrize('kind', ['http', 'timeout', 'infra'])
 def test_rejected_then_read_outage_then_recovery_reuses_the_rejected_hand(
         handoff_boundary, reads, monkeypatch, kind):
     """Rejection → outage (refused RETRYABLE, nothing minted) → recovery (the rejected run
@@ -350,9 +350,12 @@ def test_a_read_error_is_typed_apart_from_an_ordinary_no_match(reads, monkeypatc
     """The engine's typed status: a raised read is a read error; a read that answered
     without a value is only a reason. Red when reverted: no ``read_errors``."""
     optional = items(required=False)
-    monkeypatch.setattr(slot_derive, 'call_read_tool', _outage('tool'))
+    monkeypatch.setattr(slot_derive, 'call_read_tool', _outage('http'))
     down = derive(optional, {'access_request': LINK})
-    assert down.read_errors == {'space_key': 'later'} and down.reasons['space_key']
+    assert down.read_errors == {'space_key': 'transient'} and down.reasons['space_key']
+    monkeypatch.setattr(slot_derive, 'call_read_tool', _outage('not_permitted'))
+    denied = derive(optional, {'access_request': LINK})
+    assert denied.read_errors == {'space_key': 'refused'} and denied.reasons['space_key']
 
     async def empty(*a, **kw):
         return {'space': ''}
@@ -387,5 +390,22 @@ def test_an_item_keyed_optional_no_match_still_hands_with_the_field_blank(
     monkeypatch.setattr(run_input_derive, 'prepare_handoff', spy)
     result = handoff.start_handoff(store, payload)
     assert seen[0].read_errors == {} and result['input_derive_reasons']['space_key']
+    assert [e[0] for e in events] == ['runnable', 'mint']
+    assert 'space_key' not in events[-1][1]['inputs']
+
+
+@pytest.mark.parametrize('kind', ['not_permitted', 'auth'])
+def test_an_item_keyed_account_refusal_leaves_the_field_blank_and_hands(
+        handoff_boundary, monkeypatch, kind):
+    """A permanent permission answer is not retried (a retry cannot fix it; failing every
+    poll would block the ticket for good): blank field, visible reason, the hand is minted.
+    Red when reverted to 84301fe9: every raised read refused HandoffInputReadFailed."""
+    handoff, store, payload, target, events = handoff_boundary
+    target.definition['inputs'][-1]['required'] = False
+    payload['item_key'] = 'AMS-9'
+    monkeypatch.setattr(handoff, 'latest_hand', lambda *a, **kw: None)
+    monkeypatch.setattr(slot_derive, 'call_read_tool', _outage(kind))
+    result = handoff.start_handoff(store, payload)
+    assert 'tài khoản' in result['input_derive_reasons']['space_key']
     assert [e[0] for e in events] == ['runnable', 'mint']
     assert 'space_key' not in events[-1][1]['inputs']

@@ -301,6 +301,27 @@ def failure_kind(exc: BaseException) -> str:
     return READ_LOOKUP if reason == "schema" else READ_LATER
 
 
+#: :func:`read_fault` kinds: a fault a repeat may heal / a permanent answer (#2167).
+FAULT_TRANSIENT, FAULT_REFUSED = "transient", "refused"
+
+
+def read_fault(exc: BaseException) -> str:
+    """Whether a raised read may heal by retrying — the hub's own classification, never a
+    new list: ``McpCallError`` with a ``mcp_soft_read.TRANSIENT_REASONS`` reason (``http``,
+    ``timeout``) or the server's ``retryable`` verdict ⇒ :data:`FAULT_TRANSIENT`; any other
+    ``McpCallError`` (account, policy, schema, ssrf) or an ``OptionsSourceError`` (the
+    tenant's policy) ⇒ :data:`FAULT_REFUSED`; any other fault (vault, worker, DB) ⇒
+    transient."""
+    from services.runtime.tools.mcp_client_hub import McpCallError
+    from services.runtime.tools.mcp_options import OptionsSourceError
+    from services.runtime.tools.mcp_soft_read import TRANSIENT_REASONS
+
+    if isinstance(exc, McpCallError):
+        transient = exc.retryable or exc.reason in TRANSIENT_REASONS
+        return FAULT_TRANSIENT if transient else FAULT_REFUSED
+    return FAULT_REFUSED if isinstance(exc, OptionsSourceError) else FAULT_TRANSIENT
+
+
 def ask_reason(kind: str, *, source: str, title: str) -> str:
     """Short, plain words for the person (no system text — that goes to the log only).
     ``source`` is already quoted (``«FADS-1»``) or a phrase (``link anh chị gửi``)."""
@@ -354,10 +375,11 @@ def check_slot_sources(inputs: Sequence[Any]) -> None:
                                       "ô khác (không suy dây chuyền).")
 
 
-__all__ = ["DERIVE_KEY", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "READ_MISSING",
+__all__ = ["DERIVE_KEY", "FAULT_REFUSED", "FAULT_TRANSIENT", "READ_ACCOUNT", "READ_LATER", "READ_LOOKUP", "READ_MISSING",
            "SLOT_PREFIX", "Derive",
            "DeriveSpecError", "FromSlot", "NO_VALUE", "ToolStep", "ask_reason",
-           "check_slot_sources", "failure_kind", "not_derived", "parse", "slot_based",
+           "check_slot_sources", "failure_kind", "not_derived", "parse", "read_fault",
+           "slot_based",
            "step_values", "taken"]
 
 

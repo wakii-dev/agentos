@@ -3,8 +3,9 @@
 Same mould as ``workflow.create_scheduled_run`` (DB I/O in an activity; the workflow
 body then starts ``RunWorkflow`` as a detached child, ``triggers.workflows``). In
 order, every refusal non-retryable (``targets.SpawnRefused`` → ``ApplicationError``) but
-``HandoffInputReadFailed`` (#2167: an item-keyed hand whose opted-in input read raised is
-retried, never compared incomplete; exhausted ⇒ the step fails with that reason):
+``HandoffInputReadFailed`` (#2167: an item-keyed hand whose opted-in input read hit a
+TRANSIENT fault is retried, never compared incomplete; exhausted ⇒ the step fails with
+that reason; a permanent refusal such as account access leaves the field blank):
 
 1. the parent run must exist; its tenant is the child's tenant (inherited, never
    widened) and its acting person is the child's (``_on_behalf_of`` / initiator —

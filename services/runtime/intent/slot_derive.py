@@ -23,7 +23,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from .slot_derive_spec import (
     _PLACEHOLDER, DERIVE_KEY, NO_VALUE, READ_LATER, READ_LOOKUP, READ_MISSING, SLOT_PREFIX,
     Derive, DeriveSpecError, FromSlot, ToolStep, ask_reason, decode_url, failure_kind,
-    not_derived, parse, slot_based, step_values, taken,
+    FAULT_TRANSIENT, not_derived, parse, read_fault, slot_based, step_values, taken,
 )
 from .slot_options import REASONS_KEY, _run, workflow_worker
 from .slot_values import extract
@@ -172,7 +172,7 @@ class TurnReads:
         self._cache: dict[Any, Any] = {}
         #: Inputs whose malformed declaration the link pass already metered (no twice).
         self.refused: set[str] = set()
-        self.read_errors: dict[str, str] = {}  # {input: READ_* kind}: its read RAISED
+        self.read_errors: dict[str, str] = {}  # {input: FAULT_* kind}: its read RAISED
 
     def declarations(self) -> Mapping[str, Any]:
         if self._declarations is None:
@@ -276,12 +276,12 @@ def _one_slot(spec: SlotSpec, raw: Any, links: Sequence[str], *, tenant_id: str,
         except (McpCallError, OptionsSourceError) as exc:  # raw text: the log only
             logger.warning("slot derive: %s not read from a link (%s: %s)", spec.name,
                            getattr(exc, "reason", type(exc).__name__), exc)
-            read_errors[spec.name] = kind = failure_kind(exc)
-            failures.append(ask_reason(kind, source=_LINK_SOURCE, title=title))
+            read_errors[spec.name] = read_fault(exc)
+            failures.append(ask_reason(failure_kind(exc), source=_LINK_SOURCE, title=title))
             continue
         except Exception:  # vault / worker / DB fault: never into the turn (metered)
             logger.exception("slot derive: %s — the link read failed", spec.name)
-            outcome, read_errors[spec.name] = "error", READ_LATER
+            outcome, read_errors[spec.name] = "error", FAULT_TRANSIENT
             failures.append(ask_reason(READ_LATER, source=_LINK_SOURCE, title=title))
             continue
         if why:
@@ -470,11 +470,11 @@ def prepare_from_slots(specs: Sequence[SlotSpec], filled: SlotFill, *,
             logger.warning("slot derive: %s not read from %s (%s: %s)", name, sources[0],
                            getattr(exc, "reason", type(exc).__name__), exc)
             value, why, kind = None, "read", failure_kind(exc)
-            reads.read_errors[name] = kind
+            reads.read_errors[name] = read_fault(exc)
         except Exception:  # vault / worker / DB fault: never into the turn (metered)
             logger.exception("slot derive: %s — the read from %s failed", name, sources[0])
             value, why, kind, outcome = None, "error", READ_LATER, "error"
-            reads.read_errors[name] = kind
+            reads.read_errors[name] = FAULT_TRANSIENT
         checked = _checked(spec, value) if value is not None else None
         if checked is not None:
             count(INTENT_SLOT_FILL, source=SOURCE_SLOT, outcome="filled")

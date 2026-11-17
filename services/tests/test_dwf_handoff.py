@@ -424,7 +424,7 @@ def test_a_read_outage_never_re_proposes_a_rejected_hand(store, tmp_path, monkey
 
     async def read(*a, **kw):
         if not up['on']:
-            raise McpCallError('gateway 503', reason='unavailable')
+            raise McpCallError('gateway 503', reason='http')
         return {'space': 'AIN'}
     monkeypatch.setattr(slot_derive, 'call_read_tool', read)
 

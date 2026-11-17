@@ -10,7 +10,9 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Sequence
 
 from . import slot_derive
-from .slot_derive_spec import DERIVE_KEY, DeriveSpecError, check_slot_sources, parse
+from .slot_derive_spec import (
+    DERIVE_KEY, FAULT_TRANSIENT, DeriveSpecError, check_slot_sources, parse,
+)
 from .slots import SOURCE_CALLER, SlotFill, spec_from_input
 
 
@@ -23,8 +25,8 @@ class HandoffDerived:
     inputs: dict[str, Any]
     reasons: dict[str, str]
     required_unresolved: tuple[str, ...]
-    #: {field: READ_* kind} of opted-in fields whose read RAISED (tool refusal or
-    #: infrastructure fault) — never an ordinary no-match, which only has a reason.
+    #: {field: FAULT_* kind} of opted-in fields whose read RAISED (``read_fault``: a
+    #: transient fault or a permanent refusal) — never an ordinary no-match (reason only).
     read_errors: dict[str, str] = field(default_factory=dict)
 
 
@@ -85,9 +87,10 @@ def prepare_handoff(store: Any, target: Any, given: Mapping[str, Any], *,
                     retry_read_errors: bool = False) -> HandoffDerived:
     """No connection for a no-flag workflow; all reads precede spawn/ledger claim.
 
-    ``retry_read_errors`` (an item-keyed hand, #2167): a read error on ANY opted-in field,
-    optional included, refuses RETRYABLE before the reuse check and the claim — an
-    incomplete proposal never compares unequal to a rejected hand and re-asks it."""
+    ``retry_read_errors`` (an item-keyed hand, #2167): a TRANSIENT read fault on ANY
+    opted-in field, optional included, refuses RETRYABLE before the reuse check and the
+    claim — an incomplete proposal never compares unequal to a rejected hand and re-asks
+    it. A permanent refusal (account, policy) is today's answer: blank, with a reason."""
     from ..triggers.targets import SpawnRefused
 
     try:
@@ -102,10 +105,10 @@ def prepare_handoff(store: Any, target: Any, given: Mapping[str, Any], *,
                                          worker_id=target.worker_id)
     except DeriveSpecError as exc:
         raise SpawnRefused(str(exc), code="HandoffInputInvalid") from exc
-    if retry_read_errors and result.read_errors:
-        raise SpawnRefused("chưa đọc được nguồn để suy ra đầu vào (" + ", ".join(
-            f"{n}: {k}" for n, k in sorted(result.read_errors.items())) + "); thử lại sau",
-            code="HandoffInputReadFailed", retryable=True)
+    transient = sorted(n for n, k in result.read_errors.items() if k == FAULT_TRANSIENT)
+    if retry_read_errors and transient:
+        raise SpawnRefused(f"chưa đọc được nguồn để suy ra {', '.join(transient)} (lỗi tạm "
+                           "thời); thử lại sau", code="HandoffInputReadFailed", retryable=True)
     if result.required_unresolved:
         raise SpawnRefused("; ".join(f"{n}: {result.reasons[n]}"
                                      for n in result.required_unresolved),
