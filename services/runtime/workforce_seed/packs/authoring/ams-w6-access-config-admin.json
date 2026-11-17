@@ -1083,7 +1083,7 @@
           "tạo shop mới trên DSMS theo thông tin KSNH"
         ]
       },
-      "version": "1.26.0",
+      "version": "1.26.1",
       "steps": {
         "s00_requested_systems": {
           "inputs": {

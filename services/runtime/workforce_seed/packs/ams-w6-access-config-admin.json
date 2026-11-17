@@ -3216,6 +3216,15 @@
               "confluence",
               "tailieu"
             ]
+          },
+          {
+            "advanced": true,
+            "handoff_only": true,
+            "label": "Giá trị shop đã mã hoá (DSMS)",
+            "name": "shop_value",
+            "note": "Đầu vào chuyển giao chung từ wf_ams_w1_01 — quy trình này không dùng.",
+            "required": false,
+            "type": "object"
           }
         ],
         "name": "Phân quyền Confluence, Jira, tailieu",
@@ -3482,7 +3491,7 @@
           "kind": "chat"
         }
       ],
-      "version": "1.26.0"
+      "version": "1.26.1"
     },
     {
       "data_classes": [

@@ -1,4 +1,4 @@
-"""W6 SR-10.1 1.26.0 (dispatcher) + wf_ams_access_grant 1.0.0 (one system per run), offline.
+"""W6 SR-10.1 1.26.1 (dispatcher) + wf_ams_access_grant 1.0.0 (one system per run), offline.
 
 Spec ams-sr10-access-split (#2167) R-1/R-2/R-3/R-4/R-6/R-7/R-8, D-8, D-9; the chat recipe of
 access-request-chat-self-service T-8 kept on the entry. Split out of test_s3_w6_pack.py
@@ -66,7 +66,7 @@ def _tri(expr: str, vars_: dict):
 def test_sr10_is_the_dispatcher_and_the_grant_child_holds_the_grant_body():
     """R-6: SR-10.1 keeps its entry id and required inputs, now only splits the request;
     the 1.25.0 grant body (Jira/Tailieu unchanged, Confluence replaced) is the child's."""
-    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("1.26.0",
+    assert (_wf(_pack(), S10)["version"], _wf(_pack(), GRANT)["version"]) == ("1.26.1",
                                                                                "1.0.0")
     assert list(_steps(S10)) == [
         "s00_requested_systems", "s01_select_systems", "s02_dispatch_systems",

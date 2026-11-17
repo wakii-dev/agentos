@@ -104,8 +104,17 @@ def test_sr10_scoped_finish_reproduces_shipped_workflow_bytes():
                   lambda s, t: _level(CATALOG.TOOL_LEVEL[s, t]), PACK_ID)
     check_markers({PACK_ID: done})
     shipped = _pack()
-    assert dump(_wf(done, "wf_ams_sr_10_1")) == dump(_wf(shipped, "wf_ams_sr_10_1"))
-    # #2167: the grant child is spliced the same way (other workflows byte-identical)
+    # #2167 A-9: SR-10.1 + the grant child equal the ONE cross-pack finish (`--finish`,
+    # widen_contracts adds the W1-01 hand-off input shop_value); per-pack finish differs
+    # from it only by that widened input.
+    from services.tests._dwf_finish_support import finished_text
+
+    cross = json.loads(finished_text(PACK_ID))
+    for wid in ("wf_ams_sr_10_1", "wf_ams_access_grant"):
+        assert dump(_wf(cross, wid)) == dump(_wf(shipped, wid))
+    widened = {i["name"] for i in _wf(cross, "wf_ams_sr_10_1")["definition"]["inputs"]} - {
+        i["name"] for i in _wf(done, "wf_ams_sr_10_1")["definition"]["inputs"]}
+    assert widened == {"shop_value"}
     assert dump(_wf(done, "wf_ams_access_grant")) == dump(_wf(shipped, "wf_ams_access_grant"))
     assert done["_comment"] == shipped["_comment"]
     assert next(s for s in done["mcp_servers"] if s["server_key"] == "jira") == next(

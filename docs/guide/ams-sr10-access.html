@@ -64,11 +64,11 @@ th{background:var(--band); font-weight:600;}
 <body>
 <header class="hero">
   <p class="eyebrow">AMS · Quản trị truy cập · SR-10.1</p>
-  <h1>Cấp quyền Jira / Confluence / Tailieu — cách mới (SR-10.1 1.26.0)</h1>
+  <h1>Cấp quyền Jira / Confluence / Tailieu — cách mới (SR-10.1 1.26.1)</h1>
   <p>Một yêu cầu xin quyền giờ được tách thành một lượt cấp quyền riêng cho từng hệ thống.
      Confluence được cấp bằng <b>quyền space cho đúng người</b>, không còn thêm người vào group.</p>
   <div class="badges">
-    <span class="badge">Quy trình: <code>wf_ams_sr_10_1</code> 1.26.0</span>
+    <span class="badge">Quy trình: <code>wf_ams_sr_10_1</code> 1.26.1</span>
     <span class="badge">Lượt cấp quyền: <code>wf_ams_access_grant</code> 1.0.0</span>
     <span class="badge">Spec: ams-sr10-access-split (#2167)</span>
   </div>
@@ -92,7 +92,7 @@ th{background:var(--band); font-weight:600;}
 <section id="what">
   <h2>1. Điều gì thay đổi</h2>
   <div class="tbl"><table>
-    <tr><th>Trước (SR-10.1 1.25.0)</th><th>Bây giờ (1.26.0)</th></tr>
+    <tr><th>Trước (SR-10.1 1.25.0)</th><th>Bây giờ (1.26.1)</th></tr>
     <tr><td>Một lượt chạy, một phiếu duyệt cho mọi hệ thống; một phần lỗi làm cả lượt dừng.</td>
         <td>SR-10.1 chỉ <b>tách yêu cầu</b>; mỗi hệ thống (Jira, Confluence, Tailieu) là một lượt
             <code>wf_ams_access_grant</code> riêng, có phiếu duyệt riêng, kết quả riêng.</td></tr>
