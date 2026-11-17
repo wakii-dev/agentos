@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -81,7 +82,7 @@ def test_long_chau_only_read_only_and_every_lookup_is_the_monitor_s():
 
     pack = _pack()
     wf = _wf(pack)
-    assert wf["version"] == "2.0.0" and wf["status"] == "published"
+    assert wf["version"] == "2.0.1" and wf["status"] == "published"
     assert pack_v2.workflow_scope(pack, WF) == ["long_chau"]
     assert wf["definition"]["mcp_server_strategies"] == {
         "lc-loyalty-exchange-read": "item_actor_sso", "lc-rsa-order-read": "item_actor_sso"}
@@ -162,7 +163,8 @@ def test_every_branch_hands_over_to_w1_02():
     hand = _steps()["s03d_handoff"]
     assert hand["params"]["target_workflow"] == "wf_ams_w1_02"
     assert hand["params"]["handoff_inputs"] == {
-        "issue_key": "${issue_key}", "issue_type": "${issue_type}", "project_key": "${project_key}",
+        "issue_key": "${issue_key}", "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
+        "project_key": "${project_key}",
         "ticket_note": "${s03c_ticket_text.rows_derived.0.ticket_note}",
         "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
         "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
@@ -193,3 +195,32 @@ def test_the_golden_cases_conclude_from_the_template_table():
     assert got["a_pending"] == "pl_pl2_2" and got["b_used"] == "pl_pl1"
     assert got["c_multi_lan_luot"] == "pl_pl2_2" and got["h_manual_pl"] == "pl_pl1"
     assert [c["id"] for c in cases if "pl" in c["trigger"]["inputs"]] == ["h_manual_pl"]
+
+
+def test_the_hand_off_sends_jira_s_issue_type_not_the_typed_text():
+    """2.0.1: W1-02 takes issue_type from an enum (Incident / Support Request, case-sensitive); a person typing
+    «INCIDENT» in the chat form broke the hand-off — Jira's own issuetype goes first."""
+    from services.runtime.workforce_seed import pack_v2  # noqa: F401  (pack loads)
+
+    pack = _pack()
+    w102 = next(w for w in pack_w1()["workflows"] if w["id"] == "wf_ams_w1_02")
+    enum = next(i for i in w102["definition"]["inputs"] if i["name"] == "issue_type")["values"]
+    assert enum == ["Incident", "Support Request"]
+    hand = _steps()["s03d_handoff"]["params"]["handoff_inputs"]
+    assert hand["issue_type"] == "${s00a_jira_get_issue.issuetype || issue_type}"
+
+
+def test_the_manual_pl_is_a_short_code_never_a_sentence():
+    """2.0.1: the chat filled «PL (AMS chọn tay)» with the quoted error sentence; a typed PL wins over the table's,
+    so the field only takes a short ASCII code."""
+    pl = next(i for i in _wf()["definition"]["inputs"] if i["name"] == "pl")
+    rx = re.compile(pl["pattern"])
+    for ok in ("PL1", "PL1.1", "PL2.2", "ICT1", "PL1 : Payment", "Data"):
+        assert rx.match(ok), ok
+    for bad in ("Đơn hàng của bạn có đính kèm danh sách voucher", "PL2.2 vì voucher đang treo của đơn hàng"):
+        assert not rx.match(bad), bad
+    assert pl["x-agentos-pattern-reason"]
+
+
+def pack_w1() -> dict:
+    return json.loads((PACKS / "ams-w1-ticket-coordination.json").read_text("utf-8"))

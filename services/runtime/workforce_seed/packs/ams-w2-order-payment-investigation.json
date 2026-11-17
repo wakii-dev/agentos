@@ -8316,8 +8316,10 @@
             "label": "PL (AMS chọn tay)",
             "name": "pl",
             "note": "Tuỳ chọn: PL AMS muốn chuyển, thắng PL tra từ bảng kết luận.",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9 .:_-]{0,24}$",
             "required": false,
-            "type": "string"
+            "type": "string",
+            "x-agentos-pattern-reason": "Chỉ nhập mã PL ngắn, không dấu, tối đa 25 ký tự (ví dụ PL2.2, PL1.1, ICT1); để trống để em tự lấy PL theo kết luận."
           },
           {
             "advanced": true,
@@ -9412,7 +9414,7 @@
                 "assignee_team": "${s03c_ticket_text.rows_derived.0.handoff_team?}",
                 "evidence_files": "${s03c_ticket_text.rows_derived.0.evidence_files}",
                 "issue_key": "${issue_key}",
-                "issue_type": "${issue_type}",
+                "issue_type": "${s00a_jira_get_issue.issuetype || issue_type}",
                 "monitor": "${s00a_jira_get_issue.monitor_name?}",
                 "pl": "${s03c_ticket_text.rows_derived.0.handoff_pl?}",
                 "project_key": "${project_key}",
@@ -9462,7 +9464,7 @@
           "kind": "chat"
         }
       ],
-      "version": "2.0.0"
+      "version": "2.0.1"
     },
     {
       "data_classes": [
