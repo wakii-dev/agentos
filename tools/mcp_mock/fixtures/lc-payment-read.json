@@ -6,7 +6,8 @@
     "SYNTHETIC. output_schema is the platform contract = the aegis response.select of each tool (10 keys / 14 keys, in the select's order): every field OPTIONAL and nullable — GJSON multipath OMITS a missing field instead of returning null, so required is []. Types are UNVERIFIED on the real upstream until the spec gate T-0a. getPaymentHistory.methods is an object of TRANSACTION COUNTS per method (cash, card, transfer, eWallet, eWalletOnline, voucher, cod, installment, debtSale, qr), not amounts. getPaymentHistory.transfers[] (NEW in aegis MR !149, spec R-2) is one object per bank transfer with exactly amount / realAmount / transferNum / referenceBanking / isConfirm / dateTranfer (the field name keeps the system's spelling); the account number, account holder, bank name, image, original image and transfer content are cut at aegis and are not here.",
     "Keyed on the one argument of each tool (fixture_by_argument) — the golden cases of INC-03.1, chained to fixtures/lc-order-read.json: PR-MOCK-0301 → PC-MOCK-0301 = paid by TWO bank transfers (300000 + 400000, both confirmed); PR-MOCK-0302 → PC-MOCK-0302 = not paid (isPayment false, remainingAmount = total, paymentDate null, transfers []). Any other code answers the default PR-MOCK-0300 → PC-MOCK-0300 (paid by one bank transfer) so the contract trial sees every field. The integer codes (typePayment, status, paymentRequestStatus, type) are placeholders, not the system's enumeration.",
     "getPaymentHistory 18 keys (spec ams-inc-03-1-aegis OQ-5 / T-0b; aegis MR !176 adds four keys beside the 14): qr[] (txnCode / referenceId / realAmount / orgAmount / transactionTime / isPayed / status / partnerName / paymentMethod), eWallets[] and eWalletsOnline[] (transactionVendor / amount / realAmount / typeWalletId / createdDate — the same shape), payoo (ONE object: isPayed / orderAmount / referenceId / uniqueNo / paymentMethodPayoo). Every new field is optional and nullable like the rest; no account number / holder / bank name / card number / customer / content field (cut at aegis). Union types (isPayed boolean|integer, status integer|string|boolean, paymentMethod string|integer) are UNVERIFIED on the real upstream until the spec gate T-0a. Synthetic QR case PC-MOCK-0304 (code kept apart from the chain 0300-0303): the payment record says not paid (isPayment false, totalRealAmount 0) while the gateway has a received QR transaction (isPayed 1, realAmount = total) — the shape of the QR-paid-but-not-recorded incident. Every other record answers the four keys with [] / null.",
-    "INC-11.1 records (spec ams-inc-11-1-aegis T-4; chained to fixtures/vac-order-read.json, PC-MOCK-11xx; SYNTHETIC): 1101 total 500000 / real 0 / remaining 500000 (open; equals the round amount of VAC-MOCK-1101 ⇒ the equal boundary, NOT an error); 1102 paid (500000 / 500000 / 0); 1106 open 500000 (the order's own remainingAmount is absent); 1107 remaining 700000 (≠ the order's 500000 ⇒ remaining_mismatch); 1108 remainingAmount ABSENT (the field is optional; total − totalRealAmount = 500000 is still computable ⇒ amount_unknown); 1109 remaining 300000 < the round 500000 ⇒ exceeds by 200000; 1122 open 500000 (the round of VAC-MOCK-1112, whose other code PC-MOCK-1121 is canceled — it has no payment record: a canceled code is never read); 1131 paid first round of VAC-MOCK-1103 (500000 / 500000 / 0); 1132 open second round: total 1500000, real 200000, remainingAmount 1000000 — remainingAmount ≠ total − totalRealAmount (1300000), so remaining_payment_calc differs on purpose (spec OQ-4). 1110 open 500000 (the order's payment / depositedAmount are absent) · 1111 answers {} (a code the gateway does not know ⇒ the INC-11.1 stop 'Không tìm thấy mã thanh toán'). isPayment / status follow the mock's own convention only."
+    "INC-11.1 records (spec ams-inc-11-1-aegis T-4; chained to fixtures/vac-order-read.json, PC-MOCK-11xx; SYNTHETIC): 1101 total 500000 / real 0 / remaining 500000 (open; equals the round amount of VAC-MOCK-1101 ⇒ the equal boundary, NOT an error); 1102 paid (500000 / 500000 / 0); 1106 open 500000 (the order's own remainingAmount is absent); 1107 remaining 700000 (≠ the order's 500000 ⇒ remaining_mismatch); 1108 remainingAmount ABSENT (the field is optional; total − totalRealAmount = 500000 is still computable ⇒ amount_unknown); 1109 remaining 300000 < the round 500000 ⇒ exceeds by 200000; 1122 open 500000 (the round of VAC-MOCK-1112, whose other code PC-MOCK-1121 is canceled — it has no payment record: a canceled code is never read); 1131 paid first round of VAC-MOCK-1103 (500000 / 500000 / 0); 1132 open second round: total 1500000, real 200000, remainingAmount 1000000 — remainingAmount ≠ total − totalRealAmount (1300000), so remaining_payment_calc differs on purpose (spec OQ-4). 1110 open 500000 (the order's payment / depositedAmount are absent) · 1111 answers {} (a code the gateway does not know ⇒ the INC-11.1 stop 'Không tìm thấy mã thanh toán'). isPayment / status follow the mock's own convention only.",
+    "#2175 (aegis#305, spec ams-inc-03-1-aegis T-15): eWallets[] / eWalletsOnline[] items also carry transactionId (eWalletDetail.transactionId) and referenceId (transaction.referenceId) — the wallet's OWN transaction codes the picture shows; transactionVendor is the wallet's NAME (MoMo, Zalopay), never a transaction code. Both are optional / nullable, types UNVERIFIED (string or integer) until the first real answer. Synthetic wallet records: PC-MOCK-0305 = one eWalletsOnline item MoMo 184000 (transactionId EW-MOCK-0305-1, referenceId EWREF-MOCK-0305-1), chained to LC-MOCK-0305 of lc-rsa-order-read.json; PC-MOCK-0327 = one eWallets item MoMo 250000 (transactionId EW-MOCK-0327-1, referenceId EWREF-MOCK-0327-1), chained to LC-MOCK-0327 (INC-03.2). Every other record still answers [] for both lists."
   ],
   "wire": {
     "mcp_path": "/mcp/lc-payment-read",
@@ -499,7 +500,23 @@
                     "string",
                     "null"
                   ],
-                  "description": "Mã giao dịch phía nhà cung cấp ví (transactionVendor)"
+                  "description": "Tên nhà cung cấp ví (MoMo, Zalopay…), KHÔNG phải mã giao dịch (transactionVendor)"
+                },
+                "transactionId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch phía ví (eWalletDetail.transactionId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
+                },
+                "referenceId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã tham chiếu của giao dịch ví (transaction.referenceId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
                 },
                 "amount": {
                   "type": [
@@ -547,7 +564,23 @@
                     "string",
                     "null"
                   ],
-                  "description": "Mã giao dịch phía nhà cung cấp ví (transactionVendor)"
+                  "description": "Tên nhà cung cấp ví (MoMo, Zalopay…), KHÔNG phải mã giao dịch (transactionVendor)"
+                },
+                "transactionId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã giao dịch phía ví (eWalletDetail.transactionId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
+                },
+                "referenceId": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Mã tham chiếu của giao dịch ví (transaction.referenceId); kiểu chưa xác minh trên upstream thật: chuỗi hoặc mã số (aegis#305)"
                 },
                 "amount": {
                   "type": [
@@ -791,6 +824,88 @@
             }
           ],
           "eWallets": [],
+          "eWalletsOnline": [],
+          "payoo": null
+        },
+        "PC-MOCK-0305": {
+          "paymentCode": "PC-MOCK-0305",
+          "paymentRequestCode": "PR-MOCK-0305",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 184000,
+          "totalRealAmount": 184000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-06T10:05:30",
+          "createdDate": "2026-11-06T10:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 0,
+            "eWalletOnline": 1,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [],
+          "eWalletsOnline": [
+            {
+              "transactionVendor": "MoMo",
+              "transactionId": "EW-MOCK-0305-1",
+              "referenceId": "EWREF-MOCK-0305-1",
+              "amount": 184000,
+              "realAmount": 184000,
+              "typeWalletId": 1,
+              "createdDate": "2026-11-06T10:05:30"
+            }
+          ],
+          "payoo": null
+        },
+        "PC-MOCK-0327": {
+          "paymentCode": "PC-MOCK-0327",
+          "paymentRequestCode": "PR-MOCK-0327",
+          "isPayment": true,
+          "isPaymentRequest": true,
+          "status": true,
+          "type": 1,
+          "total": 250000,
+          "totalRealAmount": 250000,
+          "remainingAmount": 0,
+          "paymentDate": "2026-11-06T11:03:00",
+          "createdDate": "2026-11-06T11:00:00",
+          "shopCode": "SHOP-MOCK-01",
+          "methods": {
+            "cash": 0,
+            "card": 0,
+            "transfer": 0,
+            "eWallet": 1,
+            "eWalletOnline": 0,
+            "voucher": 0,
+            "cod": 0,
+            "installment": 0,
+            "debtSale": 0,
+            "qr": 0
+          },
+          "transfers": [],
+          "qr": [],
+          "eWallets": [
+            {
+              "transactionVendor": "MoMo",
+              "transactionId": "EW-MOCK-0327-1",
+              "referenceId": "EWREF-MOCK-0327-1",
+              "amount": 250000,
+              "realAmount": 250000,
+              "typeWalletId": 1,
+              "createdDate": "2026-11-06T11:03:00"
+            }
+          ],
           "eWalletsOnline": [],
           "payoo": null
         },

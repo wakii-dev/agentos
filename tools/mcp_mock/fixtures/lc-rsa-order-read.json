@@ -14,6 +14,7 @@
     "SR-22.3 bản sửa 2 (#2108, R-13): orders with employees step 2 (xác nhận thu tiền), all completed (orderStatus 4) with the default invoice answer: …2208 one step-2 employee (NV-MOCK-2208) — its BUYER read is the upstream 403 (lc-rsa-order-invoice-buyer-read …2208); …2210 timeline status-4 originTime 03:00Z, two step-2 rows (NV-MOCK-2210 at 02:20Z, NV-MOCK-2211 at 02:40Z: the LATEST is NV hoàn tất), a step 6 and an unknown step 99 (label 'bước 99'); …2211 the status-4 step has NO originTime, step 2 NV-MOCK-2215 at 02:45Z ⇒ completion 'xác nhận thu tiền lúc …'. …2201…2206 have no step 2 (NV hoàn tất 'không có'; never makes the order incomplete).",
     "SR-22.3 #2116 (v1.2.2): real RSA times carry NO offset and are already Vietnam wall-clock time (Log Center CI 2026-11-15, getOrderHistory, 140 calls) ⇒ the SR-22.3 orders …2201…2210 send offset-less times like RSA; …2211 keeps 'Z' on purpose so the golden shows how an offset-0 time is displayed (raw, offset included — never shifted silently).",
     "SR-22.2 (spec ams-sr-22-2-lc-promotion, #2090), ADD-only: 99001…2249 = 403 (order not found); 2251 completed with KM-MOCK-2201 (SKU 00099001) · 2252 KM-MOCK-2202 expired · 2253 KM-MOCK-2201 + KM-MOCK-2203 (2203 excludes 2201) · 2254 KM-MOCK-2204 (only shop 99002, order shop 99001) · 2255 KM-MOCK-2205 edited after the order · 2256 completed with KM-MOCK-2201 (ticket asks KM-MOCK-2299) · 2257 Confirmed, no promotion · 2258 KM-MOCK-2206 not found · 2259 KM-MOCK-2208 403 Promotion.View · 2260 KM-MOCK-2207 duplicate code. Times VN local without offset (SR-22.3 AD-16).",
+    "#2175 (ADD-only, specs ams-inc-03-1-aegis T-15 / ams-inc-03-2-aegis T-12): orders paid by a WALLET like TADS-67115 — the order's own payment detail carries the wallet NAME in transactionVendor (MoMo) and NO transactionId (the wallet's codes are on getPaymentHistory.eWallets[] / eWalletsOnline[], lc-payment-read.json): LC-MOCK-0305 completed, one eWalletOnline detail 184000, payment PC-MOCK-0305 (INC-03.1, no voucher) · LC-MOCK-0327 confirmed, one eWallet detail 250000, voucherSerials [VCMOCK0321] (voucher Used), payment PC-MOCK-0327 (INC-03.2).",
     "SR-22.1 (#2132, spec ams-sr-22-1-aegis R-9), ADD only: …2101 completed with steps 1/3/2/6/7 (NV-MOCK-2101…2104), two payment details (08:15, 08:18), last edit NV-MOCK-2109 at 15:40, delivery target 17:00; …2102 open, no step 2, no status-4 step, step 11 (cập nhật ngày dự sinh) and step 99 (outside the table), isPayment false, no shipment; …2103 completed on 2026-10-01 (the log-retention case), no employees, no payment, no shipment. Offset-less VN wall-clock times like RSA (SR-22.3 #2116). Errors reuse …2209 (RSA 403), …2207 (aegis 504), …1569 (empty {}).",
     "#2158 (spec ams-inc-03-1-aegis R-18), ADD only: …0331 = LC-MOCK-0301 under a real-shaped 23-digit code (same order, payment PC-MOCK-0301 with transfers TF-MOCK-0301-1 / -2) so an INC-03.1 / INC-03.2 golden image can carry the order's own 23-digit code; LC-MOCK-0303 stays RSA's 403 (now order_unviewable, not order_not_found) and …1569 the empty answer (order_not_found)."
   ],
@@ -1912,6 +1913,48 @@
             ]
           }
         },
+        "LC-MOCK-0327": {
+          "orderCode": "LC-MOCK-0327",
+          "orderStatus": 1,
+          "orderStatusName": "Đã xác nhận",
+          "orderType": "Bán lẻ",
+          "orderChanel": "Web",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-06T11:00:00",
+          "modifiedDate": "2026-11-06T11:05:00",
+          "total": 300000,
+          "totalDiscount": 0,
+          "totalVoucher": 50000,
+          "totalTax": 0,
+          "totalBill": 250000,
+          "remain": 0,
+          "voucherSerials": [
+            "VCMOCK0321"
+          ],
+          "payment": {
+            "paymentCode": "PC-MOCK-0327",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 250000,
+            "remainingAmount": 0,
+            "totalCash": 0,
+            "totalVoucher": 50000,
+            "methods": [
+              {
+                "paymentMethodId": 9,
+                "details": [
+                  {
+                    "name": "Ví MoMo",
+                    "amount": 250000,
+                    "createdDate": "2026-11-06T11:03:00",
+                    "transactionVendor": "MoMo"
+                  }
+                ]
+              }
+            ]
+          }
+        },
         "LC-MOCK-0303": {
           "$tool_error": "call failed, status: 403, response: {\"status\":403,\"message\":\"Đơn hàng không tồn tại hoặc khách hàng đã ẩn đơn (mock).\"}"
         },
@@ -1991,6 +2034,88 @@
                     "createdDate": "2026-11-01T12:06:49",
                     "transactionId": "QR-MOCK-0304-1",
                     "transactionVendor": "PARTNER-MOCK-QR"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "LC-MOCK-0305": {
+          "orderCode": "LC-MOCK-0305",
+          "orderStatus": 4,
+          "orderStatusName": "Hoàn tất",
+          "orderType": "Bán lẻ",
+          "orderChanel": "App",
+          "shopCode": "SHOP-MOCK-01",
+          "shopName": "Nhà thuốc mẫu 01",
+          "createdDate": "2026-11-06T10:00:00",
+          "modifiedDate": "2026-11-06T10:06:00",
+          "createdBy": "NV-MOCK-001",
+          "modifiedBy": "NV-MOCK-001",
+          "total": 184000,
+          "totalDiscount": 0,
+          "totalVoucher": 0,
+          "totalTax": 0,
+          "totalBill": 184000,
+          "remain": 0,
+          "isCOD": "N",
+          "amountCOD": 0,
+          "voucherSerials": [],
+          "timeline": [
+            {
+              "status": 1,
+              "statusName": "Tạo đơn",
+              "displayName": "Đã tạo đơn",
+              "originTime": "2026-11-06T10:00:00",
+              "enable": true
+            },
+            {
+              "status": 4,
+              "statusName": "Hoàn tất",
+              "displayName": "Hoàn tất",
+              "originTime": "2026-11-06T10:06:00",
+              "enable": true
+            }
+          ],
+          "lines": [
+            {
+              "lineNum": 1,
+              "itemCode": "SKU-MOCK-003",
+              "itemName": "Thuốc mẫu C",
+              "quantity": 1,
+              "unitName": "Hộp",
+              "price": 184000,
+              "discount": 0,
+              "total": 184000,
+              "totalBill": 184000
+            }
+          ],
+          "promotions": [],
+          "employees": [
+            {
+              "employeeCode": "NV-MOCK-001",
+              "step": 1,
+              "createdDate": "2026-11-06T10:00:00",
+              "orderCancelChannel": 0
+            }
+          ],
+          "payment": {
+            "paymentCode": "PC-MOCK-0305",
+            "isPayment": true,
+            "isPaymentCompleted": true,
+            "total": 184000,
+            "remainingAmount": 0,
+            "totalCash": 0,
+            "totalVoucher": 0,
+            "methods": [
+              {
+                "paymentMethodId": 9,
+                "details": [
+                  {
+                    "name": "Ví MoMo",
+                    "amount": 184000,
+                    "createdDate": "2026-11-06T10:05:30",
+                    "transactionVendor": "MoMo"
                   }
                 ]
               }

@@ -61,7 +61,10 @@ METHOD_FIELDS = {"cash", "card", "transfer", "eWallet", "eWalletOnline", "vouche
                  "installment", "debtSale", "qr"}
 QR_FIELDS = {"txnCode", "referenceId", "realAmount", "orgAmount", "transactionTime", "isPayed",
              "status", "partnerName", "paymentMethod"}
-EWALLET_FIELDS = {"transactionVendor", "amount", "realAmount", "typeWalletId", "createdDate"}
+#: #2175 (aegis#305): + transactionId / referenceId — the wallet's own codes; transactionVendor is
+#: the wallet's NAME
+EWALLET_FIELDS = {"transactionVendor", "transactionId", "referenceId", "amount", "realAmount",
+                  "typeWalletId", "createdDate"}
 PAYOO_FIELDS = {"isPayed", "orderAmount", "referenceId", "uniqueNo", "paymentMethodPayoo"}
 #: Fields that must never cross the aegis boundary (spec R-2 + the customer name / phone).
 FORBIDDEN = {"accountnum", "accountname", "bankname", "image", "imageorigin", "content",
@@ -249,9 +252,9 @@ def _history_tool() -> dict:
 
 
 def test_the_new_history_keys_carry_exactly_the_aegis_fields():
-    """aegis MR !176: qr[] (9 fields), eWallets[] / eWalletsOnline[] (5, the same shape),
-    payoo (one object, 5 fields) — every field nullable, closed objects, the union types of
-    the spec (unverified on the real upstream until the T-0a gate)."""
+    """aegis MR !176: qr[] (9 fields), eWallets[] / eWalletsOnline[] (7 since #2175 / aegis#305,
+    the same shape), payoo (one object, 5 fields) — every field nullable, closed objects, the
+    union types of the spec (unverified on the real upstream until the T-0a gate)."""
     props = _history_tool()["output_schema"]["properties"]
     for key in ("qr", "eWallets", "eWalletsOnline"):
         assert props[key]["type"] == ["array", "null"], key

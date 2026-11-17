@@ -33,6 +33,12 @@ INC032_IMAGES: dict[str, dict[str, str | None]] = {
     "ck-ma-don-khac-0321.png": {"order_code": "99001000000000000000999",
                                 "amount": "500.000 đ", "paid_at": "10:03 05/11/2026",
                                 "transaction_ref": "TF-MOCK-0321-1"},
+    # #2175 (TADS-67115, LC-MOCK-0327): paid by a wallet — the picture shows the wallet's
+    # reference code (getPaymentHistory eWallets[].referenceId); the wallet's NAME is no code
+    "momo-ma-tham-chieu-0327.png": {"amount": "250.000 đ", "paid_at": "11:03 06/11/2026",
+                                    "transaction_ref": "EWREF-MOCK-0327-1"},
+    "momo-ten-vi-0327.png": {"amount": "250.000 đ", "paid_at": "11:03 06/11/2026",
+                             "transaction_ref": "MoMo"},
 }
 
 
